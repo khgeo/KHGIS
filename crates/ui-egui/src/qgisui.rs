@@ -1308,8 +1308,8 @@ fn style_menu(app: &mut RustGisApp, ui: &mut Ui, layer: Option<(u32, bool)>) {
         if ui.button(tl!("Copy Style")).clicked() {
             match app.run("layer.copyStyle", json!({"layer": id})) {
                 Ok(v) => {
+                    // Quietly, as QGIS copies it: a message would cover the panel's foot.
                     app.ui.qgis.copied_style = Some((v["style"].clone(), v["kind"].as_str().unwrap_or("").to_string()));
-                    app.session.notify(tl!("Style copied").to_string(), false);
                 }
                 Err(e) => app.session.notify(e, true),
             }
