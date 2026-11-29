@@ -2792,7 +2792,7 @@ impl Layer {
     }
 
     /// This layer's style, to put on another layer.
-    pub fn style(&self) -> LayerStyle {
+    pub fn style_copy(&self) -> LayerStyle {
         let raster = self.raster.as_ref().map(|r| r.style.clone());
         LayerStyle {
             kind: self.style_kind().to_string(),

@@ -280,7 +280,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.copyStyle", "Copy Style", "Style › Drawing", |s, p| {
             let id = s.layer_id(p)?;
             let l = s.map().layer(id).ok_or("no such layer")?;
-            let style = serde_json::to_value(l.style()).map_err(|e| e.to_string())?;
+            let style = serde_json::to_value(l.style_copy()).map_err(|e| e.to_string())?;
             Ok(json!({"layer": l.name, "kind": l.style_kind(), "style": style}))
         }).roles(&[]).effects(crate::policy::Effects::NONE).view()
         .when(need_layer)
