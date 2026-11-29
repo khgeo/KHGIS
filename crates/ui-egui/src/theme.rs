@@ -12,7 +12,7 @@ use crate::i18n;
 pub const BRAND: Color32 = Color32::from_rgb(0x08, 0x91, 0xB2);
 pub const BRAND_DARK: Color32 = Color32::from_rgb(0x0E, 0x74, 0x90);
 /// Contextual tab group colour (Feature Layer, Labeling, Data).
-pub const CONTEXT: Color32 = Color32::from_rgb(0x0E, 0x93, 0x84);
+pub const CONTEXT: Color32 = Color32::from_rgb(0x7C, 0x3A, 0xED);
 
 /// Why a theme file could not be read.
 #[derive(Debug)]
@@ -146,74 +146,74 @@ impl Tokens {
     pub fn light() -> Self {
         Tokens {
             dark: false,
-            header: Color32::from_rgb(0xEE, 0xF1, 0xF5),
-            ribbon: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-            tab_strip: Color32::from_rgb(0xEE, 0xF1, 0xF5),
-            canvas: Color32::from_rgb(0xE4, 0xE8, 0xEE),
-            pane: Color32::from_rgb(0xFB, 0xFC, 0xFD),
-            pane_header: Color32::from_rgb(0xF3, 0xF5, 0xF8),
-            border: Color32::from_rgb(0xDD, 0xE2, 0xE9),
-            border_strong: Color32::from_rgb(0xC3, 0xCA, 0xD4),
-            text: Color32::from_rgb(0x1F, 0x26, 0x30),
-            text_dim: Color32::from_rgb(0x5E, 0x69, 0x77),
-            text_disabled: Color32::from_rgb(0xA9, 0xB1, 0xBC),
-            icon: Color32::from_rgb(0x3A, 0x45, 0x54),
-            hover: Color32::from_rgb(0xE9, 0xF0, 0xFB),
-            pressed: Color32::from_rgb(0xD4, 0xE2, 0xF8),
-            checked: Color32::from_rgb(0xDC, 0xE8, 0xFA),
-            accent: Color32::from_rgb(0x25, 0x63, 0xEB),
-            accent_text: Color32::from_rgb(0x1D, 0x4E, 0xC4),
+            header: Color32::from_rgb(0xEA, 0xF4, 0xFA),
+            ribbon: Color32::WHITE,
+            tab_strip: Color32::from_rgb(0xEA, 0xF4, 0xFA),
+            canvas: Color32::from_rgb(0xDC, 0xEA, 0xF2),
+            pane: Color32::from_rgb(0xF8, 0xFC, 0xFE),
+            pane_header: Color32::from_rgb(0xEE, 0xF6, 0xFB),
+            border: Color32::from_rgb(0xD3, 0xE3, 0xEE),
+            border_strong: Color32::from_rgb(0xA9, 0xC3, 0xD6),
+            text: Color32::from_rgb(0x0B, 0x1B, 0x2B),
+            text_dim: Color32::from_rgb(0x4C, 0x63, 0x78),
+            text_disabled: Color32::from_rgb(0xA3, 0xB4, 0xC3),
+            icon: Color32::from_rgb(0x0E, 0x5A, 0x78),
+            hover: Color32::from_rgb(0xE1, 0xF4, 0xFA),
+            pressed: Color32::from_rgb(0xC8, 0xEC, 0xF7),
+            checked: Color32::from_rgb(0xD2, 0xF0, 0xF9),
+            accent: Color32::from_rgb(0x08, 0x91, 0xB2),
+            accent_text: Color32::from_rgb(0x0E, 0x74, 0x90),
             on_accent: Color32::WHITE,
             input: Color32::WHITE,
-            input_border: Color32::from_rgb(0xC6, 0xCD, 0xD7),
-            group_label: Color32::from_rgb(0x70, 0x7A, 0x88),
-            status_bar: Color32::from_rgb(0xF3, 0xF5, 0xF8),
-            selection: Color32::from_rgb(0xCF, 0xE0, 0xFC),
+            input_border: Color32::from_rgb(0xB9, 0xCE, 0xDC),
+            group_label: Color32::from_rgb(0x5A, 0x7B, 0x90),
+            status_bar: Color32::from_rgb(0xE3, 0xEF, 0xF6),
+            selection: Color32::from_rgb(0xBD, 0xE8, 0xF5),
             menu: Color32::WHITE,
-            shadow: Color32::from_black_alpha(28),
-            green: Color32::from_rgb(0x16, 0x9A, 0x5A),
-            red: Color32::from_rgb(0xD1, 0x3C, 0x3C),
-            amber: Color32::from_rgb(0xE5, 0x9E, 0x1A),
+            shadow: Color32::from_rgba_unmultiplied(0x0B, 0x1B, 0x2B, 0x33),
+            green: Color32::from_rgb(0x05, 0x96, 0x69),
+            red: Color32::from_rgb(0xDC, 0x26, 0x26),
+            amber: Color32::from_rgb(0xB4, 0x53, 0x09),
             context: CONTEXT,
-            context_tint: Color32::from_rgb(0xE3, 0xF5, 0xF2),
-            control: Color32::from_rgb(0xDD, 0xE3, 0xEA),
+            context_tint: Color32::from_rgb(0xF1, 0xEA, 0xFE),
+            control: Color32::from_rgb(0x9F, 0xB8, 0xCA),
         }
     }
 
     pub fn dark() -> Self {
         Tokens {
             dark: true,
-            header: Color32::from_rgb(0x17, 0x1B, 0x21),
-            ribbon: Color32::from_rgb(0x24, 0x29, 0x31),
-            tab_strip: Color32::from_rgb(0x17, 0x1B, 0x21),
-            canvas: Color32::from_rgb(0x12, 0x15, 0x1A),
-            pane: Color32::from_rgb(0x1E, 0x23, 0x2A),
-            pane_header: Color32::from_rgb(0x24, 0x29, 0x31),
-            border: Color32::from_rgb(0x34, 0x3B, 0x45),
-            border_strong: Color32::from_rgb(0x48, 0x51, 0x5D),
-            text: Color32::from_rgb(0xE6, 0xEA, 0xEF),
-            text_dim: Color32::from_rgb(0x9A, 0xA4, 0xB1),
-            text_disabled: Color32::from_rgb(0x5C, 0x65, 0x71),
-            icon: Color32::from_rgb(0xC9, 0xD1, 0xDB),
-            hover: Color32::from_rgb(0x2F, 0x37, 0x44),
-            pressed: Color32::from_rgb(0x2A, 0x3D, 0x5E),
-            checked: Color32::from_rgb(0x28, 0x3B, 0x5C),
-            accent: Color32::from_rgb(0x5B, 0x8D, 0xF6),
-            accent_text: Color32::from_rgb(0x8A, 0xAF, 0xFA),
-            on_accent: Color32::WHITE,
-            input: Color32::from_rgb(0x15, 0x19, 0x1F),
-            input_border: Color32::from_rgb(0x44, 0x4D, 0x59),
-            group_label: Color32::from_rgb(0x8C, 0x96, 0xA3),
-            status_bar: Color32::from_rgb(0x1A, 0x1E, 0x24),
-            selection: Color32::from_rgb(0x26, 0x40, 0x6E),
-            menu: Color32::from_rgb(0x26, 0x2C, 0x34),
-            shadow: Color32::from_black_alpha(110),
-            green: Color32::from_rgb(0x3F, 0xC2, 0x82),
-            red: Color32::from_rgb(0xF0, 0x6A, 0x6A),
-            amber: Color32::from_rgb(0xF2, 0xB8, 0x48),
-            context: Color32::from_rgb(0x2C, 0xC2, 0xAE),
-            context_tint: Color32::from_rgb(0x1B, 0x33, 0x31),
-            control: Color32::from_rgb(0x3A, 0x42, 0x4D),
+            header: Color32::from_rgb(0x07, 0x0B, 0x14),
+            ribbon: Color32::from_rgb(0x0D, 0x14, 0x24),
+            tab_strip: Color32::from_rgb(0x07, 0x0B, 0x14),
+            canvas: Color32::from_rgb(0x05, 0x08, 0x10),
+            pane: Color32::from_rgb(0x0B, 0x12, 0x20),
+            pane_header: Color32::from_rgb(0x10, 0x1A, 0x2E),
+            border: Color32::from_rgb(0x1C, 0x2A, 0x44),
+            border_strong: Color32::from_rgb(0x2A, 0x3F, 0x63),
+            text: Color32::from_rgb(0xE6, 0xF1, 0xFF),
+            text_dim: Color32::from_rgb(0x8F, 0xA6, 0xC8),
+            text_disabled: Color32::from_rgb(0x4A, 0x5C, 0x7A),
+            icon: Color32::from_rgb(0x9E, 0xE7, 0xFF),
+            hover: Color32::from_rgb(0x12, 0x28, 0x4A),
+            pressed: Color32::from_rgb(0x0E, 0x3A, 0x5C),
+            checked: Color32::from_rgb(0x0F, 0x33, 0x52),
+            accent: Color32::from_rgb(0x22, 0xD3, 0xEE),
+            accent_text: Color32::from_rgb(0x67, 0xE8, 0xF9),
+            on_accent: Color32::from_rgb(0x03, 0x10, 0x18),
+            input: Color32::from_rgb(0x06, 0x0B, 0x15),
+            input_border: Color32::from_rgb(0x24, 0x40, 0x6A),
+            group_label: Color32::from_rgb(0x5F, 0xB7, 0xD9),
+            status_bar: Color32::from_rgb(0x06, 0x0A, 0x12),
+            selection: Color32::from_rgb(0x0E, 0x4C, 0x6B),
+            menu: Color32::from_rgb(0x0E, 0x17, 0x29),
+            shadow: Color32::from_rgba_unmultiplied(0x00, 0x00, 0x00, 0x99),
+            green: Color32::from_rgb(0x34, 0xF5, 0xA3),
+            red: Color32::from_rgb(0xFF, 0x5C, 0x8A),
+            amber: Color32::from_rgb(0xFF, 0xC2, 0x4B),
+            context: Color32::from_rgb(0xC0, 0x84, 0xFC),
+            context_tint: Color32::from_rgb(0x24, 0x16, 0x3A),
+            control: Color32::from_rgb(0x1E, 0x33, 0x54),
         }
     }
 
@@ -327,8 +327,8 @@ impl Metrics {
         Metrics {
             item_spacing: [6.0, 5.0],
             button_padding: [8.0, 3.0],
-            row_height: 22.0,
-            corner_radius: 5,
+            row_height: 23.0,
+            corner_radius: 8,
             body: 12.5,
             button_text: 12.5,
             small: 10.5,
@@ -1327,7 +1327,7 @@ mod tests {
         let theme = light();
         let back = Theme::parse("light", &theme.to_json().expect("json")).expect("its own file parses");
         assert_eq!(back, theme);
-        assert_eq!(hex(theme.tokens.shadow), "#0000001C", "the shadow keeps its alpha");
+        assert!(hex(theme.tokens.shadow).ends_with("33"), "the shadow keeps its alpha: {}", hex(theme.tokens.shadow));
     }
 
     #[test]
@@ -1422,7 +1422,7 @@ mod tests {
         assert_eq!(style.visuals.panel_fill, theme.tokens.pane);
         assert_eq!(style.visuals.widgets.inactive.bg_fill, theme.tokens.control);
         assert_eq!(style.spacing.item_spacing, egui::vec2(6.0, 5.0));
-        assert_eq!(style.spacing.interact_size.y, 22.0);
+        assert_eq!(style.spacing.interact_size.y, theme.metrics.row_height);
         assert_eq!(style.text_styles[&egui::TextStyle::Body], regular(12.5));
         assert_eq!(style.text_styles[&egui::TextStyle::Heading], semibold(17.0));
         assert_eq!(Tokens::get(&ctx), theme.tokens, "widgets read the applied colours back");

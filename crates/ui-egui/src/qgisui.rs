@@ -1686,8 +1686,11 @@ mod tool_audit {
         for src in SOURCES {
             // Toolbar buttons (icon, label, command), tool buttons (icon, label) and the layout's
             // buttons (icon, label).
-            for c in calls(src, "\n        button(ui, app, \"", 3) {
-                toolbar.push((c[0].clone(), c.get(1).cloned().unwrap_or_default(), c.get(2).cloned().unwrap_or_default()));
+            // At a line's start, however deep (a toolbar's buttons may sit in a closure).
+            for indent in ["\n        ", "\n            ", "\n                "] {
+                for c in calls(src, &format!("{indent}button(ui, app, \""), 3) {
+                    toolbar.push((c[0].clone(), c.get(1).cloned().unwrap_or_default(), c.get(2).cloned().unwrap_or_default()));
+                }
             }
             for c in calls(src, "tool_button(ui, app, \"", 2) {
                 toolbar.push((c[0].clone(), c.get(1).cloned().unwrap_or_default(), String::new()));
