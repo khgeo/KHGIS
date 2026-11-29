@@ -1061,7 +1061,14 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert!(h.state().session.map().layer_by_name("wells").is_some(), "added by a double-click");
+        let app = h.state();
+        let notices: Vec<&str> = app.session.notices.iter().map(|n| n.text.as_str()).collect();
+        let layers: Vec<&str> = app.session.map().layers.iter().map(|l| l.name.as_str()).collect();
+        assert!(
+            app.session.map().layer_by_name("wells").is_some(),
+            "added by a double-click: selected {:?}, layers {layers:?}, notices {notices:?}",
+            app.ui.qgis.browse.selected
+        );
     }
 
     /// A zip opens in place as a folder does, listing its layers with their geometry's icons; a
