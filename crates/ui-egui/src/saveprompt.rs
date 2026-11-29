@@ -185,7 +185,8 @@ mod tests {
     /// The desktop app on the World Atlas sample, never saved, drawing its frames.
     fn launch() -> Harness {
         let mut app = RustGisApp::with_sample();
-        app.start(&Default::default()).unwrap();
+        // Kept on the World Atlas (`--sample`), where KHGIS would start on its Cambodia map.
+        app.start(&crate::Start { blank: Some(false), ..Default::default() }).unwrap();
         egui_kittest::Harness::builder().with_size(vec2(1400.0, 860.0)).with_max_steps(64).build_ui_state(
             |ui, app: &mut RustGisApp| {
                 let ctx = ui.ctx().clone();
