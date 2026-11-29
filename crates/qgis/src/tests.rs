@@ -104,6 +104,8 @@ fn finished_runs_come_back_as_layers_and_messages() {
 #[test]
 fn bad_manifests_are_refused_or_skipped() {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    // Registered here too: the tests run in any order, and this one may be first.
+    register();
     assert!(set_manifests("not json").is_err());
     assert!(set_manifests("{}").is_err());
     // An algorithm without an id, and junk parameters, are skipped rather than crashing.
