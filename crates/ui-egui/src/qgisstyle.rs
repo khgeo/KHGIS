@@ -848,7 +848,56 @@ pub(crate) fn layer_rendering(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
             if l.raster.is_none() {
                 crate::panes::reference_scale_row(app, ui, l);
             }
+            scale_visibility(app, ui, l);
         });
+}
+
+/// Scale-dependent visibility, as QGIS sets it: the layer drawn only between a minimum scale
+/// (zoomed out, exclusive) and a maximum (zoomed in, inclusive); each can take the map's scale.
+fn scale_visibility(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
+    let current = app.session.map().scale().round();
+    let mut on = l.min_scale.is_some() || l.max_scale.is_some();
+    ui.add_space(4.0);
+    if ui.checkbox(&mut on, tl!("Scale-dependent visibility")).changed() {
+        // Turned on: from a tenth of the map's scale to ten times it, so the layer stays in view.
+        let p = if on && current.is_finite() && current > 0.0 {
+            json!({"layer": l.id, "min": (current * 10.0).round(), "max": (current / 10.0).round().max(1.0)})
+        } else {
+            json!({"layer": l.id})
+        };
+        let _ = app.run("layer.scaleRange", p);
+    }
+    if !on {
+        return;
+    }
+    egui::Grid::new(("qgis_scale_range", l.id)).num_columns(3).spacing(vec2(8.0, 6.0)).show(ui, |ui| {
+        let row = |app: &mut RustGisApp, ui: &mut Ui, label: &str, tip: &str, key: &str, v: Option<f64>| {
+            ui.label(tl!(label)).on_hover_text(tl!(tip));
+            ui.horizontal(|ui| {
+                ui.label("1 :");
+                let mut x = v.unwrap_or(0.0);
+                let r = ui.add(egui::DragValue::new(&mut x).range(0.0..=1.0e9).speed((x * 0.01).max(1.0)).max_decimals(0));
+                if crate::widgets::changed(&r) && Some(x) != v {
+                    crate::widgets::one_step_per_press(app, &r);
+                    let mut p = json!({"layer": l.id, "min": l.min_scale, "max": l.max_scale});
+                    p[key] = if x > 0.0 { json!(x) } else { Value::Null };
+                    let _ = app.run("layer.scaleRange", p);
+                }
+            });
+            if ui.small_button(tl!("Current")).on_hover_text(tl!("The map's scale now")).clicked() && current.is_finite() && current > 0.0 {
+                let mut p = json!({"layer": l.id, "min": l.min_scale, "max": l.max_scale});
+                p[key] = json!(current);
+                let _ = app.run("layer.scaleRange", p);
+            }
+            ui.end_row();
+        };
+        row(app, ui, "Minimum (exclusive)", "Zoomed out beyond this scale, the layer isn't drawn", "min", l.min_scale);
+        row(app, ui, "Maximum (inclusive)", "Zoomed in beyond this scale, the layer isn't drawn", "max", l.max_scale);
+    });
+    let shown = l.min_scale.is_none_or(|m| current < m) && l.max_scale.is_none_or(|m| current >= m);
+    if !shown {
+        ui.label(egui::RichText::new(tl!("Not drawn at the map's scale now")).small().weak());
+    }
 }
 
 /// The raster render types by QGIS's names.
@@ -1114,6 +1163,33 @@ mod tests {
         h.run_steps(2);
         assert!(fills(&h).is_empty());
         assert_eq!(h.state().session.map().layer_by_name("Countries").unwrap().renderer, before, "one step undoes it all");
+    }
+
+    /// Layer Styling opens with no layer picked; its Style menu copies a layer's style and pastes
+    /// it onto another of the same kind.
+    #[test]
+    fn style_menu_copies_and_pastes() {
+        let mut app = qgis_app();
+        app.session.active_layer = None;
+        app.ui.right_open.retain(|p| *p != RightPane::Symbology);
+        app.run("ui.pane.symbology", json!({})).expect("opens with no layer picked");
+        assert!(app.ui.right_open.contains(&RightPane::Symbology));
+        app.run("layer.select", json!({"layer": "Countries"})).unwrap();
+        let mut h = harness(app);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Style").click();
+        h.run_steps(3);
+        h.get_by_label("Copy Style").click();
+        h.run_steps(3);
+        assert!(h.state().ui.qgis.copied_style.is_some(), "copied");
+        h.state_mut().run("layer.select", json!({"layer": "Lakes"})).unwrap();
+        h.run_steps(3);
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Style").click();
+        h.run_steps(3);
+        h.get_by_label("Paste Style").click();
+        h.run_steps(3);
+        let map = h.state().session.map();
+        let renderer = |name: &str| serde_json::to_value(&map.layer_by_name(name).unwrap().renderer).unwrap();
+        assert_eq!(renderer("Lakes"), renderer("Countries"), "pasted");
     }
 
     /// Simple Fill names its colour Fill color, and the outline style symbols beside Outline color

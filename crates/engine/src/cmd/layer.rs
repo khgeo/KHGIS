@@ -277,6 +277,43 @@ pub fn commands() -> Vec<C> {
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_polygon_features)
         .params(r#"{"layer"?: name|id (default: the active layer containing polygons; hides polygon fills, keeping outlines and point/line symbols)}"#),
+        C::new("layer.copyStyle", "Copy Style", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            let l = s.map().layer(id).ok_or("no such layer")?;
+            let style = serde_json::to_value(l.style()).map_err(|e| e.to_string())?;
+            Ok(json!({"layer": l.name, "kind": l.style_kind(), "style": style}))
+        }).roles(&[]).effects(crate::policy::Effects::NONE).view()
+        .when(need_layer)
+        .params(r#"{"layer"?} → {"style": a style layer.pasteStyle takes}"#),
+        C::new("layer.pasteStyle", "Paste Style", "Style › Drawing", |s, p| {
+            let v = p.get("style").ok_or("style is required (as layer.copyStyle gives it)")?;
+            let st: rustgis_map::LayerStyle = serde_json::from_value(v.clone()).map_err(|e| format!("not a layer style: {e}"))?;
+            let id = s.layer_id(p)?;
+            // Checked before anything changes, so a refusal leaves no undo step.
+            s.map().layer(id).ok_or("no such layer")?.clone().apply_style(&st)?;
+            with(s, p, |l| {
+                let _ = l.apply_style(&st);
+            })
+        }).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r#"{"layer"?, "style": {…} (from layer.copyStyle, of a layer of the same kind)}"#),
+        C::new("layer.exportQml", "Save QGIS Style", "Style › Styles", |s, p| {
+            let id = s.layer_id(p)?;
+            let l = s.map().layer(id).ok_or("no such layer")?;
+            let (text, notes) = crate::qgispkg::layer_qml(l)?;
+            for n in &notes {
+                s.notify(n.clone(), false);
+            }
+            match p.get("path").and_then(Value::as_str) {
+                Some(path) => {
+                    rustgis_data::io::write_atomic(std::path::Path::new(path), text.as_bytes()).map_err(|e| e.to_string())?;
+                    Ok(json!({"path": path, "notes": notes}))
+                }
+                None => Ok(json!({"text": text, "notes": notes})),
+            }
+        }).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).view()
+        .when(need_feature_layer)
+        .params(r#"{"layer"?, "path"?: "*.qml"} → {"text"} (without path) or {"path"}; notes on what QGIS's style can't hold"#),
         C::new("layer.outline", "Outline", "Style › Drawing", |s, p| {
             let c = s.get_color(p, "color")?;
             let w = f(p, "width").map(|w| w.clamp(0.0, 20.0) as f32);
