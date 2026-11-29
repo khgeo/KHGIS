@@ -1053,7 +1053,14 @@ mod tests {
         let file = h.get_by_label("wells.geojson");
         file.click();
         file.click();
-        h.run_steps(4);
+        // Read on a thread of its own (and its properties beside it).
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.state().session.map().layer_by_name("wells").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert!(h.state().session.map().layer_by_name("wells").is_some(), "added by a double-click");
     }
 
