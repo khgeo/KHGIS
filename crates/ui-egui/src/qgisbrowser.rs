@@ -1156,6 +1156,7 @@ mod tests {
     /// Files show the icon of the geometry they hold, as QGIS's Browser does.
     #[test]
     fn files_show_their_geometrys_icon() {
+        use super::geometry_icon;
         let dir = tempfile::tempdir().unwrap();
         let shp = |t: i32| {
             let mut b = vec![0u8; 100];
