@@ -814,9 +814,16 @@ fn seen(s: &mut Session, view: &Value) -> Seen {
             let map = s.map();
             let styled = hash(&|h| {
                 for l in &map.layers {
-                    serde_json::to_string(&(&l.renderer, &l.labels, &l.line_strokes, &l.fill_layers, l.raster.as_ref().map(|r| &r.style)))
-                        .unwrap_or_default()
-                        .hash(h);
+                    serde_json::to_string(&(
+                        &l.renderer,
+                        &l.labels,
+                        &l.line_strokes,
+                        &l.fill_layers,
+                        &l.outline_dash,
+                        l.raster.as_ref().map(|r| &r.style),
+                    ))
+                    .unwrap_or_default()
+                    .hash(h);
                     for f in &l.dataset.fields {
                         (&f.name, format!("{:?}", f.ty)).hash(h);
                     }

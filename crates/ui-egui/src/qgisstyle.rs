@@ -420,7 +420,7 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
     // The picked node's properties.
     match picked {
         Node::Root => root_rows(app, ui, l, s, g),
-        Node::Simple => crate::panes::symbol_rows(app, ui, s, g),
+        Node::Simple => crate::panes::symbol_rows(app, ui, s, g, (!l.graphics).then_some(l.outline_dash)),
         Node::Fill(i) => crate::fill_editor::fill_rows(app, ui, i, &stack, None, &s, t),
     }
     ui.add_space(8.0);
@@ -431,8 +431,8 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
 /// The symbol's own rows, as QGIS's top node has them: its colour across the panel, and opacity.
 fn root_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Symbol, g: GeometryType) {
     egui::Grid::new(("qgis_root_rows", l.id)).num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
-        ui.label(tl!("Color"));
         let line = g == GeometryType::Polyline;
+        ui.label(tl!(if line { "Color" } else { "Fill color" }));
         let mut c = c32(if line { s.stroke } else { s.fill });
         let w = ui.available_width().max(120.0);
         let resp = ui
@@ -1114,6 +1114,30 @@ mod tests {
         h.run_steps(2);
         assert!(fills(&h).is_empty());
         assert_eq!(h.state().session.map().layer_by_name("Countries").unwrap().renderer, before, "one step undoes it all");
+    }
+
+    /// Simple Fill names its colour Fill color, and the outline style symbols beside Outline color
+    /// set the polygon outline's dashes, and solid again.
+    #[test]
+    fn simple_fill_outline_styles() {
+        let mut app = qgis_app();
+        app.run("layer.select", json!({"layer": "Countries"})).unwrap();
+        app.run("layer.symbology", json!({"type": "single"})).unwrap();
+        let mut h = harness(app);
+        assert!(h.query_by_label("Fill color").is_some());
+        let dash = |h: &egui_kittest::Harness<'_, RustGisApp>| {
+            h.state().session.map().layer_by_name("Countries").unwrap().outline_dash.map(|d| d.steps().len())
+        };
+        assert_eq!(dash(&h), None);
+        h.get_by_label("Dashed").click();
+        h.run_steps(3);
+        assert_eq!(dash(&h), Some(2));
+        h.get_by_label("Dash-dot").click();
+        h.run_steps(3);
+        assert_eq!(dash(&h), Some(4));
+        h.get_by_label("Solid").click();
+        h.run_steps(3);
+        assert_eq!(dash(&h), None);
     }
 
     /// Paletted/Unique values' table: Delete All empties it, + adds a value, Classify fills it again.
