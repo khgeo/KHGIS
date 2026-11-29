@@ -1172,7 +1172,7 @@ mod tests {
     fn style_menu_copies_and_pastes() {
         let mut app = qgis_app();
         app.session.active_layer = None;
-        app.ui.right_open.retain(|p| *p != RightPane::Symbology);
+        app.ui.close_right(RightPane::Symbology);
         app.run("ui.pane.symbology", json!({})).expect("opens with no layer picked");
         assert!(app.ui.right_open.contains(&RightPane::Symbology));
         app.run("layer.select", json!({"layer": "Countries"})).unwrap();
