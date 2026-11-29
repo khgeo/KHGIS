@@ -2737,6 +2737,118 @@ pub const REFERENCE_SCALES: (f64, f64) = (1.0, 1e9);
 /// far in, its lines would otherwise be drawn thousands of pixels wide.
 pub const SIZE_FACTORS: (f64, f64) = (0.01, 32.0);
 
+/// A layer's style alone, as Layer Styling's Copy Style takes it and Paste Style puts it on another
+/// layer: its symbology, stacked fills and strokes, outline style, labels, rendering (blending,
+/// opacity) and visibility range, or a raster's symbology. Read with the same checks a project
+/// file's layer is.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct LayerStyle {
+    /// The geometry the style was made for ("point", "line", "polygon", "table" or "raster").
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renderer: Option<Renderer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Labeling>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transparency: Option<f32>,
+    #[serde(default)]
+    pub min_scale: Option<f64>,
+    #[serde(default)]
+    pub max_scale: Option<f64>,
+    #[serde(default)]
+    pub blend: effects::Blend,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "symbology::de_strokes")]
+    pub line_strokes: Vec<symbology::LineStroke>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "fills::de_fills")]
+    pub fill_layers: Vec<fills::FillLayer>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_dash")]
+    pub outline_dash: Option<symbology::Dash>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
+    pub no_fill: Option<NoFill>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stroke_levels: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_marker_rotation")]
+    pub marker_rotation: Option<symbology::MarkerRotation>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_reference_scale")]
+    pub reference_scale: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raster: Option<raster::RasterStyle>,
+}
+
+impl Layer {
+    /// The kind of layer a style is for: a raster, or its geometry ("point", "line", "polygon",
+    /// "table").
+    pub fn style_kind(&self) -> &'static str {
+        if self.is_raster() {
+            return "raster";
+        }
+        match self.geometry_type() {
+            GeometryType::Point => "point",
+            GeometryType::Polyline => "line",
+            GeometryType::Polygon => "polygon",
+            GeometryType::None => "table",
+        }
+    }
+
+    /// This layer's style, to put on another layer.
+    pub fn style(&self) -> LayerStyle {
+        let raster = self.raster.as_ref().map(|r| r.style.clone());
+        LayerStyle {
+            kind: self.style_kind().to_string(),
+            renderer: raster.is_none().then(|| self.renderer.clone()),
+            labels: raster.is_none().then(|| self.labels.clone()),
+            transparency: Some(self.transparency),
+            min_scale: self.min_scale,
+            max_scale: self.max_scale,
+            blend: self.blend,
+            line_strokes: self.line_strokes.clone(),
+            fill_layers: self.fill_layers.clone(),
+            outline_dash: self.outline_dash,
+            no_fill: self.no_fill,
+            stroke_levels: self.stroke_levels,
+            marker_rotation: self.marker_rotation.clone(),
+            reference_scale: self.reference_scale,
+            raster,
+        }
+    }
+
+    /// Puts a style copied from a layer of the same kind on this one. Refused for another kind:
+    /// a polygon's fill means nothing to a line, a raster's colours nothing to features.
+    pub fn apply_style(&mut self, st: &LayerStyle) -> Result<(), String> {
+        let kind = self.style_kind();
+        if st.kind != kind {
+            return Err(format!(
+                "a {} layer's style can't be pasted onto a {kind} layer",
+                if st.kind.is_empty() { "different" } else { &st.kind }
+            ));
+        }
+        if let Some(r) = &st.renderer {
+            self.renderer = r.clone();
+        }
+        if let Some(l) = &st.labels {
+            self.labels = l.clone();
+        }
+        if let Some(t) = st.transparency {
+            self.transparency = t.clamp(0.0, 100.0);
+        }
+        self.min_scale = st.min_scale.filter(|v| v.is_finite() && *v > 0.0);
+        self.max_scale = st.max_scale.filter(|v| v.is_finite() && *v > 0.0);
+        self.blend = st.blend;
+        self.line_strokes = st.line_strokes.clone();
+        self.fill_layers = st.fill_layers.clone();
+        self.outline_dash = st.outline_dash;
+        self.no_fill = st.no_fill;
+        self.stroke_levels = st.stroke_levels;
+        self.marker_rotation = st.marker_rotation.clone();
+        self.reference_scale = st.reference_scale;
+        if let (Some(r), Some(style)) = (self.raster.as_mut(), &st.raster) {
+            r.style = style.clone();
+        }
+        Ok(())
+    }
+}
+
 /// A [`Layer::no_fill`] this version doesn't know (a later variant, another type, or edited by
 /// hand) reads as off, rather than failing the whole project.
 fn de_no_fill<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NoFill>, D::Error> {

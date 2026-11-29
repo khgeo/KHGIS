@@ -60,6 +60,8 @@ pub struct State {
     pub live: bool,
     /// With Live update off, the styled layer as the map last showed it: its id and a copy.
     pub staged: Option<(u32, Box<rustgis_engine::map::Layer>)>,
+    /// Layer Styling's Copy Style: the style taken (as `layer.copyStyle` gives it) and its kind.
+    pub copied_style: Option<(Value, String)>,
     /// Plugins › QGIS Plugins & Tools.
     pub bridge: Bridge,
     /// The project (`Session::opened`) whose maps were opened with editing off, as QGIS opens
@@ -1278,6 +1280,8 @@ fn styling_foot(app: &mut RustGisApp, ui: &mut Ui, foot: Rect, layer: Option<(u3
     } else {
         app.ui.qgis.staged = None;
     }
+    bar.add_space(6.0);
+    style_menu(app, &mut bar, layer);
     bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |bar| {
         let held = !app.ui.qgis.live && !raster;
         if crate::widgets::primary_button(bar, tl!("Apply"), held, vec2(80.0, 26.0))
@@ -1287,6 +1291,54 @@ fn styling_foot(app: &mut RustGisApp, ui: &mut Ui, foot: Rect, layer: Option<(u3
         {
             app.ui.qgis.staged = None;
             app.map.invalidate();
+        }
+    });
+}
+
+/// Layer Styling's Style menu, as QGIS's: Copy Style and Paste Style (onto a layer of the same
+/// kind), Load Style… and Save Style… as a QGIS `.qml` file.
+fn style_menu(app: &mut RustGisApp, ui: &mut Ui, layer: Option<(u32, bool)>) {
+    let Some((id, raster)) = layer else {
+        ui.add_enabled(false, egui::Button::new(tl!("Style")).small()).on_disabled_hover_text(tl!("Pick a layer to style"));
+        return;
+    };
+    let kind = app.session.map().layer(id).map(|l| l.style_kind()).unwrap_or("");
+    ui.menu_button(tl!("Style"), |ui| {
+        if ui.button(tl!("Copy Style")).clicked() {
+            match app.run("layer.copyStyle", json!({"layer": id})) {
+                Ok(v) => {
+                    app.ui.qgis.copied_style = Some((v["style"].clone(), v["kind"].as_str().unwrap_or("").to_string()));
+                    app.session.notify(tl!("Style copied").to_string(), false);
+                }
+                Err(e) => app.session.notify(e, true),
+            }
+            ui.close();
+        }
+        let fits = app.ui.qgis.copied_style.as_ref().is_some_and(|(_, k)| k == kind);
+        let paste = ui
+            .add_enabled(fits, egui::Button::new(tl!("Paste Style")))
+            .on_disabled_hover_text(tl!("Copy the style of a layer of the same kind first"));
+        if paste.clicked() {
+            if let Some((style, _)) = app.ui.qgis.copied_style.clone()
+                && let Err(e) = app.run_by_user("layer.pasteStyle", json!({"layer": id, "style": style}))
+            {
+                app.session.notify(e, true);
+            }
+            app.map.invalidate();
+            ui.close();
+        }
+        ui.separator();
+        if ui.add_enabled(!raster, egui::Button::new(tl!("Load Style…"))).on_hover_text(tl!("A QGIS layer style (.qml)")).clicked() {
+            if let Err(e) = app.run("ui.openItem", json!({"kind": "qgisStyle"})) {
+                app.session.notify(e, true);
+            }
+            ui.close();
+        }
+        if ui.add_enabled(!raster, egui::Button::new(tl!("Save Style…"))).on_hover_text(tl!("As a QGIS layer style (.qml)")).clicked() {
+            if let Err(e) = app.run("ui.saveQml", json!({"layer": id})) {
+                app.session.notify(e, true);
+            }
+            ui.close();
         }
     });
 }

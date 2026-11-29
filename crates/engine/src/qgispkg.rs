@@ -283,6 +283,20 @@ fn labeling_xml(l: &Layer) -> (bool, String) {
     (true, out)
 }
 
+/// A feature layer's style as a QGIS `.qml` document (Layer Styling's Save Style), with notes on
+/// what it couldn't carry.
+pub fn layer_qml(l: &Layer) -> Result<(String, Vec<String>), String> {
+    if l.is_raster() {
+        return Err("a raster's style is saved with the project, not as a QGIS layer style".into());
+    }
+    let mut notes = Vec::new();
+    let g = l.geometry_type();
+    let renderer = renderer_xml(l, g, 1.0, &mut notes);
+    let (on, labeling) = labeling_xml(l);
+    let opacity = (1.0 - l.transparency / 100.0).clamp(0.0, 1.0);
+    Ok((qml(&renderer, &labeling, on, opacity), notes))
+}
+
 /// A layer's style alone, as a `.qml` document (`layer_styles.styleQML`).
 fn qml(renderer: &str, labeling: &str, labels_on: bool, opacity: f32) -> String {
     format!(

@@ -356,6 +356,71 @@ fn world() -> &'static Vec<Geometry> {
     })
 }
 
+/// Natural Earth's 1:10m countries (public domain, v5.1.2: every vertex kept, rounded to 5
+/// decimal places, about a metre), zlib-compressed: the outline drawn when the map is zoomed in.
+const WORLD_DETAIL_ZLIB: &[u8] = include_bytes!("../data/ne_10m_admin_0_countries.geojson.zz");
+
+/// Ground resolution (metres a pixel) below which the detailed outline is drawn: about zoom 6,
+/// a country's scale, where the 1:110m outline's straight edges show.
+const DETAIL_RES: f64 = 2_500.0;
+
+static WORLD_DETAIL: OnceLock<Vec<Geometry>> = OnceLock::new();
+
+/// Reads the detailed outline, in Web Mercator, one polygon a part so each is culled on its own.
+fn read_world_detail() -> Vec<Geometry> {
+    let text = match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(WORLD_DETAIL_ZLIB, 64 << 20) {
+        Ok(b) => String::from_utf8(b).unwrap_or_default(),
+        Err(e) => {
+            log::warn!("detailed world outline unreadable: {e:?}");
+            return Vec::new();
+        }
+    };
+    match rustgis_data::io::read_geojson(&text, "world") {
+        Ok((ds, _)) => ds
+            .features
+            .into_iter()
+            .filter_map(|f| f.geometry)
+            .flat_map(|g| match g {
+                Geometry::Polygon(parts) => parts.into_iter().map(|p| Geometry::Polygon(vec![p])).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+            .map(|g| g.map_coords(&lonlat_to_merc))
+            .collect(),
+        Err(e) => {
+            log::warn!("detailed world outline unreadable: {e}");
+            Vec::new()
+        }
+    }
+}
+
+/// The detailed outline once it has been read. Natively it is read on a thread of its own the
+/// first time it's wanted (the 1:110m outline is drawn meanwhile, and the next frame has it); in
+/// the browser, which has one thread, it is read there and then.
+fn world_detail() -> Option<&'static Vec<Geometry>> {
+    if let Some(w) = WORLD_DETAIL.get() {
+        return Some(w);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Some(WORLD_DETAIL.get_or_init(read_world_detail))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static STARTED: AtomicBool = AtomicBool::new(false);
+        if !STARTED.swap(true, Ordering::SeqCst) {
+            let spawned = std::thread::Builder::new().name("world-outline".into()).spawn(|| {
+                WORLD_DETAIL.get_or_init(read_world_detail);
+            });
+            if spawned.is_err() {
+                // No thread to be had: read it here, once.
+                return Some(WORLD_DETAIL.get_or_init(read_world_detail));
+            }
+        }
+        None
+    }
+}
+
 /// The built-in world outline in longitude/latitude, for the globe.
 fn world_lonlat() -> &'static Vec<Geometry> {
     static W: [OnceLock<Vec<Geometry>>; 2] = [OnceLock::new(), OnceLock::new()];
@@ -3266,10 +3331,19 @@ fn render_frame(
         let fill = paint(land, 1.0);
         let stroke = (outline.a() > 0).then(|| (paint(outline, 1.0), 0.6));
         let custom_world = custom.then(|| world_in(&flat, &key));
-        let outlines: &Vec<Geometry> = match (&globe, &custom_world) {
-            (Some(_), _) => world_lonlat(),
-            (None, Some(w)) => w,
-            (None, None) => world(),
+        // Zoomed in on a flat Web Mercator map, Natural Earth's 1:10m outline (the 1:110m one's
+        // straight edges show at a country's scale); China's worldview keeps its own.
+        let detailed = (globe.is_none()
+            && custom_world.is_none()
+            && view.camera.res < DETAIL_RES
+            && sample_data::worldview() == sample_data::Worldview::Default)
+            .then(world_detail)
+            .flatten();
+        let outlines: &Vec<Geometry> = match (&globe, &custom_world, detailed) {
+            (Some(_), _, _) => world_lonlat(),
+            (None, Some(w), _) => w,
+            (None, None, Some(d)) => d,
+            (None, None, None) => world(),
         };
         for g in outlines {
             if let Geometry::Polygon(polys) = g
@@ -7047,6 +7121,12 @@ mod tests {
         let png = render_png(&mut m, &view).unwrap();
         assert!(png.len() > 1000);
         assert!(!world().is_empty());
+        // The detailed outline reads, Cambodia among it with the Tonle Sap as land (no hole).
+        let detail = read_world_detail();
+        assert!(detail.len() > 3_000, "{} parts", detail.len());
+        let tonle_sap = lonlat_to_merc(Coord::new(104.05, 12.85));
+        let covering = detail.iter().filter(|g| matches!(g, Geometry::Polygon(p) if p.iter().any(|rings| rings.len() == 1 && rings.first().is_some_and(|r| rustgis_data::geometry::ring_contains(r, tonle_sap))))).count();
+        assert_eq!(covering, 1, "the lake is inside Cambodia's outline");
     }
 
     #[test]

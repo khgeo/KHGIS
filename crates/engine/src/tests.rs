@@ -675,6 +675,43 @@ fn polygon_outline_dash_sets_clears_and_survives_save() {
 }
 
 #[test]
+fn a_style_is_copied_pasted_and_saved_as_qml() {
+    let mut s = world();
+    s.run("layer.outline", &json!({"layer": "Countries", "dash": [4, 2]})).unwrap();
+    s.run("layer.transparency", &json!({"layer": "Countries", "value": 30})).unwrap();
+    let copied = s.run("layer.copyStyle", &json!({"layer": "Countries"})).unwrap();
+    assert_eq!(copied["kind"], "polygon");
+    // Onto another polygon layer: its fill, outline style and opacity follow, as one undo step.
+    s.run("layer.addDataText", &json!({"name": "box", "fileName": "box.geojson", "text": r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}}]}"#})).unwrap();
+    let depth = s.undo_depth();
+    s.run("layer.pasteStyle", &json!({"layer": "box", "style": copied["style"]})).unwrap();
+    assert_eq!(s.undo_depth(), depth + 1);
+    let b = s.map().layer_by_name("box").unwrap();
+    assert!(b.outline_dash.is_some());
+    assert_eq!(b.transparency, 30.0);
+    let countries = s.map().layer_by_name("Countries").unwrap();
+    assert_eq!(serde_json::to_value(&b.renderer).unwrap(), serde_json::to_value(&countries.renderer).unwrap());
+    // Not onto a line layer, and junk is refused; neither leaves an undo step.
+    let depth = s.undo_depth();
+    assert!(s.run("layer.pasteStyle", &json!({"layer": "Rivers", "style": copied["style"]})).is_err());
+    assert!(s.run("layer.pasteStyle", &json!({"layer": "box", "style": 7})).is_err());
+    assert!(s.run("layer.pasteStyle", &json!({"layer": "box"})).is_err());
+    assert_eq!(s.undo_depth(), depth);
+    // As a QGIS style: a .qml document, noting the dashed outline it saves solid.
+    let q = s.run("layer.exportQml", &json!({"layer": "Countries"})).unwrap();
+    let text = q["text"].as_str().unwrap();
+    assert!(text.starts_with("<!DOCTYPE qgis") && text.contains("renderer-v2"), "{text}");
+    assert!(q["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("dashed")), "{q}");
+    let dir = std::env::temp_dir().join(format!("rustgis-qml-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("countries.qml");
+    s.run("layer.exportQml", &json!({"layer": "Countries", "path": path.display().to_string()})).unwrap();
+    // And read back by Load Style.
+    s.run("style.importQgis", &json!({"layer": "box", "path": path.display().to_string()})).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn line_strokes_stack_and_survive_save_and_undo() {
     use rustgis_map::{LineCap, LineJoin, LineStroke, Rgba};
     let mut s = world();

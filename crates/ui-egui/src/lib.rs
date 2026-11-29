@@ -2796,13 +2796,8 @@ impl RustGisApp {
             "ui.saveGpkgQgis" => return qgisui::save_gpkg(self),
             "ui.pane.sources" => self.ui.left = if self.ui.left == Some(LeftPane::Sources) { None } else { Some(LeftPane::Sources) },
             "ui.pane.geoprocessing" => toggle_right(&mut self.ui, RightPane::Geoprocessing),
-            "ui.pane.symbology" => {
-                // Showing its tab already open needs no layer.
-                if self.session.active_layer.is_none() && !self.ui.right_open.contains(&RightPane::Symbology) {
-                    return Err("select a layer in the Layers pane first".into());
-                }
-                toggle_right(&mut self.ui, RightPane::Symbology)
-            }
+            // Opens with no layer picked, as QGIS's Layer Styling does: it offers the map's layers.
+            "ui.pane.symbology" => toggle_right(&mut self.ui, RightPane::Symbology),
             "ui.pane.history" => toggle_right(&mut self.ui, RightPane::History),
             "ui.pane.details" => toggle_right(&mut self.ui, RightPane::Details),
             "ui.pane.editing" => toggle_right(&mut self.ui, RightPane::Editing),
@@ -3673,6 +3668,20 @@ impl RustGisApp {
                         rustgis_engine::data::io::write_atomic(std::path::Path::new(&path), &bytes).map_err(|e| e.to_string())?;
                         self.session.notify(i18n::fmt("Saved {name}", &[("name", &path)]), false);
                     }
+                }
+            }
+            // A feature layer's style as a QGIS .qml file: downloaded (web) or saved where asked.
+            "ui.saveQml" => {
+                let v = self.session.run("layer.exportQml", &json!({"layer": p.get("layer").cloned().unwrap_or(Value::Null)}))?;
+                let text = v["text"].as_str().unwrap_or("").to_string();
+                let id = self.session.layer_id(p)?;
+                let name = self.session.map().layer(id).map_or_else(|| "style".to_string(), |l| l.name.clone());
+                let file = format!("{}.qml", name.replace(['/', '\\', ':'], "_"));
+                if self.services.download.is_some() {
+                    self.download(&file, text.into_bytes());
+                } else if let Some(path) = dialogs::pick_save(&file, &["qml"], tl!("QGIS layer style")) {
+                    rustgis_engine::data::io::write_atomic(std::path::Path::new(&path), text.as_bytes()).map_err(|e| e.to_string())?;
+                    self.session.notify(i18n::fmt("Saved {name}", &[("name", &path)]), false);
                 }
             }
             "ui.openItem" => {
