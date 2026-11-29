@@ -1994,21 +1994,42 @@ fn file_layers(_s: &mut Session, p: &Value) -> CmdResult {
         }
         let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
         let zip = path.to_ascii_lowercase().ends_with(".zip");
-        let layers: Vec<String> = match crs.filter(|_| zip || rustgis_data::io::is_cityjson(path, &bytes)) {
+        // Each layer's name and the kind of geometry it holds ("point", "line", "polygon", "table").
+        let kind = |ds: &rustgis_data::Dataset| match ds.geometry_type {
+            rustgis_data::GeometryType::Point => "point",
+            rustgis_data::GeometryType::Polyline => "line",
+            rustgis_data::GeometryType::Polygon => "polygon",
+            rustgis_data::GeometryType::None => "table",
+        };
+        let read: Vec<(String, &'static str)> = match crs.filter(|_| zip || rustgis_data::io::is_cityjson(path, &bytes)) {
             Some(crs) => {
                 let crs = Some(rustgis_data::raster::Crs::parse(crs)?);
                 let read =
                     if zip { rustgis_data::io::read_zip_in(path, &bytes, crs) } else { rustgis_data::cityjson::read(path, &bytes, crs) };
-                read.map_err(err)?.into_iter().map(|(ds, _)| ds.name).collect()
+                read.map_err(err)?
+                    .into_iter()
+                    .map(|(ds, _)| {
+                        let k = kind(&ds);
+                        (ds.name, k)
+                    })
+                    .collect()
             }
             None if rustgis_data::io::is_multi_layer_name(path) || rustgis_data::io::is_cityjson(path, &bytes) => {
-                rustgis_data::io::read_layers(path, &bytes).map_err(err)?.into_iter().map(|l| l.dataset.name).collect()
+                rustgis_data::io::read_layers(path, &bytes)
+                    .map_err(err)?
+                    .into_iter()
+                    .map(|l| {
+                        let k = kind(&l.dataset);
+                        (l.dataset.name, k)
+                    })
+                    .collect()
             }
             // Not CityJSON: a single layer, listed below.
             None => Vec::new(),
         };
-        if !layers.is_empty() || rustgis_data::io::is_multi_layer_name(path) {
-            return Ok(json!({"count": layers.len(), "layers": layers}));
+        if !read.is_empty() || rustgis_data::io::is_multi_layer_name(path) {
+            let (layers, kinds): (Vec<String>, Vec<&str>) = read.into_iter().unzip();
+            return Ok(json!({"count": layers.len(), "layers": layers, "kinds": kinds}));
         }
     }
     let ext = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();

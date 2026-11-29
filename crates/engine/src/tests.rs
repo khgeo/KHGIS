@@ -2334,14 +2334,14 @@ fn project_extension_is_rgis_and_legacy_rgisx_opens() {
     let dir = std::env::temp_dir().join(format!("rustgis-ext-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     s.run("project.saveAs", &json!({"path": dir.join("atlas").display().to_string()})).unwrap();
-    let saved = dir.join("atlas.rgis");
-    assert!(saved.exists(), "a path without an extension gets .rgis");
+    let saved = dir.join(format!("atlas.{}", crate::project::EXTENSION));
+    assert!(saved.exists(), "a path without an extension gets .kgis");
     let legacy = dir.join("old.rgisx");
     std::fs::copy(&saved, &legacy).unwrap();
     let mut t = Session::new(Project::default());
     t.run("project.open", &json!({"path": legacy.display().to_string()})).unwrap();
     assert_eq!(t.map().layers.len(), 4);
-    for (name, is) in [("a.rgis", true), ("A.RGISX", true), ("a.rgismap", false), ("a.rgispkg", false), ("rgis", false)] {
+    for (name, is) in [("a.kgis", true), ("a.rgis", true), ("A.RGISX", true), ("a.rgismap", false), ("a.rgispkg", false), ("rgis", false)] {
         assert_eq!(crate::project::is_project_file(name), is, "{name}");
     }
     for (name, opens) in [("a.rgis", true), ("A.RGISPKG", true), ("rgispkg", false), ("a.geojson", false), ("a.rgismap", false)] {
@@ -16851,6 +16851,14 @@ fn zipped_shapefiles_add_as_layers() {
     s.run("project.saveAs", &json!({"path": project})).unwrap();
     s.run("project.open", &json!({"path": project})).unwrap();
     assert_eq!(s.map().layers.len(), 2);
+    // Listed with each layer's geometry (the Browser's icons), and one added by name.
+    let r = s.run("info.fileLayers", &json!({"path": path.display().to_string()})).unwrap();
+    assert_eq!(r["layers"], json!(["cities", "countries"]), "{r}");
+    assert_eq!(r["kinds"], json!(["point", "polygon"]), "{r}");
+    let mut s = Session::new(Project::default());
+    s.run("layer.addData", &json!({"path": path.display().to_string(), "layer": "countries"})).unwrap();
+    let names: Vec<&str> = s.map().layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["countries"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

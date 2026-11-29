@@ -308,7 +308,11 @@ fn province_at(lon: f64, lat: f64, khmer: bool) -> Option<String> {
             "MultiPolygon" => f["geometry"]["coordinates"].as_array()?.iter().collect(),
             _ => continue,
         };
-        let inside = polys.iter().any(|p| p.get(0).and_then(Value::as_array).is_some_and(|ring| point_in_ring(lon, lat, ring)));
+        // Inside a part's outer ring and none of its holes (Kandal's ring around Phnom Penh).
+        let inside = polys.iter().filter_map(|p| p.as_array()).any(|rings| {
+            let mut rings = rings.iter().filter_map(Value::as_array);
+            rings.next().is_some_and(|outer| point_in_ring(lon, lat, outer)) && !rings.any(|hole| point_in_ring(lon, lat, hole))
+        });
         if inside {
             let p = &f["properties"];
             let km = p["name_km"].as_str().unwrap_or("");
