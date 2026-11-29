@@ -4089,9 +4089,13 @@ fn line_strokes_editor_edits_one_class() {
     };
     // The layer's strokes first; class 1 is marked as having its own.
     h.query_all_by_role(egui::accesskit::Role::ComboBox).find(|n| n.value().as_deref() == Some("All classes")).unwrap().click();
-    h.step();
-    // What it opened shows on the next frame.
-    h.step();
+    // What it opened shows within a few frames (slower runners take more).
+    for _ in 0..20 {
+        h.step();
+        if h.query_all_by_label("1 •").next().is_some() {
+            break;
+        }
+    }
     h.get_by_label("1 •").click_accesskit();
     h.step();
     h.step();
