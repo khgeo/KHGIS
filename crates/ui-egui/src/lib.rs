@@ -393,6 +393,8 @@ pub struct LocalFolders {
     pub list: Box<dyn Fn(u32, String, Slot<Result<Vec<(String, bool)>, String>>)>,
     /// Reads a file at a path (and a Shapefile's parts beside it) into `inbox`, as a pick does.
     pub open: Box<dyn Fn(u32, String, String)>,
+    /// Reads a file's bytes at a path (a zip the Browser opens to list its layers).
+    pub read: Box<dyn Fn(u32, String, String, Slot<Result<Vec<u8>, String>>)>,
     /// Forgets a connected folder.
     pub forget: Box<dyn Fn(u32)>,
 }

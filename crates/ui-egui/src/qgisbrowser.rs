@@ -30,6 +30,26 @@ pub struct State {
     /// The layers of the files that hold several, by path: each layer's name and the icon it is
     /// drawn with, as their listings arrive (desktop).
     pub contents: HashMap<std::path::PathBuf, Slot<Result<Vec<(String, &'static str)>, String>>>,
+    /// The file (and the layer in it) picked with a click, whose properties show under the tree,
+    /// as QGIS's Browser shows them: its layers' kind, features, coordinate system, extent and
+    /// fields, read off the frame.
+    pub selected: Option<(std::path::PathBuf, Option<String>)>,
+    pub preview: Option<Slot<Result<serde_json::Value, String>>>,
+    /// The web app's multi-layer files, by (folder, path): their bytes as they arrive, and the
+    /// layers read from them (each name and icon).
+    pub web_files: HashMap<(u32, String), WebFile>,
+}
+
+/// A zip, KMZ, KML or GPX in a web folder, opened in the Browser.
+#[derive(Default)]
+pub struct WebFile {
+    pub bytes: Slot<Result<Vec<u8>, String>>,
+    pub layers: Option<Result<Vec<(String, &'static str)>, String>>,
+}
+
+/// The files the web app opens in place in the Browser: those it reads layers from in memory.
+fn web_holds_layers(name: &str) -> bool {
+    matches!(ext(name).as_str(), "zip" | "kmz" | "kml" | "gpx")
 }
 
 /// The files listed: vector and raster data, tables, databases and KHGIS files. A Shapefile is
@@ -83,6 +103,20 @@ const LISTED: &[&str] = &[
     "qgz",
 ];
 
+/// The Browser's connection nodes, as QGIS names them: (icon, name, the connection kinds listed).
+const CONNECTION_NODES: [(&str, &str, &[&str]); 10] = [
+    ("add_database", "PostgreSQL", &["postgres"]),
+    ("add_database", "MySQL / MariaDB", &["mysql"]),
+    ("add_database", "MS SQL Server", &["sqlserver"]),
+    ("globe_view", "WMS/WMTS", &["wms", "wmts"]),
+    ("globe_view", "WFS / OGC API - Features", &["wfs", "ogcapi"]),
+    ("globe_view", "WCS", &["wcs"]),
+    ("globe_view", "ArcGIS REST Servers", &["arcgis"]),
+    ("search", "STAC", &["stac"]),
+    ("package", "Cloud (S3)", &["s3"]),
+    ("globe_view", "Web Services (detected)", &["service", "csw"]),
+];
+
 fn ext(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
@@ -111,7 +145,6 @@ fn holds_layers(name: &str) -> bool {
 
 /// The icon for a layer inside a file, by the kind of geometry `info.fileLayers` says it holds
 /// (`container` names the file, for the kinds it doesn't say).
-#[cfg(not(target_arch = "wasm32"))]
 fn member_icon(kind: Option<&str>, container: &str) -> &'static str {
     match kind {
         Some("point") => "point_layer",
@@ -145,8 +178,15 @@ fn listed(name: &str, filter: &str) -> bool {
 
 /// One row of the tree: an icon and a name, clickable; its response.
 fn leaf(ui: &mut Ui, icon: &str, text: &str, t: &Tokens) -> egui::Response {
+    leaf_marked(ui, icon, text, t, false)
+}
+
+/// A row of the tree, marked when it is the one picked.
+fn leaf_marked(ui: &mut Ui, icon: &str, text: &str, t: &Tokens, on: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
-    if resp.hovered() {
+    if on {
+        ui.painter().rect_filled(r, 3.0, t.checked);
+    } else if resp.hovered() {
         ui.painter().rect_filled(r, 3.0, t.hover);
     }
     let ir = egui::Rect::from_min_size(egui::pos2(r.min.x + 2.0, r.min.y + 2.0), vec2(16.0, 16.0));
@@ -270,7 +310,11 @@ fn dir_node(
                 file_node(app, ui, &p, &name, icon, t);
             } else {
                 let icon = if name.to_lowercase().ends_with(".gdb") { "database" } else { file_icon(&name) };
-                let resp = leaf(ui, icon, &name, t).on_hover_text(tl!("Double-click to add it to the map"));
+                let on = app.ui.qgis.browse.selected.as_ref().is_some_and(|(sp, l)| *sp == p && l.is_none());
+                let resp = leaf_marked(ui, icon, &name, t, on).on_hover_text(tl!("Double-click to add it to the map"));
+                if resp.clicked() {
+                    select(app, &p, None);
+                }
                 if resp.double_clicked() {
                     open_path(app, &p);
                 }
@@ -332,7 +376,11 @@ fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &
             }
             Some(Ok(layers)) => {
                 for (layer, icon) in layers.into_iter().filter(|(n, _)| filter.is_empty() || n.to_lowercase().contains(&filter)).take(500) {
-                    let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click to add it to the map"));
+                    let on = app.ui.qgis.browse.selected.as_ref().is_some_and(|(sp, l)| sp == path && l.as_deref() == Some(layer.as_str()));
+                    let resp = leaf_marked(ui, icon, &layer, t, on).on_hover_text(tl!("Double-click to add it to the map"));
+                    if resp.clicked() {
+                        select(app, path, Some(&layer));
+                    }
                     let mut add = resp.double_clicked();
                     resp.context_menu(|ui| {
                         if ui.button(tl!("Add Layer to Project")).clicked() {
@@ -361,6 +409,211 @@ fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &
         path_items(app, ui, path, false);
     });
     resp
+}
+
+/// Picks a file (or a layer in it) and starts reading its properties off the frame: a scratch
+/// session adds it and describes what it added. A project or layout file is described by its
+/// file alone.
+#[cfg(not(target_arch = "wasm32"))]
+fn select(app: &mut RustGisApp, path: &std::path::Path, layer: Option<&str>) {
+    let key = (path.to_path_buf(), layer.map(str::to_string));
+    if app.ui.qgis.browse.selected.as_ref() == Some(&key) {
+        return;
+    }
+    app.ui.qgis.browse.selected = Some(key);
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if rustgis_engine::project::opens_as_project(&name)
+        || matches!(ext(&name).as_str(), "qgs" | "qgz" | "rgismap" | "rgismpk" | "rgislyr" | "rgislayout")
+    {
+        app.ui.qgis.browse.preview = None;
+        return;
+    }
+    let slot: Slot<Result<serde_json::Value, String>> = Default::default();
+    let out = slot.clone();
+    let mut q = json!({"path": path.display().to_string()});
+    if let Some(l) = layer {
+        q["layer"] = json!(l);
+    }
+    std::thread::spawn(move || {
+        let r = describe(&q);
+        *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+    });
+    app.ui.qgis.browse.preview = Some(slot);
+}
+
+/// What a file holds, as `info.project` lists the layers of a scratch session it was added to,
+/// each with its coordinate system.
+#[cfg(not(target_arch = "wasm32"))]
+fn describe(q: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let mut s = rustgis_engine::Session::new(rustgis_engine::Project::default());
+    s.run("layer.addData", q)?;
+    let mut info = s.run("info.project", &json!({"includeFields": true}))?;
+    let crs: Vec<String> = s
+        .map()
+        .layers
+        .iter()
+        .map(|l| {
+            let c = match &l.raster {
+                Some(r) => r.data.as_ref().map(|d| d.crs),
+                None => l.dataset.crs,
+            };
+            c.map_or_else(|| "EPSG:4326".to_string(), |c| c.label())
+        })
+        .collect();
+    if let Some(layers) = info.get_mut("layers").and_then(serde_json::Value::as_array_mut) {
+        for (l, c) in layers.iter_mut().zip(crs) {
+            l["crs"] = json!(c);
+        }
+    }
+    Ok(json!({"layers": info["layers"].clone()}))
+}
+
+/// The picked file's properties, under the tree: its name, size and date, then each layer's kind,
+/// features or size, coordinate system, extent and fields, and Add to Map.
+#[cfg(not(target_arch = "wasm32"))]
+fn properties(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let Some((path, layer)) = app.ui.qgis.browse.selected.clone() else { return };
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("Properties")).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("×").on_hover_text(tl!("Close")).clicked() {
+                app.ui.qgis.browse.selected = None;
+                app.ui.qgis.browse.preview = None;
+            }
+            if ui.small_button(tl!("Add to Map")).clicked() {
+                let r = match &layer {
+                    Some(l) => crate::readjob::run(app, "layer.addData", json!({"path": path.display().to_string(), "layer": l})),
+                    None => {
+                        open_path(app, &path);
+                        Ok(serde_json::Value::Null)
+                    }
+                };
+                if let Err(e) = r {
+                    app.session.notify(e, true);
+                }
+                app.map.invalidate();
+            }
+        });
+    });
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let meta = std::fs::metadata(&path).ok();
+    egui::ScrollArea::vertical().id_salt("qgis_browser_properties").auto_shrink([false, false]).show(ui, |ui| {
+        egui::Grid::new("qgis_browser_props").num_columns(2).spacing(vec2(10.0, 3.0)).striped(true).show(ui, |ui| {
+            let mut row = |k: &str, v: String| {
+                ui.label(egui::RichText::new(k).color(t.text_dim));
+                ui.add(egui::Label::new(v).wrap());
+                ui.end_row();
+            };
+            row(tl!("File"), name.clone());
+            if let Some(l) = &layer {
+                row(tl!("Layer"), l.clone());
+            }
+            row(tl!("Folder"), path.parent().map(|p| p.display().to_string()).unwrap_or_default());
+            if let Some(m) = &meta {
+                if m.is_file() {
+                    row(tl!("Size"), human_size(m.len()));
+                }
+                if let Some(age) = m.modified().ok().and_then(|t| t.elapsed().ok()) {
+                    row(tl!("Modified"), human_age(age.as_secs()));
+                }
+            }
+        });
+        let got = app.ui.qgis.browse.preview.as_ref().map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        match got {
+            None => {}
+            Some(None) => {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(egui::RichText::new(tl!("Reading…")).small().weak());
+                });
+                ui.ctx().request_repaint_after(web_time::Duration::from_millis(150));
+            }
+            Some(Some(Err(e))) => {
+                ui.label(egui::RichText::new(e).small().color(t.red));
+            }
+            Some(Some(Ok(v))) => {
+                for l in v["layers"].as_array().into_iter().flatten() {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(l["name"].as_str().unwrap_or("")).strong());
+                    egui::Grid::new(("qgis_browser_layer_props", l["id"].as_u64()))
+                        .num_columns(2)
+                        .spacing(vec2(10.0, 3.0))
+                        .striped(true)
+                        .show(ui, |ui| {
+                            let mut row = |k: &str, v: String| {
+                                ui.label(egui::RichText::new(k).color(t.text_dim));
+                                ui.add(egui::Label::new(v).wrap());
+                                ui.end_row();
+                            };
+                            row(tl!("Type"), l["type"].as_str().unwrap_or("").to_string());
+                            if let Some(n) = l["features"].as_u64() {
+                                row(tl!("Features"), n.to_string());
+                            }
+                            if l["size"].is_array() {
+                                let n = |i: usize| l["size"].get(i).and_then(serde_json::Value::as_u64).unwrap_or(0);
+                                row(
+                                    tl!("Size"),
+                                    crate::i18n::fmt(
+                                        "{w} × {h} px, {b} bands",
+                                        &[("w", &n(0).to_string()), ("h", &n(1).to_string()), ("b", &n(2).to_string())],
+                                    ),
+                                );
+                            }
+                            row(tl!("CRS"), l["crs"].as_str().unwrap_or("").to_string());
+                            if let Some(e) = l["extent"].as_array().filter(|e| e.len() == 4) {
+                                let f =
+                                    |i: usize| e.get(i).and_then(serde_json::Value::as_f64).map_or_else(String::new, |v| format!("{v:.4}"));
+                                row(tl!("Extent"), format!("{}, {} : {}, {}", f(0), f(1), f(2), f(3)));
+                            }
+                            if let Some(fields) = l["fields"].as_array().filter(|f| !f.is_empty()) {
+                                let list: Vec<&str> = fields.iter().filter_map(serde_json::Value::as_str).take(40).collect();
+                                let more = fields.len().saturating_sub(40);
+                                let mut text = list.join("\n");
+                                if more > 0 {
+                                    text.push_str(&crate::i18n::fmt("\n… {n} more", &[("n", &more.to_string())]));
+                                }
+                                row(tl!("Fields"), text);
+                            }
+                        });
+                }
+            }
+        }
+    });
+}
+
+/// A size in bytes as people read it.
+#[cfg(not(target_arch = "wasm32"))]
+fn human_size(n: u64) -> String {
+    match n {
+        0..1_024 => format!("{n} B"),
+        1_024..1_048_576 => format!("{:.1} KB", n as f64 / 1_024.0),
+        1_048_576..1_073_741_824 => format!("{:.1} MB", n as f64 / 1_048_576.0),
+        _ => format!("{:.2} GB", n as f64 / 1_073_741_824.0),
+    }
+}
+
+/// How long ago, in the largest whole unit.
+#[cfg(not(target_arch = "wasm32"))]
+fn human_age(secs: u64) -> String {
+    let (n, unit) = match secs {
+        0..60 => return tl!("just now").to_string(),
+        60..3_600 => (secs / 60, "minutes"),
+        3_600..86_400 => (secs / 3_600, "hours"),
+        86_400..2_592_000 => (secs / 86_400, "days"),
+        2_592_000..31_536_000 => (secs / 2_592_000, "months"),
+        _ => (secs / 31_536_000, "years"),
+    };
+    crate::i18n::fmt(
+        match unit {
+            "minutes" => "{n} minutes ago",
+            "hours" => "{n} hours ago",
+            "days" => "{n} days ago",
+            "months" => "{n} months ago",
+            _ => "{n} years ago",
+        },
+        &[("n", &n.to_string())],
+    )
 }
 
 /// A folder the browser was let read, at `path` inside it, opened in place.
@@ -397,6 +650,8 @@ fn web_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, path: &str, label: &
                     let inner = if path.is_empty() { name.clone() } else { format!("{path}/{name}") };
                     if dir {
                         web_node(app, ui, folder, &inner, &name, "folder", t);
+                    } else if web_holds_layers(&name) {
+                        web_file_node(app, ui, folder, path, &name, t);
                     } else {
                         let resp = leaf(ui, file_icon(&name), &name, t).on_hover_text(tl!("Double-click to add it to the map"));
                         let mut add = resp.double_clicked();
@@ -414,6 +669,112 @@ fn web_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, path: &str, label: &
             }
         }
     })
+}
+
+/// A zip, KMZ, KML or GPX in a web folder, opened in place: read whole when it opens, its layers
+/// listed (with their geometry's icons); a double-click adds one, the file's menu adds them all.
+fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name: &str, t: &Tokens) -> egui::Response {
+    let key = (folder, if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") });
+    let id = egui::Id::unique(("qgis_browser_web_file", key.clone(), app.ui.qgis.browse.generation));
+    let resp = node(ui, id, false, file_icon(name), name, t, |ui| {
+        if !app.ui.qgis.browse.web_files.contains_key(&key) {
+            let file = WebFile::default();
+            if let Some(f) = &app.services.local_folders {
+                (f.read)(folder, dir.to_string(), name.to_string(), file.bytes.clone());
+            }
+            app.ui.qgis.browse.web_files.insert(key.clone(), file);
+        }
+        let Some(file) = app.ui.qgis.browse.web_files.get_mut(&key) else { return };
+        // Read once the bytes are here (the browser has one thread: this is where it reads).
+        if file.layers.is_none() {
+            let got = file.bytes.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            match got {
+                None => {
+                    ui.label(egui::RichText::new(tl!("Reading…")).small().weak());
+                    return;
+                }
+                Some(Err(e)) => file.layers = Some(Err(e)),
+                Some(Ok(bytes)) => {
+                    file.layers = Some(
+                        rustgis_engine::data::io::read_layers(name, &bytes)
+                            .map(|reads| {
+                                reads
+                                    .into_iter()
+                                    .map(|r| {
+                                        let kind = match r.dataset.geometry_type {
+                                            rustgis_engine::data::GeometryType::Point => "point",
+                                            rustgis_engine::data::GeometryType::Polyline => "line",
+                                            rustgis_engine::data::GeometryType::Polygon => "polygon",
+                                            rustgis_engine::data::GeometryType::None => "table",
+                                        };
+                                        (r.dataset.name, member_icon(Some(kind), name))
+                                    })
+                                    .collect()
+                            })
+                            .map_err(|e| e.to_string()),
+                    );
+                }
+            }
+        }
+        let layers = file.layers.clone();
+        match layers {
+            None => {}
+            Some(Err(e)) => {
+                ui.label(egui::RichText::new(e).small().color(t.red));
+                if ui.small_button(tl!("Try again")).clicked() {
+                    app.ui.qgis.browse.web_files.remove(&key);
+                }
+            }
+            Some(Ok(layers)) if layers.is_empty() => {
+                ui.label(egui::RichText::new(tl!("No layers")).small().weak());
+            }
+            Some(Ok(layers)) => {
+                for (layer, icon) in layers.into_iter().take(500) {
+                    let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click to add it to the map"));
+                    let mut add = resp.double_clicked();
+                    resp.context_menu(|ui| {
+                        if ui.button(tl!("Add Layer to Project")).clicked() {
+                            add = true;
+                            ui.close();
+                        }
+                    });
+                    if add {
+                        web_add(app, &key, name, Some(&layer));
+                    }
+                }
+            }
+        }
+    });
+    let resp = resp.on_hover_text(tl!("Click to see its layers"));
+    resp.context_menu(|ui| {
+        if ui.button(tl!("Add All Layers to Project")).clicked() {
+            if app.ui.qgis.browse.web_files.contains_key(&key) {
+                web_add(app, &key, name, None);
+            } else if let Some(f) = &app.services.local_folders {
+                (f.open)(folder, dir.to_string(), name.to_string());
+            }
+            ui.close();
+        }
+    });
+    resp
+}
+
+/// Adds a web folder's file read into memory: one layer of it, or all.
+fn web_add(app: &mut RustGisApp, key: &(u32, String), name: &str, layer: Option<&str>) {
+    use base64::Engine;
+    let bytes = app.ui.qgis.browse.web_files.get(key).and_then(|f| f.bytes.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    let Some(Ok(bytes)) = bytes else {
+        app.session.notify(tl!("The file is still being read").to_string(), false);
+        return;
+    };
+    let mut p = json!({"fileName": name, "data": base64::engine::general_purpose::STANDARD.encode(&bytes)});
+    if let Some(l) = layer {
+        p["layer"] = json!(l);
+    }
+    if let Err(e) = app.run("layer.addDataBytes", p) {
+        app.session.notify(e, true);
+    }
+    app.map.invalidate();
 }
 
 /// Takes the connected folders when their answer has come.
@@ -478,6 +839,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             if r.clicked() {
                 app.ui.qgis.browse.listings.clear();
                 app.ui.qgis.browse.contents.clear();
+                app.ui.qgis.browse.web_files.clear();
                 app.ui.qgis.browse.generation = app.ui.qgis.browse.generation.wrapping_add(1);
             }
             let r = crate::widgets::icon_button(ui, "collapse_all", tl!("Collapse All"));
@@ -492,9 +854,17 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
     });
     ui.separator();
-    egui::ScrollArea::vertical().id_salt("qgis_browser_tree").auto_shrink([false, false]).show(ui, |ui| {
+    // The picked file's properties take the lower part of the panel, as in QGIS.
+    let props = app.ui.qgis.browse.selected.is_some() && !cfg!(target_arch = "wasm32");
+    let tree_h = if props { (ui.available_height() * 0.6).max(120.0) } else { ui.available_height() };
+    egui::ScrollArea::vertical().id_salt("qgis_browser_tree").max_height(tree_h).auto_shrink([false, false]).show(ui, |ui| {
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| tree(app, ui, web, t));
     });
+    #[cfg(not(target_arch = "wasm32"))]
+    if props {
+        ui.separator();
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| properties(app, ui, t));
+    }
 }
 
 fn tree(app: &mut RustGisApp, ui: &mut Ui, web: bool, t: &Tokens) {
@@ -588,6 +958,27 @@ fn tree(app: &mut RustGisApp, ui: &mut Ui, web: bool, t: &Tokens) {
             }
         }
     });
+    // The saved connections, by kind, as QGIS's Browser lists its providers: each opens to what
+    // it offers (Data Sources' tree), and New Connection… adds one of that kind.
+    let list = crate::sourcespane::connections_snapshot(app);
+    for (icon, label, kinds) in CONNECTION_NODES {
+        let database = kinds.iter().any(|k| rustgis_engine::connections::DATABASE_KINDS.contains(k));
+        if database && cfg!(target_arch = "wasm32") {
+            continue;
+        }
+        let id = egui::Id::unique(("qgis_browser_connections", label, generation));
+        node(ui, id, false, icon, tl!(label), t, |ui| {
+            for c in list.iter().filter(|c| kinds.contains(&c.kind.as_str())) {
+                crate::sourcespane::connection_row(app, ui, t, c);
+            }
+            let first = kinds.first().copied().unwrap_or("service");
+            if leaf(ui, "plus", tl!("New Connection…"), t).clicked()
+                && let Err(e) = app.run("ui.connection", json!({"kind": first}))
+            {
+                app.session.notify(e, true);
+            }
+        });
+    }
     // The project's maps and layouts.
     node(ui, egui::Id::unique(("qgis_browser_project", generation)), true, "logo", tl!("Project"), t, |ui| {
         let maps: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
@@ -707,6 +1098,17 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(h.query_by_label("wells").is_some(), "its layers are listed");
+        // A click shows its properties under the tree, read off the frame.
+        h.get_by_label("wells").click();
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.query_all_by_label("EPSG:4326").next().is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(h.query_all_by_label("Features").next().is_some(), "its properties show");
+        assert!(h.query_all_by_label("EPSG:4326").next().is_some(), "with its coordinate system");
         let layer = h.get_by_label("roads");
         layer.click();
         layer.click();
