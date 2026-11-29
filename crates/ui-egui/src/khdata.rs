@@ -446,14 +446,17 @@ mod tests {
 
     #[test]
     fn dem_tiles_cover_the_box() {
+        // Within one degree of latitude (11°N), across two of longitude (104°E, 105°E).
         let t = dem_tiles([104.4, 11.2, 105.3, 11.9]);
-        assert_eq!(t.len(), 4);
+        assert_eq!(t.len(), 2);
+        assert!(t[1].contains("_N11_00_E105_00_"), "{}", t[1]);
+        assert_eq!(dem_tiles([104.4, 10.8, 105.3, 11.9]).len(), 4);
         assert!(t[0].ends_with("Copernicus_DSM_COG_10_N11_00_E104_00_DEM/Copernicus_DSM_COG_10_N11_00_E104_00_DEM.tif"));
     }
 
     #[test]
     fn every_theme_is_a_narrow_query_over_a_large_province() {
-        let b = bbox(&provinces().into_iter().find(|p| p.0 == "Mondulkiri").unwrap().3).unwrap();
+        let b = bbox(&provinces().into_iter().find(|p| p.0 == "Mondul Kiri").unwrap().3).unwrap();
         for (_, en, _, tags) in THEMES {
             assert!(rustgis_engine::render::rustgis_tiles::overpass::Query::new(b, None, Some(tags)).is_ok(), "{en}");
         }

@@ -959,7 +959,7 @@ impl Default for UiState {
             dark_follows_system: true,
             // KHGIS starts in Khmer. Settings › Language switches it (including back to
             // `auto`, which follows the system or browser); the choice is remembered.
-            language: "km".into(),
+            language: if cfg!(test) { i18n::AUTO.into() } else { "km".into() },
             worldview: i18n::AUTO.into(),
             start_with: StartWith::Sample,
             ask_layers: true,
