@@ -186,6 +186,10 @@ pub struct Layer {
     /// [`fills::FillLayer`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "fills::de_fills")]
     pub fill_layers: Vec<fills::FillLayer>,
+    /// A polygon layer's outline style: its dash pattern in points (dash, gap, … in turn), or
+    /// `None` for a solid outline. A pattern out of range in a project file is brought into range.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_dash")]
+    pub outline_dash: Option<symbology::Dash>,
     /// How No Fill hides the polygon fills, while it is on: a new symbology, a fill colour or a
     /// fill in the symbol's colour shows them again. A fill colour chosen transparent isn't this.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
@@ -429,6 +433,7 @@ impl Layer {
             extrusion: None,
             line_strokes: Vec::new(),
             fill_layers: Vec::new(),
+            outline_dash: None,
             no_fill: None,
             stroke_levels: false,
             marker_rotation: None,
@@ -2876,6 +2881,7 @@ impl Layer {
             extrusion: _,
             line_strokes: _,
             fill_layers: _,
+            outline_dash: _,
             no_fill: _,
             stroke_levels: _,
             marker_rotation: _,

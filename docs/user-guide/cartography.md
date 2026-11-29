@@ -127,13 +127,20 @@ projects.
 
 For polygons, **No Fill** in the Symbology pane or **Style › Drawing** draws only the outlines.
 It keeps each symbol's outline colour and width, including in Unique Values and Graduated Colors,
-without changing the classes. Change the outline with **Outline color** and **Outline width** in
-the Single Symbol editor, or `layer.outline` for all classes. Undo restores the previous fills;
+without changing the classes. Change the outline with **Outline color**, its style (the symbols
+beside the colour: solid, dashed, dotted, dash-dot and long dash, in proportion to the outline's
+width) and **Outline width** in the Single Symbol editor (Layer Styling's **Simple Fill**, whose
+**Fill color** is the inside), or `layer.outline` for all classes. Undo restores the previous fills;
 the colour picker's opacity control can also make a fill visible again. By command:
 
 ```text
 layer.noFill={"layer":"Countries"}
+layer.outline={"layer":"Countries","dash":[4,2]}
+layer.outline={"layer":"Countries","dash":null}
 ```
+
+A dashed outline's `dash` lists dash and gap lengths in points, in turn (at most 8); `null` makes
+it solid again. A line layer's dashes are set on its strokes (`layer.lineStrokes`).
 
 A GeoJSON with mixed geometry keeps its points, lines and polygons in one layer, classified by its
 most common geometry family. **No Fill** and the **Fills** editor are also available when that

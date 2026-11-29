@@ -696,6 +696,32 @@ impl Ctx<'_> {
         self.outline_px(pm, path, p, px, if small { LineJoin::Miter } else { LineJoin::Round });
     }
 
+    /// A polygon with a dashed outline (`Layer::outline_dash`): filled with its stacked `fills`
+    /// or the symbol's fill, then outlined with the pattern (solid where the pattern would be
+    /// more dashes than [`MAX_DASHES`] or less than a pixel a round, as a dashed line is).
+    fn dashed_polygon(
+        &self,
+        pm: &mut Canvas,
+        polys: &[Vec<Vec<Coord>>],
+        s: &Symbol,
+        fills: &[rustgis_map::fills::FillLayer],
+        d: &rustgis_map::symbology::Dash,
+    ) {
+        let Some(path) = self.polygon_path(polys) else { return };
+        if !fills.is_empty() {
+            self.filled(pm, polys, &Symbol { stroke_width: 0.0, ..*s }, fills);
+        } else if s.fill.a() > 0 {
+            pm.fill_path(&path, &paint(s.fill, 1.0), FillRule::EvenOdd, Transform::identity(), None);
+        }
+        let w = s.stroke_width * self.ppp;
+        if !w.is_finite() || w <= 0.0 || s.stroke.a() == 0 {
+            return;
+        }
+        let dash = self.dash(d, &path).and_then(|steps| tiny_skia::StrokeDash::new(steps, 0.0));
+        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: LineJoin::Round, dash, ..Stroke::default() };
+        pm.stroke_path(&path, &paint(s.stroke, 1.0), &st, Transform::identity(), None);
+    }
+
     /// Strokes a line's parts `w` points wide (half a pixel at least), with round caps and joins.
     fn line(&self, pm: &mut Canvas, parts: &[Vec<Coord>], p: &Paint, w: f32) {
         let mut pb = PathBuilder::new();
@@ -3694,6 +3720,8 @@ fn render_frame(
                 && !layer.has_fills()
                 && layer.marker_rotation.is_none()
                 && layer.diagram.is_none()
+                // A dashed polygon outline is stroked on the CPU.
+                && layer.outline_dash.is_none()
                 // Symbols and classes by expression are styled per feature on the CPU.
                 && layer.symbol_by.is_empty()
                 && layer.renderer.expression().is_none()
@@ -3806,6 +3834,8 @@ fn render_frame(
                     let levels = layer.stroke_levels && layer.has_strokes();
                     // Polygons with stacked fills (patterns) draw them in place of their single fill.
                     let has_fills = layer.has_fills();
+                    // A dashed polygon outline (none in wireframe, which draws plain outlines).
+                    let outline_dash = layer.outline_dash.filter(|_| !ctx.wireframe && !layer.graphics);
                     let mut stacked: Vec<(&[Vec<Coord>], Symbol, &[LineStroke])> = Vec::new();
                     for (row, g) in drawn.iter().enumerate() {
                         let Some(g) = g else { continue };
@@ -3858,7 +3888,7 @@ fn render_frame(
                             && strokes.is_empty()
                             && let Some(e) = extents.get(row)
                             && (ctx.splat(dest, e, g, &splat_sym)
-                                || (!gpu && direct && fills.is_empty() && ctx.small_polygon(dest, e, g, &sym)))
+                                || (!gpu && direct && fills.is_empty() && outline_dash.is_none() && ctx.small_polygon(dest, e, g, &sym)))
                         {
                             continue;
                         }
@@ -3876,6 +3906,11 @@ fn render_frame(
                             }
                             Geometry::Line(parts) if !strokes.is_empty() && levels => stacked.push((parts, sym, strokes)),
                             Geometry::Line(parts) if !strokes.is_empty() => stroke_paths.draw(ctx, dest, parts, &sym, strokes),
+                            Geometry::Polygon(polys) if outline_dash.is_some() => {
+                                if let Some(d) = &outline_dash {
+                                    ctx.dashed_polygon(dest, polys, &sym, fills, d)
+                                }
+                            }
                             Geometry::Polygon(polys) if !fills.is_empty() => ctx.filled(dest, polys, &sym, fills),
                             _ => ctx.feature(dest, g, &sym),
                         }
@@ -9534,6 +9569,39 @@ mod tests {
         let dash = rustgis_map::symbology::Dash::new(&[0.2, 0.2]);
         m.layer_mut(id).unwrap().line_strokes = vec![rustgis_map::LineStroke { dash, ..stroke }];
         assert!(dark(&mut m).iter().all(|d| *d), "too fine: solid");
+    }
+
+    #[test]
+    fn a_dashed_polygon_outline_leaves_gaps_and_keeps_its_fill() {
+        // A white box with a 4-point black outline: solid, the outline covers its bottom edge;
+        // dashed 10 on, 10 off, about half of it, and the inside stays white.
+        let mut m = Map::new("Map");
+        m.basemap = rustgis_map::Basemap::Blank;
+        let mut d = Dataset::new("box", GeometryType::Polygon, vec![]);
+        let ring = vec![Coord::new(-1.0, -0.5), Coord::new(1.0, -0.5), Coord::new(1.0, 0.5), Coord::new(-1.0, 0.5), Coord::new(-1.0, -0.5)];
+        d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
+        let id = m.add_dataset(d);
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
+        let base = Symbol::default_for(GeometryType::Polygon, 0);
+        let sym = Symbol { fill: Rgba::rgb(255, 255, 255), stroke: Rgba::rgb(0, 0, 0), stroke_width: 4.0, ..base };
+        m.layer_mut(id).unwrap().renderer = rustgis_map::Renderer::Single(sym);
+        // The bottom edge's row: the one darkest across the middle of the view.
+        let edge = |m: &mut Map| {
+            let r = render(m, &view).unwrap();
+            let y = (100..190).max_by_key(|&y| (60..140).filter(|&x| r.pixmap.pixel(x, y).unwrap().red() < 128).count()).unwrap();
+            let row = (60..140).map(|x| r.pixmap.pixel(x, y).unwrap().red() < 128).collect::<Vec<bool>>();
+            (row, r.pixmap.pixel(100, 100).unwrap().red())
+        };
+        let (row, inside) = edge(&mut m);
+        assert!(row.iter().all(|d| *d), "solid");
+        assert!(inside > 200, "filled white");
+        m.layer_mut(id).unwrap().outline_dash = rustgis_map::symbology::Dash::new(&[10.0, 10.0]);
+        let (row, inside) = edge(&mut m);
+        let on = row.iter().filter(|d| **d).count();
+        assert!((30..=50).contains(&on), "{on} of 80 pixels dark");
+        assert!(row.windows(2).filter(|w| w[0] != w[1]).count() >= 5, "cut into dashes");
+        assert!(inside > 200, "still filled white");
     }
 
     #[test]
