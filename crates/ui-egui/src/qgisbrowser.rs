@@ -34,6 +34,9 @@ pub struct State {
     /// as QGIS's Browser shows them: its layers' kind, features, coordinate system, extent and
     /// fields, read off the frame.
     pub selected: Option<(std::path::PathBuf, Option<String>)>,
+    /// Each vector file's icon by the geometry it holds (point, line, polygon, table), read from
+    /// its header once (desktop).
+    pub geometry_icons: HashMap<std::path::PathBuf, &'static str>,
     pub preview: Option<Slot<Result<serde_json::Value, String>>>,
     /// The web app's multi-layer files, by (folder, path): their bytes as they arrive, and the
     /// layers read from them (each name and icon).
@@ -133,6 +136,67 @@ fn file_icon(name: &str) -> &'static str {
         "rgismap" | "rgismpk" | "rgislyr" | "rgislayout" => "new_layout",
         "gpx" | "osm" | "pbf" => "line_layer",
         _ => "polygon_layer",
+    }
+}
+
+/// A vector file's icon by the geometry its header says it holds, as QGIS's Browser draws it: a
+/// Shapefile's shape type, the first geometry of a GeoJSON or KML file; a lone `.dbf` is a table.
+/// `None` for other files, or one that can't be read.
+#[cfg(not(target_arch = "wasm32"))]
+fn geometry_icon(path: &std::path::Path) -> Option<&'static str> {
+    use std::io::Read;
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    let head = |n: u64| -> Option<Vec<u8>> {
+        let mut buf = Vec::new();
+        std::fs::File::open(path).ok()?.take(n).read_to_end(&mut buf).ok()?;
+        Some(buf)
+    };
+    match ext(&name).as_str() {
+        "shp" => {
+            let b = head(36)?;
+            let t = i32::from_le_bytes(b.get(32..36)?.try_into().ok()?);
+            Some(match t {
+                1 | 8 | 11 | 18 | 21 | 28 => "point_layer",
+                3 | 13 | 23 => "line_layer",
+                5 | 15 | 25 | 31 => "polygon_layer",
+                _ => "table",
+            })
+        }
+        "dbf" => Some("table"),
+        "geojson" | "json" | "geojsonl" | "kml" => {
+            let b = head(256 * 1024)?;
+            let text = String::from_utf8_lossy(&b);
+            Some(first_geometry_kind(&text)?)
+        }
+        _ => None,
+    }
+}
+
+/// The icon for the first geometry named in GeoJSON or KML text (a polygon, a line or a point).
+#[cfg(not(target_arch = "wasm32"))]
+fn first_geometry_kind(text: &str) -> Option<&'static str> {
+    // GeoJSON: the first "type" after "geometry"; KML: the first geometry element.
+    let geojson = text.find("\"geometry\"").and_then(|i| text.get(i..)).and_then(|rest| {
+        let t = rest.find("\"type\"")?;
+        let after = rest.get(t + 6..)?;
+        let q = after.find('"')?;
+        let v = after.get(q + 1..)?;
+        let end = v.find('"')?;
+        v.get(..end)
+    });
+    let kind = match geojson {
+        Some(t) => t.to_string(),
+        None => ["<Point", "<LineString", "<Polygon"]
+            .into_iter()
+            .filter_map(|tag| text.find(tag).map(|i| (i, tag)))
+            .min()
+            .map(|(_, tag)| tag.trim_start_matches('<').to_string())?,
+    };
+    match kind.as_str() {
+        "Point" | "MultiPoint" => Some("point_layer"),
+        "LineString" | "MultiLineString" => Some("line_layer"),
+        "Polygon" | "MultiPolygon" => Some("polygon_layer"),
+        _ => None,
     }
 }
 
@@ -309,7 +373,19 @@ fn dir_node(
                 let icon = if name.to_lowercase().ends_with(".gdb") { "database" } else { file_icon(&name) };
                 file_node(app, ui, &p, &name, icon, t);
             } else {
-                let icon = if name.to_lowercase().ends_with(".gdb") { "database" } else { file_icon(&name) };
+                let icon = if name.to_lowercase().ends_with(".gdb") {
+                    "database"
+                } else {
+                    let cached = app.ui.qgis.browse.geometry_icons.get(&p).copied();
+                    match cached {
+                        Some(i) => i,
+                        None => {
+                            let i = geometry_icon(&p).unwrap_or_else(|| file_icon(&name));
+                            app.ui.qgis.browse.geometry_icons.insert(p.clone(), i);
+                            i
+                        }
+                    }
+                };
                 let on = app.ui.qgis.browse.selected.as_ref().is_some_and(|(sp, l)| *sp == p && l.is_none());
                 let resp = leaf_marked(ui, icon, &name, t, on).on_hover_text(tl!("Double-click to add it to the map"));
                 if resp.clicked() {
@@ -839,6 +915,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             if r.clicked() {
                 app.ui.qgis.browse.listings.clear();
                 app.ui.qgis.browse.contents.clear();
+                app.ui.qgis.browse.geometry_icons.clear();
                 app.ui.qgis.browse.web_files.clear();
                 app.ui.qgis.browse.generation = app.ui.qgis.browse.generation.wrapping_add(1);
             }
@@ -1074,6 +1151,37 @@ mod tests {
             "added by a double-click: selected {:?}, layers {layers:?}, notices {notices:?}",
             app.ui.qgis.browse.selected
         );
+    }
+
+    /// Files show the icon of the geometry they hold, as QGIS's Browser does.
+    #[test]
+    fn files_show_their_geometrys_icon() {
+        let dir = tempfile::tempdir().unwrap();
+        let shp = |t: i32| {
+            let mut b = vec![0u8; 100];
+            b[32..36].copy_from_slice(&t.to_le_bytes());
+            b
+        };
+        let cases = [
+            ("p.shp", shp(1), Some("point_layer")),
+            ("l.shp", shp(3), Some("line_layer")),
+            ("a.shp", shp(5), Some("polygon_layer")),
+            ("z.shp", shp(15), Some("polygon_layer")),
+            ("t.dbf", vec![3u8; 40], Some("table")),
+            (
+                "r.geojson",
+                br#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[]}}]}"#
+                    .to_vec(),
+                Some("line_layer"),
+            ),
+            ("k.kml", b"<kml><Placemark><Polygon><outerBoundaryIs/></Polygon></Placemark></kml>".to_vec(), Some("polygon_layer")),
+            ("x.csv", b"a,b\n1,2\n".to_vec(), None),
+        ];
+        for (name, bytes, want) in cases {
+            let p = dir.path().join(name);
+            std::fs::write(&p, bytes).unwrap();
+            assert_eq!(geometry_icon(&p), want, "{name}");
+        }
     }
 
     /// A zip opens in place as a folder does, listing its layers with their geometry's icons; a

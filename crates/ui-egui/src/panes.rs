@@ -4357,22 +4357,53 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let current =
         |app: &RustGisApp, label: &str, code: &str| if app.ui.symbology_pending.is_some() { code == "unique" } else { cur_kind == label };
     let mut picked: Option<&'static str> = None;
+    // QGIS's renderers drawn over another (the Layer Styling list only): a heatmap of points,
+    // inverted polygons, rule-based classes (Unique Values by a CASE of the rules).
+    let special: Option<&'static str> = if l.aggregation.is_some_and(|a| a.heatmap) && g == GeometryType::Point {
+        Some("heatmap")
+    } else if l.inverted && g == GeometryType::Polygon {
+        Some("inverted")
+    } else if l.renderer.expression().is_some_and(crate::qgisstyle::is_rules) {
+        Some("rules")
+    } else {
+        None
+    };
     if app.ui.qgis_layout {
         // As QGIS's Layer Styling panel: the renderer in a list, its symbol below.
         let qgis_name = |code: &str| match code {
             "single" => "Single Symbol",
             "unique" => "Categorized",
             "graduated" => "Graduated",
+            "rules" => "Rule-based",
+            "heatmap" => "Heatmap",
+            "inverted" => "Inverted Polygons",
             _ => "Proportional Symbols",
         };
-        let shown = kinds.iter().find(|(c, l)| current(app, l, c)).map(|(c, _)| qgis_name(c)).unwrap_or("Single Symbol");
+        let mut qgis_kinds: Vec<(&str, &str)> = kinds.clone();
+        qgis_kinds.push(("rules", "Rule-based"));
+        if g == GeometryType::Point {
+            qgis_kinds.push(("heatmap", "Heatmap"));
+        }
+        if g == GeometryType::Polygon {
+            qgis_kinds.push(("inverted", "Inverted Polygons"));
+        }
+        let is_current = |app: &RustGisApp, label: &str, code: &str| match special {
+            Some(sp) => sp == code,
+            None => current(app, label, code),
+        };
+        let shown = qgis_kinds.iter().find(|(c, l)| is_current(app, l, c)).map(|(c, _)| qgis_name(c)).unwrap_or("Single Symbol");
         ui.horizontal(|ui| {
-            icons_for(ui, kinds.iter().find(|(c, l)| current(app, l, c)).map(|(c, _)| *c).unwrap_or("single"), t);
+            let icon_code = match special {
+                Some("heatmap") => "proportional",
+                Some(_) => "unique",
+                None => kinds.iter().find(|(c, l)| current(app, l, c)).map(|(c, _)| *c).unwrap_or("single"),
+            };
+            icons_for(ui, icon_code, t);
             let combo = egui::ComboBox::from_id_salt("qgis_renderer").width(ui.available_width() - 8.0).selected_text(tl!(shown)).show_ui(
                 ui,
                 |ui| {
-                    for (code, label) in &kinds {
-                        let sel = current(app, label, code);
+                    for (code, label) in &qgis_kinds {
+                        let sel = is_current(app, label, code);
                         if ui.selectable_label(sel, tl!(qgis_name(code))).on_hover_text(tl!(*label)).clicked() && !sel {
                             picked = Some(*code);
                         }
@@ -4425,6 +4456,64 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 }
             }
         });
+    }
+    // Leaving a heatmap or inverted polygons for another renderer turns them off first.
+    if let Some(code) = picked
+        && special.is_some_and(|sp| sp != code)
+    {
+        match special {
+            Some("heatmap") => {
+                let _ = app.run("layer.aggregation", json!({"shape": "none"}));
+            }
+            Some("inverted") => {
+                let _ = app.run("layer.inverted", json!({"on": false}));
+            }
+            _ => {}
+        }
+    }
+    let picked = match picked {
+        Some("heatmap") => {
+            if let Err(e) = app.run("layer.aggregation", json!({"shape": "heatmap", "size": 20})) {
+                app.session.notify(e, true);
+            }
+            None
+        }
+        Some("inverted") => {
+            if let Err(e) = app.run("layer.inverted", json!({"on": true})) {
+                app.session.notify(e, true);
+            }
+            None
+        }
+        Some("rules") => {
+            let first = crate::qgisstyle::rules_expression(&[(tl!("All features").to_string(), "1 = 1".to_string())]);
+            if let Err(e) = app.run("layer.symbology", json!({"type": "unique", "expression": first})) {
+                app.session.notify(e, true);
+            }
+            None
+        }
+        // Back to the renderer drawn under a heatmap or inverted polygons: already in place.
+        Some(code)
+            if special.is_some()
+                && special != Some("rules")
+                && current(app, kinds.iter().find(|k| k.0 == code).map_or("", |k| k.1), code) =>
+        {
+            None
+        }
+        other => other,
+    };
+    // Its settings, in place of the renderer's own (the layer's own symbol stays below a heatmap
+    // for when it is turned off).
+    if special == Some("heatmap") && app.ui.qgis_layout {
+        crate::qgisstyle::heatmap_settings(app, ui, &l);
+        return;
+    }
+    if special == Some("inverted") && app.ui.qgis_layout {
+        ui.label(
+            egui::RichText::new(tl!("The fill covers everything outside the polygons, which are left clear and outlined."))
+                .size(11.5)
+                .color(t.text_dim),
+        );
+        ui.add_space(4.0);
     }
     if let Some(code) = picked {
         if code == "unique" && !all.is_empty() {
@@ -4523,6 +4612,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     match &l.renderer {
         Renderer::Single(s) if app.ui.qgis_layout && !l.graphics => crate::qgisstyle::single_symbol(app, ui, &l, *s, t),
         Renderer::Single(s) => symbol_editor(app, ui, *s, g, (!l.graphics).then_some(l.outline_dash), t),
+        Renderer::Unique { expression: Some(e), .. } if app.ui.qgis_layout && crate::qgisstyle::is_rules(e) => {
+            crate::qgisstyle::rule_editor(app, ui, &l, e, t);
+            legend_list(app, ui, &l, t);
+        }
         Renderer::Unique { field, classes, ramp, expression, .. } => {
             field_combo(app, ui, "Field", if expression.is_some() { tl!("(expression)") } else { field.as_str() }, &all, "unique");
             // Or by an expression's values: blank goes back to the field.

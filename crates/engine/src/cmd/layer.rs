@@ -669,7 +669,7 @@ pub fn commands() -> Vec<C> {
 }
 
 impl Session {
-    fn get_color(&self, p: &Value, k: &str) -> Result<Option<Rgba>, String> {
+    pub(crate) fn get_color(&self, p: &Value, k: &str) -> Result<Option<Rgba>, String> {
         match ps(p, k) {
             Some(c) => Rgba::from_hex(c).map(Some).ok_or_else(|| format!("{k} must be #RRGGBB or #RRGGBBAA")),
             None => Ok(None),

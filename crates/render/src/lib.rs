@@ -761,6 +761,22 @@ impl Ctx<'_> {
         self.outline_px(pm, path, p, px, if small { LineJoin::Miter } else { LineJoin::Round });
     }
 
+    /// A polygon of an inverted layer: cut out of the fill laid over the view, then outlined
+    /// (dashed as the layer's outline is).
+    fn inverted_hole(&self, pm: &mut Canvas, polys: &[Vec<Vec<Coord>>], s: &Symbol, d: Option<&rustgis_map::symbology::Dash>) {
+        let Some(path) = self.polygon_path(polys) else { return };
+        let mut clear = paint(Rgba::new(0, 0, 0, 255), 1.0);
+        clear.blend_mode = tiny_skia::BlendMode::Clear;
+        pm.fill_path(&path, &clear, FillRule::EvenOdd, Transform::identity(), None);
+        let w = s.stroke_width * self.ppp;
+        if !w.is_finite() || w <= 0.0 || s.stroke.a() == 0 {
+            return;
+        }
+        let dash = d.and_then(|d| self.dash(d, &path)).and_then(|steps| tiny_skia::StrokeDash::new(steps, 0.0));
+        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: LineJoin::Round, dash, ..Stroke::default() };
+        pm.stroke_path(&path, &paint(s.stroke, 1.0), &st, Transform::identity(), None);
+    }
+
     /// A polygon with a dashed outline (`Layer::outline_dash`): filled with its stacked `fills`
     /// or the symbol's fill, then outlined with the pattern (solid where the pattern would be
     /// more dashes than [`MAX_DASHES`] or less than a pixel a round, as a dashed line is).
@@ -2541,6 +2557,12 @@ fn place_tilted_labels(map: &Map, view: &View, mut candidates: Vec<Candidate>, g
     place_labels_with_previews(groups, Vec::new(), view.width as f32, view.height as f32, false, map.label_display.show_unplaced)
 }
 
+/// Whether `l` draws inverted ([`rustgis_map::Layer::inverted`]): a polygon layer read whole, on
+/// a flat map (on the globe its fill would cover space).
+fn draws_inverted(l: &rustgis_map::Layer, globe: bool) -> bool {
+    l.inverted && !globe && !l.graphics && l.raster.is_none() && l.source.is_none() && l.geometry_type() == GeometryType::Polygon
+}
+
 /// Whether a turned or tilted `view` of `map` may be drawn on the GPU ([`gpu_turned`]): only
 /// what the GPU draws itself shows (no tiles, rasters, see-through, masked, swiped or blended
 /// layers, aggregations, graphics or stacked line strokes; no view effects; extrusions only
@@ -2569,6 +2591,8 @@ pub fn gpu_may_turn(map: &Map, view: &View) -> bool {
             && map.swipe.is_none_or(|(id, _)| id != l.id)
             && map.xray.is_none_or(|(id, _)| id != l.id)
             && l.aggregation.is_none()
+            && l.shadow.is_none()
+            && !l.inverted
             && !l.graphics
             && !l.has_strokes()
             && !l.has_fills()
@@ -3528,9 +3552,29 @@ fn render_frame(
         let opacity = layer.opacity() * group_opacity.get(&layer.id).copied().unwrap_or(1.0);
         let mask = masks.iter().find(|(id, _)| *id == layer.id).map(|(_, m)| m);
         let (blend, layer_blend) = (blend_mode(layer.blend), layer.blend);
-        // Drawn on its own and composited when it is see-through, masked or blended.
-        let offscreen = opacity < 0.999 || mask.is_some() || layer.blend != rustgis_map::effects::Blend::Normal;
+        // Drawn on its own and composited when it is see-through, masked, blended, shadowed or
+        // inverted (its polygons are cut out of its own fill).
+        let shadow = layer.shadow;
+        let offscreen = opacity < 0.999
+            || mask.is_some()
+            || layer.blend != rustgis_map::effects::Blend::Normal
+            || shadow.is_some()
+            || draws_inverted(layer, globe.is_some());
+        let ppp = view.pixels_per_point;
         let composite = |pm: &mut Canvas, target: &Pixmap| {
+            // Its drop shadow first: its shape in the shadow's colour, softened and moved.
+            if let Some(sh) = shadow
+                && let Some(sp) = effects::shadow_of(target, &sh, ppp)
+            {
+                pm.draw_pixmap(
+                    0,
+                    0,
+                    sp.as_ref(),
+                    &PixmapPaint { opacity, blend_mode: blend, ..PixmapPaint::default() },
+                    Transform::from_translate(sh.offset_x * ppp, sh.offset_y * ppp),
+                    mask,
+                );
+            }
             // A recording keeps the masked layer as a picture cut by its mask, placed with its
             // opacity and blend over the vectors beneath.
             if pm.is_recording()
@@ -3794,8 +3838,10 @@ fn render_frame(
                 && !layer.has_fills()
                 && layer.marker_rotation.is_none()
                 && layer.diagram.is_none()
-                // A dashed polygon outline is stroked on the CPU.
+                // A dashed polygon outline, an inverted layer and a drop shadow are drawn on the CPU.
                 && layer.outline_dash.is_none()
+                && !layer.inverted
+                && layer.shadow.is_none()
                 // Symbols and classes by expression are styled per feature on the CPU.
                 && layer.symbol_by.is_empty()
                 && layer.renderer.expression().is_none()
@@ -3910,6 +3956,12 @@ fn render_frame(
                     let has_fills = layer.has_fills();
                     // A dashed polygon outline (none in wireframe, which draws plain outlines).
                     let outline_dash = layer.outline_dash.filter(|_| !ctx.wireframe && !layer.graphics);
+                    // Inverted: the layer's fill over the whole view, its polygons cut out of it.
+                    let inverted = !ctx.wireframe && draws_inverted(layer, globe.is_some());
+                    if inverted && let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, dest.width() as f32, dest.height() as f32) {
+                        let fill = layer.symbol(0).fill;
+                        dest.fill_path(&PathBuilder::from_rect(r), &paint(fill, 1.0), FillRule::Winding, Transform::identity(), None);
+                    }
                     let mut stacked: Vec<(&[Vec<Coord>], Symbol, &[LineStroke])> = Vec::new();
                     for (row, g) in drawn.iter().enumerate() {
                         let Some(g) = g else { continue };
@@ -3959,6 +4011,7 @@ fn render_frame(
                         let splat_sym = if fills.is_empty() { sym } else { Symbol { fill: pattern_fill::tint(fills, sym.fill), ..sym } };
                         if globe.is_none()
                             && !layer.graphics
+                            && !inverted
                             && strokes.is_empty()
                             && let Some(e) = extents.get(row)
                             && (ctx.splat(dest, e, g, &splat_sym)
@@ -3980,6 +4033,7 @@ fn render_frame(
                             }
                             Geometry::Line(parts) if !strokes.is_empty() && levels => stacked.push((parts, sym, strokes)),
                             Geometry::Line(parts) if !strokes.is_empty() => stroke_paths.draw(ctx, dest, parts, &sym, strokes),
+                            Geometry::Polygon(polys) if inverted => ctx.inverted_hole(dest, polys, &sym, outline_dash.as_ref()),
                             Geometry::Polygon(polys) if outline_dash.is_some() => {
                                 if let Some(d) = &outline_dash {
                                     ctx.dashed_polygon(dest, polys, &sym, fills, d)
@@ -7981,7 +8035,7 @@ mod tests {
         m.layer_mut(id).unwrap().reference_scale = None;
         // A point layer seen flat draws as before, and an aggregation stays on the ground.
         if let Some(l) = m.layer_mut(id) {
-            l.aggregation = Some(rustgis_map::effects::Aggregation { hexagons: true, size: 20.0 });
+            l.aggregation = Some(rustgis_map::effects::Aggregation { hexagons: true, size: 20.0, heatmap: false });
         }
         assert!(upright_markers(&mut m, &view, 0.3).is_empty());
     }
@@ -8047,7 +8101,7 @@ mod tests {
         assert!(magentas(&r) > 30, "the tilted point's chart: {} px", magentas(&r));
         // Aggregated, the points draw their bins and no chart (the notice says so).
         if let Some(l) = m.layer_mut(id) {
-            l.aggregation = Some(rustgis_map::effects::Aggregation { hexagons: true, size: 24.0 });
+            l.aggregation = Some(rustgis_map::effects::Aggregation { hexagons: true, size: 24.0, heatmap: false });
         }
         let r = render(&mut m, &flat).unwrap();
         assert_eq!(magentas(&r), 0, "no chart on aggregated points");
@@ -9649,6 +9703,53 @@ mod tests {
         let dash = rustgis_map::symbology::Dash::new(&[0.2, 0.2]);
         m.layer_mut(id).unwrap().line_strokes = vec![rustgis_map::LineStroke { dash, ..stroke }];
         assert!(dark(&mut m).iter().all(|d| *d), "too fine: solid");
+    }
+
+    /// The box map of the dashed-outline test: a white box with a black outline on a blank map.
+    fn box_map() -> (Map, u32, View) {
+        let mut m = Map::new("Map");
+        m.basemap = rustgis_map::Basemap::Blank;
+        let mut d = Dataset::new("box", GeometryType::Polygon, vec![]);
+        let ring = vec![Coord::new(-1.0, -0.5), Coord::new(1.0, -0.5), Coord::new(1.0, 0.5), Coord::new(-1.0, 0.5), Coord::new(-1.0, -0.5)];
+        d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
+        let id = m.add_dataset(d);
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
+        let base = Symbol::default_for(GeometryType::Polygon, 0);
+        let sym = Symbol { fill: Rgba::rgb(200, 0, 0), stroke: Rgba::rgb(0, 0, 0), stroke_width: 1.0, ..base };
+        m.layer_mut(id).unwrap().renderer = rustgis_map::Renderer::Single(sym);
+        (m, id, view)
+    }
+
+    #[test]
+    fn an_inverted_layer_fills_outside_its_polygons() {
+        let (mut m, id, view) = box_map();
+        let red = |r: &Rendered, x: u32, y: u32| {
+            let p = r.pixmap.pixel(x, y).unwrap();
+            p.red() > 150 && p.green() < 80
+        };
+        let r = render(&mut m, &view).unwrap();
+        assert!(red(&r, 100, 100) && !red(&r, 10, 10), "plain: the box is filled");
+        m.layer_mut(id).unwrap().inverted = true;
+        let r = render(&mut m, &view).unwrap();
+        assert!(!red(&r, 100, 100), "inverted: the box is clear");
+        assert!(red(&r, 10, 10) && red(&r, 190, 190), "and everything outside it filled");
+    }
+
+    #[test]
+    fn a_drop_shadow_darkens_beside_the_layer() {
+        let (mut m, id, view) = box_map();
+        // Just below the box's bottom edge (about y = 137): blank without a shadow.
+        let dark = |m: &mut Map| {
+            let r = render(m, &view).unwrap();
+            let p = r.pixmap.pixel(100, 141).unwrap();
+            (p.red() as u32 + p.green() as u32 + p.blue() as u32) / 3
+        };
+        let plain = dark(&mut m);
+        m.layer_mut(id).unwrap().shadow =
+            Some(rustgis_map::effects::DropShadow { color: Rgba::new(0, 0, 0, 255), offset_x: 0.0, offset_y: 6.0, blur: 2.0 });
+        let shadowed = dark(&mut m);
+        assert!(shadowed + 60 < plain, "the shadow shows below the box: {plain} → {shadowed}");
     }
 
     #[test]

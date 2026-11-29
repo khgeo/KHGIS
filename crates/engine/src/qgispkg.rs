@@ -250,6 +250,15 @@ fn renderer_xml(l: &Layer, g: GeometryType, opacity: f32, notes: &mut Vec<String
     if l.outline_dash.is_some() {
         notes.push(format!("{}: its dashed outline is saved solid", l.name));
     }
+    if l.inverted {
+        notes.push(format!("{}: it is saved drawn plainly, not inverted", l.name));
+    }
+    if l.shadow.is_some() {
+        notes.push(format!("{}: its drop shadow isn't saved", l.name));
+    }
+    if l.aggregation.is_some() {
+        notes.push(format!("{}: its heatmap or bins aren't saved, only its symbol", l.name));
+    }
     out
 }
 
