@@ -1050,6 +1050,10 @@ mod tests {
         assert!(h.query_by_label("notes.docx").is_none(), "only data is listed");
         h.get_by_label("Provinces").click();
         h.run_steps(3);
+        // A click picks it: its properties show under the tree.
+        h.get_by_label("wells.geojson").click();
+        h.run_steps(3);
+        assert!(h.query_all_by_label("Properties").next().is_some(), "its properties show");
         let file = h.get_by_label("wells.geojson");
         file.click();
         file.click();
