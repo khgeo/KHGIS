@@ -284,7 +284,7 @@ pub fn commands() -> Vec<C> {
             Ok(json!({"layer": l.name, "kind": l.style_kind(), "style": style}))
         }).roles(&[]).effects(crate::policy::Effects::NONE).view()
         .when(need_layer)
-        .params(r#"{"layer"?} → {"style": a style layer.pasteStyle takes}"#),
+        .params(r#"{"layer"?} → the layer's style, as layer.pasteStyle takes it"#),
         C::new("layer.pasteStyle", "Paste Style", "Style › Drawing", |s, p| {
             let v = p.get("style").ok_or("style is required (as layer.copyStyle gives it)")?;
             let st: rustgis_map::LayerStyle = serde_json::from_value(v.clone()).map_err(|e| format!("not a layer style: {e}"))?;
@@ -313,7 +313,7 @@ pub fn commands() -> Vec<C> {
             }
         }).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).view()
         .when(need_feature_layer)
-        .params(r#"{"layer"?, "path"?: "*.qml"} → {"text"} (without path) or {"path"}; notes on what QGIS's style can't hold"#),
+        .params(r#"{"layer"?, "path"?: "*.qml"} → the .qml text without a path; notes on what QGIS's style can't hold"#),
         C::new("layer.outline", "Outline", "Style › Drawing", |s, p| {
             let c = s.get_color(p, "color")?;
             let w = f(p, "width").map(|w| w.clamp(0.0, 20.0) as f32);
