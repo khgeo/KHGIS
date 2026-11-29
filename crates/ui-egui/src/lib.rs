@@ -395,6 +395,8 @@ pub struct LocalFolders {
     pub open: Box<dyn Fn(u32, String, String)>,
     /// Reads a file's bytes at a path (a zip the Browser opens to list its layers).
     pub read: Box<dyn Fn(u32, String, String, Slot<Result<Vec<u8>, String>>)>,
+    /// Reads a file's first bytes (at most the count given): a Shapefile's header, for its icon.
+    pub head: Box<dyn Fn(u32, String, String, u64, Slot<Result<Vec<u8>, String>>)>,
     /// Forgets a connected folder.
     pub forget: Box<dyn Fn(u32)>,
 }

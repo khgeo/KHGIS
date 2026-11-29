@@ -675,6 +675,15 @@ fn polygon_outline_dash_sets_clears_and_survives_save() {
 }
 
 #[test]
+fn an_empty_list_picks_no_layer() {
+    let mut s = world();
+    s.run("layer.select", &json!({"layer": ["Countries", "Rivers"]})).unwrap();
+    assert_eq!(s.selected_layers().len(), 2);
+    s.run("layer.select", &json!({"layer": []})).unwrap();
+    assert!(s.active_layer.is_none() && s.selected_layers().is_empty());
+}
+
+#[test]
 fn heatmap_inverted_polygons_and_drop_shadow() {
     let mut s = world();
     // A heatmap of points, its radius in range; not of polygons.

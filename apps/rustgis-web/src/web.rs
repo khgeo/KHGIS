@@ -1167,7 +1167,7 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
         })),
         font_inbox: Some(font_inbox),
         local_folders: crate::webfolders::supported().then(|| {
-            let (c1, c2, c3, c4, c5) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
+            let (c1, c2, c3, c4, c5, c6) = (ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone(), ctx.clone());
             let (inbox, notes) = (inbox.clone(), notes.clone());
             rustgis_ui_egui::LocalFolders {
                 known: Box::new(move |slot| crate::webfolders::known(slot, c1.clone())),
@@ -1175,6 +1175,7 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
                 list: Box::new(move |id, path, slot| crate::webfolders::list(id, path, slot, c3.clone())),
                 open: Box::new(move |id, path, name| crate::webfolders::open(id, path, name, inbox.clone(), notes.clone(), c4.clone())),
                 read: Box::new(move |id, path, name, slot| crate::webfolders::read(id, path, name, slot, c5.clone())),
+                head: Box::new(move |id, path, name, n, slot| crate::webfolders::head(id, path, name, n, slot, c6.clone())),
                 forget: Box::new(crate::webfolders::forget),
             }
         }),

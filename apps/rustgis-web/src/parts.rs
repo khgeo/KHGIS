@@ -83,6 +83,11 @@ async fn read_parts(file: &web_sys::File, name: &str) -> Result<Vec<u8>, String>
     Err(tl!("too many reads; open it in the desktop app").to_string())
 }
 
+/// A file's first `n` bytes (fewer when it is shorter).
+pub async fn head(file: &web_sys::File, n: u64) -> Result<Vec<u8>, String> {
+    slice(file, 0, n.min(file.size() as u64)).await
+}
+
 /// A file's bytes, whole.
 pub async fn whole(file: &web_sys::File) -> Result<Vec<u8>, String> {
     slice(file, 0, file.size() as u64).await

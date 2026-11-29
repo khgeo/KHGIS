@@ -41,6 +41,8 @@ pub struct State {
     /// The web app's multi-layer files, by (folder, path): their bytes as they arrive, and the
     /// layers read from them (each name and icon).
     pub web_files: HashMap<(u32, String), WebFile>,
+    /// The web folders' files' starts, by (folder, path), for their geometry icons.
+    pub web_heads: HashMap<(u32, String), Slot<Result<Vec<u8>, String>>>,
 }
 
 /// A zip, KMZ, KML or GPX in a web folder, opened in the Browser.
@@ -139,22 +141,25 @@ fn file_icon(name: &str) -> &'static str {
     }
 }
 
-/// A vector file's icon by the geometry its header says it holds, as QGIS's Browser draws it: a
-/// Shapefile's shape type, the first geometry of a GeoJSON or KML file; a lone `.dbf` is a table.
-/// `None` for other files, or one that can't be read.
-#[cfg(not(target_arch = "wasm32"))]
-fn geometry_icon(path: &std::path::Path) -> Option<&'static str> {
-    use std::io::Read;
-    let name = path.file_name()?.to_string_lossy().to_lowercase();
-    let head = |n: u64| -> Option<Vec<u8>> {
-        let mut buf = Vec::new();
-        std::fs::File::open(path).ok()?.take(n).read_to_end(&mut buf).ok()?;
-        Some(buf)
-    };
-    match ext(&name).as_str() {
+/// How much of a file's start tells its geometry: a Shapefile's 100-byte header, the first
+/// stretch of a GeoJSON or KML document, nothing for a lone `.dbf` (a table); `None` for files
+/// whose icon is their type's.
+fn head_len(name: &str) -> Option<u64> {
+    match ext(name).as_str() {
+        "shp" => Some(36),
+        "dbf" => Some(0),
+        "geojson" | "json" | "geojsonl" | "kml" => Some(256 * 1024),
+        _ => None,
+    }
+}
+
+/// A vector file's icon by the geometry its start (`head`, [`head_len`] bytes) says it holds, as
+/// QGIS's Browser draws it: a Shapefile's shape type, the first geometry of a GeoJSON or KML
+/// file; a lone `.dbf` is a table. `None` when it doesn't say.
+fn icon_from_head(name: &str, head: &[u8]) -> Option<&'static str> {
+    match ext(name).as_str() {
         "shp" => {
-            let b = head(36)?;
-            let t = i32::from_le_bytes(b.get(32..36)?.try_into().ok()?);
+            let t = i32::from_le_bytes(head.get(32..36)?.try_into().ok()?);
             Some(match t {
                 1 | 8 | 11 | 18 | 21 | 28 => "point_layer",
                 3 | 13 | 23 => "line_layer",
@@ -163,17 +168,23 @@ fn geometry_icon(path: &std::path::Path) -> Option<&'static str> {
             })
         }
         "dbf" => Some("table"),
-        "geojson" | "json" | "geojsonl" | "kml" => {
-            let b = head(256 * 1024)?;
-            let text = String::from_utf8_lossy(&b);
-            Some(first_geometry_kind(&text)?)
-        }
+        "geojson" | "json" | "geojsonl" | "kml" => first_geometry_kind(&String::from_utf8_lossy(head)),
         _ => None,
     }
 }
 
-/// The icon for the first geometry named in GeoJSON or KML text (a polygon, a line or a point).
+/// A file on the desktop's icon by its geometry ([`icon_from_head`]), its start read.
 #[cfg(not(target_arch = "wasm32"))]
+fn geometry_icon(path: &std::path::Path) -> Option<&'static str> {
+    use std::io::Read;
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    let n = head_len(&name)?;
+    let mut buf = Vec::new();
+    std::fs::File::open(path).ok()?.take(n).read_to_end(&mut buf).ok()?;
+    icon_from_head(&name, &buf)
+}
+
+/// The icon for the first geometry named in GeoJSON or KML text (a polygon, a line or a point).
 fn first_geometry_kind(text: &str) -> Option<&'static str> {
     // GeoJSON: the first "type" after "geometry"; KML: the first geometry element.
     let geojson = text.find("\"geometry\"").and_then(|i| text.get(i..)).and_then(|rest| {
@@ -729,7 +740,8 @@ fn web_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, path: &str, label: &
                     } else if web_holds_layers(&name) {
                         web_file_node(app, ui, folder, path, &name, t);
                     } else {
-                        let resp = leaf(ui, file_icon(&name), &name, t).on_hover_text(tl!("Double-click to add it to the map"));
+                        let icon = web_icon(app, folder, path, &inner, &name);
+                        let resp = leaf(ui, icon, &name, t).on_hover_text(tl!("Double-click to add it to the map"));
                         let mut add = resp.double_clicked();
                         resp.context_menu(|ui| {
                             if ui.button(tl!("Add Layer to Project")).clicked() {
@@ -745,6 +757,32 @@ fn web_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, path: &str, label: &
             }
         }
     })
+}
+
+/// A web folder's file's icon: by its geometry once its start has been read ([`icon_from_head`];
+/// asked for the first time it is listed), by its type meanwhile.
+fn web_icon(app: &mut RustGisApp, folder: u32, dir: &str, inner: &str, name: &str) -> &'static str {
+    let Some(n) = head_len(name) else { return file_icon(name) };
+    if n == 0 {
+        return icon_from_head(name, &[]).unwrap_or_else(|| file_icon(name));
+    }
+    let key = (folder, inner.to_string());
+    let slot = match app.ui.qgis.browse.web_heads.get(&key) {
+        Some(s) => s.clone(),
+        None => {
+            let slot: Slot<Result<Vec<u8>, String>> = Default::default();
+            if let Some(f) = &app.services.local_folders {
+                (f.head)(folder, dir.to_string(), name.to_string(), n, slot.clone());
+            }
+            app.ui.qgis.browse.web_heads.insert(key, slot.clone());
+            slot
+        }
+    };
+    let got = slot.lock().unwrap_or_else(|e| e.into_inner());
+    match &*got {
+        Some(Ok(bytes)) => icon_from_head(name, bytes).unwrap_or_else(|| file_icon(name)),
+        _ => file_icon(name),
+    }
 }
 
 /// A zip, KMZ, KML or GPX in a web folder, opened in place: read whole when it opens, its layers
@@ -917,6 +955,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 app.ui.qgis.browse.contents.clear();
                 app.ui.qgis.browse.geometry_icons.clear();
                 app.ui.qgis.browse.web_files.clear();
+                app.ui.qgis.browse.web_heads.clear();
                 app.ui.qgis.browse.generation = app.ui.qgis.browse.generation.wrapping_add(1);
             }
             let r = crate::widgets::icon_button(ui, "collapse_all", tl!("Collapse All"));

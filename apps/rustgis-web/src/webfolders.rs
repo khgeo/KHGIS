@@ -206,6 +206,24 @@ pub fn read(id: u32, path: String, name: String, slot: Slot<Result<Vec<u8>, Stri
     });
 }
 
+/// Reads a file's first `n` bytes (a Shapefile's header, for the Browser's icon).
+pub fn head(id: u32, path: String, name: String, n: u64, slot: Slot<Result<Vec<u8>, String>>, ctx: egui::Context) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = match khgis_folder_files(id, &path, &name).await {
+            Ok(v) => {
+                let files: Vec<web_sys::File> =
+                    v.dyn_ref::<js_sys::Array>().map(|a| a.iter().filter_map(|f| f.dyn_into().ok()).collect()).unwrap_or_default();
+                match files.into_iter().find(|f| f.name() == name) {
+                    Some(f) => crate::parts::head(&f, n).await,
+                    None => Err(format!("{name}: not found")),
+                }
+            }
+            Err(e) => Err(js_error(&e)),
+        };
+        put(&slot, r, &ctx);
+    });
+}
+
 pub fn forget(id: u32) {
     wasm_bindgen_futures::spawn_local(async move {
         let _ = khgis_folder_forget(id).await;

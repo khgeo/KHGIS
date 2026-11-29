@@ -54,7 +54,7 @@ pub fn commands() -> Vec<C> {
             .when(need_layer)
             .params(r#"{"layer"?: name|id | [name|id] (default: the layer selection)}"#),
         C::new("layer.select", "Select Layer", "Layers", select).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer"?: name|id | [name|id] (default: the active layer; the last of a list becomes the active layer), "mode"?: "replace" (only these; the default) | "toggle" (each in or out of the layer selection; the last one out leaves no active layer) | "extend" (added to it)}"#)
+            .params(r#"{"layer"?: name|id | [name|id] (default: the active layer; the last of a list becomes the active layer; [] picks none), "mode"?: "replace" (only these; the default) | "toggle" (each in or out of the layer selection; the last one out leaves no active layer) | "extend" (added to it)}"#)
             .view(),
         C::new("layer.rename", "Rename", "Layers", |s, p| {
             let n = s_req(p, "name")?.trim().chars().take(200).collect::<String>();
@@ -4849,6 +4849,11 @@ pub(crate) fn layer_ids(input: &impl super::InputSource, p: &Value) -> Result<Ve
 
 /// `layer.select`: the layers picked in the Layers pane, replaced, toggled or extended.
 fn select(s: &mut Session, p: &Value) -> CmdResult {
+    // An empty list picks none (a click on the Layers pane's empty space).
+    if p.get("layer").and_then(Value::as_array).is_some_and(Vec::is_empty) && ps(p, "mode").unwrap_or("replace") == "replace" {
+        s.set_layer_selection(Vec::new(), None);
+        return Ok(Value::Null);
+    }
     let ids = match p.get("layer") {
         Some(Value::Array(_)) => layer_ids(s, p)?,
         _ => vec![s.layer_id(p)?],
