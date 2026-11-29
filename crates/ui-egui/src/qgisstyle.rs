@@ -941,7 +941,7 @@ pub(crate) fn parse_rules(e: &str) -> Option<Vec<(String, String)>> {
 /// layer's fields), added, removed and moved; Apply makes them the layer's classes, each styled
 /// in the class list below.
 pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expression: &str, t: &Tokens) {
-    let id = egui::Id::new(("qgis_rules", l.id));
+    let id = egui::Id::unique(("qgis_rules", l.id));
     let saved = parse_rules(expression).unwrap_or_default();
     let mut rules: Vec<(String, String)> = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| saved.clone());
     ui.label(egui::RichText::new(tl!("Rules: a feature takes the first rule its filter matches.")).size(11.5).color(t.text_dim));
@@ -1328,6 +1328,7 @@ mod tests {
     /// all; other expressions aren't rules.
     #[test]
     fn rules_round_trip() {
+        use super::{is_rules, parse_rules, rules_expression};
         let rules = vec![
             ("Big cities".to_string(), "\"pop\" > 1000000".to_string()),
             ("Khmer's capital".to_string(), "\"name\" = 'Phnom Penh'".to_string()),
