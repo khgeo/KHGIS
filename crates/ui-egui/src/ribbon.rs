@@ -1327,16 +1327,7 @@ fn notebook_group(app: &mut RustGisApp, ui: &mut Ui) {
     group(ui, "Notebook", |ui| {
         big(ui, app, "python", "New\nNotebook", "A notebook of text and command cells.", "ui.newNotebook", Value::Null, false, false);
         col(ui, |ui| {
-            small(
-                ui,
-                app,
-                "open",
-                "Add and Open",
-                "Open a KHGIS or Jupyter notebook.",
-                "ui.openItem",
-                json!({"kind": "notebook"}),
-                false,
-            );
+            small(ui, app, "open", "Add and Open", "Open a KHGIS or Jupyter notebook.", "ui.openItem", json!({"kind": "notebook"}), false);
             small(
                 ui,
                 app,

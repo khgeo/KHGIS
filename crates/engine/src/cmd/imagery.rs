@@ -1039,7 +1039,10 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
             r.require_coordinates()?;
             let out = name(p, format!("{}_select", r.name));
             Ok(Box::new(move || {
-                let picked: Vec<Vec<f32>> = bands.iter().filter_map(|b| r.bands.get(*b).map(|x| x.data.iter().map(|v| if r.is_valid(*v) { *v } else { NODATA }).collect())).collect();
+                let picked: Vec<Vec<f32>> = bands
+                    .iter()
+                    .filter_map(|b| r.bands.get(*b).map(|x| x.data.iter().map(|v| if r.is_valid(*v) { *v } else { NODATA }).collect()))
+                    .collect();
                 if rustgis_analysis::control::stop_requested() {
                     return Err(rustgis_analysis::control::CANCELLED.to_string());
                 }

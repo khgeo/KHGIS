@@ -38,6 +38,7 @@ mod embeddingsui;
 #[cfg(not(target_arch = "wasm32"))]
 mod exportjob;
 mod failureui;
+mod featureform;
 mod fieldlists;
 mod fieldmenu;
 mod fill_editor;
@@ -53,6 +54,7 @@ mod labelfonts;
 mod labelpane;
 mod layerchooser;
 mod layoutview;
+mod leelab;
 #[cfg(not(target_arch = "wasm32"))]
 mod localagents;
 mod mapgpu;
@@ -68,16 +70,14 @@ mod pluginpanel;
 mod pluginstart;
 mod pluginsui;
 mod portalsui;
+mod qgisbrowser;
 mod qgisdock;
 mod qgislayout;
-mod qgisbrowser;
 mod qgisstyle;
 mod qgisui;
 mod radial;
 #[cfg(not(target_arch = "wasm32"))]
 mod readjob;
-mod featureform;
-mod leelab;
 mod rsclasses;
 mod rslab;
 mod rstools;
@@ -1785,7 +1785,10 @@ impl RustGisApp {
             }
             if let Some((zip_name, zip)) = files.into_iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(".zip")) {
                 use base64::Engine;
-                return self.run("layer.addDataBytes", json!({"fileName": zip_name, "data": base64::engine::general_purpose::STANDARD.encode(zip)}));
+                return self.run(
+                    "layer.addDataBytes",
+                    json!({"fileName": zip_name, "data": base64::engine::general_purpose::STANDARD.encode(zip)}),
+                );
             }
         }
         if rustgis_engine::data::io::is_shapefile_sidecar(name) {

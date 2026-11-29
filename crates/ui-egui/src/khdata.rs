@@ -208,7 +208,11 @@ pub fn load(app: &mut RustGisApp) -> Result<(), String> {
             ));
         } else {
             for url in dem_tiles(b) {
-                let name = if khmer() { "រយៈកម្ពស់ (Copernicus 30 ម)".to_string() } else { "Elevation (Copernicus 30 m)".to_string() };
+                let name = if khmer() {
+                    "រយៈកម្ពស់ (Copernicus 30 ម)".to_string()
+                } else {
+                    "Elevation (Copernicus 30 m)".to_string()
+                };
                 match app.run("layer.addUrl", json!({"url": url, "name": name})) {
                     Ok(_) => app.ui.khdata.log.push((true, name)),
                     Err(e) => app.ui.khdata.log.push((false, e)),
@@ -257,13 +261,14 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
     let (_, en, km, tags) = THEMES[i];
     let theme = if khmer() { km } else { en };
     let name = format!("{theme} · {area}");
-    let added = r.and_then(|bytes| String::from_utf8(bytes).map_err(|_| "the answer isn't text".to_string())).and_then(|text| {
-        app.run("osm.download", json!({"bbox": b, "tags": tags, "name": name, "answer": text}))
-    });
+    let added = r
+        .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "the answer isn't text".to_string()))
+        .and_then(|text| app.run("osm.download", json!({"bbox": b, "tags": tags, "name": name, "answer": text})));
     match added {
         Ok(v) => {
             // Clip each layer to the area; keep the clipped one under the same name.
-            let ids: Vec<u64> = v["layers"].as_array().into_iter().flatten().filter_map(|l| l.as_u64().or_else(|| l["id"].as_u64())).collect();
+            let ids: Vec<u64> =
+                v["layers"].as_array().into_iter().flatten().filter_map(|l| l.as_u64().or_else(|| l["id"].as_u64())).collect();
             let names: Vec<String> = ids
                 .iter()
                 .filter_map(|id| app.session.map().layers.iter().find(|l| u64::from(l.id) == *id).map(|l| l.name.clone()))
@@ -271,9 +276,7 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             let mut n = 0usize;
             for lname in names {
                 let clipped = format!("{lname} ✂");
-                let ok = app
-                    .run("gp.run", json!({"tool": "clip", "params": {"input": lname, "clip": area, "output": clipped}}))
-                    .is_ok();
+                let ok = app.run("gp.run", json!({"tool": "clip", "params": {"input": lname, "clip": area, "output": clipped}})).is_ok();
                 if ok {
                     let _ = app.run("layer.remove", json!({"layer": lname}));
                     let _ = app.run("layer.rename", json!({"layer": clipped, "name": lname}));
@@ -345,7 +348,11 @@ fn workflows(app: &mut RustGisApp, ui: &mut Ui, busy: bool) {
         if ui.button(tl!("Schools per district")).clicked() {
             workflow(app, "districtSchools", 0.0);
         }
-        if ui.button(egui::RichText::new(tl!("Auto Map Layout")).strong()).on_hover_text(tl!("An A4 map of the view: title, legend, scale bar, north arrow, inset and sources")).clicked() {
+        if ui
+            .button(egui::RichText::new(tl!("Auto Map Layout")).strong())
+            .on_hover_text(tl!("An A4 map of the view: title, legend, scale bar, north arrow, inset and sources"))
+            .clicked()
+        {
             auto_layout(app);
         }
     });
@@ -354,9 +361,15 @@ fn workflows(app: &mut RustGisApp, ui: &mut Ui, busy: bool) {
 /// The pane.
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
-    ui.label(egui::RichText::new(tl!("Choose an area and KHGIS loads its data: boundaries, roads, water, schools, health facilities, villages and elevation.")).color(t.text_dim));
+    ui.label(
+        egui::RichText::new(tl!(
+            "Choose an area and KHGIS loads its data: boundaries, roads, water, schools, health facilities, villages and elevation."
+        ))
+        .color(t.text_dim),
+    );
     let provs = provinces();
-    let current = provs.iter().find(|p| p.0 == app.ui.khdata.province).map(|p| label(&p.0, &p.1)).unwrap_or_else(|| tl!("Choose…").to_string());
+    let current =
+        provs.iter().find(|p| p.0 == app.ui.khdata.province).map(|p| label(&p.0, &p.1)).unwrap_or_else(|| tl!("Choose…").to_string());
     egui::ComboBox::from_label(tl!("Province")).selected_text(current).width(220.0).show_ui(ui, |ui| {
         for p in &provs {
             if ui.selectable_label(app.ui.khdata.province == p.0, label(&p.0, &p.1)).clicked() {

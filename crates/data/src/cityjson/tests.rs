@@ -1005,10 +1005,7 @@ fn a_system_given_over_the_one_named_is_said() {
     root["metadata"] = json!({"referenceSystem": "https://www.opengis.net/def/crs/EPSG/0/999999"});
     let out = read("m.city.json", root.to_string().as_bytes(), Crs::from_epsg(28992)).unwrap();
     assert!(
-        says(
-            &out,
-            "the file names a coordinate system KHGIS doesn't know (https://www.opengis.net/def/crs/EPSG/0/999999), and is read in"
-        ),
+        says(&out, "the file names a coordinate system KHGIS doesn't know (https://www.opengis.net/def/crs/EPSG/0/999999), and is read in"),
         "{:?}",
         messages_of(&out)
     );

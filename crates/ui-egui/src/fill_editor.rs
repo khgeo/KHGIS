@@ -211,7 +211,15 @@ pub(crate) fn fills_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tok
 /// One fill's rows (`fills[i]`, of the class picked or the layer's): what it draws, its colour
 /// and its pattern's settings. Layer Styling's symbol tree shows them for the fill picked.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn fill_rows(app: &mut RustGisApp, ui: &mut Ui, i: usize, fills: &[FillLayer], class: Option<&ClassRef>, base: &Symbol, t: &Tokens) {
+pub(crate) fn fill_rows(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    i: usize,
+    fills: &[FillLayer],
+    class: Option<&ClassRef>,
+    base: &Symbol,
+    t: &Tokens,
+) {
     let Some(f) = fills.get(i).copied() else { return };
     let fills = fills.to_vec();
     let set = |app: &mut RustGisApp, new: FillLayer| {
@@ -276,9 +284,7 @@ pub(crate) fn fill_rows(app: &mut RustGisApp, ui: &mut Ui, i: usize, fills: &[Fi
                 }
             })
             .response
-            .on_hover_text(tl!(
-                "A colour, hatch lines, markers on a grid, a gradient, or a shapeburst (shaded from the edge inwards)"
-            ))
+            .on_hover_text(tl!("A colour, hatch lines, markers on a grid, a gradient, or a shapeburst (shaded from the edge inwards)"))
             .labelled_by(input_label.id);
         ui.end_row();
         ui.label(tl!("Color"));
@@ -297,20 +303,19 @@ pub(crate) fn fill_rows(app: &mut RustGisApp, ui: &mut Ui, i: usize, fills: &[Fi
         });
         ui.end_row();
         // A number changed, its command run straight after (one step to undo a drag).
-        let number =
-            |app: &mut RustGisApp, ui: &mut Ui, label: &str, v: f32, range: std::ops::RangeInclusive<f32>, suffix: &str| {
-                let input_label = ui.label(tl!(label));
-                let mut x = v;
-                let resp = ui
-                    .add(egui::DragValue::new(&mut x).update_while_editing(false).range(range).speed(0.1).suffix(suffix))
-                    .labelled_by(input_label.id);
-                ui.end_row();
-                let changed = crate::widgets::changed(&resp) && x != v;
-                if changed {
-                    crate::widgets::one_step_per_press(app, &resp);
-                }
-                changed.then_some(x)
-            };
+        let number = |app: &mut RustGisApp, ui: &mut Ui, label: &str, v: f32, range: std::ops::RangeInclusive<f32>, suffix: &str| {
+            let input_label = ui.label(tl!(label));
+            let mut x = v;
+            let resp = ui
+                .add(egui::DragValue::new(&mut x).update_while_editing(false).range(range).speed(0.1).suffix(suffix))
+                .labelled_by(input_label.id);
+            ui.end_row();
+            let changed = crate::widgets::changed(&resp) && x != v;
+            if changed {
+                crate::widgets::one_step_per_press(app, &resp);
+            }
+            changed.then_some(x)
+        };
         // A gradient's or shapeburst's second colour, and its stops between (set by command).
         if let FillPattern::Gradient { color2, stops, .. } | FillPattern::Shapeburst { color2, stops, .. } = f.pattern {
             let input_label = ui.label(tl!("Second color"));
@@ -327,9 +332,7 @@ pub(crate) fn fill_rows(app: &mut RustGisApp, ui: &mut Ui, i: usize, fills: &[Fi
                 }
                 if !stops.is_empty() {
                     let n = stops.as_slice().len().to_string();
-                    ui.label(
-                        egui::RichText::new(crate::i18n::fmt("{n} colors between", &[("n", &n)])).size(11.5).color(t.text_dim),
-                    );
+                    ui.label(egui::RichText::new(crate::i18n::fmt("{n} colors between", &[("n", &n)])).size(11.5).color(t.text_dim));
                 }
             });
             ui.end_row();
@@ -406,10 +409,8 @@ pub(crate) fn fill_rows(app: &mut RustGisApp, ui: &mut Ui, i: usize, fills: &[Fi
                 ui.end_row();
             }
             FillPattern::Hatch { angle, spacing, width, offset } => {
-                let hatch = |angle, spacing, width, offset| FillLayer {
-                    pattern: FillPattern::Hatch { angle, spacing, width, offset },
-                    ..f
-                };
+                let hatch =
+                    |angle, spacing, width, offset| FillLayer { pattern: FillPattern::Hatch { angle, spacing, width, offset }, ..f };
                 if let Some(a) = number(app, ui, "Angle", angle, 0.0..=360.0, "°") {
                     set(app, hatch(a, spacing, width, offset));
                 }

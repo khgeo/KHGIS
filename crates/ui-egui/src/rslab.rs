@@ -573,7 +573,11 @@ pub(crate) fn area(app: &RustGisApp) -> Result<Area, String> {
                     (c.0.clone(), c.3.clone(), place)
                 }
                 (_, Some(d)) => {
-                    let place = if km { format!("{}{} {prov_place}", kind(&d.3, "ស្រុក"), d.1) } else { format!("{} district, {}", d.0, prov.0) };
+                    let place = if km {
+                        format!("{}{} {prov_place}", kind(&d.3, "ស្រុក"), d.1)
+                    } else {
+                        format!("{} district, {}", d.0, prov.0)
+                    };
                     (d.0.clone(), d.3.clone(), place)
                 }
                 _ => (prov.0.clone(), prov.3.clone(), prov_place),
@@ -785,7 +789,17 @@ pub(crate) fn download(app: &mut RustGisApp) {
 /// merge them into `image` (the median when `median`; clouds masked when `mask`), clip it to the
 /// area's shape when `clip` (the area's own, or a polygon layer named) and take away the pieces.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn image_steps(app: &RustGisApp, ds: Dataset, items: &[(String, f64, f64)], a: &Area, image: &str, (w, h): (u32, u32), mask: bool, median: bool, clip: Option<&str>) -> Vec<Step> {
+pub(crate) fn image_steps(
+    app: &RustGisApp,
+    ds: Dataset,
+    items: &[(String, f64, f64)],
+    a: &Area,
+    image: &str,
+    (w, h): (u32, u32),
+    mask: bool,
+    median: bool,
+    clip: Option<&str>,
+) -> Vec<Step> {
     let full = format!("{image}_full");
     let clip_layer = clip.map(str::to_string);
     let clip = clip.is_some();
@@ -1035,7 +1049,8 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
                 });
                 let ds = crate::khdata::districts(&st.province);
                 let whole = tl!("Whole province").to_string();
-                let current = ds.iter().find(|d| d.0 == st.district).map(|d| crate::khdata::label(&d.0, &d.1)).unwrap_or_else(|| whole.clone());
+                let current =
+                    ds.iter().find(|d| d.0 == st.district).map(|d| crate::khdata::label(&d.0, &d.1)).unwrap_or_else(|| whole.clone());
                 ui.add_enabled_ui(!ds.is_empty(), |ui| {
                     egui::ComboBox::from_label(tl!("District")).selected_text(current).width(200.0).truncate().show_ui(ui, |ui| {
                         if ui.selectable_label(st.district.is_empty(), &whole).clicked() {
@@ -1059,11 +1074,8 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
                 && let Some(cs) = &st.communes
             {
                 let whole = tl!("Whole district").to_string();
-                let current = cs
-                    .iter()
-                    .find(|c| c.0 == st.commune)
-                    .map(|c| crate::khdata::label(&c.0, &c.1))
-                    .unwrap_or_else(|| whole.clone());
+                let current =
+                    cs.iter().find(|c| c.0 == st.commune).map(|c| crate::khdata::label(&c.0, &c.1)).unwrap_or_else(|| whole.clone());
                 let names: Vec<(String, String)> = cs.iter().map(|c| (c.0.clone(), crate::khdata::label(&c.0, &c.1))).collect();
                 egui::ComboBox::from_label(tl!("Commune")).selected_text(current).width(200.0).truncate().show_ui(ui, |ui| {
                     if ui.selectable_label(st.commune.is_empty(), &whole).clicked() {
@@ -1224,20 +1236,25 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
             });
         }
         if count < 3 {
-            ui.label(egui::RichText::new(tl!("A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling.")).weak());
+            ui.label(
+                egui::RichText::new(tl!("A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling."))
+                    .weak(),
+            );
         }
-        ui.add_enabled_ui(count >= 3, |ui| ui.horizontal(|ui| {
-            let n = count.max(1) as u32;
-            let st = &mut app.ui.rslab;
-            for (i, c) in ["R", "G", "B"].iter().enumerate() {
-                ui.label(*c);
-                ui.add(egui::DragValue::new(&mut st.rgb[i]).range(1..=n));
-            }
-            if ui.button(tl!("Apply")).clicked() {
-                let rgb = app.ui.rslab.rgb;
-                now(app, "raster.bands", json!({"layer": image, "red": rgb[0], "green": rgb[1], "blue": rgb[2]}));
-            }
-        }));
+        ui.add_enabled_ui(count >= 3, |ui| {
+            ui.horizontal(|ui| {
+                let n = count.max(1) as u32;
+                let st = &mut app.ui.rslab;
+                for (i, c) in ["R", "G", "B"].iter().enumerate() {
+                    ui.label(*c);
+                    ui.add(egui::DragValue::new(&mut st.rgb[i]).range(1..=n));
+                }
+                if ui.button(tl!("Apply")).clicked() {
+                    let rgb = app.ui.rslab.rgb;
+                    now(app, "raster.bands", json!({"layer": image, "red": rgb[0], "green": rgb[1], "blue": rgb[2]}));
+                }
+            })
+        });
         heading(ui, "Contrast stretch");
         ui.horizontal_wrapped(|ui| {
             for (label, p) in [
@@ -1593,7 +1610,10 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     let class_map = app.ui.rslab.class_map.clone();
     if !class_map.is_empty()
         && app.session.map().layer_by_name(&class_map).is_some()
-        && ui.button(tl!("Class map to polygons")).on_hover_text(tl!("Each patch of one class becomes a polygon with its class and hectares")).clicked()
+        && ui
+            .button(tl!("Class map to polygons"))
+            .on_hover_text(tl!("Each patch of one class becomes a polygon with its class and hectares"))
+            .clicked()
     {
         let out = fresh(app, &format!("{class_map}_polygons"));
         if let Some(v) = now(app, "raster.toPolygons", json!({"layer": class_map, "minPixels": 4, "name": out})) {
@@ -2154,7 +2174,13 @@ pub(crate) fn area_bbox(app: &RustGisApp) -> Result<[f64; 4], String> {
 /// The steps that make an image of `ds` from `chosen` over the study area (clouds masked, the
 /// median of several dates, clipped to the area's shape), named for a script: its name and the
 /// steps.
-pub(crate) fn composite_steps(app: &RustGisApp, ds: Dataset, chosen: &[Scene], cell: f64, median: bool) -> Result<(String, Vec<Step>), String> {
+pub(crate) fn composite_steps(
+    app: &RustGisApp,
+    ds: Dataset,
+    chosen: &[Scene],
+    cell: f64,
+    median: bool,
+) -> Result<(String, Vec<Step>), String> {
     let a = area(app)?;
     let st = &app.ui.rslab;
     let (w, h, _) = grid(a.bbox, cell.max(ds.cell()));
@@ -2162,7 +2188,8 @@ pub(crate) fn composite_steps(app: &RustGisApp, ds: Dataset, chosen: &[Scene], c
     let image = fresh(app, &format!("lee_{}", ds.short().replace('-', "")));
     let clip_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
-    let mut steps = image_steps(app, ds, &items, &a, &image, (w, h), ds.optical(), median && chosen.len() > 1, clip.then_some(clip_layer.as_str()));
+    let mut steps =
+        image_steps(app, ds, &items, &a, &image, (w, h), ds.optical(), median && chosen.len() > 1, clip.then_some(clip_layer.as_str()));
     let classes = ds.classes();
     if !classes.is_empty() {
         let names: serde_json::Map<String, Value> = classes.iter().map(|(v, n)| (v.to_string(), json!(n))).collect();

@@ -99,7 +99,11 @@ fn start(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
         app.paint_logo(ui, r);
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(crate::i18n::fmt("Welcome to {app}", &[("app", crate::APP_NAME)])).font(semibold(26.0)).color(t.accent_text));
+        ui.label(
+            egui::RichText::new(crate::i18n::fmt("Welcome to {app}", &[("app", crate::APP_NAME)]))
+                .font(semibold(26.0))
+                .color(t.accent_text),
+        );
     });
     ui.label(egui::RichText::new(tl!("GIS and remote sensing for Cambodia, in Khmer and English.")).color(t.text_dim));
     ui.add_space(24.0);

@@ -131,7 +131,10 @@ fn signatures(s: &mut Session, p: &Value) -> CmdResult {
             json!({"class": name, "pixels": px.len(), "means": r5(&mean), "std": r5(&sd)})
         })
         .collect();
-    let names: Vec<String> = bands.iter().map(|b| r.bands.get(*b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("b{}", b + 1))).collect();
+    let names: Vec<String> = bands
+        .iter()
+        .map(|b| r.bands.get(*b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("b{}", b + 1)))
+        .collect();
     Ok(json!({"classes": classes, "bands": names}))
 }
 
@@ -465,7 +468,9 @@ fn sample_points(s: &mut Session, p: &Value) -> CmdResult {
     let pts = match design {
         "fixed" => rslab::sample_points(&r, 0, per, 0x5A3D)?,
         "equal" => rslab::sample_points_by(&r, 0, |_, _| total.div_ceil(k).max(min), 0x5A3D)?,
-        "proportional" => rslab::sample_points_by(&r, 0, |_, n| ((total as f64 * n as f64 / all as f64).round() as usize).max(min), 0x5A3D)?,
+        "proportional" => {
+            rslab::sample_points_by(&r, 0, |_, n| ((total as f64 * n as f64 / all as f64).round() as usize).max(min), 0x5A3D)?
+        }
         other => return Err(format!("design is \"fixed\", \"equal\" or \"proportional\", not '{other}'")),
     };
     let features: Vec<Value> = pts
@@ -517,7 +522,8 @@ fn class_names(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(by_name) = p.get("colorsByName").and_then(Value::as_object) {
         let names = new.bands.first().map(|b| b.classes.clone()).unwrap_or_default();
         for (v, n) in names.iter().enumerate() {
-            if let Some(c) = by_name.iter().find(|(k, _)| !n.is_empty() && k.trim().eq_ignore_ascii_case(n.trim())).map(|(_, c)| c.clone()) {
+            if let Some(c) = by_name.iter().find(|(k, _)| !n.is_empty() && k.trim().eq_ignore_ascii_case(n.trim())).map(|(_, c)| c.clone())
+            {
                 colors.insert(v.to_string(), c);
             }
         }
@@ -597,7 +603,8 @@ fn cluster_stats(s: &mut Session, p: &Value) -> CmdResult {
     let mut sums: std::collections::HashMap<i64, (Vec<f64>, usize)> = std::collections::HashMap::new();
     for i in (0..n).step_by(step) {
         let Some(v) = classes.data.get(i).copied().filter(|v| r.is_valid(*v) && *v != 0.0) else { continue };
-        let px: Option<Vec<f64>> = bands.iter().map(|b| image.bands.get(*b)?.data.get(i).copied().filter(|x| image.is_valid(*x)).map(f64::from)).collect();
+        let px: Option<Vec<f64>> =
+            bands.iter().map(|b| image.bands.get(*b)?.data.get(i).copied().filter(|x| image.is_valid(*x)).map(f64::from)).collect();
         let Some(px) = px else { continue };
         let e = sums.entry(v as i64).or_insert_with(|| (vec![0.0; bands.len()], 0));
         e.0.iter_mut().zip(&px).for_each(|(a, b)| *a += b);
@@ -640,7 +647,10 @@ fn cluster_stats(s: &mut Session, p: &Value) -> CmdResult {
             })
         })
         .collect();
-    let names: Vec<String> = bands.iter().map(|b| image.bands.get(*b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("b{}", b + 1))).collect();
+    let names: Vec<String> = bands
+        .iter()
+        .map(|b| image.bands.get(*b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("b{}", b + 1)))
+        .collect();
     Ok(json!({"clusters": rows, "bands": names, "layer": r.name, "image": image.name}))
 }
 
@@ -651,14 +661,18 @@ fn recode(s: &mut Session, p: &Value) -> CmdResult {
     let mut lut: std::collections::HashMap<i64, f32> = std::collections::HashMap::new();
     for (k, v) in map {
         let from = k.trim().parse::<f64>().map_err(|_| format!("'{k}' isn't a class value"))? as i64;
-        let to = v.as_f64().filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x < 100_000.0).ok_or_else(|| format!("'{v}' isn't a class value (a whole number)"))?;
+        let to = v
+            .as_f64()
+            .filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x < 100_000.0)
+            .ok_or_else(|| format!("'{v}' isn't a class value (a whole number)"))?;
         lut.insert(from, to as f32);
     }
     if lut.is_empty() {
         return Err("map gives no class".into());
     }
     let src = r.bands.first().ok_or("the class map has no band")?;
-    let data: Vec<f32> = src.data.iter().map(|v| if r.is_valid(*v) { lut.get(&(*v as i64)).copied().unwrap_or(NODATA) } else { NODATA }).collect();
+    let data: Vec<f32> =
+        src.data.iter().map(|v| if r.is_valid(*v) { lut.get(&(*v as i64)).copied().unwrap_or(NODATA) } else { NODATA }).collect();
     let out = name(p, format!("{}_recoded", r.name));
     let mut res = rasterops::derive(&r, &out, vec![data])?;
     if let (Some(names), Some(b)) = (p.get("names").and_then(Value::as_object), res.bands.get_mut(0)) {

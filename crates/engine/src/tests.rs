@@ -341,7 +341,8 @@ fn classes_switched_off_added_and_removed() {
     s.run("layer.classVisible", &json!({"layer": "Countries", "index": 3, "visible": false})).unwrap();
     assert!(drawn(&s) < all);
     assert!(s.run("layer.addClass", &json!({"layer": "Countries", "value": "x"})).is_err());
-    s.run("layer.symbology", &json!({"layer": "Countries", "type": "graduated", "field": "pop_est", "classes": 4, "ramp": "Viridis"})).unwrap();
+    s.run("layer.symbology", &json!({"layer": "Countries", "type": "graduated", "field": "pop_est", "classes": 4, "ramp": "Viridis"}))
+        .unwrap();
     assert!(drawn(&s) < all, "the same field and kind keep them");
     s.run("layer.symbology", &json!({"layer": "Countries", "type": "single"})).unwrap();
     assert_eq!(drawn(&s), all);
@@ -35699,7 +35700,12 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(acc["matrix"].as_array().unwrap().len(), 2);
     // The magic wand grows a training area from a click and adds it.
     s.run("layer.template", &json!({"template": "polygons", "name": "wand"})).unwrap();
-    let wand = s.run("raster.magicWand", &json!({"layer": "img", "lon": 104.0155, "lat": 11.0105, "tolerance": 3, "addTo": "wand", "class": "field"})).unwrap();
+    let wand = s
+        .run(
+            "raster.magicWand",
+            &json!({"layer": "img", "lon": 104.0155, "lat": 11.0105, "tolerance": 3, "addTo": "wand", "class": "field"}),
+        )
+        .unwrap();
     assert!(wand["pixels"].as_u64().unwrap() >= 50, "{wand}");
     assert_eq!(s.map().layer_by_name("wand").unwrap().dataset.features.len(), 1);
     let polys = s.run("raster.toPolygons", &json!({"layer": "knn", "name": "knn_polys"})).unwrap();
@@ -35730,7 +35736,9 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(names, ["Water", "Field"]);
     assert_eq!(lc["classes"][1]["pixels"], 200);
     match &s.map().layer_by_name("lc").unwrap().raster.as_ref().unwrap().style.renderer {
-        rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => assert!(values.iter().any(|(v, c)| *v == 2.0 && *c == rustgis_map::Rgba::rgb(0xf2, 0xe3, 0x5b))),
+        rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => {
+            assert!(values.iter().any(|(v, c)| *v == 2.0 && *c == rustgis_map::Rgba::rgb(0xf2, 0xe3, 0x5b)))
+        }
         other => panic!("{other:?}"),
     }
     let sig = s.run("raster.signatures", &json!({"layer": "img", "training": "training", "classField": "class"})).unwrap();
@@ -35741,13 +35749,17 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(pts["cochran"], 216);
     // Two classes of 200 pixels each: 108 points apiece.
     assert_eq!(pts["points"], 216, "{pts}");
-    let few = s.run("raster.samplePoints", &json!({"layer": "lc", "design": "proportional", "margin": 0.2, "minPerClass": 40, "name": "few"})).unwrap();
+    let few = s
+        .run("raster.samplePoints", &json!({"layer": "lc", "design": "proportional", "margin": 0.2, "minPerClass": 40, "name": "few"}))
+        .unwrap();
     // 1.96² × 0.85 × 0.15 / 0.2² × 1.1 = 14 in all, but at least 40 a class.
     assert_eq!((few["cochran"].as_u64(), few["points"].as_u64()), (Some(14), Some(80)), "{few}");
     assert!(s.run("raster.samplePoints", &json!({"layer": "lc", "design": "random"})).is_err());
     s.run("raster.classNames", &json!({"layer": "lc", "names": {}, "colorsByName": {"water": "#000080"}})).unwrap();
     match &s.map().layer_by_name("lc").unwrap().raster.as_ref().unwrap().style.renderer {
-        rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => assert!(values.iter().any(|(v, c)| *v == 1.0 && *c == rustgis_map::Rgba::rgb(0, 0, 0x80))),
+        rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => {
+            assert!(values.iter().any(|(v, c)| *v == 1.0 && *c == rustgis_map::Rgba::rgb(0, 0, 0x80)))
+        }
         other => panic!("{other:?}"),
     }
     let sp = s.run("raster.splitCluster", &json!({"layer": "lc", "image": "img", "value": 2, "classes": 2, "name": "lc_split"})).unwrap();

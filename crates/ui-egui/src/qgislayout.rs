@@ -317,8 +317,13 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 }
                 let lock = selected_lock(app);
                 let locked = lock.is_some_and(|l| l.2);
-                if tbtn(ui, if locked { "lock" } else { "unlock" }, if locked { "Unlock Item" } else { "Lock Item" }, lock.is_some(), locked)
-                    && let Some((li, el, locked)) = lock
+                if tbtn(
+                    ui,
+                    if locked { "lock" } else { "unlock" },
+                    if locked { "Unlock Item" } else { "Lock Item" },
+                    lock.is_some(),
+                    locked,
+                ) && let Some((li, el, locked)) = lock
                 {
                     let _ = app.run_by_user("layout.update", json!({"layout": li, "element": el, "locked": !locked}));
                 }

@@ -331,9 +331,7 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
             return Ok(());
         };
         if let Err(e) = chatgpt::revoke(&r) {
-            eprintln!(
-                "signed out on this computer, but OpenAI didn't confirm it ({e}); disconnect KHGIS in ChatGPT's settings if needed"
-            );
+            eprintln!("signed out on this computer, but OpenAI didn't confirm it ({e}); disconnect KHGIS in ChatGPT's settings if needed");
             return Ok(());
         }
         eprintln!("signed out of ChatGPT");

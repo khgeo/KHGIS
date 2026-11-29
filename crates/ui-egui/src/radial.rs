@@ -74,7 +74,8 @@ pub fn press(app: &mut RustGisApp, ui: &Ui, rect: Rect) -> bool {
     if app.ws.radial.disabled {
         return false;
     }
-    let (pressed, pos, shift) = ui.input(|i| (i.pointer.button_pressed(egui::PointerButton::Secondary), i.pointer.press_origin(), i.modifiers.shift));
+    let (pressed, pos, shift) =
+        ui.input(|i| (i.pointer.button_pressed(egui::PointerButton::Secondary), i.pointer.press_origin(), i.modifiers.shift));
     if !pressed || shift {
         return false;
     }
@@ -162,7 +163,10 @@ fn paint(p: &egui::Painter, t: &Tokens, center: Pos2, picked: Option<usize>) {
         let fill = if on { accent.gamma_multiply(0.42) } else { bg };
         p.add(egui::Shape::convex_polygon(pts.clone(), fill, Stroke::NONE));
         // Slice edges.
-        p.line_segment([center + vec2(a0.cos(), a0.sin()) * INNER, center + vec2(a0.cos(), a0.sin()) * OUTER], Stroke::new(1.0, accent.gamma_multiply(0.35)));
+        p.line_segment(
+            [center + vec2(a0.cos(), a0.sin()) * INNER, center + vec2(a0.cos(), a0.sin()) * OUTER],
+            Stroke::new(1.0, accent.gamma_multiply(0.35)),
+        );
         // The icon and a short label at the slice's middle.
         let mid = (i as f32 * 45.0 - 90.0).to_radians();
         let at = center + vec2(mid.cos(), mid.sin()) * ((INNER + OUTER) / 2.0);

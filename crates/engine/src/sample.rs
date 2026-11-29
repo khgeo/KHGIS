@@ -170,10 +170,30 @@ pub fn cambodia_communes() -> &'static str {
 }
 /// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom).
 pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 5] = [
-    ("Esri Shaded Relief", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", "Esri, USGS, NOAA", 13),
-    ("Esri World Imagery", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", "Esri, Maxar, Earthstar Geographics, and the GIS User Community", 19),
-    ("Esri World Topographic", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", "Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors", 19),
-    ("Esri Light Gray Canvas", "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", "Esri, HERE, Garmin, OpenStreetMap contributors", 16),
+    (
+        "Esri Shaded Relief",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
+        "Esri, USGS, NOAA",
+        13,
+    ),
+    (
+        "Esri World Imagery",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+        19,
+    ),
+    (
+        "Esri World Topographic",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+        "Esri, HERE, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors",
+        19,
+    ),
+    (
+        "Esri Light Gray Canvas",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        "Esri, HERE, Garmin, OpenStreetMap contributors",
+        16,
+    ),
     ("OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors", 19),
 ];
 
@@ -205,16 +225,40 @@ pub fn cambodia_project(khmer: bool) -> Project {
     let country = add(if khmer { "ព្រំដែនជាតិ" } else { "National Boundary" }, CAMBODIA_COUNTRY);
     let cyan = Rgba::rgb(0x22, 0xD3, 0xEE);
     if let Some(l) = lake.and_then(|id| map.layer_mut(id)) {
-        l.renderer = Renderer::Single(Symbol { fill: Rgba::new(0x38, 0xBD, 0xF8, 110), stroke: Rgba::new(0x7D, 0xD3, 0xFC, 180), stroke_width: 0.8, size: 0.0, marker: Marker::Circle });
+        l.renderer = Renderer::Single(Symbol {
+            fill: Rgba::new(0x38, 0xBD, 0xF8, 110),
+            stroke: Rgba::new(0x7D, 0xD3, 0xFC, 180),
+            stroke_width: 0.8,
+            size: 0.0,
+            marker: Marker::Circle,
+        });
     }
     if let Some(l) = country.and_then(|id| map.layer_mut(id)) {
-        l.renderer = Renderer::Single(Symbol { fill: Rgba::new(0, 0, 0, 0), stroke: Rgba::new(0xE6, 0xFB, 0xFF, 220), stroke_width: 2.2, size: 0.0, marker: Marker::Circle });
+        l.renderer = Renderer::Single(Symbol {
+            fill: Rgba::new(0, 0, 0, 0),
+            stroke: Rgba::new(0xE6, 0xFB, 0xFF, 220),
+            stroke_width: 2.2,
+            size: 0.0,
+            marker: Marker::Circle,
+        });
     }
     if let Some(l) = districts.and_then(|id| map.layer_mut(id)) {
-        l.renderer = Renderer::Single(Symbol { fill: Rgba::new(0, 0, 0, 0), stroke: Rgba::new(0xCF, 0xFA, 0xFE, 90), stroke_width: 0.5, size: 0.0, marker: Marker::Circle });
+        l.renderer = Renderer::Single(Symbol {
+            fill: Rgba::new(0, 0, 0, 0),
+            stroke: Rgba::new(0xCF, 0xFA, 0xFE, 90),
+            stroke_width: 0.5,
+            size: 0.0,
+            marker: Marker::Circle,
+        });
     }
     if let Some(l) = provinces.and_then(|id| map.layer_mut(id)) {
-        l.renderer = Renderer::Single(Symbol { fill: Rgba::new(0x22, 0xD3, 0xEE, 18), stroke: cyan, stroke_width: 1.6, size: 0.0, marker: Marker::Circle });
+        l.renderer = Renderer::Single(Symbol {
+            fill: Rgba::new(0x22, 0xD3, 0xEE, 18),
+            stroke: cyan,
+            stroke_width: 1.6,
+            size: 0.0,
+            marker: Marker::Circle,
+        });
         l.labels.enabled = true;
         l.labels.default.field = if khmer { "name_km".into() } else { "name".into() };
         l.labels.default.size = 10.0;

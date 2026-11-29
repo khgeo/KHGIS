@@ -1790,14 +1790,20 @@ pub const API: &[(&str, &str)] = &[
         "lee.ImageCollection(name)",
         "\"sentinel-2\", \"landsat-9\", \"landsat-8\", \"landsat-7\", \"landsat-5\", \"sentinel-1\"\n.filterDate(start, end) .filterBounds(aoi) .filterMetadata(\"eo:cloud_cover\", \"lt\", n)\n.limit(n) .select(bands) .size() .median() .mean() .mosaic() .first()",
     ),
-    ("lee.Image", "lee.Image.load(\"dem\" | \"worldcover\" | \"lulc-annual\" | \"surface-water\", year)\nlee.Image(\"a raster layer of the project\")"),
+    (
+        "lee.Image",
+        "lee.Image.load(\"dem\" | \"worldcover\" | \"lulc-annual\" | \"surface-water\", year)\nlee.Image(\"a raster layer of the project\")",
+    ),
     (
         "image",
         ".normalizedDifference(a, b) .expression(\"(nir-red)/(nir+red)\") .select(b) .rename(n)\n+ - * / ** .add .subtract .multiply .divide\n.gt .lt .gte .lte .eq .neq .And .Or .Not .updateMask(m) .clip(aoi)\n.slope() .aspect() .hillshade(az, alt) .cluster(k=, bands=) .otsu()\n.reduceRegion(\"mean\"|\"median\"|\"min\"|\"max\"|\"sum\"|\"count\"|\"stdDev\")\n.classAreas() .bandNames() .grid.scale",
     ),
     ("Map", "Map.addLayer(image, {\"bands\": [r, g, b], \"min\": , \"max\": , \"palette\": \"RdYlGn\"}, name)\nMap.centerObject(aoi)"),
     ("Chart, lee", "Chart.bars(dict, title)   lee.config(scale=30)"),
-    ("Python", "= for … in …: print round len str int float abs min max sum sorted range, \"%s\" % x, \"{}\".format(x), d[k] = v, dict.items() keys() values() get()"),
+    (
+        "Python",
+        "= for … in …: print round len str int float abs min max sum sorted range, \"%s\" % x, \"{}\".format(x), d[k] = v, dict.items() keys() values() get()",
+    ),
 ];
 
 /// Ready-to-run scripts: (title, code).

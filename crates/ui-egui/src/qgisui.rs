@@ -784,77 +784,77 @@ fn editing_off_at_open(app: &mut RustGisApp) {
 fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
     match id {
         "project" => {
-        button(ui, app, "new", "New Project", "project.new", Value::Null, false);
-        button(ui, app, "open", "Open Project", "ui.open", Value::Null, false);
-        button(ui, app, "save", "Save Project", "ui.save", Value::Null, false);
-        button(ui, app, "save_as", "Save Project As…", "ui.saveAs", Value::Null, false);
-        button(ui, app, "new_layout", "New Print Layout", "layout.new", json!({"template": "blank"}), false);
-        button(ui, app, "export_pdf", "Export Map to PDF", "ui.printMap", Value::Null, false);
+            button(ui, app, "new", "New Project", "project.new", Value::Null, false);
+            button(ui, app, "open", "Open Project", "ui.open", Value::Null, false);
+            button(ui, app, "save", "Save Project", "ui.save", Value::Null, false);
+            button(ui, app, "save_as", "Save Project As…", "ui.saveAs", Value::Null, false);
+            button(ui, app, "new_layout", "New Print Layout", "layout.new", json!({"template": "blank"}), false);
+            button(ui, app, "export_pdf", "Export Map to PDF", "ui.printMap", Value::Null, false);
         }
         "navigation" => {
-        tool_button(ui, app, "explore", "Pan Map (click a feature to identify it)", Tool::Explore);
-        tool_button(ui, app, "zoom_box", "Zoom In (drag a box)", Tool::ZoomIn);
-        button(ui, app, "zoom_in", "Zoom In", "map.zoomIn", Value::Null, false);
-        button(ui, app, "zoom_out", "Zoom Out", "map.zoomOut", Value::Null, false);
-        button(ui, app, "zoom_full", "Zoom Full", "map.zoomFull", Value::Null, false);
-        button(ui, app, "zoom_sel", "Zoom to Selection", "select.zoomTo", Value::Null, false);
-        button(ui, app, "zoom_layer", "Zoom to Layer", "layer.zoomTo", Value::Null, false);
-        button(ui, app, "prev_extent", "Zoom Last", "map.prevExtent", Value::Null, false);
-        button(ui, app, "next_extent", "Zoom Next", "map.nextExtent", Value::Null, false);
-        button(ui, app, "bookmark_new", "New Spatial Bookmark…", "ui.dialog", json!({"name": "bookmark"}), false);
-        let b = app.ui.right == Some(RightPane::Bookmarks);
-        button(ui, app, "bookmark", "Show Spatial Bookmarks", "ui.pane.bookmarks", Value::Null, b);
+            tool_button(ui, app, "explore", "Pan Map (click a feature to identify it)", Tool::Explore);
+            tool_button(ui, app, "zoom_box", "Zoom In (drag a box)", Tool::ZoomIn);
+            button(ui, app, "zoom_in", "Zoom In", "map.zoomIn", Value::Null, false);
+            button(ui, app, "zoom_out", "Zoom Out", "map.zoomOut", Value::Null, false);
+            button(ui, app, "zoom_full", "Zoom Full", "map.zoomFull", Value::Null, false);
+            button(ui, app, "zoom_sel", "Zoom to Selection", "select.zoomTo", Value::Null, false);
+            button(ui, app, "zoom_layer", "Zoom to Layer", "layer.zoomTo", Value::Null, false);
+            button(ui, app, "prev_extent", "Zoom Last", "map.prevExtent", Value::Null, false);
+            button(ui, app, "next_extent", "Zoom Next", "map.nextExtent", Value::Null, false);
+            button(ui, app, "bookmark_new", "New Spatial Bookmark…", "ui.dialog", json!({"name": "bookmark"}), false);
+            let b = app.ui.right == Some(RightPane::Bookmarks);
+            button(ui, app, "bookmark", "Show Spatial Bookmarks", "ui.pane.bookmarks", Value::Null, b);
         }
         "attributes" => {
-        tool_button(ui, app, "select", "Select Features by Area or Single Click", Tool::Select);
-        tool_button(ui, app, "select_loc", "Select Features by Polygon", Tool::SelectPolygon);
-        button(ui, app, "clear_sel", "Deselect Features from All Layers", "select.clear", Value::Null, false);
-        button(ui, app, "table", "Open Attribute Table", "table.open", Value::Null, false);
-        button(ui, app, "calculate", "Open Field Calculator", "ui.dialog", json!({"name": "calculateField"}), false);
-        tool_button(ui, app, "measure", "Measure Line", Tool::Measure);
-        tool_button(ui, app, "measure_area", "Measure Area", Tool::MeasureArea);
-        let s = app.ui.right == Some(RightPane::Symbology);
-        button(ui, app, "symbology", "Layer Styling", "ui.pane.symbology", Value::Null, s);
-        let l = app.ui.right == Some(RightPane::Labeling);
-        button(ui, app, "label", "Labels", "ui.pane.labeling", Value::Null, l);
+            tool_button(ui, app, "select", "Select Features by Area or Single Click", Tool::Select);
+            tool_button(ui, app, "select_loc", "Select Features by Polygon", Tool::SelectPolygon);
+            button(ui, app, "clear_sel", "Deselect Features from All Layers", "select.clear", Value::Null, false);
+            button(ui, app, "table", "Open Attribute Table", "table.open", Value::Null, false);
+            button(ui, app, "calculate", "Open Field Calculator", "ui.dialog", json!({"name": "calculateField"}), false);
+            tool_button(ui, app, "measure", "Measure Line", Tool::Measure);
+            tool_button(ui, app, "measure_area", "Measure Area", Tool::MeasureArea);
+            let s = app.ui.right == Some(RightPane::Symbology);
+            button(ui, app, "symbology", "Layer Styling", "ui.pane.symbology", Value::Null, s);
+            let l = app.ui.right == Some(RightPane::Labeling);
+            button(ui, app, "label", "Labels", "ui.pane.labeling", Value::Null, l);
         }
         "digitizing" => {
-        let editing = app.session.map().editing.settings.enabled;
-        button(ui, app, "edit", "Toggle Editing", "edit.enable", Value::Null, editing);
-        tool_button(ui, app, "point_tool", "Add Point Feature", Tool::CreatePoint);
-        tool_button(ui, app, "line_tool", "Add Line Feature", Tool::CreateLine);
-        tool_button(ui, app, "polygon_tool", "Add Polygon Feature", Tool::CreatePolygon);
-        tool_button(ui, app, "vertices", "Vertex Tool", Tool::EditVertices);
-        button(ui, app, "delete", "Delete Selected", "edit.delete", Value::Null, false);
-        button(ui, app, "cut", "Cut Features", "ui.cut", Value::Null, false);
-        button(ui, app, "copy", "Copy Features", "ui.copy", Value::Null, false);
-        button(ui, app, "paste", "Paste Features", "edit.paste", Value::Null, false);
-        button(ui, app, "undo", "Undo", "edit.undo", Value::Null, false);
-        button(ui, app, "redo", "Redo", "edit.redo", Value::Null, false);
+            let editing = app.session.map().editing.settings.enabled;
+            button(ui, app, "edit", "Toggle Editing", "edit.enable", Value::Null, editing);
+            tool_button(ui, app, "point_tool", "Add Point Feature", Tool::CreatePoint);
+            tool_button(ui, app, "line_tool", "Add Line Feature", Tool::CreateLine);
+            tool_button(ui, app, "polygon_tool", "Add Polygon Feature", Tool::CreatePolygon);
+            tool_button(ui, app, "vertices", "Vertex Tool", Tool::EditVertices);
+            button(ui, app, "delete", "Delete Selected", "edit.delete", Value::Null, false);
+            button(ui, app, "cut", "Cut Features", "ui.cut", Value::Null, false);
+            button(ui, app, "copy", "Copy Features", "ui.copy", Value::Null, false);
+            button(ui, app, "paste", "Paste Features", "edit.paste", Value::Null, false);
+            button(ui, app, "undo", "Undo", "edit.undo", Value::Null, false);
+            button(ui, app, "redo", "Redo", "edit.redo", Value::Null, false);
         }
         "data" => {
-        let s = app.ui.left == Some(crate::LeftPane::Sources);
-        button(ui, app, "data_source", "Open Data Source Manager", "ui.pane.sources", Value::Null, s);
-        button(ui, app, "add_data", "Add Vector or Raster Layer", "ui.addData", Value::Null, false);
-        button(ui, app, "add_delimited", "Add Delimited Text Layer", "ui.addDelimited", Value::Null, false);
-        button(ui, app, "web_map", "Add WMS/WMTS, WFS or ArcGIS Layer", "ui.addService", Value::Null, false);
-        button(ui, app, "basemap", "Add XYZ Tile Layer", "ui.dialog", json!({"name": "addTiles"}), false);
-        button(ui, app, "cambodia", "Add Cambodia Data", "ui.dialog", json!({"name": "cambodia"}), false);
-        let lab = app.ui.right == Some(RightPane::RsLab);
-        button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
-        button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);
+            let s = app.ui.left == Some(crate::LeftPane::Sources);
+            button(ui, app, "data_source", "Open Data Source Manager", "ui.pane.sources", Value::Null, s);
+            button(ui, app, "add_data", "Add Vector or Raster Layer", "ui.addData", Value::Null, false);
+            button(ui, app, "add_delimited", "Add Delimited Text Layer", "ui.addDelimited", Value::Null, false);
+            button(ui, app, "web_map", "Add WMS/WMTS, WFS or ArcGIS Layer", "ui.addService", Value::Null, false);
+            button(ui, app, "basemap", "Add XYZ Tile Layer", "ui.dialog", json!({"name": "addTiles"}), false);
+            button(ui, app, "cambodia", "Add Cambodia Data", "ui.dialog", json!({"name": "cambodia"}), false);
+            let lab = app.ui.right == Some(RightPane::RsLab);
+            button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
+            button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);
         }
         "plugins" => {
-        let tb = app.ui.right == Some(RightPane::Geoprocessing);
-        button(ui, app, "toolbox", "Processing Toolbox", "ui.pane.geoprocessing", Value::Null, tb);
-        button(ui, app, "modelbuilder", "Graphical Modeler", "ui.modelBuilder", Value::Null, app.mb.shown());
-        let py = app.ui.right == Some(RightPane::Script);
-        button(ui, app, "python", "Python Console (Scripts)", "ui.pane.script", Value::Null, py);
-        button(ui, app, "plugin", "Manage and Install Plugins", "ui.plugins", json!({"open": true}), false);
-        let q = app.ui.qgis.bridge.open;
-        button(ui, app, "geoprocessing", "QGIS Plugins & Tools", "ui.qgisBridge", Value::Null, q);
-        let ai = app.ui.right == Some(RightPane::Assistant);
-        button(ui, app, "assistant", "AI Assistant", "ui.pane.assistant", Value::Null, ai);
+            let tb = app.ui.right == Some(RightPane::Geoprocessing);
+            button(ui, app, "toolbox", "Processing Toolbox", "ui.pane.geoprocessing", Value::Null, tb);
+            button(ui, app, "modelbuilder", "Graphical Modeler", "ui.modelBuilder", Value::Null, app.mb.shown());
+            let py = app.ui.right == Some(RightPane::Script);
+            button(ui, app, "python", "Python Console (Scripts)", "ui.pane.script", Value::Null, py);
+            button(ui, app, "plugin", "Manage and Install Plugins", "ui.plugins", json!({"open": true}), false);
+            let q = app.ui.qgis.bridge.open;
+            button(ui, app, "geoprocessing", "QGIS Plugins & Tools", "ui.qgisBridge", Value::Null, q);
+            let ai = app.ui.right == Some(RightPane::Assistant);
+            button(ui, app, "assistant", "AI Assistant", "ui.pane.assistant", Value::Null, ai);
         }
         _ => {}
     }
@@ -892,7 +892,8 @@ fn rows_pref(rows: &[Vec<String>]) -> String {
 }
 
 fn rows_from_pref(text: &str) -> Vec<Vec<String>> {
-    let rows: Vec<Vec<String>> = text.split(';').map(|r| r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).collect();
+    let rows: Vec<Vec<String>> =
+        text.split(';').map(|r| r.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).collect();
     arranged(&rows)
 }
 
@@ -1279,7 +1280,11 @@ fn styling_foot(app: &mut RustGisApp, ui: &mut Ui, foot: Rect, layer: Option<(u3
     }
     bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |bar| {
         let held = !app.ui.qgis.live && !raster;
-        if crate::widgets::primary_button(bar, tl!("Apply"), held, vec2(80.0, 26.0)).on_disabled_hover_text(tl!("Live update shows each change at once")).clicked() && held {
+        if crate::widgets::primary_button(bar, tl!("Apply"), held, vec2(80.0, 26.0))
+            .on_disabled_hover_text(tl!("Live update shows each change at once"))
+            .clicked()
+            && held
+        {
             app.ui.qgis.staged = None;
             app.map.invalidate();
         }
