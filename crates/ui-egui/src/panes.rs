@@ -5615,7 +5615,7 @@ fn outline_styles(ui: &mut Ui, current: Option<Dash>, w: f32) -> Option<Option<D
         let on = same_style(current, steps, scale);
         let (r, resp) = ui.allocate_exact_size(vec2(30.0, 22.0), Sense::click());
         let v = ui.visuals();
-        let ease = ui.ctx().animate_bool_with_time(ui.id().with(("outline_style", i)), resp.hovered() || on, 0.12);
+        let ease = ui.ctx().animate_bool_with_time(ui.scope_id().with(("outline_style", i)), resp.hovered() || on, 0.12);
         let base = if on { v.selection.bg_fill } else { v.widgets.hovered.weak_bg_fill };
         if ease > 0.0 {
             ui.painter().rect_filled(r, CornerRadius::same(4), base.gamma_multiply(ease));
