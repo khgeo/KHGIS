@@ -90,6 +90,7 @@ impl Default for State {
             styling_page: 0,
             live: true,
             staged: None,
+            copied_style: None,
             bridge: Bridge::default(),
             editing_off_for: None,
             rows: Vec::new(),

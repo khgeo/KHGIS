@@ -876,7 +876,8 @@ fn scale_visibility(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
             ui.horizontal(|ui| {
                 ui.label("1 :");
                 let mut x = v.unwrap_or(0.0);
-                let r = ui.add(egui::DragValue::new(&mut x).range(0.0..=1.0e9).speed((x * 0.01).max(1.0)).max_decimals(0));
+                let speed = (x * 0.01).max(1.0);
+                let r = ui.add(egui::DragValue::new(&mut x).range(0.0..=1.0e9).speed(speed).max_decimals(0));
                 if crate::widgets::changed(&r) && Some(x) != v {
                     crate::widgets::one_step_per_press(app, &r);
                     let mut p = json!({"layer": l.id, "min": l.min_scale, "max": l.max_scale});
