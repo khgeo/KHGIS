@@ -4523,7 +4523,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     }
     match &l.renderer {
         Renderer::Single(s) if app.ui.qgis_layout && !l.graphics => crate::qgisstyle::single_symbol(app, ui, &l, *s, t),
-        Renderer::Single(s) => symbol_editor(app, ui, *s, g, t),
+        Renderer::Single(s) => symbol_editor(app, ui, *s, g, (!l.graphics).then_some(l.outline_dash), t),
         Renderer::Unique { field, classes, ramp, expression, .. } => {
             field_combo(app, ui, "Field", if expression.is_some() { tl!("(expression)") } else { field.as_str() }, &all, "unique");
             // Or by an expression's values: blank goes back to the field.
@@ -4597,7 +4597,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
         Renderer::Proportional { field, base, .. } => {
             field_combo(app, ui, "Field", field, &numeric, "proportional");
-            symbol_editor(app, ui, *base, g, t);
+            symbol_editor(app, ui, *base, g, None, t);
             legend_list(app, ui, &l, t);
         }
     }
@@ -5504,7 +5504,7 @@ fn manual_breaks(app: &mut RustGisApp, ui: &mut Ui, field: &str, breaks: &[f64],
     }
 }
 
-fn symbol_editor(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: GeometryType, t: &Tokens) {
+fn symbol_editor(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: GeometryType, outline: Option<Option<Dash>>, t: &Tokens) {
     egui::Frame::NONE.fill(t.pane_header).corner_radius(CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
@@ -5513,17 +5513,19 @@ fn symbol_editor(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: GeometryType, 
             patch(ui.painter(), r.shrink(6.0), &s, g);
             ui.label(egui::RichText::new(tl!("Symbol")).font(semibold(12.5)));
         });
-        symbol_rows(app, ui, s, g);
+        symbol_rows(app, ui, s, g, outline);
     });
 }
 
-/// The symbol's own rows: its colours, outline width and, for points, size and shape (the
-/// Symbol box, and Layer Styling's Simple Fill, Simple Line or Simple Marker).
-pub(crate) fn symbol_rows(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: GeometryType) {
+/// The symbol's own rows: its fill and outline colours, the outline's style (a polygon layer's
+/// `outline`: `Some` of its dash pattern, `None` where it has none to set), outline width and,
+/// for points, size and shape (the Symbol box, and Layer Styling's Simple Fill, Simple Line or
+/// Simple Marker).
+pub(crate) fn symbol_rows(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: GeometryType, outline: Option<Option<Dash>>) {
     {
         egui::Grid::new("symbol_grid").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
             if g != GeometryType::Polyline {
-                ui.label(tl!("Color"));
+                ui.label(tl!("Fill color"));
                 let mut c = c32(s.fill);
                 let resp = crate::widgets::color_button(ui, &mut c);
                 if resp.changed() {
@@ -5533,13 +5535,25 @@ pub(crate) fn symbol_rows(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: Geome
                 ui.end_row();
             }
             ui.label(tl!(if g == GeometryType::Polyline { "Line color" } else { "Outline color" }));
-            let mut c = c32(s.stroke);
-            let resp = crate::widgets::color_button(ui, &mut c);
-            if resp.changed() {
-                crate::widgets::one_step_per_press(app, &resp);
-                let key = if g == GeometryType::Polyline { "layer.color" } else { "layer.outline" };
-                let _ = app.run(key, json!({"color": rgba(c).hex()}));
-            }
+            ui.horizontal(|ui| {
+                let mut c = c32(s.stroke);
+                let resp = crate::widgets::color_button(ui, &mut c);
+                if resp.changed() {
+                    crate::widgets::one_step_per_press(app, &resp);
+                    let key = if g == GeometryType::Polyline { "layer.color" } else { "layer.outline" };
+                    let _ = app.run(key, json!({"color": rgba(c).hex()}));
+                }
+                // A polygon's outline style, as symbols beside its colour: a click sets it.
+                if let Some(dash) = outline.filter(|_| g == GeometryType::Polygon) {
+                    ui.add_space(6.0);
+                    if let Some(picked) = outline_styles(ui, dash, s.stroke_width) {
+                        let steps = picked.map(|d| d.steps().to_vec());
+                        if let Err(e) = app.run("layer.outline", json!({"dash": steps})) {
+                            app.session.notify(e, true);
+                        }
+                    }
+                }
+            });
             ui.end_row();
             let input_label = ui.label(tl!(if g == GeometryType::Polyline { "Line width" } else { "Outline width" }));
             let mut w = s.stroke_width;
@@ -5586,6 +5600,71 @@ pub(crate) fn symbol_rows(app: &mut RustGisApp, ui: &mut Ui, s: Symbol, g: Geome
                 }
             }
         });
+    }
+}
+
+/// The outline styles as a row of symbols, each drawing its pattern, the one in use marked and a
+/// hover easing in. The pattern clicked (`Some(None)`: solid), scaled by the outline's width `w`
+/// so a thick outline's dashes stay in proportion; `None` without a click.
+fn outline_styles(ui: &mut Ui, current: Option<Dash>, w: f32) -> Option<Option<Dash>> {
+    let scale = w.max(1.0);
+    let mut picked = None;
+    ui.spacing_mut().item_spacing.x = 3.0;
+    for (i, (label, steps)) in DASH_PRESETS.into_iter().enumerate() {
+        let dash = steps.and_then(|st| Dash::new(&st.iter().map(|v| v * scale).collect::<Vec<_>>()));
+        let on = same_style(current, steps, scale);
+        let (r, resp) = ui.allocate_exact_size(vec2(30.0, 22.0), Sense::click());
+        let v = ui.visuals();
+        let ease = ui.ctx().animate_bool_with_time(ui.scope_id().with(("outline_style", i)), resp.hovered() || on, 0.12);
+        let base = if on { v.selection.bg_fill } else { v.widgets.hovered.weak_bg_fill };
+        if ease > 0.0 {
+            ui.painter().rect_filled(r, CornerRadius::same(4), base.gamma_multiply(ease));
+        }
+        let edge = if on { v.selection.stroke.color } else { v.widgets.inactive.bg_stroke.color };
+        ui.painter().rect_stroke(r, CornerRadius::same(4), Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+        style_icon(ui.painter(), r.shrink2(vec2(5.0, 0.0)), steps, v.strong_text_color());
+        let shown = tl!(label);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, shown));
+        let resp = resp.on_hover_text(shown);
+        if resp.clicked() && !on {
+            picked = Some(dash);
+        }
+    }
+    picked
+}
+
+/// Whether the outline's pattern `current` is the preset `steps` (in widths), at the outline's
+/// width `scale` (a preset picked at another width still counts).
+fn same_style(current: Option<Dash>, steps: Option<&[f32]>, scale: f32) -> bool {
+    match (current, steps) {
+        (None, None) => true,
+        (Some(d), Some(st)) if d.steps().len() == st.len() => {
+            let k = d.steps().first().zip(st.first()).map_or(scale, |(a, b)| if *b > 0.0 { a / b } else { scale });
+            d.steps().iter().zip(st).all(|(a, b)| (a - b * k).abs() <= 0.01 * k.max(1.0))
+        }
+        _ => false,
+    }
+}
+
+/// A line across `r` in `color`, dashed as `steps` (in widths; none: solid).
+fn style_icon(painter: &egui::Painter, r: Rect, steps: Option<&[f32]>, color: egui::Color32) {
+    let y = r.center().y;
+    let stroke = Stroke::new(2.0, color);
+    let Some(steps) = steps.filter(|st| st.iter().sum::<f32>() > 0.0) else {
+        painter.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], stroke);
+        return;
+    };
+    // Two pixels a width, as the line is drawn two pixels thick.
+    let mut x = r.min.x;
+    for (i, step) in steps.iter().cycle().enumerate().take(64) {
+        if x >= r.max.x {
+            break;
+        }
+        let end = (x + step * 2.0).min(r.max.x);
+        if i % 2 == 0 && end > x {
+            painter.line_segment([pos2(x, y), pos2(end, y)], stroke);
+        }
+        x = end;
     }
 }
 
