@@ -3560,7 +3560,7 @@ fn render_frame(
             || layer.blend != rustgis_map::effects::Blend::Normal
             || shadow.is_some()
             || draws_inverted(layer, globe.is_some());
-        let ppp = view.pixels_per_point;
+        let ppp = view.pixels_per_point as f32;
         let composite = |pm: &mut Canvas, target: &Pixmap| {
             // Its drop shadow first: its shape in the shadow's colour, softened and moved.
             if let Some(sh) = shadow
