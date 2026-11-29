@@ -3012,7 +3012,7 @@ fn web_save_asks_for_the_file_name() {
     h.state_mut().run("layer.color", json!({"layer": "Countries", "color": "#336699"})).unwrap();
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, Some("saveProject"));
-    assert_eq!(h.state().dialogs.text, "World Atlas.rgis");
+    assert_eq!(h.state().dialogs.text, "World Atlas.kgis");
     assert!(names(&got).is_empty());
     h.step();
     h.state_mut().dialogs.text = "  ".into();
@@ -3027,16 +3027,16 @@ fn web_save_asks_for_the_file_name() {
     h.step();
     h.step();
     assert_eq!(h.state().dialogs.open, None);
-    assert_eq!(names(&got), ["Trip plan.rgis"]);
+    assert_eq!(names(&got), ["Trip plan.kgis"]);
     assert_eq!(h.state().session.project.name, "Trip plan");
     assert!(!h.state().session.dirty());
     // Saved once: Save downloads under that name again without asking; Save As asks.
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, None);
-    assert_eq!(names(&got), ["Trip plan.rgis", "Trip plan.rgis"]);
+    assert_eq!(names(&got), ["Trip plan.kgis", "Trip plan.kgis"]);
     h.state_mut().run("ui.saveAs", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, Some("saveProject"));
-    assert_eq!(h.state().dialogs.text, "Trip plan.rgis");
+    assert_eq!(h.state().dialogs.text, "Trip plan.kgis");
     h.state_mut().dialogs.open = None;
     // An opened file names the project, and Save keeps its name.
     let bytes = got.lock().unwrap()[0].1.clone();
@@ -3044,7 +3044,7 @@ fn web_save_asks_for_the_file_name() {
     assert_eq!(h.state().session.project.name, "test");
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, None);
-    assert_eq!(names(&got).last().map(String::as_str), Some("test.rgis"));
+    assert_eq!(names(&got).last().map(String::as_str), Some("test.kgis"));
     // Another project in its place hasn't been saved: Save asks again, even under the same name.
     let n = names(&got).len();
     h.state_mut().run("project.new", json!({"name": "test"})).unwrap();
@@ -3054,7 +3054,7 @@ fn web_save_asks_for_the_file_name() {
     // A name that can't be a file name is offered as one that can.
     h.state_mut().run("project.new", json!({"name": "Roads 2024/25"})).unwrap();
     h.state_mut().run("ui.saveAs", json!(null)).unwrap();
-    assert_eq!(h.state().dialogs.text, "Roads 2024-25.rgis");
+    assert_eq!(h.state().dialogs.text, "Roads 2024-25.kgis");
 }
 
 /// Without a browser's downloads, Save Project As (opened by `ui.dialog`) saves nothing and
