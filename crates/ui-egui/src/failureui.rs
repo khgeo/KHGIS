@@ -28,9 +28,7 @@ pub fn plain(f: &Failure) -> (String, String) {
         (Reason::Status(429), _) => (tl!("The server is limiting requests.").into(), tl!("Try again in a moment.").into()),
         (Reason::Status(s), _) if s >= 500 => (tl!("The server had a problem answering.").into(), tl!("Try again later.").into()),
         (Reason::Status(_), _) => (refused.into(), tl!("Check the address and the service type.").into()),
-        (Reason::Unreachable, _) => {
-            (tl!("KHGIS couldn't reach the server.").into(), tl!("Check the address and your connection.").into())
-        }
+        (Reason::Unreachable, _) => (tl!("KHGIS couldn't reach the server.").into(), tl!("Check the address and your connection.").into()),
         (Reason::Timeout, _) => (tl!("The server took too long to answer.").into(), tl!("Try again later.").into()),
         (Reason::Other, _) => (tl!("The request failed.").into(), redact_text(&f.message)),
     }

@@ -40,7 +40,12 @@ fn target(app: &RustGisApp) -> Option<(u32, String)> {
 pub fn update(app: &mut RustGisApp, ui: &Ui, rect: Rect) {
     let typing = ui.ctx().egui_wants_keyboard_input();
     let (held, hover, grow, shrink) = ui.input(|i| {
-        (i.key_down(egui::Key::X) && !i.modifiers.any(), i.pointer.hover_pos(), i.key_pressed(egui::Key::CloseBracket), i.key_pressed(egui::Key::OpenBracket))
+        (
+            i.key_down(egui::Key::X) && !i.modifiers.any(),
+            i.pointer.hover_pos(),
+            i.key_pressed(egui::Key::CloseBracket),
+            i.key_pressed(egui::Key::OpenBracket),
+        )
     });
     let on = (app.ws.xray.sticky || (held && !typing)) && rect.width() > 10.0;
     if on && !typing {

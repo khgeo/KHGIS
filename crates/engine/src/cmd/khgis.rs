@@ -37,7 +37,8 @@ fn bundled(text: &str) -> Vec<Value> {
 
 fn same_name(f: &Value, name: &str) -> bool {
     let p = &f["properties"];
-    p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name.trim())) || p["name_km"].as_str().is_some_and(|n| !n.is_empty() && n == name.trim())
+    p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name.trim()))
+        || p["name_km"].as_str().is_some_and(|n| !n.is_empty() && n == name.trim())
 }
 
 fn areas(_: &mut Session, p: &Value) -> CmdResult {
@@ -47,7 +48,10 @@ fn areas(_: &mut Session, p: &Value) -> CmdResult {
             .filter(|f| f["properties"]["province"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(prov.trim())))
             .map(|f| json!({"name": f["properties"]["name"], "name_km": ""}))
             .collect(),
-        None => bundled(crate::sample::CAMBODIA_PROVINCES).into_iter().map(|f| json!({"name": f["properties"]["name"], "name_km": f["properties"]["name_km"]})).collect(),
+        None => bundled(crate::sample::CAMBODIA_PROVINCES)
+            .into_iter()
+            .map(|f| json!({"name": f["properties"]["name"], "name_km": f["properties"]["name_km"]}))
+            .collect(),
     };
     Ok(Value::Array(list))
 }
@@ -71,9 +75,15 @@ fn bbox_of(f: &Value) -> Option<[f64; 4]> {
 fn load_area(s: &mut Session, p: &Value) -> CmdResult {
     let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
     let pname = p.get("province").and_then(Value::as_str).ok_or("province is required (khgis.areas lists them)")?;
-    let prov = bundled(crate::sample::CAMBODIA_PROVINCES).into_iter().find(|f| same_name(f, pname)).ok_or_else(|| format!("no province '{pname}' (khgis.areas lists them)"))?;
+    let prov = bundled(crate::sample::CAMBODIA_PROVINCES)
+        .into_iter()
+        .find(|f| same_name(f, pname))
+        .ok_or_else(|| format!("no province '{pname}' (khgis.areas lists them)"))?;
     let pen = prov["properties"]["name"].as_str().unwrap_or(pname).to_string();
-    let districts: Vec<Value> = bundled(crate::sample::CAMBODIA_DISTRICTS).into_iter().filter(|f| f["properties"]["province"].as_str() == Some(pen.as_str())).collect();
+    let districts: Vec<Value> = bundled(crate::sample::CAMBODIA_DISTRICTS)
+        .into_iter()
+        .filter(|f| f["properties"]["province"].as_str() == Some(pen.as_str()))
+        .collect();
     let unit = match p.get("district").and_then(Value::as_str).filter(|d| !d.trim().is_empty()) {
         Some(d) => Some(districts.iter().find(|f| same_name(f, d)).cloned().ok_or_else(|| format!("no district '{d}' in {pen}"))?),
         None => None,
@@ -134,15 +144,10 @@ fn load_area(s: &mut Session, p: &Value) -> CmdResult {
 
 /// The visible layer whose name holds every one of `all` and any one of `any` (lower case).
 fn find_layer(s: &Session, any: &[&str], kind: Option<&str>) -> Option<String> {
-    s.map()
-        .layers
-        .iter()
-        .filter(|l| l.visible)
-        .map(|l| l.name.clone())
-        .find(|n| {
-            let low = n.to_lowercase();
-            any.iter().any(|k| low.contains(k)) && kind.is_none_or(|k| low.contains(k))
-        })
+    s.map().layers.iter().filter(|l| l.visible).map(|l| l.name.clone()).find(|n| {
+        let low = n.to_lowercase();
+        any.iter().any(|k| low.contains(k)) && kind.is_none_or(|k| low.contains(k))
+    })
 }
 
 fn layer_names(v: &Value) -> Vec<String> {
@@ -169,7 +174,10 @@ fn buffer_all(s: &mut Session, layers: &[String], km: f64, out: &str) -> Result<
     let mut parts = Vec::new();
     for (i, l) in layers.iter().enumerate() {
         let name = format!("{out} {}", i + 1);
-        s.run("gp.run", &json!({"tool": "buffer", "params": {"input": l, "distance": km, "units": "Kilometers", "dissolve": "All", "output": name}}))?;
+        s.run(
+            "gp.run",
+            &json!({"tool": "buffer", "params": {"input": l, "distance": km, "units": "Kilometers", "dissolve": "All", "output": name}}),
+        )?;
         parts.push(name);
     }
     match parts.as_slice() {
@@ -187,7 +195,8 @@ fn buffer_all(s: &mut Session, layers: &[String], km: f64, out: &str) -> Result<
                 acc = merged;
             }
             s.run("gp.run", &json!({"tool": "dissolve", "params": {"input": acc, "output": out}}))?;
-            let temps: Vec<String> = s.map().layers.iter().map(|l| l.name.clone()).filter(|n| n.starts_with(&format!("{out} ")) && n != out).collect();
+            let temps: Vec<String> =
+                s.map().layers.iter().map(|l| l.name.clone()).filter(|n| n.starts_with(&format!("{out} ")) && n != out).collect();
             for t in temps {
                 let _ = s.run("layer.remove", &json!({"layer": t}));
             }
@@ -233,7 +242,9 @@ fn recipe(s: &mut Session, p: &Value) -> CmdResult {
             s.run("gp.run", &json!({"tool": "clip", "params": {"input": villages, "clip": zone, "output": out}}))?;
             let _ = s.run("layer.color", &json!({"layer": out, "color": "#FF5C8A"}));
             let (n, all) = (count(s, &out), count(s, &villages));
-            Ok(json!({"made": [zone, out], "summary": tr(&format!("{n} of {all} villages lie within {km} km of a river or water body."), &format!("ភូមិ {n} ក្នុងចំណោម {all} ស្ថិតក្នុងចម្ងាយ {km} គ.ម ពីទន្លេ ឬប្រភពទឹក។"))}))
+            Ok(
+                json!({"made": [zone, out], "summary": tr(&format!("{n} of {all} villages lie within {km} km of a river or water body."), &format!("ភូមិ {n} ក្នុងចំណោម {all} ស្ថិតក្នុងចម្ងាយ {km} គ.ម ពីទន្លេ ឬប្រភពទឹក។"))}),
+            )
         }
         "schoolAccess" | "healthAccess" => {
             let villages = villages?;
@@ -241,29 +252,52 @@ fn recipe(s: &mut Session, p: &Value) -> CmdResult {
             let km = dist(if school { 3.0 } else { 5.0 });
             let keys: &[&str] = if school { &["school", "សាលា"] } else { &["health", "សុខភាព"] };
             let pts = find_layer(s, keys, Some("(points)")).ok_or_else(|| {
-                if school { tr("Load schools first (Cambodia Data).", "សូមផ្ទុកសាលារៀនជាមុនសិន។") } else { tr("Load health facilities first (Cambodia Data).", "សូមផ្ទុកមណ្ឌលសុខភាពជាមុនសិន។") }
+                if school {
+                    tr("Load schools first (Cambodia Data).", "សូមផ្ទុកសាលារៀនជាមុនសិន។")
+                } else {
+                    tr("Load health facilities first (Cambodia Data).", "សូមផ្ទុកមណ្ឌលសុខភាពជាមុនសិន។")
+                }
             })?;
-            let zone = if school { tr(&format!("Within {km} km of a school"), &format!("ក្នុង {km} គ.ម ពីសាលា")) } else { tr(&format!("Within {km} km of health care"), &format!("ក្នុង {km} គ.ម ពីមណ្ឌលសុខភាព")) };
+            let zone = if school {
+                tr(&format!("Within {km} km of a school"), &format!("ក្នុង {km} គ.ម ពីសាលា"))
+            } else {
+                tr(&format!("Within {km} km of health care"), &format!("ក្នុង {km} គ.ម ពីមណ្ឌលសុខភាព"))
+            };
             let zone = buffer_all(s, &[pts], km, &zone)?;
             style_area(s, &zone, if school { "#34F5A344" } else { "#C084FC44" });
-            let out = if school { tr(&format!("Villages over {km} km from a school"), &format!("ភូមិឆ្ងាយជាង {km} គ.ម ពីសាលា")) } else { tr(&format!("Villages over {km} km from health care"), &format!("ភូមិឆ្ងាយជាង {km} គ.ម ពីមណ្ឌលសុខភាព")) };
+            let out = if school {
+                tr(&format!("Villages over {km} km from a school"), &format!("ភូមិឆ្ងាយជាង {km} គ.ម ពីសាលា"))
+            } else {
+                tr(&format!("Villages over {km} km from health care"), &format!("ភូមិឆ្ងាយជាង {km} គ.ម ពីមណ្ឌលសុខភាព"))
+            };
             s.run("gp.run", &json!({"tool": "erase", "params": {"input": villages, "erase": zone, "output": out}}))?;
             let _ = s.run("layer.color", &json!({"layer": out, "color": "#FFC24B"}));
             let (n, all) = (count(s, &out), count(s, &villages));
             let summary = if school {
-                tr(&format!("{n} of {all} villages are more than {km} km from a school."), &format!("ភូមិ {n} ក្នុងចំណោម {all} នៅឆ្ងាយជាង {km} គ.ម ពីសាលារៀន។"))
+                tr(
+                    &format!("{n} of {all} villages are more than {km} km from a school."),
+                    &format!("ភូមិ {n} ក្នុងចំណោម {all} នៅឆ្ងាយជាង {km} គ.ម ពីសាលារៀន។"),
+                )
             } else {
-                tr(&format!("{n} of {all} villages are more than {km} km from a health facility."), &format!("ភូមិ {n} ក្នុងចំណោម {all} នៅឆ្ងាយជាង {km} គ.ម ពីមណ្ឌលសុខភាព។"))
+                tr(
+                    &format!("{n} of {all} villages are more than {km} km from a health facility."),
+                    &format!("ភូមិ {n} ក្នុងចំណោម {all} នៅឆ្ងាយជាង {km} គ.ម ពីមណ្ឌលសុខភាព។"),
+                )
             };
             Ok(json!({"made": [zone, out], "summary": summary}))
         }
         "districtSchools" => {
-            let districts = find_layer(s, &["districts", "ស្រុក"], None).ok_or_else(|| tr("Load a province first (Cambodia Data).", "សូមផ្ទុកខេត្តជាមុនសិន។"))?;
-            let pts = find_layer(s, &["school", "សាលា"], Some("(points)")).ok_or_else(|| tr("Load schools first (Cambodia Data).", "សូមផ្ទុកសាលារៀនជាមុនសិន។"))?;
+            let districts =
+                find_layer(s, &["districts", "ស្រុក"], None).ok_or_else(|| tr("Load a province first (Cambodia Data).", "សូមផ្ទុកខេត្តជាមុនសិន។"))?;
+            let pts = find_layer(s, &["school", "សាលា"], Some("(points)"))
+                .ok_or_else(|| tr("Load schools first (Cambodia Data).", "សូមផ្ទុកសាលារៀនជាមុនសិន។"))?;
             let out = tr("Schools per district", "សាលារៀនតាមស្រុក");
             let r = s.run("gp.run", &json!({"tool": "countPoints", "params": {"polygons": districts, "points": pts, "output": out}}))?;
             let made = layer_names(&r).into_iter().next().unwrap_or(out);
-            let _ = s.run("layer.symbology", &json!({"layer": made, "type": "graduated", "field": "point_count", "classes": 5, "ramp": "Viridis"}));
+            let _ = s.run(
+                "layer.symbology",
+                &json!({"layer": made, "type": "graduated", "field": "point_count", "classes": 5, "ramp": "Viridis"}),
+            );
             Ok(json!({"made": [made], "summary": tr("Schools counted in each district.", "បានរាប់សាលារៀនក្នុងស្រុកនីមួយៗ។")}))
         }
         other => Err(format!("unknown workflow '{other}'")),
@@ -285,9 +319,14 @@ fn sources(s: &Session, khmer: bool) -> Vec<String> {
     let names: Vec<String> = m.layers.iter().filter(|l| l.visible).map(|l| l.name.to_lowercase()).collect();
     let any = |keys: &[&str]| names.iter().any(|n| keys.iter().any(|k| n.contains(k)));
     if any(&["province", "district", "ខេត្ត", "ស្រុក", "khan", "commune"]) {
-        add(if khmer { "ព្រំដែនរដ្ឋបាល៖ geoBoundaries (© អ្នករួមចំណែក OpenStreetMap, ODbL)" } else { "Boundaries: geoBoundaries (© OpenStreetMap contributors, ODbL)" });
+        add(if khmer {
+            "ព្រំដែនរដ្ឋបាល៖ geoBoundaries (© អ្នករួមចំណែក OpenStreetMap, ODbL)"
+        } else {
+            "Boundaries: geoBoundaries (© OpenStreetMap contributors, ODbL)"
+        });
     }
-    if any(&["road", "school", "health", "village", "water", "ផ្លូវ", "សាលា", "សុខភាព", "ភូមិ", "ទឹក", "វត្ត", "openstreetmap", "osm"]) {
+    if any(&["road", "school", "health", "village", "water", "ផ្លូវ", "សាលា", "សុខភាព", "ភូមិ", "ទឹក", "វត្ត", "openstreetmap", "osm"])
+    {
         add("© OpenStreetMap contributors (ODbL)");
     }
     if any(&["elevation", "copernicus", "dem", "រយៈកម្ពស់"]) {
@@ -345,7 +384,11 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     // Wider than a province (the whole country in view): Cambodia.
     let scale = s.map().scale();
     let area = if scale > 4_000_000.0 || area.is_none() && (102.0..108.0).contains(&c.x) && (10.0..15.0).contains(&c.y) {
-        Some(if khmer { "ព្រះរាជាណាចក្រកម្ពុជា".to_string() } else { "Kingdom of Cambodia".to_string() })
+        Some(if khmer {
+            "ព្រះរាជាណាចក្រកម្ពុជា".to_string()
+        } else {
+            "Kingdom of Cambodia".to_string()
+        })
     } else {
         area
     };
@@ -370,7 +413,8 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     } else {
         json!(["Data sources", "Reference", "Notes"])
     };
-    let author = text("author").unwrap_or_else(|| if khmer { "បង្កើតដោយ KHGIS · {date}".into() } else { "Made with KHGIS · {date}".into() });
+    let author = text("author")
+        .unwrap_or_else(|| if khmer { "បង្កើតដោយ KHGIS · {date}".into() } else { "Made with KHGIS · {date}".into() });
     let params = json!({
         "profile": text("profile").unwrap_or_else(|| "a4".into()),
         "style": text("style").unwrap_or_else(|| "panel".into()),
@@ -394,13 +438,24 @@ mod tests {
     fn session_with_data() -> Session {
         let mut s = Session::new(crate::sample::cambodia_project(false));
         let pts = |coords: &[(f64, f64)]| {
-            let fs: Vec<Value> = coords.iter().map(|(x, y)| json!({"type": "Feature", "geometry": {"type": "Point", "coordinates": [x, y]}, "properties": {}})).collect();
+            let fs: Vec<Value> = coords
+                .iter()
+                .map(|(x, y)| json!({"type": "Feature", "geometry": {"type": "Point", "coordinates": [x, y]}, "properties": {}}))
+                .collect();
             json!({"type": "FeatureCollection", "features": fs}).to_string()
         };
         s.run("layer.addDataText", &json!({"fileName": "v.geojson", "name": "Villages and towns · Kandal (points)", "text": pts(&[(104.90, 11.50), (104.91, 11.51), (105.30, 11.80)])})).unwrap();
-        s.run("layer.addDataText", &json!({"fileName": "s.geojson", "name": "Schools · Kandal (points)", "text": pts(&[(104.905, 11.505)])})).unwrap();
+        s.run(
+            "layer.addDataText",
+            &json!({"fileName": "s.geojson", "name": "Schools · Kandal (points)", "text": pts(&[(104.905, 11.505)])}),
+        )
+        .unwrap();
         let river = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [[104.89, 11.40], [104.92, 11.60]]}, "properties": {}}]});
-        s.run("layer.addDataText", &json!({"fileName": "w.geojson", "name": "Rivers and water · Kandal (lines)", "text": river.to_string()})).unwrap();
+        s.run(
+            "layer.addDataText",
+            &json!({"fileName": "w.geojson", "name": "Rivers and water · Kandal (lines)", "text": river.to_string()}),
+        )
+        .unwrap();
         s
     }
 

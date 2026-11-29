@@ -1342,7 +1342,13 @@ pub fn sample_points_by(r: &Raster, b: usize, per: impl Fn(f32, usize) -> usize,
 /// lie within `tolerance` of the seed's, each band measured in its own standard deviations (so
 /// bands of different ranges count alike), up to `max_pixels`. Returns the region as a mask over
 /// the raster's grid (row by row) and its pixel count.
-pub fn region_grow(r: &Raster, bands: &[usize], seed: (usize, usize), tolerance: f64, max_pixels: usize) -> Result<(Vec<bool>, usize), String> {
+pub fn region_grow(
+    r: &Raster,
+    bands: &[usize],
+    seed: (usize, usize),
+    tolerance: f64,
+    max_pixels: usize,
+) -> Result<(Vec<bool>, usize), String> {
     let data = bands_of(r, bands)?;
     let (w, h) = (r.width as usize, r.height as usize);
     if seed.0 >= w || seed.1 >= h {
@@ -1351,8 +1357,10 @@ pub fn region_grow(r: &Raster, bands: &[usize], seed: (usize, usize), tolerance:
     let n = w * h;
     let mut buf = Vec::with_capacity(data.len());
     // Each band's spread, from a sample.
-    let sample: Vec<Vec<f64>> =
-        (0..n).step_by((n / 20_000).max(1)).filter_map(|i| if pixel_into(r, &data, i, &mut buf) { Some(buf.clone()) } else { None }).collect();
+    let sample: Vec<Vec<f64>> = (0..n)
+        .step_by((n / 20_000).max(1))
+        .filter_map(|i| if pixel_into(r, &data, i, &mut buf) { Some(buf.clone()) } else { None })
+        .collect();
     let m = mean(&sample, data.len());
     let cov = covariance(&sample, &m);
     let sd: Vec<f64> = (0..data.len()).map(|i| cov[i][i].sqrt().max(1e-12)).collect();
@@ -1401,7 +1409,9 @@ pub fn region_grow(r: &Raster, bands: &[usize], seed: (usize, usize), tolerance:
 /// (column, row), the first ring of each its outside and the others its holes. Straight runs
 /// keep only their ends.
 pub fn trace(mask: &[bool], w: usize, h: usize) -> Vec<Vec<Vec<(f64, f64)>>> {
-    let at = |c: i64, r: i64| c >= 0 && r >= 0 && (c as usize) < w && (r as usize) < h && mask.get(r as usize * w + c as usize).copied().unwrap_or(false);
+    let at = |c: i64, r: i64| {
+        c >= 0 && r >= 0 && (c as usize) < w && (r as usize) < h && mask.get(r as usize * w + c as usize).copied().unwrap_or(false)
+    };
     // Edges with the inside on their right (rows grow downwards): each cell's sides on the
     // boundary, clockwise round the cell.
     let mut from: std::collections::HashMap<(i64, i64), Vec<(i64, i64)>> = std::collections::HashMap::new();

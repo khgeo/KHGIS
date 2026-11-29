@@ -690,7 +690,6 @@ pub(crate) fn contents_in(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     contents(app, ui, t);
 }
 
-
 fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     // The name filter (#300), above the list so it stays in view.
     let map_name = app.session.map().name.clone();
@@ -5344,7 +5343,11 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                             ui.painter().rect_filled(r, CornerRadius::same(3), t.hover);
                         }
                         let text = value_text(class_ref);
-                        let shown = if text.chars().count() > 14 { format!("{}…", text.chars().take(13).collect::<String>()) } else { text.clone() };
+                        let shown = if text.chars().count() > 14 {
+                            format!("{}…", text.chars().take(13).collect::<String>())
+                        } else {
+                            text.clone()
+                        };
                         ui.painter().text(pos2(r.min.x + 4.0, r.center().y), Align2::LEFT_CENTER, shown, regular(12.0), t.text);
                         // <all other values> has no value: named by its legend label.
                         let name = if text.is_empty() { e.label.clone() } else { text.clone() };
@@ -6942,57 +6945,63 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
     let has_categories = d.bands.first().is_some_and(|b| b.stats.categories.is_some());
     let palette = matches!(d.color, rustgis_engine::data::raster::ColorHint::Palette(_));
     if !qgis {
-    ui.add_space(6.0);
-    ui.label(egui::RichText::new(tl!("Primary symbology")).size(11.5).color(t.text_dim));
-    ui.horizontal_wrapped(|ui| {
-        for (code, label) in RasterRenderer::KINDS {
-            let ok = match code {
-                "rgb" => d.band_count() >= 3,
-                "unique" => has_categories,
-                "colormap" => palette,
-                _ => true,
-            };
-            let icon = match code {
-                "stretch" => "stretch",
-                "rgb" => "rgb",
-                "classify" => "classify",
-                "unique" => "unique",
-                "colormap" => "raster_layer",
-                _ => "relief",
-            };
-            let sel = style.renderer.code() == code;
-            let (r, resp) = ui.allocate_exact_size(vec2(68.0, 56.0), if ok { Sense::click() } else { Sense::hover() });
-            let fill = if sel {
-                t.checked
-            } else if resp.hovered() && ok {
-                t.hover
-            } else {
-                t.pane
-            };
-            ui.painter().rect_filled(r, CornerRadius::same(6), fill);
-            ui.painter().rect_stroke(
-                r,
-                CornerRadius::same(6),
-                Stroke::new(1.0, if sel { t.accent } else { t.border }),
-                egui::StrokeKind::Inside,
-            );
-            let ink = if ok { t.icon } else { t.text_disabled };
-            icons::paint(ui.painter(), Rect::from_center_size(pos2(r.center().x, r.min.y + 19.0), vec2(24.0, 24.0)), icon, ink, t.accent);
-            let shown = tl!(label);
-            let short = if shown.chars().count() > 10 { shown.split(' ').next().unwrap_or(shown) } else { shown };
-            ui.painter().text(
-                pos2(r.center().x, r.max.y - 11.0),
-                Align2::CENTER_CENTER,
-                short,
-                regular(11.0),
-                if ok { t.text } else { t.text_disabled },
-            );
-            if resp.on_hover_text(shown).clicked() && ok && !sel {
-                let _ = app.run("raster.symbology", json!({"type": code}));
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new(tl!("Primary symbology")).size(11.5).color(t.text_dim));
+        ui.horizontal_wrapped(|ui| {
+            for (code, label) in RasterRenderer::KINDS {
+                let ok = match code {
+                    "rgb" => d.band_count() >= 3,
+                    "unique" => has_categories,
+                    "colormap" => palette,
+                    _ => true,
+                };
+                let icon = match code {
+                    "stretch" => "stretch",
+                    "rgb" => "rgb",
+                    "classify" => "classify",
+                    "unique" => "unique",
+                    "colormap" => "raster_layer",
+                    _ => "relief",
+                };
+                let sel = style.renderer.code() == code;
+                let (r, resp) = ui.allocate_exact_size(vec2(68.0, 56.0), if ok { Sense::click() } else { Sense::hover() });
+                let fill = if sel {
+                    t.checked
+                } else if resp.hovered() && ok {
+                    t.hover
+                } else {
+                    t.pane
+                };
+                ui.painter().rect_filled(r, CornerRadius::same(6), fill);
+                ui.painter().rect_stroke(
+                    r,
+                    CornerRadius::same(6),
+                    Stroke::new(1.0, if sel { t.accent } else { t.border }),
+                    egui::StrokeKind::Inside,
+                );
+                let ink = if ok { t.icon } else { t.text_disabled };
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(pos2(r.center().x, r.min.y + 19.0), vec2(24.0, 24.0)),
+                    icon,
+                    ink,
+                    t.accent,
+                );
+                let shown = tl!(label);
+                let short = if shown.chars().count() > 10 { shown.split(' ').next().unwrap_or(shown) } else { shown };
+                ui.painter().text(
+                    pos2(r.center().x, r.max.y - 11.0),
+                    Align2::CENTER_CENTER,
+                    short,
+                    regular(11.0),
+                    if ok { t.text } else { t.text_disabled },
+                );
+                if resp.on_hover_text(shown).clicked() && ok && !sel {
+                    let _ = app.run("raster.symbology", json!({"type": code}));
+                }
             }
-        }
-    });
-    ui.add_space(8.0);
+        });
+        ui.add_space(8.0);
     }
     let bands: Vec<String> = d.bands.iter().map(|b| b.name.clone()).collect();
     let band_combo = |app: &mut RustGisApp, ui: &mut Ui, label: &str, cur: usize, run: &dyn Fn(usize) -> (String, Value)| {

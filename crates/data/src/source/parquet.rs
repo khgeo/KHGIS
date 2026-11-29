@@ -271,10 +271,7 @@ impl ParquetSource {
             notes,
             zm_dropped: false,
         };
-        info.note_columns(
-            &left_out,
-            ["of a type KHGIS has no field for was left out", "of types KHGIS has no field for were left out"],
-        );
+        info.note_columns(&left_out, ["of a type KHGIS has no field for was left out", "of types KHGIS has no field for were left out"]);
         info.note_columns(&as_numbers, ["of dates or times was read as whole numbers", "of dates or times were read as whole numbers"]);
         // An empty file loses nothing.
         if zm && count != Some(0) {

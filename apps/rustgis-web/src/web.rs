@@ -1173,9 +1173,7 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
                 known: Box::new(move |slot| crate::webfolders::known(slot, c1.clone())),
                 connect: Box::new(move |slot| crate::webfolders::connect(slot, c2.clone())),
                 list: Box::new(move |id, path, slot| crate::webfolders::list(id, path, slot, c3.clone())),
-                open: Box::new(move |id, path, name| {
-                    crate::webfolders::open(id, path, name, inbox.clone(), notes.clone(), c4.clone())
-                }),
+                open: Box::new(move |id, path, name| crate::webfolders::open(id, path, name, inbox.clone(), notes.clone(), c4.clone())),
                 forget: Box::new(crate::webfolders::forget),
             }
         }),

@@ -130,8 +130,11 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
     if let Some(hs) = child(pipe, "huesaturation") {
         let set = |k: &str, off: &str| hs.attribute(k).is_some_and(|v| v.trim() != off);
         // Saturation (-100 to 100 in both) and inverted colours are read; greyscale and colourise aren't.
-        style.saturation =
-            hs.attribute("saturation").and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(-100.0, 100.0));
+        style.saturation = hs
+            .attribute("saturation")
+            .and_then(|v| v.trim().parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .map_or(0.0, |v| v.clamp(-100.0, 100.0));
         style.invert = set("invertColors", "0");
         if set("grayscaleMode", "0") || set("colorizeOn", "0") {
             report.approximated(layer, "raster greyscale and colourise settings, left out");

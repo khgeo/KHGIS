@@ -1836,7 +1836,9 @@ pub fn read_shapefile_in(path: &Path, name: &str, crs: Option<Crs>) -> Result<(D
 
 /// What a Shapefile read without its `.dbf` says.
 fn no_dbf_note(name: &str) -> String {
-    format!("{name}: its .dbf wasn't with it, so it has no attributes: its shapes are numbered in an id field (pick the .shp with its .dbf, .shx and .prj, or a .zip of them, for its attributes)")
+    format!(
+        "{name}: its .dbf wasn't with it, so it has no attributes: its shapes are numbered in an id field (pick the .shp with its .dbf, .shx and .prj, or a .zip of them, for its attributes)"
+    )
 }
 
 /// What a `.dbf`, `.shx`, `.prj` or `.cpg` given without its `.shp` says.

@@ -75,7 +75,9 @@ pub fn wand_ui(app: &mut RustGisApp, ui: &mut Ui) {
             let label = if n > 0 { format!("{} ({n})", tl!(&c.name)) } else { tl!(&c.name).to_string() };
             let text = egui::RichText::new(label).color(if light { Color32::BLACK } else { Color32::WHITE });
             let stroke = if picked { egui::Stroke::new(2.5, Color32::BLACK) } else { egui::Stroke::new(1.0, Color32::from_gray(120)) };
-            let b = egui::Button::new(if picked { text.strong() } else { text }).fill(Color32::from_rgb(c.color[0], c.color[1], c.color[2])).stroke(stroke);
+            let b = egui::Button::new(if picked { text.strong() } else { text })
+                .fill(Color32::from_rgb(c.color[0], c.color[1], c.color[2]))
+                .stroke(stroke);
             if ui.add(b).on_hover_text(tl!("Draw training areas of this class with the magic wand")).clicked() {
                 app.ui.rslab.wand_class = c.name.clone();
                 if !armed(app, WAND) {

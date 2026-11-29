@@ -143,10 +143,7 @@ impl FgbSource {
             notes,
             zm_dropped: false,
         };
-        info.note_columns(
-            &left_out,
-            ["of a type KHGIS has no field for was left out", "of types KHGIS has no field for were left out"],
-        );
+        info.note_columns(&left_out, ["of a type KHGIS has no field for was left out", "of types KHGIS has no field for were left out"]);
         if h.has_z() || h.has_m() {
             info.drop_zm((count > 0).then_some(count));
         }

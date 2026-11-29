@@ -587,8 +587,7 @@ pub fn install_from_file(app: &mut RustGisApp, path: Option<&str>) {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(path) =
-        rfd::FileDialog::new().set_title(tl!("Install a plugin")).add_filter(tl!("KHGIS plugin"), &["rgplugin"]).pick_file()
+    if let Some(path) = rfd::FileDialog::new().set_title(tl!("Install a plugin")).add_filter(tl!("KHGIS plugin"), &["rgplugin"]).pick_file()
     {
         match std::fs::read(&path) {
             Ok(bytes) => received(app, bytes, None),
