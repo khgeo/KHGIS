@@ -3,7 +3,9 @@
 //! Project Home, Home and the file system's roots on the desktop; the folders the browser was
 //! let read in the web app (Chrome, Edge); XYZ Tiles; and the project's maps and layouts.
 //! Folders open in place; a double-click adds a file (a Shapefile by its `.shp`, its parts read
-//! from beside it) or opens a project.
+//! from beside it) or opens a project. A file that holds several layers (a zip, a KMZ or KML, a
+//! GPX, a GeoPackage, a File Geodatabase, a DXF drawing, a spreadsheet) opens in place too, as in
+//! QGIS, listing its layers (read off the frame); a double-click adds one.
 
 use std::collections::HashMap;
 
@@ -25,6 +27,9 @@ pub struct State {
     /// Bumped by Collapse All (every node shut) and Refresh (listings read again).
     pub generation: u32,
     pub filter: String,
+    /// The layers of the files that hold several, by path: each layer's name and the icon it is
+    /// drawn with, as their listings arrive (desktop).
+    pub contents: HashMap<std::path::PathBuf, Slot<Result<Vec<(String, &'static str)>, String>>>,
 }
 
 /// The files listed: vector and raster data, tables, databases and KHGIS files. A Shapefile is
@@ -97,6 +102,43 @@ fn file_icon(name: &str) -> &'static str {
     }
 }
 
+/// Whether a file holds layers of its own, listed under it in the tree: an archive, a GeoPackage,
+/// a File Geodatabase, a KML or GPX document, a DXF drawing, a spreadsheet's sheets.
+#[cfg(not(target_arch = "wasm32"))]
+fn holds_layers(name: &str) -> bool {
+    matches!(ext(name).as_str(), "zip" | "kmz" | "kml" | "gpx" | "gpkg" | "gdb" | "dxf" | "xlsx" | "xls" | "ods")
+}
+
+/// The icon for a layer inside a file, by the kind of geometry `info.fileLayers` says it holds
+/// (`container` names the file, for the kinds it doesn't say).
+#[cfg(not(target_arch = "wasm32"))]
+fn member_icon(kind: Option<&str>, container: &str) -> &'static str {
+    match kind {
+        Some("point") => "point_layer",
+        Some("line") => "line_layer",
+        Some("polygon") => "polygon_layer",
+        Some("table") => "table",
+        _ if matches!(ext(container).as_str(), "xlsx" | "xls" | "ods") => "delimited",
+        _ => "polygon_layer",
+    }
+}
+
+/// `info.fileLayers`'s answer as (name, icon) pairs.
+#[cfg(not(target_arch = "wasm32"))]
+fn member_list(v: &serde_json::Value, container: &str) -> Vec<(String, &'static str)> {
+    let kinds = v.get("kinds").and_then(serde_json::Value::as_array);
+    v.get("layers")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(i, n)| {
+            let kind = kinds.and_then(|k| k.get(i)).and_then(serde_json::Value::as_str);
+            n.as_str().map(|n| (n.to_string(), member_icon(kind, container)))
+        })
+        .collect()
+}
+
 fn listed(name: &str, filter: &str) -> bool {
     !name.starts_with('.') && LISTED.contains(&ext(name).as_str()) && (filter.is_empty() || name.to_lowercase().contains(filter))
 }
@@ -156,6 +198,35 @@ fn open_path(app: &mut RustGisApp, path: &std::path::Path) {
     app.map.invalidate();
 }
 
+/// The menu items every file and folder in the tree has, as QGIS's Browser: copy its path, show it
+/// in the system's file manager, and (a folder) keep it among the Favorites.
+#[cfg(not(target_arch = "wasm32"))]
+fn path_items(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, folder: bool) {
+    let shown = path.display().to_string();
+    if ui.button(tl!(if folder { "Copy Folder Path" } else { "Copy File Path" })).clicked() {
+        ui.ctx().copy_text(shown.clone());
+        ui.close();
+    }
+    let dir = if folder { Some(path) } else { path.parent() };
+    if let Some(dir) = dir
+        && ui.button(tl!(if folder { "Open in File Manager" } else { "Show in Folder" })).clicked()
+    {
+        let shown = dir.display().to_string().replace('\\', "/");
+        let url = if shown.starts_with('/') { format!("file://{shown}") } else { format!("file:///{shown}") };
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        ui.close();
+    }
+    if folder
+        && !app.session.project.folders.iter().any(|f| std::path::Path::new(f) == path)
+        && ui.button(tl!("Add as a Favorite")).clicked()
+    {
+        if let Err(e) = app.run("project.addFolder", json!({"path": shown})) {
+            app.session.notify(e, true);
+        }
+        ui.close();
+    }
+}
+
 /// A folder on the desktop, opened in place: its folders, then its files.
 #[cfg(not(target_arch = "wasm32"))]
 fn dir_node(
@@ -191,8 +262,12 @@ fn dir_node(
         for (is_dir, name, p) in entries.into_iter().take(500) {
             if is_dir {
                 if depth < 24 {
-                    dir_node(app, ui, &p, &name, "folder", depth + 1, t);
+                    let r = dir_node(app, ui, &p, &name, "folder", depth + 1, t);
+                    r.context_menu(|ui| path_items(app, ui, &p, true));
                 }
+            } else if holds_layers(&name) {
+                let icon = if name.to_lowercase().ends_with(".gdb") { "database" } else { file_icon(&name) };
+                file_node(app, ui, &p, &name, icon, t);
             } else {
                 let icon = if name.to_lowercase().ends_with(".gdb") { "database" } else { file_icon(&name) };
                 let resp = leaf(ui, icon, &name, t).on_hover_text(tl!("Double-click to add it to the map"));
@@ -204,6 +279,8 @@ fn dir_node(
                         open_path(app, &p);
                         ui.close();
                     }
+                    ui.separator();
+                    path_items(app, ui, &p, false);
                 });
             }
         }
@@ -211,6 +288,79 @@ fn dir_node(
             ui.label(egui::RichText::new(crate::i18n::fmt("{n} more not listed", &[("n", &(n - 500).to_string())])).small().weak());
         }
     })
+}
+
+/// A file that holds several layers, opened in place as a folder is: its layers, listed off the
+/// frame; a double-click on one adds it, and the file's menu adds them all.
+#[cfg(not(target_arch = "wasm32"))]
+fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &str, icon: &str, t: &Tokens) -> egui::Response {
+    let id = egui::Id::unique(("qgis_browser_file", path.to_path_buf(), app.ui.qgis.browse.generation));
+    let full = path.display().to_string();
+    let filter = app.ui.qgis.browse.filter.to_lowercase();
+    let resp = node(ui, id, false, icon, label, t, |ui| {
+        let slot = match app.ui.qgis.browse.contents.get(path) {
+            Some(s) => s.clone(),
+            None => {
+                let slot: Slot<Result<Vec<(String, &'static str)>, String>> = Default::default();
+                let out = slot.clone();
+                let listed = full.clone();
+                let ctx = ui.ctx().clone();
+                // Listed off the frame: a zip or a geodatabase can take a while to read.
+                std::thread::spawn(move || {
+                    let mut session = rustgis_engine::Session::new(rustgis_engine::Project::default());
+                    let r = session.run("info.fileLayers", &json!({"path": listed})).map(|v| member_list(&v, &listed));
+                    *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                    ctx.request_repaint();
+                });
+                app.ui.qgis.browse.contents.insert(path.to_path_buf(), slot.clone());
+                slot
+            }
+        };
+        let got = slot.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match got {
+            None => {
+                ui.label(egui::RichText::new(tl!("Reading…")).small().weak());
+            }
+            Some(Err(e)) => {
+                ui.label(egui::RichText::new(e).small().color(t.red));
+                if ui.small_button(tl!("Try again")).clicked() {
+                    app.ui.qgis.browse.contents.remove(path);
+                }
+            }
+            Some(Ok(layers)) if layers.is_empty() => {
+                ui.label(egui::RichText::new(tl!("No layers")).small().weak());
+            }
+            Some(Ok(layers)) => {
+                for (layer, icon) in layers.into_iter().filter(|(n, _)| filter.is_empty() || n.to_lowercase().contains(&filter)).take(500) {
+                    let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click to add it to the map"));
+                    let mut add = resp.double_clicked();
+                    resp.context_menu(|ui| {
+                        if ui.button(tl!("Add Layer to Project")).clicked() {
+                            add = true;
+                            ui.close();
+                        }
+                    });
+                    if add {
+                        let r = crate::readjob::run(app, "layer.addData", json!({"path": full, "layer": layer}));
+                        if let Err(e) = r {
+                            app.session.notify(e, true);
+                        }
+                        app.map.invalidate();
+                    }
+                }
+            }
+        }
+    });
+    let resp = resp.on_hover_text(tl!("Click to see its layers"));
+    resp.context_menu(|ui| {
+        if ui.button(tl!("Add All Layers to Project")).clicked() {
+            open_path(app, path);
+            ui.close();
+        }
+        ui.separator();
+        path_items(app, ui, path, false);
+    });
+    resp
 }
 
 /// A folder the browser was let read, at `path` inside it, opened in place.
@@ -327,6 +477,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Refresh")));
             if r.clicked() {
                 app.ui.qgis.browse.listings.clear();
+                app.ui.qgis.browse.contents.clear();
                 app.ui.qgis.browse.generation = app.ui.qgis.browse.generation.wrapping_add(1);
             }
             let r = crate::widgets::icon_button(ui, "collapse_all", tl!("Collapse All"));
@@ -388,6 +539,7 @@ fn tree(app: &mut RustGisApp, ui: &mut Ui, web: bool, t: &Tokens) {
                             let _ = app.run("project.removeFolder", json!({"path": f}));
                             ui.close();
                         }
+                        path_items(app, ui, &p, true);
                     });
                 }
             }
@@ -411,10 +563,12 @@ fn tree(app: &mut RustGisApp, ui: &mut Ui, web: bool, t: &Tokens) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         if let Some(home) = app.session.path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()) {
-            dir_node(app, ui, &home, tl!("Project Home"), "project_home", 0, t).on_hover_text(home.display().to_string());
+            let r = dir_node(app, ui, &home, tl!("Project Home"), "project_home", 0, t).on_hover_text(home.display().to_string());
+            r.context_menu(|ui| path_items(app, ui, &home, true));
         }
         if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from) {
-            dir_node(app, ui, &home, tl!("Home"), "home", 0, t).on_hover_text(home.display().to_string());
+            let r = dir_node(app, ui, &home, tl!("Home"), "home", 0, t).on_hover_text(home.display().to_string());
+            r.context_menu(|ui| path_items(app, ui, &home, true));
         }
         for root in roots() {
             let label = root.display().to_string();
@@ -510,5 +664,60 @@ mod tests {
         file.click();
         h.run_steps(4);
         assert!(h.state().session.map().layer_by_name("wells").is_some(), "added by a double-click");
+    }
+
+    /// A zip opens in place as a folder does, listing its layers with their geometry's icons; a
+    /// double-click on one adds that layer alone.
+    #[test]
+    fn a_zip_opens_to_its_layers_and_one_is_added() {
+        let dir = tempfile::tempdir().unwrap();
+        let point = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":1},"geometry":{"type":"Point","coordinates":[104.9,11.5]}}]}"#;
+        let line = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"n":1},"geometry":{"type":"LineString","coordinates":[[104.9,11.5],[105.0,11.6]]}}]}"#;
+        let zip = rustgis_engine::data::zip::write(&[
+            ("data/wells.geojson".to_string(), point.as_bytes().to_vec()),
+            ("data/roads.geojson".to_string(), line.as_bytes().to_vec()),
+        ])
+        .unwrap();
+        std::fs::write(dir.path().join("Province boundary.zip"), zip).unwrap();
+        let mut app = RustGisApp::with_sample();
+        let _ = app.run("ui.language", json!({"code": "en"}));
+        app.ui.qgis_layout = true;
+        app.run("project.addFolder", json!({"path": dir.path().display().to_string()})).unwrap();
+        let name = dir.path().file_name().unwrap().to_string_lossy().to_string();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_max_steps(64).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        h.get_by_label("Browser").click();
+        h.run_steps(3);
+        h.get_by_label(&name).click();
+        h.run_steps(3);
+        h.get_by_label("Province boundary.zip").click();
+        // Listed on a thread of its own.
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.query_by_label("roads").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(h.query_by_label("wells").is_some(), "its layers are listed");
+        let layer = h.get_by_label("roads");
+        layer.click();
+        layer.click();
+        for _ in 0..200 {
+            h.run_steps(1);
+            if h.state().session.map().layer_by_name("roads").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(h.state().session.map().layer_by_name("roads").is_some(), "added by a double-click");
+        assert!(h.state().session.map().layer_by_name("wells").is_none(), "only the one picked");
     }
 }
