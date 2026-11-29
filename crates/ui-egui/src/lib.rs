@@ -399,6 +399,20 @@ pub struct LocalFolders {
     pub forget: Box<dyn Fn(u32)>,
 }
 
+/// Whether this process is a test binary Cargo built (`name-<16 hex digits>`): its interface
+/// starts in the system's language, as the tests' English labels expect, where KHGIS itself
+/// starts in Khmer.
+fn run_by_cargo_test() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return false;
+    #[cfg(not(target_arch = "wasm32"))]
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .and_then(|s| s.rsplit_once('-').map(|(_, h)| h.len() == 16 && h.chars().all(|c| c.is_ascii_hexdigit())))
+        .unwrap_or(false)
+}
+
 /// A new private folder for one print job: unique, created fresh (never an existing path) and,
 /// on Unix, readable only by this user. Earlier jobs' folders from this run are removed first.
 #[cfg(not(target_arch = "wasm32"))]
@@ -961,7 +975,7 @@ impl Default for UiState {
             dark_follows_system: true,
             // KHGIS starts in Khmer. Settings › Language switches it (including back to
             // `auto`, which follows the system or browser); the choice is remembered.
-            language: if cfg!(test) { i18n::AUTO.into() } else { "km".into() },
+            language: if cfg!(test) || run_by_cargo_test() { i18n::AUTO.into() } else { "km".into() },
             worldview: i18n::AUTO.into(),
             start_with: StartWith::Sample,
             ask_layers: true,
