@@ -1054,7 +1054,8 @@ mod tests {
         h.get_by_label("wells.geojson").click();
         h.run_steps(3);
         assert!(h.query_all_by_label("Properties").next().is_some(), "its properties show");
-        let file = h.get_by_label("wells.geojson");
+        // The tree's row (the properties name the file too).
+        let file = h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "wells.geojson");
         file.click();
         file.click();
         // Read on a thread of its own (and its properties beside it).
