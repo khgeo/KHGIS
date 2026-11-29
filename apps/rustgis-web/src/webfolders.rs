@@ -185,6 +185,27 @@ pub fn open(id: u32, path: String, name: String, inbox: Inbox, notes: Notes, ctx
     });
 }
 
+/// Reads one file's bytes (a zip the Browser lists the layers of), up to the upload limit.
+pub fn read(id: u32, path: String, name: String, slot: Slot<Result<Vec<u8>, String>>, ctx: egui::Context) {
+    wasm_bindgen_futures::spawn_local(async move {
+        let r = match khgis_folder_files(id, &path, &name).await {
+            Ok(v) => {
+                let files: Vec<web_sys::File> =
+                    v.dyn_ref::<js_sys::Array>().map(|a| a.iter().filter_map(|f| f.dyn_into().ok()).collect()).unwrap_or_default();
+                match files.into_iter().find(|f| f.name() == name) {
+                    Some(f) if f.size() > rustgis_ui_egui::rustgis_engine::cmd::raster::MAX_UPLOAD_BYTES as f64 => {
+                        Err(format!("{name} is too large to open in the web app"))
+                    }
+                    Some(f) => crate::parts::whole(&f).await,
+                    None => Err(format!("{name}: not found")),
+                }
+            }
+            Err(e) => Err(js_error(&e)),
+        };
+        put(&slot, r, &ctx);
+    });
+}
+
 pub fn forget(id: u32) {
     wasm_bindgen_futures::spawn_local(async move {
         let _ = khgis_folder_forget(id).await;

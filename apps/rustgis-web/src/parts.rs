@@ -83,6 +83,11 @@ async fn read_parts(file: &web_sys::File, name: &str) -> Result<Vec<u8>, String>
     Err(tl!("too many reads; open it in the desktop app").to_string())
 }
 
+/// A file's bytes, whole.
+pub async fn whole(file: &web_sys::File) -> Result<Vec<u8>, String> {
+    slice(file, 0, file.size() as u64).await
+}
+
 /// The bytes `a..b` of a file.
 async fn slice(file: &web_sys::File, a: u64, b: u64) -> Result<Vec<u8>, String> {
     let err = |e: wasm_bindgen::JsValue| format!("{e:?}");
