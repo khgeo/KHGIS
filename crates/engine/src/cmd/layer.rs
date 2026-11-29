@@ -280,6 +280,14 @@ pub fn commands() -> Vec<C> {
         C::new("layer.outline", "Outline", "Style › Drawing", |s, p| {
             let c = s.get_color(p, "color")?;
             let w = f(p, "width").map(|w| w.clamp(0.0, 20.0) as f32);
+            let dash = outline_dash(p)?;
+            if dash.is_some() {
+                let id = s.layer_id(p)?;
+                let l = s.map().layer(id).ok_or("no such layer")?;
+                if l.geometry_type() != GeometryType::Polygon || l.graphics {
+                    return Err("dash is a polygon outline's style; a line layer's dashes are set with layer.lineStrokes".into());
+                }
+            }
             with(s, p, |l| {
                 l.renderer.map_symbols(|sym| {
                     if let Some(c) = c {
@@ -288,11 +296,14 @@ pub fn commands() -> Vec<C> {
                     if let Some(w) = w {
                         sym.stroke_width = w;
                     }
-                })
+                });
+                if let Some(d) = dash {
+                    l.outline_dash = d;
+                }
             })
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_feature_layer)
-        .params(r##"{"layer"?, "color"?: "#RRGGBB"|"#RRGGBBAA", "width"?: number}"##),
+        .params(r##"{"layer"?, "color"?: "#RRGGBB"|"#RRGGBBAA", "width"?: number, "dash"?: [points, …]|null (a polygon layer's outline style: dash, gap, … in turn, at most 8; null: solid)}"##),
         C::new("layer.lineStrokes", "Line Strokes", "Style › Drawing", line_strokes).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_lines_or_points)
             .params(
@@ -699,6 +710,28 @@ fn symbol_by(s: &mut Session, p: &Value) -> CmdResult {
     l.symbol_by = by;
     let b = &l.symbol_by;
     Ok(json!({"size": b.size, "fill": b.fill, "stroke": b.stroke, "strokeWidth": b.stroke_width, "angle": b.angle}))
+}
+
+/// `layer.outline`'s `dash`: `None` when it isn't given, `Some(None)` for solid (null or []),
+/// `Some(Some(pattern))` for a dash pattern; an error for anything else.
+fn outline_dash(p: &Value) -> Result<Option<Option<rustgis_map::symbology::Dash>>, String> {
+    let bad = || {
+        format!(
+            "dash is a list of 1 to {} lengths in points (dash, gap, …), each 0 to {}, not all 0, or null for solid",
+            rustgis_map::symbology::MAX_DASH_STEPS,
+            rustgis_map::symbology::MAX_DASH_STEP
+        )
+    };
+    match p.get("dash") {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::Array(a)) if a.is_empty() => Ok(Some(None)),
+        Some(Value::Array(a)) => {
+            let steps: Vec<f32> = a.iter().map(|v| v.as_f64().map(|x| x.clamp(-1e6, 1e6) as f32)).collect::<Option<_>>().ok_or_else(bad)?;
+            Ok(Some(Some(rustgis_map::symbology::Dash::new(&steps).ok_or_else(bad)?)))
+        }
+        Some(_) => Err(bad()),
+    }
 }
 
 /// `layer.lineStrokes`: sets a line layer's stacked strokes, or one class's own.

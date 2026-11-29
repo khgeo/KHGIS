@@ -630,6 +630,50 @@ fn gradient_and_shapeburst_fills_are_set_and_kept() {
 }
 
 #[test]
+fn polygon_outline_dash_sets_clears_and_survives_save() {
+    let mut s = world();
+    let depth = s.undo_depth();
+    s.run("layer.outline", &json!({"layer": "Countries", "dash": [4, 2]})).unwrap();
+    let dash = |s: &Session| s.map().layer_by_name("Countries").unwrap().outline_dash.map(|d| d.steps().to_vec());
+    assert_eq!(dash(&s), Some(vec![4.0, 2.0]));
+    assert_eq!(s.undo_depth(), depth + 1);
+    // Colour and width alone leave the style as it is.
+    s.run("layer.outline", &json!({"layer": "Countries", "width": 1.5})).unwrap();
+    assert_eq!(dash(&s), Some(vec![4.0, 2.0]));
+    // Kept in the project file, and drawn in an export.
+    let dir = std::env::temp_dir().join(format!("rustgis-outline-dash-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("outline.rgis");
+    s.run("project.saveAs", &json!({"path": path.display().to_string()})).unwrap();
+    let mut t = Session::new(Project::default());
+    t.run("project.open", &json!({"path": path.display().to_string()})).unwrap();
+    assert_eq!(dash(&t), Some(vec![4.0, 2.0]));
+    let png = dir.join("map.png");
+    t.run("share.exportMap", &json!({"path": png.display().to_string(), "width": 320, "height": 200})).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    // null (or none) goes back to a solid outline.
+    s.run("layer.outline", &json!({"layer": "Countries", "dash": null})).unwrap();
+    assert_eq!(dash(&s), None);
+    s.run("layer.outline", &json!({"layer": "Countries", "dash": [1, 2]})).unwrap();
+    s.run("layer.outline", &json!({"layer": "Countries", "dash": []})).unwrap();
+    assert_eq!(dash(&s), None);
+    // Junk is refused and changes nothing; a line layer's dashes are its strokes'.
+    let depth = s.undo_depth();
+    for bad in [
+        json!({"layer": "Countries", "dash": "dashed"}),
+        json!({"layer": "Countries", "dash": [0, 0]}),
+        json!({"layer": "Countries", "dash": [-1, 2]}),
+        json!({"layer": "Countries", "dash": ["a"]}),
+        json!({"layer": "Countries", "dash": [1, 1, 1, 1, 1, 1, 1, 1, 1]}),
+        json!({"layer": "Rivers", "dash": [4, 2]}),
+    ] {
+        assert!(s.run("layer.outline", &bad).is_err(), "{bad}");
+    }
+    assert_eq!(s.undo_depth(), depth);
+    assert_eq!(dash(&s), None);
+}
+
+#[test]
 fn line_strokes_stack_and_survive_save_and_undo() {
     use rustgis_map::{LineCap, LineJoin, LineStroke, Rgba};
     let mut s = world();

@@ -247,6 +247,9 @@ fn renderer_xml(l: &Layer, g: GeometryType, opacity: f32, notes: &mut Vec<String
     if !l.fill_layers.is_empty() || !l.line_strokes.is_empty() {
         notes.push(format!("{}: its stacked fills or strokes are saved as one simple symbol", l.name));
     }
+    if l.outline_dash.is_some() {
+        notes.push(format!("{}: its dashed outline is saved solid", l.name));
+    }
     out
 }
 
