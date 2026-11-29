@@ -1184,8 +1184,14 @@ mod tests {
         assert!(h.state().ui.qgis.copied_style.is_some(), "copied");
         h.state_mut().run("layer.select", json!({"layer": "Lakes"})).unwrap();
         h.run_steps(3);
-        h.get_by_role_and_label(egui::accesskit::Role::Button, "Style").click();
-        h.run_steps(3);
+        // The menu opens again (a click may first close what the last one left).
+        for _ in 0..3 {
+            h.get_by_role_and_label(egui::accesskit::Role::Button, "Style").click();
+            h.run_steps(3);
+            if h.query_by_label("Paste Style").is_some() {
+                break;
+            }
+        }
         h.get_by_label("Paste Style").click();
         h.run_steps(3);
         let map = h.state().session.map();
