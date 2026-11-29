@@ -16,11 +16,21 @@ use crate::{Ctx, View, paint};
 #[derive(Default)]
 pub(crate) struct AggregationBins {
     bins: BTreeMap<(i64, i64), u32>,
+    /// The view's size in pixels, for a heatmap's grid.
+    size: (u32, u32),
+}
+
+/// A heatmap's grid cell: a sixth of its radius, two pixels at least.
+fn heat_cell(a: &Aggregation, ppp: f32) -> f32 {
+    ((a.size.clamp(4.0, 400.0) as f32 * ppp) / 6.0).max(2.0)
 }
 
 impl AggregationBins {
     pub fn add(&mut self, size: (u32, u32), ctx: &Ctx, geoms: &[Option<&Geometry>], rows: &[bool], a: Aggregation) {
-        let s = (a.size.clamp(4.0, 400.0) * ctx.ppp as f64) as f32;
+        self.size = size;
+        // A heatmap counts points in small cells (smoothed when drawn), a radius around the view.
+        let s = if a.heatmap { heat_cell(&a, ctx.ppp) } else { (a.size.clamp(4.0, 400.0) * ctx.ppp as f64) as f32 };
+        let margin = if a.heatmap { (a.size.clamp(4.0, 400.0) as f32) * ctx.ppp } else { s };
         let (w, h) = (size.0 as f32, size.1 as f32);
         let bins = &mut self.bins;
         let sqrt3 = 3f32.sqrt();
@@ -36,10 +46,12 @@ impl AggregationBins {
             };
             for c in pts {
                 let (x, y) = ctx.px(c);
-                if !(x.is_finite() && y.is_finite()) || x < -s || y < -s || x > w + s || y > h + s {
+                if !(x.is_finite() && y.is_finite()) || x < -margin || y < -margin || x > w + margin || y > h + margin {
                     continue;
                 }
-                let key = if a.hexagons {
+                let key = if a.heatmap {
+                    ((x / s).floor() as i64, (y / s).floor() as i64)
+                } else if a.hexagons {
                     // Pointy-top hexagons in axial coordinates, rounded through cube coordinates.
                     let q = (sqrt3 / 3.0 * x - y / 3.0) / s;
                     let r = (2.0 / 3.0 * y) / s;
@@ -64,6 +76,10 @@ impl AggregationBins {
     /// Draws the bins as hexagons or squares `a.size` points across, shaded by their counts on
     /// the ember ramp, each outlined.
     pub fn draw(&self, pm: &mut Canvas, ctx: &Ctx, a: Aggregation, base: &Symbol) {
+        if a.heatmap {
+            self.draw_heat(pm, ctx, a);
+            return;
+        }
         let bins = &self.bins;
         let s = (a.size.clamp(4.0, 400.0) * ctx.ppp as f64) as f32;
         let sqrt3 = 3f32.sqrt();
@@ -88,6 +104,75 @@ impl AggregationBins {
             if let Some(p) = pb.finish() {
                 pm.fill_path(&p, &paint(fill, 1.0), FillRule::Winding, Transform::identity(), None);
                 pm.stroke_path(&p, &paint(base.stroke.with_alpha(160), 1.0), &stroke, Transform::identity(), None);
+            }
+        }
+    }
+}
+
+impl AggregationBins {
+    /// The heatmap: the cells' counts smoothed by three box blurs a third of the radius each
+    /// (close to a Gaussian kernel), the density coloured on the ember ramp from transparent where
+    /// there are no points to opaque at the densest, drawn over the view smoothly scaled up.
+    fn draw_heat(&self, pm: &mut Canvas, ctx: &Ctx, a: Aggregation) {
+        let c = heat_cell(&a, ctx.ppp);
+        let pad = 6i64;
+        let gw = ((self.size.0 as f32 / c).ceil() as i64 + 2 * pad).clamp(1, 4096) as usize;
+        let gh = ((self.size.1 as f32 / c).ceil() as i64 + 2 * pad).clamp(1, 4096) as usize;
+        let mut grid = vec![0f32; gw * gh];
+        for (&(x, y), &n) in &self.bins {
+            let (gx, gy) = (x + pad, y + pad);
+            if gx >= 0
+                && gy >= 0
+                && (gx as usize) < gw
+                && let Some(v) = grid.get_mut(gy as usize * gw + gx as usize).filter(|_| (gy as usize) < gh)
+            {
+                *v += n as f32;
+            }
+        }
+        // The radius is six cells: three passes of a box two cells either way.
+        for _ in 0..3 {
+            box_blur(&mut grid, gw, gh, 2);
+        }
+        let max = grid.iter().copied().fold(0f32, f32::max);
+        if max <= 0.0 {
+            return;
+        }
+        let Some(mut img) = Pixmap::new(gw as u32, gh as u32) else { return };
+        let ramp = Ramp::Ember;
+        for (i, px) in img.pixels_mut().iter_mut().enumerate() {
+            let d = grid.get(i).copied().unwrap_or(0.0) / max;
+            if d < 0.02 {
+                continue;
+            }
+            let col = ramp.at(0.1 + 0.9 * d as f64);
+            let alpha = (d.sqrt() * 235.0).clamp(0.0, 235.0) as u8;
+            *px = tiny_skia::ColorU8::from_rgba(col.r(), col.g(), col.b(), alpha).premultiply();
+        }
+        let paint = PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
+        let t = Transform::from_scale(c, c).post_translate(-(pad as f32) * c, -(pad as f32) * c);
+        pm.draw_pixmap(0, 0, img.as_ref(), &paint, t, None);
+    }
+}
+
+/// One horizontal and one vertical box blur `r` cells either way, in place.
+fn box_blur(grid: &mut [f32], w: usize, h: usize, r: usize) {
+    let mut tmp = vec![0f32; grid.len()];
+    let n = (2 * r + 1) as f32;
+    for y in 0..h {
+        for x in 0..w {
+            let (lo, hi) = (x.saturating_sub(r), (x + r).min(w - 1));
+            let sum: f32 = (lo..=hi).filter_map(|i| grid.get(y * w + i)).sum();
+            if let Some(t) = tmp.get_mut(y * w + x) {
+                *t = sum / n;
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let (lo, hi) = (y.saturating_sub(r), (y + r).min(h - 1));
+            let sum: f32 = (lo..=hi).filter_map(|j| tmp.get(j * w + x)).sum();
+            if let Some(g) = grid.get_mut(y * w + x) {
+                *g = sum / n;
             }
         }
     }
@@ -694,5 +779,88 @@ mod spool_tests {
                 Ok(())
             })
             .unwrap();
+    }
+}
+
+/// A layer's drop shadow: its pixels' coverage in the shadow's colour, blurred by three box
+/// passes (close to a Gaussian of `blur` points), as a picture the size of the layer's; placed
+/// moved by its offset under the layer. `None` for a layer with nothing drawn.
+pub(crate) fn shadow_of(target: &Pixmap, sh: &rustgis_map::effects::DropShadow, ppp: f32) -> Option<Pixmap> {
+    let (w, h) = (target.width() as usize, target.height() as usize);
+    let mut alpha: Vec<f32> = target.pixels().iter().map(|p| p.alpha() as f32).collect();
+    if alpha.iter().all(|a| *a == 0.0) {
+        return None;
+    }
+    let r = ((sh.blur.max(0.0) * ppp) / 2.0).round() as usize;
+    if r > 0 {
+        for _ in 0..3 {
+            running_blur(&mut alpha, w, h, r.min(64));
+        }
+    }
+    let mut out = Pixmap::new(w as u32, h as u32)?;
+    let c = sh.color;
+    for (px, a) in out.pixels_mut().iter_mut().zip(alpha) {
+        let oa = (a * c.a() as f32 / 255.0).round().clamp(0.0, 255.0) as u8;
+        if oa > 0 {
+            *px = tiny_skia::ColorU8::from_rgba(c.r(), c.g(), c.b(), oa).premultiply();
+        }
+    }
+    Some(out)
+}
+
+/// A box blur `r` cells either way, rows then columns, by running sums (each cell's cost is the
+/// same whatever `r` is).
+fn running_blur(v: &mut [f32], w: usize, h: usize, r: usize) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    let n = (2 * r + 1) as f32;
+    let mut line = vec![0f32; w.max(h)];
+    for y in 0..h {
+        let row = y * w;
+        let mut sum = 0f32;
+        for i in 0..=r.min(w - 1) {
+            sum += v.get(row + i).copied().unwrap_or(0.0);
+        }
+        for x in 0..w {
+            if let Some(l) = line.get_mut(x) {
+                *l = sum / n;
+            }
+            let add = x + r + 1;
+            if add < w {
+                sum += v.get(row + add).copied().unwrap_or(0.0);
+            }
+            if x >= r {
+                sum -= v.get(row + x - r).copied().unwrap_or(0.0);
+            }
+        }
+        for x in 0..w {
+            if let (Some(d), Some(s)) = (v.get_mut(row + x), line.get(x)) {
+                *d = *s;
+            }
+        }
+    }
+    for x in 0..w {
+        let mut sum = 0f32;
+        for j in 0..=r.min(h - 1) {
+            sum += v.get(j * w + x).copied().unwrap_or(0.0);
+        }
+        for y in 0..h {
+            if let Some(l) = line.get_mut(y) {
+                *l = sum / n;
+            }
+            let add = y + r + 1;
+            if add < h {
+                sum += v.get(add * w + x).copied().unwrap_or(0.0);
+            }
+            if y >= r {
+                sum -= v.get((y - r) * w + x).copied().unwrap_or(0.0);
+            }
+        }
+        for y in 0..h {
+            if let (Some(d), Some(s)) = (v.get_mut(y * w + x), line.get(y)) {
+                *d = *s;
+            }
+        }
     }
 }

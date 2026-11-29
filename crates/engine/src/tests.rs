@@ -675,6 +675,44 @@ fn polygon_outline_dash_sets_clears_and_survives_save() {
 }
 
 #[test]
+fn heatmap_inverted_polygons_and_drop_shadow() {
+    let mut s = world();
+    // A heatmap of points, its radius in range; not of polygons.
+    s.run("layer.aggregation", &json!({"layer": "Cities", "shape": "heatmap", "size": 1000})).unwrap();
+    let a = s.map().layer_by_name("Cities").unwrap().aggregation.unwrap();
+    assert!(a.heatmap && a.size == 400.0, "{a:?}");
+    assert!(s.run("layer.aggregation", &json!({"layer": "Countries", "shape": "heatmap"})).is_err());
+    // Inverted polygons, on and off; not for lines.
+    s.run("layer.inverted", &json!({"layer": "Countries", "on": true})).unwrap();
+    assert!(s.map().layer_by_name("Countries").unwrap().inverted);
+    assert!(s.run("layer.inverted", &json!({"layer": "Rivers", "on": true})).is_err());
+    assert!(s.run("layer.inverted", &json!({"layer": "Countries"})).is_err(), "on is required");
+    // A drop shadow: QGIS's default, then changed, kept in range, then removed.
+    s.run("layer.shadow", &json!({"layer": "Rivers"})).unwrap();
+    assert_eq!(s.map().layer_by_name("Rivers").unwrap().shadow, Some(rustgis_map::effects::DropShadow::standard()));
+    s.run("layer.shadow", &json!({"layer": "Rivers", "offsetX": 500, "blur": 4, "color": "#FF000080"})).unwrap();
+    let sh = s.map().layer_by_name("Rivers").unwrap().shadow.unwrap();
+    assert_eq!((sh.offset_x, sh.blur, sh.color.a()), (50.0, 4.0, 0x80));
+    // Kept by Copy Style and in the project file.
+    let copied = s.run("layer.copyStyle", &json!({"layer": "Countries"})).unwrap();
+    assert_eq!(copied["style"]["inverted"], true);
+    let dir = std::env::temp_dir().join(format!("rustgis-effects-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("effects.kgis");
+    s.run("project.saveAs", &json!({"path": path.display().to_string()})).unwrap();
+    let mut t = Session::new(Project::default());
+    t.run("project.open", &json!({"path": path.display().to_string()})).unwrap();
+    assert!(t.map().layer_by_name("Countries").unwrap().inverted);
+    assert_eq!(t.map().layer_by_name("Rivers").unwrap().shadow, Some(sh));
+    assert!(t.map().layer_by_name("Cities").unwrap().aggregation.unwrap().heatmap);
+    let png = dir.join("map.png");
+    t.run("share.exportMap", &json!({"path": png.display().to_string(), "width": 320, "height": 200})).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    s.run("layer.shadow", &json!({"layer": "Rivers", "on": false})).unwrap();
+    assert!(s.map().layer_by_name("Rivers").unwrap().shadow.is_none());
+}
+
+#[test]
 fn a_style_is_copied_pasted_and_saved_as_qml() {
     let mut s = world();
     s.run("layer.outline", &json!({"layer": "Countries", "dash": [4, 2]})).unwrap();

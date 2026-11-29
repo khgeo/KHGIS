@@ -89,8 +89,9 @@ pub fn commands() -> Vec<C> {
             let agg = match ps(p, "shape") {
                 None | Some("none") => None,
                 Some(sh @ ("hexagon" | "square")) => {
-                    Some(Aggregation { hexagons: sh == "hexagon", size: f(p, "size").unwrap_or(24.0).clamp(4.0, 400.0) })
+                    Some(Aggregation { hexagons: sh == "hexagon", size: f(p, "size").unwrap_or(24.0).clamp(4.0, 400.0), heatmap: false })
                 }
+                Some("heatmap") => Some(Aggregation { hexagons: false, size: f(p, "size").unwrap_or(20.0).clamp(4.0, 400.0), heatmap: true }),
                 Some(o) => return Err(format!("unknown bin shape '{o}'")),
             };
             let r = with(s, p, |l| l.aggregation = agg)?;
@@ -100,7 +101,49 @@ pub fn commands() -> Vec<C> {
         .roles(&[])
         .effects(crate::policy::Effects::NONE)
         .when(need_feature_layer)
-        .params(r#"{"layer"?, "shape": "hexagon"|"square"|"none", "size"?: points}"#),
+        .params(r#"{"layer"?, "shape": "hexagon"|"square"|"heatmap"|"none", "size"?: points (a heatmap's radius)}"#),
+        C::new("layer.inverted", "Inverted Polygons", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).map(|l| l.geometry_type()) != Some(GeometryType::Polygon) {
+                return Err("inverted drawing is for polygon layers".into());
+            }
+            let on = b(p, "on").ok_or("on is required (true or false)")?;
+            with(s, p, |l| l.inverted = on)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_polygons)
+        .params(r#"{"layer"?, "on": bool (true: the fill covers everything outside the polygons)}"#),
+        C::new("layer.shadow", "Drop Shadow", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).is_none() {
+                return Err("no such layer".into());
+            }
+            let on = b(p, "on").unwrap_or(true);
+            let color = s.get_color(p, "color")?;
+            let current = s.map().layer(id).and_then(|l| l.shadow);
+            let shadow = on.then(|| {
+                let mut sh = current.unwrap_or_else(rustgis_map::effects::DropShadow::standard);
+                if let Some(c) = color {
+                    sh.color = c;
+                }
+                if let Some(v) = f(p, "offsetX") {
+                    sh.offset_x = v as f32;
+                }
+                if let Some(v) = f(p, "offsetY") {
+                    sh.offset_y = v as f32;
+                }
+                if let Some(v) = f(p, "blur") {
+                    sh.blur = v as f32;
+                }
+                sh.clamped()
+            });
+            with(s, p, |l| l.shadow = shadow)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r##"{"layer"?, "on"?: bool (false: no shadow), "color"?: "#RRGGBBAA", "offsetX"?: points, "offsetY"?: points, "blur"?: points}"##),
         C::new("layer.extrusion", "Layer Extrusion", "Style › Extrusion", extrusion)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)

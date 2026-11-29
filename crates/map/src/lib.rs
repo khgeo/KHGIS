@@ -190,6 +190,13 @@ pub struct Layer {
     /// `None` for a solid outline. A pattern out of range in a project file is brought into range.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_dash")]
     pub outline_dash: Option<symbology::Dash>,
+    /// A polygon layer drawn inverted (QGIS's Inverted Polygons): its fill covers everything
+    /// outside its polygons, which are left clear and outlined.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
+    /// A drop shadow under the layer (QGIS's Draw Effects).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_shadow")]
+    pub shadow: Option<effects::DropShadow>,
     /// How No Fill hides the polygon fills, while it is on: a new symbology, a fill colour or a
     /// fill in the symbol's colour shows them again. A fill colour chosen transparent isn't this.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
@@ -434,6 +441,8 @@ impl Layer {
             line_strokes: Vec::new(),
             fill_layers: Vec::new(),
             outline_dash: None,
+            inverted: false,
+            shadow: None,
             no_fill: None,
             stroke_levels: false,
             marker_rotation: None,
@@ -2764,6 +2773,13 @@ pub struct LayerStyle {
     pub fill_layers: Vec<fills::FillLayer>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "symbology::de_dash")]
     pub outline_dash: Option<symbology::Dash>,
+    /// A polygon layer drawn inverted (QGIS's Inverted Polygons): its fill covers everything
+    /// outside its polygons, which are left clear and outlined.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
+    /// A drop shadow under the layer (QGIS's Draw Effects).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_shadow")]
+    pub shadow: Option<effects::DropShadow>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
     pub no_fill: Option<NoFill>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -2805,6 +2821,8 @@ impl Layer {
             line_strokes: self.line_strokes.clone(),
             fill_layers: self.fill_layers.clone(),
             outline_dash: self.outline_dash,
+            inverted: self.inverted,
+            shadow: self.shadow,
             no_fill: self.no_fill,
             stroke_levels: self.stroke_levels,
             marker_rotation: self.marker_rotation.clone(),
@@ -2838,6 +2856,8 @@ impl Layer {
         self.line_strokes = st.line_strokes.clone();
         self.fill_layers = st.fill_layers.clone();
         self.outline_dash = st.outline_dash;
+        self.inverted = st.inverted;
+        self.shadow = st.shadow.map(effects::DropShadow::clamped);
         self.no_fill = st.no_fill;
         self.stroke_levels = st.stroke_levels;
         self.marker_rotation = st.marker_rotation.clone();
@@ -2851,6 +2871,12 @@ impl Layer {
 
 /// A [`Layer::no_fill`] this version doesn't know (a later variant, another type, or edited by
 /// hand) reads as off, rather than failing the whole project.
+/// Reads a drop shadow leniently: one that doesn't read is dropped, its numbers brought into range.
+fn de_shadow<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<effects::DropShadow>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<effects::DropShadow>(v).ok().map(effects::DropShadow::clamped))
+}
+
 fn de_no_fill<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NoFill>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
@@ -2994,6 +3020,8 @@ impl Layer {
             line_strokes: _,
             fill_layers: _,
             outline_dash: _,
+            inverted: _,
+            shadow: _,
             no_fill: _,
             stroke_levels: _,
             marker_rotation: _,

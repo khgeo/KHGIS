@@ -849,7 +849,165 @@ pub(crate) fn layer_rendering(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
                 crate::panes::reference_scale_row(app, ui, l);
             }
             scale_visibility(app, ui, l);
+            draw_effects(app, ui, l);
         });
+}
+
+/// Draw Effects, as QGIS offers them for a layer: a drop shadow, with its colour, offset and blur.
+fn draw_effects(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
+    ui.add_space(4.0);
+    let mut on = l.shadow.is_some();
+    if ui.checkbox(&mut on, tl!("Draw effects: drop shadow")).changed() {
+        let _ = app.run("layer.shadow", json!({"layer": l.id, "on": on}));
+    }
+    let Some(sh) = l.shadow else { return };
+    egui::Grid::new(("qgis_shadow", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        ui.label(tl!("Color"));
+        let mut c = crate::theme::c32(sh.color);
+        let r = crate::widgets::color_button(ui, &mut c);
+        if r.changed() {
+            crate::widgets::one_step_per_press(app, &r);
+            let _ = app.run("layer.shadow", json!({"layer": l.id, "color": crate::theme::rgba(c).hex8()}));
+        }
+        ui.end_row();
+        for (label, key, v, range) in [
+            ("Offset X", "offsetX", sh.offset_x, -20.0..=20.0),
+            ("Offset Y", "offsetY", sh.offset_y, -20.0..=20.0),
+            ("Blur radius", "blur", sh.blur, 0.0..=20.0),
+        ] {
+            ui.label(tl!(label));
+            let mut x = v;
+            let r = ui.add(egui::Slider::new(&mut x, range).suffix(" pt").max_decimals(1).update_while_editing(false));
+            if crate::widgets::changed(&r) && x != v {
+                crate::widgets::one_step_per_press(app, &r);
+                let _ = app.run("layer.shadow", json!({"layer": l.id, key: x}));
+            }
+            ui.end_row();
+        }
+    });
+}
+
+/// The start of a rule-based style's class expression, as Layer Styling writes it.
+const RULES_START: &str = "CASE WHEN (";
+
+/// Whether a Unique Values expression is a rule-based style's: `CASE WHEN (filter) THEN 'label'
+/// … END`, as [`rules_expression`] writes it.
+pub(crate) fn is_rules(e: &str) -> bool {
+    e.starts_with(RULES_START) && parse_rules(e).is_some_and(|r| !r.is_empty())
+}
+
+/// A rule-based style's rules (label, filter) as one class expression: each feature takes the
+/// label of the first rule its filter matches (QGIS draws a feature for every rule it matches).
+pub(crate) fn rules_expression(rules: &[(String, String)]) -> String {
+    let mut out = String::from("CASE");
+    for (label, filter) in rules {
+        let filter = if filter.trim().is_empty() { "1 = 1" } else { filter.trim() };
+        out.push_str(&format!(" WHEN ({filter}) THEN '{}'", label.replace('\'', "''")));
+    }
+    out.push_str(" END");
+    out
+}
+
+/// The rules [`rules_expression`] wrote, read back; `None` for any other expression.
+pub(crate) fn parse_rules(e: &str) -> Option<Vec<(String, String)>> {
+    let mut rest = e.strip_prefix("CASE")?.strip_suffix(" END")?;
+    let mut rules = Vec::new();
+    while let Some(r) = rest.strip_prefix(" WHEN (") {
+        let close = r.find(") THEN '")?;
+        let filter = r.get(..close)?.to_string();
+        let mut label = String::new();
+        let mut chars = r.get(close + 8..)?.char_indices().peekable();
+        let mut end = None;
+        while let Some((i, c)) = chars.next() {
+            if c == '\'' {
+                if chars.peek().is_some_and(|(_, n)| *n == '\'') {
+                    chars.next();
+                    label.push('\'');
+                } else {
+                    end = Some(i + 1);
+                    break;
+                }
+            } else {
+                label.push(c);
+            }
+        }
+        rest = r.get(close + 8 + end?..)?;
+        rules.push((label, filter));
+    }
+    rest.is_empty().then_some(rules)
+}
+
+/// Rule-based's rules, as QGIS lists them: each a label and a filter (a where clause on the
+/// layer's fields), added, removed and moved; Apply makes them the layer's classes, each styled
+/// in the class list below.
+pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expression: &str, t: &Tokens) {
+    let id = egui::Id::new(("qgis_rules", l.id));
+    let saved = parse_rules(expression).unwrap_or_default();
+    let mut rules: Vec<(String, String)> = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| saved.clone());
+    ui.label(egui::RichText::new(tl!("Rules: a feature takes the first rule its filter matches.")).size(11.5).color(t.text_dim));
+    let mut remove = None;
+    let mut swap = None;
+    egui::Grid::new(("qgis_rules_grid", l.id)).num_columns(4).spacing(vec2(6.0, 4.0)).striped(true).show(ui, |ui| {
+        ui.label(egui::RichText::new(tl!("Label")).strong());
+        ui.label(egui::RichText::new(tl!("Filter")).strong());
+        ui.label("");
+        ui.label("");
+        ui.end_row();
+        let n = rules.len();
+        for (i, (label, filter)) in rules.iter_mut().enumerate() {
+            ui.add(egui::TextEdit::singleline(label).desired_width(110.0));
+            ui.add(egui::TextEdit::singleline(filter).desired_width(170.0).hint_text("\"field\" > 10"));
+            if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text(tl!("Move up")).clicked() {
+                swap = Some((i - 1, i));
+            }
+            if ui.add_enabled(n > 1, egui::Button::new("−").small()).on_hover_text(tl!("Remove the rule")).clicked() {
+                remove = Some(i);
+            }
+            ui.end_row();
+        }
+    });
+    if let Some(i) = remove {
+        rules.remove(i);
+    }
+    if let Some((a, b)) = swap {
+        rules.swap(a, b);
+    }
+    ui.horizontal(|ui| {
+        if ui.button(tl!("Add Rule")).clicked() {
+            rules.push((crate::i18n::fmt("Rule {n}", &[("n", &(rules.len() + 1).to_string())]), String::new()));
+        }
+        let changed = rules != saved;
+        if ui.add_enabled(changed, egui::Button::new(tl!("Apply Rules"))).clicked() {
+            match app.run("layer.symbology", json!({"type": "unique", "expression": rules_expression(&rules)})) {
+                Ok(_) => ui.data_mut(|d| d.remove::<Vec<(String, String)>>(id)),
+                Err(e) => app.session.notify(e, true),
+            }
+        }
+        if changed && ui.button(tl!("Discard")).clicked() {
+            rules = saved.clone();
+        }
+    });
+    if rules != saved {
+        ui.data_mut(|d| d.insert_temp(id, rules));
+    } else {
+        ui.data_mut(|d| d.remove::<Vec<(String, String)>>(id));
+    }
+    ui.add_space(6.0);
+}
+
+/// Heatmap's settings, as QGIS's: its radius (the ember ramp colours it).
+pub(crate) fn heatmap_settings(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
+    let Some(a) = l.aggregation.filter(|a| a.heatmap) else { return };
+    ui.label(egui::RichText::new(tl!("Each point spreads over the radius; the denser, the hotter.")).size(11.5).weak());
+    ui.horizontal(|ui| {
+        ui.label(tl!("Radius"));
+        let mut r = a.size;
+        let resp = ui.add(egui::Slider::new(&mut r, 4.0..=200.0).suffix(" pt").integer().update_while_editing(false));
+        if crate::widgets::changed(&resp) && r != a.size {
+            crate::widgets::one_step_per_press(app, &resp);
+            let _ = app.run("layer.aggregation", json!({"layer": l.id, "shape": "heatmap", "size": r}));
+        }
+    });
 }
 
 /// Scale-dependent visibility, as QGIS sets it: the layer drawn only between a minimum scale
@@ -1164,6 +1322,37 @@ mod tests {
         h.run_steps(2);
         assert!(fills(&h).is_empty());
         assert_eq!(h.state().session.map().layer_by_name("Countries").unwrap().renderer, before, "one step undoes it all");
+    }
+
+    /// A rule-based style's rules make one class expression and read back from it, quotes and
+    /// all; other expressions aren't rules.
+    #[test]
+    fn rules_round_trip() {
+        let rules = vec![
+            ("Big cities".to_string(), "\"pop\" > 1000000".to_string()),
+            ("Khmer's capital".to_string(), "\"name\" = 'Phnom Penh'".to_string()),
+            ("Other".to_string(), String::new()),
+        ];
+        let e = rules_expression(&rules);
+        assert!(is_rules(&e), "{e}");
+        let back = parse_rules(&e).unwrap();
+        assert_eq!(back[0], rules[0]);
+        assert_eq!(back[1], rules[1]);
+        assert_eq!(back[2], ("Other".to_string(), "1 = 1".to_string()));
+        assert!(!is_rules("CASE WHEN \"a\" > 1 THEN 'x' END"));
+        assert!(!is_rules("\"pop\" * 2"));
+        // The classes come from it: two rules, two classes on the map's countries.
+        let mut app = qgis_app();
+        app.run("layer.select", json!({"layer": "Countries"})).unwrap();
+        let e = rules_expression(&[("None".into(), "1 = 2".into()), ("All".into(), "1 = 1".into())]);
+        app.run("layer.symbology", json!({"type": "unique", "expression": e})).unwrap();
+        let mut h = harness(app);
+        h.run_steps(3);
+        assert!(h.query_all_by_label("Apply Rules").next().is_some(), "the rule editor shows");
+        assert!(
+            h.query_all_by_role(egui::accesskit::Role::ComboBox).any(|n| n.value().as_deref() == Some("Rule-based")),
+            "named Rule-based"
+        );
     }
 
     /// Layer Styling opens with no layer picked; its Style menu copies a layer's style and pastes
