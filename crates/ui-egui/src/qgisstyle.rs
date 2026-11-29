@@ -948,15 +948,15 @@ pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expressi
     let mut remove = None;
     let mut swap = None;
     egui::Grid::new(("qgis_rules_grid", l.id)).num_columns(4).spacing(vec2(6.0, 4.0)).striped(true).show(ui, |ui| {
-        ui.label(egui::RichText::new(tl!("Label")).strong());
-        ui.label(egui::RichText::new(tl!("Filter")).strong());
+        let label_head = ui.label(egui::RichText::new(tl!("Label")).strong()).id;
+        let filter_head = ui.label(egui::RichText::new(tl!("Filter")).strong()).id;
         ui.label("");
         ui.label("");
         ui.end_row();
         let n = rules.len();
         for (i, (label, filter)) in rules.iter_mut().enumerate() {
-            ui.add(egui::TextEdit::singleline(label).desired_width(110.0));
-            ui.add(egui::TextEdit::singleline(filter).desired_width(170.0).hint_text("\"field\" > 10"));
+            ui.add(egui::TextEdit::singleline(label).desired_width(110.0)).labelled_by(label_head);
+            ui.add(egui::TextEdit::singleline(filter).desired_width(170.0).hint_text("\"field\" > 10")).labelled_by(filter_head);
             if ui.add_enabled(i > 0, egui::Button::new("↑").small()).on_hover_text(tl!("Move up")).clicked() {
                 swap = Some((i - 1, i));
             }
