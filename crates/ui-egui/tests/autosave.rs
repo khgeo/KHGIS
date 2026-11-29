@@ -51,7 +51,8 @@ fn launch(dir: &Path, prefs: &Prefs) -> egui_kittest::Harness<'static, RustGisAp
         ..Default::default()
     };
     let mut app = RustGisApp::with_sample().with_services(services);
-    app.start(&Default::default()).unwrap();
+    // On the World Atlas (`--sample`), where KHGIS would start on its Cambodia map.
+    app.start(&rustgis_ui_egui::Start { blank: Some(false), ..Default::default() }).unwrap();
     egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(64).build_ui_state(
         |ui, app: &mut RustGisApp| {
             let ctx = ui.ctx().clone();
