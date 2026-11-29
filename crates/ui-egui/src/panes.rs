@@ -710,6 +710,7 @@ fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let reorder = view == LayersView::DrawingOrder && !filtering;
     // The view's name, and the buttons that pick the view (#301).
     ui.add_space(4.0);
+    let qgis = app.ui.qgis_layout;
     ui.horizontal(|ui| {
         ui.add_space(12.0);
         let title = match view {
@@ -718,6 +719,10 @@ fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             LayersView::Selection => "Selection",
         };
         ui.label(egui::RichText::new(tl!(title)).size(11.5).color(t.text_dim));
+        // (In the QGIS layout the view buttons are on the panel's one toolbar.)
+        if qgis {
+            return;
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(8.0);
             for &(v, icon, hover) in LAYERS_VIEWS.iter().rev() {
@@ -936,6 +941,14 @@ fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 });
             }
         }
+        // The empty space under the rows: a click there picks no layer, as in QGIS.
+        let rest = ui.available_size_before_wrap();
+        if rest.y > 1.0 {
+            let (_, empty) = ui.allocate_exact_size(vec2(rest.x.max(1.0), rest.y), Sense::click());
+            if empty.clicked() && (app.session.active_layer.is_some() || !app.session.selected_layers().is_empty()) {
+                let _ = app.run("layer.select", json!({"layer": []}));
+            }
+        }
     });
 }
 
@@ -1019,12 +1032,13 @@ const LAYERS_VIEWS: [(LayersView, &str, &str); 3] = [
 ];
 
 /// A small icon button that picks a Layers view; `on` marks the view shown.
-/// The Layers panel's toolbar, as QGIS has it: Layer Styling, Add Group, Expand All, Collapse
-/// All and Remove Layer (the layers picked).
+/// The Layers panel's one toolbar, as QGIS has it: Layer Styling, Add Group, Add Layer, the
+/// Attribute Table, Expand All, Collapse All and Remove Layer (the layers picked), then the list's
+/// views and the celestial body.
 fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let picked = app.session.selected_layers();
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add_space(8.0);
         ui.spacing_mut().item_spacing.x = 2.0;
         let styling = app.ui.right == Some(crate::RightPane::Symbology);
@@ -1064,9 +1078,30 @@ fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         {
             app.session.notify(e, true);
         }
+        // Then, on the same row, how the list is shown: by drawing order, data source or
+        // selection, and the celestial body (it wraps on a narrow panel).
+        ui.add_space(6.0);
+        ui.separator();
+        ui.add_space(4.0);
+        let view = app.ui.layers_view;
+        for &(v, icon, hover) in LAYERS_VIEWS.iter() {
+            if view_button(ui, icon, tl!(hover), v == view, t).clicked() {
+                app.ui.layers_view = v;
+            }
+        }
+        ui.add_space(4.0);
+        let body = app.session.map().body();
+        let tip = crate::i18n::fmt("Celestial body: {body}", &[("body", tl_raw!(body.name))]);
+        let resp = view_button(ui, "planet", &tip, !body.is_earth(), t);
+        egui::Popup::menu(&resp).show(|ui| {
+            ui.set_min_width(150.0);
+            crate::ribbon::body_menu(ui, app);
+        });
     });
-    let r = ui.min_rect();
-    ui.painter().line_segment([pos2(r.min.x, r.max.y + 3.0), pos2(r.max.x, r.max.y + 3.0)], egui::Stroke::new(1.0, t.border));
+    // A rule under the toolbar, across the panel.
+    let y = ui.min_rect().max.y + 3.0;
+    let full = ui.max_rect();
+    ui.painter().line_segment([pos2(full.min.x, y), pos2(full.max.x, y)], egui::Stroke::new(1.0, t.border));
     ui.add_space(4.0);
 }
 
