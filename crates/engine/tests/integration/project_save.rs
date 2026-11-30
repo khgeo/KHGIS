@@ -56,7 +56,7 @@ fn failed_save_as_preserves_project_state_and_a_later_save_succeeds() -> Result<
 
             s.edit_counts = counts;
             let saved = root.join("renamed");
-            let expected = saved.with_extension("rgis");
+            let expected = saved.with_extension(rustgis_engine::project::EXTENSION);
             s.run("project.saveAs", &json!({"path": saved}))?;
             assert_eq!(s.project.name, "renamed");
             assert_eq!(Project::load(&expected)?.name, "renamed");

@@ -14583,8 +14583,8 @@ const PINNED_LEGEND_NOTICES: [u64; 6] = [
 /// The answer and the layout of each of its publications, in turn.
 #[cfg(not(target_arch = "wasm32"))]
 const PINNED_PUBLICATIONS: [u64; 3] = [
-    0x975c_564c_cd22_6e09, // the default: two columns
-    0xd042_13d6_dfca_489f, // a panel: one column
+    0x2092_d114_da1c_6154, // the default: two columns
+    0xcd60_f847_c7e1_0286, // a panel: one column
     0xb6ba_991c_c801_6290, // a thesis's half page: three columns
 ];
 
