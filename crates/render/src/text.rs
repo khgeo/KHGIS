@@ -228,7 +228,8 @@ fn script_face(script: crate::fonts::ScriptFont, downloaded: bool) -> Option<&'s
         ScriptFont::Arabic => 1,
         ScriptFont::Bengali => 2,
         ScriptFont::Lao => 3,
-        ScriptFont::Cjk(_) => return None,
+        // Khmer is drawn from its bundled face ([`khmer_face`]).
+        ScriptFont::Cjk(_) | ScriptFont::Khmer => return None,
     };
     static DOWNLOADED: [OnceLock<Option<FontRef<'static>>>; 4] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];
     static INSTALLED: [OnceLock<Option<FontRef<'static>>>; 4] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];

@@ -1596,6 +1596,8 @@ pub fn script_font_url(script: ScriptFont) -> Option<&'static str> {
         ScriptFont::Latin => "https://assets.rustgis.app/fonts/NotoSans-VF.ttf",
         ScriptFont::Bengali => "https://assets.rustgis.app/fonts/NotoSansBengali-VF.ttf",
         ScriptFont::Lao => "https://assets.rustgis.app/fonts/NotoSansLao-VF.ttf",
+        // Bundled: nothing to download.
+        ScriptFont::Khmer => return None,
     })
 }
 
@@ -1608,6 +1610,7 @@ pub fn draws_script(bytes: &[u8], index: u32, script: ScriptFont) -> bool {
         ScriptFont::Bengali => covers_bengali_at(bytes, index),
         ScriptFont::Lao => covers_lao(bytes, index),
         ScriptFont::Latin => outlines(bytes, index, &['ə', 'ệ']),
+        ScriptFont::Khmer => covers_khmer(bytes, index),
     }
 }
 
@@ -1627,7 +1630,8 @@ fn script_slot(script: ScriptFont) -> Option<&'static OnceLock<(Vec<u8>, u32)>> 
         ScriptFont::Arabic => 1,
         ScriptFont::Bengali => 2,
         ScriptFont::Lao => 3,
-        ScriptFont::Cjk(_) => return None,
+        // Bundled, never downloaded.
+        ScriptFont::Cjk(_) | ScriptFont::Khmer => return None,
     };
     DOWNLOADED_SCRIPTS.get(slot)
 }
