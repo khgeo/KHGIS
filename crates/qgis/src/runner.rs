@@ -159,14 +159,19 @@ fn talk(
         .map_err(|e| format!("can't start QGIS's Python: {e}"))?;
     if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
         // Written on a thread: a large job mustn't block while the bridge is still starting.
-        std::thread::spawn(move || {
+        let spawned = std::thread::Builder::new().name("qgis-input".into()).spawn(move || {
             let _ = stdin.write_all(text.as_bytes());
             let _ = stdin.write_all(b"\n");
         });
+        if let Err(e) = spawned {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("no thread to send the job to QGIS: {e}"));
+        }
     }
     let (tx, rx) = channel();
     if let Some(out) = child.stdout.take() {
-        std::thread::spawn(move || {
+        let spawned = std::thread::Builder::new().name("qgis-output".into()).spawn(move || {
             let mut reader = BufReader::new(out);
             loop {
                 let mut buf = Vec::new();
@@ -181,9 +186,15 @@ fn talk(
             }
             let _ = tx.send(Line::Closed);
         });
+        if let Err(e) = spawned {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("no thread to read QGIS's answer: {e}"));
+        }
     }
     if let Some(err) = child.stderr.take() {
-        std::thread::spawn(move || {
+        // Its log only: without a thread for it, the job still runs.
+        let _ = std::thread::Builder::new().name("qgis-log".into()).spawn(move || {
             for line in BufReader::new(err).lines().map_while(Result::ok).take(10_000) {
                 log::info!("QGIS: {line}");
             }
