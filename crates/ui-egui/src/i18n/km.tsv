@@ -1958,12 +1958,9 @@ Hue	ពណ៌លាំ (Hue)
 Grayscale	ពណ៌ប្រផេះ
 A dark basemap from a light one	ផែនទីមូលដ្ឋានងងឹត ពីផែនទីភ្លឺ
 Auto Style	រចនាប័ទ្មស្វ័យប្រវត្តិ
-Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back.	ដាក់រចនាប័ទ្មស្រទាប់នេះតាមលក្ខណៈរបស់វា ដោយចុចតែម្ដង៖ ចំណាត់ថ្នាក់តាមវាលប្រភេទ ពណ៌តាមកម្រិតតាមវាលលេខ និងស្លាកតាមឈ្មោះ នៅពេលមានធាតុតិច។ ចុច Undo ដើម្បីត្រឡប់រចនាប័ទ្មចាស់វិញ។
 Auto Style: categories by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ចំណាត់ថ្នាក់តាម {field}
 Auto Style: graduated colors by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ពណ៌តាមកម្រិតតាម {field}
 Auto Style: a single symbol (no field to class by)	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ និមិត្តសញ្ញាតែមួយ (គ្មានវាលសម្រាប់ចាត់ថ្នាក់)
-Topographic Map	ផែនទីសណ្ឋានដី
-Style every layer as one topographic map, as the TopoStyler plugin does: roads cased by class, rivers, water, land cover with patterns, boundaries, places, pagodas, schools, health, contours and geology, told by each layer's name; the layers put in map order. Undo puts it all back.	រចនាស្រទាប់ទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ ដូចកម្មវិធីជំនួយ (Plugin) TopoStyler៖ ផ្លូវតាមថ្នាក់ ទន្លេ ផ្ទៃទឹក គម្របដីមានលំនាំ ព្រំប្រទល់ ទីតាំង វត្ត សាលារៀន មណ្ឌលសុខភាព ខ្សែកម្រិតកម្ពស់ និងភូគព្ភសាស្ត្រ ដោយស្គាល់តាមឈ្មោះស្រទាប់នីមួយៗ ហើយរៀបស្រទាប់តាមលំដាប់ផែនទី។ Undo ធ្វើឲ្យត្រឡប់ដូចដើមវិញ។
 Auto Style: topographic {role}	រចនាស្វ័យប្រវត្តិ៖ ផែនទីសណ្ឋានដី {role}
 Topographic map: {n} layers styled	ផែនទីសណ្ឋានដី៖ បានរចនា {n} ស្រទាប់
 Topographic Map Style	រចនាផែនទីសណ្ឋានដី
@@ -1971,3 +1968,6 @@ Topographic Sheet Index	សន្ទស្សន៍ផ្ទាំងផែន�
 Swiss Colours	ពណ៌ស្វីស
 USGS-like Colours	ពណ៌បែប USGS
 Monochrome Print	បោះពុម្ពសខ្មៅ
+Style this layer in one click: roads, rivers, land cover, boundaries, places, schools, pagodas, contours or geology as a topographic map draws them, told by the layer's name; any other layer from its attributes (categories by a type or class, graduated colors by a number). Labels by a name. Undo puts the old style back. The arrow has more ways.	រចនាស្រទាប់នេះដោយចុចតែម្ដង៖ ផ្លូវ ទន្លេ គម្របដី ព្រំប្រទល់ ទីតាំង សាលារៀន វត្ត ខ្សែកម្រិតកម្ពស់ ឬភូគព្ភសាស្ត្រ តាមរបៀបផែនទីសណ្ឋានដី ដោយស្គាល់តាមឈ្មោះស្រទាប់ ហើយស្រទាប់ផ្សេងទៀតតាមលក្ខណៈរបស់វា (ប្រភេទតាមវាល type ឬ class ពណ៌កម្រិតតាមលេខ)។ ស្លាកតាមឈ្មោះ។ Undo ធ្វើឲ្យរចនាប័ទ្មចាស់ត្រឡប់មកវិញ។ ព្រួញមានជម្រើសច្រើនទៀត។
+This Layer by Its Attributes	ស្រទាប់នេះតាមលក្ខណៈរបស់វា
+Whole Map as a Topographic Map	ផែនទីទាំងមូលជាផែនទីសណ្ឋានដី
