@@ -460,7 +460,10 @@ const CLASS_LABELS: &[(&str, &str, &str)] = &[
 ];
 
 fn class_label(class: &str, khmer: bool) -> String {
-    CLASS_LABELS.iter().find(|(c, ..)| *c == class).map_or_else(|| class.to_string(), |(_, en, km)| if khmer { km } else { en }.to_string())
+    CLASS_LABELS
+        .iter()
+        .find(|(c, ..)| *c == class)
+        .map_or_else(|| class.to_string(), |(_, en, km)| (if khmer { km } else { en }).to_string())
 }
 
 // ------------------------------------------------------------------- geology
@@ -604,7 +607,7 @@ pub(crate) fn shade(hex: &str, delta: f64) -> String {
         (h / 6.0, s)
     };
     let l = (l + delta).clamp(0.12, 0.93);
-    let (r, g, b) = if s == 0.0 {
+    let (r, g, b) = if s.abs() < 1e-12 {
         (l, l, l)
     } else {
         let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
@@ -770,7 +773,7 @@ fn class_expression(facts: &Facts, role: &str, rules: Rules) -> Option<(String, 
             }
         }
         for (f, vs) in &by_field {
-            if !fields.contains(f) {
+            if !fields.contains(*f) {
                 fields.push((*f).clone());
             }
             conds.push(format!("{} IN ({})", quote_field(f), vs.iter().map(|v| quote_text(v)).collect::<Vec<_>>().join(", ")));
@@ -915,7 +918,7 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
                     (v.clone(), g, a, col)
                 })
                 .collect();
-            by_value.sort_by(|a, b| (a.1, a.2, a.0.to_lowercase()).cmp(&(b.1, b.2, b.0.to_lowercase())));
+            by_value.sort_by_key(|a| (a.1, a.2, a.0.to_lowercase()));
             // Units with one base colour get lighter and darker shades.
             let mut used: Vec<(String, usize)> = Vec::new();
             for (v, _, _, base) in &by_value {
@@ -1263,7 +1266,9 @@ fn in_polygons(x: f64, y: f64, polys: &[Vec<Ring>]) -> bool {
         .any(|rings| rings.first().is_some_and(|o| in_ring(x, y, o)) && !rings.iter().skip(1).any(|h| in_ring(x, y, h)))
 }
 
-/// `khgis.sheetIndex`: the topographic sheets over Cambodia (or a box) as a polygon layer.
+/// `khgis.sheetIndex`: the topographic sheets over Cambodia (or a box) as a polygon layer. It
+/// runs on the UI thread: its work is bounded (at most 20,000 sheets, Cambodia's 296 at 1:50 000
+/// in well under a second), and tells each sheet's district from the bundled boundaries.
 fn sheet_index(s: &mut Session, p: &Value) -> CmdResult {
     let code = p.get("series").and_then(Value::as_str).unwrap_or("100k");
     let (dx, dy, scale, label) = series(code).ok_or("series is 250k, 100k or 50k")?;

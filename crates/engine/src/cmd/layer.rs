@@ -172,7 +172,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
-            .params(r#"{"layer"?, "labels"?: bool (label the features by a name field when there are few enough of them; default true), "topo"?: bool (a layer whose name tells what it shows (roads, rivers, land cover, provinces, villages, schools, pagodas, contours, geology…) drawn as a topographic map draws it, as map.topoStyle; default true), "palette"?: "swiss" (default)|"usgs"|"mono" (the topographic colours), "lang"?: "km"|"en" (topographic legend labels; default English)} → {"type": "unique"|"graduated"|"single"|"topographic", "field", "labels", "role"? (topographic), "classes"?}"#),
+            .params(r#"{"layer"?, "labels"?: bool (label the features by a name field when there are few enough of them; default true), "topo"?: bool (a layer whose name tells what it shows (roads, rivers, land cover, provinces, villages, schools, pagodas, contours, geology…) drawn as a topographic map draws it, as map.topoStyle; default true), "palette"?: "swiss" (default)|"usgs"|"mono" (the topographic colours), "lang"?: "km"|"en" (topographic legend labels; default English)}; answers the style it chose: type unique, graduated, single or topographic (with the role and classes), the field and the label field"#),
         C::new("layer.ramp", "Color Scheme", "Style › Drawing", |s, p| {
             let r = s.ramp(s_req(p, "ramp")?)?;
             let mut dropped = None;
