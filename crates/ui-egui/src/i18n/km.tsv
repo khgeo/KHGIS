@@ -1957,3 +1957,8 @@ Color Rendering	ការបង្ហាញពណ៌
 Hue	ពណ៌លាំ (Hue)
 Grayscale	ពណ៌ប្រផេះ
 A dark basemap from a light one	ផែនទីមូលដ្ឋានងងឹត ពីផែនទីភ្លឺ
+Auto Style	រចនាប័ទ្មស្វ័យប្រវត្តិ
+Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back.	ដាក់រចនាប័ទ្មស្រទាប់នេះតាមលក្ខណៈរបស់វា ដោយចុចតែម្ដង៖ ចំណាត់ថ្នាក់តាមវាលប្រភេទ ពណ៌តាមកម្រិតតាមវាលលេខ និងស្លាកតាមឈ្មោះ នៅពេលមានធាតុតិច។ ចុច Undo ដើម្បីត្រឡប់រចនាប័ទ្មចាស់វិញ។
+Auto Style: categories by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ចំណាត់ថ្នាក់តាម {field}
+Auto Style: graduated colors by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ពណ៌តាមកម្រិតតាម {field}
+Auto Style: a single symbol (no field to class by)	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ និមិត្តសញ្ញាតែមួយ (គ្មានវាលសម្រាប់ចាត់ថ្នាក់)

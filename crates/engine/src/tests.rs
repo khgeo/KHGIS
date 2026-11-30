@@ -66563,3 +66563,38 @@ fn khgis_added_layers_are_arranged_by_geometry_and_named_tidily() {
     assert_eq!(crate::tidy_layer_name("khm_admbnda_adm1_gov.shp"), "khm admbnda adm1 gov");
     assert_eq!(crate::tidy_layer_name("ខេត្ត.geojson"), "ខេត្ត");
 }
+
+/// KHGIS: Auto Style picks Unique Values by a category field, Graduated by a measure, a single
+/// symbol when nothing classes; labels a small layer by its name; and undoes.
+#[test]
+fn khgis_auto_style_classes_by_the_fitting_field() {
+    let mut s = Session::new(Project::default());
+    let feature = |i: usize, kind: &str, pop: f64| {
+        json!({"type": "Feature", "properties": {"id": i, "name": format!("Place {i}"), "type": kind, "pop": pop},
+            "geometry": {"type": "Point", "coordinates": [104.0 + i as f64 * 0.01, 11.5]}})
+    };
+    let kinds = ["school", "clinic", "market"];
+    let features: Vec<Value> = (0..12).map(|i| feature(i, kinds[i % 3], (i * 37 % 11) as f64 * 100.0)).collect();
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "places.geojson", "text": text})).unwrap();
+    let id = s.map().layers[0].id;
+    let out = s.run("layer.autoStyle", &json!({"layer": id})).unwrap();
+    assert_eq!(
+        (out["type"].as_str(), out["field"].as_str(), out["labels"].as_str()),
+        (Some("unique"), Some("type"), Some("name")),
+        "{out}"
+    );
+    let l = s.map().layer(id).unwrap();
+    assert_eq!(l.renderer.field(), Some("type"));
+    assert!(l.labels.enabled);
+    s.run("edit.undo", &Value::Null).unwrap();
+    assert!(!s.map().layer(id).unwrap().labels.enabled);
+    // Without a category: graduated by the number.
+    let features: Vec<Value> = (0..12).map(|i| feature(i, "same", i as f64 * 10.0)).collect();
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "counts.geojson", "text": text})).unwrap();
+    let id = s.map().layers[0].id;
+    let out = s.run("layer.autoStyle", &json!({"layer": id, "labels": false})).unwrap();
+    assert_eq!((out["type"].as_str(), out["field"].as_str()), (Some("graduated"), Some("pop")), "{out}");
+    assert!(out["labels"].is_null());
+}

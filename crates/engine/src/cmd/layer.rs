@@ -168,6 +168,11 @@ pub fn commands() -> Vec<C> {
         C::new("layer.symbology", "Symbology", "Style › Drawing", symbology).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
             .params(r#"{"layer"?, "type": "single"|"unique"|"graduated"|"proportional", "field"?, "expression"?: expression|null (unique: class by this expression's values instead of a field; blank or null: by a field; with neither key, Unique Values keep the layer's expression), "classes"?: 1..12, "method"?: "naturalBreaks"|"equalInterval"|"quantile"|"geometricInterval"|"standardDeviation"|"arithmeticProgression"|"headTailBreaks"|"manual", "breaks"?: [numbers] (manual: the classes' upper bounds, closed by the field's largest value; on a layer read in place, closed by the whole file's smallest and largest values when it states them (GeoParquet column statistics; a definition query doesn't narrow them), else the first class takes every value up to its bound and one more class every value past the last; other methods and unique values on a layer read in place class the features of the view read so far, and say so), "ramp"?: string}"#),
+        C::new("layer.autoStyle", "Auto Style", "Style › Drawing", auto_style)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_feature_layer)
+            .params(r#"{"layer"?, "labels"?: bool (label the features by a name field when there are few enough of them; default true)}"#),
         C::new("layer.ramp", "Color Scheme", "Style › Drawing", |s, p| {
             let r = s.ramp(s_req(p, "ramp")?)?;
             let mut dropped = None;
@@ -9525,3 +9530,123 @@ mod geodatabase_tests {
         }
     }
 }
+
+/// KHGIS: Auto Style. Styles a vector layer from its attributes in one go, as a cartographer
+/// would start: Unique Values by a category-like text field with 2 to 12 values (a land use, a
+/// type, a province), else Graduated Colors (natural breaks, 5 classes) by a measure-like number
+/// field, else a single symbol in a fresh colour; and labels by a name field when the layer has
+/// at most [`AUTO_LABEL_MOST`] features. Says what it chose.
+fn auto_style(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.is_raster() || l.graphics {
+        return Err("Auto Style styles a vector layer's features".into());
+    }
+    let ds = &l.dataset;
+    let rows = l.visible_rows();
+    let lower = |n: &str| n.to_ascii_lowercase();
+    // Identifiers and codes class nothing a reader wants to see.
+    let is_key = |n: &str| {
+        let n = lower(n);
+        matches!(n.as_str(), "id" | "fid" | "gid" | "oid" | "objectid" | "uid" | "uuid" | "osm_id")
+            || n.ends_with("_id")
+            || n.contains("code")
+            || n.contains("pcode")
+            || n.starts_with("shape_")
+            || n.ends_with("_fid")
+    };
+    const CATEGORY: [&str; 14] = [
+        "type",
+        "class",
+        "categ",
+        "landuse",
+        "land_use",
+        "lulc",
+        "landcover",
+        "kind",
+        "zone",
+        "status",
+        "use",
+        "group",
+        "province",
+        "district",
+    ];
+    const MEASURE: [&str; 12] = ["pop", "area", "dens", "value", "count", "total", "rate", "length", "sum", "mean", "price", "percent"];
+    let hint = |n: &str, words: &[&str]| words.iter().any(|w| lower(n).contains(w));
+    // The best category field: a keyword first, then the fewest classes (each at least two).
+    let mut unique: Option<(i64, String)> = None;
+    let mut graduated: Option<(i64, String)> = None;
+    for (i, f) in ds.fields.iter().enumerate() {
+        if is_key(&f.name) {
+            continue;
+        }
+        let n = ds.unique_values(i, &rows, 13).len();
+        let keyword = hint(&f.name, &CATEGORY);
+        if (2..=12).contains(&n) && (!f.ty.is_numeric() || (keyword && n <= 7)) {
+            let score = i64::from(keyword) * 100 - n as i64;
+            if unique.as_ref().is_none_or(|(b, _)| score > *b) {
+                unique = Some((score, f.name.clone()));
+            }
+        } else if f.ty.is_numeric() && n >= 6 {
+            let score = i64::from(hint(&f.name, &MEASURE)) * 100 - i as i64;
+            if graduated.as_ref().is_none_or(|(b, _)| score > *b) {
+                graduated = Some((score, f.name.clone()));
+            }
+        }
+    }
+    // A name to label by, when there are few enough features to read.
+    let label = (ds.len() <= AUTO_LABEL_MOST)
+        .then(|| {
+            const NAMES: [&str; 8] = ["name_km", "name_kh", "name", "name_en", "label", "title", "khname", "enname"];
+            NAMES.iter().find_map(|want| ds.fields.iter().find(|f| lower(&f.name) == *want).map(|f| f.name.clone())).or_else(|| {
+                ds.fields
+                    .iter()
+                    .find(|f| !f.ty.is_numeric() && (lower(&f.name).contains("name") || lower(&f.name).ends_with("_en")))
+                    .map(|f| f.name.clone())
+            })
+        })
+        .flatten();
+    let (kind, field) = match (unique, graduated) {
+        (Some((_, f)), _) => ("unique", Some(f)),
+        (None, Some((_, f))) => ("graduated", Some(f)),
+        (None, None) => ("single", None),
+    };
+    let mut q = json!({"layer": id, "type": kind});
+    if let Some(f) = &field {
+        q["field"] = json!(f);
+    }
+    if kind == "graduated" {
+        q["method"] = json!("naturalBreaks");
+        q["classes"] = json!(5);
+        q["ramp"] = json!("Viridis");
+    }
+    if kind == "single" {
+        // A fresh colour, as a new layer gets.
+        let g = l.geometry_type();
+        let fresh = rustgis_map::Symbol::default_for(g, id.wrapping_mul(7).wrapping_add(3));
+        symbology(s, &q)?;
+        if let Some(layer) = s.map_mut().layer_mut(id)
+            && let Renderer::Single(sym) = &mut layer.renderer
+        {
+            *sym = fresh;
+        }
+    } else {
+        symbology(s, &q)?;
+    }
+    let labelled = match label.as_ref().filter(|_| b(p, "labels").unwrap_or(true)) {
+        Some(f) => {
+            let f = f.clone();
+            super::labels::with_labels(s, &json!({"layer": id}), |labels| {
+                super::labels::class_in(labels, &json!({}))?.field = f;
+                labels.enabled = true;
+                Ok(())
+            })?;
+            true
+        }
+        None => false,
+    };
+    Ok(json!({"type": kind, "field": field, "labels": if labelled { label } else { None }}))
+}
+
+/// Auto Style labels a layer of at most this many features.
+const AUTO_LABEL_MOST: usize = 300;

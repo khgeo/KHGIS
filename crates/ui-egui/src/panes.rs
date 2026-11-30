@@ -5074,6 +5074,26 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     } else {
         None
     };
+    // KHGIS: one click styles the layer from its attributes (`layer.autoStyle`).
+    ui.add_visible_ui(!l.graphics, |ui| ui.horizontal(|ui| {
+        let resp = ui
+            .button(tl!("Auto Style"))
+            .on_hover_text(tl!("Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back."));
+        if resp.clicked() {
+            match app.run_by_user("layer.autoStyle", json!({"layer": l.id})) {
+                Ok(v) => {
+                    let what = match (v["type"].as_str(), v["field"].as_str()) {
+                        (Some("unique"), Some(f)) => crate::i18n::fmt("Auto Style: categories by {field}", &[("field", f)]),
+                        (Some("graduated"), Some(f)) => crate::i18n::fmt("Auto Style: graduated colors by {field}", &[("field", f)]),
+                        _ => tl!("Auto Style: a single symbol (no field to class by)").to_string(),
+                    };
+                    app.session.notify(what, false);
+                }
+                Err(e) => app.session.notify(e, true),
+            }
+        }
+    }));
+    ui.add_space(4.0);
     if app.ui.qgis_layout {
         // As QGIS's Layer Styling panel: the renderer in a list, its symbol below.
         let qgis_name = |code: &str| match code {
