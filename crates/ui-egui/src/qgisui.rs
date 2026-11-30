@@ -487,7 +487,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::Script, "Python Console (Scripts)", "ui.pane.script"),
         (RightPane::Notebook, "Notebook", "ui.pane.notebook"),
         (RightPane::Sql, "SQL", "ui.pane.sql"),
-        (RightPane::Details, "Layer Details", "ui.pane.details"),
+        (RightPane::LayerProperties, "Layer Properties", "ui.pane.layerProperties"),
         (RightPane::Editing, "Edits", "ui.pane.editing"),
         (RightPane::Directions, "Directions", "ui.pane.directions"),
         (RightPane::Assistant, "AI Assistant", "ui.pane.assistant"),

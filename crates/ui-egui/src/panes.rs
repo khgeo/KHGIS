@@ -191,11 +191,12 @@ fn right_name(app: &RustGisApp, pane: RightPane) -> String {
 }
 
 /// Every right pane, for the QGIS layout's saved dock arrangement.
-pub(crate) const RIGHT_PANES: [RightPane; 28] = [
+pub(crate) const RIGHT_PANES: [RightPane; 29] = [
     RightPane::Geoprocessing,
     RightPane::Symbology,
     RightPane::History,
-    RightPane::Details,
+    RightPane::LayerProperties,
+    RightPane::Annotation,
     RightPane::Editing,
     RightPane::Design,
     RightPane::Workflows,
@@ -4943,9 +4944,9 @@ pub(crate) fn diagrams_in(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     diagram_section(app, ui, &l, &numeric, t);
 }
 
-/// The Details page's contents, for the Layer Styling panel's Information page.
+/// The Layer Properties pane's contents, for the Layer Styling panel's Information page.
 pub(crate) fn details_in(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
-    details(app, ui, t);
+    crate::layerprops::show(app, ui, t);
 }
 
 fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {

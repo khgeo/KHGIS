@@ -505,6 +505,12 @@ pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
                     ],
                 );
                 let level = cam.bearing.round() == 0.0 && cam.pitch.round() == 0.0;
+                // The pointer's coordinates and the map's coordinate system change on a click, so
+                // they are buttons, framed to look it. The two buttons' padding takes what the three
+                // narrower gaps give up, so the bar, full in a narrow window, stays about as wide.
+                let (gap, padding) = (ui.spacing().item_spacing.x, ui.spacing().button_padding.x);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().button_padding.x = 3.0;
                 if !qgis {
                 let resp = ui.add(
                     egui::Label::new(egui::RichText::new(text).monospace().size(11.5).color(if level { t.text_dim } else { t.accent_text }))
@@ -516,12 +522,6 @@ pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
                 if resp.clicked() && !level {
                     let _ = app.run("map.resetNorth", json!({}));
                 }
-                // The pointer's coordinates and the map's coordinate system change on a click, so
-                // they are buttons, framed to look it. The two buttons' padding takes what the three
-                // narrower gaps give up, so the bar, full in a narrow window, stays about as wide.
-                let (gap, padding) = (ui.spacing().item_spacing.x, ui.spacing().button_padding.x);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                ui.spacing_mut().button_padding.x = 3.0;
                 sep(ui, &t);
                 pointer_readout(app, ui, &t);
                 }
