@@ -8617,7 +8617,7 @@ fn class_visible(s: &mut Session, p: &Value) -> CmdResult {
 /// `layer.addClass`: a Unique Values class for a value (Layer Styling's +), in the ramp's next
 /// colour unless one is given.
 fn add_class(s: &mut Session, p: &Value) -> CmdResult {
-    let Some(ClassRef::Value(v)) = class_value(p)? else { return Err("value is the class's value (a text or a number)".into()) };
+    let Some(ClassRef::Value(v)) = class_named(p)? else { return Err("value is the class's value (a text or a number)".into()) };
     if v.trim().is_empty() {
         return Err("a class needs a value".into());
     }
@@ -8644,7 +8644,7 @@ fn add_class(s: &mut Session, p: &Value) -> CmdResult {
 /// or every class.
 fn remove_class(s: &mut Session, p: &Value) -> CmdResult {
     let all = b(p, "all").unwrap_or(false);
-    let class = class_value(p)?;
+    let class = class_named(p)?;
     let id = s.layer_id(p)?;
     let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
     let Renderer::Unique { classes, class_labels, class_strokes, class_fills, .. } = &mut l.renderer else {
@@ -8674,7 +8674,7 @@ fn remove_class(s: &mut Session, p: &Value) -> CmdResult {
 
 /// The Unique Values class `value` names (as `class_ref` reads it), for the commands that take
 /// nothing else.
-fn class_value(p: &Value) -> Result<Option<ClassRef>, String> {
+fn class_named(p: &Value) -> Result<Option<ClassRef>, String> {
     match p.get("value") {
         Some(v) => class_ref(&json!({ "value": v })),
         None => Ok(None),

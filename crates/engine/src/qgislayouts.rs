@@ -287,7 +287,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                     );
                     out.push_str("</LayoutItem>\n");
                 }
-                ElementKind::Picture { image } => {
+                ElementKind::Picture { image, .. } => {
                     // Raster pictures (format 1), from the data itself.
                     let mode = 1;
                     item_open(
@@ -307,7 +307,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                     );
                     out.push_str("</LayoutItem>\n");
                 }
-                ElementKind::Rectangle { fill, outline, width, radius } => {
+                ElementKind::Rectangle { fill, outline, width, radius, .. } => {
                     item_open(
                         &mut out,
                         65643,
@@ -321,12 +321,12 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                     out.push_str(&fill_symbol(*fill, *outline, width * 0.3528));
                     out.push_str("</LayoutItem>\n");
                 }
-                ElementKind::Ellipse { fill, outline, width } => {
+                ElementKind::Ellipse { fill, outline, width, .. } => {
                     item_open(&mut out, 65643, &id, &e.name, place, e.visible, z, r#"shapeType="0" cornerRadiusMeasure="0,mm""#);
                     out.push_str(&fill_symbol(*fill, *outline, width * 0.3528));
                     out.push_str("</LayoutItem>\n");
                 }
-                ElementKind::Line { color, width, dir, head } => {
+                ElementKind::Line { color, width, dir, head, .. } => {
                     let (a, b) = match dir {
                         LineDir::Horizontal => ((0.0, e.h / 2.0), (e.w, e.h / 2.0)),
                         LineDir::Vertical => ((e.w / 2.0, 0.0), (e.w / 2.0, e.h)),

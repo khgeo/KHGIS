@@ -512,7 +512,7 @@ pub fn qgis_start(s: &mut Session, tool: &str, params: &Value) -> Result<QgisRun
         return Err(format!("no QGIS algorithm '{tool}'"));
     }
     let params = params.clone();
-    let job = preparing(&continuation, || rustgis_qgis::prepare(spec, &map_inputs(s, Some(spec), &params)?, &params))?;
+    let job = preparing(&continuation, || rustgis_qgis::prepare(spec, &map_inputs(s, Some(spec), &params, Tiled::Overview)?, &params))?;
     s.next_pending = s.next_pending.wrapping_add(1);
     let id = s.next_pending;
     let run = QgisRun { id, request: job.request("@WORK@"), files: job.files.clone(), continuation: continuation.clone() };
@@ -541,6 +541,7 @@ pub fn qgis_complete(s: &mut Session, id: u64, ran: QgisOutput) -> Result<(), St
     });
     let tool_id = format!("{}{}", rustgis_qgis::PREFIX, job.alg);
     s.pending.push(crate::PendingRun {
+        inputs: Vec::new(),
         id,
         continuation,
         tool: job.name.clone(),
