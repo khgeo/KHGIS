@@ -1860,11 +1860,11 @@ mod khmer_tests {
         let f = super::font(false).expect("a label font");
         // ស្រុក: the coeng and ro form one subscript glyph, so fewer glyphs than characters.
         let text = "ស្រុក";
-        let (glyphs, width) = super::shape(text, 24.0, f, None);
+        let (glyphs, width, _) = super::shape(text, 24.0, f, None);
         assert!(!glyphs.is_empty() && width > 0.0);
         assert!(glyphs.len() < text.chars().count(), "{} glyphs for {} letters", glyphs.len(), text.chars().count());
         // Mixed text keeps its Latin letters.
-        let (mixed, _) = super::shape("KHGIS ខេត្ត", 24.0, f, None);
+        let (mixed, _, _) = super::shape("KHGIS ខេត្ត", 24.0, f, None);
         assert!(mixed.iter().any(|g| g.3 == 'K'));
         assert!(super::covers("ខេត្តកណ្ដាល", false));
     }
