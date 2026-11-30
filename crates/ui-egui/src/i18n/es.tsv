@@ -2882,8 +2882,8 @@ Not a GeoLibre project	No es un proyecto de GeoLibre
 Not a number: {fields}	No es un número: {fields}
 not a picture	no es una imagen
 not a KHGIS layout	no es un diseño de KHGIS
-Not a RustGIS project	No es un proyecto de KHGIS
-not a RustGIS project	no es un proyecto de KHGIS
+Not a KHGIS project	No es un proyecto de KHGIS
+not a KHGIS project	no es un proyecto de KHGIS
 not a UTM or MGRS grid reference	no es una referencia de cuadrícula UTM ni MGRS
 Not added: a drawn line holds at most 10,000 points	No añadida: una línea dibujada admite como máximo 10.000 puntos
 Not applied yet.	Aún no se ha aplicado.
@@ -3643,8 +3643,8 @@ KHGIS model	Modelo de KHGIS
 KHGIS or Jupyter notebook	Cuaderno de KHGIS o de Jupyter
 KHGIS plugin	Complemento de KHGIS
 KHGIS presentation	Presentación de KHGIS
-RustGIS project	Proyecto de KHGIS
-RustGIS project template	Plantilla de proyecto de KHGIS
+KHGIS project	Proyecto de KHGIS
+KHGIS project template	Plantilla de proyecto de KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS encontró un error interno la última vez. Los detalles están en {path}; adjúntelos a un informe de error.
 KHGIS report or report template	Informe o plantilla de informe de KHGIS
 KHGIS styles	Estilos de KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	El tamaño del menú
 The slider's span, step and playback are on View › Time.	La duración, el paso y la reproducción del control deslizante están en Vista › Tiempo.
 The source changed. Preview the conversion again.	El origen cambió. Vuelva a previsualizar la conversión.
 The start-up project {path} didn't open: {error}	El proyecto de inicio {path} no se abrió: {error}
-The start-up project {path} isn't a RustGIS project file.	El proyecto de inicio {path} no es un archivo de proyecto de KHGIS.
+The start-up project {path} isn't a KHGIS project file.	El proyecto de inicio {path} no es un archivo de proyecto de KHGIS.
 The step's layer {name} isn't in the map.	La capa {name} del paso no está en el mapa.
 The store has no variables with two or more dimensions.	El almacén no tiene variables con dos o más dimensiones.
 the store is gone	el almacén ya no existe

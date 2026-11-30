@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Pas un projet GeoLibre
 Not a number: {fields}	Pas un nombre : {fields}
 not a picture	pas une image
 not a KHGIS layout	pas une mise en page KHGIS
-Not a RustGIS project	Pas un projet KHGIS
-not a RustGIS project	pas un projet KHGIS
+Not a KHGIS project	Pas un projet KHGIS
+not a KHGIS project	pas un projet KHGIS
 not a UTM or MGRS grid reference	pas une référence de quadrillage UTM ou MGRS
 Not added: a drawn line holds at most 10,000 points	Non ajoutée : une ligne dessinée contient au plus 10 000 points
 Not applied yet.	Pas encore appliqué.
@@ -3643,8 +3643,8 @@ KHGIS model	Modèle KHGIS
 KHGIS or Jupyter notebook	Bloc-notes KHGIS ou Jupyter
 KHGIS plugin	Extension KHGIS
 KHGIS presentation	Présentation KHGIS
-RustGIS project	Projet KHGIS
-RustGIS project template	Modèle de projet KHGIS
+KHGIS project	Projet KHGIS
+KHGIS project template	Modèle de projet KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS a rencontré une erreur interne la dernière fois. Les détails sont dans {path} ; joignez-les à un rapport de bogue.
 KHGIS report or report template	Rapport ou modèle de rapport KHGIS
 KHGIS styles	Styles KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	La taille du menu, d
 The slider's span, step and playback are on View › Time.	L'étendue, le pas et la lecture du curseur se trouvent dans Affichage › Temps.
 The source changed. Preview the conversion again.	La source a changé. Prévisualisez à nouveau la conversion.
 The start-up project {path} didn't open: {error}	Le projet de démarrage {path} ne s'est pas ouvert : {error}
-The start-up project {path} isn't a RustGIS project file.	Le projet de démarrage {path} n'est pas un fichier de projet KHGIS.
+The start-up project {path} isn't a KHGIS project file.	Le projet de démarrage {path} n'est pas un fichier de projet KHGIS.
 The step's layer {name} isn't in the map.	La couche {name} de l'étape n'est pas dans la carte.
 The store has no variables with two or more dimensions.	Le magasin n'a aucune variable à deux dimensions ou plus.
 the store is gone	le magasin a disparu

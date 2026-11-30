@@ -562,7 +562,7 @@ fn reset(s: &mut Session, p: Project) {
     }
     // The water's level field (#1915) and the block's water depth field (#2317) are numeric fields
     // of the water layer, as `map.terrain` checks them: one the layer lost, or holds as text, since
-    // the project was saved (its data replaced outside RustGIS) is cleared and said, as
+    // the project was saved (its data replaced outside KHGIS) is cleared and said, as
     // `edit.deleteField` does. A field matching but for case is kept; a water layer that isn't
     // there is left alone (the water keeps its name for a layer of that name).
     let (mut levels, mut depths) = (Vec::new(), Vec::new());
@@ -900,13 +900,14 @@ fn project_path(path: PathBuf) -> Result<PathBuf, String> {
     let path = if path.extension().is_none() { path.with_extension(crate::project::EXTENSION) } else { path };
     if !crate::project::is_project_file(&path.to_string_lossy()) {
         let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let own = crate::project::EXTENSION;
         return Err(if ext == crate::project::PACKAGE_EXTENSION {
-            "a project saves to a .rgis file; Package Project (project.package) writes a .rgispkg package".into()
-        } else if ext.is_empty() || ext == crate::project::EXTENSION {
-            // `foo.` and `a.rgis.` end in a bare dot; `atlas.rgis/` names a folder.
-            "a project saves to a .rgis file".into()
+            format!("a project saves to a .{own} file; Package Project (project.package) writes a .rgispkg package")
+        } else if ext.is_empty() || ext == own || crate::project::LEGACY_EXTENSIONS.contains(&ext.as_str()) {
+            // `foo.` and `a.kgis.` end in a bare dot; `atlas.kgis/` names a folder.
+            format!("a project saves to a .{own} file")
         } else {
-            format!("a project saves to a .rgis file, not a .{ext} one")
+            format!("a project saves to a .{own} file, not a .{ext} one")
         });
     }
     Ok(path)

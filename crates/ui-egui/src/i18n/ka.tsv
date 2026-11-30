@@ -2882,8 +2882,8 @@ Not a GeoLibre project	არ არის GeoLibre-ის პროექტი
 Not a number: {fields}	არ არის რიცხვი: {fields}
 not a picture	სურათი არ არის
 not a KHGIS layout	ეს RustGIS-ის განლაგება არ არის
-Not a RustGIS project	არ არის KHGIS პროექტი
-not a RustGIS project	არ არის RustGIS-ის პროექტი
+Not a KHGIS project	არ არის KHGIS პროექტი
+not a KHGIS project	არ არის RustGIS-ის პროექტი
 not a UTM or MGRS grid reference	არ არის UTM ან MGRS ბადის მითითება
 Not added: a drawn line holds at most 10,000 points	არ დაემატა: დახატული ხაზი მაქსიმუმ 10 000 წერტილს იტევს
 Not applied yet.	ჯერ არ არის გამოყენებული.
@@ -3643,8 +3643,8 @@ KHGIS model	RustGIS-ის მოდელი
 KHGIS or Jupyter notebook	RustGIS-ის ან Jupyter-ის რვეული
 KHGIS plugin	RustGIS-ის დანამატი
 KHGIS presentation	RustGIS-ის პრეზენტაცია
-RustGIS project	RustGIS-ის პროექტი
-RustGIS project template	RustGIS-ის პროექტის შაბლონი
+KHGIS project	RustGIS-ის პროექტი
+KHGIS project template	RustGIS-ის პროექტის შაბლონი
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	RustGIS-ს ბოლოს შიდა შეცდომა შეექმნა. დეტალები იხილეთ აქ: {path}; გთხოვთ, დაურთოთ ისინი შეცდომის შეტყობინებას.
 KHGIS report or report template	RustGIS-ის ანგარიში ან ანგარიშის შაბლონი
 KHGIS styles	RustGIS-ის სტილები
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	მენიუს, 
 The slider's span, step and playback are on View › Time.	სლაიდერის დიაპაზონი, ბიჯი და დაკვრა არის ხედი › დრო-ში.
 The source changed. Preview the conversion again.	წყარო შეიცვალა. ხელახლა ნახეთ გარდაქმნის წინასწარი ხედი.
 The start-up project {path} didn't open: {error}	საწყისი პროექტი {path} ვერ გაიხსნა: {error}
-The start-up project {path} isn't a RustGIS project file.	საწყისი პროექტი {path} არ არის RustGIS-ის პროექტის ფაილი.
+The start-up project {path} isn't a KHGIS project file.	საწყისი პროექტი {path} არ არის RustGIS-ის პროექტის ფაილი.
 The step's layer {name} isn't in the map.	საფეხურის ფენა {name} რუკაზე არ არის.
 The store has no variables with two or more dimensions.	საცავში არ არის ორი ან მეტი განზომილების ცვლადები.
 the store is gone	საცავი აღარ არსებობს

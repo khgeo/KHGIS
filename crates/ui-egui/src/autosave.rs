@@ -1257,7 +1257,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, bytes).unwrap();
         }
-        let mut project = Project::load(&unpacked.join("Survey.rgis")).unwrap();
+        let mut project = Project::load(&unpacked.join("Survey.kgis")).unwrap();
         let origin = project.field_origin.clone().unwrap();
         let expected_basemap = project.maps[0].tiles[0].url.clone();
         assert_eq!(std::path::Path::new(&expected_basemap), unpacked.join("basemaps/site.mbtiles"));

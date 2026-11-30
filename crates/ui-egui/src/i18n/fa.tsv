@@ -2882,8 +2882,8 @@ Not a GeoLibre project	پروژه GeoLibre نیست
 Not a number: {fields}	عدد نیست: {fields}
 not a picture	تصویر نیست
 not a KHGIS layout	صفحه‌آرایی KHGIS نیست
-Not a RustGIS project	پروژه KHGIS نیست
-not a RustGIS project	پروژه KHGIS نیست
+Not a KHGIS project	پروژه KHGIS نیست
+not a KHGIS project	پروژه KHGIS نیست
 not a UTM or MGRS grid reference	ارجاع شبکه‌ای UTM یا MGRS نیست
 Not added: a drawn line holds at most 10,000 points	افزوده نشد: یک خط ترسیمی حداکثر 10,000 نقطه دارد
 Not applied yet.	هنوز اعمال نشده است.
@@ -3643,8 +3643,8 @@ KHGIS model	مدل KHGIS
 KHGIS or Jupyter notebook	نوت‌بوک KHGIS یا Jupyter
 KHGIS plugin	افزونه KHGIS
 KHGIS presentation	ارائهٔ KHGIS
-RustGIS project	پروژه KHGIS
-RustGIS project template	قالب پروژه KHGIS
+KHGIS project	پروژه KHGIS
+KHGIS project template	قالب پروژه KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	دفعهٔ پیش KHGIS به خطای داخلی خورد. جزئیات در {path} است؛ لطفاً آن را به گزارش اشکال ضمیمه کنید.
 KHGIS report or report template	گزارش یا قالب گزارش KHGIS
 KHGIS styles	استایل‌های KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	اندازه منو�
 The slider's span, step and playback are on View › Time.	بازه، گام و پخش لغزنده در نما › زمان هستند.
 The source changed. Preview the conversion again.	منبع تغییر کرد. دوباره پیش‌نمایش تبدیل را ببینید.
 The start-up project {path} didn't open: {error}	پروژه آغازین {path} باز نشد: {error}
-The start-up project {path} isn't a RustGIS project file.	پروژه آغازین {path} یک فایل پروژه KHGIS نیست.
+The start-up project {path} isn't a KHGIS project file.	پروژه آغازین {path} یک فایل پروژه KHGIS نیست.
 The step's layer {name} isn't in the map.	لایه گام، یعنی {name}، در نقشه نیست.
 The store has no variables with two or more dimensions.	مخزن هیچ متغیری با دو بعد یا بیشتر ندارد.
 the store is gone	مخزن از دست رفته است

@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Non è un progetto GeoLibre
 Not a number: {fields}	Non è un numero: {fields}
 not a picture	non è un'immagine
 not a KHGIS layout	non è un layout KHGIS
-Not a RustGIS project	Non è un progetto KHGIS
-not a RustGIS project	non è un progetto KHGIS
+Not a KHGIS project	Non è un progetto KHGIS
+not a KHGIS project	non è un progetto KHGIS
 not a UTM or MGRS grid reference	non è un riferimento di griglia UTM o MGRS
 Not added: a drawn line holds at most 10,000 points	Non aggiunta: una linea disegnata contiene al massimo 10.000 punti
 Not applied yet.	Non ancora applicato.
@@ -3643,8 +3643,8 @@ KHGIS model	Modello KHGIS
 KHGIS or Jupyter notebook	Notebook KHGIS o Jupyter
 KHGIS plugin	Plugin di KHGIS
 KHGIS presentation	Presentazione KHGIS
-RustGIS project	Progetto KHGIS
-RustGIS project template	Modello di progetto KHGIS
+KHGIS project	Progetto KHGIS
+KHGIS project template	Modello di progetto KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	L'ultima volta KHGIS ha riscontrato un errore interno. I dettagli sono in {path}; allegali a una segnalazione di bug.
 KHGIS report or report template	Report o modello di report KHGIS
 KHGIS styles	Stili KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	La dimensione del me
 The slider's span, step and playback are on View › Time.	Intervallo, passo e riproduzione del cursore si trovano in Visualizza › Tempo.
 The source changed. Preview the conversion again.	L'origine è cambiata. Visualizza di nuovo l'anteprima della conversione.
 The start-up project {path} didn't open: {error}	Il progetto di avvio {path} non si è aperto: {error}
-The start-up project {path} isn't a RustGIS project file.	Il progetto di avvio {path} non è un file di progetto KHGIS.
+The start-up project {path} isn't a KHGIS project file.	Il progetto di avvio {path} non è un file di progetto KHGIS.
 The step's layer {name} isn't in the map.	Il layer {name} del passaggio non è nella mappa.
 The store has no variables with two or more dimensions.	L'archivio non ha variabili con due o più dimensioni.
 the store is gone	l'archivio non esiste più

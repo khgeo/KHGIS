@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Bukan proyek GeoLibre
 Not a number: {fields}	Bukan angka: {fields}
 not a picture	bukan gambar
 not a KHGIS layout	bukan tata letak KHGIS
-Not a RustGIS project	Bukan proyek KHGIS
-not a RustGIS project	bukan proyek KHGIS
+Not a KHGIS project	Bukan proyek KHGIS
+not a KHGIS project	bukan proyek KHGIS
 not a UTM or MGRS grid reference	bukan referensi grid UTM atau MGRS
 Not added: a drawn line holds at most 10,000 points	Tidak ditambahkan: garis yang digambar memuat paling banyak 10.000 titik
 Not applied yet.	Belum diterapkan.
@@ -3643,8 +3643,8 @@ KHGIS model	Model KHGIS
 KHGIS or Jupyter notebook	Notebook KHGIS atau Jupyter
 KHGIS plugin	Plugin KHGIS
 KHGIS presentation	Presentasi KHGIS
-RustGIS project	Proyek KHGIS
-RustGIS project template	Templat proyek KHGIS
+KHGIS project	Proyek KHGIS
+KHGIS project template	Templat proyek KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS mengalami kesalahan internal terakhir kali. Detailnya ada di {path}; lampirkan ke laporan bug.
 KHGIS report or report template	Laporan atau templat laporan KHGIS
 KHGIS styles	Gaya KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Ukuran menu, panel, 
 The slider's span, step and playback are on View › Time.	Rentang, langkah, dan pemutaran penggeser ada di Tampilan › Waktu.
 The source changed. Preview the conversion again.	Sumber berubah. Pratinjau konversi lagi.
 The start-up project {path} didn't open: {error}	Proyek awal {path} tidak dapat dibuka: {error}
-The start-up project {path} isn't a RustGIS project file.	Proyek awal {path} bukan file proyek KHGIS.
+The start-up project {path} isn't a KHGIS project file.	Proyek awal {path} bukan file proyek KHGIS.
 The step's layer {name} isn't in the map.	Layer langkah ini, {name}, tidak ada di peta.
 The store has no variables with two or more dimensions.	Penyimpanan tidak memiliki variabel dengan dua dimensi atau lebih.
 the store is gone	penyimpanan sudah tidak ada

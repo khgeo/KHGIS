@@ -940,7 +940,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     const PINNED_TEXT_SVG: u64 = 0xf2dd_eccc_ab7b_44bc;
     #[cfg(not(target_arch = "wasm32"))]
-    const PINNED_TEXT_PDF: u64 = 0xf770_433e_0662_5b2e;
+    const PINNED_TEXT_PDF: u64 = 0x863d_0959_7cf5_a4c7;
 
     /// The SVG and the vector PDF of a text with none of the block settings are byte for byte main's:
     /// in a process of its own, told to use the built-in face before any text.
@@ -995,24 +995,24 @@ mod tests {
     ];
     #[cfg(not(target_arch = "wasm32"))]
     const PINNED_LEGEND_PDF: [u64; 18] = [
-        0xe316_5ff2_9099_46df, // 1: one column, roomy
-        0xdc6c_aa9d_bfa7_2264, // 2: two columns, roomy
-        0x523d_fde1_8e25_b26b, // 3: three columns, roomy
-        0x3c1d_85dd_54b4_cde8, // 4: one column, short
-        0xa5ea_4672_820f_7bb1, // 5: two columns, short
-        0x3ce3_aef6_103c_ea2c, // 6: three columns, short
-        0xe316_5ff2_9099_46df, // 7: one column, narrow
-        0x0853_87ac_de13_68de, // 8: two columns, narrow
-        0xbc8b_12e8_b710_8539, // 9: three columns, narrow
-        0x728a_470d_c6a9_dccf, // 10: 14 pt, two columns
-        0xb7be_f398_0c8a_9815, // 11: 5 pt, three columns, short
-        0x78ab_2e33_4226_39a9, // 12: no title, what the frame draws, other left out
-        0x32f7_77da_1f52_9178, // 13: labelled, excluded, ink
-        0x1c4b_2dcc_00bc_3477, // 14: no-data rows, two columns
-        0x97fe_9568_01e8_cac8, // 15: across the right edge
-        0x7e4f_2651_6981_e5bf, // 16: shorter than its title
-        0x7e4f_2651_6981_e5bf, // 17: nothing to list
-        0x26d6_182c_6b62_bbe2, // 18: what the frame draws, no-data asked
+        0x59a7_22b5_f92f_200c, // 1: one column, roomy
+        0xf9de_ca96_2deb_8e4b, // 2: two columns, roomy
+        0xc565_a07f_aade_fd40, // 3: three columns, roomy
+        0x0e68_42d7_6823_6bfd, // 4: one column, short
+        0x1b21_349f_2f53_fe5f, // 5: two columns, short
+        0x771b_30d4_013a_a48b, // 6: three columns, short
+        0x59a7_22b5_f92f_200c, // 7: one column, narrow
+        0xd4f8_eefa_8e24_4099, // 8: two columns, narrow
+        0xdf75_8747_af6c_6319, // 9: three columns, narrow
+        0x668c_0c65_15d2_0e3b, // 10: 14 pt, two columns
+        0x2c12_ba16_ac43_e81e, // 11: 5 pt, three columns, short
+        0x9cca_8aea_0a5e_e4f2, // 12: no title, what the frame draws, other left out
+        0xda63_cb11_5f7b_576f, // 13: labelled, excluded, ink
+        0xdcca_9318_c48c_1f54, // 14: no-data rows, two columns
+        0x9f2b_a983_c8db_774f, // 15: across the right edge
+        0x1a1d_7def_8ec7_6af6, // 16: shorter than its title
+        0x1a1d_7def_8ec7_6af6, // 17: nothing to list
+        0x73b5_c4cd_d3f7_b3e0, // 18: what the frame draws, no-data asked
     ];
 
     /// The SVG and the vector PDF of a legend with none of the fitting settings are byte for byte
@@ -1066,17 +1066,17 @@ mod tests {
     ];
     #[cfg(not(target_arch = "wasm32"))]
     const PINNED_PICTURE_PDF: [u64; 11] = [
-        0x200d_c9c7_cd54_9cbd, // 1: the PNG in a wider box
-        0xe045_9691_934f_1fe9, // 2: the PNG in a taller box
-        0xdcea_057d_62df_50cf, // 3: the JPEG
-        0x0eb3_c651_f3e1_54ba, // 4: an empty image, a grey box with its word
-        0x0eb3_c651_f3e1_54ba, // 5: not an image (page 4's: the same grey box in the same box)
-        0x0eb3_c651_f3e1_54ba, // 6: declared too large (page 4's, as page 5)
-        0xea75_a4d8_57fc_3e36, // 7: an empty image in a box smaller than its word
-        0x1879_7c0e_152d_9db0, // 8: the PNG on a background
-        0x043b_262a_8f1a_11a8, // 9: a hidden empty picture beside the PNG
-        0xf03a_ae65_baa2_25d1, // 10: the PNG across the page's right edge
-        0x31f9_97d3_9884_916c, // 11: the PNG in a box about two pixels by one
+        0xa597_4c5a_8d70_58ce, // 1: the PNG in a wider box
+        0x4e7a_deb7_25e6_4e2e, // 2: the PNG in a taller box
+        0xc383_90c6_93be_ac3e, // 3: the JPEG
+        0xe4fd_dca7_b9ca_9baf, // 4: an empty image, a grey box with its word
+        0xe4fd_dca7_b9ca_9baf, // 5: not an image (page 4's: the same grey box in the same box)
+        0xe4fd_dca7_b9ca_9baf, // 6: declared too large (page 4's, as page 5)
+        0xde7f_c407_313c_e4db, // 7: an empty image in a box smaller than its word
+        0xfada_fcb8_e1b0_38bd, // 8: the PNG on a background
+        0x54c8_f5d3_9a59_2193, // 9: a hidden empty picture beside the PNG
+        0x1188_c984_a773_50ce, // 10: the PNG across the page's right edge
+        0x8732_9c95_041d_4f8b, // 11: the PNG in a box about two pixels by one
     ];
 
     /// A picture's SVG (at 72 dpi, its pictures drawn at that resolution) and vector PDF (at 150

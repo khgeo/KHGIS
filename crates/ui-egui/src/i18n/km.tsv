@@ -1935,3 +1935,9 @@ Items	ធាតុ
 Show this item	បង្ហាញធាតុនេះ
 No items yet: add them from the Toolbox on the left	មិនទាន់មានធាតុ៖ បន្ថែមពីប្រអប់ឧបករណ៍នៅខាងឆ្វេង
 Fill color	ពណ៌បំពេញ
+Not available for {platform}	មិនមានសម្រាប់ {platform}
+Automatic ({kind})	ស្វ័យប្រវត្តិ ({kind})
+Columns	ជួរឈរ
+Explore	រុករក
+Rows	ជួរដេក
+Select By Attributes	ជ្រើសរើសតាមលក្ខណៈ

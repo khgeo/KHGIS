@@ -544,7 +544,7 @@ pub(crate) fn add(s: &mut Session, p: &Value) -> CmdResult {
             // Absolute, so the project finds the store again from anywhere.
             let full = std::path::absolute(&d).map(|p| p.display().to_string()).unwrap_or(d);
             // A window is kept in the project as a GeoTIFF, as a web store's slice is, and its
-            // label only names it: an older RustGIS reading the folder again by the label would
+            // label only names it: an older KHGIS reading the folder again by the label would
             // read the whole slice and save it back without the window. The layer is read from
             // its GeoTIFF (embedded bytes come before a path, in older versions too); its path
             // only keeps where the store is, for a series or summary from the layer once the

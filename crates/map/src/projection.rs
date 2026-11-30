@@ -22,7 +22,7 @@ pub const PRESETS: &[(&str, &str, &str)] = &[
     ("robinson", "Robinson", "+proj=robin +lon_0=0 +datum=WGS84 +units=m +no_defs"),
     ("equalEarth", "Equal Earth", "+proj=eqearth +lon_0=0 +datum=WGS84 +units=m +no_defs"),
     ("naturalEarth", "Natural Earth", "+proj=natearth +lon_0=0 +datum=WGS84 +units=m +no_defs"),
-    // At Winkel's own standard parallel, acos(2/π): PROJ, and RustGIS's readers, take 0 for a
+    // At Winkel's own standard parallel, acos(2/π): PROJ, and KHGIS's readers, take 0 for a
     // definition without one.
     ("winkelTripel", "Winkel Tripel", "+proj=wintri +lon_0=0 +lat_1=50.459776252189805 +datum=WGS84 +units=m +no_defs"),
     ("eckertIV", "Eckert IV (equal-area world)", "+proj=eck4 +lon_0=0 +datum=WGS84 +units=m +no_defs"),
@@ -596,7 +596,7 @@ impl Projector {
         // where the map puts it.
         // An EPSG code by the same transformer as data in it (terrio-crs's catalog, with the datum
         // transformation PROJ 9.9.0 picks), so a layer in the map's own system lands where its
-        // coordinates say; it also asks whether the code needs a datum grid RustGIS doesn't have
+        // coordinates say; it also asks whether the code needs a datum grid KHGIS doesn't have
         // (the session says so, `Session::say_grid_notes`).
         let epsg = label
             .strip_prefix("EPSG:")
@@ -1250,7 +1250,7 @@ mod tests {
             assert!((back.x - lon).abs() < within && (back.y - lat).abs() < within, "{code}: {back:?}");
         };
         // South America Albers Equal Area Conic, with the datum transformation PROJ 9.9.0 picks for
-        // this point (South American 1969's regional one; the table RustGIS bundled before wrote
+        // this point (South American 1969's regional one; the table KHGIS bundled before wrote
         // the first Helmert PROJ lists, 7 m off), as data in the system lands.
         check("ESRI:102033", (-60.0, -15.0), (54.229, 1_977_374.700), 0.01);
         // World Robinson, and Sphere Robinson on its own 6371 km sphere (+R).
@@ -1271,7 +1271,7 @@ mod tests {
             assert_eq!(crate::Projection::from_code(web), Ok(crate::Projection::WebMercator), "{web}");
         }
         // Not an ESRI projected system (a Hammer–Aitoff PROJ can't write as a string), not a
-        // number, too big. World Miller, left out of the table RustGIS bundled before, is drawn.
+        // number, too big. World Miller, left out of the table KHGIS bundled before, is drawn.
         assert!(Projector::new("ESRI:54003").is_ok());
         for bad in ["ESRI:54044", "ESRI:", "ESRI:abc", "ESRI:-1", "ESRI:99999999999", "ESRI:1e5"] {
             let e = lookup(bad).unwrap_err();
@@ -1484,12 +1484,12 @@ mod tests {
             assert!(p.find_edge(p.lon0 + 180.0).is_some(), "{n}: the edge search fell back");
             checked += 1;
         }
-        // 31 when the codes came from RustGIS's own tables (Mercator, equirectangular, cylindrical
+        // 31 when the codes came from KHGIS's own tables (Mercator, equirectangular, cylindrical
         // equal-area, Equal Earth), 6 of them Mercator from Jakarta (+pm).
         assert!(checked >= 31, "only {checked} world projections checked");
     }
 
-    /// The world presets draw where RustGIS's readers place their definitions (a map
+    /// The world presets draw where KHGIS's readers place their definitions (a map
     /// exported in one, say): Winkel Tripel at Winkel's own parallel, which its preset gives, as
     /// PROJ 9.8.1 places it (#1701).
     #[test]

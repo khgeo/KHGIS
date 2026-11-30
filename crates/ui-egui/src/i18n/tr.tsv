@@ -2882,8 +2882,8 @@ Not a GeoLibre project	GeoLibre projesi değil
 Not a number: {fields}	Sayı değil: {fields}
 not a picture	resim değil
 not a KHGIS layout	bir KHGIS sayfa düzeni değil
-Not a RustGIS project	Bir KHGIS projesi değil
-not a RustGIS project	KHGIS projesi değil
+Not a KHGIS project	Bir KHGIS projesi değil
+not a KHGIS project	KHGIS projesi değil
 not a UTM or MGRS grid reference	bir UTM veya MGRS ızgara referansı değil
 Not added: a drawn line holds at most 10,000 points	Eklenmedi: çizilen bir çizgi en fazla 10.000 nokta içerebilir
 Not applied yet.	Henüz uygulanmadı.
@@ -3643,8 +3643,8 @@ KHGIS model	KHGIS modeli
 KHGIS or Jupyter notebook	KHGIS veya Jupyter not defteri
 KHGIS plugin	KHGIS eklentisi
 KHGIS presentation	KHGIS sunumu
-RustGIS project	KHGIS projesi
-RustGIS project template	KHGIS proje şablonu
+KHGIS project	KHGIS projesi
+KHGIS project template	KHGIS proje şablonu
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS son seferde dahili bir hatayla karşılaştı. Ayrıntılar {path} dosyasında; lütfen bir hata raporuna ekleyin.
 KHGIS report or report template	KHGIS raporu veya rapor şablonu
 KHGIS styles	KHGIS stilleri
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Menünün, bölmeler
 The slider's span, step and playback are on View › Time.	Kaydırıcının aralığı, adımı ve oynatma ayarları Görünüm › Zaman'dadır.
 The source changed. Preview the conversion again.	Kaynak değişti. Dönüştürmeyi yeniden önizleyin.
 The start-up project {path} didn't open: {error}	Başlangıç projesi {path} açılamadı: {error}
-The start-up project {path} isn't a RustGIS project file.	Başlangıç projesi {path} bir KHGIS proje dosyası değil.
+The start-up project {path} isn't a KHGIS project file.	Başlangıç projesi {path} bir KHGIS proje dosyası değil.
 The step's layer {name} isn't in the map.	Adımın katmanı {name} haritada değil.
 The store has no variables with two or more dimensions.	Depoda iki veya daha fazla boyutlu değişken yok.
 the store is gone	depo artık yok

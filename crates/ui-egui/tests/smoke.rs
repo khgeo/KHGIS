@@ -4658,7 +4658,7 @@ fn web_save_asks_for_the_file_name() {
     assert_eq!(names(&got), ["Trip plan.kgis"]);
     assert_eq!(h.state().session.project.name, "Trip plan");
     assert!(h.state().session.dirty(), "a download offered doesn't mark the project saved");
-    assert!(h.state().session.notices.iter().any(|n| n.text.starts_with("Download offered: Trip plan.rgis")));
+    assert!(h.state().session.notices.iter().any(|n| n.text.starts_with("Download offered: Trip plan.kgis")));
     // Saved once: Save downloads under that name again without asking; Save As asks.
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, None);

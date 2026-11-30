@@ -598,7 +598,7 @@ fn comparable(
             let data = match serde_json::from_slice::<Value>(&data) {
                 // The entry naming the identity of a package going out.
                 Ok(_) if name == crate::cmd::field_changes::GIVEN => Vec::new(),
-                Ok(mut project) if name.ends_with(".rgis") => {
+                Ok(mut project) if crate::project::is_project_file(&name) => {
                     if let Some(origin) = project.get_mut("field_origin").and_then(Value::as_object_mut) {
                         origin.remove("package");
                     }

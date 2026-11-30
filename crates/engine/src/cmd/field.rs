@@ -529,7 +529,7 @@ fn build_package(
     project.ramps = s.project.ramps.clone();
     project.styles = s.project.styles.clone();
     let readme = format!(
-        "{area}: a RustGIS field package.\nOpen it with RustGIS on a phone or a computer (Open Project). Its basemaps are in {BASEMAPS}/.\n"
+        "{area}: a KHGIS field package.\nOpen it with KHGIS on a phone or a computer (Open Project). Its basemaps are in {BASEMAPS}/.\n"
     );
     entries.push(("README.txt".into(), readme.into_bytes()));
     // With room for the marker a package going out ends with.
@@ -1653,7 +1653,7 @@ pub(crate) fn bring_back(s: &mut Session, p: &Value) -> Result<Value, String> {
         let dir = match s.path.as_deref().and_then(Path::parent) {
             Some(home) => home.join(format!("{} photos", super::items::safe(&area))),
             None => rustgis_data::dirs::app_data_dir()
-                .ok_or("this computer gives RustGIS no folder for the field package's photos: save the project first")?
+                .ok_or("this computer gives KHGIS no folder for the field package's photos: save the project first")?
                 .join("field photos")
                 .join(super::items::safe(&area)),
         };
@@ -1843,7 +1843,7 @@ fn take_new_fields(s: &mut Session, ai: usize, edited: &rustgis_map::Map) -> Vec
 /// The folder a field package named `stem` is unpacked into: the app's own `field/<stem>`.
 fn unpack_dir(stem: &str) -> Result<PathBuf, String> {
     let base =
-        rustgis_data::dirs::app_data_dir().ok_or("this computer gives RustGIS no folder of its own to unpack the field package into")?;
+        rustgis_data::dirs::app_data_dir().ok_or("this computer gives KHGIS no folder of its own to unpack the field package into")?;
     Ok(fresh_dir(&base.join("field"), &super::items::safe(stem)))
 }
 
@@ -2147,7 +2147,12 @@ mod tests {
         home.run("edit.addField", &json!({"layer": cities, "name": "photos", "type": "text"})).unwrap();
         let area = json!({"name": "Room", "extent": [-180.0, -85.0, 180.0, 85.0]});
         let map_bytes = |bytes: &[u8]| {
-            rustgis_data::zip::read(bytes).unwrap().into_iter().find(|(n, _)| n.ends_with(".rgis")).map(|(_, b)| b.len() as u64).unwrap()
+            rustgis_data::zip::read(bytes)
+                .unwrap()
+                .into_iter()
+                .find(|(n, _)| crate::project::is_project_file(n))
+                .map(|(_, b)| b.len() as u64)
+                .unwrap()
         };
         let json = map_bytes(&package(&mut home, &area).unwrap().1);
         // A photo that fits the budget for archives and photos (half the limit), but not beside the map.
@@ -2302,7 +2307,7 @@ mod tests {
         // The package: the project, the archive under basemaps/, a README.
         let entries = rustgis_data::zip::read(&bytes).unwrap();
         let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["Survey.rgis", "basemaps/site.mbtiles", "README.txt", LEFT_BEHIND, crate::cmd::field_changes::GIVEN]);
+        assert_eq!(names, ["Survey.kgis", "basemaps/site.mbtiles", "README.txt", LEFT_BEHIND, crate::cmd::field_changes::GIVEN]);
         assert_eq!(entries[1].1, b"stand-in archive bytes");
         // Unpacked and read: one map, the area's, its features in it, its basemap read from beside it.
         let into = temp.path().join("unpacked");
@@ -2569,7 +2574,7 @@ mod tests {
         assert!(said.iter().any(|t| t.contains("Uploaded") && t.contains("memory")), "{said:?}");
         assert!(!said.iter().any(|t| t.contains("from the web")), "{said:?}");
         // The package holds no raster layer.
-        let text = rustgis_data::zip::read(&bytes).unwrap().into_iter().find(|(n, _)| n.ends_with(".rgis")).unwrap().1;
+        let text = rustgis_data::zip::read(&bytes).unwrap().into_iter().find(|(n, _)| crate::project::is_project_file(n)).unwrap().1;
         let project = Project::from_import_json(&String::from_utf8(text).unwrap(), None).unwrap();
         assert!(project.maps[0].layers.iter().all(|l| !l.is_raster()));
     }
@@ -2602,7 +2607,7 @@ mod tests {
         // No new area: the map already is one.
         assert_eq!(s.project.offline_areas.len(), areas);
         let entries = rustgis_data::zip::read(&bytes).unwrap();
-        assert_eq!(entries[0].0, "Back.rgis");
+        assert_eq!(entries[0].0, "Back.kgis");
     }
 
     /// What a new package of `home`'s only area does for a phone's copy: an identity not brought
@@ -3269,7 +3274,8 @@ mod tests {
         let said: Vec<String> = field.notices_since(mark).iter().map(|n| n.text.clone()).collect();
         assert!(said.iter().any(|t| t.starts_with("1 file(s)") && t.contains("b.gif")), "{said:?}");
         // Text naming nothing here is kept as it was written, spaces and all.
-        let text = entries.iter().find(|(n, _)| n.ends_with(".rgis")).map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap();
+        let text =
+            entries.iter().find(|(n, _)| crate::project::is_project_file(n)).map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap();
         assert!(text.contains(spaced), "{text}");
     }
 

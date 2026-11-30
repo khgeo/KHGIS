@@ -1,6 +1,6 @@
-//! Download and Install, for RustGIS installed with `setup.exe` on Windows (#1290): the release's
+//! Download and Install, for KHGIS installed with `setup.exe` on Windows (#1290): the release's
 //! installer for this computer, checked against the release's `SHA256SUMS`, run silently when
-//! RustGIS closes; it installs over this copy and opens it again. Native only: none of it is in
+//! KHGIS closes; it installs over this copy and opens it again. Native only: none of it is in
 //! the web app, which always runs the latest release.
 
 use std::ffi::OsString;
@@ -23,7 +23,7 @@ const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 const REPAINT: std::time::Duration = std::time::Duration::from_millis(100);
 /// The note Install and Restart leaves in the `updates` folder for the next start.
 const PENDING: &str = "installing.txt";
-/// How long the installer may still be at work after RustGIS closes: it waits up to 30 s for each
+/// How long the installer may still be at work after KHGIS closes: it waits up to 30 s for each
 /// of `rustgis.exe` and `rustgis-cli.exe` to be free (`packaging/windows/rustgis.nsi`), then
 /// installs.
 const INSTALLER_WAIT: std::time::Duration = std::time::Duration::from_secs(2 * 60);
@@ -88,7 +88,7 @@ pub(crate) fn verify(installer: &[u8], name: &str, sums: &str) -> Result<(), Str
     Ok(())
 }
 
-/// The folder RustGIS was installed in by `setup.exe`, which Download and Install can update:
+/// The folder KHGIS was installed in by `setup.exe`, which Download and Install can update:
 /// the one holding this program beside the installer's `uninstall.exe`. winget installs with the
 /// same `setup.exe`, so its installs count too (winget then reads the new version from Apps &
 /// features). `None` for the MSI, the Store and the portable zip, which update their own way, and
@@ -111,7 +111,7 @@ pub(crate) fn setup_install_in(dir: &Path) -> bool {
     dir.join("uninstall.exe").is_file() && dir.join("rustgis.exe").is_file()
 }
 
-/// The arguments the installer runs with when RustGIS closes: silently (`/S`), opening RustGIS
+/// The arguments the installer runs with when KHGIS closes: silently (`/S`), opening KHGIS
 /// again when done (`/RELAUNCH`, see `packaging/windows/rustgis.nsi`), into this install's
 /// folder. NSIS takes `/D=` last and unquoted, spaces and all: the caller passes it raw, and as
 /// the system gives the folder, not as text, so no path changes on the way.
@@ -122,7 +122,7 @@ pub(crate) fn installer_args(dir: &Path) -> (Vec<&'static str>, OsString) {
 }
 
 /// Whether the saved installer is still the one that was checked: read at Install and Restart, so
-/// a file removed or changed says so while RustGIS can still show it, and again as RustGIS closes
+/// a file removed or changed says so while KHGIS can still show it, and again as KHGIS closes
 /// to run it.
 pub(crate) fn still_checked(path: &Path, sha: &str) -> Result<(), String> {
     if sha256_file(path).map_err(|e| format!("{}: {e}", path.display()))? != sha {
@@ -132,14 +132,14 @@ pub(crate) fn still_checked(path: &Path, sha: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The `updates` folder in RustGIS's cache, where installers and the note are kept.
+/// The `updates` folder in KHGIS's cache, where installers and the note are kept.
 fn updates_dir() -> Result<PathBuf, String> {
     Ok(rustgis_engine::data::dirs::cache_dir()
         .ok_or_else(|| tl_raw!("There is no cache folder to keep the installer in.").to_string())?
         .join("updates"))
 }
 
-/// Notes, for the next start, that `version` is being installed: once RustGIS has closed nothing
+/// Notes, for the next start, that `version` is being installed: once KHGIS has closed nothing
 /// can be shown, so the run after says whether that version arrived (the installer failing to
 /// start, or failing silently, isn't lost).
 pub(crate) fn note_pending(version: &str) -> Result<(), String> {
@@ -148,7 +148,7 @@ pub(crate) fn note_pending(version: &str) -> Result<(), String> {
 }
 
 /// What the last Install and Restart did, read once at start and forgotten: `Ok(version)` when
-/// this RustGIS is the version it installed, `Err(version)` when it isn't. Its installer goes too.
+/// this KHGIS is the version it installed, `Err(version)` when it isn't. Its installer goes too.
 pub(crate) fn last_install(current: &str) -> Option<Result<String, String>> {
     let dir = updates_dir().ok()?;
     last_install_in(&dir, current)
@@ -172,10 +172,10 @@ fn wait_left_in(dir: &Path, current: &str) -> Option<std::time::Duration> {
     INSTALLER_WAIT.checked_sub(age).filter(|left| !left.is_zero())
 }
 
-/// The installer opens RustGIS once it is done (`/RELAUNCH`), so the note is read after it. A
-/// RustGIS started by hand while the installer may still be at work ([`wait_left_in`]) leaves the
+/// The installer opens KHGIS once it is done (`/RELAUNCH`), so the note is read after it. A
+/// KHGIS started by hand while the installer may still be at work ([`wait_left_in`]) leaves the
 /// note and the installer alone, and asks again once it can't be: closed in time, it lets the
-/// update install, and the RustGIS the installer opens says so; kept open, it makes the
+/// update install, and the KHGIS the installer opens says so; kept open, it makes the
 /// installer stop (code 2), and it says the update wasn't installed.
 fn last_install_in(dir: &Path, current: &str) -> Option<Result<String, String>> {
     if wait_left_in(dir, current).is_some() {
@@ -198,7 +198,7 @@ fn clear(dir: &Path, keep: &[&Path]) {
 }
 
 /// Before the installer at `target` is saved: the earlier ones go, but not an update set to run
-/// when another copy of RustGIS closes, the note and the installer it names (the next start says
+/// when another copy of KHGIS closes, the note and the installer it names (the next start says
 /// whether that one ran), nor `target`, which another copy may have downloaded too and not
 /// installed yet.
 fn clear_for_download(dir: &Path, target: &Path) {
@@ -226,7 +226,7 @@ pub(crate) struct Saved {
 }
 
 /// Downloads the installer and the checksums on a thread, checks the installer, and saves it in
-/// RustGIS's cache folder; the slot gets it, or why not.
+/// KHGIS's cache folder; the slot gets it, or why not.
 pub(crate) fn start(installer: Asset, sums: Asset, progress: Progress, ctx: egui::Context) -> Slot<Result<Saved, String>> {
     let slot: Slot<Result<Saved, String>> = Slot::default();
     let out = slot.clone();
@@ -270,7 +270,7 @@ fn download(installer: &Asset, sums: &Asset, progress: &Progress, ctx: &egui::Co
 }
 
 /// Saves the checked installer at `path`, unless that file already is it: another copy of
-/// RustGIS may have set that one to run as it closes, and rewriting it in place could fail the
+/// KHGIS may have set that one to run as it closes, and rewriting it in place could fail the
 /// check it makes then.
 fn save(path: &Path, bytes: &[u8], sha: &str) -> Result<(), String> {
     if sha256_file(path).is_ok_and(|s| s == sha) {
@@ -370,7 +370,7 @@ mod tests {
         // Asked once only.
         assert_eq!(last_install_in(dir.path(), "0.6.0"), None);
         // Still the old version, right after Install and Restart: the installer may still be
-        // waiting, so the note and the installer stay for the RustGIS it opens.
+        // waiting, so the note and the installer stay for the KHGIS it opens.
         std::fs::write(dir.path().join("RustGIS-0.6.0-windows-x86_64-setup.exe"), b"x").unwrap();
         std::fs::write(dir.path().join(PENDING), "0.6.0").unwrap();
         assert_eq!(last_install_in(dir.path(), "0.5.0"), None);

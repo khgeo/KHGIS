@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Geen GeoLibre-project
 Not a number: {fields}	Geen getal: {fields}
 not a picture	geen afbeelding
 not a KHGIS layout	geen RustGIS-lay-out
-Not a RustGIS project	Geen RustGIS-project
-not a RustGIS project	geen RustGIS-project
+Not a KHGIS project	Geen RustGIS-project
+not a KHGIS project	geen RustGIS-project
 not a UTM or MGRS grid reference	geen UTM- of MGRS-rasterreferentie
 Not added: a drawn line holds at most 10,000 points	Niet toegevoegd: een getekende lijn bevat hoogstens 10.000 punten
 Not applied yet.	Nog niet toegepast.
@@ -3643,8 +3643,8 @@ KHGIS model	RustGIS-model
 KHGIS or Jupyter notebook	RustGIS- of Jupyter-notebook
 KHGIS plugin	RustGIS-plugin
 KHGIS presentation	RustGIS-presentatie
-RustGIS project	RustGIS-project
-RustGIS project template	RustGIS-projectsjabloon
+KHGIS project	RustGIS-project
+KHGIS project template	RustGIS-projectsjabloon
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS liep de vorige keer tegen een interne fout aan. De details staan in {path}; voeg ze toe aan een foutmelding.
 KHGIS report or report template	RustGIS-rapport of -rapportsjabloon
 KHGIS styles	RustGIS-stijlen
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	De grootte van het m
 The slider's span, step and playback are on View › Time.	De spanne, stap en weergave van de schuifregelaar staan onder Beeld › Tijd.
 The source changed. Preview the conversion again.	De bron is gewijzigd. Bekijk het voorbeeld van de conversie opnieuw.
 The start-up project {path} didn't open: {error}	Het startproject {path} kon niet worden geopend: {error}
-The start-up project {path} isn't a RustGIS project file.	Het startproject {path} is geen RustGIS-projectbestand.
+The start-up project {path} isn't a KHGIS project file.	Het startproject {path} is geen RustGIS-projectbestand.
 The step's layer {name} isn't in the map.	De laag {name} van de stap staat niet in de kaart.
 The store has no variables with two or more dimensions.	De opslag heeft geen variabelen met twee of meer dimensies.
 the store is gone	de opslag is verdwenen

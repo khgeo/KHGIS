@@ -193,6 +193,10 @@ info.project nameFilter? includeFields?
 job.new name description? assigned? viewExtent?
 job.remove job
 job.update job status? assigned? description?
+khgis.areas province?
+khgis.autoLayout lang? title? subtitle? profile? style? accent? author?
+khgis.loadArea province district? themes? lang?
+khgis.recipe id distance? lang?
 labels.by layer? class? text? size? color? angle?
 labels.class.add layer? name where? from?
 labels.class.clear layer?
@@ -213,6 +217,7 @@ labels.resetMoved layer? class? all?
 labels.scaleRange layer? class? min? max? clear?
 labels.style layer? class? size? color? halo? haloColor? haloWidth? spacing? stretch? bold? italic? font? background? wrapChar? wrapLength? lineAlign?
 labels.viewUnplaced on?
+layer.addClass layer? value color?
 layer.addData path name? layer? paperSpace? blocks? stream? as? crs? x? y? wkt? delimiter?
 layer.addDataBytes fileName data zoom? layer? name? x? y? wkt? crs? delimiter? paperSpace? blocks? stream? as?
 layer.addDataText fileName text name? x? y? wkt? crs? delimiter? layer? paperSpace? blocks?
@@ -228,16 +233,19 @@ layer.addZarr path url variable? index? cells? bbox? crs? name? time? start? end
 layer.aggregation layer? shape size?
 layer.blend layer? mode
 layer.classStyle layer? value? index? other? color? outline? label?
+layer.classVisible layer? value? index? other? all? visible
 layer.clearDiagram layer?
 layer.color layer? color
 layer.copy layer? group?
 layer.copyPath layer?
+layer.copyStyle layer?
 layer.defineProjection layer? crs
 layer.definitionQuery layer? where
 layer.diagram layer? kind fields size? startAngle? labels? background? outline?
 layer.diagramInfo layer?
 layer.displayFilters layer? filters
 layer.expand layer? on?
+layer.exportQml layer? path?
 layer.extrusion layer? type field? height? factor?
 layer.extrusionBase layer? field? base?
 layer.faces layer? culling? lighting?
@@ -248,6 +256,7 @@ layer.group layer? group before?
 layer.groupClasses layer? values label?
 layer.indent layer?
 layer.invertRamp layer?
+layer.inverted layer? on
 layer.lightShadow layer? lighting? shadows?
 layer.lineStrokes layer? strokes value? index? other?
 layer.loadAll layer?
@@ -260,13 +269,15 @@ layer.moveUp layer?
 layer.noFill layer?
 layer.orderClasses layer? values? by?
 layer.outdent layer?
-layer.outline layer? color? width?
+layer.outline layer? color? width? dash?
 layer.paste map? group? to?
+layer.pasteStyle layer? style
 layer.priority layer? value
 layer.ramp layer? ramp
 layer.referenceScale layer? scale
 layer.reloadData layer? discardEdits?
 layer.remove layer?
+layer.removeClass layer? value? all?
 layer.rename layer? name
 layer.repairSource layer? path table?
 layer.restoreFill layer?
@@ -274,6 +285,7 @@ layer.save layer? group? path
 layer.scaleRange layer? min? max?
 layer.select layer? mode?
 layer.selectable layer? on?
+layer.shadow layer? on? color? offsetX? offsetY? blur?
 layer.sizeBy layer? field? min? max? minSize? maxSize? scaling?
 layer.strokeLevels layer? on
 layer.swipe layer? position? off?
@@ -438,6 +450,7 @@ profile.autoComplete layer samples? points
 profile.create layer points samples?
 profile.crossSection layer samples? points at? width?
 project.addFolder path
+project.cambodia khmer?
 project.clearLog
 project.connections
 project.coordinateSystem crs? fromFirstLayer?
@@ -462,13 +475,19 @@ project.thumbnail create? image? path? clear?
 ramp.add path? text? data? file? format? name? kind?
 ramp.remove name
 ramp.save path
+raster.accuracy layer reference classField
 raster.bands layer? red? green? blue? preset?
 raster.change before after band? method? name? ran?
-raster.classify layer classes? bands? name? ran?
-raster.classifySupervised layer training classField bands? name? ran?
+raster.classAreas layer band?
+raster.classNames layer names colors? colorsByName?
+raster.classify layer classes? method? minClasses? iterations? bands? name? ran?
+raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? name? ran?
+raster.clusterStats layer image bands? examples?
+raster.crossTab from to name? ran?
 raster.dra layer? on?
 raster.editPixels layer polygon value? band?
-raster.enhance layer? brightness? contrast? gamma?
+raster.enhance layer? brightness? contrast? gamma? saturation? invert?
+raster.filter layer filter size? bands? name? ran?
 raster.function layer function units? band? expression? ranges? value? keep? nir? red? azimuth? altitude? zFactor? target? name? ran?
 raster.functionChain layer steps name? ran?
 raster.gcpFit points transform? compare? leaveOneOut?
@@ -476,19 +495,29 @@ raster.georeference layer points? extent? transform? pointsCrs? crs? resampling?
 raster.imageGrid layer?
 raster.index layer index red? green? blue? nir? swir? name? ran?
 raster.info layer?
+raster.magicWand layer lon lat tolerance? maxPixels? bands? addTo? class? classField?
 raster.mask layer? values? min? max? inside? clear?
 raster.measure layer? kind points base?
 raster.measurements clear?
 raster.mosaic inputs name? path? ran?
-raster.process layer operation extent? polygon? selectedOnly? factor? name? ran?
+raster.pca layer bands? components? name? ran?
+raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? extent? polygon? selectedOnly? factor? name? ran?
 raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path?
 raster.rasterize layer field? value? nodata? crs? cellSize? origin? extent? grid? name? path? ran?
+raster.recode layer map names? colors? name?
 raster.resampling layer? type
 raster.rotation layer? angle
+raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
 raster.setDefaultStyle fromLayer? layer? ramp? invert? stretch? low? high? n? resampling? reset?
+raster.sieve layer minPixels? majority? name? ran?
+raster.signatures layer training classField bands?
 raster.spectral layer lon? lat? points? zone?
+raster.splitCluster layer image value classes? bands? name?
 raster.stretch layer? type low? high? n? min? max? like?
 raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey?
+raster.texture layer band? window? measures? name? ran?
+raster.toPolygons layer minPixels? name?
+raster.uniqueValues layer? values
 raster.zarrInfo path url bbox? variable?
 report.activate report
 report.attachments report? field
