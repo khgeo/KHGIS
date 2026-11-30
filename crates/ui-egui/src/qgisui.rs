@@ -706,6 +706,17 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "satellite", "LEE RS Lab (Satellite Imagery)", "ui.pane.rslab", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}));
     ui.separator();
+    submenu_row(ui, "symbology", tl!("Topographic Map Style"), |ui| {
+        menu_item(ui, app, "symbology", "Swiss Colours", "map.topoStyle", json!({"palette": "swiss", "lang": lang()}));
+        menu_item(ui, app, "symbology", "USGS-like Colours", "map.topoStyle", json!({"palette": "usgs", "lang": lang()}));
+        menu_item(ui, app, "symbology", "Monochrome Print", "map.topoStyle", json!({"palette": "mono", "lang": lang()}));
+    });
+    submenu_row(ui, "graticule", tl!("Topographic Sheet Index"), |ui| {
+        menu_item(ui, app, "graticule", "1:250 000 (JOG)", "khgis.sheetIndex", json!({"series": "250k", "lang": lang()}));
+        menu_item(ui, app, "graticule", "1:100 000", "khgis.sheetIndex", json!({"series": "100k", "lang": lang()}));
+        menu_item(ui, app, "graticule", "1:50 000", "khgis.sheetIndex", json!({"series": "50k", "lang": lang()}));
+    });
+    ui.separator();
     for (id, label) in [
         ("floodExposure", "Villages Exposed to Floods"),
         ("schoolAccess", "Villages Far From a School"),

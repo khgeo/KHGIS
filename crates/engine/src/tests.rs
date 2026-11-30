@@ -66576,7 +66576,7 @@ fn khgis_auto_style_classes_by_the_fitting_field() {
     let kinds = ["school", "clinic", "market"];
     let features: Vec<Value> = (0..12).map(|i| feature(i, kinds[i % 3], (i * 37 % 11) as f64 * 100.0)).collect();
     let text = json!({"type": "FeatureCollection", "features": features}).to_string();
-    s.run("layer.addDataText", &json!({"fileName": "places.geojson", "text": text})).unwrap();
+    s.run("layer.addDataText", &json!({"fileName": "sites.geojson", "text": text})).unwrap();
     let id = s.map().layers[0].id;
     let out = s.run("layer.autoStyle", &json!({"layer": id})).unwrap();
     assert_eq!(
@@ -66597,4 +66597,67 @@ fn khgis_auto_style_classes_by_the_fitting_field() {
     let out = s.run("layer.autoStyle", &json!({"layer": id, "labels": false})).unwrap();
     assert_eq!((out["type"].as_str(), out["field"].as_str()), (Some("graduated"), Some("pop")), "{out}");
     assert!(out["labels"].is_null());
+}
+
+#[test]
+fn khgis_auto_style_draws_a_named_layer_as_a_topographic_map() {
+    let mut s = Session::new(Project::default());
+    let road = |i: usize, kind: &str| {
+        json!({"type": "Feature", "properties": {"Type": kind, "Surface": "paved"},
+            "geometry": {"type": "LineString", "coordinates": [[104.0 + i as f64 * 0.01, 11.5], [104.0 + i as f64 * 0.01, 11.6]]}})
+    };
+    let kinds = ["National Road", "Provincial Road", "Rural Road", "Cart track"];
+    let features: Vec<Value> = (0..8).map(|i| road(i, kinds[i % 4])).collect();
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "Kh_All_Roads.geojson", "text": text, "name": "Kh_All_Roads"})).unwrap();
+    let id = s.map().layers[0].id;
+    let out = s.run("layer.autoStyle", &json!({"layer": id, "lang": "km"})).unwrap();
+    assert_eq!((out["type"].as_str(), out["role"].as_str()), (Some("topographic"), Some("roads")), "{out}");
+    let classes: Vec<&str> = out["classes"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(["main", "connecting", "minor", "track"].iter().all(|c| classes.contains(c)), "{out}");
+    let l = s.map().layer(id).unwrap();
+    assert!(l.renderer.expression().is_some_and(|e| e.contains("'main'")), "{:?}", l.renderer.expression());
+    // Not by name: the generic style, as before.
+    let out = s.run("layer.autoStyle", &json!({"layer": id, "topo": false})).unwrap();
+    assert_ne!(out["type"].as_str(), Some("topographic"), "{out}");
+}
+
+#[test]
+fn khgis_topo_style_orders_the_map_and_colours_geology() {
+    let mut s = Session::new(Project::default());
+    let square = |x: f64| json!([[[x, 11.0], [x + 0.1, 11.0], [x + 0.1, 11.1], [x, 11.1], [x, 11.0]]]);
+    let units = ["Quaternary alluvium", "Granite", "Jurassic sandstone", "Basalt"];
+    let geo: Vec<Value> = (0..4).map(|i| json!({"type": "Feature", "properties": {"name": units[i]}, "geometry": {"type": "Polygon", "coordinates": square(104.0 + i as f64 * 0.1)}})).collect();
+    let text = json!({"type": "FeatureCollection", "features": geo}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "units.geojson", "text": text, "name": "Geology 2006"})).unwrap();
+    let villages: Vec<Value> = (0..3).map(|i| json!({"type": "Feature", "properties": {"name_km": "ភូមិ", "name": format!("V{i}")}, "geometry": {"type": "Point", "coordinates": [104.05 + i as f64 * 0.1, 11.05]}})).collect();
+    let text = json!({"type": "FeatureCollection", "features": villages}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "v.geojson", "text": text, "name": "Villages"})).unwrap();
+    // The geology on top first, so the order has something to do.
+    let geo_id = s.map().layer_by_name("Geology 2006").unwrap().id;
+    s.run("layer.move", &json!({"layer": geo_id, "to": 0})).unwrap();
+    let out = s.run("map.topoStyle", &json!({"palette": "usgs"})).unwrap();
+    let roles: Vec<&str> = out["styled"].as_array().unwrap().iter().filter_map(|v| v["role"].as_str()).collect();
+    assert!(roles.contains(&"geology") && roles.contains(&"place_village"), "{out}");
+    assert_eq!(s.map().layers[0].name, "Villages");
+    let v = s.map().layer_by_name("Villages").unwrap();
+    assert!(v.labels.enabled);
+    let g = s.map().layer_by_name("Geology 2006").unwrap();
+    assert_eq!(g.renderer.field(), Some("name"));
+    s.run("edit.undo", &Value::Null).unwrap();
+    assert!(!s.map().layer_by_name("Villages").unwrap().labels.enabled);
+}
+
+#[test]
+fn khgis_sheet_index_covers_cambodia_as_the_series_does() {
+    let mut s = Session::new(Project::default());
+    for (series, n) in [("250k", 19), ("100k", 89), ("50k", 296)] {
+        let out = s.run("khgis.sheetIndex", &json!({"series": series})).unwrap();
+        assert_eq!(out["sheets"].as_u64(), Some(n), "{series}: {out}");
+    }
+    let l = s.map().layer_by_name("Sheet index 1:100 000").unwrap();
+    assert_eq!(l.dataset.features.len(), 89);
+    assert!(s.run("khgis.sheetIndex", &json!({"series": "10k"})).is_err());
+    let out = s.run("khgis.sheetIndex", &json!({"series": "100k", "bbox": [104.5, 12.0, 105.0, 12.5], "lang": "km"})).unwrap();
+    assert_eq!(out["sheets"].as_u64(), Some(1), "{out}");
 }

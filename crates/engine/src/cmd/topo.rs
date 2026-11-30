@@ -1,0 +1,1405 @@
+//! KHGIS: topographic styling and the topographic sheet index, learned from Sarath's QGIS plugins
+//! TopoStyler (layer roles, keyword classes, the Swiss / USGS / monochrome palettes, the sheet
+//! numbering) and Geo Relief Poster (geology colours by age and rock type).
+//!
+//! Sarath, these plugins' author, contributed them to KHGIS under its licence.
+//!
+//! A layer's role (roads, rivers, land cover, a boundary level, places, schools…) is told from its
+//! name and fields, its features are put in topographic classes by keywords in their values, and
+//! each class is drawn as a topographic map draws it, with the ordinary symbology commands, so
+//! every part stays editable in Layer Styling.
+
+use serde_json::{Value, json};
+
+use rustgis_data::GeometryType;
+
+use crate::{CmdResult, CommandSpec as C, Session};
+
+pub fn commands() -> Vec<C> {
+    vec![
+        C::new("map.topoStyle", "Topographic Map Style", "Style › Drawing", topo_style_all).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"palette"?: "swiss" (default)|"usgs"|"mono", "labels"?: bool (label places, water, rivers, areas and boundaries by their names; default true), "order"?: bool (the layers in cartographic order: points on top, then roads, boundaries, rivers, water, land cover; default true), "lang"?: "km"|"en" (legend labels; default English)} → every vector layer whose name or fields tell what it shows (land cover, water, roads, railways, rivers, canals, dams, contours, boundaries, protected areas, buildings, places, pagodas, schools, health, spot heights, geology) styled as one topographic map; answers each layer's role and classes"##,
+        ),
+        C::new("khgis.sheetIndex", "Topographic Sheet Index", "Home › Add › Cambodia Data", sheet_index).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"series"?: "100k" (default: 1:100 000, 30′ sheets numbered CCRR as the JICA series, e.g. 5933)|"50k" (1:50 000 quadrants I NE, II SE, III SW, IV NW, e.g. "5933 IV")|"250k" (1:250 000 JOG sheets 1.5° × 1°, e.g. "NC 48-2"), "bbox"?: [west, south, east, north] degrees (default: Cambodia, only the sheets with land), "lang"?: "km"|"en"} → adds the sheet index as a polygon layer (sheet, name, name_km, province, scale and its bounds), each sheet named after the district at its centre, labelled by its number"##,
+        ),
+    ]
+}
+
+// ------------------------------------------------------------------- palettes
+const SWISS: &[(&str, &str)] = &[
+    ("forest", "#C8E3A6"),
+    ("forest_edge", "#7DB75E"),
+    ("forest_open", "#DDEEC4"),
+    ("tree_dot", "#4E9A3A"),
+    ("scrub", "#E6F1D6"),
+    ("grass", "#F5F9EC"),
+    ("plantation", "#DCEDC6"),
+    ("orchard_dot", "#3F8F34"),
+    ("paddy", "#F2F3DA"),
+    ("paddy_mark", "#A9BE7D"),
+    ("crop", "#F7F1DF"),
+    ("crop_mark", "#C9B98E"),
+    ("marsh", "#3E8CC9"),
+    ("water", "#A6D3F1"),
+    ("water_edge", "#3C8BCF"),
+    ("river", "#4A96D6"),
+    ("water_text", "#1B6CB5"),
+    ("aquaculture", "#C6E2F4"),
+    ("sand", "#F3EAD0"),
+    ("rock", "#E3E0DA"),
+    ("rock_hatch", "#8C857C"),
+    ("bare", "#F1ECE2"),
+    ("urban", "#D8CFC9"),
+    ("urban_hatch", "#9C918A"),
+    ("industrial", "#E2DCD7"),
+    ("building", "#262626"),
+    ("contour", "#C39A6B"),
+    ("contour_index", "#A67B4B"),
+    ("casing", "#1A1A1A"),
+    ("motorway", "#F1AE35"),
+    ("main", "#E79D7D"),
+    ("main_casing", "#6E3F30"),
+    ("secondary", "#F4C9AE"),
+    ("minor", "#FFFFFF"),
+    ("track", "#2B2B2B"),
+    ("path", "#2B2B2B"),
+    ("ferry", "#3C8BCF"),
+    ("rail", "#D52A2E"),
+    ("rail_inner", "#FFFFFF"),
+    ("admin_line", "#4E2A4C"),
+    ("admin_band", "#C45AA0"),
+    ("protected", "#2F9447"),
+    ("flood", "#3C8BCF"),
+    ("surrounding", "#EEEEEA"),
+    ("surrounding_line", "#B9B9B4"),
+    ("text", "#111111"),
+    ("area_text", "#2E6B35"),
+    ("poi", "#1A1A1A"),
+    ("health", "#D52A2E"),
+    ("school", "#1F5FA8"),
+    ("temple", "#8A5A1E"),
+];
+
+const USGS: &[(&str, &str)] = &[
+    ("forest", "#C5E6B5"),
+    ("forest_edge", "#C5E6B5"),
+    ("forest_open", "#DCF0D2"),
+    ("tree_dot", "#5BAA55"),
+    ("scrub", "#E1F2D8"),
+    ("plantation", "#CFE8C2"),
+    ("water", "#A9D8F5"),
+    ("water_edge", "#2F7FC1"),
+    ("river", "#3A86C8"),
+    ("contour", "#B98651"),
+    ("contour_index", "#9A6A36"),
+    ("motorway", "#E03A30"),
+    ("main", "#E8574D"),
+    ("main_casing", "#6A1E1A"),
+    ("secondary", "#F29A92"),
+    ("rail", "#1A1A1A"),
+    ("rail_inner", "#1A1A1A"),
+    ("admin_band", "#E0A06A"),
+    ("admin_line", "#3A3A3A"),
+    ("urban", "#F4C6C0"),
+    ("urban_hatch", "#E08B80"),
+];
+
+const MONO: &[(&str, &str)] = &[
+    ("forest", "#D9D9D9"),
+    ("forest_edge", "#9A9A9A"),
+    ("forest_open", "#E8E8E8"),
+    ("tree_dot", "#6E6E6E"),
+    ("scrub", "#EFEFEF"),
+    ("grass", "#FAFAFA"),
+    ("plantation", "#E3E3E3"),
+    ("orchard_dot", "#5E5E5E"),
+    ("paddy", "#F6F6F6"),
+    ("paddy_mark", "#B5B5B5"),
+    ("crop", "#F8F8F8"),
+    ("crop_mark", "#C8C8C8"),
+    ("marsh", "#6B6B6B"),
+    ("water", "#CFCFCF"),
+    ("water_edge", "#5A5A5A"),
+    ("river", "#5A5A5A"),
+    ("water_text", "#3F3F3F"),
+    ("aquaculture", "#DDDDDD"),
+    ("sand", "#F2F2F2"),
+    ("rock", "#E4E4E4"),
+    ("rock_hatch", "#8A8A8A"),
+    ("urban", "#CFCFCF"),
+    ("urban_hatch", "#8F8F8F"),
+    ("industrial", "#DEDEDE"),
+    ("contour", "#A8A8A8"),
+    ("contour_index", "#7E7E7E"),
+    ("motorway", "#9E9E9E"),
+    ("main", "#BDBDBD"),
+    ("main_casing", "#1A1A1A"),
+    ("secondary", "#DADADA"),
+    ("rail", "#1A1A1A"),
+    ("ferry", "#5A5A5A"),
+    ("admin_band", "#8C8C8C"),
+    ("protected", "#555555"),
+    ("flood", "#6B6B6B"),
+    ("area_text", "#3A3A3A"),
+    ("health", "#1A1A1A"),
+    ("school", "#1A1A1A"),
+    ("temple", "#1A1A1A"),
+];
+
+/// A palette's colour: its own, else the Swiss one.
+fn colour(palette: &str, key: &str) -> &'static str {
+    let own: &[(&str, &str)] = match palette {
+        "usgs" => USGS,
+        "mono" => MONO,
+        _ => &[],
+    };
+    own.iter().chain(SWISS).find(|(k, _)| *k == key).map_or("#808080", |(_, c)| c)
+}
+
+// ---------------------------------------------------------------------- roles
+/// Cartographic stacking, the top of the map first (as TopoStyler's `DRAW_ORDER`).
+const DRAW_ORDER: &[&str] = &[
+    "spot_height",
+    "poi_hospital",
+    "poi_health",
+    "poi_school",
+    "poi_temple",
+    "place_province",
+    "place_district",
+    "place_commune",
+    "place_village",
+    "generic_point",
+    "railway",
+    "roads",
+    "dams",
+    "admin_country",
+    "admin_province",
+    "admin_district",
+    "admin_commune",
+    "generic_line",
+    "canals",
+    "rivers",
+    "water_area",
+    "buildings",
+    "contours",
+    "protected",
+    "flood",
+    "sea",
+    "hillshade",
+    "geology",
+    "landcover",
+    "generic_polygon",
+    "surrounding",
+];
+
+fn norm(text: &str) -> String {
+    let t: String = text.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect();
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A keyword in a name: `^word` a whole word, else anywhere.
+fn has(name: &str, keys: &[&str]) -> bool {
+    let padded = format!(" {name} ");
+    keys.iter().any(|k| match k.strip_prefix('^') {
+        Some(word) => padded.contains(&format!(" {word} ")),
+        None => name.contains(k),
+    })
+}
+
+/// What a layer shows, from its name, its fields and its geometry (TopoStyler's `detect_role`).
+pub(crate) fn detect_role(layer_name: &str, fields: &[String], g: GeometryType) -> &'static str {
+    let name = norm(layer_name);
+    let field = |f: &str| fields.iter().any(|x| x.eq_ignore_ascii_case(f));
+    match g {
+        GeometryType::Polygon => {
+            if has(&name, &["geolog", "litholog", "lithology", "rock unit", "^geo"]) {
+                "geology"
+            } else if has(&name, &["outside", "neighbo", "world", "countries", "diva"]) {
+                "surrounding"
+            } else if has(&name, &["flood", "inundat"]) {
+                "flood"
+            } else if has(&name, &["^sea", "ocean", "^int sea"]) {
+                "sea"
+            } else if has(&name, &["protect", "^pa", "national park", "sanctuar", "reserve", "wdpa"]) {
+                "protected"
+            } else if has(&name, &["building", "bldg", "footprint"]) {
+                "buildings"
+            } else if has(&name, &["landuse", "land use", "landcover", "land cover", "lulc", "^lc", "^lu", "vegetat", "forest cover"]) {
+                "landcover"
+            } else if has(&name, &["water", "lake", "mekong", "reservoir", "pond", "riverbank", "tonle sap"]) {
+                "water_area"
+            } else if has(&name, &["commune", "^comm", "khum", "sangkat", "adm3", "municip"]) {
+                "admin_commune"
+            } else if has(&name, &["dist", "adm2"]) {
+                "admin_district"
+            } else if has(&name, &["prov", "adm1", "state"]) {
+                "admin_province"
+            } else if has(&name, &["country", "national boundary", "adm0", "cambodia"]) {
+                "admin_country"
+            } else if field("landuse") || field("natural") || field("lc_class") {
+                "landcover"
+            } else {
+                "generic_polygon"
+            }
+        }
+        GeometryType::Polyline => {
+            if has(&name, &["rail"]) {
+                "railway"
+            } else if has(&name, &["road", "street", "highway", "transport", "^path", "track"]) {
+                "roads"
+            } else if has(&name, &["canal"]) {
+                "canals"
+            } else if has(&name, &["^dam", "levee", "dyke", "dike", "embank"]) {
+                "dams"
+            } else if has(&name, &["contour", "isolin", "isohyps"]) {
+                "contours"
+            } else if has(&name, &["stream", "river", "waterway", "drain", "hydro", "creek"]) {
+                "rivers"
+            } else if has(&name, &["boundary", "border", "admin"]) {
+                "admin_province"
+            } else if field("highway") || field("fclass") {
+                "roads"
+            } else if field("waterway") {
+                "rivers"
+            } else if ["elev", "elevation", "contour"].iter().any(|f| field(f)) {
+                "contours"
+            } else {
+                "generic_line"
+            }
+        }
+        GeometryType::Point => {
+            if has(&name, &["pagoda", "temple", "^wat", "church", "mosque", "worship", "shrine"]) {
+                "poi_temple"
+            } else if has(&name, &["school", "college", "univers", "lycee"]) {
+                "poi_school"
+            } else if has(&name, &["hospital", "referal", "referral", "^od"]) {
+                "poi_hospital"
+            } else if has(&name, &["health", "clinic", "^post"]) {
+                "poi_health"
+            } else if has(&name, &["peak", "spot", "summit", "height"]) {
+                "spot_height"
+            } else if has(&name, &["prov", "capital", "city"]) {
+                "place_province"
+            } else if has(&name, &["dist", "town"]) {
+                "place_district"
+            } else if has(&name, &["commune", "^comm", "khum"]) {
+                "place_commune"
+            } else if has(&name, &["vill", "settle", "hamlet", "locality", "^place", "^places"]) {
+                "place_village"
+            } else {
+                "generic_point"
+            }
+        }
+        GeometryType::None => "skip",
+    }
+}
+
+// ------------------------------------------------------------- value classes
+type Rules = &'static [(&'static str, &'static [&'static str])];
+
+const LANDCOVER: Rules = &[
+    ("paddy", &["paddy", "rice"]),
+    ("forest_wet", &["mangrove", "mangove", "flooded forest", "swamp forest", "inundated forest"]),
+    ("aquaculture", &["shrimp", "fish farm", "salt pan", "saltpan", "aquacult"]),
+    ("scrub_wet", &["flooded shrub"]),
+    ("grass_wet", &["flooded grass"]),
+    ("marsh", &["marsh", "swamp", "wetland", "bog", "fen "]),
+    ("water", &["lake", "reservoir", "river", "water", "sea", "bay", "pond", "basin", "ocean"]),
+    ("plantation", &["rubber", "plantation", "oil palm", "cashew", "vineyard"]),
+    ("orchard", &["orchard", "fruit"]),
+    ("forest_open", &["woodland", "scattered", "open forest", "(open)", "dry deciduous", "sparse"]),
+    ("forest", &["forest", "wood", "bamboo", "evergreen", "deciduous", "coniferous", "tree"]),
+    ("scrub", &["shrub", "scrub", "bush", "heath"]),
+    ("grass", &["grass", "meadow", "savannah", "savanna", "pasture", "termite", "herbaceous"]),
+    ("industrial", &["infrastructure", "industrial", "airfield", "airport", "commercial", "cemetery", "military", "retail", "playground"]),
+    ("crop", &["swidden", "slash", "crop", "farmland", "agric", "cultivat", "garden", "field", "farm", "allotment"]),
+    ("sand", &["sand", "beach", "gravel", "dune"]),
+    ("rock", &["rock", "outcrop", "cliff", "scree", "stone"]),
+    ("bare", &["barren", "bare", "quarry", "mine"]),
+    ("urban", &["settlement", "urban", "built", "residential", "village", "city", "town"]),
+];
+
+const ROADS: Rules = &[
+    ("ferry", &["ferry"]),
+    ("path", &["footpath", "footway", "path", "cycleway", "bridleway", "steps", "pedestrian"]),
+    ("track", &["track", "carttrack", "cart track", "unpaved", "dirt"]),
+    ("motorway", &["motorway", "expressway", "freeway", "trunk", "highway class 1"]),
+    ("main", &["primary", "^national road", "national road 1", "main road"]),
+    ("secondary", &["secondary"]),
+    ("connecting", &["tertiary", "provincial"]),
+    ("minor", &["rural", "residential", "city road", "street", "unclassified", "living", "service", "road", "minor", "local"]),
+];
+
+const RIVERS: Rules = &[
+    ("canal_abandoned", &["abandoned canal"]),
+    ("canal_large", &["canal large", "large canal", "main canal"]),
+    ("canal", &["canal", "channel"]),
+    ("drain", &["drain", "ditch"]),
+    ("intermittent", &["intermittent", "seasonal", "ephemeral", "dry"]),
+    ("river", &["river", "mekong", "tonle"]),
+    ("stream", &["stream", "brook", "creek"]),
+    ("dam", &["dam", "weir"]),
+    ("levee", &["levee", "dyke", "dike", "embank"]),
+];
+
+const DAMS: Rules =
+    &[("dam_masonry", &["masonry", "concrete"]), ("dam", &["earthen dam", "dam", "weir"]), ("levee", &["levee", "dyke", "dike", "embank"])];
+
+const RAILWAY: Rules = &[
+    ("rail_construction", &["construction", "planned"]),
+    ("rail_proposed", &["potential", "proposed", "new line", "abandon", "disused"]),
+    ("rail", &["existing", "single", "double", "rail", "unknown", "main"]),
+];
+
+/// Cambodian 1:100 000 hydrography `CODE` values (MLMUPC/JICA), as TopoStyler reads them.
+const KH_HYDRO_CODES: &[(i64, &str)] = &[
+    (51, "river"),
+    (52, "intermittent"),
+    (56, "canal"),
+    (57, "canal_large"),
+    (69, "canal_abandoned"),
+    (62, "dam"),
+    (63, "dam"),
+    (64, "levee"),
+    (800, "river"),
+    (59, "stream"),
+    (65, "stream"),
+    (5734, "canal_large"),
+    (5834, "stream"),
+];
+
+fn rules_for(role: &str) -> Option<Rules> {
+    Some(match role {
+        "landcover" => LANDCOVER,
+        "roads" => ROADS,
+        "rivers" | "canals" => RIVERS,
+        "dams" => DAMS,
+        "railway" => RAILWAY,
+        _ => return None,
+    })
+}
+
+/// The first class whose keyword is in a value (TopoStyler's `classify_value`).
+pub(crate) fn classify_value(value: &str, rules: Rules) -> Option<&'static str> {
+    let text = format!(" {} ", value.to_lowercase().replace('_', " "));
+    rules.iter().find_map(|(class, keys)| {
+        keys.iter()
+            .any(|k| match k.strip_prefix('^') {
+                Some(start) => text.trim().starts_with(start),
+                None => text.contains(k),
+            })
+            .then_some(*class)
+    })
+}
+
+/// Legend labels, English and Khmer.
+const CLASS_LABELS: &[(&str, &str, &str)] = &[
+    ("forest", "Forest", "ព្រៃឈើ"),
+    ("forest_open", "Open forest / scattered trees", "ព្រៃស្រោង / ដើមឈើរាយប៉ាយ"),
+    ("forest_wet", "Mangrove / flooded forest", "ព្រៃកោងកាង / ព្រៃលិចទឹក"),
+    ("plantation", "Plantation", "ចម្ការ"),
+    ("orchard", "Orchard", "ចម្ការផ្លែឈើ"),
+    ("scrub", "Shrubland", "ព្រៃគុម្ពោត"),
+    ("scrub_wet", "Flooded shrub", "ព្រៃគុម្ពោតលិចទឹក"),
+    ("grass", "Grassland", "វាលស្មៅ"),
+    ("grass_wet", "Flooded grassland", "វាលស្មៅលិចទឹក"),
+    ("marsh", "Marsh / swamp", "វាលភក់ / ដីសើម"),
+    ("paddy", "Paddy / rice field", "ស្រែ"),
+    ("crop", "Cropland / gardens", "ដីដំណាំ / សួនច្បារ"),
+    ("water", "Water", "ផ្ទៃទឹក"),
+    ("aquaculture", "Aquaculture / salt pan", "វារីវប្បកម្ម / វាលអំបិល"),
+    ("sand", "Sand / gravel", "ខ្សាច់ / ក្រួស"),
+    ("rock", "Rock", "ថ្ម"),
+    ("bare", "Barren land", "ដីទំនេរ"),
+    ("urban", "Built-up area", "តំបន់សំណង់"),
+    ("industrial", "Infrastructure", "ហេដ្ឋារចនាសម្ព័ន្ធ"),
+    ("motorway", "Motorway / expressway", "ផ្លូវល្បឿនលឿន"),
+    ("main", "Primary national road", "ផ្លូវជាតិលេខមួយខ្ទង់"),
+    ("secondary", "Secondary national road", "ផ្លូវជាតិលេខពីរខ្ទង់"),
+    ("connecting", "Provincial road", "ផ្លូវខេត្ត"),
+    ("minor", "Local / rural road", "ផ្លូវជនបទ"),
+    ("track", "Track / cart track", "ផ្លូវរទេះ"),
+    ("path", "Footpath", "ផ្លូវលំ"),
+    ("ferry", "Ferry", "សាឡាង"),
+    ("river", "River", "ទន្លេ"),
+    ("stream", "Stream", "អូរ"),
+    ("intermittent", "Intermittent stream", "អូររដូវ"),
+    ("canal_large", "Canal (large)", "ប្រឡាយធំ"),
+    ("canal", "Canal", "ប្រឡាយ"),
+    ("canal_abandoned", "Abandoned canal", "ប្រឡាយបោះបង់"),
+    ("drain", "Drain / ditch", "ប្រឡាយបង្ហូរទឹក"),
+    ("dam", "Dam", "ទំនប់"),
+    ("dam_masonry", "Dam (masonry)", "ទំនប់បេតុង"),
+    ("levee", "Levee / dyke", "ភ្លឺ / ទំនប់ការពារ"),
+    ("rail", "Railway", "ផ្លូវដែក"),
+    ("rail_construction", "Railway under construction", "ផ្លូវដែកកំពុងសាងសង់"),
+    ("rail_proposed", "Proposed railway", "ផ្លូវដែកគម្រោង"),
+    ("contour", "Contour", "ខ្សែកម្រិតកម្ពស់"),
+    ("index", "Index contour", "ខ្សែកម្រិតកម្ពស់មេ"),
+    ("other", "Other", "ផ្សេងៗ"),
+    ("water_area", "Water", "ផ្ទៃទឹក"),
+    ("sea", "Sea", "សមុទ្រ"),
+    ("flood", "Flood extent", "តំបន់លិចទឹក"),
+    ("protected", "Protected area", "តំបន់ការពារ"),
+    ("buildings", "Buildings", "អគារ"),
+    ("surrounding", "Neighbouring countries", "ប្រទេសជិតខាង"),
+    ("admin_country", "Country boundary", "ព្រំដែនប្រទេស"),
+    ("admin_province", "Province boundary", "ព្រំប្រទល់ខេត្ត"),
+    ("admin_district", "District boundary", "ព្រំប្រទល់ស្រុក"),
+    ("admin_commune", "Commune boundary", "ព្រំប្រទល់ឃុំ"),
+    ("place_province", "Provincial capital", "ទីរួមខេត្ត"),
+    ("place_district", "District town", "ទីរួមស្រុក"),
+    ("place_commune", "Commune", "ឃុំ"),
+    ("place_village", "Village", "ភូមិ"),
+    ("poi_temple", "Pagoda", "វត្ត"),
+    ("poi_school", "School", "សាលារៀន"),
+    ("poi_health", "Health centre", "មណ្ឌលសុខភាព"),
+    ("poi_hospital", "Hospital", "មន្ទីរពេទ្យ"),
+    ("spot_height", "Spot height", "ចំណុចកម្ពស់"),
+];
+
+fn class_label(class: &str, khmer: bool) -> String {
+    CLASS_LABELS.iter().find(|(c, ..)| *c == class).map_or_else(|| class.to_string(), |(_, en, km)| if khmer { km } else { en }.to_string())
+}
+
+// ------------------------------------------------------------------- geology
+/// Geologic ages young to old: key, colour, keywords (Geo Relief Poster's `AGES`).
+const AGES: &[(&str, &str, &[&str])] = &[
+    (
+        "holocene",
+        "#f5efd2",
+        &[
+            "holocene",
+            "recent",
+            "young alluvi",
+            "alluvi",
+            "floodplain",
+            "flood plain",
+            "marsh",
+            "swamp",
+            "mangrove",
+            "beach",
+            "lacustrine",
+            "deltaic",
+            "delta",
+            "fluvial",
+            "colluvi",
+            "sand dune",
+            "tidal",
+        ],
+    ),
+    ("quaternary", "#f1e4a0", &["quaternary", "quarternary"]),
+    ("pleistocene", "#ead77a", &["pleistocene", "old alluvi", "older alluvi", "terrace", "laterit"]),
+    ("neogene", "#f6c343", &["neogene", "pliocene", "miocene", "upper tertiary", "late tertiary"]),
+    ("tertiary", "#f0a94a", &["tertiary", "cenozoic", "cainozoic"]),
+    ("paleogene", "#ec8f4a", &["paleogene", "palaeogene", "oligocene", "eocene", "paleocene", "palaeocene"]),
+    ("cretaceous", "#6fb94a", &["cretaceous", "cretacious"]),
+    ("jurassic", "#2f9e7a", &["jurassic", "jura-", "jura "]),
+    ("mesozoic", "#4fae68", &["mesozoic", "indosinian"]),
+    ("triassic", "#9a5bb0", &["triassic", "trias"]),
+    ("permian", "#3f6fbf", &["permian", "permo"]),
+    ("carboniferous", "#5a9bc4", &["carbonif", "mississippian", "pennsylvanian"]),
+    ("devonian", "#b0794a", &["devonian", "devono", "siluro-devon"]),
+    ("lower_paleozoic", "#7fb8b0", &["silurian", "ordovician", "cambrian", "lower paleozoic", "early paleozoic"]),
+    ("paleozoic", "#6a8fc9", &["paleozoic", "palaeozoic"]),
+    ("precambrian", "#c25b86", &["precambrian", "pre-cambrian", "proterozoic", "archean", "archaean"]),
+];
+
+/// Rock types that override the age colour: key, legend group, colour, keywords.
+const ROCKS: &[(&str, u8, &str, &[&str])] = &[
+    ("water", 4, "#c7dde9", &["water body", "waterbody", "water", "lake", "reservoir", "river"]),
+    ("ultramafic", 2, "#4b2e83", &["ultramafic", "serpentin", "peridotit", "ophiolit", "ultrabasic"]),
+    (
+        "granite",
+        2,
+        "#e0262f",
+        &["granit", "granodiorit", "monzonit", "syenit", "adamellit", "felsic intrusive", "acid intrusive", "plutonic", "pluton"],
+    ),
+    ("mafic_intrusive", 2, "#a3172f", &["gabbro", "diorit", "mafic intrusive", "basic intrusive", "intrusive"]),
+    ("basalt", 1, "#b04a8f", &["basalt", "dolerit", "mafic volcanic", "basic volcanic"]),
+    ("volcanic", 1, "#e57ea8", &["volcanic", "andesit", "rhyolit", "dacit", "tuff", "ignimbrit", "pyroclast", "volcano"]),
+    (
+        "metamorphic",
+        3,
+        "#8c6bb8",
+        &["metamorph", "gneiss", "schist", "marble", "quartzite", "phyllite", "migmatit", "slate", "hornfels", "amphibolit"],
+    ),
+];
+
+const GEO_FALLBACK: [&str; 10] =
+    ["#c9a0dc", "#8fcfbf", "#f7b267", "#a3c4f3", "#d4a373", "#b8e0a8", "#f28482", "#cdb4db", "#e9c46a", "#84a59d"];
+const SHADE_STEPS: [f64; 10] = [0.0, 0.11, -0.11, 0.2, -0.2, 0.06, -0.06, 0.16, -0.16, 0.25];
+
+/// The age whose keyword comes earliest in a unit's name.
+fn age_of(lname: &str) -> Option<usize> {
+    let mut best: Option<(usize, usize, usize)> = None; // position, age, keyword length
+    for (i, (_, _, kws)) in AGES.iter().enumerate() {
+        for kw in *kws {
+            if let Some(pos) = lname.find(kw)
+                && best.is_none_or(|(bp, _, bl)| pos < bp || (pos == bp && kw.len() > bl))
+            {
+                best = Some((pos, i, kw.len()));
+            }
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// A geologic unit: (legend group, age rank, colour), as Geo Relief Poster classes one.
+pub(crate) fn geology_class(name: &str) -> (u8, usize, String) {
+    let lname = format!(" {} ", name.to_lowercase().replace('_', " "));
+    let mut age = age_of(&lname);
+    if age == Some(1) && AGES[0].2.iter().any(|k| lname.contains(k)) {
+        age = Some(0); // recent alluvium and the like keep the palest tone
+    }
+    let rank = age.unwrap_or(99);
+    if let Some((_, group, colour, _)) = ROCKS.iter().find(|(_, _, _, kws)| kws.iter().any(|k| lname.contains(k))) {
+        return (*group, rank, colour.to_string());
+    }
+    match age {
+        Some(a) => (0, rank, AGES[a].1.to_string()),
+        None => {
+            // A stable colour from the name.
+            let h = name.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
+            (5, rank, GEO_FALLBACK[h as usize % GEO_FALLBACK.len()].to_string())
+        }
+    }
+}
+
+/// How many geologic words a list of values holds.
+fn geology_hits(values: &[String]) -> usize {
+    values
+        .iter()
+        .filter(|v| {
+            let l = format!(" {} ", v.to_lowercase());
+            AGES.iter().any(|(_, _, k)| k.iter().any(|w| l.contains(w))) || ROCKS.iter().any(|(_, _, _, k)| k.iter().any(|w| l.contains(w)))
+        })
+        .count()
+}
+
+fn hex_rgb(hex: &str) -> (f64, f64, f64) {
+    let h = hex.trim_start_matches('#');
+    let c = |i: usize| f64::from(u8::from_str_radix(h.get(i..i + 2).unwrap_or("80"), 16).unwrap_or(128)) / 255.0;
+    (c(0), c(2), c(4))
+}
+
+/// A colour lighter (delta > 0) or darker, its hue and saturation kept (HLS lightness).
+pub(crate) fn shade(hex: &str, delta: f64) -> String {
+    let (r, g, b) = hex_rgb(hex);
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let l = f64::midpoint(mx, mn);
+    let (h, s) = if (mx - mn).abs() < 1e-12 {
+        (0.0, 0.0)
+    } else {
+        let d = mx - mn;
+        let s = if l > 0.5 { d / (2.0 - mx - mn) } else { d / (mx + mn) };
+        let h = if (mx - r).abs() < 1e-12 {
+            (g - b) / d + if g < b { 6.0 } else { 0.0 }
+        } else if (mx - g).abs() < 1e-12 {
+            (b - r) / d + 2.0
+        } else {
+            (r - g) / d + 4.0
+        };
+        (h / 6.0, s)
+    };
+    let l = (l + delta).clamp(0.12, 0.93);
+    let (r, g, b) = if s == 0.0 {
+        (l, l, l)
+    } else {
+        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+        let p = 2.0 * l - q;
+        let hue = |mut t: f64| {
+            if t < 0.0 {
+                t += 1.0;
+            }
+            if t > 1.0 {
+                t -= 1.0;
+            }
+            if t < 1.0 / 6.0 {
+                p + (q - p) * 6.0 * t
+            } else if t < 0.5 {
+                q
+            } else if t < 2.0 / 3.0 {
+                p + (q - p) * (2.0 / 3.0 - t) * 6.0
+            } else {
+                p
+            }
+        };
+        (hue(h + 1.0 / 3.0), hue(h), hue(h - 1.0 / 3.0))
+    };
+    let to = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    format!("#{:02x}{:02x}{:02x}", to(r), to(g), to(b))
+}
+
+// ------------------------------------------------------------------ styling
+/// What [`style_layer`] needs from a layer, read before it changes anything.
+struct Facts {
+    name: String,
+    geometry: GeometryType,
+    /// Each field: name, numeric, its distinct values (at most 251).
+    fields: Vec<(String, bool, Vec<String>)>,
+    features: usize,
+}
+
+fn facts(s: &Session, id: u32) -> Result<Facts, String> {
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let ds = &l.dataset;
+    let rows = l.visible_rows();
+    let fields = ds.fields.iter().enumerate().map(|(i, f)| (f.name.clone(), f.ty.is_numeric(), ds.unique_values(i, &rows, 251))).collect();
+    Ok(Facts { name: l.name.clone(), geometry: l.geometry_type(), fields, features: ds.features.len() })
+}
+
+fn is_khmer(text: &str) -> bool {
+    text.chars().any(|c| ('\u{1780}'..='\u{17FF}').contains(&c))
+}
+
+/// The field to label by: one whose names are in Khmer first, then an English name.
+fn label_field(facts: &Facts) -> Option<String> {
+    let text: Vec<&(String, bool, Vec<String>)> =
+        facts.fields.iter().filter(|(_, numeric, values)| !numeric && !values.is_empty()).collect();
+    const KH: [&str; 6] = ["name_kh", "name_km", "namekh", "comname_kh", "disname_kh", "proname_kh"];
+    let khmer_values = |v: &[String]| v.iter().take(20).any(|x| is_khmer(x));
+    let kh = KH.iter().find_map(|want| text.iter().find(|(n, _, v)| n.eq_ignore_ascii_case(want) && khmer_values(v))).or_else(|| {
+        text.iter().find(|(n, _, v)| {
+            let n = n.to_lowercase();
+            (n.contains("kh") || n.contains("km")) && khmer_values(v)
+        })
+    });
+    if let Some((n, ..)) = kh {
+        return Some(n.clone());
+    }
+    const EN: [&str; 17] = [
+        "name_en",
+        "name_e",
+        "nameen",
+        "name_eng",
+        "name",
+        "vil_name",
+        "vill_name",
+        "com_name",
+        "comm_name",
+        "dis_name",
+        "dist_name",
+        "prov_name",
+        "pro_name",
+        "school_nam",
+        "facilitnam",
+        "place_name",
+        "label",
+    ];
+    EN.iter().find_map(|want| text.iter().find(|(n, ..)| n.eq_ignore_ascii_case(want)).map(|(n, ..)| n.clone())).or_else(|| {
+        text.iter()
+            .find(|(n, ..)| {
+                let n = n.to_lowercase();
+                n.ends_with("name") || n.ends_with("_nam") || n.ends_with("_nm")
+            })
+            .map(|(n, ..)| n.clone())
+    })
+}
+
+fn quote_text(v: &str) -> String {
+    format!("'{}'", v.replace('\'', "''"))
+}
+
+fn quote_field(f: &str) -> String {
+    format!("\"{}\"", f.replace('"', "\"\""))
+}
+
+/// The class expression: each class the values of one or more fields put in it, else `other`
+/// (TopoStyler's `build_class_expression`). Answers it, the fields used and the classes found.
+fn class_expression(facts: &Facts, role: &str, rules: Rules) -> Option<(String, Vec<String>, Vec<&'static str>)> {
+    let mut pairs: Vec<(String, String, &'static str)> = Vec::new();
+    // Cambodian hydrography by its numeric code.
+    if matches!(role, "rivers" | "canals" | "dams")
+        && let Some((f, _, values)) =
+            facts.fields.iter().find(|(n, numeric, v)| n.eq_ignore_ascii_case("code") && *numeric && !v.is_empty())
+    {
+        let hits: Vec<(String, &str)> = values
+            .iter()
+            .filter_map(|v| {
+                let n = v.trim().parse::<f64>().ok()? as i64;
+                KH_HYDRO_CODES.iter().find(|(c, _)| *c == n).map(|(_, class)| (v.clone(), *class))
+            })
+            .collect();
+        if hits.len() as f64 >= 0.6 * values.len() as f64 {
+            pairs.extend(hits.into_iter().map(|(v, c)| (f.clone(), v, c)));
+        }
+    }
+    if pairs.is_empty() {
+        // Text fields, scored by how many classes their values give and how many they explain.
+        let mut scored: Vec<(f64, &String, Vec<(String, &'static str)>)> = facts
+            .fields
+            .iter()
+            .filter(|(_, numeric, values)| !numeric && !values.is_empty() && values.len() <= 250)
+            .filter_map(|(name, _, values)| {
+                let mapping: Vec<(String, &'static str)> =
+                    values.iter().filter_map(|v| classify_value(v, rules).map(|c| (v.clone(), c))).collect();
+                if mapping.is_empty() {
+                    return None;
+                }
+                let mut distinct: Vec<&str> = mapping.iter().map(|m| m.1).collect();
+                distinct.sort_unstable();
+                distinct.dedup();
+                let coverage = mapping.len() as f64 / values.len() as f64;
+                Some((distinct.len() as f64 * (0.5 + coverage), name, mapping))
+            })
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Roads: a type and a surface field may each add classes.
+        let take = if role == "roads" { 3 } else { 1 };
+        for (_, f, mapping) in scored.into_iter().take(take) {
+            pairs.extend(mapping.into_iter().map(|(v, c)| (f.clone(), v, c)));
+        }
+    }
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut fields: Vec<String> = Vec::new();
+    let mut found = Vec::new();
+    let mut whens = Vec::new();
+    for (class, _) in rules {
+        let mut conds = Vec::new();
+        let mut by_field: Vec<(&String, Vec<&String>)> = Vec::new();
+        for (f, v, c) in &pairs {
+            if c == class {
+                match by_field.iter_mut().find(|(bf, _)| *bf == f) {
+                    Some((_, vs)) => vs.push(v),
+                    None => by_field.push((f, vec![v])),
+                }
+            }
+        }
+        for (f, vs) in &by_field {
+            if !fields.contains(f) {
+                fields.push((*f).clone());
+            }
+            conds.push(format!("{} IN ({})", quote_field(f), vs.iter().map(|v| quote_text(v)).collect::<Vec<_>>().join(", ")));
+        }
+        if !conds.is_empty() {
+            found.push(*class);
+            whens.push(format!("WHEN {} THEN '{class}'", conds.join(" OR ")));
+        }
+    }
+    Some((format!("CASE {} ELSE 'other' END", whens.join(" ")), fields, found))
+}
+
+/// Points per millimetre of TopoStyler's print widths, a little under true size for the screen.
+const PT: f64 = 2.0;
+
+/// One stroke of a line class: colour, width in mm, dash in mm, drawing level.
+fn stroke(color: &str, mm: f64, dash: Option<[f64; 2]>, level: u8) -> Value {
+    let mut v = json!({"color": color, "width": mm * PT, "cap": "round", "join": "round", "level": level});
+    if let Some([d, g]) = dash {
+        v["dash"] = json!([d * PT, g * PT]);
+        v["cap"] = json!("flat");
+    }
+    v
+}
+
+fn line_spec(role: &str, class: &str, pal: &str) -> Vec<Value> {
+    let c = |k: &str| colour(pal, k);
+    match (role, class) {
+        ("roads", "motorway") => {
+            vec![stroke(c("casing"), 2.3, None, 6), stroke(c("motorway"), 1.7, None, 13), stroke("#FFFFFF", 0.15, None, 14)]
+        }
+        ("roads", "main") => vec![stroke(c("main_casing"), 1.9, None, 5), stroke(c("main"), 1.4, None, 12)],
+        ("roads", "secondary") => vec![stroke(c("main_casing"), 1.55, None, 4), stroke(c("secondary"), 1.1, None, 11)],
+        ("roads", "connecting") => vec![stroke(c("casing"), 1.25, None, 3), stroke(c("minor"), 0.85, None, 10)],
+        ("roads", "minor") => vec![stroke(c("casing"), 0.9, None, 2), stroke(c("minor"), 0.55, None, 9)],
+        ("roads", "track") => vec![stroke(c("track"), 0.28, None, 1)],
+        ("roads", "path") => vec![stroke(c("path"), 0.22, Some([1.2, 0.7]), 1)],
+        ("roads", "ferry") => vec![stroke(c("ferry"), 0.35, Some([1.5, 1.0]), 1)],
+        ("roads", _) => vec![stroke(c("casing"), 0.8, None, 2), stroke(c("minor"), 0.5, None, 8)],
+        ("railway", "rail_construction") => vec![stroke(c("rail"), 0.6, Some([1.6, 1.0]), 1)],
+        ("railway", "rail_proposed") => vec![stroke("#8E8E8E", 0.4, Some([0.6, 0.9]), 1)],
+        ("railway", _) => vec![stroke(c("rail"), 0.9, None, 1), stroke(c("rail_inner"), 0.38, Some([2.4, 2.4]), 2)],
+        (_, "river") => vec![stroke(c("river"), 0.7, None, 1)],
+        (_, "canal_large") => vec![stroke(c("river"), 0.55, None, 1)],
+        (_, "canal") => vec![stroke(c("river"), 0.3, None, 1)],
+        (_, "canal_abandoned") => vec![stroke(&format!("{}A0", c("river")), 0.25, Some([0.8, 0.8]), 1)],
+        (_, "drain") => vec![stroke(c("river"), 0.2, None, 1)],
+        (_, "intermittent") => vec![stroke(c("river"), 0.3, Some([1.6, 0.8]), 1)],
+        (_, "dam") => vec![stroke(c("building"), 0.7, None, 1)],
+        (_, "dam_masonry") => vec![stroke(c("building"), 0.9, None, 1)],
+        (_, "levee") => vec![stroke("#6E6E6E", 0.3, None, 1)],
+        ("contours", "index") => vec![stroke(c("contour_index"), 0.3, None, 1)],
+        ("contours", _) => vec![stroke(c("contour"), 0.15, None, 1)],
+        _ => vec![stroke(c("river"), 0.35, None, 1)],
+    }
+}
+
+/// A land-cover class's fill colour, outline and pattern on top (TopoStyler's `_lc_symbol`).
+fn landcover_spec(class: &str, pal: &str) -> (String, String, Option<Value>) {
+    let c = |k: &str| colour(pal, k).to_string();
+    let none = "#FFFFFF00".to_string();
+    let hatch = |color: String, angle: f64, spacing_mm: f64, width_mm: f64| {
+        Some(json!({"color": color, "pattern": "hatch", "angle": angle, "spacing": spacing_mm * PT, "width": width_mm * PT}))
+    };
+    let dots = |color: String, size_mm: f64, spacing_mm: f64| {
+        Some(json!({"color": color, "pattern": "dots", "marker": "circle", "size": size_mm * PT, "spacing": spacing_mm * PT}))
+    };
+    match class {
+        "forest" => (c("forest"), c("forest_edge"), None),
+        "forest_open" => (c("forest_open"), c("forest_edge"), dots(c("tree_dot"), 0.5, 4.0)),
+        "forest_wet" => (c("forest"), c("forest_edge"), hatch(c("marsh"), 0.0, 1.1, 0.2)),
+        "plantation" => (c("plantation"), none, dots(c("orchard_dot"), 0.6, 1.7)),
+        "orchard" => (c("grass"), none, dots(c("orchard_dot"), 0.55, 1.6)),
+        "scrub" | "scrub_wet" => (c("scrub"), none, if class == "scrub_wet" { hatch(c("marsh"), 0.0, 1.1, 0.2) } else { None }),
+        "grass" => (c("grass"), none, None),
+        "grass_wet" | "marsh" => (c("grass"), none, hatch(c("marsh"), 0.0, 1.1, 0.2)),
+        "paddy" => (c("paddy"), none, hatch(c("paddy_mark"), 0.0, 1.5, 0.15)),
+        "crop" => (c("crop"), none, hatch(c("crop_mark"), 90.0, 1.8, 0.12)),
+        "water" => (c("water"), c("water_edge"), None),
+        "aquaculture" => (c("aquaculture"), c("water_edge"), hatch(c("water_edge"), 0.0, 1.6, 0.1)),
+        "sand" => (c("sand"), none, None),
+        "rock" => (c("rock"), none, hatch(c("rock_hatch"), 45.0, 1.0, 0.12)),
+        "bare" => (c("bare"), none, None),
+        "urban" => (c("urban"), c("urban_hatch"), hatch(c("urban_hatch"), 45.0, 0.9, 0.12)),
+        "industrial" => (c("industrial"), c("urban_hatch"), hatch(c("urban_hatch"), -45.0, 1.2, 0.12)),
+        _ => (c("grass"), none, None),
+    }
+}
+
+/// The best elevation field of a contour layer and its interval (the smallest step between levels).
+fn contour_interval(facts: &Facts) -> Option<(String, f64)> {
+    const ELEV: [&str; 9] = ["elev", "elevation", "height", "contour", "alt", "altitude", "z", "hoehe", "ele"];
+    let (name, _, values) =
+        ELEV.iter().find_map(|want| facts.fields.iter().find(|(n, numeric, _)| *numeric && n.eq_ignore_ascii_case(want)))?;
+    let mut v: Vec<f64> = values.iter().filter_map(|x| x.trim().parse::<f64>().ok()).collect();
+    v.sort_by(f64::total_cmp);
+    v.dedup();
+    let step = v.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 1e-9).fold(f64::INFINITY, f64::min);
+    step.is_finite().then(|| (name.clone(), step))
+}
+
+/// Styles one layer as a topographic map would, when its name tells what it shows. Answers
+/// `None` for a layer it doesn't recognise, changing nothing.
+pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khmer: bool) -> Result<Option<Value>, String> {
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.is_raster() || l.graphics {
+        return Ok(None);
+    }
+    let facts = facts(s, id)?;
+    let names: Vec<String> = facts.fields.iter().map(|f| f.0.clone()).collect();
+    let mut role = detect_role(&facts.name, &names, facts.geometry);
+    // A polygon layer of geologic units is told by its values too.
+    if role == "generic_polygon"
+        && facts.fields.iter().any(|(_, numeric, v)| !numeric && v.len() >= 2 && v.len() <= 64 && geology_hits(v) * 10 >= v.len() * 4)
+    {
+        role = "geology";
+    }
+    if role.starts_with("generic") || role == "skip" {
+        return Ok(None);
+    }
+    let c = |k: &str| colour(pal, k).to_string();
+    let lid = json!(id);
+    let mut out = json!({"type": "topographic", "role": role, "roleLabel": class_label(role, khmer), "palette": pal});
+    let mut classes: Vec<String> = Vec::new();
+    let mut field: Option<String> = None;
+    match role {
+        "geology" => {
+            // The unit-name field: "name" if it has geologic words, else the field with most.
+            let pick = facts
+                .fields
+                .iter()
+                .filter(|(_, numeric, v)| !numeric && !v.is_empty() && v.len() <= rustgis_map::symbology::MAX_UNIQUE)
+                .map(|(n, _, v)| (geology_hits(v) * 2 + usize::from(n.eq_ignore_ascii_case("name")), n, v))
+                .filter(|(hits, ..)| *hits > 1)
+                .max_by_key(|(hits, ..)| *hits);
+            let Some((_, f, values)) = pick else { return Ok(None) };
+            s.run("layer.symbology", &json!({"layer": lid, "type": "unique", "field": f}))?;
+            let mut by_value: Vec<(String, u8, usize, String)> = values
+                .iter()
+                .map(|v| {
+                    let (g, a, col) = geology_class(v);
+                    (v.clone(), g, a, col)
+                })
+                .collect();
+            by_value.sort_by(|a, b| (a.1, a.2, a.0.to_lowercase()).cmp(&(b.1, b.2, b.0.to_lowercase())));
+            // Units with one base colour get lighter and darker shades.
+            let mut used: Vec<(String, usize)> = Vec::new();
+            for (v, _, _, base) in &by_value {
+                let n = match used.iter_mut().find(|(b, _)| b == base) {
+                    Some((_, n)) => {
+                        *n += 1;
+                        *n - 1
+                    }
+                    None => {
+                        used.push((base.clone(), 1));
+                        0
+                    }
+                };
+                let col = if n == 0 { base.clone() } else { shade(base, SHADE_STEPS[n % SHADE_STEPS.len()]) };
+                let _ = s.run("layer.classStyle", &json!({"layer": lid, "value": v, "color": col, "outline": "#5A504866"}));
+                classes.push(v.clone());
+            }
+            let _ = s.run("layer.orderClasses", &json!({"layer": lid, "values": classes}));
+            field = Some(f.clone());
+        }
+        "landcover" | "roads" | "railway" | "rivers" | "canals" | "dams" | "contours" => {
+            let classed = if role == "contours" {
+                contour_interval(&facts).map(|(f, step)| {
+                    let every = step * 5.0;
+                    (
+                        format!("CASE WHEN {} % {every} = 0 THEN 'index' ELSE 'contour' END", quote_field(&f)),
+                        vec![f],
+                        vec!["index", "contour"],
+                    )
+                })
+            } else {
+                rules_for(role).and_then(|r| class_expression(&facts, role, r))
+            };
+            let (expression, used, found) = match classed {
+                Some((e, u, f)) => (e, u, f.iter().map(|c| c.to_string()).chain(std::iter::once("other".to_string())).collect::<Vec<_>>()),
+                None => {
+                    // No field to class by: the whole layer as its most common kind.
+                    let one = match role {
+                        "landcover" => "forest",
+                        "roads" => "minor",
+                        "railway" => "rail",
+                        "canals" => "canal",
+                        "dams" => "levee",
+                        "contours" => "contour",
+                        _ => "stream",
+                    };
+                    (format!("'{one}'"), Vec::new(), vec![one.to_string()])
+                }
+            };
+            s.run("layer.symbology", &json!({"layer": lid, "type": "unique", "expression": expression}))?;
+            for class in &found {
+                let label = class_label(class, khmer);
+                if facts.geometry == GeometryType::Polygon {
+                    let (fill, outline, pattern) = landcover_spec(class, pal);
+                    let _ = s.run(
+                        "layer.classStyle",
+                        &json!({"layer": lid, "value": class, "color": format!("{fill}FF"), "outline": outline, "label": label}),
+                    );
+                    if let Some(p) = pattern {
+                        let _ = s.run(
+                            "layer.fillLayers",
+                            &json!({"layer": lid, "value": class, "fills": [{"color": fill, "pattern": "solid"}, p]}),
+                        );
+                    }
+                } else {
+                    let strokes = line_spec(role, class, pal);
+                    let top = strokes.last().and_then(|v| v["color"].as_str()).unwrap_or("#808080").to_string();
+                    let _ = s.run("layer.classStyle", &json!({"layer": lid, "value": class, "color": top, "label": label}));
+                    let _ = s.run("layer.lineStrokes", &json!({"layer": lid, "value": class, "strokes": strokes}));
+                }
+            }
+            let _ = s.run("layer.orderClasses", &json!({"layer": lid, "values": found}));
+            if role == "roads" || role == "railway" {
+                // Every casing under every fill, so junctions join cleanly.
+                let _ = s.run("layer.strokeLevels", &json!({"layer": lid, "on": true}));
+            }
+            classes = found;
+            field = (!used.is_empty()).then(|| used.join(", "));
+        }
+        _ => {
+            // One symbol for the whole layer.
+            s.run("layer.symbology", &json!({"layer": lid, "type": "unique", "expression": format!("'{role}'")}))?;
+            let label = class_label(role, khmer);
+            let class = |s: &mut Session, color: String, outline: String| {
+                let _ =
+                    s.run("layer.classStyle", &json!({"layer": lid, "value": role, "color": color, "outline": outline, "label": label}));
+            };
+            match role {
+                "water_area" | "sea" => {
+                    class(s, format!("{}FF", c("water")), c("water_edge"));
+                    let _ = s.run("layer.outline", &json!({"layer": lid, "width": 0.35}));
+                }
+                "flood" => {
+                    class(s, "#FFFFFF00".into(), c("flood"));
+                    let _ = s.run("layer.fillLayers", &json!({"layer": lid, "value": role, "fills": [{"color": format!("{}6E", c("flood")), "pattern": "hatch", "angle": 45, "spacing": 2.0 * PT, "width": 0.18 * PT}]}));
+                    let _ = s.run("layer.outline", &json!({"layer": lid, "width": 0.6, "dash": [3.4, 2.3]}));
+                }
+                "protected" => {
+                    class(s, format!("{}1A", c("protected")), c("protected"));
+                    let _ = s.run("layer.outline", &json!({"layer": lid, "width": 1.6}));
+                }
+                "buildings" => class(s, format!("{}FF", c("building")), c("building")),
+                "surrounding" => {
+                    class(s, format!("{}FF", c("surrounding")), c("surrounding_line"));
+                    let _ = s.run("layer.outline", &json!({"layer": lid, "width": 0.5}));
+                }
+                "admin_country" | "admin_province" | "admin_district" | "admin_commune" => {
+                    let (width, dash): (f64, Option<[f64; 4]>) = match role {
+                        "admin_country" => (2.2, Some([8.0, 2.0, 1.5, 2.0])),
+                        "admin_province" => (1.5, Some([6.0, 1.8, 1.2, 1.8])),
+                        "admin_district" => (0.9, Some([4.0, 1.5, 1.0, 1.5])),
+                        _ => (0.5, Some([2.5, 1.2, 2.5, 1.2])),
+                    };
+                    if facts.geometry == GeometryType::Polygon {
+                        class(s, "#FFFFFF00".into(), c("admin_line"));
+                        let mut q = json!({"layer": lid, "width": width});
+                        if let Some(d) = dash {
+                            q["dash"] = json!(d);
+                        }
+                        let _ = s.run("layer.outline", &q);
+                        if matches!(role, "admin_country" | "admin_province") {
+                            // A translucent band inside the line, as on the national sheets.
+                            let band = format!("{}55", c("admin_band"));
+                            let _ = s.run("layer.fillLayers", &json!({"layer": lid, "value": role, "fills": [{"color": band, "pattern": "shapeburst", "color2": "#FFFFFF00", "distance": if role == "admin_country" { 9.0 } else { 6.0 }}]}));
+                        }
+                    } else {
+                        class(s, c("admin_line"), c("admin_line"));
+                        let mut st = json!({"color": c("admin_line"), "width": width});
+                        if let Some(d) = dash {
+                            st["dash"] = json!(d);
+                        }
+                        let _ = s.run("layer.lineStrokes", &json!({"layer": lid, "value": role, "strokes": [st]}));
+                    }
+                }
+                _ => {
+                    // Points: places and points of interest.
+                    let (shape, size, color) = match role {
+                        "place_province" => ("circle", 8.0, c("text")),
+                        "place_district" => ("circle", 6.0, c("text")),
+                        "place_commune" => ("circle", 4.5, c("text")),
+                        "place_village" => ("square", 3.5, c("text")),
+                        "poi_temple" => ("star", 7.0, c("temple")),
+                        "poi_school" => ("square", 5.5, c("school")),
+                        "poi_health" => ("diamond", 6.0, c("health")),
+                        "poi_hospital" => ("square", 7.0, c("health")),
+                        "spot_height" => ("triangle", 5.0, c("poi")),
+                        _ => ("circle", 5.0, c("poi")),
+                    };
+                    let outline = if role == "place_province" || role == "place_district" { "#FFFFFF".to_string() } else { color.clone() };
+                    class(s, color, outline);
+                    let _ = s.run("layer.marker", &json!({"layer": lid, "shape": shape, "size": size}));
+                }
+            }
+            classes = vec![role.to_string()];
+        }
+    }
+    // Labels by a name: places, points of interest, water, areas and boundaries.
+    let labelled = role.starts_with("place_")
+        || role.starts_with("poi_")
+        || matches!(
+            role,
+            "water_area"
+                | "sea"
+                | "protected"
+                | "rivers"
+                | "canals"
+                | "admin_province"
+                | "admin_district"
+                | "admin_commune"
+                | "surrounding"
+                | "spot_height"
+        );
+    let mut label = None;
+    if labels && labelled && facts.features <= 20_000 {
+        let lf =
+            if role == "spot_height" { contour_interval(&facts).map(|x| x.0).or_else(|| label_field(&facts)) } else { label_field(&facts) };
+        if let Some(lf) = lf {
+            let f2 = lf.clone();
+            super::labels::with_labels(s, &json!({"layer": lid}), |labels| {
+                super::labels::class_in(labels, &json!({}))?.field = f2;
+                labels.enabled = true;
+                Ok(())
+            })?;
+            let (size, color, italic, bold) = match role {
+                "water_area" | "rivers" | "canals" => (8.0, c("water_text"), true, false),
+                "sea" => (11.0, c("water_text"), true, false),
+                "protected" => (8.5, c("area_text"), true, false),
+                "admin_province" => (11.0, c("admin_line"), false, true),
+                "admin_district" => (9.0, c("admin_line"), false, false),
+                "admin_commune" => (7.5, c("admin_line"), false, false),
+                "surrounding" => (12.0, "#8C8C88".to_string(), false, true),
+                "place_province" => (11.0, c("text"), false, true),
+                "place_district" => (9.5, c("text"), false, true),
+                "spot_height" => (7.0, c("text"), true, false),
+                _ => (8.0, c("text"), false, false),
+            };
+            let _ =
+                s.run("labels.style", &json!({"layer": lid, "size": size, "color": color, "italic": italic, "bold": bold, "halo": true}));
+            label = Some(lf);
+        }
+    }
+    out["field"] = json!(field);
+    out["classes"] = json!(classes);
+    out["labels"] = json!(label);
+    Ok(Some(out))
+}
+
+fn draw_rank(role: &str) -> usize {
+    DRAW_ORDER.iter().position(|r| *r == role).unwrap_or(DRAW_ORDER.len())
+}
+
+/// `map.topoStyle`: every vector layer styled by its role, then put in cartographic order.
+fn topo_style_all(s: &mut Session, p: &Value) -> CmdResult {
+    let pal = match p.get("palette").and_then(Value::as_str).unwrap_or("swiss") {
+        x @ ("swiss" | "usgs" | "mono") => x.to_string(),
+        other => return Err(format!("palette is swiss, usgs or mono, not '{other}'")),
+    };
+    let labels = super::b(p, "labels").unwrap_or(true);
+    let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
+    let ids: Vec<(u32, bool, GeometryType, String)> =
+        s.map().layers.iter().map(|l| (l.id, l.is_raster() || l.graphics, l.geometry_type(), l.name.clone())).collect();
+    let mut done = Vec::new();
+    let mut ranks: Vec<(usize, u32)> = Vec::new();
+    for (id, other, g, name) in &ids {
+        if *other {
+            let hill = has(&norm(name), &["hillshade", "hill shade", "relief", "shaded"]);
+            ranks.push((if hill { draw_rank("hillshade") } else { DRAW_ORDER.len() + 1 }, *id));
+            continue;
+        }
+        match style_layer(s, *id, &pal, labels, khmer)? {
+            Some(v) => {
+                ranks.push((draw_rank(v["role"].as_str().unwrap_or("")), *id));
+                done.push(json!({"layer": name, "role": v["role"], "classes": v["classes"], "field": v["field"], "labels": v["labels"]}));
+            }
+            None => {
+                let generic = match g {
+                    GeometryType::Point => "generic_point",
+                    GeometryType::Polyline => "generic_line",
+                    _ => "generic_polygon",
+                };
+                ranks.push((draw_rank(generic), *id));
+            }
+        }
+    }
+    if super::b(p, "order").unwrap_or(true) {
+        ranks.sort_by_key(|r| r.0);
+        // Each to the bottom in turn: the first ends on top.
+        for (_, id) in &ranks {
+            let _ = s.run("layer.move", &json!({"layer": id, "to": 1_000_000}));
+        }
+    }
+    if done.is_empty() {
+        return Err("no layer's name tells what it shows (roads, rivers, land cover, provinces, villages, schools…); Auto Style styles any layer from its attributes".into());
+    }
+    Ok(json!({"styled": done, "palette": pal}))
+}
+
+// --------------------------------------------------------------- sheet index
+/// A sheet series: the sheet's width and height in degrees and its scale.
+fn series(code: &str) -> Option<(f64, f64, u32, &'static str)> {
+    match code {
+        "250k" => Some((1.5, 1.0, 250_000, "1:250 000")),
+        "100k" => Some((0.5, 0.5, 100_000, "1:100 000")),
+        "50k" => Some((0.25, 0.25, 50_000, "1:50 000")),
+        _ => None,
+    }
+}
+
+const EPS: f64 = 1e-9;
+
+/// The 1:100 000 sheet at a place: CCRR, CC = ⌊lon × 2⌋ − 150, RR = ⌊lat × 2⌋ + 9.
+pub(crate) fn id100(lon: f64, lat: f64) -> String {
+    format!("{:02}{:02}", (lon * 2.0 + EPS).floor() as i64 - 150, (lat * 2.0 + EPS).floor() as i64 + 9)
+}
+
+/// The 1:50 000 sheet: its 1:100 000 sheet and quadrant, I (NE), II (SE), III (SW), IV (NW).
+pub(crate) fn id50(lon: f64, lat: f64) -> String {
+    let (c, r) = ((lon * 4.0 + EPS).floor() as i64, (lat * 4.0 + EPS).floor() as i64);
+    let quad = match (r.rem_euclid(2), c.rem_euclid(2)) {
+        (1, 1) => "I",
+        (0, 1) => "II",
+        (0, 0) => "III",
+        _ => "IV",
+    };
+    format!("{} {quad}", id100(lon, lat))
+}
+
+/// The 1:250 000 JOG sheet: 1.5° × 1° inside the 6° × 4° IMW cell, 1–16 row-wise from the NW.
+pub(crate) fn id250(lon: f64, lat: f64) -> String {
+    const IMW: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUV";
+    let zone = ((lon + 180.0) / 6.0).floor() as i64 + 1;
+    let band = (lat.abs() / 4.0).floor() as usize;
+    let lon0 = (zone - 1) as f64 * 6.0 - 180.0;
+    let col = ((lon - lon0) / 1.5 + EPS).floor() as i64;
+    let row =
+        if lat >= 0.0 { ((band as f64 + 1.0) * 4.0 - lat - EPS).floor() as i64 } else { (-lat - band as f64 * 4.0 + EPS).floor() as i64 };
+    let letter = IMW.get(band).map_or('?', |b| char::from(*b));
+    format!("{}{letter} {zone}-{}", if lat >= 0.0 { 'N' } else { 'S' }, row * 4 + col + 1)
+}
+
+type Ring = Vec<(f64, f64)>;
+
+/// A GeoJSON geometry's polygons, each its rings.
+fn polygons(geometry: &Value) -> Vec<Vec<Ring>> {
+    let ring = |r: &Value| -> Ring {
+        r.as_array().into_iter().flatten().filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?))).collect()
+    };
+    let poly = |p: &Value| -> Vec<Ring> { p.as_array().into_iter().flatten().map(ring).collect() };
+    match geometry["type"].as_str() {
+        Some("Polygon") => vec![poly(&geometry["coordinates"])],
+        Some("MultiPolygon") => geometry["coordinates"].as_array().into_iter().flatten().map(poly).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn in_ring(x: f64, y: f64, ring: &[(f64, f64)]) -> bool {
+    let mut inside = false;
+    let n = ring.len();
+    for i in 0..n {
+        let (xi, yi) = ring[i];
+        let (xj, yj) = ring[(i + n - 1) % n];
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Whether a ring's bounding box holds a point: the cheap test before the ring's own.
+fn ring_box_holds(ring: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let (mut w, mut so, mut e, mut n) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for &(px, py) in ring {
+        w = w.min(px);
+        e = e.max(px);
+        so = so.min(py);
+        n = n.max(py);
+    }
+    x >= w && x <= e && y >= so && y <= n
+}
+
+fn in_polygons(x: f64, y: f64, polys: &[Vec<Ring>]) -> bool {
+    polys
+        .iter()
+        .filter(|rings| rings.first().is_some_and(|o| ring_box_holds(o, x, y)))
+        .any(|rings| rings.first().is_some_and(|o| in_ring(x, y, o)) && !rings.iter().skip(1).any(|h| in_ring(x, y, h)))
+}
+
+/// `khgis.sheetIndex`: the topographic sheets over Cambodia (or a box) as a polygon layer.
+fn sheet_index(s: &mut Session, p: &Value) -> CmdResult {
+    let code = p.get("series").and_then(Value::as_str).unwrap_or("100k");
+    let (dx, dy, scale, label) = series(code).ok_or("series is 250k, 100k or 50k")?;
+    let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
+    let country: Value = serde_json::from_str(crate::sample::CAMBODIA_COUNTRY).map_err(|e| e.to_string())?;
+    let land: Vec<Vec<Ring>> = country["features"].as_array().into_iter().flatten().flat_map(|f| polygons(&f["geometry"])).collect();
+    let districts: Value = serde_json::from_str(crate::sample::CAMBODIA_DISTRICTS).map_err(|e| e.to_string())?;
+    let districts: Vec<(Vec<Vec<Ring>>, &Value)> =
+        districts["features"].as_array().into_iter().flatten().map(|f| (polygons(&f["geometry"]), &f["properties"])).collect();
+    let bbox: Option<[f64; 4]> = match p.get("bbox") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) if a.len() == 4 => {
+            let v: Vec<f64> = a.iter().filter_map(Value::as_f64).collect();
+            if v.len() != 4 || v[0] >= v[2] || v[1] >= v[3] || v[0] < -180.0 || v[2] > 180.0 || v[1] < -80.0 || v[3] > 84.0 {
+                return Err("bbox is [west, south, east, north] in degrees".into());
+            }
+            Some([v[0], v[1], v[2], v[3]])
+        }
+        Some(_) => return Err("bbox is [west, south, east, north] in degrees".into()),
+    };
+    let vertices: Vec<(f64, f64)> = land.iter().flatten().flatten().copied().collect();
+    let extent = bbox.unwrap_or_else(|| {
+        vertices.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, &(x, y)| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)])
+    });
+    let samples = |x: f64, y: f64| {
+        (0..6).flat_map(move |i| (0..6).map(move |j| (x + dx * (f64::from(i) + 0.5) / 6.0, y + dy * (f64::from(j) + 0.5) / 6.0)))
+    };
+    let mut features = Vec::new();
+    let (cols, rows) = (
+        ((extent[2] / dx - EPS).floor() - (extent[0] / dx).floor()) as i64 + 1,
+        ((extent[3] / dy - EPS).floor() - (extent[1] / dy).floor()) as i64 + 1,
+    );
+    if cols * rows > 20_000 {
+        return Err(format!("{} sheets are too many for one index; choose a smaller box or a smaller scale", cols * rows));
+    }
+    for ci in 0..cols {
+        for ri in 0..rows {
+            let x = ((extent[0] / dx).floor() + ci as f64) * dx;
+            let y = ((extent[1] / dy).floor() + ri as f64) * dy;
+            // Only the sheets with Cambodian land, unless a box was given.
+            if bbox.is_none()
+                && !vertices.iter().any(|&(vx, vy)| vx >= x && vx < x + dx && vy >= y && vy < y + dy)
+                && !samples(x, y).any(|(sx, sy)| in_polygons(sx, sy, &land))
+            {
+                continue;
+            }
+            let (cx, cy) = (x + dx / 2.0, y + dy / 2.0);
+            let sheet = match code {
+                "250k" => id250(cx, cy),
+                "50k" => id50(cx, cy),
+                _ => id100(cx, cy),
+            };
+            // Named after the district at its centre, else the one most of it lies in.
+            let district = districts.iter().find(|(polys, _)| in_polygons(cx, cy, polys)).or_else(|| {
+                districts
+                    .iter()
+                    .map(|d| (samples(x, y).filter(|&(sx, sy)| in_polygons(sx, sy, &d.0)).count(), d))
+                    .filter(|(n, _)| *n > 0)
+                    .max_by_key(|(n, _)| *n)
+                    .map(|(_, d)| d)
+            });
+            let text = |k: &str| district.and_then(|(_, pr)| pr[k].as_str()).unwrap_or("").to_string();
+            const N: usize = 24;
+            let mut ring = Vec::with_capacity(4 * N + 1);
+            for i in 0..N {
+                ring.push([x + dx * i as f64 / N as f64, y]);
+            }
+            for i in 0..N {
+                ring.push([x + dx, y + dy * i as f64 / N as f64]);
+            }
+            for i in 0..N {
+                ring.push([x + dx - dx * i as f64 / N as f64, y + dy]);
+            }
+            for i in 0..N {
+                ring.push([x, y + dy - dy * i as f64 / N as f64]);
+            }
+            ring.push([x, y]);
+            features.push(json!({
+                "type": "Feature",
+                "properties": {"sheet": sheet, "name": text("name"), "name_km": text("name_km"), "province": text("province"), "province_km": text("province_km"),
+                    "series": label, "scale": scale, "west": x, "south": y, "east": x + dx, "north": y + dy},
+                "geometry": {"type": "Polygon", "coordinates": [ring]},
+            }));
+        }
+    }
+    if features.is_empty() {
+        return Err("no sheet covers the area".into());
+    }
+    let n = features.len();
+    let name = if khmer { format!("ផ្ទាំងផែនទី {label}") } else { format!("Sheet index {label}") };
+    if s.map().layer_by_name(&name).is_some() {
+        let _ = s.run("layer.remove", &json!({"layer": name}));
+    }
+    let fc = json!({"type": "FeatureCollection", "features": features});
+    s.run("layer.addDataText", &json!({"fileName": "sheet_index.geojson", "text": fc.to_string(), "name": name}))?;
+    let _ = s.run("layer.noFill", &json!({"layer": name}));
+    let _ = s.run("layer.outline", &json!({"layer": name, "color": "#C2185B", "width": 1.2}));
+    let _ = s.run("labels.field", &json!({"layer": name, "field": "sheet"}));
+    let _ = s.run("labels.enable", &json!({"layer": name, "on": true}));
+    let _ = s.run("labels.style", &json!({"layer": name, "color": "#C2185B", "size": 9, "bold": true, "halo": true}));
+    Ok(json!({"layer": name, "sheets": n, "series": label}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sheets_are_numbered_as_the_cambodian_series() {
+        // Kampong Chhnang 5933, Pailin 5534, Koh Kong 5532, Kep 5829 (TopoStyler's README).
+        assert_eq!(id100(104.7, 12.25), "5933");
+        assert_eq!(id100(102.6, 12.85), "5534");
+        assert_eq!(id100(102.9, 11.6), "5532");
+        assert_eq!(id100(104.3, 10.45), "5829");
+        assert_eq!(id50(104.9, 12.4), "5933 I");
+        assert_eq!(id50(104.6, 12.1), "5933 III");
+        assert_eq!(id250(102.5, 13.5), "ND 48-9");
+        assert_eq!(id250(104.0, 11.5), "NC 48-2");
+    }
+
+    #[test]
+    fn layer_roles_and_classes_come_from_names_and_values() {
+        let none: Vec<String> = Vec::new();
+        assert_eq!(detect_role("Kh_All_Roads_MPWT2014", &none, GeometryType::Polyline), "roads");
+        assert_eq!(detect_role("Provinces", &none, GeometryType::Polygon), "admin_province");
+        assert_eq!(detect_role("Land cover 2016", &none, GeometryType::Polygon), "landcover");
+        assert_eq!(detect_role("Villages", &none, GeometryType::Point), "place_village");
+        assert_eq!(detect_role("Pagodas", &none, GeometryType::Point), "poi_temple");
+        assert_eq!(detect_role("Geology of Cambodia", &none, GeometryType::Polygon), "geology");
+        assert_eq!(classify_value("Paddy field", LANDCOVER), Some("paddy"));
+        assert_eq!(classify_value("Evergreen forest", LANDCOVER), Some("forest"));
+        assert_eq!(classify_value("National Road", ROADS), Some("main"));
+        assert_eq!(classify_value("Provincial road", ROADS), Some("connecting"));
+        assert_eq!(geology_class("Granite").2, "#e0262f");
+        assert_eq!(geology_class("Quaternary alluvium").2, "#f5efd2");
+        assert_eq!(geology_class("Jurassic sandstone").1, 7);
+        assert_eq!(shade("#808080", 0.0), "#808080");
+    }
+}
