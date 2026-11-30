@@ -134,6 +134,10 @@ pub struct TileLayer {
     /// hillshade).
     #[serde(default, skip_serializing_if = "is_normal")]
     pub blend: crate::effects::Blend,
+    /// KHGIS: its colours adjusted as QGIS's Layer Styling adjusts a raster's: brightness,
+    /// contrast, saturation, hue, greyscale, inverted.
+    #[serde(default, skip_serializing_if = "TileAdjust::is_none")]
+    pub adjust: TileAdjust,
     /// How its pictures are drawn at a size other than their own: smooth (bilinear), as every
     /// tile layer was before, or crisp, each of the picture's pixels a block (#2804).
     #[serde(default = "smooth", skip_serializing_if = "is_smooth")]
@@ -347,6 +351,86 @@ fn is_smooth(r: &crate::raster::Resampling) -> bool {
     *r == smooth()
 }
 
+/// KHGIS: a tile layer's colour adjustments, as QGIS's Layer Styling has them for a raster's
+/// rendering: none by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TileAdjust {
+    /// -1 (black) to 1 (white); 0 leaves it.
+    pub brightness: f32,
+    /// -1 (flat grey) to 1 (most); 0 leaves it.
+    pub contrast: f32,
+    /// -1 (grey) to 1 (twice as vivid); 0 leaves it.
+    pub saturation: f32,
+    /// Degrees round the colour wheel, -180 to 180.
+    pub hue: f32,
+    /// Shades of grey (by luminosity).
+    pub grayscale: bool,
+    /// Each colour turned to its opposite (a dark basemap from a light one).
+    pub invert: bool,
+}
+
+impl TileAdjust {
+    /// Whether it changes nothing.
+    pub fn is_none(&self) -> bool {
+        *self == TileAdjust::default()
+    }
+
+    /// The adjustments within their ranges (anything not a number as none).
+    pub fn clamped(self) -> TileAdjust {
+        let c = |v: f32, lo: f32, hi: f32| if v.is_finite() { v.clamp(lo, hi) } else { 0.0 };
+        TileAdjust {
+            brightness: c(self.brightness, -1.0, 1.0),
+            contrast: c(self.contrast, -1.0, 1.0),
+            saturation: c(self.saturation, -1.0, 1.0),
+            hue: c(self.hue, -180.0, 180.0),
+            ..self
+        }
+    }
+
+    /// Adjusts premultiplied RGBA pixels in place, keeping each one's alpha.
+    pub fn apply(&self, rgba: &mut [u8]) {
+        if self.is_none() {
+            return;
+        }
+        let a = self.clamped();
+        let contrast = if a.contrast >= 0.0 { 1.0 + 3.0 * a.contrast } else { 1.0 + a.contrast };
+        let sat = 1.0 + a.saturation;
+        let (sin, cos) = a.hue.to_radians().sin_cos();
+        for px in rgba.chunks_exact_mut(4) {
+            let alpha = f32::from(px[3]);
+            if alpha == 0.0 {
+                continue;
+            }
+            let k = 255.0 / alpha;
+            let mut c = [f32::from(px[0]) * k / 255.0, f32::from(px[1]) * k / 255.0, f32::from(px[2]) * k / 255.0];
+            if a.hue != 0.0 {
+                // A rotation about the grey axis (YIQ).
+                let y = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+                let i = 0.596 * c[0] - 0.274 * c[1] - 0.322 * c[2];
+                let q = 0.211 * c[0] - 0.523 * c[1] + 0.312 * c[2];
+                let (i, q) = (i * cos - q * sin, i * sin + q * cos);
+                c = [y + 0.956 * i + 0.621 * q, y - 0.272 * i - 0.647 * q, y - 1.106 * i + 1.703 * q];
+            }
+            let grey = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+            for v in &mut c {
+                if a.grayscale {
+                    *v = grey;
+                } else if sat != 1.0 {
+                    *v = grey + (*v - grey) * sat;
+                }
+                *v = (*v - 0.5) * contrast + 0.5 + a.brightness;
+                if a.invert {
+                    *v = 1.0 - *v;
+                }
+            }
+            for (o, v) in px.iter_mut().zip(c) {
+                *o = (v.clamp(0.0, 1.0) * alpha).round() as u8;
+            }
+        }
+    }
+}
+
 fn is_normal(b: &crate::effects::Blend) -> bool {
     *b == crate::effects::Blend::Normal
 }
@@ -396,6 +480,12 @@ pub struct TileRepairs {
 }
 
 impl TileLayer {
+    /// KHGIS: drawn on a picture of its own and composited (a blend mode, or adjusted colours),
+    /// not straight onto the map or by the GPU.
+    pub fn composited(&self) -> bool {
+        self.blend != crate::effects::Blend::Normal || !self.adjust.is_none()
+    }
+
     /// The local archive that Repair Data Source replaces.
     pub fn archive_file(&self) -> Option<&str> {
         (matches!(self.kind, TileKind::PmTiles | TileKind::MbTiles) && is_local_archive(&self.url) && !self.url.starts_with(UPLOAD))
@@ -419,6 +509,7 @@ impl TileLayer {
             overlay: false,
             over: None,
             blend: crate::effects::Blend::Normal,
+            adjust: TileAdjust::default(),
             resampling: smooth(),
             id: String::new(),
             layers: Vec::new(),
@@ -726,6 +817,7 @@ impl TileLayer {
             overlay: _,
             over: _,
             blend: _,
+            adjust: _,
             resampling: _,
             id: _,
             layers: _,

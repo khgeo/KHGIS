@@ -1951,3 +1951,9 @@ Tidy Added Layer Names	សម្អាតឈ្មោះស្រទាប់ដ
 A layer added from a file is named without its extension, with spaces for underscores and dashes, and a number when another layer has its name.	ស្រទាប់ដែលបន្ថែមពីឯកសារ ត្រូវដាក់ឈ្មោះដោយគ្មានកន្ទុយឯកសារ ប្ដូរ _ និង - ទៅជាដកឃ្លា ហើយថែមលេខ បើស្រទាប់ផ្សេងមានឈ្មោះដូចគ្នា។
 Toggle Arranging Added Layers by Geometry	បើក/បិទ ការរៀបស្រទាប់ដែលបន្ថែមតាមធរណីមាត្រ
 Toggle Tidying Added Layer Names	បើក/បិទ ការសម្អាតឈ្មោះស្រទាប់ដែលបន្ថែម
+Nearest neighbour	អ្នកជិតខាងជិតបំផុត (Nearest)
+Bilinear	ទ្វេលីនេអ៊ែរ (Bilinear)
+Color Rendering	ការបង្ហាញពណ៌
+Hue	ពណ៌លាំ (Hue)
+Grayscale	ពណ៌ប្រផេះ
+A dark basemap from a light one	ផែនទីមូលដ្ឋានងងឹត ពីផែនទីភ្លឺ

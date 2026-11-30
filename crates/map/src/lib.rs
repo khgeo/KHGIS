@@ -52,7 +52,7 @@ pub use symbology::{
     LineCap, LineJoin, LineMark, LineMarkers, LineStroke, Marker, MarkerRotation, Picture, Placements, Renderer, SquareSide, SquareTo,
     Symbol,
 };
-pub use tiles::{TileKind, TileLayer};
+pub use tiles::{TileAdjust, TileKind, TileLayer};
 
 /// Where a locked label stays.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
