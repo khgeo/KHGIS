@@ -32,7 +32,11 @@ fn inked(paper: Rgba, background: Option<Rgba>, under: impl FnOnce(&mut Layout),
     let mut layout = Layout::new("Ink", 297.0, 210.0);
     layout.paper = Some(paper);
     under(&mut layout);
-    let id = layout.add("Table", (10.0, 10.0, 40.0, 40.0), ElementKind::Table { frame: 1, layer: "Cities".into(), rows: 3, color: None });
+    let id = layout.add(
+        "Table",
+        (10.0, 10.0, 40.0, 40.0),
+        ElementKind::Table { frame: 1, layer: "Cities".into(), rows: 3, color: None, fields: Vec::new(), text_size: 8.0, header: true },
+    );
     layout.element_mut(id).unwrap().background = background.map(Background::filled);
     over(&mut layout);
     first_ink(&layout, layout.element(id).unwrap())
@@ -910,6 +914,56 @@ fn zooming_a_frame_keeps_the_map_under_the_pointer() {
     assert_eq!(app.session.undo_depth(), undo + 1, "one undo step");
 }
 
+/// A turned frame coarser than the map view's limit zooms about the pointer too (#3362).
+#[test]
+fn zooming_a_turned_world_frame_keeps_the_map_under_the_pointer() {
+    use rustgis_engine::map::layout::{ElementKind, PT_PER_MM, frame_camera};
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "Zoom"})).unwrap();
+    let li = app.session.active_layout.unwrap();
+    let id = app.session.project.layouts[li].first_frame().unwrap();
+    app.run("layout.update", json!({"layout": li, "element": id, "scale": 1.2e9, "bearing": 180, "center": [0.0, 0.0]})).unwrap();
+    let layout = app.session.project.layouts[li].clone();
+    let e = layout.element(id).unwrap().clone();
+    // Beside the centre: half a turn keeps it on the equator, where the resolution for a scale
+    // stays the same.
+    let anchor = (e.x + e.w * 0.55, e.y + e.h / 2.0);
+    // The map point under the anchor, and map units per point.
+    let map_at = |app: &RustGisApp| {
+        let e = app.session.project.layouts[li].element(id).unwrap().clone();
+        let ElementKind::MapFrame { map, center, scale, bearing, .. } = &e.kind else { panic!("not a map frame") };
+        let m = app.session.project.maps.iter().find(|m| m.name.eq_ignore_ascii_case(map)).unwrap();
+        let cam = frame_camera(m, *center, *scale, *bearing, 0.0);
+        let (w, h) = (e.w * PT_PER_MM, e.h * PT_PER_MM);
+        (cam.to_map((anchor.0 - e.x) * PT_PER_MM, (anchor.1 - e.y) * PT_PER_MM, w, h), cam.res)
+    };
+    let before = map_at(&app);
+    super::zoom_frame(&mut app, &layout, li, id, 0.8, anchor);
+    let after = map_at(&app);
+    assert!((after.1 / before.1 - 0.8).abs() < 0.02, "the resolution follows: {before:?} → {after:?}");
+    assert!((after.0.x - before.0.x).hypot(after.0.y - before.0.y) < after.1, "the anchor moved: {before:?} → {after:?}");
+}
+
+/// Zoomed about a far corner of a frame many worlds wide, the centre stops at the map's edge, as
+/// the map view's does, rather than at a meridian turns away (#3362).
+#[test]
+fn zooming_a_very_coarse_turned_frame_keeps_its_centre_on_the_map() {
+    use rustgis_engine::map::layout::ElementKind;
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "Zoom"})).unwrap();
+    let li = app.session.active_layout.unwrap();
+    let id = app.session.project.layouts[li].first_frame().unwrap();
+    app.run("layout.update", json!({"layout": li, "element": id, "scale": 1e10, "bearing": 30, "center": [0.0, 0.0]})).unwrap();
+    let layout = app.session.project.layouts[li].clone();
+    let e = layout.element(id).unwrap().clone();
+    super::zoom_frame(&mut app, &layout, li, id, 0.5, (e.x + e.w, e.y + e.h));
+    let Some(ElementKind::MapFrame { center, scale, .. }) = app.session.project.layouts[li].element(id).map(|e| e.kind.clone()) else {
+        panic!("not a map frame")
+    };
+    assert_eq!(scale, 5e9);
+    assert!(center.x.abs() <= 270.001 && center.y.abs() <= 85.06, "{center:?}");
+}
+
 /// A wheel zoom still waiting is applied, not lost, when another frame is zoomed; one waiting
 /// for a frame of another layout is dropped, never applied to the open layout.
 #[test]
@@ -1573,6 +1627,58 @@ fn the_format_pane_says_the_lines_left_out_of_a_text() {
     h.state_mut().run("layout.update", json!({"element": id, "h": 40})).unwrap();
     h.run_steps(3);
     assert!(h.query_by_label("2 lines don't fit the box").is_none(), "they fit");
+}
+
+/// A table's header is turned off and its text size typed in the Format pane through
+/// layout.update, each one undo step (#3409).
+#[test]
+fn a_table_takes_its_header_and_text_size_in_the_format_pane() {
+    use egui_kittest::kittest::Queryable;
+    use rustgis_engine::map::layout::ElementKind;
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "Listed", "template": "map"})).unwrap();
+    let table = app.run("layout.addElement", json!({"kind": "table", "layer": "Countries"})).unwrap()["element"].as_u64().unwrap() as u32;
+    let li = app.session.active_layout.unwrap();
+    app.layout.selected = Some(table);
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1200.0, 900.0)).build_ui_state(
+        move |ui, app: &mut RustGisApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx(), &[], None);
+                fonts = true;
+                return;
+            }
+            with_format(app, ui);
+        },
+        app,
+    );
+    h.run_steps(3);
+    let headed = |h: &egui_kittest::Harness<'_, RustGisApp>| match &h.state().session.project.layouts[li].element(table).unwrap().kind {
+        ElementKind::Table { header, .. } => *header,
+        _ => panic!("a table"),
+    };
+    for label in ["Rows", "Text size", "Header"] {
+        assert!(h.query_by_label(label).is_some(), "{label}");
+    }
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Header").click();
+    h.run_steps(3);
+    assert!(!headed(&h));
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    h.run_steps(2);
+    assert!(headed(&h), "one step");
+    let size = |h: &egui_kittest::Harness<'_, RustGisApp>| match &h.state().session.project.layouts[li].element(table).unwrap().kind {
+        ElementKind::Table { text_size, .. } => *text_size,
+        _ => panic!("a table"),
+    };
+    let undo = h.state().session.undo_depth();
+    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Text size").focus();
+    h.run();
+    h.event(egui::Event::Text("14".into()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert_eq!(size(&h), 14.0);
+    assert_eq!(h.state().session.undo_depth(), undo + 1, "one step");
 }
 
 /// A scale bar's details are set in the Format pane through layout.update, each one undo step.
@@ -2790,6 +2896,76 @@ fn a_legends_fit_and_layer_names_are_one_undo_step_each() {
     assert_eq!(h.state().session.undo_depth(), depth + 6);
     h.state_mut().run("edit.undo", json!({})).unwrap();
     assert_eq!(set(h.state()), (LegendFit::AdjustColumnsAndSize, LayerNames::Hidden, 1), "one step undoes the columns alone");
+}
+
+/// A legend's Sizes in the Format pane: the value the legend has, set by a command or read from a
+/// file, shown without sending anything, each change one undo step and picking the current one none.
+#[test]
+fn a_legends_sizes_are_picked_in_the_format_pane() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    use rustgis_engine::map::layout::{ElementKind, LegendSizes};
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "Key", "template": "map"})).unwrap();
+    let li = app.session.active_layout.unwrap();
+    let legend = app.session.project.layouts[li].elements.iter().find(|e| matches!(e.kind, ElementKind::Legend { .. })).unwrap().id;
+    app.run("layout.update", json!({"element": legend, "sizes": "nested"})).unwrap();
+    app.layout.selected = Some(legend);
+    let set = |app: &RustGisApp| match &app.session.project.layouts[li].element(legend).unwrap().kind {
+        ElementKind::Legend { sizes, .. } => *sizes,
+        other => panic!("{other:?}"),
+    };
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1200.0, 900.0)).build_ui_state(
+        move |ui, app: &mut RustGisApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx(), &[], None);
+                fonts = true;
+                return;
+            }
+            with_format(app, ui);
+        },
+        app,
+    );
+    let depth = h.state().session.undo_depth();
+    h.run_steps(3);
+    let shown = |h: &egui_kittest::Harness<'_, RustGisApp>| h.get_by_role_and_label(Role::ComboBox, "Sizes").value();
+    assert_eq!(h.state().session.undo_depth(), depth, "opening the pane changed nothing");
+    assert_eq!(shown(&h).as_deref(), Some("Nested on one base"));
+    let pick = |h: &mut egui_kittest::Harness<'_, RustGisApp>, item: &str| {
+        h.get_by_role_and_label(Role::ComboBox, "Sizes").click();
+        h.run_steps(2);
+        // The item, not the combo box showing the same words.
+        h.get_by_role_and_label(Role::Button, item).click();
+        h.run_steps(3);
+    };
+    pick(&mut h, "Nested on one base");
+    assert_eq!(h.state().session.undo_depth(), depth, "the sizes already set are no step");
+    pick(&mut h, "One row each");
+    assert_eq!(set(h.state()), LegendSizes::Rows);
+    assert_eq!(h.state().session.undo_depth(), depth + 1, "one step");
+    assert_eq!(shown(&h).as_deref(), Some("One row each"));
+    pick(&mut h, "One row each");
+    assert_eq!(h.state().session.undo_depth(), depth + 1);
+    pick(&mut h, "Nested on one base");
+    assert_eq!(set(h.state()), LegendSizes::Nested);
+    assert_eq!(h.state().session.undo_depth(), depth + 2);
+    h.state_mut().run("edit.undo", json!({})).unwrap();
+    h.run_steps(3);
+    assert_eq!(set(h.state()), LegendSizes::Rows);
+    assert_eq!(shown(&h).as_deref(), Some("One row each"));
+    // A file's value that is not a name shows as the default, and picking the default sends nothing.
+    for e in &mut h.state_mut().session.project.layouts[li].elements {
+        if let ElementKind::Legend { sizes, .. } = &mut e.kind {
+            *sizes = LegendSizes::Invalid;
+        }
+    }
+    let depth = h.state().session.undo_depth();
+    h.run_steps(3);
+    assert_eq!(shown(&h).as_deref(), Some("One row each"));
+    pick(&mut h, "One row each");
+    assert_eq!(h.state().session.undo_depth(), depth);
+    assert_eq!(set(h.state()), LegendSizes::Invalid);
 }
 
 /// The layout view with the Format pane beside it, as the app draws them: after following

@@ -1128,8 +1128,12 @@ pub struct UiState {
     /// (#2390): on unless turned off.
     pub sharp_tiles: bool,
     /// Key combinations the native menu bar keeps for itself (macOS: Quit, Close Window, Hide…):
-    /// a shortcut on one would never reach the app, so the shortcut editor refuses them.
+    /// a shortcut on one would never reach the app, so the shortcut editor refuses them, except
+    /// their own commands in `forwarded_shortcuts`.
     pub reserved_shortcuts: Vec<egui::KeyboardShortcut>,
+    /// Native menu keys forwarded to the app: only their own command may use the chord. A
+    /// focused text field still takes the event before the command, as when the key is typed.
+    pub forwarded_shortcuts: Vec<(egui::KeyboardShortcut, &'static str)>,
     /// Files whose layers are being listed or chosen, the first one shown.
     pub choosing: Vec<layerchooser::Chooser>,
     /// The project last opened or saved on this computer, for Start With › Last Project.
@@ -1430,6 +1434,7 @@ impl Default for UiState {
             download_grids: false,
             sharp_tiles: true,
             reserved_shortcuts: Vec::new(),
+            forwarded_shortcuts: Vec::new(),
             choosing: Vec::new(),
             last_project: None,
             start_projection: String::new(),
@@ -2147,7 +2152,6 @@ impl RustGisApp {
         rustgis_engine::render::rustgis_tiles::earthdata::set_secret_store(services.secrets.clone());
         rustgis_engine::render::rustgis_tiles::copernicus::set_secret_store(services.secrets.clone());
         self.services = services;
-        shortcutui::load(&mut self);
         sourcespane::load_connections(&mut self);
         autosave::load(&mut self);
         if let Some(lang) = self.services.load_pref.as_ref().and_then(|load| load("language")) {
@@ -2155,6 +2159,7 @@ impl RustGisApp {
         }
         // Theme readers and startup notices keep translated text, so select the language before reading.
         i18n::set_current(self.chosen_lang());
+        shortcutui::load(&mut self);
         // After the language, so a notice about the saved value is in it.
         threadsui::load(&mut self);
         // A stored value that is neither `auto` nor a known worldview means `auto`; `china`, as
@@ -2928,6 +2933,11 @@ impl RustGisApp {
             };
         }
         match name.strip_prefix(DELIMITED_PICK) {
+            // A cancelled picker opens nothing; its request's options end with it.
+            Some("") => {
+                self.ui.pending_csv = None;
+                Ok(Value::Null)
+            }
             Some(name) => match self.ui.pending_csv.take() {
                 Some(Value::Null) => dialogs::open_csv(self, name, dialogs::CsvSource::Bytes(bytes.to_vec())),
                 csv => self.open_bytes_with(name, bytes, csv),
@@ -7631,6 +7641,7 @@ impl RustGisApp {
         self.fonts_pending = false;
         i18n::set_current(self.lang());
         rustgis_engine::plugins::set_language(self.lang().code());
+        panes::poll_geolibre_install(self, ctx);
         panes::poll_geolibre(self, ctx);
         panes::poll_plugin_run(self, ctx);
         #[cfg(not(target_arch = "wasm32"))]
@@ -7885,6 +7896,13 @@ impl RustGisApp {
                 // still waiting for a file.
                 if let Some(id) = name.strip_prefix(DXF_PICK).and_then(|p| p.split_once(':')).and_then(|(id, _)| id.parse::<u64>().ok()) {
                     self.ui.pending_dxf.remove(&id);
+                }
+                // So does the request a held answer was for: its options or command aren't left
+                // for a later, unrelated file to be opened with.
+                if name.starts_with(DELIMITED_PICK) {
+                    self.ui.pending_csv = None;
+                } else if !name.starts_with('\u{1}') {
+                    self.ui.pending_open = None;
                 }
                 held += 1;
                 continue;
@@ -11146,6 +11164,27 @@ mod peer_output_tests {
         assert!(notices.is_empty(), "a cancelled Shapefile picker said: {notices:?}");
         assert_eq!(h.state_mut().open_picked(SHAPEFILE_PICK, &[]), Ok(Value::Null));
         assert!(h.state_mut().open_picked(&format!("{SHAPEFILE_PICK}roads.shp"), &[]).is_err(), "a non-zip name is still refused");
+        // A cancelled Add Delimited Text picker opens nothing and ends its request.
+        h.state_mut().ui.pending_csv = Some(Value::Null);
+        let mark = h.state().session.notice_mark();
+        inbox.lock().unwrap().push((DELIMITED_PICK.to_string(), Vec::new()));
+        h.step();
+        assert!(
+            h.state().ui.pending_csv.is_none() && h.state().dialogs.open.is_none(),
+            "a cancelled Add Delimited Text opened {:?}",
+            h.state().dialogs.open
+        );
+        assert!(h.state().session.notices_since(mark).is_empty());
+        // A picked file held while the prompt waits ends the picker's request: the command it
+        // was for isn't left for the next file opened.
+        h.state_mut().ui.pending_open = Some("project.fromTemplate");
+        inbox.lock().unwrap().push(("other.rgistemplate".to_string(), b"{}".to_vec()));
+        h.step();
+        assert_eq!(h.state().ui.pending_open, None);
+        h.state_mut().ui.pending_csv = Some(json!({"x": "lon", "y": "lat"}));
+        inbox.lock().unwrap().push((format!("{DELIMITED_PICK}places.csv"), b"lon,lat\n1,2\n".to_vec()));
+        h.step();
+        assert!(h.state().ui.pending_csv.is_none(), "a held Add Delimited Text answer ends its request");
         assert_eq!(h.state().session.map().layers.len(), layers, "nothing is added to the project about to be replaced");
         assert_eq!(h.state().session.map().name, "Unsaved Map");
     }
