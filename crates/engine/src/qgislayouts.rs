@@ -368,6 +368,7 @@ pub fn layouts_xml(map: &Map, layouts: &[Layout], layers: &[ProjectLayer], notes
                 ElementKind::Table { .. } => left_out.push("tables"),
                 ElementKind::Chart { .. } => left_out.push("charts"),
                 ElementKind::Colorbar { .. } => left_out.push("colourbars"),
+                ElementKind::Profile(_) => left_out.push("profiles"),
             }
         }
         out.push_str("</Layout>\n");
