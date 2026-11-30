@@ -173,6 +173,13 @@ fn layer_of(r: Raster) -> Result<rustgis_map::RasterLayer, String> {
     Ok(rustgis_map::RasterLayer::from_written(r, fname, bytes))
 }
 
+/// Adds a raster layer; classes get unique-value colours.
+pub(crate) fn add(s: &mut Session, r: Raster, classes: bool) -> CmdResult {
+    let n = r.name.clone();
+    let layer = if classes { class_layer(r)? } else { layer_of(r)? };
+    super::raster::add_raster(s, &n, layer)
+}
+
 /// A raster of classes as a layer, each class a colour of its own.
 pub(crate) fn class_layer(r: Raster) -> Result<rustgis_map::RasterLayer, String> {
     let mut layer = layer_of(r)?;

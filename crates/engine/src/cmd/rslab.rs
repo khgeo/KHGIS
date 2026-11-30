@@ -180,7 +180,7 @@ pub(crate) fn filter_work(s: &Session, p: &Value) -> Result<super::workflows::Wo
         Some(_) => uint(p, "size").filter(|n| (3..=15).contains(n) && n % 2 == 1).ok_or("size is an odd number, 3 to 15")? as usize,
     };
     let bands = all_bands(p, &r)?;
-    let out = name(p, format!("{}_{}", r.name, ps(p, "filter").unwrap_or("filter")));
+    let out = name(p, format!("{}_{}", r.name, ps(p, "filter").unwrap_or("filter")))?;
     Ok(Box::new(move || {
         let mut made = Vec::with_capacity(bands.len());
         for b in &bands {
@@ -211,7 +211,7 @@ pub(crate) fn pca_work(s: &Session, p: &Value) -> Result<super::workflows::Work,
             .filter(|n| *n >= 1 && (*n as usize) <= bands.len())
             .ok_or("components is 1 to the number of bands")? as usize,
     };
-    let out = name(p, format!("{}_pca", r.name));
+    let out = name(p, format!("{}_pca", r.name))?;
     Ok(Box::new(move || {
         let pc = rslab::pca(&r, &bands, k)?;
         let mut res = rasterops::derive(&r, &out, pc.components)?;
@@ -241,7 +241,7 @@ pub(crate) fn texture_work(s: &Session, p: &Value) -> Result<super::workflows::W
         _ => vec![rslab::Texture::Contrast, rslab::Texture::Homogeneity, rslab::Texture::Entropy],
     };
     let source = r.bands.get(b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("b{}", b + 1));
-    let out = name(p, format!("{}_texture", r.name));
+    let out = name(p, format!("{}_texture", r.name))?;
     Ok(Box::new(move || {
         let made = rslab::texture(&r, b, window, &measures)?;
         let mut res = rasterops::derive(&r, &out, made)?;
@@ -263,7 +263,7 @@ pub(crate) fn sieve_work(s: &Session, p: &Value) -> Result<super::workflows::Wor
         None | Some(Value::Null) => 0,
         Some(_) => uint(p, "majority").filter(|n| [0, 3, 5, 7].contains(n)).ok_or("majority is 0, 3, 5 or 7")? as usize,
     };
-    let out = name(p, format!("{}_clean", r.name));
+    let out = name(p, format!("{}_clean", r.name))?;
     Ok(Box::new(move || {
         let mut work = r.clone();
         if majority > 0 {
@@ -289,7 +289,7 @@ pub(crate) fn cross_work(s: &Session, p: &Value) -> Result<super::workflows::Wor
     let to = raster_named(s, ps(p, "to").ok_or("to is required")?)?;
     from.require_coordinates()?;
     to.require_coordinates()?;
-    let out = name(p, format!("{}_to_{}", from.name, to.name));
+    let out = name(p, format!("{}_to_{}", from.name, to.name))?;
     Ok(Box::new(move || {
         let a = from.bands.first().map(|b| b.data.clone()).ok_or("from has no band")?;
         let a: Vec<f32> = a.into_iter().map(|v| if from.is_valid(v) { v } else { NODATA }).collect();
@@ -486,7 +486,7 @@ fn sample_points(s: &mut Session, p: &Value) -> CmdResult {
         return Err(format!("{} has no classified pixel", r.name));
     }
     let n = features.len();
-    let layer = name(p, format!("{}_accuracy_points", r.name));
+    let layer = name(p, format!("{}_accuracy_points", r.name))?;
     let text = json!({"type": "FeatureCollection", "features": features}).to_string();
     let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
     out["points"] = json!(n);
@@ -673,7 +673,7 @@ fn recode(s: &mut Session, p: &Value) -> CmdResult {
     let src = r.bands.first().ok_or("the class map has no band")?;
     let data: Vec<f32> =
         src.data.iter().map(|v| if r.is_valid(*v) { lut.get(&(*v as i64)).copied().unwrap_or(NODATA) } else { NODATA }).collect();
-    let out = name(p, format!("{}_recoded", r.name));
+    let out = name(p, format!("{}_recoded", r.name))?;
     let mut res = rasterops::derive(&r, &out, vec![data])?;
     if let (Some(names), Some(b)) = (p.get("names").and_then(Value::as_object), res.bands.get_mut(0)) {
         for (k, v) in names {
@@ -739,7 +739,7 @@ fn split_cluster(s: &mut Session, p: &Value) -> CmdResult {
         })
         .collect();
     made.sort_unstable();
-    let out = name(p, format!("{}_split{value}", r.name));
+    let out = name(p, format!("{}_split{value}", r.name))?;
     let mut res = rasterops::derive(&r, &out, vec![data])?;
     if let (Some(b), Some(srcb)) = (res.bands.get_mut(0), r.bands.first()) {
         b.classes.clone_from(&srcb.classes);
@@ -850,7 +850,7 @@ fn to_polygons(s: &mut Session, p: &Value) -> CmdResult {
         s.notify(format!("Class map to polygons: {small} region(s) under {min} pixel(s) left out"), false);
     }
     let n = features.len();
-    let layer = name(p, format!("{}_polygons", r.name));
+    let layer = name(p, format!("{}_polygons", r.name))?;
     let text = json!({"type": "FeatureCollection", "features": features}).to_string();
     let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
     out["polygons"] = json!(n);

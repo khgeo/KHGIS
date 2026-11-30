@@ -447,7 +447,7 @@ thread_local! {
     /// Plugin lookups this frame and the ones before, misses included: (plugin and GeoLibre
     /// translation revisions, language, logical and display results). `tr` runs for every label
     /// every frame.
-    #[allow(clippy::type_complexity)]
+    #[allow(clippy::type_complexity, reason = "the tuple is read where it is built")]
     static PLUGIN_CACHE_MAP: std::cell::RefCell<((u64, u64), &'static str, std::collections::HashMap<String, Option<(&'static str, &'static str)>>)> =
         Default::default();
 }

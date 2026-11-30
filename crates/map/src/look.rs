@@ -67,6 +67,10 @@ fn bare(layer: &Layer) -> Layer {
         fill_layers,
         no_fill,
         hidden_fills,
+        hidden_classes,
+        outline_dash,
+        inverted,
+        shadow,
         stroke_levels,
         marker_rotation,
         diagram,
@@ -141,6 +145,10 @@ fn bare(layer: &Layer) -> Layer {
         fill_layers: fill_layers.clone(),
         no_fill: *no_fill,
         hidden_fills: hidden_fills.clone(),
+        hidden_classes: hidden_classes.clone(),
+        outline_dash: *outline_dash,
+        inverted: *inverted,
+        shadow: *shadow,
         stroke_levels: *stroke_levels,
         marker_rotation: marker_rotation.clone(),
         diagram: diagram.clone(),
@@ -246,6 +254,10 @@ impl LayerLook {
             fill_layers,
             no_fill,
             hidden_fills,
+            hidden_classes,
+            outline_dash,
+            inverted,
+            shadow,
             stroke_levels,
             marker_rotation,
             diagram,
@@ -311,6 +323,10 @@ impl LayerLook {
             && *fill_layers == layer.fill_layers
             && *no_fill == layer.no_fill
             && *hidden_fills == layer.hidden_fills
+            && *hidden_classes == layer.hidden_classes
+            && *outline_dash == layer.outline_dash
+            && *inverted == layer.inverted
+            && *shadow == layer.shadow
             && *stroke_levels == layer.stroke_levels
             && *marker_rotation == layer.marker_rotation
             && *diagram == layer.diagram
@@ -419,6 +435,7 @@ impl MapLook {
             animation: _,
             time,
             body,
+            xray,
             next_layer_id,
             instance_id,
         } = map;
@@ -451,6 +468,7 @@ impl MapLook {
                 animation: Vec::new(),
                 time: time.clone(),
                 body: body.clone(),
+                xray: *xray,
                 next_layer_id: *next_layer_id,
                 instance_id: *instance_id,
             },
@@ -492,6 +510,7 @@ impl MapLook {
             animation: _,
             time,
             body,
+            xray,
             next_layer_id: _,
             instance_id,
         } = &self.map;
@@ -515,6 +534,7 @@ impl MapLook {
             && *view == map.view
             && *time == map.time
             && *body == map.body
+            && *xray == map.xray
             && *instance_id == map.instance_id
     }
 }

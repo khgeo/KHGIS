@@ -459,6 +459,10 @@ impl Layer {
             fill_layers: _,
             no_fill: _,
             hidden_fills: _,
+            hidden_classes: _,
+            outline_dash: _,
+            inverted: _,
+            shadow: _,
             stroke_levels: _,
             marker_rotation: _,
             diagram: _,
@@ -2443,6 +2447,7 @@ impl Map {
             animation: _,
             time: _,
             body: _,
+            xray: _,
             next_layer_id: _,
             instance_id: _,
         } = self;

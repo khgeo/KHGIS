@@ -1129,7 +1129,7 @@ fn roots() -> Vec<std::path::PathBuf> {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, reason = "test helpers fail loudly on a broken fixture")]
 mod tests {
     use egui_kittest::kittest::Queryable;
     use serde_json::json;

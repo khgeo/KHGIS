@@ -788,7 +788,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
 /// The steps that download `items` (id, scale, offset) of `ds` over the area on a `w` × `h` grid,
 /// merge them into `image` (the median when `median`; clouds masked when `mask`), clip it to the
 /// area's shape when `clip` (the area's own, or a polygon layer named) and take away the pieces.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
 pub(crate) fn image_steps(
     app: &RustGisApp,
     ds: Dataset,
