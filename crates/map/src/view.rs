@@ -185,10 +185,260 @@ pub struct Terrain {
     pub source: TerrainSource,
     #[serde(default = "one")]
     pub exaggeration: f64,
+    /// A block diagram (#1914): the ground cut to a box, its sides walls down to a base. None
+    /// drapes the map as far as the view reaches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<TerrainBlock>,
+    /// Water bodies drawn flat at their level (#1915). None: the ground's heights everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water: Option<TerrainWater>,
 }
 
 fn one() -> f64 {
     1.0
+}
+
+/// The colour of a block diagram's walls when none is given: a sandy brown.
+pub const BLOCK_WALLS: crate::color::Rgba = crate::color::Rgba::rgb(0xC8, 0xB8, 0x9A);
+
+fn block_walls() -> crate::color::Rgba {
+    BLOCK_WALLS
+}
+
+/// A block diagram cut from a map's terrain (#1914): only the ground inside the box is drawn, and
+/// its sides facing the eye are walls from the ground's profile down to a flat base.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TerrainBlock {
+    /// The box, `[xmin, ymin, xmax, ymax]` in the map's units (Web Mercator metres: terrain
+    /// shows on a Web Mercator map only). None: the terrain layer's extent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extent: Option<[f64; 4]>,
+    /// Metres from the lowest ground in the box down to the base, before exaggeration. None:
+    /// half the box's relief, at least [`BLOCK_MIN_DEPTH`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    /// The walls' colour, and where [`TerrainBlock::walls_layer`] has no polygon.
+    #[serde(default = "block_walls")]
+    pub walls: crate::color::Rgba,
+    /// A polygon layer, by name (as the terrain's DEM), that colours the walls: along each wall,
+    /// the colour the layer's symbology gives the polygon under the box's edge, its contacts
+    /// straight down (schematic: no dip or thickness). None: the walls are `walls` all along.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_layer: Option<String>,
+    /// A band along the top of the walls from a second polygon layer (#2607): soil over the rock
+    /// `walls_layer` shows. None: no band.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls_top: Option<WallsTop>,
+    /// The outline the ground is cut to inside the box (#2318).
+    #[serde(default, skip_serializing_if = "BlockShape::is_box")]
+    pub shape: BlockShape,
+    /// The terrain's water in the walls' section (#2317): where the box's edge runs inside a
+    /// water polygon, a band of water from its level down to its floor. None: the walls rise to
+    /// the water's level as ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub water: Option<BlockWater>,
+}
+
+/// The band along the top of a block diagram's walls (#2607): under each polygon of `layer` (by
+/// name, as the terrain's DEM) the box's edge meets, its fill, `thickness` deep below the ground,
+/// its contacts straight across it. Schematic: as a rule far thicker than the real soil.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WallsTop {
+    pub layer: String,
+    /// How deep the band reaches down from the ground, before exaggeration.
+    pub thickness: BandThickness,
+}
+
+/// How thick a block's walls' top band is (#2607): metres all along, or a numeric field of its
+/// layer holding each polygon's (no band under a polygon without a value over 0 there). Saved as
+/// a number, or as `{"field": name}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BandThickness {
+    Metres(f64),
+    Field { field: String },
+}
+
+/// The outline a block diagram's ground is cut to (#2318).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BlockShape {
+    /// The box itself.
+    #[default]
+    Box,
+    /// The largest circle inside the box, centred in it, or one of `radius` (map units) when
+    /// that is smaller.
+    Circle {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        radius: Option<f64>,
+    },
+    /// The polygons of `layer` (by name, as the terrain's DEM) that `filter` picks among the rows
+    /// its definition query keeps (all of them without one): the ground inside them, each hole a
+    /// well, the box being the one round them.
+    Polygon {
+        layer: String,
+        #[serde(rename = "where", default, skip_serializing_if = "Option::is_none")]
+        filter: Option<String>,
+    },
+}
+
+impl BlockShape {
+    pub fn is_box(&self) -> bool {
+        *self == BlockShape::Box
+    }
+}
+
+impl TerrainBlock {
+    /// Whether the block has a box of its own, not the DEM's: an extent, or polygons (#2318),
+    /// whose box it takes.
+    pub fn own_box(&self) -> bool {
+        self.extent.is_some() || matches!(self.shape, BlockShape::Polygon { .. })
+    }
+}
+
+/// How deep the water a block diagram's walls cut through is (#2317). A DEM holds the water's
+/// surface, not its bed, so the depth is given: schematic unless it comes from a field, or the
+/// bed is read from a raster of its heights (#2434).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlockWater {
+    /// Metres from the level down to the floor, before exaggeration: every water body's, or
+    /// those with no value of `field`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<f64>,
+    /// A numeric field of the terrain's water layer holding each water body's depth (metres).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// A raster layer of the bed's heights (metres, on the DEM's vertical datum; the DEM itself
+    /// when it is topo-bathymetric), kept by name (#2434): the floor along the walls' water where
+    /// it has data, never above the level, else the field's depth or `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bed: Option<String>,
+}
+
+/// The least depth (metres, before exaggeration) of a block diagram's base below its lowest
+/// ground when no depth is given.
+pub const BLOCK_MIN_DEPTH: f64 = 100.0;
+
+/// The shortest side of a block diagram's box (Web Mercator metres): shorter, it was most likely
+/// given in degrees.
+pub const BLOCK_MIN_SIDE: f64 = 10.0;
+
+/// The deepest a block diagram's base lies below its lowest ground (metres, before exaggeration).
+pub const BLOCK_MAX_DEPTH: f64 = 20_000.0;
+
+impl TerrainBlock {
+    /// Why this block can't be drawn, when it can't: its box (ordered, within the Web Mercator
+    /// world, at least [`BLOCK_MIN_SIDE`] a side and not in degrees), its depth (0 to
+    /// [`BLOCK_MAX_DEPTH`]), a circle's radius (at least half that side), a polygon shape's layer
+    /// (and no extent: it takes its polygons' box) and opaque walls.
+    /// Checked where a block is set and where a project is read, so a saved block that fails it
+    /// is never drawn.
+    pub fn check(&self) -> Result<(), String> {
+        if let Some([x0, y0, x1, y1]) = self.extent {
+            if !([x0, y0, x1, y1].iter().all(|v| v.is_finite()) && x0 < x1 && y0 < y1) {
+                return Err("block's extent is [xmin, ymin, xmax, ymax], numbers with xmin < xmax and ymin < ymax".into());
+            }
+            let world = rustgis_geom::MERCATOR_R * std::f64::consts::PI;
+            if [x0, y0, x1, y1].iter().any(|v| v.abs() > world) {
+                return Err(format!("block's extent is in Web Mercator metres, within ±{world:.0}"));
+            }
+            // Degrees given for metres make a box a fraction of a metre wide, or one within ±180 by
+            // ±90 of (0, 0): a block under 360 m by 180 m in the Gulf of Guinea, never the one meant.
+            let degrees = x0 >= -180.0 && x1 <= 180.0 && y0 >= -90.0 && y1 <= 90.0;
+            if degrees || x1 - x0 < BLOCK_MIN_SIDE || y1 - y0 < BLOCK_MIN_SIDE {
+                return Err(format!(
+                    "block's extent is in Web Mercator metres, at least {BLOCK_MIN_SIDE} a side (longitude and latitude in degrees need converting)"
+                ));
+            }
+        }
+        if let Some(d) = self.depth
+            && !(d.is_finite() && (0.0..=BLOCK_MAX_DEPTH).contains(&d))
+        {
+            return Err(format!("block's depth is metres, 0 to {BLOCK_MAX_DEPTH:.0}"));
+        }
+        if let BlockShape::Circle { radius: Some(r) } = self.shape
+            && !(r.is_finite() && r >= BLOCK_MIN_SIDE / 2.0)
+        {
+            return Err(format!("block's radius is in Web Mercator metres, at least {}", BLOCK_MIN_SIDE / 2.0));
+        }
+        if let BlockShape::Polygon { layer, .. } = &self.shape {
+            if layer.trim().is_empty() {
+                return Err("block's shape needs a layer: a polygon layer of the outline".into());
+            }
+            if self.extent.is_some() {
+                return Err("a block cut to polygons takes their box: give no extent".into());
+            }
+        }
+        if self.walls.a() != 255 {
+            return Err("block's walls is an opaque colour, #RRGGBB".into());
+        }
+        if let Some(t) = &self.walls_top {
+            if t.layer.trim().is_empty() {
+                return Err("block's walls' top needs a layer: a polygon layer of the band's units".into());
+            }
+            match &t.thickness {
+                BandThickness::Metres(d) if !(d.is_finite() && *d > 0.0 && *d <= BLOCK_MAX_DEPTH) => {
+                    return Err(format!("block's walls' top thickness is metres, over 0 and up to {BLOCK_MAX_DEPTH:.0}"));
+                }
+                BandThickness::Field { field } if field.trim().is_empty() => {
+                    return Err("block's walls' top thickness field needs a name: a numeric field of the top layer".into());
+                }
+                _ => {}
+            }
+        }
+        if let Some(w) = &self.water {
+            if w.depth.is_none() && w.field.is_none() && w.bed.is_none() {
+                return Err(
+                    "block's water needs a depth (metres), a field of the water layer holding them, or a bed raster of its heights".into(),
+                );
+            }
+            if w.bed.as_deref().is_some_and(|b| b.trim().is_empty()) {
+                return Err("block's water bed is a raster layer of the bed's heights".into());
+            }
+            if let Some(d) = w.depth
+                && !(d.is_finite() && (0.0..=BLOCK_MAX_DEPTH).contains(&d))
+            {
+                return Err(format!("block's water depth is metres, 0 to {BLOCK_MAX_DEPTH:.0}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A terrain's water (#1915): inside each polygon of a layer the ground is flat, at the lowest
+/// height along the polygon's shore or at the value of a field, instead of the DEM's heights
+/// (a surface model is often noisy or stepped over water).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TerrainWater {
+    /// The polygon layer of water bodies, by name (as the terrain's DEM).
+    pub layer: String,
+    /// A numeric field holding each water body's level (metres); a row without one takes its
+    /// shore's lowest height. None: every water body's shore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    /// How brightly a tilted view's water shines where it would reflect the sun toward the eye,
+    /// 0 (none) to 1 (white at the brightest point).
+    #[serde(default = "water_glint")]
+    pub glint: f64,
+    /// How dark the band along the water's shore is at the outline, 0 (none) to 1 (black),
+    /// fading to nothing a few pixels inside it.
+    #[serde(default = "water_shore")]
+    pub shore: f64,
+}
+
+/// A terrain's water's sun glint when none is given (#1915): broad and faint.
+pub const WATER_GLINT: f64 = 0.3;
+
+fn water_glint() -> f64 {
+    WATER_GLINT
+}
+
+/// A terrain's water's shore band when none is given (#1915): a soft darkening, as relief
+/// artists draw the edge of a lake.
+pub const WATER_SHORE: f64 = 0.35;
+
+fn water_shore() -> f64 {
+    WATER_SHORE
 }
 
 /// The most a terrain's heights are exaggerated.

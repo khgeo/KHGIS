@@ -1,6 +1,7 @@
-//! Exact globe, tilted and tiled flat frames, composed off the UI thread. Such a frame takes a few
-//! hundred milliseconds for a large view; composed on the UI thread it froze the map just as it came
-//! to rest. A copy of the map is drawn on a worker instead (the copy shares its features and
+//! Exact globe, tilted and tiled flat frames, and a flat map's frame after a pan or zoom (#1750),
+//! composed off the UI thread. Such a frame takes a few hundred milliseconds for a large view;
+//! composed on the UI thread it froze the map just as it came to rest. A frame that goes out of
+//! date while it is drawn (the map moves again) is stopped ([`TiltSettle::cancel`]). A copy of the map is drawn on a worker instead (the copy shares its features and
 //! caches, so it costs pointers), while the drape (see `tilt_drape`) stays on screen until the
 //! frame is ready. GPU scenes are composed here too, then uploaded on the UI thread. In the
 //! browser there are no threads: the frame is drawn at once, its tile pictures a frame's worth at
@@ -21,16 +22,30 @@ pub(crate) struct Done {
     pub ms: u64,
     /// Tile pictures stand in for others, or are still to be drawn: it is drawn again.
     pub incomplete: bool,
+    /// It was stopped part-way ([`TiltSettle::cancel`]): no frame, but nothing wrong with it.
+    pub cancelled: bool,
+    pub archives: render::ArchiveRevision,
+    /// What [`TiltSettle::start_prepared`]'s `prepare` made of the frame on the worker (a GPU
+    /// scene's buffers, uploaded there instead of on the UI thread).
+    pub prepared: Option<Prepared>,
 }
+
+/// What a worker made of its finished frame, for the caller that asked for it to read back.
+pub(crate) type Prepared = Box<dyn std::any::Any + Send>;
 
 /// The frame being drawn (at most one at a time), and what it is for.
 pub(crate) struct TiltSettle<K> {
     #[cfg(not(target_arch = "wasm32"))]
-    job: Option<(K, std::sync::mpsc::Receiver<Done>)>,
+    job: Option<(K, std::sync::mpsc::Receiver<Done>, Stop)>,
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    test_ready: Option<Done>,
     #[cfg(target_arch = "wasm32")]
     ready: Option<(K, Done)>,
     /// The last frame that couldn't be drawn (the renderer panicked): it isn't tried again.
     failed: Option<K>,
+    /// Where its workers hand over what their frames approximated, for the map view to say
+    /// (Never silent); replaced when the map view opens another project.
+    pub relay: render::ApproximationRelay,
 }
 
 impl<K> Default for TiltSettle<K> {
@@ -38,15 +53,25 @@ impl<K> Default for TiltSettle<K> {
         TiltSettle {
             #[cfg(not(target_arch = "wasm32"))]
             job: None,
+            #[cfg(all(test, not(target_arch = "wasm32")))]
+            test_ready: None,
             #[cfg(target_arch = "wasm32")]
             ready: None,
             failed: None,
+            relay: Default::default(),
         }
     }
 }
 
-fn draw(mut map: Map, view: View, backend: Backend) -> Done {
+/// A job's stop flag (see `render::cancel`).
+type Stop = std::sync::Arc<std::sync::atomic::AtomicBool>;
+
+/// Draws `map` for `view`; what it approximated is handed over to `relay`, the one of the project
+/// it was started for.
+fn draw(mut map: Map, view: View, backend: Backend, stop: Stop, relay: &render::ApproximationRelay) -> Done {
     let t0 = web_time::Instant::now();
+    let _stop = render::cancel::install(stop.clone());
+    let archives = render::archive_revisions([&map]);
     // On the UI thread in the browser, a frame's worth of tile pictures at a time; on a worker
     // natively, all of them.
     #[cfg(target_arch = "wasm32")]
@@ -57,7 +82,12 @@ fn draw(mut map: Map, view: View, backend: Backend) -> Done {
     };
     #[cfg(not(target_arch = "wasm32"))]
     let (rendered, incomplete) = (render::render_backend(&mut map, &view, backend), false);
-    Done { rendered, view, map, ms: t0.elapsed().as_millis() as u64, incomplete }
+    // What it approximated, for the map view to say (Never silent): this is its worker's thread.
+    relay.hand_over();
+    // Stopped only if it came back without a picture: a stop after the renderer's last look
+    // leaves a finished frame.
+    let cancelled = rendered.is_none() && stop.load(std::sync::atomic::Ordering::Relaxed);
+    Done { rendered, view, map, ms: t0.elapsed().as_millis() as u64, incomplete, cancelled, archives, prepared: None }
 }
 
 impl<K: Copy + PartialEq> TiltSettle<K> {
@@ -69,10 +99,16 @@ impl<K: Copy + PartialEq> TiltSettle<K> {
         return self.ready.is_some();
     }
 
+    /// Whether the frame keyed `key` couldn't be drawn here (the worker panicked, or the system
+    /// refused its thread): it isn't tried again, so the caller draws it another way.
+    pub fn failed(&self, key: K) -> bool {
+        self.failed == Some(key)
+    }
+
     /// The key of the frame being drawn (or drawn and not yet taken).
     pub fn key(&self) -> Option<K> {
         #[cfg(not(target_arch = "wasm32"))]
-        return self.job.as_ref().map(|(k, _)| *k);
+        return self.job.as_ref().map(|(k, ..)| *k);
         #[cfg(target_arch = "wasm32")]
         return self.ready.as_ref().map(|(k, _)| *k);
     }
@@ -86,12 +122,53 @@ impl<K: Copy + PartialEq> TiltSettle<K> {
 
     /// Builds a CPU frame or GPU scene on the worker; GPU resources are uploaded by the UI.
     pub fn start_backend(&mut self, ctx: &egui::Context, key: K, map: Map, view: View, backend: Backend) {
-        self.start_with(ctx, key, move || draw(map, view, backend));
+        let stop = Stop::default();
+        let flag = stop.clone();
+        // What the frame approximates goes to the relay of the project it is started for.
+        let relay = self.relay.clone();
+        self.start_with(ctx, key, stop, move || draw(map, view, backend, flag, &relay));
+    }
+
+    /// [`TiltSettle::start_backend`], then `prepare` on the worker with the finished frame (not
+    /// one stopped meanwhile): what it returns comes back as [`Done::prepared`]. Uploading a GPU
+    /// scene's buffers takes as long as drawing a detailed one, so that is done there too (#1750).
+    pub fn start_prepared(
+        &mut self,
+        ctx: &egui::Context,
+        key: K,
+        map: Map,
+        view: View,
+        backend: Backend,
+        prepare: impl FnOnce(&Done) -> Option<Prepared> + Send + 'static,
+    ) {
+        let stop = Stop::default();
+        let flag = stop.clone();
+        let relay = self.relay.clone();
+        self.start_with(ctx, key, stop, move || {
+            let mut done = draw(map, view, backend, flag.clone(), &relay);
+            if !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                done.prepared = prepare(&done);
+            }
+            done
+        });
+    }
+
+    /// Asks the frame being drawn to stop (it is out of date): the renderer looks between layers,
+    /// before each chunk of a streamed layer, every 2048 features or 65,536 vertices and between
+    /// a tilted view's bands (see `render::cancel`), so
+    /// the worker is free again soon. The stopped frame is
+    /// still handed back by [`TiltSettle::take`], with no picture and `cancelled` set, and its key
+    /// may be drawn again. In the browser frames are drawn at once: there is nothing to stop.
+    pub fn cancel(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((.., stop)) = &self.job {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// Starts `work` drawing the frame keyed `key` (see [`TiltSettle::start`]). A panic in it
     /// gives no frame, and the key isn't tried again.
-    fn start_with(&mut self, ctx: &egui::Context, key: K, work: impl FnOnce() -> Done + Send + 'static) {
+    fn start_with(&mut self, ctx: &egui::Context, key: K, stop: Stop, work: impl FnOnce() -> Done + Send + 'static) {
         if self.busy() || self.failed == Some(key) {
             return;
         }
@@ -112,12 +189,14 @@ impl<K: Copy + PartialEq> TiltSettle<K> {
                 ctx.request_repaint();
             });
             match spawned {
-                Ok(_) => self.job = Some((key, rx)),
+                Ok(_) => self.job = Some((key, rx, stop)),
                 Err(_) => self.failed = Some(key),
             }
         }
         #[cfg(target_arch = "wasm32")]
         {
+            // Drawn at once: nothing is left to stop.
+            let _ = stop;
             match std::panic::catch_unwind(work) {
                 Ok(done) => self.ready = Some((key, done)),
                 Err(_) => self.failed = Some(key),
@@ -130,13 +209,17 @@ impl<K: Copy + PartialEq> TiltSettle<K> {
     pub fn take(&mut self) -> Option<(K, Done)> {
         #[cfg(not(target_arch = "wasm32"))]
         let done = {
-            let (_, rx) = self.job.as_ref()?;
-            match rx.try_recv() {
-                Ok(done) => self.job.take().map(|(k, _)| (k, done)),
+            let (_, rx, _) = self.job.as_ref()?;
+            #[cfg(test)]
+            let result = self.test_ready.take().map_or_else(|| rx.try_recv(), Ok);
+            #[cfg(not(test))]
+            let result = rx.try_recv();
+            match result {
+                Ok(done) => self.job.take().map(|(k, ..)| (k, done)),
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
                 // The worker ended without an answer.
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.failed = self.job.take().map(|(k, _)| k);
+                    self.failed = self.job.take().map(|(k, ..)| k);
                     None
                 }
             }
@@ -145,10 +228,20 @@ impl<K: Copy + PartialEq> TiltSettle<K> {
         let done = self.ready.take();
         if let Some((k, d)) = &done
             && d.rendered.is_none()
+            && !d.cancelled
+            && d.archives.current([&d.map])
         {
             self.failed = Some(*k);
         }
         done
+    }
+
+    /// Waits for the current job's result in a test, leaving it for the UI to take on its next frame.
+    #[cfg(all(test, not(target_arch = "wasm32")))]
+    pub fn wait_for_result(&mut self) -> Result<(), String> {
+        let (_, rx, _) = self.job.as_ref().ok_or("no frame was queued")?;
+        self.test_ready = Some(rx.recv_timeout(std::time::Duration::from_secs(30)).map_err(|err| err.to_string())?);
+        Ok(())
     }
 }
 
@@ -174,7 +267,7 @@ mod tests {
                 break d;
             }
             assert!(std::time::Instant::now() < end, "the frame never came");
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for the tilted frame
         };
         assert_eq!(done.0, 7);
         let Some(RenderOutput::Cpu(r)) = done.1.rendered else { panic!("a CPU frame") };
@@ -183,19 +276,99 @@ mod tests {
         assert!(s.take().is_none());
     }
 
+    /// What a worker's frame approximated reaches the relay it was started with, not one the map
+    /// view takes on after (another project's, #2639).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_workers_approximations_reach_the_map_view_of_the_project_it_was_started_for() {
+        use rustgis_engine::data::{Dataset, Geometry, GeometryType};
+        use rustgis_engine::geom::Coord;
+        use rustgis_engine::map::{Basemap, LineStroke, symbology::Dash};
+        let ctx = egui::Context::default();
+        let mut map = Map::new("m");
+        map.basemap = Basemap::Blank;
+        let mut d = Dataset::new("settled road", GeometryType::Polyline, vec![]);
+        d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
+        let id = map.add_dataset(d);
+        if let Some(l) = map.layer_mut(id) {
+            l.line_strokes = vec![LineStroke { dash: Dash::new(&[0.2, 0.2]), width: Some(4.0), ..Default::default() }];
+        }
+        let camera = Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 64.0, height: 48.0, pixels_per_point: 1.0, camera, sky: false };
+        let ours = |said: Vec<(String, String)>| said.into_iter().filter(|(_, e)| e.starts_with("settled road: ")).count();
+        let settle = |forget: bool| {
+            let mut s = TiltSettle::default();
+            let started_with = s.relay.clone();
+            s.start(&ctx, 1u8, map.clone(), view);
+            if forget {
+                s.relay = Default::default();
+            }
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while s.take().is_none() {
+                assert!(std::time::Instant::now() < end, "the frame never came");
+                std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: polling for the worker's frame
+            }
+            let said = render::take_approximations(&[&s.relay]);
+            (said, render::take_approximations(&[&started_with]))
+        };
+        let (said, _) = settle(false);
+        assert_eq!(ours(said), 1, "said for the project it was started for");
+        let (said, left) = settle(true);
+        assert_eq!((ours(said), ours(left)), (0, 1), "not for one opened after it started");
+    }
+
+    /// A frame stopped part-way comes back without a picture, isn't taken for one that failed,
+    /// and frees the worker for the next.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_stopped_frame_comes_back_cancelled_and_can_be_drawn_again() {
+        let ctx = egui::Context::default();
+        let map = Map::new("m");
+        let view = View { width: 64.0, height: 48.0, pixels_per_point: 1.0, camera: map.camera, sky: true };
+        let mut s = TiltSettle::default();
+        // The work waits until it is stopped, as a long frame would still be drawing.
+        let stop = Stop::default();
+        let seen = stop.clone();
+        let (m, v) = (map.clone(), view);
+        s.start_with(&ctx, 3u8, stop, move || {
+            while !seen.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(1)); // test-wait: hold the fake renderer until cancellation is seen
+            }
+            draw(m, v, Backend::Cpu, seen, &Default::default())
+        });
+        assert!(s.busy());
+        s.cancel();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let done = loop {
+            if let Some(d) = s.take() {
+                break d;
+            }
+            assert!(std::time::Instant::now() < end, "the stopped frame never came back");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for the cancelled frame
+        };
+        assert_eq!(done.0, 3);
+        assert!(done.1.cancelled && done.1.rendered.is_none());
+        assert!(!s.busy());
+        // The same frame is drawn when asked again.
+        s.start(&ctx, 3u8, map, view);
+        assert!(s.busy(), "a stopped frame was taken for one that couldn't be drawn");
+        s.cancel();
+    }
+
     #[test]
     fn a_frame_that_cant_be_drawn_isnt_tried_again() {
         let ctx = egui::Context::default();
         let map = Map::new("m");
         let view = View { width: 64.0, height: 48.0, pixels_per_point: 1.0, camera: Camera { pitch: 60.0, ..Camera::world() }, sky: true };
         let mut s = TiltSettle::default();
-        s.start_with(&ctx, 1u8, || panic!("the renderer failed"));
+        s.start_with(&ctx, 1u8, Stop::default(), || panic!("the renderer failed"));
         let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while s.busy() {
             assert!(s.take().is_none());
             assert!(std::time::Instant::now() < end, "the worker never ended");
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for the failed frame worker
         }
+        assert!(s.failed(1u8) && !s.failed(2u8));
         s.start(&ctx, 1u8, map.clone(), view);
         assert!(!s.busy(), "the same frame was tried again");
         s.start(&ctx, 2u8, map, view);
@@ -221,7 +394,7 @@ mod tests {
             }
         });
         let mut s = TiltSettle::default();
-        s.start_with(&ctx, 1u8, || panic!("the renderer failed"));
+        s.start_with(&ctx, 1u8, Stop::default(), || panic!("the renderer failed"));
         assert!(wake.recv_timeout(std::time::Duration::from_secs(30)).is_ok(), "never woken");
         assert!(s.take().is_none());
         assert!(!s.busy(), "the woken frame found the job still running");

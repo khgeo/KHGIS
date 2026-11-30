@@ -241,6 +241,20 @@ fn letters() -> [Option<tiny_skia::Path>; 5] {
     ]
 }
 
+/// The logo in one colour: opaque white where the full-colour logo is light (the ring, letters
+/// and map lines) and transparent where its dark tile shows, `size`×`size` pixels (16..=1024).
+/// For the icons a phone tints itself: Android's themed icons and iOS's tinted app icons.
+pub fn monochrome(size: u32) -> Option<Pixmap> {
+    let mut pm = pixmap(size)?;
+    for px in pm.pixels_mut() {
+        let c = px.demultiply();
+        let luma = (u32::from(c.red()) * 299 + u32::from(c.green()) * 587 + u32::from(c.blue()) * 114) / 1000;
+        let a = ((luma * u32::from(c.alpha())) / 255).min(255) as u8;
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(a, a, a, a)?;
+    }
+    Some(pm)
+}
+
 /// The KHGIS logo as a premultiplied RGBA pixmap of `size`×`size` pixels (16..=1024).
 pub fn pixmap(size: u32) -> Option<Pixmap> {
     let size = size.clamp(16, 1024);
@@ -408,6 +422,16 @@ mod tests {
             assert_eq!(px.len() as u32, w * w * 4);
             assert!(px.chunks(4).any(|c| c[3] == 255), "logo has opaque pixels");
         }
+    }
+
+    #[test]
+    fn monochrome_is_white_and_clear_around_the_tile() {
+        let pm = super::monochrome(512).unwrap();
+        // Every pixel is white or clear (premultiplied: each channel equals the alpha).
+        assert!(pm.pixels().iter().all(|p| p.red() == p.alpha() && p.green() == p.alpha() && p.blue() == p.alpha()));
+        // The corner outside the rounded tile is clear, and some of the logo shows.
+        assert_eq!(pm.pixel(2, 2).unwrap().alpha(), 0);
+        assert!(pm.pixels().iter().any(|p| p.alpha() > 128), "logo shapes show");
     }
 
     #[test]

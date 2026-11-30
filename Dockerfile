@@ -13,7 +13,7 @@
 
 # The app is WebAssembly, the same on every platform, so it is built once on the build machine's
 # own platform, also when the image is for another (`--platform linux/amd64,linux/arm64`).
-FROM --platform=$BUILDPLATFORM rust:1.99.1-slim@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c844faa67fce9401c4e40fb AS build
+FROM --platform=$BUILDPLATFORM rust:1.100.0-slim@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS build
 
 # clang compiles the Zstandard decoder in rustgis-data to WebAssembly; curl downloads Trunk, and
 # crates/render/build.rs uses curl to fetch the Natural Earth sample data it embeds.

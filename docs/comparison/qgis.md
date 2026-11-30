@@ -6,7 +6,7 @@ together. For KHGIS beside GeoLibre, ArcGIS Pro and ArcGIS Online as well, see t
 [full comparison](index.md).
 
 !!! note "How to read this"
-    This page is written by the KHGIS project, so read it with that in mind. It reflects
+    This page is written by the RustGIS project, so read it with that in mind. It reflects
     KHGIS as of **October 2026** and QGIS's out-of-the-box behaviour, not everything
     reachable through its plugins. Found something wrong or out of date? Please
     [open an issue](https://github.com/khgeo/KHGIS/issues).
@@ -100,17 +100,23 @@ The same World Atlas data, styled the same way, in each app.
   Geodatabase reader; compressed tables, raster fields and sparse row layouts need GDAL.
   DWG, JPEG 2000 and NetCDF also need GDAL's programs. QGIS connects to
   PostGIS, SpatiaLite, Oracle and SQL Server and edits in them directly; KHGIS reads
-  PostGIS, MySQL/MariaDB and SQL Server/Azure SQL tables live (read only) and DuckDB databases
-  through DuckDB, on the desktop.
+  PostGIS, MySQL/MariaDB and SQL Server/Azure SQL tables live and DuckDB databases through
+  DuckDB, on the desktop. There it also edits PostGIS tables (see Editing); MySQL/MariaDB
+  and SQL Server/Azure SQL tables are read only.
 - **Coordinate systems.** QGIS uses full PROJ: every CRS, datum transformations and grids, and
-  layers kept in their own CRS. KHGIS holds vector coordinates as WGS 84 longitude/latitude
-  and reprojects rasters and the map by EPSG code, which covers mapping and most analysis but
-  not survey-grade work in a local datum.
+  layers kept in their own CRS. KHGIS uses terrio-crs, a pure-Rust port of PROJ with PROJ
+  9.9.0's EPSG catalog, on the desktop and in the browser. Feature layers and rasters stay in
+  their own coordinate system and the map reprojects them as it draws; most tools work in a
+  projected layer's own system. Datum grids are used when present and downloaded on request
+  (Settings › Datum Grids). Heights aren't converted yet: layers have no vertical or compound
+  systems.
 - **Editing.** QGIS has a complete digitizing toolkit: reshape, offset curves,
   advanced digitizing with constraints, topological editing and geometry checkers. KHGIS
   creates, moves, rotates, scales, splits and merges features with snapping and templates,
-  and moves, inserts and deletes vertices. Edits stay in the project until exported;
-  KHGIS does not write them back to live databases.
+  and moves, inserts and deletes vertices. On the desktop, a GeoPackage or PostGIS layer
+  loaded for editing writes its edits back to its source table with Edit › Save to
+  GeoPackage or Save to PostGIS, with row-conflict checks; saving the project doesn't.
+  Edits not yet written back, and edits to any other layer, stay in the project until exported.
 - **Processing.** KHGIS has built-in spatial joins, geodesic buffers, A5 grids, IDW,
   ordinary kriging and shortest paths on line networks, plus the optional
   1,000+ GeoLibre/Whitebox suite. QGIS combines its native algorithms with GDAL, GRASS
@@ -134,7 +140,7 @@ The same World Atlas data, styled the same way, in each app.
 - **Maturity and community.** QGIS has two decades of releases, a long-term-release cycle,
   translated documentation, courses, books, user groups and commercial support. KHGIS
   released its first version in 2026; many features are first versions and some workflows will
-  have gaps. See the [roadmap](https://github.com/khgeo/KHGIS/blob/main/ROADMAP.md).
+  have gaps. See the [roadmap](https://github.com/opengeos/RustGIS/blob/main/ROADMAP.md).
 
 ## Side by side
 
@@ -147,9 +153,9 @@ The same World Atlas data, styled the same way, in each app.
 | **Platforms** | Windows, macOS, Linux, and the browser (WebAssembly) | Windows, macOS, Linux |
 | **Interface** | Ribbon with Command Search | Toolbars, menus and docked panels |
 | **Formats** | A focused set read natively; more through GDAL when installed | Whatever its GDAL/OGR build supports (read/write varies by driver) |
-| **Coordinate systems** | Vectors in WGS 84; rasters and the map by EPSG code | Full PROJ |
+| **Coordinate systems** | PROJ's EPSG catalog through terrio-crs; layers in their own system; heights not converted | Full PROJ |
 | **Geoprocessing** | Built-in tools plus optional 1,000+ GeoLibre/Whitebox suite | 1,000+ (native, GDAL, GRASS, SAGA) |
-| **Editing** | Create, move, rotate, scale, split, merge, vertex move/insert/delete, snapping; export edits | Complete digitizing and topology tools |
+| **Editing** | Create, move, rotate, scale, split, merge, vertex move/insert/delete, snapping; save back to GeoPackage and PostGIS (desktop) or export edits | Complete digitizing and topology tools |
 | **Scripting** | Engine commands: CLI, Python package, notebooks, Script pane, MCP; UI-only commands stay in the app | PyQGIS, `qgis_process`, Python console |
 | **Plugins** | Sandboxed WebAssembly; unsandboxed desktop/CLI process and Python plugins; registry | Python, thousands in the official repository |
 | **AI** | Built-in assistant using engine commands and project undo; MCP server | Through plugins |

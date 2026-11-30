@@ -35,12 +35,18 @@ const DEFAULTS: &[(&str, &str, &str)] = &[
     ("Home", "map.zoomFull", ""),
     ("Escape", "tool.set", r#"{"tool":"explore"}"#),
     ("Delete", "edit.delete", ""),
+    // Every feature of the active layer; a text field with the focus keeps the key for its text
+    // (see `chrome`).
+    ("Mod+A", "select.all", ""),
     ("Mod+D", "layout.duplicateElement", ""),
     // The active layer in the Layers pane's outline, as a word processor's outline keys (#836).
     ("Alt+Shift+ArrowRight", "layer.indent", ""),
     ("Alt+Shift+ArrowLeft", "layer.outdent", ""),
     ("Alt+Shift+ArrowUp", "layer.moveUp", ""),
     ("Alt+Shift+ArrowDown", "layer.moveDown", ""),
+    // Renames the active layer, as F2 renames a file: without a name, the key opens the Rename
+    // dialog (see `chrome`).
+    ("F2", "layer.rename", ""),
 ];
 
 /// The clipboard keys: (keys, command). They arrive as copy, cut and paste events rather than key
@@ -61,6 +67,8 @@ pub const MAP_TOOLS: &[(&str, &str)] = &[
     ("createLine", "Create Line"),
     ("createPolygon", "Create Polygon"),
     ("editVertices", "Edit Vertices"),
+    ("rotatedBox", "Rotated Box"),
+    ("circle", "Circle"),
     ("cutPolygon", "Cut Polygon"),
     ("reshape", "Reshape"),
 ];
@@ -68,6 +76,7 @@ pub const MAP_TOOLS: &[(&str, &str)] = &[
 /// Labels of the `ui.*` commands that have a shortcut but no entry in Command Search.
 const UI_LABELS: &[(&str, &str)] = &[
     ("ui.commandSearch", "Command Search"),
+    ("ui.convertShape", "Convert Polygon to Shape…"),
     ("ui.open", "Open Project…"),
     ("ui.save", "Save Project"),
     ("ui.saveAs", "Save Project As…"),

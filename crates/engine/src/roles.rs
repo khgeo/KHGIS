@@ -40,12 +40,6 @@ pub(crate) enum Document {
     Model,
 }
 
-/// Compatibility metadata is read before any embedded document uses this version's types.
-#[derive(serde::Deserialize)]
-struct DocumentFormat {
-    format: u64,
-}
-
 const WITHHELD: &str = "[parameters withheld]";
 const NESTED: &str = "[withheld: nested too deep]";
 const DATA: &[&str] = &[
@@ -154,6 +148,7 @@ fn object(id: &str, value: &Value, depth: usize, config_depth: usize, registered
         return invalid(value, report);
     }
     let mut replacement = None;
+    let query_name = crate::cmd::history::query_login_name(obj);
     let mut unchecked = false;
     for (key, v) in obj {
         unchecked |= !matches!(durable::public_address(key), Kept::Unchanged);
@@ -199,7 +194,7 @@ fn object(id: &str, value: &Value, depth: usize, config_depth: usize, registered
             None
         } else if role == Some(Role::Sql) {
             v.as_str().and_then(|s| {
-                let clean = crate::project_log::sql_secrets_removed(s);
+                let clean = sql_secrets_removed(s);
                 (clean != s).then_some(Value::String(clean))
             })
         } else if ADDRESS.contains(&k.as_str()) || address_like(v) {
@@ -212,7 +207,18 @@ fn object(id: &str, value: &Value, depth: usize, config_depth: usize, registered
                     Value::Array(a) => a.iter().any(|v| !v.is_string() && suspicious(v)),
                     _ => false,
                 };
-                address(v, report)
+                match query_name
+                    .zip(v.as_str())
+                    .map(|(name, s)| crate::render::rustgis_tiles::logins::without_query_parameter(s, name))
+                    .filter(|stripped| Some(stripped.as_str()) != v.as_str())
+                {
+                    // The same object names its login parameter, registered or not.
+                    Some(stripped) => {
+                        report.withheld = report.withheld.saturating_add(1);
+                        Some(address(&Value::String(stripped.clone()), report).unwrap_or(Value::String(stripped)))
+                    }
+                    None => address(v, report),
+                }
             }
         } else if registered && (role == Some(Role::Configuration) || CONFIG.contains(&k.as_str())) && v.is_object() {
             object("", v, depth, config_depth + 1, true, report)
@@ -377,7 +383,12 @@ impl Durable for VecSteps {
 /// access. Unchanged documents keep their exact text; only changed typed copies are serialized.
 fn document(kind: Document, v: &Value, depth: usize, report: &mut Report) -> Option<Value> {
     let Some(text) = v.as_str().filter(|s| s.len() as u64 <= crate::project::max_bytes()) else { return invalid(v, report) };
-    if serde_json::from_str::<DocumentFormat>(text).is_ok_and(|f| f.format > u64::from(crate::project::FORMAT)) {
+    // One this RustGIS wouldn't read, or would rewrite without what it doesn't know, stays as
+    // written. Only project and map readers read format 2 and refuse a document for what it
+    // requires; for the others it is a format past `FORMAT` (also 2 now). A task's and a model's
+    // readers do look at `requires`, so their cleaned copies keep it (`task_document` puts it and
+    // `format` back; `model_document` keeps its envelope).
+    if crate::project::kept_as_written(text, matches!(kind, Document::Project | Document::Map)) {
         report.unchecked = report.unchecked.saturating_add(1);
         return None;
     }
@@ -390,7 +401,7 @@ fn document(kind: Document, v: &Value, depth: usize, report: &mut Report) -> Opt
                 text_document::<rustgis_map::Map>(text, depth)
             }
         }
-        Document::Task => text_document::<crate::project::Task>(text, depth),
+        Document::Task => task_document(text, depth),
         Document::Presentation => text_document::<rustgis_map::presentation::Presentation>(text, depth),
         Document::Notebook => crate::cmd::notebook::durable_document(text, depth),
         Document::Model => model_document(text, depth),
@@ -411,6 +422,34 @@ fn text_document<T: DeserializeOwned + Serialize + Durable>(text: &str, depth: u
     durable::output_owned_changed(parsed, depth, |value, changed| {
         if changed { serde_json::to_string(value).map_err(|e| e.to_string()) } else { Ok(text.into()) }
     })
+}
+
+/// A task document is cleaned through the typed task, as it always was (a key the task doesn't
+/// have is not kept), and then `format` and `requires` are put back from the document: `task.import`
+/// reads them (it refuses a newer format and what `requires` lists that this RustGIS doesn't know),
+/// and the typed copy has neither. Neither is a place for a credential, so a document whose header
+/// holds one is withheld whole (`[parameters withheld]`, which no replay reads as a task), as a
+/// document that doesn't read is; dropping only the header would let a replay skip the check.
+fn task_document(text: &str, depth: usize) -> Result<(String, Report), String> {
+    let original: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let header = ["format", "requires"];
+    if header.iter().filter_map(|key| original.get(key)).any(suspicious) {
+        let report = Report { withheld: 1, ..Report::default() };
+        return Ok((WITHHELD.into(), report));
+    }
+    let (clean, report) = text_document::<crate::project::Task>(text, depth)?;
+    if clean == text {
+        return Ok((clean, report));
+    }
+    let mut rewritten: Value = serde_json::from_str(&clean).map_err(|e| e.to_string())?;
+    if let (Some(from), Some(to)) = (original.as_object(), rewritten.as_object_mut()) {
+        for key in header {
+            if let Some(value) = from.get(key) {
+                to.insert(key.into(), value.clone());
+            }
+        }
+    }
+    Ok((rewritten.to_string(), report))
 }
 
 /// Model import has two envelopes; keeps the envelope's other fields and cleans only its model.
@@ -459,7 +498,8 @@ pub(crate) fn script(source: &str, depth: usize) -> (Option<String>, Report) {
             }
             Some(Err(_)) if suspicious(&Value::String(line.into())) => {
                 report.withheld = report.withheld.saturating_add(1);
-                let id = line.trim_start().split(char::is_whitespace).next().unwrap_or("");
+                // The id as Run reads it (`id {json}`, `id= {json}` or `id={json}`).
+                let id = crate::split_script_id(line.trim_start()).0;
                 let public_id = identifier(id, &mut report);
                 Some(format!("{} {WITHHELD}{ending}", public_id.as_deref().unwrap_or(id)))
             }
@@ -474,4 +514,193 @@ pub(crate) fn script(source: &str, depth: usize) -> (Option<String>, Report) {
         offset += line.len();
     }
     (out, report)
+}
+
+/// Removes secrets from a DuckDB SQL string: `CREATE … SECRET (…)` bodies, `SET`/`PRAGMA`/`ATTACH`
+/// secret options, and credentials or live capabilities inside single-quoted addresses and
+/// database connection strings. Clean SQL is returned byte-for-byte unchanged.
+pub(crate) fn sql_secrets_removed(t: &str) -> String {
+    let t = crate::project_log::sql_secrets_removed(t);
+    let bytes = t.as_bytes();
+    let mut out: Option<String> = None;
+    let mut copied = 0usize;
+    let mut i = 0usize;
+    let mut stmt_head: Option<String> = None;
+    let mut prev_words: [String; 2] = [String::new(), String::new()];
+    let mut prev_eq = false;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'-' && bytes.get(i + 1) == Some(&b'-') {
+            i += 2;
+            while let Some(&c) = bytes.get(i) {
+                i += 1;
+                if c == b'\n' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while let Some(&c) = bytes.get(i) {
+                if c == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                    i += 2;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'"' {
+            i += 1;
+            while let Some(&c) = bytes.get(i) {
+                i += 1;
+                if c == b'"' {
+                    if bytes.get(i) == Some(&b'"') {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            prev_eq = false;
+            continue;
+        }
+        if b == b';' {
+            stmt_head = None;
+            prev_words = [String::new(), String::new()];
+            prev_eq = false;
+            i += 1;
+            continue;
+        }
+        if b == b'=' {
+            prev_eq = true;
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            i += 1;
+            while bytes.get(i).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'.') {
+                i += 1;
+            }
+            let word = t.get(start..i).unwrap_or("").to_ascii_lowercase();
+            if stmt_head.is_none() {
+                stmt_head = Some(word.clone());
+            }
+            prev_words[0] = std::mem::replace(&mut prev_words[1], word);
+            prev_eq = false;
+            continue;
+        }
+        if b == b'\'' {
+            let start = i;
+            i += 1;
+            let mut raw = String::new();
+            let mut closed = false;
+            while let Some(rest) = t.get(i..) {
+                let Some(ch) = rest.chars().next() else { break };
+                i += ch.len_utf8();
+                if ch == '\'' {
+                    if bytes.get(i) == Some(&b'\'') {
+                        raw.push('\'');
+                        i += 1;
+                    } else {
+                        closed = true;
+                        break;
+                    }
+                } else {
+                    raw.push(ch);
+                }
+            }
+            let cleaned = if !closed {
+                // An unclosed literal that looks like a secret setting or credentialed address is emptied.
+                let setting = sql_secret_context(stmt_head.as_deref(), &prev_words, prev_eq);
+                if setting || clean_sql_literal(&raw).is_some() { Some(String::new()) } else { None }
+            } else if sql_secret_context(stmt_head.as_deref(), &prev_words, prev_eq) {
+                (!raw.is_empty()).then_some(String::new())
+            } else {
+                clean_sql_literal(&raw)
+            };
+            if let Some(clean) = cleaned {
+                let buf = out.get_or_insert_with(|| String::with_capacity(t.len()));
+                buf.push_str(t.get(copied..start).unwrap_or(""));
+                buf.push('\'');
+                buf.push_str(&clean.replace('\'', "''"));
+                if closed {
+                    buf.push('\'');
+                }
+                copied = i;
+            }
+            prev_words = [String::new(), String::new()];
+            prev_eq = false;
+            continue;
+        }
+        if !b.is_ascii_whitespace() {
+            prev_words = [String::new(), String::new()];
+            prev_eq = false;
+        }
+        let step = t.get(i..).and_then(|s| s.chars().next()).map_or(1, char::len_utf8);
+        i += step;
+    }
+    if let Some(mut buf) = out {
+        buf.push_str(t.get(copied..).unwrap_or(""));
+        buf
+    } else {
+        t
+    }
+}
+
+/// Whether the tokens preceding a SQL string literal assign a secret setting or `ATTACH` secret.
+fn sql_secret_context(stmt_head: Option<&str>, prev_words: &[String; 2], prev_eq: bool) -> bool {
+    let is_secret_setting = |w: &str| {
+        let leaf = w.rsplit('.').next().unwrap_or(w);
+        (leaf != "key" && rustgis_data::address::secret_key(leaf)) || leaf.ends_with("connection_string")
+    };
+    match stmt_head {
+        Some("set" | "pragma") => {
+            if prev_eq {
+                is_secret_setting(&prev_words[1])
+            } else {
+                prev_words[1] == "to" && is_secret_setting(&prev_words[0])
+            }
+        }
+        Some("attach") => is_secret_setting(&prev_words[1]),
+        _ => false,
+    }
+}
+
+/// Cleans a single-quoted SQL literal when it holds a credentialed URL, capability wrapper or
+/// database connection string; `None` when unchanged.
+fn clean_sql_literal(raw: &str) -> Option<String> {
+    let trimmed = raw.trim_start();
+    let has_scheme = [
+        "http:",
+        "https:",
+        "s3:",
+        "rustgis-login:",
+        "rustgis-anonymous:",
+        "rustgis-s3:",
+        "pmtiles:",
+        "cog:",
+        "postgres:",
+        "postgresql:",
+        "pg:",
+        "mysql:",
+        "mariadb:",
+        "mssql:",
+    ]
+    .iter()
+    .any(|p| trimmed.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p)));
+    if has_scheme {
+        let clean = crate::sources::redact_output(raw);
+        return (clean != raw).then_some(clean);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if (lower.contains("password=") || lower.contains("sslpassword=") || lower.contains("passfile="))
+        && (lower.contains("host=") || lower.contains("dbname="))
+        && let Some(label) = rustgis_data::source::pgconn::public_label(&format!("postgres:{trimmed}"))
+    {
+        let clean = label.strip_prefix("postgres:").unwrap_or(&label).to_string();
+        return (clean != raw).then_some(clean);
+    }
+    None
 }

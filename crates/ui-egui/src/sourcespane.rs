@@ -53,12 +53,22 @@ pub fn load(app: &mut RustGisApp) {
         return;
     }
     app.ui.sources.loaded = true;
+    // A change made before this first read (a source just added, which is what usually brings
+    // it on) is still to be saved, with the stored lists.
+    let changed = app.session.sources.generation != app.ui.sources_saved;
     if let Some(text) = app.services.load_pref.as_ref().and_then(|load| load(PREF)) {
         // What this session already has (added, saved or made favourite before the first read)
-        // stays; the stored lists are added after it.
-        app.session.sources.merge(rustgis_engine::sources::Sources::from_json(&text));
+        // stays; the stored lists are added after it. What of them isn't used here is said.
+        let stored = rustgis_engine::sources::Sources::from_json(&text);
+        app.session.sources.merge(stored);
+        // After the merge: sources it moved past a list's limit are said too.
+        for said in app.session.sources.unread() {
+            app.session.warn(said);
+        }
     }
-    app.ui.sources_saved = app.session.sources.generation;
+    if !changed {
+        app.ui.sources_saved = app.session.sources.generation;
+    }
 }
 
 /// Keeps the sources with the preferences when they changed.
@@ -79,8 +89,8 @@ pub fn save(app: &mut RustGisApp) {
 pub fn load_connections(app: &mut RustGisApp) {
     use rustgis_engine::{connections::Connections, sources::Sources};
     let Some(load) = &app.services.load_pref else { return };
-    app.session.connections = if let Some(text) = load(rustgis_engine::connections::PREF) {
-        Connections::from_json(&text)
+    if let Some(text) = load(rustgis_engine::connections::PREF) {
+        app.session.load_connections(&text);
     } else {
         let imported =
             Connections::import(&Sources::from_json(&load(PREF).unwrap_or_default()), &load(crate::s3ui::SAVED).unwrap_or_default());
@@ -88,8 +98,8 @@ pub fn load_connections(app: &mut RustGisApp) {
         if let Some(save) = &app.services.save_pref {
             save(rustgis_engine::connections::PREF, &imported.to_json());
         }
-        imported
-    };
+        app.session.connections = imported;
+    }
     app.ui.connections_saved = app.session.connections.generation;
 }
 
@@ -137,6 +147,16 @@ pub fn open(app: &mut RustGisApp, s: &Source) -> Result<(), String> {
             let mut p = json!({"url": s.address, "name": s.name});
             if let Some(l) = text(x, "layer") {
                 p["layer"] = json!(l);
+            }
+            for flag in rustgis_engine::sources::URL_FLAGS {
+                if s.flag(flag) {
+                    p[flag] = json!(true);
+                }
+            }
+            if s.flag("coverage")
+                && let Some(crs) = text(x, "coverageCrs")
+            {
+                p["coverageCrs"] = json!(crs);
             }
             app.run("ui.addUrl", p).map(|_| ())
         }
@@ -252,6 +272,14 @@ fn connections(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, list: &[Connection
                     }
                     ui.close();
                 }
+                // An Esri enterprise geodatabase is a SQL Server connection, entered as ArcGIS
+                // Pro asks for it or from its .sde file.
+                if kind == "sqlserver" && ui.button(tl!("Enterprise Geodatabase…")).clicked() {
+                    if let Err(e) = app.run("ui.connection", json!({"kind": "sqlserver", "form": true})) {
+                        app.session.notify(e, true);
+                    }
+                    ui.close();
+                }
             }
         });
         if ui.small_button("⟳").on_hover_text(tl!("Refresh every connection's lists")).clicked() {
@@ -332,6 +360,10 @@ fn connection_header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, c: &Connecti
                 .on_hover_text(tl!("Keys were saved for this connection, but there is no credential store here to read them from."));
         }
     }
+    if rustgis_engine::service_logins::is_service(c) && c.remembered {
+        let label = if app.session.database_logins.has_store() { tl!("Saved login") } else { tl!("Saved login unavailable") };
+        ui.label(RichText::new(label).small().weak());
+    }
     ui.label(RichText::new(tl!(crate::connectionui::label(&c.kind))).small().weak());
     response.context_menu(|ui| {
         let mut items = vec![
@@ -364,9 +396,25 @@ fn connection_header(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, c: &Connecti
                 }
                 ui.close();
             }
+            if service_login
+                && c.remembered
+                && ui.add_enabled(app.session.database_logins.has_store(), egui::Button::new(tl!("Forget Saved Login"))).clicked()
+            {
+                match app.run("connection.forgetLogin", json!({"id":c.id})) {
+                    Ok(_) => {
+                        crate::connectiontree::refresh(app, Some(&c.id));
+                        app.session.notify(tl!("The saved login was forgotten; a login in this session keeps working.").to_string(), false);
+                    }
+                    Err(e) => app.session.notify(crate::connectionui::translated(&e), true),
+                }
+                ui.close();
+            }
             if service_login && rustgis_engine::service_logins::logged_in(&app.session, c) && ui.button(tl!("Log Out")).clicked() {
                 match app.run("connection.logout", json!({"id": c.id})) {
-                    Ok(_) => crate::connectiontree::refresh(app, Some(&c.id)),
+                    Ok(_) => {
+                        crate::connectiontree::refresh(app, Some(&c.id));
+                        app.session.notify(tl!("Logged out. Log in explicitly to use this connection again.").to_string(), false);
+                    }
                     Err(e) => app.session.notify(crate::connectionui::translated(&e), true),
                 }
                 ui.close();
@@ -477,4 +525,58 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustgis_engine::render::rustgis_tiles::{
+        address::{Origin, Reach},
+        cache,
+    };
+
+    /// A service's features added by address are read page by page when added again from Recent,
+    /// as they were the first time.
+    #[test]
+    fn a_service_read_by_address_is_read_in_pages_again_from_recent() {
+        let first = "https://recent-pages.example/collections/parcels/items";
+        let next = "https://recent-pages.example/collections/parcels/items?page=2";
+        let _turn = crate::fetching::turn();
+        cache::set_fetcher_with_origin(move |url, ceiling, done, _| {
+            let clean = cache::split_download_limit(&url).0.to_string();
+            let links = if clean == first { json!([{"rel":"next","type":"application/geo+json","href":next}]) } else { json!([]) };
+            let body = json!({"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[0,0]},"properties":{}}],"links":links});
+            let origin = Origin::with_observed_reach(&clean, Reach::Public.min(ceiling)).unwrap();
+            done(Ok(cache::Fetched { bytes: body.to_string().into_bytes(), origin }));
+        });
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let read = |app: &mut RustGisApp| {
+            for _ in 0..4 {
+                crate::serviceui::poll_pages(app, &egui::Context::default());
+            }
+            app.session.map().layers.last().map(|l| l.dataset.features.len())
+        };
+        app.run("ui.addUrl", json!({"url": first, "name": "Parcels", "service": true})).unwrap();
+        assert_eq!(read(&mut app), Some(2), "{:?}", app.dialogs.error);
+        let recent = app.session.sources.recent.first().cloned().unwrap();
+        assert_eq!((recent.kind.as_str(), recent.address.as_str()), ("url", first));
+        open(&mut app, &recent).unwrap();
+        assert_eq!(read(&mut app), Some(2), "{:?}", app.dialogs.error);
+        assert_eq!(app.session.map().layers.len(), 2);
+    }
+
+    /// A WCS coverage added by address is asked for again from Recent as a coverage, in the system
+    /// it was asked in the first time.
+    #[test]
+    fn a_coverage_is_added_again_from_recent_in_the_system_it_was_asked_in() {
+        let _turn = crate::fetching::turn();
+        cache::set_fetcher(|_, _| {});
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let url = "https://wcs-recent.invalid/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=dem";
+        let added = json!({"id": 1, "url": url, "name": "Terrain", "coverage": true, "coverageCrs": "EPSG:2056"});
+        let recent = rustgis_engine::sources::clean(rustgis_engine::sources::added_by("layer.addDownload", &added).unwrap()).unwrap();
+        open(&mut app, &recent).unwrap();
+        let asked = app.ui.downloads.last().map(|d| (d.params["coverage"].clone(), d.params["coverageCrs"].clone()));
+        assert_eq!(asked, Some((json!(true), json!("EPSG:2056"))));
+    }
 }

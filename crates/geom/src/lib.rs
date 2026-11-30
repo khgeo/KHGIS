@@ -1,5 +1,5 @@
 //! L0: coordinates, extents, the Web Mercator projection, geodesic measurement, map scale, and
-//! UTM and MGRS coordinates ([`utm`]).
+//! UTM and MGRS coordinates ([`utm`]), and UPS for the polar areas ([`ups`]).
 //!
 //! Everything here is plain math with no I/O. Longitude/latitude are WGS 84 degrees; projected
 //! coordinates are Web Mercator meters (EPSG:3857), which [`lonlat_to_plane`] continues beyond
@@ -7,14 +7,12 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod body;
-pub mod eqc;
-pub mod sinusoidal;
 pub mod triangulate;
+pub mod ups;
 pub mod utm;
 
 pub use body::{BODIES, Body};
-pub use eqc::EquidistantCylindrical;
-pub use sinusoidal::Sinusoidal;
+pub use ups::{Ups, format_ups, from_ups, parse_ups, to_ups};
 pub use utm::{GridError, Mgrs, Utm, format_mgrs, format_utm, parse_mgrs, parse_utm, to_mgrs, to_utm};
 
 use std::sync::LazyLock;
@@ -68,6 +66,7 @@ pub fn distance_unit_metres(unit: &str) -> Option<f64> {
 
 /// A 2-D coordinate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Coord {
     pub x: f64,
     pub y: f64,
@@ -84,6 +83,7 @@ impl Coord {
 
 /// An axis-aligned rectangle. An "empty" extent has `min > max`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Extent {
     pub min_x: f64,
     pub min_y: f64,
@@ -148,6 +148,26 @@ impl Extent {
     }
     pub fn contains(&self, c: Coord) -> bool {
         c.x >= self.min_x && c.x <= self.max_x && c.y >= self.min_y && c.y <= self.max_y
+    }
+    /// Whether a box that isn't empty reaches past longitude/latitude: beyond ±180.5° in x or
+    /// ±90.5° in y, the half degree allowing for rounding, as the readers check. A hint, not proof,
+    /// that the coordinates are projected or in no known system: longitudes unwrapped across the
+    /// antimeridian (181°) reach past it too.
+    pub fn beyond_lonlat(&self) -> bool {
+        !self.is_empty() && (self.min_x < -180.5 || self.max_x > 180.5 || self.min_y < -90.5 || self.max_y > 90.5)
+    }
+    /// `n + 1` by `n + 1` places evenly over the box, its edges and corners included, column by
+    /// column from the west: what a box taken into another system is found from, so a box the
+    /// conversion curves is followed. `n` is taken between 1 (the four corners) and 1024; no
+    /// places for an empty box.
+    pub fn samples(&self, n: usize) -> impl Iterator<Item = Coord> + '_ {
+        // A grid of at least the corners, and no larger than 1025 by 1025.
+        let n = n.clamp(1, 1024);
+        let steps = if self.is_empty() { 0 } else { n + 1 };
+        (0..steps).flat_map(move |i| {
+            (0..steps)
+                .map(move |j| Coord::new(self.min_x + self.width() * i as f64 / n as f64, self.min_y + self.height() * j as f64 / n as f64))
+        })
     }
     /// Grows every side by `f` of the size (0.1 = 10 %), with a minimum pad for points.
     pub fn padded(&self, f: f64, min_pad: f64) -> Extent {
@@ -431,6 +451,27 @@ pub fn wgs84_direct(c: Coord, azimuth_deg: f64, dist_m: f64) -> (Coord, f64) {
     (Coord::new(lon, lat), azi2)
 }
 
+/// The distance (metres) between two nearby lon/lat points on the WGS 84 ellipsoid, for the many
+/// short steps of a long line (a route's): from the ellipsoid's radii of curvature along and across
+/// the meridian at the two points' mean latitude, within a millionth of [`wgs84_distance_m`] for a
+/// step of up to 0.05° in latitude and in longitude below 89°, and [`wgs84_distance_m`] itself for
+/// any other. It costs a few operations, where a geodesic solve costs about 20 times a haversine.
+/// NaN for a coordinate that isn't finite.
+pub fn wgs84_step_m(a: Coord, b: Coord) -> f64 {
+    if !a.is_finite() || !b.is_finite() {
+        return f64::NAN;
+    }
+    let (dlat, dlon) = (b.y - a.y, wrap_lon(b.x - a.x));
+    if dlat.abs() > 0.05 || dlon.abs() > 0.05 || a.y.abs().max(b.y.abs()) > 89.0 {
+        return wgs84_distance_m(a, b);
+    }
+    let (s, c) = ((a.y + b.y) / 2.0).to_radians().sin_cos();
+    let w2 = 1.0 - WGS84_E2 * s * s;
+    let across = WGS84_A / w2.sqrt();
+    let along = across * (1.0 - WGS84_E2) / w2;
+    (along * dlat.to_radians()).hypot(across * c * dlon.to_radians())
+}
+
 /// Length of a lon/lat polyline along the WGS 84 ellipsoid's geodesics (metres): each segment is
 /// an inverse geodesic solve, so it is exact, unlike [`geodesic_length_m`]'s great circles. Long
 /// lines of many vertices cost a solve per segment (a few microseconds each).
@@ -443,6 +484,68 @@ pub fn wgs84_length_m(pts: &[Coord]) -> f64 {
         .sum()
 }
 
+/// Whether a ring through both poles winds beyond one complete surface.
+///
+/// Such a ring has no single enclosed region: closing its winding at either pole gives areas a
+/// whole globe apart. The whole-world rectangle remains valid. Roundoff within 64 ulps of the
+/// complete surface is not an extra winding.
+pub fn ring_area_is_ambiguous(ring: &[Coord]) -> bool {
+    if !ring.iter().all(|c| c.is_finite() && c.y.abs() <= 90.0)
+        || !ring.iter().any(|c| at_pole(c.y) && c.y > 0.0)
+        || !ring.iter().any(|c| at_pole(c.y) && c.y < 0.0)
+    {
+        return false;
+    }
+    let steps = ring_lon_steps(ring);
+    let full = steps.iter().any(|&(_, full)| full);
+    let sphere_surface = 4.0 * std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M;
+    let wgs84_surface = 2.0 * std::f64::consts::PI * WGS84_A * WGS84_A * authalic_q(90.0);
+    let beyond = |area: f64, surface: f64| area > surface * (1.0 + 64.0 * f64::EPSILON);
+    beyond(sphere_ring_area_m2(ring, steps.iter().map(|&(d, _)| d), full), sphere_surface)
+        || (full && beyond(authalic_ring_area_m2(ring), wgs84_surface))
+}
+
+/// How many times a lon/lat ring that never reaches a pole winds around one: each step of
+/// longitude taken the short way round (within ±180°; an edge of a whole turn, within [`NEAR_DEG`]
+/// (about 11 m), as [`ring_lon_steps`] reads it), summed, in whole turns. A ring cut at ±180° and closed along the pole, the form
+/// RustGIS takes for a polygon around a pole, reaches the pole and gives 0; so does any ring whose
+/// steps cancel. A loop such as a parallel written all the way round (`[0, 80]`, `[30, 80]`, …,
+/// `[330, 80]`) gives ±1, and the analysis plane, which reads longitude and latitude as x and y,
+/// sees it as a line with no area. 0 for a ring with fewer than three vertices, a coordinate that
+/// isn't finite or lies past ±90° of latitude, or a vertex at a pole (within [`NEAR_DEG`]).
+///
+/// Only the coordinates are read, as longitude and latitude, as the analysis tools that read areas
+/// in the plane take a layer's (a layer with a coordinate system is read into them): a ring whose x
+/// and y were never degrees (a layer with no coordinate system, in small units, taken for degrees)
+/// can wind too, but only with an edge more than 180 long in x, and the steps decide it, taken the
+/// short way but for an edge of 360 (within [`NEAR_DEG`]), which may be a full turn as above (`[0, 0]`,
+/// `[360, 0]`, `[360, 10]`, `[240, 10]`, `[120, 10]`, `[0, 10]` keeps its first edge as one, and
+/// gives 0).
+/// The triangle `[0, 0]`, `[300, 0]`, `[150, 80]` steps -60°, -150° and -150°, so it gives -1
+/// though as x and y it's a plain triangle; the rectangle `[0, 0]`, `[300, 0]`, `[300, 10]`,
+/// `[0, 10]` has two such edges, whose steps cancel, and gives 0; a ring as wide with no edge longer
+/// than 180 gives 0 too.
+pub fn ring_pole_turns(ring: &[Coord]) -> i64 {
+    if ring.len() < 3 || !ring.iter().all(|c| c.is_finite() && c.y.abs() <= 90.0) || ring.iter().any(|c| at_pole(c.y)) {
+        return 0;
+    }
+    let short = |d: f64| if d.abs() > 180.0 { wrap_lon(d) } else { d };
+    let edges = || ring.iter().zip(ring.iter().cycle().skip(1));
+    // Every step goes the short way round, however far it was written; only an edge of exactly a
+    // whole turn may be one (a seam at ±180° is not), which [`ring_lon_steps`] decides. Most rings
+    // have none, and are summed without building a list.
+    let whole = |d: f64| (d.abs() - 360.0).abs() <= NEAR_DEG;
+    let total: f64 = if edges().any(|(a, b)| whole(b.x - a.x)) {
+        let read = ring_lon_steps(ring);
+        edges().enumerate().map(|(i, (a, b))| if whole(b.x - a.x) { read.get(i).map_or(0.0, |&(d, _)| d) } else { short(b.x - a.x) }).sum()
+    } else {
+        edges().map(|(a, b)| short(b.x - a.x)).sum()
+    };
+    let turns = (total / 360.0).round();
+    // A ring's steps are finite, so its turns are too; a loop winds at most once per vertex.
+    if turns.is_finite() && turns.abs() <= ring.len() as f64 { turns as i64 } else { 0 }
+}
+
 /// The perimeter (metres) and the unsigned enclosed area (square metres) of a lon/lat ring on the
 /// WGS 84 ellipsoid. The ring is closed along a geodesic to its first point, whatever its winding,
 /// so the perimeter and area come from one pass over the ring, not two. A ring gives the
@@ -451,6 +554,7 @@ pub fn wgs84_length_m(pts: &[Coord]) -> f64 {
 /// measured on the ellipsoid by its edges' paths in longitude and latitude, each full turn a whole
 /// parallel); reversing the ring gives the same magnitude. An edge along the ±180° meridian (a
 /// polygon split at the antimeridian) is a seam, measured as the meridian it runs along.
+/// An ambiguous winding ([`ring_area_is_ambiguous`]) has NaN area and keeps its perimeter.
 pub fn wgs84_ring_perimeter_area_m2(ring: &[Coord]) -> (f64, f64) {
     // A broken vertex is no place: NaN, never a plausible number (see [`haversine_m`]).
     if !ring.iter().all(|c| c.is_finite()) {
@@ -477,7 +581,7 @@ pub fn wgs84_ring_perimeter_area_m2(ring: &[Coord]) -> (f64, f64) {
             .zip(&steps)
             .map(|((p, r), &(dlon, full))| if full { wgs84_parallel_m((p.y + r.y) / 2.0, dlon) } else { wgs84_distance_m(*p, *r) })
             .sum();
-        return (perimeter, authalic_ring_area_m2(ring));
+        return (perimeter, if ring_area_is_ambiguous(ring) { f64::NAN } else { authalic_ring_area_m2(ring) });
     }
     let mut polygon = PolygonArea::new(&WGS84, Winding::Clockwise);
     for c in ring {
@@ -491,7 +595,16 @@ pub fn wgs84_ring_perimeter_area_m2(ring: &[Coord]) -> (f64, f64) {
     let sphere = sphere_ring_area_m2(ring, steps.iter().map(|&(d, _)| d), false);
     // Compare a sphere area with its own hemisphere; the ellipsoid's hemisphere differs.
     let hemisphere = 2.0 * std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M;
-    (perimeter, if sphere > hemisphere { WGS84_AREA_M2 - area } else { area })
+    (
+        perimeter,
+        if ring_area_is_ambiguous(ring) {
+            f64::NAN
+        } else if sphere > hemisphere {
+            WGS84_AREA_M2 - area
+        } else {
+            area
+        },
+    )
 }
 
 /// The length (metres) of `dlon_deg` degrees of longitude along the WGS 84 parallel at `lat_deg`:
@@ -502,10 +615,18 @@ fn wgs84_parallel_m(lat_deg: f64, dlon_deg: f64) -> f64 {
     WGS84_A / (1.0 - WGS84_E2 * s * s).sqrt() * c.abs() * dlon_deg.to_radians().abs()
 }
 
-/// Coordinates closer than this (degrees, about 11 m, half a unit in the fourth decimal) are on one
+/// Coordinates closer than this (degrees, about 11 m, one unit in the fourth decimal) are on one
 /// parallel or meridian, for [`ring_lon_steps`]: a band written with coordinates rounded to four
 /// decimals or more keeps its full turns.
 const NEAR_DEG: f64 = 1e-4;
+
+/// Whether a step of longitude (degrees) is a full turn, within [`NEAR_DEG`]: an edge along a
+/// parallel or the pole written from -180° to 180°, which the area and winding measures here keep
+/// as written. Code that unwraps longitudes must agree with them, so it asks this.
+#[must_use]
+pub fn is_full_turn_step(step: f64) -> bool {
+    step.is_finite() && step.abs() >= 360.0 - NEAR_DEG
+}
 
 /// Whether a latitude is at a pole, within [`NEAR_DEG`].
 fn at_pole(lat: f64) -> bool {
@@ -635,6 +756,7 @@ fn ring_lon_steps(ring: &[Coord]) -> Vec<(f64, bool)> {
 /// [`ring_lon_steps`]), which is its whole parallel. The sphere's counterpart of
 /// [`wgs84_ring_perimeter_area_m2`]'s perimeter; [`geodesic_length_m`] of the closed ring counts
 /// a full turn as nothing, the distance between its two ends.
+#[expect(clippy::disallowed_methods, reason = "the sphere's own perimeter, for other bodies scaled by `Body`")]
 pub fn geodesic_ring_perimeter_m(ring: &[Coord]) -> f64 {
     if ring.len() < 2 {
         return 0.0;
@@ -679,8 +801,7 @@ fn authalic_ring_area_m2(ring: &[Coord]) -> f64 {
     let q_pole = authalic_q(90.0);
     let rq2 = a * a * q_pole / 2.0;
     let sin_xi = |lat: f64| authalic_q(lat) / q_pole;
-    let mut total = 0.0;
-    for ((p, r), (dlon, _)) in ring.iter().zip(ring.iter().cycle().skip(1)).zip(ring_lon_steps(ring)) {
+    let terms = ring.iter().zip(ring.iter().cycle().skip(1)).zip(ring_lon_steps(ring)).map(|((p, r), (dlon, _))| {
         let dlat = r.y - p.y;
         // An edge to or from a pole runs along a meridian ([`pole_sine`]); sin ξ is ±1 there too.
         let mean = if let Some(s) = pole_sine(p.y, r.y) {
@@ -696,9 +817,9 @@ fn authalic_ring_area_m2(ring: &[Coord]) -> f64 {
             }
             sum / (3.0 * N as f64)
         };
-        total += dlon.to_radians() * mean;
-    }
-    (total * rq2).abs()
+        dlon.to_radians() * mean
+    });
+    (compensated_sum(terms) * rq2).abs()
 }
 
 /// Surface area 2πa²(1 + (1 − e²) atanh(e) / e) for WGS 84 (square metres).
@@ -759,9 +880,13 @@ impl Aeqd {
 /// Area of a lon/lat ring on the sphere (square metres, always positive).
 ///
 /// Uses the spherical-excess approximation from Chamberlain & Duquette (JPL, 2007).
+/// Returns NaN for an ambiguous winding ([`ring_area_is_ambiguous`]).
 pub fn geodesic_ring_area_m2(ring: &[Coord]) -> f64 {
     if ring.len() < 3 {
         return 0.0;
+    }
+    if ring_area_is_ambiguous(ring) {
+        return f64::NAN;
     }
     // An edge that jumps across the antimeridian (179° to -179°) is a short hop east, not 358°
     // west. A full turn (-180° to 180° along a parallel, as a world-wide rectangle has) is kept as
@@ -788,19 +913,27 @@ fn sphere_ring_area_m2(ring: &[Coord], steps: impl Iterator<Item = f64>, full: b
         return 0.0;
     }
     let sin = |c: &Coord| c.y.to_radians().sin();
-    let total: f64 = ring
-        .iter()
-        .zip(ring.iter().cycle().skip(1))
-        .zip(steps)
-        .map(|((p1, p2), dlon)| {
-            let sines = match pole_sine(p1.y, p2.y).filter(|_| full) {
-                Some(s) => 2.0 * s,
-                None => sin(p1) + sin(p2),
-            };
-            dlon.to_radians() * (2.0 + sines)
-        })
-        .sum();
+    let total = compensated_sum(ring.iter().zip(ring.iter().cycle().skip(1)).zip(steps).map(|((p1, p2), dlon)| {
+        let sines = match pole_sine(p1.y, p2.y).filter(|_| full) {
+            Some(s) => 2.0 * s,
+            None => sin(p1) + sin(p2),
+        };
+        dlon.to_radians() * (2.0 + sines)
+    }));
     (total * EARTH_RADIUS_M * EARTH_RADIUS_M / 2.0).abs()
+}
+
+/// Kahan compensated summation prevents long valid rings crossing the winding tolerance from
+/// accumulated addition roundoff: Kahan (1965), https://doi.org/10.1145/363707.363723.
+fn compensated_sum(terms: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut total, mut lost) = (0.0, 0.0);
+    for term in terms {
+        let corrected = term - lost;
+        let next = total + corrected;
+        lost = (next - total) - corrected;
+        total = next;
+    }
+    total
 }
 
 /// Map scale denominator (1:N) for a Web Mercator resolution (metres per screen pixel) at a latitude.
@@ -904,9 +1037,39 @@ pub fn format_dms(c: Coord) -> String {
     format!("{} {ew}  {} {ns}", dms(c.x), dms(c.y))
 }
 
+#[expect(clippy::disallowed_methods, reason = "tests check the sphere's formulas, against the ellipsoid's among others")]
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box past ±180.5° or ±90.5° isn't longitude/latitude; one within, or an empty one, is.
+    #[test]
+    fn a_box_beyond_lonlat_is_told() {
+        assert!(!Extent::EMPTY.beyond_lonlat());
+        assert!(!Extent::new(-180.5, -90.5, 180.5, 90.5).beyond_lonlat());
+        for e in [
+            Extent::new(-180.6, 0.0, 0.0, 1.0),
+            Extent::new(0.0, 0.0, 180.6, 1.0),
+            Extent::new(0.0, -90.6, 1.0, 1.0),
+            Extent::new(0.0, 0.0, 1.0, 90.6),
+        ] {
+            assert!(e.beyond_lonlat(), "{e:?}");
+        }
+        assert!(Extent::new(500_000.0, 4_000_000.0, 600_000.0, 4_100_000.0).beyond_lonlat());
+    }
+
+    /// A box's samples cover it evenly, corners and edges included; an empty box has none.
+    #[test]
+    fn a_box_is_sampled_over_its_edges_and_inside() {
+        let e = Extent::new(0.0, 10.0, 4.0, 12.0);
+        let s: Vec<Coord> = e.samples(2).collect();
+        assert_eq!(s.len(), 9);
+        assert_eq!((s[0], s[1], s[8]), (Coord::new(0.0, 10.0), Coord::new(0.0, 11.0), Coord::new(4.0, 12.0)));
+        assert!(s.iter().all(|c| e.contains(*c)));
+        assert_eq!(Extent::EMPTY.samples(16).count(), 0);
+        assert_eq!(e.samples(0).count(), 4);
+        assert_eq!(e.samples(usize::MAX).count(), 1025 * 1025);
+    }
 
     #[test]
     fn a_weighted_point_counts_as_that_many() {
@@ -1271,6 +1434,89 @@ mod tests {
     }
 
     #[test]
+    fn polar_winding_with_only_a_seam_is_ambiguous() {
+        let c = Coord::new;
+        let ring = [
+            c(-180.0, 90.0),
+            c(180.0, 0.0),
+            c(-60.0, 10.0),
+            c(60.0, 20.0),
+            c(180.0, 30.0),
+            c(-60.0, 40.0),
+            c(60.0, 50.0),
+            c(180.0, 60.0),
+            c(180.0, -90.0),
+            c(90.0, -80.0),
+        ];
+        assert!(ring_area_is_ambiguous(&ring));
+        assert!(geodesic_ring_area_m2(&ring).is_nan());
+        let (perimeter, area) = wgs84_ring_perimeter_area_m2(&ring);
+        assert!(perimeter.is_finite() && area.is_nan());
+    }
+
+    #[test]
+    fn ambiguous_polar_winding_has_no_single_area() {
+        let c = Coord::new;
+        let ring = [c(-180.0, 90.0), c(180.0, 90.0), c(-90.0, -90.0), c(90.0, -80.0)];
+        for reversed in [false, true] {
+            for start in 0..ring.len() {
+                let mut shape = ring.to_vec();
+                if reversed {
+                    shape.reverse();
+                }
+                shape.rotate_left(start);
+                for closed in [false, true] {
+                    let mut points = shape.clone();
+                    if closed {
+                        points.push(points[0]);
+                    }
+                    let area = geodesic_ring_area_m2(&points);
+                    assert!(area.is_nan(), "{points:?}: no single spherical region, got {area}");
+                    let (perimeter, area) = wgs84_ring_perimeter_area_m2(&points);
+                    assert!(perimeter.is_finite() && perimeter > 0.0);
+                    assert!(area.is_nan(), "{points:?}: no single ellipsoidal region");
+                }
+            }
+        }
+        // The explicitly whole-world rectangle remains a well-defined area.
+        let world = [c(-180.0, -90.0), c(180.0, -90.0), c(180.0, 90.0), c(-180.0, 90.0)];
+        let globe = 4.0 * std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M;
+        assert!((geodesic_ring_area_m2(&world) / globe - 1.0).abs() < 1e-12);
+        assert!(wgs84_ring_perimeter_area_m2(&world).1.is_finite());
+    }
+
+    #[test]
+    fn densified_world_boundaries_do_not_become_ambiguous_from_roundoff() {
+        let corners = [
+            Coord::new(-180.0, -90.0),
+            Coord::new(180.0, -90.0),
+            Coord::new(180.0, 90.0),
+            Coord::new(-180.0, 90.0),
+            Coord::new(-180.0, -90.0),
+        ];
+        for keep_full in [false, true] {
+            let mut ring = Vec::new();
+            for (edge, pair) in corners.windows(2).enumerate() {
+                let steps = if keep_full && edge == 0 { 1 } else { 10_000 };
+                for index in 0..steps {
+                    let t = index as f64 / steps as f64;
+                    ring.push(Coord::new(pair[0].x + (pair[1].x - pair[0].x) * t, pair[0].y + (pair[1].y - pair[0].y) * t));
+                }
+            }
+            for reverse in [false, true] {
+                if reverse {
+                    ring.reverse();
+                }
+                assert!(!ring_area_is_ambiguous(&ring), "full={keep_full}, reverse={reverse}");
+                let surface = 4.0 * std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M;
+                let area = geodesic_ring_area_m2(&ring);
+                assert!(area.is_finite() && (area / surface - 1.0).abs() < 1e-12, "{area}");
+                assert!(wgs84_ring_perimeter_area_m2(&ring).1.is_finite());
+            }
+        }
+    }
+
+    #[test]
     fn wgs84_measures_match_geographiclib() {
         // References from GeographicLib (pyproj.Geod / Polygon.Compute on WGS 84), cross-checked
         // against `geo`'s GeodesicArea: a 1° × 1° box at the equator, and the same box stretched
@@ -1324,6 +1570,29 @@ mod tests {
         assert!(geodesic_ring_area_m2(&[origin, Coord::new(1.0, 0.0), Coord::new(1.0, f64::INFINITY)]).is_nan());
         // Heading away from a broken place is no place either.
         assert!(geodesic_destination(Coord::new(10.0, 50.0), 90.0, f64::NAN).x.is_nan());
+    }
+
+    /// A short step measured from the ellipsoid's radii agrees with the geodesic solve to within a
+    /// millionth, at every latitude below 89° and across the antimeridian; a longer step, or one by
+    /// a pole, is the solve itself.
+    #[test]
+    fn wgs84_steps_agree_with_the_geodesic() {
+        let mut worst: f64 = 0.0;
+        for lat in (-89..=88).map(f64::from) {
+            for (dx, dy) in [(0.05, 0.0), (0.0, 0.05), (0.05, 0.05), (-0.03, 0.01), (1e-5, -2e-5)] {
+                for lon in [-179.98, -12.0, 0.0, 179.99] {
+                    let (a, b) = (Coord::new(lon, lat), Coord::new(lon + dx, lat + dy));
+                    let exact = wgs84_distance_m(a, b);
+                    worst = worst.max((wgs84_step_m(a, b) - exact).abs() / exact);
+                }
+            }
+        }
+        assert!(worst < 1e-6, "{worst}");
+        let far = (Coord::new(10.0, 40.0), Coord::new(10.2, 40.0));
+        assert_eq!(wgs84_step_m(far.0, far.1), wgs84_distance_m(far.0, far.1));
+        let polar = (Coord::new(10.0, 89.5), Coord::new(10.01, 89.5));
+        assert_eq!(wgs84_step_m(polar.0, polar.1), wgs84_distance_m(polar.0, polar.1));
+        assert!(wgs84_step_m(Coord::new(f64::NAN, 0.0), Coord::new(0.0, 0.0)).is_nan());
     }
 
     #[test]
@@ -1585,6 +1854,7 @@ mod tests {
         assert_eq!(format_distance(-99_949.0), "-99.9 km");
         assert_eq!(format_distance(-99_960.0), "-100 km");
         assert_eq!(format_area(-0.3), "0 m²");
+        assert_eq!(format_area(-0.5), "0 m²");
         assert_eq!(format_area(-0.0), "0 m²");
         assert_eq!(format_area(-0.6), "-1 m²");
         assert_eq!(format_area(-999_999.4), "-999999 m²");
@@ -1659,5 +1929,65 @@ mod tests {
         assert_eq!(e, Extent::new(-1.0, 2.0, 1.0, 5.0));
         assert!(e.intersects(&Extent::new(0.0, 0.0, 3.0, 3.0)));
         assert!(!e.intersects(&Extent::EMPTY));
+    }
+
+    /// A ring looping around a pole without being cut at ±180° (#1354) winds once around it, each
+    /// way, from 0° or from -180°, around either pole; written twice round it winds twice. The cut
+    /// form, a ring through a pole, an ordinary ring and one with a coordinate missing don't.
+    #[test]
+    fn rings_looping_around_a_pole_count_their_turns() {
+        let parallel = |lat: f64, from: f64, step: f64, n: usize| -> Vec<Coord> {
+            let mut r: Vec<Coord> = (0..n).map(|i| Coord::new(from + step * i as f64, lat)).collect();
+            r.push(Coord::new(from, lat));
+            r
+        };
+        assert_eq!(ring_pole_turns(&parallel(80.0, 0.0, 30.0, 12)), 1, "the issue's 12-point loop");
+        assert_eq!(ring_pole_turns(&parallel(80.0, 0.0, -30.0, 12)), -1, "the other way round");
+        assert_eq!(ring_pole_turns(&parallel(80.0, -180.0, 30.0, 12)), 1, "from -180°");
+        assert_eq!(ring_pole_turns(&parallel(-75.0, 0.0, 45.0, 8)), 1, "around the south pole");
+        assert_eq!(ring_pole_turns(&parallel(80.0, 0.0, 30.0, 24)), 2, "twice round");
+        // Longitudes written past ±180° (0 to 330 and on) loop the same way.
+        assert_eq!(ring_pole_turns(&parallel(60.0, 170.0, 40.0, 9)), 1);
+        // The cut form RustGIS takes: along the cap's edge from -180° to 180°, then along the pole.
+        let cut = [(-180.0, 80.0), (0.0, 80.0), (180.0, 80.0), (180.0, 90.0), (-180.0, 90.0), (-180.0, 80.0)];
+        assert_eq!(ring_pole_turns(&cut.map(|(x, y)| Coord::new(x, y))), 0);
+        // The cut form without the pole vertices: a seam at ±180°, no loop.
+        let seam = [(-180.0, 80.0), (180.0, 80.0), (180.0, 85.0), (-180.0, 85.0), (-180.0, 80.0)];
+        assert_eq!(ring_pole_turns(&seam.map(|(x, y)| Coord::new(x, y))), 0);
+        let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&square.map(|(x, y)| Coord::new(x, y))), 0);
+        // A cell across the antimeridian, written unsplit: steps cancel.
+        let across = [(170.0, 0.0), (-170.0, 0.0), (-170.0, 10.0), (170.0, 10.0), (170.0, 0.0)];
+        assert_eq!(ring_pole_turns(&across.map(|(x, y)| Coord::new(x, y))), 0);
+        let mut missing = parallel(80.0, 0.0, 30.0, 12);
+        if let Some(c) = missing.get_mut(3) {
+            c.x = f64::NAN;
+        }
+        assert_eq!(ring_pole_turns(&missing), 0, "a coordinate missing");
+        assert_eq!(ring_pole_turns(&[Coord::new(0.0, 80.0), Coord::new(180.0, 80.0)]), 0, "too short");
+        // Coordinates are read as longitude and latitude, as the analysis tools that read areas in
+        // the plane take a layer's: a plain triangle of x and y with an edge more than 180 long
+        // winds once when its steps are taken the short way. As degrees that's what it does, so
+        // this records the reading, not a slip.
+        let wide = [(0.0, 0.0), (300.0, 0.0), (150.0, 80.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&wide.map(|(x, y)| Coord::new(x, y))), -1);
+        // A layer in meters is read into degrees before any tool sees it; one that never was has
+        // a y past 90 almost at once, and gives 0: a 1 km triangle doesn't wind.
+        let meters = [(0.0, 0.0), (1000.0, 0.0), (500.0, 800.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&meters.map(|(x, y)| Coord::new(x, y))), 0);
+        // An edge of exactly 360 between a step north and a step south is a full turn, not folded:
+        // the short-way steps would sum to -360, but this ring gives 0.
+        let full = [(0.0, 0.0), (360.0, 0.0), (360.0, 10.0), (240.0, 10.0), (120.0, 10.0), (0.0, 10.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&full.map(|(x, y)| Coord::new(x, y))), 0);
+        // Two edges more than 180 long whose steps cancel: no winding. An edge that long is
+        // needed, not enough.
+        let rect = [(0.0, 0.0), (300.0, 0.0), (300.0, 10.0), (0.0, 10.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&rect.map(|(x, y)| Coord::new(x, y))), 0);
+        // As wide, but no edge longer than 180: no winding. Nor within 180.
+        let stepped =
+            [(0.0, 0.0), (100.0, 0.0), (200.0, 0.0), (300.0, 0.0), (300.0, 10.0), (200.0, 10.0), (100.0, 10.0), (0.0, 10.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&stepped.map(|(x, y)| Coord::new(x, y))), 0);
+        let narrow = [(0.0, 0.0), (150.0, 0.0), (75.0, 80.0), (0.0, 0.0)];
+        assert_eq!(ring_pole_turns(&narrow.map(|(x, y)| Coord::new(x, y))), 0);
     }
 }

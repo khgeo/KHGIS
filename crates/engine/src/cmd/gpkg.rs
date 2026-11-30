@@ -80,6 +80,8 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
         let info = src.info();
         let mut ds = rustgis_data::Dataset::new(name.clone(), info.geometry_type, info.fields.clone());
         ds.crs = src.crs();
+        // Held as the table holds it, in its own system.
+        ds.held_in = src.coord_crs();
         ds.zm_dropped = info.zm_dropped;
         let path = path.to_string_lossy().into_owned();
         ds.source = Some(path.clone());
@@ -88,7 +90,7 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
         let versions = versions_of(&editable.features, &Default::default(), &read);
         ds.features = editable.features.into();
         for note in &info.notes {
-            s.notify(format!("{name}: {note}"), false);
+            s.say(note.clone().prefixed(&name));
         }
         if (n as u64) < editable.matched {
             s.notify(
@@ -104,6 +106,15 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
                 ),
                 false,
             );
+        }
+        if let Some(note) = rustgis_data::source::unread_dates_note(&info.fields, &editable.unread_dates) {
+            s.say(note.map_text(|note| format!("{name}: {note}; saving leaves them as they are unless they're edited")));
+        }
+        if let Some(note) = rustgis_data::source::rounded_dates_note(&info.fields, &editable.rounded_dates) {
+            s.say(note.prefixed(&name));
+        }
+        if let Some(note) = rustgis_data::source::not_utf8_note(&info.fields, &editable.not_utf8, rustgis_data::source::GEOPACKAGE_TEXT) {
+            s.say(note.prefixed(&name));
         }
         if !editable.writable {
             s.notify(format!("{name}: the file is read-only, so edits can't be saved to it"), false);
@@ -138,8 +149,10 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
 /// with no table named) read it again, in every map: its rows were written, or (with `reopen`)
 /// the table was made anew, so its fields and system are read again too. Returns how many read
 /// it again, and the layers that couldn't reopen it with why (each also keeps its error).
+/// Replacement notes are reported immediately, including for callers without a frame loop.
 pub(crate) fn reset_sources(s: &mut Session, path: &std::path::Path, table: &str, reopen: bool) -> (usize, Vec<String>) {
     let (mut n, mut failed) = (0, Vec::new());
+    let mut notes = Vec::new();
     let canonical = std::fs::canonicalize(path).ok();
     for map in &mut s.project.maps {
         for l in map.layers.iter_mut() {
@@ -151,16 +164,26 @@ pub(crate) fn reset_sources(s: &mut Session, path: &std::path::Path, table: &str
                 })
             {
                 if !reopen {
+                    // Its rows were written: what reading them said may no longer hold.
+                    source.forget_read_notes();
                     source.reset();
                     n += 1;
                 } else {
-                    match source.reopen() {
+                    let reopened = l.refresh_replaced_source();
+                    if let Some(source) = &mut l.source {
+                        notes.extend(source.take_read_notes().into_iter().map(|note| note.prefixed(&l.name)));
+                    }
+                    match reopened {
                         Ok(()) => n += 1,
                         Err(e) => failed.push(format!("{} ({e})", l.name)),
                     }
                 }
             }
         }
+    }
+    // Replacement notes must land with the command, including in callers without a frame loop.
+    for note in notes {
+        s.say(note);
     }
     (n, failed)
 }
@@ -180,6 +203,8 @@ pub(crate) fn editing(s: &Session, path: &std::path::Path, table: &str) -> Vec<S
         .collect()
 }
 
+/// `gpkg.saveEdits`: writes the layer's pending inserts, updates and deletes to its table in one
+/// transaction, then says what the table didn't keep (dates in UTC or to the millisecond, fields without a column).
 fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
     #[cfg(target_arch = "wasm32")]
     {
@@ -226,7 +251,11 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
         }
         let rows = changes.insert_rows;
         let edits = rustgis_data::source::edits::Edits { updates: changes.updates, deletes: changes.deletes, inserts: changes.inserts };
-        let saved_rows = match src.save(&edits, &fields, edit.versions.iter().map(|(key, _)| key), &edit.revision).map_err(err)? {
+        // In the system the layer holds its geometry in: the table's own, longitude/latitude for
+        // a layer a project saved before KHGIS kept a table's own coordinates, or another,
+        // converted straight to the table's; the rows read back come in that system too.
+        let held = s.map().layer(id).ok_or("no such layer")?.dataset.coord_crs();
+        let saved_rows = match src.save(&edits, &fields, edit.versions.iter().map(|(key, _)| key), &edit.revision, held).map_err(err)? {
             Ok(saved) => saved,
             Err(conflicts) => {
                 let mut said: Vec<String> = conflicts.iter().take(20).map(ToString::to_string).collect();
@@ -242,6 +271,11 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
             }
         };
         let saved = saved_rows.changes;
+        let utc_dates = saved_rows.utc_dates;
+        let fine_dates = saved_rows.fine_dates;
+        let rounded_dates = saved_rows.rounded_dates;
+        let not_utf8 = saved_rows.not_utf8;
+        let unread_dates = saved_rows.unread_dates;
         let mut stored: std::collections::HashMap<_, _> = saved_rows.features.into_iter().map(|f| (f.id, f)).collect();
         let versions = saved.versions.iter().copied().collect();
         if let Some(l) = s.map_mut().layer_mut(id) {
@@ -291,6 +325,7 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
         s.saved_over.retain(rustgis_map::source::Versions::held_elsewhere);
         s.saved_over.push(edit.versions);
         reset_sources(s, path, table, false);
+        let written = s.notice_mark();
         s.notify(
             format!(
                 "{name}: saved to {table} in {}: {} new, {} changed, {} deleted",
@@ -302,11 +337,94 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
             false,
         );
         if !saved.skipped_fields.is_empty() {
-            s.notify(format!("{name}: {table} has no column for {}, so it wasn't saved", saved.skipped_fields.join(", ")), false);
+            // Their values aren't in the table: lost from the save.
+            s.say(rustgis_data::loss::Note::loss(
+                rustgis_data::loss::LossCode::DroppedValue,
+                format!("{name}: {table} has no column for {}, so it wasn't saved", saved.skipped_fields.join(", ")),
+            ));
         }
+        if let Some(note) = rustgis_data::io::fine_dates_note(&fields, &fine_dates, &super::saved_target(&name, table)) {
+            s.say(note);
+        }
+        if let Some(note) = rustgis_data::source::unread_dates_note(&fields, &unread_dates) {
+            s.say(note.map_text(|note| format!("{}: {note}, when read back after the save", super::saved_target(&name, table))));
+        }
+        if let Some(note) = rustgis_data::source::rounded_dates_note(&fields, &rounded_dates) {
+            s.say(note.map_text(|note| format!("{}: {note}, when read back after the save", super::saved_target(&name, table))));
+        }
+        if let Some(note) = rustgis_data::source::not_utf8_note(&fields, &not_utf8, rustgis_data::source::GEOPACKAGE_TEXT) {
+            s.say(note.map_text(|note| format!("{}: {note}, when read back after the save", super::saved_target(&name, table))));
+        }
+        if let Some(note) = rustgis_data::io::utc_dates_note(&fields, &utc_dates, &super::saved_target(&name, table)) {
+            s.say(note);
+        }
+        s.retain_written_notices(written);
         Ok(json!({"saved": true, "inserted": saved.inserted.len(), "updated": saved.updated, "deleted": saved.deleted,
             "unchanged": saved.unchanged, "keys": saved.inserted.iter().map(|(_, k)| k.cast_signed()).collect::<Vec<_>>(), "skippedFields": saved.skipped_fields}))
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) struct Candidate {
+    pub dataset: rustgis_data::Dataset,
+    pub edit: rustgis_map::source::GpkgEdit,
+    pub notes: rustgis_data::loss::Notes,
+    pub matched: u64,
+}
+
+/// Read a fresh editable table and its save-concurrency baseline without touching the live layer.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn read_candidate(name: &str, edit: &rustgis_map::source::GpkgEdit) -> Result<Candidate, String> {
+    let src = EditTable::open(std::path::Path::new(&edit.path), &edit.table).map_err(|e| format!("{}: {e}", edit.path))?;
+    let editable = src.read_editable(if edit.limit == 0 { MAX_EDITABLE } else { edit.limit }).map_err(|e| format!("{}: {e}", edit.path))?;
+    if editable.features.is_empty() && editable.skipped > 0 {
+        return Err(format!("{}: no readable rows found in {} ({} rows could not be read)", edit.path, edit.table, editable.skipped));
+    }
+    let info = src.info();
+    let mut ds = rustgis_data::Dataset::new(name, info.geometry_type, info.fields.clone());
+    ds.crs = src.crs();
+    ds.held_in = src.coord_crs();
+    ds.source = Some(edit.path.clone());
+    ds.zm_dropped = info.zm_dropped;
+    ds.features = editable.features.into();
+    let read = editable.versions.iter().copied().collect();
+    let (geometry_type, z, m) = src.declaration();
+    let baseline = rustgis_map::source::GpkgEdit {
+        key: src.key().into(),
+        geometry: src.geometry_column().into(),
+        srs_id: src.srs_id(),
+        geometry_type: geometry_type.into(),
+        z,
+        m,
+        revision: editable.revision,
+        writable: editable.writable,
+        versions: versions_of(&ds.features, &Default::default(), &read),
+        ..edit.clone()
+    };
+    let mut notes = info.notes.clone();
+    if (ds.features.len() as u64) < editable.matched {
+        notes.push(format!(
+            "loaded {} of {} rows; the others aren't edited, and saving leaves them as they are",
+            ds.features.len(),
+            editable.matched
+        ));
+    }
+    if editable.skipped > 0 {
+        notes.push(format!("{} rows with a geometry KHGIS can't read weren't loaded; saving leaves them as they are", editable.skipped));
+    }
+    if let Some(note) = rustgis_data::source::unread_dates_note(&info.fields, &editable.unread_dates) {
+        notes.push(note.map_text(|note| format!("{note}; saving leaves them as they are unless they're edited")));
+    }
+    if let Some(note) = rustgis_data::source::rounded_dates_note(&info.fields, &editable.rounded_dates) {
+        notes.push(note);
+    }
+    if let Some(note) = rustgis_data::source::not_utf8_note(&info.fields, &editable.not_utf8, rustgis_data::source::GEOPACKAGE_TEXT) {
+        notes.push(note);
+    }
+    if !editable.writable {
+        notes.push("the file is read-only, so edits can't be saved to it");
+    }
+    Ok(Candidate { dataset: ds, edit: baseline, notes, matched: editable.matched })
 }
 
 fn discard_edits(s: &mut Session, p: &Value) -> CmdResult {
@@ -318,36 +436,22 @@ fn discard_edits(s: &mut Session, p: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let (id, name, edit) = gpkg_layer(s, p)?;
-        let err = |e: rustgis_data::DataError| format!("{name}: {e}");
-        let src = EditTable::open(std::path::Path::new(&edit.path), &edit.table).map_err(err)?;
-        let editable = src.read_editable(if edit.limit == 0 { MAX_EDITABLE } else { edit.limit }).map_err(err)?;
-        let read = editable.versions.iter().copied().collect();
-        let n = editable.features.len();
+        let old = s.map().layer(id).ok_or("no such layer")?;
+        let Candidate { dataset, edit: baseline, notes, matched } = read_candidate(&old.dataset.name, &edit)?;
+        let n = dataset.features.len();
         let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
-        let geometry_type = src.info().geometry_type;
-        if l.dataset.geometry_type != geometry_type {
-            l.renderer = rustgis_map::Renderer::Single(rustgis_map::Symbol::default_for(geometry_type, id));
+        if l.dataset.geometry_type != dataset.geometry_type {
+            l.renderer = rustgis_map::Renderer::Single(rustgis_map::Symbol::default_for(dataset.geometry_type, id));
         }
-        l.dataset.geometry_type = geometry_type;
-        l.dataset.crs = src.crs();
-        l.dataset.fields = src.info().fields.clone();
-        l.dataset.features = editable.features.into();
+        l.dataset = dataset;
+        l.gpkg = Some(baseline);
         l.selection.clear();
         l.touch_geometry();
-        let baseline = versions_of(&l.dataset.features, &Default::default(), &read);
-        if let Some(g) = &mut l.gpkg {
-            g.versions = baseline;
-            g.writable = editable.writable;
-            g.key = src.key().to_string();
-            g.geometry = src.geometry_column().to_string();
-            g.srs_id = src.srs_id();
-            let (geometry_type, z, m) = src.declaration();
-            g.geometry_type = geometry_type.to_string();
-            g.z = z;
-            g.m = m;
-            g.revision = editable.revision;
+        l.touch_replacement();
+        for note in notes {
+            s.say(note.prefixed(&name));
         }
         s.notify(format!("{name}: edits discarded; {n} rows loaded again from {}", edit.table), false);
-        Ok(json!({"features": n, "matched": editable.matched}))
+        Ok(json!({"features": n, "matched": matched}))
     }
 }

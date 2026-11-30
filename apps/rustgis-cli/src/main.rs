@@ -3,15 +3,18 @@
 //! ```text
 //! rustgis-cli commands                                  # list command ids and parameters
 //! rustgis-cli tools                                     # list geoprocessing tools
+//! rustgis-cli explain changed.rounded                   # what a loss code means and what to do, offline
 //! rustgis-cli info data.geojson                         # layer summary as JSON
 //! rustgis-cli render data.geojson out.png [--basemap ocean] [--tiles URL] [--width 1600 --height 900]
 //! rustgis-cli run [--sample | --project p.rgis | --data f.geojson …] \
 //!     --cmd 'gp.run={"tool":"buffer","params":{"input":"Cities","distance":100}}' \
 //!     --cmd 'share.exportMap={"path":"out.png"}' [--save out.rgis]
 //! rustgis-cli run … --use-saved-secrets            # use what the desktop app saved in the system keychain
+//! rustgis-cli run … --strict [--allow dropped.ring]   # exit 3 when a command loses data (see the guide's loss codes)
 //! rustgis-cli run … --threads 4                    # the most threads one piece of work uses (default: the cores, up to 16)
 //! rustgis-cli ask [--sample | --project p.rgis | --data f.geojson …] "Which cities have over 10 million people?" \
-//!     [--provider anthropic|openai|chatgpt|gemini|openrouter|ollama|custom|requesty|trustedrouter] [--model M] [--base-url URL] [--yes] [--save out.rgis] [--trace log.txt]
+//!     [--provider anthropic|openai|chatgpt|gemini|openrouter|ollama|custom|requesty|trustedrouter|opper|mistral|ollama-cloud] [--model M] [--base-url URL] [--yes] [--save out.rgis] [--trace log.txt]
+//! rustgis-cli ask --sample "Style the countries like this map" --image reference.png   # pictures go with the request (up to 4)
 //! rustgis-cli ask --models [--provider P]                # list the provider's models
 //! rustgis-cli ask --accounts | --account CLIENT_ID       # list or select a saved registration
 //! rustgis-cli ask --remove-account CLIENT_ID             # sign out and forget a saved registration
@@ -41,17 +44,36 @@ macro_rules! out {
 }
 
 use rustgis_assistant::{Config, provider};
+use rustgis_engine::data::loss::{LossCode, LossKind};
 use rustgis_engine::data::secrets::SecretStore;
 use rustgis_engine::{Project, Session};
 use serde_json::{Map, Value, json};
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  rustgis-cli commands | tools\n  rustgis-cli plugins [install <file|folder> | uninstall <id> | enable <id> | disable <id> | browse | get <id> | prepare <id>] [--registry URL]\n  rustgis-cli skills [add <SKILL.md|folder|.zip> | remove <name> | enable <name> | disable <name>]\n  rustgis-cli info <data>\n  rustgis-cli logo <out.png|out.ico|out.bmp> [--size N] [--canvas WxH --at X,Y (.bmp only)]\n  rustgis-cli render <data|project> <out.png> [--basemap NAME] [--tiles URL] [--width N] [--height N] [--dpi N] [--worldview auto|default|china]\n  rustgis-cli run [--sample] [--project P] [--data F]… --cmd 'id={{json}}'… [--save P] [--worldview auto|default|china]\n  rustgis-cli ask [--sample] [--project P] [--data F]… \"request\" [--provider P] [--model M] [--base-url URL] [--yes] [--save P]\n  rustgis-cli ask --models [--provider P]\n  rustgis-cli ask --login [--another-account] [--account CLIENT_ID] | --logout\n  rustgis-cli ask --accounts | --account CLIENT_ID | --remove-account CLIENT_ID\n  common options: --use-saved-secrets (use the connections, passwords, keys, ChatGPT sign-in and Earthdata Login token the KHGIS app saved; reads the system keychain), --threads N (the most threads one piece of work uses, 1-1024; default: the cores, up to 16)\n  rustgis-cli mcp [--sample] [--project P] [--data F]… [--yes] [--attach [PORT] [--token-file FILE] [--timeout SECONDS (5-600)]]\n  rustgis-cli mcp-register [--client claude] [--name NAME] [--port PORT]"
+        "usage:\n  rustgis-cli commands | tools\n  rustgis-cli explain [CODE]\n  rustgis-cli plugins [install <file|folder> | uninstall <id> | enable <id> | disable <id> | browse | get <id> | prepare <id>] [--registry URL]\n  rustgis-cli skills [add <SKILL.md|folder|.zip> | remove <name> | enable <name> | disable <name>]\n  rustgis-cli info <data>\n  rustgis-cli logo <out.png|out.ico|out.bmp> [--size N] [--canvas WxH --at X,Y (.bmp only)]\n  rustgis-cli render <data|project> <out.png> [--basemap NAME] [--tiles URL] [--width N] [--height N] [--dpi N] [--worldview auto|default|CODE] [--worldview-detail simplified|original]\n  rustgis-cli run [--sample] [--project P] [--data F]… --cmd 'id={{json}}'… [--save P] [--strict [--allow KIND|CODE]…] [--worldview auto|default|CODE] [--worldview-detail simplified|original]\n  rustgis-cli ask [--sample] [--project P] [--data F]… \"request\" [--image PICTURE]… [--provider P] [--model M] [--base-url URL] [--yes] [--save P]\n  rustgis-cli ask --models [--provider P]\n  rustgis-cli ask --login [--another-account] [--account CLIENT_ID] | --logout\n  rustgis-cli ask --accounts | --account CLIENT_ID | --remove-account CLIENT_ID\n  common options: --use-saved-secrets (use the connections, passwords, keys, ChatGPT sign-in and Earthdata Login token the KHGIS app saved; reads the system keychain), --threads N (the most threads one piece of work uses, 1-1024; default: the cores, up to 16)\n  rustgis-cli mcp [--sample] [--project P] [--data F]… [--yes] [--attach [PORT] [--token-file FILE] [--timeout SECONDS (5-600)]]\n  rustgis-cli mcp-register [--client claude] [--name NAME] [--port PORT]"
     );
     ExitCode::from(2)
 }
 
+/// `explain [CODE]`: what a loss code means and what to do about it, from the text built into
+/// KHGIS, so it reads offline, as a compiler explains its error codes; with no code, every code.
+fn explain(code: Option<&str>) -> Result<(), String> {
+    let Some(id) = code else {
+        for code in LossCode::ALL {
+            let spec = code.spec();
+            out!("{:<28} {}", spec.id, spec.meaning);
+        }
+        return Ok(());
+    };
+    let code = LossCode::from_id(id).ok_or_else(|| format!("explain {id}: not a loss code (`rustgis-cli explain` lists them)"))?;
+    let spec = code.spec();
+    out!("{}: {}\n\n{}\n\nWhat to do: {}\n\nMore: {}", spec.id, spec.kind.id(), spec.meaning, spec.action, code.doc_url());
+    Ok(())
+}
+
+/// The value after `name`. A flag that takes one is in [`VALUE_FLAGS`], which [`check_values`]
+/// checks before anything runs, so the value is there and isn't another option.
 fn opt<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(|s| s.as_str())
 }
@@ -110,36 +132,212 @@ fn prepare_env(id: &str) -> Result<String, String> {
     Ok(python.display().to_string())
 }
 
+/// The exit status of a run `--strict` stopped because a command lost data it doesn't allow.
+const LOSS_EXIT: u8 = 3;
+
+/// `run --strict`: the run stops after the first command that reports a loss of a kind or code
+/// no `--allow` accepts, before the commands after it and the final save.
+struct Strict {
+    allow: Vec<String>,
+    /// Whether a loss stopped the run, so it exits with [`LOSS_EXIT`].
+    stopped: std::cell::Cell<bool>,
+}
+
+impl Strict {
+    /// Reads `--strict` and each `--allow <kind or code>`: `None` without `--strict`.
+    fn from_args(cmd: &str, args: &[String]) -> Result<Option<Strict>, String> {
+        if args.iter().any(|a| a.starts_with("--strict=")) {
+            return Err("--strict takes no value; accept losses with --allow".into());
+        }
+        let strict = args.iter().any(|a| a == "--strict");
+        let mut allow = Vec::new();
+        // `--allow X`, or `--allow=X` as `--threads=N` is read.
+        for (i, a) in args.iter().enumerate() {
+            let v = match a.strip_prefix("--allow=") {
+                Some(v) => Some(v),
+                None if a == "--allow" => args.get(i + 1).map(String::as_str).filter(|v| !v.starts_with("--")),
+                None => continue,
+            };
+            let Some(v) = v.filter(|v| !v.is_empty()) else {
+                return Err("--allow needs a loss kind or code, such as dropped or dropped.ring".into());
+            };
+            if LossKind::from_id(v).is_none() && LossCode::from_id(v).is_none() {
+                let kinds: Vec<&str> = LossKind::ALL.iter().map(|k| k.id()).collect();
+                return Err(format!(
+                    "--allow {v}: not a loss kind ({}) or code (listed at {})",
+                    kinds.join(", "),
+                    rustgis_engine::data::loss::GUIDE
+                ));
+            }
+            allow.push(v.to_string());
+        }
+        if (strict || !allow.is_empty()) && cmd != "run" {
+            return Err("--strict and --allow apply to run".into());
+        }
+        if !strict {
+            return if allow.is_empty() { Ok(None) } else { Err("--allow needs --strict".into()) };
+        }
+        Ok(Some(Strict { allow, stopped: std::cell::Cell::new(false) }))
+    }
+
+    /// Whether an `--allow` names this code or its kind (`dropped` allows `dropped.ring`).
+    fn allows(&self, code: LossCode) -> bool {
+        let spec = code.spec();
+        self.allow.iter().any(|a| a == spec.id || a == spec.kind.id())
+    }
+
+    /// Stops the run when `id` reported a loss this run doesn't allow: `before` is
+    /// [`Session::losses_given`] from before it ran, so no loss escapes however much it said.
+    fn check(&self, s: &Session, before: &[(LossCode, u64)], id: &str) -> Result<(), String> {
+        let lost: Vec<(LossCode, u64)> = s
+            .losses_given()
+            .iter()
+            .filter(|(code, _)| !self.allows(*code))
+            .filter_map(|&(code, n)| {
+                let was = before.iter().find(|(c, _)| *c == code).map_or(0, |(_, n)| *n);
+                (n > was).then_some((code, n - was))
+            })
+            .collect();
+        if lost.is_empty() {
+            return Ok(());
+        }
+        self.stopped.set(true);
+        let mut said = format!("--strict: stopped after {id}, which reported a loss no --allow accepts:");
+        for (code, n) in lost {
+            let spec = code.spec();
+            // A counted notice says how many it lost in its text; this counts the notices.
+            let notices = if n == 1 { "1 notice".to_string() } else { format!("{n} notices") };
+            said.push_str(&format!("\n  {} ({notices}): {}\n    {}", spec.id, spec.action, code.doc_url()));
+        }
+        Err(said)
+    }
+}
+
+/// [`run`], then [`Strict::check`] when the run is strict: after a failure too, as a failed
+/// command still reports the losses that outlive its rollback (a counted omission).
+fn run_strict(s: &mut Session, strict: Option<&Strict>, id: &str, p: Value) -> Result<Value, String> {
+    let before = strict.map(|_| s.losses_given().to_vec());
+    let out = run(s, id, p);
+    if let (Some(strict), Some(before)) = (strict, before)
+        && let Err(said) = strict.check(s, &before, id)
+    {
+        return Err(match out {
+            Err(e) => format!("{e}\n{said}"),
+            Ok(_) => said,
+        });
+    }
+    out
+}
+
 fn is_project(path: &str) -> bool {
     rustgis_engine::project::opens_as_project(path)
+}
+
+/// The options that take exactly one value. Left out: `--allow` (checked by [`Strict::from_args`],
+/// just before), `--attach` (its port is optional) and the `--threads=N` form, which has no separate
+/// value. `--threads`, `--image` ([`ask_pictures`]) and `mcp-register`'s `--client`, `--name` and
+/// `--port` keep their checks further on, as guards for what a value may be.
+const VALUE_FLAGS: &[&str] = &[
+    "--project",
+    "--data",
+    "--cmd",
+    "--save",
+    "--plugin",
+    "--registry",
+    "--worldview",
+    "--worldview-detail",
+    "--basemap",
+    "--tiles",
+    "--width",
+    "--height",
+    "--dpi",
+    "--provider",
+    "--model",
+    "--base-url",
+    "--trace",
+    "--account",
+    "--remove-account",
+    "--size",
+    "--canvas",
+    "--at",
+    "--token-file",
+    "--timeout",
+    "--threads",
+    "--image",
+    "--client",
+    "--name",
+    "--port",
+];
+
+/// Refuses an option from [`VALUE_FLAGS`] with no value, an empty one, or another option where the
+/// value goes (`run --save --cmd x` would save a project named `--cmd`), and a `render` size that
+/// isn't a finite number above 0. Every occurrence is checked, as `--data` and `--cmd` repeat.
+fn check_values(cmd: &str, args: &[String]) -> Result<(), String> {
+    for (i, flag) in args.iter().enumerate() {
+        if !VALUE_FLAGS.contains(&flag.as_str()) {
+            continue;
+        }
+        let value = match args.get(i + 1).map(String::as_str) {
+            None | Some("") => return Err(format!("{cmd} {flag}: expected a value")),
+            Some(next) if next.starts_with("--") => return Err(format!("{cmd} {flag}: expected a value, found the option {next}")),
+            Some(value) => value,
+        };
+        if cmd == "render"
+            && matches!(flag.as_str(), "--width" | "--height" | "--dpi")
+            && !value.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.0)
+        {
+            return Err(format!("{cmd} {flag} {value}: expected a positive number"));
+        }
+    }
+    Ok(())
+}
+
+/// A `render` size in points (pixels at 96 DPI): `--width` or `--height`, else `default`, kept
+/// within 16 to 8000. One moved is said, as a notice that is also printed. [`check_values`] has
+/// seen that a given one is a positive number.
+fn side(s: &mut Session, args: &[String], name: &str, default: f64) -> f64 {
+    let (Some(given), Some(text)) = (num(args, name), opt(args, name)) else { return default };
+    let kept = given.clamp(16.0, 8000.0);
+    let which = if kept > given {
+        "least"
+    } else if kept < given {
+        "most"
+    } else {
+        return kept;
+    };
+    let mark = s.notice_mark();
+    s.notify(format!("{name} {text}: using {kept} points, the {which} a side takes (16 to 8000)"), false);
+    for n in s.notices_since(mark) {
+        eprintln!("rustgis-cli: {}", n.text);
+    }
+    kept
 }
 
 fn num(args: &[String], name: &str) -> Option<f64> {
     opt(args, name).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite())
 }
 
-fn load(s: &mut Session, path: &str) -> Result<(), String> {
+/// Opens a project, or adds any other file as a layer; `strict` only from `run`.
+fn load(s: &mut Session, strict: Option<&Strict>, path: &str) -> Result<(), String> {
     if is_project(path) {
-        run(s, "project.open", json!({"path": path}))?;
+        run_strict(s, strict, "project.open", json!({"path": path}))?;
     } else {
-        run(s, "layer.addData", json!({"path": path}))?;
+        run_strict(s, strict, "layer.addData", json!({"path": path}))?;
     }
     Ok(())
 }
 
 /// Opens `--sample`, `--project` and every `--data`.
-fn open_inputs(s: &mut Session, args: &[String]) -> Result<(), String> {
+fn open_inputs(s: &mut Session, strict: Option<&Strict>, args: &[String]) -> Result<(), String> {
     if args.iter().any(|a| a == "--sample") {
-        run(s, "project.sample", Value::Null)?;
+        run_strict(s, strict, "project.sample", Value::Null)?;
     }
     if let Some(p) = opt(args, "--project") {
-        load(s, p)?;
+        load(s, strict, p)?;
     }
-    for (i, a) in args.iter().enumerate() {
-        if a == "--data"
-            && let Some(p) = args.get(i + 1)
-        {
-            load(s, p)?;
+    for (a, p) in args.iter().zip(args.iter().skip(1)) {
+        if a == "--data" {
+            load(s, strict, p)?;
         }
     }
     Ok(())
@@ -223,12 +421,16 @@ fn choose_provider(args: &[String], env: &Environment, saved: Option<&Saved>) ->
 /// Builds a request's configuration without reading unrelated credentials during management.
 /// A prompt may use the desktop's API key for its provider and address; model listing uses
 /// only environment API keys, so `--models` never prompts for a saved API key.
-fn configuration(provider: &str, args: &[String], env: &Environment, saved: Option<&Saved>) -> Config {
+fn configuration(provider: &str, args: &[String], env: &Environment, saved: Option<&Saved>) -> Result<Config, String> {
     let mut cfg = (env.config)(provider);
-    if cfg.login()
-        && let Some(c) = rustgis_assistant::chatgpt::load_any()
-    {
-        cfg.sign_in(&c);
+    if cfg.login() {
+        let (credentials, warning) = rustgis_assistant::chatgpt::load_any_report();
+        if let Some(warning) = warning {
+            return Err(format!("could not read saved ChatGPT sign-ins: {warning}"));
+        }
+        if let Some(c) = credentials {
+            cfg.sign_in(&c);
+        }
     }
     if let Some(m) = opt(args, "--model").map(str::to_string).or_else(|| env.model.clone()) {
         cfg.model = m;
@@ -243,15 +445,13 @@ fn configuration(provider: &str, args: &[String], env: &Environment, saved: Opti
     {
         cfg.key = key.expose().to_string();
     }
-    cfg
+    Ok(cfg)
 }
 
 const NEEDS_REQUEST: &str = "ask needs a request, e.g. rustgis-cli ask --sample \"Which countries have the largest GDP?\"";
 
-/// `ask "<request>"`: one conversation turn with the AI assistant, which acts on the project.
-fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environment) -> Result<(), String> {
-    use rustgis_assistant::{Agent, Entry, agent, http};
-    // The first value that isn't an option's.
+/// The request `ask` is given: its first argument that is neither an option nor an option's value.
+fn ask_request(args: &[String]) -> Option<String> {
     let takes_value = [
         "--provider",
         "--model",
@@ -260,19 +460,48 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
         "--data",
         "--save",
         "--trace",
+        "--image",
         "--plugin",
         "--registry",
         "--worldview",
+        "--worldview-detail",
         "--threads",
         "--account",
         "--remove-account",
     ];
-    let prompt = args
-        .iter()
+    args.iter()
         .enumerate()
         .skip(1)
         .find(|(i, a)| !a.starts_with("--") && !args.get(i - 1).is_some_and(|p| takes_value.contains(&p.as_str())))
-        .map(|(_, a)| a.clone());
+        .map(|(_, a)| a.clone())
+}
+
+/// The pictures `--image` attaches to the request, each read and made ready to send
+/// ([`rustgis_assistant::attach::prepare`]). One that can't be is an error, so the request isn't
+/// sent without it.
+fn ask_pictures(args: &[String]) -> Result<Vec<rustgis_assistant::attach::Picture>, String> {
+    use rustgis_assistant::attach::{MAX_PER_MESSAGE, prepare, read};
+    // Refused before any is read: a request takes at most four.
+    let given = args.iter().filter(|a| *a == "--image").count();
+    if given > MAX_PER_MESSAGE {
+        return Err(format!("--image: a request takes at most {MAX_PER_MESSAGE} pictures, {given} given"));
+    }
+    let mut pictures = Vec::new();
+    for (i, a) in args.iter().enumerate() {
+        if a != "--image" {
+            continue;
+        }
+        let path = args.get(i + 1).filter(|p| !p.starts_with("--")).ok_or("--image needs a picture file")?;
+        pictures.push(prepare(path, &read(path)?).map_err(|e| e.to_string())?);
+    }
+    Ok(pictures)
+}
+
+/// `ask "<request>"`: one conversation turn with the AI assistant, which acts on the project.
+fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environment) -> Result<(), String> {
+    use rustgis_assistant::{Agent, Entry, agent, http};
+    // The first value that isn't an option's.
+    let prompt = ask_request(args);
     let provider = choose_provider(args, env, saved);
     if provider::preset(&provider).is_none() {
         let ids: Vec<&str> = provider::PRESETS.iter().map(|p| p.id).collect();
@@ -367,7 +596,7 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
     if !models && prompt.is_none() {
         return Err(NEEDS_REQUEST.into());
     }
-    let mut cfg = configuration(&provider, args, env, saved);
+    let mut cfg = configuration(&provider, args, env, saved)?;
     // A signed-in account's requests renew its tokens as needed.
     // Without a usable sign-in, say how to sign in before asking for anything.
     if cfg.login()
@@ -421,8 +650,10 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
         };
         return Err(format!("{provider}: {why} ({hint})"));
     }
+    let pictures = ask_pictures(args)?;
     eprintln!("[{} · {}]", cfg.provider, cfg.model);
     let yes = args.iter().any(|a| a == "--yes");
+    let trace_key = cfg.key.clone();
     let mut a = Agent::new(cfg, s);
     a.set_skills(rustgis_assistant::skills::installed());
     let mut shown = 0;
@@ -446,13 +677,8 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
     let send = |req: &rustgis_assistant::HttpRequest| {
         let r = transport(req);
         if let Some(path) = &trace {
-            let resp = match &r {
-                Ok(r) => format!("HTTP {}\n{}", r.status, String::from_utf8_lossy(&r.body)),
-                Err(e) => e.to_string(),
-            };
-            let entry = format!("> {} {}\n{}\n< {resp}\n\n", req.method, req.url, req.body.as_deref().unwrap_or(""));
-            let written = std::fs::OpenOptions::new().create(true).append(true).open(path).and_then(|mut f| f.write_all(entry.as_bytes()));
-            if let Err(e) = written {
+            let entry = format_trace_entry(req, &r, &trace_key);
+            if let Err(e) = append_trace(path, &entry) {
                 eprintln!("rustgis-cli: {}: {e}", path.display());
             }
         }
@@ -460,7 +686,7 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
     };
     // `--yes` allows file and network access; actions reserved to the user (plugins, scripts,
     // tasks, models, replacing the project) are never run from here.
-    agent::run_blocking(&mut a, &prompt, s, send, |what, why, access| {
+    agent::run_blocking_with(&mut a, &prompt, pictures, s, send, |what, why, access| {
         let allow = yes && access;
         if !allow {
             let hint = if access { "; pass --yes to allow" } else { "" };
@@ -473,6 +699,110 @@ fn ask(s: &mut Session, args: &[String], saved: Option<&Saved>, env: &Environmen
         return Err("the assistant couldn't finish".into());
     }
     Ok(())
+}
+
+/// Scrubs active service login values and the assistant's own API key (raw and JSON-escaped)
+/// from trace text.
+fn mask_trace_secrets(text: &str, key: &str) -> String {
+    let mut scrubbed = rustgis_engine::render::rustgis_tiles::logins::scrub(text);
+    if !key.is_empty() {
+        scrubbed = scrubbed.replace(key, "[redacted]");
+        if let Ok(quoted) = serde_json::to_string(key)
+            && let Some(escaped) = quoted.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+            && escaped != key
+        {
+            scrubbed = scrubbed.replace(escaped, "[redacted]");
+        }
+    }
+    scrubbed
+}
+
+/// Recursively redacts decoded JSON string values and object keys (bounded to `depth`) so
+/// JSON-escaped active credentials and API keys (for example containing `\` or `"`) match before
+/// re-serialization.
+fn scrub_json_value(value: &mut Value, key: &str, depth: usize) {
+    if depth == 0 {
+        *value = Value::String("[redacted]".into());
+        return;
+    }
+    match value {
+        Value::String(s) => {
+            *s = mask_trace_secrets(&rustgis_engine::data::diagnostics::redact_parameter(s), key);
+        }
+        Value::Array(items) => {
+            for item in items {
+                scrub_json_value(item, key, depth - 1);
+            }
+        }
+        Value::Object(map) => {
+            let entries = std::mem::take(map);
+            for (k, mut v) in entries {
+                let sensitive = rustgis_engine::data::address::log_sensitive(&k);
+                let k = mask_trace_secrets(&rustgis_engine::data::diagnostics::redact_parameter(&k), key);
+                if sensitive {
+                    v = Value::String("[redacted]".into());
+                } else {
+                    scrub_json_value(&mut v, key, depth - 1);
+                }
+                map.insert(k, v);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Scrubs a request or response body for `--trace`: decodes JSON payloads (whole bodies and SSE
+/// `data:` lines) so escaped credentials match active logins and the API key, while keeping raw
+/// redaction for non-JSON text.
+fn scrub_trace_body(body: &str, key: &str) -> String {
+    const MAX_JSON_DEPTH: usize = 64;
+    let decoded = if let Ok(mut value) = serde_json::from_str::<Value>(body) {
+        scrub_json_value(&mut value, key, MAX_JSON_DEPTH);
+        serde_json::to_string(&value).unwrap_or_else(|_| body.to_string())
+    } else if body.lines().any(|line| line.starts_with("data:")) {
+        body.lines()
+            .map(|line| {
+                if let Some(rest) = line.strip_prefix("data:")
+                    && let Ok(mut value) = serde_json::from_str::<Value>(rest.trim())
+                {
+                    scrub_json_value(&mut value, key, MAX_JSON_DEPTH);
+                    if let Ok(serialized) = serde_json::to_string(&value) {
+                        return format!("data: {serialized}");
+                    }
+                }
+                line.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        body.to_string()
+    };
+    mask_trace_secrets(&rustgis_engine::data::diagnostics::redact_parameter(&decoded), key)
+}
+
+/// Formats a `--trace` entry for an assistant request and its response, redacting URL
+/// credentials, secret fields, active service logins, and the configured API key.
+fn format_trace_entry<E: std::fmt::Display>(
+    req: &rustgis_assistant::HttpRequest,
+    resp: &Result<rustgis_assistant::HttpResponse, E>,
+    key: &str,
+) -> String {
+    let url = mask_trace_secrets(&rustgis_engine::sources::redact(&req.url), key);
+    let body = scrub_trace_body(req.body.as_deref().unwrap_or(""), key);
+    let answer = match resp {
+        Ok(r) => format!("HTTP {}\n{}", r.status, scrub_trace_body(&String::from_utf8_lossy(&r.body), key)),
+        Err(e) => mask_trace_secrets(&rustgis_engine::data::diagnostics::redact(&e.to_string()), key),
+    };
+    format!("> {} {url}\n{body}\n< {answer}\n\n", req.method)
+}
+
+/// Appends `entry` to the `--trace` file, restricting new files to owner-only permissions on Unix.
+fn append_trace(path: &std::path::Path, entry: &str) -> std::io::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(entry.as_bytes())
 }
 
 /// `--attach [PORT]` as `mcp` takes it: the port that follows when it isn't another flag, else
@@ -687,6 +1017,8 @@ fn mcp(s: &mut Session, args: &[String]) -> Result<(), String> {
 
 /// Runs the command line, then stops the session plugins' programs its commands started.
 fn main() -> ExitCode {
+    // A bug caught in a command says so, with a reference to its details.
+    rustgis_engine::data::incident::install();
     let code = cli();
     // Session plugins' programs a command started end with the command line.
     rustgis_engine::plugins::session::stop_all();
@@ -695,17 +1027,38 @@ fn main() -> ExitCode {
 
 /// The command line: loads the plugins, then runs the subcommand the arguments name.
 fn cli() -> ExitCode {
+    // Datum grids: KHGIS's own folder, then those PROJ uses on this computer (#2032 A4).
+    rustgis_engine::data::raster::crs::use_grid_folders();
+    // A RUSTGIS_MEMORY_BYTES left set would change every memory limit; say so on each run.
+    if rustgis_engine::data::memory::source() == "override"
+        && let Some(m) = rustgis_engine::data::memory::physical()
+    {
+        eprintln!(
+            "rustgis-cli: memory limits follow RUSTGIS_MEMORY_BYTES ({:.1} GiB), not this computer's memory",
+            m as f64 / (1u64 << 30) as f64
+        );
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first().map(|s| s.as_str()) else { return usage() };
+    let strict = match Strict::from_args(cmd, &args) {
+        Ok(strict) => strict,
+        Err(e) => {
+            eprintln!("rustgis-cli: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    // Before plugins load or anything is read or downloaded.
+    if let Err(e) = check_values(cmd, &args) {
+        eprintln!("rustgis-cli: {e}");
+        return ExitCode::from(2);
+    }
     if !args.iter().any(|a| a == "--no-plugins") {
         for e in rustgis_engine::cmd::plugins::load_installed() {
             eprintln!("rustgis-cli: warning: {e}");
         }
     }
-    for (i, a) in args.iter().enumerate() {
-        if a == "--plugin"
-            && let Some(p) = args.get(i + 1)
-        {
+    for (a, p) in args.iter().zip(args.iter().skip(1)) {
+        if a == "--plugin" {
             let loaded =
                 rustgis_engine::plugins::Package::from_path(std::path::Path::new(p)).and_then(|pkg| rustgis_engine::plugins::load(pkg, p));
             if let Err(e) = loaded {
@@ -714,13 +1067,47 @@ fn cli() -> ExitCode {
             }
         }
     }
-    // Whose borders the built-in countries and world outline show: the system's by default.
+    // Whose borders the built-in countries and world outline show: the system's by default, at
+    // the simplified detail unless `--worldview-detail original`. A view other than the built-in
+    // one is downloaded (once: it is kept in the cache folder) by the subcommands that draw or
+    // open maps.
     let worldview = opt(&args, "--worldview").unwrap_or("auto");
     if worldview != "auto" && rustgis_engine::sample::Worldview::from_code(worldview).is_none() {
-        eprintln!("rustgis-cli: --worldview {worldview}: expected auto, default or china");
+        eprintln!("rustgis-cli: --worldview {worldview}: expected auto, default or a worldview's code (such as chn, ind or usa)");
         return ExitCode::from(2);
     }
-    rustgis_engine::sample::apply_worldview(worldview);
+    let detail = opt(&args, "--worldview-detail").unwrap_or("simplified");
+    if rustgis_engine::sample::Detail::from_code(detail).is_none() {
+        eprintln!("rustgis-cli: --worldview-detail {detail}: expected simplified or original");
+        return ExitCode::from(2);
+    }
+    let wanted = rustgis_engine::sample::wanted_view(worldview, detail);
+    // `mcp --attach` relays to the running app, which shows its own worldview; `ask`'s model,
+    // sign-in and account options draw nothing.
+    let attaching = cmd == "mcp" && args.iter().any(|a| a == "--attach");
+    let ask_setup = cmd == "ask"
+        && (args.iter().any(|a| ["--models", "--login", "--logout", "--accounts", "--remove-account"].contains(&a.as_str()))
+            // Without a request, nothing is drawn by `--account`, nor unless a project is read or saved.
+            || (ask_request(&args).is_none()
+                && (args.iter().any(|a| a == "--account")
+                    || !args.iter().any(|a| ["--sample", "--project", "--data", "--save"].contains(&a.as_str())))));
+    if matches!(cmd, "render" | "run" | "ask" | "mcp")
+        && !attaching
+        && !ask_setup
+        && let Err(e) = rustgis_engine::sample::download_blocking(wanted)
+    {
+        // Asked for by name, it is needed; the system's choice falls back to the built-in borders.
+        if worldview != "auto" {
+            eprintln!("rustgis-cli: --worldview {worldview}: {e}");
+            return ExitCode::FAILURE;
+        }
+        if opt(&args, "--worldview-detail").is_some() {
+            eprintln!("rustgis-cli: --worldview-detail {detail}: {e}");
+            return ExitCode::FAILURE;
+        }
+        eprintln!("rustgis-cli: warning: {e}; the map shows the default borders");
+    }
+    rustgis_engine::sample::apply_view(worldview, detail);
     // `--threads N` (or `--threads=N`): the most threads one piece of work uses (#1562), as
     // `gp.threads` sets it.
     let joined = args.iter().find_map(|a| a.strip_prefix("--threads="));
@@ -778,6 +1165,23 @@ fn cli() -> ExitCode {
             print(&out);
             Ok(())
         }
+        "explain" => {
+            // The common options (`--threads 2`, `--use-saved-secrets`) are taken, and their values.
+            let mut words = Vec::new();
+            let mut rest = args.iter().skip(1);
+            while let Some(arg) = rest.next() {
+                if VALUE_FLAGS.contains(&arg.as_str()) {
+                    rest.next();
+                } else if !arg.starts_with("--") {
+                    words.push(arg.as_str());
+                }
+            }
+            match words.as_slice() {
+                [] => explain(None),
+                [code] => explain(Some(code)),
+                _ => Err("explain takes one loss code, or none to list them all".into()),
+            }
+        }
         "skills" => skills(&args),
         "mcp-register" => mcp_register(&args),
         "commands" => {
@@ -790,7 +1194,7 @@ fn cli() -> ExitCode {
         }
         "info" => {
             let path = args.get(1).ok_or("info needs a file")?;
-            load(&mut s, path)?;
+            load(&mut s, None, path)?;
             print(&run(&mut s, "info.project", Value::Null)?);
             Ok(())
         }
@@ -837,7 +1241,7 @@ fn cli() -> ExitCode {
         }
         "render" => {
             let (Some(input), Some(out)) = (args.get(1), args.get(2)) else { return Err("render needs <input> <out.png>".into()) };
-            load(&mut s, input)?;
+            load(&mut s, None, input)?;
             if let Some(b) = opt(&args, "--basemap") {
                 run(&mut s, "map.basemap", json!({"name": b}))?;
             }
@@ -845,8 +1249,8 @@ fn cli() -> ExitCode {
             if let Some(u) = opt(&args, "--tiles") {
                 run(&mut s, "map.addTiles", json!({"url": u}))?;
             }
-            let w = num(&args, "--width").unwrap_or(1600.0).clamp(16.0, 8000.0);
-            let h = num(&args, "--height").unwrap_or(900.0).clamp(16.0, 8000.0);
+            let w = side(&mut s, &args, "--width", 1600.0);
+            let h = side(&mut s, &args, "--height", 900.0);
             s.view_size = (w, h);
             if !is_project(input) {
                 run(&mut s, "map.zoomFull", Value::Null)?;
@@ -856,7 +1260,7 @@ fn cli() -> ExitCode {
             Ok(())
         }
         "ask" => {
-            open_inputs(&mut s, &args)?;
+            open_inputs(&mut s, None, &args)?;
             // What the assistant did is saved even when it couldn't finish.
             let asked = ask(&mut s, &args, saved.as_ref(), &Environment::process());
             if let Some(p) = opt(&args, "--save")
@@ -868,7 +1272,7 @@ fn cli() -> ExitCode {
         }
         "mcp" => {
             if !args.iter().any(|a| a == "--attach") {
-                open_inputs(&mut s, &args)?;
+                open_inputs(&mut s, None, &args)?;
             }
             mcp(&mut s, &args)
         }
@@ -879,23 +1283,22 @@ fn cli() -> ExitCode {
             // calling it may have a timeout, and keeps the caps.
             s.long_runs = Some(progress);
             s.stoppable = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-            open_inputs(&mut s, &args)?;
-            for (i, a) in args.iter().enumerate() {
-                if a == "--cmd"
-                    && let Some(c) = args.get(i + 1)
-                {
+            let strict = strict.as_ref();
+            open_inputs(&mut s, strict, &args)?;
+            for (a, c) in args.iter().zip(args.iter().skip(1)) {
+                if a == "--cmd" {
                     let (id, p) = match c.split_once('=') {
                         Some((id, json)) => (id, serde_json::from_str(json).map_err(|e| format!("{id}: bad JSON: {e}"))?),
                         None => (c.as_str(), Value::Null),
                     };
-                    let out = run(&mut s, id, p)?;
+                    let out = run_strict(&mut s, strict, id, p)?;
                     if !out.is_null() {
                         print(&out);
                     }
                 }
             }
             if let Some(p) = opt(&args, "--save") {
-                run(&mut s, "project.saveAs", json!({"path": p}))?;
+                run_strict(&mut s, strict, "project.saveAs", json!({"path": p}))?;
             }
             Ok(())
         }
@@ -905,15 +1308,45 @@ fn cli() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rustgis-cli: {e}");
-            ExitCode::FAILURE
+            if strict.is_some_and(|strict| strict.stopped.get()) { ExitCode::from(LOSS_EXIT) } else { ExitCode::FAILURE }
         }
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ask_takes_up_to_four_pictures_and_says_what_it_refuses() {
+        // A 1 × 1 PNG.
+        const PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00,
+            0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44,
+            0xAE, 0x42, 0x60, 0x82,
+        ];
+        let dir = std::env::temp_dir().join(format!("rustgis-cli-image-{}-{:?}", std::process::id(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("map.png");
+        std::fs::write(&png, PNG).unwrap();
+        let png = png.display().to_string();
+        let ask = |images: &[&str]| {
+            let mut args = vec!["ask".to_string(), "Style it like this".into()];
+            for i in images {
+                args.extend(["--image".to_string(), i.to_string()]);
+            }
+            ask_pictures(&args)
+        };
+        let pictures = ask(&[&png]).unwrap();
+        assert_eq!((pictures[0].name.as_str(), pictures[0].width, pictures[0].height), ("map.png", 1, 1));
+        assert_eq!(ask_request(&["ask".into(), "--image".into(), png.clone(), "Style it".into()]).as_deref(), Some("Style it"));
+        // A fifth is refused before any is read; so is a file that isn't there.
+        let five = ask(&[&png, &png, &png, &png, "missing.png"]).unwrap_err();
+        assert!(five.contains("at most 4 pictures, 5 given"), "{five}");
+        assert!(ask(&["missing.png"]).unwrap_err().starts_with("missing.png: "));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use rustgis_engine::data::secrets::{MemorySecrets, Secret, SecretError};
     use std::sync::{Arc, Mutex};
 
@@ -950,6 +1383,59 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn check_values_refuses_a_missing_value_an_option_in_its_place_and_a_bad_size() {
+        let check = |list: &[&str]| check_values(list.first().copied().unwrap_or(""), &args(list));
+        for (list, said) in [
+            (&["run", "--save"][..], "run --save: expected a value"),
+            (&["run", "--save", ""], "run --save: expected a value"),
+            (&["run", "--save", "--cmd", "x"], "run --save: expected a value, found the option --cmd"),
+            (&["run", "--data", "a.geojson", "--data"], "run --data: expected a value"),
+            (&["run", "--plugin"], "run --plugin: expected a value"),
+            (&["run", "--threads"], "run --threads: expected a value"),
+            (&["ask", "x", "--image"], "ask --image: expected a value"),
+            (&["mcp-register", "--client", "--name", "x"], "mcp-register --client: expected a value, found the option --name"),
+            (&["mcp-register", "--name"], "mcp-register --name: expected a value"),
+            (&["mcp-register", "--port"], "mcp-register --port: expected a value"),
+            (&["mcp", "--attach", "5000", "--timeout"], "mcp --timeout: expected a value"),
+            (&["render", "a", "b.png", "--width", "abc"], "render --width abc: expected a positive number"),
+            (&["render", "a", "b.png", "--height", "1e400"], "render --height 1e400: expected a positive number"),
+            (&["render", "a", "b.png", "--dpi", "0"], "render --dpi 0: expected a positive number"),
+            (&["render", "a", "b.png", "--dpi", "-5"], "render --dpi -5: expected a positive number"),
+            (&["render", "a", "b.png", "--width", "NaN"], "render --width NaN: expected a positive number"),
+        ] {
+            assert_eq!(check(list).unwrap_err(), said);
+        }
+        // Well-formed input, an option that isn't this check's, a lone `--attach`, a value with one dash,
+        // and a size where the subcommand doesn't read one.
+        for list in [
+            &["run", "--save", "out.rgis", "--cmd", "gp.threads", "--cmd", "gp.threads"][..],
+            &["render", "a", "b.png", "--width", "64.5", "--dpi", "96"],
+            &["logo", "l.png", "--canvas", "10x10", "--at", "-5,-5"],
+            &["mcp", "--attach"],
+            &["run", "--threads=4"],
+            &["run", "--allow"],
+            &["run", "--width", "abc"],
+        ] {
+            assert_eq!(check(list), Ok(()), "{list:?}");
+        }
+    }
+
+    #[test]
+    fn every_option_read_with_opt_is_checked_by_check_values() {
+        let source = include_str!("main.rs");
+        let mut missing = Vec::new();
+        for call in ["opt(&args, \"", "opt(args, \""] {
+            for part in source.split(call).skip(1) {
+                let flag = format!("--{}", part.trim_start_matches('-').split('"').next().unwrap_or(""));
+                if !VALUE_FLAGS.contains(&flag.as_str()) {
+                    missing.push(flag);
+                }
+            }
+        }
+        assert!(missing.is_empty(), "read with opt but not in VALUE_FLAGS: {missing:?}");
     }
 
     /// An environment with no keys.
@@ -1011,14 +1497,14 @@ mod tests {
     fn a_prompt_uses_the_saved_key_but_model_listing_does_not_read_it() {
         let store = anthropic_key();
         let opted_in = saved(remembered(), &store);
-        let list = configuration("anthropic", &args(&["ask", "--models"]), &bare(), Some(&opted_in));
+        let list = configuration("anthropic", &args(&["ask", "--models"]), &bare(), Some(&opted_in)).unwrap();
         let request = provider::models_request(&list);
         assert!(request.headers.iter().all(|(_, value)| !value.contains("stored-sentinel")));
         assert!(store.accounts().is_empty());
-        let environment_list = configuration("openai", &args(&["ask", "--models"]), &with_openai_key(), Some(&opted_in));
+        let environment_list = configuration("openai", &args(&["ask", "--models"]), &with_openai_key(), Some(&opted_in)).unwrap();
         assert_eq!(environment_list.key, "env-key");
         assert!(store.accounts().is_empty());
-        let prompt = configuration("anthropic", &args(&["ask", "--provider", "anthropic", "hi"]), &bare(), Some(&opted_in));
+        let prompt = configuration("anthropic", &args(&["ask", "--provider", "anthropic", "hi"]), &bare(), Some(&opted_in)).unwrap();
         assert_eq!(prompt.key, "stored-sentinel");
         assert_eq!(store.accounts(), ["assistant/anthropic"]);
     }
@@ -1027,17 +1513,17 @@ mod tests {
     fn without_the_opt_in_or_consent_no_key_is_read_and_the_environment_key_wins() {
         let store = anthropic_key();
         // No --use-saved-secrets: the model list goes out without the saved key.
-        let request = provider::models_request(&configuration("anthropic", &args(&["ask", "--models"]), &bare(), None));
+        let request = provider::models_request(&configuration("anthropic", &args(&["ask", "--models"]), &bare(), None).unwrap());
         assert!(request.headers.iter().all(|(_, value)| !value.contains("stored-sentinel")));
         // Opted in, but the desktop does not remember keys.
         let off = saved(desktop(&[(provider::REMEMBER_KEY_PREF, "off")]), &store);
-        assert_eq!(configuration("anthropic", &args(&["ask", "hi"]), &bare(), Some(&off)).key, "");
+        assert_eq!(configuration("anthropic", &args(&["ask", "hi"]), &bare(), Some(&off)).unwrap().key, "");
         // A key from the environment is the one used, and nothing is read.
         let opted_in = saved(remembered(), &store);
-        assert_eq!(configuration("openai", &args(&["ask", "hi"]), &with_openai_key(), Some(&opted_in)).key, "env-key");
+        assert_eq!(configuration("openai", &args(&["ask", "hi"]), &with_openai_key(), Some(&opted_in)).unwrap().key, "env-key");
         // The desktop sends its key to its own address only: another one gets no key.
         let elsewhere = args(&["ask", "--base-url", "https://elsewhere.example/v1", "hi"]);
-        assert_eq!(configuration("anthropic", &elsewhere, &bare(), Some(&opted_in)).key, "");
+        assert_eq!(configuration("anthropic", &elsewhere, &bare(), Some(&opted_in)).unwrap().key, "");
         assert!(store.accounts().is_empty());
     }
 
@@ -1063,6 +1549,22 @@ mod tests {
         false
     }
 
+    /// A refused store is an actionable CLI error, while no store is a clean signed-out state.
+    #[test]
+    fn a_refused_chatgpt_store_is_reported_before_a_cli_request() {
+        if !in_isolated_settings("tests::a_refused_chatgpt_store_is_reported_before_a_cli_request") {
+            return;
+        }
+        let path = rustgis_assistant::chatgpt::auth_path().unwrap();
+        let text = "{\"version\":3,\"accounts\":[]}";
+        std::fs::write(&path, text).unwrap();
+        let error = configuration("chatgpt", &args(&["ask", "hi"]), &bare(), None).err().unwrap();
+        assert!(error.contains("could not read saved ChatGPT sign-ins") && error.contains("newer KHGIS"), "{error}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        std::fs::remove_file(&path).unwrap();
+        assert!(configuration("chatgpt", &args(&["ask", "hi"]), &bare(), None).unwrap().key.is_empty());
+    }
+
     #[test]
     fn managing_the_chatgpt_sign_in_never_reads_an_api_key() {
         if !in_isolated_settings("tests::managing_the_chatgpt_sign_in_never_reads_an_api_key") {
@@ -1078,5 +1580,128 @@ mod tests {
             let _ = ask(&mut s, &args(management), Some(&opted_in), &env);
         }
         assert!(store.accounts().is_empty(), "asked for {:?}", store.accounts());
+    }
+
+    #[test]
+    fn trace_entry_scrubs_secrets_and_urls() {
+        let origin = "https://trace-login.example.test";
+        let binding = rustgis_engine::render::rustgis_tiles::logins::activate(
+            origin,
+            "trace",
+            rustgis_engine::render::rustgis_tiles::logins::Method::Header("X-Key".into()),
+            "active-login-secret-999",
+            false,
+        )
+        .unwrap();
+        let req = rustgis_assistant::HttpRequest {
+            method: "POST",
+            url: "https://user:urlpw@api.example.test/v1/chat?key=sk-test-key-12345&model=m".into(),
+            headers: Vec::new(),
+            body: Some(r#"{"prompt":"check postgres://dbu:dbpw@db.example/gis and sk-test-key-12345 and active-login-secret-999"}"#.into()),
+        };
+        let resp: Result<_, &str> = Ok(rustgis_assistant::HttpResponse {
+            status: 400,
+            headers: Vec::new(),
+            body: br#"{"error":"invalid key sk-test-key-12345 at https://u:respw@api.example.test?token=resptok"}"#.to_vec(),
+        });
+        let entry = format_trace_entry(&req, &resp, "sk-test-key-12345");
+        let err_entry = format_trace_entry(
+            &req,
+            &Err("failed calling https://u:errpw@api.example.test?api_key=errkey with sk-test-key-12345 and active-login-secret-999"),
+            "sk-test-key-12345",
+        );
+        assert!(rustgis_engine::render::rustgis_tiles::logins::deactivate(&binding));
+        for secret in ["urlpw", "sk-test-key-12345", "dbpw", "respw", "resptok", "active-login-secret-999"] {
+            assert!(!entry.contains(secret), "leaked {secret} in: {entry}");
+        }
+        assert!(entry.contains("HTTP 400") && entry.contains("\"prompt\""), "{entry}");
+        for secret in ["urlpw", "sk-test-key-12345", "errpw", "errkey", "active-login-secret-999"] {
+            assert!(!err_entry.contains(secret), "leaked {secret} in: {err_entry}");
+        }
+
+        // JSON-escaped credentials containing backslashes and double quotes are redacted in JSON bodies.
+        let slash_secret = r"login\slash-secret-42";
+        let quote_secret = r#"login"quote-secret-42"#;
+        let escaped_key = r#"sk\key"escape-42"#;
+        let b_slash = rustgis_engine::render::rustgis_tiles::logins::activate(
+            "https://trace-slash.example.test",
+            "slash",
+            rustgis_engine::render::rustgis_tiles::logins::Method::Header("X-Key".into()),
+            slash_secret,
+            false,
+        )
+        .unwrap();
+        let b_quote = rustgis_engine::render::rustgis_tiles::logins::activate(
+            "https://trace-quote.example.test",
+            "quote",
+            rustgis_engine::render::rustgis_tiles::logins::Method::Header("X-Key".into()),
+            quote_secret,
+            false,
+        )
+        .unwrap();
+        let req_json = rustgis_assistant::HttpRequest {
+            method: "POST",
+            url: "https://api.example.test/v1/chat".into(),
+            headers: Vec::new(),
+            body: Some(json!({"prompt": format!("req {slash_secret} {quote_secret} {escaped_key}")}).to_string()),
+        };
+        let resp_json: Result<_, &str> = Ok(rustgis_assistant::HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: json!({"output": format!("resp {slash_secret} {quote_secret} {escaped_key}")}).to_string().into_bytes(),
+        });
+        let json_entry = format_trace_entry(&req_json, &resp_json, escaped_key);
+        let plain_resp: Result<_, &str> = Ok(rustgis_assistant::HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: format!("plain {slash_secret} {quote_secret} {escaped_key}").into_bytes(),
+        });
+        let plain_entry = format_trace_entry(&req_json, &plain_resp, escaped_key);
+        assert!(rustgis_engine::render::rustgis_tiles::logins::deactivate(&b_slash));
+        assert!(rustgis_engine::render::rustgis_tiles::logins::deactivate(&b_quote));
+        for leaked in
+            [slash_secret, r"login\\slash-secret-42", quote_secret, r#"login\"quote-secret-42"#, escaped_key, r#"sk\\key\"escape-42"#]
+        {
+            assert!(!json_entry.contains(leaked), "leaked {leaked} in JSON trace: {json_entry}");
+            assert!(!plain_entry.contains(leaked), "leaked {leaked} in plain trace: {plain_entry}");
+        }
+
+        // An active login whose value equals a sensitive field name must not bypass value redaction.
+        let b_field = rustgis_engine::render::rustgis_tiles::logins::activate(
+            "https://trace-field.example.test",
+            "field",
+            rustgis_engine::render::rustgis_tiles::logins::Method::Header("X-Key".into()),
+            "password",
+            false,
+        )
+        .unwrap();
+        let req_sensitive = rustgis_assistant::HttpRequest {
+            method: "POST",
+            url: "https://api.example.test/v1/chat".into(),
+            headers: Vec::new(),
+            body: Some(json!({"password": "my-db-secret", "prompt": "safe"}).to_string()),
+        };
+        let resp_sensitive: Result<_, &str> = Ok(rustgis_assistant::HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: json!({"password": "my-resp-secret", "output": "ok"}).to_string().into_bytes(),
+        });
+        let sensitive_entry = format_trace_entry(&req_sensitive, &resp_sensitive, "");
+        assert!(rustgis_engine::render::rustgis_tiles::logins::deactivate(&b_field));
+        assert!(!sensitive_entry.contains("my-db-secret"), "leaked request secret in: {sensitive_entry}");
+        assert!(!sensitive_entry.contains("my-resp-secret"), "leaked response secret in: {sensitive_entry}");
+        assert!(sensitive_entry.contains("\"prompt\":\"safe\""), "{sensitive_entry}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn trace_file_uses_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("rustgis-cli-trace-mode-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        append_trace(&path, "entry\n").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(mode, 0o600, "expected 0600, got {mode:o}");
     }
 }

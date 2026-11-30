@@ -1,4 +1,5 @@
 //! Runs frames of the whole UI (no GPU) through every tab, pane, dialog and theme.
+#![expect(clippy::disallowed_methods, reason = "a thread the system refuses fails the test, as it should")]
 
 use egui_kittest::kittest::Queryable;
 use rustgis_ui_egui::RustGisApp;
@@ -8,10 +9,15 @@ use serde_json::json;
 mod remembered_database;
 
 mod remembered_s3;
+mod remembered_service;
 mod service_logins;
 /// Builds a headless World Atlas UI for interaction tests.
 fn harness() -> egui_kittest::Harness<'static, RustGisApp> {
-    egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 860.0)).with_max_steps(64).build_ui_state(
+    harness_with_size(egui::vec2(1400.0, 860.0))
+}
+
+fn harness_with_size(size: egui::Vec2) -> egui_kittest::Harness<'static, RustGisApp> {
+    egui_kittest::Harness::builder().with_size(size).with_max_steps(64).build_ui_state(
         |ui, app: &mut RustGisApp| {
             let ctx = ui.ctx().clone();
             app.logic(&ctx);
@@ -19,6 +25,386 @@ fn harness() -> egui_kittest::Harness<'static, RustGisApp> {
         },
         RustGisApp::with_sample(),
     )
+}
+
+fn ime_and_key(h: &mut egui_kittest::Harness<'_, RustGisApp>, ime: egui::ImeEvent, key: egui::Key) {
+    event_and_key(h, egui::Event::Ime(ime), key);
+}
+
+fn event_and_key(h: &mut egui_kittest::Harness<'_, RustGisApp>, event: egui::Event, key: egui::Key) {
+    // Queue both events before stepping the harness.
+    h.input_mut().events.push(event);
+    h.input_mut().events.extend([true, false].map(|pressed| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }));
+}
+
+#[test]
+fn layer_filter_keeps_ime_anchor_during_preedit() {
+    use egui::{Event, ImeEvent};
+
+    let mut h = harness();
+    // This tests IME state, not whether the host has a CJK font.
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    h.run_steps(3);
+    h.get_by(|node| node.placeholder() == Some("Filter layers")).focus();
+    h.run_steps(3);
+    let ime = h.output().platform_output.ime.unwrap();
+    h.event(Event::Ime(ImeEvent::Preedit { text: "huanchong".into(), active_range_chars: None }));
+    h.run_steps(3);
+    assert_eq!(h.state().ui.layer_filter, "huanchong");
+    let composing = h.output().platform_output.ime.unwrap();
+    assert_eq!(composing.rect.top(), ime.rect.top());
+    assert_eq!(composing.cursor_rect.top(), ime.cursor_rect.top());
+    h.event(Event::Ime(ImeEvent::Commit("缓冲".into())));
+    h.run_steps(3);
+    assert_eq!(h.state().ui.layer_filter, "缓冲");
+    h.event(Event::Ime(ImeEvent::Preedit { text: "qu".into(), active_range_chars: None }));
+    h.run_steps(3);
+    h.event(Event::Ime(ImeEvent::Preedit { text: String::new(), active_range_chars: None }));
+    h.run_steps(3);
+    assert_eq!(h.state().ui.layer_filter, "缓冲");
+    assert_eq!(h.output().platform_output.ime.unwrap().rect.top(), ime.rect.top());
+}
+
+#[test]
+fn command_search_keeps_ime_anchor_and_accepts_committed_text() {
+    use egui::{Event, ImeEvent, Key, Modifiers};
+
+    for width in [960.0, 320.0] {
+        let mut h = harness_with_size(egui::vec2(width, 480.0));
+        // This tests IME state, not whether the host has a CJK font.
+        h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(4);
+        let ime = h.output().platform_output.ime.unwrap();
+        assert!(ime.rect.left() >= 0.0 && ime.rect.right() <= width);
+
+        let preedit = |text: &str| ImeEvent::Preedit { text: text.into(), active_range_chars: None };
+        h.event(Event::Ime(preedit("huanchong")));
+        h.run_steps(4);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some("huanchong"));
+        let composing = h.output().platform_output.ime.unwrap();
+        assert_eq!(composing.rect.top(), ime.rect.top());
+        assert_eq!(composing.cursor_rect.top(), ime.cursor_rect.top());
+        assert!(!composing.should_interrupt_composition);
+
+        ime_and_key(&mut h, ImeEvent::Commit("缓冲".into()), Key::Enter);
+        h.run_steps(3);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some("缓冲"));
+
+        h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        h.key_press(Key::Backspace);
+        h.run_steps(4);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some(""));
+        assert_eq!(h.output().platform_output.ime.unwrap().rect.top(), ime.rect.top());
+
+        // An Enter delivered alongside preedit must not run the matching Buffer tool.
+        ime_and_key(&mut h, preedit("buffer"), Key::Enter);
+        h.run_steps(3);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+        ime_and_key(&mut h, preedit(""), Key::Escape);
+        h.run_steps(3);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some(""));
+        assert!(h.output().platform_output.ime.is_some());
+
+        h.key_press(Key::Escape);
+        h.run_steps(3);
+        assert!(h.state().ui.command_search.is_none());
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(3);
+        h.event(Event::Text("buffer".into()));
+        h.run_steps(3);
+        assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+        h.key_press(Key::Enter);
+        h.run_steps(3);
+        assert!(h.state().ui.command_search.is_none());
+    }
+}
+
+#[test]
+fn command_search_escape_works_after_paste_replaces_preedit() {
+    use egui::{Event, ImeEvent, Key};
+
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    h.event(Event::Ime(ImeEvent::Preedit { text: "huanchong".into(), active_range_chars: None }));
+    h.run_steps(2);
+    h.event(Event::Paste("buffer".into()));
+    h.run_steps(2);
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().ui.command_search.is_none());
+}
+
+#[test]
+fn command_search_handles_keys_after_replacing_preedit_in_the_same_frame() {
+    use egui::{Event, ImeEvent, Key};
+
+    for (key, same_frame_preedit) in [(Key::Enter, false), (Key::Escape, false), (Key::Enter, true), (Key::Escape, true)] {
+        for replacement in [Event::Paste("buffer".into()), Event::Text("buffer".into())] {
+            let mut h = harness();
+            h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+            h.run_steps(4);
+            let preedit = Event::Ime(ImeEvent::Preedit { text: "huanchong".into(), active_range_chars: None });
+            if same_frame_preedit {
+                h.input_mut().events.push(preedit);
+            } else {
+                h.event(preedit);
+                h.run_steps(2);
+                assert_eq!(h.state().ui.command_search.as_deref(), Some("huanchong"));
+            }
+
+            event_and_key(&mut h, replacement, key);
+            h.run_steps(2);
+            assert!(h.state().ui.command_search.is_none(), "{key:?} should act on the replacement query");
+        }
+    }
+}
+
+#[test]
+fn command_search_ignores_enter_held_after_ime_commit() {
+    use egui::{Event, ImeEvent, Key, Modifiers};
+
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+    h.step();
+
+    let enter = |pressed| Event::Key { key: Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+    h.input_mut().events.extend([Event::Ime(ImeEvent::Commit("buffer".into())), enter(true)]);
+    h.step();
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+
+    h.event(enter(true)); // egui marks it as a repeat while the key is still down.
+    h.step();
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+
+    h.event(enter(false));
+    h.step();
+    h.key_press(Key::Enter);
+    h.step();
+    assert!(h.state().ui.command_search.is_none());
+}
+
+#[test]
+fn command_search_handles_escape_after_deleting_preedit_in_same_frame() {
+    use egui::{Event, ImeEvent, Key, Modifiers};
+
+    for delete_first in [false, true] {
+        let mut h = harness();
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(4);
+        h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+        h.step();
+        assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+
+        let mut keys = [Key::Escape, Key::Backspace];
+        if delete_first {
+            keys.reverse();
+        }
+        for key in keys {
+            h.input_mut().events.extend([true, false].map(|pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }));
+        }
+        h.step();
+        assert_eq!(h.state().ui.command_search.as_deref(), if delete_first { None } else { Some("") });
+    }
+}
+
+#[test]
+fn command_search_handles_keys_after_an_ime_reports_cleared_preedit() {
+    use egui::{Event, ImeEvent, Key};
+
+    for (notification, key) in [
+        (ImeEvent::Preedit { text: String::new(), active_range_chars: None }, Key::Enter),
+        (ImeEvent::Preedit { text: String::new(), active_range_chars: None }, Key::Escape),
+        (ImeEvent::Commit(String::new()), Key::Enter),
+    ] {
+        for clear_first in [true, false] {
+            let mut h = harness();
+            h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+            h.run_steps(4);
+            h.event(Event::Text("buffer".into()));
+            h.step();
+            h.event(Event::Ime(ImeEvent::Preedit { text: "x".into(), active_range_chars: None }));
+            h.step();
+            assert_eq!(h.state().ui.command_search.as_deref(), Some("bufferx"));
+
+            let key_events = |key| {
+                [true, false].map(|pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+            };
+            let events = &mut h.input_mut().events;
+            events.extend(key_events(Key::Backspace));
+            if clear_first {
+                events.push(Event::Ime(notification.clone()));
+                events.extend(key_events(key));
+            } else {
+                events.extend(key_events(key));
+                events.push(Event::Ime(notification.clone()));
+            }
+            h.step();
+            assert_eq!(
+                h.state().ui.command_search.as_deref(),
+                if clear_first { None } else { Some("buffer") },
+                "{key:?}, clear_first={clear_first}"
+            );
+            assert_eq!(h.state().gp.tool, (clear_first && key == Key::Enter).then_some("buffer"));
+        }
+    }
+}
+
+#[test]
+fn command_search_keeps_ime_key_ownership_when_the_caret_moves() {
+    use egui::{Event, ImeEvent, Key};
+
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+    h.step();
+    h.key_press(Key::ArrowLeft);
+    h.step();
+    h.key_press(Key::Enter);
+    h.step();
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+    assert!(h.state().gp.tool.is_none());
+
+    h.event(Event::Ime(ImeEvent::Commit(String::new())));
+    h.step();
+    h.key_press(Key::Escape);
+    h.step();
+    assert!(h.state().ui.command_search.is_none());
+}
+
+#[test]
+fn command_search_keys_work_after_clicking_during_preedit() {
+    use egui::{Event, ImeEvent, Key, Modifiers, PointerButton};
+
+    for key in [Key::Enter, Key::Escape] {
+        let mut h = harness();
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(4);
+        h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+        h.step();
+
+        let pos = h.output().platform_output.ime.unwrap().rect.center();
+        h.event(Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+            h.step();
+        }
+        h.key_press(key);
+        h.step();
+        assert!(h.state().ui.command_search.is_none(), "{key:?} should act after the click");
+        assert_eq!(h.state().gp.tool, (key == Key::Enter).then_some("buffer"));
+    }
+}
+
+#[test]
+fn command_search_handles_cut_during_preedit() {
+    use egui::{Event, ImeEvent, Key};
+    for key in [Key::Enter, Key::Escape] {
+        let mut h = harness();
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(4);
+        h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+        h.step();
+        h.event(Event::Cut);
+        h.step();
+        assert_eq!(h.state().ui.command_search.as_deref(), Some(""));
+        h.key_press(key);
+        h.step();
+        assert!(h.state().ui.command_search.is_none(), "{key:?} should work after cut");
+    }
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    h.event(Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }));
+    h.step();
+    h.key_press(Key::ArrowLeft);
+    h.step();
+    h.event(Event::Cut);
+    h.step();
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+    h.key_press(Key::Enter);
+    h.step();
+    assert_eq!(h.state().ui.command_search.as_deref(), Some("buffer"));
+}
+
+#[test]
+fn command_search_handles_click_and_preedit_in_same_frame() {
+    use egui::{Event, ImeEvent, Key, Modifiers, PointerButton};
+    for key in [Key::Enter, Key::Escape] {
+        let mut h = harness();
+        h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+        h.run_steps(4);
+        let pos = h.output().platform_output.ime.unwrap().rect.center();
+        h.input_mut().events.extend([
+            Event::Ime(ImeEvent::Preedit { text: "buffer".into(), active_range_chars: None }),
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE },
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE },
+        ]);
+        h.step();
+        h.key_press(key);
+        h.step();
+        assert!(h.state().ui.command_search.is_none(), "{key:?} should work after click");
+    }
+}
+
+#[test]
+fn command_search_runs_after_standalone_ime_commit_and_enter() {
+    use egui::{ImeEvent, Key};
+
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    ime_and_key(&mut h, ImeEvent::Commit("buffer".into()), Key::Enter);
+    h.run_steps(2);
+    assert!(h.state().ui.command_search.is_none());
+}
+
+#[test]
+fn command_search_accepts_typing_after_clicking_empty_results() {
+    use egui::{Event, Modifiers, PointerButton};
+
+    let mut h = harness();
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    let query = "zzzxq-no-matching-command";
+    h.event(Event::Text(query.into()));
+    h.run_steps(3);
+    assert_eq!(h.state().ui.command_search.as_deref(), Some(query));
+
+    let edit = h.output().platform_output.ime.unwrap().rect;
+    let pos = egui::pos2(edit.center().x, edit.bottom() + 60.0);
+    h.event(Event::PointerMoved(pos));
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run_steps(2);
+    }
+    h.event(Event::Text("a".into()));
+    h.run_steps(3);
+    assert_eq!(h.state().ui.command_search.as_deref(), Some(format!("{query}a").as_str()));
 }
 
 /// Runs a layer command through Command Search and checks that the search closes.
@@ -118,7 +504,7 @@ fn geopackage_edit_dialogs_target_numeric_ids_with_duplicate_names() {
         h.run_steps(2);
         h.get_by_label(&format!("Duplicate (#{to})")).click();
         h.run_steps(2);
-        assert_eq!(h.state().dialogs.gpkg_layer, Some(to));
+        assert_eq!(h.state().dialogs.source_layer, Some(to));
     };
     let shown_count = |h: &egui_kittest::Harness<'_, RustGisApp>, count: &str| {
         let label = h.get_by_label("Changed rows").rect();
@@ -135,7 +521,7 @@ fn geopackage_edit_dialogs_target_numeric_ids_with_duplicate_names() {
     h.state_mut().run("layer.select", json!({"layer": lower})).unwrap();
     h.state_mut().run("ui.dialog", json!({"name": "gpkgSave"})).unwrap();
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.gpkg_layer, Some(lower), "the lower duplicate is active");
+    assert_eq!(h.state().dialogs.source_layer, Some(lower), "the lower duplicate is active");
     h.get_by_label(&lower_table);
     assert_eq!(h.state().dialogs.list[2], "2");
     shown_count(&h, "2");
@@ -158,7 +544,7 @@ fn geopackage_edit_dialogs_target_numeric_ids_with_duplicate_names() {
     h.state_mut().run("edit.setValue", json!({"layer": lower, "row": 0, "field": "name", "value": "lower discarded"})).unwrap();
     h.state_mut().run("ui.dialog", json!({"name": "gpkgDiscard"})).unwrap();
     h.run_steps(3);
-    assert_eq!(h.state().dialogs.gpkg_layer, Some(lower));
+    assert_eq!(h.state().dialogs.source_layer, Some(lower));
     h.get_by_label(&lower_table);
     choose(&mut h, lower, upper);
     h.get_by_label(&upper_table);
@@ -177,7 +563,7 @@ fn geopackage_edit_dialogs_target_numeric_ids_with_duplicate_names() {
     for (dialog, button) in [("gpkgSave", "Save"), ("gpkgDiscard", "Discard")] {
         for target in [None, Some(u32::MAX)] {
             h.state_mut().run("ui.dialog", json!({"name": dialog})).unwrap();
-            h.state_mut().dialogs.gpkg_layer = target;
+            h.state_mut().dialogs.source_layer = target;
             h.run_steps(3);
             assert!(h.state().dialogs.list.is_empty());
             h.get_by_role_and_label(egui::accesskit::Role::Button, button).click();
@@ -191,7 +577,7 @@ fn geopackage_edit_dialogs_target_numeric_ids_with_duplicate_names() {
     }
     h.state_mut().run("layer.select", json!({"layer": "Countries"})).unwrap();
     h.state_mut().run("ui.dialog", json!({"name": "gpkgSave"})).unwrap();
-    assert_eq!(h.state().dialogs.gpkg_layer, Some(upper), "a non-editable active layer falls back to the first editable ID");
+    assert_eq!(h.state().dialogs.source_layer, Some(upper), "a non-editable active layer falls back to the first editable ID");
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -229,7 +615,7 @@ fn geopackage_edit_dialogs_refuse_reused_layer_ids() {
                 h.state_mut().run("ui.dialog", json!({"name": dialog})).unwrap();
                 h.run_steps(3);
                 assert_eq!(h.state().dialogs.list[4], a.to_string_lossy());
-                assert_eq!(h.state().dialogs.gpkg_instance, Some(instance));
+                assert_eq!(h.state().dialogs.source_instance, Some(instance));
 
                 h.state_mut().run("edit.undo", json!({})).unwrap();
                 assert!(h.state().session.map().layer(id).is_none());
@@ -251,7 +637,7 @@ fn geopackage_edit_dialogs_refuse_reused_layer_ids() {
                 h.run_steps(3);
                 assert_eq!(h.state().dialogs.open, Some(dialog));
                 assert!(h.state().dialogs.error.is_some());
-                assert_eq!(h.state().dialogs.gpkg_instance, Some(instance), "rendering must never adopt the replacement");
+                assert_eq!(h.state().dialogs.source_instance, Some(instance), "rendering must never adopt the replacement");
                 assert!(h.state().dialogs.list.is_empty());
                 assert_eq!(
                     h.state().session.map().layer(id).unwrap().dataset.features[0].attrs[0],
@@ -269,7 +655,7 @@ fn geopackage_edit_dialogs_refuse_reused_layer_ids() {
                 }
                 h.state_mut().run("ui.dialog", json!({"name": dialog})).unwrap();
                 h.run_steps(3);
-                assert_eq!(h.state().dialogs.gpkg_instance, Some(other_instance));
+                assert_eq!(h.state().dialogs.source_instance, Some(other_instance));
                 assert_eq!(h.state().dialogs.list[4], replacement.to_string_lossy());
                 assert_eq!(h.state().dialogs.list[2], "1");
                 assert!(h.state().dialogs.error.is_none());
@@ -680,6 +1066,66 @@ fn polygon_clip_defaults_to_selection_and_honors_opt_out() {
     assert_eq!(h.state().workflow.selected_only, Some(true));
 }
 
+/// Process (clip and resample) is on the Analyze tab and in the Workflows pane whether or not the
+/// Imagery extension is on (#2823), and not on its tab.
+#[test]
+fn process_is_on_the_analyze_tab_with_imagery_off_and_on() {
+    for (on, command) in [(false, "extension.disable"), (true, "extension.enable")] {
+        let mut h = harness();
+        h.set_size(egui::vec2(2400.0, 860.0));
+        h.state_mut().run(command, json!({"id": "imagery"})).unwrap();
+        h.state_mut().run("ui.tab", json!({"tab": "Analyze"})).unwrap();
+        h.run_steps(4);
+        h.get_by_label("Process").click();
+        h.run_steps(4);
+        assert_eq!((h.state().workflow.section, h.state().ui.right), ("process", Some(rustgis_ui_egui::RightPane::Workflows)));
+        // The pane's list of sections.
+        let rows = |h: &egui_kittest::Harness<'_, RustGisApp>, label| h.query_all_by_label(label).count();
+        let (process, indices) = (rows(&h, "Process"), rows(&h, "Indices"));
+        h.query_all_by_role(egui::accesskit::Role::ComboBox).find(|n| n.value().as_deref() == Some("Process")).unwrap().click();
+        h.run_steps(4);
+        assert_eq!(rows(&h, "Process"), process + 1, "Imagery {on}");
+        assert_eq!(rows(&h, "Indices"), indices + usize::from(on), "Imagery {on}");
+        if on {
+            h.key_press(egui::Key::Escape);
+            h.run_steps(2);
+            h.state_mut().ui.right = None;
+            h.state_mut().run("ui.tab", json!({"tab": "extension:imagery"})).unwrap();
+            h.run_steps(4);
+            assert!(h.query_by_label("Pixel Editor").is_some());
+            assert!(h.query_by_label("Process").is_none(), "the button is on Analyze alone");
+        }
+    }
+}
+
+/// The AI Assistant extension's buttons and Command Search rows are there only while it is on
+/// (#1752), and turning it off closes its pane.
+#[test]
+fn the_assistant_leaves_the_ribbon_and_command_search_while_its_extension_is_off() {
+    let mut h = harness();
+    h.set_size(egui::vec2(2400.0, 860.0));
+    for (on, command) in [(true, "extension.enable"), (false, "extension.disable"), (true, "extension.enable")] {
+        h.state_mut().run(command, json!({"id": "assistant"})).unwrap();
+        for tab in ["Analyze", "View"] {
+            h.state_mut().run("ui.tab", json!({"tab": tab})).unwrap();
+            h.run_steps(4);
+            assert_eq!(h.query_all_by_label("AI Assistant").count(), usize::from(on), "{tab}, on: {on}");
+        }
+        // On the Home tab, only Command Search could name it.
+        h.state_mut().run("ui.tab", json!({"tab": "Home"})).unwrap();
+        h.state_mut().ui.command_search = Some("ui.pane.assistant".into());
+        h.run_steps(4);
+        assert_eq!(h.query_all_by_label_contains("AI Assistant").count() > 0, on, "Command Search, on: {on}");
+        h.state_mut().ui.command_search = None;
+        h.run_steps(2);
+    }
+    h.state_mut().run("ui.pane.assistant", json!(null)).unwrap();
+    h.run_steps(3);
+    h.state_mut().run("extension.disable", json!({"id": "assistant"})).unwrap();
+    h.run_steps(3);
+    assert_eq!(h.state().ui.right, None);
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn mcp_relay_early_start_wakes_queued_request_and_updates_ui() {
@@ -889,6 +1335,9 @@ fn every_tab_pane_and_dialog_renders() {
     for (id, p) in [
         ("ui.pane.symbology", json!(null)),
         ("ui.pane.labeling", json!({"layer": "Cities"})),
+        ("ui.pane.layerProperties", json!({"layer": "Cities"})),
+        ("ui.pane.layerProperties", json!({"layer": "Cities", "tab": "query"})),
+        ("ui.pane.layerProperties", json!({"layer": "Cities", "tab": "time"})),
         ("ui.pane.geoprocessing", json!(null)),
         ("ui.gp.open", json!({"tool": "buffer"})),
         ("ui.pane.history", json!(null)),
@@ -1001,6 +1450,655 @@ fn a_tab_strip_wider_than_the_window_scrolls_with_arrow_buttons() {
 }
 
 #[test]
+fn tabs_tightened_to_fit_fill_the_tab_strip() {
+    // A plugin's tab, added or removed by a test running alongside, would change the tab strip.
+    let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = harness();
+    // With room to spare the tabs take their usual 22-point padding. From them, the window width at
+    // which they need 15 points each: inside 8–22 whatever the system font's widths.
+    h.set_size(egui::vec2(3000.0, 600.0));
+    settle(&mut h);
+    let (start, end, n) = ribbon_tab_row(&h);
+    // With no tool active (no tool indicator), the strip ends 8 points before the collapse button.
+    let strip_end = |h: &egui_kittest::Harness<'_, RustGisApp>| h.get_by_label_contains("Collapse the ribbon").rect().left() - 8.0;
+    let right_margin = 3000.0 - strip_end(&h);
+    let width = end - 7.0 * n as f32 + right_margin;
+    h.set_size(egui::vec2(width, 600.0));
+    // Only the active tab is drawn in semibold: whichever it is, the tabs fill the strip.
+    for tab in ["Home", "Labeling"] {
+        h.state_mut().ui.tab = tab.into();
+        settle(&mut h);
+        let (now_start, end, _) = ribbon_tab_row(&h);
+        assert_eq!(now_start, start, "{tab} active");
+        let strip_end = strip_end(&h);
+        assert!((end - strip_end).abs() < 0.5, "{tab} active: the tabs end at {end}, the strip at {strip_end}");
+        assert!(h.query_by_label("Scroll the tabs right").is_none(), "{tab} active");
+    }
+}
+
+/// The ribbon's tab row: where its first tab starts, where its last ends, and how many buttons it has
+/// (the tabs, and the scroll arrows when they show).
+fn ribbon_tab_row(h: &egui_kittest::Harness<'_, RustGisApp>) -> (f32, f32, usize) {
+    let row = h.get_by_label("Home").rect();
+    let tabs: Vec<egui::Rect> =
+        h.query_all_by_role(egui::accesskit::Role::Button).map(|n| n.rect()).filter(|r| (r.top() - row.top()).abs() < 0.5).collect();
+    let start = tabs.iter().fold(f32::MAX, |start, r| start.min(r.left()));
+    let end = tabs.iter().fold(f32::MIN, |end, r| end.max(r.right()));
+    (start, end, tabs.len())
+}
+
+fn settle(h: &mut egui_kittest::Harness<'_, RustGisApp>) {
+    for _ in 0..4 {
+        h.step();
+    }
+}
+
+/// A 900-point window with the sample's map, nine more maps and three layouts: more view tabs
+/// than fit above the map. The last one created (a layout) is active.
+fn crowded_view_tabs() -> egui_kittest::Harness<'static, RustGisApp> {
+    let mut h = harness();
+    h.set_size(egui::vec2(900.0, 600.0));
+    for i in 1..=9 {
+        h.state_mut().run("map.new", json!({"name": format!("Tab Map {i}")})).unwrap();
+    }
+    for i in 1..=3 {
+        h.state_mut().run("layout.new", json!({"name": format!("Tab Layout {i}")})).unwrap();
+    }
+    settle(&mut h);
+    h
+}
+
+/// Back to the first map, as a click on its tab does.
+fn activate_world(h: &mut egui_kittest::Harness<'_, RustGisApp>) {
+    h.state_mut().run("layout.close", json!(null)).unwrap();
+    h.state_mut().run("map.activate", json!({"name": "World"})).unwrap();
+    settle(h);
+}
+
+/// The view tab named `name` (the Browser and other panes can show the same name elsewhere):
+/// the node on the strip's row, which the map tabs' scroll arrows span.
+fn view_tab(h: &egui_kittest::Harness<'_, RustGisApp>, name: &str) -> egui::Rect {
+    let arrow = h.query_by_label("Scroll the map tabs right").or_else(|| h.query_by_label("Scroll the map tabs left"));
+    let row = arrow.expect("the strip overflows, so it has an arrow").rect().center().y;
+    h.query_all_by_label(name).map(|n| n.rect()).find(|r| (r.center().y - row).abs() < 8.0).unwrap_or_else(|| panic!("no view tab {name}"))
+}
+
+/// Whether the view tab `name` is wholly in sight: inside the window and clear of the arrows.
+fn view_tab_in_sight(h: &egui_kittest::Harness<'_, RustGisApp>, name: &str) -> bool {
+    let tab = view_tab(h, name);
+    let left = h.query_by_label("Scroll the map tabs left").map_or(0.0, |n| n.rect().right());
+    let right = h.query_by_label("Scroll the map tabs right").map_or(h.ctx.content_rect().right(), |n| n.rect().left());
+    tab.left() >= left - 0.5 && tab.right() <= right + 0.5
+}
+
+/// The name of the map or layout in view.
+fn active_view(h: &egui_kittest::Harness<'_, RustGisApp>) -> String {
+    let s = &h.state().session;
+    s.active_layout.map_or_else(|| s.map().name.clone(), |i| s.project.layouts[i].name.clone())
+}
+
+#[test]
+fn map_and_layout_tabs_wider_than_the_window_scroll_with_arrow_buttons() {
+    let mut h = harness();
+    h.set_size(egui::vec2(900.0, 600.0));
+    settle(&mut h);
+    // The sample's one map fits: no arrows.
+    assert!(h.query_by_label("Scroll the map tabs right").is_none());
+    assert!(h.query_by_label("Scroll the map tabs left").is_none());
+    let mut h = crowded_view_tabs();
+    activate_world(&mut h);
+    // The first tab active: only the right arrow.
+    assert!(h.query_by_label("Scroll the map tabs left").is_none());
+    assert!(view_tab_in_sight(&h, "World"));
+    assert!(!view_tab_in_sight(&h, "Tab Layout 3"));
+    h.get_by_label("Scroll the map tabs right").click();
+    settle(&mut h);
+    let _ = h.get_by_label("Scroll the map tabs left");
+    // A click on an arrow scrolls; it doesn't open the tab under it.
+    assert_eq!(active_view(&h), "World");
+    for _ in 0..20 {
+        let Some(right) = h.query_by_label("Scroll the map tabs right") else { break };
+        right.click();
+        settle(&mut h);
+    }
+    assert!(h.query_by_label("Scroll the map tabs right").is_none());
+    assert!(view_tab_in_sight(&h, "Tab Layout 3"));
+    assert_eq!(active_view(&h), "World");
+    // The New Map button stays in the window, past the last tab.
+    let new_map = view_tab(&h, "New Map");
+    assert!(new_map.right() <= 900.0, "New Map at {new_map:?}");
+    assert!(new_map.left() >= view_tab(&h, "Tab Layout 3").right(), "New Map at {new_map:?}");
+}
+
+#[test]
+fn the_active_view_tab_scrolls_into_view_however_it_is_activated() {
+    let mut h = crowded_view_tabs();
+    // A new layout (the last tab) is active on its creation.
+    assert_eq!(active_view(&h), "Tab Layout 3");
+    assert!(view_tab_in_sight(&h, "Tab Layout 3"));
+    // Activated by a command, as the Browser and scripts do.
+    activate_world(&mut h);
+    assert!(view_tab_in_sight(&h, "World"));
+    h.state_mut().run("map.activate", json!({"name": "Tab Map 9"})).unwrap();
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Map 9"));
+    activate_world(&mut h);
+    h.state_mut().run("layout.activate", json!({"name": "Tab Layout 2"})).unwrap();
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Layout 2"));
+    // ModelBuilder's tab, after the layouts.
+    activate_world(&mut h);
+    h.state_mut().run("ui.modelBuilder", json!(null)).unwrap();
+    settle(&mut h);
+    let model = h.state().mb.name.trim().to_string();
+    assert!(!model.is_empty() && view_tab_in_sight(&h, &model), "ModelBuilder's tab {model:?}");
+    h.state_mut().run("ui.modelBuilder", json!({"close": true})).unwrap();
+    // A new map, and a copy of one, come into view.
+    activate_world(&mut h);
+    h.state_mut().run("map.new", json!({"name": "Tab Map 10"})).unwrap();
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Map 10"));
+    activate_world(&mut h);
+    h.state_mut().run("map.duplicate", json!({"map": "Tab Map 9"})).unwrap();
+    settle(&mut h);
+    let copy = active_view(&h);
+    assert_ne!(copy, "World");
+    assert!(view_tab_in_sight(&h, &copy));
+    // A narrower window keeps the active tab in sight.
+    h.state_mut().run("map.activate", json!({"name": "Tab Map 10"})).unwrap();
+    settle(&mut h);
+    h.set_size(egui::vec2(700.0, 600.0));
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Map 10"));
+    h.set_size(egui::vec2(900.0, 600.0));
+    settle(&mut h);
+    // Renamed to a longer name, the active tab grows and stays in sight.
+    let long = "Tab Map 10 with a much longer name than before";
+    h.state_mut().run("map.rename", json!({"name": long})).unwrap();
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, long));
+}
+
+#[test]
+fn the_active_view_tab_stays_in_sight_when_tabs_before_it_change_width_but_not_the_total() {
+    let mut h = crowded_view_tabs();
+    let long = "Tab Map 9, with a much longer name than the others";
+    h.state_mut().run("map.rename", json!({"map": "Tab Map 9", "name": long})).unwrap();
+    activate_world(&mut h);
+    h.state_mut().run("map.activate", json!({"name": "Tab Map 5"})).unwrap();
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Map 5"));
+    // A script swaps the names of a map before the active one and a map after it, in one go: the
+    // tabs' total width is the same, but the active tab moves right by the difference.
+    for (map, name) in [("Tab Map 1", "Swap"), (long, "Tab Map 1"), ("Swap", long)] {
+        h.state_mut().run("map.rename", json!({"map": map, "name": name})).unwrap();
+    }
+    assert_eq!(h.state().session.map().name, "Tab Map 5");
+    settle(&mut h);
+    assert!(view_tab_in_sight(&h, "Tab Map 5"));
+}
+
+#[test]
+fn view_tabs_lose_their_arrows_when_they_fit_and_the_wheel_moves_them_freely() {
+    let mut h = crowded_view_tabs();
+    activate_world(&mut h);
+    // The wheel scrolls the strip away from the active tab, which doesn't pull it back.
+    let row = view_tab(&h, "World").center().y;
+    for _ in 0..6 {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(450.0, row)));
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(-200.0, 0.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Default::default(),
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.step();
+    }
+    settle(&mut h);
+    let _ = h.get_by_label("Scroll the map tabs left");
+    assert!(!view_tab_in_sight(&h, "World"));
+    // Deleted until they fit: no arrows.
+    for i in 1..=3 {
+        h.state_mut().run("layout.remove", json!({"name": format!("Tab Layout {i}")})).unwrap();
+    }
+    for i in 1..=9 {
+        h.state_mut().run("map.remove", json!({"name": format!("Tab Map {i}")})).unwrap();
+    }
+    settle(&mut h);
+    assert!(h.query_by_label("Scroll the map tabs right").is_none());
+    assert!(h.query_by_label("Scroll the map tabs left").is_none());
+    // Undone, they overflow again, with the tab in view in sight.
+    for _ in 0..12 {
+        h.state_mut().run("edit.undo", json!(null)).unwrap();
+    }
+    settle(&mut h);
+    assert_eq!(h.state().session.project.maps.len(), 10);
+    assert!(view_tab_in_sight(&h, &active_view(&h)));
+}
+
+/// The row of the view tabs: the strip's New Map button, the narrow "+" (the ribbon has its own).
+fn strip_row(h: &egui_kittest::Harness<'_, RustGisApp>) -> f32 {
+    h.query_all_by_label("New Map").map(|n| n.rect()).find(|r| r.width() < 30.0).expect("the strip's New Map").center().y
+}
+
+/// The view tab named `name` on the strip (the Browser can list the same name), while the tabs fit.
+fn strip_tab<'a>(h: &'a egui_kittest::Harness<'_, RustGisApp>, name: &'a str) -> egui_kittest::Node<'a> {
+    let row = strip_row(h);
+    h.query_all_by_label(name).find(|n| (n.rect().center().y - row).abs() < 8.0).unwrap_or_else(|| panic!("no view tab {name}"))
+}
+
+/// Presses at `from`, moves to `to` over a few frames, holds there `hold` frames and lets go.
+fn drag(h: &mut egui_kittest::Harness<'_, RustGisApp>, from: egui::Pos2, to: egui::Pos2, hold: usize) {
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(egui::Event::PointerMoved(from));
+    h.event(button(from, true));
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 6.0)));
+        h.step();
+    }
+    for _ in 0..hold {
+        h.event(egui::Event::PointerMoved(to));
+        h.step();
+    }
+    h.event(button(to, false));
+    settle(h);
+}
+
+fn map_names(h: &egui_kittest::Harness<'_, RustGisApp>) -> Vec<String> {
+    h.state().session.project.maps.iter().map(|m| m.name.clone()).collect()
+}
+
+fn layout_names(h: &egui_kittest::Harness<'_, RustGisApp>) -> Vec<String> {
+    h.state().session.project.layouts.iter().map(|l| l.name.clone()).collect()
+}
+
+/// Dragging a map or layout tab to another place changes the project's order in one undo step;
+/// maps stay among maps and layouts among layouts, ModelBuilder's tab doesn't move, and a click
+/// still opens a tab (#2802).
+#[test]
+fn dragging_a_view_tab_reorders_maps_or_layouts_in_one_undo_step() {
+    let mut h = harness();
+    for n in ["M2", "M3"] {
+        h.state_mut().run("map.new", json!({"name": n})).unwrap();
+    }
+    for n in ["L1", "L2"] {
+        h.state_mut().run("layout.new", json!({"name": n})).unwrap();
+    }
+    activate_world(&mut h);
+    let depth = h.state().session.undo_depth();
+    // M3 onto the left half of World: first.
+    let (from, onto) = (strip_tab(&h, "M3").rect().center(), strip_tab(&h, "World").rect());
+    drag(&mut h, from, egui::pos2(onto.min.x + 6.0, onto.center().y), 0);
+    assert_eq!(map_names(&h), ["M3", "World", "M2"]);
+    assert_eq!(h.state().session.undo_depth(), depth + 1);
+    assert_eq!(active_view(&h), "World", "the map in view stays in view");
+    // Let go where it started, or away from the strip: nothing.
+    let at = strip_tab(&h, "M2").rect().center();
+    drag(&mut h, at, at + egui::vec2(3.0, 0.0), 0);
+    drag(&mut h, at, at + egui::vec2(0.0, 300.0), 0);
+    assert_eq!((map_names(&h), h.state().session.undo_depth()), (vec!["M3".to_string(), "World".into(), "M2".into()], depth + 1));
+    // A map dragged over the layouts goes last among the maps; a layout over the maps, first
+    // among the layouts.
+    let (from, onto) = (strip_tab(&h, "World").rect().center(), strip_tab(&h, "L2").rect().center());
+    drag(&mut h, from, onto, 0);
+    assert_eq!(
+        (map_names(&h), layout_names(&h)),
+        (vec!["M3".to_string(), "M2".into(), "World".into()], vec!["L1".to_string(), "L2".into()])
+    );
+    let (from, onto) = (strip_tab(&h, "L2").rect().center(), strip_tab(&h, "M3").rect().center());
+    drag(&mut h, from, onto, 0);
+    assert_eq!(
+        (map_names(&h), layout_names(&h)),
+        (vec!["M3".to_string(), "M2".into(), "World".into()], vec!["L2".to_string(), "L1".into()])
+    );
+    assert_eq!(h.state().session.undo_depth(), depth + 3);
+    h.state_mut().run("edit.undo", json!(null)).unwrap();
+    settle(&mut h);
+    assert_eq!(layout_names(&h), ["L1", "L2"]);
+    // A click still opens a tab.
+    strip_tab(&h, "M2").click();
+    settle(&mut h);
+    assert_eq!(active_view(&h), "M2");
+    // ModelBuilder's tab doesn't move.
+    h.state_mut().run("ui.modelBuilder", json!(null)).unwrap();
+    settle(&mut h);
+    let model = h.state().mb.name.clone();
+    let depth = h.state().session.undo_depth();
+    let (from, onto) = (strip_tab(&h, &model).rect().center(), strip_tab(&h, "M3").rect().center());
+    drag(&mut h, from, onto, 0);
+    assert_eq!(
+        (map_names(&h), layout_names(&h)),
+        (vec!["M3".to_string(), "M2".into(), "World".into()], vec!["L1".to_string(), "L2".into()])
+    );
+    assert_eq!(h.state().session.undo_depth(), depth);
+}
+
+/// Held near the strip's edge, a dragged tab scrolls the tabs past it, and the tab in view,
+/// dropped there, is in sight (#2802).
+#[test]
+fn a_tab_dragged_to_the_edge_of_a_crowded_strip_scrolls_it() {
+    let mut h = crowded_view_tabs();
+    activate_world(&mut h);
+    assert!(h.query_by_label("Scroll the map tabs left").is_none());
+    let right = h.get_by_label("Scroll the map tabs right").rect();
+    let from = view_tab(&h, "World").center();
+    // Held at the right end until the strip has scrolled all the way, then let go there, over
+    // the layouts: last among the maps.
+    drag(&mut h, from, right.center(), 400);
+    assert!(h.query_by_label("Scroll the map tabs left").is_some(), "the strip scrolled");
+    assert!(h.query_by_label("Scroll the map tabs right").is_none(), "to the end");
+    let mut maps: Vec<String> = (1..=9).map(|i| format!("Tab Map {i}")).collect();
+    maps.push("World".into());
+    assert_eq!(map_names(&h), maps);
+    assert_eq!(active_view(&h), "World");
+    assert!(view_tab_in_sight(&h, "World"));
+}
+
+/// The tab dropped is the one dragged, by name, even when the list changes during the drag (an
+/// undo, a script); a right-click during the drag cancels it, as egui ends a drag on any
+/// button's release, so letting go afterwards moves nothing (#2802).
+#[test]
+fn a_dragged_tab_drops_by_name_and_a_right_click_cancels_it() {
+    let mut h = harness();
+    for n in ["M2", "M3"] {
+        h.state_mut().run("map.new", json!({"name": n})).unwrap();
+    }
+    activate_world(&mut h);
+    let button = |pos, button, pressed| egui::Event::PointerButton { pos, button, pressed, modifiers: egui::Modifiers::NONE };
+    let primary = egui::PointerButton::Primary;
+    // M3 picked up; a script moves it to the front meanwhile.
+    let from = strip_tab(&h, "M3").rect().center();
+    h.event(egui::Event::PointerMoved(from));
+    h.event(button(from, primary, true));
+    h.step();
+    h.event(egui::Event::PointerMoved(from - egui::vec2(20.0, 0.0)));
+    h.step();
+    h.state_mut().run("map.move", json!({"name": "M3", "to": 0})).unwrap();
+    settle(&mut h);
+    assert_eq!(map_names(&h), ["M3", "World", "M2"]);
+    // Let go on the left half of M2: M3, not the tab now where M3 was, lands before M2.
+    let onto = strip_tab(&h, "M2").rect();
+    let at = egui::pos2(onto.min.x + 6.0, onto.center().y);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    h.event(button(at, primary, false));
+    settle(&mut h);
+    assert_eq!(map_names(&h), ["World", "M3", "M2"]);
+    // A right-click over World's left half during the drag: no drop there, and the drag ends, so
+    // letting go there afterwards moves nothing either.
+    let from = strip_tab(&h, "M2").rect().center();
+    let onto = strip_tab(&h, "World").rect();
+    let at = egui::pos2(onto.min.x + 6.0, onto.center().y);
+    h.event(egui::Event::PointerMoved(from));
+    h.event(button(from, primary, true));
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (at - from) * (i as f32 / 6.0)));
+        h.step();
+    }
+    h.event(button(at, egui::PointerButton::Secondary, true));
+    h.step();
+    h.event(button(at, egui::PointerButton::Secondary, false));
+    h.step();
+    assert_eq!(map_names(&h), ["World", "M3", "M2"], "not on the right button");
+    h.event(button(at, primary, false));
+    settle(&mut h);
+    assert_eq!(map_names(&h), ["World", "M3", "M2"], "the drag ended");
+}
+
+/// Move Up and Move Down in a map's or layout's menu, on its tab or in the Browser, move it one
+/// place; the first can't go up nor the last down (#2802).
+#[test]
+fn move_up_and_down_in_the_map_and_layout_menus_reorder_them() {
+    let mut h = harness();
+    h.state_mut().run("map.new", json!({"name": "M2"})).unwrap();
+    for n in ["L1", "L2"] {
+        h.state_mut().run("layout.new", json!({"name": n})).unwrap();
+    }
+    activate_world(&mut h);
+    // On a tab.
+    strip_tab(&h, "World").click_secondary();
+    settle(&mut h);
+    h.get_by_label("Move Up").click();
+    settle(&mut h);
+    assert_eq!(map_names(&h), ["World", "M2"], "the first can't go up");
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    strip_tab(&h, "World").click_secondary();
+    settle(&mut h);
+    h.get_by_label("Move Down").click();
+    settle(&mut h);
+    assert_eq!(map_names(&h), ["M2", "World"]);
+    assert_eq!(active_view(&h), "World");
+    // In the Browser.
+    h.state_mut().run("ui.pane.catalog", json!(null)).unwrap();
+    settle(&mut h);
+    let row = strip_row(&h);
+    h.query_all_by_label("L2").find(|n| (n.rect().center().y - row).abs() > 8.0).expect("L2 in the Browser").click_secondary();
+    settle(&mut h);
+    h.get_by_label("Move Up").click();
+    settle(&mut h);
+    assert_eq!(layout_names(&h), ["L2", "L1"]);
+    h.state_mut().run("edit.undo", json!(null)).unwrap();
+    assert_eq!(layout_names(&h), ["L1", "L2"]);
+}
+
+/// The Browser's row for the map or layout `name` (the strip has a tab with the same name).
+fn browser_row(h: &egui_kittest::Harness<'_, RustGisApp>, name: &str) -> egui::Rect {
+    let row = strip_row(h);
+    h.query_all_by_label(name)
+        .map(|n| n.rect())
+        .find(|r| (r.center().y - row).abs() > 8.0)
+        .unwrap_or_else(|| panic!("no Browser row {name}"))
+}
+
+/// Dragging a map or layout row in the Browser to another place among its kind changes the
+/// project's order in one undo step, as its tab does; let go where it was, over the other kind or
+/// with another button, it moves nothing, and a click still opens it (#2829).
+#[test]
+fn dragging_browser_rows_reorders_maps_or_layouts_in_one_undo_step() {
+    let mut h = harness();
+    h.state_mut().run("ui.pane.catalog", json!(null)).unwrap();
+    activate_world(&mut h);
+    let depth = h.state().session.undo_depth();
+    // The only map: nowhere to go.
+    let at = browser_row(&h, "World").center();
+    drag(&mut h, at, at + egui::vec2(0.0, 40.0), 0);
+    assert_eq!((map_names(&h), h.state().session.undo_depth()), (vec!["World".to_string()], depth));
+    for n in ["M2", "M3"] {
+        h.state_mut().run("map.new", json!({"name": n})).unwrap();
+    }
+    for n in ["L1", "L2"] {
+        h.state_mut().run("layout.new", json!({"name": n})).unwrap();
+    }
+    activate_world(&mut h);
+    let depth = h.state().session.undo_depth();
+    // M3 onto the upper half of World's row: first.
+    let (from, onto) = (browser_row(&h, "M3").center(), browser_row(&h, "World"));
+    drag(&mut h, from, egui::pos2(onto.center().x, onto.min.y + 3.0), 0);
+    assert_eq!(map_names(&h), ["M3", "World", "M2"]);
+    assert_eq!(h.state().session.undo_depth(), depth + 1);
+    assert_eq!(active_view(&h), "World", "the map in view stays in view");
+    // Let go within its own row (a drag, past egui's click distance), over the layouts, or dragged
+    // with the secondary button: nothing.
+    let at = browser_row(&h, "M2").center();
+    drag(&mut h, at, at + egui::vec2(0.0, 8.0), 0);
+    assert_eq!(active_view(&h), "World", "a drag, not a click");
+    let layout = browser_row(&h, "L1").center();
+    drag(&mut h, at, layout, 0);
+    let secondary = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let top = browser_row(&h, "M3");
+    let to = egui::pos2(top.center().x, top.min.y + 3.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.event(secondary(at, true));
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(at + (to - at) * (i as f32 / 6.0)));
+        h.step();
+    }
+    h.event(secondary(to, false));
+    settle(&mut h);
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
+    assert_eq!((map_names(&h), h.state().session.undo_depth()), (vec!["M3".to_string(), "World".into(), "M2".into()], depth + 1));
+    // L1 onto the lower half of L2's row: last.
+    let (from, onto) = (browser_row(&h, "L1").center(), browser_row(&h, "L2"));
+    drag(&mut h, from, egui::pos2(onto.center().x, onto.max.y - 3.0), 0);
+    assert_eq!((layout_names(&h), h.state().session.undo_depth()), (vec!["L2".to_string(), "L1".into()], depth + 2));
+    h.state_mut().run("edit.undo", json!(null)).unwrap();
+    settle(&mut h);
+    assert_eq!(layout_names(&h), ["L1", "L2"]);
+    // A click still opens it.
+    let row = strip_row(&h);
+    h.query_all_by_label("M2").find(|n| (n.rect().center().y - row).abs() > 8.0).expect("M2 in the Browser").click();
+    settle(&mut h);
+    assert_eq!(active_view(&h), "M2");
+}
+
+/// Every shape the last frame drew, nested ones flattened.
+fn drawn_shapes(h: &egui_kittest::Harness<'_, RustGisApp>) -> Vec<egui::Shape> {
+    fn flatten(s: &egui::Shape, out: &mut Vec<egui::Shape>) {
+        match s {
+            egui::Shape::Vec(v) => v.iter().for_each(|s| flatten(s, out)),
+            s => out.push(s.clone()),
+        }
+    }
+    let mut out = Vec::new();
+    h.output().shapes.iter().for_each(|c| flatten(&c.shape, &mut out));
+    out
+}
+
+/// While a Browser row is dragged it is filled, as a tab and a layer are, and the line where it
+/// would land spans the list, not just the name of the last row; let go, the fill goes (#2956).
+#[test]
+fn a_browser_row_being_dragged_is_filled_and_its_drop_line_spans_the_list() {
+    let mut h = harness();
+    h.state_mut().run("ui.pane.catalog", json!(null)).unwrap();
+    activate_world(&mut h);
+    for n in ["M2", "M3"] {
+        h.state_mut().run("map.new", json!({"name": n})).unwrap();
+    }
+    for n in ["L1", "L2"] {
+        h.state_mut().run("layout.new", json!({"name": n})).unwrap();
+    }
+    activate_world(&mut h);
+    settle(&mut h);
+    let t = rustgis_ui_egui::theme::Tokens::get(&h.ctx);
+    // Rects of at least this width are a row's fill or a line across the list: a name is narrower.
+    let wide = 120.0;
+    let fills = |h: &egui_kittest::Harness<'_, RustGisApp>, y: f32| {
+        drawn_shapes(h)
+            .iter()
+            .filter(|s| matches!(s, egui::Shape::Rect(r) if r.fill == t.hover && r.rect.width() >= wide && r.rect.y_range().contains(y)))
+            .count()
+    };
+    let lines = |h: &egui_kittest::Harness<'_, RustGisApp>| {
+        let across = |s: &egui::Shape| match s {
+            egui::Shape::LineSegment { points, stroke } => {
+                stroke.color == t.accent && stroke.width == 2.0 && points[0].y == points[1].y && (points[0].x - points[1].x).abs() >= wide
+            }
+            _ => false,
+        };
+        drawn_shapes(h).iter().filter(|s| across(s)).count()
+    };
+    let button =
+        |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    // `dragged` held over the upper half of `onto`'s row: `dragged` filled, one line across the list.
+    // Then let go (the pointer leaves) and nothing stays marked.
+    let hold_and_drop = |h: &mut egui_kittest::Harness<'_, RustGisApp>, dragged: &str, onto: &str| {
+        let (row, target) = (browser_row(h, dragged), browser_row(h, onto));
+        assert_eq!((fills(h, row.center().y), lines(h)), (0, 0), "nothing marked before a drag");
+        let (from, to) = (row.center(), egui::pos2(target.center().x, target.min.y + 3.0));
+        h.event(egui::Event::PointerMoved(from));
+        h.event(button(from, true));
+        h.step();
+        for i in 1..=6 {
+            h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 6.0)));
+            h.step();
+        }
+        h.event(egui::Event::PointerMoved(to));
+        h.step();
+        assert_eq!(fills(h, row.center().y), 1, "{dragged} being dragged is filled");
+        assert_eq!(lines(h), 1, "the drop line spans the list");
+        h.event(button(to, false));
+        settle(h);
+        h.event(egui::Event::PointerMoved(egui::pos2(5.0, 5.0)));
+        settle(h);
+        let moved = browser_row(h, dragged);
+        assert_eq!((fills(h, moved.center().y), lines(h)), (0, 0), "nothing marked once let go");
+    };
+    hold_and_drop(&mut h, "M3", "World");
+    assert_eq!(map_names(&h), ["M3", "World", "M2"]);
+    // The map in view is dragged like any other.
+    hold_and_drop(&mut h, "World", "M3");
+    assert_eq!(map_names(&h), ["World", "M3", "M2"]);
+    hold_and_drop(&mut h, "L2", "L1");
+    assert_eq!(layout_names(&h), ["L2", "L1"]);
+}
+
+/// The bottom edge of the side pane's list around `from`, where its scroll bar ends (the map is
+/// right of the pane, past 250 points).
+fn list_bottom(h: &egui_kittest::Harness<'_, RustGisApp>, from: egui::Pos2) -> f32 {
+    h.query_all_by_role(egui::accesskit::Role::ScrollBar)
+        .map(|n| n.rect())
+        .find(|r| r.max.x < from.x + 250.0)
+        .expect("the pane's scroll bar")
+        .max
+        .y
+}
+
+/// Held near the Browser's bottom edge, a dragged map row scrolls the list down past the rows in
+/// view, and lands there when let go (#2829).
+#[test]
+fn a_row_dragged_to_the_edge_of_a_long_browser_scrolls_it() {
+    let mut h = harness();
+    h.set_size(egui::vec2(900.0, 600.0));
+    for i in 1..=40 {
+        h.state_mut().run("map.new", json!({"name": format!("Row Map {i}")})).unwrap();
+    }
+    h.state_mut().run("ui.pane.catalog", json!(null)).unwrap();
+    activate_world(&mut h);
+    let from = browser_row(&h, "World").center();
+    let bottom = list_bottom(&h, from);
+    let in_view = map_names(&h).iter().position(|n| browser_row(&h, n).max.y > bottom).expect("more maps than fit");
+    // A few frames: each scrolls up to 60 points here (the harness steps a quarter second), and
+    // held longer the list reaches its end and the pointer is past the maps, over Toolboxes.
+    drag(&mut h, from, egui::pos2(from.x, bottom - 6.0), 5);
+    let landed = map_names(&h).iter().position(|n| n == "World").unwrap();
+    assert!(landed > in_view, "World landed at {landed}, past the {in_view} rows first in view");
+}
+
+/// Held near the Layers pane's bottom edge, a dragged layer scrolls the list down: the rows move
+/// up (#2957).
+#[test]
+fn a_layer_dragged_to_the_edge_of_a_long_layers_pane_scrolls_it() {
+    use rustgis_ui_egui::rustgis_engine::data::{Dataset, GeometryType};
+    let mut h = harness();
+    h.set_size(egui::vec2(900.0, 600.0));
+    for i in 1..=40 {
+        h.state_mut().session.map_mut().add_dataset(Dataset::new(format!("Row Layer {i}"), GeometryType::Point, vec![]));
+    }
+    settle(&mut h);
+    let row = |h: &egui_kittest::Harness<'_, RustGisApp>, name: &str| h.get_by_label(name).rect();
+    let from = row(&h, "Row Layer 40").center();
+    let bottom = list_bottom(&h, from);
+    let before = row(&h, "Row Layer 30").min.y;
+    // A few frames, held near the bottom: each scrolls up to 60 points here (the harness steps a
+    // quarter second).
+    drag(&mut h, from, egui::pos2(from.x, bottom - 6.0), 5);
+    let after = row(&h, "Row Layer 30").min.y;
+    assert!(after < before - 20.0, "the rows moved up from {before} to {after}");
+}
+
+#[test]
 fn plugins_install_from_a_file_after_a_prompt() {
     let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("rustgis-ui-plugins-{}", std::process::id()));
@@ -1063,6 +2161,10 @@ fn plugins_can_have_a_tab_of_their_own() {
     m["commands"][0]["label"] = json!("Tab Hello");
     m["tools"][0]["name"] = json!("Tab Points");
     m["tools"][1]["name"] = json!("Tab Select");
+    // Commands whose data needs a sign-in (#2378): a key on the button and on the menu row.
+    for c in m["commands"].as_array_mut().unwrap() {
+        c["login"] = json!("earthdata");
+    }
     m["tab"] = json!({"label": "Hello Tab", "groups": [
         {"label": "Things", "items": ["h", "tool:m", {"menu": "More", "items": ["e", "tool:x"]}]}
     ]});
@@ -1107,14 +2209,95 @@ fn plugins_can_have_a_tab_of_their_own() {
     rp::unload("ui-tab");
 }
 
+/// A plugin's toolbox path (`A. Grid › Variograms`) nests in the Tools pane, whatever the order of
+/// its tools: one group per path, not one per run of neighbours (#3022).
+#[test]
+fn plugin_tools_nest_by_their_toolbox_path() {
+    let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
+    use egui::accesskit::Role;
+    use rustgis_ui_egui::rustgis_engine::plugins as rp;
+    let mut m: serde_json::Value = serde_json::from_str(&rp::testing::manifest("ui-nest", &[])).unwrap();
+    let tool = |id: &str, name: &str, toolbox: &str| json!({"id": id, "name": name, "toolbox": toolbox, "params": []});
+    // Tools of one toolbox are not next to each other; one has none, one only separators.
+    m["tools"] = json!([
+        tool("v1", "Nest Variogram One", "A. Grid › Variograms"),
+        tool("c1", "Nest Contours", "B. Topography"),
+        tool("e1", "Nest Example", "A. Grid › Examples"),
+        tool("v2", "Nest Variogram Two", "A. Grid › Variograms"),
+        tool("n1", "Nest Unplaced", ""),
+        tool("s1", "Nest Loose", " ›  › "),
+    ]);
+    let pkg = rp::testing::zip_of(&[("plugin.json", m.to_string().as_bytes()), ("plugin.wasm", &rp::testing::wasm())]);
+    rp::load(rp::Package::from_zip(&pkg).unwrap(), "test").unwrap();
+    let mut h = harness_with_size(egui::vec2(1400.0, 2000.0));
+    h.state_mut().run("ui.pane.geoprocessing", json!(null)).unwrap();
+    for _ in 0..4 {
+        h.step();
+    }
+    let headers =
+        |h: &egui_kittest::Harness<'_, RustGisApp>, label: &str| h.query_all_by_role_and_label(Role::DisclosureTriangle, label).count();
+    // The parent of both nested groups, once; the groups under it, once each.
+    assert_eq!(headers(&h, "A. Grid (3)"), 1);
+    assert_eq!(headers(&h, "B. Topography (1)"), 1);
+    assert_eq!(headers(&h, "Test ui-nest (1)"), 1, "no toolbox: named after the plugin");
+    assert_eq!(headers(&h, "Variograms"), 1);
+    assert_eq!(headers(&h, "Examples"), 1);
+    assert_eq!(h.query_all_by_label("Nest Variogram One").count(), 0, "a nested group opens when asked");
+    h.get_by_role_and_label(Role::DisclosureTriangle, "Variograms").click();
+    h.run();
+    assert_eq!(h.query_all_by_label("Nest Variogram One").count(), 1);
+    assert_eq!(h.query_all_by_label("Nest Variogram Two").count(), 1);
+    assert_eq!(h.query_all_by_label("Nest Contours").count(), 1);
+    assert_eq!(h.query_all_by_label("Nest Loose").count(), 1);
+    rp::unload("ui-nest");
+}
+
+/// A nested group drawn closed while browsing opens when the user then searches, so the matches
+/// show; clearing the search brings back the closed group (#3022).
+#[test]
+fn plugin_tool_groups_open_when_searching() {
+    let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
+    use egui::accesskit::Role;
+    use rustgis_ui_egui::rustgis_engine::plugins as rp;
+    let mut m: serde_json::Value = serde_json::from_str(&rp::testing::manifest("ui-find", &[])).unwrap();
+    m["tools"] = json!([
+        {"id": "v1", "name": "Find Variogram One", "toolbox": "A. Grid › Variograms", "params": []},
+        {"id": "e1", "name": "Find Example", "toolbox": "A. Grid › Examples", "params": []},
+    ]);
+    let pkg = rp::testing::zip_of(&[("plugin.json", m.to_string().as_bytes()), ("plugin.wasm", &rp::testing::wasm())]);
+    rp::load(rp::Package::from_zip(&pkg).unwrap(), "test").unwrap();
+    let mut h = harness_with_size(egui::vec2(1400.0, 2000.0));
+    h.state_mut().run("ui.pane.geoprocessing", json!(null)).unwrap();
+    for _ in 0..4 {
+        h.step();
+    }
+    assert_eq!(h.query_all_by_role_and_label(Role::DisclosureTriangle, "Variograms").count(), 1);
+    assert_eq!(h.query_all_by_label("Find Variogram One").count(), 0, "closed while browsing");
+    h.state_mut().gp.search = "Variogram One".into();
+    for _ in 0..4 {
+        h.step();
+    }
+    assert_eq!(h.query_all_by_label("Find Variogram One").count(), 1, "open while searching");
+    assert_eq!(h.query_all_by_label("Find Example").count(), 0, "not a match");
+    h.state_mut().gp.search.clear();
+    for _ in 0..4 {
+        h.step();
+    }
+    assert_eq!(h.query_all_by_label("Find Variogram One").count(), 0, "closed again after the search");
+    rp::unload("ui-find");
+}
+
 #[test]
 fn plugin_small_ribbon_columns_and_nested_menus_preserve_actions() {
+    if in_own_process("plugin_small_ribbon_columns_and_nested_menus_preserve_actions") {
+        return;
+    }
     let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
     use rustgis_ui_egui::rustgis_engine::plugins as rp;
     let mut m: serde_json::Value = serde_json::from_str(&rp::testing::manifest("ui-small", &[])).unwrap();
     m["commands"] = json!([
-        {"id": "e", "label": "Compact Error"},
-        {"id": "h", "label": "Width Probe"},
+        {"id": "e", "label": "Compact Error", "login": "copernicus"},
+        {"id": "h", "label": "Width Probe", "login": "arcgis"},
         {"id": "h-large", "label": "Default Large"}
     ]);
     m["tools"][0]["name"] = json!("Compact Points");
@@ -1145,6 +2328,7 @@ fn plugin_small_ribbon_columns_and_nested_menus_preserve_actions() {
     ]});
     let pkg = rp::testing::zip_of(&[("plugin.json", m.to_string().as_bytes()), ("plugin.wasm", &rp::testing::wasm())]);
     rp::load(rp::Package::from_zip(&pkg).unwrap(), "test").unwrap();
+    let _unload = Unload("ui-small");
     let mut h = harness();
     h.set_size(egui::vec2(2400.0, 860.0));
     h.state_mut().run("ui.language", json!({"code": "en"})).unwrap();
@@ -1223,7 +2407,6 @@ fn plugin_small_ribbon_columns_and_nested_menus_preserve_actions() {
     h.run_steps(3);
     assert_ne!(h.state().ui.right, Some(rustgis_ui_egui::RightPane::Plugin));
     assert!(h.query_by_label("Panel is open").is_none(), "the compact panel button still toggles its pane");
-    rp::unload("ui-small");
 }
 
 /// A second click begun while the first waits to start: the command waits for its release, and
@@ -1323,12 +2506,25 @@ fn browse_lists_thousands_of_plugins_quickly() {
     h.state_mut().plugins.open = false;
 }
 
-/// Switching to a CJK language keeps drawing the previous one for the frame its fonts are
-/// installed in (`set_fonts` takes effect a frame late), so no frame shows missing-glyph boxes.
+/// A pending CJK font download keeps the previous readable language; switching to a covered
+/// alphabetic language remains immediate.
 #[test]
 fn language_switch_waits_for_its_font() {
+    if std::env::var_os("RUSTGIS_LANGUAGE_SWITCH_TEST").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "language_switch_waits_for_its_font", "--nocapture"])
+            .env("RUSTGIS_LANGUAGE_SWITCH_TEST", "1")
+            .env("RUSTGIS_BUILTIN_FONTS", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        return;
+    }
+
     let mut h = harness();
-    // A machine without a CJK face draws Chinese as boxes, whenever it switches.
+    // Keep downloads deterministic: a host with no installed CJK face stays pending.
+    h.state_mut().services.fetch_font = Some(Box::new(|_| {}));
     h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     h.state_mut().run("ui.language", json!({"code": "en"})).unwrap();
     for _ in 0..4 {
@@ -1340,7 +2536,7 @@ fn language_switch_waits_for_its_font() {
     h.step();
     assert_eq!(h.state().lang().code(), "en", "fonts installed this frame aren't active yet");
     h.step();
-    assert_eq!(h.state().lang().code(), "zh");
+    assert_eq!(h.state().lang().code(), "en", "a deterministic pending download keeps readable English");
     // Back to an alphabetic language: nothing to wait for.
     h.state_mut().run("ui.language", json!({"code": "de"})).unwrap();
     h.step();
@@ -1452,6 +2648,106 @@ fn connections_persist_and_import_once() {
     }
     let empty = RustGisApp::with_sample().with_services(services());
     assert!(empty.session.connections.connections.is_empty(), "an empty saved list must not import again");
+}
+
+/// Saved data sources from a newer KHGIS (#1405): rows, fields and lists this version can't read
+/// are said at start and survive recording a recent source; a preference that can't be read at
+/// all stays byte for byte.
+#[test]
+fn saved_sources_from_a_newer_version_survive_recording_a_recent_one() {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("points.geojson");
+    std::fs::write(
+        &file,
+        r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]},"properties":{}}]}"#,
+    )
+    .unwrap();
+    let future = json!({"kind": "gcs", "name": "Bucket", "address": "gs://b/a.tif"});
+    let newer = json!({"favourites": [future.clone()], "recent": [{"kind": "file", "name": "R", "address": "/r.csv", "opened": 3}], "folders": ["/data"]})
+        .to_string();
+    for text in [newer, "[\"not\", \"an object\"]".to_string()] {
+        let store = Arc::new(Mutex::new(HashMap::from([
+            ("data_sources".to_string(), text.clone()),
+            ("connections".to_string(), "{}".to_string()),
+        ])));
+        let (load, save) = (store.clone(), store.clone());
+        let services = rustgis_ui_egui::Services {
+            load_pref: Some(Box::new(move |k| load.lock().unwrap().get(k).cloned())),
+            save_pref: Some(Box::new(move |k, v| {
+                save.lock().unwrap().insert(k.to_string(), v.to_string());
+            })),
+            ..Default::default()
+        };
+        let mut app = RustGisApp::with_sample().with_services(services);
+        app.run("layer.addData", json!({"path": file.display().to_string()})).unwrap();
+        assert!(app.session.sources.recent.iter().any(|r| r.address.ends_with("points.geojson")), "{text}");
+        let said: Vec<_> = app.session.notices_since(0).iter().map(|n| n.text.clone()).collect();
+        assert!(said.iter().any(|t| t.contains("saved data source")), "{said:?}");
+        let stored = store.lock().unwrap()["data_sources"].clone();
+        if text.starts_with('[') {
+            assert_eq!(stored, text, "a preference that can't be read stays as it was");
+        } else {
+            let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+            assert_eq!(stored["favourites"], json!([future]));
+            assert_eq!(stored["folders"], json!(["/data"]));
+            assert!(stored["recent"][0]["address"].as_str().unwrap().ends_with("points.geojson"));
+            assert_eq!(stored["recent"][1]["opened"], 3);
+        }
+    }
+}
+
+/// Saved connections from a newer KHGIS (#1405): a preference of a newer version is said, isn't
+/// used and stays byte for byte through other changes to the preferences, recording a recent
+/// source among them; rows and fields this version can't read survive a connection made here.
+#[test]
+fn connections_from_a_newer_version_survive_other_changes() {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    let newer = json!({"version": 2, "next": 2, "connections": [{"id": "c1", "name": "A", "kind": "wms", "address": "https://a.example"}]})
+        .to_string();
+    let future_row = json!({"id": "c5", "name": "Bucket", "kind": "gcs", "address": "https://g.example"});
+    let unknown = json!({"version": 1, "next": 2, "connections": [
+        {"id": "c1", "name": "A", "kind": "wms", "address": "https://a.example", "refresh": 30},
+        future_row.clone()
+    ]})
+    .to_string();
+    for text in [newer.clone(), unknown] {
+        let store = Arc::new(Mutex::new(HashMap::from([("connections".to_string(), text.clone())])));
+        let (load, save) = (store.clone(), store.clone());
+        let services = rustgis_ui_egui::Services {
+            load_pref: Some(Box::new(move |k| load.lock().unwrap().get(k).cloned())),
+            save_pref: Some(Box::new(move |k, v| {
+                save.lock().unwrap().insert(k.to_string(), v.to_string());
+            })),
+            ..Default::default()
+        };
+        let mut app = RustGisApp::with_sample().with_services(services);
+        let said: Vec<_> = app.session.notices_since(0).iter().map(|n| n.text.clone()).collect();
+        assert!(said.iter().any(|t| t.contains("saved connection")), "{said:?}");
+        app.session.sources.note(rustgis_engine::sources::Source {
+            kind: "url".into(),
+            name: "Recent".into(),
+            address: "https://r.example/a.geojson".into(),
+            extra: serde_json::Value::Null,
+        });
+        app.run("sources.favourite", json!({"kind": "url", "address": "https://f.example/b.geojson"})).unwrap();
+        let added = app.run("connection.new", json!({"kind": "wms", "name": "New", "address": "https://n.example/wms"}));
+        let stored = store.lock().unwrap()["connections"].clone();
+        if text == newer {
+            assert!(added.unwrap_err().contains("newer KHGIS"));
+            assert!(app.session.connections.connections.is_empty());
+            assert_eq!(stored, text, "a newer version's connections stay as they were");
+        } else {
+            added.unwrap();
+            let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+            let rows = stored["connections"].as_array().unwrap();
+            assert_eq!(rows.len(), 3);
+            assert_eq!(rows[0]["refresh"], 30);
+            assert_eq!(rows[2], future_row);
+        }
+    }
 }
 
 /// Settings › Start-up › Start With a project (#377): the last one opened or saved, or one picked
@@ -1810,7 +3106,8 @@ fn show_me_points_at_where_a_steps_command_is() {
 fn old_and_unknown_tab_names_open_a_current_tab() {
     let mut h = harness();
     for (asked, opened) in [
-        ("Imagery", "Analyze"),
+        // The imagery groups are on the Imagery extension's tab (#1752).
+        ("Imagery", "extension:imagery"),
         ("Feature Layer", "Style"),
         ("Labeling", "Labeling"),
         ("Share", "Publish"),
@@ -1865,6 +3162,19 @@ fn delimited_text_options_go_with_the_picked_file() {
     let r = app.open_picked(&picked, b"lon,lat\n1,2\n").unwrap();
     let e = app.session.map().layer(r["layer"].as_u64().unwrap() as u32).unwrap().extent();
     assert_eq!((e.min_x, e.min_y), (1.0, 2.0));
+    // DAT and gzip picks carry the same explicit columns and delimiter to their importer.
+    use base64::Engine as _;
+    let gzip = base64::engine::general_purpose::STANDARD.decode("H4sIAAAAAAAC/8tMqUlNLC6pycsvKsngcqwxNKgxMuACACT4xC0WAAAA").unwrap();
+    let utf16: Vec<u8> = [0xff, 0xfe].into_iter().chain("id|east|north\nA|10|20\n".encode_utf16().flat_map(u16::to_le_bytes)).collect();
+    for (name, bytes) in
+        [("points.dat", b"id|east|north\nA|10|20\n".as_slice()), ("points.dat", utf16.as_slice()), ("points.csv.gz", gzip.as_slice())]
+    {
+        app.run("ui.addDelimited", json!({"x":"east", "y":"north", "delimiter":"|"})).unwrap();
+        let picked = format!("{}{name}", rustgis_ui_egui::DELIMITED_PICK);
+        let r = app.open_picked(&picked, bytes).unwrap();
+        let e = app.session.map().layer(r["layer"].as_u64().unwrap() as u32).unwrap().extent();
+        assert_eq!((e.min_x, e.min_y), (10.0, 20.0), "{name}");
+    }
 }
 
 /// Add Delimited Text in the web app: the file first, then the dialog lists its columns (the ones
@@ -1891,6 +3201,7 @@ fn delimited_text_dialog_lists_the_picked_files_columns() {
     {
         let d = &mut h.state_mut().dialogs;
         (d.a, d.b, d.text) = ("east".into(), "north".into(), "EPSG:2263".into());
+        d.csv_picked = true;
     }
     h.step();
     h.step();
@@ -1905,6 +3216,153 @@ fn delimited_text_dialog_lists_the_picked_files_columns() {
     let picked = format!("{}stops.csv", rustgis_ui_egui::DELIMITED_PICK);
     h.state_mut().open_picked(&picked, b"stop,Lat,Lon\nA,1,2\n").unwrap();
     assert_eq!((h.state().dialogs.a.as_str(), h.state().dialogs.b.as_str()), ("Lon", "Lat"));
+}
+
+/// Import DXF: a drawing picked, dropped or uploaded asks for the coordinate system its
+/// coordinates are in (the map's, to start with) and whether its blocks (图块) are drawn; a second
+/// drawing dropped meanwhile waits its turn.
+#[test]
+fn import_dxf_asks_for_its_coordinate_system_and_blocks() {
+    let pairs: &[(i32, &str)] = &[
+        (0, "SECTION"),
+        (2, "ENTITIES"),
+        (0, "LINE"),
+        (8, "Roads"),
+        (10, "500000"),
+        (20, "4649776"),
+        (11, "500100"),
+        (21, "4649776"),
+        (0, "ENDSEC"),
+        (0, "EOF"),
+    ];
+    let text: String = pairs.iter().map(|(c, v)| format!("{c:>3}\n{v}\n")).collect();
+    let mut h = harness();
+    h.state_mut().run("ui.language", json!({"code": "en"})).unwrap();
+    // A dropped drawing opens the dialog instead of being added at once.
+    h.state_mut().open_picked("site.dxf", text.as_bytes()).unwrap();
+    assert_eq!(h.state().dialogs.open, Some("addDxf"));
+    assert_eq!(h.state().dialogs.text, "EPSG:3857", "the map's coordinate system");
+    assert!(h.state().dialogs.flag, "blocks are drawn unless unticked");
+    // A second drawing dropped while it is open waits for the first to close.
+    h.state_mut().open_picked("other.dxf", text.as_bytes()).unwrap();
+    assert_eq!(h.state().ui.dxf_waiting.len(), 1);
+    // Unticked blocks and the drawing's own coordinate system go with the file.
+    {
+        let d = &mut h.state_mut().dialogs;
+        d.flag = false;
+        d.text = "EPSG:32633".into();
+    }
+    h.step();
+    h.step();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Add").click();
+    h.step();
+    h.step();
+    let e = h.state().session.map().layer_by_name("site lines").unwrap().extent();
+    assert!((e.min_x - 15.0).abs() < 1e-6 && (e.min_y - 42.0).abs() < 0.01, "{e:?}");
+    // The drawing that waited opens now, with the map's coordinate system again.
+    assert_eq!(h.state().dialogs.open, Some("addDxf"));
+    assert_eq!(h.state().dialogs.text, "EPSG:3857");
+    assert!(h.state().dialogs.flag, "blocks are drawn again");
+    assert!(h.state().ui.dxf_waiting.is_empty());
+    // Cancel discards the active drawing and advances the queue.
+    h.state_mut().open_picked("third.dxf", text.as_bytes()).unwrap();
+    let before = h.state().session.map().layers.len();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click();
+    h.step();
+    h.step();
+    assert_eq!(h.state().dialogs.open, Some("addDxf"));
+    assert_eq!(h.state().dialogs.dxf.as_ref().unwrap().name, "third.dxf");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Cancel").click();
+    h.step();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None);
+    assert!(h.state().dialogs.dxf.is_none());
+    assert_eq!(h.state().session.map().layers.len(), before);
+}
+
+/// Import DXF in the web app with a script's options: they go with the drawing picked next (and
+/// only that one), so it is added without the dialog.
+#[test]
+fn dxf_options_go_with_the_picked_drawing() {
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let log = asked.clone();
+    let services = rustgis_ui_egui::Services {
+        open_async: Some(Box::new(move |purpose: &str| log.lock().unwrap().push(purpose.to_string()))),
+        ..Default::default()
+    };
+    let mut app = RustGisApp::with_sample().with_services(services);
+    app.run("ui.addDxf", json!(null)).unwrap();
+    app.run("ui.addDxf", json!({"crs": "EPSG:32633", "blocks": false})).unwrap();
+    assert_eq!(asked.lock().unwrap().as_slice(), ["dxf:1", "dxf:2"]);
+    // A block's point and a line: leaving blocks out keeps the line only, in the CRS given.
+    let text: String = [
+        (0, "SECTION"),
+        (2, "BLOCKS"),
+        (0, "BLOCK"),
+        (2, "B"),
+        (0, "POINT"),
+        (8, "Symbols"),
+        (10, "500050"),
+        (20, "4649800"),
+        (0, "ENDBLK"),
+        (0, "ENDSEC"),
+        (0, "SECTION"),
+        (2, "ENTITIES"),
+        (0, "INSERT"),
+        (2, "B"),
+        (10, "500050"),
+        (20, "4649800"),
+        (0, "LINE"),
+        (8, "Roads"),
+        (10, "500000"),
+        (20, "4649776"),
+        (11, "500100"),
+        (21, "4649776"),
+        (0, "ENDSEC"),
+        (0, "EOF"),
+    ]
+    .iter()
+    .map(|(c, v)| format!("{c:>3}\n{v}\n"))
+    .collect();
+    let picked = format!("{}2:site.dxf", rustgis_ui_egui::DXF_PICK);
+    app.ui.pending_open = Some("map.import");
+    app.open_picked(&picked, text.as_bytes()).unwrap();
+    assert_eq!(app.ui.pending_open, Some("map.import"));
+    assert_eq!(app.dialogs.open, None, "the options add it without the dialog");
+    let names: Vec<&str> = app.session.map().layers.iter().map(|l| l.name.as_str()).filter(|n| n.starts_with("site")).collect();
+    assert_eq!(names, ["site lines"], "the block's point is left out");
+    let e = app.session.map().layer_by_name("site lines").unwrap().extent();
+    assert!((e.min_x - 15.0).abs() < 1e-6 && (e.min_y - 42.0).abs() < 0.01, "{e:?}");
+    // The options were used up: the next drawing opens the dialog.
+    let picked = format!("{}1:other.dxf", rustgis_ui_egui::DXF_PICK);
+    app.open_picked(&picked, text.as_bytes()).unwrap();
+    assert_eq!(app.dialogs.open, Some("addDxf"));
+    assert_eq!(app.dialogs.text, "EPSG:3857");
+    assert!(app.dialogs.flag);
+    // Two explicit option sets also remain distinct when the earlier picker finishes first.
+    app.run("ui.addDxf", json!({"crs": "EPSG:32633", "blocks": false})).unwrap();
+    app.run("ui.addDxf", json!({"crs": "EPSG:3857", "blocks": true})).unwrap();
+    app.open_picked(&format!("{}3:owned.dxf", rustgis_ui_egui::DXF_PICK), text.as_bytes()).unwrap();
+    let owned = app.session.map().layer_by_name("owned lines").unwrap().extent();
+    assert!((owned.min_x - 15.0).abs() < 1e-6 && (owned.min_y - 42.0).abs() < 0.01, "{owned:?}");
+    assert!(app.session.map().layer_by_name("owned points").is_none());
+    app.open_picked(&format!("{}4:later.dxf", rustgis_ui_egui::DXF_PICK), text.as_bytes()).unwrap();
+    assert!(app.session.map().layer_by_name("later points").is_some());
+    // Stored bytes are added through their own command after an unrelated picker starts.
+    let mut h = harness();
+    h.state_mut().open_picked("stored.dxf", text.as_bytes()).unwrap();
+    h.state_mut().ui.pending_open = Some("map.import");
+    h.step();
+    h.step();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Add").click();
+    h.step();
+    h.step();
+    assert!(h.state().session.map().layer_by_name("stored lines").is_some());
+    assert_eq!(h.state().ui.pending_open, Some("map.import"));
+    // Cancelling a picker consumes only that request's options.
+    app.run("ui.addDxf", json!({"blocks": false})).unwrap();
+    app.open_picked(&format!("{}5:", rustgis_ui_egui::DXF_PICK), &[]).unwrap();
+    assert!(app.ui.pending_dxf.is_empty());
 }
 
 /// Edit Text (#420) on a placed text opens the Format pane on it (#516): it is selected alone, and
@@ -2001,7 +3459,7 @@ fn data_from_a_web_address_lands_later() {
         if h.state().session.map().layer_by_name("Pin").is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for downloaded data
     }
     assert_eq!(h.state().session.map().layers.len(), before + 1);
     assert!(h.state().session.map().layer_by_name("Pin").is_some());
@@ -2009,6 +3467,75 @@ fn data_from_a_web_address_lands_later() {
     assert!((center.x - 1.0).abs() < 0.01 && (center.y - 2.0).abs() < 0.01, "string zoom survives the queued download: {center:?}");
     assert!(h.state().session.notices.iter().any(|n| n.error && n.text.contains("never fetched")));
     assert!(h.state().ui.downloads.is_empty());
+}
+
+/// A failed header probe, ordinary download and project download retain their HTTP reason after
+/// notices and diagnostic history redact the message again (#1475).
+#[test]
+fn address_failures_keep_status_without_credentials() {
+    use ogc_server::{Route, Server};
+    let server = Server::new(
+        ["probe.tif", "remote.fgb", "download.geojson", "project.rgis"]
+            .into_iter()
+            .map(|name| Route { status: 503, ..Route::new(&format!("/{name}"), "") })
+            .collect(),
+    );
+    let mut h = harness();
+    h.step();
+    for (command, file, query) in [
+        ("ui.addUrl", "probe.tif", "sig=hidden-probe"),
+        ("ui.addUrl", "remote.fgb", "token=hidden-remote"),
+        ("ui.addUrl", "download.geojson", "key=hidden-download"),
+        ("ui.openUrl", "project.rgis", "%74oken=hidden-project"),
+    ] {
+        let url = format!("{}/{file}?{query}#hidden-fragment", server.base);
+        h.state_mut().session.notices.clear();
+        h.state_mut().run(command, json!({"url": url})).unwrap();
+        for _ in 0..200 {
+            h.step();
+            if h.state().session.notices.iter().any(|n| n.error) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for the address error notice
+        }
+        let notices = &h.state().session.notices;
+        let failure = notices.iter().find(|n| n.error).unwrap_or_else(|| panic!("{file}: no failure notice"));
+        assert!(failure.text.contains(file) && failure.text.contains("503"), "{failure:?}");
+        assert!(notices.iter().all(|n| !n.text.contains("hidden")), "{notices:?}");
+        let report = h.state().session.diagnostics.report(rustgis_engine::data::diagnostics::Filter::All);
+        assert!(!report.contains("hidden"), "{report}");
+        assert!(report.lines().any(|line| line.contains(file) && line.contains("503")), "{report}");
+    }
+}
+
+/// A required Shapefile part is the failed resource, not a second name for its parent.
+#[test]
+fn shapefile_part_failures_keep_one_address_and_the_http_reason() {
+    use ogc_server::{Route, Server};
+    let server = Server::new(vec![Route::new("/secret.shp", "shape-fixture"), Route::new("/versioned.shp", "shape-fixture")]);
+    let mut h = harness();
+    h.step();
+    for (name, query) in [("secret", "token=hidden-part"), ("versioned", "page=2")] {
+        h.state_mut().session.notices.clear();
+        h.state_mut().run("ui.addUrl", json!({"url":format!("{}/{name}.shp?{query}",server.base)})).unwrap();
+        for _ in 0..200 {
+            h.step();
+            if h.state().session.notices.iter().any(|notice| notice.error) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for the Shapefile failure notice
+        }
+        let failure = h.state().session.notices.iter().find(|notice| notice.error).unwrap();
+        assert!(failure.text.contains(&format!("/{name}.dbf")) && failure.text.contains("404"), "{failure:?}");
+        assert!(!failure.text.contains(".shp") && !failure.text.contains("hidden"), "{failure:?}");
+        assert_eq!(failure.text.matches("://").count(), 1, "{failure:?}");
+        let redacted = rustgis_engine::Session::redacted(&failure.text);
+        assert_eq!(redacted.as_str(), failure.text);
+    }
+    assert_eq!(
+        server.requests().iter().map(|request| request.path.as_str()).collect::<Vec<_>>(),
+        ["/secret.shp", "/secret.dbf", "/versioned.shp", "/versioned.dbf"]
+    );
 }
 
 /// A local server answering with a small cloud-optimised GeoTIFF by range, its HEAD answers
@@ -2098,7 +3625,7 @@ fn an_unnamed_cog_address_is_read_in_place() {
         if h.state().session.map().layers.iter().any(|l| l.name == "Ortho") {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the probed raster layer
     }
     let t = h.state().session.map().layers.iter().find(|l| l.name == "Ortho").and_then(|l| l.raster.clone());
     assert!(t.is_some_and(|r| r.in_place && r.path.as_deref() == Some(url.as_str())), "added as a raster layer read in place");
@@ -2114,7 +3641,7 @@ fn an_unnamed_cog_address_is_read_in_place() {
         if h.state().session.map().layers.iter().any(|l| l.name == "Null") {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the refused raster layer
     }
     let t = h.state().session.map().layers.iter().find(|l| l.name == "Null").and_then(|l| l.raster.clone());
     assert!(t.is_some_and(|r| r.in_place && r.path.as_deref() == Some(null_url.as_str())), "added as a raster layer read in place");
@@ -2124,7 +3651,7 @@ fn an_unnamed_cog_address_is_read_in_place() {
     assert!(h.state().ui.cog_probes.is_empty());
     for _ in 0..50 {
         h.step();
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy settling delay to check duplicate probes stay absent
     }
     assert!(!h.state().session.map().layers.iter().any(|l| l.name == "Late"));
 }
@@ -2214,6 +3741,55 @@ fn service_features_are_read_in_protocol_buffer_pages() {
     assert_eq!(formats, ["json", "pbf", "pbf"]);
 }
 
+/// An ArcGIS layer added from the app, read off the frame, is drawn as its description's
+/// `drawingInfo` says (#2080).
+#[test]
+fn a_service_layer_from_the_app_comes_in_with_its_services_symbology() {
+    use ogc_server::{Route, Server};
+    use rustgis_ui_egui::rustgis_engine::map::{Renderer, Rgba, symbology::Marker};
+    let layer = "/arcgis/rest/services/P/FeatureServer/0";
+    let described = json!({"currentVersion": 11.5, "maxRecordCount": 2, "supportedQueryFormats": "JSON, geoJSON, PBF",
+        "advancedQueryCapabilities": {"supportsPagination": true}, "fields": [{"name": "OBJECTID", "type": "esriFieldTypeOID"}],
+        "drawingInfo": {"renderer": {"type": "simple", "symbol": {"type": "esriSMS", "style": "esriSMSTriangle", "color": [0, 112, 255, 255], "size": 12}},
+            "transparency": 40}})
+    .to_string();
+    let page = format!("{layer}/query?where=1%3D1&outFields=*&resultOffset=0&resultRecordCount=2&orderByFields=OBJECTID&f=pbf");
+    let server = Server::new(vec![Route::new(layer, &described), Route::bytes(&page, esripbf_answers::page(&[0, 1], false, "OBJECTID"))]);
+    let mut h = harness();
+    h.step();
+    let url = format!("{}{layer}/query?where=1%3D1&outFields=*&f=geojson", server.base);
+    h.state_mut().run("ui.addUrl", json!({"url": url, "name": "Hydrants", "service": true})).unwrap();
+    wait_for_ogc(&mut h, |app| app.session.map().layer_by_name("Hydrants").is_some());
+    let hydrants = h.state().session.map().layer_by_name("Hydrants").unwrap();
+    let Renderer::Single(sym) = hydrants.renderer else { panic!("{:?}", hydrants.renderer) };
+    assert_eq!((sym.marker, sym.fill, sym.size), (Marker::Triangle, Rgba::rgb(0, 112, 255), 12.0));
+    assert_eq!(hydrants.transparency, 40.0);
+}
+
+/// An ArcGIS layer added from the app whose description couldn't be read, or whose query asks for
+/// a window of its own and so reads none, keeps KHGIS's own symbol and says why (#2152).
+#[test]
+fn a_service_layer_from_the_app_says_why_its_services_symbology_didnt_come_in() {
+    use ogc_server::{Route, Server, arcgis_page};
+    use rustgis_ui_egui::rustgis_engine::map::Renderer;
+    // No description, only the features.
+    let layer = "/arcgis/rest/services/P/FeatureServer/0";
+    let server = Server::new(vec![Route::new(&format!("{layer}/query"), &arcgis_page(&[0, 1], false))]);
+    let mut h = harness();
+    h.step();
+    let cases = [("Broken", "", "which KHGIS couldn't read ("), ("Window", "&resultRecordCount=5", "not read for an address")];
+    for (name, query, why) in cases {
+        let url = format!("{}{layer}/query?where=1%3D1&outFields=*&f=geojson{query}", server.base);
+        h.state_mut().run("ui.addUrl", json!({"url": url, "name": name, "service": true})).unwrap();
+        wait_for_ogc(&mut h, |app| app.session.map().layer_by_name(name).is_some());
+        let app = h.state();
+        let added = app.session.map().layer_by_name(name).unwrap();
+        assert!(matches!(&added.renderer, Renderer::Single(_)), "{:?}", added.renderer);
+        let said = format!("{name}: its service's symbology, {why}");
+        assert!(app.session.notices.iter().any(|n| n.text.starts_with(&said)), "{:?}", app.session.notices);
+    }
+}
+
 /// A service layer whose features can't be fetched at all is said as an error, and its download
 /// is forgotten: no layer is added and nothing is left waiting.
 #[test]
@@ -2268,7 +3844,7 @@ fn a_project_from_a_web_address_opens_when_it_lands() {
         if h.state().session.project.name == "Shared map" {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the downloaded project
     }
     assert_eq!(h.state().session.project.name, "Shared map");
     assert_eq!(h.state().session.map().layers.len(), layers);
@@ -2312,7 +3888,7 @@ fn a_late_project_download_leaves_the_newer_project_and_the_picker_alone() {
         if h.state().ui.project_download.is_none() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the stale project download
     }
     assert!(h.state().ui.project_download.is_none());
     assert_eq!(h.state().session.project.name, newer);
@@ -2326,7 +3902,7 @@ fn a_late_project_download_leaves_the_newer_project_and_the_picker_alone() {
         if h.state().session.project.name == "late" {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the later project download
     }
     assert_eq!(h.state().session.project.name, "late");
     assert_eq!(h.state().ui.pending_open, Some("style.add"));
@@ -2357,7 +3933,7 @@ fn a_service_is_listed_when_its_capabilities_land() {
         if h.state().ui.service.as_ref().is_some_and(|c| c.listing.is_some() || c.error.is_some() || c.failure.is_some()) {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for service capabilities
     }
     let conn = h.state().ui.service.as_ref().unwrap();
     assert_eq!(conn.error, None);
@@ -2365,8 +3941,24 @@ fn a_service_is_listed_when_its_capabilities_land() {
     h.step();
 }
 
+/// Whether typing in Add From Service's filter has paused long enough for its search
+/// (`SEARCH_PAUSE`), set rather than waited for: a slow frame neither runs it early nor late.
+enum Pause {
+    Waiting,
+    Over,
+}
+
+fn typed_at(app: &mut RustGisApp, pause: Pause) {
+    let now = web_time::Instant::now();
+    let at = match pause {
+        Pause::Waiting => now + std::time::Duration::from_secs(3600),
+        Pause::Over => now.checked_sub(std::time::Duration::from_secs(1)).expect("a clock past its first second"),
+    };
+    app.ui.service.as_mut().unwrap().typed.as_mut().expect("the filter was typed").1 = at;
+}
+
 /// A listing that stops short says in Add From Service how many layers there are, that its filter
-/// searches only those listed, and how many of them are shown, in one place and not three.
+/// searches all of them, and how many of them are shown, in one place and not three.
 #[test]
 fn a_cut_listing_says_what_the_filter_searches() {
     use std::io::{Read, Write};
@@ -2402,7 +3994,7 @@ Connection: close
         if h.state().ui.service.as_ref().is_some_and(|c| c.listing.is_some() || c.error.is_some() || c.failure.is_some()) {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the filtered listing
     }
     let conn = h.state().ui.service.as_ref().unwrap();
     assert_eq!(conn.error, None);
@@ -2410,13 +4002,44 @@ Connection: close
     h.step();
     h.step();
     h.get_by_label_contains("Local: 2001 layers");
-    h.get_by_label("The filter searches the first 2000 of them; the service.add command adds any other by its name.");
+    h.get_by_label("The first 2000 of them are listed; the filter searches all of them.");
     h.get_by_label("500 of 2000 are listed.");
     assert!(h.query_by_label_contains("only the first 2000").is_none(), "the note isn't said twice");
     h.state_mut().ui.service_browse.filter = "t:20".into();
     h.step();
     h.step();
     assert!(h.query_by_label_contains("are listed.").is_none(), "its 12 matches are all shown");
+    // A layer past the first 2000 is found once typing pauses: all of them are searched (#1577).
+    h.state_mut().ui.service_browse.filter = "T:2001".into();
+    h.step();
+    typed_at(h.state_mut(), Pause::Waiting);
+    h.step();
+    h.get_by_label("Searching all 2001 layers…");
+    assert!(h.query_by_label_contains("t:2001").is_none(), "not among the 2000 listed");
+    typed_at(h.state_mut(), Pause::Over);
+    h.step();
+    h.step();
+    assert!(h.query_by_label_contains("Searching all").is_none());
+    h.get_by_label_contains("t:2001");
+    let conn = h.state().ui.service.as_ref().unwrap();
+    let a = conn.added.as_ref().unwrap();
+    assert!(a.searched && a.matched == 1 && a.rows.len() == 1);
+    // Its row adds it from the search's answer, as a listed row would.
+    let row = &conn.search.as_ref().unwrap().listing.as_ref().unwrap()["layers"][a.rows[0].0];
+    assert_eq!(row["name"], "t:2001");
+    // More matches than a search lists: its note says so, not only how many rows are shown.
+    h.state_mut().ui.service_browse.filter = "t:".into();
+    h.step();
+    typed_at(h.state_mut(), Pause::Over);
+    h.step();
+    h.step();
+    h.get_by_label("only the first 2000 of 2001 matching layers are listed; service.add takes any of them by name");
+    h.get_by_label("500 of 2001 are listed.");
+    // Cleared, the listing is filtered here again.
+    h.state_mut().ui.service_browse.filter.clear();
+    h.step();
+    h.step();
+    h.get_by_label("The first 2000 of them are listed; the filter searches all of them.");
 }
 
 #[test]
@@ -2455,7 +4078,7 @@ fn connections_section_and_dialog() {
         if h.state().dialogs.info.as_ref().is_some_and(|s| s.contains("1 layers")) || h.state().dialogs.error.is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for connection test feedback
     }
     assert_eq!(h.state().dialogs.error, None);
     assert!(
@@ -2516,7 +4139,7 @@ fn add_service_keeps_and_picks_connections() {
             if h.state().ui.service.as_ref().is_some_and(|c| c.listing.is_some() || c.error.is_some() || c.failure.is_some()) {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the selected service listing
         }
         let conn = h.state().ui.service.as_ref().unwrap();
         assert_eq!(conn.error, None);
@@ -2736,7 +4359,7 @@ fn stac_dialog_keeps_and_picks_connections() {
         if !h.state().ui.stac.collections.is_empty() || h.state().ui.stac.error.is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for STAC collections
     }
     assert_eq!(h.state().ui.stac.error, None);
     assert_eq!(h.state().ui.stac.collections, vec![("c1".to_string(), "C".to_string())]);
@@ -2858,7 +4481,7 @@ fn connections_test_feedback_tracks_edited_inputs() {
         if old.lock().unwrap().is_some() {
             break;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for the old connection probe
     }
     assert!(old.lock().unwrap().is_some(), "the discarded request must actually finish");
     assert_eq!(h.state().dialogs.info, None);
@@ -2875,7 +4498,7 @@ fn connections_test_feedback_tracks_edited_inputs() {
             if h.state().ui.connection.test.is_none() {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for the edited connection probe
         }
         assert!(h.state().ui.connection.test.is_none());
         if succeeds {
@@ -2937,7 +4560,7 @@ fn connections_tree_browses_and_adds() {
         if h.query_by_label("A").is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the expanded connection tree
     }
     assert!(h.query_by_label("A").is_some(), "the layers are listed under the connection");
     let before = h.state().session.map().tiles.len();
@@ -2987,15 +4610,18 @@ fn connections_tree_browses_and_adds() {
 
 /// Save in the web app (issue #197): the browser has no save dialog, so the first Save and every
 /// Save As ask for the file name, and Save then downloads under it; an opened file keeps its name.
+/// A download offered isn't a file saved (the user can cancel the browser's prompt), so the
+/// project keeps its unsaved changes and leaving the page still warns.
 #[test]
 fn web_save_asks_for_the_file_name() {
     let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, Vec<u8>)>::new()));
     let log = got.clone();
     let services = rustgis_ui_egui::Services {
-        download: Some(Box::new(move |name: &str, bytes: Vec<u8>| {
-            log.lock().unwrap().push((name.to_string(), bytes));
+        download: Some(Box::new(move |name: &str, bytes: std::sync::Arc<Vec<u8>>| {
+            log.lock().unwrap().push((name.to_string(), bytes.to_vec()));
             Ok(())
         })),
+        open_async: Some(Box::new(|_| {})),
         ..Default::default()
     };
     let app = RustGisApp::with_sample().with_services(services);
@@ -3008,8 +4634,10 @@ fn web_save_asks_for_the_file_name() {
         app,
     );
     let names = |got: &std::sync::Mutex<Vec<(String, Vec<u8>)>>| got.lock().unwrap().iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
-    // A project never saved: Save asks first, with the project's name.
-    h.state_mut().run("layer.color", json!({"layer": "Countries", "color": "#336699"})).unwrap();
+    // A clean document's Save As rename is itself unsaved; no unrelated dirty edit is needed
+    // to keep the browser's close warning active after a download is merely offered.
+    h.state_mut().session.mark_saved();
+    assert!(!h.state().session.dirty());
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, Some("saveProject"));
     assert_eq!(h.state().dialogs.text, "World Atlas.kgis");
@@ -3029,7 +4657,8 @@ fn web_save_asks_for_the_file_name() {
     assert_eq!(h.state().dialogs.open, None);
     assert_eq!(names(&got), ["Trip plan.kgis"]);
     assert_eq!(h.state().session.project.name, "Trip plan");
-    assert!(!h.state().session.dirty());
+    assert!(h.state().session.dirty(), "a download offered doesn't mark the project saved");
+    assert!(h.state().session.notices.iter().any(|n| n.text.starts_with("Download offered: Trip plan.rgis")));
     // Saved once: Save downloads under that name again without asking; Save As asks.
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, None);
@@ -3042,9 +4671,13 @@ fn web_save_asks_for_the_file_name() {
     let bytes = got.lock().unwrap()[0].1.clone();
     h.state_mut().open_picked("test.rgis", &bytes).unwrap();
     assert_eq!(h.state().session.project.name, "test");
+    assert!(!h.state().session.dirty());
     h.state_mut().run("ui.save", json!(null)).unwrap();
     assert_eq!(h.state().dialogs.open, None);
     assert_eq!(names(&got).last().map(String::as_str), Some("test.kgis"));
+    assert!(!h.state().session.dirty(), "an unchanged opened project stays clean after a download offer");
+    let notice = h.state().session.notices.iter().rev().find(|n| n.text.starts_with("Download offered: test.kgis")).unwrap();
+    assert!(!notice.text.contains("unsaved changes"), "{}", notice.text);
     // Another project in its place hasn't been saved: Save asks again, even under the same name.
     let n = names(&got).len();
     h.state_mut().run("project.new", json!({"name": "test"})).unwrap();
@@ -3077,6 +4710,8 @@ fn save_project_dialog_needs_downloads() {
 #[test]
 fn map_context_menu_copies_the_clicked_coordinates() {
     let mut h = harness();
+    // In decimal degrees (the default reads in the map's own coordinates).
+    h.state_mut().run("ui.coordinateFormat", json!({"format": "decimal"})).unwrap();
     for _ in 0..4 {
         h.step();
     }
@@ -3276,7 +4911,7 @@ fn wait_for_ogc(h: &mut egui_kittest::Harness<'static, RustGisApp>, ready: impl 
             return;
         }
         assert!(std::time::Instant::now() < deadline, "service did not finish: {:?}", h.state().ui.service.as_ref().map(|c| &c.error));
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for OGC service state
     }
 }
 
@@ -3389,7 +5024,7 @@ fn ogc_landing_reconnecting_ignores_a_delayed_response() {
     let until = std::time::Instant::now() + std::time::Duration::from_millis(500);
     while std::time::Instant::now() < until {
         h.step();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy settling delay for a stale reconnect response
     }
     let conn = h.state().ui.service.as_ref().unwrap();
     assert_eq!(conn.url, current.root());
@@ -3463,7 +5098,7 @@ fn ogc_group_background_import_does_not_land_in_a_new_project() {
     let until = std::time::Instant::now() + std::time::Duration::from_millis(250);
     while std::time::Instant::now() < until {
         h.step();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy settling delay for an abandoned group import
     }
     assert!(h.state().session.map().layers.is_empty());
     assert!(h.state().session.map().service_groups.is_empty());
@@ -3610,6 +5245,177 @@ fn plugin_panels_run_their_commands_when_a_slider_is_let_go() {
     rp::unload("ui-panel");
 }
 
+/// The session log's last run of plugin command `id`: its parameters, if it ran and succeeded
+/// (the pick test plugin has `edit`, so its commands are logged).
+fn last_run(h: &egui_kittest::Harness<'_, RustGisApp>, id: &str) -> Option<serde_json::Value> {
+    h.state().session.log.entries().filter(|e| e.command == id).last().filter(|e| e.ok).map(|e| e.params.clone())
+}
+
+/// The parameters of the run of plugin command `id` after the log's first `seen` entries: frames
+/// until it is there (a plugin command asked for in the interface starts a frame or two later).
+fn run_after(h: &mut egui_kittest::Harness<'_, RustGisApp>, id: &str, seen: usize) -> serde_json::Value {
+    for _ in 0..40 {
+        if let Some(e) = h.state().session.log.entries().skip(seen).find(|e| e.command == id) {
+            assert!(e.ok, "{id} failed: {:?}", e.error);
+            return e.params.clone();
+        }
+        h.step();
+    }
+    let log: Vec<String> = h.state().session.log.entries().map(|e| format!("{} {:?}", e.command, e.error)).collect();
+    panic!("{id} didn't run: {log:?}");
+}
+
+/// Runs test `name` again in a process of its own, as the app's own tests that own process-wide
+/// accounts do: a plugin command asked for in the interface starts a frame later and checks first
+/// that the storage accounts haven't changed, and another test here connects and disconnects one.
+/// True in the parent, which then has nothing more to do.
+fn in_own_process(name: &str) -> bool {
+    if std::env::var("RUSTGIS_SMOKE_ALONE").as_deref() == Ok(name) {
+        return false;
+    }
+    let output = std::env::current_exe()
+        .and_then(|exe| std::process::Command::new(exe).args(["--exact", name]).env("RUSTGIS_SMOKE_ALONE", name).output())
+        .expect("start the test in a process of its own");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed"),
+        "{name} failed in a process of its own:\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+/// Unloads a test plugin when dropped, so a failed test doesn't leave it for the next one.
+struct Unload(&'static str);
+
+impl Drop for Unload {
+    fn drop(&mut self) {
+        rustgis_ui_egui::rustgis_engine::plugins::unload(self.0);
+    }
+}
+
+/// Whether a pick waits for the map: the status bar says so.
+fn waits_for_the_map(h: &egui_kittest::Harness<'_, RustGisApp>) -> bool {
+    h.query_all_by_label_contains("the map · Esc cancels").next().is_some()
+}
+
+/// A plugin's pick waits for the map: a click there runs its command with the place, a box dragged
+/// for a box; Esc, or another tool, stops it waiting with nothing run.
+#[test]
+fn plugin_picks_take_a_place_on_the_map() {
+    if in_own_process("plugin_picks_take_a_place_on_the_map") {
+        return;
+    }
+    let _turn = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
+    use rustgis_ui_egui::rustgis_engine::plugins as rp;
+    rp::load(rp::Package::from_zip(&rp::testing::pick_package("ui-pick")).unwrap(), "test").unwrap();
+    let _unload = Unload("ui-pick");
+    let mut h = harness();
+    // The status bar in decimal degrees, as the pane shows the place.
+    h.state_mut().run("ui.coordinateFormat", json!({"format": "decimal"})).unwrap();
+    h.state_mut().run("ui.pane.plugin", json!({"id": "ui-pick"})).unwrap();
+    h.run_steps(3);
+    let place = |h: &egui_kittest::Harness<'_, RustGisApp>, id: &str| h.state().session.plugin_panels["ui-pick"].values[id].clone();
+    // A point, labelled by its command: a click on the map runs it with the place.
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    assert!(waits_for_the_map(&h));
+    assert!(last_run(&h, "plugin:ui-pick/q-grow").is_none());
+    let seen = h.state().session.log.len();
+    click_map(&mut h);
+    let ran = run_after(&mut h, "plugin:ui-pick/q-grow", seen);
+    assert!(!waits_for_the_map(&h), "one click");
+    let given = &ran["panel"]["seed"];
+    let (lon, lat) = (given["lon"].as_f64().unwrap(), given["lat"].as_f64().unwrap());
+    assert!((-180.0..=180.0).contains(&lon) && (-90.0..=90.0).contains(&lat), "{ran}");
+    let seed = place(&h, "seed");
+    assert_eq!((seed["lon"].as_f64(), seed["lat"].as_f64()), (Some(lon), Some(lat)), "{seed}");
+    assert!(seed["x"].is_f64() && seed["y"].is_f64() && seed["crs"] == "EPSG:3857", "in the map's coordinates too: {seed}");
+    // The pane shows where (and so does the status bar's readout, the pointer being there).
+    let shown = rustgis_ui_egui::rustgis_engine::geom::format_lonlat(rustgis_ui_egui::rustgis_engine::geom::Coord::new(lon, lat));
+    assert!(h.query_all_by_label(&shown).count() >= 2, "the pane shows where: {shown}");
+    // Esc stops it waiting: the next click runs nothing, and identifies as ever.
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    assert!(waits_for_the_map(&h));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!waits_for_the_map(&h), "Esc");
+    let runs = |h: &egui_kittest::Harness<'_, RustGisApp>| {
+        h.state().session.log.entries().filter(|e| e.command.starts_with("plugin:ui-pick/")).count()
+    };
+    let before = runs(&h);
+    click_map(&mut h);
+    h.run_steps(3);
+    assert_eq!(runs(&h), before, "nothing ran");
+    assert_eq!(place(&h, "seed"), seed, "the place stays");
+    // Clicked again while it waits, the pick stops; another tool stops it too.
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    assert!(!waits_for_the_map(&h), "clicked again");
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    h.state_mut().run("tool.set", json!({"tool": "measure"})).unwrap();
+    h.run_steps(2);
+    assert!(!waits_for_the_map(&h), "another tool");
+    // Started under another tool, a pick brings back Explore, so the map's drags pan.
+    h.get_by_label("⌖ Classify Inside a Box").click();
+    h.run_steps(2);
+    assert_eq!(h.state().session.tool, rustgis_ui_egui::rustgis_engine::Tool::Explore);
+    assert!(h.query_all_by_label_contains("drag a box on the map").next().is_some());
+    // A box: a click doesn't do, a drag does.
+    click_map(&mut h);
+    assert!(waits_for_the_map(&h), "a click is no box");
+    let (from, to) = (egui::pos2(640.0, 440.0), egui::pos2(780.0, 560.0));
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton {
+        pos: from,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 6.0)));
+        h.step();
+    }
+    let camera = h.state().session.map().camera.center;
+    let seen = h.state().session.log.len();
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    let ran = run_after(&mut h, "plugin:ui-pick/q", seen);
+    h.run_steps(2);
+    assert_eq!(h.state().session.map().camera.center, camera, "the drag didn't pan");
+    assert!(!waits_for_the_map(&h));
+    let b = ran["panel"]["area"]["bbox"].as_array().cloned().unwrap_or_default();
+    assert!(b.len() == 4 && b[0].as_f64() < b[2].as_f64() && b[1].as_f64() < b[3].as_f64(), "{ran}");
+    let area = place(&h, "area");
+    let corner = |x: usize, y: usize| {
+        rustgis_ui_egui::rustgis_engine::geom::format_lonlat(rustgis_ui_egui::rustgis_engine::geom::Coord::new(
+            b[x].as_f64().unwrap_or_default(),
+            b[y].as_f64().unwrap_or_default(),
+        ))
+    };
+    let shown = format!("{} to {}", corner(0, 1), corner(2, 3));
+    assert!(h.query_by_label(&shown).is_some(), "the pane shows the box: {shown}");
+    assert!(area["extent"].as_array().is_some_and(|e| e.len() == 4) && area["crs"] == "EPSG:3857", "{area}");
+    // A pick with no command keeps the place for the plugin's next request.
+    h.get_by_label("⌖ Mark a Spot").click();
+    h.run_steps(2);
+    let before = runs(&h);
+    click_map(&mut h);
+    h.run_steps(3);
+    assert_eq!(runs(&h), before, "it runs nothing");
+    assert!(place(&h, "spot")["lon"].is_f64() && place(&h, "spot")["x"].is_f64());
+    // The panel closing stops a pick waiting.
+    h.get_by_label("⌖ Grow a Sample").click();
+    h.run_steps(2);
+    h.state_mut().run("ui.pane.plugin", json!({"id": "ui-pick"})).unwrap();
+    h.run_steps(2);
+    assert!(!waits_for_the_map(&h), "the panel closed");
+}
+
 /// A run in the History pane opens again in its tool with the values it ran with (#539), from
 /// its ⋯ menu; the pane says when it ran.
 #[test]
@@ -3666,6 +5472,14 @@ fn a_selected_text_is_dragged_on_the_map() {
         h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, 500.0)));
         h.step();
     }
+    let undo = h.state().session.undo_label().map(str::to_owned);
+    h.state_mut().run("ui.commandSearch", serde_json::Value::Null).unwrap();
+    h.run_steps(4);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().ui.command_search.is_none());
+    assert_eq!(anchor(&h), before);
+    assert_eq!(h.state().session.undo_label(), undo.as_deref());
     h.input_mut().events.push(egui::Event::PointerButton {
         pos: to,
         button: egui::PointerButton::Primary,
@@ -4131,4 +5945,126 @@ fn zonal_statistics_shows_available_band_range() {
     assert!(h.query_by_label("Raster has bands 1 to 1.").is_some());
     assert!(h.query_by_label("Band must be a positive integer, list of bands, or 'all'.").is_some());
     assert!(h.get_by_label("Calculate Statistics").accesskit_node().is_disabled());
+}
+
+/// By Coordinates… opens on the map's center in its Longitude (X) and Latitude (Y) boxes, each of
+/// which takes degrees, minutes and seconds; a grid reference goes in place of both, and one that
+/// names no place, or a scale it can't use, keeps the dialog open with the reason.
+#[test]
+fn by_coordinates_reads_x_y_and_a_grid_reference() {
+    let mut h = harness();
+    h.state_mut().run("map.goToXY", json!({"lon": 10, "lat": 50})).unwrap();
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    assert_eq!(h.state().dialogs.open, Some("goToXY"));
+    assert_eq!((h.state().dialogs.a.as_str(), h.state().dialogs.b.as_str()), ("10.0000", "50.0000"));
+    // Each box takes degrees, minutes and seconds.
+    h.state_mut().dialogs.a = "74°0′22″W".into();
+    h.state_mut().dialogs.b = "40°42′46″N".into();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None, "{:?}", h.state().dialogs.error);
+    let c = h.state().session.map().center_lonlat();
+    assert!((c.y - 40.7128).abs() < 1e-3 && (c.x + 74.006).abs() < 1e-3, "{c:?}");
+    // A grid reference goes in place of both; one that names no place says why.
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    h.state_mut().dialogs.text = "33UZZ1234512345".into();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, Some("goToXY"));
+    assert!(h.state().dialogs.error.as_deref().is_some_and(|e| e.contains("100 km square")), "{:?}", h.state().dialogs.error);
+    // A scale it can't read is said, not dropped.
+    h.state_mut().dialogs.text = "18TWL8395907350".into();
+    h.state_mut().dialogs.c = "50k".into();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, Some("goToXY"));
+    assert!(h.state().dialogs.error.as_deref().is_some_and(|e| e.contains("scale")), "{:?}", h.state().dialogs.error);
+    h.state_mut().dialogs.c = "50,000".into();
+    // From elsewhere, so the grid reference is what brings the map to New York.
+    h.state_mut().session.run("map.goToXY", &json!({"lon": 10, "lat": 50})).unwrap();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None);
+    let c = h.state().session.map().center_lonlat();
+    assert!((c.y - 40.7128).abs() < 1e-3 && (c.x + 74.006).abs() < 1e-3, "{c:?}");
+}
+
+/// On a projected map By Coordinates offers the map's own system: picked, the boxes show the map's
+/// center as an easting and a northing, and Go goes to the easting and northing typed. A position
+/// written as the right-click menu copies it, with its system, goes there too.
+#[test]
+fn by_coordinates_takes_an_easting_and_northing_in_the_maps_system() {
+    let mut h = harness();
+    h.state_mut().run("map.projection", json!({"type": "EPSG:2056"})).unwrap();
+    h.state_mut().run("map.goToXY", json!({"lon": 8.54, "lat": 47.37, "scale": 50_000})).unwrap();
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    assert_eq!(h.state().dialogs.xy_system, "", "degrees first");
+    h.step();
+    h.get_by_label("Coordinates in").click();
+    h.step();
+    h.step();
+    h.get_by_label("The map's system (EPSG:2056)").click();
+    h.step();
+    assert_eq!(h.state().dialogs.xy_system, "map");
+    // Zürich, about E 2683000, N 1247000.
+    let (e, n): (f64, f64) = (h.state().dialogs.a.parse().unwrap(), h.state().dialogs.b.parse().unwrap());
+    assert!((e - 2_683_000.0).abs() < 2_000.0 && (n - 1_247_000.0).abs() < 2_000.0, "{e} {n}");
+    h.step();
+    h.get_by_label("Easting (X)");
+    h.state_mut().dialogs.a = "2600000".into();
+    h.state_mut().dialogs.b = "1200000".into();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None, "{:?}", h.state().dialogs.error);
+    let c = h.state().session.map().center_lonlat();
+    assert!((c.x - 7.4386).abs() < 2e-3 && (c.y - 46.9511).abs() < 2e-3, "Bern: {c:?}");
+    // The menu's copy, pasted into the position box.
+    h.state_mut().run("map.goToXY", json!({"lon": 8.54, "lat": 47.37})).unwrap();
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    h.state_mut().dialogs.text = "2600000 mE  1200000 mN  EPSG:2056".into();
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None, "{:?}", h.state().dialogs.error);
+    let c = h.state().session.map().center_lonlat();
+    assert!((c.x - 7.4386).abs() < 2e-3 && (c.y - 46.9511).abs() < 2e-3, "Bern: {c:?}");
+    // The system picked gone (the map turned to the globe, with no flat system of its own): back
+    // to degrees with the boxes empty, so its easting and northing aren't sent as degrees.
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    h.state_mut().dialogs.xy_system = "map".into();
+    h.state_mut().dialogs.a = "2600000".into();
+    h.state_mut().dialogs.b = "1200000".into();
+    h.state_mut().run("map.projection", json!({"type": "globe"})).unwrap();
+    h.step();
+    let d = &h.state().dialogs;
+    assert_eq!((d.xy_system.as_str(), d.a.as_str(), d.b.as_str()), ("", "", ""));
+}
+
+/// Panned past the antimeridian, By Coordinates still opens on a longitude within ±180, so Go on
+/// the text it wrote goes there.
+#[test]
+fn by_coordinates_wraps_the_longitude_past_the_antimeridian() {
+    let mut h = harness();
+    h.state_mut().run("map.goToXY", json!({"lon": 170, "lat": 10, "scale": 5_000_000})).unwrap();
+    // 20° further east in Web Mercator meters: 190° E.
+    h.state_mut().session.map_mut().camera.center.x += 20.0_f64.to_radians() * 6_378_137.0;
+    let lon = h.state().session.map().center_lonlat().x;
+    assert!(lon > 180.0, "the camera is past the antimeridian: {lon}");
+    h.state_mut().run("ui.dialog", json!({"name": "goToXY"})).unwrap();
+    h.step();
+    assert_eq!((h.state().dialogs.a.as_str(), h.state().dialogs.b.as_str()), ("-170.0000", "10.0000"));
+    h.step();
+    h.get_by_label("Go").click();
+    h.step();
+    assert_eq!(h.state().dialogs.open, None, "{:?}", h.state().dialogs.error);
 }

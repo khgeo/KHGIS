@@ -4,12 +4,13 @@
 //! SQLite's page cache). Desktop only: the writers write files, which the web app hands over as
 //! downloads instead.
 
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
-use crate::io::{CsvWriter, GeoJsonWriter, GpkgTable, GpkgWritten, PROJECTED_FORMATS, check_projected, project_each, write_atomic_with};
+use crate::io::{CsvWriter, GeoJsonWriter, GpkgTable, GpkgWritten, check_projected, project_each_leaving_out, write_atomic_with};
 use crate::raster::Crs;
+use crate::rows::Query;
 use crate::source::FeatureSource;
-use crate::{DataError, Dataset, Feature, GeometryType, Result};
+use crate::{DataError, Dataset, Feature, Field, GeometryType, Result, Value};
 
 /// The feature storage one chunk of an export holds.
 const CHUNK_BYTES: usize = 32 << 20;
@@ -30,12 +31,71 @@ pub struct Exported {
     pub written: usize,
     /// Features the format couldn't hold (a FlatGeobuf holds only features with geometry).
     pub left_out: usize,
+    /// What applying the definition query did before writing.
+    pub query: QueryReport,
     /// Rows of the source that couldn't be read, so aren't in the export.
     pub skipped: usize,
+    /// Non-finite attributes written as null in GeoJSON or GeoPackage, counted over all chunks.
+    pub null_numbers: usize,
     /// Per field of the layer, values written as null because the field's type couldn't hold
     /// them (GeoParquet; empty for the other formats). See
     /// [`crate::source::parquet::unfit_note`].
     pub unfit: Vec<usize>,
+    /// Vertices beyond 85.05° north or south, written at 85.05° by an export in Web Mercator,
+    /// where it ends (0 in another system). See [`crate::web_mercator_moved_note`].
+    pub beyond_web_mercator: usize,
+    /// Features with a place the export's system can't hold, written without their geometry
+    /// ([`crate::io::unplaced_export_note`]).
+    pub unplaced: usize,
+    /// Geometry and text changed by CSV export, counted over all chunks.
+    pub csv: crate::io::CsvLosses,
+    /// Text a CSV changes when read back, counted over all chunks (none for the other formats).
+    pub text: crate::io::TextLosses,
+    /// Per field of the layer, values of the source's date fields that weren't dates, so are
+    /// written as null ([`crate::source::Batch::unread_dates`], said by
+    /// [`crate::source::unread_dates_note`]).
+    pub unread_dates: Vec<usize>,
+    /// Per field of the layer, date-times of the source rounded to the microsecond as it was read
+    /// ([`crate::source::Batch::rounded_dates`], said by [`crate::source::rounded_dates_note`]).
+    pub rounded_dates: Vec<usize>,
+    /// Per field of the layer, text values `<Null>` the source read as null
+    /// ([`crate::source::Batch::null_text`], said by [`crate::source::null_text_note`]).
+    pub null_text: Vec<usize>,
+    /// Per field of the layer, text values that aren't valid in the encoding the source read them in
+    /// ([`crate::source::Batch::not_utf8`], said by [`crate::source::not_utf8_note`]).
+    pub not_utf8: Vec<usize>,
+    /// The encoding `not_utf8` is of ([`crate::source::FeatureSource::text_encoding`]).
+    pub not_utf8_in: &'static str,
+    /// Per field of the layer, date-times a GeoPackage holds in UTC rather than at their own
+    /// offset ([`crate::io::offset_dates`]; empty for the other formats).
+    pub utc_dates: Vec<usize>,
+    /// Per field of the layer, date-times a GeoPackage holds rounded to the millisecond
+    /// ([`crate::io::fine_dates`]; empty for the other formats).
+    pub fine_dates: Vec<usize>,
+    /// Per field of the layer, the values a FlatGeobuf export wrote ([`crate::io::written_values`];
+    /// empty for the other formats).
+    pub written_values: Vec<usize>,
+    /// GeoParquet timestamp representation changes counted during export.
+    pub date_messages: Vec<crate::loss::Note>,
+    /// What reading the source lost or assumed besides the counts above
+    /// ([`crate::source::Batch::notes`]), said as they are.
+    pub read_notes: crate::loss::Notes,
+}
+
+/// The rows a definition query excluded, or why the stored query could not be applied.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QueryReport {
+    pub filtered: usize,
+    pub parse_error: Option<String>,
+}
+
+/// Reads a stored query against the export schema. Blank queries are absent; unreadable queries
+/// leave all rows visible, as when drawing the layer, and carry the reason for the export notice.
+fn export_query(text: Option<&str>, ds: &Dataset) -> (Option<Query>, QueryReport) {
+    match Query::compile(text, ds) {
+        Ok(query) => (query.is_filtered().then_some(query), QueryReport::default()),
+        Err(error) => (None, QueryReport { filtered: 0, parse_error: Some(error) }),
+    }
 }
 
 /// Writes every feature of `src` to `path` in the format of its extension, in `crs` (see
@@ -48,23 +108,28 @@ pub fn write_source_in(src: &dyn FeatureSource, layer: &Dataset, path: &Path, cr
 }
 
 /// As [`write_source_in`], a GeoPackage's table placed as `gpkg` says (see
-/// [`crate::io::write_path_to`]): also returns the table written.
-pub fn write_source_to(
+/// [`crate::io::write_path_to`]), applying the layer's query before projecting or serializing each
+/// chunk: also returns the table written.
+pub fn write_source_filtered(
     src: &dyn FeatureSource,
     layer: &Dataset,
     path: &Path,
     crs: Crs,
     gpkg: &GpkgTable,
+    definition_query: Option<&str>,
 ) -> Result<(Exported, Option<GpkgWritten>)> {
-    write_chunks_to(src, layer, path, crs, gpkg, CHUNK_BYTES)
+    let (query, report) = export_query(definition_query, layer);
+    let (mut exported, table) = write_chunks_to(src, layer, path, crs, gpkg, CHUNK_BYTES, query.as_ref())?;
+    exported.query.parse_error = report.parse_error;
+    Ok((exported, table))
 }
 
 /// [`write_source_in`], `bytes` of features a chunk.
 fn write_chunks_in(src: &dyn FeatureSource, layer: &Dataset, path: &Path, crs: Crs, bytes: usize) -> Result<Exported> {
-    write_chunks_to(src, layer, path, crs, &GpkgTable::default(), bytes).map(|(e, _)| e)
+    write_chunks_to(src, layer, path, crs, &GpkgTable::default(), bytes, None).map(|(e, _)| e)
 }
 
-/// [`write_source_to`], `bytes` of features a chunk.
+/// [`write_source_filtered`], `bytes` of features a chunk.
 fn write_chunks_to(
     src: &dyn FeatureSource,
     layer: &Dataset,
@@ -72,19 +137,101 @@ fn write_chunks_to(
     crs: Crs,
     gpkg: &GpkgTable,
     bytes: usize,
+    query: Option<&Query>,
 ) -> Result<(Exported, Option<GpkgWritten>)> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if !streams(&ext) {
+    write_chunks_as(src, layer, path, crs, gpkg, &ext, (bytes, query))
+}
+
+/// Writes a source in the explicitly chosen format (ignoring case), regardless of the destination's
+/// extension. Used by Data Interop, whose format parameter is independent of its path.
+pub fn write_source_as_in(src: &dyn FeatureSource, layer: &Dataset, path: &Path, crs: Crs, format: &str) -> Result<Exported> {
+    write_source_as_filtered(src, layer, path, crs, format, None)
+}
+
+/// Writes in the explicitly chosen format, applying the layer's query before writing each chunk.
+pub fn write_source_as_filtered(
+    src: &dyn FeatureSource,
+    layer: &Dataset,
+    path: &Path,
+    crs: Crs,
+    format: &str,
+    definition_query: Option<&str>,
+) -> Result<Exported> {
+    let format = format.to_ascii_lowercase();
+    let (query, report) = export_query(definition_query, layer);
+    let (mut exported, _) = write_chunks_as(src, layer, path, crs, &GpkgTable::default(), &format, (CHUNK_BYTES, query.as_ref()))?;
+    exported.query.parse_error = report.parse_error;
+    Ok(exported)
+}
+
+/// Filters export rows in source order, preserving their positions for `@row_number`. A whole
+/// read or an in-memory layer counts its own progress; a chunk's source already counts the read.
+fn retain_matches(ds: &mut Cow<'_, Dataset>, query: &Query, offset: usize, count_progress: bool) -> Result<usize> {
+    let len = ds.features.len();
+    if count_progress {
+        crate::progress::begin(len);
+    }
+    let mut keep = Vec::new();
+    keep.try_reserve_exact(len).map_err(|_| DataError::Format("not enough memory to filter export rows".into()))?;
+    let mut filtered = 0;
+    for row in 0..len {
+        crate::progress::step(usize::from(count_progress))?;
+        let matches = query.matches_in_chunk(ds, row, offset);
+        keep.push(matches);
+        filtered += usize::from(!matches);
+    }
+    if filtered > 0 {
+        match ds {
+            Cow::Borrowed(source) => {
+                let mut kept = Vec::new();
+                kept.try_reserve_exact(len - filtered).map_err(|_| DataError::Format("not enough memory to filter export rows".into()))?;
+                for feature in source.kept_features(&keep) {
+                    crate::progress::check()?;
+                    kept.push(feature.clone());
+                }
+                ds.to_mut().features = kept.into();
+            }
+            Cow::Owned(dataset) => {
+                let mut keep = keep.into_iter();
+                dataset.features.retain(|_| keep.next().unwrap_or(false));
+            }
+        }
+    }
+    Ok(filtered)
+}
+
+/// Applies a layer's definition query to a whole dataset, copying borrowed data only when rows
+/// are excluded. An unreadable query keeps all rows and reports the parse error.
+pub fn filter_dataset(ds: &mut Cow<'_, Dataset>, definition_query: Option<&str>) -> Result<QueryReport> {
+    let (expr, mut report) = export_query(definition_query, ds);
+    if let Some(expr) = expr {
+        report.filtered = retain_matches(ds, &expr, 0, true)?;
+    }
+    Ok(report)
+}
+
+/// Shared chunk writer for extension-based exports and explicit-format conversion.
+fn write_chunks_as(
+    src: &dyn FeatureSource,
+    layer: &Dataset,
+    path: &Path,
+    crs: Crs,
+    gpkg: &GpkgTable,
+    ext: &str,
+    (bytes, query): (usize, Option<&Query>),
+) -> Result<(Exported, Option<GpkgWritten>)> {
+    if !streams(ext) {
         return Err(DataError::Unsupported(format!(".{ext} written a chunk at a time")));
     }
     if !src.visits_chunks() {
         return Err(DataError::Unsupported("a source that can't be read a chunk at a time".into()));
     }
     if crs != Crs::LonLat {
-        if !PROJECTED_FORMATS.contains(&ext.as_str()) {
+        if !crate::io::holds_a_system(ext) {
             return Err(DataError::Unsupported(format!(".{ext} in {} (it holds longitude/latitude only)", crs.label())));
         }
-        check_projected(&ext, crs)?;
+        check_projected(ext, crs)?;
     }
     // A layer that declares no geometry type takes its first geometry's, as a whole read does.
     let geometry_type = match layer.geometry_type {
@@ -92,30 +239,102 @@ fn write_chunks_to(
         GeometryType::None => first_kind(src, 1 << 20)?,
         t => t,
     };
-    let t = if crs == Crs::LonLat { None } else { Some(crs.transformer().map_err(DataError::Format)?) };
+    // From the system the source gives its features in.
+    let held = src.coord_crs();
+    let t = if crs == held { None } else { Some(held.to(crs).map_err(DataError::Format)?) };
+    // The longitude/latitude of a place, for the count of those Web Mercator can't hold.
+    let to_lonlat = if held == Crs::LonLat { None } else { Some(held.to(Crs::LonLat).map_err(DataError::Format)?) };
     let mut total = 0usize;
+    let mut filtered = 0usize;
     let mut skipped = 0usize;
+    let mut beyond_web_mercator = 0usize;
+    let mut unplaced = 0usize;
+    let mut null_numbers = 0usize;
+    let mut csv = crate::io::CsvLosses::default();
+    let mut text = crate::io::TextLosses::default();
+    let mut unread_dates = Vec::new();
+    let mut rounded_dates = Vec::new();
+    let mut null_text = Vec::new();
+    let mut read_notes = crate::loss::Notes::new();
+    let mut not_utf8 = Vec::new();
+    let mut utc_dates = Vec::new();
+    let mut fine_dates = Vec::new();
+    let mut written_values = Vec::new();
+    // Measured ($area, $length) in the system the source gives its features in.
+    let mut scratch = query.map(|expr| {
+        let mut input = layer.clone();
+        input.held_in = held;
+        (expr, Cow::<Dataset>::Owned(input))
+    });
     let mut feed = |add: &mut dyn FnMut(&[Feature]) -> Result<()>| -> Result<()> {
         // A GeoPackage export that starts again feeds the features again, and counts them again.
         total = 0;
-        // The writers count the features; a source that doesn't know how many leaves the total at 0.
+        filtered = 0;
+        beyond_web_mercator = 0;
+        unplaced = 0;
+        null_numbers = 0;
+        csv = crate::io::CsvLosses::default();
+        text = crate::io::TextLosses::default();
+        utc_dates.clear();
+        fine_dates.clear();
+        written_values.clear();
+        // The source counts scanned rows; nested writers only check Cancel, so rows count once.
         crate::progress::begin(src.info().count.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX)));
         let batch = src.visit_chunks(None, bytes, &mut |mut chunk| {
+            if let Some((expr, input)) = &mut scratch {
+                input.to_mut().features = chunk.into();
+                filtered += retain_matches(input, expr, total.saturating_add(filtered), false)?;
+                chunk = std::mem::take(&mut input.to_mut().features).into_vec();
+            }
+            // Counted from the longitude/latitude, before projecting. Every vertex is written:
+            // the formats written in Web Mercator a chunk at a time (GeoPackage, FlatGeobuf)
+            // leave out only features without geometry.
+            if crs == Crs::WebMercator {
+                for g in chunk.iter().filter_map(|f| f.geometry.as_ref()) {
+                    g.for_each_coord(|c| {
+                        let c = match &to_lonlat {
+                            Some(t) => t.point(c).unwrap_or(rustgis_geom::Coord::new(f64::NAN, f64::NAN)),
+                            None => c,
+                        };
+                        beyond_web_mercator += usize::from(c.x.is_finite() && c.y.abs() > rustgis_geom::MAX_LAT)
+                    });
+                }
+            }
             if let Some(t) = &t {
-                // Counted as the writer writes them, so only stopped on a cancel here.
-                project_each(&mut chunk, t, crs, false)?;
+                // Counted by the source scan, so only stopped on a cancel here. A feature with a
+                // place the export's system can't hold is written without its geometry, and said.
+                unplaced = unplaced.saturating_add(project_each_leaving_out(&mut chunk, t, false)?.0);
             }
             total = total.saturating_add(chunk.len());
-            add(&chunk)
+            null_numbers = null_numbers.saturating_add(numbers_written_as_null(&chunk, &layer.fields, ext));
+            if ext == "csv" {
+                csv += crate::io::CsvLosses::of(&chunk, geometry_type, &layer.fields)?;
+                text += crate::io::TextLosses::of(&chunk, &layer.fields, geometry_type, ext, None);
+            }
+            if ext == "gpkg" {
+                crate::source::add_unread_dates(&mut utc_dates, &crate::io::offset_dates(chunk.iter(), &layer.fields));
+                crate::source::add_unread_dates(&mut fine_dates, &crate::io::fine_dates(chunk.iter(), &layer.fields));
+            }
+            if ext == "fgb" {
+                crate::source::add_unread_dates(&mut written_values, &crate::io::written_values(chunk.iter(), &layer.fields));
+            }
+            crate::progress::without_counting(|| add(&chunk))
         })?;
         skipped = batch.skipped;
+        unread_dates = batch.unread_dates;
+        rounded_dates = batch.rounded_dates;
+        null_text = batch.null_text;
+        read_notes = batch.notes;
+        not_utf8 = batch.not_utf8;
         Ok(())
     };
     let mut table = None;
     let mut unfit = Vec::new();
-    let left_out = match ext.as_str() {
+    let mut date_messages = Vec::new();
+    let left_out = match ext {
         #[cfg(not(target_arch = "wasm32"))]
         "gpkg" => {
+            // Every feature is written: one of another kind makes the column GEOMETRY.
             table = Some(crate::source::gpkg::write_features_in(&layer.name, geometry_type, &layer.fields, path, crs, gpkg, &mut feed)?);
             0
         }
@@ -131,7 +350,7 @@ fn write_chunks_to(
             Ok::<_, DataError>(0)
         })?,
         "csv" => write_atomic_with(path, |out| {
-            let mut w = CsvWriter::new(out, &layer.fields, geometry_type)?;
+            let mut w = CsvWriter::new(out, &layer.fields, geometry_type, crs)?;
             feed(&mut |features| w.write(features))?;
             w.finish()?;
             Ok::<_, DataError>(0)
@@ -140,12 +359,56 @@ fn write_chunks_to(
             crate::source::fgb::write_features(&layer.name, geometry_type, &layer.fields, crs, out, &mut feed)
         })?,
         _ => write_atomic_with(path, |out| {
-            let (_, counts) = crate::source::parquet::write_features(geometry_type, &layer.fields, out, &mut feed)?;
+            let (_, counts, messages) = crate::source::parquet::write_features(geometry_type, &layer.fields, crs, out, &mut feed)?;
             unfit = counts;
+            date_messages = messages;
             Ok::<_, DataError>(0)
         })?,
     };
-    Ok((Exported { written: total.saturating_sub(left_out), left_out, skipped, unfit }, table))
+    let written = total.saturating_sub(left_out);
+    Ok((
+        Exported {
+            written,
+            left_out,
+            query: QueryReport { filtered, parse_error: None },
+            skipped,
+            null_numbers,
+            unfit,
+            beyond_web_mercator,
+            unplaced,
+            csv,
+            text,
+            unread_dates,
+            rounded_dates,
+            null_text,
+            not_utf8,
+            not_utf8_in: src.text_encoding(),
+            utc_dates,
+            fine_dates,
+            written_values,
+            date_messages,
+            read_notes,
+        },
+        table,
+    ))
+}
+
+/// Counts attributes a GeoJSON or GeoPackage writer replaces with null. Other formats have
+/// their own loss reports or keep the number as text. Only fields the writer exports count.
+pub fn numbers_written_as_null(features: &[Feature], fields: &[Field], ext: &str) -> usize {
+    if !matches!(ext, "geojson" | "json" | "gpkg") {
+        return 0;
+    }
+    features
+        .iter()
+        .flat_map(|f| f.attrs.iter().zip(fields))
+        .filter(|(v, field)| {
+            v.is_non_finite()
+                || (ext == "gpkg"
+                    && field.ty.is_numeric()
+                    && matches!(v, Value::Text(t) if Value::parse_source(t, field.ty).is_non_finite()))
+        })
+        .count()
 }
 
 /// The kind of a source's first geometry, read up to it; `None` for a source without any (read

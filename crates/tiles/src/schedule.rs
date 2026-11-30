@@ -40,9 +40,20 @@ pub(crate) fn host(url: &str) -> String {
         return String::new();
     };
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = rest.get(..end).unwrap_or(rest);
-    // Credentials in the address aren't part of the server.
-    authority.rsplit_once('@').map_or(authority, |(_, h)| h).to_ascii_lowercase()
+    server(rest.get(..end).unwrap_or(rest))
+}
+
+/// The server an address's authority names (`host[:port]`, lowercase): its credentials left out,
+/// and an absolute name (`example.org.`) the same server as `example.org`, as CDSE's token goes to
+/// both (#2886).
+pub(crate) fn server(authority: &str) -> String {
+    let server = authority.rsplit_once('@').map_or(authority, |(_, h)| h).to_ascii_lowercase();
+    let (name, port) = match server.rsplit_once(':') {
+        Some((name, port)) if !server.ends_with(']') => (name, Some(port)),
+        _ => (server.as_str(), None),
+    };
+    let name = name.trim_end_matches('.');
+    port.map_or_else(|| name.to_string(), |port| format!("{name}:{port}"))
 }
 
 /// How many fetches may be under way at once from `host`.
@@ -52,6 +63,8 @@ pub(crate) fn cap(host: &str) -> usize {
         LOCAL
     } else if name == "tile.openstreetmap.org" || name.ends_with(".tile.openstreetmap.org") {
         PER_HOST_OSM
+    } else if crate::copernicus::has_quota(name) {
+        crate::copernicus::PER_HOST
     } else {
         PER_HOST
     }
@@ -134,6 +147,40 @@ impl<T> Queue<T> {
         self.next(host, asked, latest)
     }
 
+    /// Cancels one active reservation for `host`. If no active reservations remain for `host`,
+    /// any remaining waiting jobs for `host` would be stranded without an active completion to
+    /// trigger them; they are drained and returned so they can be released safely.
+    pub fn cancel(&mut self, host: &str) -> Vec<Waiting<T>> {
+        let n = self.active.get_mut(host);
+        let became_zero = match n {
+            Some(n) => {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    self.active.remove(host);
+                    true
+                } else {
+                    false
+                }
+            }
+            None => true,
+        };
+        if became_zero {
+            let mut stranded = Vec::new();
+            let mut i = self.waiting.len();
+            while i > 0 {
+                i -= 1;
+                if self.waiting.get(i).is_some_and(|w| w.host == host) {
+                    stranded.push(self.waiting.remove(i));
+                }
+            }
+            if self.waiting.is_empty() {
+                self.sweep_at = SWEEP_AT;
+            }
+            return stranded;
+        }
+        Vec::new()
+    }
+
     /// The newest waiting tile of `host` to take the place it freed, and the stale tiles passed
     /// on the way to it (dropped). Only `host` has a place free (the others were full when their
     /// tiles waited), so the walk stops once it is taken: a long queue of tiles still wanted
@@ -185,6 +232,15 @@ mod tests {
         assert_eq!(host("mbtiles:3/1/2@https://example.org/x.mbtiles"), "");
         assert_eq!(cap("a.tile.openstreetmap.org"), PER_HOST_OSM);
         assert_eq!(cap("tiles.example.com"), PER_HOST);
+        assert_eq!(cap("download.dataspace.copernicus.eu"), crate::copernicus::PER_HOST);
+        assert_eq!(cap("stac.dataspace.copernicus.eu"), PER_HOST);
+        // Every host the token goes to counts against the quota; an absolute name is its server.
+        for name in crate::copernicus::DATA_HOSTS {
+            assert_eq!(cap(name), crate::copernicus::PER_HOST, "{name}");
+        }
+        assert_eq!(host("https://Download.Dataspace.Copernicus.eu./a.tif"), "download.dataspace.copernicus.eu");
+        assert_eq!(host("http://example.org.:8080/a"), "example.org:8080");
+        assert_eq!(host("http://[::1]:8080/a"), "[::1]:8080");
         assert_eq!(cap(""), LOCAL);
     }
 
@@ -266,5 +322,31 @@ mod tests {
             let _ = q.push(format!("https://export.example.com/{n}.png"), n, |_| Some(later), later, &mut kept);
         }
         assert!(kept.is_empty());
+    }
+
+    #[test]
+    fn cancel_releases_reservation_and_drains_stranded_waiting_when_active_empties() {
+        let mut q = Queue::default();
+        let mut overflow = Vec::new();
+        for n in 0..PER_HOST + 2 {
+            let _ = q.push(tile(n), n, |_| None, Instant::now(), &mut overflow);
+        }
+        assert_eq!(q.waiting(), 2);
+
+        // Active > 1: cancel does not drain waiting because other active fetches remain.
+        let stranded = q.cancel("tiles.example.com");
+        assert!(stranded.is_empty());
+        assert_eq!(q.waiting(), 2);
+
+        for _ in 0..PER_HOST - 2 {
+            let s = q.cancel("tiles.example.com");
+            assert!(s.is_empty());
+        }
+        assert_eq!(q.waiting(), 2);
+
+        // Last active reservation cancelled: active drops to 0. Remaining waiting jobs are drained.
+        let stranded = q.cancel("tiles.example.com");
+        assert_eq!(stranded.len(), 2);
+        assert_eq!(q.waiting(), 0);
     }
 }

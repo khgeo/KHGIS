@@ -1,3 +1,4 @@
+#![expect(clippy::disallowed_methods, reason = "a thread the system refuses fails the test, as it should")]
 use serde_json::{Value, json};
 
 use crate::manifest::{Manifest, version_cmp};
@@ -16,7 +17,6 @@ impl Host for Recorder {
         match op {
             "host.echo" => Ok(params.clone()),
             // A host request that fails unexpectedly.
-            #[allow(clippy::panic)]
             "host.panic" => panic!("a host request failed unexpectedly"),
             _ => Err(format!("no '{op}'")),
         }
@@ -204,16 +204,210 @@ fn plugin_tool_and_parameter_limits_stay_bounded() {
     let mut m = json!({"id": "bounded", "name": "Bounded", "version": "1.0.0",
         "commands": (0..256).map(|i| json!({"id": format!("c{i}"), "label": "Layer"})).collect::<Vec<_>>(),
         "tools": (0..64).map(|i| json!({"id": format!("t{i}"), "name": "Tool"})).collect::<Vec<_>>()});
-    m["tools"][0]["params"] =
-        json!((0..32).map(|i| json!({"name": format!("p{i}"), "label": "Parameter", "kind": "text"})).collect::<Vec<_>>());
-    assert!(Manifest::parse(&m.to_string()).is_ok());
+    let params =
+        |n: usize| json!((0..n).map(|i| json!({"name": format!("p{i}"), "label": "Parameter", "kind": "text"})).collect::<Vec<_>>());
+    // The old limit, one past it and the new one are all accepted.
+    for n in [32, 33, 64] {
+        m["tools"][0]["params"] = params(n);
+        assert!(Manifest::parse(&m.to_string()).is_ok(), "{n} parameters");
+    }
     let mut too_many_tools = m.clone();
     too_many_tools["tools"].as_array_mut().unwrap().push(json!({"id": "t64", "name": "Tool"}));
     let e = Manifest::parse(&too_many_tools.to_string()).unwrap_err();
     assert!(e.contains("at most 256 commands and 64 tools"), "{e}");
-    m["tools"][0]["params"].as_array_mut().unwrap().push(json!({"name": "p32", "label": "Parameter", "kind": "text"}));
+    // A command's dialog fields are held to the same limit.
+    let mut wide_dialog = m.clone();
+    wide_dialog["commands"][0]["form"] = params(64);
+    assert!(Manifest::parse(&wide_dialog.to_string()).is_ok());
+    wide_dialog["commands"][0]["form"].as_array_mut().unwrap().push(json!({"name": "p64", "label": "Parameter", "kind": "text"}));
+    let e = Manifest::parse(&wide_dialog.to_string()).unwrap_err();
+    assert!(e.contains("more than 64 parameters"), "{e}");
+    m["tools"][0]["params"].as_array_mut().unwrap().push(json!({"name": "p64", "label": "Parameter", "kind": "text"}));
     let e = Manifest::parse(&m.to_string()).unwrap_err();
-    assert!(e.contains("more than 32 parameters"), "{e}");
+    assert!(e.contains("more than 64 parameters"), "{e}");
+}
+
+/// A command's dialog fields are checked like a tool's parameters, take raster layers and
+/// tables, and refuse files; a command without one still parses.
+#[test]
+fn command_dialog_fields_are_checked() {
+    let mut m = json!({"id": "dialogs", "name": "Dialogs", "version": "1.0.0", "permissions": ["files"],
+        "commands": [{"id": "classify", "label": "Classify", "form": [
+            {"name": "image", "label": "Image", "kind": "rasterLayer", "required": true},
+            {"name": "samples", "label": "Samples", "kind": "polygonLayer"},
+            {"name": "field", "label": "Class field", "kind": "field", "default": "class"},
+            {"name": "method", "label": "Method", "kind": "choice", "choices": ["Random Forest", "Minimum distance"]},
+            {"name": "trees", "label": "Trees", "kind": "number", "default": 50}
+        ]}, {"id": "plain", "label": "Plain"}]});
+    let parsed = Manifest::parse(&m.to_string()).unwrap();
+    assert_eq!(parsed.commands[0].form.len(), 5);
+    assert!(parsed.commands[1].form.is_empty());
+    m["commands"][0]["form"][1]["kind"] = json!("file");
+    let e = Manifest::parse(&m.to_string()).unwrap_err();
+    assert!(e.contains("unknown parameter kind 'file'"), "{e}");
+    m["commands"][0]["form"][1] = json!({"name": "image", "label": "Again", "kind": "text"});
+    let e = Manifest::parse(&m.to_string()).unwrap_err();
+    assert!(e.contains("parameter 'image' is invalid or repeated"), "{e}");
+    // Tools still refuse raster layers: they get features, not rasters.
+    let tool = json!({"id": "t", "name": "Tool", "version": "1.0.0",
+        "tools": [{"id": "t", "name": "Tool", "params": [{"name": "image", "label": "Image", "kind": "rasterLayer"}]}]});
+    let e = Manifest::parse(&tool.to_string()).unwrap_err();
+    assert!(e.contains("unknown parameter kind 'rasterLayer'"), "{e}");
+    // A dialog field's default must be one it can show, or the plugin is refused, naming it;
+    // a number written as text is a number.
+    m["commands"][0]["form"][1] = json!({"name": "samples", "label": "Samples", "kind": "polygonLayer"});
+    m["commands"][0]["form"][4]["default"] = json!("50");
+    assert!(Manifest::parse(&m.to_string()).is_ok());
+    // An integer past i64, as text or as a number, would be rounded or dropped: refused like
+    // other wrong defaults.
+    for (i, wrong) in [
+        (4, json!("many")),
+        (2, json!(5)),
+        (4, json!(true)),
+        (4, json!("99999999999999999999")),
+        (4, json!(u64::MAX)),
+        (4, json!("9007199254740993.0")),
+    ] {
+        let mut m = m.clone();
+        m["commands"][0]["form"][i]["default"] = wrong;
+        let e = Manifest::parse(&m.to_string()).unwrap_err();
+        assert!(e.contains("default") && e.contains("Classify"), "{e}");
+    }
+    let mut s = m.clone();
+    s["commands"][0]["form"].as_array_mut().unwrap().push(json!({"name": "save", "label": "Save", "kind": "bool", "default": "yes"}));
+    let e = Manifest::parse(&s.to_string()).unwrap_err();
+    assert!(e.contains("'save' has a default of another kind"), "{e}");
+    // A choice's default is one of its choices.
+    let mut c = m.clone();
+    c["commands"][0]["form"][3]["default"] = json!("Maximum likelihood");
+    let e = Manifest::parse(&c.to_string()).unwrap_err();
+    assert!(e.contains("'method' has a default of another kind"), "{e}");
+    // A field lists the fields of a vector layer picked above it: none, or a field that may pick
+    // a raster, is refused.
+    for form in [
+        json!([{"name": "col", "label": "Column", "kind": "field", "required": true}]),
+        json!([{"name": "image", "label": "Image", "kind": "rasterLayer"}, {"name": "col", "label": "Column", "kind": "numericField"}]),
+        // `layer` takes rasters too.
+        json!([{"name": "any", "label": "Any", "kind": "layer"}, {"name": "col", "label": "Column", "kind": "field", "required": true}]),
+    ] {
+        let mut c = m.clone();
+        c["commands"][0]["form"] = form;
+        let e = Manifest::parse(&c.to_string()).unwrap_err();
+        assert!(e.contains("'col' lists the fields of a layer"), "{e}");
+        // It names the kinds that fit, `table` among them (#2334).
+        assert!(e.contains("needs a vectorLayer, polygonLayer, pointLayer or table field above it"), "{e}");
+    }
+    // A `table` picks a standalone table or a layer that isn't a raster, so a field below it
+    // lists a table's columns (#2334): the issue's event table and its route field.
+    let mut c = m.clone();
+    c["commands"][0]["form"] = json!([
+        {"kind": "table", "name": "events", "label": "Event table (layer, CSV, Excel)", "required": true},
+        {"kind": "field", "name": "ev_route", "label": "Events: route ID field"}
+    ]);
+    assert!(Manifest::parse(&c.to_string()).is_ok());
+    // A tool's parameters are features handed over, which a table has none of.
+    let mut t = tool.clone();
+    t["tools"][0]["params"][0]["kind"] = json!("table");
+    let e = Manifest::parse(&t.to_string()).unwrap_err();
+    assert!(e.contains("unknown parameter kind 'table'"), "{e}");
+    // A required field lists those of a layer that must be picked too.
+    let mut c = m.clone();
+    c["commands"][0]["form"] = json!([
+        {"name": "samples", "label": "Samples", "kind": "polygonLayer"},
+        {"name": "col", "label": "Column", "kind": "field", "required": true}
+    ]);
+    let e = Manifest::parse(&c.to_string()).unwrap_err();
+    assert!(e.contains("'col' is required, so the layer field above it must be too"), "{e}");
+    c["commands"][0]["form"][0]["required"] = json!(true);
+    assert!(Manifest::parse(&c.to_string()).is_ok());
+}
+
+/// A dialog's `choice` field may be drawn as tabs; `tabs` on another kind, on a second field of
+/// the form or on a tool parameter is refused, naming the field.
+#[test]
+fn dialog_tabs_are_one_choice_field() {
+    let tabs = json!({"name": "part", "label": "Part", "kind": "choice", "tabs": true, "choices": ["Authors", "Sources"]});
+    let mut m = json!({"id": "about", "name": "About", "version": "1.0.0",
+        "commands": [{"id": "about", "label": "About", "form": [tabs.clone(), {"name": "lang", "label": "Language", "kind": "text"}]}]});
+    let parsed = Manifest::parse(&m.to_string()).unwrap();
+    assert!(parsed.commands[0].form[0].tabs && !parsed.commands[0].form[1].tabs);
+    // Written back only where it is set, so a manifest without it reads as before.
+    assert_eq!(serde_json::to_value(&parsed.commands[0].form[1]).unwrap().get("tabs"), None);
+    let mut other = m.clone();
+    other["commands"][0]["form"][1]["tabs"] = json!(true);
+    let e = Manifest::parse(&other.to_string()).unwrap_err();
+    assert!(e.contains("About: 'lang' has tabs, which only a choice field can have"), "{e}");
+    other["commands"][0]["form"][1] = json!({"name": "more", "label": "More", "kind": "choice", "tabs": true, "choices": ["A"]});
+    let e = Manifest::parse(&other.to_string()).unwrap_err();
+    assert!(e.contains("'more' has tabs, but 'part' already has"), "{e}");
+    m["tools"] = json!([{"id": "t", "name": "Tool", "params": [tabs]}]);
+    let e = Manifest::parse(&m.to_string()).unwrap_err();
+    assert!(e.contains("Tool: 'part' has tabs, which only a command's dialog field can have"), "{e}");
+}
+
+/// A command may ask for more time than the two minutes a command normally gets.
+#[test]
+fn command_timeouts_are_bounded() {
+    let manifest = |timeout: Value| {
+        json!({"id": "timed", "name": "Timed", "version": "1.0.0",
+            "commands": [{"id": "c", "label": "C", "timeout": timeout}]})
+    };
+    let m = Manifest::parse(&manifest(json!(600)).to_string()).unwrap();
+    assert_eq!(m.commands[0].timeout, Some(600));
+    assert_eq!(Manifest::parse(&manifest(Value::Null).to_string()).unwrap().commands[0].timeout, None);
+    let e = Manifest::parse(&manifest(json!(0)).to_string()).unwrap_err();
+    assert!(e.contains("timeout of 0 seconds"), "{e}");
+    let e = Manifest::parse(&manifest(json!(86_401)).to_string()).unwrap_err();
+    assert!(e.contains("timeout of 86401 seconds"), "{e}");
+}
+
+/// A command names the sign-in its data needs (#2378): one KHGIS keeps, or none.
+#[test]
+fn command_login_is_one_rustgis_keeps() {
+    use crate::Login;
+    let manifest = |login: Option<Value>| {
+        let mut c = json!({"id": "c", "label": "C"});
+        if let Some(l) = login {
+            c["login"] = l;
+        }
+        json!({"id": "signed", "name": "Signed", "version": "1.0.0", "commands": [c]})
+    };
+    for (text, login) in [("earthdata", Login::Earthdata), ("copernicus", Login::Copernicus), ("arcgis", Login::Arcgis)] {
+        let m = Manifest::parse(&manifest(Some(json!(text))).to_string()).unwrap();
+        assert_eq!(m.commands[0].login, Some(login));
+        // Written back as given.
+        assert_eq!(serde_json::to_value(&m.commands[0]).unwrap()["login"], json!(text));
+    }
+    // Left out: none, and not written back.
+    let m = Manifest::parse(&manifest(None).to_string()).unwrap();
+    assert_eq!(m.commands[0].login, None);
+    assert!(serde_json::to_value(&m.commands[0]).unwrap().get("login").is_none());
+    let e = Manifest::parse(&manifest(Some(json!("dropbox"))).to_string()).unwrap_err();
+    assert!(e.contains("dropbox") && e.contains("earthdata"), "{e}");
+}
+
+/// A WebAssembly command's host requests are refused once its time limit has passed.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn wasm_host_requests_stop_at_the_time_limit() {
+    struct Slow(u32);
+    impl Host for Slow {
+        fn call(&mut self, _: &str, _: &Value) -> Result<Value, String> {
+            self.0 += 1;
+            std::thread::sleep(std::time::Duration::from_millis(100)); // test-wait: simulate a slow host call
+            Ok(json!(1))
+        }
+    }
+    let mut host = Slow(0);
+    // The limit is far off for the first request, so no scheduling delay can end it early; the
+    // deadline then passes before the second.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let mut timed = crate::Timed { host: &mut host, deadline };
+    assert!(timed.call("a", &json!({})).is_ok());
+    timed.deadline = std::time::Instant::now();
+    let e = timed.call("b", &json!({})).unwrap_err();
+    assert!(e.contains("too long"), "{e}");
+    assert_eq!(host.0, 1, "the request after the limit never reached the host");
 }
 
 /// Enabled plugin tools register with geoprocessing and return layers or selections.
@@ -339,6 +533,29 @@ fn pinned_tool_schema_refuses_changed_defaults_display_and_stale_load() {
     crate::unload("unit-schema-pin");
 }
 
+/// Registry scan limits and omitted identifier samples remain explicit.
+#[test]
+fn registry_limits_and_unnamed_skips_are_counted_without_a_dangling_list() {
+    let entry = json!({"id":"kept", "name":"Kept", "version":"1.0.0", "package":"kept.rgplugin", "sha256":"a".repeat(64)});
+    let url = "https://plugins.rustgis.app/registry.json";
+    let (kept, notice) = registry::parse_with_notice(&json!([entry.clone()]).to_string(), url).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(notice, None);
+    let (kept, notice) = registry::parse_with_notice("[7,8]", url).unwrap();
+    assert!(kept.is_empty());
+    let notice = notice.unwrap();
+    assert!(notice.starts_with("2 plugin(s)") && notice.ends_with("listed twice)"), "{notice}");
+    // Cheap malformed entries fill the inspected window; the valid tail is deliberately
+    // uninspected, rather than silently disappearing or being counted as malformed.
+    let mut entries = vec![Value::Null; registry::MAX_ENTRIES];
+    entries.push(entry);
+    let (kept, notice) = registry::parse_with_notice(&Value::Array(entries).to_string(), url).unwrap();
+    assert!(kept.is_empty());
+    let notice = notice.unwrap();
+    assert!(notice.starts_with(&format!("1 plugin registry entry past the first {} was not inspected", registry::MAX_ENTRIES)), "{notice}");
+    assert!(notice.contains(&format!("{} plugin(s) in the plugin registry were skipped", registry::MAX_ENTRIES)), "{notice}");
+}
+
 /// Registry and blocklist parsing validates entries and resolves package addresses safely.
 #[test]
 fn registries_and_blocklists_are_read_defensively() {
@@ -350,11 +567,20 @@ fn registries_and_blocklists_are_read_defensively() {
         {"id": "bad", "name": "Bad", "version": "1.0.0", "package": "http://insecure.example.com/x.rgplugin", "sha256": sha},
         {"id": "nohash", "name": "No hash", "version": "1.0.0", "package": "x.rgplugin", "sha256": "abc"},
         {"id": "Bad Id", "name": "X", "version": "1.0.0", "package": "x.rgplugin", "sha256": sha},
+        {"id": "bad-min", "name": "X", "version": "1.0.0", "minRustgisVersion": "0.6.x", "package": "x.rgplugin", "sha256": sha},
+        {"id": "a-plugin", "name": "A again", "version": "0.2.0", "package": "https://example.com/a2.rgplugin", "sha256": sha},
         7
     ]})
     .to_string();
     let v = registry::parse(&text, "https://plugins.rustgis.app/registry.json").unwrap();
     assert_eq!(v.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["a-plugin", "b-plugin"]);
+    // The plugins skipped are said, by id where it is readable.
+    let (_, notice) = registry::parse_with_notice(&text, "https://plugins.rustgis.app/registry.json").unwrap();
+    let notice = notice.unwrap_or_default();
+    assert!(
+        notice.starts_with("6 plugin(s) in the plugin registry were skipped") && notice.ends_with(": bad, nohash, bad-min, a-plugin, …"),
+        "{notice}"
+    );
     assert_eq!(v[1].package, "https://plugins.rustgis.app/packages/b/b-1.2.0.rgplugin");
     assert!(v[0].homepage.is_empty(), "only http(s) homepages");
     // Only the name and description keep translations.
@@ -454,7 +680,23 @@ fn blocked_plugins_are_unloaded_and_refused() {
 fn versions_and_translations() {
     assert!(version_cmp("1.10.0", "1.9.3").is_gt());
     assert!(version_cmp("v2.0", "2.0.0").is_eq());
-    assert!(version_cmp("1.0.0-beta.1", "1.0.0").is_eq());
+    // SemVer precedence: a pre-release sorts before its release and after the one before it,
+    // so updates are offered from a beta to the release and from one beta to the next.
+    assert!(version_cmp("1.0.0", "1.0.0-beta.1").is_gt());
+    assert!(version_cmp("1.0.0-beta.1", "0.9.9").is_gt());
+    assert!(version_cmp("v1.0-rc.1", "1.0.0-beta.11").is_gt());
+    assert!(version_cmp("1.0.0-beta.11", "1.0.0-beta.2").is_gt(), "numeric identifiers compare by value");
+    assert!(version_cmp("1.0.0-beta", "1.0.0-alpha.1").is_gt());
+    assert!(version_cmp("1.0.0-alpha.beta", "1.0.0-alpha.1").is_gt(), "words sort after numbers");
+    assert!(version_cmp("1.0.0-alpha.1", "1.0.0-alpha").is_gt(), "more identifiers sort later");
+    // Equal versions and downgrades are not updates; build metadata doesn't count.
+    assert!(version_cmp("1.0.0-beta.2", "1.0.0-beta.2").is_eq());
+    assert!(version_cmp("1.0.0+build.7", "1.0.0").is_eq());
+    assert!(version_cmp("1.0.0-rc.1+build-5", "1.0.0-rc.01").is_eq());
+    assert!(version_cmp("1.0.0-beta.1", "1.0.0").is_lt());
+    // An unreadable version still sorts first.
+    assert!(version_cmp("next", "0.0.1-alpha").is_lt());
+    assert!(version_cmp("next", "later").is_eq());
     let m = Manifest::parse(&testing::manifest("tr", &[])).unwrap();
     assert_eq!(m.translate("de-AT", "Hello"), "Hallo");
     assert_eq!(m.translate("fr", "Hello"), "Hello");
@@ -464,6 +706,20 @@ fn versions_and_translations() {
     m.i18n.insert("zh-CN".into(), [("Hello".to_string(), "你好".to_string())].into());
     assert_eq!(m.translate("zh", "Hello"), "你好");
     assert_eq!(m.translate("zh-TW", "Hello"), "哈囉");
+    // The interface's `zh-tw` matches `zh-TW`, and a Hong Kong or `zh-Hant` interface finds
+    // the plugin's Traditional text.
+    assert_eq!(m.translate("zh-tw", "Hello"), "哈囉");
+    assert_eq!(m.translate("zh-Hant", "Hello"), "哈囉");
+    // Chinese falls back only within its script: English, never the other script's text.
+    let mut simplified_only = Manifest::parse(&testing::manifest("tr", &[])).unwrap();
+    simplified_only.i18n.insert("zh".into(), [("Hello".to_string(), "你好".to_string())].into());
+    simplified_only.i18n.insert("zh-CN".into(), [("Bye".to_string(), "再见".to_string())].into());
+    assert_eq!(simplified_only.translate("zh-tw", "Hello"), "Hello");
+    assert_eq!(simplified_only.translate("zh-tw", "Bye"), "Bye");
+    assert_eq!(simplified_only.translate("zh-Hans-TW", "Hello"), "你好");
+    let mut traditional_only = Manifest::parse(&testing::manifest("tr", &[])).unwrap();
+    traditional_only.i18n.insert("zh-TW".into(), [("Hello".to_string(), "哈囉".to_string())].into());
+    assert_eq!(traditional_only.translate("zh", "Hello"), "Hello");
     // Loaded plugins translate for the interface (tool names, parameters), by language.
     load("unit-i18n", &[]);
     assert_eq!(crate::translate("de", "Hello").as_deref(), Some("Hallo"));
@@ -676,7 +932,13 @@ fn plugin_panels_are_checked() {
             "1 to 32 items",
         ),
         (json!({"title": "P", "state": "nope", "items": [{"kind": "button", "command": "h"}]}), "state command"),
-        (item(json!({"kind": "dial", "id": "d"})), "isn't text, checkbox"),
+        (item(json!({"kind": "dial", "id": "d"})), "isn't text, checkbox, slider, button, tree, form, choice, tabs, date, range or pick"),
+        (item(json!({"kind": "pick", "id": "p"})), "needs a label or a command"),
+        (item(json!({"kind": "pick", "label": "P"})), "invalid or repeated"),
+        (item(json!({"kind": "pick", "id": "p", "command": "zz"})), "isn't one of the plugin's commands"),
+        (item(json!({"kind": "pick", "id": "p", "command": "h", "shape": "polygon"})), "isn't point or box"),
+        (item(json!({"kind": "pick", "id": "p", "command": "h", "default": {"lon": 1, "lat": 2}})), "only checkboxes, sliders"),
+        (item(json!({"kind": "button", "command": "h", "shape": "box"})), "shape is for picks"),
         (item(json!({"kind": "text"})), "invalid or repeated"),
         (item(json!({"kind": "text", "id": "Bad Id"})), "invalid or repeated"),
         (json!({"title": "P", "items": [{"kind": "text", "id": "t"}, {"kind": "text", "id": "t"}]}), "invalid or repeated"),
@@ -859,6 +1121,91 @@ fn hostile_panel_states_are_tamed() {
     assert_eq!(st.items["local"].label, None);
 }
 
+/// A pick's value is a place: a point's degrees, a box's, with the map's coordinates the host
+/// worked out; anything else is ignored, and a plugin can only clear it, never pick one.
+#[test]
+fn panel_picks_take_a_place_on_the_map() {
+    use crate::PanelState;
+    let m = Manifest::parse(&testing::pick_manifest("pick-panel")).unwrap();
+    let decl = m.panel.unwrap();
+    let (seed, area, spot) = (decl.item("seed").unwrap(), decl.item("area").unwrap(), decl.item("spot").unwrap());
+    assert!(!seed.picks_box() && area.picks_box() && !spot.picks_box(), "a point unless it says box");
+    assert!(seed.has_value() && spot.command.is_empty(), "a pick needs no command");
+    let mut st = PanelState::new(&decl);
+    assert_eq!((&st.values["seed"], &st.values["area"], &st.values["spot"]), (&Value::Null, &Value::Null, &Value::Null));
+    // A point: its degrees, and what the host adds; nothing else.
+    let point = json!({"lon": -42.8, "lat": -5.09, "x": -4764474.2, "y": -567363.0, "crs": "EPSG:3857", "junk": 1});
+    let given = json!({"seed": point});
+    let set = st.set_values(&decl, &given);
+    assert_eq!(set, ["seed"]);
+    assert_eq!(st.values["seed"], json!({"lon": -42.8, "lat": -5.09, "x": -4764474.2, "y": -567363.0, "crs": "EPSG:3857"}));
+    assert_eq!(st.value_report(&decl, &given, &set).adjusted, ["seed"], "the field left out is said");
+    let clean = json!({"seed": st.values["seed"].clone()});
+    let set = st.clone().set_values(&decl, &clean);
+    assert_eq!(st.value_report(&decl, &clean, &set).notice(), None, "a clean place stays quiet");
+    assert_eq!(st.request(&["seed".into()])["values"]["seed"]["lon"], -42.8, "it goes with the request");
+    // Degrees alone are a place (a script's); half a pair of map coordinates is left out.
+    st.set_values(&decl, &json!({"spot": {"lon": 10, "lat": 20, "x": 5}}));
+    assert_eq!(st.values["spot"], json!({"lon": 10.0, "lat": 20.0}));
+    // A box: west, south, east and north; one whose west is greater than its east crosses the
+    // antimeridian.
+    assert_eq!(
+        st.set_values(&decl, &json!({"area": {"bbox": [170, -10, -170, 10], "extent": [1, 2, 3, 4], "crs": "EPSG:3857"}})),
+        ["area"]
+    );
+    assert_eq!(st.values["area"], json!({"bbox": [170.0, -10.0, -170.0, 10.0], "extent": [1.0, 2.0, 3.0, 4.0], "crs": "EPSG:3857"}));
+    // Junk is ignored: the places stay.
+    let long = "x".repeat(crate::panel::MAX_PICK_CRS + 1);
+    for junk in [
+        json!({"seed": {"lon": 200, "lat": 0}}),
+        json!({"seed": {"lon": 0, "lat": -91}}),
+        json!({"seed": {"lon": "1", "lat": 2}}),
+        json!({"seed": {"lon": 1}}),
+        json!({"seed": [1, 2]}),
+        json!({"seed": "here"}),
+        json!({"seed": {"bbox": [0, 0, 1, 1]}}),
+        json!({"area": {"lon": 1, "lat": 2}}),
+        json!({"area": {"bbox": [0, 0, 1]}}),
+        json!({"area": {"bbox": [0, 10, 1, -10]}}),
+        json!({"area": {"bbox": [0, 0, 1e300, 1]}}),
+        json!({"area": {"bbox": [0, 0, "1", 1]}}),
+    ] {
+        let mut kept = st.clone();
+        let set = kept.set_values(&decl, &junk);
+        assert!(set.is_empty(), "{junk}");
+        assert_eq!(kept.values, st.values, "{junk}");
+        assert!(kept.value_report(&decl, &junk, &set).notice().is_some_and(|n| n.contains("not taken")), "said: {junk}");
+    }
+    // Map coordinates that aren't right are left out, as is a coordinate system too long.
+    let given = json!({"area": {"bbox": [0, 0, 1, 1], "extent": [3, 0, 1, 1], "crs": long}});
+    let set = st.set_values(&decl, &given);
+    assert_eq!(st.values["area"], json!({"bbox": [0.0, 0.0, 1.0, 1.0]}));
+    let notice = st.value_report(&decl, &given, &set).notice().unwrap_or_default();
+    assert!(notice.contains("adjusted") && notice.contains("area"), "{notice}");
+    // A plugin's answer can't pick a place, only clear one; the place it gave is said.
+    let dropped = st.apply(&decl, &json!({"values": {"seed": {"lon": 1, "lat": 2}, "area": null}}));
+    assert_eq!(dropped.values, ["seed"]);
+    assert_eq!(st.picked("seed").and_then(|p| p["lon"].as_f64()), Some(-42.8));
+    // An answer that gives back the place held is no refusal: the place stays, quietly.
+    let held = st.values["seed"].clone();
+    let dropped = st.apply(&decl, &json!({"values": {"seed": held.clone()}}));
+    assert_eq!(dropped.notice(), None, "{dropped:?}");
+    assert_eq!(st.values["seed"], held);
+    // Given back with its numbers written otherwise (whole degrees as integers), it is the same
+    // place, and as quiet.
+    assert_eq!(st.set_values(&decl, &json!({"seed": {"lon": 10, "lat": 0}, "area": {"bbox": [-180, -10, 180, 10]}})), ["seed", "area"]);
+    let held = (st.values["seed"].clone(), st.values["area"].clone());
+    let dropped = st.apply(&decl, &json!({"values": {"seed": {"lon": 10, "lat": 0}, "area": {"bbox": [-180, -10, 180, 10]}}}));
+    assert_eq!(dropped.notice(), None, "{dropped:?}");
+    assert_eq!((st.values["seed"].clone(), st.values["area"].clone()), held);
+    st.apply(&decl, &json!({"values": {"area": null}}));
+    assert_eq!(st.values["area"], Value::Null);
+    assert_eq!(st.picked("area"), None);
+    // The user's own values clear it too.
+    assert_eq!(st.set_values(&decl, &json!({"seed": null})), ["seed"]);
+    assert_eq!(st.values["seed"], Value::Null);
+}
+
 /// The test panel with a catalogue tree added.
 fn tree_panel() -> crate::PanelDecl {
     let mut m: Value = serde_json::from_str(&testing::panel_manifest("tree-panel")).unwrap();
@@ -962,6 +1309,117 @@ fn hostile_panel_trees_are_tamed() {
     let mut m: Value = serde_json::from_str(&testing::panel_manifest("bad-tree")).unwrap();
     m["panel"]["items"].as_array_mut().unwrap().push(json!({"kind": "tree", "id": "t", "default": "a"}));
     assert!(Manifest::parse(&m.to_string()).unwrap_err().contains("dates have a default"));
+}
+
+/// A tree holds [`MAX_TREE_NODES`](crate::panel::MAX_TREE_NODES) nodes, a country's
+/// municipalities with the levels above them (#1546). Past them, at any depth, it is cut, and the
+/// cut is said once, naming the tree and how many nodes it was given, apart from the nodes left
+/// out for other reasons; the panel's state keeps it for a note under the tree.
+#[test]
+fn a_tree_cut_at_its_limit_says_so() {
+    use crate::PanelState;
+    use crate::panel::{MAX_TREE_NODES, TreeNode};
+    fn count(n: &[TreeNode]) -> usize {
+        n.iter().map(|n| 1 + count(&n.children)).sum()
+    }
+    let flat = |n: usize| -> Vec<Value> { (0..n).map(|i| json!({"id": i.to_string()})).collect() };
+    let decl = tree_panel();
+    let mut st = PanelState::new(&decl);
+    let full = st.apply(&decl, &json!({"items": {"catalogue": {"nodes": flat(MAX_TREE_NODES)}}}));
+    assert_eq!(count(&st.items["catalogue"].nodes), MAX_TREE_NODES, "all of them kept");
+    assert_eq!(full.notice(), None, "and nothing said");
+    assert_eq!(st.items["catalogue"].cut, None);
+
+    let over = st.apply(&decl, &json!({"items": {"catalogue": {"nodes": flat(MAX_TREE_NODES + 1)}}}));
+    assert_eq!(count(&st.items["catalogue"].nodes), MAX_TREE_NODES, "the first ones kept");
+    assert_eq!(over.cut, [("catalogue".to_string(), MAX_TREE_NODES + 1)]);
+    assert_eq!(over.nodes, 0, "not counted again among the nodes left out");
+    let notice = over.notice().unwrap();
+    assert_eq!(notice.matches("catalogue").count(), 1, "{notice}");
+    assert!(notice.contains(&format!("{} nodes", MAX_TREE_NODES + 1)) && notice.contains(&format!("first {MAX_TREE_NODES}")), "{notice}");
+    assert_eq!(st.items["catalogue"].cut, Some(MAX_TREE_NODES + 1));
+    assert_eq!(serde_json::to_value(&st.items["catalogue"]).unwrap()["cut"], MAX_TREE_NODES + 1);
+
+    // Nested, as regions and their municipalities: the last ones of a branch are cut, and the
+    // branches after it with what they hold. A node without an id is left out for that.
+    let tail: Vec<Value> = (0..MAX_TREE_NODES - 1).map(|i| json!({"id": format!("m{i}")})).collect();
+    let nested = json!([
+        {"label": "no id", "children": [{"id": "z"}]},
+        {"id": "north", "children": tail.into_iter().chain([json!({"id": "past"})]).collect::<Vec<_>>()},
+        {"id": "south", "children": [{"id": "s1"}, {"id": "s2"}]},
+        {"id": "west", "children": [{"id": "w1", "children": [{"id": "w2"}]}]},
+    ]);
+    let given = 2 + MAX_TREE_NODES + 1 + 3 + 3;
+    let over = st.apply(&decl, &json!({"items": {"catalogue": {"nodes": nested}}}));
+    assert_eq!(count(&st.items["catalogue"].nodes), MAX_TREE_NODES);
+    assert_eq!(over.cut, [("catalogue".to_string(), given)]);
+    assert_eq!(over.nodes, 2, "the node without an id and its child");
+    assert_eq!(st.items["catalogue"].cut, Some(given));
+
+    // Two trees cut in one answer: one part, with the count and each tree.
+    let mut m: Value = serde_json::from_str(&testing::panel_manifest("tree-panel")).unwrap();
+    for id in ["catalogue", "places"] {
+        m["panel"]["items"].as_array_mut().unwrap().push(json!({"kind": "tree", "id": id, "label": id, "command": "q"}));
+    }
+    let two = Manifest::parse(&m.to_string()).unwrap().panel.unwrap();
+    let mut both = PanelState::new(&two);
+    let over = both
+        .apply(&two, &json!({"items": {"catalogue": {"nodes": flat(MAX_TREE_NODES + 1)}, "places": {"nodes": flat(MAX_TREE_NODES + 2)}}}));
+    let notice = over.notice().unwrap();
+    assert_eq!(notice.matches("tree(s) cut").count(), 1, "{notice}");
+    assert!(notice.contains(&format!("2 tree(s) cut: only the first {MAX_TREE_NODES} nodes")), "{notice}");
+    assert!(
+        notice.contains(&format!("catalogue ({} nodes given)", MAX_TREE_NODES + 1))
+            && notice.contains(&format!("places ({} nodes given)", MAX_TREE_NODES + 2)),
+        "{notice}"
+    );
+
+    // Fewer again: no cut left to say.
+    assert_eq!(st.apply(&decl, &json!({"items": {"catalogue": {"nodes": flat(3)}}})).notice(), None);
+    assert_eq!(st.items["catalogue"].cut, None);
+    assert!(serde_json::to_value(&st.items["catalogue"]).unwrap().get("cut").is_none());
+
+    // A dropdown's options past its limit are still in the generic count: only a tree's cut is
+    // said apart.
+    let decl = choice_date_range_panel();
+    let mut st = PanelState::new(&decl);
+    let options: Vec<Value> = (0..=crate::panel::MAX_CHOICES).map(|i| json!({"id": i.to_string()})).collect();
+    let over = st.apply(&decl, &json!({"items": {"product": {"options": options}}}));
+    assert_eq!(st.items["product"].nodes.len(), crate::panel::MAX_CHOICES);
+    assert!(over.cut.is_empty() && st.items["product"].cut.is_none());
+    let notice = over.notice().unwrap();
+    assert!(notice.contains("1 option(s) or tree node(s) left out") && notice.contains("past a dropdown's limit"), "{notice}");
+}
+
+/// A node's label is folded (lower case, accents aside) once, when the node comes: a search,
+/// which runs every frame it is typed, compares against that and folds no label (#1546).
+#[test]
+fn a_tree_search_reads_the_label_folded_once() {
+    use crate::PanelState;
+    use crate::panel::TreeNode;
+    let words = |q: &str| TreeNode::fold(q).split_whitespace().map(String::from).collect::<Vec<_>>();
+    let mut node = TreeNode::new("3547809".into(), "Santo André – São Paulo".into(), None, Vec::new());
+    assert_eq!(node.folded, "santo andre – sao paulo");
+    assert!(node.holds_words(&words("SÃO andre")));
+    assert!(node.holds_words(&[]), "no words: every node");
+    assert!(!node.holds_words(&words("são josé")));
+    // What it compares is what was stored, not the label folded again.
+    node.folded = "outro".into();
+    assert!(node.holds_words(&words("outro")) && !node.holds_words(&words("santo")));
+    // From a plugin's answer, the label, or the id standing for it, is folded as it is kept.
+    let decl = tree_panel();
+    let mut st = PanelState::new(&decl);
+    st.apply(
+        &decl,
+        &json!({"items": {"catalogue": {"nodes": [
+            {"id": "a", "label": "A\u{301}rvore"},
+            {"id": "Içá"},
+            {"id": "two", "label": "Água\nRíos"},
+        ]}}}),
+    );
+    let folded: Vec<&str> = st.items["catalogue"].nodes.iter().map(|n| n.folded.as_str()).collect();
+    assert_eq!(folded, ["arvore", "ica", "agua rios"]);
+    assert_eq!(TreeNode::fold("Ñandú Çà Åland İzmir"), "nandu ca aland izmir");
 }
 
 #[test]
@@ -1075,6 +1533,48 @@ fn file_parameters_need_files_and_hand_tools_the_file() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn path_mode_file_parameters_hand_process_tools_the_path_unread() {
+    let wasm: Value = serde_json::from_str(&testing::manifest("path-param", &["files"])).unwrap();
+    let mut m: Value = serde_json::from_str(&testing::process_manifest("path-param", &["files"], &["prog".into()])).unwrap();
+    // Only a process plugin's file parameter takes `path`, and the mode must be one KHGIS knows.
+    let mut bad = wasm.clone();
+    bad["tools"][2]["params"][1]["mode"] = json!("path");
+    assert!(Manifest::parse(&bad.to_string()).unwrap_err().contains("mode 'path'"));
+    let mut bad = m.clone();
+    bad["tools"][2]["params"][0]["mode"] = json!("path");
+    assert!(Manifest::parse(&bad.to_string()).unwrap_err().contains("mode 'path'"));
+    let mut bad = m.clone();
+    bad["tools"][2]["params"][1]["mode"] = json!("folder");
+    assert!(Manifest::parse(&bad.to_string()).is_err());
+    m["tools"][2]["params"][1]["mode"] = json!("path");
+    let parsed = Manifest::parse(&m.to_string()).unwrap();
+    let decl = parsed.tools.iter().find(|t| t.id == "r").unwrap();
+
+    // A file over the contents limit goes as its full path, unread, with no `files`.
+    let dir = std::env::temp_dir().join(format!("rustgis-test-path-param-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("tile.las");
+    std::fs::File::create(&path).unwrap().set_len(crate::tools::MAX_FILE as u64 + 1).unwrap();
+    let r = crate::tools::request(decl, &json!({"model": path.display().to_string()}), Default::default()).unwrap();
+    assert_eq!(r["params"]["model"], path.display().to_string());
+    assert!(r.get("files").is_none());
+    // A relative path is made full: the plugin's program runs in its own folder. (Tests run in
+    // the crate's folder.)
+    let r = crate::tools::request(decl, &json!({"model": "Cargo.toml"}), Default::default()).unwrap();
+    assert_eq!(r["params"]["model"], std::env::current_dir().unwrap().join("Cargo.toml").display().to_string());
+    // A missing file, a folder, file contents or a non-text value is an error.
+    for bad in [
+        json!(dir.join("missing.las").display().to_string()),
+        json!(dir.display().to_string()),
+        json!({"name": "a.las", "data": ""}),
+        json!(7),
+    ] {
+        assert!(crate::tools::request(decl, &json!({"model": bad}), Default::default()).is_err(), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---------------------------------------------------------------------------------------------
 // process plugins
 
@@ -1146,7 +1646,7 @@ fn process_plugins_that_hang_are_stopped() {
         let pid = host.logs.first().and_then(|p| p.parse::<i32>().ok()).and_then(rustix::process::Pid::from_raw).unwrap();
         let t0 = std::time::Instant::now();
         while rustix::process::test_kill_process(pid).is_ok() && t0.elapsed() < std::time::Duration::from_secs(10) {
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(50)); // test-wait: legacy polling for killed plugin exit
         }
         assert!(rustix::process::test_kill_process(pid).is_err(), "the grandchild {pid:?} still runs");
     }
@@ -1174,10 +1674,10 @@ fn process_tools_show_progress_and_can_be_cancelled() {
     // What it logs shows while it runs.
     let t0 = std::time::Instant::now();
     while control.last_log().is_none() && t0.elapsed() < std::time::Duration::from_secs(20) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the plugin log
     }
     while control.last_log().as_deref() != Some("step 1 of 3") && t0.elapsed() < std::time::Duration::from_secs(20) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for plugin progress
     }
     assert_eq!(control.last_log().as_deref(), Some("step 1 of 3"));
     // A cancel stops it promptly, and the run fails as cancelled.
@@ -1231,7 +1731,7 @@ fn poll_until(plugin: &str, host: &mut Recorder, done: impl Fn(&crate::session::
         if done(&polled, host) || t0.elapsed() > std::time::Duration::from_secs(20) {
             return polled;
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for session plugin events
     }
 }
 
@@ -1239,10 +1739,10 @@ fn poll_until(plugin: &str, host: &mut Recorder, done: impl Fn(&crate::session::
 #[test]
 fn error_output_past_what_is_kept_is_counted() {
     let text: String = (0..25).map(|i| format!("line {i}\n")).collect();
-    let kept = crate::process::errors(std::io::Cursor::new(text.into_bytes()), None);
+    let kept = crate::process::errors(std::io::Cursor::new(text.into_bytes()), None).unwrap();
     let t0 = std::time::Instant::now();
     while kept.lock().unwrap().dropped < 5 && t0.elapsed() < std::time::Duration::from_secs(10) {
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for the stderr reader
     }
     let k = kept.lock().unwrap();
     assert_eq!((k.dropped, k.lines.len(), k.lines.front().map(String::as_str)), (5, 20, Some("line 5")));
@@ -1279,7 +1779,7 @@ fn session_plugins_keep_one_program_running() {
     for i in 0..5_000 {
         crate::session::event("sess-keep", &json!({"event": "view", "view": {"scale": i, "pad": "x".repeat(100)}}));
     }
-    std::thread::sleep(std::time::Duration::from_secs(3));
+    std::thread::sleep(std::time::Duration::from_secs(3)); // test-wait: let the paused session consume its bounded event queue
     poll_until("sess-keep", &mut host, |_, _| true);
     let heard = crate::call(&p, &mut host, &command("v"), false).unwrap();
     let views = heard["events"].as_array().unwrap().len();
@@ -1325,7 +1825,7 @@ fn session_plugins_that_end_or_fail_are_started_again() {
         let pid = rustix::process::Pid::from_raw(left.as_i64().unwrap() as i32).unwrap();
         let t0 = std::time::Instant::now();
         while !gone(pid) && t0.elapsed() < std::time::Duration::from_secs(10) {
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(50)); // test-wait: legacy polling for session process exit
         }
         assert!(gone(pid), "{pid:?} still runs");
     }
@@ -1382,14 +1882,14 @@ fn an_exited_session_whose_output_keeps_flowing_is_ended() {
             ended = Some(e);
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::sleep(std::time::Duration::from_millis(1)); // test-wait: legacy polling for the flowing session to end
     }
     let ended = ended.expect("the session didn't end");
     assert!(ended.unread, "{ended:?}");
     assert!(!crate::session::is_running("sess-flow"));
     let t0 = std::time::Instant::now();
     while !gone(pid) && t0.elapsed() < std::time::Duration::from_secs(10) {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(50)); // test-wait: legacy polling for session process exit
     }
     assert!(gone(pid), "{pid:?} still runs");
     let _ = std::fs::remove_dir_all(&dir);
@@ -1466,6 +1966,63 @@ fn cached_blocklist_survives_refused_refreshes() {
     let _ = std::fs::remove_dir_all(&plugins);
 }
 
+/// `state.json` keeps what a newer KHGIS added through a change here, and one that can't be
+/// read is said at start and never written over.
+#[test]
+fn plugin_state_keeps_what_this_version_cannot_read() {
+    let plugins = std::env::temp_dir().join(format!("rustgis-test-plugin-state-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&plugins);
+    let _store = store_lock();
+    crate::store::set_dir(Some(plugins.clone()));
+    std::fs::create_dir_all(&plugins).unwrap();
+    let state = plugins.join("state.json");
+    std::fs::write(&state, r#"{"disabled": [], "folders": [], "pinned": ["kept"]}"#).unwrap();
+    crate::store::install_bytes(&testing::package("state-test", &[])).unwrap();
+    crate::store::set_enabled("state-test", false).unwrap();
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    assert_eq!((&saved["disabled"], &saved["pinned"]), (&json!(["state-test"]), &json!(["kept"])));
+    for unreadable in ["not json", r#"{"disabled": [{"id": "state-test", "until": 2}]}"#] {
+        std::fs::write(&state, unreadable).unwrap();
+        assert!(crate::store::load_installed().iter().any(|e| e.contains("state.json")), "{unreadable}");
+        let e = crate::store::set_enabled("state-test", true).unwrap_err();
+        assert!(e.contains("kept as it is"), "{e}");
+        // A refused change leaves the plugin as it was, not changed for this session only.
+        assert!(crate::get("state-test").is_some_and(|p| !p.enabled));
+        let folder = plugins.join("folder-plugin");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), crate::testing::manifest("folder-test", &[])).unwrap();
+        std::fs::write(folder.join("plugin.wasm"), testing::wasm()).unwrap();
+        assert!(crate::store::install_path(&folder).is_err() && crate::get("folder-test").is_none());
+        assert!(crate::store::install_bytes(&testing::package("state-test", &[])).is_err_and(|e| e.contains("kept as it is")));
+        assert!(crate::store::uninstall("state-test").is_err());
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), unreadable);
+        // At start none is loaded (it may have been disabled, and be a native program), and it is said.
+        crate::unload("state-test");
+        let errors = crate::store::load_installed();
+        assert!(errors.len() == 1 && errors[0].contains("state.json") && errors[0].contains("plugins are off"), "{errors:?}");
+        assert!(crate::get("state-test").is_none());
+        std::fs::write(&state, r#"{"disabled": ["state-test"]}"#).unwrap();
+        assert!(crate::store::load_installed().is_empty());
+    }
+    // No file, or an empty one, is nothing disabled, with no notice.
+    for empty in [None, Some("  \n"), Some("\u{feff}")] {
+        match empty {
+            Some(text) => std::fs::write(&state, text).unwrap(),
+            None => std::fs::remove_file(&state).unwrap(),
+        }
+        crate::unload("state-test");
+        assert!(crate::store::load_installed().is_empty(), "{empty:?}");
+        assert!(crate::get("state-test").is_some_and(|p| p.enabled), "{empty:?}");
+    }
+    // An editor's byte-order mark isn't part of the JSON.
+    std::fs::write(&state, "\u{feff}{\"disabled\": [\"state-test\"]}").unwrap();
+    crate::unload("state-test");
+    assert!(crate::store::load_installed().is_empty());
+    assert!(crate::get("state-test").is_some_and(|p| !p.enabled));
+    crate::store::uninstall("state-test").unwrap();
+    let _ = std::fs::remove_dir_all(&plugins);
+}
+
 #[test]
 fn process_packages_unpack_safely() {
     use std::io::Write;
@@ -1520,9 +2077,35 @@ fn process_packages_unpack_safely() {
     assert!(dir.join("data/b.txt").is_file());
     assert!(!plugins.join("unpacked/evil.txt").exists() && !plugins.join("evil.txt").exists());
     assert!(dir.join("data/b.txt").is_file(), "the installed copy stays");
-    // Uninstalling removes the files.
-    crate::store::uninstall("unpacked").unwrap();
-    assert!(!dir.exists());
+    // A step after the package is gone that fails (its unpacked folder can't be removed) says
+    // the plugin's settings were kept, and where, since uninstalling can't be tried again.
+    let settings = plugins.join("settings").join("unpacked.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        crate::settings::patch("unpacked", &json!({"values": {"kept": true}})).unwrap();
+        let environment = crate::pyenv::env_dir("unpacked").unwrap();
+        std::fs::create_dir_all(&environment).unwrap();
+        std::fs::write(environment.join("leftover.txt"), "synthetic environment").unwrap();
+        let parent = plugins.join("unpacked");
+        let mode = std::fs::metadata(&parent).unwrap().permissions();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let failed = crate::store::uninstall("unpacked");
+        std::fs::set_permissions(&parent, mode).unwrap();
+        assert!(!environment.exists(), "independent Python cleanup must run after an unpacked-folder failure");
+        // Root removes it anyway: then there is nothing to check here.
+        if let Err(e) = failed {
+            assert!(e.contains("its saved settings were kept") && e.contains(&settings.display().to_string()), "{e}");
+            assert!(settings.is_file() && crate::get("unpacked").is_none());
+        }
+        let _ = std::fs::remove_file(&settings);
+        crate::store::install_bytes(&changed).unwrap();
+    }
+    // Uninstalling removes the files, also when its settings can't be erased (they go last).
+    std::fs::create_dir_all(&settings).unwrap();
+    let e = crate::store::uninstall("unpacked").unwrap_err();
+    assert!(e.contains("couldn't erase the saved settings of 'unpacked'") && e.contains("remove") && e.contains("by hand"), "{e}");
+    assert!(!dir.exists() && crate::get("unpacked").is_none() && !plugins.join("unpacked.rgplugin").exists());
     let _ = std::fs::remove_dir_all(&plugins);
 }
 
@@ -1596,7 +2179,7 @@ fn python_environments_are_declared_checked_and_required() {
 /// Downloads uv and a Python and runs a plugin in its environment (network; run by hand:
 /// `cargo test -p rustgis-plugins --features testing -- --ignored python_environments_are_made`).
 #[test]
-#[ignore]
+#[ignore = "needs network downloads of uv, Python and packages"]
 fn python_environments_are_made() {
     let plugins = std::env::temp_dir().join(format!("rustgis-test-pyenv-made-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&plugins);
@@ -1657,9 +2240,9 @@ fn python_environment_preparations_wait_for_the_lock() {
     let prep = std::thread::spawn(move || crate::pyenv::prepare("pyenv-wait", &mut |l| heard.lock().unwrap().push(l.to_string())));
     let t0 = std::time::Instant::now();
     while said.lock().unwrap().is_empty() && t0.elapsed() < std::time::Duration::from_secs(10) {
-        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: legacy polling for the environment lock notice
     }
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    std::thread::sleep(std::time::Duration::from_millis(200)); // test-wait: legacy delay before asserting preparation stays blocked
     assert!(!prep.is_finished(), "it waits while the lock is held");
     let waiting = said.lock().unwrap().clone();
     assert_eq!(waiting, ["Waiting for another preparation of this environment to finish"]);
@@ -1684,7 +2267,7 @@ fn python_environment_preparations_wait_for_the_lock() {
 /// Two preparations of one environment at once (the app and rustgis-cli): the second waits for
 /// the first and finds its environment (network; run by hand with `--ignored`).
 #[test]
-#[ignore]
+#[ignore = "needs network downloads of uv and Python"]
 fn python_environments_are_prepared_one_at_a_time() {
     let plugins = std::env::temp_dir().join(format!("rustgis-test-pyenv-lock-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&plugins);
@@ -1732,6 +2315,159 @@ fn choice_date_range_panel() -> crate::PanelDecl {
     Manifest::parse(&m.to_string()).unwrap().panel.unwrap()
 }
 
+#[test]
+fn panel_tabs_hold_their_options_and_value_like_a_dropdown() {
+    // A tab row is a dropdown drawn as a row of labels: same options, same default, same value,
+    // and the plugin may replace the options at runtime. Only the drawing differs.
+    let mut m: Value = serde_json::from_str(&testing::panel_manifest("tabs-panel")).unwrap();
+    m["panel"]["items"].as_array_mut().unwrap().push(json!({"kind": "tabs", "id": "step", "command": "q",
+        "options": [{"id": "data", "label": "Data"}, {"id": "layer", "label": "Layer"}], "default": "data"}));
+    let decl = Manifest::parse(&m.to_string()).unwrap().panel.unwrap();
+    let tabs = decl.items.iter().find(|d| d.id == "step").unwrap();
+    assert!(tabs.has_value());
+    assert_eq!(tabs.options.len(), 2);
+
+    let mut state = crate::PanelState::new(&decl);
+    assert_eq!(state.chosen("step"), Some("data"));
+    // A tab the panel holds is taken; one it does not is refused, as for a dropdown.
+    state.set_values(&decl, &json!({"step": "layer"}));
+    assert_eq!(state.chosen("step"), Some("layer"));
+    state.set_values(&decl, &json!({"step": "nowhere"}));
+    assert_eq!(state.chosen("step"), Some("layer"));
+    // And the plugin can replace the row's options, dropping a value they no longer hold.
+    state.apply(&decl, &json!({"items": {"step": {"options": [{"id": "only"}]}}}));
+    assert_eq!(state.chosen("step"), None);
+}
+
+#[test]
+fn panel_tabs_take_only_an_option_id_as_their_default() {
+    let mut m: Value = serde_json::from_str(&testing::panel_manifest("tabs-bad")).unwrap();
+    m["panel"]["items"].as_array_mut().unwrap().push(json!({"kind": "tabs", "id": "step", "options": [{"id": "a"}], "default": "b"}));
+    let e = Manifest::parse(&m.to_string()).unwrap_err();
+    assert!(e.contains("one of its options"), "{e}");
+}
+
+#[test]
+fn panel_review_node_metadata_and_unknown_fields_are_reported() {
+    let mut decl = choice_date_range_panel();
+    let tree = decl.items.iter_mut().find(|d| d.id == "selected").unwrap();
+    tree.kind = "tree".into();
+    tree.text.clear();
+    for update in [
+        json!({"items":{"selected":{"nodes":[{"id":"node","count":"67"}]}}}),
+        json!({"items":{"selected":{"nodes":[{"id":"node","children":5}]}}}),
+        json!({"items":{"unknown":{"label":"X"}}}),
+        json!({"items":{"months":{"options":[]}}}),
+        json!({"items":{"months":{"typo":5}}}),
+    ] {
+        let mut state = crate::PanelState::new(&decl);
+        assert!(state.apply(&decl, &update).notice().is_some(), "{update}");
+    }
+}
+
+#[test]
+fn panel_review_text_and_slider_label_losses_are_reported() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    for update in [
+        json!({"items":{"selected":{"text":"界".repeat(4001)}}}),
+        json!({"items":{"months":{"labels":["界".repeat(81)]}}}),
+        json!({"items":{"months":{"labels":vec!["ok";2001]}}}),
+    ] {
+        assert!(state.apply(&decl, &update).notice().is_some(), "truncation must be reported");
+    }
+    assert!(state.apply(&decl, &json!({"items":{"months":{"labels":[5]}}})).notice().is_some());
+    assert!(state.apply(&decl, &json!({"items":{"selected":{"text":"Clean"},"months":{"labels":["One"]}}})).notice().is_none());
+}
+
+#[test]
+fn panel_review_partial_bounds_and_wrong_types_are_reported() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let report = state.apply(&decl, &json!({"items":{"months":{"min":null,"max":5}}}));
+    assert_eq!(state.items["months"].max, 5);
+    assert_eq!(report.fields, ["months.min"]);
+    for (id, field, value) in [
+        ("months", "label", json!(5)),
+        ("months", "enabled", json!(5)),
+        ("months", "visible", json!(5)),
+        ("months", "labels", json!(5)),
+        ("product", "options", json!(5)),
+    ] {
+        let report = state.apply(&decl, &json!({"items":{id:{field:value}}}));
+        assert!(report.fields.contains(&format!("{id}.{field}")), "{id}.{field}: {report:?}");
+    }
+}
+
+#[test]
+fn panel_reports_clamped_malformed_and_clipped_input() {
+    let mut decl = choice_date_range_panel();
+    let tree = decl.items.iter_mut().find(|item| item.id == "selected").unwrap();
+    tree.kind = "tree".into();
+    tree.text.clear();
+    for (update, expected) in [
+        (json!({"values":{"months":[-5,40]}}), "clamped or reordered"),
+        (json!({"values":{"months":[9,3]}}), "clamped or reordered"),
+        (json!({"values":{"release":999999}}), "clamped or reordered"),
+        (json!({"values":5}), "expected an object"),
+        (json!(false), "expected an object"),
+        (json!({"items":{"months":{"min":9,"max":3}}}), "field(s) not taken"),
+        (json!({"items":{"months":{"min":-1000000001_i64}}}), "field(s) not taken"),
+        (json!({"items":{"product":{"options":[{"id":"x","label":5}]}}}), "field(s) not taken"),
+        (json!({"items":{"product":{"options":[{"id":"x","label":"界".repeat(201)}]}}}), "200 characters"),
+        (json!({"items":{"selected":{"nodes":[{"id":"x","label":"界".repeat(201)}]}}}), "200 characters"),
+    ] {
+        let mut state = crate::PanelState::new(&decl);
+        let note = state.apply(&decl, &update).notice().unwrap_or_default();
+        assert!(note.contains(expected), "{update}: {note}");
+    }
+    let mut state = crate::PanelState::new(&decl);
+    assert!(state.apply(&decl, &json!({"values":{"months":[1.0,3.0],"end":"2024-02-29"}})).notice().is_none());
+    assert!(state.apply(&decl, &json!({"items":{"product":{"options":[{"id":"s1","label":"Sentinel"}]}}})).notice().is_none());
+    let choice = decl.items.iter_mut().find(|item| item.id == "product").unwrap();
+    choice.options = vec![json!({"id":"s1","label":"界".repeat(201)})];
+    assert!(decl.validate(&|_| true).is_err_and(|error| error.contains("200 characters")));
+}
+
+#[test]
+fn panel_review_out_of_range_bound_keeps_valid_sibling() {
+    let decl = choice_date_range_panel();
+    for (update, expected, refused) in
+        [(json!({"min":-2000000000_i64,"max":5}), (0, 5), "months.min"), (json!({"min":2,"max":2000000000_i64}), (2, 11), "months.max")]
+    {
+        let mut state = crate::PanelState::new(&decl);
+        let report = state.apply(&decl, &json!({"items":{"months":update}}));
+        assert_eq!((state.items["months"].min, state.items["months"].max), expected);
+        assert_eq!(report.fields, [refused]);
+    }
+}
+
+#[test]
+fn panel_review_clipped_labels_name_their_fields() {
+    let mut decl = choice_date_range_panel();
+    decl.items.iter_mut().find(|item| item.id == "selected").unwrap().kind = "tree".into();
+    let mut state = crate::PanelState::new(&decl);
+    for (update, field) in [
+        (json!({"items":{"months":{"label":"界".repeat(201)}}}), "months.label"),
+        (json!({"items":{"selected":{"nodes":[{"id":"branch","label":"界".repeat(201)}]}}}), "branch.label"),
+    ] {
+        let note = state.apply(&decl, &update).notice().unwrap();
+        assert!(note.contains(field) && note.contains("200 characters"), "{note}");
+    }
+}
+
+#[test]
+fn panel_review_node_counts_keep_whole_floats_and_large_integers() {
+    let mut decl = choice_date_range_panel();
+    decl.items.iter_mut().find(|item| item.id == "selected").unwrap().kind = "tree".into();
+    let mut state = crate::PanelState::new(&decl);
+    for (count, expected) in [(json!(67.0), Some(67)), (json!(u64::MAX), Some(u64::MAX)), (json!(1.5), None), (json!(-1.0), None)] {
+        let report = state.apply(&decl, &json!({"items":{"selected":{"nodes":[{"id":"branch","label":"Branch","count":count}]}}}));
+        assert_eq!(state.items["selected"].nodes[0].count, expected, "{count}: {report:?}");
+        assert_eq!(report.notice().is_none(), expected.is_some(), "{count}: {report:?}");
+    }
+}
+
 /// A dropdown takes its options from `plugin.json` or the plugin and the chosen option's id as its
 /// value; a date takes `YYYY-MM-DD`; a range takes `[low, high]` within its ends (#1622).
 #[test]
@@ -1760,7 +2496,8 @@ fn panel_dropdowns_dates_and_ranges_keep_their_values() {
     // The plugin replaces the options and the ends: the values follow.
     st.set_values(&decl, &json!({"product": "s1", "months": [8, 11]}));
     let clean = st.apply(&decl, &json!({"items": {"product": {"options": [{"id": "a", "label": "A"}, {"id": "b"}]}, "months": {"min": 0, "max": 9, "labels": ["Jan"]}}}));
-    assert_eq!((clean.notice(), clean), (None, crate::Dropped::default()), "nothing left out, nothing said");
+    assert_eq!(clean.adjusted, ["product", "months"], "a cleared choice and a clamped range are reported");
+    assert!(clean.notice().unwrap().contains("2 value(s) adjusted"));
     assert_eq!(st.chosen("product"), None, "the chosen option is gone");
     assert_eq!(st.range("months"), (8, 9), "within the new ends");
     assert_eq!(st.slider_label("months", 0), "Jan");
@@ -1770,7 +2507,7 @@ fn panel_dropdowns_dates_and_ranges_keep_their_values() {
     );
     assert_eq!((st.items["product"].nodes.len(), st.chosen("product")), (1, Some("a")), "repeated and id-less options are left out");
     // ... and said, with the values not taken.
-    assert_eq!(lossy, crate::Dropped { values: vec!["end".into(), "nope".into()], nodes: 3 });
+    assert_eq!(lossy, crate::Dropped { values: vec!["end".into(), "nope".into()], nodes: 3, ..Default::default() });
     let said = lossy.notice().unwrap();
     assert!(
         said.starts_with("3 option(s) or tree node(s) left out")
@@ -1796,4 +2533,591 @@ fn panel_dates_are_real_dates() {
     {
         assert_eq!(date(bad), None, "{bad}");
     }
+}
+
+#[test]
+fn panel_option_fields_and_label_sanitization_are_reported() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let report =
+        state.apply(&decl, &json!({"items":{"product":{"options":[{"id":"a","label":"A\nB","count":4,"children":[],"lable":"typo"}]}}}));
+    assert_eq!(state.items["product"].nodes[0].label, "A B");
+    for field in ["a.count", "a.children", "a.lable"] {
+        assert!(report.fields.iter().any(|f| f == field), "{report:?}");
+    }
+    assert_eq!(report.clipped, ["a.label (control characters replaced)"]);
+    let report = state.apply(&decl, &json!({"items":{"product":{"options":[{"id":"a","label":"A B"}]}}}));
+    assert!(report.notice().is_none(), "{report:?}");
+}
+
+#[test]
+fn panel_null_optional_objects_are_quiet() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    for update in [Value::Null, json!({"items":null}), json!({"values":null})] {
+        assert!(state.apply(&decl, &update).notice().is_none(), "{update}");
+    }
+    assert!(state.value_report(&decl, &Value::Null, &[]).notice().is_none());
+}
+
+#[test]
+fn panel_diagnostic_field_samples_are_bounded_and_counts_are_complete() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let fields: serde_json::Map<String, Value> = (0..1000).map(|index| (format!("{index}{}", "界".repeat(256)), json!(false))).collect();
+    let report = state.apply(&decl, &json!({"items":fields}));
+    assert!(report.fields.len() <= 10);
+    assert!(report.fields.iter().all(|name| name.chars().count() <= 200));
+    // A name cut to fit says so.
+    assert!(report.fields.iter().all(|name| name.ends_with('…')), "{:?}", report.fields);
+    let notice = report.notice().unwrap();
+    assert!(notice.contains("1000 field(s)"), "{notice}");
+    assert!(notice.len() < 7000);
+}
+
+#[test]
+fn panel_unknown_answer_fields_are_reported_but_echoed_changes_are_quiet() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let report = state.apply(&decl, &json!({"itmes":{"selected":{"text":"lost"}}}));
+    assert_eq!(report.fields, ["panel.itmes"]);
+    assert!(state.apply(&decl, &json!({"changed":["product"]})).notice().is_none());
+}
+
+#[test]
+fn panel_diagnostic_names_cannot_inject_controls() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let key = "bad\n\u{1b}[31m\u{2028}\u{2029}\u{202e}\u{2069}";
+    let report = state.apply(&decl, &json!({"items":{key:false},"values":{key:true}}));
+    assert_eq!(report.fields.len(), 1);
+    assert!(report.fields.iter().all(|name| !name.chars().any(char::is_control)));
+    assert!(report.fields.iter().all(|name| !name.contains(['\u{2028}', '\u{2029}', '\u{202e}', '\u{2069}'])));
+    let notice = report.notice().unwrap();
+    assert!(!notice.chars().any(char::is_control), "{notice:?}");
+    let report = crate::Dropped { clipped: vec![key.into()], adjusted: vec![key.into()], ..Default::default() };
+    assert!(!report.notice().unwrap().chars().any(char::is_control));
+}
+
+#[test]
+fn panel_null_item_updates_leave_widgets_unchanged() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    assert!(state.apply(&decl, &json!({"items":{"product":null,"unknown":null}})).notice().is_none());
+    assert_eq!(state.chosen("product"), Some("s1"));
+    assert!(state.apply(&decl, &json!({"values":{"product":null}})).notice().is_none());
+    assert_eq!(state.chosen("product"), None);
+}
+
+#[test]
+fn panel_rejected_value_names_are_sampled_without_losing_the_count() {
+    let decl = choice_date_range_panel();
+    let mut state = crate::PanelState::new(&decl);
+    let values: serde_json::Map<String, Value> = (0..1000).map(|index| (format!("unknown-{index}"), json!(false))).collect();
+    let report = state.apply(&decl, &json!({"values":values}));
+    assert!(report.values.len() <= 10);
+    assert!(report.notice().unwrap().contains("1000 value(s) not taken"));
+}
+
+/// A registry entry can name a package per platform (#1821): each platform reads its own, the
+/// entry's own package serves the platforms not named, and a plugin with packages for other
+/// platforms only is listed with nothing to download.
+#[test]
+fn registry_entries_name_a_package_per_platform() {
+    let (win, mac, lin, any) = ("1".repeat(64), "2".repeat(64), "3".repeat(64), "4".repeat(64));
+    let url = "https://plugins.rustgis.app/registry.json";
+    let text = json!([
+        {"id": "globe", "name": "Globe", "version": "1.0.0", "runtime": "process", "packages": {
+            "windows": {"package": "globe-windows.rgplugin", "sha256": win, "size": 16},
+            "macos": {"package": "https://example.com/globe-macos.rgplugin", "sha256": mac, "size": 30},
+            "linux": {"package": "globe-linux.rgplugin", "sha256": lin, "size": 17}}},
+        // Windows only, with no package for the rest.
+        {"id": "win-only", "name": "Win", "version": "1.0.0", "runtime": "process", "packages": {
+            "windows": {"package": "win.rgplugin", "sha256": win, "size": 5}}},
+        // One platform's own package, and the entry's for the others.
+        {"id": "mixed", "name": "Mixed", "version": "1.0.0", "package": "mixed.rgplugin", "sha256": any, "size": 9, "packages": {
+            "linux": {"package": "mixed-linux.rgplugin", "sha256": lin, "size": 7}}},
+        // Packages that don't check out are dropped: a bad hash, plain HTTP, an unknown platform.
+        {"id": "broken", "name": "Broken", "version": "1.0.0", "packages": {
+            "windows": {"package": "b.rgplugin", "sha256": "abc"},
+            "linux": {"package": "http://insecure.example.com/b.rgplugin", "sha256": lin},
+            "plan9": {"package": "b.rgplugin", "sha256": lin}}},
+        {"id": "plain", "name": "Plain", "version": "1.0.0", "package": "plain.rgplugin", "sha256": any, "size": 3},
+    ])
+    .to_string();
+    let read = |platform: Option<&str>| registry::parse_for(&text, url, platform).unwrap();
+    let got = |platform: Option<&str>| -> Vec<(String, String, String, u64)> {
+        read(platform).into_iter().map(|e| (e.id, e.package, e.sha256, e.size)).collect()
+    };
+    let row = |id: &str, package: &str, sha: &str, size: u64| {
+        let package = if package.is_empty() || package.contains("://") {
+            package.to_string()
+        } else {
+            format!("https://plugins.rustgis.app/{package}")
+        };
+        (id.to_string(), package, sha.to_string(), size)
+    };
+    assert_eq!(
+        got(Some("linux")),
+        [
+            row("globe", "globe-linux.rgplugin", &lin, 17),
+            row("mixed", "mixed-linux.rgplugin", &lin, 7),
+            row("plain", "plain.rgplugin", &any, 3),
+            row("win-only", "", "", 0),
+        ]
+    );
+    assert_eq!(
+        got(Some("macos")),
+        [
+            row("globe", "https://example.com/globe-macos.rgplugin", &mac, 30),
+            row("mixed", "mixed.rgplugin", &any, 9),
+            row("plain", "plain.rgplugin", &any, 3),
+            row("win-only", "", "", 0),
+        ]
+    );
+    assert_eq!(
+        got(Some("windows")),
+        [
+            row("globe", "globe-windows.rgplugin", &win, 16),
+            row("mixed", "mixed.rgplugin", &any, 9),
+            row("plain", "plain.rgplugin", &any, 3),
+            row("win-only", "win.rgplugin", &win, 5),
+        ]
+    );
+    // The browser has no platform: only an entry's own package installs there.
+    assert_eq!(
+        got(None),
+        [
+            row("globe", "", "", 0),
+            row("mixed", "mixed.rgplugin", &any, 9),
+            row("plain", "plain.rgplugin", &any, 3),
+            row("win-only", "", "", 0)
+        ]
+    );
+    // A plugin with nothing for this platform says where it does install.
+    let v = read(Some("linux"));
+    let (globe, win_only) = (&v[0], &v[3]);
+    assert!(globe.available() && !win_only.available());
+    assert_eq!(globe.platforms(), ["Windows", "macOS", "Linux"]);
+    assert_eq!(win_only.platforms(), ["Windows"]);
+    assert!(win_only.unavailable().starts_with("Win has no package for "), "{}", win_only.unavailable());
+    assert!(win_only.unavailable().ends_with(" (it is available for Windows)"), "{}", win_only.unavailable());
+    // What `parse` reads is this platform's.
+    let own = registry::parse(&text, url).unwrap();
+    assert_eq!(own, registry::parse_for(&text, url, registry::this_platform()).unwrap());
+    // Round trips, the packages by platform included; an entry without them is written without.
+    for e in &v {
+        let back: registry::Entry = serde_json::from_value(serde_json::to_value(e).unwrap()).unwrap();
+        assert_eq!(&back, e);
+    }
+    assert!(serde_json::to_value(&v[2]).unwrap().get("packages").is_none());
+}
+
+/// A platform's package that doesn't check out costs that platform its package, not the plugin
+/// its place in the list, and is never replaced by the package for the platforms not named.
+#[test]
+fn a_bad_platform_package_is_dropped_alone() {
+    let (win, lin, any) = ("1".repeat(64), "3".repeat(64), "4".repeat(64));
+    let url = "https://plugins.rustgis.app/registry.json";
+    let good = json!({"package": "w.rgplugin", "sha256": win, "size": 5});
+    let entry = |id: &str, linux: Value, own: bool| {
+        let mut e = json!({"id": id, "name": id, "version": "1.0.0", "packages": {"windows": good, "linux": linux}});
+        if own {
+            e["package"] = json!("any.rgplugin");
+            e["sha256"] = json!(any);
+        }
+        e
+    };
+    let text = json!([
+        // No address, no hash, not an object, a size that isn't a number, a bad hash.
+        entry("a-no-address", json!({"sha256": lin}), false),
+        entry("b-no-hash", json!({"package": "l.rgplugin"}), false),
+        entry("c-not-an-object", json!(7), false),
+        entry("d-bad-size", json!({"package": "l.rgplugin", "sha256": lin, "size": "big"}), false),
+        // Linux was given its own package: the entry's isn't Linux's, though Linux's is bad.
+        entry("e-own-too", json!({"package": "l.rgplugin", "sha256": "abc"}), true),
+        // The same with nothing else left for other platforms: on Linux there is nothing to list.
+        {"id": "f-only-bad", "name": "f", "version": "1.0.0", "package": "any.rgplugin", "sha256": any,
+         "packages": {"linux": {"package": "l.rgplugin", "sha256": "abc"}}},
+        // An entry of its own with no address isn't the registry's folder.
+        {"id": "g-no-address", "name": "g", "version": "1.0.0", "sha256": any},
+        {"id": "h-no-address", "name": "h", "version": "1.0.0", "sha256": any, "packages": {"windows": good}},
+    ])
+    .to_string();
+    let got = |platform: &str| -> Vec<(String, String)> {
+        registry::parse_for(&text, url, Some(platform)).unwrap().into_iter().map(|e| (e.id, e.package)).collect()
+    };
+    let row = |id: &str, package: &str| {
+        (id.to_string(), if package.is_empty() { String::new() } else { format!("https://plugins.rustgis.app/{package}") })
+    };
+    assert_eq!(
+        got("linux"),
+        [
+            row("a-no-address", ""),
+            row("b-no-hash", ""),
+            row("c-not-an-object", ""),
+            row("d-bad-size", ""),
+            row("e-own-too", ""),
+            row("h-no-address", ""),
+        ]
+    );
+    assert_eq!(
+        got("windows"),
+        [
+            row("a-no-address", "w.rgplugin"),
+            row("b-no-hash", "w.rgplugin"),
+            row("c-not-an-object", "w.rgplugin"),
+            row("d-bad-size", "w.rgplugin"),
+            row("e-own-too", "w.rgplugin"),
+            row("f-only-bad", "any.rgplugin"),
+            row("h-no-address", "w.rgplugin"),
+        ]
+    );
+    // macOS isn't named anywhere: the entry's own package, where it has one.
+    assert_eq!(
+        got("macos"),
+        [
+            row("a-no-address", ""),
+            row("b-no-hash", ""),
+            row("c-not-an-object", ""),
+            row("d-bad-size", ""),
+            row("e-own-too", "any.rgplugin"),
+            row("f-only-bad", "any.rgplugin"),
+            row("h-no-address", "")
+        ]
+    );
+    // Skipped packages are said, with how many and which (the first five); the platforms this
+    // version doesn't know and a registry read whole say nothing.
+    let (_, notice) = registry::parse_noting(&text, url, Some("windows")).unwrap();
+    let notice = notice.unwrap();
+    // A plugin left with no package at all is said as a plugin skipped, first.
+    assert!(notice.starts_with("1 plugin(s) in the plugin registry were skipped") && notice.contains(": g-no-address; "), "{notice}");
+    assert!(notice.contains("; 7 package(s) for a platform in the plugin registry were skipped"), "{notice}");
+    assert!(
+        notice.ends_with(": a-no-address (Linux), b-no-hash (Linux), c-not-an-object (Linux), d-bad-size (Linux), e-own-too (Linux), …"),
+        "{notice}"
+    );
+    // An invalid shared fallback beside good platform packages is counted on every platform.
+    let fallback = json!([{"id": "shared", "name": "Shared", "version": "1.0.0",
+        "package": "http://insecure.example.org/a.rgplugin", "sha256": any,
+        "packages": {"windows": good}}])
+    .to_string();
+    for platform in ["windows", "linux", "macos"] {
+        let (entries, notice) = registry::parse_noting(&fallback, url, Some(platform)).unwrap();
+        assert_eq!(entries.len(), 1);
+        let notice = notice.unwrap();
+        assert!(notice.contains("1 package(s)") && notice.ends_with("shared (shared)"), "{platform}: {notice}");
+        assert_eq!(entries[0].available(), platform == "windows");
+    }
+    let clean = json!([
+        {"id": "ok", "name": "ok", "version": "1.0.0", "packages": {"windows": good, "plan9": {"package": "p.rgplugin", "sha256": lin}}},
+        // `null` is no packages: the entry's own package, as without the field.
+        {"id": "null-packages", "name": "n", "version": "1.0.0", "package": "any.rgplugin", "sha256": any, "packages": null},
+    ])
+    .to_string();
+    let (entries, notice) = registry::parse_noting(&clean, url, Some("linux")).unwrap();
+    assert_eq!(notice, None);
+    assert_eq!(
+        entries.iter().map(|e| (e.id.as_str(), e.package.as_str())).collect::<Vec<_>>(),
+        [("null-packages", "https://plugins.rustgis.app/any.rgplugin"), ("ok", "")]
+    );
+    // What is listed without a package always names a platform that has one.
+    for platform in ["linux", "macos", "windows"] {
+        for e in registry::parse_for(&text, url, Some(platform)).unwrap() {
+            assert!(e.available() || !e.platforms().is_empty(), "{platform}: {}", e.id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// plugin settings (#1261)
+
+/// The plugins folder of the settings tests: not the user's.
+fn plugins_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("rustgis-test-plugin-settings-{}", std::process::id()))
+}
+
+/// Where the plugins folder in use keeps plugin settings.
+fn settings_dir() -> std::path::PathBuf {
+    crate::store::dir().unwrap().join("settings")
+}
+
+/// The lock of [`store_lock`], with the plugins folder one of the tests' own and no settings in it.
+fn fresh_settings() -> std::sync::MutexGuard<'static, ()> {
+    let held = store_lock();
+    crate::store::set_dir(Some(plugins_dir()));
+    let _ = std::fs::remove_dir_all(settings_dir());
+    held
+}
+
+/// Runs the forwarding command of the test plugin `id`: it sends `op` with `params` to the host.
+fn forwarded(id: &str, op: &str, params: Value) -> Result<Value, String> {
+    let cmd = crate::command(&format!("plugin:{id}/f")).unwrap();
+    crate::run_command(&cmd, &mut Recorder::default(), &json!({"op": op, "params": params}))
+}
+
+fn remembered(id: &str) -> Result<Value, String> {
+    forwarded(id, "host.settings", json!({}))
+}
+
+fn remember(id: &str, values: Value) -> Result<Value, String> {
+    forwarded(id, "host.setSettings", json!({"values": values}))
+}
+
+#[test]
+fn plugin_settings_are_kept_per_plugin_across_updates_and_toggles() {
+    let _store = fresh_settings();
+    load("settings-a", &[]);
+    load("settings-b", &[]);
+    assert_eq!(remembered("settings-a").unwrap(), json!({}));
+
+    // Merged at the top level; the answer is the whole object.
+    let first = json!({"favourites": ["l:123", "l:456"], "unit": "m", "nested": {"x": null}});
+    assert_eq!(remember("settings-a", first).unwrap(), json!({"favourites": ["l:123", "l:456"], "unit": "m", "nested": {"x": null}}));
+    let both = json!({"favourites": ["l:123", "l:456"], "nested": {"x": null}, "limit": 5});
+    assert_eq!(remember("settings-a", json!({"unit": null, "limit": 5})).unwrap(), both);
+    assert_eq!(remembered("settings-a").unwrap(), both);
+    let on_disk = std::fs::read_to_string(settings_dir().join("settings-a.json")).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&on_disk).unwrap(), json!({"version": 1, "values": both}));
+    assert!(!on_disk.contains(char::is_whitespace), "compact: {on_disk}");
+
+    // Another plugin has its own, and a request can't name whose to read.
+    assert_eq!(remembered("settings-b").unwrap(), json!({}));
+    let named = forwarded("settings-b", "host.settings", json!({"id": "settings-a", "plugin": "settings-a"}));
+    assert_eq!(named.unwrap(), json!({}));
+    remember("settings-b", json!({"unit": "ft"})).unwrap();
+    assert_eq!(remembered("settings-a").unwrap(), both);
+
+    // The host never sees these requests: they need nothing of it, and no permission.
+    let cmd = crate::command("plugin:settings-a/f").unwrap();
+    let mut host = Recorder::default();
+    let params = json!({"op": "host.setSettings", "params": {"values": {"seen": true}}});
+    crate::run_command(&cmd, &mut host, &params).unwrap();
+    assert!(host.ops.is_empty(), "{:?}", host.ops);
+
+    // Bad values are errors that change nothing.
+    for bad in [json!({}), json!({"values": null}), json!({"values": []}), json!({"values": "x"})] {
+        let e = forwarded("settings-a", "host.setSettings", bad).unwrap_err();
+        assert!(e.contains("values must be a JSON object"), "{e}");
+    }
+    assert_eq!(remembered("settings-a").unwrap()["limit"], 5);
+
+    // A new version of the plugin, turning it off and on, and unloading it keep them.
+    load("settings-a", &[]);
+    crate::set_enabled("settings-a", false).unwrap();
+    assert!(crate::command("plugin:settings-a/f").is_none(), "a disabled plugin runs nothing");
+    crate::set_enabled("settings-a", true).unwrap();
+    assert_eq!(remembered("settings-a").unwrap()["limit"], 5);
+    assert!(crate::unload("settings-a"));
+    load("settings-a", &[]);
+    assert_eq!(remembered("settings-a").unwrap()["limit"], 5);
+
+    // The limit holds through a plugin: exactly 64 KiB fits, one byte more is an error.
+    let exactly = "a".repeat(crate::settings::MAX_BYTES - 8);
+    assert!(remember("settings-b", json!({"unit": null, "x": exactly})).is_ok());
+    let e = remember("settings-b", json!({"x": format!("{exactly}a")})).unwrap_err();
+    assert!(e.contains("plugin settings exceed 65536 bytes"), "{e}");
+    assert_eq!(remembered("settings-b").unwrap(), json!({"x": exactly}));
+
+    // A folder that can't be written to is an error, and what was kept stays.
+    let blocked = std::env::temp_dir().join(format!("rustgis-test-plugin-settings-blocked-{}", std::process::id()));
+    std::fs::write(&blocked, b"not a folder").unwrap();
+    crate::store::set_dir(Some(blocked.clone()));
+    let e = remember("settings-a", json!({"unit": "yd"})).unwrap_err();
+    // Whether the folder can't be read (Unix) or only not written (elsewhere), nothing is saved.
+    assert!(e.contains("the settings of 'settings-a'"), "{e}");
+    assert!(!e.contains(&*blocked.display().to_string()), "the plugin isn't told where: {e}");
+    crate::store::set_dir(Some(plugins_dir()));
+    let _ = std::fs::remove_file(&blocked);
+    let with_seen = json!({"favourites": ["l:123", "l:456"], "nested": {"x": null}, "limit": 5, "seen": true});
+    assert_eq!(remembered("settings-a").unwrap(), with_seen);
+
+    // A damaged record is an error, never `{}` and never overwritten; uninstalling erases it.
+    std::fs::write(settings_dir().join("settings-a.json"), "{").unwrap();
+    let e = remembered("settings-a").unwrap_err();
+    assert!(e.contains("damaged"), "{e}");
+    assert!(remember("settings-a", json!({"unit": "yd"})).is_err());
+    assert_eq!(std::fs::read_to_string(settings_dir().join("settings-a.json")).unwrap(), "{");
+    crate::settings::remove("settings-a").unwrap();
+    assert_eq!(remembered("settings-a").unwrap(), json!({}));
+    crate::unload("settings-a");
+    crate::unload("settings-b");
+}
+
+#[test]
+fn plugin_settings_are_for_commands_not_tools() {
+    let _store = fresh_settings();
+    let plugin = load("settings-tool", &[]);
+    // The tool `t` sends its params to the host as a request (see `testing`).
+    let job = |params: Value| crate::tools::Job {
+        plugin: plugin.clone(),
+        name: "Remember".into(),
+        request: json!({"abi": 1, "kind": "tool", "id": "t", "params": params, "layers": {}, "lang": "en"}),
+    };
+    let control = crate::tools::Control::default();
+    for op in ["host.settings", "host.setSettings"] {
+        let e = job(json!({"op": op, "params": {"values": {"messages": ["one"]}}})).run(&control).unwrap_err();
+        assert!(e.contains(&format!("tools can't use '{op}'")), "{e}");
+    }
+    assert_eq!(remembered("settings-tool").unwrap(), json!({}));
+    assert!(!settings_dir().join("settings-tool.json").exists());
+    // A process plugin's tool request goes to the host it was given (a tool's host refuses it), not the settings.
+    let dir = process_folder("proc-settings-tool", &[]);
+    let p = crate::prepare(Package::from_dir(&dir).unwrap(), "test").unwrap();
+    let tool = json!({"abi": 1, "kind": "tool", "id": "f", "params": {"op": "host.setSettings", "params": {"values": {"a": 1}}}, "layers": {}, "lang": "en"});
+    let mut host = Recorder::default();
+    let e = crate::call(&p, &mut host, &tool, true).unwrap_err();
+    assert!(e.contains("no 'host.setSettings'"), "{e}");
+    assert_eq!(host.ops, ["host.setSettings"]);
+    assert_eq!(crate::settings::read("proc-settings-tool").unwrap(), json!({}));
+    crate::unload("settings-tool");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn plugin_settings_reach_process_plugins() {
+    let _store = fresh_settings();
+    let dir = process_folder("proc-settings", &[]);
+    let p = crate::prepare(Package::from_dir(&dir).unwrap(), "test").unwrap();
+    let request =
+        |op: &str, params: Value| json!({"abi": 1, "kind": "command", "id": "f", "params": {"op": op, "params": params}, "lang": "en"});
+    let mut host = Recorder::default();
+    let saved = json!({"a": [1, {"b": null}]});
+    let set = crate::call(&p, &mut host, &request("host.setSettings", json!({"values": saved})), false).unwrap();
+    assert_eq!(set, json!({"a": [1, {"b": null}]}));
+    assert_eq!(crate::call(&p, &mut host, &request("host.settings", json!({})), false).unwrap(), set);
+    assert!(host.ops.is_empty(), "answered before the host: {:?}", host.ops);
+    assert!(settings_dir().join("proc-settings.json").is_file());
+    let e = crate::call(&p, &mut host, &request("host.setSettings", json!({"values": 1})), false).unwrap_err();
+    assert!(e.contains("values must be a JSON object"), "{e}");
+    // Other requests still reach the host.
+    assert_eq!(crate::call(&p, &mut host, &request("host.echo", json!({"a": 1})), false).unwrap(), json!({"a": 1}));
+    assert_eq!(host.ops, ["host.echo"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn plugin_settings_answer_session_programs_between_commands() {
+    let _store = fresh_settings();
+    let (p, dir) = session_plugin("sess-settings");
+    let mut host = Recorder::default();
+    let forward =
+        |op: &str, params: Value| json!({"abi": 1, "kind": "command", "id": "f", "params": {"op": op, "params": params}, "lang": "en"});
+    // Inside a command.
+    let during = forward("host.setSettings", json!({"values": {"during": 1}}));
+    assert_eq!(crate::call(&p, &mut host, &during, false).unwrap(), json!({"during": 1}));
+    // Between commands: the program asks when it likes, and is answered by its own id.
+    let later = json!({"abi": 1, "kind": "command", "id": "k", "params": {"op": "host.setSettings", "params": {"values": {"between": 2}}}, "lang": "en"});
+    assert_eq!(crate::call(&p, &mut host, &later, false).unwrap(), "asked");
+    poll_until("sess-settings", &mut host, |polled, _| polled.handled > 0);
+    let heard = crate::call(&p, &mut host, &command("v"), false).unwrap();
+    assert_eq!(heard["answers"], json!([{"ok": {"during": 1, "between": 2}, "id": "a2"}]));
+    assert!(host.ops.is_empty(), "answered before the host: {:?}", host.ops);
+    assert_eq!(crate::settings::read("sess-settings").unwrap(), json!({"during": 1, "between": 2}));
+    crate::session::stop("sess-settings");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn plugin_settings_are_erased_only_by_uninstalling() {
+    let _store = fresh_settings();
+    let plugins = std::env::temp_dir().join(format!("rustgis-test-settings-store-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&plugins);
+    crate::store::set_dir(Some(plugins.clone()));
+    let file = settings_dir().join("settings-store.json");
+    let package = testing::package("settings-store", &[]);
+    crate::store::install_bytes(&package).unwrap();
+    remember("settings-store", json!({"favourites": ["l:1"]})).unwrap();
+
+    // Installing a new version, turning it off and on, and forgetting it for this run keep them.
+    crate::store::install_bytes(&package).unwrap();
+    crate::store::set_enabled("settings-store", false).unwrap();
+    crate::store::set_enabled("settings-store", true).unwrap();
+    crate::unload("settings-store");
+    assert!(file.is_file());
+    crate::store::install_bytes(&package).unwrap();
+    assert_eq!(remembered("settings-store").unwrap(), json!({"favourites": ["l:1"]}));
+
+    // Uninstalling erases them: a plugin installed again starts with none.
+    crate::store::uninstall("settings-store").unwrap();
+    assert!(!file.exists() && crate::get("settings-store").is_none());
+    crate::store::install_bytes(&package).unwrap();
+    assert_eq!(remembered("settings-store").unwrap(), json!({}));
+
+    // A step of the uninstall that fails (here the plugins folder can't be written) leaves the
+    // settings with the plugin still installed.
+    remember("settings-store", json!({"favourites": ["l:2"]})).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&plugins).unwrap().permissions();
+        std::fs::set_permissions(&plugins, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let failed = crate::store::uninstall("settings-store");
+        std::fs::set_permissions(&plugins, mode).unwrap();
+        // Root writes anyway: then it was uninstalled, and that is checked below instead.
+        if failed.is_err() {
+            assert!(file.is_file() && plugins.join("settings-store.rgplugin").is_file());
+            assert_eq!(remembered("settings-store").unwrap(), json!({"favourites": ["l:2"]}));
+        } else {
+            crate::store::install_bytes(&package).unwrap();
+            remember("settings-store", json!({"favourites": ["l:2"]})).unwrap();
+        }
+    }
+
+    // A record that can't be erased: said once the plugin is gone, and the record stays.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let e = crate::store::uninstall("settings-store").unwrap_err();
+    assert!(e.contains("couldn't erase the saved settings of 'settings-store'") && e.contains("the plugin was uninstalled"), "{e}");
+    assert!(crate::get("settings-store").is_none() && !plugins.join("settings-store.rgplugin").exists() && file.is_dir());
+
+    // A damaged record doesn't: erasing is what clears it.
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, "{").unwrap();
+    crate::store::install_bytes(&package).unwrap();
+    crate::store::uninstall("settings-store").unwrap();
+    assert!(!file.exists() && crate::get("settings-store").is_none() && !plugins.join("settings-store.rgplugin").exists());
+
+    // A development folder that shadows an installed copy: removing it leaves the copy, and what
+    // the copy remembered.
+    crate::store::install_bytes(&package).unwrap();
+    remember("settings-store", json!({"favourites": ["l:3"]})).unwrap();
+    let folder = plugins.join("dev");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("plugin.json"), testing::manifest("settings-store", &[])).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), testing::wasm()).unwrap();
+    crate::store::install_path(&folder).unwrap();
+    assert_eq!(crate::get("settings-store").map(|p| p.source.clone()), Some(folder.display().to_string()));
+    crate::store::uninstall("settings-store").unwrap();
+    assert!(file.is_file() && plugins.join("settings-store.rgplugin").is_file());
+    assert!(crate::store::load_installed().iter().all(|e| !e.contains("settings-store")));
+    assert_eq!(remembered("settings-store").unwrap(), json!({"favourites": ["l:3"]}));
+    crate::store::uninstall("settings-store").unwrap();
+    assert!(!file.exists());
+
+    // A development folder with no installed copy: nothing else owns its settings, so they go.
+    crate::store::install_path(&folder).unwrap();
+    remember("settings-store", json!({"favourites": ["l:4"]})).unwrap();
+    crate::store::uninstall("settings-store").unwrap();
+    assert!(!file.exists() && crate::get("settings-store").is_none());
+    let _ = std::fs::remove_dir_all(&plugins);
+}
+
+#[test]
+fn installing_is_refused_with_the_reason_where_plugins_cant_be_installed() {
+    assert_eq!(crate::allowed(true), Ok(()));
+    let refused = crate::allowed(false);
+    assert_eq!(refused, Err(crate::NOT_INSTALLED_HERE.to_string()));
+    assert!(crate::NOT_INSTALLED_HERE.contains("iOS"));
+    // Where plugins can be installed, installing goes on to read the package.
+    if crate::INSTALLS {
+        assert!(crate::store::install_bytes(b"not a package").is_err_and(|e| e != crate::NOT_INSTALLED_HERE));
+    }
+    // Refused as on iOS: both ways in say why before reading anything.
+    crate::refuse_installs_on_this_thread(true);
+    let bytes = crate::store::install_bytes(b"not a package").err();
+    let path = crate::store::install_path(std::path::Path::new("no-such.rgplugin")).err();
+    crate::refuse_installs_on_this_thread(false);
+    assert_eq!(bytes.as_deref(), Some(crate::NOT_INSTALLED_HERE));
+    assert_eq!(path.as_deref(), Some(crate::NOT_INSTALLED_HERE));
 }

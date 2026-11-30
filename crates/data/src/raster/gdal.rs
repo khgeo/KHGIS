@@ -1,5 +1,5 @@
 //! GDAL, optionally, for rasters: formats the built-in readers don't know (JPEG 2000, ERDAS
-//! Imagine, SRTM HGT, DTED, NetCDF, HDF, ENVI, SAGA…) read through GDAL's `gdal_translate` when it
+//! Imagine, NetCDF, HDF, ENVI, SAGA…) read through GDAL's `gdal_translate` when it
 //! is installed.
 //!
 //! A file (or one of its subdatasets, such as a NetCDF variable) is converted once into a
@@ -16,8 +16,8 @@ use crate::{DataError, Result};
 /// Raster file types read through GDAL. (Not `.vrt`, which can point GDAL at any file on the
 /// machine, nor `.xyz`, more often a point cloud than a grid.)
 pub const EXTENSIONS: &[&str] = &[
-    "jp2", "j2k", "img", "hgt", "dem", "dt0", "dt1", "dt2", "nc", "nc4", "hdf", "hdf5", "h5", "he5", "bil", "bsq", "bip", "envi", "grd",
-    "rst", "sdat", "kea", "ers", "ntf", "nitf", "ecw", "sid", "gsb", "bt", "rsw",
+    "jp2", "j2k", "img", "dem", "nc", "nc4", "hdf", "hdf5", "h5", "he5", "bil", "bsq", "bip", "envi", "grd", "rst", "sdat", "kea", "ers",
+    "ntf", "nitf", "ecw", "sid", "gsb", "bt", "rsw",
 ];
 
 /// Most subdatasets listed from one file.
@@ -39,10 +39,8 @@ fn drivers(src: &Path) -> Result<&'static [&'static str]> {
         "jp2" | "j2k" => &["JP2OpenJPEG", "JP2KAK", "JP2ECW", "JP2MrSID"],
         // ERDAS Imagine, or raw cells with an ENVI or EHdr `.hdr` header beside them.
         "img" => &["HFA", "ENVI", "EHdr"],
-        "hgt" => &["SRTMHGT"],
         // A USGS DEM, or a GTOPO30 tile.
         "dem" => &["USGSDEM", "EHdr"],
-        "dt0" | "dt1" | "dt2" => &["DTED"],
         // NetCDF-4 is HDF5, and either driver may be the one built.
         "nc" | "nc4" | "hdf5" | "h5" | "he5" => &["netCDF", "HDF5", "HDF5Image"],
         "hdf" => &["HDF4", "HDF4Image", "HDF5", "HDF5Image"],
@@ -73,9 +71,10 @@ pub fn available() -> bool {
     program("gdal_translate").is_some() && program("gdalinfo").is_some()
 }
 
-/// Whether a file's contents are JPEG 2000 (see [`super::jpeg2000_extension`]).
-pub fn is_jpeg2000(bytes: &[u8]) -> bool {
-    super::jpeg2000_extension(bytes).is_some()
+/// Whether a test that needs GDAL's raster programs runs: skipped without them, unless
+/// `RUSTGIS_REQUIRE_GDAL` is set, when it fails on the `Err` instead.
+pub fn test_runs() -> std::result::Result<bool, String> {
+    external::test_runs("RUSTGIS_REQUIRE_GDAL", "GDAL's raster programs (gdal_translate and gdalinfo)", available())
 }
 
 /// What converting a file's contents made: the GeoTIFF's bytes, and whether the raster was taken
@@ -114,7 +113,7 @@ pub fn convert_jpeg2000(bytes: Vec<u8>, crs: Option<&str>, max: u64) -> Result<C
     // Keep that working-space budget separate from the final GeoTIFF's size limit.
     let budget = (bytes.len() as u64).saturating_add(max.saturating_mul(3));
     drop(bytes);
-    let c = convert_in(dir.path(), &src, None, crs, Some(budget))?;
+    let c = crate::provenance::without(|| convert_in(dir.path(), &src, None, crs, Some(budget)))?;
     // A GeoTIFF is larger than the JPEG 2000 it came from (Sentinel-2's about twice).
     if std::fs::metadata(&c.path)?.len() > max {
         return Err(DataError::Format(format!(
@@ -126,66 +125,196 @@ pub fn convert_jpeg2000(bytes: Vec<u8>, crs: Option<&str>, max: u64) -> Result<C
 }
 
 fn missing() -> DataError {
-    DataError::Unsupported(
+    DataError::Unsupported(missing_text(crate::no_programs_here()))
+}
+
+/// Why a raster format read through GDAL can't be read: GDAL isn't installed, or (`here` names
+/// it) this build runs no programs, where installing it wouldn't help.
+fn missing_text(here: &str) -> String {
+    if here.is_empty() {
         "this raster format needs GDAL: install it (gdal_translate and gdalinfo on the PATH, or RUSTGIS_GDAL_BIN naming their folder) and add the file again"
-            .into(),
-    )
+            .into()
+    } else {
+        format!(
+            "this raster format is read through GDAL, a program {here} can't run: convert the file to a GeoTIFF on a computer and add that"
+        )
+    }
+}
+
+/// What an ER Mapper header says it opens: every `DataSetType` and `DataFile` line's value, read
+/// once ([`ers_header`]) for both the check ([`check_ers`]) and the inputs ([`observe_ers`]).
+#[derive(Debug)]
+struct ErsHeader {
+    types: Vec<String>,
+    data_files: Vec<String>,
+}
+
+/// A header is a few kilobytes of text.
+const MAX_ERS_HEADER: u64 = 1 << 20;
+
+/// Reads an ER Mapper header once, its bytes recorded as an input; `None` for a file that isn't
+/// one (not `.ers`). Refused when it isn't a file (a pipe would never finish being read) or is
+/// larger than [`MAX_ERS_HEADER`].
+fn ers_header(src: &Path) -> Option<Result<ErsHeader>> {
+    use std::io::Read;
+    if !src.extension().is_some_and(|e| e.eq_ignore_ascii_case("ers")) {
+        return None;
+    }
+    let read = || -> Result<ErsHeader> {
+        let meta = std::fs::metadata(src)?;
+        if !meta.is_file() {
+            return Err(DataError::Format("not a file: an ER Mapper header is one".into()));
+        }
+        if meta.len() > MAX_ERS_HEADER {
+            return Err(DataError::Format("too large for an ER Mapper header".into()));
+        }
+        let file = std::fs::File::open(src)?;
+        let mut bytes = Vec::new();
+        (&file).take(MAX_ERS_HEADER + 1).read_to_end(&mut bytes)?;
+        // Grown since it was measured.
+        if bytes.len() as u64 > MAX_ERS_HEADER {
+            return Err(DataError::Format("too large for an ER Mapper header".into()));
+        }
+        crate::provenance::buffer(src, &file, &bytes);
+        let text = String::from_utf8_lossy(&bytes);
+        // Every line naming a key, so a second one can't hide behind the first.
+        let values = |key: &str| {
+            // GDAL ends a line at a carriage return too.
+            text.split(['\r', '\n'])
+                .filter_map(|l| l.split_once('='))
+                .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+                .map(|(_, v)| v.trim().trim_matches('"').to_string())
+                .collect::<Vec<_>>()
+        };
+        Ok(ErsHeader { types: values("DataSetType"), data_files: values("DataFile") })
+    };
+    Some(read())
+}
+
+impl ErsHeader {
+    /// Only raw data of its own: each type's first word, so trailing text can't change it. No
+    /// type at all is raw data to GDAL (only `Translated` links).
+    fn own_data(&self) -> bool {
+        self.types.iter().all(|t| t.split_whitespace().next().is_some_and(|w| w.trim_matches('"').eq_ignore_ascii_case("ERStorage")))
+    }
+}
+
+/// Whether an ER Mapper `DataFile` names a file beside its header (GDAL before 3.12 follows `../`).
+fn beside(name: &str) -> bool {
+    !name.is_empty() && !matches!(name, "." | "..") && !name.contains(['/', '\\', ':'])
 }
 
 /// Refuses an ER Mapper header that would open more than its own data: any but an `ERStorage` one
 /// (a `Translated` one's data file GDAL opens as any format, so a VRT beside it would read whatever
 /// it names), or one whose data file isn't a file beside it (GDAL before 3.12 follows `../`).
-/// Other files pass.
-fn plain_ers(src: &Path) -> Result<()> {
-    if !src.extension().is_some_and(|e| e.eq_ignore_ascii_case("ers")) {
-        return Ok(());
-    }
-    // A header is a few kilobytes of text.
-    const MAX_HEADER: u64 = 1 << 20;
-    let meta = std::fs::metadata(src)?;
-    // A pipe or device named `.ers` would never finish being read.
-    if !meta.is_file() {
-        return Err(DataError::Format("not a file: an ER Mapper header is one".into()));
-    }
-    if meta.len() > MAX_HEADER {
-        return Err(DataError::Format("too large for an ER Mapper header".into()));
-    }
-    let text = String::from_utf8_lossy(&std::fs::read(src)?).into_owned();
-    // Every line naming a key, so a second one can't hide behind the first.
-    let values = |key: &str| {
-        // GDAL ends a line at a carriage return too.
-        text.split(['\r', '\n'])
-            .filter_map(|l| l.split_once('='))
-            .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key))
-            .map(|(_, v)| v.trim().trim_matches('"').to_string())
-            .collect::<Vec<_>>()
-    };
-    // Only raw data of its own: each type's first word, so trailing text can't change it.
-    let own = |t: &String| t.split_whitespace().next().is_some_and(|w| w.trim_matches('"').eq_ignore_ascii_case("ERStorage"));
-    if !values("DataSetType").iter().all(own) {
+/// Other files (`None`) pass.
+fn check_ers(header: Option<Result<ErsHeader>>) -> Result<()> {
+    let Some(header) = header else { return Ok(()) };
+    let header = header?;
+    if !header.own_data() {
         return Err(DataError::Unsupported(
             "an ER Mapper header that isn't raw data of its own (DataSetType = ERStorage), such as one linking to another file, isn't read"
                 .into(),
         ));
     }
-    if values("DataFile").iter().any(|f| f.contains(['/', '\\', ':']) || f == "..") {
+    if header.data_files.iter().any(|f| f.contains(['/', '\\', ':']) || f == "..") {
         return Err(DataError::Unsupported("an ER Mapper header whose data file isn't beside it isn't read".into()));
     }
     Ok(())
 }
 
+/// Records the data file an ER Mapper header opens: each `DataFile` beside it, or, when it names
+/// none, GDAL's default, the header's name without `.ers`, when that file is there. Observing never
+/// adds a requirement to reading: what can't be listed (a header that couldn't be read, a data
+/// file elsewhere, a linked dataset's own inputs) leaves an incomplete mark on the header instead.
+fn observe_ers(src: &Path, header: Option<&Result<ErsHeader>>) {
+    if !crate::provenance::active() {
+        return;
+    }
+    let header = match header {
+        None => return,
+        Some(Ok(header)) => header,
+        Some(Err(e)) => {
+            crate::provenance::incomplete(src, &format!("the ER Mapper header couldn't be read ({e}): its data file isn't named"));
+            return;
+        }
+    };
+    if !header.own_data() {
+        crate::provenance::incomplete(src, "a linked ER Mapper dataset: the files its data file opens aren't named");
+    }
+    for name in &header.data_files {
+        if beside(name) {
+            let data = src.with_file_name(name);
+            if data.is_file() {
+                crate::provenance::path(&data);
+            } else {
+                crate::provenance::incomplete(src, "the data file the ER Mapper header names isn't there");
+            }
+        } else {
+            crate::provenance::incomplete(src, "the ER Mapper header names a data file not beside it, which isn't named");
+        }
+    }
+    if header.data_files.is_empty() {
+        let cells = src.with_extension("");
+        if cells.is_file() {
+            crate::provenance::path(&cells);
+        }
+    }
+}
+
+/// [`check_ers`] of a header read here, recording its data file ([`observe_ers`]).
+#[cfg(test)]
+fn plain_ers(src: &Path) -> Result<()> {
+    let header = ers_header(src);
+    observe_ers(src, header.as_ref());
+    check_ers(header)
+}
+
+fn is_vsi(s: &str) -> bool {
+    s.trim_start().get(..4).is_some_and(|p| p.eq_ignore_ascii_case("/vsi"))
+}
+
+/// Checks that `src` is an existing regular file on disk, never a GDAL `/vsi…` handler, folder
+/// or pipe.
+fn local_regular_file(src: &Path) -> Result<PathBuf> {
+    if is_vsi(&src.to_string_lossy()) {
+        return Err(DataError::Format(format!("{}: not a local file", src.display())));
+    }
+    let full = std::path::absolute(src).unwrap_or_else(|_| src.to_path_buf());
+    if is_vsi(&full.to_string_lossy()) {
+        return Err(DataError::Format(format!("{}: not a local file", src.display())));
+    }
+    let meta = std::fs::metadata(&full)?;
+    if !meta.is_file() {
+        return Err(DataError::Format(format!("{}: not a file", src.display())));
+    }
+    Ok(full)
+}
+
 /// The subdatasets of a file (NetCDF variables, HDF datasets): GDAL's name for each, and its
 /// description. Empty for a file that is one raster.
 pub fn subdatasets(src: &Path) -> Result<Vec<(String, String)>> {
-    subdatasets_with_budget(src, None)
+    subdatasets_with_budget(src, None, None)
 }
 
-/// Lists subdatasets with the downloaded raster's optional workspace budget.
-fn subdatasets_with_budget(src: &Path, workspace: Option<(&Path, u64)>) -> Result<Vec<(String, String)>> {
-    let full = std::path::absolute(src).unwrap_or_else(|_| src.to_path_buf());
+/// Lists subdatasets with the downloaded raster's optional workspace budget. `ers`: its ER Mapper
+/// header ([`ers_header`]), when the caller has read it already (and recorded what it names);
+/// otherwise read here.
+fn subdatasets_with_budget(
+    src: &Path,
+    workspace: Option<(&Path, u64)>,
+    ers: Option<Option<Result<ErsHeader>>>,
+) -> Result<Vec<(String, String)>> {
+    let full = local_regular_file(src)?;
+    crate::provenance::path(&full);
     // Its type and header first, so a file that isn't read says so whether GDAL is installed or not.
     let drivers = drivers(&full)?;
-    plain_ers(&full)?;
+    let header = ers.unwrap_or_else(|| {
+        let header = ers_header(&full);
+        observe_ers(&full, header.as_ref());
+        header
+    });
+    check_ers(header)?;
     let gdalinfo = program("gdalinfo").ok_or_else(missing)?;
     let mut c = command(gdalinfo, drivers);
     // With the metadata (`-nomd` would drop the SUBDATASETS domain too, `-mdd` or not).
@@ -291,6 +420,49 @@ pub fn convert(src: &Path, layer: Option<&str>, crs: Option<&str>) -> Result<Con
     convert_in(&dir, src, layer, crs, None)
 }
 
+/// Whether WKT text embeds a PROJ grid extension, grid file or pipeline directive that GDAL or
+/// PROJ would open or execute.
+fn wkt_embeds_proj_or_files(c: &str, up: &str) -> bool {
+    if up.contains("PROJ4_GRIDS") || up.contains("PARAMETERFILE") || up.contains("/VSI") {
+        return true;
+    }
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    for (i, &b) in c.as_bytes().iter().enumerate() {
+        if b == b'+'
+            && let Some(rest) = c.get(i + 1..)
+        {
+            let key_len = rest.bytes().take_while(|&x| is_ident(x)).count();
+            if key_len > 0 {
+                let key = rest.get(..key_len).unwrap_or("");
+                let after_key = rest.get(key_len..).unwrap_or("").trim_start();
+                let val = after_key
+                    .strip_prefix('=')
+                    .map(|v| {
+                        let v = v.trim_start();
+                        let n = v.bytes().take_while(|&x| is_ident(x)).count();
+                        v.get(..n).unwrap_or("")
+                    })
+                    .unwrap_or("");
+                if super::crs::proj_key_refused(key, val) {
+                    return true;
+                }
+            }
+        }
+        if b == b'=' {
+            let before = c.get(..i).unwrap_or("").trim_end();
+            let key_len = before.bytes().rev().take_while(|&x| is_ident(x)).count();
+            let key = before.get(before.len().saturating_sub(key_len)..).unwrap_or("");
+            let after = c.get(i + 1..).unwrap_or("").trim_start();
+            let val_len = after.bytes().take_while(|&x| is_ident(x)).count();
+            let val = after.get(..val_len).unwrap_or("");
+            if !key.is_empty() && super::crs::proj_key_refused(key, val) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Whether a coordinate system given for GDAL is one: an authority code (`EPSG:32633`), an OGC
 /// URN, a PROJ string or WKT — never a file path or address, which GDAL would open.
 fn valid_crs(c: &str) -> bool {
@@ -306,27 +478,51 @@ fn valid_crs(c: &str) -> bool {
     let wkt = ["PROJCS", "GEOGCS", "PROJCRS", "GEOGCRS", "GEODCRS", "COMPD_CS", "COMPOUNDCRS", "LOCAL_CS", "ENGCRS", "BOUNDCRS"]
         .iter()
         .any(|k| up.starts_with(k))
-        && c.contains('[');
+        && c.contains('[')
+        && !wkt_embeds_proj_or_files(c, &up);
     // PROJ parameters that name grid or definition files PROJ would look up, or build a
     // pipeline, are refused (the same check as for typed definitions).
     let proj = c.starts_with("+proj=")
         && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " +=_.,-".contains(ch))
-        && !c.split('+').any(|kv| {
-            let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-            super::crs::proj_key_refused(k, v)
+        && c.split_whitespace().all(|token| {
+            token.strip_prefix('+').is_some_and(|rest| {
+                rest.split('+').all(|kv| {
+                    let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
+                    !k.is_empty() && !super::crs::proj_key_refused(k, v)
+                })
+            })
         });
     let urn = up.starts_with("URN:OGC:DEF:CRS:") && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ":._-".contains(ch));
     !c.chars().any(char::is_control) && (code(&up) || wkt || proj || urn)
 }
 
+fn is_driver_tag(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 /// The file a GDAL subdataset name points into: its quoted path (`NETCDF:"/d/x.nc":air`,
 /// `HDF4_SDS:UNKNOWN:"/d/x.hdf":0`), else what lies between the driver and the last colon.
 fn subdataset_file(name: &str) -> Option<&str> {
-    if let Some((_, rest)) = name.split_once('"') {
-        return rest.split_once('"').map(|(p, _)| p);
-    }
-    let (_, rest) = name.split_once(':')?;
-    rest.rsplit_once(':').map(|(p, _)| p)
+    let path = if name.contains('"') {
+        let (prefix, rest) = name.split_once('"')?;
+        let tags = prefix.strip_suffix(':')?;
+        if tags.is_empty() || !tags.split(':').all(is_driver_tag) {
+            return None;
+        }
+        let (path, tail) = rest.split_once('"')?;
+        if !tail.is_empty() && !tail.starts_with(':') {
+            return None;
+        }
+        path
+    } else {
+        let (driver, rest) = name.split_once(':')?;
+        if !is_driver_tag(driver) {
+            return None;
+        }
+        let (path, _) = rest.rsplit_once(':')?;
+        path
+    };
+    (!path.is_empty() && !is_vsi(path)).then_some(path)
 }
 
 /// Separates a cache key file's key from what the conversion found (JSON).
@@ -356,7 +552,14 @@ fn convert_in(dir: &Path, src: &Path, layer: Option<&str>, crs: Option<&str>, bu
     {
         return Err(DataError::Format(format!("crs '{c}': give an EPSG code (EPSG:32633), a PROJ string or WKT")));
     }
-    let full = std::path::absolute(src).unwrap_or_else(|_| src.to_path_buf());
+    let full = local_regular_file(src)?;
+    crate::provenance::path(&full);
+    // Read once: here when the inputs are being captured (a cached conversion still came from
+    // its data file), and for the check before converting.
+    let mut ers = crate::provenance::active().then(|| ers_header(&full));
+    if let Some(header) = &ers {
+        observe_ers(&full, header.as_ref());
+    }
     let layer = layer.map(str::trim).filter(|l| !l.is_empty());
     std::fs::create_dir_all(dir)?;
     external::prune(dir, ours, KEEP);
@@ -385,7 +588,7 @@ fn convert_in(dir: &Path, src: &Path, layer: Option<&str>, crs: Option<&str>, bu
     }
     let translate = program("gdal_translate").ok_or_else(missing)?;
     let drivers = drivers(&full)?;
-    let subs = subdatasets_with_budget(&full, workspace)?;
+    let subs = subdatasets_with_budget(&full, workspace, ers.take())?;
     let (input, picked) = if subs.is_empty() {
         if let Some(l) = layer {
             return Err(DataError::Format(format!("no subdataset '{l}': the file is one raster")));
@@ -497,8 +700,17 @@ mod tests {
     use std::process::Command;
 
     #[test]
+    fn where_programs_cant_run_the_message_says_so_instead_of_asking_for_an_install() {
+        assert!(missing_text("").contains("install it"));
+        let phone = missing_text("a phone");
+        assert!(phone.contains("a phone can't run") && !phone.contains("install"), "{phone}");
+    }
+
+    #[test]
     fn names() {
-        assert!(is_gdal_raster_name("/d/N45E006.HGT"));
+        assert!(is_gdal_raster_name("/d/G.IMG"));
+        // SRTM tiles and DTED are read natively (`raster::hgt`, `raster::dted`).
+        assert!(!is_gdal_raster_name("/d/N45E006.HGT") && !is_gdal_raster_name("n45.dt1"));
         assert!(is_gdal_raster_name("air.nc"));
         assert!(!is_gdal_raster_name("a.tif") && !is_gdal_raster_name("a.vrt"));
         assert_eq!(short_name("NETCDF:\"/d/air.nc\":air"), "air");
@@ -520,6 +732,9 @@ mod tests {
             "+proj=utm +zone=33 +datum=WGS84",
             "urn:ogc:def:crs:EPSG::2263",
             "PROJCS[\"x\",GEOGCS[\"y\"]]",
+            "GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]]]",
+            "GEOGCS[\"WGS 84\",EXTENSION[\"PROJ4\",\"+proj=longlat +datum=WGS84 +no_defs\"]]",
+            "PROJCRS[\"OSGB 1936 / British National Grid\",BASEGEOGCRS[\"OSGB 1936\"]]",
         ] {
             assert!(valid_crs(good), "{good}");
         }
@@ -538,13 +753,55 @@ mod tests {
             "+proj=pipeline +step +proj=hgridshift +grids=ntv2.gsb",
             "+proj=utm +zone=33 +vgrids=egm96_15.gtx",
             "+proj=deformation +xy_grids=a.tif",
+            "+proj=merc nadgrids=foo.gsb",
+            "+proj=merc+nadgrids=foo.gsb",
+            "+proj=defmodel +model=foo.json",
+            "+proj=tinshift +file=foo.json",
+            "+proj=hgridshift",
+            "GEOGCS[\"WGS 84\",EXTENSION[\"PROJ4\",\"+proj=defmodel +model=foo.json\"]]",
+            "GEOGCS[\"WGS 84\",EXTENSION[\"PROJ4\",\"+proj=merc nadgrids=foo.gsb\"]]",
+            "GEOGCS[\"WGS 84\",EXTENSION[\"PROJ4\",\"+proj=longlat +nadgrids=/tmp/grid.gsb\"]]",
+            "GEOGCS[\"WGS 84\",extension[\"proj4_grids\",\"ntv2_0.gsb\"]]",
+            "PROJCS[\"x\",GEOGCS[\"y\"],\"+geoidgrids=egm96.gtx\"]",
+            "PROJCS[\"x\",GEOGCS[\"y\"],\"+init=epsg:4326\"]",
+            "PROJCS[\"x\",GEOGCS[\"y\"],\"+proj=pipeline +step\"]",
+            "PROJCS[\"x\",GEOGCS[\"y\"],\"nadgrids=/tmp/grid.gsb\"]",
+            "PROJCS[\"x\",GEOGCS[\"y\"],\"geoidgrids=egm96.gtx\"]",
+            "BOUNDCRS[SOURCECRS[GEOGCRS[\"x\"]],TARGETCRS[GEOGCRS[\"y\"]],ABRIDGEDTRANSFORMATION[\"t\",PARAMETERFILE[\"f\",\"a.gsb\"]]]",
         ] {
             assert!(!valid_crs(bad), "{bad}");
         }
         assert_eq!(subdataset_file("NETCDF:\"/d/air.nc\":air"), Some("/d/air.nc"));
         assert_eq!(subdataset_file("HDF4_SDS:UNKNOWN:\"/d/x.hdf\":0"), Some("/d/x.hdf"));
         assert_eq!(subdataset_file("NETCDF:/d/air.nc:air"), Some("/d/air.nc"));
+        assert_eq!(subdataset_file("NETCDF:\"/d/x.nc\""), Some("/d/x.nc"));
         assert_ne!(subdataset_file("NETCDF:\"/d/air.nc.evil\":air"), Some("/d/air.nc"), "a longer name isn't the file");
+        for bad_sub in [
+            "NETCDF:/other/target:foo=\"/d/x.nc\"",
+            "NETCDF:/other/target:\"/d/x.nc\":air",
+            "NETCDF:\"/d/x.nc\"extra:air",
+            "\"/d/x.nc\":air",
+            "/d/x.nc:air",
+            "NETCDF::\"/d/x.nc\":air",
+            "NETCDF:\"\":air",
+            "NETCDF:\"/vsicurl/https://example.com/x.nc\":air",
+            "NETCDF:/vsicurl/https://example.com/x.nc:air",
+        ] {
+            assert_eq!(subdataset_file(bad_sub), None, "{bad_sub}");
+        }
+        // Virtual filesystems, missing paths and folders are refused before GDAL is looked for.
+        let tmp = tempfile::tempdir().unwrap();
+        let missing_nc = tmp.path().join("missing.nc");
+        let folder_nc = tmp.path().join("folder.nc");
+        std::fs::create_dir(&folder_nc).unwrap();
+        for p in
+            [Path::new("/vsicurl/https://example.com/x.nc"), Path::new("/VSIZIP/x.zip/x.nc"), missing_nc.as_path(), folder_nc.as_path()]
+        {
+            let err = subdatasets(p).unwrap_err().to_string();
+            assert!(!err.contains("needs GDAL"), "{}: {err}", p.display());
+            let err = convert_in(&tmp.path().join("cache"), p, None, None, None).unwrap_err().to_string();
+            assert!(!err.contains("needs GDAL"), "{}: {err}", p.display());
+        }
         // The same file however it is spelled; another isn't.
         let dir = std::env::temp_dir().join(format!("rustgis-same-file-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
@@ -568,7 +825,7 @@ mod tests {
     /// An ER Mapper header opens only its own data beside it: one linking to another file, or
     /// naming data elsewhere, is refused before GDAL runs (GDAL installed or not).
     #[test]
-    fn er_mapper_headers_open_only_their_own_data() {
+    fn er_mapper_provenance_includes_only_validated_companions() {
         let dir = tempfile::tempdir().unwrap();
         let header = |name: &str, lines: &str| {
             let p = dir.path().join(name);
@@ -576,7 +833,11 @@ mod tests {
             p
         };
         let plain = header("plain.ers", "\tDataSetType\t= ERStorage\n\tDataFile\t= \"plain.dat\"\n");
+        let captured = crate::provenance::Capture::start();
+        std::fs::write(dir.path().join("plain.dat"), b"cells").unwrap();
         assert!(plain_ers(&plain).is_ok());
+        assert!(captured.inputs().iter().any(|i| i.path == dir.path().join("plain.dat").display().to_string() && i.size == Some(5)));
+        drop(captured);
         let linked = header("linked.ers", "\tDataSetType\t= ERStorage\n\tdatasettype = Translated\n");
         assert!(plain_ers(&linked).is_err_and(|e| e.to_string().contains("ERStorage")));
         // Only raw data passes, whatever follows the type's word.
@@ -611,13 +872,90 @@ mod tests {
         assert!(plain_ers(Path::new("/nowhere/a.img")).is_ok());
     }
 
+    /// A reusable conversion must not acquire new ER Mapper validation through logging.
+    #[test]
+    fn er_mapper_provenance_keeps_conversion_cache_hits_compatible() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir(&cache).unwrap();
+        std::fs::write(dir.path().join("plain.dat"), b"cells").unwrap();
+        for data in ["plain.dat", "../linked.dat"] {
+            let src = dir.path().join("linked.ers");
+            std::fs::write(&src, format!("DatasetHeader Begin\nDataSetType = Translated\nDataFile = \"{data}\"\nDatasetHeader End\n"))
+                .unwrap();
+            let (len, modified) = stamp(&src).unwrap();
+            let key = format!("raster {CONVERSION}\n{}\nNone\nNone\n{len}\n{modified}", src.display());
+            let tag = format!("{:016x}", fnv1a(key.as_bytes()));
+            std::fs::write(cache.join(format!("{tag}.tif")), b"cached conversion").unwrap();
+            std::fs::write(cache.join(format!("{tag}.rkey")), format!("{key}{FOUND}{{}}")).unwrap();
+            for enabled in [false, true] {
+                let capture = enabled.then(crate::provenance::Capture::start);
+                assert!(convert_in(&cache, &src, None, None, None).is_ok());
+                if let Some(capture) = capture {
+                    let inputs = capture.inputs();
+                    assert!(inputs.iter().any(|i| i.path == src.display().to_string()));
+                    assert_eq!(inputs.iter().any(|i| i.path.ends_with("plain.dat")), data == "plain.dat");
+                    assert!(!inputs.iter().any(|i| i.path.ends_with("linked.dat")));
+                }
+            }
+        }
+    }
+
+    /// An ER Mapper header read for a cached conversion names its data file: the `DataFile`, or
+    /// GDAL's default without one; a header that can't be read, or a data file elsewhere, leaves
+    /// an incomplete mark on the header instead of a list that looks whole (#2639).
+    #[test]
+    fn er_mapper_provenance_names_the_default_cell_file_and_marks_what_it_cannot() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = dir.path().join("cache");
+        std::fs::create_dir(&cache).unwrap();
+        std::fs::write(dir.path().join("plain"), b"cells").unwrap();
+        // A cached conversion of `src`, so the header is read for the inputs alone.
+        let cached = |src: &Path| {
+            let (len, modified) = stamp(src).unwrap();
+            let key = format!("raster {CONVERSION}\n{}\nNone\nNone\n{len}\n{modified}", src.display());
+            let tag = format!("{:016x}", fnv1a(key.as_bytes()));
+            std::fs::write(cache.join(format!("{tag}.tif")), b"cached conversion").unwrap();
+            std::fs::write(cache.join(format!("{tag}.rkey")), format!("{key}{FOUND}{{}}")).unwrap();
+            let capture = crate::provenance::Capture::start();
+            assert!(convert_in(&cache, src, None, None, None).is_ok());
+            capture.inputs()
+        };
+        let src = dir.path().join("plain.ers");
+        let marks = |inputs: &[crate::provenance::Fingerprint]| inputs.iter().filter_map(|i| i.incomplete.clone()).collect::<Vec<_>>();
+        // No `DataFile`: the header's name without `.ers`, and no mark.
+        std::fs::write(&src, "DatasetHeader Begin\nDataSetType = ERStorage\nDatasetHeader End\n").unwrap();
+        let inputs = cached(&src);
+        assert!(inputs.iter().any(|i| i.path == dir.path().join("plain").display().to_string() && i.size == Some(5)), "{inputs:?}");
+        assert!(marks(&inputs).is_empty(), "{inputs:?}");
+        // A header larger than one is, never read: the header, marked.
+        std::fs::write(&src, "x".repeat((MAX_ERS_HEADER + 1) as usize)).unwrap();
+        let inputs = cached(&src);
+        assert!(!inputs.iter().any(|i| i.path.ends_with("plain")), "{inputs:?}");
+        let found = marks(&inputs);
+        assert!(found.len() == 1 && found[0].contains("too large"), "{found:?}");
+        // A data file elsewhere, and a linked dataset, are marked too.
+        std::fs::write(&src, "DatasetHeader Begin\nDataSetType = Translated\nDataFile = \"../far.dat\"\nDatasetHeader End\n").unwrap();
+        let found = marks(&cached(&src));
+        assert!(found.iter().any(|m| m.contains("not beside it")) && found.iter().any(|m| m.contains("linked")), "{found:?}");
+        // A data file that isn't there isn't named as read: the header is marked.
+        std::fs::write(&src, "DatasetHeader Begin\nDataFile = \"gone.dat\"\nDatasetHeader End\n").unwrap();
+        let inputs = cached(&src);
+        assert!(!inputs.iter().any(|i| i.path.ends_with("gone.dat")), "{inputs:?}");
+        assert!(marks(&inputs).iter().any(|m| m.contains("isn't there")), "{inputs:?}");
+        // A header whose type and data file are its own: its data file, no mark.
+        std::fs::write(&src, "DatasetHeader Begin\nDataSetType = ERStorage\nDataFile = \"plain\"\nDatasetHeader End\n").unwrap();
+        let inputs = cached(&src);
+        assert!(inputs.iter().any(|i| i.path.ends_with("plain")) && marks(&inputs).is_empty(), "{inputs:?}");
+    }
+
     /// A VRT renamed `.img` isn't opened as a VRT, so the raster it names isn't read.
     #[test]
     fn a_renamed_vrt_isnt_read_when_gdal_is_installed() {
-        let Some(translate) = program("gdal_translate") else { return };
-        if program("gdalinfo").is_none() {
+        if !test_runs().unwrap() {
             return;
         }
+        let translate = program("gdal_translate").unwrap();
         let dir = tempfile::tempdir().unwrap();
         let asc = dir.path().join("private.asc");
         std::fs::write(&asc, "ncols 1\nnrows 1\nxllcorner 0\nyllcorner 0\ncellsize 1\n7\n").unwrap();
@@ -639,13 +977,13 @@ mod tests {
         assert!(e.contains("not recognized"), "{e}");
     }
 
-    /// Runs only where GDAL is installed: a NetCDF file's variables, an HGT tile.
+    /// Runs only where GDAL is installed: a NetCDF file's variables.
     #[test]
-    fn converts_when_gdal_is_installed() {
-        let Some(translate) = program("gdal_translate") else { return };
-        if program("gdalinfo").is_none() {
+    fn raster_conversion_provenance_excludes_cache_files_when_gdal_is_installed() {
+        if !test_runs().unwrap() {
             return;
         }
+        let translate = program("gdal_translate").unwrap();
         let dir = std::env::temp_dir().join(format!("rustgis-gdal-raster-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -663,17 +1001,19 @@ mod tests {
             .arg(&img)
             .status()
             .is_ok_and(|s| s.success());
-        if !ok {
-            return;
-        }
+        assert!(ok, "gdal_translate couldn't make the ERDAS Imagine fixture");
         let cache = dir.join("cache");
+        let captured = crate::provenance::Capture::start();
         let c = convert_in(&cache, &img, None, None, None).unwrap();
         assert!(c.subdataset.is_none() && c.others.is_empty());
-        let r = crate::raster::read_path(&c.path).unwrap();
+        let r = crate::raster::read_converted(&img, &c).unwrap();
         assert_eq!((r.width, r.height), (4, 3));
         // The second time comes from the cache.
         let again = convert_in(&cache, &img, None, None, None).unwrap();
         assert_eq!(again.path, c.path);
+        crate::raster::read_converted(&img, &again).unwrap();
+        assert_eq!(captured.inputs().iter().map(|i| &i.path).collect::<Vec<_>>(), vec![&img.display().to_string()]);
+        drop(captured);
         assert!(convert_in(&cache, &img, Some("x"), None, None).is_err(), "no subdatasets");
         assert!(convert_in(&cache, &img, None, Some("-of"), None).is_err());
         let _ = std::fs::remove_dir_all(&dir);

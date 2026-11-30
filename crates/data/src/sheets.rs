@@ -5,12 +5,13 @@
 
 use std::io::Cursor;
 
-use calamine::{Data, ExcelDateTime, ExcelDateTimeType, Reader, Sheets, open_workbook_auto_from_rs};
+use calamine::{Data, ExcelDateTime, ExcelDateTimeType, Reader, Sheets, Xls, open_workbook_auto_from_rs, open_workbook_from_rs};
 
 use crate::io::{Columns, CsvOptions, columns_of, read_rows};
-use crate::{DataError, Dataset, ReadReport, Result};
+use crate::{DataError, Dataset, Field, FieldType, ReadReport, Result};
 
 mod biff;
+mod ods;
 
 /// Spreadsheet file types.
 pub const EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xlsb", "xls", "ods"];
@@ -27,10 +28,10 @@ pub fn is_sheet_name(name: &str) -> bool {
 
 /// The sheets of a workbook, in order.
 pub fn sheet_names(bytes: &[u8]) -> Result<Vec<String>> {
-    check_expansion(bytes)?;
+    let zip_checked = check_expansion(bytes)?;
     check_compound(bytes)?;
     guarded(|| {
-        let wb = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|e| DataError::Format(format!("spreadsheet: {e}")))?;
+        let wb = open_checked(bytes, zip_checked)?;
         Ok(wb.sheet_names())
     })
 }
@@ -50,7 +51,56 @@ fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 pub fn read(bytes: &[u8], name: &str, sheet: Option<&str>, opts: &CsvOptions) -> Result<(Dataset, ReadReport)> {
     let g = grid(bytes, sheet)?;
     let title = if g.names.len() > 1 { format!("{name} {}", g.pick) } else { name.to_string() };
-    let (ds, mut report) = read_rows(&g.headers, &g.rows, 0, &title, opts)?;
+    let (ds, mut report) = read_rows(&g.headers, &g.rows, 0, &title, opts, Some((&g.dates, &g.phantom_dates)))?;
+    let errors: usize = g.error_cells.iter().sum();
+    let rounded: usize = g.rounded_dates.iter().sum();
+    let headings: usize = g.header_error_cells.iter().sum();
+    let fields: Vec<Field> =
+        if errors > 0 || rounded > 0 || headings > 0 { g.headers.iter().map(|h| Field::new(h, FieldType::Text)).collect() } else { vec![] };
+    // A heading that is an error is named by its column letter: the column's name, not its data.
+    if headings > 0 {
+        let what = if headings == 1 {
+            "1 erroneous heading was named by its column letter".to_string()
+        } else {
+            format!("{headings} erroneous headings were named by their column letters")
+        };
+        report.messages.push(format!("{what}, {}", crate::io::named_fields(&fields, &g.header_error_cells)));
+    }
+    if errors > 0 {
+        let what = if errors == 1 { "1 spreadsheet error cell was".to_string() } else { format!("{errors} spreadsheet error cells were") };
+        let message = format!("{what} read as empty, in {}", crate::io::named_fields(&fields, &g.error_cells));
+        // Each error cell's value is read as empty: a value lost.
+        report.messages.push(crate::loss::Note::loss(crate::loss::LossCode::DroppedValue, message));
+        // A row with nothing but error cells is left out whole: a row lost, said on its own.
+        if g.empty_error_rows > 0 {
+            let what = if g.empty_error_rows == 1 {
+                "1 otherwise empty row with error cells was omitted".to_string()
+            } else {
+                format!("{} otherwise empty rows with error cells were omitted", g.empty_error_rows)
+            };
+            report.messages.push(crate::loss::Note::loss(crate::loss::LossCode::DroppedFeature, what));
+        }
+    }
+    if g.empty_phantom_rows > 0 {
+        let what = if g.empty_phantom_rows == 1 {
+            "1 row was omitted, as its only values were serial-60 dates (a day that never was), read as empty".to_string()
+        } else {
+            format!(
+                "{} rows were omitted, as their only values were serial-60 dates (a day that never was), read as empty",
+                g.empty_phantom_rows
+            )
+        };
+        report.messages.push(crate::loss::Note::loss(crate::loss::LossCode::DroppedFeature, what));
+    }
+    if rounded > 0 {
+        report.messages.push(crate::loss::Note::loss(
+            crate::loss::LossCode::ChangedRounded,
+            format!(
+                "{rounded} serial date values were rounded to the nearest microsecond, in {}",
+                crate::io::named_fields(&fields, &g.rounded_dates)
+            ),
+        ));
+    }
     let others: Vec<&str> = g.names.iter().filter(|n| **n != g.pick).map(String::as_str).take(20).collect();
     if !others.is_empty() {
         report.messages.push(format!("the workbook has more sheets ({}): add one with \"layer\"", others.join(", ")));
@@ -59,10 +109,10 @@ pub fn read(bytes: &[u8], name: &str, sheet: Option<&str>, opts: &CsvOptions) ->
 }
 
 /// The columns of one sheet of a workbook (`sheet` as [`read`] takes it), and those its geometry
-/// is read from when none are given.
-pub fn columns(bytes: &[u8], sheet: Option<&str>) -> Result<Columns> {
+/// is read from when none are given, respecting the supplied coordinate system.
+pub fn columns(bytes: &[u8], sheet: Option<&str>, crs: Option<crate::raster::Crs>) -> Result<Columns> {
     let g = grid(bytes, sheet)?;
-    Ok(columns_of(&g.headers, &g.rows))
+    columns_of(&g.headers, &g.rows, crs)
 }
 
 /// A sheet as text: the workbook's sheets, the one picked, its column names and its rows.
@@ -71,16 +121,39 @@ struct Grid {
     pick: String,
     headers: Vec<String>,
     rows: Vec<Vec<String>>,
+    dates: Vec<Option<FieldType>>,
+    rounded_dates: Vec<usize>,
+    /// Source cells whose spreadsheet error value became empty text, per source column.
+    error_cells: Vec<usize>,
+    /// Error-valued headings replaced with column letters, per source column.
+    header_error_cells: Vec<usize>,
+    /// Otherwise empty rows with errors, omitted by the existing blank-row rule.
+    empty_error_rows: usize,
+    /// Per column that isn't one of dates, the serial-60 cells read as empty.
+    phantom_dates: Vec<usize>,
+    /// Rows left out because their only values were serial-60 dates, read as empty.
+    empty_phantom_rows: usize,
 }
 
 fn grid(bytes: &[u8], sheet: Option<&str>) -> Result<Grid> {
-    check_expansion(bytes)?;
+    let zip_checked = check_expansion(bytes)?;
     check_compound(bytes)?;
-    guarded(|| grid_unguarded(bytes, sheet))
+    guarded(|| grid_unguarded(open_checked(bytes, zip_checked)?, sheet))
 }
 
-fn grid_unguarded(bytes: &[u8], sheet: Option<&str>) -> Result<Grid> {
-    let mut wb = open_workbook_auto_from_rs(Cursor::new(bytes)).map_err(|e| DataError::Format(format!("spreadsheet: {e}")))?;
+fn open_checked(bytes: &[u8], zip_checked: bool) -> Result<Sheets<Cursor<&[u8]>>> {
+    let reader = Cursor::new(bytes);
+    if zip_checked {
+        open_workbook_auto_from_rs(reader).map_err(|e| DataError::Format(format!("spreadsheet: {e}")))
+    } else {
+        // Embedded ZIP signatures may occur in XLS data. If ZIP preflight did not pass,
+        // never let format detection retry the same bytes as a ZIP-based workbook.
+        open_workbook_from_rs::<Xls<_>, _>(reader).map(Sheets::Xls).map_err(|e| DataError::Format(format!("spreadsheet: {e}")))
+    }
+}
+
+/// Reads a bounded workbook grid, retaining date types from cells rather than guessing ISO text.
+fn grid_unguarded(mut wb: Sheets<Cursor<&[u8]>>, sheet: Option<&str>) -> Result<Grid> {
     let names = wb.sheet_names();
     let pick = match sheet.map(str::trim).filter(|s| !s.is_empty()) {
         Some(s) => names
@@ -96,34 +169,175 @@ fn grid_unguarded(bytes: &[u8], sheet: Option<&str>) -> Result<Grid> {
     if h.saturating_mul(w) > MAX_CELLS {
         return Err(DataError::Format(format!("sheet '{pick}' is too large ({h} × {w} cells)")));
     }
-    let mut rows = range.rows().map(|r| r.iter().map(cell).collect::<Vec<String>>());
+    let header_at = range.rows().position(|r| r.iter().any(|c| !cell(c).trim().is_empty())).unwrap_or(0);
+    let mut rounded_dates = vec![0usize; w];
+    for row in range.rows().skip(header_at + 1) {
+        crate::progress::check()?;
+        for (k, d) in row.iter().enumerate() {
+            if let Data::DateTime(dt) = d {
+                let serial = dt.as_f64() + if is_1904(dt) { DAYS_1900_TO_1904 } else { 0.0 };
+                let adjusted = serial + if (1.0..60.0).contains(&serial) { 1.0 } else { 0.0 };
+                if !dt.is_duration()
+                    && serial >= 0.0
+                    && serial.floor() != 60.0
+                    && crate::date::serial_datetime(adjusted, -25_569).is_some_and(|(_, rounded)| rounded)
+                    && let Some(n) = rounded_dates.get_mut(k)
+                {
+                    *n += 1;
+                }
+            }
+        }
+    }
+    let dates = (0..w)
+        .map(|i| {
+            let mut ty = Some(FieldType::Date);
+            let mut seen = false;
+            for row in range.rows().skip(header_at + 1) {
+                crate::progress::check()?;
+                let Some(d) = row.get(i) else { continue };
+                let text = cell(d);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let temporal = matches!(d, Data::DateTime(t) if !t.is_duration()) || matches!(d, Data::DateTimeIso(_));
+                if !temporal {
+                    ty = None;
+                    break;
+                }
+                // A time without a day is kept as text. Invalid dates in an otherwise typed
+                // column become null and are counted after the rows are read.
+                if text.contains(':') && !text.contains(['T', 't']) {
+                    ty = None;
+                    break;
+                }
+                seen = true;
+                if text.contains(['T', 't']) {
+                    ty = Some(FieldType::DateTime);
+                }
+            }
+            Ok(if seen { ty } else { None })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    // Serial 60 is the 1900 system's 1900-02-29, a day that never was. A column of dates reads it
+    // as one that isn't a date (null, and counted); in a column of other things it is read as
+    // empty and counted here, as it would not be text of a day.
+    // Counted for the rows below the heading, each a value read as empty: kept, or left out as
+    // empty when it was all the row held.
+    let mut phantom_dates = vec![0usize; w];
+    let mut error_cells = vec![0usize; w];
+    // Error cells too are counted below the heading only: a title row's error is no cell of the
+    // table.
+    let mut rows = range.rows().enumerate().map(|(row, r)| {
+        let mut errors: Vec<usize> = Vec::new();
+        let mut phantom: Vec<usize> = Vec::new();
+        let cells = r
+            .iter()
+            .enumerate()
+            .map(|(k, d)| match (d, dates.get(k)) {
+                (Data::Error(_), _) => {
+                    errors.push(k);
+                    String::new()
+                }
+                (Data::DateTime(t), Some(None)) if is_phantom_day(t) => {
+                    phantom.push(k);
+                    String::new()
+                }
+                _ => cell(d),
+            })
+            .collect::<Vec<String>>();
+        (row, cells, errors, phantom)
+    });
+    let (mut empty_error_rows, mut empty_phantom_rows) = (0, 0);
+    let keep = |(_, cells, _, _): &(usize, Vec<String>, Vec<usize>, Vec<usize>)| cells.iter().any(|c| !c.trim().is_empty());
     // The first row with anything in it names the columns.
-    let headers: Vec<String> = rows.by_ref().find(|r| r.iter().any(|c| !c.trim().is_empty())).unwrap_or_default();
+    let (header_row, headers, _, _) = rows.by_ref().find(keep).unwrap_or_default();
     if headers.is_empty() {
         return Err(DataError::Format(format!("sheet '{pick}' is empty")));
     }
     // Columns without a heading are named by their letter, as the spreadsheet shows them (the
     // range starts at its first column with anything in it).
     let first_col = range.start().map(|(_, c)| c as usize).unwrap_or(0);
+    let source_header = range.rows().nth(header_row);
+    let mut header_error_cells = vec![0usize; w];
     let headers: Vec<String> = headers
         .into_iter()
         .enumerate()
-        .map(|(i, h)| if h.trim().is_empty() { column_letter(first_col + i) } else { h.trim().to_string() })
+        .map(|(i, h)| {
+            if matches!(source_header.and_then(|r| r.get(i)), Some(Data::Error(_)))
+                && let Some(n) = header_error_cells.get_mut(i)
+            {
+                *n = 1;
+            }
+            if h.trim().is_empty() { column_letter(first_col + i) } else { h.trim().to_string() }
+        })
         .collect();
-    let rows: Vec<Vec<String>> = rows.filter(|r| r.iter().any(|c| !c.trim().is_empty())).collect();
-    Ok(Grid { names, pick, headers, rows })
+    let rows = rows
+        .inspect(|(_, cells, errors, phantom)| {
+            for k in errors {
+                if let Some(n) = error_cells.get_mut(*k) {
+                    *n += 1;
+                }
+            }
+            // A data row left out whole, below the heading: one whose only values were error
+            // cells, or serial-60 dates, read as empty (one with both is said with the errors).
+            if cells.iter().all(|c| c.trim().is_empty()) {
+                if !errors.is_empty() {
+                    empty_error_rows += 1;
+                } else if !phantom.is_empty() {
+                    empty_phantom_rows += 1;
+                }
+            }
+            for k in phantom {
+                if let Some(n) = phantom_dates.get_mut(*k) {
+                    *n += 1;
+                }
+            }
+        })
+        .filter(keep)
+        .map(|(_, cells, _, _)| cells)
+        .collect();
+    Ok(Grid {
+        names,
+        pick,
+        headers,
+        rows,
+        dates,
+        rounded_dates,
+        error_cells,
+        header_error_cells,
+        empty_error_rows,
+        empty_phantom_rows,
+        phantom_dates,
+    })
 }
 
-/// A zipped workbook (`.xlsx`, `.ods`) that would inflate past [`crate::zip::MAX_TOTAL`] is
-/// refused before it is read: the archive's own reader inflates each part within that budget,
-/// checking its size and checksum against what the archive says (calamine trusts the headers).
-fn check_expansion(bytes: &[u8]) -> Result<()> {
-    if !bytes.starts_with(b"PK\x03\x04") {
-        return Ok(());
+/// Check every ZIP member before calamine opens it, without suffix or case filters. ODS
+/// eagerly materializes every sheet in its constructor, even for a names-only read. Cancel is
+/// looked at between members; inflating one member isn't interrupted. `false` permits only XLS.
+fn check_expansion(bytes: &[u8]) -> Result<bool> {
+    use crate::zip::Failure;
+    if !bytes.windows(4).any(|b| b == b"PK\x03\x04") {
+        return Ok(false);
     }
-    crate::zip::read_matching_within(bytes, |n| n.ends_with(".xml") || n.ends_with(".bin"), crate::zip::MAX_TOTAL)
-        .map(|_| ())
-        .map_err(|e| DataError::Format(format!("spreadsheet: {e}")))
+    let entries = match crate::zip::read_all_within(bytes, crate::zip::MAX_TOTAL) {
+        Ok(entries) => entries,
+        Err(Failure::Cancelled) => return Err(DataError::Cancelled),
+        // An .xls can hold these signatures in its data (an embedded workbook, a stray run of
+        // bytes): check_compound judges it. A member of an archive that does read is refused
+        // whatever precedes it.
+        Err(Failure::Layout(_)) if bytes.starts_with(COMPOUND) => return Ok(false),
+        Err(Failure::Layout(m) | Failure::Member(m)) => return Err(DataError::Format(format!("spreadsheet: {m}"))),
+    };
+    let is_ods = entries
+        .iter()
+        .any(|(name, data)| name.eq_ignore_ascii_case("mimetype") && data.starts_with(b"application/vnd.oasis.opendocument.spreadsheet"));
+    for (name, data) in entries {
+        crate::progress::check()?;
+        if is_ods && name.eq_ignore_ascii_case("content.xml") {
+            ods::check(&data, MAX_CELLS, crate::zip::MAX_TOTAL)?;
+        }
+    }
+    Ok(true)
 }
 
 /// The signature of a compound file (`.xls`).
@@ -163,7 +377,7 @@ fn check_compound(bytes: &[u8]) -> Result<()> {
     let max_sector = body.len() / size;
     // The FAT's sectors: 109 listed in the header, more in a chain of DIFAT sectors whose last
     // entry links to the next (calamine takes the link off the end of the list it has gathered).
-    let mut difat = words(bytes.get(76..512).unwrap_or(&[]));
+    let mut difat = words(bytes.get(76..512).unwrap_or(&[]))?;
     let mut next = u32_at(68);
     let mut hops = 0usize;
     while next < RESERVED_SECTORS {
@@ -176,7 +390,7 @@ fn check_compound(bytes: &[u8]) -> Result<()> {
             // calamine would take the last FAT sector gathered for the next link.
             return damaged("a DIFAT sector is past the end of the file");
         }
-        difat.extend(words(more));
+        difat.extend(words(more)?);
         next = difat.pop().unwrap_or(END_OF_CHAIN);
     }
     let fat_sectors: Vec<u32> = difat.into_iter().filter(|id| *id < DIFAT_SECTOR).collect();
@@ -184,7 +398,15 @@ fn check_compound(bytes: &[u8]) -> Result<()> {
     if fat_sectors.len() > max_sector + 1 {
         return damaged("its allocation table is larger than the file");
     }
-    let fat: Vec<u32> = fat_sectors.iter().flat_map(|id| words(sector(*id))).collect();
+    let mut fat = Vec::new();
+    for id in fat_sectors {
+        // A FAT sector bypasses Sectors::read. calamine slices from this start even when
+        // EOF was reached before it, and panics instead of returning an error.
+        if (id as usize).saturating_mul(size) > body.len() {
+            return damaged("a FAT sector is past the end of the file");
+        }
+        fat.extend(words(sector(id))?);
+    }
     let main = Sectors { table: &fat, data_len: body.len(), size };
     // The directory, one 128-byte entry per stream; its chain starts in the header, and calamine
     // reads it to its end.
@@ -216,7 +438,7 @@ fn check_compound(bytes: &[u8]) -> Result<()> {
         let mini_len = root_sectors.iter().map(|id| sector(*id).len()).sum::<usize>().min(root_len);
         let table_len = mini_fat_len.saturating_mul(size);
         let mini_fat: Vec<u8> = main.read(u32_at(60), table_len)?.into_iter().flat_map(sector).copied().take(table_len).collect();
-        (words(&mini_fat), mini_len, root_sectors)
+        (words(&mini_fat)?, mini_len, root_sectors)
     } else {
         (Vec::new(), 0, Vec::new())
     };
@@ -229,8 +451,12 @@ fn check_compound(bytes: &[u8]) -> Result<()> {
         if let Some((_, start, len)) = streams.iter().find(|(name, ..)| name.eq_ignore_ascii_case(want)) {
             let ids = if *len < 4096 { mini.read(*start, *len)? } else { main.read(*start, *len)? };
             if want == "Workbook" || (want == "Book" && !has_workbook) {
-                if *len as u64 > crate::io::MAX_BYTES {
-                    return Err(DataError::Format("spreadsheet: the XLS Workbook stream is too large".into()));
+                // Fixed, whatever the memory: spreadsheets keep their own limits.
+                if *len as u64 > crate::io::BYTES_FLOOR {
+                    return Err(DataError::Format(format!(
+                        "spreadsheet: the XLS Workbook stream is too large ({len} bytes; at most {} MiB)",
+                        crate::io::BYTES_FLOOR >> 20
+                    )));
                 }
                 // Read only the chosen stream. In the mini stream a 64-byte sector is a slice
                 // of the root's sector chain, which may itself be fragmented.
@@ -301,50 +527,57 @@ impl Sectors<'_> {
     }
 }
 
-/// A sector's (or a table's) little-endian 32-bit words; a partial word at the end is dropped, as
-/// calamine drops it.
-fn words(b: &[u8]) -> Vec<u32> {
-    b.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect()
+/// A sector's (or a table's) little-endian 32-bit words. calamine asserts that no partial
+/// word remains, so refuse a cut-short table before handing the file to it.
+fn words(b: &[u8]) -> Result<Vec<u32>> {
+    let (whole, tail) = b.as_chunks::<4>();
+    if !tail.is_empty() {
+        return damaged("an allocation table ends with a partial 32-bit word");
+    }
+    Ok(whole.iter().map(|w| u32::from_le_bytes(*w)).collect())
 }
 
 fn damaged<T>(what: &str) -> Result<T> {
     Err(DataError::Format(format!("spreadsheet: the .xls file is damaged ({what})")))
 }
 
+/// Grows `bounds` (`r0, r1, c0, c1`) to include `(r, c)` and refuses spans past [`MAX_CELLS`].
+fn grow_sheet_bounds(bounds: &mut Option<(u32, u32, u32, u32)>, (r, c): (u32, u32), sheet: &str) -> Result<()> {
+    let (r0, r1, c0, c1) = bounds.map_or((r, r, c, c), |(r0, r1, c0, c1)| (r0.min(r), r1.max(r), c0.min(c), c1.max(c)));
+    *bounds = Some((r0, r1, c0, c1));
+    let rows = u64::from(r1 - r0) + 1;
+    let cols = u64::from(c1 - c0) + 1;
+    if rows.saturating_mul(cols) > MAX_CELLS as u64 {
+        return Err(DataError::Format(format!(
+            "sheet '{sheet}' is too large (cells from row {} to {}, column {} to {})",
+            u64::from(r0) + 1,
+            u64::from(r1) + 1,
+            column_letter(c0 as usize),
+            column_letter(c1 as usize)
+        )));
+    }
+    Ok(())
+}
+
 /// Refuses a sheet whose cells span more than [`MAX_CELLS`] before calamine lays it out as a dense
 /// grid (one cell at `XFD1048576` would ask for 17 billion): an `.xlsx` or `.xlsb` sheet's cells
 /// are read one at a time for their extent first. Every `.xls` sheet's BIFF records and cell
-/// spans are checked by [`check_compound`] before the workbook is opened; an `.ods` one is
-/// checked after reading.
+/// spans are checked by [`check_compound`] before the workbook is opened; ODS repetition and
+/// extents are checked by [`check_expansion`] before its eagerly loaded sheets are allocated.
 fn check_size(wb: &mut Sheets<Cursor<&[u8]>>, sheet: &str) -> Result<()> {
     let mut b: Option<(u32, u32, u32, u32)> = None;
-    let mut grow = |(r, c): (u32, u32)| -> Result<()> {
-        let (r0, r1, c0, c1) = b.map_or((r, r, c, c), |(r0, r1, c0, c1)| (r0.min(r), r1.max(r), c0.min(c), c1.max(c)));
-        b = Some((r0, r1, c0, c1));
-        let cells = ((r1 - r0) as usize + 1).saturating_mul((c1 - c0) as usize + 1);
-        if cells > MAX_CELLS {
-            return Err(DataError::Format(format!(
-                "sheet '{sheet}' is too large (cells from row {} to {}, column {} to {})",
-                r0 + 1,
-                r1 + 1,
-                column_letter(c0 as usize),
-                column_letter(c1 as usize)
-            )));
-        }
-        Ok(())
-    };
     let bad = |e: String| DataError::Format(format!("sheet '{sheet}': {e}"));
     match wb {
         Sheets::Xlsx(x) => {
             let mut cells = x.worksheet_cells_reader(sheet).map_err(|e| bad(e.to_string()))?;
             while let Some(c) = cells.next_cell().map_err(|e| bad(e.to_string()))? {
-                grow(c.get_position())?;
+                grow_sheet_bounds(&mut b, c.get_position(), sheet)?;
             }
         }
         Sheets::Xlsb(x) => {
             let mut cells = x.worksheet_cells_reader(sheet).map_err(|e| bad(e.to_string()))?;
             while let Some(c) = cells.next_cell().map_err(|e| bad(e.to_string()))? {
-                grow(c.get_position())?;
+                grow_sheet_bounds(&mut b, c.get_position(), sheet)?;
             }
         }
         Sheets::Xls(_) | Sheets::Ods(_) => {}
@@ -353,7 +586,7 @@ fn check_size(wb: &mut Sheets<Cursor<&[u8]>>, sheet: &str) -> Result<()> {
 }
 
 /// A cell as text: whole numbers without a decimal point, dates as ISO 8601, times of day as
-/// `HH:MM:SS` and durations as `[h]:MM:SS`.
+/// ISO clock text with fractional seconds and durations as `[h]:MM:SS`.
 fn cell(d: &Data) -> String {
     match d {
         Data::Empty | Data::Error(_) => String::new(),
@@ -366,6 +599,11 @@ fn cell(d: &Data) -> String {
         Data::DateTime(dt) => excel_date(dt.as_f64() + if is_1904(dt) { DAYS_1900_TO_1904 } else { 0.0 }, true),
         Data::DateTimeIso(s) | Data::DurationIso(s) => s.clone(),
     }
+}
+
+/// Whether a date cell is serial 60, the 1900 system's 1900-02-29.
+fn is_phantom_day(dt: &ExcelDateTime) -> bool {
+    !dt.is_duration() && (dt.as_f64() + if is_1904(dt) { DAYS_1900_TO_1904 } else { 0.0 }).floor() == 60.0
 }
 
 /// Days from the 1900 date system's day 0 to the 1904 one's (workbooks made on old Macs).
@@ -391,41 +629,24 @@ fn duration(days: f64) -> String {
 }
 
 /// An Excel serial date (days since 1899-12-30) as `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM:SS` when it
-/// has a time of day; a time alone (a serial below 1) as `HH:MM:SS`.
+/// has a time of day; a time alone (a serial below 1) keeps fractional seconds as ISO text.
 fn excel_date(serial: f64, with_time: bool) -> String {
     if !serial.is_finite() || !(0.0..3_000_000.0).contains(&serial) {
         return serial.to_string();
     }
     if serial < 1.0 && with_time {
-        let secs = ((serial * 86_400.0).round() as i64).min(86_399);
-        return format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
+        return crate::date::serial_datetime(serial, 0)
+            .and_then(|(t, _)| t.to_string().split_once('T').map(|(_, clock)| clock.to_string()))
+            .unwrap_or_else(|| serial.to_string());
     }
-    let mut days = serial.floor() as i64;
-    let mut secs = ((serial - serial.floor()) * 86_400.0).round() as i64;
-    // A time that rounds up to midnight is the next day.
-    if secs >= 86_400 {
-        days += 1;
-        secs -= 86_400;
+    // Serial 60 is the workbook's fictitious 1900-02-29. Keep that invalid spelling so
+    // a typed read reports it instead of silently changing it to a real day.
+    if serial.floor() == 60.0 {
+        return "1900-02-29".into();
     }
-    // Excel counts a 29 February 1900 that never was: serials before it are a day early.
-    if days < 60 {
-        days += 1;
-    }
-    // Days from 1970-01-01, then the civil date (Howard Hinnant's algorithm).
-    let z = days - 25_569 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    if with_time && secs > 0 {
-        format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
-    } else {
-        format!("{y:04}-{m:02}-{d:02}")
-    }
+    let adjusted = serial + if serial < 60.0 { 1.0 } else { 0.0 };
+    let Some((t, _)) = crate::date::serial_datetime(adjusted, -25_569) else { return serial.to_string() };
+    if !with_time || t.is_date() { t.date().to_string() } else { t.to_string() }
 }
 
 /// A column's letter name: A, B, …, Z, AA, AB…
@@ -502,6 +723,7 @@ pub fn xlsx(sheets: &[(&str, &[&[&str]])]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Value;
 
     #[test]
     fn dates_and_letters() {
@@ -510,8 +732,9 @@ mod tests {
         assert_eq!(excel_date(1.0, false), "1900-01-01");
         assert_eq!(excel_date(59.0, false), "1900-02-28");
         assert_eq!(excel_date(61.0, false), "1900-03-01");
-        assert_eq!(excel_date(45_000.999_999_9, true), "2023-03-16", "rounds up to the next midnight");
+        assert_eq!(excel_date(45_000.999_999_9, true), "2023-03-15T23:59:59.991360", "fractional seconds are kept");
         assert_eq!(excel_date(0.5, true), "12:00:00", "a time of day alone");
+        assert_eq!(excel_date(0.500_001, true), "12:00:00.086400", "clock fractions are kept");
         assert_eq!(excel_date(0.0, true), "00:00:00");
         assert_eq!(duration(1.5), "36:00:00");
         assert_eq!(duration(-0.25), "-6:00:00");
@@ -527,6 +750,195 @@ mod tests {
         assert_eq!(column_letter(26), "AA");
         assert_eq!(column_letter(701), "ZZ");
         assert!(is_sheet_name("a.XLSX") && is_sheet_name("b.ods") && !is_sheet_name("c.csv"));
+    }
+
+    #[test]
+    fn workbook_date_cells_are_typed_but_date_looking_text_is_not() {
+        let book = xlsx(&[(
+            "Dates",
+            &[
+                &["day", "moment", "text", "mixed"],
+                &[
+                    r#"<c t="d"><v>2024-02-29</v></c>"#,
+                    r#"<c t="d"><v>2026-03-05T14:30:00.123456+02:00</v></c>"#,
+                    "2024-02-29",
+                    r#"<c t="d"><v>2024-02-29</v></c>"#,
+                ],
+                &[r#"<c t="d"><v>2026-02-30</v></c>"#, "", "2026-03-05", "other"],
+            ],
+        )]);
+        let (ds, report) = read(&book, "dates", None, &CsvOptions::default()).unwrap();
+        assert_eq!(
+            ds.fields.iter().map(|f| f.ty).collect::<Vec<_>>(),
+            [FieldType::Date, FieldType::DateTime, FieldType::Text, FieldType::Text]
+        );
+        assert_eq!(ds.value(0, 0).to_string(), "2024-02-29");
+        assert_eq!(ds.value(0, 1).to_string(), "2026-03-05T14:30:00.123456+02:00");
+        assert!(ds.value(1, 0).is_null());
+        assert!(report.unread_dates.unwrap().starts_with("1 value"));
+        assert_eq!(ds.value(0, 3), &Value::Text("2024-02-29".into()));
+    }
+
+    /// Native numeric date styles reach the public reader's rounding notice, including
+    /// time-only text. Exact half days stay silent; non-dyadic serials report the field/count.
+    #[test]
+    fn workbook_serial_dates_report_rounding_and_keep_clock_fractions() {
+        for (serial, rounded) in [("45000.5", false), ("45000.1", true), ("0.5", false), ("0.500001", false), ("0.123456789", true)] {
+            let cell = format!(r#"<c s="0"><v>{serial}</v></c>"#);
+            let book = xlsx(&[("Dates", &[&["moment"], &[&cell]])]);
+            let mut entries = crate::zip::read(&book).unwrap();
+            entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="22"/></cellXfs></styleSheet>"#.to_vec()));
+            let (ds, report) = read(&crate::zip::write(&entries).unwrap(), "dates", None, &CsvOptions::default()).unwrap();
+            let notices: Vec<_> = report.messages.iter().filter(|n| n.contains("rounded to the nearest microsecond")).collect();
+            assert_eq!(notices.len(), usize::from(rounded), "{serial}: {report:?}");
+            if rounded {
+                assert!(notices[0].contains("1 serial date") && notices[0].contains("moment"));
+                assert_eq!(notices[0].loss, Some(crate::loss::LossCode::ChangedRounded));
+            }
+            if serial == "0.500001" {
+                assert_eq!(ds.fields[0].ty, FieldType::Text);
+                assert_eq!(ds.value(0, 0).to_string(), "12:00:00.086400");
+            }
+            if serial == "0.123456789" {
+                assert_eq!(ds.value(0, 0).to_string(), "02:57:46.666570");
+            }
+        }
+    }
+
+    /// Serial 60, Excel's 1900-02-29, is no day: in a column of dates it is empty and counted, and
+    /// so it is in a column of other things (not text of a day that never was). Other serials
+    /// there, and time-only cells, are as they were.
+    #[test]
+    fn the_phantom_leap_day_is_empty_and_counted_in_a_mixed_column() {
+        let book = |cells: [&str; 3]| {
+            let rows: Vec<String> =
+                cells.iter().map(|c| if *c == "x" { (*c).to_string() } else { format!(r#"<c s="0"><v>{c}</v></c>"#) }).collect();
+            let book = xlsx(&[("Dates", &[&["a"], &[&rows[0]], &[&rows[1]], &[&rows[2]]])]);
+            let mut entries = crate::zip::read(&book).unwrap();
+            entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#.to_vec()));
+            read(&crate::zip::write(&entries).unwrap(), "dates", None, &CsvOptions::default()).unwrap()
+        };
+        // A column of dates: the cell is null and counted.
+        let (ds, report) = book(["45000", "60", "45002"]);
+        assert_eq!(ds.fields[0].ty, FieldType::Date);
+        assert!(ds.value(1, 0).is_null());
+        assert_eq!(report.unread_dates.as_ref().map(crate::loss::Note::as_str), Some("1 value isn't a date and was read as empty, in 'a'"));
+        // A mixed column (text among the dates) says the same, and keeps the rest as text.
+        let (ds, report) = book(["45000", "60", "x"]);
+        assert_eq!(ds.fields[0].ty, FieldType::Text);
+        // (A row left with nothing in it is skipped, as any empty row is.)
+        let seen: Vec<String> = (0..ds.features.len()).map(|r| ds.value(r, 0).to_string()).collect();
+        assert_eq!(seen, ["2023-03-15", "x"], "{seen:?}");
+        assert_eq!(report.unread_dates.as_ref().map(crate::loss::Note::as_str), Some("1 value isn't a date and was read as empty, in 'a'"));
+        // Without it, nothing is said.
+        let (_, report) = book(["45000", "61", "x"]);
+        assert_eq!(report.unread_dates, None);
+    }
+
+    /// Serial 60 in the WKT column: the cell is empty, so its row has no geometry, and that is said;
+    /// a WKT column without one says nothing of it.
+    #[test]
+    fn the_phantom_leap_day_in_a_wkt_column_is_said() {
+        let book = |second: &str| {
+            let book = xlsx(&[("Places", &[&["name", "wkt"], &["a", "POINT (1 2)"], &["b", second]])]);
+            let mut entries = crate::zip::read(&book).unwrap();
+            entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#.to_vec()));
+            let opts = CsvOptions { wkt: Some("wkt".into()), ..CsvOptions::default() };
+            read(&crate::zip::write(&entries).unwrap(), "places", None, &opts).unwrap()
+        };
+        let (ds, report) = book(r#"<c s="0"><v>60</v></c>"#);
+        assert_eq!(ds.features.len(), 2);
+        assert_eq!(ds.features.iter().filter(|f| f.geometry.is_none()).count(), 1);
+        assert!(
+            report.messages.says(
+                "1 value in 'wkt' isn't a date and was read as empty, so its row has no geometry, or is left out if it held nothing else"
+            ),
+            "{:?}",
+            report.messages
+        );
+        let said = report.messages.iter().find(|m| m.contains("isn't a date")).unwrap();
+        assert_eq!(said.loss, Some(crate::loss::LossCode::DroppedValue));
+        let (_, report) = book("POINT (3 4)");
+        assert!(!report.messages.iter().any(|m| m.contains("isn't a date")), "{:?}", report.messages);
+        // A row whose only value is serial 60 in the WKT column is left out as empty, and its value
+        // read as empty is said.
+        let phantom = r#"<c s="0"><v>60</v></c>"#;
+        let empty = xlsx(&[("Places", &[&["name", "wkt"], &["a", "POINT (1 2)"], &["", phantom]])]);
+        let mut entries = crate::zip::read(&empty).unwrap();
+        entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#.to_vec()));
+        let opts = CsvOptions { wkt: Some("wkt".into()), ..CsvOptions::default() };
+        let (ds, report) = read(&crate::zip::write(&entries).unwrap(), "places", None, &opts).unwrap();
+        assert_eq!(ds.features.len(), 1);
+        assert!(report.messages.iter().any(|m| m.contains("1 value in 'wkt' isn't a date")), "{:?}", report.messages);
+        let row = report.messages.iter().find(|m| m.contains("row was omitted")).unwrap();
+        assert_eq!(row.loss, Some(crate::loss::LossCode::DroppedFeature));
+        // One above the heading is no data row: nothing of it is said.
+        let above = xlsx(&[("Places", &[&["", phantom], &["name", "wkt"], &["a", "POINT (1 2)"]])]);
+        let mut entries = crate::zip::read(&above).unwrap();
+        entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#.to_vec()));
+        let (ds, report) = read(&crate::zip::write(&entries).unwrap(), "places", None, &opts).unwrap();
+        assert_eq!(ds.features.len(), 1);
+        assert!(!report.messages.iter().any(|m| m.contains("omitted") || m.contains("isn't a date")), "{:?}", report.messages);
+        // Nor is one there with an error cell besides: no row of the data is left out.
+        let error = r#"<c t="e"><v>#DIV/0!</v></c>"#;
+        let mixed = xlsx(&[("Places", &[&[error, phantom], &["name", "wkt"], &["a", "POINT (1 2)"]])]);
+        let mut entries = crate::zip::read(&mixed).unwrap();
+        entries.push(("xl/styles.xml".into(), br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#.to_vec()));
+        let (ds, report) = read(&crate::zip::write(&entries).unwrap(), "places", None, &opts).unwrap();
+        assert_eq!(ds.features.len(), 1);
+        assert!(!report.messages.iter().any(|m| m.contains("omitted") || m.contains("error cell")), "{:?}", report.messages);
+    }
+
+    /// Multiple errors in one column and another column count once each; blank cells don't.
+    #[test]
+    fn error_cells_are_counted_without_changing_other_values() {
+        let error = r#"<c t="e"><v>#DIV/0!</v></c>"#;
+        let book = xlsx(&[("S", &[&["id", "note", "other"], &["7", error, "kept"], &["8", error, error], &["9", "", ""]])]);
+        let (ds, report) = read(&book, "book", None, &CsvOptions::default()).unwrap();
+        assert_eq!(report.messages.texts().collect::<Vec<_>>(), ["3 spreadsheet error cells were read as empty, in 'note', 'other'"]);
+        assert_eq!(report.messages[0].loss, Some(crate::loss::LossCode::DroppedValue));
+        assert_eq!(report.skipped, 0);
+        let attrs: Vec<_> = ds.features.iter().map(|f| f.attrs.clone()).collect();
+        use crate::Value::{Int, Null, Text};
+        assert_eq!(attrs, [vec![Int(7), Null, Text("kept".into())], vec![Int(8), Null, Null], vec![Int(9), Null, Null]]);
+    }
+
+    /// Error headings still use column letters, with the lost heading counted separately.
+    #[test]
+    fn spreadsheet_error_headings_are_reported() {
+        let error = r#"<c t="e"><v>#REF!</v></c>"#;
+        for heading in ["", error] {
+            let book = xlsx(&[("S", &[&["id", heading], &["7", "kept"]])]);
+            let (ds, report) = read(&book, "book", None, &CsvOptions::default()).unwrap();
+            assert_eq!(ds.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["id", "B"]);
+            assert_eq!(ds.features[0].attrs, [crate::Value::Int(7), crate::Value::Text("kept".into())]);
+            let expected = if heading.is_empty() { vec![] } else { vec!["1 erroneous heading was named by its column letter, 'B'"] };
+            assert_eq!(report.messages.texts().collect::<Vec<_>>(), expected);
+        }
+    }
+
+    /// Error-only rows and genuinely blank rows keep their omission behavior, but only the
+    /// former lose source content and need a counted notice.
+    #[test]
+    fn spreadsheet_error_only_rows_are_counted_when_omitted() {
+        let error = r#"<c t="e"><v>#N/A</v></c>"#;
+        for cell in ["", error] {
+            let book = xlsx(&[("S", &[&["id", "note"], &["7", "kept"], &[cell, cell], &["", ""], &["8", ""]])]);
+            let (ds, report) = read(&book, "book", None, &CsvOptions::default()).unwrap();
+            let attrs: Vec<_> = ds.features.iter().map(|f| f.attrs.clone()).collect();
+            use crate::Value::{Int, Null, Text};
+            assert_eq!(attrs, [vec![Int(7), Text("kept".into())], vec![Int(8), Null]]);
+            let expected = if cell.is_empty() {
+                vec![]
+            } else {
+                vec!["2 spreadsheet error cells were read as empty, in 'id', 'note'", "1 otherwise empty row with error cells was omitted"]
+            };
+            assert_eq!(report.messages.texts().collect::<Vec<_>>(), expected);
+            if !expected.is_empty() {
+                use crate::loss::LossCode::{DroppedFeature, DroppedValue};
+                assert_eq!(report.messages.iter().map(|m| m.loss).collect::<Vec<_>>(), [Some(DroppedValue), Some(DroppedFeature)]);
+            }
+        }
     }
 
     #[test]
@@ -554,22 +966,38 @@ mod tests {
         // The header row comes after a blank one; the coordinates are UTM 33N.
         let opts = CsvOptions { crs: crate::raster::Crs::from_epsg(32633), ..CsvOptions::default() };
         let (ds, _) = read(&book, "book", Some("utm"), &opts).unwrap();
-        let e = ds.features[0].geometry.as_ref().unwrap().extent();
+        let e = ds.in_lonlat().unwrap().features[0].geometry.as_ref().unwrap().extent();
         assert!((e.min_x - 15.0).abs() < 0.01 && (e.min_y - 42.0).abs() < 0.05, "{e:?}");
         let (ds, _) = read(&book, "book", Some("Notes"), &CsvOptions::default()).unwrap();
         assert_eq!(ds.geometry_type, crate::GeometryType::None);
         assert_eq!(ds.fields[1].name, "B", "a column without a heading is named by its letter");
         assert!(read(&book, "book", Some("Missing"), &CsvOptions::default()).is_err());
         // The columns Add Delimited Text offers, found as the sheet is read.
-        let c = columns(&book, None).unwrap();
+        let c = columns(&book, None, None).unwrap();
         assert_eq!(c.names, ["name", "lon", "lat", "pop"]);
         assert_eq!((c.x.as_deref(), c.y.as_deref(), c.delimiter), (Some("lon"), Some("lat"), None));
-        let c = columns(&book, Some("utm")).unwrap();
+        let c = columns(&book, Some("utm"), None).unwrap();
         assert_eq!((c.x.as_deref(), c.y.as_deref()), (Some("easting"), Some("northing")));
-        assert_eq!(columns(&book, Some("Notes")).unwrap().names, ["text", "B"]);
+        assert_eq!(columns(&book, Some("Notes"), None).unwrap().names, ["text", "B"]);
         for cut in (0..book.len()).step_by(61) {
             let _ = read(&book[..cut], "t", None, &CsvOptions::default());
-            let _ = columns(&book[..cut], None);
+            let _ = columns(&book[..cut], None, None);
+        }
+    }
+
+    /// Spreadsheet defaults respect a projected CRS just as the delimited reader does.
+    #[test]
+    fn coordinate_columns_follow_crs() {
+        use crate::raster::Crs;
+        let book = xlsx(&[("Mixed", &[&["X", "Y", "Longitude", "Latitude"], &["1000", "2000", "3", "4"]])]);
+        for (crs, expected) in [
+            (None, ("Longitude", "Latitude")),
+            (Some(Crs::LonLat), ("Longitude", "Latitude")),
+            (Some(Crs::parse("+proj=latlong +datum=WGS84 +no_defs").unwrap()), ("Longitude", "Latitude")),
+            (Some(Crs::parse("EPSG:2263").unwrap()), ("X", "Y")),
+        ] {
+            let c = columns(&book, None, crs).unwrap();
+            assert_eq!((c.x.as_deref(), c.y.as_deref()), (Some(expected.0), Some(expected.1)));
         }
     }
 
@@ -581,6 +1009,179 @@ mod tests {
         let far = xlsx(&[("Far", &[&[r#"<c r="A1"><v>1</v></c>"#], &[r#"<c r="XFD1048576"><v>2</v></c>"#]])]);
         let e = read(&far, "t", None, &CsvOptions::default()).unwrap_err().to_string();
         assert!(e.contains("too large") && e.contains("XFD"), "{e}");
+    }
+    /// Minimal ODS content in a real container, for all three public entry points.
+    fn ods(tables: &str) -> Vec<u8> {
+        crate::zip::write(&[
+            ("mimetype".into(), b"application/vnd.oasis.opendocument.spreadsheet".to_vec()),
+            ("META-INF/manifest.xml".into(), br#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>"#.to_vec()),
+            ("content.xml".into(), format!(
+                r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet>{tables}</office:spreadsheet></office:body></office:document-content>"#
+            ).into_bytes()),
+        ]).unwrap()
+    }
+
+    fn prefixed(mut book: Vec<u8>, adjust_offsets: bool) -> Vec<u8> {
+        let prefix = b"harmless workbook preamble\n";
+        if adjust_offsets {
+            let eocd = book.len() - 22;
+            let mut p = u32::from_le_bytes(book[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+            book[eocd + 16..eocd + 20].copy_from_slice(&((p + prefix.len()) as u32).to_le_bytes());
+            while p < eocd {
+                let local = u32::from_le_bytes(book[p + 42..p + 46].try_into().unwrap()) as usize;
+                book[p + 42..p + 46].copy_from_slice(&((local + prefix.len()) as u32).to_le_bytes());
+                let size = |at| u16::from_le_bytes([book[at], book[at + 1]]) as usize;
+                p += 46 + size(p + 28) + size(p + 30) + size(p + 32);
+            }
+        }
+        [prefix.as_slice(), &book].concat()
+    }
+
+    #[test]
+    fn zip_directory_trailer_does_not_shift_member_offsets() {
+        let book = xlsx(&[("S", &[&["name"], &["city"]])]);
+        for mut book in [book.clone(), prefixed(book.clone(), false), prefixed(book, true)] {
+            let end = book.len() - 22;
+            // APPNOTE central-directory digital signature, outside the recorded CD size.
+            book.splice(end..end, *b"PK\x05\x05\x03\x00sig");
+            assert_eq!(sheet_names(&book).unwrap(), ["S"]);
+            assert_eq!(columns(&book, None, None).unwrap().names, ["name"]);
+            let (ds, report) = read(&book, "book", None, &CsvOptions::default()).unwrap();
+            assert_eq!(ds.value(0, 0), &Value::Text("city".into()));
+            assert!(report.messages.is_empty());
+        }
+    }
+
+    fn refused_before_calamine(book: &[u8], expected: &str) {
+        // If the cheap preflight regresses, never run a hostile allocation.
+        let error = check_expansion(book).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(sheet_names(book).unwrap_err().to_string(), error);
+        assert_eq!(columns(book, None, None).unwrap_err().to_string(), error);
+        assert_eq!(read(book, "bad", None, &CsvOptions::default()).unwrap_err().to_string(), error);
+    }
+
+    #[test]
+    fn every_zip_member_is_checked_with_or_without_a_preamble() {
+        for member in ["extra.XML", "extra.BiN", "extra.ReLs", "extra.data", "directory/"] {
+            let mut entries = crate::zip::read(&xlsx(&[("S", &[&["name"], &["city"]])])).unwrap();
+            entries.push((member.into(), vec![1, 2, 3]));
+            let mut book = crate::zip::write(&entries).unwrap();
+            let eocd = book.len() - 22;
+            let mut p = u32::from_le_bytes(book[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+            for _ in 1..entries.len() {
+                let size = |at| u16::from_le_bytes([book[at], book[at + 1]]) as usize;
+                p += 46 + size(p + 28) + size(p + 30) + size(p + 32);
+            }
+            book[p + 24..p + 28].copy_from_slice(&((crate::zip::MAX_TOTAL + 1) as u32).to_le_bytes());
+            refused_before_calamine(&book, "too large");
+            for adjust in [false, true] {
+                refused_before_calamine(&prefixed(book.clone(), adjust), "too large");
+            }
+            // A binary preamble isn't allowed to select the unguarded format fallback.
+            refused_before_calamine(&[COMPOUND, &book].concat(), "too large");
+        }
+        let book = crate::zip::write(&[("one.XML".into(), vec![0; 6]), ("two.rels".into(), vec![0; 6])]).unwrap();
+        let refused = crate::zip::read_all_within(&book, 11);
+        assert!(matches!(refused, Err(crate::zip::Failure::Member(m)) if m.contains("too large")));
+        assert_eq!(crate::zip::read_all_within(&book, 12).ok().map(|entries| entries.len()), Some(2));
+    }
+
+    #[test]
+    fn ods_repetitions_are_bounded_before_the_eager_constructor() {
+        for body in [
+            format!(r#"<table:table-row table:number-rows-repeated="{}"><table:table-cell office:value="1"/></table:table-row>"#, usize::MAX),
+            format!(r#"<table:table-row><table:table-cell table:number-columns-repeated="{}" office:value="1"/></table:table-row>"#, usize::MAX),
+            r#"<table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384" office:value="1"/></table:table-row>"#.into(),
+            r#"<table:table-row><table:table-cell office:value="1"/></table:table-row><table:table-row table:number-rows-repeated="1048574"/><table:table-row><table:table-cell table:number-columns-repeated="16384" office:value="2"/></table:table-row>"#.into(),
+            r#"<table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384" table:formula="of:=1"/></table:table-row>"#.into(),
+            r#"<table:table-row table:number-rows-repeated="1048576"/><table:table-row/>"#.into(),
+            format!(r#"<table:table-row><table:table-cell office:value-type="string"><text:p><text:s text:c="{}"/></text:p></table:table-cell></table:table-row>"#, crate::zip::MAX_TOTAL + 1),
+        ] {
+            let book = ods(&format!(r#"<table:table table:name="S">{body}</table:table>"#));
+            refused_before_calamine(&book, "too large");
+            let mut entries = crate::zip::read(&book).unwrap();
+            entries.iter_mut().find(|(name, _)| name == "mimetype").unwrap().1.extend(b"\n");
+            refused_before_calamine(&crate::zip::write(&entries).unwrap(), "too large");
+        }
+        // All sheets load eagerly, including those not selected by read/columns.
+        let rows = MAX_CELLS / 16_384 / 2 + 1;
+        let table = |name| {
+            format!(
+                r#"<table:table table:name="{name}"><table:table-row table:number-rows-repeated="{rows}"><table:table-cell table:number-columns-repeated="16384" office:value="1"/></table:table-row></table:table>"#
+            )
+        };
+        refused_before_calamine(&ods(&(table("first") + &table("second"))), "too large");
+        // Bound cloned strings without allocating their expansion.
+        let xml = br#"<table:table><table:table-row table:number-rows-repeated="2"><table:table-cell table:number-columns-repeated="2" office:string-value="hello"/></table:table-row></table:table>"#;
+        assert!(ods::check(xml, 4, 19).unwrap_err().to_string().contains("too large"));
+        assert!(ods::check(xml, 4, 20).is_ok());
+        // Trailing repeated blank cells are not stored once per encoded row.
+        let row = r#"<table:table-row><table:table-cell office:value="1"/><table:table-cell table:number-columns-repeated="16383"/></table:table-row>"#;
+        assert!(ods::check(format!("<table:table>{row}{row}</table:table>").as_bytes(), 2, 20).is_ok());
+    }
+
+    #[test]
+    fn ods_error_cell_text_counts_against_the_expansion_limit() {
+        let xml = r#"<table:table table:name="S"><table:table-row><table:table-cell office:string-value="message"/></table:table-row><table:table-row><table:table-cell office:string-value="" calcext:value-type="error"><text:p>bad<text:s text:c="2"/>value</text:p></table:table-cell></table:table-row></table:table>"#;
+        assert!(ods::check(xml.as_bytes(), 2, 12).unwrap_err().to_string().contains("too large"));
+        let (ds, report) = read(&ods(xml), "book", None, &CsvOptions::default()).unwrap();
+        assert_eq!(ds.value(0, 0), &Value::Text("bad  value".into()));
+        assert!(report.messages.is_empty());
+    }
+
+    #[test]
+    fn ods_rejects_malformed_nesting_but_preserves_ordinary_annotated_text() {
+        let book = |content| {
+            ods(&format!(
+                r#"<table:table table:name="S"><table:table-row><table:table-cell office:string-value="message"/></table:table-row><table:table-row><table:table-cell office:value-type="string">{content}</table:table-cell></table:table-row></table:table>"#
+            ))
+        };
+        refused_before_calamine(&book("<office:annotation><office:annotation/></office:annotation>"), "nested annotation");
+        for cell in ["<table:table-cell/>", "<table:covered-table-cell/>"] {
+            refused_before_calamine(&book(cell), "nested cell");
+        }
+        let clean = book("<office:annotation><text:p>note</text:p></office:annotation><text:p><text:span>value</text:span></text:p>");
+        let (ds, report) = read(&clean, "book", None, &CsvOptions::default()).unwrap();
+        assert_eq!(ds.value(0, 0), &Value::Text("value".into()));
+        assert!(report.messages.is_empty());
+    }
+
+    #[test]
+    fn ordinary_repeats_preambles_and_mixed_case_members_keep_values_and_notices() {
+        for null in [false, true] {
+            let note = if null { "&lt;Null&gt;" } else { " kept " };
+            let ods = ods(&format!(
+                r#"<table:table table:name="S"><table:table-column table:number-columns-repeated="16384"/><table:table-row><table:table-cell office:string-value="code"/><table:table-cell office:string-value="note"/></table:table-row><table:table-row table:number-rows-repeated="2"><table:table-cell office:string-value=" x "/><table:table-cell office:string-value="{note}"/><table:table-cell table:number-columns-repeated="16382"/></table:table-row><table:table-row table:number-rows-repeated="1048573"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table>"#
+            ));
+            let code_cell = r#"<c t="inlineStr"><is><t xml:space="preserve"> x </t></is></c>"#;
+            let note_cell = format!(r#"<c t="inlineStr"><is><t xml:space="preserve">{note}</t></is></c>"#);
+            let xlsx = xlsx(&[("S", &[&["code", "note"], &[code_cell, &note_cell], &[code_cell, &note_cell]])]);
+            for book in [ods, xlsx] {
+                let mut entries = crate::zip::read(&book).unwrap();
+                if let Some((name, _)) = entries.iter_mut().find(|(name, _)| name == "xl/worksheets/sheet1.xml") {
+                    *name = "xl/worksheets/sheet1.XmL".into();
+                }
+                entries.push(("Extra.ReLs".into(), b"harmless metadata".to_vec()));
+                let book = crate::zip::write(&entries).unwrap();
+                for book in [book.clone(), prefixed(book.clone(), false), prefixed(book, true)] {
+                    assert_eq!(sheet_names(&book).unwrap(), ["S"]);
+                    assert_eq!(columns(&book, None, None).unwrap().names, ["code", "note"]);
+                    let (ds, report) = read(&book, "book", None, &CsvOptions::default()).unwrap();
+                    assert_eq!(ds.features.len(), 2);
+                    assert_eq!(ds.value(0, 0), &Value::Text(" x ".into()));
+                    assert_eq!(ds.value(1, 1), &if null { Value::Null } else { Value::Text(" kept ".into()) });
+                    assert_eq!(
+                        report.messages.iter().filter(|m| m.contains("2 values written as Null")).count(),
+                        usize::from(null),
+                        "{report:?}"
+                    );
+                    if !null {
+                        assert!(report.messages.is_empty(), "{report:?}");
+                    }
+                }
+            }
+        }
     }
 
     /// A compound-file (`.xls`) header with the given fields, followed by `body`.
@@ -626,7 +1227,7 @@ mod tests {
             assert!(read(book, "t.xls", None, &CsvOptions::default()).is_err(), "book {i}");
             // Some damaged headers still list no sheets; none may panic.
             let _ = sheet_names(book);
-            assert!(columns(book, None).is_err(), "book {i}");
+            assert!(columns(book, None, None).is_err(), "book {i}");
         }
     }
 
@@ -718,7 +1319,7 @@ mod tests {
         let refuses = |book: &[u8], kind: &str| {
             assert!(check_compound(book).is_err(), "{kind} reached the unchecked BIFF parser");
             assert!(sheet_names(book).is_err(), "{kind}: names");
-            assert!(columns(book, None).is_err(), "{kind}: columns");
+            assert!(columns(book, None, None).is_err(), "{kind}: columns");
             assert!(read(book, "bad.xls", None, &CsvOptions::default()).is_err(), "{kind}: read");
         };
         for kind in [0x002F, 0x0042, 0x0022, 0x0809, 0x0085, 0x0018, 0x0017] {
@@ -857,7 +1458,7 @@ mod tests {
         let damaged = |book: &[u8], what: &str| {
             let e = read(book, "t.xls", None, &CsvOptions::default()).unwrap_err().to_string();
             assert!(e.contains("damaged") && e.contains(what), "{what}: {e}");
-            assert!(columns(book, None).is_err() && sheet_names(book).is_err(), "{what}");
+            assert!(columns(book, None, None).is_err() && sheet_names(book).is_err(), "{what}");
         };
         // The tables are sound: the check passes it on, and calamine reads it (it has no sheets).
         let sound = small_book(&[FAT, END, END, END], 0, 64, &[END]);
@@ -912,6 +1513,146 @@ mod tests {
     }
 
     #[test]
+    fn truncated_xls_allocation_tables_are_refused_before_calamine() {
+        const END: u32 = 0xFFFF_FFFE;
+        // Both sector sizes, each table calamine interprets as u32 words, and each partial
+        // word length. Generate the container rather than keeping opaque fuzz artifacts.
+        for shift in [9, 12] {
+            let size = 1usize << shift;
+            for table in ["FAT", "DIFAT", "mini FAT"] {
+                for tail in 1..=3 {
+                    let mut book = ole2(shift, 1, 1, END, 0, &[]);
+                    book.resize(size, 0);
+                    let mut fat = vec![0xFF; size];
+                    fat[..4].copy_from_slice(&0xFFFF_FFFDu32.to_le_bytes());
+                    fat[4..8].copy_from_slice(&END.to_le_bytes());
+                    fat[8..12].copy_from_slice(&END.to_le_bytes());
+                    book.extend(fat);
+                    let mut dir = vec![0; size];
+                    dir[116..120].copy_from_slice(&END.to_le_bytes());
+                    book.extend(dir);
+                    book.extend(END.to_le_bytes());
+                    book.extend(vec![0xFF; tail]);
+                    match table {
+                        "FAT" => book[80..84].copy_from_slice(&2u32.to_le_bytes()),
+                        "DIFAT" => book[68..72].copy_from_slice(&2u32.to_le_bytes()),
+                        _ => {
+                            book[60..64].copy_from_slice(&2u32.to_le_bytes());
+                            book[64..68].copy_from_slice(&1u32.to_le_bytes());
+                        }
+                    }
+                    let check = check_compound(&book).unwrap_err().to_string();
+                    assert!(check.contains("partial 32-bit word"), "{shift}/{table}/{tail}: {check}");
+                    for error in [
+                        sheet_names(&book).unwrap_err().to_string(),
+                        columns(&book, None, None).unwrap_err().to_string(),
+                        read(&book, "cut.xls", None, &CsvOptions::default()).unwrap_err().to_string(),
+                    ] {
+                        assert_eq!(error, check, "{shift}/{table}/{tail}: parser must never be reached");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn xls_fat_sectors_past_eof_are_refused_before_calamine() {
+        const END: u32 = 0xFFFF_FFFE;
+        // A 1541-byte container, as in #1952: after the 512-byte header there are two
+        // sectors and five bytes. FAT id 3 begins after those bytes, although id 0 is sound.
+        let mut body = sectors(&[0xFFFF_FFFD, END], 0xFF);
+        body.extend([0; 512]);
+        body.extend([0; 5]);
+        for id in [3u32, 0x7FFF_FFFF] {
+            let mut book = ole2(9, 1, 1, END, 0, &body);
+            book[80..84].copy_from_slice(&id.to_le_bytes());
+            let check = check_compound(&book).unwrap_err().to_string();
+            assert!(check.contains("a FAT sector is past the end"), "{check}");
+            assert_eq!(sheet_names(&book).unwrap_err().to_string(), check);
+            assert_eq!(columns(&book, None, None).unwrap_err().to_string(), check);
+            assert_eq!(read(&book, "cut.xls", None, &CsvOptions::default()).unwrap_err().to_string(), check);
+        }
+    }
+
+    #[test]
+    fn xls_unused_and_word_aligned_trailing_bytes_still_pass() {
+        const END: u32 = 0xFFFF_FFFE;
+        let mut book = small_book(&[0xFFFF_FFFD, END, END, END], 0, 64, &[END]);
+        // Extra file bytes don't matter unless read as an allocation table.
+        book.extend([0xFF; 3]);
+        assert!(check_compound(&book).is_ok());
+        // A table cut at a whole word is still safe for calamine's word conversion.
+        assert_eq!(words(&END.to_le_bytes()).unwrap(), [END]);
+        assert!(words(&[]).unwrap().is_empty());
+    }
+
+    /// An `.xls` whose data holds ZIP signatures (an embedded workbook, a stray run of bytes) is
+    /// not taken for a ZIP archive that failed to read; its own checks judge it.
+    #[test]
+    fn an_xls_holding_zip_signatures_is_not_refused_as_a_zip() {
+        const END: u32 = 0xFFFF_FFFE;
+        let mut book = small_book(&[0xFFFF_FFFD, END, END, END], 0, 64, &[END]);
+        book.extend(b"PK\x03\x04 an embedded part, then an end record: PK\x05\x06");
+        // Not the ZIP64 sentinel: this run only fails as "not a zip archive".
+        book.extend([b'x'; 40]);
+        assert!(check_compound(&book).is_ok());
+        assert!(check_expansion(&book).is_ok());
+        for e in [sheet_names(&book).err(), columns(&book, None, None).err()].into_iter().flatten() {
+            assert!(!e.to_string().contains("zip archive"), "{e}");
+        }
+    }
+
+    #[test]
+    fn unchecked_zip_does_not_open_through_the_xls_fallback() {
+        let workbook = xlsx(&[("S", &[&["name"], &["city"]])]);
+        let mut end = crate::zip::write(&[]).unwrap();
+        // A second directory declaration whose offset leaves no room for a central header.
+        end[8..12].copy_from_slice(&[1, 0, 1, 0]);
+        end[16..20].copy_from_slice(&((workbook.len() - 1) as u32).to_le_bytes());
+        let ambiguous = [workbook.as_slice(), &end].concat();
+        assert!(matches!(sheet_names(&ambiguous), Err(DataError::Format(m)) if m.contains("ambiguous")));
+        let compound = [COMPOUND, &ambiguous].concat();
+        assert!(matches!(sheet_names(&compound), Err(DataError::Format(_))));
+        assert!(matches!(columns(&compound, None, None), Err(DataError::Format(_))));
+        assert!(matches!(read(&compound, "book", None, &CsvOptions::default()), Err(DataError::Format(_))));
+    }
+
+    /// ZIP64 and entry-count refusals aren't deferred to the compound checks: a ZIP64 workbook
+    /// behind a compound-file header is one other readers open.
+    #[test]
+    fn a_zip64_workbook_behind_a_compound_header_is_still_refused() {
+        let book = xlsx(&[("S", &[&["name"], &["city"]])]);
+        let eocd = book.len() - 22;
+        let central = u32::from_le_bytes(book[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+        let mut member = book.clone();
+        member[central + 24..central + 28].copy_from_slice(&u32::MAX.to_le_bytes());
+        let mut end = book.clone();
+        end[eocd + 16..eocd + 20].copy_from_slice(&u32::MAX.to_le_bytes());
+        for zip64 in [member, end] {
+            for book in [zip64.clone(), [COMPOUND, &zip64].concat()] {
+                let e = check_expansion(&book).unwrap_err().to_string();
+                assert!(e.contains("ZIP64"), "{e}");
+                assert_eq!(sheet_names(&book).unwrap_err().to_string(), e);
+            }
+        }
+    }
+
+    /// Cancel is looked at between members, and is Cancel, not a damaged file.
+    #[test]
+    fn a_cancelled_run_stops_between_zip_members() {
+        use std::sync::{Arc, atomic::Ordering};
+        let book = xlsx(&[("S", &[&["name"], &["city"]])]);
+        assert!(check_expansion(&book).is_ok());
+        let probe = Arc::new(crate::progress::tests::Counted::default());
+        probe.cancel.store(true, Ordering::Relaxed);
+        let _installed = crate::progress::install(Some(probe));
+        assert!(matches!(check_expansion(&book), Err(DataError::Cancelled)));
+        assert!(matches!(sheet_names(&book), Err(DataError::Cancelled)));
+        assert!(matches!(columns(&book, None, None), Err(DataError::Cancelled)));
+        assert!(matches!(read(&book, "book", None, &CsvOptions::default()), Err(DataError::Cancelled)));
+    }
+
+    #[test]
     fn a_panic_in_calamine_is_an_error() {
         let e = guarded(|| -> Result<()> { panic!("calamine indexed past a table") }).unwrap_err();
         assert!(e.to_string().contains("damaged"), "{e}");
@@ -930,5 +1671,17 @@ mod tests {
         let (ds, _) = read(&book, "t", None, &CsvOptions::default()).unwrap();
         let names: Vec<&str> = ds.fields.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["name", "D"]);
+    }
+
+    #[test]
+    fn sheet_bounds_never_overflow_u32_max() {
+        let mut bounds = None;
+        grow_sheet_bounds(&mut bounds, (0, 0), "S").unwrap();
+        let err = grow_sheet_bounds(&mut bounds, (u32::MAX, 0), "S").unwrap_err().to_string();
+        assert!(err.contains("row 1 to 4294967296"), "{err}");
+
+        let mut col_bounds = None;
+        grow_sheet_bounds(&mut col_bounds, (0, 0), "S").unwrap();
+        assert!(grow_sheet_bounds(&mut col_bounds, (0, u32::MAX), "S").is_err());
     }
 }

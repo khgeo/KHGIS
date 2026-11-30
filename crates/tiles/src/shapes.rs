@@ -468,6 +468,7 @@ mod tests {
             layers: Vec::new(),
             style_layers: style.into(),
             hidden_layers: Vec::new(),
+            nearest: false,
         };
         (spec, dir)
     }
@@ -491,7 +492,7 @@ mod tests {
             if let Resolve::Ready(r) = resolve(spec) {
                 return r;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for shape metadata
         }
         panic!("the archive wasn't read");
     }
@@ -511,7 +512,7 @@ mod tests {
             {
                 return v;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(std::time::Duration::from_millis(10)); // test-wait: legacy polling for shape tile features
         }
         panic!("no tiles");
     }

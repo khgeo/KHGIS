@@ -95,6 +95,10 @@ fn read_overview(info: Arc<Info>, url: String, done: Box<dyn FnOnce(Result<Raste
     };
     let (w, h) = (l.width, l.height);
     let i = info.clone();
+    // A file on this computer: the revision its header was read at, which it must still be once
+    // its tiles are in.
+    #[cfg(not(target_arch = "wasm32"))]
+    let before = super::is_local_file(&url).then(|| info.revision.get().cloned());
     fetch_all(
         info,
         url.clone(),
@@ -116,6 +120,32 @@ fn read_overview(info: Arc<Info>, url: String, done: Box<dyn FnOnce(Result<Raste
                     i.layout.data_type,
                 )
                 .map_err(|e| format!("{url}: {e}"))?;
+                // The values `f32` rounded as the overview's tiles were decoded, by band, as the
+                // whole-file reader counts them for the overview it reads: said when the layer is
+                // added.
+                // Only a tile's pixels inside the image count: an edge tile's padding isn't held.
+                let (tw, th, across) = (l.tile_width.max(1), l.tile_height.max(1), l.across().max(1));
+                let rounded: Vec<u64> = bands
+                    .iter()
+                    .map(|&b| {
+                        let mut n = 0u64;
+                        for tile in 0..l.tiles() {
+                            let Some((c, at)) = i.layout.chunk(l, tile, b) else { continue };
+                            let Some(t) = got.get(c as usize).filter(|t| t.rounded.get(at).is_some()) else { continue };
+                            let (x0, y0) = ((tile % across).saturating_mul(tw), (tile / across).saturating_mul(th));
+                            let (cols, rows) = (tw.min(w.saturating_sub(x0)), th.min(h.saturating_sub(y0)));
+                            for y in 0..rows {
+                                for x in 0..cols {
+                                    n += u64::from(t.rounded_at(at, (y * tw + x) as usize));
+                                }
+                            }
+                        }
+                        n
+                    })
+                    .collect();
+                if rounded.iter().any(|n| *n > 0) {
+                    r.rounded = rounded;
+                }
                 if let Some(full) = i.layout.levels.first().filter(|_| level > 0) {
                     r.overview = Some((full.width, full.height));
                 }
@@ -124,11 +154,24 @@ fn read_overview(info: Arc<Info>, url: String, done: Box<dyn FnOnce(Result<Raste
                 if let Some(table) = &i.layout.palette {
                     r.color = ColorHint::Palette(table.clone());
                 }
+                r.lost = i.layout.lost.clone();
+                r.copyright.clone_from(&i.layout.copyright);
                 if let Some(described) = &i.layout.described {
                     r.apply_pam(described, rustgis_data::raster::pam::GDAL_METADATA);
                 }
-                r.lost = i.layout.lost.clone();
                 r.source = Some(url.clone());
+                // A file on this computer: the revision its overview came from, which a read of
+                // the file's own grid is checked against.
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(before) = before {
+                    let Some(revision) =
+                        before.filter(|b| Some(b) == rustgis_data::raster::FileRevision::of(std::path::Path::new(&url)).as_ref())
+                    else {
+                        return Err(format!("{url}: the file changed while its overview was read: read it again"));
+                    };
+                    // The revision checked, recorded as is (not the file's again).
+                    r.set_source_revision(revision);
+                }
                 Ok(r)
             }))
         }),
@@ -138,7 +181,7 @@ fn read_overview(info: Arc<Info>, url: String, done: Box<dyn FnOnce(Result<Raste
 /// A file's name, from its address (without its query).
 fn file_name(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url).trim_end_matches('/');
-    path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("raster").to_string()
+    path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or("raster").to_string()
 }
 
 /// The chunks a window of a level needs, of the bands given (each band of a tile its own chunk
@@ -203,7 +246,7 @@ const MAX_FAILED: usize = 4096;
 /// pushed it out draw the map as they land.
 fn tile_landed(key: (String, usize, u32), r: &Result<Bands, String>) {
     match r {
-        Err(e) if !crate::cache::keep_failure(e, &crate::cache::current_still()) => return,
+        Err(e) if e == super::REACH_CHANGED || !crate::cache::keep_failure(e, &crate::cache::current_still()) => return,
         Err(e) => {
             let until = Instant::now() + crate::cache::retry_wait(e, RETRY);
             remember_failed(&mut failed().lock().unwrap_or_else(|e| e.into_inner()), key, until);
@@ -219,7 +262,7 @@ fn tile_landed(key: (String, usize, u32), r: &Result<Bands, String>) {
 #[doc(hidden)]
 pub fn asked(file: &str, level: usize) -> usize {
     let t = tiles().lock().unwrap_or_else(|e| e.into_inner());
-    t.map.iter().filter(|((u, l, _), s)| u == file && *l == level && matches!(s, TileState::Ready(..) | TileState::Loading(_))).count()
+    t.map.iter().filter(|((u, l, _), s)| u == file && *l == level && matches!(s, TileState::Ready(..) | TileState::Loading(..))).count()
 }
 
 /// Forgets the failed tiles of `file` (`None`: of every file), so they are asked for at once: a
@@ -281,11 +324,11 @@ pub fn window(url: &str, level: usize, cols: (u32, u32), rows: (u32, u32), bands
         let mut t = tiles().lock().unwrap_or_else(|e| e.into_inner());
         for &c in &chunks {
             let key = (file.to_string(), level, c);
-            match t.used(&key) {
+            match t.used(&key, info.reach) {
                 Some(b) => {
                     kept.insert(c, b);
                 }
-                None if t.map.contains_key(&key) => {}
+                None if matches!(t.map.get(&key), Some(super::TileState::Loading(..))) => {}
                 None => ask.push(c),
             }
         }
@@ -317,7 +360,7 @@ pub fn window(url: &str, level: usize, cols: (u32, u32), rows: (u32, u32), bands
         let key = (file.to_string(), level, c);
         get_tile(info.clone(), file.to_string(), level, c, Box::new(move |r| tile_landed(key, &r)));
         // A tile the file leaves out (a sparse file's) is kept at once: not waited for.
-        if let Some(b) = tiles().lock().unwrap_or_else(|e| e.into_inner()).used(&(file.to_string(), level, c)) {
+        if let Some(b) = tiles().lock().unwrap_or_else(|e| e.into_inner()).used(&(file.to_string(), level, c), info.reach) {
             kept.insert(c, b);
         }
     }
@@ -334,7 +377,7 @@ pub fn window(url: &str, level: usize, cols: (u32, u32), rows: (u32, u32), bands
     // Until they arrive, its missing tiles show the levels kept (the one zoomed from), not holes.
     if !gaps.is_empty() {
         // The tiles kept, looked up one at a time: the cache isn't held while the gaps fill.
-        let kept = |o: usize, c: u32| tiles().lock().unwrap_or_else(|e| e.into_inner()).used(&(file.to_string(), o, c));
+        let kept = |o: usize, c: u32| tiles().lock().unwrap_or_else(|e| e.into_inner()).used(&(file.to_string(), o, c), info.reach);
         stand_in(&info, level, (c0, c1), (r0, r1), bands, &mut data, &gaps, kept);
     }
     let t = info.layout.transform_of(l);
@@ -370,7 +413,6 @@ struct Gap {
 /// (the finer, then the coarser, then further): the level zoomed from stands in for the one zoomed
 /// to until its tiles arrive. Only the gaps are filled: a tile's own no-data pixels stay empty.
 /// `kept` gives a level's chunk when it is kept (marking it used); nothing is fetched.
-#[allow(clippy::too_many_arguments)]
 fn stand_in(
     info: &Info,
     level: usize,
@@ -498,6 +540,7 @@ mod tests {
         Info {
             layout: *layout,
             header: Sparse::default(),
+            reach: crate::address::Reach::Local,
             transformer,
             bounds: [0.0; 4],
             merc: [0.0; 4],
@@ -507,6 +550,8 @@ mod tests {
             stretching: Mutex::default(),
             stretch_failed: Mutex::default(),
             alpha: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            revision: std::sync::OnceLock::new(),
         }
     }
 
@@ -534,7 +579,10 @@ mod tests {
         let _turn = crate::cache::turn();
         let file = "test://past-last-band.tif";
         let info = info_of(example_with(&Example { size: 64, tile: 16, ..Example::default() }));
-        super::super::infos().lock().unwrap().insert(file.to_string(), super::super::State::Ready(Arc::new(info)));
+        super::super::infos()
+            .lock()
+            .unwrap()
+            .insert(file.to_string(), super::super::State::Ready(Arc::new(info), crate::cache::ceiling_for(file)));
         let e = window(file, 0, (0, 16), (0, 16), &[usize::MAX], ColorHint::Gray).unwrap_err();
         assert_eq!(e, format!("the GeoTIFF has 1 bands, not {}", usize::MAX));
     }
@@ -542,11 +590,12 @@ mod tests {
     /// A window's missing tiles are filled from the level kept, but not its own no-data pixels.
     #[test]
     fn stand_ins_fill_only_the_tiles_missing() {
+        let _turn = crate::cache::turn();
         let info = info_of(example_with(&Example { size: 64, tile: 16, ..Example::default() }));
         let file = "test://stand-in.tif";
         // Level 1 (32 a side) kept: its tile 0 is level 0's pixels 0 to 32, all 7.
         let mut t = Tiles::default();
-        let _ = t.keep((file.to_string(), 1, 0), Arc::new(vec![vec![7.0; 16 * 16]].into()), 256);
+        let _ = t.keep((file.to_string(), 1, 0), Arc::new(vec![vec![7.0; 16 * 16]].into()), 256, crate::address::Reach::Local);
         // Level 0's tile 0 here, one pixel of it no data; tile 1, right of it, not yet.
         let mut own = vec![3.0; 16 * 16];
         own[16 + 1] = f32::NAN;
@@ -554,7 +603,7 @@ mod tests {
         let (cols, rows) = ((0, 32), (0, 16));
         let (mut data, gaps) = assemble(&info, 0, cols, rows, &[0], |c| (c == 0).then(|| own.clone()));
         assert_eq!(gaps.len(), 1);
-        stand_in(&info, 0, cols, rows, &[0], &mut data, &gaps, |o, c| t.used(&(file.to_string(), o, c)));
+        stand_in(&info, 0, cols, rows, &[0], &mut data, &gaps, |o, c| t.used(&(file.to_string(), o, c), info.reach));
         let at = |x: usize, y: usize| data[0][y * 32 + x];
         assert_eq!((at(0, 0), at(20, 5), at(31, 15)), (3.0, 7.0, 7.0), "tile 1 from level 1");
         assert!(at(1, 1).is_nan(), "tile 0's no-data pixel stays empty");
@@ -595,6 +644,8 @@ mod tests {
         assert!(!failed().lock().unwrap().contains_key(&key(4)), "a retired window read must not delay a live caller");
         tile_landed(key(4), &Err("HTTP 503".into()));
         assert!(failed().lock().unwrap().contains_key(&key(4)), "a live server failure still waits before retrying");
+        tile_landed(key(5), &Err(super::super::REACH_CHANGED.into()));
+        assert!(!failed().lock().unwrap().contains_key(&key(5)), "a policy change retries without a resource cooldown");
     }
 
     /// Failed tiles are forgotten with their file (a login or a connection changed: asked for at
@@ -636,5 +687,74 @@ mod tests {
         assert_eq!(file_name("https://x.org/a/scene.tif?sig=1"), "scene.tif");
         assert_eq!(file_name("https://api.maxar.com/analytics/v1/raster/ortho/geotiff?function=f"), "geotiff");
         assert_eq!(file_name("https://x.org/"), "x.org");
+    }
+
+    /// A small view straddles two full-resolution tiles of a much larger file. Count bytes at
+    /// the fetcher so repeated transfers count even if the cache keeps just one copy.
+    #[test]
+    fn a_cog_window_fetches_only_the_header_and_visible_tiles() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let _turn = crate::cache::turn();
+        let url = "https://cog-window-budget.invalid/scene.tif";
+        // Signed samples repeat every 100 pixels, so adjacent 256-pixel tiles differ.
+        let file = example_with(&Example { size: 1024, tile: 256, int8: true, ..Example::default() });
+        let total = file.len();
+        let sent = Arc::new(AtomicUsize::new(0));
+        let count = sent.clone();
+        crate::cache::set_fetcher(move |address, done| {
+            let (base, range) = crate::cache::split_range(&address);
+            assert_eq!(base, url);
+            let part = match range {
+                Some((a, b)) => &file[a as usize..((b + 1) as usize).min(file.len())],
+                None => file.as_slice(),
+            };
+            count.fetch_add(part.len(), Ordering::Relaxed);
+            done(Ok(part.to_vec()));
+        });
+
+        let view = || window(url, 0, (255, 257), (32, 34), &[0], ColorHint::Gray).unwrap();
+        // The first draw starts the header read. The fixture answers each fetch immediately.
+        let _ = view();
+        let result = view();
+        super::super::forget_file(url);
+
+        assert!(!result.pending && !result.failed);
+        let raster = result.raster.expect("a raster window");
+        assert_eq!((raster.width, raster.height), (2, 2));
+        assert_eq!(&raster.bands[0].data[..], &[37.0, 38.0, 38.0, 39.0]);
+        // A 64 KiB initial header read plus two uncompressed 256 × 256 byte tiles.
+        let budget = 192 * 1024;
+        let fetched = sent.load(Ordering::Relaxed);
+        assert!(fetched <= budget, "fetched {fetched} of {total} bytes for a 2 × 2 view (budget {budget})");
+    }
+
+    #[test]
+    fn a_window_reloads_ready_tiles_rejected_by_a_template_restriction() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let _turn = crate::cache::turn();
+        let file = example_with(&Example { size: 32, tile: 16, ..Example::default() });
+        let mut info = info_of(file.clone());
+        info.reach = crate::address::Reach::Public;
+        let url = "https://cog-window-reload.example/a.tif";
+        let key = (url.to_string(), 0, 0);
+        super::super::tiles().lock().unwrap().keep(key, Arc::new(vec![vec![99.0; 256]].into()), 256, crate::address::Reach::Local);
+        crate::cache::restrict_to_public("https://cog-window-reload.example/{s}.tif");
+        super::super::infos()
+            .lock()
+            .unwrap()
+            .insert(url.to_string(), super::super::State::Ready(Arc::new(info), crate::address::Reach::Public));
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        crate::cache::set_fetcher(move |address, done| {
+            count.fetch_add(1, Ordering::Relaxed);
+            let (a, b) = crate::cache::split_range(&address).1.unwrap();
+            done(Ok(file[a as usize..((b + 1) as usize).min(file.len())].to_vec()));
+        });
+        let _ = window(url, 0, (0, 16), (0, 16), &[0], ColorHint::Gray).unwrap();
+        assert!(asked.load(Ordering::Relaxed) > 0, "a rejected ready tile is queued for replacement");
+        let result = window(url, 0, (0, 16), (0, 16), &[0], ColorHint::Gray).unwrap();
+        assert!(!result.pending && result.raster.is_some());
+        super::super::forget_file(url);
     }
 }
