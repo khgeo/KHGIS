@@ -1,6 +1,6 @@
 # Data loss codes
 
-RustGIS never drops or changes data silently. A notice says what happened, how much and where.
+KHGIS never drops or changes data silently. A notice says what happened, how much and where.
 A notice that reports a loss also carries one of the codes on this page. Each notice links to its
 entry here, which says what the code means and what to do about it.
 
@@ -18,7 +18,7 @@ Dropped means data was left out and is not in the result.
 
 ### `dropped.legend` { #dropped.legend }
 
-A map service offered legend pictures that RustGIS does not show, so they were left out. These are pictures with addresses that fail RustGIS's checks, are in another format, or past the limit on legends per layer.
+A map service offered legend pictures that KHGIS does not show, so they were left out. These are pictures with addresses that fail KHGIS's checks, are in another format, or past the limit on legends per layer.
 
 **Where you see it:** adding a map service layer (WMS or similar) that offers legends.
 
@@ -66,11 +66,11 @@ A calculation gave no result for some rows, so the field was left empty there. T
 
 ### `dropped.zm` { #dropped.zm }
 
-Z (height) or M (measure) values were not kept. RustGIS keeps x and y only.
+Z (height) or M (measure) values were not kept. KHGIS keeps x and y only.
 
 **Where you see it:** reading KML, CSV or WKT, or a table read through DuckDB or GDAL; exporting a layer whose Z or M values were dropped when it was read.
 
-**What to do:** Keep the source file where heights or measures matter: RustGIS keeps x and y only.
+**What to do:** Keep the source file where heights or measures matter: KHGIS keeps x and y only.
 
 ### `dropped.crs-name` { #dropped.crs-name }
 
@@ -98,7 +98,7 @@ A feature's geometry could not be read or written. The feature was kept without 
 
 ### `dropped.over-limit` { #dropped.over-limit }
 
-RustGIS read only part of the data because it is past a size limit.
+KHGIS read only part of the data because it is past a size limit.
 
 **Where you see it:** reading point-cloud (LAS and LAZ), DXF, KML or photo data, or a raster with a very long list of class names.
 
@@ -170,7 +170,7 @@ Approximated means data was kept as a close stand-in for the original.
 
 ### `approximated.datum` { #approximated.datum }
 
-A datum RustGIS does not shift was treated as WGS 84, so places may be a little off.
+A datum KHGIS does not shift was treated as WGS 84, so places may be a little off.
 
 **Where you see it:** reading DTED rasters; exporting a layer that is not in WGS 84 to a format that holds only longitude and latitude.
 
@@ -182,11 +182,11 @@ Curves, circles or rotated boxes were drawn or written as straight segments.
 
 **Where you see it:** reading GML or File Geodatabase data; the Buffer tool; exporting circles and rotated boxes drawn in the session.
 
-**What to do:** Keep the source file where exact curves matter: RustGIS draws curves as straight segments.
+**What to do:** Keep the source file where exact curves matter: KHGIS draws curves as straight segments.
 
 ## Assumed
 
-Assumed means RustGIS had to guess something the data did not say, so the result may be wrong if the guess is.
+Assumed means KHGIS had to guess something the data did not say, so the result may be wrong if the guess is.
 
 ### `assumed.null-marker` { #assumed.null-marker }
 
@@ -200,7 +200,7 @@ data.
 
 ### `assumed.crs` { #assumed.crs }
 
-The file does not say which coordinate system its coordinates are in, or says one RustGIS cannot use, so RustGIS read them as longitude and latitude (WGS 84).
+The file does not say which coordinate system its coordinates are in, or says one KHGIS cannot use, so KHGIS read them as longitude and latitude (WGS 84).
 
 **Where you see it:** reading a Shapefile with an unusable .prj file, GeoPackage, PostGIS or SQL Server data, Zarr stores and point-cloud files.
 
@@ -208,8 +208,8 @@ The file does not say which coordinate system its coordinates are in, or says on
 
 ### `assumed.encoding` { #assumed.encoding }
 
-The file does not name its text encoding, or names one RustGIS does not read, so RustGIS assumed one (UTF-8, or Latin-1 for a DXF).
+The file does not name its text encoding, or names one KHGIS does not read, so KHGIS assumed one (UTF-8, or Latin-1 for a DXF).
 
 **Where you see it:** reading a Shapefile or dBASE file without a usable .cpg file, or a DXF drawing without a known code page.
 
-**What to do:** Give the file's encoding in a form RustGIS reads: a .cpg beside a Shapefile or dBASE file naming UTF-8 or its Windows code page, or a DXF saved as UTF-8.
+**What to do:** Give the file's encoding in a form KHGIS reads: a .cpg beside a Shapefile or dBASE file naming UTF-8 or its Windows code page, or a DXF saved as UTF-8.
