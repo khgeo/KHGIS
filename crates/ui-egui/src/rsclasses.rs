@@ -232,7 +232,7 @@ fn save_text(app: &mut RustGisApp, name: &str, text: String) {
     #[cfg(target_arch = "wasm32")]
     {
         let r = match app.services.download.as_ref() {
-            Some(d) => d(name, text.into_bytes()),
+            Some(d) => d(name, text.into_bytes().into()),
             None => Err("this page can't download files".into()),
         };
         if let Err(e) = r {

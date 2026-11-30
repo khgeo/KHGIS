@@ -1404,7 +1404,7 @@ pub fn save_gpkg(app: &mut RustGisApp) -> Result<Value, String> {
     #[cfg(target_arch = "wasm32")]
     {
         let download = app.services.download.as_ref().ok_or("this page can't download files")?;
-        download(&file, pkg.bytes)?;
+        download(&file, pkg.bytes.into())?;
     }
     for n in pkg.notices {
         app.session.notify(n, false);
