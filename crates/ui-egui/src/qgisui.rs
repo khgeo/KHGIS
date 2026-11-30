@@ -1157,18 +1157,33 @@ pub fn layer_styling(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         })
         .collect();
     let active = app.session.active_layer.and_then(|id| layers.iter().find(|l| l.0 == id)).cloned();
+    // KHGIS: a basemap or other tile layer is styled here too, as QGIS styles an XYZ layer.
+    let tiles: Vec<String> = app.session.map().tiles.iter().map(|t| t.name.clone()).collect();
+    let tile = if active.is_none() { app.session.selected_tile() } else { None };
     egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 6 }).show(ui, |ui| {
         ui.horizontal(|ui| {
-            let icon = active.as_ref().map_or("contents", |l| l.2);
+            let icon = active.as_ref().map_or(if tile.is_some() { "basemap" } else { "contents" }, |l| l.2);
             let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
             icons::paint(ui.painter(), r, icon, t.icon, t.accent);
-            let shown = active.as_ref().map_or_else(|| tl!("Pick a layer").to_string(), |l| l.1.clone());
+            let shown = active
+                .as_ref()
+                .map(|l| l.1.clone())
+                .or_else(|| tile.and_then(|i| tiles.get(i).cloned()))
+                .unwrap_or_else(|| tl!("Pick a layer").to_string());
             let combo = egui::ComboBox::from_id_salt("qgis_styling_layer").width(ui.available_width() - 4.0).selected_text(shown).show_ui(
                 ui,
                 |ui| {
                     for (id, name, _) in &layers {
                         if ui.selectable_label(Some(*id) == active.as_ref().map(|l| l.0), name).clicked() {
                             let _ = app.run_by_user("layer.select", json!({"layer": name}));
+                        }
+                    }
+                    if !tiles.is_empty() && !layers.is_empty() {
+                        ui.separator();
+                    }
+                    for (i, name) in tiles.iter().enumerate() {
+                        if ui.selectable_label(tile == Some(i), name).clicked() {
+                            let _ = app.run_by_user("map.selectTiles", json!({"index": i}));
                         }
                     }
                 },
@@ -1180,6 +1195,15 @@ pub fn layer_styling(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let sep_y = ui.cursor().min.y;
     ui.painter().line_segment([pos2(ui.max_rect().min.x, sep_y), pos2(ui.max_rect().max.x, sep_y)], Stroke::new(1.0, t.border));
     let all = ui.available_rect_before_wrap();
+    if let Some(i) = tile {
+        let mut page = ui.new_child(egui::UiBuilder::new().max_rect(all).layout(egui::Layout::top_down(egui::Align::Min)));
+        page.set_clip_rect(all.intersect(ui.clip_rect()));
+        egui::ScrollArea::vertical().id_salt("qgis_styling_tiles").auto_shrink([false, false]).show(&mut page, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| tile_styling(app, ui, i, t));
+        });
+        ui.advance_cursor_after_rect(all);
+        return;
+    }
     // The foot: Live update, and Apply when it's off.
     let foot = Rect::from_min_max(pos2(all.min.x, all.max.y - 36.0), all.max);
     let rest = Rect::from_min_max(all.min, pos2(all.max.x, foot.min.y));
@@ -1231,6 +1255,103 @@ pub fn layer_styling(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         },
     );
     ui.advance_cursor_after_rect(all);
+}
+
+/// KHGIS: Layer Styling for a tile layer (a basemap, XYZ, WMS…), as QGIS's for an XYZ layer:
+/// Layer Rendering (opacity, blending, resampling) and Color Rendering (brightness, contrast,
+/// saturation, hue, greyscale, invert). Each change is `map.setTiles`, so it undoes.
+fn tile_styling(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
+    use rustgis_engine::map::effects::Blend;
+    let Some(tl) = app.session.map().tiles.get(i).cloned() else { return };
+    let set = |app: &mut RustGisApp, p: Value| {
+        let mut p = p;
+        if let Some(o) = p.as_object_mut() {
+            o.insert("index".into(), json!(i));
+        }
+        if let Err(e) = app.run_by_user("map.setTiles", p) {
+            app.session.notify(e, true);
+        }
+    };
+    let heading = |ui: &mut Ui, text: &str| {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new(text).strong());
+        ui.separator();
+    };
+    heading(ui, tl!("Layer Rendering"));
+    egui::Grid::new("qgis_tile_rendering").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label(tl!("Opacity"));
+        let mut o = tl.opacity * 100.0;
+        let r = ui.add(egui::Slider::new(&mut o, 0.0..=100.0).suffix(" %").integer());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, tl!("Opacity")));
+        if r.changed() {
+            set(app, json!({"opacity": o / 100.0}));
+        }
+        ui.end_row();
+        ui.label(tl!("Blending mode"));
+        egui::ComboBox::from_id_salt("qgis_tile_blend").selected_text(tl_raw!(tl.blend.label())).show_ui(ui, |ui| {
+            for b in Blend::ALL {
+                if ui.selectable_label(b == tl.blend, tl_raw!(b.label())).clicked() {
+                    set(app, json!({"blend": b.code()}));
+                }
+            }
+        });
+        ui.end_row();
+        if !matches!(tl.kind, rustgis_engine::map::TileKind::Vector | rustgis_engine::map::TileKind::Style) {
+            ui.label(tl!("Resampling"));
+            let nearest = tl.resampling == rustgis_engine::map::raster::Resampling::Nearest;
+            egui::ComboBox::from_id_salt("qgis_tile_resampling")
+                .selected_text(if nearest { tl!("Nearest neighbour") } else { tl!("Bilinear") })
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(nearest, tl!("Nearest neighbour")).clicked() {
+                        set(app, json!({"resampling": "nearest"}));
+                    }
+                    if ui.selectable_label(!nearest, tl!("Bilinear")).clicked() {
+                        set(app, json!({"resampling": "bilinear"}));
+                    }
+                });
+            ui.end_row();
+        }
+    });
+    heading(ui, tl!("Color Rendering"));
+    let a = tl.adjust;
+    egui::Grid::new("qgis_tile_color").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        for (key, name, value, range, scale) in [
+            ("brightness", tl!("Brightness"), a.brightness, -100.0..=100.0, 100.0),
+            ("contrast", tl!("Contrast"), a.contrast, -100.0..=100.0, 100.0),
+            ("saturation", tl!("Saturation"), a.saturation, -100.0..=100.0, 100.0),
+            ("hue", tl!("Hue"), a.hue, -180.0..=180.0, 1.0),
+        ] {
+            ui.label(name);
+            let mut v = value * scale;
+            let r = ui.add(egui::Slider::new(&mut v, range).integer());
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, name));
+            if r.changed() {
+                let mut p = serde_json::Map::new();
+                p.insert(key.into(), json!(v / scale));
+                set(app, Value::Object(p));
+            }
+            ui.end_row();
+        }
+    });
+    let mut grey = a.grayscale;
+    if ui.checkbox(&mut grey, tl!("Grayscale")).changed() {
+        set(app, json!({"grayscale": grey}));
+    }
+    let mut invert = a.invert;
+    if ui.checkbox(&mut invert, tl!("Invert colors")).on_hover_text(tl!("A dark basemap from a light one")).changed() {
+        set(app, json!({"invert": invert}));
+    }
+    ui.add_space(6.0);
+    if ui.add_enabled(!a.is_none() || tl.opacity < 1.0 || tl.blend != Blend::Normal, egui::Button::new(tl!("Reset"))).clicked() {
+        set(
+            app,
+            json!({"opacity": 1.0, "blend": "normal", "brightness": 0, "contrast": 0, "saturation": 0, "hue": 0, "grayscale": false, "invert": false}),
+        );
+    }
+    if !tl.attribution.trim().is_empty() {
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new(&tl.attribution).small().color(t.text_dim));
+    }
 }
 
 /// Layer Styling's foot, as QGIS's: undo and redo, the Live update switch, and Apply (pressed

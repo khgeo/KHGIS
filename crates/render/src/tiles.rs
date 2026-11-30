@@ -6,7 +6,6 @@
 //! into place pixel by pixel.
 
 use rustgis_geom::{Coord, Extent, MAX_LAT, lonlat_to_merc};
-use rustgis_map::effects::Blend;
 use rustgis_map::layout::TextAlign;
 use rustgis_map::projection::Flat;
 use rustgis_map::{Map, Rgba, TileKind, TileLayer};
@@ -394,6 +393,7 @@ pub(crate) fn draw(
         for t in layers {
             // One picture of the view, where the layer is asked for so (#1162).
             if view.camera.pitch == 0.0
+                && t.adjust.is_none()
                 && let Some(req) = crate::single_image::of(t, 3857)
                 && let Some((pending, error)) = crate::single_image::draw(pm, &req, t, view, &Flat::Mercator)
             {
@@ -409,7 +409,7 @@ pub(crate) fn draw(
             if let Some(g) = gpu.as_mut()
                 && north_up
                 && g.meshes
-                && t.blend == Blend::Normal
+                && !t.composited()
                 && t.opacity >= 0.999
                 && let Some(v) =
                     rustgis_tiles::shapes::vector_tiles(&spec(t), &frame, &fetch, Some(&reach), labels.then_some((pm.width(), pm.height())))
@@ -436,7 +436,7 @@ pub(crate) fn draw(
             if let Some(g) = gpu.as_mut()
                 && g.live
                 && north_up
-                && t.blend == Blend::Normal
+                && !t.composited()
                 && let Some(p) = rustgis_tiles::place_raster(&s, t.opacity, &frame, &fetch, &reach)
                 && crate::flush_acc(pm, g.cmds, g.dirty, g.runs).is_some()
             {
@@ -457,7 +457,7 @@ pub(crate) fn draw(
                 continue;
             }
             if let Some(g) = gpu.as_mut()
-                && t.blend == Blend::Normal
+                && !t.composited()
                 && let Some(p) =
                     rustgis_tiles::place(&spec(t), t.opacity, &frame, &fetch, &reach, labels.then_some((pm.width(), pm.height())))
             {
@@ -501,7 +501,7 @@ pub(crate) fn draw(
     };
     // A layer blended with what is beneath it (multiply…) is drawn in the mosaic with the tile
     // layers beneath it: those are mosaicked too, not drawn natively.
-    let blended = layers.iter().rposition(|t| t.blend != Blend::Normal);
+    let blended = layers.iter().rposition(|t| t.composited());
     let mut run: Vec<&TileLayer> = Vec::new();
     for (i, t) in layers.into_iter().enumerate() {
         // One picture of the view, asked for in the map's system (#1162).
@@ -677,7 +677,7 @@ fn quad(p: &rustgis_tiles::Placement, origin: [f64; 2]) -> TileQuad {
 /// with its blend mode over what's beneath. `scratch` holds that layer between calls, so the
 /// blended layers of one draw share one allocation.
 fn draw_layer(pm: &mut Pixmap, t: &TileLayer, frame: &Frame, labels: bool, scratch: &mut Option<Pixmap>) -> rustgis_tiles::Drawn {
-    if t.blend == Blend::Normal {
+    if !t.composited() {
         return rustgis_tiles::draw(pm, &spec(t), t.opacity, frame, labels);
     }
     let fits = scratch.as_ref().is_some_and(|s| s.width() == pm.width() && s.height() == pm.height());
@@ -693,6 +693,8 @@ fn draw_layer(pm: &mut Pixmap, t: &TileLayer, frame: &Frame, labels: bool, scrat
         return rustgis_tiles::draw(pm, &spec(t), t.opacity, frame, labels);
     };
     let d = rustgis_tiles::draw(own, &spec(t), t.opacity, frame, labels);
+    // KHGIS: its colours adjusted (Layer Styling), on its own picture before it is laid down.
+    t.adjust.apply(own.data_mut());
     let paint = PixmapPaint { blend_mode: crate::blend_mode(t.blend), ..PixmapPaint::default() };
     pm.draw_pixmap(0, 0, own.as_ref(), &paint, Transform::identity(), None);
     d

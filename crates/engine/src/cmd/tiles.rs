@@ -22,7 +22,7 @@ pub fn commands() -> Vec<C> {
         C::new("map.removeTiles", "Remove Tile Layer", "Home › Add", remove).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"name"?: text, "index"?: number, "id"?: catalog id} (removes every tile layer when none is given)"#),
         C::new("map.setTiles", "Tile Layer Properties", "Home › Add", set).inputs(set_inputs).roles(TILE_ROLES).effects(crate::policy::Effects::NONE).params(
-            r#"{"name"?: text | "index"?: number (0 = top) | "id"?: catalog id, "visible"?: bool, "opacity"?: 0–1, "blend"?: "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference", "resampling"?: "nearest"|"bilinear" (how picture tiles are drawn at a size other than their own: each pixel a block, or blended, the default), "move"?: "up"|"down"|"top"|"bottom" (past the next layer in the drawing order of all the map's layers, a feature or raster layer too), "to"?: number (its place in that order among the other layers, 0 = top; the Layers pane lists it), "rename"?: text, "bands"?: [red, green, blue] | [band] (a cloud-optimised GeoTIFF's bands shown, from 1; [] for its own), "range"?: [low, high] (the values shown from black to full colour; null: each band's 2nd–98th percentile), "dequantize"?: "aef" (AlphaEarth's quantised embeddings) | "none", "legend"?: as map.addTiles's, or null for none, "hiddenLayers"?: [source layer name] (vector tiles' source layers not drawn or identified, as map.tiles's sourceLayers names them; replaces the list, [] or null for none), "singleImage"?: bool (as map.addTiles's), "tileSize"?: 256|512|1024 (a WMS or map service asked for in Web Mercator: its tiles' size)}"#,
+            r#"{"name"?: text | "index"?: number (0 = top) | "id"?: catalog id, "visible"?: bool, "opacity"?: 0–1, "blend"?: "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference", "resampling"?: "nearest"|"bilinear" (how picture tiles are drawn at a size other than their own: each pixel a block, or blended, the default), "brightness"?: -1–1, "contrast"?: -1–1, "saturation"?: -1–1, "hue"?: degrees -180–180, "grayscale"?: bool, "invert"?: bool, "move"?: "up"|"down"|"top"|"bottom" (past the next layer in the drawing order of all the map's layers, a feature or raster layer too), "to"?: number (its place in that order among the other layers, 0 = top; the Layers pane lists it), "rename"?: text, "bands"?: [red, green, blue] | [band] (a cloud-optimised GeoTIFF's bands shown, from 1; [] for its own), "range"?: [low, high] (the values shown from black to full colour; null: each band's 2nd–98th percentile), "dequantize"?: "aef" (AlphaEarth's quantised embeddings) | "none", "legend"?: as map.addTiles's, or null for none, "hiddenLayers"?: [source layer name] (vector tiles' source layers not drawn or identified, as map.tiles's sourceLayers names them; replaces the list, [] or null for none), "singleImage"?: bool (as map.addTiles's), "tileSize"?: 256|512|1024 (a WMS or map service asked for in Web Mercator: its tiles' size)}"#,
         ),
         C::new("map.tiles", "Tile Layers", "Home › Add", |s, _| Ok(list(s, !s.policy_user()))).inputs(listing_inputs).roles(&[]).effects(crate::policy::Effects::NONE).view(),
         // As `layer.expand` for a layer's classes: what the pane shows, not an edit to undo.
@@ -1042,6 +1042,22 @@ fn set(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(r) = sampling {
         t.resampling = r;
     }
+    // KHGIS: its colours, as QGIS's Layer Styling adjusts a raster's (each within its range).
+    let mut a = t.adjust;
+    for (key, v) in
+        [("brightness", &mut a.brightness), ("contrast", &mut a.contrast), ("saturation", &mut a.saturation), ("hue", &mut a.hue)]
+    {
+        if let Some(x) = f(p, key) {
+            *v = x as f32;
+        }
+    }
+    if let Some(g) = p.get("grayscale").and_then(Value::as_bool) {
+        a.grayscale = g;
+    }
+    if let Some(i) = p.get("invert").and_then(Value::as_bool) {
+        a.invert = i;
+    }
+    t.adjust = a.clamped();
     if let Some(r) = rename {
         t.name = r;
     }
@@ -1148,6 +1164,36 @@ mod tests {
         let p = Project::from_json(&text).unwrap();
         assert_eq!(p.map().tiles[0].blend, Blend::Multiply);
         assert_eq!(text.matches("\"blend\"").count(), 1, "{text}");
+    }
+
+    /// KHGIS: a basemap's colours are styled as QGIS styles a raster's, saved, undone and kept in
+    /// range; its pixels change accordingly.
+    #[test]
+    fn khgis_tile_colours_are_adjusted_saved_and_undone() {
+        let mut s = Session::new(Project::default());
+        assert!(s.run("map.addTiles", &json!({"url": "https://b.example.com/{z}/{x}/{y}.png", "name": "Base"})).is_ok());
+        assert!(
+            s.run("map.setTiles", &json!({"name": "Base", "brightness": 0.2, "saturation": -1, "contrast": 5, "invert": true})).is_ok()
+        );
+        let a = s.map().tiles[0].adjust;
+        assert_eq!((a.brightness, a.saturation, a.contrast, a.invert, a.grayscale), (0.2, -1.0, 1.0, true, false));
+        assert!(s.map().tiles[0].composited());
+        let text = serde_json::to_string(&s.project).unwrap();
+        assert_eq!(Project::from_json(&text).unwrap().map().tiles[0].adjust, a);
+        assert!(s.run("edit.undo", &json!({})).is_ok());
+        assert!(s.map().tiles[0].adjust.is_none());
+        // None saves nothing, as before.
+        assert!(!serde_json::to_string(&s.project).unwrap().contains("\"adjust\""));
+        // Inverted white is black; grey keeps its alpha; transparent stays so.
+        let invert = rustgis_map::TileAdjust { invert: true, ..Default::default() };
+        let mut px = [255, 255, 255, 255, 0, 0, 0, 0];
+        invert.apply(&mut px);
+        assert_eq!(px, [0, 0, 0, 255, 0, 0, 0, 0]);
+        let grey = rustgis_map::TileAdjust { grayscale: true, ..Default::default() };
+        let mut px = [128, 0, 0, 128];
+        grey.apply(&mut px);
+        assert_eq!(px[3], 128);
+        assert!(px[0] == px[1] && px[1] == px[2] && px[0] < 128, "{px:?}");
     }
 
     #[test]
