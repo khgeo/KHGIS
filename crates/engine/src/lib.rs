@@ -4677,7 +4677,7 @@ fn take_cjk_scan_summary_for_session() -> Option<rustgis_render::fonts::CjkRootS
 
 /// KHGIS: whether the layers a command adds are arranged and named by the settings: not when it
 /// opens or rebuilds a project or map (its layers are as they were saved), undoes or redoes, or
-/// places a layer itself (a duplicate beside its original, a layout).
+/// places a layer itself (a move, a layout).
 fn arranges_after(id: &str) -> bool {
     !(id.starts_with("project.")
         || id.starts_with("edit.")
@@ -4685,7 +4685,7 @@ fn arranges_after(id: &str) -> bool {
         || id.starts_with("layout.")
         || id.starts_with("report.")
         || id.starts_with("workspace.")
-        || matches!(id, "layer.duplicate" | "layer.move" | "layer.moveUp" | "layer.moveDown" | "layer.sortByGeometry" | "layer.rename"))
+        || matches!(id, "layer.move" | "layer.moveUp" | "layer.moveDown" | "layer.sortByGeometry" | "layer.rename"))
 }
 
 /// KHGIS: a layer name made from a file's: without its extension, underscores, dashes and dots as
