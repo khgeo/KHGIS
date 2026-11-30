@@ -1468,7 +1468,7 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
                 if let Some(exts) = folder_exts
                     && let Some(files) = crate::shppick::pick(exts, many).await
                 {
-                    read_together(files, mark, &inbox, notes).await;
+                    read_together(files, &mark, &inbox, notes).await;
                     ctx.request_repaint();
                     return;
                 }
