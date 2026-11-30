@@ -5075,7 +5075,8 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         None
     };
     // KHGIS: one click styles the layer from its attributes (`layer.autoStyle`).
-    ui.add_visible_ui(!l.graphics, |ui| ui.horizontal(|ui| {
+    if !l.graphics {
+        ui.horizontal(|ui| {
         let resp = ui
             .button(tl!("Auto Style"))
             .on_hover_text(tl!("Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back."));
@@ -5092,7 +5093,8 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 Err(e) => app.session.notify(e, true),
             }
         }
-    }));
+    });
+    }
     ui.add_space(4.0);
     if app.ui.qgis_layout {
         // As QGIS's Layer Styling panel: the renderer in a list, its symbol below.
