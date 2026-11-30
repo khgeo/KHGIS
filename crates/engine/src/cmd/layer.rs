@@ -9583,7 +9583,7 @@ fn auto_style(s: &mut Session, p: &Value) -> CmdResult {
         let n = ds.unique_values(i, &rows, 13).len();
         let keyword = hint(&f.name, &CATEGORY);
         // A name, or a value each feature has its own, labels; it doesn't class.
-        let own_each = n == ds.len() && n > 2;
+        let own_each = n == ds.features.len() && n > 2;
         let named = lower(&f.name).contains("name");
         if (2..=12).contains(&n) && !own_each && !named && (!f.ty.is_numeric() || (keyword && n <= 7)) {
             let score = i64::from(keyword) * 100 - n as i64;
@@ -9598,7 +9598,7 @@ fn auto_style(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     // A name to label by, when there are few enough features to read.
-    let label = (ds.len() <= AUTO_LABEL_MOST)
+    let label = (ds.features.len() <= AUTO_LABEL_MOST)
         .then(|| {
             const NAMES: [&str; 8] = ["name_km", "name_kh", "name", "name_en", "label", "title", "khname", "enname"];
             NAMES.iter().find_map(|want| ds.fields.iter().find(|f| lower(&f.name) == *want).map(|f| f.name.clone())).or_else(|| {
