@@ -105,7 +105,7 @@ fn with_values(p: &Pending) -> Result<Value, String> {
                 json!(t.replace(',', ".").parse::<f64>().map_err(|_| crate::i18n::fmt("{field} takes a number", &[("field", label)]))?)
             }
             FieldType::Boolean => json!(matches!(t, "true" | "1" | "yes")),
-            FieldType::Text => json!(text),
+            FieldType::Text | FieldType::Date | FieldType::DateTime => json!(text),
         };
         attrs.insert(name.clone(), v);
     }
