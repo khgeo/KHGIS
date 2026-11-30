@@ -1448,7 +1448,8 @@ pub fn windows(app: &mut RustGisApp, ctx: &egui::Context) {
 fn start(app: &mut RustGisApp, ctx: &egui::Context, what: &str, work: impl FnOnce() -> Result<Value, String> + Send + 'static) {
     let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
     let (out, ctx) = (slot.clone(), ctx.clone());
-    std::thread::spawn(move || {
+    let refused = out.clone();
+    let spawned = std::thread::Builder::new().name("qgis-bridge".into()).spawn(move || {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
             .unwrap_or_else(|_| Err("the QGIS bridge failed unexpectedly".into()));
         if let Ok(mut o) = out.lock() {
@@ -1456,6 +1457,11 @@ fn start(app: &mut RustGisApp, ctx: &egui::Context, what: &str, work: impl FnOnc
         }
         ctx.request_repaint();
     });
+    if let Err(e) = spawned
+        && let Ok(mut o) = refused.lock()
+    {
+        *o = Some(Err(format!("the QGIS bridge couldn't start: no thread ({e})")));
+    }
     app.ui.qgis.bridge.busy = Some((what.to_string(), slot));
     app.ui.qgis.bridge.last = None;
 }

@@ -437,12 +437,16 @@ fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &
                 let listed = full.clone();
                 let ctx = ui.ctx().clone();
                 // Listed off the frame: a zip or a geodatabase can take a while to read.
-                std::thread::spawn(move || {
+                let refused = out.clone();
+                let spawned = std::thread::Builder::new().name("browser-list".into()).spawn(move || {
                     let mut session = rustgis_engine::Session::new(rustgis_engine::Project::default());
                     let r = session.run("info.fileLayers", &json!({"path": listed})).map(|v| member_list(&v, &listed));
                     *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                     ctx.request_repaint();
                 });
+                if let Err(e) = spawned {
+                    *refused.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(format!("couldn't list it: no thread ({e})")));
+                }
                 app.ui.qgis.browse.contents.insert(path.to_path_buf(), slot.clone());
                 slot
             }
@@ -521,10 +525,14 @@ fn select(app: &mut RustGisApp, path: &std::path::Path, layer: Option<&str>) {
     if let Some(l) = layer {
         q["layer"] = json!(l);
     }
-    std::thread::spawn(move || {
+    let refused = out.clone();
+    let spawned = std::thread::Builder::new().name("browser-describe".into()).spawn(move || {
         let r = describe(&q);
         *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
     });
+    if let Err(e) = spawned {
+        *refused.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(format!("couldn't read it: no thread ({e})")));
+    }
     app.ui.qgis.browse.preview = Some(slot);
 }
 
