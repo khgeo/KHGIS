@@ -421,9 +421,12 @@ mod tests {
                 scale: 150_000.0,
                 shape: Default::default(),
                 grid: None,
+                sections: Vec::new(),
                 extent_of: None,
                 extent_color: Rgba::new(255, 0, 0, 255),
                 extent_width: 2.0,
+                border_color: Rgba::new(0x30, 0x30, 0x30, 255),
+                border_width: 0.8,
                 bearing: 0.0,
                 pitch: 0.0,
             },
@@ -431,7 +434,7 @@ mod tests {
         l.add("Title", (200.0, 10.0, 80.0, 10.0), ElementKind::text("Land cover <2025>", 16.0, Rgba::new(0, 0, 0, 255), true));
         l.add("Scale", (20.0, 150.0, 60.0, 8.0), ElementKind::scale_bar(f));
         l.add("North", (170.0, 15.0, 10.0, 14.0), ElementKind::north_arrow(f));
-        l.add("Table", (200.0, 100.0, 80.0, 40.0), ElementKind::Table { frame: f, layer: "x".into(), rows: 5 });
+        l.add("Table", (200.0, 100.0, 80.0, 40.0), ElementKind::Table { frame: f, layer: "x".into(), rows: 5, color: None });
         let mut notes = Vec::new();
         let x = layouts_xml(&map, &[l], &[], &mut notes);
         assert!(x.contains(r#"<Layout name="Report""#));

@@ -649,7 +649,7 @@ mod tests {
         assert_eq!(l.with_size_legend(l.renderer.legend()).len(), 6);
         l.size_by = Some(by.clone());
         // Nor do bins, drawn instead of the points while they're aggregated.
-        l.aggregation = Some(crate::effects::Aggregation { hexagons: true, size: 24.0 });
+        l.aggregation = Some(crate::effects::Aggregation { hexagons: true, size: 24.0, heatmap: false });
         assert_eq!(l.with_size_legend(l.renderer.legend()).len(), 6);
         l.aggregation = None;
         // Size samples use the first class's own marks, scaled just as on the map.
