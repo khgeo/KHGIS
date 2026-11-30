@@ -287,6 +287,7 @@ layer.select layer? mode?
 layer.selectable layer? on?
 layer.shadow layer? on? color? offsetX? offsetY? blur?
 layer.sizeBy layer? field? min? max? minSize? maxSize? scaling?
+layer.sortByGeometry
 layer.strokeLevels layer? on
 layer.swipe layer? position? off?
 layer.symbolBy layer? size? fill? stroke? strokeWidth? angle?

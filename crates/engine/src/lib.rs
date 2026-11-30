@@ -838,6 +838,13 @@ pub struct Session {
     pub(crate) browse_response: Option<(String, String, crate::render::rustgis_tiles::address::Origin)>,
     pub project: Project,
     pub path: Option<PathBuf>,
+    /// KHGIS: a layer a command adds goes to the top of the layers of its kind (points over lines
+    /// over polygons over rasters, [`Map::arrange_new_layer`]) rather than on top of them all. Off
+    /// in a bare session; the app turns it on from its settings.
+    pub arrange_new_layers: bool,
+    /// KHGIS: a layer a command adds is named tidily: underscores and dashes as spaces, no file
+    /// extension, and a number after a name another layer has ([`tidy_layer_name`]).
+    pub tidy_new_layer_names: bool,
     /// What was run in this session (#797), whatever project was open: kept in memory only, so
     /// a saved or shared project carries none of it.
     pub log: project_log::SessionLog,
@@ -1646,6 +1653,8 @@ impl Session {
             #[cfg(test)]
             download_cap: None,
             request_only: false,
+            arrange_new_layers: false,
+            tidy_new_layer_names: false,
             shared_steps: StepTally::default(),
             leave_downloads: false,
             received: None,
@@ -2066,7 +2075,19 @@ impl Session {
             // Before every command, a script's or task's too: one before it in the same script may
             // have changed a map's projection.
             s.note_shown_systems();
+            // KHGIS: the layers a command adds, arranged and named as the settings ask.
+            let tidy = s.depth == 0 && (s.arrange_new_layers || s.tidy_new_layer_names) && arranges_after(id);
+            let before =
+                tidy.then(|| (s.map().instance_id(), s.map().layers.iter().map(|l| l.id).collect::<std::collections::HashSet<u32>>()));
             let result = s.run_command(id, params);
+            if let (Some((map, had)), Ok(_)) = (before, &result)
+                && s.map().instance_id() == map
+            {
+                // Only a name taken from a file is tidied: one the command was given stays.
+                let from_file = ["path", "paths", "url", "files", "fileName"].iter().any(|k| params.get(*k).is_some_and(|v| !v.is_null()))
+                    && params.get("name").is_none_or(Value::is_null);
+                s.tidy_added_layers(&had, from_file);
+            }
             // A command may change a map's projection, or add layers to it.
             if s.depth == 0 {
                 s.note_shown_systems();
@@ -4652,4 +4673,73 @@ fn take_cjk_scan_summary_for_session() -> Option<rustgis_render::fonts::CjkRootS
         return summary;
     }
     rustgis_render::fonts::take_cjk_scan_summary()
+}
+
+/// KHGIS: whether the layers a command adds are arranged and named by the settings: not when it
+/// opens or rebuilds a project or map (its layers are as they were saved), undoes or redoes, or
+/// places a layer itself (a duplicate beside its original, a layout).
+fn arranges_after(id: &str) -> bool {
+    !(id.starts_with("project.")
+        || id.starts_with("edit.")
+        || id.starts_with("map.")
+        || id.starts_with("layout.")
+        || id.starts_with("report.")
+        || id.starts_with("workspace.")
+        || matches!(id, "layer.duplicate" | "layer.move" | "layer.moveUp" | "layer.moveDown" | "layer.sortByGeometry" | "layer.rename"))
+}
+
+/// KHGIS: a layer name made from a file's: without its extension, underscores, dashes and dots as
+/// spaces, spaces run together, and trimmed. A name with Khmer or other letters keeps them; one left
+/// empty stays as it was.
+pub fn tidy_layer_name(name: &str) -> String {
+    const EXTS: [&str; 16] = [
+        ".geojson", ".json", ".shp", ".gpkg", ".csv", ".kml", ".kmz", ".gpx", ".tif", ".tiff", ".fgb", ".parquet", ".zip", ".gml", ".asc",
+        ".xlsx",
+    ];
+    let mut n = name.trim();
+    let lower = n.to_ascii_lowercase();
+    if let Some(e) = EXTS.iter().find(|e| lower.ends_with(**e) && n.len() > e.len()) {
+        n = &n[..n.len() - e.len()];
+    }
+    let spaced: String = n.chars().map(|c| if matches!(c, '_' | '-' | '.') { ' ' } else { c }).collect();
+    let tidy = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    if tidy.is_empty() { name.to_string() } else { tidy }
+}
+
+impl Session {
+    /// KHGIS: names and places the layers the last command added (those not in `had`), as
+    /// [`Session::tidy_new_layer_names`] and [`Session::arrange_new_layers`] ask.
+    fn tidy_added_layers(&mut self, had: &std::collections::HashSet<u32>, from_file: bool) {
+        let mut added: Vec<u32> = self.map().layers.iter().map(|l| l.id).filter(|id| !had.contains(id)).collect();
+        if added.is_empty() {
+            return;
+        }
+        // In the order they were added, so several from one file keep theirs among themselves.
+        added.sort_unstable();
+        if self.tidy_new_layer_names && from_file {
+            for id in &added {
+                let Some(old) = self.map().layer(*id).map(|l| l.name.clone()) else { continue };
+                let base = tidy_layer_name(&old);
+                let taken = |n: &str, m: &Map| m.layers.iter().any(|l| l.id != *id && l.name == n);
+                let mut name = base.clone();
+                let mut k = 2;
+                while taken(&name, self.map()) && k < 1000 {
+                    name = format!("{base} ({k})");
+                    k += 1;
+                }
+                if name != old
+                    && let Some(l) = self.map_mut().layer_mut(*id)
+                {
+                    l.name = name;
+                }
+            }
+        }
+        if self.arrange_new_layers {
+            // The first added first: each later one goes over it, as layers added together stack
+            // without arranging.
+            for id in &added {
+                self.map_mut().arrange_new_layer(*id);
+            }
+        }
+    }
 }

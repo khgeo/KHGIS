@@ -1943,3 +1943,11 @@ Rows	ជួរដេក
 Select By Attributes	ជ្រើសរើសតាមលក្ខណៈ
 the web app	កម្មវិធីលើបណ្ដាញ (web)
 {name} has no package for {platform}. It is available for: {platforms}.	{name} មិនមានកញ្ចប់សម្រាប់ {platform} ទេ។ វាមានសម្រាប់៖ {platforms}។
+Sort Layers by Geometry (points, lines, polygons, rasters)	តម្រៀបស្រទាប់តាមធរណីមាត្រ (ចំណុច បន្ទាត់ ពហុកោណ រ៉ាស្ទ័រ)
+Sort Layers by Geometry	តម្រៀបស្រទាប់តាមធរណីមាត្រ
+Arrange Added Layers by Geometry	រៀបស្រទាប់ដែលបន្ថែមតាមធរណីមាត្រ
+A layer you add goes to the top of the layers of its kind: points over lines over polygons over rasters.	ស្រទាប់ដែលអ្នកបន្ថែម ទៅនៅលើគេបង្អស់នៃស្រទាប់ប្រភេទដូចគ្នា៖ ចំណុចនៅលើបន្ទាត់ បន្ទាត់នៅលើពហុកោណ ពហុកោណនៅលើរ៉ាស្ទ័រ។
+Tidy Added Layer Names	សម្អាតឈ្មោះស្រទាប់ដែលបន្ថែម
+A layer added from a file is named without its extension, with spaces for underscores and dashes, and a number when another layer has its name.	ស្រទាប់ដែលបន្ថែមពីឯកសារ ត្រូវដាក់ឈ្មោះដោយគ្មានកន្ទុយឯកសារ ប្ដូរ _ និង - ទៅជាដកឃ្លា ហើយថែមលេខ បើស្រទាប់ផ្សេងមានឈ្មោះដូចគ្នា។
+Toggle Arranging Added Layers by Geometry	បើក/បិទ ការរៀបស្រទាប់ដែលបន្ថែមតាមធរណីមាត្រ
+Toggle Tidying Added Layer Names	បើក/បិទ ការសម្អាតឈ្មោះស្រទាប់ដែលបន្ថែម

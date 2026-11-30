@@ -66532,3 +66532,34 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(areas["classes"][0]["class"], "Water");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// KHGIS: with its settings on, added layers go to the top of their kind (points over lines over
+/// polygons) and take tidy names from their files; Sort by Geometry orders those already there.
+#[test]
+fn khgis_added_layers_are_arranged_by_geometry_and_named_tidily() {
+    let mut s = Session::new(Project::default());
+    s.arrange_new_layers = true;
+    s.tidy_new_layer_names = true;
+    let polygon = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Polygon","coordinates":[[[104,11],[105,11],[105,12],[104,11]]]}}]}"#;
+    let point = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[104.5,11.5]}}]}"#;
+    let line = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[[104,11],[105,12]]}}]}"#;
+    let names = |s: &Session| s.map().layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+    for (file, text) in [("admin_areas.geojson", polygon), ("health-sites.geojson", point), ("main_roads.geojson", line)] {
+        s.run("layer.addDataText", &json!({"fileName": file, "text": text})).unwrap();
+    }
+    assert_eq!(names(&s), ["health sites", "main roads", "admin areas"]);
+    // A second file of the same name is numbered; a name the command is given is kept.
+    s.run("layer.addDataText", &json!({"fileName": "main_roads.geojson", "text": line})).unwrap();
+    s.run("layer.addDataText", &json!({"fileName": "x.geojson", "text": polygon, "name": "my_parcels"})).unwrap();
+    assert_eq!(names(&s), ["health sites", "main roads (2)", "main roads", "my_parcels", "admin areas"]);
+    // Off, a layer goes on top as before; Sort by Geometry puts it back with its kind, and undoes.
+    s.arrange_new_layers = false;
+    s.run("layer.addDataText", &json!({"fileName": "more_parcels.geojson", "text": polygon})).unwrap();
+    assert_eq!(names(&s)[0], "more parcels");
+    s.run("layer.sortByGeometry", &json!({})).unwrap();
+    assert_eq!(names(&s), ["health sites", "main roads (2)", "main roads", "more parcels", "my_parcels", "admin areas"]);
+    s.run("edit.undo", &Value::Null).unwrap();
+    assert_eq!(names(&s)[0], "more parcels");
+    assert_eq!(crate::tidy_layer_name("khm_admbnda_adm1_gov.shp"), "khm admbnda adm1 gov");
+    assert_eq!(crate::tidy_layer_name("ខេត្ត.geojson"), "ខេត្ត");
+}
