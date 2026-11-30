@@ -304,6 +304,9 @@ fn open_path(app: &mut RustGisApp, path: &std::path::Path) {
         app.run("map.import", json!({"path": p}))
     } else if ext(&name) == "rgislayout" {
         app.run("layout.import", json!({"path": p}))
+    } else if matches!(ext(&name).as_str(), "geojson" | "json" | "shp" | "csv" | "kml" | "kmz" | "gpx" | "tif" | "tiff" | "asc") {
+        // As QGIS's Browser does: a double-click adds the file as it is, without Add Data's questions.
+        crate::layerchooser::add(app, json!({"path": p}))
     } else {
         crate::layerchooser::add_file(app, &p)
     };
