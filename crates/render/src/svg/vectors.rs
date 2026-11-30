@@ -1,28 +1,57 @@
 //! A recorded [`Drawing`](crate::vector::Drawing)'s items as SVG: paths with their fill and
-//! stroke, gradients and clips in `<defs>`, pictures as PNG, groups with their opacity and blend
-//! mode, and glyphs as their outlines, each defined once and placed with `<use>` (a run keeps its
-//! text as an `aria-label`).
+//! stroke, gradients and clips in `<defs>`, pictures as PNG (one drawn in many places defined
+//! once, placed with `<use>`), groups with their opacity and blend mode, and glyphs as their
+//! outlines, each defined once and placed with `<use>` (a run keeps its text as an `aria-label`).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use ab_glyph::{Font, OutlineCurve};
-use base64::Engine;
+use rustgis_data::capped::Limit;
 use rustgis_map::effects::Blend;
-use tiny_skia::{Color, FillRule, LineCap, LineJoin, Path, PathSegment, Transform};
+use tiny_skia::{Color, FillRule, LineCap, LineJoin, Path, PathSegment, Pixmap, Transform};
 
-use crate::vector::{Brush, GlyphRun, Group, Image, Item, Stroke};
+use crate::vector::{Brush, GlyphRun, Group, Image, Item, Pixels, Stroke};
 
 /// What the items refer to, written once into the document's `<defs>`.
 #[derive(Default)]
-pub(super) struct Defs {
+pub(super) struct Defs<'a> {
+    /// What the document is held to, if anything: the body written so far and these together.
+    pub limit: Option<&'a Limit>,
+    /// What the places kept for pictures take of that body until they are filled, which isn't the
+    /// document's.
+    pub places: usize,
     pub text: String,
     count: usize,
     /// Glyph outlines by face (its `FontRef`'s address) and glyph id: their ids.
     glyphs: HashMap<(usize, u16), Option<String>>,
+    /// Shared pictures (see [`Image::shared`]) by their pixels' address and whether smoothed:
+    /// their ids, and the pixels (held, so the address isn't reused by others while a key).
+    images: HashMap<(usize, bool), (Arc<Pixels>, String)>,
 }
 
-impl Defs {
+impl Defs<'_> {
+    /// What is made of the document, its body `body` bytes so far.
+    fn made(&self, body: usize) -> usize {
+        body.saturating_sub(self.places).saturating_add(self.text.len())
+    }
+
+    /// `None` once these and a body of `body` bytes pass the document's limit, which then says so.
+    pub(super) fn fits(&self, body: usize) -> Option<()> {
+        match self.limit {
+            Some(limit) => limit.fits(self.made(body)).ok(),
+            None => Some(()),
+        }
+    }
+
+    /// `pixmap`'s PNG in base64, for a document whose body has `body` bytes so far: stopped as it
+    /// passes what the limit leaves. `None` then, and when it can't be encoded.
+    pub(super) fn picture_base64(&self, pixmap: &Pixmap, body: usize) -> Option<String> {
+        let none = Limit::none();
+        crate::png::base64_within(pixmap, self.limit.unwrap_or(&none), self.made(body)).ok()
+    }
+
     /// A new id for a definition of `kind` (a gradient, a clip).
     fn id(&mut self, kind: &str) -> String {
         self.count += 1;
@@ -35,6 +64,7 @@ impl Defs {
 pub(super) fn items(out: &mut String, defs: &mut Defs, items: &[Item]) -> Option<()> {
     let mut rest = items.iter().peekable();
     while let Some(item) = rest.next() {
+        defs.fits(out.len())?;
         // An opaque fill then an opaque stroke of the same path: one element, filled and stroked.
         if let Item::Fill { path, brush: Brush::Solid(fill), rule, transform } = item
             && let Some(Item::Stroke { path: outline, color, stroke, transform: at }) = rest.peek()
@@ -60,7 +90,7 @@ pub(super) fn items(out: &mut String, defs: &mut Defs, items: &[Item]) -> Option
                 path_element(out, path, &format!(r#" fill="none"{}{}"#, stroke_attrs(*color, stroke), transform_attr(*transform)));
             }
             Item::Glyphs(run) => glyphs(out, defs, run),
-            Item::Image(image) => picture(out, image)?,
+            Item::Image(image) => picture(out, defs, image)?,
             Item::Group(g) => group(out, defs, g)?,
         }
     }
@@ -199,7 +229,19 @@ fn glyphs(out: &mut String, defs: &mut Defs, run: &GlyphRun) {
     let face = std::ptr::from_ref(run.font) as usize;
     let k = run.size / upm;
     let text: String = run.glyphs.iter().map(|g| g.ch).collect();
-    let _ = writeln!(out, r#"<g aria-label="{}"{}{}>"#, super::esc(&text), paint("fill", run.color), transform_attr(run.transform));
+    // A halo's copy (#1815) stroked as well, its width in the glyphs' own units (each is placed
+    // scaled by `k`).
+    let stroke = run.halo.filter(|w| w.is_finite() && *w > 0.0 && k > 0.0).map_or(String::new(), |w| {
+        format!(r#"{} stroke-width="{}" stroke-linejoin="round" stroke-linecap="round""#, paint("stroke", run.color), trimmed(w / k, 4))
+    });
+    // The halo's copy is decoration: hidden from screen readers, which read the label once (as a
+    // PDF marks it an artifact).
+    let label = if run.halo.is_some() || run.decorative {
+        r#" aria-hidden="true""#.to_string()
+    } else {
+        format!(r#" aria-label="{}""#, super::esc(&text))
+    };
+    let _ = writeln!(out, r#"<g{label}{}{stroke}{}>"#, paint("fill", run.color), transform_attr(run.transform));
     for g in &run.glyphs {
         let id = match defs.glyphs.get(&(face, g.id.0)) {
             Some(id) => id.clone(),
@@ -253,26 +295,56 @@ fn outline_data(font: &ab_glyph::FontRef<'static>, id: ab_glyph::GlyphId) -> Opt
     (!d.is_empty()).then_some(d)
 }
 
-/// A picture, as PNG, stretched over its pixels where it lies; `None` if it can't be read back or
-/// encoded.
-fn picture(out: &mut String, image: &Image) -> Option<()> {
-    let png = image.pixmap()?.encode_png().ok()?;
-    let _ = writeln!(
-        out,
-        r#"<image width="{}" height="{}" preserveAspectRatio="none"{}{}{} xlink:href="data:image/png;base64,{}"/>"#,
-        image.width,
-        image.height,
-        if image.opacity < 1.0 { format!(r#" opacity="{}""#, num(image.opacity)) } else { String::new() },
-        if image.smooth { "" } else { r#" image-rendering="optimizeSpeed""# },
-        transform_attr(image.transform),
-        base64::engine::general_purpose::STANDARD.encode(png)
-    );
+/// A picture, as PNG, stretched over its pixels where it lies (a shared one defined once and
+/// placed with `<use>`); `None` if it can't be read back or encoded.
+fn picture(out: &mut String, defs: &mut Defs, image: &Image) -> Option<()> {
+    let opacity = if image.opacity < 1.0 { format!(r#" opacity="{}""#, num(image.opacity)) } else { String::new() };
+    let (px, rendering) = (&image.pixels, rendering_attr(image.smooth));
+    if !image.shared {
+        let png = defs.picture_base64(&px.pixmap()?, out.len())?;
+        let transform = transform_attr(image.transform);
+        let _ = writeln!(
+            out,
+            r#"<image width="{}" height="{}" preserveAspectRatio="none"{opacity}{rendering}{transform} xlink:href="data:image/png;base64,{png}"/>"#,
+            px.width, px.height
+        );
+        return Some(());
+    }
+    // A shared picture (a picture marker at each point): its PNG once, in the defs, and a `<use>`
+    // of it at each place.
+    let key = (Arc::as_ptr(px) as usize, image.smooth);
+    let id = match defs.images.get(&key) {
+        Some((_, id)) => id.clone(),
+        None => {
+            let png = defs.picture_base64(&px.pixmap()?, out.len())?;
+            let id = defs.id("picture");
+            let _ = writeln!(
+                defs.text,
+                r#"<image id="{id}" width="{}" height="{}" preserveAspectRatio="none"{rendering} xlink:href="data:image/png;base64,{png}"/>"#,
+                px.width, px.height
+            );
+            defs.images.insert(key, (Arc::clone(px), id.clone()));
+            id
+        }
+    };
+    let _ = writeln!(out, r##"<use xlink:href="#{id}"{opacity}{}/>"##, transform_attr(image.transform));
     Some(())
+}
+
+/// ` image-rendering="optimizeSpeed"` for a picture drawn blocky; nothing for a smooth one.
+fn rendering_attr(smooth: bool) -> &'static str {
+    if smooth { "" } else { r#" image-rendering="optimizeSpeed""# }
 }
 
 /// A group: inside its clip (in the outer space), moved by its transform, composited with its
 /// opacity and blend mode as one isolated layer; `None` as [`items`] gives it.
 fn group(out: &mut String, defs: &mut Defs, g: &Group) -> Option<()> {
+    // A layer (a PDF's optional content, #1815) only names its items, with no clip, opacity or
+    // transform: they are written in place, so a blended layer among them still reaches the
+    // layers beneath it, as on the page.
+    if g.layer.is_some() {
+        return items(out, defs, &g.items);
+    }
     let mut open = 0;
     if let Some(clip) = &g.clip {
         let id = defs.id("clip");
@@ -372,7 +444,15 @@ mod tests {
         let o = font.glyph_id('o');
         let glyphs =
             vec![Glyph { id: o, x: 0.0, ch: 'o' }, Glyph { id: font.glyph_id(' '), x: 6.0, ch: ' ' }, Glyph { id: o, x: 9.0, ch: 'o' }];
-        d.glyphs(GlyphRun { font, size: 12.0, color: Color::BLACK, transform: Transform::from_translate(60.0, 40.0), glyphs });
+        d.glyphs(GlyphRun {
+            font,
+            size: 12.0,
+            color: Color::BLACK,
+            transform: Transform::from_translate(60.0, 40.0),
+            glyphs,
+            halo: None,
+            decorative: false,
+        });
         let mut pic = tiny_skia::Pixmap::new(2, 2).unwrap();
         pic.fill(Color::from_rgba8(0, 128, 0, 255));
         d.image(pic.as_ref(), Transform::from_scale(5.0, 5.0), 0.5, false);
@@ -409,6 +489,92 @@ mod tests {
         assert!(defs.text.contains(r#"<clipPath id="clip2" clipPathUnits="userSpaceOnUse"><path d="M100 10"#));
     }
 
+    /// A halo's copy of the text (#1815) is the run stroked as well, rounded, its width in the
+    /// glyphs' own units so that it is the run's once they are scaled; it is hidden from screen
+    /// readers, and the text over it keeps its label, so the label is read once.
+    #[test]
+    fn a_halo_run_is_stroked() {
+        let font = crate::text::label_font().unwrap();
+        let glyphs = vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'H'), x: 0.0, ch: 'H' }];
+        let upm = ab_glyph::Font::units_per_em(font).unwrap();
+        let mut d = Drawing::new(40.0, 40.0);
+        let run = |color, halo| GlyphRun {
+            font,
+            size: 10.0,
+            color,
+            transform: Transform::identity(),
+            glyphs: glyphs.clone(),
+            halo,
+            decorative: false,
+        };
+        d.glyphs(run(Color::WHITE, Some(2.0)));
+        d.glyphs(run(Color::BLACK, None));
+        let mut second_strike = run(Color::BLACK, None);
+        second_strike.decorative = true;
+        d.glyphs(second_strike);
+        let (_, _, list) = d.finish();
+        let (mut svg, mut defs) = (String::new(), Defs::default());
+        items(&mut svg, &mut defs, &list).unwrap();
+        let width = format!(r#"stroke-width="{}""#, trimmed(2.0 / (10.0 / upm), 4));
+        assert!(svg.contains(r##"stroke="#ffffff""##) && svg.contains(&width), "{svg}");
+        assert!(svg.contains(r#"stroke-linejoin="round" stroke-linecap="round""#), "{svg}");
+        let groups: Vec<&str> = svg.lines().filter(|l| l.starts_with("<g ")).collect();
+        assert!(groups[0].starts_with(r#"<g aria-hidden="true""#) && !groups[0].contains("aria-label"), "{svg}");
+        assert!(groups[1].starts_with(r#"<g aria-label="H""#) && !groups[1].contains("stroke"), "{svg}");
+        assert!(groups[2].starts_with(r#"<g aria-hidden="true""#) && !groups[2].contains("aria-label"), "{svg}");
+    }
+
+    /// A blended map layer over another, each in a layer (#1815), blends with the one beneath in
+    /// the SVG as before: a layer's items are written in place, not in an isolated group.
+    #[test]
+    fn a_blended_layer_over_another_still_blends_with_it() {
+        let rect = |x: f32| PathBuilder::from_rect(tiny_skia::Rect::from_xywh(x, 0.0, 10.0, 10.0).unwrap());
+        let draw = |layered: bool| {
+            let mut d = Drawing::new(40.0, 40.0);
+            let mut frame = Drawing::new(40.0, 40.0);
+            for (x, blend) in [(0.0, Blend::Normal), (5.0, Blend::Multiply)] {
+                if layered {
+                    frame.begin_layer(if x == 0.0 { "Land" } else { "Shade" }, None);
+                }
+                let mut layer = Drawing::new(40.0, 40.0);
+                layer.fill(rect(x), Brush::Solid(Color::from_rgba8(200, 0, 0, 255)), FillRule::Winding, Transform::identity());
+                frame.place(layer, Transform::identity(), 1.0, blend, None);
+                if layered {
+                    frame.end_group();
+                }
+            }
+            d.place(frame, Transform::identity(), 1.0, Blend::Normal, None);
+            let (_, _, list) = d.finish();
+            let (mut svg, mut defs) = (String::new(), Defs::default());
+            items(&mut svg, &mut defs, &list).unwrap();
+            svg
+        };
+        let svg = draw(true);
+        assert!(svg.contains(r#"style="mix-blend-mode:multiply;isolation:isolate""#), "{svg}");
+        // The multiply's group sits right beside the layer beneath, in the frame's group.
+        assert_eq!(svg, draw(false));
+    }
+
+    /// Pixels drawn in many places (a picture marker at each point) are one `<image>` in the defs,
+    /// placed with a `<use>` at each; a picture of its own stays where it's drawn.
+    #[test]
+    fn a_shared_picture_is_defined_once() {
+        let mut pic = tiny_skia::Pixmap::new(2, 2).unwrap();
+        pic.fill(Color::BLACK);
+        let px = Arc::new(Pixels::new(pic.as_ref()).unwrap());
+        let mut d = Drawing::new(10.0, 10.0);
+        d.shared_image(&px, Transform::from_translate(1.0, 0.0), 1.0, true);
+        d.shared_image(&px, Transform::from_translate(5.0, 0.0), 0.5, true);
+        d.image(pic.as_ref(), Transform::identity(), 1.0, true);
+        let (_, _, list) = d.finish();
+        let (mut svg, mut defs) = (String::new(), Defs::default());
+        items(&mut svg, &mut defs, &list).unwrap();
+        assert_eq!(defs.text.matches("<image id=\"picture1\" width=\"2\" height=\"2\"").count(), 1, "{}", defs.text);
+        assert!(svg.contains(r##"<use xlink:href="#picture1" transform="matrix(1 0 0 1 1 0)"/>"##), "{svg}");
+        assert!(svg.contains(r##"<use xlink:href="#picture1" opacity="0.5" transform="matrix(1 0 0 1 5 0)"/>"##), "{svg}");
+        assert_eq!(svg.matches("<image ").count(), 1, "the picture of its own, in place: {svg}");
+    }
+
     #[test]
     fn a_picture_that_cant_be_read_back_fails_the_writing() {
         let mut d = Drawing::new(10.0, 10.0);
@@ -417,7 +583,7 @@ mod tests {
         d.image(pic.as_ref(), Transform::identity(), 1.0, true);
         let (_, _, mut list) = d.finish();
         if let Some(Item::Image(image)) = list.first_mut() {
-            image.rgb_z = vec![1, 2, 3];
+            std::sync::Arc::get_mut(&mut image.pixels).unwrap().rgb_z = vec![1, 2, 3];
         }
         // An unusable result is an error, not a page with a gap in it.
         assert!(items(&mut String::new(), &mut Defs::default(), &list).is_none());

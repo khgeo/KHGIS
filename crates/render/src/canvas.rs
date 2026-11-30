@@ -8,18 +8,27 @@
 //! alone, cut to the path; a pixmap drawn is placed as a picture. What is drawn on the pixels
 //! gathers on a transparent pixmap of the canvas's size, placed as one picture (cropped to what
 //! was drawn) before the next thing kept, so the drawing order stays.
+//!
+//! A canvas that draws pixels can keep a layer's drawing for bands instead
+//! ([`Canvas::begin_bands`], see [`crate::bands`]): drawn band by band on several threads when the
+//! layer ends ([`Canvas::end_bands`]), or before anything else touches the pixels.
+
+use std::sync::Arc;
 
 use rustgis_map::effects::Blend;
 use tiny_skia::{
     BlendMode, Color, FillRule, IntRect, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, PixmapRef, Rect, Shader, Stroke, Transform,
 };
 
+use crate::bands::{Bands, PixelOp};
 use crate::vector::{self, Brush, Clip, Drawing, GlyphRun};
 
 /// See the module.
 pub struct Canvas {
     pm: Pixmap,
     rec: Option<Box<Recording>>,
+    /// The drawing kept for bands ([`Canvas::begin_bands`]); only on a canvas that draws pixels.
+    bands: Option<Box<Bands>>,
 }
 
 /// A recording canvas's drawing, and what its pixels hold.
@@ -29,6 +38,11 @@ struct Recording {
     dirty: bool,
     /// Applied to what is kept ([`Canvas::with_transform`]).
     ts: Transform,
+    /// A layer is open ([`Canvas::layer`]).
+    layer: bool,
+    /// The glyphs kept are a halo this wide ([`Canvas::halo`]).
+    halo: Option<f32>,
+    decorative: bool,
 }
 
 impl Canvas {
@@ -39,14 +53,25 @@ impl Canvas {
 
     /// A canvas drawing onto `pm`, keeping what it has.
     pub fn from_pixmap(pm: Pixmap) -> Canvas {
-        Canvas { pm, rec: None }
+        Canvas { pm, rec: None, bands: None }
     }
 
     /// A canvas `width` × `height` pixels that records (see the module).
     pub fn recording(width: u32, height: u32) -> Option<Canvas> {
         let pm = Pixmap::new(width, height)?;
         let drawing = Drawing::new(width as f32, height as f32);
-        Some(Canvas { pm, rec: Some(Box::new(Recording { drawing, dirty: false, ts: Transform::identity() })) })
+        Some(Canvas {
+            pm,
+            rec: Some(Box::new(Recording {
+                drawing,
+                dirty: false,
+                ts: Transform::identity(),
+                layer: false,
+                halo: None,
+                decorative: false,
+            })),
+            bands: None,
+        })
     }
 
     /// Whether it records.
@@ -73,8 +98,55 @@ impl Canvas {
     }
 
     /// The pixels drawn (on a recording canvas, those not yet placed).
-    pub fn into_pixmap(self) -> Pixmap {
+    pub fn into_pixmap(mut self) -> Pixmap {
+        self.draw_kept();
         self.pm
+    }
+
+    /// Keeps what is drawn from now on for bands, drawn on several threads (see [`crate::bands`]),
+    /// on a large canvas that draws pixels; on a recording or small one, or in the browser, nothing
+    /// changes. Ended by [`Canvas::end_bands`]; anything that touches the pixels meanwhile first
+    /// draws what is kept, so the order stays.
+    pub(crate) fn begin_bands(&mut self) {
+        if self.rec.is_none() && self.bands.is_none() && crate::bands::applies(self.pm.width(), self.pm.height()) {
+            self.bands = Some(Box::default());
+        }
+    }
+
+    /// Draws what is kept for bands and keeps no more ([`Canvas::begin_bands`]).
+    pub(crate) fn end_bands(&mut self) {
+        self.draw_kept();
+        self.bands = None;
+    }
+
+    /// Draws what is kept for bands, if anything, keeping on.
+    fn draw_kept(&mut self) {
+        if let Some(b) = &mut self.bands {
+            b.draw(&mut self.pm);
+        }
+    }
+
+    /// Draws what is kept once it has grown past its limit.
+    fn draw_kept_if_full(&mut self) {
+        if self.bands.as_ref().is_some_and(|b| b.full()) {
+            self.draw_kept();
+        }
+    }
+
+    /// The bytes of drawing waiting for bands.
+    #[cfg(test)]
+    pub(crate) fn kept_bytes(&self) -> usize {
+        self.bands.as_ref().map_or(0, |b| b.bytes())
+    }
+
+    /// Draws `op` straight on the pixels, or keeps it for bands.
+    pub(crate) fn pixel_op(&mut self, op: PixelOp) {
+        if let Some(b) = &mut self.bands {
+            b.pixels(op);
+            self.draw_kept_if_full();
+            return;
+        }
+        op.apply(&mut self.pixels().as_mut(), 0);
     }
 
     /// What a recording canvas kept, everything drawn placed; `None` if it doesn't record.
@@ -93,13 +165,14 @@ impl Canvas {
         self.pm.height()
     }
 
-    /// The pixels, to read.
+    /// The pixels, to read (what is kept for bands not yet drawn: [`Canvas::end_bands`] first).
     pub fn pixmap(&self) -> &Pixmap {
         &self.pm
     }
 
     /// The pixels, for drawing that is pixels by nature (see the module).
     pub fn pixels(&mut self) -> &mut Pixmap {
+        self.draw_kept();
         if let Some(r) = &mut self.rec {
             r.dirty = true;
         }
@@ -108,6 +181,10 @@ impl Canvas {
 
     /// Fills `path` with `paint`, as `Pixmap::fill_path` does.
     pub fn fill_path(&mut self, path: &Path, paint: &Paint, rule: FillRule, transform: Transform, mask: Option<&Mask>) {
+        if mask.is_none() && self.bands.as_mut().is_some_and(|b| b.fill(path, paint, rule, transform)) {
+            self.draw_kept_if_full();
+            return;
+        }
         if self.rec.is_none() || mask.is_some() || paint.blend_mode != BlendMode::SourceOver {
             self.pixels().fill_path(path, paint, rule, transform, mask);
             return;
@@ -129,6 +206,10 @@ impl Canvas {
 
     /// Strokes `path` with `paint` and `stroke`, as `Pixmap::stroke_path` does.
     pub fn stroke_path(&mut self, path: &Path, paint: &Paint, stroke: &Stroke, transform: Transform, mask: Option<&Mask>) {
+        if mask.is_none() && self.bands.as_mut().is_some_and(|b| b.stroke(path, paint, stroke, transform)) {
+            self.draw_kept_if_full();
+            return;
+        }
         if self.rec.is_none() || mask.is_some() || paint.blend_mode != BlendMode::SourceOver {
             self.pixels().stroke_path(path, paint, stroke, transform, mask);
             return;
@@ -158,8 +239,12 @@ impl Canvas {
 
     /// Fills `rect` with `paint`, as `Pixmap::fill_rect` does.
     pub fn fill_rect(&mut self, rect: Rect, paint: &Paint, transform: Transform, mask: Option<&Mask>) {
+        if mask.is_none() && self.bands.as_mut().is_some_and(|b| b.rect(rect, paint, transform)) {
+            self.draw_kept_if_full();
+            return;
+        }
         if self.rec.is_none() {
-            self.pm.fill_rect(rect, paint, transform, mask);
+            self.pixels().fill_rect(rect, paint, transform, mask);
             return;
         }
         self.fill_path(&PathBuilder::from_rect(rect), paint, FillRule::Winding, transform, mask);
@@ -168,6 +253,10 @@ impl Canvas {
     /// Draws `pixmap` with its top left at (`x`, `y`) moved by `transform`, as
     /// `Pixmap::draw_pixmap` does.
     pub fn draw_pixmap(&mut self, x: i32, y: i32, pixmap: PixmapRef, paint: &PixmapPaint, transform: Transform, mask: Option<&Mask>) {
+        if mask.is_none() && self.bands.as_mut().is_some_and(|b| b.pixmap(x, y, pixmap, paint, transform)) {
+            self.draw_kept_if_full();
+            return;
+        }
         let blend = blend_of(paint.blend_mode);
         if self.rec.is_none() || mask.is_some() || blend.is_none() {
             self.pixels().draw_pixmap(x, y, pixmap, paint, transform, mask);
@@ -188,10 +277,36 @@ impl Canvas {
         });
     }
 
+    /// Draws `pixmap` moved by `transform`, as [`Canvas::draw_pixmap`] does, for a picture drawn
+    /// in many places (a picture marker at each point): a recording canvas keeps `pixels`, the
+    /// same pixels already compressed, which a writer keeps once ([`Drawing::shared_image`]).
+    pub(crate) fn draw_shared(
+        &mut self,
+        pixmap: &Arc<Pixmap>,
+        pixels: Option<&Arc<vector::Pixels>>,
+        paint: &PixmapPaint,
+        transform: Transform,
+    ) {
+        // Kept for bands as the shared pixmap, not a copy for each place.
+        if let Some(b) = &mut self.bands {
+            b.shared_pixmap(pixmap, paint, transform);
+            self.draw_kept_if_full();
+            return;
+        }
+        let pixmap = Pixmap::as_ref(pixmap);
+        let Some(pixels) = pixels.filter(|_| self.rec.is_some() && blend_of(paint.blend_mode) == Some(Blend::Normal)) else {
+            self.draw_pixmap(0, 0, pixmap, paint, transform, None);
+            return;
+        };
+        let smooth = paint.quality != tiny_skia::FilterQuality::Nearest;
+        let opacity = paint.opacity;
+        self.keep(|r| r.drawing.shared_image(pixels, r.ts.pre_concat(transform), opacity, smooth));
+    }
+
     /// Covers the whole canvas with `color`.
     pub fn fill(&mut self, color: Color) {
         if self.rec.is_none() {
-            self.pm.fill(color);
+            self.pixels().fill(color);
             return;
         }
         let Some(r) = Rect::from_xywh(0.0, 0.0, self.width() as f32, self.height() as f32) else { return };
@@ -203,8 +318,23 @@ impl Canvas {
     pub fn glyphs(&mut self, mut run: GlyphRun) {
         self.keep(|r| {
             run.transform = r.ts.pre_concat(run.transform);
+            run.halo = run.halo.or(r.halo);
+            run.decorative |= r.decorative;
             r.drawing.glyphs(run);
         });
+    }
+
+    /// Draws another visual strike of existing text. Its recorded glyphs remain visible but
+    /// are marked as decoration for PDF selection and SVG accessibility.
+    pub fn decoration(&mut self, f: impl FnOnce(&mut Canvas)) {
+        let old = self.rec.as_ref().map(|r| r.decorative);
+        if let Some(r) = &mut self.rec {
+            r.decorative = true;
+        }
+        f(self);
+        if let (Some(r), Some(old)) = (&mut self.rec, old) {
+            r.decorative = old;
+        }
     }
 
     /// Draws with `f`, what is kept moved by `t` (from `f`'s space to this canvas's); for drawing
@@ -221,6 +351,21 @@ impl Canvas {
         }
     }
 
+    /// Draws with `f` as a halo `width` wide (#1815): the glyphs it keeps are a halo's copy of the
+    /// text, filled and stroked that wide (see [`vector::GlyphRun::halo`]), so a PDF writes the
+    /// halo as text too. Only a recording keeps halos so; a canvas that draws pixels runs `f`. A
+    /// width that isn't a positive number is no halo: nothing is drawn, as on the pixels.
+    pub fn halo(&mut self, width: f32, f: impl FnOnce(&mut Canvas)) {
+        if !(width.is_finite() && width > 0.0) {
+            return;
+        }
+        let old = self.rec.as_mut().map(|r| r.halo.replace(width));
+        f(self);
+        if let (Some(r), Some(old)) = (&mut self.rec, old) {
+            r.halo = old;
+        }
+    }
+
     /// Draws with `f` as one group composited at `opacity` (so what `f` draws overlapping shows
     /// once); a canvas that draws pixels runs `f` on itself, for callers that only group what
     /// they record.
@@ -234,11 +379,38 @@ impl Canvas {
         self.keep(|r| r.drawing.end_group());
     }
 
+    /// Ends the layer set before, if any, and keeps what is drawn from now on in a layer named
+    /// `name` (none for `None`): a layout element, a map layer, its labels (#1815). Only a
+    /// recording keeps layers; they change nothing drawn. Layers set this way don't nest: each
+    /// ends the one before, so a caller can set one at the top of a loop that may `continue`.
+    pub fn layer(&mut self, name: Option<&str>) {
+        self.set_layer(name.map(|n| (n, None)));
+    }
+
+    /// [`Canvas::layer`] for a layer identified by `id` as well as named (see
+    /// [`vector::Group::layer_id`]): a map layer's, or its labels', whose runs make one layer.
+    pub fn layer_with_id(&mut self, name: &str, id: u64) {
+        self.set_layer(Some((name, Some(id))));
+    }
+
+    fn set_layer(&mut self, layer: Option<(&str, Option<u64>)>) {
+        self.keep(|r| {
+            if std::mem::take(&mut r.layer) {
+                r.drawing.end_group();
+            }
+            if let Some((name, id)) = layer {
+                r.drawing.begin_layer(name, id);
+                r.layer = true;
+            }
+        });
+    }
+
     /// Places `child` on this one as a group: moved by `transform`, composited with `opacity` and
     /// `blend`, inside `clip` (in this canvas's space). `child` comes from [`Canvas::sub`] (or
     /// draws pixels), so it records only when this canvas does: its recording is placed on this
     /// one's, its pixels on these pixels.
-    pub fn place(&mut self, child: Canvas, transform: Transform, opacity: f32, blend: Blend, clip: Option<Clip>) {
+    pub fn place(&mut self, mut child: Canvas, transform: Transform, opacity: f32, blend: Blend, clip: Option<Clip>) {
+        child.draw_kept();
         if self.rec.is_none() || !child.is_recording() {
             let paint = PixmapPaint { opacity, blend_mode: crate::blend_mode(blend), quality: tiny_skia::FilterQuality::Bilinear };
             // Cut to `clip` as the recording is: a mask the size of these pixels.
@@ -397,7 +569,11 @@ mod tests {
             .collect();
         assert_eq!(kinds, ["fill", "picture", "stroke", "clipped"]);
         let Item::Image(pic) = &items[1] else { panic!("the item expected") };
-        assert_eq!((pic.width, pic.height, pic.transform.tx, pic.transform.ty), (5, 5, 40.0, 10.0), "cropped to what was drawn");
+        assert_eq!(
+            (pic.pixels.width, pic.pixels.height, pic.transform.tx, pic.transform.ty),
+            (5, 5, 40.0, 10.0),
+            "cropped to what was drawn"
+        );
         let Item::Stroke { path, stroke, .. } = &items[2] else { panic!("the item expected") };
         // The dashes cut from the square's 80 px outline, kept solid.
         assert!(stroke.width == 2.0 && path.segments().filter(|s| matches!(s, tiny_skia::PathSegment::MoveTo(_))).count() == 10);
@@ -438,8 +614,33 @@ mod tests {
         assert_eq!(alpha(27), Some(0), "the clip past the child");
     }
 
+    /// A halo of no width, or of one that isn't a number, draws nothing (#1815): not a copy of
+    /// the text in the halo's colour set as plain text.
     #[test]
-    fn a_label_keeps_its_halo_as_a_shape_and_its_text_once() {
+    fn a_halo_of_no_width_draws_nothing() {
+        let font = crate::text::label_font().unwrap();
+        let run = || GlyphRun {
+            font,
+            size: 12.0,
+            color: Color::WHITE,
+            transform: Transform::identity(),
+            glyphs: vec![crate::vector::Glyph { id: ab_glyph::Font::glyph_id(font, 'A'), x: 0.0, ch: 'A' }],
+            halo: None,
+            decorative: false,
+        };
+        for width in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            let mut c = Canvas::recording(40, 20).unwrap();
+            c.halo(width, |c| c.glyphs(run()));
+            assert!(c.into_drawing().unwrap().is_empty(), "{width}");
+        }
+        let mut c = Canvas::recording(40, 20).unwrap();
+        c.halo(2.0, |c| c.glyphs(run()));
+        let (_, _, items) = c.into_drawing().unwrap().finish();
+        assert!(matches!(items.as_slice(), [Item::Glyphs(r)] if r.halo == Some(2.0)));
+    }
+
+    #[test]
+    fn a_label_keeps_its_halo_as_text_and_its_text_once() {
         let label = crate::PlacedLabel {
             text: "Memphis".into(),
             x: 50.0,
@@ -465,9 +666,13 @@ mod tests {
         crate::text::draw(&mut c, &label, 1.0);
         let (_, _, items) = c.into_drawing().unwrap().finish();
         let [Item::Group(halo), Item::Glyphs(run)] = items.as_slice() else { panic!("a halo and the text") };
-        // The halo: the letters and their outline spread round them, opaque, in one coat.
-        assert!(matches!(halo.items.as_slice(), [Item::Fill { .. }, Item::Stroke { .. }]));
-        assert_eq!(run.glyphs.iter().map(|g| g.ch).collect::<String>(), "Memphis");
+        // The halo (#1815): a copy of the text under it, its glyphs filled and stroked twice the
+        // halo's reach (1.2 points) wide, opaque, in one coat.
+        let [Item::Glyphs(copy)] = halo.items.as_slice() else { panic!("the halo as a run of glyphs") };
+        assert_eq!(copy.halo, Some(2.4));
+        assert_eq!(copy.color, tiny_skia::Color::WHITE);
+        assert_eq!((copy.glyphs.as_slice(), copy.transform), (run.glyphs.as_slice(), run.transform), "the text's own glyphs, where it is");
+        assert_eq!((run.halo, run.glyphs.iter().map(|g| g.ch).collect::<String>().as_str()), (None, "Memphis"));
         // Turned with the label, not drawn as a turned picture.
         assert!(run.transform.ky.abs() > 0.1);
         // A halo of no width draws nothing, as on the pixels.

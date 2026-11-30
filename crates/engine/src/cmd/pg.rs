@@ -80,6 +80,8 @@ fn pending_edits(s: &mut Session, p: &Value) -> CmdResult {
     }))
 }
 
+/// `pg.saveEdits`: writes a layer's pending edits to its PostGIS table in one transaction, and
+/// says what the table didn't keep: fields without a column, offsets its date-time columns drop.
 fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
     #[cfg(target_arch = "wasm32")]
     {
@@ -122,7 +124,11 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
         let src = postgis::PostgisSource::open(conn, t, edit.origin.family, edit.origin.crs.as_deref()).map_err(err)?;
         let rows = changes.insert_rows.clone();
         let edits = rustgis_data::source::edits::Edits { updates: changes.updates, deletes: changes.deletes, inserts: changes.inserts };
-        let saved = match src.save(&edits, &fields).map_err(err)? {
+        // In the system the layer holds its geometry in: the table's own, longitude/latitude for
+        // a layer a project saved before RustGIS kept a table's own coordinates, or another (the
+        // column given another SRID since), converted straight to the table's.
+        let held = s.map().layer(id).ok_or("no such layer")?.dataset.coord_crs();
+        let saved = match src.save(&edits, &fields, held).map_err(err)? {
             Ok(saved) => saved,
             Err(conflicts) => {
                 let mut said: Vec<String> = conflicts.iter().take(20).map(ToString::to_string).collect();
@@ -157,13 +163,22 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
         // The versions saved over, while an undo step can bring them back.
         s.saved_over.retain(rustgis_map::source::Versions::held_elsewhere);
         s.saved_over.push(edit.versions);
+        let written = s.notice_mark();
         s.notify(
             format!("{name}: saved to {table}: {} new, {} changed, {} deleted", saved.inserted.len(), saved.updated, saved.deleted),
             false,
         );
         if !saved.skipped_fields.is_empty() {
-            s.notify(format!("{name}: {table} has no column for {}, so it wasn't saved", saved.skipped_fields.join(", ")), false);
+            // Their values aren't in the table: lost from the save, as a GeoPackage save says.
+            s.say(rustgis_data::loss::Note::loss(
+                rustgis_data::loss::LossCode::DroppedValue,
+                format!("{name}: {table} has no column for {}, so it wasn't saved", saved.skipped_fields.join(", ")),
+            ));
         }
+        for note in postgis::saved_dates_notes(&fields, &saved, &super::saved_target(&name, &table)) {
+            s.say(note);
+        }
+        s.retain_written_notices(written);
         Ok(json!({
             "saved": true,
             "inserted": saved.inserted.len(),
@@ -176,6 +191,8 @@ fn save_edits(s: &mut Session, p: &Value) -> CmdResult {
     }
 }
 
+/// `pg.discardEdits`: loads a layer's rows again as they are in its PostGIS table, saying how
+/// many values weren't dates RustGIS holds.
 fn discard_edits(s: &mut Session, p: &Value) -> CmdResult {
     #[cfg(target_arch = "wasm32")]
     {
@@ -200,9 +217,13 @@ fn discard_edits(s: &mut Session, p: &Value) -> CmdResult {
         let editable = src.read_editable(edit.condition.as_deref(), limit).map_err(err)?;
         let read: std::collections::HashMap<u64, i64> = editable.versions.iter().copied().collect();
         let n = editable.features.len();
+        let unread = rustgis_data::source::unread_dates_note(&src.info().fields, &editable.unread_dates);
         let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
         l.dataset.fields = src.info().fields.clone();
         l.dataset.features = editable.features.into();
+        // Read again as the table holds it now, which a layer a project saved before RustGIS
+        // kept a table's own coordinates takes too.
+        l.dataset.held_in = src.coord_crs();
         l.selection.clear();
         l.touch_geometry();
         let baseline = rustgis_map::source::versions_of(&l.dataset.features, &Default::default(), &read);
@@ -211,6 +232,9 @@ fn discard_edits(s: &mut Session, p: &Value) -> CmdResult {
             pg.writable = editable.writable;
         }
         s.notify(format!("{name}: edits discarded; {n} rows loaded again from {}", edit.origin.table), false);
+        if let Some(note) = unread {
+            s.say(note.prefixed(&name));
+        }
         Ok(json!({"features": n, "matched": editable.matched}))
     }
 }
@@ -376,6 +400,8 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
             let info = src.info();
             let mut ds = rustgis_data::Dataset::new(layer_name.clone(), info.geometry_type, info.fields.clone());
             ds.crs = u32::try_from(src.srid()).ok().filter(|&c| c != 0 && c != 4326).and_then(rustgis_data::raster::Crs::from_epsg);
+            // Held as the table holds it, when RustGIS converts its system itself.
+            ds.held_in = src.coord_crs();
             let n = editable.features.len() as u64;
             let read: std::collections::HashMap<u64, i64> = editable.versions.iter().copied().collect();
             let versions = rustgis_map::source::versions_of(&editable.features, &Default::default(), &read);
@@ -388,6 +414,9 @@ fn add_layer(s: &mut Session, p: &Value) -> CmdResult {
                     ),
                     false,
                 );
+            }
+            if let Some(note) = rustgis_data::source::unread_dates_note(&info.fields, &editable.unread_dates) {
+                s.say(note.prefixed(&layer_name));
             }
             if !editable.writable {
                 s.notify(format!("{layer_name}: this user can't insert, update or delete its rows, so edits can't be saved to it"), false);

@@ -25,6 +25,11 @@ pub struct Control {
     cancel_at_start: bool,
     /// How often the work looked at the flag ([`Control::looked`]).
     looked: AtomicU64,
+    /// How many [`uncounted`] parts of the work are running: their steps don't count.
+    quiet: AtomicU64,
+    /// Cancelled at its `n`th look ([`Control::cancelled_at_look`]); 0 for never.
+    #[cfg(any(test, feature = "testing"))]
+    cancel_at_look: u64,
 }
 
 impl Control {
@@ -45,9 +50,18 @@ impl Control {
         Arc::new(Control { cancel_at_start: true, ..Control::default() })
     }
 
-    /// How often the work under a [`Control::cancelled_once_started`] control looked at its flag:
-    /// the tool's checks, and the data writers' (not those of whoever runs it, before and after).
-    /// Always 0 for other controls.
+    /// A control cancelled at the work's `n`th look at its flag ([`check`], [`Pace`], the data
+    /// writers' progress checks), to stop a command at each of its checks in turn and look at what
+    /// Cancel leaves behind (#1562); `u64::MAX` never cancels, and counts the looks. Several
+    /// threads share the count, so which of their looks is the `n`th can differ between runs.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn cancelled_at_look(n: u64) -> Arc<Control> {
+        Arc::new(Control { cancel_at_look: n, ..Control::default() })
+    }
+
+    /// How often the work under a [`Control::cancelled_once_started`] or
+    /// [`Control::cancelled_at_look`] control looked at its flag: the tool's checks, and the data
+    /// writers' (not those of whoever runs it, before and after). Always 0 for other controls.
     pub fn looked(&self) -> u64 {
         self.looked.load(Ordering::Relaxed)
     }
@@ -63,8 +77,15 @@ impl Control {
     /// The flag, looked at by the work: counted for a test's control only, so an ordinary run's
     /// threads don't share a counter.
     fn looked_at(&self) -> bool {
-        if self.cancel_at_start {
-            self.looked.fetch_add(1, Ordering::Relaxed);
+        #[cfg(any(test, feature = "testing"))]
+        let at = self.cancel_at_look;
+        #[cfg(not(any(test, feature = "testing")))]
+        let at = 0;
+        if self.cancel_at_start || at > 0 {
+            let looks = self.looked.fetch_add(1, Ordering::Relaxed) + 1;
+            if looks >= at && at > 0 {
+                self.cancel();
+            }
         }
         self.is_cancelled()
     }
@@ -93,12 +114,45 @@ impl rustgis_data::progress::Probe for Control {
         self.looked_at()
     }
     fn begin(&self, total: u64) {
-        self.done.store(0, Ordering::Relaxed);
-        self.total.store(total, Ordering::Relaxed);
+        if self.counting() {
+            self.done.store(0, Ordering::Relaxed);
+            self.total.store(total, Ordering::Relaxed);
+        }
     }
     fn advance(&self, n: u64) {
-        self.done.fetch_add(n, Ordering::Relaxed);
+        if self.counting() {
+            self.done.fetch_add(n, Ordering::Relaxed);
+        }
     }
+}
+
+impl Control {
+    /// Whether the work's steps count: none of it runs [`uncounted`].
+    fn counting(&self) -> bool {
+        self.quiet.load(Ordering::Relaxed) == 0
+    }
+}
+
+/// Runs `work` without counting its steps in the progress of the run on this thread, whose looks
+/// at Cancel still stop it: for a piece of a step its caller counts itself (a block of a raster
+/// made a block at a time), whose own steps would start the count again at each piece. Its
+/// threads ([`crate::parallel`]) share the run's control, so they don't count either.
+pub fn uncounted<T>(work: impl FnOnce() -> T) -> T {
+    /// Counts the part as running while it lives, also as it unwinds.
+    struct Quiet(Option<Arc<Control>>);
+    impl Drop for Quiet {
+        fn drop(&mut self) {
+            if let Some(c) = &self.0 {
+                c.quiet.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+    let control = current();
+    if let Some(c) = &control {
+        c.quiet.fetch_add(1, Ordering::Relaxed);
+    }
+    let _quiet = Quiet(control);
+    work()
 }
 
 /// Carries the initiating request predicate to the data writer's last commit check as well as
@@ -192,7 +246,10 @@ pub(crate) fn uncapped() -> bool {
 
 /// The work units (a distance, a ray step, a multiply-add) between two looks at the cancel flag
 /// inside an item of a loop ([`Pace`]): a few milliseconds.
-const PACE_WORK: usize = 1 << 22;
+pub(crate) const PACE_WORK: usize = 1 << 22;
+
+/// Coordinates processed per [`Pace`] slice when scanning or copying a single large geometry.
+pub(crate) const COORD_PACE_CHUNK: usize = 65_536;
 
 /// Looks at the cancel flag about every [`PACE_WORK`] units of work, within an item that may
 /// take long on its own (a row of a wide grid without a work cap), so Cancel stops the run soon.
@@ -219,7 +276,7 @@ pub(crate) fn check() -> Result<(), Cancelled> {
 /// Starts counting a step of `total` items (rows, features) for the progress, from none done.
 pub(crate) fn begin(total: usize) {
     CURRENT.with(|c| {
-        if let Some(c) = c.borrow().as_ref() {
+        if let Some(c) = c.borrow().as_ref().filter(|c| c.counting()) {
             c.done.store(0, Ordering::Relaxed);
             c.total.store(total as u64, Ordering::Relaxed);
         }
@@ -230,7 +287,7 @@ pub(crate) fn begin(total: usize) {
 /// (its index).
 pub(crate) fn reached(done: usize) {
     CURRENT.with(|c| {
-        if let Some(c) = c.borrow().as_ref() {
+        if let Some(c) = c.borrow().as_ref().filter(|c| c.counting()) {
             c.done.store(done as u64, Ordering::Relaxed);
         }
     });
@@ -240,7 +297,7 @@ pub(crate) fn reached(done: usize) {
 /// otherwise ends one short).
 pub(crate) fn finish() {
     CURRENT.with(|c| {
-        if let Some(c) = c.borrow().as_ref() {
+        if let Some(c) = c.borrow().as_ref().filter(|c| c.counting()) {
             c.done.store(c.total.load(Ordering::Relaxed), Ordering::Relaxed);
         }
     });
@@ -249,7 +306,7 @@ pub(crate) fn finish() {
 /// Counts `n` more items of the step done.
 pub(crate) fn advance(n: usize) {
     CURRENT.with(|c| {
-        if let Some(c) = c.borrow().as_ref() {
+        if let Some(c) = c.borrow().as_ref().filter(|c| c.counting()) {
             c.done.fetch_add(n as u64, Ordering::Relaxed);
         }
     });
@@ -294,6 +351,26 @@ mod tests {
         // An ordinary control isn't cancelled by starting.
         let plain = Control::new();
         assert!(crate::run_under("Plain", &plain, || Ok::<_, String>(())).is_ok());
+    }
+
+    /// A control cancelled at the `n`th look lets the looks before it pass, and `u64::MAX` only
+    /// counts them.
+    #[test]
+    fn a_control_cancelled_at_a_look_stops_there() {
+        let control = Control::cancelled_at_look(3);
+        let mut passed = 0;
+        let res = crate::run_under("Loop", &control, || {
+            for _ in 0..10 {
+                check()?;
+                passed += 1;
+            }
+            Ok::<_, String>(())
+        });
+        assert!(res.unwrap_err().contains("Loop was cancelled"));
+        assert_eq!((passed, control.looked()), (2, 3));
+        let counting = Control::cancelled_at_look(u64::MAX);
+        assert!(crate::run_under("Count", &counting, || (0..5).try_for_each(|_| check()).map_err(String::from)).is_ok());
+        assert_eq!(counting.looked(), 5);
     }
 
     /// Revocation during real file construction must reach the data writer's final rename,

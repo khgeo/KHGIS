@@ -1,10 +1,15 @@
 //! Logins of saved web-service connections (WMS, WMTS, WFS, WCS, OGC API, ArcGIS REST, CSW,
-//! STAC): HTTP basic authentication or an API key in a header.
+//! STAC): HTTP basic authentication, an API key in a header, an API key in a query parameter, or an
+//! ArcGIS token (pasted, or generated from a user name and password: see [`crate::service_tokens`]).
 //!
-//! The connection keeps the method, user name and header name, never the password or key.
-//! A secret given to `connection.login` lasts only for this session, held by connection id in
-//! [`crate::connections::DatabaseLogins`]. Its runtime identity also binds it to the canonical
-//! origin, method, user and header, so changing a definition cannot send an old secret elsewhere.
+//! The connection keeps the method, user name and header or parameter name, never the password
+//! or key. A secret given to `connection.login` lasts for this session, held by connection id in
+//! [`crate::connections::DatabaseLogins`], or on this computer too when the user asks to remember
+//! it: one opaque secret at the account `connection/<id>`, the JSON
+//! `{"version": 1, "origin", "auth", "user", "keyName", "secret"}`. The origin, method, user and header or
+//! parameter name travel with the secret, so a connection whose definition changed outside the
+//! app can never send it elsewhere or another way. Its runtime identity binds a session secret
+//! the same way.
 //!
 //! Each session/connection login has an opaque request binding. Only requests carrying that
 //! binding use its credential, and only at the connection's exact origin. Bindings distinguish
@@ -14,18 +19,37 @@
 //! Nothing here prints, returns or logs a secret: every failure is
 //! a fixed sentence.
 
-use rustgis_data::secrets::Secret;
+use rustgis_data::secrets::{Secret, SecretStore};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use crate::Session;
-use crate::connections::{Connection, LoginReason, LoginRequest, SERVICE_KINDS, WEB, login_origin};
-use crate::render::rustgis_tiles::{cache, logins};
+use crate::connections::{Connection, LoginReason, LoginRequest, SERVICE_KINDS, WEB, account, login_origin};
+use crate::render::rustgis_tiles::{arcgis_token, cache, logins};
 
 /// A transient secret whose connection identity changed.
 pub const UNUSABLE: &str = "The session login could not be used. Enter it again.";
-/// Persistence is a separate feature; a service login never accesses the credential store.
-pub const SESSION_ONLY: &str = "Web-service logins last for this session only.";
+/// A saved login that can't be used (damaged, or saved for another origin, method, user, header
+/// or parameter).
+pub const SAVED_UNUSABLE: &str = "The saved login could not be used. Enter it again.";
+/// The connection is marked remembered, but the store has nothing for it.
+pub const NONE_SAVED: &str = "No saved login for this connection. Enter it again.";
+/// There is no credential store, or it refused.
+pub const UNAVAILABLE: &str = "The saved login is unavailable. Enter it for this session.";
+/// The login worked, the secret wasn't kept on this computer.
+pub const NOT_REMEMBERED: &str = "The login is available for this session but was not remembered on this computer.";
+/// A saved login couldn't be deleted, so what needed it gone didn't happen.
+pub const NOT_FORGOTTEN: &str = "The saved login could not be forgotten. The connection was not changed.";
+/// Forget found a login under this connection's id saved for another connection (or by a newer
+/// RustGIS), and left it.
+pub const OTHERS_LEFT: &str =
+    "The login saved under this connection's id belongs to another connection or a newer RustGIS, so it was left unchanged.";
+/// Automatic reads respect a deliberate logout until an explicit login.
+pub const LOGGED_OUT: &str = "This connection is logged out. Log in explicitly to use it again.";
+/// An ArcGIS token past its expiry: a new one is generated or pasted.
+pub const TOKEN_EXPIRED: &str = arcgis_token::EXPIRED;
 /// A login typed for a plain http:// address without the confirmation.
 pub const INSECURE: &str = "This connection's address uses plain http://, so its login would be sent unencrypted. Confirm with allowInsecure: true to send it anyway.";
 /// A password or key that can't be sent.
@@ -33,7 +57,7 @@ pub const BAD_SECRET: &str = "The password or key must be at most 4096 bytes, wi
 /// An API key a header can't carry the same way everywhere (the browser sends Latin-1 only).
 pub const HEADER_ASCII: &str = "An API key sent in a header must use plain ASCII characters.";
 /// A login asked of a connection with nothing to log in with this session.
-pub const REQUIRED: &str = "This connection's login is required: give its password (basic) or apiKey (header).";
+pub const REQUIRED: &str = "This connection's login is required: give its password (basic), apiKey (header, query) or token (arcgis).";
 /// A login for a definition that isn't saved.
 pub const UNSAVED: &str = "Save the connection first: a login belongs to a saved connection.";
 /// An address a login can't go to.
@@ -48,6 +72,10 @@ pub const CHOOSE_CONNECTION: &str = "Several saved connections match this addres
 pub const NO_SUCH_CONNECTION: &str = "No saved web-service connection with this id.";
 /// A request's `connection` that isn't text.
 pub const CONNECTION_TEXT: &str = "connection must be a saved web-service connection id (text)";
+/// A form-test probe given an unusable connection definition.
+pub const BAD_DEFINITION: &str = "The service test requires a valid web-service connection and login.";
+/// A form-test probe given an address that isn't plain and at the connection's origin.
+pub const BAD_ADDRESS: &str = "The service test requires a credential-free HTTP or HTTPS address at the connection's origin.";
 /// The commands that add layers from a service, and so may record the connection they came from
 /// (their `connection` parameter, or the connection whose login their address is read with).
 pub const ADD_COMMANDS: &[&str] = &[
@@ -62,16 +90,194 @@ pub const ADD_COMMANDS: &[&str] = &[
     "map.addTiles",
 ];
 
+/// The most bytes a stored value may have.
+const MAX_STORED: usize = 8192;
+
+#[derive(Serialize)]
+struct Stored<'a> {
+    version: u32,
+    origin: &'a str,
+    auth: &'a str,
+    user: &'a str,
+    #[serde(rename = "keyName")]
+    key_name: &'a str,
+    secret: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Loaded {
+    version: u32,
+    origin: String,
+    auth: String,
+    user: String,
+    #[serde(rename = "keyName")]
+    key_name: String,
+    secret: String,
+}
+
+fn encode(c: &Connection, origin: &str, secret: &str) -> Result<Secret, &'static str> {
+    let stored = Stored { version: 1, origin, auth: &c.auth, user: &c.user, key_name: &c.key_name, secret };
+    let text = serde_json::to_string(&stored).map_err(|_| SAVED_UNUSABLE)?;
+    if text.len() > MAX_STORED {
+        return Err(SAVED_UNUSABLE);
+    }
+    Ok(Secret::new(text))
+}
+
+/// The secret of a stored value, when it was saved for exactly this origin, method, user and
+/// header or parameter name, and can still be sent that way.
+fn decode(value: &Secret, c: &Connection, origin: &str) -> Result<Secret, &'static str> {
+    let text = value.expose();
+    if text.len() > MAX_STORED {
+        return Err(SAVED_UNUSABLE);
+    }
+    // A decoding error would quote the text: its details are dropped.
+    let l: Loaded = serde_json::from_str(text).map_err(|_| SAVED_UNUSABLE)?;
+    if l.version != 1
+        || c.auth.is_empty()
+        || l.origin != origin
+        || l.auth != c.auth
+        || l.user != c.user
+        || l.key_name != c.key_name
+        || check_login_secret(c, &l.secret).is_err()
+    {
+        return Err(SAVED_UNUSABLE);
+    }
+    Ok(Secret::new(l.secret))
+}
+
+/// What reading a connection's saved login gave.
+pub enum Loading {
+    Found(Secret),
+    /// The store has none for it.
+    Missing,
+    /// There is no store, or it refused.
+    Unavailable,
+    /// What it holds can't be used (another origin, method, user or name, or damaged).
+    Unusable,
+}
+
+type Store<'a> = Option<&'a Arc<dyn SecretStore>>;
+
+/// Reads the login saved for `c` (the system may ask to unlock its store).
+pub fn load(store: Store<'_>, c: &Connection) -> Loading {
+    let Some(store) = store else { return Loading::Unavailable };
+    let value = match store.load(&account(&c.id)) {
+        Ok(Some(v)) => v,
+        Ok(None) => return Loading::Missing,
+        Err(_) => return Loading::Unavailable,
+    };
+    let Some(origin) = login_origin(c) else { return Loading::Unusable };
+    match decode(&value, c, &origin) {
+        Ok(secret) => Loading::Found(secret),
+        Err(_) => Loading::Unusable,
+    }
+}
+
+/// Whose a stored value is, for deciding whether to delete or overwrite it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Owner {
+    /// Saved for this connection's origin, method, user and header or parameter name.
+    Mine,
+    /// Not a JSON object, or a version-1 web envelope missing an identity field: no one can use
+    /// it, so it never blocks this connection.
+    Damaged,
+    /// Another identity under the same id, a newer RustGIS's envelope, or another kind's
+    /// credential (database passwords and S3 keys share the `connection/<id>` account and carry no
+    /// `version`): left as it is.
+    Other,
+}
+
+const FIELDS: [&str; 6] = ["version", "origin", "auth", "user", "keyName", "secret"];
+
+/// Whose `value` is. It never looks at the secret. Every object without this version's `version`
+/// and fields (another kind's credential, a newer version's envelope, an unknown shape) is
+/// someone else's, never damaged.
+fn owner(value: &Secret, c: &Connection, origin: Option<&str>) -> Owner {
+    let text = value.expose();
+    if text.len() > MAX_STORED {
+        return Owner::Other;
+    }
+    let Ok(Value::Object(o)) = serde_json::from_str::<Value>(text) else { return Owner::Damaged };
+    // Database passwords (`kind`, `address`, `password`) and S3 keys (`endpoint`, `accessKeyId`,
+    // `secretAccessKey`) have no version, nor would any other shape this version doesn't know.
+    if o.get("version").and_then(Value::as_u64) != Some(1) || !o.keys().all(|k| FIELDS.contains(&k.as_str())) {
+        return Owner::Other;
+    }
+    let field = |name: &str| o.get(name).and_then(Value::as_str);
+    let (Some(saved_origin), Some(auth), Some(user), Some(key_name)) = (field("origin"), field("auth"), field("user"), field("keyName"))
+    else {
+        return Owner::Damaged;
+    };
+    if origin == Some(saved_origin) && auth == c.auth && user == c.user && key_name == c.key_name { Owner::Mine } else { Owner::Other }
+}
+
+/// Serializes each check-then-write of a stored login in this process, so two sessions can't
+/// both see an empty account and replace each other's. The store has no conditional write, so
+/// another process writing the same account can still race this.
+static STORE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Keeps the login of `c` on this computer, replacing an earlier one of its own or a damaged
+/// value; whether it was kept. Another connection's or a newer version's value is left unchanged.
+pub fn save(store: Store<'_>, c: &Connection, secret: &str) -> bool {
+    let Some(store) = store else { return false };
+    if c.id.is_empty() || c.auth.is_empty() {
+        return false;
+    }
+    let Some(origin) = login_origin(c) else { return false };
+    let Ok(value) = encode(c, &origin, secret) else { return false };
+    let _held = STORE_WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match store.load(&account(&c.id)) {
+        Ok(Some(previous)) if owner(&previous, c, Some(&origin)) == Owner::Other => return false,
+        Err(_) => return false,
+        _ => {}
+    }
+    store.save(&account(&c.id), &value).is_ok()
+}
+
+/// What deleting the login saved for a web connection did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Forgetting {
+    /// Its own (or a damaged) value was deleted, or there was none.
+    Done,
+    /// The value under its id is another connection's or a newer RustGIS's: left unchanged.
+    Others,
+    /// The store couldn't be read or refused the deletion.
+    Refused,
+}
+
+/// Deletes the login saved for `c` when it is this connection's or damaged. The id alone isn't
+/// ownership: another session can number a different connection the same.
+pub fn forget_saved(logins: &mut crate::connections::DatabaseLogins, c: &Connection) -> Forgetting {
+    let Some(store) = logins.secret_store().cloned() else { return Forgetting::Refused };
+    let _held = STORE_WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let value = match store.load(&account(&c.id)) {
+        Ok(Some(value)) => value,
+        Ok(None) => return Forgetting::Done,
+        Err(_) => return Forgetting::Refused,
+    };
+    if owner(&value, c, login_origin(c).as_deref()) == Owner::Other {
+        return Forgetting::Others;
+    }
+    if logins.delete(&c.id).is_ok() { Forgetting::Done } else { Forgetting::Refused }
+}
+
 /// Whether `c` is a web-service connection (one that can log in with a method).
 pub fn is_service(c: &Connection) -> bool {
     SERVICE_KINDS.contains(&c.kind.as_str())
 }
 
-/// The secret a login of `c` sends, as its header method sends it.
+/// The secret a login of `c` sends, as its method sends it: in a header, or as a query parameter.
 fn method(c: &Connection, secret: &str) -> Option<(logins::Method, String)> {
     match c.auth.as_str() {
         "basic" => Some((logins::Method::Header("Authorization".into()), logins::basic(&c.user, secret))),
         "header" => Some((logins::Method::Header(c.key_name.clone()), secret.to_string())),
+        "query" => Some((logins::Method::Query(c.key_name.clone()), secret.to_string())),
+        "arcgis" => {
+            let credential = arcgis_token::Credential::parse(secret).ok()?;
+            Some((logins::Method::Arcgis { expires_at: credential.expires_at }, credential.token.expose().to_string()))
+        }
         _ => None,
     }
 }
@@ -83,6 +289,10 @@ pub fn check_secret(secret: &str) -> Result<(), &'static str> {
 
 /// Checks the complete wire credential before a form edit can invalidate an earlier login.
 pub fn check_login_secret(c: &Connection, secret: &str) -> Result<(), String> {
+    // The private payload of a token (its JSON wrapper) isn't a password or key: it has its own checks.
+    if c.auth == "arcgis" {
+        return arcgis_token::Credential::parse(secret).map(drop).map_err(str::to_string);
+    }
     check_secret(secret).map_err(str::to_string)?;
     if c.auth == "basic" && !logins::valid_basic(&c.user, secret) {
         return Err("The encoded Basic login exceeds the supported header size or contains invalid characters.".into());
@@ -95,8 +305,61 @@ pub fn check_login_secret(c: &Connection, secret: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A form test owns its login independently of every saved connection and session.
+/// Keep this guard alive until the fetch (including its asynchronous callback) has finished.
+/// It is deliberately neither cloneable nor printable, and exposes no credential or binding.
+#[must_use = "keep the temporary login alive until the service test fetch has finished"]
+pub struct TemporaryProbe {
+    binding: String,
+}
+
+impl Drop for TemporaryProbe {
+    fn drop(&mut self) {
+        // The networking registry also clears authenticated caches on revocation. Cache reads
+        // and responses arriving after this drop recheck the binding and cannot reuse it.
+        logins::deactivate(&self.binding);
+    }
+}
+
+/// Binds an anonymous form-test probe to the login just typed in that form. This never reads
+/// saved logins, selects a connection, or retains the typed credential in a session.
+///
+/// `url` is the address returned by the existing anonymous `connection.test` probe. Only a
+/// plain, credential-free address at the cleaned definition's exact origin may carry it.
+pub fn temporary_probe(c: &Connection, secret: &str, insecure: bool, url: &str) -> Result<(String, TemporaryProbe), String> {
+    if !c.id.is_empty() || !is_service(c) {
+        return Err(BAD_DEFINITION.into());
+    }
+    let (c, stripped) = crate::connections::clean(c.clone()).map_err(|_| BAD_DEFINITION.to_string())?;
+    if stripped || crate::sources::redact(url) != url {
+        return Err(BAD_ADDRESS.into());
+    }
+    let origin = login_origin(&c).ok_or(BAD_ADDRESS)?;
+    if rustgis_data::login_address::is_wrapper(url) || logins::origin(url).as_deref() != Some(origin.as_str()) {
+        return Err(BAD_ADDRESS.into());
+    }
+    if c.auth.is_empty() {
+        return Err(BAD_DEFINITION.into());
+    }
+    if secret.is_empty() {
+        return Err(REQUIRED.into());
+    }
+    check_login_secret(&c, secret)?;
+    if origin.starts_with("http://") && !insecure {
+        return Err(INSECURE.into());
+    }
+    let (method, value) = method(&c, secret).ok_or(BAD_DEFINITION)?;
+    let guard = TemporaryProbe { binding: logins::activate(&origin, "temporary-probe", method, &value, insecure).map_err(str::to_string)? };
+    // Construct the guard before binding: even a too-long URL cannot leak a live login.
+    let bound = logins::bind(&guard.binding, url).map_err(|_| BAD_ADDRESS.to_string())?;
+    Ok((bound, guard))
+}
+
 /// An active login belongs to one connection in one session; the token is not a secret, but
-/// saved projects must never treat it as authority to use another session's login.
+/// saved projects must never treat it as authority to use another session's login. The one
+/// exception is a borrowing copy ([`SessionLogins::borrowing`]): a command's own run on a copy of
+/// its session, which uses the logins its session opened for it and opens none.
+#[derive(Clone)]
 struct ActiveLogin {
     origin: String,
     binding: String,
@@ -120,17 +383,74 @@ pub struct SessionLogins {
     /// A Test of a definition that isn't saved, or a plugin's command, is running: what it asks
     /// for carries no login, whichever saved connection shares its origin.
     anonymous: bool,
+    /// Connections logged out this session: their saved login isn't read again until an explicit
+    /// `connection.login`.
+    logged_out: BTreeSet<String>,
+    /// Why a saved login couldn't be read this session (a fixed sentence): the store isn't asked
+    /// again, nor is it said again, until an explicit `connection.login`.
+    failed: BTreeMap<String, &'static str>,
+    /// Connections whose saved-login failure resolution has said already.
+    said: BTreeSet<String>,
+    /// Token generations under way, by connection id (see [`crate::service_tokens`]).
+    pub(crate) pending: BTreeMap<String, crate::service_tokens::Pending>,
+    /// For a borrowing copy ([`SessionLogins::borrowing`]), why its session couldn't open the
+    /// login of each origin it was opened for, by origin: a login not open is refused with it.
+    borrowed: Option<BTreeMap<String, String>>,
+    /// While set, a login opened here leaves the layers and tiles of its connection as they are
+    /// and is recorded here instead ([`borrow_for`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    holding: Option<Vec<String>>,
+    /// Logins opened for a command running on a copy (Import QGIS Project) that haven't rebound
+    /// their connection's layers yet, with the token the running command keeps: rebound as it
+    /// lands ([`release_held`]), ended when it doesn't ([`reclaim_held`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    held: Vec<(std::sync::Arc<()>, Vec<String>)>,
 }
 
 impl SessionLogins {
     pub fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self { session: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), active: BTreeMap::new(), anonymous: false }
+        Self {
+            session: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            active: BTreeMap::new(),
+            anonymous: false,
+            logged_out: BTreeSet::new(),
+            failed: BTreeMap::new(),
+            said: BTreeSet::new(),
+            pending: BTreeMap::new(),
+            borrowed: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            holding: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            held: Vec::new(),
+        }
+    }
+
+    /// The logins a copy of this session uses while it runs a command of this session's on a
+    /// thread of its own (Import QGIS Project, #2476): those open here for `origins`, which this
+    /// session opened for it before it started, and why each that isn't couldn't be (`refused`,
+    /// by origin). The copy opens no login itself: it reads no saved login and asks for none, and a
+    /// login not open is refused with that reason. Dropping it ends none of the logins it borrowed,
+    /// which stay this session's; one logged out here meanwhile is no longer active, and its
+    /// requests are refused.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn borrowing(&self, origins: &BTreeSet<String>, refused: BTreeMap<String, String>) -> Self {
+        let mut copy = Self::new();
+        copy.active = self.active.iter().filter(|(_, a)| origins.contains(&a.origin)).map(|(id, a)| (id.clone(), a.clone())).collect();
+        copy.anonymous = self.anonymous;
+        copy.logged_out.clone_from(&self.logged_out);
+        copy.borrowed = Some(refused);
+        copy
     }
 
     /// Starts or ends [`SessionLogins::anonymous`] reads, saying what it was.
     pub(crate) fn set_anonymous(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.anonymous, on)
+    }
+
+    /// Whether these are a borrowing copy's ([`SessionLogins::borrowing`]).
+    pub(crate) fn is_borrowing(&self) -> bool {
+        self.borrowed.is_some()
     }
 
     /// Whether [`SessionLogins::anonymous`] reads are running: nothing may pick a login for them.
@@ -172,8 +492,13 @@ pub(crate) fn anonymously<T>(s: &mut Session, on: bool, f: impl FnOnce(&mut Sess
 impl Drop for SessionLogins {
     fn drop(&mut self) {
         let mut ended = false;
-        for active in self.active.values() {
+        // A borrowing copy's logins are its session's, which ends them.
+        let own = if self.borrowed.is_some() { BTreeMap::new() } else { std::mem::take(&mut self.active) };
+        for active in own.values() {
             ended |= logins::deactivate(&active.binding);
+        }
+        for op in self.pending.values() {
+            op.cancel();
         }
         if ended {
             clear_cache();
@@ -204,9 +529,14 @@ fn clear_cache() {
 /// Other sessions and other connections at this origin retain their own bindings.
 /// Returns the number of addresses that could not be rebound; resolution reports it once.
 pub(crate) fn activate(s: &mut Session, c: &Connection, secret: Option<&Secret>, insecure: bool) -> Result<usize, String> {
+    // A borrowing copy neither opens a login nor ends one of its session's.
+    if s.web_logins.borrowed.is_some() {
+        return Err(REQUIRED.into());
+    }
     let origin = login_origin(c).ok_or(NO_ORIGIN)?;
-    let next = match secret.and_then(|secret| method(c, secret.expose())) {
-        Some((method, value)) => {
+    let next = match secret {
+        Some(secret) => {
+            let (method, value) = method(c, secret.expose()).ok_or(UNUSABLE)?;
             let binding = logins::activate(&origin, &s.web_logins.owner(&c.id), method, &value, insecure).map_err(str::to_string)?;
             Some(ActiveLogin { origin: origin.clone(), binding, auth: c.auth.clone(), user: c.user.clone(), key_name: c.key_name.clone() })
         }
@@ -215,7 +545,21 @@ pub(crate) fn activate(s: &mut Session, c: &Connection, secret: Option<&Secret>,
     let replaced = s.web_logins.active.remove(&c.id).map(|old| logins::deactivate(&old.binding)).is_some();
     if let Some(next) = next {
         s.web_logins.active.insert(c.id.clone(), next);
+        if let Some(secret) = secret {
+            s.database_logins.set_session_password(&c.id, secret.expose());
+        }
     }
+    retry(s, &c.id);
+    // Opened for an import running on a copy: its layers here wait until the import lands. (A
+    // login replaced here was this session's already, and its session password with it.)
+    #[cfg(not(target_arch = "wasm32"))]
+    if !replaced && let Some(held) = s.web_logins.holding.as_mut() {
+        held.push(c.id.clone());
+        return Ok(0);
+    }
+    // Opened here by anything else: this session's, which no import's end may end.
+    #[cfg(not(target_arch = "wasm32"))]
+    unhold(s, &c.id);
     let failed = reselect(s, c, &origin);
     // Only a login that was replaced or removed leaves cached authenticated responses to drop;
     // a first login, or none, changes no cached tile.
@@ -235,7 +579,12 @@ pub(crate) fn reselect(s: &mut Session, c: &Connection, origin: &str) -> usize {
 }
 
 pub(crate) fn deactivate(s: &mut Session, c: &Connection, _origin: Option<String>) {
-    if let Some(old) = s.web_logins.active.remove(&c.id) {
+    #[cfg(not(target_arch = "wasm32"))]
+    unhold(s, &c.id);
+    // (A borrowing copy only stops using its session's login, which stays active there.)
+    if let Some(old) = s.web_logins.active.remove(&c.id)
+        && s.web_logins.borrowed.is_none()
+    {
         logins::deactivate(&old.binding);
         clear_cache();
     }
@@ -246,17 +595,45 @@ pub(crate) fn deactivate(s: &mut Session, c: &Connection, _origin: Option<String
     }
 }
 
+/// Ends this session's login and keeps it ended: a login saved on this computer is read again
+/// only by an explicit `connection.login`.
 pub(crate) fn logout(s: &mut Session, c: &Connection) {
     forget(s, c);
+    s.web_logins.logged_out.insert(c.id.clone());
 }
 
+/// Explicit login is the retry boundary for a failed store read or a deliberate logout.
+pub(crate) fn retry(s: &mut Session, id: &str) {
+    s.web_logins.failed.remove(id);
+    s.web_logins.logged_out.remove(id);
+    s.web_logins.said.remove(id);
+}
+
+/// Forgets a failed read of the saved login of `id` and that it was said, after the saved login
+/// is deleted: a blank login then asks for the login instead of repeating the old failure. A
+/// logout stays in place.
+pub(crate) fn forget_failure(s: &mut Session, id: &str) {
+    s.web_logins.failed.remove(id);
+    s.web_logins.said.remove(id);
+}
+
+/// Ends this session's login of `c` and its session secret (its definition changed or it was
+/// removed). The login saved on this computer is the caller's to delete.
 pub(crate) fn forget(s: &mut Session, c: &Connection) {
     deactivate(s, c, None);
+    crate::service_tokens::cancel_for(s, &c.id);
+    retry(s, &c.id);
     s.database_logins.forget_connection(&c.id);
 }
 
 pub fn logged_in(s: &Session, c: &Connection) -> bool {
     s.web_logins.active.get(&c.id).is_some_and(|a| a.matches(c) && logins::is_active(&a.binding))
+}
+
+/// Whether this connection was deliberately logged out this session. Opening its sources must
+/// ask for an explicit login rather than automatically reloading its saved credential.
+pub fn logged_out(s: &Session, c: &Connection) -> bool {
+    s.web_logins.logged_out.contains(&c.id)
 }
 
 /// A plain address at the origin of a logged-in service connection, bound to that login. Anything
@@ -279,21 +656,85 @@ pub(crate) fn bind_logged_in(s: &Session, connection: &str, url: &str) -> Result
         return Err(format!("plugins can't set a legend at the address of a saved web-service connection ('{}')", c.name));
     }
     if !logged_in(s, c) {
+        // An expired token is refused, never read anonymously (or with a portal sign-in's token).
+        if c.auth == "arcgis"
+            && let Some(active) = s.web_logins.active.get(&c.id).filter(|a| a.matches(c))
+        {
+            logins::bind(&active.binding, url).map_err(str::to_string)?;
+        }
+        // The expiry stands until a new login replaces the token: nothing falls back to anonymous.
+        if c.auth == "arcgis" && s.web_logins.failed.get(&c.id).copied() == Some(TOKEN_EXPIRED) {
+            return Err(TOKEN_EXPIRED.into());
+        }
         return Ok(url.to_string());
     }
     let Some(active) = s.web_logins.active.get(&c.id) else { return Ok(url.to_string()) };
-    logins::bind(&active.binding, url)
-        .map_err(|_| format!("{url}: this address can't carry the connection's login (it has a space, a control character or a backslash)"))
+    logins::bind(&active.binding, url).map_err(|_| {
+        crate::sources::message_with_address(
+            url,
+            "this address can't carry the connection's login (it has a space, a control character or a backslash)",
+        )
+    })
 }
 
-pub fn known_secret(s: &Session, c: &Connection) -> Result<Secret, String> {
-    let Some(secret) = s.database_logins.session_password(&c.id) else {
-        return Err(REQUIRED.into());
-    };
-    if !s.web_logins.active.get(&c.id).is_some_and(|a| a.matches(c)) {
-        return Err(UNUSABLE.into());
+/// Whether `secret` is an ArcGIS token of `c` that is past its expiry (or expires on a clock that
+/// can't be read). What can't be read as a token isn't judged here: activating it refuses it.
+fn lapsed(c: &Connection, secret: &Secret) -> bool {
+    c.auth == "arcgis" && arcgis_token::Credential::parse(secret.expose()).is_ok_and(|token| token.is_expired(arcgis_token::now_millis()))
+}
+
+/// Ends this session's use of an expired ArcGIS token of `c`: its login generation is revoked
+/// (cached authenticated responses go with it), its session credential is cleared, and the
+/// expiry stands in for the saved login's automatic reads until an explicit login, so the store
+/// isn't asked for the same expired payload again. The saved login itself is left as it is.
+/// The connection stays chosen for its origin, so asking for a new login finds it.
+fn expire(s: &mut Session, c: &Connection) -> String {
+    if let Some(old) = s.web_logins.active.remove(&c.id)
+        && s.web_logins.borrowed.is_none()
+    {
+        logins::deactivate(&old.binding);
+        clear_cache();
     }
-    Ok(secret.clone())
+    s.database_logins.clear_session_password(&c.id);
+    s.web_logins.failed.insert(c.id.clone(), TOKEN_EXPIRED);
+    TOKEN_EXPIRED.into()
+}
+
+/// The secret `c` logs in with without one typed: the one given this session, else the one
+/// saved on this computer (read once: a failure is kept, and said, until an explicit login).
+/// Nothing is read for a connection logged out this session. An expired ArcGIS token is neither
+/// used nor replaced by another: it needs a new one.
+pub fn known_secret(s: &mut Session, c: &Connection) -> Result<Secret, String> {
+    if s.web_logins.logged_out.contains(&c.id) {
+        return Err(LOGGED_OUT.into());
+    }
+    if let Some(secret) = s.database_logins.session_password(&c.id).cloned() {
+        if !s.web_logins.active.get(&c.id).is_some_and(|a| a.matches(c)) {
+            return Err(UNUSABLE.into());
+        }
+        if lapsed(c, &secret) {
+            return Err(expire(s, c));
+        }
+        return Ok(secret);
+    }
+    if let Some(error) = s.web_logins.failed.get(&c.id) {
+        return Err((*error).into());
+    }
+    if !c.remembered || c.auth.is_empty() {
+        return Err(REQUIRED.into());
+    }
+    let error = match load(s.database_logins.secret_store(), c) {
+        Loading::Found(secret) if lapsed(c, &secret) => TOKEN_EXPIRED,
+        Loading::Found(secret) => return Ok(secret),
+        Loading::Missing => {
+            s.connections.set_remembered(&c.id, false);
+            NONE_SAVED
+        }
+        Loading::Unavailable => UNAVAILABLE,
+        Loading::Unusable => SAVED_UNUSABLE,
+    };
+    s.web_logins.failed.insert(c.id.clone(), error);
+    Err(error.into())
 }
 
 /// Binds a request to a connection chosen in this session. A bare address can resolve to the
@@ -351,6 +792,23 @@ pub fn request(s: &mut Session, connection: Option<&str>, url: &str) -> Result<S
     if c.auth.is_empty() {
         return Ok(plain.to_string());
     }
+    // A borrowing copy opens no login: one its session didn't open for it is refused, saying why.
+    if let Some(refused) = &s.web_logins.borrowed
+        && !logged_in(s, &c)
+    {
+        return Err(refused.get(&origin).cloned().unwrap_or_else(|| REQUIRED.to_string()));
+    }
+    // A login opened for a running import is used here too: it is this session's from now on.
+    // Another import opening its logins borrows it too, and holds it as well.
+    #[cfg(not(target_arch = "wasm32"))]
+    if logged_in(s, &c) && s.web_logins.held.iter().any(|(_, ids)| ids.contains(&c.id)) {
+        if let Some(holding) = s.web_logins.holding.as_mut() {
+            holding.push(c.id.clone());
+        } else {
+            unhold(s, &c.id);
+            rebind_held(s, std::slice::from_ref(&c.id));
+        }
+    }
     if !logged_in(s, &c) {
         // Confirmed already: a web connection's session secret is kept only after its login passed
         // the plain-http:// check (`connection.login`), and is forgotten when the connection's
@@ -360,6 +818,125 @@ pub fn request(s: &mut Session, connection: Option<&str>, url: &str) -> Result<S
     }
     let active = s.web_logins.active.get(&c.id).ok_or(REQUIRED)?;
     logins::bind(&active.binding, plain).map_err(str::to_string)
+}
+
+/// The logins a copy of `s` running one of its commands uses ([`SessionLogins::borrowing`]): the
+/// login of each web address in `addresses`' origins, opened here first as a request to it would
+/// open it (a saved login read, a choice of connection asked for), and why each that couldn't be
+/// wasn't. The copy then sends only what `s` could send.
+///
+/// A login opened here leaves the layers and tiles already using its connection as they are,
+/// since the command may yet be cancelled: the token it gives the command keeps it pending until
+/// the command lands and calls [`release_held`], which rebinds them. A command that never lands
+/// drops its token, and [`reclaim_held`] ends the login again, as it was before.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn borrow_for<'a>(s: &mut Session, addresses: impl IntoIterator<Item = &'a str>) -> (SessionLogins, std::sync::Arc<()>) {
+    let (mut origins, mut refused) = (BTreeSet::new(), BTreeMap::new());
+    let outer = s.web_logins.holding.replace(Vec::new());
+    for address in addresses {
+        let Some(origin) = logins::origin(logins::inner(address)) else { continue };
+        if origins.insert(origin.clone())
+            && let Err(e) = request(s, None, address)
+        {
+            refused.insert(origin, e);
+        }
+    }
+    let opened = std::mem::replace(&mut s.web_logins.holding, outer).unwrap_or_default();
+    let token = std::sync::Arc::new(());
+    if !opened.is_empty() {
+        s.web_logins.held.push((token.clone(), opened));
+    }
+    (s.web_logins.borrowing(&origins, refused), token)
+}
+
+/// The command holding `token` ([`borrow_for`]) landed: the logins opened for it rebind their
+/// connections' layers and tiles here now, as any login opened here does.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn release_held(s: &mut Session, token: &std::sync::Arc<()>) {
+    let Some(i) = s.web_logins.held.iter().position(|(t, _)| std::sync::Arc::ptr_eq(t, token)) else { return };
+    let (_, ids) = s.web_logins.held.remove(i);
+    // The session's from now on: another import still running that holds one too can't end it.
+    for id in &ids {
+        unhold(s, id);
+    }
+    rebind_held(s, &ids);
+}
+
+/// Logins opened for a command that ended without landing (cancelled, refused, failed) end again,
+/// unless another command still running holds them: what it opened leaves nothing behind.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn reclaim_held(s: &mut Session) {
+    if s.web_logins.held.iter().all(|(t, _)| std::sync::Arc::strong_count(t) > 1) {
+        return;
+    }
+    let (ended, running): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.web_logins.held).into_iter().partition(|(t, _)| std::sync::Arc::strong_count(t) == 1);
+    s.web_logins.held = running;
+    let mut cleared = false;
+    for id in ended.into_iter().flat_map(|(_, ids)| ids) {
+        if s.web_logins.held.iter().any(|(_, ids)| ids.contains(&id)) {
+            continue;
+        }
+        if let Some(old) = s.web_logins.active.remove(&id) {
+            logins::deactivate(&old.binding);
+            s.database_logins.clear_session_password(&id);
+            cleared = true;
+        }
+    }
+    // The copy may have cached what it was sent with these logins.
+    if cleared {
+        clear_cache();
+    }
+}
+
+/// `id`'s login is no import's to end: opened, ended or used here by something else.
+#[cfg(not(target_arch = "wasm32"))]
+fn unhold(s: &mut Session, id: &str) {
+    for (_, ids) in &mut s.web_logins.held {
+        ids.retain(|held| held != id);
+    }
+}
+
+/// Logins opened for imports still running become this session's: a model's or a script's copy
+/// about to borrow every login here (`RuntimeAccounts::capture`) may outlast them. Their layers and
+/// tiles rebind now.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn adopt_held(s: &mut Session) {
+    let ids: Vec<String> = s.web_logins.held.iter_mut().flat_map(|(_, ids)| std::mem::take(ids)).collect();
+    rebind_held(s, &ids);
+}
+
+/// Rebinds the layers and tiles of each of `ids`' connections still logged in here.
+#[cfg(not(target_arch = "wasm32"))]
+fn rebind_held(s: &mut Session, ids: &[String]) {
+    for id in ids {
+        let Some(c) = s.connections.connections.iter().find(|c| c.id == *id).cloned() else { continue };
+        if !logged_in(s, &c) {
+            continue;
+        }
+        if let Some(origin) = login_origin(&c) {
+            let failed = reselect(s, &c, &origin);
+            if failed > 0 {
+                s.notify(
+                    format!("{}: {failed} address(es) could not carry the service login; their previous addresses were kept.", c.name),
+                    true,
+                );
+            }
+        }
+    }
+}
+
+/// Opens a service using its existing or remembered login without retrying a failed store read
+/// or undoing logout. A pending project connection choice is adopted only after success.
+pub fn open_connection(s: &mut Session, c: &Connection) -> Result<(), String> {
+    let answers = answers(s, c);
+    request(s, Some(&c.id), &c.address)?;
+    if answers && let Some(origin) = login_origin(c) {
+        reselect(s, c, &origin);
+        adopt(s, c);
+        resolve(s, Some(&BTreeSet::from([origin])));
+    }
+    Ok(())
 }
 
 pub fn request_params<'a>(s: &mut Session, p: &'a Value) -> Result<std::borrow::Cow<'a, Value>, String> {
@@ -484,7 +1061,7 @@ fn rebind_connection(s: &mut Session, c: &Connection) -> usize {
                     if source.is_open() {
                         let _ = source.reopen();
                     } else {
-                        source.error = None;
+                        source.clear_error();
                     }
                 }
             }
@@ -616,12 +1193,17 @@ fn reads(s: &Session) -> BTreeMap<(String, String), Reads> {
 /// layers record, the one chosen this session, or the only one. Several, a missing login, or a
 /// recorded connection this computer doesn't have are asked about ([`LoginRequest`]), never
 /// guessed.
+///
+/// Under a scope that may not use saved logins by itself (a peer's text, an agent's import), a
+/// connection with a login is never logged in to here: its layers ask for the login instead
+/// ([`LoginReason::Password`]), which the user gives explicitly.
 pub(crate) fn resolve(s: &mut Session, only: Option<&BTreeSet<String>>) {
     // Imports and nested commands a plugin runs must not adopt a login before their additions
     // have been marked anonymous at the plugin boundary.
     if s.web_logins.is_anonymous() {
         return;
     }
+    let may_login = s.policy_allows_reserved();
     let mut pending = Vec::new();
     let mut touched = BTreeSet::new();
     let mut rebind_failures = BTreeMap::new();
@@ -678,13 +1260,17 @@ pub(crate) fn resolve(s: &mut Session, only: Option<&BTreeSet<String>>) {
             }
             continue;
         };
+        if !may_login && !c.auth.is_empty() {
+            pending.push(request(LoginReason::Password, vec![c.id.clone()]));
+            continue;
+        }
         if recorded_id != c.id {
             record_choice(s, &origin, &recorded_id, &c);
         }
         let rebound = if c.auth.is_empty() || logged_in(s, &c) {
             Ok(rebind_connection(s, &c))
         } else {
-            // A secret given this session was confirmed for this origin when it was typed.
+            // A session or saved secret was confirmed for this exact origin when it was typed.
             known_secret(s, &c).and_then(|secret| activate(s, &c, Some(&secret), true))
         };
         match rebound {
@@ -701,7 +1287,12 @@ pub(crate) fn resolve(s: &mut Session, only: Option<&BTreeSet<String>>) {
                     .database_logins
                     .requests(s.opened)
                     .any(|r| r.kind == WEB && r.key == origin && r.connections == [c.id.clone()] && r.reason == LoginReason::Password);
-                if e != REQUIRED && !already_asked {
+                // A saved login that can't be read is said once per session (the failure is kept
+                // until an explicit login); a missing login or a deliberate logout only asks.
+                let saved_failure = [NONE_SAVED, UNAVAILABLE, SAVED_UNUSABLE, TOKEN_EXPIRED].contains(&e.as_str());
+                let say =
+                    if saved_failure { s.web_logins.said.insert(c.id.clone()) } else { e != REQUIRED && e != LOGGED_OUT && !already_asked };
+                if say {
                     s.notify(format!("{}: {e}", c.name), true);
                 }
                 pending.push(request(LoginReason::Password, vec![c.id.clone()]));
@@ -948,4 +1539,55 @@ pub(crate) fn tag(s: &mut Session, params: &Value, before: Before, out: &Value) 
         resolve(s, Some(&origins));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod stored_tests {
+    use super::*;
+
+    #[test]
+    fn saved_envelope_binds_origin_method_user_and_parameter_without_echoing_errors() {
+        let c = Connection {
+            id: "c1".into(),
+            kind: "wmts".into(),
+            address: "https://remember-envelope.example.org/wmts".into(),
+            auth: "query".into(),
+            key_name: "api_key".into(),
+            ..Default::default()
+        };
+        let origin = login_origin(&c).unwrap();
+        let value = encode(&c, &origin, "envelope-secret-1979").unwrap();
+        assert_eq!(decode(&value, &c, &origin).unwrap().expose(), "envelope-secret-1979");
+        for foreign in ["http://remember-envelope.example.org", "https://remember-envelope.example.org:8443", "https://foreign.example.org"]
+        {
+            assert_eq!(decode(&value, &c, foreign), Err(SAVED_UNUSABLE));
+        }
+        for (field, replacement) in [("auth", "header"), ("keyName", "another_key"), ("user", "another-user")] {
+            let mut edited = c.clone();
+            match field {
+                "auth" => edited.auth = replacement.into(),
+                "keyName" => edited.key_name = replacement.into(),
+                _ => edited.user = replacement.into(),
+            }
+            assert_eq!(decode(&value, &edited, &origin), Err(SAVED_UNUSABLE));
+        }
+        let mut raw: Value = serde_json::from_str(value.expose()).unwrap();
+        for field in ["version", "origin", "auth", "user", "keyName", "secret"] {
+            let mut missing = raw.clone();
+            missing.as_object_mut().unwrap().remove(field);
+            assert_eq!(decode(&Secret::new(missing.to_string()), &c, &origin), Err(SAVED_UNUSABLE));
+        }
+        for version in [serde_json::json!(0), serde_json::json!(2), serde_json::json!("1")] {
+            let mut newer = raw.clone();
+            newer["version"] = version;
+            assert_eq!(decode(&Secret::new(newer.to_string()), &c, &origin), Err(SAVED_UNUSABLE));
+        }
+        raw["extra"] = Value::Bool(true);
+        assert_eq!(decode(&Secret::new(raw.to_string()), &c, &origin), Err(SAVED_UNUSABLE));
+        for bad in ["not json envelope-secret-1979", "[]", &"x".repeat(MAX_STORED + 1)] {
+            assert_eq!(decode(&Secret::new(bad), &c, &origin), Err(SAVED_UNUSABLE));
+        }
+        let invalid = encode(&c, &origin, "invalid\nsecret").unwrap();
+        assert_eq!(decode(&invalid, &c, &origin), Err(SAVED_UNUSABLE));
+    }
 }

@@ -10,7 +10,7 @@
 # for. .github/workflows/docker.yml builds each platform on a runner of its own.
 # Dependabot keeps the base images current.
 
-FROM rust:1.99.1-slim@sha256:1a939748a7cbab172de91a014e3804a97af1394a8c844faa67fce9401c4e40fb AS build
+FROM rust:1.100.0-slim@sha256:3b199fd6db7d709274df56565b8f4003f9e30d7bfcff9d53148c86053b7855e2 AS build
 
 # crates/render/build.rs uses curl to fetch the Natural Earth sample data it embeds.
 RUN apt-get update \
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # The Debian release the rust image is built on, so the binary finds the C library it was linked
 # against.
-FROM debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # ca-certificates for HTTPS (web tiles, remote data, the AI Assistant's providers).
 RUN apt-get update \

@@ -35,8 +35,8 @@ pub(crate) fn now_ms() -> u64 {
 }
 
 /// Whether command `id`, run by itself with `params`, goes into the log: one that changes the
-/// project (all but those built with `.view()`; a plugin's when its manifest asks for the Edit
-/// permission), undo and redo, a save, the log's own clearing and switching, and a command whose
+/// project (automatic edits or an explicit `Edits` effect; a plugin's when its manifest asks for
+/// the Edit permission), undo and redo, a save, the log's own clearing and switching, and a command whose
 /// parameters name a file, folder, address or connection (an export), as the plugin permission
 /// gate reads them. Reading and looking around (listing, describing, moving the view) is left
 /// out: agents, scripts and plugins call those hundreds of times, and they would push the changes
@@ -60,27 +60,28 @@ pub(crate) fn is_logged(s: &Session, id: &str, params: &Value) -> bool {
         rustgis_plugins::command(id).is_some_and(|c| c.mutates())
     } else {
         match s.registry.get(id) {
-            Some(spec) => spec.mutates,
+            Some(spec) => spec.changes_project(),
             None => return false,
         }
     };
     mutates || crate::cmd::items::names_place(params, crate::cmd::plugins::PLACE_KEYS, 0)
 }
 
-/// `params` as the log keeps them: a document given as text (a map, a project, a capabilities
-/// answer, GeoJSON) as its size only, since one may hold secrets no redaction finds in it (an S3
-/// source's token inside a map's JSON); the rest clipped (so a long script costs little), then
-/// without secrets (as History's Copy as code takes them out). A secret cut short is still taken
+/// `params` as the log keeps them: response bodies (`answer`) and documents given as text
+/// (maps, projects, capabilities, GeoJSON) as their sizes only, since they may hold secrets no
+/// field-name redaction finds; the rest clipped (so a long script costs little), then without
+/// secrets (as History's Copy as code takes them out). A secret cut short is still taken
 /// out: what is left of it follows its name. Within [`LOG_PARAMS_BYTES`] of JSON in three tries,
 /// each giving up more: texts at that bound and lists at their first [`LOG_LIST_ITEMS`]; then
 /// texts at 512 characters; then the first keys with their short values only.
 pub(crate) fn kept_params(params: &Value) -> Value {
-    let v = redacted(&clip(params, LOG_PARAMS_BYTES, LOG_LIST_ITEMS, 0));
+    let v = redacted(&clip(params, LOG_PARAMS_BYTES, LOG_LIST_ITEMS, 0, true));
     if serde_json::to_vec(&v).map_or(0, |b| b.len()) <= LOG_PARAMS_BYTES {
         return v;
     }
-    // Texts shorter; lists as they are (already cut, their "… N items in all" kept).
-    let clipped = clip(&v, 512, usize::MAX, 0);
+    // Texts shorter; lists as they are (already cut, their "… N items in all" kept); responses
+    // already given as their sizes.
+    let clipped = clip(&v, 512, usize::MAX, 0, false);
     if serde_json::to_vec(&clipped).map_or(0, |b| b.len()) <= LOG_PARAMS_BYTES {
         return clipped;
     }
@@ -191,7 +192,7 @@ fn review_value(v: &Value, depth: usize) -> Result<Value, String> {
                 }
             }
             out.push_str(rest);
-            Value::String(crate::cmd::history::redacted_text(&sql_secrets_removed(&out)))
+            Value::String(crate::cmd::history::redacted_parameter(&sql_secrets_removed(&out)))
         }
         other => other.clone(),
     })
@@ -243,17 +244,31 @@ fn embedded_redacted(v: &Value, depth: usize) -> Value {
             Value::String(sql_secrets_removed(&t))
         }
         Value::Array(a) if depth < 8 => Value::Array(a.iter().map(|x| embedded_redacted(x, depth + 1)).collect()),
-        Value::Object(o) if depth < 8 => Value::Object(
-            o.iter()
-                .map(|(k, x)| {
-                    // Preserve History's plain-key refinement; the log-only fields share diagnostics'
-                    // canonical list.
-                    let sensitive =
-                        rustgis_data::address::normalized_name(k).as_deref() != Some("key") && rustgis_data::address::log_sensitive(k);
-                    (k.clone(), if sensitive { Value::String(String::new()) } else { embedded_redacted(x, depth + 1) })
-                })
-                .collect(),
-        ),
+        Value::Object(o) if depth < 8 => {
+            // The same-object login names the key parameter that "auth" would otherwise hide.
+            let query_name = crate::cmd::history::query_login_name(o);
+            Value::Object(
+                o.iter()
+                    .map(|(k, x)| {
+                        // Preserve History's plain-key refinement; the log-only fields share diagnostics'
+                        // canonical list.
+                        let sensitive =
+                            rustgis_data::address::normalized_name(k).as_deref() != Some("key") && rustgis_data::address::log_sensitive(k);
+                        let value = if sensitive {
+                            Value::String(String::new())
+                        } else if k == "address"
+                            && let (Some(name), Some(address)) = (query_name, x.as_str())
+                        {
+                            let address = crate::render::rustgis_tiles::logins::without_query_parameter(address, name);
+                            embedded_redacted(&Value::String(address), depth + 1)
+                        } else {
+                            embedded_redacted(x, depth + 1)
+                        };
+                        (k.clone(), value)
+                    })
+                    .collect(),
+            )
+        }
         // Past eight levels, left out, as `clip` does: JSON read from a text wasn't clipped, and
         // what is that deep isn't looked at.
         Value::Array(_) | Value::Object(_) => Value::String("…".into()),
@@ -457,10 +472,10 @@ fn is_base64(t: &str) -> bool {
 }
 
 /// `v` with each text cut to `chars` characters (a key to 200), a text that reads as a document
-/// (JSON or XML past [`DOCUMENT_CHARS`]) or as a file's contents in base64 given as its size, and
-/// each list cut to its first `items` (and how many there were); nesting past eight levels is
-/// left out.
-fn clip(v: &Value, chars: usize, items: usize, depth: usize) -> Value {
+/// (JSON or XML past [`DOCUMENT_CHARS`]) or as a file's contents in base64 given as its size, a
+/// response (`answer`) given as its size when `answers`, and each list cut to its first `items`
+/// (and how many there were); nesting past eight levels is left out.
+fn clip(v: &Value, chars: usize, items: usize, depth: usize, answers: bool) -> Value {
     match v {
         // A byte-order mark before it is still a document's start.
         Value::String(t)
@@ -471,7 +486,7 @@ fn clip(v: &Value, chars: usize, items: usize, depth: usize) -> Value {
         Value::String(t) if is_base64(t) => Value::String(format!("(file contents of {} characters, base64)", t.len())),
         Value::String(t) if t.chars().nth(chars).is_some() => Value::String(format!("{}…", t.chars().take(chars).collect::<String>())),
         Value::Array(a) if depth < 8 => {
-            let mut out: Vec<Value> = a.iter().take(items).map(|x| clip(x, chars, items, depth + 1)).collect();
+            let mut out: Vec<Value> = a.iter().take(items).map(|x| clip(x, chars, items, depth + 1, answers)).collect();
             if a.len() > items {
                 out.push(Value::String(format!("… {} items in all", a.len())));
             }
@@ -483,7 +498,18 @@ fn clip(v: &Value, chars: usize, items: usize, depth: usize) -> Value {
             // goes.
             let mut out = serde_json::Map::new();
             for (k, x) in o {
-                let value = || if k.chars().nth(200).is_some() { Value::String("…".into()) } else { clip(x, chars, items, depth + 1) };
+                let value = || {
+                    if k.chars().nth(200).is_some() {
+                        Value::String("…".into())
+                    } else if answers
+                        && k == "answer"
+                        && let Some(text) = x.as_str()
+                    {
+                        Value::String(format!("(a response of {} characters)", text.chars().count()))
+                    } else {
+                        clip(x, chars, items, depth + 1, answers)
+                    }
+                };
                 out.entry(k.chars().take(200).collect::<String>()).or_insert_with(value);
             }
             Value::Object(out)
@@ -520,6 +546,15 @@ pub(crate) fn entry(
         opened: project.1,
         partial,
         plugin: None,
+        rustgis_version: Some(env!("CARGO_PKG_VERSION").into()),
+        inputs_omitted: 0,
+        inputs: rustgis_data::provenance::current()
+            .into_iter()
+            .map(|mut input| {
+                input.path = Session::redacted(&input.path).into_string();
+                input
+            })
+            .collect(),
     }
 }
 
@@ -578,9 +613,69 @@ pub struct LogEntry {
     /// plugins' commands toward [`LOG_PLUGIN_LIMIT`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// KHGIS that executed this entry; absent in older exported logs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rustgis_version: Option<String>,
+    /// Observed local file reads, never output paths inferred from parameters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<rustgis_data::provenance::Fingerprint>,
+    /// Input fingerprints left out past [`LOG_LIST_ITEMS`]; absent in older exported logs.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub inputs_omitted: u64,
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 impl LogEntry {
+    /// Keeps whole fingerprints, counting those cut rather than shortening their identities. The
+    /// marks saying a list is incomplete there ([`Fingerprint::incomplete`]) are kept first, in
+    /// their place: cut, the list would look complete.
+    ///
+    /// [`Fingerprint::incomplete`]: rustgis_data::provenance::Fingerprint::incomplete
+    fn bound_inputs(&mut self) {
+        let omitted = self.inputs.len().saturating_sub(LOG_LIST_ITEMS);
+        if omitted > 0 {
+            let marks = self.inputs.iter().filter(|i| i.incomplete.is_some()).count().min(LOG_LIST_ITEMS);
+            let mut others = LOG_LIST_ITEMS - marks;
+            let mut kept_marks = marks;
+            self.inputs.retain(|i| {
+                if i.incomplete.is_some() && kept_marks > 0 {
+                    kept_marks -= 1;
+                    true
+                } else if i.incomplete.is_none() && others > 0 {
+                    others -= 1;
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        self.inputs.truncate(LOG_LIST_ITEMS);
+        self.inputs_omitted = self.inputs_omitted.saturating_add(u64::try_from(omitted).unwrap_or(u64::MAX));
+    }
+
+    /// Its parameters as one line of JSON: none for no parameters.
+    pub fn params_text(&self) -> String {
+        match &self.params {
+            Value::Null => String::new(),
+            Value::Object(m) if m.is_empty() => String::new(),
+            p => p.to_string(),
+        }
+    }
+
+    /// A Script pane line for it: its command and parameters, as History's Copy as Command writes
+    /// one. Undo and redo alone: what the log keeps of them is the step's label, not a parameter.
+    pub fn script_line(&self) -> String {
+        let params = self.params_text();
+        if params.is_empty() || matches!(self.command.as_str(), "edit.undo" | "edit.redo") {
+            self.command.clone()
+        } else {
+            format!("{} {params}", self.command)
+        }
+    }
+
     /// When it started, as `2026-10-30 14:05:09` (UTC).
     pub fn time_utc(&self) -> String {
         let (date, time) = rustgis_map::graphics::civil(self.at / 1000);
@@ -609,6 +704,8 @@ pub struct SessionLog {
     /// commands' (newer than some of the user's still kept), past [`LOG_PLUGIN_LIMIT`].
     dropped: u64,
     dropped_plugin: u64,
+    /// Absolute notice mark for the newest entry's single omission notice, if already said.
+    input_notice: Option<u64>,
 }
 
 impl SessionLog {
@@ -624,10 +721,11 @@ impl SessionLog {
     /// command's past [`LOG_PLUGIN_LIMIT`] the oldest of those; turning the log off
     /// (`project.logCommands`), and clearing it while off, are recorded too, so the log says why
     /// it stops or is empty.
-    pub fn push(&mut self, e: LogEntry) {
+    pub fn push(&mut self, mut e: LogEntry) {
         if self.off && !matches!(e.command.as_str(), "project.logCommands" | "project.clearLog") {
             return;
         }
+        e.bound_inputs();
         let plugin = |e: &LogEntry| e.command.starts_with(rustgis_plugins::PREFIX) || e.plugin.is_some();
         if plugin(&e)
             && self.plugin_entries >= LOG_PLUGIN_LIMIT
@@ -640,6 +738,7 @@ impl SessionLog {
         if plugin(&e) {
             self.plugin_entries += 1;
         }
+        self.input_notice = None;
         self.changes = self.changes.wrapping_add(1);
         self.entries.push_back(e);
         while self.entries.len() > LOG_LIMIT {
@@ -656,6 +755,11 @@ impl SessionLog {
     pub fn join_last(&mut self, mut e: LogEntry) {
         // A session plugin's entry between the steps isn't the user's step to join.
         if let Some(last) = self.entries.back_mut().filter(|l| l.ok && l.command == e.command && l.plugin == e.plugin) {
+            e.inputs.extend(last.inputs.iter().cloned());
+            e.inputs.sort();
+            e.inputs.dedup();
+            e.inputs_omitted = e.inputs_omitted.saturating_add(last.inputs_omitted);
+            e.bound_inputs();
             e.at = last.at;
             e.millis = last.millis.saturating_add(e.millis);
             *last = e;
@@ -719,13 +823,14 @@ impl SessionLog {
     /// line). Entry by entry, so a long log isn't held as text first.
     pub fn write(&self, w: &mut dyn std::io::Write, csv: bool) -> std::io::Result<()> {
         if csv {
-            w.write_all(b"time_utc,at,command,ok,millis,error,params,plugin,project\n")?;
+            w.write_all(b"time_utc,at,command,ok,millis,error,params,plugin,project,rustgis_version,inputs,inputs_omitted\n")?;
         }
         self.entries.iter().try_for_each(|e| write_entry(w, e, csv))
     }
 
     /// Empties the log; how many entries it had.
     pub fn clear(&mut self) -> usize {
+        self.input_notice = None;
         self.plugin_entries = 0;
         self.dropped = 0;
         self.dropped_plugin = 0;
@@ -746,7 +851,7 @@ fn write_entry(w: &mut dyn std::io::Write, e: &LogEntry, csv: bool) -> std::io::
     if csv {
         writeln!(
             w,
-            "{},{},{},{},{},{},{},{},{}",
+            "{},{},{},{},{},{},{},{},{},{},{},{}",
             e.time_utc(),
             e.at,
             csv_cell(&e.command),
@@ -755,10 +860,47 @@ fn write_entry(w: &mut dyn std::io::Write, e: &LogEntry, csv: bool) -> std::io::
             csv_cell(e.error.as_deref().unwrap_or("")),
             csv_cell(&e.params.to_string()),
             csv_cell(e.plugin.as_deref().unwrap_or("")),
-            csv_cell(&e.project)
+            csv_cell(&e.project),
+            csv_cell(e.rustgis_version.as_deref().unwrap_or("")),
+            csv_cell(&serde_json::to_string(&e.inputs).map_err(std::io::Error::other)?),
+            e.inputs_omitted
         )
     } else {
         serde_json::to_writer(&mut *w, e).map_err(std::io::Error::other)?;
         w.write_all(b"\n")
+    }
+}
+
+impl Session {
+    /// Records a command's entry and says when its input list could not be kept in full.
+    pub(crate) fn log_entry(&mut self, entry: LogEntry, joins: bool) {
+        let before = self.log.changes();
+        if joins {
+            self.log.join_last(entry)
+        } else {
+            self.log.push(entry)
+        }
+        if self.log.changes() == before {
+            return;
+        }
+        if let Some(entry) = self.log.entries.back()
+            && entry.inputs_omitted > 0
+        {
+            let text = format!("Session log omitted {} input fingerprints from this entry (limit {LOG_LIST_ITEMS})", entry.inputs_omitted);
+            if let Some(mark) = self.log.input_notice {
+                // Joining updates the existing notice's total. A notice already consumed or
+                // evicted is not published again for each repeating step.
+                let offset = usize::try_from(self.notice_mark().saturating_sub(mark)).unwrap_or(usize::MAX);
+                if let Some(index) = self.notices.len().checked_sub(offset)
+                    && let Some(notice) = self.notices.get_mut(index)
+                    && notice.text.starts_with("Session log omitted ")
+                {
+                    notice.text = text;
+                }
+            } else {
+                self.log.input_notice = Some(self.notice_mark());
+                self.notify(text, false);
+            }
+        }
     }
 }

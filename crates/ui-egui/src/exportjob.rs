@@ -18,21 +18,59 @@ pub struct ExportJob {
     started: exports::Started,
     name: &'static str,
     control: Arc<Control>,
-    slot: crate::Slot<Result<Wrote, String>>,
+    /// What it wrote (or why it failed), and the watched file it wrote into as looked at on its
+    /// thread just before and after.
+    slot: crate::Slot<(Result<Wrote, String>, Option<crate::diskwatch::Write>)>,
+    /// The watched file it writes, if any: what scans see there meanwhile is RustGIS's own write.
+    writes: Option<String>,
+    /// Export Table's replayable parameters and active layer, captured before it runs.
+    table_step: Option<TableStep>,
 }
 
-/// Refuses another export while one runs, whichever way it would run (one at a time).
+/// The same recording inputs as synchronous dispatch, retained until a successful completion.
+struct TableStep {
+    params: Value,
+    active: Option<(String, bool)>,
+}
+
+/// The watched file the export under way writes into: what scans see there meanwhile is the
+/// export's own work, not another program's.
+pub(crate) fn writing(app: &RustGisApp) -> Option<&str> {
+    app.export_job.as_ref()?.writes.as_deref()
+}
+
+/// Refuses an export while another runs, whichever way it would run (one at a time), or while a
+/// read or table edit is still to land.
 pub fn idle(app: &RustGisApp) -> Result<(), String> {
-    match &app.export_job {
-        Some(job) => Err(crate::i18n::fmt("{tool} is still running: wait for it, or cancel it.", &[("tool", tl_raw!(job.name))])),
-        None => Ok(()),
+    if let Some(job) = &app.export_job {
+        return Err(crate::i18n::fmt("{tool} is still running: wait for it, or cancel it.", &[("tool", tl_raw!(job.name))]));
     }
+    // A read or table edit on its own thread changes the data only when it lands: an export now
+    // would write the data without it.
+    if let Some(read) = crate::readjob::under_way(app) {
+        return Err(crate::i18n::fmt(
+            "{read} is still running: wait for it, or cancel it, then export, so the file holds what it changes.",
+            &[("read", tl_raw!(read))],
+        ));
+    }
+    Ok(())
 }
 
 /// Starts `command` ([`exports::runs_in_background`]) with `p` on a thread of its own. One at a
 /// time: a second is refused while the first runs.
 pub fn start(app: &mut RustGisApp, command: &'static str, p: Value) -> Result<Value, String> {
     idle(app)?;
+    // Export Table used the synchronous recording path before it moved to this worker.
+    // Other background exports aren't recorded yet.
+    let table_step = if command == "share.exportTable" && app.ws.recording.is_some() {
+        Some(TableStep { params: p.clone(), active: app.layer_acted_on(command, &p) })
+    } else {
+        None
+    };
+    // Which watched file it writes is known here; the file itself is looked at on its thread,
+    // where a stalled drive holds only the export.
+    let mut write = crate::diskwatch::plan_write(app, command, &p);
+    let writes = write.as_ref().map(|w| w.key().to_string());
     let run = exports::export_start(&mut app.session, command, &p)?;
     let (started, name) = (run.started(), run.name);
     // Cancel stops it.
@@ -45,26 +83,40 @@ pub fn start(app: &mut RustGisApp, command: &'static str, p: Value) -> Result<Va
         .name(name.into())
         .spawn(move || {
             let _diagnostics = diagnostics.enter();
+            if let Some(w) = write.as_mut() {
+                w.observe_before();
+            }
             let wrote = run.run(&ctl);
+            if let Some(w) = write.as_mut() {
+                w.observe_after();
+            }
             // Filled even when its lock is poisoned, or the export would show as running forever.
-            *out.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(wrote);
+            *out.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((wrote, write));
         })
         .map_err(|e| e.to_string())?;
-    app.export_job = Some(ExportJob { started, name, control, slot });
+    app.export_job = Some(ExportJob { started, name, control, slot, writes, table_step });
     Ok(json!({"started": name}))
 }
 
 /// Says what an export wrote once it's done (or why it failed): called every frame. `true` while
 /// one is still running.
 pub fn land(app: &mut RustGisApp) -> bool {
-    let Some(job) = &app.export_job else { return false };
+    let Some(job) = &mut app.export_job else { return false };
     let done = job.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    let Some(done) = done else { return true };
+    let Some((done, write)) = done else { return true };
     let started = job.started.clone();
+    let table_step = job.table_step.take();
     app.export_job = None;
     // Its notices (a failure among them) are the command's; the answer was for a script, which
     // waits for its own.
-    let _ = exports::export_land(&mut app.session, started, done);
+    if let Ok(answer) = exports::export_land(&mut app.session, started, done) {
+        if let Some(step) = table_step {
+            app.record_step("share.exportTable", &step.params, step.active);
+        }
+        if let Some(write) = write {
+            crate::diskwatch::wrote(app, write, &answer);
+        }
+    }
     false
 }
 
@@ -83,23 +135,134 @@ pub fn stop(app: &mut RustGisApp, wait: std::time::Duration) {
 /// The export under way in the status bar: its name, progress and Cancel.
 pub fn status(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
     let Some(job) = &app.export_job else { return };
+    let size = crate::chrome::StripSize::of(app);
+    let cancellable = !job.control.is_cancelled();
     ui.spinner();
+    let mut cancel = size.cancel_first(ui, cancellable);
     // Two labels, not one sentence put together from translated pieces.
-    ui.label(egui::RichText::new(tl!("Running…")).size(11.5).color(t.text_dim));
-    ui.label(egui::RichText::new(tl!(job.name)).size(11.5).strong());
+    ui.label(egui::RichText::new(tl!("Running…")).size(size.text).color(t.text_dim));
+    ui.label(egui::RichText::new(tl!(job.name)).size(size.text).strong());
     // How far its current step has come, when its writer counts.
     if let Some((done, total)) = job.control.progress() {
-        ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).show_percentage().desired_width(120.0).desired_height(12.0));
+        size.progress(ui, done as f32 / total.max(1) as f32);
     }
-    if ui.add_enabled(!job.control.is_cancelled(), egui::Button::new(tl!("Cancel")).small()).clicked() {
+    cancel |= size.cancel_last(ui, cancellable);
+    if cancel {
         job.control.cancel();
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// The desktop command dispatch starts the table export worker, rather than sorting inline.
+    /// Its completion lands through the frame's export finalizer and writes the ranked rows.
+    #[test]
+    fn export_table_dispatches_and_lands_on_the_export_worker() {
+        let mut app = RustGisApp::with_sample();
+        app.run("layer.addDataText", json!({"fileName": "ranks.csv", "text": "name,score\na,1\nc,3\nb,3\n"})).unwrap();
+        app.reads_off_frame = true;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("top.csv");
+        let params = json!({"table": "ranks", "path": path, "sort": [{"field": "score", "descending": true}], "limit": 2});
+        app.ws.recording = Some(Vec::new());
+        assert_eq!(app.run("share.exportTable", params.clone()).unwrap()["started"], "Export Table");
+        assert!(app.export_job.is_some());
+        assert!(app.ws.recording.as_ref().unwrap().is_empty(), "starting is not a successful export");
+        app.session.active_layer = app.session.map().layer_by_name("Countries").map(|l| l.id);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while land(&mut app) {
+            assert!(std::time::Instant::now() < end, "the table export never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: export workers publish completion to the frame's polled slot
+        }
+        let steps = app.ws.recording.as_ref().unwrap();
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].command, "share.exportTable");
+        assert_eq!(steps[0].params, params, "record the original sort and limit without an unrelated active layer");
+        assert!(!land(&mut app));
+        assert_eq!(app.ws.recording.as_ref().unwrap().len(), 1, "a later frame must not record it twice");
+        let csv = std::fs::read_to_string(path).unwrap();
+        assert_eq!(csv.lines().skip(1).collect::<Vec<_>>(), ["c,3", "b,3"]);
+        assert!(app.session.notices.iter().any(|n| n.text.contains("1 row(s) left out by the requested limit")));
+        // The synchronous dispatcher uses the same recording helper and keeps the same options.
+        app.reads_off_frame = false;
+        let mut again = params;
+        again["path"] = json!(dir.path().join("sync.csv"));
+        app.run("share.exportTable", again.clone()).unwrap();
+        let steps = app.ws.recording.as_ref().unwrap();
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[1].command, "share.exportTable");
+        assert_eq!(steps[1].params, again);
+    }
+
+    /// A table edit still on the reads worker would be missing from the file: the export is
+    /// refused, naming it, until the edit lands, and then holds it.
+    #[test]
+    fn an_export_waits_for_a_table_edit_under_way() {
+        let mut app = RustGisApp::with_sample();
+        app.run("layer.addDataText", json!({"fileName": "ranks.csv", "text": "name,score\na,1\n"})).unwrap();
+        app.reads_off_frame = true;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ranks.csv");
+        let export = json!({"table": "ranks", "path": path});
+        app.run("edit.setValue", json!({"table": "ranks", "row": 0, "field": "score", "value": 5})).unwrap();
+        assert_eq!(crate::readjob::under_way(&app), Some("Edit Attribute"), "the edit runs on the reads worker");
+        let refused = app.run("share.exportTable", export.clone()).unwrap_err();
+        assert!(refused.starts_with("Edit Attribute is still running"), "{refused}");
+        assert!(app.export_job.is_none() && !path.exists());
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while crate::readjob::land(&mut app) {
+            assert!(std::time::Instant::now() < end, "the edit never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: the reads worker publishes its result to the frame's polled slot
+        }
+        assert_eq!(app.run("share.exportTable", export).unwrap()["started"], "Export Table");
+        while land(&mut app) {
+            assert!(std::time::Instant::now() < end, "the export never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: export workers publish completion to the frame's polled slot
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "name,score\na,5\n");
+    }
+
+    /// Delivers actual failed and cancelled export runs without a thread timing race. Neither
+    /// may enter Record Task; a written file whose completion is refused is excluded too.
+    #[test]
+    fn export_table_records_only_successful_completions() {
+        for mode in ["failed", "cancelled", "refused"] {
+            let mut app = RustGisApp::with_sample();
+            app.run("layer.addDataText", json!({"fileName":"ranks.csv","text":"number\n1\n2\n"})).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let path = if mode == "failed" { dir.path().join("missing/top.csv") } else { dir.path().join("top.csv") };
+            let params = json!({"table":"ranks","path":path,"limit":1});
+            app.ws.recording = Some(Vec::new());
+            let active = app.layer_acted_on("share.exportTable", &params);
+            let run = exports::export_start(&mut app.session, "share.exportTable", &params).unwrap();
+            let started = run.started();
+            let control = Control::stoppable();
+            if mode == "cancelled" {
+                control.cancel();
+            }
+            let wrote = run.run(&control);
+            assert_eq!(wrote.is_ok(), mode == "refused", "{mode}");
+            if mode == "refused" {
+                app.session.run("project.new", &json!({})).unwrap();
+            }
+            let slot = crate::Slot::default();
+            *slot.lock().unwrap() = Some((wrote, None));
+            app.export_job = Some(ExportJob {
+                started,
+                name: "Export Table",
+                control,
+                slot,
+                writes: None,
+                table_step: Some(TableStep { params, active }),
+            });
+            assert!(!land(&mut app));
+            assert!(app.export_job.is_none());
+            assert!(app.ws.recording.as_ref().unwrap().is_empty(), "{mode}: must not record a failed completion");
+            assert!(app.session.notices.iter().any(|n| n.error), "{mode}: completion must report its failure");
+        }
+    }
 
     #[test]
     fn export_features_writes_on_a_thread_and_lands() {
@@ -110,6 +273,7 @@ mod tests {
         let (path, other) = (dir.join("cities.geojson"), dir.join("again.geojson"));
         let pick = |p: &std::path::Path| crate::dialogs::PICKED.with(|c| *c.borrow_mut() = Some(p.display().to_string()));
         pick(&path);
+        app.ws.recording = Some(Vec::new());
         assert_eq!(app.run("ui.exportLayer", json!({"format": "geojson"})).unwrap()["started"], "Export Features");
         // One at a time: a second waits for the first.
         pick(&other);
@@ -119,9 +283,10 @@ mod tests {
         app.session.active_layer = app.session.map().layer_by_name("Countries").map(|l| l.id);
         while land(&mut app) {
             assert!(std::time::Instant::now() < end, "the export never landed");
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for background export completion
         }
         assert!(app.export_job.is_none());
+        assert!(app.ws.recording.as_ref().unwrap().is_empty(), "other background exports remain unrecorded");
         let exported = format!("Exported {}", path.display());
         assert!(app.session.notices.iter().any(|n| n.text == exported && !n.error), "{:?}", app.session.notices.last());
         assert!(!other.exists(), "the refused export wrote nothing");
@@ -150,12 +315,59 @@ mod tests {
             let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
             while land(&mut app) {
                 assert!(std::time::Instant::now() < end, "{name} never landed");
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for background export completion
             }
             let exported = format!("Exported {}", path.display());
             assert!(app.session.notices.iter().any(|n| n.text == exported && !n.error), "{:?}", app.session.notices.last());
             assert!(std::fs::metadata(&path).is_ok_and(|m| m.len() > 100), "{file}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// View › Scene › Export Orbit opens its dialog with the command's defaults, and the frames it
+    /// asks for are drawn on a thread of their own, the view left where it is.
+    #[test]
+    fn export_orbit_opens_its_dialog_and_draws_on_a_thread() {
+        let mut app = RustGisApp::with_sample();
+        app.run("ui.dialog", json!({"name": "exportOrbit"})).unwrap();
+        assert_eq!(app.dialogs.open, Some("exportOrbit"));
+        assert_eq!([&app.dialogs.a, &app.dialogs.b, &app.dialogs.e], ["60", "360", "50"]);
+        let camera = app.session.map().camera;
+        let dir = std::env::temp_dir().join(format!("rustgis-export-orbit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("orbit.zip");
+        crate::dialogs::PICKED.with(|c| *c.borrow_mut() = Some(path.display().to_string()));
+        // Parameters that aren't an object are refused before the file is picked.
+        for junk in [json!([]), json!(3), json!("orbit")] {
+            assert!(app.run("ui.exportOrbit", junk).unwrap_err().contains("object"));
+        }
+        // So is a number out of its range: the picked file is still there, untaken.
+        for (bad, key) in [
+            (json!({"frames": 5000}), "frames"),
+            (json!({"turn": 0}), "turn"),
+            (json!({"frames": 2000, "width": 4096, "height": 4096}), "million pixels"),
+        ] {
+            assert!(app.run("ui.exportOrbit", bad).unwrap_err().contains(key));
+        }
+        assert!(crate::dialogs::PICKED.with(|c| c.borrow().is_some()));
+        // A picker cancelled answers null (the dialog stays open) and starts nothing.
+        let picked = crate::dialogs::PICKED.with(|c| c.borrow_mut().take());
+        assert_eq!(app.run("ui.exportOrbit", Value::Null).unwrap(), Value::Null);
+        assert!(idle(&app).is_ok());
+        crate::dialogs::PICKED.with(|c| *c.borrow_mut() = picked);
+        let asked = json!({"frames": 3, "turn": 90, "width": 96, "height": 64});
+        assert_eq!(app.run("ui.exportOrbit", asked).unwrap()["started"], "Export Orbit");
+        // A second one is refused while it runs, before its file is picked.
+        assert!(app.run("ui.exportOrbit", Value::Null).unwrap_err().contains("still running"));
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while land(&mut app) {
+            assert!(std::time::Instant::now() < end, "Export Orbit never landed");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for background export completion
+        }
+        let exported = format!("Exported {}", path.display());
+        assert!(app.session.notices.iter().any(|n| n.text == exported && !n.error), "{:?}", app.session.notices.last());
+        assert_eq!(rustgis_engine::data::zip::read(&std::fs::read(&path).unwrap()).unwrap().len(), 3);
+        assert_eq!(app.session.map().camera, camera);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -173,7 +385,7 @@ mod tests {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
         while land(&mut app) {
             assert!(std::time::Instant::now() < end, "Export Map never landed");
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for background export completion
         }
         let r = rustgis_engine::data::raster::geotiff::read(std::io::Cursor::new(std::fs::read(&path).unwrap()), "map").unwrap();
         // 400 × 300 points at 192 DPI.

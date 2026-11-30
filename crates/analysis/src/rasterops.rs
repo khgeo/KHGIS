@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster, Transformer};
+use rustgis_data::raster::{BandStats, ColorHint, Crs, GeoTransform, Raster, Transformer};
 use rustgis_geom::{Coord, Extent};
 
 /// The no-data value written by these operations.
@@ -17,8 +17,9 @@ pub const PIXELS_CEILING: usize = 512_000_000;
 /// Largest output raster built (pixels): on the desktop, as many as a quarter of the computer's
 /// memory holds at 16 bytes each (a tool holds its input, its output and a working grid or two),
 /// from [`PIXELS_FLOOR`] up to [`PIXELS_CEILING`] (#1291 step 2).
+/// Less once RustGIS holds more than half the memory, never below the floor ([`rustgis_data::memory::planned`], #2431).
 pub fn max_pixels() -> usize {
-    rustgis_data::memory::scaled(rustgis_data::memory::physical(), PIXELS_FLOOR, PIXELS_CEILING, 16)
+    rustgis_data::memory::planned(PIXELS_FLOOR, PIXELS_CEILING, 16)
 }
 
 /// Room for a grid of `w × h` cells of `T` (an output band, or a working grid of one), empty: a
@@ -40,6 +41,68 @@ pub fn derive(r: &Raster, name: &str, bands: Vec<Vec<f32>>) -> Result<Raster, St
         .map_err(|e| e.to_string())
 }
 
+/// [`derive`] for a [`hillshade`]'s pixels: one band of whole numbers 1–255 stored as bytes
+/// (`UInt8`), with 0 as no-data, so it is written as 8-bit samples, not 32-bit floats.
+///
+/// Its statistics come from how many cells hold each value, counted on several threads
+/// ([`BandStats::of_byte_counts`]), the same as [`Raster::new`] makes by reading the cells twice,
+/// one of the passes on one thread; cells that aren't whole numbers to 255 take that way instead.
+pub fn derive_hillshade(r: &Raster, name: &str, mut shade: Vec<f32>) -> Result<Raster, String> {
+    r.require_coordinates()?;
+    for v in &mut shade {
+        if !v.is_finite() || *v < 1.0 {
+            *v = 0.0;
+        }
+    }
+    let Some(stats) = byte_stats(&shade)? else {
+        return Raster::new(name, r.width, r.height, vec![shade], r.transform, r.crs, Some(0.0), ColorHint::Gray, "UInt8")
+            .map_err(|e| e.to_string());
+    };
+    let mut out = Raster::unmeasured(name, r.width, r.height, vec![shade], r.transform, r.crs, Some(0.0), ColorHint::Gray, "UInt8")
+        .map_err(|e| e.to_string())?;
+    if let Some(band) = out.bands.first_mut() {
+        band.stats = stats;
+    }
+    Ok(out)
+}
+
+/// The cells [`byte_stats`] counts at a time: its 2 KB of counts for each are 0.05% of their cells.
+const BYTE_COUNT_CHUNK: usize = 1 << 20;
+
+/// The statistics of `cells` with 0 as no-data, from how many hold each value, when every one is
+/// a whole number from 0 to 255; `None` when one isn't.
+fn byte_stats(cells: &[f32]) -> Result<Option<BandStats>, String> {
+    let chunks: Vec<&[f32]> = cells.chunks(BYTE_COUNT_CHUNK).collect();
+    crate::control::begin(chunks.len());
+    // Two chunks, two million cells, before threads pay off; each thread takes one at a time, as
+    // there are few of them.
+    let threads = crate::parallel::threads_for_each(chunks.len(), 2, 0);
+    let counted = crate::parallel::try_map_each_on(
+        &chunks,
+        threads,
+        || (),
+        |_, _, chunk: &&[f32]| {
+            let mut counts = [0u64; 256];
+            for &v in *chunk {
+                let byte = v as u8;
+                if f32::from(byte) != v {
+                    return Ok::<_, String>(None);
+                }
+                if let Some(c) = counts.get_mut(usize::from(byte)) {
+                    *c += 1;
+                }
+            }
+            Ok(Some(counts))
+        },
+    )?;
+    let mut counts = [0u64; 256];
+    for chunk in counted {
+        let Some(chunk) = chunk else { return Ok(None) };
+        counts.iter_mut().zip(chunk).for_each(|(a, b)| *a += b);
+    }
+    Ok(BandStats::of_byte_counts(&counts, Some(0)))
+}
+
 fn band(r: &Raster, b: usize) -> Result<&[f32], String> {
     r.bands.get(b).map(|b| b.data.as_slice()).ok_or_else(|| format!("{} has no band {}", r.name, b + 1))
 }
@@ -52,6 +115,8 @@ fn z(r: &Raster, data: &[f32], col: i64, row: i64) -> Option<f32> {
 }
 
 /// The surface gradient (dz/dx east, dz/dy north) at a cell (Horn's method), in metres per metre.
+/// Outside-grid neighbours use the nearest edge cell; an invalid sampled neighbour uses the
+/// centre elevation. A missing centre is rejected by the terrain traversal before this call.
 fn gradient(r: &Raster, data: &[f32], col: i64, row: i64, zf: f64, (cx, cy): (f64, f64)) -> Option<(f64, f64)> {
     let g = |dc: i64, dr: i64| z(r, data, col + dc, row + dr).or_else(|| z(r, data, col, row)).map(|v| v as f64 * zf);
     let (a, b, c) = (g(-1, -1)?, g(0, -1)?, g(1, -1)?);
@@ -119,24 +184,84 @@ pub fn per_index<S>(
 /// The cells [`weighted_overlay`] makes at a time: its criteria carry no grid, so no rows.
 const OVERLAY_CHUNK: usize = 1 << 14;
 
-/// Draw the interior from three borrowed rows; edges and no-data keep the scalar path.
-fn terrain(r: &Raster, data: &[f32], zf: f64, f: impl Fn(f64, f64) -> f64 + Sync) -> Result<Vec<f32>, String> {
-    terrain_on(None, r, data, zf, f)
+/// Output cells that needed a boundary clamp or a centre-filled invalid neighbour. One cell
+/// may be in both counts; missing centres are excluded. The counts describe a caller's kept
+/// rectangle, so tiled runs do not count their disposable margins again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TerrainEdges {
+    pub clamped: usize,
+    pub filled: usize,
+    /// Repeated intermediate tile-margin evaluations make these counts upper bounds.
+    pub at_most: bool,
 }
 
-/// [`terrain`] on `threads` threads (none: as many as pay off). Each output row is made from the
+/// A counted traversal's accumulators. Only scalar fallback cells can need either treatment;
+/// the fast path already proved that all eight neighbours are valid and in bounds.
+struct TerrainCounter {
+    core: Option<[usize; 4]>,
+    clamped: std::sync::atomic::AtomicUsize,
+    filled: std::sync::atomic::AtomicUsize,
+}
+
+impl TerrainCounter {
+    fn new(core: Option<[usize; 4]>) -> Self {
+        Self { core, clamped: Default::default(), filled: Default::default() }
+    }
+
+    /// Observes a valid scalar output in the same pass that made it. Eight bounded lookups
+    /// distinguish actual NoData substitution from a clamped but valid edge neighbour.
+    fn observe(&self, r: &Raster, data: &[f32], col: i64, row: i64) {
+        use std::sync::atomic::Ordering;
+        let Some([x0, y0, x1, y1]) = self.core else { return };
+        if col < x0 as i64 || row < y0 as i64 || col >= x1 as i64 || row >= y1 as i64 {
+            return;
+        }
+        if col == 0 || row == 0 || col + 1 == i64::from(r.width) || row + 1 == i64::from(r.height) {
+            self.clamped.fetch_add(1, Ordering::Relaxed);
+        }
+        if [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+            .iter()
+            .any(|(dc, dr)| z(r, data, col + dc, row + dr).is_none())
+        {
+            self.filled.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn finish(&self) -> TerrainEdges {
+        use std::sync::atomic::Ordering;
+        TerrainEdges { clamped: self.clamped.load(Ordering::Relaxed), filled: self.filled.load(Ordering::Relaxed), at_most: false }
+    }
+}
+
+/// Draw the interior from three borrowed rows; edges and no-data keep the scalar path. On
+/// `threads` threads (none: as many as pay off). Each output row is made from the
 /// three input rows around it and written where it lies, so rows go on several threads (#1252).
-fn terrain_on(threads: Option<usize>, r: &Raster, data: &[f32], zf: f64, f: impl Fn(f64, f64) -> f64 + Sync) -> Result<Vec<f32>, String> {
+/// Its cells measured on `ground` when given ([`Raster::cell_size_m_on`]), as the whole raster of
+/// which `r` is a part measures them, else on `r`'s own.
+fn terrain_counted_on(
+    threads: Option<usize>,
+    r: &Raster,
+    data: &[f32],
+    zf: f64,
+    ground: Option<&Extent>,
+    core: Option<[usize; 4]>,
+    f: impl Fn(f64, f64) -> f64 + Sync,
+) -> Result<(Vec<f32>, TerrainEdges), String> {
     let (w, h) = (r.width as usize, r.height as usize);
-    let cell = r.cell_size_m();
+    let cell = ground.map_or_else(|| r.cell_size_m(), |g| r.cell_size_m_on(g));
+    let counts = TerrainCounter::new(core);
     let scalar = |c, row| {
         z(r, data, c, row)?;
         let (x, y) = gradient(r, data, c, row, zf, cell)?;
-        Some(f(x, y))
+        let value = f(x, y);
+        if value.is_finite() {
+            counts.observe(r, data, c, row);
+        }
+        Some(value)
     };
-    let Some(len) = w.checked_mul(h) else { return per_cell(r, 1, scalar) };
+    let Some(len) = w.checked_mul(h) else { return per_cell(r, 1, scalar).map(|pixels| (pixels, counts.finish())) };
     if w < 3 || h < 3 || data.len() != len {
-        return per_cell(r, 1, scalar);
+        return per_cell(r, 1, scalar).map(|pixels| (pixels, counts.finish()));
     }
     let value = |v: Option<f64>| v.filter(|v| v.is_finite()).map(|v| v as f32).unwrap_or(NODATA);
     let mut out = new_band(w, h, NODATA)?;
@@ -181,32 +306,131 @@ fn terrain_on(threads: Option<usize>, r: &Raster, data: &[f32], zf: f64, f: impl
             }
         },
     )?;
-    Ok(out)
+    Ok((out, counts.finish()))
+}
+
+/// The terrain operation, with the same defaults and formulas as its standalone entrypoint.
+#[derive(Clone, Copy, Debug)]
+pub enum TerrainFunction {
+    Slope,
+    SlopePercent,
+    Aspect,
+    Hillshade { azimuth: f64, altitude: f64 },
+}
+
+/// Terrain pixels with boundary-treatment counts and percent-slope overflow count. `core` is
+/// the half-open rectangle [left, top, right, bottom] whose outputs the caller retains; None
+/// disables boundary counting. Counts are made while traversing, without another raster pass.
+pub fn terrain_reported(
+    r: &Raster,
+    b: usize,
+    zf: f64,
+    ground: Option<&Extent>,
+    core: Option<[usize; 4]>,
+    function: TerrainFunction,
+) -> Result<(Vec<f32>, TerrainEdges, usize), String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let data = band(r, b)?;
+    let overflow = AtomicUsize::new(0);
+    let (zen, az) = match function {
+        TerrainFunction::Hillshade { azimuth, altitude } => ((90.0 - altitude).to_radians(), azimuth.to_radians()),
+        _ => (0.0, 0.0),
+    };
+    let (cos_zen, sin_zen, cos_az, sin_az) = (zen.cos(), zen.sin(), az.cos(), az.sin());
+    let (pixels, edges) = terrain_counted_on(None, r, data, zf, ground, core, |gx, gy| match function {
+        TerrainFunction::Slope => gx.hypot(gy).atan().to_degrees(),
+        TerrainFunction::SlopePercent => {
+            let value = 100.0 * gx.hypot(gy);
+            if !value.is_finite() || value > f64::from(f32::MAX) {
+                overflow.fetch_add(1, Ordering::Relaxed);
+                f64::MAX
+            } else {
+                value
+            }
+        }
+        TerrainFunction::Aspect => {
+            if gx.abs() < 1e-12 && gy.abs() < 1e-12 {
+                -1.0
+            } else {
+                (-gx).atan2(-gy).to_degrees().rem_euclid(360.0)
+            }
+        }
+        TerrainFunction::Hillshade { .. } => {
+            let q = 1.0 + gx * gx + gy * gy;
+            let value = if q.is_finite() {
+                (cos_zen - sin_zen * (gy * cos_az + gx * sin_az)) / q.sqrt()
+            } else {
+                let slope = gx.hypot(gy).atan();
+                let aspect = (-gx).atan2(-gy);
+                cos_zen * slope.cos() + sin_zen * slope.sin() * (az - aspect).cos()
+            };
+            rustgis_data::raster::round_positive(value.max(0.0) * 255.0).max(1.0)
+        }
+    })?;
+    Ok((pixels, edges, overflow.load(Ordering::Relaxed)))
 }
 
 /// Slope in degrees.
 pub fn slope(r: &Raster, b: usize, zf: f64) -> Result<Vec<f32>, String> {
-    let d = band(r, b)?;
-    terrain(r, d, zf, |gx, gy| gx.hypot(gy).atan().to_degrees())
+    slope_on(r, b, zf, None)
+}
+
+/// [`slope`] of `r`, a part of a raster covering `ground`, its cells measured as the whole's are
+/// ([`Raster::cell_size_m_on`]); `None`: `r` is the whole.
+pub fn slope_on(r: &Raster, b: usize, zf: f64, ground: Option<&Extent>) -> Result<Vec<f32>, String> {
+    terrain_reported(r, b, zf, ground, None, TerrainFunction::Slope).map(|(pixels, _, _)| pixels)
+}
+
+/// Slope as percent rise: 100 times the gradient magnitude, equivalent to 100 × tan(angle in radians).
+/// Uses the same Horn gradient, Z factor and no-data handling as [`slope`], without rounding
+/// through degree output first. Refuses output beyond Float32's range with a cell count.
+pub fn slope_percent(r: &Raster, b: usize, zf: f64) -> Result<Vec<f32>, String> {
+    slope_percent_on(r, b, zf, None)
+}
+
+/// [`slope_percent`], as [`slope_on`].
+pub fn slope_percent_on(r: &Raster, b: usize, zf: f64, ground: Option<&Extent>) -> Result<Vec<f32>, String> {
+    let (pixels, n) = slope_percent_cells_on(r, b, zf, ground)?;
+    if n > 0 { Err(format!("{n} {PERCENT_OVERFLOW}")) } else { Ok(pixels) }
+}
+
+/// What a percent slope says of its cells past Float32's range, after their count.
+pub const PERCENT_OVERFLOW: &str = "percent slope cells exceed the Float32 range";
+
+/// [`slope_percent_on`]'s cells, a cell past Float32's range infinite, and how many are: for a
+/// part of a raster read with a margin, whose cells past the range the caller counts only where
+/// it keeps them.
+pub fn slope_percent_cells_on(r: &Raster, b: usize, zf: f64, ground: Option<&Extent>) -> Result<(Vec<f32>, usize), String> {
+    terrain_reported(r, b, zf, ground, None, TerrainFunction::SlopePercent).map(|(pixels, _, overflow)| (pixels, overflow))
 }
 
 /// Aspect: the compass direction the slope faces, in degrees (flat cells are -1).
 pub fn aspect(r: &Raster, b: usize) -> Result<Vec<f32>, String> {
-    let d = band(r, b)?;
-    terrain(r, d, 1.0, |gx, gy| if gx.abs() < 1e-12 && gy.abs() < 1e-12 { -1.0 } else { (-gx).atan2(-gy).to_degrees().rem_euclid(360.0) })
+    aspect_on(r, b, None)
 }
 
-/// Hillshade (0–255) lit from `azimuth` and `altitude` degrees.
+/// [`aspect`], as [`slope_on`].
+pub fn aspect_on(r: &Raster, b: usize, ground: Option<&Extent>) -> Result<Vec<f32>, String> {
+    terrain_reported(r, b, 1.0, ground, None, TerrainFunction::Aspect).map(|(pixels, _, _)| pixels)
+}
+
+/// Hillshade (1–255) lit from `azimuth` and `altitude` degrees: a cell in full shadow is 1, so
+/// that 0 is left for the no-data of the bytes [`derive_hillshade`] makes of it.
 pub fn hillshade(r: &Raster, b: usize, azimuth: f64, altitude: f64, zf: f64) -> Result<Vec<f32>, String> {
-    let d = band(r, b)?;
-    let (zen, az) = ((90.0 - altitude).to_radians(), azimuth.to_radians());
-    let (cos_zen, sin_zen) = (zen.cos(), zen.sin());
-    terrain(r, d, zf, |gx, gy| {
-        let slope = gx.hypot(gy).atan();
-        let aspect = (-gx).atan2(-gy);
-        let v = cos_zen * slope.cos() + sin_zen * slope.sin() * (az - aspect).cos();
-        (v.max(0.0) * 255.0).round()
-    })
+    hillshade_on(r, b, azimuth, altitude, zf, None)
+}
+
+/// [`hillshade`], as [`slope_on`].
+///
+/// A cell's light is the cosine of the angle between the sun and the ground's normal (Burrough
+/// and McDonnell, *Principles of Geographical Information Systems*, 1998):
+/// cos zenith · cos slope + sin zenith · sin slope · cos(azimuth − aspect), the slope atan p with
+/// p² = gx² + gy² and the aspect atan2(−gx, −gy). With cos slope = 1/√(1 + p²),
+/// sin slope = p/√(1 + p²), cos aspect = −gy/p and sin aspect = −gx/p, that is
+/// (cos zenith − sin zenith · (gy · cos azimuth + gx · sin azimuth)) / √(1 + p²): a square root a
+/// cell and no trigonometry. Where 1 + p² overflows, the angles are taken instead.
+pub fn hillshade_on(r: &Raster, b: usize, azimuth: f64, altitude: f64, zf: f64, ground: Option<&Extent>) -> Result<Vec<f32>, String> {
+    terrain_reported(r, b, zf, ground, None, TerrainFunction::Hillshade { azimuth, altitude }).map(|(pixels, _, _)| pixels)
 }
 
 /// A band arithmetic expression over `b1`, `b2`… (+ - * / and parentheses, numbers).
@@ -253,12 +477,20 @@ fn band_math_on(threads: Option<usize>, r: &Raster, expr: &str) -> Result<Vec<f3
     Ok(out)
 }
 
+/// A remap's cells, and its ranges whose low end isn't below the high end, which match nothing.
+pub struct Remap {
+    pub cells: Vec<f32>,
+    pub empty: Vec<(f64, f64)>,
+}
+
 /// Remaps value ranges `[lo, hi)` to new values; other values become no-data unless `keep`.
-pub fn remap(r: &Raster, b: usize, ranges: &[(f64, f64, f64)], keep: bool) -> Result<Vec<f32>, String> {
+/// A range whose low end isn't below its high end matches nothing (saved scripts and models
+/// rely on what a range matches); it is listed in [`Remap::empty`] for [`empty_ranges_note`].
+pub fn remap(r: &Raster, b: usize, ranges: &[(f64, f64, f64)], keep: bool) -> Result<Remap, String> {
     let d = band(r, b)?;
     let n = r.width as usize * r.height as usize;
     // A lookup in the ranges: about a unit a cell.
-    per_index(
+    let cells = per_index(
         n,
         r.width as usize,
         1,
@@ -272,7 +504,51 @@ pub fn remap(r: &Raster, b: usize, ranges: &[(f64, f64, f64)], keep: bool) -> Re
                 None => NODATA,
             }
         },
-    )
+    )?;
+    let empty = ranges.iter().filter(|(lo, hi, _)| lo >= hi).map(|(lo, hi, _)| (*lo, *hi)).collect();
+    Ok(Remap { cells, empty })
+}
+
+/// The one notice for remap ranges that match nothing, each with the raster it was given for,
+/// or none when there are none. Where a range has equal whole ends (a class code), it shows the
+/// range that picks that value.
+pub fn empty_ranges_note(empty: &[(String, f64, f64)]) -> Option<String> {
+    let mut by_raster: Vec<(&str, Vec<String>)> = Vec::new();
+    for (name, lo, hi) in empty {
+        let range = format!("[{lo}, {hi}]");
+        match by_raster.iter_mut().find(|(n, _)| n == name) {
+            Some((_, ranges)) => ranges.push(range),
+            None => by_raster.push((name, vec![range])),
+        }
+    }
+    let listed: Vec<String> = by_raster.iter().map(|(name, ranges)| format!("{} in {name}", ranges.join(", "))).collect();
+    let what = match empty.len() {
+        0 => return None,
+        1 => "1 remap range matches".to_string(),
+        n => format!("{n} remap ranges match"),
+    };
+    // Past 2^53 a Double has no whole number between `lo` and `lo + 1`.
+    let pick = empty
+        .iter()
+        .find(|(_, lo, hi)| lo == hi && lo.fract() == 0.0 && lo.abs() < 9_007_199_254_740_992.0)
+        .map(|(_, lo, _)| format!(", so [{lo}, {}] picks {lo}", lo + 1.0))
+        .unwrap_or_default();
+    Some(format!(
+        "{what} nothing ({}): a range takes values from its low end up to, but not including, its high end{pick}",
+        listed.join("; ")
+    ))
+}
+
+/// Whether `cells`, rows of `width`, hold a cell with a value; looks at Cancel row by row, so a
+/// large result with none still stops.
+pub fn has_values(cells: &[f32], width: usize) -> Result<bool, String> {
+    for row in cells.chunks(width.max(1)) {
+        crate::control::check()?;
+        if row.iter().any(|v| v.is_finite() && *v != NODATA) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `band`'s values resampled (nearest neighbour) onto `target`'s grid, through longitude/latitude.
@@ -327,30 +603,28 @@ pub fn weighted_overlay(criteria: &[(Vec<f32>, f64)]) -> Result<Vec<f32>, String
 }
 
 /// Metres between two longitude/latitude points.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the elevation profile's distances stay on the sphere for now: a solve per path vertex costs about 20 times as much on the ellipsoid, and the profile commands run on the command thread"
+)]
 fn dist_m(a: Coord, b: Coord) -> f64 {
     rustgis_geom::haversine_m(a, b)
 }
 
-/// Elevation (bilinear) at a longitude/latitude point.
+/// Elevation (bilinear) at a longitude/latitude point ([`Raster::bilinear`]).
 pub fn elevation_at(r: &Raster, b: usize, ll: Coord) -> Option<f64> {
-    let w = r.transformer().from_lonlat(ll)?;
-    let (x, y) = r.transform.to_pixel(w);
-    let (x, y) = (x - 0.5, y - 0.5);
-    let (c0, r0) = (x.floor() as i64, y.floor() as i64);
-    let (fx, fy) = (x - c0 as f64, y - r0 as f64);
-    let v = |c: i64, rr: i64| r.value(b, c, rr).map(f64::from);
-    let (a, b2, c, d) = (v(c0, r0), v(c0 + 1, r0), v(c0, r0 + 1), v(c0 + 1, r0 + 1));
-    match (a, b2, c, d) {
-        (Some(a), Some(b2), Some(c), Some(d)) => {
-            Some(a * (1.0 - fx) * (1.0 - fy) + b2 * fx * (1.0 - fy) + c * (1.0 - fx) * fy + d * fx * fy)
-        }
-        _ => v(x.round() as i64, y.round() as i64),
-    }
+    r.bilinear(b, ll)
 }
 
 /// An elevation profile along a path: (distance from the start in metres, point, elevation).
+/// Each leg runs the short way round the globe, so one crossing the antimeridian stays near it.
+/// A leg whose ends are under 180° apart keeps the path's own longitudes (a path given in
+/// 0..360 is sampled there); a longer one, which goes round the other way, is given in -180..180.
 pub fn profile(r: &Raster, b: usize, path: &[Coord], samples: usize) -> Vec<(f64, Coord, Option<f64>)> {
     let samples = samples.clamp(2, 10_000);
+    if path.iter().any(|p| !p.is_finite()) {
+        return Vec::new();
+    }
     let legs: Vec<f64> = path
         .windows(2)
         .map(|w| match w {
@@ -359,7 +633,7 @@ pub fn profile(r: &Raster, b: usize, path: &[Coord], samples: usize) -> Vec<(f64
         })
         .collect();
     let total: f64 = legs.iter().sum();
-    if total <= 0.0 {
+    if !(total.is_finite() && total > 0.0) {
         return path.first().map(|p| vec![(0.0, *p, elevation_at(r, b, *p))]).unwrap_or_default();
     }
     // Samples are in order along the path, so the legs are walked once.
@@ -374,7 +648,17 @@ pub fn profile(r: &Raster, b: usize, path: &[Coord], samples: usize) -> Vec<(f64
         let len = legs.get(li).copied().unwrap_or(0.0);
         let t = if len > 0.0 { ((d - acc) / len).clamp(0.0, 1.0) } else { 0.0 };
         let at = match (path.get(li), path.get(li + 1)) {
-            (Some(a), Some(c)) => Coord::new(a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t),
+            (Some(a), Some(c)) => {
+                // A leg already running the short way keeps the path's own longitudes (a sight
+                // line from 190° to 195° stays there); a longer one goes the short way round,
+                // however many turns apart its ends are given, in -180..180.
+                let x = if (c.x - a.x).abs() <= 180.0 {
+                    a.x + (c.x - a.x) * t
+                } else {
+                    rustgis_geom::fold_lon(a.x + rustgis_geom::fold_lon(c.x - a.x) * t)
+                };
+                Coord::new(x, a.y + (c.y - a.y) * t)
+            }
             _ => path.last().copied().unwrap_or_default(),
         };
         out.push((d, at, elevation_at(r, b, at)));
@@ -434,51 +718,195 @@ pub fn line_of_sight(
 const MAX_VIEWSHED_WORK: usize = 400_000_000;
 pub(crate) const MAX_IDW_WORK: usize = 400_000_000;
 
+/// How a viewshed reads the ground between the observer and a cell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Heights {
+    /// The cell each point of the ray falls in, as the viewshed has read it (each point now exact on
+    /// a cell's centre line, which can change a cell at a tie). On ground that bulges
+    /// (a hill seen from its top), a cell nearer the observer than the point stands in for it and
+    /// can hide cells just inside the horizon.
+    #[default]
+    Nearest,
+    /// Between the cells' centres, in proportion to how near the point is to each (bilinear):
+    /// smoother, and closer on bulging ground, though still an estimate. Where one of those cells
+    /// has no data, the cell the point falls in, as [`Heights::Nearest`] reads it (counted:
+    /// [`Viewshed::read_nearest`]).
+    Bilinear,
+}
+
+impl Heights {
+    /// The one named `name` (`nearest`, `bilinear`, in any case); `None` for any other.
+    pub fn named(name: &str) -> Option<Heights> {
+        if name.eq_ignore_ascii_case("nearest") {
+            Some(Heights::Nearest)
+        } else if name.eq_ignore_ascii_case("bilinear") {
+            Some(Heights::Bilinear)
+        } else {
+            None
+        }
+    }
+
+    /// The ground at a point of a ray, `(col, row)` in cells (whole numbers at cell centres), and
+    /// whether it is the nearest cell's, read in place of cells between which a neighbour has
+    /// no data. `None` where the point's own cell has no data: between cells, a neighbour weighed
+    /// with no data falls back to that cell, so `None` there too only when it has none.
+    fn at(self, r: &Raster, b: usize, col: f64, row: f64) -> Option<(f64, bool)> {
+        let (nc, nr) = (col.round() as i64, row.round() as i64);
+        let nearest = |fell_back: bool| r.value(b, nc, nr).map(|v| (f64::from(v), fell_back));
+        if self == Heights::Nearest {
+            return nearest(false);
+        }
+        let (c0, r0) = (col.floor(), row.floor());
+        let (tx, ty) = (col - c0, row - r0);
+        let (c0, r0) = (c0 as i64, r0 as i64);
+        let mut sum = 0.0f64;
+        // A neighbour weighing nothing (the point on its row or column) isn't read, so a point
+        // on a cell's centre line needs only the two cells it lies between.
+        for (dc, dr, wgt) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
+            if wgt == 0.0 {
+                continue;
+            }
+            match r.value(b, c0 + dc, r0 + dr) {
+                Some(v) => sum += wgt * f64::from(v),
+                None => return nearest(true),
+            }
+        }
+        Some((sum, false))
+    }
+}
+
+/// A viewshed: each cell visible (1) or not (0), no-data outside the radius, and how many cells'
+/// rays read the ground less than fully.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Viewshed {
+    pub cells: Vec<f32>,
+    /// Cells seen across ground with no data, taken as hiding nothing there.
+    pub through_gaps: usize,
+    /// Cells whose ray, read [`Heights::Bilinear`], took the nearest cell's height somewhere,
+    /// a cell it would read between having no data.
+    pub read_nearest: usize,
+}
+
+/// The ray steps a viewshed from `(oc, or)` takes over the window `cols` × `rows` (inclusive): for
+/// each cell no farther than `radius_m` (cell centres, `cx` × `cy` metres apart, as the viewshed
+/// measures them), its ray's steps, the larger of its column and row offsets. A row's cells within
+/// the radius are a run of columns, whose sum has a closed form, so the count is one step a row.
+/// It is the sum of the rays' full lengths, so the most steps the viewshed takes: a ray stops
+/// where the ground first hides its cell, and a cell with no data walks none (finding out which
+/// have none would read them all).
+fn ray_steps(observer: (i64, i64), cols: (i64, i64), rows: (i64, i64), cell: (f64, f64), radius_m: f64) -> u128 {
+    let ((oc, or), (left, right), (first, last), (cx, cy)) = (observer, cols, rows, cell);
+    // Σ max(x, a) for x in 0..=n.
+    let up_to = |n: i128, a: i128| -> i128 {
+        if n < 0 {
+            0
+        } else if n <= a {
+            (n + 1) * a
+        } else {
+            (a + 1) * a + (n * (n + 1) - a * (a + 1)) / 2
+        }
+    };
+    let within = |dc: i64, dr: i64| (dc as f64 * cx).hypot(dr as f64 * cy) <= radius_m;
+    let mut total: i128 = 0;
+    for row in first..=last {
+        let dr = row - or;
+        if !within(0, dr) {
+            continue;
+        }
+        // The farthest column offset within the radius on this row, at most the window's, worked
+        // out in cells (so a radius near f64's range doesn't overflow when squared) and put right
+        // at the edge: the corrections only undo rounding, and stay within the window's width.
+        let span = (oc - left).max(right - oc);
+        let (rc, yc) = (radius_m / cx, dr as f64 * cy / cx);
+        let reach = ((rc - yc) * (rc + yc)).max(0.0).sqrt().floor();
+        let mut k = reach.clamp(0.0, span as f64) as i64;
+        while k < span && within(k + 1, dr) {
+            k += 1;
+        }
+        while k > 0 && !within(k, dr) {
+            k -= 1;
+        }
+        // The run's offsets from the observer's column, within the window: the observer is in
+        // it, so the run takes in its column (offset 0, counted once).
+        let (west, east) = (i128::from(oc - (oc - k).max(left)), i128::from((oc + k).min(right) - oc));
+        let a = i128::from(dr.abs());
+        total += up_to(west, a) + up_to(east, a) - a;
+    }
+    // (Never negative; were it, the cap refuses the run rather than letting it through.)
+    u128::try_from(total).unwrap_or(u128::MAX)
+}
+
 /// Cells visible from an observer (1) or not (0) within `radius_m`; outside the radius no-data.
-/// The Earth curves as visible light sees it (`SIGHT_RADIUS_M`).
-pub fn viewshed(r: &Raster, b: usize, observer: Coord, height: f64, radius_m: f64) -> Result<Vec<f32>, String> {
-    viewshed_on(None, r, b, observer, height, radius_m)
+/// The Earth curves as visible light sees it (`SIGHT_RADIUS_M`). The ground along each ray is read
+/// as `heights` says; ground with no data hides nothing, and the visible cells whose rays crossed
+/// some are counted ([`Viewshed::through_gaps`]).
+pub fn viewshed(r: &Raster, b: usize, observer: Coord, height: f64, radius_m: f64, heights: Heights) -> Result<Viewshed, String> {
+    viewshed_on(None, r, b, observer, height, radius_m, heights)
 }
 
 /// [`viewshed`] on `threads` threads, or as many as its work calls for.
-fn viewshed_on(threads: Option<usize>, r: &Raster, b: usize, observer: Coord, height: f64, radius_m: f64) -> Result<Vec<f32>, String> {
+fn viewshed_on(
+    threads: Option<usize>,
+    r: &Raster,
+    b: usize,
+    observer: Coord,
+    height: f64,
+    radius_m: f64,
+    heights: Heights,
+) -> Result<Viewshed, String> {
     let (oc, or) = r.pixel_at(observer).ok_or("the observer is outside the raster")?;
     let z0 = r.value(b, oc, or).ok_or("the observer stands on no-data")? as f64 + height;
-    let (cx, cy) = r.cell_size_m();
+    // The radius and the Earth's curvature are metres: so are the cells, in a system in feet too.
+    let (cx, cy) = r.cell_size_ground_m();
     if !(cx > 0.0 && cy > 0.0 && radius_m.is_finite() && radius_m > 0.0) {
         return Err("the raster's cells or the radius have no size".into());
     }
-    // A tiny declared cell size would make the window overflow: bound it before converting.
-    if radius_m / cx > 100_000.0 || radius_m / cy > 100_000.0 {
-        return Err("the radius covers too many cells; use a smaller radius".into());
-    }
+    // In cells (saturating: a radius of more cells than an i64 holds still reaches past the
+    // raster). Only the radius's cells within the raster are worked out, so a radius reaching
+    // past it (the whole DEM's diagonal, by default) costs no more than the raster, which is
+    // already in memory; the time is bounded by the ray steps below.
     let rad_c = (radius_m / cx).ceil() as i64;
     let rad_r = (radius_m / cy).ceil() as i64;
-    // Each cell walks a ray back to the observer: bound cells × ray length, not just cells.
-    let cells = (2 * rad_c + 1).saturating_mul(2 * rad_r + 1);
-    let ray_work = usize::try_from(cells.saturating_mul(rad_c.max(rad_r) / 2 + 1)).unwrap_or(usize::MAX);
-    if cells > 25_000_000 {
-        return Err("the radius covers too many cells; use a smaller radius".into());
-    }
+    let (first, last) = (or.saturating_sub(rad_r).max(0), or.saturating_add(rad_r).min(r.height as i64 - 1));
+    let (left, right) = (oc.saturating_sub(rad_c).max(0), oc.saturating_add(rad_c).min(r.width as i64 - 1));
+    // A ray steps a whole cell along its longer axis, so a bilinear point lies on a cell's
+    // centre line and reads the two cells it falls between ([`Heights::at`] skips a neighbour
+    // that weighs nothing; next to no data, the nearest cell too) where a nearest one reads one:
+    // weighed as two.
+    let per_step = if heights == Heights::Bilinear { 2 } else { 1 };
+    // Each cell within the radius walks a ray back to the observer, one step a cell along its
+    // longer axis: the steps counted exactly, a row at a time, not estimated.
+    let ray_work = usize::try_from(ray_steps((oc, or), (left, right), (first, last), (cx, cy), radius_m).saturating_mul(per_step as u128))
+        .unwrap_or(usize::MAX);
     // Each cell walks its own ray and writes only itself, so the rows within the radius are made
     // on several threads when the work is large (#1252), and may take as many times the work.
-    let (first, last) = ((or - rad_r).max(0), (or + rad_r).min(r.height as i64 - 1));
     let rows = usize::try_from(last - first + 1).unwrap_or(0);
     let threads = threads.unwrap_or_else(|| crate::parallel::threads_for_rows(rows, ray_work, 0));
     let cap = crate::parallel::work_cap(MAX_VIEWSHED_WORK, threads);
     if ray_work > cap {
+        // A radius reaching the raster's farthest corner covers all of it (as with no radius
+        // given, the raster's diagonal): said as the whole raster, not as a radius to shorten.
+        let corner = ((oc.max(r.width as i64 - 1 - oc)) as f64 * cx).hypot((or.max(r.height as i64 - 1 - or)) as f64 * cy);
+        let (what, fix) = if radius_m >= corner {
+            ("the whole raster", "give a radius to cover only part of it")
+        } else {
+            ("the radius", "use a smaller radius")
+        };
         return Err(format!(
-            "the radius takes {ray_work} ray steps, more than the {cap} this computer takes on {threads} thread(s); use a smaller radius{}",
+            "{what} takes up to {ray_work} ray steps{}, more than the {cap} this computer takes on {threads} thread(s); {fix}{}",
+            if per_step > 1 { " (a step between cells counted as two)" } else { "" },
             crate::parallel::UNCAPPED_HINT
         ));
     }
     let w = r.width as usize;
     let mut out = new_band(w, r.height as usize, NODATA)?;
     let window = out.chunks_mut(w).skip(usize::try_from(first).unwrap_or(0)).take(rows);
+    // Summed across threads: the same counts on any number.
+    let (through_gaps, read_nearest) = (std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0));
     crate::control::begin(rows);
     crate::parallel::for_each_row(window, threads, crate::control::Pace::default, |pace, i, line: &mut [f32]| {
         let row = first + i as i64;
-        for col in (oc - rad_c).max(0)..=(oc + rad_c).min(r.width as i64 - 1) {
+        for col in left..=right {
             let (dx, dy) = ((col - oc) as f64 * cx, (row - or) as f64 * cy);
             let dist = dx.hypot(dy);
             if dist > radius_m {
@@ -499,28 +927,241 @@ fn viewshed_on(threads: Option<usize>, r: &Raster, b: usize, observer: Coord, he
                 return;
             }
             let mut visible = true;
+            let (mut gap, mut nearest) = (false, false);
+            // Along the longer axis the ray steps a whole cell at a time; along the other it falls
+            // between cells. Both are one division of whole numbers, so exact wherever the point
+            // lies on a cell's centre line (and no neighbour is weighed by a rounding error).
+            let (dc, dr) = (col - oc, row - or);
+            let along = |o: i64, d: i64, s: usize| o as f64 + (d * s as i64) as f64 / steps as f64;
             for s in 1..steps {
                 let t = s as f64 / steps as f64;
-                let (c, rr) = ((oc as f64 + (col - oc) as f64 * t).round() as i64, (or as f64 + (row - or) as f64 * t).round() as i64);
-                let Some(zi) = r.value(b, c, rr) else { continue };
+                let (c, rr) = (along(oc, dc, s), along(or, dr, s));
+                let Some((zi, fell_back)) = heights.at(r, b, c, rr) else {
+                    gap = true;
+                    continue;
+                };
+                nearest |= fell_back;
                 let di = dist * t;
-                if (zi as f64 - di * di / (2.0 * SIGHT_RADIUS_M) - z0) / di > target {
+                if (zi - di * di / (2.0 * SIGHT_RADIUS_M) - z0) / di > target {
                     visible = false;
                     break;
                 }
+            }
+            // A hidden cell stays hidden whatever the missing ground is: only those seen count.
+            if gap && visible {
+                through_gaps.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            if nearest {
+                read_nearest.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             if let Some(o) = line.get_mut(col as usize) {
                 *o = if visible { 1.0 } else { 0.0 };
             }
         }
     })?;
-    Ok(out)
+    Ok(Viewshed { cells: out, through_gaps: through_gaps.into_inner(), read_nearest: read_nearest.into_inner() })
 }
 
-/// Inverse distance weighted interpolation of point values onto a longitude/latitude grid, from
-/// each cell's `neighbours` nearest points, or from every point (as QGIS does) when it is 0.
-pub fn idw(points: &[(Coord, f64)], extent: &Extent, cell_deg: f64, power: f64, neighbours: usize, name: &str) -> Result<Raster, String> {
-    idw_on(None, points, extent, cell_deg, power, neighbours, name)
+/// Inverse distance weighted interpolation of point values onto a grid in `crs`, from each cell's
+/// `neighbours` nearest points, or from every point (as QGIS does) when it is 0. The points,
+/// extent and cell size are in `crs`: degrees for longitude/latitude, where east-west distances
+/// shrink with latitude, or the projected system's units, where they are measured as they are.
+pub fn idw(
+    points: &[(Coord, f64)],
+    extent: &Extent,
+    cell: f64,
+    power: f64,
+    neighbours: usize,
+    name: &str,
+    crs: Crs,
+) -> Result<Raster, String> {
+    idw_on(None, points, extent, cell, power, neighbours, name, crs)
+}
+
+/// How near a cell must be to a point, as a squared distance, to take its value outright.
+const IDW_EXACT_D2: f64 = 1e-24;
+
+/// The least that the sum of the weights of a pass at a power of 2, and that sum times the largest
+/// |value|, may be for its result to stand: the terms that underflowed, each below
+/// `f64::MIN_POSITIVE`, then move it by less than 10⁻⁹⁹ of the largest value, even from as many
+/// points as a run takes.
+const IDW_SAFE_SCALE: f64 = 1e-200;
+
+/// The separate sums a cell's pass over every point keeps: a fixed number, so that a cell's sums
+/// are added in the same order on any thread, and enough for the compiler to add them in vectors.
+const IDW_LANES: usize = 8;
+
+/// The points a run of cells takes at a time at a power of 2: their x, dy² and values stay in
+/// the processor's nearest cache while each cell of the run goes over them, so they aren't fetched
+/// again for every cell. A multiple of [`IDW_LANES`], so a point's lane is the same whatever the
+/// block.
+const IDW_BLOCK: usize = 512;
+const _: () = assert!(IDW_BLOCK.is_multiple_of(IDW_LANES));
+
+/// The cells of a row weighed together at a power of 2.
+const IDW_CELLS: usize = 16;
+
+/// The points of an [`idw`] from every point as separate x, y and value columns, which a cell's
+/// pass reads in step, and so in vectors.
+struct IdwColumns {
+    x: Vec<f64>,
+    y: Vec<f64>,
+    v: Vec<f64>,
+    /// The largest |value|.
+    largest: f64,
+}
+
+impl IdwColumns {
+    fn new(points: &[(Coord, f64)]) -> Self {
+        Self {
+            x: points.iter().map(|(p, _)| p.x).collect(),
+            y: points.iter().map(|(p, _)| p.y).collect(),
+            v: points.iter().map(|(_, v)| *v).collect(),
+            largest: points.iter().fold(0.0, |m, (_, v)| larger(m, v.abs())),
+        }
+    }
+
+    /// At a power of 2, the values of a run of cells at `y`, one at each of `xs` (at most
+    /// [`IDW_CELLS`]; the rest of the array is not a cell's), east-west distances times `kx`.
+    ///
+    /// Each is one pass with w = 1/d², at most 1e24 once no point is within [`IDW_EXACT_D2`].
+    /// A cell on a point, or one whose sums overflow (from huge values) or whose terms underflow
+    /// (from tiny values or distances near f64's limit, below [`IDW_SAFE_SCALE`]), goes
+    /// [`Self::by_nearest`].
+    fn at_power_two(&self, xs: &[f64], y: f64, kx: f64, dy2: &mut [f64; IDW_BLOCK]) -> [f64; IDW_CELLS] {
+        let sums = self.run_sums(xs, y, kx, dy2);
+        let mut values = [f64::NAN; IDW_CELLS];
+        for ((value, x), (num, den)) in values.iter_mut().zip(xs).zip(sums) {
+            let c = Coord::new(*x, y);
+            // With every value 0 the sum is exactly 0, whatever underflowed.
+            let scaled = den >= IDW_SAFE_SCALE && (self.largest == 0.0 || den * self.largest >= IDW_SAFE_SCALE);
+            // A point within `IDW_EXACT_D2` alone weighs 1/`IDW_EXACT_D2` or more: with a smaller
+            // sum there is none, and no need to look for the nearest.
+            let stands = scaled && num.is_finite() && den.is_finite() && (den < 1.0 / IDW_EXACT_D2 || self.nearest(c, kx) >= IDW_EXACT_D2);
+            *value = if stands { num / den } else { self.by_nearest(c, kx, 2.0) };
+        }
+        values
+    }
+
+    /// The value at `c` at any power: that of the first point within [`IDW_EXACT_D2`] of it, else
+    /// the mean of every point's value weighted by 1/dᵖ. A first pass finds the nearest point and
+    /// a second weighs each by (dₙ²/d²)^(p/2): the same ratios, which keep the nearest point's
+    /// weight at 1 and can't overflow for a high power.
+    fn by_nearest(&self, c: Coord, kx: f64, power: f64) -> f64 {
+        let nearest = self.nearest(c, kx);
+        if nearest < IDW_EXACT_D2 {
+            let on = self.x.iter().zip(&self.y).zip(&self.v).find(|((x, y), _)| d2(c, kx, **x, **y) < IDW_EXACT_D2);
+            return on.map_or(f64::NAN, |(_, v)| *v);
+        }
+        let half = power / 2.0;
+        let (num, den) = self.sums(c, kx, |d2| {
+            // Past f64's range the squared ratio would vanish where the ratio of distances, raised
+            // to a small power, still weighs something: then the distances are taken.
+            let ratio = nearest / d2;
+            if ratio >= f64::MIN_POSITIVE { ratio.powf(half) } else { (nearest.sqrt() / d2.sqrt()).powf(power) }
+        });
+        num / den
+    }
+
+    /// The smallest squared distance from `c` to a point.
+    fn nearest(&self, c: Coord, kx: f64) -> f64 {
+        let mut near = [f64::INFINITY; IDW_LANES];
+        let (xs, x_rest) = self.x.as_chunks::<IDW_LANES>();
+        let (ys, y_rest) = self.y.as_chunks::<IDW_LANES>();
+        for (x, y) in xs.iter().zip(ys) {
+            for ((m, x), y) in near.iter_mut().zip(x).zip(y) {
+                *m = smaller(*m, d2(c, kx, *x, *y));
+            }
+        }
+        for ((m, x), y) in near.iter_mut().zip(x_rest).zip(y_rest) {
+            *m = smaller(*m, d2(c, kx, *x, *y));
+        }
+        near.into_iter().fold(f64::INFINITY, smaller)
+    }
+
+    /// Over every point, the sums of w·v and of w, w the `weight` of its squared distance from
+    /// `c`: in [`IDW_LANES`] lanes, each sum in an array of its own so they go in vectors, added up
+    /// in a fixed order.
+    #[inline(always)]
+    fn sums(&self, c: Coord, kx: f64, weight: impl Fn(f64) -> f64) -> (f64, f64) {
+        let (mut num, mut den) = ([0.0; IDW_LANES], [0.0; IDW_LANES]);
+        let mut add = |x: &[f64], y: &[f64], v: &[f64]| {
+            for ((((n, dn), x), y), v) in num.iter_mut().zip(den.iter_mut()).zip(x).zip(y).zip(v) {
+                let w = weight(d2(c, kx, *x, *y));
+                *n += w * v;
+                *dn += w;
+            }
+        };
+        let (xs, x_rest) = self.x.as_chunks::<IDW_LANES>();
+        let (ys, y_rest) = self.y.as_chunks::<IDW_LANES>();
+        let (vs, v_rest) = self.v.as_chunks::<IDW_LANES>();
+        for ((x, y), v) in xs.iter().zip(ys).zip(vs) {
+            add(x, y, v);
+        }
+        add(x_rest, y_rest, v_rest);
+        (num.into_iter().sum(), den.into_iter().sum())
+    }
+
+    /// [`Self::sums`] with w = 1/d² for each of up to [`IDW_CELLS`] cells at `y`, one at each of
+    /// `xs`, bit for bit. The points go a block at a time through all the cells, each point's dy²
+    /// (the same along the row) made once into `dy2`.
+    fn run_sums(&self, xs: &[f64], y: f64, kx: f64, dy2: &mut [f64; IDW_BLOCK]) -> [(f64, f64); IDW_CELLS] {
+        let (mut num, mut den) = ([[0.0; IDW_LANES]; IDW_CELLS], [[0.0; IDW_LANES]; IDW_CELLS]);
+        for ((x, py), v) in self.x.chunks(IDW_BLOCK).zip(self.y.chunks(IDW_BLOCK)).zip(self.v.chunks(IDW_BLOCK)) {
+            for (d, py) in dy2.iter_mut().zip(py) {
+                let dy = py - y;
+                *d = dy * dy;
+            }
+            let (x, x_rest) = x.as_chunks::<IDW_LANES>();
+            let (v, v_rest) = v.as_chunks::<IDW_LANES>();
+            let (dy, _) = dy2.as_chunks::<IDW_LANES>();
+            // The points past the last whole set of lanes, only ever in the last block.
+            let dy_rest = dy2.get(x.len() * IDW_LANES..).unwrap_or_default();
+            for ((cx, num), den) in xs.iter().zip(&mut num).zip(&mut den) {
+                // Copies, which the compiler keeps in registers over the block.
+                let (mut n, mut dn) = (*num, *den);
+                let mut add = |x: &[f64], dy2: &[f64], v: &[f64]| {
+                    for ((((n, dn), x), dy2), v) in n.iter_mut().zip(dn.iter_mut()).zip(x).zip(dy2).zip(v) {
+                        let dx = (x - cx) * kx;
+                        let w = 1.0 / (dx * dx + dy2);
+                        *n += w * v;
+                        *dn += w;
+                    }
+                };
+                for ((x, dy2), v) in x.iter().zip(dy).zip(v) {
+                    add(x, dy2, v);
+                }
+                add(x_rest, dy_rest, v_rest);
+                (*num, *den) = (n, dn);
+            }
+        }
+        let mut sums = [(0.0, 0.0); IDW_CELLS];
+        for ((sum, num), den) in sums.iter_mut().zip(num).zip(den) {
+            *sum = (num.into_iter().sum(), den.into_iter().sum());
+        }
+        sums
+    }
+}
+
+/// The larger of `a` and `b`, or `a` when `b` is not a number.
+#[inline(always)]
+fn larger(a: f64, b: f64) -> f64 {
+    if b > a { b } else { a }
+}
+
+/// The smaller of `a` and `b`, or `a` when `b` is not a number: as `f64::min` for the distances
+/// here (`a` is never NaN), in a form that goes in vector instructions.
+#[inline(always)]
+fn smaller(a: f64, b: f64) -> f64 {
+    if b < a { b } else { a }
+}
+
+/// The squared distance from `c` to (x, y), east-west distances times `kx`.
+#[inline(always)]
+fn d2(c: Coord, kx: f64, x: f64, y: f64) -> f64 {
+    let dx = (x - c.x) * kx;
+    let dy = y - c.y;
+    dx * dx + dy * dy
 }
 
 /// [`idw`] on `threads` threads, or as many as its work calls for.
@@ -528,21 +1169,22 @@ fn idw_on(
     threads: Option<usize>,
     points: &[(Coord, f64)],
     extent: &Extent,
-    cell_deg: f64,
+    cell: f64,
     power: f64,
     neighbours: usize,
     name: &str,
+    crs: Crs,
 ) -> Result<Raster, String> {
     if points.len() < 2 {
         return Err("interpolation needs at least two points with values".into());
     }
-    if !(cell_deg.is_finite() && cell_deg > 0.0) {
+    if !(cell.is_finite() && cell > 0.0) {
         return Err("the cell size must be positive".into());
     }
     if extent.is_empty() {
         return Err("the area to interpolate over is empty".into());
     }
-    let (w, h) = ((extent.width() / cell_deg).ceil().max(1.0) as usize, (extent.height() / cell_deg).ceil().max(1.0) as usize);
+    let (w, h) = ((extent.width() / cell).ceil().max(1.0) as usize, (extent.height() / cell).ceil().max(1.0) as usize);
     if w.saturating_mul(h) > max_pixels() / 4 {
         return Err(format!("{w} × {h} cells is too many, more than this computer's {}; use a larger cell size", max_pixels() / 4));
     }
@@ -554,10 +1196,13 @@ fn idw_on(
     // or power per cell and point, as GDAL's IDW does it. Squaring keeps the distances' order, so
     // the nearest points are the same.
     let squared = power == 2.0;
-    let exact = if squared { 1e-24 } else { 1e-12 };
+    let geographic = crs.is_geographic();
+    let exact = if squared { IDW_EXACT_D2 } else { 1e-12 };
+    // With every point weighed, the cells pass over them as columns, with no buffer of distances.
+    let every_point = k == points.len();
     // Each row on its own, on several threads when the work is large (#1252); a thread's
-    // distances go into its own buffer.
-    let scratch_bytes = points.len().saturating_mul(std::mem::size_of::<(f64, f64)>());
+    // distances for the nearest few go into its own buffer.
+    let scratch_bytes = if every_point { 0 } else { points.len().saturating_mul(std::mem::size_of::<(f64, f64)>()) };
     // Every cell weighs every point: as many times the work as there are threads (#1291).
     let work = w.saturating_mul(h).saturating_mul(points.len());
     let threads = threads.unwrap_or_else(|| crate::parallel::threads_for_rows(h, work, scratch_bytes));
@@ -569,32 +1214,48 @@ fn idw_on(
             crate::parallel::UNCAPPED_HINT
         ));
     }
+    let every = every_point.then(|| IdwColumns::new(points));
     let mut data = new_band(w, h, NODATA)?;
     crate::control::begin(h);
+    let stored = |v: f64| if v.is_finite() { v as f32 } else { NODATA };
     crate::parallel::for_each_row(
         data.chunks_mut(w),
         threads,
-        || (Vec::with_capacity(points.len()), crate::control::Pace::default()),
-        |(near, pace): &mut (Vec<(f64, f64)>, crate::control::Pace), row, out: &mut [f32]| {
-            // East-west degrees shrink with latitude, which only changes by row.
-            let kx = (extent.max_y - (row as f64 + 0.5) * cell_deg).to_radians().cos();
+        || (Vec::with_capacity(if every_point { 0 } else { points.len() }), crate::control::Pace::default(), [0.0; IDW_BLOCK]),
+        |(near, pace, dy2): &mut (Vec<(f64, f64)>, crate::control::Pace, [f64; IDW_BLOCK]), row, out: &mut [f32]| {
+            let y = extent.max_y - (row as f64 + 0.5) * cell;
+            let x = |col: usize| extent.min_x + (col as f64 + 0.5) * cell;
+            // East-west degrees shrink with latitude, which only changes by row; a projected
+            // system's units don't.
+            let kx = if geographic { y.to_radians().cos() } else { 1.0 };
+            // Each cell weighs every point, so a wide row of many points takes long without a cap:
+            // Cancel is looked at within it, between runs of cells or single cells.
+            if let Some(every) = every.as_ref().filter(|_| squared) {
+                for (run, out) in out.chunks_mut(IDW_CELLS).enumerate() {
+                    if pace.stop(points.len().saturating_mul(out.len())) {
+                        return;
+                    }
+                    let xs: [f64; IDW_CELLS] = std::array::from_fn(|i| x(run * IDW_CELLS + i));
+                    let values = every.at_power_two(xs.get(..out.len()).unwrap_or(&xs), y, kx, dy2);
+                    out.iter_mut().zip(values).for_each(|(o, v)| *o = stored(v));
+                }
+                return;
+            }
             for (col, o) in out.iter_mut().enumerate() {
-                // Each cell weighs every point, so a wide row of many points takes long without a
-                // cap: Cancel is looked at within it.
                 if pace.stop(points.len()) {
                     return;
                 }
-                let c = Coord::new(extent.min_x + (col as f64 + 0.5) * cell_deg, extent.max_y - (row as f64 + 0.5) * cell_deg);
+                let c = Coord::new(x(col), y);
+                if let Some(every) = &every {
+                    *o = stored(every.by_nearest(c, kx, power));
+                    continue;
+                }
                 near.clear();
-                let d2 = |p: &Coord| {
-                    let dx = (p.x - c.x) * kx;
-                    dx * dx + (p.y - c.y).powi(2)
-                };
                 // One loop or the other, each kept tight.
                 if squared {
-                    near.extend(points.iter().map(|(p, v)| (d2(p), *v)));
+                    near.extend(points.iter().map(|(p, v)| (d2(c, kx, p.x, p.y), *v)));
                 } else {
-                    near.extend(points.iter().map(|(p, v)| (d2(p).sqrt(), *v)));
+                    near.extend(points.iter().map(|(p, v)| (d2(c, kx, p.x, p.y).sqrt(), *v)));
                 }
                 if k < near.len() {
                     near.select_nth_unstable_by(k - 1, |a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -612,13 +1273,12 @@ fn idw_on(
                     });
                     num / den
                 };
-                *o = if v.is_finite() { v as f32 } else { NODATA };
+                *o = stored(v);
             }
         },
     )?;
-    let gt = GeoTransform { origin_x: extent.min_x, origin_y: extent.max_y, pixel_width: cell_deg, pixel_height: -cell_deg };
-    Raster::new(name, w as u32, h as u32, vec![data], gt, Crs::LonLat, Some(NODATA as f64), ColorHint::Gray, "Float32")
-        .map_err(|e| e.to_string())
+    let gt = GeoTransform { origin_x: extent.min_x, origin_y: extent.max_y, pixel_width: cell, pixel_height: -cell };
+    Raster::new(name, w as u32, h as u32, vec![data], gt, crs, Some(NODATA as f64), ColorHint::Gray, "Float32").map_err(|e| e.to_string())
 }
 
 /// Unsupervised k-means classes (1..=k) of the pixels over the given bands.
@@ -650,15 +1310,18 @@ fn kmeans_on(threads: Option<usize>, r: &Raster, bands: &[usize], k: usize, iter
         true
     };
     // Seeds spread across the value range of the first band.
-    let valid: Vec<usize> = (0..n).step_by((n / 20_000).max(1)).filter(|i| pixel(*i).is_some()).collect();
+    let is_valid_pixel = |i: usize| data.iter().all(|d| d.get(i).copied().is_some_and(|v| r.is_valid(v)));
+    let valid: Vec<usize> = (0..n).step_by((n / 20_000).max(1)).filter(|i| is_valid_pixel(*i)).collect();
     if valid.len() < k {
         return Err("too few valid pixels to classify".into());
     }
+    let band0 = data.first().copied().unwrap_or(&[]);
+    let norm = |v: f32| if v == 0.0 { 0.0 } else { v };
     let mut sorted = valid.clone();
     sorted.sort_by(|a, b| {
-        let (va, vb) =
-            (pixel(*a).and_then(|p| p.first().copied()).unwrap_or(0.0), pixel(*b).and_then(|p| p.first().copied()).unwrap_or(0.0));
-        va.partial_cmp(&vb).unwrap_or(std::cmp::Ordering::Equal)
+        let va = norm(band0.get(*a).copied().unwrap_or(0.0));
+        let vb = norm(band0.get(*b).copied().unwrap_or(0.0));
+        va.total_cmp(&vb)
     });
     let mut centres: Vec<Vec<f64>> =
         (0..k).filter_map(|i| sorted.get((i * 2 + 1) * sorted.len() / (2 * k)).and_then(|j| pixel(*j))).collect();
@@ -669,10 +1332,15 @@ fn kmeans_on(threads: Option<usize>, r: &Raster, bands: &[usize], k: usize, iter
             .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
             .map_or(0, |x| x.0)
     };
+    let mut sums = vec![vec![0.0; data.len()]; centres.len()];
+    let mut counts = vec![0usize; centres.len()];
+    let mut p = Vec::with_capacity(data.len());
     for _ in 0..iterations.clamp(1, 50) {
-        let mut sums = vec![vec![0.0; data.len()]; centres.len()];
-        let mut counts = vec![0usize; centres.len()];
-        let mut p = Vec::with_capacity(data.len());
+        crate::control::check()?;
+        for s in &mut sums {
+            s.fill(0.0);
+        }
+        counts.fill(0);
         for i in &valid {
             if pixel_into(*i, &mut p) {
                 let c = nearest(&p, &centres);
@@ -684,7 +1352,10 @@ fn kmeans_on(threads: Option<usize>, r: &Raster, bands: &[usize], k: usize, iter
         }
         for ((c, s), n) in centres.iter_mut().zip(&sums).zip(&counts) {
             if *n > 0 {
-                *c = s.iter().map(|v| v / *n as f64).collect();
+                let count = *n as f64;
+                for (cv, sv) in c.iter_mut().zip(s) {
+                    *cv = *sv / count;
+                }
             }
         }
     }
@@ -750,69 +1421,203 @@ pub fn classify_min_distance(r: &Raster, bands: &[usize], means: &[(f32, Vec<f64
     )
 }
 
-/// The mean of each band over the pixels whose centres fall in a polygon (lon/lat rings).
-pub fn zonal_means(r: &Raster, bands: &[usize], rings: &[Vec<Coord>]) -> Option<(Vec<f64>, usize)> {
-    means_under(r, bands, rings, |_| Ok(())).unwrap_or(None)
+/// The mean of each band over the pixels whose centres fall in a polygon (lon/lat rings). Its rows
+/// count toward the run's progress, and a run cancelled under a control stops between rows
+/// (#1562); without one it runs to the end. The rows are summed in order on one thread, so the
+/// means are the same on every machine.
+pub fn zonal_means(r: &Raster, bands: &[usize], rings: &[Vec<Coord>]) -> Result<Option<(Vec<f64>, usize)>, crate::control::Cancelled> {
+    crate::control::begin(r.height as usize);
+    means_under(r, &ZoneIn::LonLat, bands, &[rings], |rows| {
+        crate::control::check()?;
+        crate::control::advance(rows);
+        Ok(())
+    })
 }
 
-/// [`zonal_means`], `each_rows(n)` asked as the raster's rows go by, `n` at a time (each row
-/// once, all of them): an error stops it.
+/// [`zonal_means`] of a polygon's `parts` (each its rings, a pixel in two parts counted once) in
+/// `from`: longitude/latitude, or the system its layer holds its coordinates in. A cell's centre is
+/// converted into that system to be tested (none of it when it is the raster's own), by the direct
+/// operation between two datums. Each part's rows count toward the progress.
+pub fn zonal_means_in(r: &Raster, from: Crs, bands: &[usize], parts: &[Vec<Vec<Coord>>]) -> Result<Option<(Vec<f64>, usize)>, String> {
+    let zone = ZoneIn::new(r, from)?;
+    crate::control::begin(parts.len().saturating_mul(r.height as usize));
+    let parts: Vec<&[Vec<Coord>]> = parts.iter().map(Vec::as_slice).collect();
+    Ok(means_under(r, &zone, bands, &parts, |rows| {
+        crate::control::check()?;
+        crate::control::advance(rows);
+        Ok(())
+    })?)
+}
+
+/// The system a zone's rings are in, and how a raster's cells and the zone meet there: in
+/// longitude/latitude through the raster's transformer, or in a layer's own system
+/// ([`crate::tools::ToGrid`] both ways). A cell's centre goes into the zone's system as a point
+/// ([`crate::tools::ToGrid::place`]): a cell centre the zone's system can't hold is outside the
+/// zone, so it isn't counted. The zone's extent goes onto the raster's grid as a polygon's vertices do
+/// ([`crate::tools::ToGrid::vertex`]), Web Mercator taking a latitude past 85.05° as 85.05°, as
+/// it takes a place in longitude/latitude, so a zone reaching past it is still read within its
+/// window.
+pub(crate) enum ZoneIn {
+    LonLat,
+    Own { to_zone: Box<crate::tools::ToGrid>, to_grid: Box<crate::tools::ToGrid> },
+}
+
+impl ZoneIn {
+    pub(crate) fn new(r: &Raster, from: Crs) -> Result<Self, String> {
+        Ok(if from == Crs::LonLat {
+            Self::LonLat
+        } else {
+            Self::Own {
+                to_zone: Box::new(crate::tools::ToGrid::new(r.crs, from)?),
+                to_grid: Box::new(crate::tools::ToGrid::new(from, r.crs)?),
+            }
+        })
+    }
+
+    /// Whether the zone's box `e` holds a pole its system holds, in a system other than the
+    /// raster's: the outline bounds nothing there (on a Web Mercator raster it lands south of the
+    /// cells near the pole), so the whole raster is read.
+    pub(crate) fn holds_a_pole(&self, e: &Extent) -> bool {
+        matches!(self, Self::Own { to_zone, .. } if to_zone.poles().iter().any(|p| e.contains(*p)))
+    }
+
+    /// The columns and rows of `r` whose cell centres can fall in the zone's box `e`: the whole
+    /// raster when the box holds a pole ([`ZoneIn::holds_a_pole`]), else [`zone_window`], with its
+    /// interior samples for a zone in a system of its own.
+    pub(crate) fn window(&self, r: &Raster, e: &Extent) -> (Range<u32>, Range<u32>) {
+        self.window_on(r, &r.transform, (r.width, r.height), e)
+    }
+
+    /// [`ZoneIn::window`] on a grid of `r`'s system placed by `gt`, `size` columns and rows: the
+    /// whole grid of a file `r` is an overview of.
+    pub(crate) fn window_on(&self, r: &Raster, gt: &GeoTransform, size: (u32, u32), e: &Extent) -> (Range<u32>, Range<u32>) {
+        match self {
+            _ if self.holds_a_pole(e) => (0..size.0, 0..size.1),
+            Self::Own { .. } => zone_window(gt, size, e, true, |c| self.grid(r, c)),
+            Self::LonLat => zone_window(gt, size, e, false, |c| self.grid(r, c)),
+        }
+    }
+
+    /// A place in the raster's system in the zone's.
+    pub(crate) fn zone(&self, r: &Raster, w: Coord) -> Option<Coord> {
+        match self {
+            Self::LonLat => r.transformer().to_lonlat(w),
+            Self::Own { to_zone, .. } => to_zone.place(w),
+        }
+    }
+
+    /// A place in the zone's system in the raster's.
+    pub(crate) fn grid(&self, r: &Raster, c: Coord) -> Option<Coord> {
+        match self {
+            Self::LonLat => r.transformer().from_lonlat(c),
+            Self::Own { to_grid, .. } => to_grid.vertex(c),
+        }
+    }
+}
+
+/// [`polygon_mask_with_failures`] for polygons in `from`: longitude/latitude, or the system their
+/// layer holds its coordinates in, converted into the raster's (none of it when that is the
+/// raster's own), by the direct operation between two datums.
+pub fn polygon_mask_in(
+    r: &Raster,
+    from: Crs,
+    polygons: &[Vec<Vec<Coord>>],
+    failed_parts: &mut Vec<usize>,
+) -> Result<Option<(Range<u32>, Range<u32>, Vec<bool>)>, String> {
+    if from == Crs::LonLat {
+        return polygon_mask_with_failures(r, polygons, failed_parts);
+    }
+    let to = crate::tools::ToGrid::new(from, r.crs)?;
+    polygon_mask_on(ToWorld::Own(&to), &r.transform, (r.width, r.height), polygons, failed_parts)
+}
+
+/// [`zonal_means`] over a zone's `parts` (each its rings), `each_rows(n)` asked as the raster's
+/// rows go by, `n` at a time (each row once per part, all of them): an error stops it.
 ///
-/// A cell counts when its centre, in longitude/latitude, lies in the zone (inside the outer ring
-/// and in no hole). Only the cells in the zone's window are tested ([`zone_window`]), not every
-/// cell of the raster, in the same row-major order, so the sums are those of testing them all.
+/// A cell counts when its centre, in the zone's system (`zone`), lies in a part (inside its outer
+/// ring and in none of its holes), once however many parts hold it. Each part's cells are tested in
+/// its window ([`zone_window`]), not every cell of the raster, in the same row-major order, so for
+/// one part the sums are those of testing them all.
 fn means_under(
     r: &Raster,
+    zone: &ZoneIn,
     bands: &[usize],
-    rings: &[Vec<Coord>],
+    parts: &[&[Vec<Coord>]],
     mut each_rows: impl FnMut(usize) -> Result<(), crate::control::Cancelled>,
 ) -> Result<Option<(Vec<f64>, usize)>, crate::control::Cancelled> {
-    let mut e = Extent::EMPTY;
-    for c in rings.iter().flatten() {
-        e.expand(*c);
-    }
+    let boxes: Vec<Extent> = parts
+        .iter()
+        .map(|rings| {
+            rings.iter().flatten().fold(Extent::EMPTY, |mut e, c| {
+                e.expand(*c);
+                e
+            })
+        })
+        .collect();
+    let in_part = |k: usize, ll: Coord| boxes[k].contains(ll) && rustgis_data::geometry::polygon_contains(parts[k], ll);
+    // The earlier parts a cell of a part may also lie in are found by their boxes: a part whose box
+    // meets no earlier one's tests none of them.
+    let index = (parts.len() > 1).then(|| crate::tools::ExtentIndex::new(boxes.iter().copied()));
     let mut sums = vec![0.0; bands.len()];
     let mut n = 0usize;
-    let (cols, rows) = zone_window(r, &e);
-    each_rows((r.height - (rows.end - rows.start)) as usize)?;
-    for row in rows {
-        each_rows(1)?;
-        for col in cols.clone() {
-            let w = r.transform.to_world(f64::from(col) + 0.5, f64::from(row) + 0.5);
-            let Some(ll) = r.transformer().to_lonlat(w) else { continue };
-            if !e.contains(ll) || !rustgis_data::geometry::polygon_contains(rings, ll) {
-                continue;
-            }
-            let vals: Option<Vec<f64>> = bands.iter().map(|b| r.value(*b, i64::from(col), i64::from(row)).map(f64::from)).collect();
-            if let Some(v) = vals {
-                sums.iter_mut().zip(&v).for_each(|(s, x)| *s += x);
-                n += 1;
+    for (k, e) in boxes.iter().enumerate() {
+        let earlier = index.as_ref().filter(|ix| ix.any_candidate(e, |j| j < k && boxes[j].intersects(e)));
+        let (cols, rows) = zone.window(r, e);
+        each_rows((r.height - (rows.end - rows.start)) as usize)?;
+        for row in rows {
+            each_rows(1)?;
+            for col in cols.clone() {
+                let w = r.transform.to_world(f64::from(col) + 0.5, f64::from(row) + 0.5);
+                let Some(ll) = zone.zone(r, w) else { continue };
+                // Counted for the first part that holds it, so parts that overlap count it once.
+                if !in_part(k, ll)
+                    || earlier.is_some_and(|ix| ix.any_candidate(&Extent::new(ll.x, ll.y, ll.x, ll.y), |j| j < k && in_part(j, ll)))
+                {
+                    continue;
+                }
+                let vals: Option<Vec<f64>> = bands.iter().map(|b| r.value(*b, i64::from(col), i64::from(row)).map(f64::from)).collect();
+                if let Some(v) = vals {
+                    sums.iter_mut().zip(&v).for_each(|(s, x)| *s += x);
+                    n += 1;
+                }
             }
         }
     }
     Ok((n > 0).then(|| (sums.into_iter().map(|s| s / n as f64).collect(), n)))
 }
 
-/// The columns and rows of `r` whose cell centres can fall in the longitude/latitude extent `e`:
-/// its outline placed on the raster's grid, with two cells to spare. Each side is sampled, and
-/// each stretch between samples near the raster is halved until its ends are at most a cell
-/// apart, so a side that curves on the grid (a parallel on a polar raster) bows only a fraction
-/// of a cell between them, whatever the zone's size. A stretch whose ends are farther from the
-/// raster than the distance between them isn't halved: that takes the side not to fold back
-/// within one stretch (a sixty-fourth of the side at first), which a projection's smooth image of
-/// a parallel or meridian doesn't. The whole raster when a point can't be placed; none when `e` is
-/// empty.
-fn zone_window(r: &Raster, e: &Extent) -> (Range<u32>, Range<u32>) {
+/// The columns and rows of `r` whose cell centres can fall in the extent `e`, in the zone's system
+/// (`to_grid` places it in the raster's): its outline placed on the raster's grid, with two cells
+/// to spare. Each side is sampled, and each stretch between samples near the raster is halved until
+/// its ends are at most a cell apart, so a side that curves on the grid (a parallel on a polar
+/// raster) bows only a fraction of a cell between them, whatever the zone's size. A stretch whose
+/// ends are farther from the raster than the distance between them isn't halved: that takes the
+/// side not to fold back within one stretch (a sixty-fourth of the side at first), which a
+/// projection's smooth image of a parallel or meridian doesn't. The whole raster when a point can't
+/// be placed; none when `e` is empty.
+///
+/// With `interior` (a zone held in a system other than longitude/latitude), places inside `e` are
+/// placed too, a sixteenth of it apart: when one can't be, or lands outside the outline's window,
+/// the zone's box holds a place the raster's grid can't take in one piece, and the whole raster is
+/// read. (A box holding a pole, whose outline lands south of a Web Mercator raster's cells near
+/// it, is read whole before this: `means_under`.)
+fn zone_window(
+    gt: &GeoTransform,
+    (width, height): (u32, u32),
+    e: &Extent,
+    interior: bool,
+    to_grid: impl Fn(Coord) -> Option<Coord>,
+) -> (Range<u32>, Range<u32>) {
     if e.is_empty() {
         return (0..0, 0..0);
     }
     const SAMPLES: u32 = 64;
     // Halvings of a stretch: past 2^-40 of a side it is far below a cell.
     const DEPTH: u32 = 40;
-    let whole = (0..r.width, 0..r.height);
-    let (w, h) = (f64::from(r.width), f64::from(r.height));
+    let whole = (0..width, 0..height);
+    let (w, h) = (f64::from(width), f64::from(height));
     let place = |ll: Coord| {
-        let (col, row) = r.transform.to_pixel(r.transformer().from_lonlat(ll)?);
+        let (col, row) = gt.to_pixel(to_grid(ll)?);
         (col.is_finite() && row.is_finite()).then_some((col, row))
     };
     let sides: [(Coord, Coord); 4] = [
@@ -849,11 +1654,23 @@ fn zone_window(r: &Raster, e: &Extent) -> (Range<u32>, Range<u32>) {
             stretches.push((tm, pm, t1, p1, depth + 1));
         }
     }
+    let (c0, r0, c1, r1) = (c0.floor() - 2.0, r0.floor() - 2.0, c1.ceil() + 2.0, r1.ceil() + 2.0);
+    if interior {
+        const INSIDE: u32 = 16;
+        for i in 1..INSIDE {
+            for j in 1..INSIDE {
+                let (u, v) = (f64::from(i) / f64::from(INSIDE), f64::from(j) / f64::from(INSIDE));
+                let Some((col, row)) = place(Coord::new(e.min_x + u * (e.max_x - e.min_x), e.min_y + v * (e.max_y - e.min_y))) else {
+                    return whole;
+                };
+                if !(c0..=c1).contains(&col) || !(r0..=r1).contains(&row) {
+                    return whole;
+                }
+            }
+        }
+    }
     let clamp = |v: f64, n: u32| v.clamp(0.0, f64::from(n)) as u32;
-    (
-        (clamp(c0.floor() - 2.0, r.width)..clamp(c1.ceil() + 2.0, r.width)),
-        (clamp(r0.floor() - 2.0, r.height)..clamp(r1.ceil() + 2.0, r.height)),
-    )
+    ((clamp(c0, width)..clamp(c1, width)), (clamp(r0, height)..clamp(r1, height)))
 }
 
 /// Each class's mean of `bands` over the pixels under its training polygons (lon/lat rings, each
@@ -861,29 +1678,175 @@ fn zone_window(r: &Raster, e: &Extent) -> (Range<u32>, Range<u32>) {
 /// under its polygons left out. Each polygon's rows count toward the run's progress, and a
 /// cancelled run stops (#1291).
 pub fn class_means(r: &Raster, bands: &[usize], polygons: &[(String, Vec<Vec<Coord>>)]) -> Result<Vec<(String, Vec<f64>, usize)>, String> {
-    crate::control::begin(polygons.len().saturating_mul(r.height as usize));
-    let mut classes: Vec<(String, Vec<f64>, usize)> = Vec::new();
-    for (key, rings) in polygons {
-        let counted = |rows: usize| {
-            crate::control::check()?;
-            crate::control::advance(rows);
-            Ok(())
-        };
-        let Some((m, n)) = means_under(r, bands, rings, counted)? else { continue };
-        match classes.iter_mut().find(|c| c.0 == *key) {
-            Some(c) => {
-                let total = c.2 + n;
-                c.1 = c.1.iter().zip(&m).map(|(a, b)| (a * c.2 as f64 + b * n as f64) / total as f64).collect();
-                c.2 = total;
-            }
-            None => classes.push((key.clone(), m, n)),
-        }
-    }
-    Ok(classes)
+    class_means_in(r, Crs::LonLat, bands, polygons)
 }
 
-/// `bands` bands of `images` laid onto a north-up longitude/latitude grid of `cols` × `rows` cells
-/// of `cell` degrees from `extent`'s north-west corner: a cell takes the first image's value under
+/// [`class_means`] of training polygons whose rings are in `from`: longitude/latitude, or the
+/// system their layer holds its coordinates in, a cell's centre tested there ([`ZoneIn`]: none of
+/// it converted when that is the raster's own).
+pub fn class_means_in(
+    r: &Raster,
+    from: Crs,
+    bands: &[usize],
+    polygons: &[(String, Vec<Vec<Coord>>)],
+) -> Result<Vec<(String, Vec<f64>, usize)>, String> {
+    let mut means = ClassMeans::new(r, from, bands, polygons)?;
+    crate::control::begin(polygons.len().saturating_mul(r.height as usize));
+    means.add(r, (0, 0), &r.transform)?;
+    Ok(means.means())
+}
+
+/// [`class_means_in`] made a part of a raster at a time (#2865): each training polygon's pixels
+/// summed as the whole raster's are, row by row over its window then column by column, its cells'
+/// centres placed on the whole grid, so its mean, and the class's, are the whole raster's to the
+/// last bit, however the raster is cut into rows of parts. Give it the parts in the order of their
+/// rows, each holding whole rows of all the columns of [`ClassMeans::window`].
+pub struct ClassMeans<'a> {
+    zone: ZoneIn,
+    bands: &'a [usize],
+    polygons: &'a [(String, Vec<Vec<Coord>>)],
+    /// Each polygon's box in the zone's system, and the columns and rows of the whole grid its
+    /// cells' centres can fall in.
+    boxes: Vec<Extent>,
+    windows: Vec<(Range<u32>, Range<u32>)>,
+    /// Each polygon's sums of `bands` over its pixels so far, and how many.
+    sums: Vec<(Vec<f64>, usize)>,
+    /// What the sums hold, counted in what RustGIS holds while they live, so the reads they're
+    /// made from plan for them.
+    _held: rustgis_data::memory::Holding,
+}
+
+impl<'a> ClassMeans<'a> {
+    /// The means of `polygons` (their rings in `from`) on `r`, the whole raster.
+    pub fn new(r: &Raster, from: Crs, bands: &'a [usize], polygons: &'a [(String, Vec<Vec<Coord>>)]) -> Result<ClassMeans<'a>, String> {
+        ClassMeans::on_grid(r, &r.transform, (r.width, r.height), from, bands, polygons)
+    }
+
+    /// The means of `polygons` on the whole grid of a file placed by `grid`, `size` columns and
+    /// rows, of which `r` is an overview (or the whole raster): each polygon's window found on
+    /// that grid, as on the whole raster. Cancel is looked at between polygons. The sums of the
+    /// polygons whose window holds a cell are planned before they are set aside, and refused
+    /// past what the computer can give now, with a way out.
+    pub fn on_grid(
+        r: &Raster,
+        grid: &GeoTransform,
+        size: (u32, u32),
+        from: Crs,
+        bands: &'a [usize],
+        polygons: &'a [(String, Vec<Vec<Coord>>)],
+    ) -> Result<ClassMeans<'a>, String> {
+        let zone = ZoneIn::new(r, from)?;
+        let boxes = Self::boxes(polygons)?;
+        let windows = boxes
+            .iter()
+            .map(|e| {
+                crate::control::check()?;
+                Ok(zone.window_on(r, grid, size, e))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        // A polygon with no cell under its box sums nothing: only the others are set aside, each
+        // with its sums and, as they are made into the classes' means, its mean.
+        let under = windows.iter().filter(|(cols, rows)| !cols.is_empty() && !rows.is_empty()).count();
+        let per = (bands.len() as u64).saturating_mul(16).saturating_add(64);
+        let floor = ((256u64 << 20) / per.max(1)) as usize;
+        if under > rustgis_data::memory::planned(floor, usize::MAX, per) {
+            return Err(format!(
+                "its {under} training polygons over {} bands need {} MB for their sums and means, more than this computer can give now: use fewer training polygons or bands",
+                bands.len(),
+                (under as u64).saturating_mul(per) >> 20
+            ));
+        }
+        let sums = windows
+            .iter()
+            .map(|(cols, rows)| (if cols.is_empty() || rows.is_empty() { Vec::new() } else { vec![0.0; bands.len()] }, 0))
+            .collect();
+        let _held = rustgis_data::memory::Holding::of((under as u64).saturating_mul(per));
+        Ok(ClassMeans { zone, bands, polygons, boxes, windows, sums, _held })
+    }
+
+    /// Each polygon's box: the extent of its rings' places.
+    fn boxes(polygons: &[(String, Vec<Vec<Coord>>)]) -> Result<Vec<Extent>, String> {
+        polygons
+            .iter()
+            .map(|(_, rings)| {
+                crate::control::check()?;
+                Ok(rings.iter().flatten().fold(Extent::EMPTY, |mut e, c| {
+                    e.expand(*c);
+                    e
+                }))
+            })
+            .collect()
+    }
+
+    /// The columns and rows of the whole grid every polygon's window covers together.
+    pub fn window(&self) -> (Range<u32>, Range<u32>) {
+        let cover = |a: Option<Range<u32>>, b: &Range<u32>| match a {
+            None => Some(b.clone()),
+            Some(a) => Some(a.start.min(b.start)..a.end.max(b.end)),
+        };
+        // A polygon with no cell under it (beside the raster: its columns or its rows none) adds
+        // nothing, not the side it does have.
+        let held = self.windows.iter().filter(|(wc, wr)| !wc.is_empty() && !wr.is_empty());
+        let (cols, rows) = held.fold((None, None), |(c, r), (wc, wr)| (cover(c, wc), cover(r, wr)));
+        (cols.unwrap_or(0..0), rows.unwrap_or(0..0))
+    }
+
+    /// Adds the pixels of `part`, a part of the whole grid placed by `grid` whose first column and
+    /// row on it are `at`, holding whole rows of the columns of [`ClassMeans::window`]: each
+    /// polygon's, over the rows of its window the part holds. Each row counts toward the run's
+    /// progress, and a cancelled run stops.
+    pub fn add(&mut self, part: &Raster, at: (u32, u32), grid: &GeoTransform) -> Result<(), crate::control::Cancelled> {
+        let (r0, r1) = (at.1, at.1.saturating_add(part.height));
+        for (k, (rings, e)) in self.polygons.iter().map(|(_, rings)| rings.as_slice()).zip(&self.boxes).enumerate() {
+            let (Some((cols, rows)), Some(sums)) = (self.windows.get(k), self.sums.get_mut(k)) else { continue };
+            let rows = rows.start.max(r0)..rows.end.min(r1);
+            crate::control::check()?;
+            crate::control::advance((r1 - r0) as usize - rows.len());
+            for row in rows {
+                crate::control::check()?;
+                crate::control::advance(1);
+                for col in cols.clone() {
+                    let w = grid.to_world(f64::from(col) + 0.5, f64::from(row) + 0.5);
+                    let Some(ll) = self.zone.zone(part, w) else { continue };
+                    if !(e.contains(ll) && rustgis_data::geometry::polygon_contains(rings, ll)) {
+                        continue;
+                    }
+                    let (c, rr) = (i64::from(col) - i64::from(at.0), i64::from(row) - i64::from(at.1));
+                    let vals: Option<Vec<f64>> = self.bands.iter().map(|b| part.value(*b, c, rr).map(f64::from)).collect();
+                    if let Some(v) = vals {
+                        sums.0.iter_mut().zip(&v).for_each(|(s, x)| *s += x);
+                        sums.1 += 1;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Each class's mean and pixels, in the order its first polygon with pixels comes, a class
+    /// with none left out, as [`class_means_in`] gives them.
+    pub fn means(self) -> Vec<(String, Vec<f64>, usize)> {
+        let mut classes: Vec<(String, Vec<f64>, usize)> = Vec::new();
+        for ((key, _), (s, n)) in self.polygons.iter().zip(self.sums) {
+            if n == 0 {
+                continue;
+            }
+            let m: Vec<f64> = s.into_iter().map(|s| s / n as f64).collect();
+            match classes.iter_mut().find(|c| c.0 == *key) {
+                Some(c) => {
+                    let total = c.2 + n;
+                    c.1 = c.1.iter().zip(&m).map(|(a, b)| (a * c.2 as f64 + b * n as f64) / total as f64).collect();
+                    c.2 = total;
+                }
+                None => classes.push((key.clone(), m, n)),
+            }
+        }
+        classes
+    }
+}
+
+/// `bands` bands of `images` laid onto a north-up grid in `crs` of `cols` × `rows` cells of `cell`
+/// (in its units) from `extent`'s north-west corner: a cell takes the first image's value under
 /// its centre, or with `mean` the mean of all of theirs; no-data where none has one. Rows go on
 /// several threads and count toward the run's progress, and a cancelled run stops (#1291).
 pub fn mosaic(
@@ -893,11 +1856,20 @@ pub fn mosaic(
     (cols, rows): (usize, usize),
     bands: usize,
     mean: bool,
+    crs: Crs,
 ) -> Result<Vec<Vec<f32>>, String> {
     let mut out = (0..bands).map(|_| new_band(cols, rows, NODATA)).collect::<Result<Vec<_>, _>>()?;
     if cols == 0 {
         return Ok(out);
     }
+    // A cell of a projected grid is found in an image in the same system by its coordinates, and
+    // in any other through longitude/latitude.
+    let to = if crs == Crs::LonLat { None } else { Some(crs.transformer()?) };
+    let own = |r: &Raster, c: Coord| {
+        let (cc, rr) = r.transform.to_pixel(c);
+        let (cc, rr) = (r.wrap_col(cc).floor(), rr.floor());
+        (cc >= 0.0 && rr >= 0.0 && cc < f64::from(r.width) && rr < f64::from(r.height)).then_some((cc as i64, rr as i64))
+    };
     // Each row as a slice of every band, for one thread to fill.
     let mut by_band: Vec<_> = out.iter_mut().map(|b| b.chunks_mut(cols)).collect();
     let lines: Vec<Vec<&mut [f32]>> = (0..rows).map(|_| by_band.iter_mut().filter_map(Iterator::next).collect()).collect();
@@ -912,9 +1884,17 @@ pub fn mosaic(
         |at: &mut Vec<Option<(i64, i64)>>, row, mut line: Vec<&mut [f32]>| {
             for col in 0..cols {
                 let c = Coord::new(extent.min_x + (col as f64 + 0.5) * cell, extent.max_y - (row as f64 + 0.5) * cell);
+                // The cell's longitude/latitude, worked out only for an image in another system.
+                let mut lonlat: Option<Option<Coord>> = None;
                 // Where the cell falls in each image, once for all bands.
                 at.clear();
-                at.extend(images.iter().map(|r| r.pixel_at(c)));
+                for r in images {
+                    at.push(match &to {
+                        Some(_) if r.crs == crs => own(r, c),
+                        Some(t) => (*lonlat.get_or_insert_with(|| t.to_lonlat(c))).and_then(|ll| r.pixel_at(ll)),
+                        None => r.pixel_at(c),
+                    });
+                }
                 for (bi, band) in line.iter_mut().enumerate() {
                     let vals = images.iter().zip(at.iter()).filter_map(|(r, a)| a.and_then(|(cc, rr)| r.value(bi, cc, rr)));
                     let v = if mean {
@@ -1008,7 +1988,22 @@ pub fn transform_polygon_to_lonlat(rings: &[Vec<Coord>], tr: Option<&Transformer
     Ok(out_rings)
 }
 
+/// Whether a (multi-)polygon has a part whose exterior ring has three points or more: one without
+/// has no area, so nothing is lost when it can't be read.
+pub fn has_a_ring(polys: &[Vec<Vec<Coord>>]) -> bool {
+    polys.iter().any(|part| part.first().is_some_and(|ring| ring.len() >= 3))
+}
+
+/// The polygon parts of a (multi-)polygon feature, checked and taken apart into rings, in the
+/// system they are in: [`transform_feature_polygons_to_lonlat`] with no transformer. It doesn't
+/// look at Cancel: a caller looping over features does, between them.
+pub fn validated_polygon_parts(polys: &[Vec<Vec<Coord>>]) -> Result<Vec<Vec<Vec<Coord>>>, PolygonTransformError> {
+    transform_feature_polygons_to_lonlat(polys, None)
+}
+
 /// Transforms and validates all polygon parts of a (multi-)polygon feature to WGS 84 lon/lat coordinates.
+/// With no transformer (`tr` `None`), it only checks the parts and takes them apart into rings,
+/// in whatever system they are in.
 pub fn transform_feature_polygons_to_lonlat(
     polys: &[Vec<Vec<Coord>>],
     tr: Option<&Transformer>,
@@ -1108,8 +2103,26 @@ pub fn parse_bands_str(s: &str, total_bands: usize) -> Result<Vec<usize>, String
     Ok(out)
 }
 
+/// How polygons' places reach a grid's coordinate system: from longitude/latitude through its
+/// transformer, or from a run's own system ([`crate::tools::ToGrid`]: as they are when the grid is
+/// in it too).
+#[derive(Clone, Copy)]
+pub(crate) enum ToWorld<'a> {
+    LonLat(&'a Transformer),
+    Own(&'a crate::tools::ToGrid),
+}
+
+impl ToWorld<'_> {
+    fn world(&self, c: Coord) -> Option<Coord> {
+        match self {
+            Self::LonLat(tr) => tr.from_lonlat(c),
+            Self::Own(to) => to.vertex(c),
+        }
+    }
+}
+
 /// Projects a complete ring to the raster grid without dropping failed vertices.
-fn project_ring(tr: &Transformer, t: &GeoTransform, ring: &[Coord]) -> Option<Vec<(f64, f64)>> {
+fn project_ring(tr: ToWorld<'_>, t: &GeoTransform, ring: &[Coord]) -> Option<Vec<(f64, f64)>> {
     if ring.len() < 3 {
         return None;
     }
@@ -1118,7 +2131,7 @@ fn project_ring(tr: &Transformer, t: &GeoTransform, ring: &[Coord]) -> Option<Ve
             if !c.is_finite() {
                 return None;
             }
-            let pt = t.to_pixel(tr.from_lonlat(c)?);
+            let pt = t.to_pixel(tr.world(c)?);
             (pt.0.is_finite() && pt.1.is_finite()).then_some(pt)
         })
         .collect()
@@ -1143,13 +2156,13 @@ pub fn polygon_mask_with_failures(
     polygons: &[Vec<Vec<Coord>>],
     failed_parts: &mut Vec<usize>,
 ) -> Result<Option<(Range<u32>, Range<u32>, Vec<bool>)>, String> {
-    polygon_mask_on(r.transformer(), &r.transform, (r.width, r.height), polygons, failed_parts)
+    polygon_mask_on(ToWorld::LonLat(r.transformer()), &r.transform, (r.width, r.height), polygons, failed_parts)
 }
 
 /// [`polygon_mask_with_failures`] on a grid of `size` (columns, rows) cells placed by `t` in the
 /// coordinate system of `tr`, with no raster on it yet.
 pub(crate) fn polygon_mask_on(
-    tr: &Transformer,
+    tr: ToWorld<'_>,
     t: &GeoTransform,
     size: (u32, u32),
     polygons: &[Vec<Vec<Coord>>],
@@ -1184,8 +2197,8 @@ pub(crate) fn polygon_mask_on(
     Ok(Some((cols, rows, trimmed)))
 }
 
-/// Polygons (each an exterior ring and its holes, in longitude/latitude) projected to a grid's
-/// pixels, with the window of the grid around them.
+/// Polygons (each an exterior ring and its holes, their places reaching the grid's system by a
+/// [`ToWorld`]) projected to a grid's pixels, with the window of the grid around them.
 pub(crate) struct Placed {
     parts: Vec<Vec<Vec<(f64, f64)>>>,
     width: u32,
@@ -1206,7 +2219,7 @@ impl Placed {
     /// `None` when no polygon can be placed or none reaches the grid of `size` (columns, rows).
     /// The zero-based indices of the rejected parts are appended to `failed_parts`.
     pub(crate) fn new(
-        tr: &Transformer,
+        tr: ToWorld<'_>,
         t: &GeoTransform,
         size: (u32, u32),
         polygons: &[Vec<Vec<Coord>>],
@@ -1402,6 +2415,17 @@ pub(crate) fn zonal_statistics_with_failures(
     polygons: &[Vec<Vec<Coord>>],
     failed_parts: &mut Vec<usize>,
 ) -> Result<Vec<ZoneStats>, String> {
+    zonal_statistics_from(r, ToWorld::LonLat(r.transformer()), bands, polygons, failed_parts)
+}
+
+/// [`zonal_statistics_with_failures`] for polygons whose places reach the raster's system by `to`.
+pub(crate) fn zonal_statistics_from(
+    r: &Raster,
+    to: ToWorld<'_>,
+    bands: &[usize],
+    polygons: &[Vec<Vec<Coord>>],
+    failed_parts: &mut Vec<usize>,
+) -> Result<Vec<ZoneStats>, String> {
     r.require_coordinates()?;
     for &b in bands {
         if b >= r.band_count() {
@@ -1412,7 +2436,7 @@ pub(crate) fn zonal_statistics_with_failures(
         return Ok(Vec::new());
     }
 
-    let Some((cols, rows, mask)) = polygon_mask_with_failures(r, polygons, failed_parts)? else {
+    let Some((cols, rows, mask)) = polygon_mask_on(to, &r.transform, (r.width, r.height), polygons, failed_parts)? else {
         return Ok(vec![ZoneStats::default(); bands.len()]);
     };
 
@@ -1649,6 +2673,18 @@ mod tests {
         assert!(Expr::parse("foo(b1)", 2).is_err() && Expr::parse("b3", 2).is_err() && Expr::parse("min(b1)", 2).is_err());
     }
 
+    /// Uncounted traversal used by the scalar/parallel equivalence regressions.
+    fn terrain_on(
+        threads: Option<usize>,
+        r: &Raster,
+        data: &[f32],
+        zf: f64,
+        ground: Option<&Extent>,
+        f: impl Fn(f64, f64) -> f64 + Sync,
+    ) -> Result<Vec<f32>, String> {
+        terrain_counted_on(threads, r, data, zf, ground, None, f).map(|(pixels, _)| pixels)
+    }
+
     /// A grid the machine can't hold is an error naming its size, not the end of the program
     /// (#1291); one it can is the size asked for.
     #[test]
@@ -1660,8 +2696,116 @@ mod tests {
         assert!(grid::<f64>(4, 5).is_ok_and(|g| g.is_empty() && g.capacity() >= 20));
     }
 
+    /// A radius reaching far past the raster (the whole DEM's diagonal, as the command takes by
+    /// default) counts only the raster's cells: a strip 6,000 cells long, seen from one end, is
+    /// worked out, though the square the radius spans holds 144 million cells. So is a radius of
+    /// more cells than an `i64` holds.
+    #[test]
+    fn a_viewshed_radius_past_the_raster_counts_only_its_cells() {
+        let transform = GeoTransform { origin_x: 0.0, origin_y: 0.001, pixel_width: 0.001, pixel_height: -0.001 };
+        let strip = Raster::new("strip", 6_000, 1, vec![vec![100.0; 6_000]], transform, Crs::LonLat, None, ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (cx, _) = strip.cell_size_m();
+        let vs = viewshed(&strip, 0, Coord::new(0.0005, 0.0005), 2.0, cx * 6_000.0, Heights::Nearest).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(vs.cells.len(), 6_000);
+        // Every cell worked out (none left no-data): seen up to the horizon, hidden past it.
+        assert!(vs.cells.iter().all(|v| *v == 1.0 || *v == 0.0), "every cell worked out");
+        assert!(vs.cells.contains(&1.0) && vs.cells.contains(&0.0), "seen and hidden");
+        // A radius of more cells than an i64 holds, on cells declared a millimetre wide.
+        let tiny = GeoTransform { pixel_width: 1e-8, pixel_height: -1e-8, ..transform };
+        let strip = Raster::new("strip", 50, 1, vec![vec![100.0; 50]], tiny, Crs::LonLat, None, ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let vs = viewshed(&strip, 0, Coord::new(5e-9, 0.001 - 5e-9), 2.0, 1e300, Heights::Nearest).unwrap_or_else(|e| panic!("{e}"));
+        assert!(vs.cells.iter().all(|v| *v == 1.0), "{:?}", vs.cells);
+    }
+
+    /// A bilinear ray step is weighed as two in the work cap (it reads the two cells it falls
+    /// between), and a refusal says so: 1,000 × 1,000 cells from the middle on one thread take
+    /// 333,333,500 nearest steps, under the cap, and twice that weighed bilinear, over it. A
+    /// radius reaching every cell is refused as the whole raster; one short of the corners, as a
+    /// radius, with the steps of the cells within it.
+    #[test]
+    fn a_bilinear_viewshed_step_is_weighed_as_two_in_the_work_cap() {
+        let w = 1_000u32;
+        let transform = GeoTransform { origin_x: 0.0, origin_y: 45.0, pixel_width: 0.0003, pixel_height: -0.0003 };
+        let dem = Raster::new("dem", w, w, vec![vec![0.0; (w * w) as usize]], transform, Crs::LonLat, None, ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let middle = Coord::new(500.5 * 0.0003, 45.0 - 500.5 * 0.0003);
+        let e = viewshed_on(Some(1), &dem, 0, middle, 2.0, 1e9, Heights::Bilinear).unwrap_err();
+        assert!(
+            e.starts_with(&format!(
+                "the whole raster takes up to 666667000 ray steps (a step between cells counted as two), more than the {MAX_VIEWSHED_WORK} this computer takes on 1 thread(s); give a radius to cover only part of it"
+            )),
+            "{e}"
+        );
+        // 600 of the longer cell side: past every edge (500 cells away), short of the corners
+        // (about 707 cells of the side's mean away; the cells are longer north–south at 45°).
+        let (cx, cy) = dem.cell_size_m();
+        assert!(600.0 * cx.max(cy) < (500.0 * cx).hypot(500.0 * cy));
+        let radius = 600.0 * cx.max(cy);
+        let e = viewshed_on(Some(1), &dem, 0, middle, 2.0, radius, Heights::Bilinear).unwrap_err();
+        let steps = 2 * brute_ray_steps((500, 500), (0, 999), (0, 999), (cx, cy), radius);
+        assert!(
+            steps < 666_667_000
+                && e.starts_with(&format!("the radius takes up to {steps} ray steps"))
+                && e.contains("; use a smaller radius"),
+            "{e}"
+        );
+    }
+
+    /// Each cell's ray steps within the radius, one at a time.
+    fn brute_ray_steps(observer: (i64, i64), cols: (i64, i64), rows: (i64, i64), cell: (f64, f64), radius_m: f64) -> u128 {
+        let mut n = 0u128;
+        for row in rows.0..=rows.1 {
+            for col in cols.0..=cols.1 {
+                let (dc, dr) = (col - observer.0, row - observer.1);
+                if (dc as f64 * cell.0).hypot(dr as f64 * cell.1) <= radius_m {
+                    n += u128::from(dc.unsigned_abs().max(dr.unsigned_abs()));
+                }
+            }
+        }
+        n
+    }
+
+    /// The ray steps counted a row at a time are each cell's, counted one by one: an observer in
+    /// the middle, at a corner, on an edge and outside the window's middle row; square and
+    /// oblong cells; a radius inside the window, cutting its corners, past it, and on a cell's
+    /// centre exactly. Cells and radii so large that the squared radius is past f64's range are
+    /// counted as the rest (they once walked a column at a time towards the radius).
+    #[test]
+    fn viewshed_ray_steps_are_counted_exactly() {
+        let window = ((0, 39), (0, 24));
+        for observer in [(20, 12), (0, 0), (39, 7), (5, 24)] {
+            for cell in [(10.0, 10.0), (7.0, 13.0), (30.0, 2.5)] {
+                for radius in [0.5, 10.0, 35.0, 120.0, 260.0, 1e9, 1e300] {
+                    assert_eq!(
+                        ray_steps(observer, window.0, window.1, cell, radius),
+                        brute_ray_steps(observer, window.0, window.1, cell, radius),
+                        "{observer:?} {cell:?} {radius}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            ray_steps((0, 0), (0, 49), (0, 0), (1e150, 1e150), 1e155),
+            brute_ray_steps((0, 0), (0, 49), (0, 0), (1e150, 1e150), 1e155)
+        );
+        assert_eq!(
+            ray_steps((0, 0), (0, 49), (0, 9), (1e182, 1e182), 1e200),
+            brute_ray_steps((0, 0), (0, 49), (0, 9), (1e182, 1e182), 1e200)
+        );
+        for radius in [1.5e151, 1.5e154] {
+            let (observer, cell) = ((25, 5), (1e150, 1e150));
+            assert_eq!(
+                ray_steps(observer, (0, 49), (0, 9), cell, radius),
+                brute_ray_steps(observer, (0, 49), (0, 9), cell, radius),
+                "{radius}"
+            );
+        }
+    }
+
     /// Viewshed rows made on several threads see what one thread sees (#1252), with the radius
-    /// inside the raster and reaching past its edges.
+    /// inside the raster and reaching past its edges, with nearest and bilinear heights.
     #[test]
     fn viewshed_on_several_threads_is_viewshed_on_one() {
         let (w, h) = (90u32, 70u32);
@@ -1679,12 +2823,24 @@ mod tests {
         for (at, radius, expected) in
             [(Coord::new(0.012, 44.990), 500.0, [207, 775, 5318]), (Coord::new(0.003, 44.985), 5_000.0, [185, 6050, 65])]
         {
-            let one = viewshed_on(Some(1), &dem, 0, at, 2.0, radius).unwrap_or_else(|e| panic!("{e}"));
+            let one_run = viewshed_on(Some(1), &dem, 0, at, 2.0, radius, Heights::Nearest).unwrap_or_else(|e| panic!("{e}"));
+            // Cells seen across the DEM's no-data cells are counted; nearest heights read no
+            // neighbours, so none falls back.
+            assert!(one_run.through_gaps > 0 && one_run.read_nearest == 0, "radius {radius}: {}", one_run.through_gaps);
+            let one = &one_run.cells;
             let counts = [1.0, 0.0, NODATA].map(|k| one.iter().filter(|v| v.to_bits() == k.to_bits()).count());
             assert_eq!(counts, expected, "radius {radius}");
+            // Bilinear heights read next to the no-data cells, so some cells take a nearest height.
+            let bilinear = viewshed_on(Some(1), &dem, 0, at, 2.0, radius, Heights::Bilinear).unwrap_or_else(|e| panic!("{e}"));
+            assert!(bilinear.through_gaps > 0 && bilinear.read_nearest > 0, "radius {radius}: {}", bilinear.read_nearest);
             for threads in [2, 7, 16] {
-                let many = viewshed_on(Some(threads), &dem, 0, at, 2.0, radius).unwrap_or_else(|e| panic!("{e}"));
-                assert!(one.iter().map(|v| v.to_bits()).eq(many.iter().map(|v| v.to_bits())), "{threads} threads, radius {radius}");
+                for (heights, one_run) in [(Heights::Nearest, &one_run), (Heights::Bilinear, &bilinear)] {
+                    let many = viewshed_on(Some(threads), &dem, 0, at, 2.0, radius, heights).unwrap_or_else(|e| panic!("{e}"));
+                    let what = format!("{heights:?}, {threads} threads, radius {radius}");
+                    assert_eq!((many.through_gaps, many.read_nearest), (one_run.through_gaps, one_run.read_nearest), "{what}");
+                    let bits = |c: &[f32]| c.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+                    assert_eq!(bits(&one_run.cells), bits(&many.cells), "{what}");
+                }
             }
         }
     }
@@ -1708,6 +2864,22 @@ mod tests {
         run.cancel();
         let _installed = crate::control::install(Some(run));
         assert_eq!(kmeans_on(Some(4), &r, &[0, 1, 2], 7, 10).unwrap_err(), crate::control::CANCELLED);
+        drop(_installed);
+        // Cancellation inside the k-means iteration loop stops before assigning rows.
+        let mid = crate::control::Control::cancelled_at_look(3);
+        let _installed = crate::control::install(Some(mid.clone()));
+        assert_eq!(kmeans_on(Some(1), &r, &[0, 1, 2], 7, 10).unwrap_err(), crate::control::CANCELLED);
+        assert_eq!(mid.looked(), 3);
+    }
+
+    #[test]
+    fn kmeans_seed_sort_treats_negative_and_positive_zero_as_equal() {
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 1.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let band0 = vec![0.0, 0.0, 0.0, 0.0, 0.0, -0.0, -0.0, -0.0];
+        let band1 = vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+        let r = Raster::new("zeros", 8, 1, vec![band0, band1], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        let classes = kmeans_on(Some(1), &r, &[0, 1], 2, 1).unwrap();
+        assert_eq!(classes, vec![1.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
     }
 
     /// Zonal means test only the cells in their zone's window (#1252), and give what testing
@@ -1760,7 +2932,7 @@ mod tests {
         ];
         for r in &rasters {
             for (z, rings) in zones.iter().enumerate() {
-                let got = zonal_means(r, &[0, 1], rings).map(|(m, n)| (m.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), n));
+                let got = zonal_means(r, &[0, 1], rings).unwrap().map(|(m, n)| (m.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), n));
                 let want = every_cell(r, rings);
                 assert!(want.as_ref().is_some_and(|(_, n)| *n > 100), "{} zone {z}: {want:?}", r.name);
                 assert_eq!(got, want, "{} zone {z}", r.name);
@@ -1774,12 +2946,16 @@ mod tests {
         let gt = GeoTransform { origin_x: top.x - 20_000.0, origin_y: top.y + 15_000.0, pixel_width: 100.0, pixel_height: -100.0 };
         let r = Raster::new("polar", w, h, vec![band(0), band(1)], gt, polar, None, ColorHint::Gray, "Float32").unwrap();
         let wide = vec![ring(&[(-61.0, -70.0), (59.0, -70.0), (59.0, -60.0), (-61.0, -60.0)])];
-        let got = zonal_means(&r, &[0, 1], &wide).map(|(m, n)| (m.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), n));
+        let got = zonal_means(&r, &[0, 1], &wide).unwrap().map(|(m, n)| (m.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), n));
         let want = every_cell(&r, &wide);
         assert!(want.as_ref().is_some_and(|(_, n)| *n > 1000 && *n < (w * h) as usize), "{want:?}");
         assert_eq!(got, want, "polar");
         // A zone off the raster has none.
-        assert!(zonal_means(&rasters[0], &[0, 1], &[ring(&[(20.0, 10.0), (21.0, 10.0), (21.0, 11.0)])]).is_none());
+        assert!(zonal_means(&rasters[0], &[0, 1], &[ring(&[(20.0, 10.0), (21.0, 10.0), (21.0, 11.0)])]).unwrap().is_none());
+        // Under a control cancelled once it starts, a zone stops between rows (#1562).
+        let control = crate::control::Control::cancelled_once_started();
+        let res = crate::run_under("Zone", &control, || zonal_means(&rasters[0], &[0, 1], &zones[0]).map_err(String::from));
+        assert!(res.is_err() && control.looked() > 0, "{res:?}, looked {}", control.looked());
     }
 
     /// The single passes the Analysis pane runs on a thread stop when their run is cancelled
@@ -1796,11 +2972,11 @@ mod tests {
         let ranges = [(0.0, 50.0, 1.0), (50.0, 100.0, 2.0)];
         let passes = |r: &Raster| -> Vec<Result<usize, String>> {
             vec![
-                remap(r, 0, &ranges, false).map(|v| v.len()),
+                remap(r, 0, &ranges, false).map(|v| v.cells.len()),
                 weighted_overlay(&[(r.bands[0].data.clone(), 1.0)]).map(|v| v.len()),
                 classify_min_distance(r, &[0, 1], &means).map(|v| v.len()),
                 class_means(r, &[0, 1], &polygons).map(|c| c.len()),
-                mosaic(&[r], &r.extent(), 0.001, (w as usize, h as usize), 2, true).map(|b| b.len()),
+                mosaic(&[r], &r.extent(), 0.001, (w as usize, h as usize), 2, true, Crs::LonLat).map(|b| b.len()),
             ]
         };
         let run = crate::control::Control::new();
@@ -1820,7 +2996,77 @@ mod tests {
         // The class means equal the zonal means they are made of.
         let _none = crate::control::install(None);
         let c = class_means(&r, &[0, 1], &polygons[..1]).unwrap();
-        assert_eq!(Some((c[0].1.clone(), c[0].2)), zonal_means(&r, &[0, 1], &polygons[0].1));
+        assert_eq!(Some((c[0].1.clone(), c[0].2)), zonal_means(&r, &[0, 1], &polygons[0].1).unwrap());
+    }
+
+    /// Class means summed from rows of a raster cut unevenly, each polygon's window found on its
+    /// whole grid from an overview of it, are the whole raster's to the last bit (#2865): values
+    /// whose sums depend on their order, a no-data cell, polygons crossing the raster's edges, a
+    /// class made of two polygons, one outside the raster, and rings in another system.
+    #[test]
+    fn class_means_by_rows_are_the_whole_rasters() {
+        let (w, h) = (37u32, 29u32);
+        let gt = GeoTransform { origin_x: 10.0, origin_y: 46.0, pixel_width: 0.01, pixel_height: -0.01 };
+        let band = |k: f32| -> Vec<f32> { (0..w * h).map(|i| ((i as f32 * 0.137 + k).sin() * 1000.3) + (i % 7) as f32 * 1e-3).collect() };
+        let (mut b0, mut b1) = (band(0.0), band(0.5));
+        // A no-data cell under the first polygon: its pixel isn't counted.
+        b1[(5 * w + 3) as usize] = -9999.0;
+        // Three cells down a column whose sum is 0 in the rows' order, 1 in any other or with the
+        // rows cut between them summed apart: 1 + 2^60 is 2^60 in a double.
+        for (row, v) in [(10u32, 1.0f32), (11, 2f32.powi(60)), (12, -(2f32.powi(60)))] {
+            b0[(row * w + 20) as usize] = v;
+        }
+        let r = Raster::new("r", w, h, vec![b0, b1], gt, Crs::LonLat, Some(-9999.0), ColorHint::Gray, "Float32").unwrap();
+        // An overview of it, on the same ground.
+        let (ow, oh) = (w.div_ceil(2), h.div_ceil(2));
+        let ogt = GeoTransform {
+            pixel_width: gt.pixel_width * f64::from(w) / f64::from(ow),
+            pixel_height: gt.pixel_height * f64::from(h) / f64::from(oh),
+            ..gt
+        };
+        let coarse =
+            Raster::new("o", ow, oh, vec![vec![1.0; (ow * oh) as usize]; 2], ogt, Crs::LonLat, Some(-9999.0), ColorHint::Gray, "Float32")
+                .unwrap();
+        let ring = |pts: &[(f64, f64)]| vec![pts.iter().map(|&(x, y)| Coord::new(x, y)).collect::<Vec<_>>()];
+        let lonlat = vec![
+            ("a".to_string(), ring(&[(9.95, 45.99), (10.08, 45.97), (10.02, 45.90)])),
+            ("b".to_string(), ring(&[(10.15, 45.75), (10.30, 45.75), (10.30, 45.65), (10.15, 45.65)])),
+            ("a".to_string(), ring(&[(10.20, 45.95), (10.24, 45.95), (10.24, 45.91), (10.20, 45.91)])),
+            ("c".to_string(), ring(&[(20.0, 10.0), (21.0, 10.0), (21.0, 11.0)])),
+            ("z".to_string(), ring(&[(10.202, 45.872), (10.208, 45.872), (10.208, 45.898), (10.202, 45.898)])),
+        ];
+        let mercator = Crs::Epsg(3857);
+        let to = mercator.transformer().unwrap();
+        let projected: Vec<(String, Vec<Vec<Coord>>)> = lonlat
+            .iter()
+            .map(|(k, rings)| (k.clone(), rings.iter().map(|ring| ring.iter().map(|c| to.from_lonlat(*c).unwrap()).collect()).collect()))
+            .collect();
+        let bits = |c: Vec<(String, Vec<f64>, usize)>| {
+            c.into_iter().map(|(k, m, n)| (k, m.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), n)).collect::<Vec<_>>()
+        };
+        // A polygon beside the raster, under its rows but east of its columns, widens no window.
+        let beside = vec![lonlat[1].clone(), ("e".to_string(), ring(&[(11.0, 45.8), (11.1, 45.8), (11.1, 45.9), (11.0, 45.9)]))];
+        let window = |p: &[(String, Vec<Vec<Coord>>)]| ClassMeans::on_grid(&coarse, &gt, (w, h), Crs::LonLat, &[0, 1], p).unwrap().window();
+        assert_eq!(window(&beside), window(&beside[..1]));
+        for (from, polygons) in [(Crs::LonLat, &lonlat), (mercator, &projected)] {
+            let whole = bits(class_means_in(&r, from, &[0, 1], polygons).unwrap());
+            assert_eq!(whole.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["a", "b", "z"], "{from:?}: {whole:?}");
+            assert_eq!(whole.get(2).map(|z| (z.1[0], z.2)), Some((0f64.to_bits(), 3)), "{from:?}: the column's sum in its rows' order");
+            for cuts in [vec![1u32, 5, 7, 3], vec![2], vec![11], vec![12], vec![h]] {
+                let mut means = ClassMeans::on_grid(&coarse, &gt, (w, h), from, &[0, 1], polygons).unwrap();
+                let (_, rows) = means.window();
+                let (mut r0, mut i) = (rows.start, 0);
+                while r0 < rows.end {
+                    let r1 = (r0 + cuts.get(i).copied().unwrap_or(4)).min(rows.end);
+                    let data = r.bands.iter().map(|b| b.data[(r0 * w) as usize..(r1 * w) as usize].to_vec()).collect();
+                    let part_gt = GeoTransform { origin_y: gt.origin_y + f64::from(r0) * gt.pixel_height, ..gt };
+                    let part = Raster::new("p", w, r1 - r0, data, part_gt, Crs::LonLat, Some(-9999.0), ColorHint::Gray, "Float32").unwrap();
+                    means.add(&part, (0, r0), &gt).unwrap();
+                    (r0, i) = (r1, i + 1);
+                }
+                assert_eq!(bits(means.means()), whole, "{from:?}, cut {cuts:?}");
+            }
+        }
     }
 
     /// Band math and per-cell rows made on several threads give the same cells, bit for bit, as
@@ -1868,7 +3114,7 @@ mod tests {
         let eye = Coord::new(0.0005, 0.0);
         // √(2 · 7/6 · 6,371 km · 10 m), written out so that the test pins the radius.
         let horizon = 12_192.0;
-        let vs = viewshed(&flat, 0, eye, 10.0, 20_000.0).unwrap_or_else(|e| panic!("{e}"));
+        let vs = viewshed(&flat, 0, eye, 10.0, 20_000.0, Heights::Nearest).unwrap_or_else(|e| panic!("{e}")).cells;
         let row = &vs[w as usize..2 * w as usize];
         let last = row.iter().rposition(|v| *v == 1.0).unwrap_or(0);
         let (cx, _) = flat.cell_size_m();
@@ -1880,13 +3126,134 @@ mod tests {
         assert_eq!(seen(0.1155), Some(false));
     }
 
+    /// Viewsheds on DEMs whose answer is known from their geometry: flat ground (the horizon at
+    /// √(2·R′·h)), a bowl (every cell seen), a dome (seen up to where the line from the eye
+    /// touches it, at √(h / k′)), and a wall lower than the eye (the cells in its shadow hidden,
+    /// those beyond it seen again). The Earth's
+    /// curvature for visible light (`SIGHT_RADIUS_M`) is part of each answer. Cells within a cell
+    /// and a half of a boundary, where a grid can't say which side a cell is on, aren't counted.
+    /// Bilinear heights get every cell counted right on all four; nearest heights hide some of the
+    /// dome just inside its horizon, and are right on the other three.
+    #[test]
+    fn viewsheds_give_the_known_answers_of_flat_ground_a_bowl_a_dome_and_a_wall() {
+        // 201 × 201 cells of 0.00027° (about 30 m) on the equator, the observer at the centre.
+        let (n, half, step) = (201u32, 100i64, 0.00027);
+        let transform = GeoTransform { origin_x: 0.0, origin_y: step * f64::from(n) / 2.0, pixel_width: step, pixel_height: -step };
+        let blank = Raster::new("dem", n, n, vec![vec![0.0; (n * n) as usize]], transform, Crs::LonLat, None, ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (cx, cy) = blank.cell_size_m();
+        let at = |col: i64, row: i64| ((col - half) as f64 * cx, (row - half) as f64 * cy);
+        let dem = |z: &dyn Fn(f64, f64) -> f64| {
+            let mut r = blank.clone();
+            if let Some(b) = r.bands.get_mut(0) {
+                for (i, v) in b.data.iter_mut().enumerate() {
+                    let (x, y) = at(i as i64 % i64::from(n), i as i64 / i64::from(n));
+                    *v = z(x, y) as f32;
+                }
+            }
+            r
+        };
+        let eye = Coord::new(step * (half as f64 + 0.5), step * (f64::from(n) / 2.0 - half as f64 - 0.5));
+        let radius = 3_000.0;
+        let band = 1.5 * cx.max(cy);
+        let drop = |d: f64| d * d / (2.0 * SIGHT_RADIUS_M);
+        // Cells seen wrongly, and those counted, for `expected` (None: on a boundary, or outside).
+        let wrong = |r: &Raster, h: f64, heights: Heights, expected: &dyn Fn(i64, i64, f64) -> Option<bool>| {
+            let vs = viewshed(r, 0, eye, h, radius, heights).unwrap_or_else(|e| panic!("{e}")).cells;
+            let (mut bad, mut counted) = (0usize, 0usize);
+            for row in 0..i64::from(n) {
+                for col in 0..i64::from(n) {
+                    let (x, y) = at(col, row);
+                    let d = x.hypot(y);
+                    let Some(want) = (d > 0.0 && d <= radius).then(|| expected(col, row, d)).flatten() else { continue };
+                    let got = vs.get((row * i64::from(n) + col) as usize).copied();
+                    counted += 1;
+                    bad += usize::from(got != Some(if want { 1.0 } else { 0.0 }));
+                }
+            }
+            (bad, counted)
+        };
+        let before = |d: f64, edge: f64| if (d - edge).abs() <= band { None } else { Some(d < edge) };
+
+        // Flat ground, an eye 0.5 m up: the horizon at √(2·R′·h), about 2.7 km.
+        let flat = dem(&|_, _| 0.0);
+        let horizon = (2.0 * SIGHT_RADIUS_M * 0.5).sqrt();
+        for heights in [Heights::Nearest, Heights::Bilinear] {
+            let (bad, counted) = wrong(&flat, 0.5, heights, &|_, _, d| before(d, horizon));
+            assert!(bad == 0 && counted > 20_000, "flat, {heights:?}: {bad} of {counted} wrong");
+        }
+
+        // A bowl rising 4 m a kilometre squared (z = k·d², far steeper than the Earth curves
+        // away): every cell is seen.
+        let bowl = dem(&|x, y| 4e-6 * (x * x + y * y));
+        for heights in [Heights::Nearest, Heights::Bilinear] {
+            let (bad, counted) = wrong(&bowl, 2.0, heights, &|_, _, _| Some(true));
+            assert!(bad == 0 && counted > 20_000, "bowl, {heights:?}: {bad} of {counted} wrong");
+        }
+
+        // A dome falling 10 m a kilometre squared from its top, the eye 10 m up there: with the
+        // Earth's curve, the ground falls k′ = k + 1/(2R′) a metre squared, and the line from the
+        // eye touches it at √(h / k′), about 1 km; beyond, the dome hides the ground.
+        let k = 1e-5;
+        let dome = dem(&|x, y| 500.0 - k * (x * x + y * y));
+        let edge = (10.0 / (k + 1.0 / (2.0 * SIGHT_RADIUS_M))).sqrt();
+        let (bad, counted) = wrong(&dome, 10.0, Heights::Bilinear, &|_, _, d| before(d, edge));
+        assert!(bad == 0 && counted > 20_000, "dome, bilinear: {bad} of {counted} wrong");
+        let (bad_nearest, _) = wrong(&dome, 10.0, Heights::Nearest, &|_, _, d| before(d, edge));
+        assert!(bad_nearest > 0, "nearest heights hide some of the dome just inside its horizon");
+
+        // A wall 1 m high, a column of cells 20 cells (about 600 m) east of an eye 2 m up: beyond it,
+        // a cell is hidden while the line from the eye over the wall's top passes above it, and
+        // seen again once the line has come down below the ground (at about 1.2 km on a flat
+        // Earth, a little farther with its curve). Rays mostly east or west,
+        // which cross the wall at a cell's centre line, are counted; others cross it between
+        // columns, where it stands depends on how the ground is read.
+        let wall_col = half + 20;
+        let wall = dem(&|x, _| if (x - 20.0 * cx).abs() < cx / 2.0 { 1.0 } else { 0.0 });
+        let z0 = 2.0;
+        // How far the line over the wall's top passes above the cell (negative: below it).
+        let over = |col: i64, d: f64| {
+            let dw = d * (20.0 / (col - half) as f64);
+            (1.0 - drop(dw) - z0) / dw * d - (-drop(d) - z0)
+        };
+        let shadow = |col: i64, row: i64, d: f64| -> Option<bool> {
+            let (dc, dr) = (col - half, row - half);
+            if col == wall_col || dr.abs() > dc.abs() {
+                return None;
+            }
+            if col < wall_col {
+                return Some(true);
+            }
+            let over = over(col, d);
+            if over.abs() < 0.05 { None } else { Some(over < 0.0) }
+        };
+        // Both sides of the shadow's edge are counted, not only the shadow.
+        let (mut hidden, mut seen_past) = (0usize, 0usize);
+        for row in 0..i64::from(n) {
+            for col in wall_col + 1..i64::from(n) {
+                let (x, y) = at(col, row);
+                let d = x.hypot(y);
+                match (d <= radius).then(|| shadow(col, row, d)).flatten() {
+                    Some(false) => hidden += 1,
+                    Some(true) => seen_past += 1,
+                    None => {}
+                }
+            }
+        }
+        assert!(hidden > 1_000 && seen_past > 1_000, "{hidden} hidden, {seen_past} seen past the wall");
+        for heights in [Heights::Nearest, Heights::Bilinear] {
+            let (bad, counted) = wrong(&wall, z0, heights, &shadow);
+            assert!(bad == 0 && counted > 10_000, "wall, {heights:?}: {bad} of {counted} wrong");
+        }
+    }
+
     /// A run past one thread's work, on one thread, is refused, naming the cap and the threads.
     #[test]
     fn idw_past_one_threads_work_is_refused_on_one_naming_the_cap() {
         // 1000 × 1000 cells from 500 points: 500 million pairs, past one thread's 400 million.
         let pts: Vec<(Coord, f64)> = (0..500).map(|i| (Coord::new((i % 25) as f64 / 2.5, (i / 25) as f64 / 2.0), i as f64)).collect();
         let extent = Extent::new(0.0, 0.0, 10.0, 10.0);
-        let e = idw_on(Some(1), &pts, &extent, 0.01, 2.0, 0, "idw").unwrap_err();
+        let e = idw_on(Some(1), &pts, &extent, 0.01, 2.0, 0, "idw", Crs::LonLat).unwrap_err();
         assert!(
             e.contains("too much work") && e.contains(&format!("{MAX_IDW_WORK} cell-point pairs")) && e.contains("on 1 thread(s)"),
             "{e}"
@@ -1895,7 +3262,30 @@ mod tests {
         let run = crate::control::Control::stoppable();
         run.cancel();
         let _installed = crate::control::install(Some(run));
-        assert_eq!(idw_on(Some(1), &pts, &extent, 0.01, 2.0, 0, "idw").unwrap_err(), crate::control::CANCELLED);
+        assert_eq!(idw_on(Some(1), &pts, &extent, 0.01, 2.0, 0, "idw", Crs::LonLat).unwrap_err(), crate::control::CANCELLED);
+    }
+
+    /// From every point at a small power, a point so far that its squared distance's ratio to the
+    /// nearest's is past f64's range still pulls the cell: its weight, (dₙ/d)ᵖ, isn't lost to the
+    /// squares.
+    #[test]
+    fn idw_from_every_point_keeps_a_far_points_weight_at_a_small_power() {
+        let pts = [(Coord::new(1e-10, 0.0), 0.0), (Coord::new(1e154, 0.0), 100.0)];
+        let g = idw(&pts, &Extent::new(-0.5, -0.5, 0.5, 0.5), 1.0, 0.01, 0, "idw", Crs::LonLat).unwrap_or_else(|e| panic!("{e}"));
+        // The cell at (0, 0): weights 1 and (1e-10 / 1e154)^0.01 = 10^-1.64.
+        let far = 10f64.powf(-1.64);
+        let want = (100.0 * far / (1.0 + far)) as f32;
+        let got = g.bands[0].data[0];
+        assert!((got - want).abs() <= want * 1e-5, "{got} vs {want}");
+    }
+
+    /// From every point at a power of 2, points so far that each 1/d² · v underflows to nothing
+    /// still give their surface: a constant one stays that constant.
+    #[test]
+    fn idw_from_every_point_keeps_values_whose_weighted_terms_underflow() {
+        let pts = [(Coord::new(-1e150, 0.0), 1e-30), (Coord::new(1e150, 0.0), 1e-30)];
+        let g = idw(&pts, &Extent::new(-0.5, -0.5, 0.5, 0.5), 1.0, 2.0, 0, "idw", Crs::Epsg(3857)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(g.bands[0].data[0], 1e-30_f32);
     }
 
     /// Rows made on several threads give the same surface, bit for bit, as one thread (#1252),
@@ -1911,9 +3301,10 @@ mod tests {
         let extent = Extent::new(0.0, 40.0, 10.0, 50.0);
         // At a power of 2 (squared distances) and another (the general path).
         for (power, neighbours) in [(2.0, 0), (2.0, 8), (3.0, 0), (3.0, 8)] {
-            let one = idw_on(Some(1), &pts, &extent, 0.1, power, neighbours, "idw").unwrap_or_else(|e| panic!("{e}"));
+            let one = idw_on(Some(1), &pts, &extent, 0.1, power, neighbours, "idw", Crs::LonLat).unwrap_or_else(|e| panic!("{e}"));
             for threads in [2, 7, 16] {
-                let many = idw_on(Some(threads), &pts, &extent, 0.1, power, neighbours, "idw").unwrap_or_else(|e| panic!("{e}"));
+                let many =
+                    idw_on(Some(threads), &pts, &extent, 0.1, power, neighbours, "idw", Crs::LonLat).unwrap_or_else(|e| panic!("{e}"));
                 let bits = |r: &Raster| r.bands[0].data.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
                 assert_eq!(bits(&one), bits(&many), "power {power}, {threads} threads, {neighbours} neighbours");
             }
@@ -1925,16 +3316,17 @@ mod tests {
     /// the nearest few, and a cell on a point still takes its value.
     #[test]
     fn idw_at_power_two_is_the_general_paths_surface() {
-        let pts: Vec<(Coord, f64)> = (0..400)
+        // More than two blocks of points, with some past the last whole set of lanes.
+        let pts: Vec<(Coord, f64)> = (0..1100)
             .map(|i| {
-                let (x, y) = ((i * 37 % 400) as f64 / 40.0, (i * 91 % 400) as f64 / 40.0);
+                let (x, y) = ((i * 37 % 1100) as f64 / 110.0, (i * 91 % 1100) as f64 / 110.0);
                 (Coord::new(x, 40.0 + y), (x * 1.3).sin() * 100.0 + y * 7.0)
             })
             .chain([(Coord::new(0.05, 49.95), 1234.5)])
             .collect();
         let extent = Extent::new(0.0, 40.0, 10.0, 50.0);
         for neighbours in [0, 8] {
-            let fast = idw_on(Some(1), &pts, &extent, 0.1, 2.0, neighbours, "idw").unwrap_or_else(|e| panic!("{e}"));
+            let fast = idw_on(Some(1), &pts, &extent, 0.1, 2.0, neighbours, "idw", Crs::LonLat).unwrap_or_else(|e| panic!("{e}"));
             // The general path can't be asked for at a power of 2, and one near 2 has other
             // weights: the reference is made here, as the general path made it at 2.
             let k = if neighbours == 0 { pts.len() } else { neighbours };
@@ -1982,6 +3374,32 @@ mod tests {
         }
     }
 
+    /// Counts belong to valid outputs in the kept rectangle, including at most one of each
+    /// treatment per output. The interior clean control never enters either count.
+    #[test]
+    fn terrain_counts_keep_the_output_basis_and_thread_parity() {
+        let mut values = vec![10.0; 25];
+        values[12] = -9999.0;
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 5.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let mut r = Raster::new("height", 5, 5, vec![values], gt, Crs::WebMercator, Some(-9999.0), ColorHint::Gray, "Float32").unwrap();
+        let f = |x: f64, y: f64| x.hypot(y).atan().to_degrees();
+        let data = band(&r, 0).unwrap();
+        let (want, full) = terrain_counted_on(Some(1), &r, data, 1.0, None, Some([0, 0, 5, 5]), f).unwrap();
+        assert_eq!(full, TerrainEdges { clamped: 16, filled: 8, at_most: false });
+        assert_eq!(want[12], NODATA);
+        for threads in [2, 7] {
+            let (got, counts) = terrain_counted_on(Some(threads), &r, data, 1.0, None, Some([0, 0, 5, 5]), f).unwrap();
+            assert_eq!(got, want);
+            assert_eq!(counts, full);
+        }
+        let (got, inner) = terrain_counted_on(Some(1), &r, data, 1.0, None, Some([1, 1, 4, 4]), f).unwrap();
+        assert_eq!(got, want, "counting a core does not clip the computed raster");
+        assert_eq!(inner, TerrainEdges { clamped: 0, filled: 8, at_most: false });
+        r.bands[0].data[12] = 10.0;
+        let (_, clean) = terrain_counted_on(Some(1), &r, band(&r, 0).unwrap(), 1.0, None, Some([1, 1, 4, 4]), f).unwrap();
+        assert_eq!(clean, TerrainEdges::default());
+    }
+
     #[test]
     fn terrain_rows_match_scalar_edges_nodata_and_orientations() {
         for (w, h) in [(1, 1), (1, 5), (2, 3), (3, 2), (3, 3), (9, 7), (60, 41)] {
@@ -2010,7 +3428,7 @@ mod tests {
                             Some(f(x, y))
                         });
                         assert_eq!(
-                            terrain(&r, data, zf, f),
+                            terrain_on(None, &r, data, zf, None, f),
                             expected,
                             "{w}x{h}, {pixel_width}, {pixel_height}, holes={with_holes}, zf={zf}"
                         );
@@ -2018,7 +3436,7 @@ mod tests {
                         let bits = |v: Result<Vec<f32>, String>| v.map(|v| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
                         for threads in [1, 2, 7, 16] {
                             assert_eq!(
-                                bits(terrain_on(Some(threads), &r, data, zf, f)),
+                                bits(terrain_on(Some(threads), &r, data, zf, None, f)),
                                 bits(expected.clone()),
                                 "{w}x{h}, {threads} threads"
                             );
@@ -2060,6 +3478,62 @@ mod tests {
             hillshade(&r, 0, 315.0, 45.0, 1.5).unwrap_or_default(),
             [182.0, 184.0, 185.0, 183.0, 186.0, NODATA, 178.0, 175.0, 183.0, 178.0, 175.0, 174.0]
         );
+    }
+
+    /// A hillshade's bytes take the statistics [`Raster::new`] makes of them, counted instead of
+    /// read twice: over a ridged surface lit from several sides, with no-data in it, past a million
+    /// cells (on several threads); cells that aren't whole numbers to 255 take [`Raster::new`]'s.
+    #[test]
+    fn hillshade_bytes_take_the_statistics_of_their_cells() {
+        let gt = GeoTransform { origin_x: 500_000.0, origin_y: 4_800_000.0, pixel_width: 10.0, pixel_height: -10.0 };
+        let utm = Crs::Epsg(32616);
+        let (w, h) = (1200usize, 1000usize);
+        let cells: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f32, (i / w) as f32);
+                if (x - 600.0).hypot(y - 500.0) < 40.0 { -9999.0 } else { (x / 37.0).sin() * 80.0 + (y / 23.0).cos() * 50.0 }
+            })
+            .collect();
+        let dem = Raster::new("dem", w as u32, h as u32, vec![cells], gt, utm, Some(-9999.0), ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let measured = |cells: Vec<f32>| {
+            Raster::new("shade", dem.width, dem.height, vec![cells], gt, utm, Some(0.0), ColorHint::Gray, "UInt8")
+                .unwrap_or_else(|e| panic!("{e}"))
+                .bands[0]
+                .stats
+                .clone()
+        };
+        for azimuth in [0.0, 135.0, 315.0] {
+            let shade = hillshade(&dem, 0, azimuth, 45.0, 1.0).unwrap_or_else(|e| panic!("{e}"));
+            let mut bytes = shade.clone();
+            bytes.iter_mut().filter(|v| !v.is_finite() || **v < 1.0).for_each(|v| *v = 0.0);
+            assert!(matches!(byte_stats(&bytes), Ok(Some(_))), "azimuth {azimuth}: not counted as bytes");
+            let out = derive_hillshade(&dem, "shade", shade).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(out.bands[0].stats, measured(out.bands[0].data.clone()), "azimuth {azimuth}");
+        }
+        let mut fractions = vec![3.5_f32; w * h];
+        fractions[0] = 300.0;
+        assert!(matches!(byte_stats(&fractions), Ok(None)), "fractions counted as bytes");
+        let out = derive_hillshade(&dem, "shade", fractions.clone()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(out.bands[0].stats, measured(fractions));
+    }
+
+    /// A cell in full shadow is 1, not 0, so that the bytes made of a hillshade keep 0 for its
+    /// no-data cells.
+    #[test]
+    fn hillshade_keeps_zero_for_no_data() {
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 1.0, pixel_width: 0.001, pixel_height: -0.001 };
+        let mut cells = vec![10.0; 25];
+        cells[12] = -9999.0;
+        let r = Raster::new("plane", 5, 5, vec![cells], gt, Crs::LonLat, Some(-9999.0), ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        // The sun on the horizon lights no flat ground.
+        let shade = hillshade(&r, 0, 315.0, 0.0, 1.0).unwrap_or_default();
+        assert_eq!((shade[0], shade[12]), (1.0, NODATA));
+        let out = derive_hillshade(&r, "shade", shade).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((out.data_type.as_str(), out.nodata), ("UInt8", Some(0.0)));
+        assert_eq!((out.value(0, 0, 0), out.value(0, 2, 2), out.bands[0].data[12]), (Some(1.0), None, 0.0));
+        assert_eq!(out.bands[0].stats.count, 24);
     }
 
     #[test]
@@ -2145,9 +3619,11 @@ mod tests {
                 }
                 polygons.push(rings);
             }
-            let found = polygon_mask_on(&tr, &t, (width, height), &polygons, &mut Vec::new()).unwrap();
-            let parts: Vec<Vec<Vec<(f64, f64)>>> =
-                polygons.iter().map(|rings| rings.iter().map(|ring| project_ring(&tr, &t, ring).unwrap()).collect()).collect();
+            let found = polygon_mask_on(ToWorld::LonLat(&tr), &t, (width, height), &polygons, &mut Vec::new()).unwrap();
+            let parts: Vec<Vec<Vec<(f64, f64)>>> = polygons
+                .iter()
+                .map(|rings| rings.iter().map(|ring| project_ring(ToWorld::LonLat(&tr), &t, ring).unwrap()).collect())
+                .collect();
             let want = plain(&parts, width, height);
             let mut got = vec![false; want.len()];
             if let Some((cols, rows, mask)) = found {
@@ -2217,7 +3693,7 @@ mod tests {
         let m = band_math(&r, "(b1 - b2) / (b1 + b2 + 1) * 2").unwrap_or_default();
         assert!((m[20 + 3] - ((30.0 - 1.0) / 32.0 * 2.0)).abs() < 1e-5);
         assert!(band_math(&r, "b3 + 1").is_err() && band_math(&r, "(b1").is_err() && band_math(&r, "b1 $ 2").is_err());
-        let rm = remap(&r, 0, &[(0.0, 100.0, 1.0), (100.0, 1000.0, 2.0)], false).unwrap_or_default();
+        let rm = remap(&r, 0, &[(0.0, 100.0, 1.0), (100.0, 1000.0, 2.0)], false).unwrap().cells;
         assert_eq!((rm[5], rm[15]), (1.0, 2.0));
         let o = weighted_overlay(&[(rm.clone(), 3.0), (vec![1.0; 400], 1.0)]).unwrap_or_default();
         assert!((o[15] - 1.75).abs() < 1e-6);
@@ -2230,25 +3706,41 @@ mod tests {
                 *v = if i % 20 == 10 { 500.0 } else { 0.0 };
             }
         }
-        let vs = viewshed(&wall, 0, Coord::new(0.0025, 0.0105), 2.0, 5_000.0).unwrap_or_default();
+        let vs = viewshed(&wall, 0, Coord::new(0.0025, 0.0105), 2.0, 5_000.0, Heights::Nearest).unwrap_or_default().cells;
         assert_eq!(vs[10 * 20 + 5], 1.0);
         assert_eq!(vs[10 * 20 + 15], 0.0);
         let (seen, prof) =
             line_of_sight(&wall, 0, Coord::new(0.0025, 0.0105), Coord::new(0.0175, 0.0105), 2.0, 0.0, 50).unwrap_or((true, vec![]));
         assert!(!seen && !prof.is_empty());
-        let g = idw(&[(Coord::new(0.0, 0.0), 0.0), (Coord::new(1.0, 0.0), 10.0)], &Extent::new(0.0, -0.5, 1.0, 0.5), 0.1, 2.0, 8, "idw")
-            .unwrap_or_else(|e| panic!("{e}"));
+        let g = idw(
+            &[(Coord::new(0.0, 0.0), 0.0), (Coord::new(1.0, 0.0), 10.0)],
+            &Extent::new(0.0, -0.5, 1.0, 0.5),
+            0.1,
+            2.0,
+            8,
+            "idw",
+            Crs::LonLat,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((g.width, g.height), (10, 10));
         let row = &g.bands[0].data[50..60];
         assert!(row[0] < row[9] && row[0] > 0.0 && row[9] < 10.0, "{row:?}");
         // Every point (0), and a power high enough to overflow 1/dᵖ, still give finite values.
-        let all = idw(&[(Coord::new(0.0, 0.0), 0.0), (Coord::new(1.0, 0.0), 10.0)], &Extent::new(0.0, -0.5, 1.0, 0.5), 0.1, 99.0, 0, "idw")
-            .unwrap_or_else(|e| panic!("{e}"));
+        let all = idw(
+            &[(Coord::new(0.0, 0.0), 0.0), (Coord::new(1.0, 0.0), 10.0)],
+            &Extent::new(0.0, -0.5, 1.0, 0.5),
+            0.1,
+            99.0,
+            0,
+            "idw",
+            Crs::LonLat,
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
         let row = &all.bands[0].data[50..60];
         assert!(row.iter().all(|v| (0.0..=10.0).contains(v)) && row[0] < 1e-3 && row[9] > 10.0 - 1e-3, "{row:?}");
         // With every point, a far one still pulls each cell off the two near ones' value.
         let pts = [(Coord::new(0.0, 0.0), 0.0), (Coord::new(1.0, 0.0), 0.0), (Coord::new(5.0, 0.0), 100.0)];
-        let all = idw(&pts, &Extent::new(0.0, -0.5, 1.0, 0.5), 0.1, 1.0, 0, "idw").unwrap_or_else(|e| panic!("{e}"));
+        let all = idw(&pts, &Extent::new(0.0, -0.5, 1.0, 0.5), 0.1, 1.0, 0, "idw", Crs::LonLat).unwrap_or_else(|e| panic!("{e}"));
         assert!(all.bands[0].data.iter().all(|v| *v > 0.0 && *v < 100.0), "{:?}", all.bands[0].data);
         let p = profile(&r, 0, &[Coord::new(0.0005, 0.01), Coord::new(0.0195, 0.01)], 20);
         assert_eq!(p.len(), 20);
@@ -2530,14 +4022,14 @@ mod tests {
 
         // Multipart features
         let multi_valid = vec![vec![ext.clone(), hole1.clone()], vec![sq(20.0, 20.0, 30.0, 30.0)]];
-        let multi_res = transform_feature_polygons_to_lonlat(&multi_valid, None).unwrap();
+        let multi_res = validated_polygon_parts(&multi_valid).unwrap();
         assert_eq!(multi_res.len(), 2);
         assert_eq!(multi_res[0].len(), 2);
         assert_eq!(multi_res[1].len(), 1);
 
         // Multipart with failing part
         let multi_bad = vec![vec![ext.clone()], vec![vec![Coord::new(1.0, 1.0)]]];
-        assert!(transform_feature_polygons_to_lonlat(&multi_bad, None).is_err());
+        assert!(validated_polygon_parts(&multi_bad).is_err());
     }
 
     #[test]
@@ -2578,5 +4070,135 @@ mod tests {
         assert!(parse_bands_str("1,,2", total).is_err(), "empty item between commas is invalid");
         assert!(parse_bands_str(",", total).is_err(), "standalone comma is invalid");
         assert!(parse_bands_str(";", total).is_err(), "standalone semicolon is invalid");
+    }
+
+    /// A polar zone held in its own system on a Web Mercator raster near the pole: the zone's
+    /// outline lands south of the raster, its inside on it. Every cell whose centre is in the zone
+    /// counts, as a scan of them all finds.
+    #[test]
+    fn a_polar_zone_counts_the_cells_inside_it_beyond_its_outline() {
+        let merc = Crs::WebMercator.transformer().unwrap_or_else(|e| panic!("{e}"));
+        let (Some(sw), Some(ne)) = (merc.from_lonlat(Coord::new(-10.0, 84.0)), merc.from_lonlat(Coord::new(10.0, 85.0))) else {
+            panic!("the corners are in Web Mercator")
+        };
+        let cell = 5_000.0;
+        let (w, h) = (((ne.x - sw.x) / cell).ceil() as u32, ((ne.y - sw.y) / cell).ceil() as u32);
+        let gt = GeoTransform { origin_x: sw.x, origin_y: ne.y, pixel_width: cell, pixel_height: -cell };
+        let r = Raster::new("polar", w, h, vec![vec![1.0; (w * h) as usize]], gt, Crs::WebMercator, None, ColorHint::Gray, "Float32")
+            .unwrap_or_else(|e| panic!("{e}"));
+        // NSIDC Sea Ice Polar Stereographic North: squares of 1,000 km each way about the pole,
+        // their sides near 77°N to 81°N.
+        let polar = Crs::Epsg(3413);
+        // Centred on the pole, and off it.
+        let to_polar = polar.transformer().unwrap_or_else(|e| panic!("{e}"));
+        // The last reaches far north and east: no sample inside it lands near the pole.
+        for (x0, x1, y0, y1) in [(-1e6, 1e6, -1e6, 1e6), (-0.9e6, 1.1e6, -1.05e6, 0.95e6), (-1e6, 31e6, -1e6, 31e6)] {
+            let ring = vec![Coord::new(x0, y0), Coord::new(x1, y0), Coord::new(x1, y1), Coord::new(x0, y1), Coord::new(x0, y0)];
+            let mut inside = 0;
+            for row in 0..h {
+                for col in 0..w {
+                    let c = r.transform.to_world(f64::from(col) + 0.5, f64::from(row) + 0.5);
+                    let p = merc.to_lonlat(c).and_then(|ll| to_polar.from_lonlat(ll)).unwrap_or_else(|| panic!("{c:?} is in EPSG:3413"));
+                    inside += usize::from(p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1);
+                }
+            }
+            assert!(inside > 1000, "{inside} cells are in the zone");
+            let got = zonal_means_in(&r, polar, &[0], &[vec![ring]]).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(got, Some((vec![1.0], inside)), "{x0} {x1} {y0} {y1}");
+        }
+    }
+
+    #[test]
+    fn profile_guards_nan_and_interpolates_across_antimeridian() {
+        // Global 1-degree LonLat raster: elevation 100 near +/-180 deg, 0 elsewhere.
+        let (w, h) = (360u32, 10u32);
+        let mut data = vec![0.0f32; (w * h) as usize];
+        for row in 0..h {
+            for col in 0..w {
+                let lon = -180.0 + col as f64 + 0.5;
+                if lon.abs() >= 178.0 {
+                    data[(row * w + col) as usize] = 100.0;
+                }
+            }
+        }
+        let gt = GeoTransform { origin_x: -180.0, origin_y: 5.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let r = Raster::new("dem", w, h, vec![data], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+
+        // A path with a NaN coordinate must not emit NaN samples.
+        let nan_prof = profile(&r, 0, &[Coord::new(0.0, 0.0), Coord::new(f64::NAN, 0.0)], 500);
+        assert!(nan_prof.is_empty(), "expected empty profile for NaN path, got {} samples", nan_prof.len());
+
+        // Crossing the antimeridian from 179 to -179 must interpolate along the 2-degree arc
+        // across +/-180 rather than sweeping across longitude 0.
+        let prof = profile(&r, 0, &[Coord::new(179.0, 0.0), Coord::new(-179.0, 0.0)], 20);
+        assert_eq!(prof.len(), 20);
+        for &(d, c, z) in &prof {
+            assert!(d.is_finite() && c.is_finite());
+            assert!(c.x.abs() >= 178.999 && c.x.abs() <= 180.0, "sample swept away from antimeridian: {c:?}");
+            assert_eq!(z, Some(100.0), "expected antimeridian elevation at {c:?}");
+        }
+        // Westbound across the antimeridian (-179 to 179) also stays on the short arc.
+        let prof_west = profile(&r, 0, &[Coord::new(-179.0, 0.0), Coord::new(179.0, 0.0)], 21);
+        assert_eq!(prof_west.len(), 21);
+        for &(d, c, _) in &prof_west {
+            assert!(d.is_finite() && c.is_finite());
+            assert!(c.x.abs() >= 178.999 && c.x.abs() <= 180.0, "westbound sample swept away: {c:?}");
+        }
+
+        // Regional raster spanning 179..183 deg: wrapped samples past 180 (e.g. -179.5) must still
+        // resolve onto the raster's columns via its longitude wrap.
+        let reg_gt = GeoTransform { origin_x: 179.0, origin_y: 2.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let reg = Raster::new("regional", 4, 4, vec![vec![250.0; 16]], reg_gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        let prof_reg = profile(&reg, 0, &[Coord::new(179.5, 0.0), Coord::new(-177.5, 0.0)], 13);
+        assert_eq!(prof_reg.len(), 13);
+        for &(d, c, z) in &prof_reg {
+            assert!(d.is_finite() && c.is_finite());
+            assert_eq!(z, Some(250.0), "regional antimeridian raster missed elevation at {c:?}");
+        }
+
+        // Longitudes given more than 540 degrees apart (359 and -359, i.e. -1 and 1) still run
+        // the short way, through 0, not round the far side through 180.
+        let prof_turns = profile(&r, 0, &[Coord::new(359.0, 0.0), Coord::new(-359.0, 0.0)], 11);
+        assert_eq!(prof_turns.len(), 11);
+        for &(_, c, z) in &prof_turns {
+            assert!(c.x.abs() <= 1.0 + 1e-9, "sample left the short arc: {c:?}");
+            assert_eq!(z, Some(0.0), "{c:?}");
+        }
+        let mid = prof_turns.get(5).map(|s| s.1.x);
+        assert!(mid.is_some_and(|x| x.abs() < 1e-9), "{mid:?}");
+
+        // A leg already the short way keeps the path's own longitudes: 190..195 stays there (not
+        // -170..-165) and still reads the raster, which runs -180..180, at its wrapped columns.
+        let prof_east = profile(&r, 0, &[Coord::new(178.5, 0.0), Coord::new(181.5, 0.0)], 6);
+        assert_eq!(prof_east.len(), 6);
+        for &(_, c, z) in &prof_east {
+            assert!((178.5..=181.5).contains(&c.x), "sample left the path's frame: {c:?}");
+            assert_eq!(z, Some(100.0), "{c:?}");
+        }
+        let prof_frame = profile(&r, 0, &[Coord::new(190.0, 0.0), Coord::new(195.0, 0.0)], 6);
+        assert!(prof_frame.iter().all(|s| (190.0..=195.0).contains(&s.1.x) && s.2 == Some(0.0)), "{prof_frame:?}");
+    }
+
+    /// A DEM in feet sees as far as the same ground in metres: its radius is metres, not feet
+    /// (#3346). 200 × 200 flat cells of 10 US survey feet (3.048 m), seen 1.7 m up from the
+    /// middle, 300 m around: π · 98.4² cells, in either system.
+    #[test]
+    fn a_viewshed_on_a_dem_in_feet_takes_its_radius_in_metres() {
+        let seen = |crs: Crs, cell: f64, x0: f64, y0: f64| {
+            let transform = GeoTransform { origin_x: x0, origin_y: y0, pixel_width: cell, pixel_height: -cell };
+            let flat = Raster::new("flat", 200, 200, vec![vec![0.0; 40_000]], transform, crs, None, ColorHint::Gray, "Float32")
+                .unwrap_or_else(|e| panic!("{e}"));
+            let eye = flat.transformer().to_lonlat(transform.to_world(100.5, 100.5)).unwrap_or_else(|| panic!("no eye"));
+            let vs = viewshed(&flat, 0, eye, 1.7, 300.0, Heights::Nearest).unwrap_or_else(|e| panic!("{e}"));
+            vs.cells.iter().filter(|v| **v == 1.0).count()
+        };
+        let feet = Crs::Epsg(2263);
+        let metre = feet.metres_per_unit();
+        assert!((metre - 1200.0 / 3937.0).abs() < 1e-12, "{metre}");
+        let in_feet = seen(feet, 10.0, 980_000.0, 200_000.0);
+        let in_metres = seen(Crs::Epsg(32618), 10.0 * metre, 585_000.0, 4_510_000.0);
+        assert_eq!(in_feet, in_metres);
+        let circle = std::f64::consts::PI * (300.0 / (10.0 * metre)).powi(2);
+        assert!((in_feet as f64 / circle - 1.0).abs() < 0.02, "{in_feet} cells, {circle} in the circle");
     }
 }

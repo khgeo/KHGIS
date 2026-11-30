@@ -40,6 +40,8 @@ pub enum JoinKey {
     Text(String),
     Bool(bool),
     FloatBits(u64),
+    /// A date-time's instant, in microseconds since 1970 UTC, under [`KeyComparison::Instant`].
+    Instant(i64),
 }
 
 impl JoinKey {
@@ -52,6 +54,8 @@ impl JoinKey {
             Value::Int(i) => Some(JoinKey::Int(*i)),
             Value::Text(s) => Some(JoinKey::Text(s.clone())),
             Value::Bool(b) => Some(JoinKey::Bool(*b)),
+            // Dates match as their ISO text, so a date key also matches the same text.
+            Value::Date(_) | Value::DateTime(_) => Some(JoinKey::Text(v.to_string())),
             Value::Float(f) => {
                 if !f.is_finite() {
                     return None;
@@ -73,6 +77,7 @@ impl JoinKey {
     pub(crate) fn from_value_compared(v: &Value, comparison: KeyComparison) -> Option<Self> {
         match (comparison, Self::from_value(v)?) {
             (KeyComparison::NumberAsText, JoinKey::Int(i)) => Some(JoinKey::Text(i.to_string())),
+            (KeyComparison::Instant, _) => v.temporal_key().map(JoinKey::Instant),
             (_, key) => Some(key),
         }
     }
@@ -84,6 +89,7 @@ impl JoinKey {
             JoinKey::Text(s) => format!("\"{s}\""),
             JoinKey::Bool(b) => b.to_string(),
             JoinKey::FloatBits(bits) => f64::from_bits(*bits).to_string(),
+            JoinKey::Instant(us) => rustgis_data::DateTime::with_offset(*us, 0).map_or_else(|| us.to_string(), |t| t.to_string()),
         }
     }
 }
@@ -91,7 +97,8 @@ impl JoinKey {
 /// How the values of two compatible key fields are compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KeyComparison {
-    /// Same type, or both numeric: values compared as they are.
+    /// Same type, or both numeric: values compared as they are. A date or date-time key against
+    /// a Text key compares as its ISO text.
     Exact,
     /// A Text key against an Integer key (an all-digit id typed as a number in one file and as
     /// text in the other): the numbers are written out in full and compared with the text exactly,
@@ -99,13 +106,18 @@ pub(crate) enum KeyComparison {
     /// not the side they come from: a whole number on either side (also a whole `Float` that a
     /// SQLite-backed Integer column can hold) is compared as its text.
     NumberAsText,
+    /// Two DateTime keys: compared by instant, so the same moment at different offsets matches.
+    Instant,
 }
 
 /// How the values of the target and source key fields are compared, or why they can't be.
 pub(crate) fn key_comparison(target_field: &Field, source_field: &Field) -> Result<KeyComparison, String> {
     let t_ty = target_field.ty;
     let s_ty = source_field.ty;
-    if t_ty == s_ty || (t_ty.is_numeric() && s_ty.is_numeric()) {
+    let date_and_text = |a: FieldType, b: FieldType| a.is_temporal() && b == FieldType::Text;
+    if t_ty == FieldType::DateTime && s_ty == FieldType::DateTime {
+        Ok(KeyComparison::Instant)
+    } else if t_ty == s_ty || (t_ty.is_numeric() && s_ty.is_numeric()) || date_and_text(t_ty, s_ty) || date_and_text(s_ty, t_ty) {
         Ok(KeyComparison::Exact)
     } else if matches!((t_ty, s_ty), (FieldType::Text, FieldType::Integer) | (FieldType::Integer, FieldType::Text)) {
         Ok(KeyComparison::NumberAsText)
@@ -192,30 +204,73 @@ fn written(v: &Value) -> String {
     JoinKey::from_value(v).map(|k| k.display()).unwrap_or_default()
 }
 
+/// Validated key-field indices and comparison mode shared between progress sizing and execution
+/// so both always agree on the work units [`join_field`] advances.
+#[derive(Clone, Copy)]
+pub(crate) struct ResolvedKeys {
+    target_key_idx: usize,
+    source_key_idx: usize,
+    comparison: KeyComparison,
+}
+
+impl ResolvedKeys {
+    /// Validates `windowed` flags, resolves key field indices case-insensitively, and checks key
+    /// type compatibility once for both progress sizing and join execution.
+    pub(crate) fn resolve(target: &Dataset, source: &Dataset, target_field: &str, join_field: &str) -> Result<Self, String> {
+        if target.windowed {
+            return Err("the target layer is streamed; load all features first".into());
+        }
+        if source.windowed {
+            return Err("the source layer is streamed; load all features first".into());
+        }
+        let target_key_idx = crate::tools::find_field_case_insensitive(target, target_field)?;
+        let source_key_idx = crate::tools::find_field_case_insensitive(source, join_field)?;
+        let target_key_field = target.fields.get(target_key_idx).ok_or_else(|| "target key field missing".to_string())?;
+        let source_key_field = source.fields.get(source_key_idx).ok_or_else(|| "source key field missing".to_string())?;
+        let comparison = key_comparison(target_key_field, source_key_field)?;
+        Ok(Self { target_key_idx, source_key_idx, comparison })
+    }
+
+    /// Progress work units (`source_len` + optional `NumberAsText` scan + `target_len`) that
+    /// [`join_field_prepared`] advances for datasets of these row counts.
+    pub(crate) fn work(self, target_len: usize, source_len: usize) -> usize {
+        let extra_scan = if self.comparison == KeyComparison::NumberAsText { source_len } else { 0 };
+        source_len.saturating_add(extra_scan).saturating_add(target_len)
+    }
+}
+
+/// Whether [`join_field_prepared`] starts its own `control::begin` step or advances within an
+/// active caller step (used by `joinField` to share one monotonic bar across subsetting and join).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum JoinProgress {
+    /// Start a new `control::begin` step with the join's own work total.
+    Start,
+    /// Continue the caller's active `control::begin` step without resetting it.
+    Continue,
+}
+
 /// Executes a non-spatial attribute join from `source` onto `target`.
 ///
 /// Preserves target order, IDs, geometry, existing attributes, and the record count of the
 /// provided target dataset (when invoked through the tool, row selections are applied beforehand).
 /// Appends selected attributes from `source` based on matching key values.
 pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_>) -> Result<(Dataset, JoinFieldReport), String> {
-    if target.windowed {
-        return Err("the target layer is streamed; load all features first".into());
-    }
-    if source.windowed {
-        return Err("the source layer is streamed; load all features first".into());
-    }
+    let keys = ResolvedKeys::resolve(target, source, opts.target_field, opts.join_field)?;
+    join_field_prepared(target, source, opts, keys, JoinProgress::Start)
+}
 
-    // 1. Resolve key field indices
-    let target_key_idx = crate::tools::find_field_case_insensitive(target, opts.target_field)?;
-    let source_key_idx = crate::tools::find_field_case_insensitive(source, opts.join_field)?;
+/// Executes [`join_field`] using pre-validated [`ResolvedKeys`] and explicit [`JoinProgress`]
+/// ownership.
+pub(crate) fn join_field_prepared(
+    target: &Dataset,
+    source: &Dataset,
+    opts: &JoinFieldOptions<'_>,
+    keys: ResolvedKeys,
+    progress: JoinProgress,
+) -> Result<(Dataset, JoinFieldReport), String> {
+    let ResolvedKeys { target_key_idx, source_key_idx, comparison } = keys;
 
-    let target_key_field = target.fields.get(target_key_idx).ok_or_else(|| "target key field missing".to_string())?;
-    let source_key_field = source.fields.get(source_key_idx).ok_or_else(|| "source key field missing".to_string())?;
-
-    // 2. Validate key type compatibility
-    let comparison = key_comparison(target_key_field, source_key_field)?;
-
-    // 3. Resolve which source fields to transfer
+    // 1. Resolve which source fields to transfer
     let transfer_indices: Vec<usize> = match opts.fields_to_transfer {
         Some(explicit) => {
             let mut indices = Vec::with_capacity(explicit.len());
@@ -237,7 +292,7 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
         }
     };
 
-    // 4. Build output schema with deterministic collision handling
+    // 2. Build output schema with deterministic collision handling
     let mut out = Dataset::new(opts.output_name.clone(), target.geometry_type, target.fields.clone());
     out.crs = target.crs;
     out.crs_incomplete = target.crs_incomplete;
@@ -265,34 +320,40 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
         out.fields.push(Field { name: unique_name, ty: src_field.ty, alias });
     }
 
-    // 5. Index source records: Map JoinKey -> source feature index
+    // 3. Index source records: Map JoinKey -> source feature index
+    if progress == JoinProgress::Start {
+        crate::control::begin(keys.work(target.features.len(), source.features.len()));
+    }
+    crate::control::check()?;
     let mut source_index: HashMap<JoinKey, usize> = HashMap::with_capacity(source.features.len());
     let mut duplicate_count = 0usize;
 
     for (s_idx, s_feat) in source.features.iter().enumerate() {
+        crate::control::check()?;
         let val = s_feat.attrs.get(source_key_idx).unwrap_or(&Value::Null);
-        let Some(key) = JoinKey::from_value_compared(val, comparison) else {
-            // Null or non-finite keys in source cannot match
-            continue;
-        };
-
-        match source_index.entry(key) {
-            std::collections::hash_map::Entry::Occupied(mut occ) => {
-                duplicate_count += 1;
-                match opts.duplicate_strategy {
-                    DuplicateStrategy::Error => {
-                        return Err(format!("duplicate key {} found in source table under Error duplicate strategy", occ.key().display()));
-                    }
-                    DuplicateStrategy::First => {}
-                    DuplicateStrategy::Last => {
-                        occ.insert(s_idx);
+        if let Some(key) = JoinKey::from_value_compared(val, comparison) {
+            match source_index.entry(key) {
+                std::collections::hash_map::Entry::Occupied(mut occ) => {
+                    duplicate_count += 1;
+                    match opts.duplicate_strategy {
+                        DuplicateStrategy::Error => {
+                            return Err(format!(
+                                "duplicate key {} found in source table under Error duplicate strategy",
+                                occ.key().display()
+                            ));
+                        }
+                        DuplicateStrategy::First => {}
+                        DuplicateStrategy::Last => {
+                            occ.insert(s_idx);
+                        }
                     }
                 }
-            }
-            std::collections::hash_map::Entry::Vacant(vac) => {
-                vac.insert(s_idx);
+                std::collections::hash_map::Entry::Vacant(vac) => {
+                    vac.insert(s_idx);
+                }
             }
         }
+        crate::control::advance(1);
     }
 
     // Source text keys with leading zeros, by their digits without them: a target number that
@@ -300,11 +361,13 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
     let mut zero_padded_sources: HashMap<String, usize> = HashMap::new();
     if comparison == KeyComparison::NumberAsText {
         for (s_idx, s_feat) in source.features.iter().enumerate() {
+            crate::control::check()?;
             if let Some(Value::Text(text)) = s_feat.attrs.get(source_key_idx)
                 && let Some(digits) = without_leading_zeros(text)
             {
                 zero_padded_sources.entry(digits.to_string()).or_insert(s_idx);
             }
+            crate::control::advance(1);
         }
     }
     let source_key_value = |s_idx: usize| source.features.get(s_idx).and_then(|f| f.attrs.get(source_key_idx)).unwrap_or(&Value::Null);
@@ -317,6 +380,7 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
     let mut out_features = Vec::with_capacity(target_len);
 
     for t_feat in &target.features {
+        crate::control::check()?;
         if t_feat.attrs.len() > target.fields.len() {
             return Err(format!(
                 "target feature {} has {} attributes, exceeding schema field count {}",
@@ -325,12 +389,11 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
                 target.fields.len()
             ));
         }
-        let mut new_attrs = t_feat.attrs.clone();
+        // Allocate the output row once. Growing a clone by a few columns can double its capacity.
+        let mut new_attrs = Vec::with_capacity(out.fields.len());
+        new_attrs.extend_from_slice(&t_feat.attrs);
         // Rows can hold fewer values than the schema has fields: pad so joined values line up.
-        if new_attrs.len() < target.fields.len() {
-            new_attrs.resize(target.fields.len(), Value::Null);
-        }
-        new_attrs.reserve(transfer_indices.len());
+        new_attrs.resize(target.fields.len(), Value::Null);
 
         let t_val = t_feat.attrs.get(target_key_idx).unwrap_or(&Value::Null);
         let t_key = JoinKey::from_value_compared(t_val, comparison);
@@ -365,6 +428,7 @@ pub fn join_field(target: &Dataset, source: &Dataset, opts: &JoinFieldOptions<'_
         }
 
         out_features.push(rustgis_data::Feature { id: t_feat.id, geometry: t_feat.geometry.clone(), attrs: new_attrs });
+        crate::control::advance(1);
     }
 
     out.features = out_features.into();
@@ -432,6 +496,9 @@ mod tests {
         assert_eq!(out.fields[2].name, "score");
         assert_eq!(out.features[0].attrs[2], Value::Float(95.5));
         assert_eq!(out.features[1].attrs[2], Value::Float(88.0));
+        // A join adding a few columns must not leave a second copy of the target's column
+        // capacity in every output row.
+        assert!(out.features.iter().all(|row| row.attrs.capacity() < 2 * target.fields.len()));
     }
 
     #[test]
@@ -813,12 +880,14 @@ mod tests {
     fn test_key_type_compatibility_matrix() {
         use FieldType::*;
         use KeyComparison::*;
-        let types = [Integer, Double, Text, Boolean];
+        let types = [Integer, Double, Text, Boolean, Date, DateTime];
         for t in types {
             for s in types {
                 let expected = match (t, s) {
+                    (DateTime, DateTime) => Some(Instant),
                     _ if t == s => Some(Exact),
                     (Integer, Double) | (Double, Integer) => Some(Exact),
+                    (Text, Date | DateTime) | (Date | DateTime, Text) => Some(Exact),
                     (Text, Integer) | (Integer, Text) => Some(NumberAsText),
                     _ => None,
                 };
@@ -830,6 +899,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Two date-time keys match by instant: the same moment at different offsets is one key.
+    #[test]
+    fn test_date_time_keys_match_by_instant() {
+        let t = |s: &str| Value::parse(s, FieldType::DateTime);
+        let target = make_table("target", vec![("GEOID", FieldType::DateTime)], vec![vec![t("2026-03-05T12:00:00Z")]]);
+        let source = make_table(
+            "source",
+            vec![("GEOID", FieldType::DateTime), ("event", FieldType::Text)],
+            vec![vec![t("2026-03-05T13:00:00+01:00"), Value::Text("hearing".into())]],
+        );
+        let out = join_field(&target, &source, &key_opts(DuplicateStrategy::First)).unwrap().0;
+        assert_eq!(out.features[0].attrs[1], Value::Text("hearing".into()));
+        assert_eq!(JoinKey::Instant(0).display(), "1970-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn test_date_key_matches_its_iso_text() {
+        let target = make_table("target", vec![("GEOID", FieldType::Date)], vec![vec![Value::parse("2026-03-05", FieldType::Date)]]);
+        let source = make_table(
+            "source",
+            vec![("GEOID", FieldType::Text), ("event", FieldType::Text)],
+            vec![vec![Value::Text("2026-03-05".into()), Value::Text("hearing".into())]],
+        );
+        let out = join_field(&target, &source, &key_opts(DuplicateStrategy::First)).unwrap().0;
+        assert_eq!(out.features[0].attrs[1], Value::Text("hearing".into()));
     }
 
     /// Joins one text key against one integer key, both ways round, and says whether they matched.
@@ -1267,5 +1363,80 @@ mod tests {
         assert_eq!(out_col.fields[2].name, "cost_2");
         assert_eq!(out_col.fields[2].alias, None);
         assert_eq!(out_col.fields[2].display(), "cost_2");
+    }
+
+    #[test]
+    fn test_join_field_checks_cancel_and_reports_progress() {
+        use crate::control::Control;
+
+        // Case 1: Exact comparison (Integer vs Integer), 5 source rows (one Null key) + 5 target rows => total 10.
+        let target = make_table("target", vec![("id", FieldType::Integer)], (1..=5).map(|i| vec![Value::Int(i)]).collect());
+        let source = make_table(
+            "source",
+            vec![("id", FieldType::Integer), ("tag", FieldType::Text)],
+            vec![
+                vec![Value::Int(1), Value::Text("a".into())],
+                vec![Value::Int(2), Value::Text("b".into())],
+                vec![Value::Null, Value::Text("null".into())],
+                vec![Value::Int(4), Value::Text("d".into())],
+                vec![Value::Int(5), Value::Text("e".into())],
+            ],
+        );
+        let opts = JoinFieldOptions {
+            target_field: "id",
+            join_field: "id",
+            fields_to_transfer: None,
+            prefix: "",
+            duplicate_strategy: DuplicateStrategy::First,
+            output_name: "joined".into(),
+        };
+
+        let counting = Control::cancelled_at_look(u64::MAX);
+        let (out, rep) = crate::run_under("Join Field", &counting, || join_field(&target, &source, &opts)).unwrap();
+        assert_eq!(rep.matched_records, 4);
+        assert_eq!(out.features.len(), 5);
+        assert_eq!(counting.progress(), Some((10, 10)));
+        assert_eq!(counting.looked(), 11);
+
+        let cancel_source = Control::cancelled_at_look(3);
+        let err = crate::run_under("Join Field", &cancel_source, || join_field(&target, &source, &opts)).unwrap_err();
+        assert!(err.contains("cancelled"), "{err}");
+        assert_eq!(cancel_source.looked(), 3);
+        assert_eq!(cancel_source.progress(), Some((1, 10)));
+
+        let cancel_target = Control::cancelled_at_look(8);
+        let err = crate::run_under("Join Field", &cancel_target, || join_field(&target, &source, &opts)).unwrap_err();
+        assert!(err.contains("cancelled"), "{err}");
+        assert_eq!(cancel_target.looked(), 8);
+        assert_eq!(cancel_target.progress(), Some((6, 10)));
+
+        // Case 2: NumberAsText comparison (Text target vs Integer source), 4 rows each => total 12.
+        let target_text =
+            make_table("target", vec![("GEOID", FieldType::Text)], (1..=4).map(|i| vec![Value::Text(i.to_string())]).collect());
+        let source_int = make_table(
+            "source",
+            vec![("GEOID", FieldType::Integer), ("tag", FieldType::Text)],
+            (1..=4).map(|i| vec![Value::Int(i), Value::Text(format!("v{i}"))]).collect(),
+        );
+        let opts_num = JoinFieldOptions {
+            target_field: "GEOID",
+            join_field: "GEOID",
+            fields_to_transfer: None,
+            prefix: "",
+            duplicate_strategy: DuplicateStrategy::First,
+            output_name: "joined_num".into(),
+        };
+
+        let counting_num = Control::cancelled_at_look(u64::MAX);
+        let (_, rep_num) = crate::run_under("Join Field", &counting_num, || join_field(&target_text, &source_int, &opts_num)).unwrap();
+        assert_eq!(rep_num.matched_records, 4);
+        assert_eq!(counting_num.progress(), Some((12, 12)));
+        assert_eq!(counting_num.looked(), 13);
+
+        let cancel_scan = Control::cancelled_at_look(7);
+        let err = crate::run_under("Join Field", &cancel_scan, || join_field(&target_text, &source_int, &opts_num)).unwrap_err();
+        assert!(err.contains("cancelled"), "{err}");
+        assert_eq!(cancel_scan.looked(), 7);
+        assert_eq!(cancel_scan.progress(), Some((5, 12)));
     }
 }

@@ -3,6 +3,8 @@
 //! (y down, from its top left). A group composites its items as one layer: with an opacity, a
 //! blend mode and a clip, as the renderer composites a layer drawn offscreen.
 
+use std::sync::Arc;
+
 use ab_glyph::{Font, FontRef, GlyphId};
 use rustgis_map::effects::Blend;
 #[cfg(test)]
@@ -45,6 +47,9 @@ pub struct Drawing {
     overflowed: bool,
     /// The glyphs (by face and id) whose outlines are counted in `cost`, and what each counted.
     outlines: std::collections::HashMap<(usize, u16), usize>,
+    /// The shared pixels counted in `cost`, by their address (held, so it isn't reused while
+    /// they are keys): a writer keeps them once, however many places they are drawn in.
+    shared: std::collections::HashMap<usize, Arc<Pixels>>,
 }
 
 /// One thing drawn.
@@ -103,6 +108,64 @@ pub struct GlyphRun {
     pub color: Color,
     pub transform: Transform,
     pub glyphs: Vec<Glyph>,
+    /// A halo's copy of the text, drawn under it (#1815): its glyphs filled and stroked this wide
+    /// (in the run's pixels), rounded, in `color`. `None` for the text itself.
+    pub halo: Option<f32>,
+    /// A second visual strike of the same text, excluded from accessible/searchable text.
+    pub decorative: bool,
+}
+
+impl GlyphRun {
+    /// The run's glyph outlines as one path, in the run's space (before `transform`); `None`
+    /// for a run with no outline (spaces).
+    pub(crate) fn outline(&self) -> Option<Path> {
+        let upm = self.font.units_per_em().filter(|u| u.is_finite() && *u > 0.0).unwrap_or(1000.0);
+        let k = self.size / upm;
+        let mut pb = tiny_skia::PathBuilder::new();
+        for g in &self.glyphs {
+            let Some(o) = self.font.outline(g.id) else { continue };
+            let at = |p: ab_glyph::Point| (g.x + p.x * k, -p.y * k);
+            let mut last = None;
+            for c in &o.curves {
+                let (a, e) = match c {
+                    ab_glyph::OutlineCurve::Line(a, b)
+                    | ab_glyph::OutlineCurve::Quad(a, _, b)
+                    | ab_glyph::OutlineCurve::Cubic(a, _, _, b) => (*a, *b),
+                };
+                if last != Some(a) {
+                    if last.is_some() {
+                        pb.close();
+                    }
+                    let (x, y) = at(a);
+                    pb.move_to(x, y);
+                }
+                match c {
+                    ab_glyph::OutlineCurve::Line(_, b) => {
+                        let (x, y) = at(*b);
+                        pb.line_to(x, y);
+                    }
+                    ab_glyph::OutlineCurve::Quad(_, q, b) => {
+                        let ((qx, qy), (x, y)) = (at(*q), at(*b));
+                        pb.quad_to(qx, qy, x, y);
+                    }
+                    ab_glyph::OutlineCurve::Cubic(_, q1, q2, b) => {
+                        let ((ax, ay), (bx, by), (x, y)) = (at(*q1), at(*q2), at(*b));
+                        pb.cubic_to(ax, ay, bx, by, x, y);
+                    }
+                }
+                last = Some(e);
+            }
+            if last.is_some() {
+                pb.close();
+            }
+        }
+        pb.finish()
+    }
+
+    /// The stroke a halo run's glyphs are drawn with: `width` wide, rounded.
+    pub(crate) fn halo_stroke(width: f32) -> Stroke {
+        Stroke { width, cap: LineCap::Round, join: LineJoin::Round, ..Stroke::default() }
+    }
 }
 
 /// A glyph at its pen position along the run, and the character it stands for (what copying
@@ -114,17 +177,26 @@ pub struct Glyph {
     pub ch: char,
 }
 
-/// A picture, kept compressed: its pixels as zlib RGB and, where any isn't opaque, zlib alpha.
-/// `transform` takes its pixel space (0..width, 0..height, y down) to the drawing.
+/// A picture placed: its [`Pixels`], which `transform` takes from their pixel space (0..width,
+/// 0..height, y down) to the drawing.
 pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub(crate) rgb_z: Vec<u8>,
-    pub(crate) alpha_z: Option<Vec<u8>>,
+    pub pixels: Arc<Pixels>,
     pub transform: Transform,
     pub opacity: f32,
     /// Smoothed when scaled up (pictures and rasters drawn smooth), rather than blocky.
     pub smooth: bool,
+    /// Its pixels are drawn in many places (a picture marker at each point, see
+    /// [`Drawing::shared_image`]): a writer keeps them once and places them at each.
+    pub shared: bool,
+}
+
+/// A picture's pixels, kept compressed: zlib RGB and, where any isn't opaque, zlib alpha. Pictures
+/// placed from the same `Arc` are one picture to a writer (see [`Image::shared`]).
+pub struct Pixels {
+    pub width: u32,
+    pub height: u32,
+    pub(crate) rgb_z: Vec<u8>,
+    pub(crate) alpha_z: Option<Vec<u8>>,
 }
 
 /// Items composited together: see the module. `transform` takes the items' space to the
@@ -135,6 +207,13 @@ pub struct Group {
     pub blend: Blend,
     pub clip: Option<Clip>,
     pub transform: Transform,
+    /// The layer its items make, named: a layout element, a map layer or its labels, which a PDF
+    /// writes as an optional content group so a vector editor opens it as a layer (#1815).
+    pub layer: Option<String>,
+    /// Which layer it is, where its name doesn't say (a map layer's id): groups with the same
+    /// name and id are runs of one layer (a map layer's labels, drawn among others'). Without
+    /// one, each group is a layer of its own, however named.
+    pub layer_id: Option<u64>,
 }
 
 /// A clip path: what is outside it isn't drawn.
@@ -158,6 +237,7 @@ impl Drawing {
             cost: 0,
             overflowed: false,
             outlines: Default::default(),
+            shared: Default::default(),
         }
     }
 
@@ -216,8 +296,28 @@ impl Drawing {
         if !transform.is_finite() || opacity.is_nan() || opacity <= 0.0 {
             return;
         }
-        let Some(image) = Image::new(image, transform, opacity.min(1.0), smooth) else { return };
-        self.cost += image.rgb_z.len() + image.alpha_z.as_ref().map_or(0, Vec::len) + 300;
+        let Some(pixels) = Pixels::new(image) else { return };
+        self.cost += pixels.cost() + 300;
+        self.push(Item::Image(Image { pixels: Arc::new(pixels), transform, opacity: opacity.min(1.0), smooth, shared: false }));
+    }
+
+    /// Places `pixels`, drawn in many places (a picture marker at each point), with `transform`
+    /// (see [`Image`]): counted once in the drawing's cost, as a writer keeps them once.
+    pub fn shared_image(&mut self, pixels: &Arc<Pixels>, transform: Transform, opacity: f32, smooth: bool) {
+        if !transform.is_finite() || opacity.is_nan() || opacity <= 0.0 {
+            return;
+        }
+        // Refused as `push` refuses, before the pixels are kept: a drawing past its budget doesn't
+        // hold on to pixels it never places.
+        let key = Arc::as_ptr(pixels) as usize;
+        let added = if self.shared.contains_key(&key) { 300 } else { pixels.cost() + 300 };
+        if self.count >= MAX_ITEMS || self.cost.saturating_add(added) > max_cost() {
+            self.overflowed = true;
+            return;
+        }
+        self.shared.entry(key).or_insert_with(|| Arc::clone(pixels));
+        self.cost += added;
+        let image = Image { pixels: Arc::clone(pixels), transform, opacity: opacity.min(1.0), smooth, shared: true };
         self.push(Item::Image(image));
     }
 
@@ -226,7 +326,16 @@ impl Drawing {
         let opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 };
         let clip = clip.filter(|c| c.transform.is_finite());
         self.cost += clip.as_ref().map_or(0, |c| path_cost(&c.path)) + 120;
-        self.open.push(Group { items: Vec::new(), opacity, blend, clip, transform: Transform::identity() });
+        self.open.push(Group { items: Vec::new(), opacity, blend, clip, transform: Transform::identity(), layer: None, layer_id: None });
+    }
+
+    /// Starts a layer named `name` (and identified by `id`, see [`Group::layer_id`]): what is drawn
+    /// until [`Drawing::end_group`] is one, drawn as it would be without it (see [`Group::layer`]).
+    pub fn begin_layer(&mut self, name: &str, id: Option<u64>) {
+        self.cost += 120 + name.len();
+        let layer = Some(name.chars().filter(|c| !c.is_control()).take(200).collect());
+        let (opacity, blend, transform) = (1.0, Blend::Normal, Transform::identity());
+        self.open.push(Group { items: Vec::new(), opacity, blend, clip: None, transform, layer, layer_id: id });
     }
 
     /// Places `child` as a group: its items moved by `transform` (from its space to this
@@ -238,9 +347,12 @@ impl Drawing {
             return;
         }
         // Outlines this drawing already counts are written once: not counted again.
-        let held: usize = child.outlines.iter().filter(|(k, _)| self.outlines.contains_key(k)).map(|(_, c)| *c).sum();
+        // Shared pixels too.
+        let held: usize = child.outlines.iter().filter(|(k, _)| self.outlines.contains_key(k)).map(|(_, c)| *c).sum::<usize>()
+            + child.shared.iter().filter(|(k, _)| self.shared.contains_key(k)).map(|(_, p)| p.cost()).sum::<usize>();
         let (count, cost) = (child.count, child.cost.saturating_sub(held));
         let outlines = std::mem::take(&mut child.outlines);
+        let shared = std::mem::take(&mut child.shared);
         let (_, _, items) = child.finish();
         // (A group's own entry counts too, and its clip's path.)
         let clip = clip.filter(|c| c.transform.is_finite());
@@ -250,10 +362,11 @@ impl Drawing {
             return;
         }
         self.outlines.extend(outlines);
+        self.shared.extend(shared);
         self.count += count;
         self.cost += cost;
         let opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { 1.0 };
-        self.add(Item::Group(Group { items, opacity, blend, clip, transform }));
+        self.add(Item::Group(Group { items, opacity, blend, clip, transform, layer: None, layer_id: None }));
     }
 
     /// Ends the innermost group begun; nothing when none is open. An empty group is left out.
@@ -311,15 +424,18 @@ impl Brush {
     }
 }
 
-impl Image {
+impl Pixels {
     /// `pm` compressed (see [`compress_rgba`]); `None` for one with nothing showing.
-    fn new(pm: PixmapRef, transform: Transform, opacity: f32, smooth: bool) -> Option<Image> {
+    pub(crate) fn new(pm: PixmapRef) -> Option<Pixels> {
         let (rgb_z, alpha_z) = compress_rgba(pm)?;
-        Some(Image { width: pm.width(), height: pm.height(), rgb_z, alpha_z, transform, opacity, smooth })
+        Some(Pixels { width: pm.width(), height: pm.height(), rgb_z, alpha_z })
     }
-}
 
-impl Image {
+    /// What a writer gives them: their compressed bytes.
+    pub(crate) fn cost(&self) -> usize {
+        self.rgb_z.len() + self.alpha_z.as_ref().map_or(0, Vec::len)
+    }
+
     /// The picture's pixels, decompressed (its alpha where it keeps one).
     pub(crate) fn pixmap(&self) -> Option<tiny_skia::Pixmap> {
         let rgb = miniz_oxide::inflate::decompress_to_vec_zlib(&self.rgb_z).ok()?;
@@ -384,12 +500,25 @@ pub(crate) fn deflate_rows<'a, T: 'a>(rows: impl Iterator<Item = &'a [T]>, mut f
     (status == TDEFLStatus::Done).then_some(out)
 }
 
+/// `items` with every layer's group replaced by its items, at any depth: for tests that look at
+/// what is drawn, not at the layers it is in.
+#[cfg(test)]
+pub(crate) fn without_layers(items: Vec<Item>) -> Vec<Item> {
+    items
+        .into_iter()
+        .flat_map(|i| match i {
+            Item::Group(g) if g.layer.is_some() => without_layers(g.items),
+            Item::Group(g) => vec![Item::Group(Group { items: without_layers(g.items), ..g })],
+            other => vec![other],
+        })
+        .collect()
+}
+
 /// Draws `items` (moved by `base`) back onto pixels with tiny-skia: for tests comparing a
 /// recording with what the renderer draws.
 #[cfg(test)]
 pub(crate) fn replay(items: &[Item], pm: &mut Pixmap, base: Transform) {
-    use ab_glyph::Font;
-    use tiny_skia::{GradientStop, Paint, PathBuilder, PixmapPaint, Point, SpreadMode};
+    use tiny_skia::{GradientStop, Paint, PixmapPaint, Point, SpreadMode};
     let paint = |c: Color| {
         let mut p = Paint::default();
         p.set_color(c);
@@ -433,52 +562,18 @@ pub(crate) fn replay(items: &[Item], pm: &mut Pixmap, base: Transform) {
                 pm.stroke_path(path, &paint(*color), &st, base.pre_concat(*transform), None);
             }
             Item::Glyphs(run) => {
-                let upm = run.font.units_per_em().unwrap_or(1000.0);
-                let k = run.size / upm;
-                let mut pb = PathBuilder::new();
-                for g in &run.glyphs {
-                    let Some(o) = run.font.outline(g.id) else { continue };
-                    let at = |p: ab_glyph::Point| (g.x + p.x * k, -p.y * k);
-                    let mut last = None;
-                    for c in &o.curves {
-                        let (a, e) = match c {
-                            ab_glyph::OutlineCurve::Line(a, b)
-                            | ab_glyph::OutlineCurve::Quad(a, _, b)
-                            | ab_glyph::OutlineCurve::Cubic(a, _, _, b) => (*a, *b),
-                        };
-                        if last != Some(a) {
-                            if last.is_some() {
-                                pb.close();
-                            }
-                            let (x, y) = at(a);
-                            pb.move_to(x, y);
-                        }
-                        match c {
-                            ab_glyph::OutlineCurve::Line(_, b) => {
-                                let (x, y) = at(*b);
-                                pb.line_to(x, y);
-                            }
-                            ab_glyph::OutlineCurve::Quad(_, q, b) => {
-                                let ((qx, qy), (x, y)) = (at(*q), at(*b));
-                                pb.quad_to(qx, qy, x, y);
-                            }
-                            ab_glyph::OutlineCurve::Cubic(_, q1, q2, b) => {
-                                let ((ax, ay), (bx, by), (x, y)) = (at(*q1), at(*q2), at(*b));
-                                pb.cubic_to(ax, ay, bx, by, x, y);
-                            }
-                        }
-                        last = Some(e);
+                if let Some(path) = run.outline() {
+                    let at = base.pre_concat(run.transform);
+                    pm.fill_path(&path, &paint(run.color), tiny_skia::FillRule::Winding, at, None);
+                    if let Some(w) = run.halo {
+                        let s = GlyphRun::halo_stroke(w);
+                        let st = tiny_skia::Stroke { width: s.width, line_cap: s.cap, line_join: s.join, ..tiny_skia::Stroke::default() };
+                        pm.stroke_path(&path, &paint(run.color), &st, at, None);
                     }
-                    if last.is_some() {
-                        pb.close();
-                    }
-                }
-                if let Some(path) = pb.finish() {
-                    pm.fill_path(&path, &paint(run.color), tiny_skia::FillRule::Winding, base.pre_concat(run.transform), None);
                 }
             }
             Item::Image(image) => {
-                let Some(pic) = image.pixmap() else { continue };
+                let Some(pic) = image.pixels.pixmap() else { continue };
                 let pp = PixmapPaint { opacity: image.opacity, quality: tiny_skia::FilterQuality::Bilinear, ..PixmapPaint::default() };
                 pm.draw_pixmap(0, 0, pic.as_ref(), &pp, base.pre_concat(image.transform), None);
             }
@@ -568,6 +663,8 @@ mod tests {
             color: Color::BLACK,
             transform: Transform::identity(),
             glyphs: vec![Glyph { id: ab_glyph::Font::glyph_id(font, 'W'), x: 0.0, ch: 'W' }],
+            halo: None,
+            decorative: false,
         };
         let mut page = Drawing::new(10.0, 10.0);
         page.glyphs(run());
@@ -588,6 +685,37 @@ mod tests {
         assert_eq!(page.cost(), before + inner + 120 + path_cost(&square()));
     }
 
+    /// Pixels drawn in many places count once, in a drawing and in one it's placed in that has
+    /// them already; a picture of its own counts at each place.
+    #[test]
+    fn shared_pixels_count_once() {
+        let mut pic = Pixmap::new(8, 8).unwrap();
+        pic.fill(Color::from_rgba8(10, 20, 30, 255));
+        let px = Arc::new(Pixels::new(pic.as_ref()).unwrap());
+        let mut d = Drawing::new(10.0, 10.0);
+        d.shared_image(&px, Transform::identity(), 1.0, true);
+        d.shared_image(&px, Transform::from_translate(2.0, 0.0), 0.5, true);
+        assert_eq!(d.cost(), px.cost() + 600);
+        let mut child = Drawing::new(10.0, 10.0);
+        child.shared_image(&px, Transform::identity(), 1.0, true);
+        d.place(child, Transform::identity(), 1.0, Blend::Normal, None);
+        assert_eq!(d.cost(), px.cost() + 900 + 120, "held already");
+        let mut own = Drawing::new(10.0, 10.0);
+        own.image(pic.as_ref(), Transform::identity(), 1.0, true);
+        own.image(pic.as_ref(), Transform::identity(), 1.0, true);
+        assert_eq!(own.cost(), 2 * (px.cost() + 300));
+        let (_, _, items) = d.finish();
+        let Item::Image(first) = &items[0] else { panic!("a picture") };
+        assert!(first.shared && Arc::ptr_eq(&first.pixels, &px));
+        // Past the budget, a placement is refused before its pixels are kept.
+        TEST_MAX_COST.with(|l| l.set(Some(px.cost() + 299)));
+        let held = Arc::strong_count(&px);
+        let mut full = Drawing::new(10.0, 10.0);
+        full.shared_image(&px, Transform::identity(), 1.0, true);
+        TEST_MAX_COST.with(|l| l.set(None));
+        assert!(full.overflowed() && full.is_empty() && full.shared.is_empty() && Arc::strong_count(&px) == held);
+    }
+
     #[test]
     fn pictures_keep_alpha_only_when_they_need_it() {
         let mut d = Drawing::new(10.0, 10.0);
@@ -599,9 +727,9 @@ mod tests {
         d.image(half.as_ref(), Transform::identity(), 1.0, true);
         let (_, _, items) = d.finish();
         let [Item::Image(a), Item::Image(b)] = items.as_slice() else { panic!("two pictures") };
-        assert!(a.alpha_z.is_none());
-        let rgb = miniz_oxide::inflate::decompress_to_vec_zlib(&b.rgb_z).unwrap();
-        let alpha = miniz_oxide::inflate::decompress_to_vec_zlib(b.alpha_z.as_ref().unwrap()).unwrap();
+        assert!(a.pixels.alpha_z.is_none());
+        let rgb = miniz_oxide::inflate::decompress_to_vec_zlib(&b.pixels.rgb_z).unwrap();
+        let alpha = miniz_oxide::inflate::decompress_to_vec_zlib(b.pixels.alpha_z.as_ref().unwrap()).unwrap();
         assert_eq!((rgb.len(), alpha.len()), (4 * 2 * 3, 4 * 2));
         // Unpremultiplied: the colour is the colour, the alpha apart.
         assert!(rgb[0].abs_diff(200) <= 1 && rgb[1].abs_diff(100) <= 1 && alpha[0] == 128);

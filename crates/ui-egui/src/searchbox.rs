@@ -106,8 +106,10 @@ pub fn had_focus(st: &State, pass: u64) -> bool {
     st.focus_pass.is_some_and(|p| p + 1 == pass)
 }
 
+/// Whether the query reads as a coordinate and nothing else, so looking it up as a place is no
+/// use. A polar reference may as well be a name or a code (`BAG123456`), so it isn't.
 fn is_coordinate(st: &State) -> bool {
-    matches!(st.results.hits.first(), Some(Hit::Coordinate { .. }))
+    matches!(st.results.hits.first(), Some(Hit::Coordinate { .. })) && !st.results.coordinate_may_be_text
 }
 
 /// The box, at the bottom of the left pane (`ui` is the pane).
@@ -289,8 +291,12 @@ fn list_area(app: &mut RustGisApp, ui: &Ui, frame_r: Rect, list: &[Row], t: &Tok
                     // A grid reference that names no place says why (the band, the square letters, S
                     // that may mean south), also while places can still be searched for it.
                     let grid = st.results.grid_error.filter(|_| st.query == st.searched && st.results.hits.is_empty());
+                    // So does an easting and northing with their system that names none (#2032 C2f-8).
+                    let position = st.results.position_error.as_ref().filter(|_| st.query == st.searched && st.results.hits.is_empty());
                     if let Some(e) = grid {
                         note(ui, &grid_error_text(e), t.text_dim);
+                    } else if let Some(e) = position {
+                        note(ui, &crate::i18n::fmt_raw("No place at this position: {reason}", &[("reason", e.as_str())]), t.text_dim);
                     } else if none {
                         note(ui, tl_raw!("Nothing found"), t.text_dim);
                     }
@@ -386,7 +392,9 @@ fn grid_error_text(e: rustgis_engine::geom::GridError) -> String {
         G::Syntax => tl_raw!("not a UTM or MGRS grid reference"),
         G::Zone => tl_raw!("the UTM zone must be 1 to 60"),
         G::Band => tl_raw!("the latitude band must be a letter from C to X (not I or O)"),
-        G::Polar => tl_raw!("polar (UPS) grid references, north of 84° N or south of 80° S, aren't supported"),
+        G::Polar => tl_raw!(
+            "north of 84° N and south of 80° S the grid is UPS, which has no zone number: write north 2000000 2444268, south 2000000 1555732, or polar MGRS such as Z AM 00000 44268"
+        ),
         G::Square => tl_raw!("the 100 km square letters aren't used in this zone"),
         G::Digits => tl_raw!("the grid digits must be an even count of 0 to 10, half for the easting and half for the northing"),
         G::BandMismatch => tl_raw!("the northing doesn't fall in the latitude band given"),
@@ -529,7 +537,6 @@ pub fn paint_marker(p: &egui::Painter, at: egui::Pos2, name: &str, t: &Tokens) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use egui::accesskit::Role;
     use egui_kittest::kittest::{NodeT, Queryable};

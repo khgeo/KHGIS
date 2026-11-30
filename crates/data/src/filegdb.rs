@@ -76,7 +76,7 @@ fn read_file(dir: &Path, file: &str) -> Result<Option<Vec<u8>>> {
     let path = dir.join(file);
     match std::fs::metadata(&path) {
         Ok(m) if m.len() > MAX_TABLE_BYTES as u64 => Err(DataError::Unsupported(format!("{file} is too large to read here"))),
-        Ok(_) => Ok(Some(std::fs::read(&path)?)),
+        Ok(_) => Ok(Some(crate::provenance::read(&path)?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }
@@ -181,7 +181,7 @@ pub fn read(name: &str, open: &dyn Fn(&str) -> Result<Option<Vec<u8>>>, layer: O
         });
     }
     // A note several layers share is said once.
-    let mut said: Vec<String> = Vec::new();
+    let mut said: Vec<crate::loss::Note> = Vec::new();
     for (_, report) in &mut out.layers {
         report.messages.retain(|m| !said.contains(m));
         said.extend(report.messages.iter().cloned());
@@ -210,22 +210,49 @@ fn wkids(t: &[u8], x: &[u8]) -> Vec<(String, u32)> {
 }
 
 /// The coordinate system Esri data names: by its EPSG or Esri `code` (a WKID), else from its `wkt`,
-/// with the transformer to longitude/latitude. `(None, None)` for longitude/latitude, and for a
-/// system that can't be read, which `report` says; coordinates are then read as longitude/latitude.
-/// Another body's system that can't be read is an error instead, because its coordinates would
-/// land in the wrong place as longitude/latitude. The File Geodatabase and ArcGIS protocol buffer
-/// readers share it.
+/// with the transformer to longitude/latitude. The WKT comes before the code when it gives another
+/// shift to WGS 84 than an EPSG code's, or is another body's system ([`esri_wkt_over_code`]).
+/// A system read by its code says a grid shift its WKT gives, which the code doesn't apply, and for
+/// an Esri code another Helmert shift its WKT gives, which is set aside.
+/// `(None, None)` for longitude/latitude, and for a system that can't be read, which `report`
+/// says; coordinates are then read as longitude/latitude. Another body's system that can't be read
+/// is an error instead, because its coordinates would land in the wrong place as
+/// longitude/latitude. The File Geodatabase and ArcGIS protocol buffer readers share it.
 pub(crate) fn esri_crs(code: Option<u32>, wkt: Option<&str>, report: &mut ReadReport) -> Result<(Option<Crs>, Option<Transformer>)> {
     use crate::raster::planetary;
-    // By its code, else from the WKT.
-    let by_code = code.and_then(crs_of_code).and_then(|c| match c.transformer() {
-        Ok(t) if c != Crs::LonLat => Some((Some(c), Some(t))),
-        Ok(_) => Some((None, None)),
-        Err(_) => None,
-    });
+    // By its code, unless the WKT is read in its place ([`esri_wkt_over_code`]); else from the WKT.
+    let over_code = esri_wkt_over_code(code, wkt);
+    let by_code = if over_code.is_some() {
+        None
+    } else {
+        code.and_then(crs_of_code).and_then(|c| match c.transformer() {
+            Ok(t) if c != Crs::LonLat => Some((Some(c), Some(t))),
+            Ok(_) => Some((None, None)),
+            Err(_) => None,
+        })
+    };
     Ok(match (by_code, wkt) {
-        (Some(by_code), _) => by_code,
-        (None, Some(wkt)) => match crate::raster::wkt::read_wkt(wkt) {
+        (Some(by_code), _) => {
+            // A grid the WKT gives isn't applied by the code, which is said for any code (as for a
+            // GeoPackage's, #1678), longitude/latitude's too; the code's own shift, an Esri
+            // code's as an EPSG code's, is used in its place. An Esri code is read without its
+            // WKT's own Helmert shift, which is said too.
+            let esri =
+                code.filter(|c| Crs::from_epsg(*c).is_none()).and_then(|c| Some((format!("ESRI:{c}"), crate::raster::crs::esri_proj4(c)?)));
+            let note = wkt.and_then(|wkt| match &esri {
+                Some((name, def)) => crate::raster::wkt::unapplied_note_beside(wkt, name, def).or_else(|| {
+                    let why = "ArcGIS keeps transformations apart from the system";
+                    crate::raster::wkt::set_aside_shift_note(wkt, name, def, why)
+                }),
+                // `None` is longitude/latitude.
+                None => crate::raster::wkt::unapplied_note(wkt, by_code.0.unwrap_or(Crs::LonLat)),
+            });
+            if let Some(note) = note {
+                report.messages.push(format!("coordinate system: {note}"));
+            }
+            by_code
+        }
+        (None, Some(wkt)) => match over_code.unwrap_or_else(|| crate::raster::wkt::read_wkt(wkt)) {
             Ok((c, note)) => {
                 if let Some(n) = note {
                     report.messages.push(format!("coordinate system: {n}"));
@@ -234,7 +261,10 @@ pub(crate) fn esri_crs(code: Option<u32>, wkt: Option<&str>, report: &mut ReadRe
                     Ok(t) if c != Crs::LonLat => (Some(c), Some(t)),
                     Ok(_) => (None, None),
                     Err(e) => {
-                        report.messages.push(format!("coordinate system: {e}; coordinates are read as longitude/latitude"));
+                        report.messages.push(crate::loss::Note::loss(
+                            crate::loss::LossCode::AssumedCrs,
+                            format!("coordinate system: {e}; coordinates are read as longitude/latitude"),
+                        ));
                         (None, None)
                     }
                 }
@@ -243,7 +273,10 @@ pub(crate) fn esri_crs(code: Option<u32>, wkt: Option<&str>, report: &mut ReadRe
                 if let Some(refused) = planetary::refused_wkt(wkt, &e) {
                     return Err(DataError::Format(format!("coordinate system: {refused}")));
                 }
-                report.messages.push(format!("coordinate system: {e}; coordinates are read as longitude/latitude"));
+                report.messages.push(crate::loss::Note::loss(
+                    crate::loss::LossCode::AssumedCrs,
+                    format!("coordinate system: {e}; coordinates are read as longitude/latitude"),
+                ));
                 (None, None)
             }
         },
@@ -251,23 +284,29 @@ pub(crate) fn esri_crs(code: Option<u32>, wkt: Option<&str>, report: &mut ReadRe
     })
 }
 
+/// Esri data's `wkt` read in place of its `code`, as a `.prj` is read in place of its own
+/// `AUTHORITY` ([`read_wkt_over_code`](crate::raster::wkt::read_wkt_over_code), which gives the
+/// three cases): when it gives another shift to WGS 84 than an EPSG code's, or is another body's
+/// system. For an Esri (non-EPSG) code the WKT's shift is set aside, as ArcGIS keeps
+/// transformations apart from the system, and [`esri_crs`] says so. Only another body's WKT
+/// replaces an Esri code, as Esri's codes are the Earth's too.
+pub(crate) fn esri_wkt_over_code(code: Option<u32>, wkt: Option<&str>) -> Option<std::result::Result<(Crs, Option<String>), String>> {
+    let (code, wkt) = (code?, wkt?);
+    if Crs::from_epsg(code).is_some() {
+        crate::raster::wkt::read_wkt_over_code(wkt, code)
+    } else {
+        crate::raster::wkt::planetary_datum(wkt).map(|_| crate::raster::wkt::read_wkt(wkt))
+    }
+}
+
 /// A coordinate system by its EPSG or Esri code.
 pub(crate) fn crs_of_code(code: u32) -> Option<Crs> {
-    Crs::from_epsg(code).or_else(|| {
-        let proj4 = crate::raster::crs::esri_proj4(code)?;
-        Crs::custom(crate::raster::crs::CustomCrs {
-            proj4: proj4.to_string(),
-            label: format!("ESRI:{code}"),
-            geokeys: Vec::new(),
-            doubles: Vec::new(),
-            ascii: String::new(),
-        })
-        .ok()
-    })
+    Crs::from_epsg(code).or_else(|| crate::raster::crs::esri_crs(code))
 }
 
 /// One table as a dataset: `None` for a table with no rows and no fields worth showing. `wkid` is
 /// its coordinate system's code, when the item definitions give one.
+/// Reads a table and its row index, keeping typed attributes and reporting invalid or rounded dates.
 fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Option<(Dataset, ReadReport)>> {
     let table = Table::parse(t)?;
     let rows = row_offsets(x)?;
@@ -285,18 +324,43 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
     // The attribute fields: every field but the geometry, and the object ID first.
     let mut fields: Vec<Field> = Vec::new();
     let mut columns: Vec<usize> = Vec::new();
+    // The table's own geometry is its first geometry field; the fields with no type of ours are
+    // left out, and said below.
+    let geometry_at = table.fields.iter().position(|f| f.kind == Kind::Geometry);
+    let mut left_out: Vec<(String, String)> = Vec::new();
     for (i, f) in table.fields.iter().enumerate() {
         let ty = match f.kind {
-            Kind::Geometry | Kind::Binary | Kind::Raster => continue,
+            Kind::Geometry if Some(i) == geometry_at => continue,
+            // A raster field is never read here (`Table::parse` refuses the table), but a kind that
+            // is left out is named whatever the parser does.
+            Kind::Geometry => {
+                left_out.push((f.name.clone(), "geometry".to_string()));
+                continue;
+            }
+            Kind::Binary => {
+                left_out.push((f.name.clone(), "binary".to_string()));
+                continue;
+            }
+            Kind::Raster => {
+                left_out.push((f.name.clone(), "raster".to_string()));
+                continue;
+            }
             Kind::Int16 | Kind::Int32 | Kind::Int64 | Kind::ObjectId => FieldType::Integer,
             Kind::Float32 | Kind::Float64 => FieldType::Double,
-            Kind::Text | Kind::Xml | Kind::Guid | Kind::GlobalId | Kind::Date | Kind::DateOnly | Kind::TimeOnly | Kind::DateTimeOffset => {
-                FieldType::Text
-            }
+            Kind::Date | Kind::DateTimeOffset => FieldType::DateTime,
+            Kind::DateOnly => FieldType::Date,
+            Kind::Text | Kind::Xml | Kind::Guid | Kind::GlobalId | Kind::TimeOnly => FieldType::Text,
         };
         let alias = (!f.alias.is_empty() && f.alias != f.name).then(|| f.alias.clone());
         fields.push(Field { name: f.name.clone(), ty, alias });
         columns.push(i);
+    }
+    // Said by the table's name, as another table with the same fields says it too.
+    if let Some(note) = crate::source::columns_note(
+        &left_out,
+        ["of a type RustGIS has no field for was left out", "of types RustGIS has no field for were left out"],
+    ) {
+        report.messages.push(format!("{name}: {note}"));
     }
     let patches = table.shape == Shape::Multipatch;
     // A multipatch's lowest and highest Z, and the difference (what an extrusion stands it up by),
@@ -321,20 +385,33 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
     // A multipatch's heights are kept as fields and noted below; its measures aren't.
     let zm = table.geometry.is_some() && (table.has_m || (table.has_z && table.shape != Shape::Multipatch));
     ds.crs = crs;
-    let geometry_at = table.fields.iter().position(|f| f.kind == Kind::Geometry);
-    let (mut curves, mut wall_hulls, mut unmerged, mut unprojected) = (0usize, 0usize, 0usize, 0usize);
+    // Held as the file holds its coordinates, in its own system, when RustGIS converts it.
+    if let Some(c) = crs.filter(|_| to_lonlat.is_some()) {
+        ds.held_in = c;
+    }
+    let (mut curves, mut wall_hulls, mut unmerged, mut unprojected, mut beyond) = (0usize, 0usize, 0usize, 0usize, 0usize);
     // Multipatches with points but no footprint: too few, all on one line, or not finite numbers.
     let mut no_footprint = 0usize;
     // Shapes decoded, a multipatch's too (its M values go even when it has no footprint).
     let mut decoded = 0usize;
+    let mut bad_geometries = 0usize;
+    let mut unread_dates = Vec::new();
+    let mut rounded_dates = Vec::new();
     let mut budget = MAX_TABLE_FACES;
     for (row, offset) in rows {
+        crate::progress::step(1)?;
         let Some(mut values) = table.row(t, offset) else {
             report.skipped += 1;
             continue;
         };
         let mut attrs: Vec<Value> = Vec::with_capacity(ds.fields.len());
-        for &c in &columns {
+        for (k, &c) in columns.iter().enumerate() {
+            if values.get(c).is_some_and(|v| v.invalid_date) {
+                crate::source::unread_date(&mut unread_dates, k);
+            }
+            if values.get(c).is_some_and(|v| v.rounded_date) {
+                crate::source::unread_date(&mut rounded_dates, k);
+            }
             attrs.push(match table.fields.get(c).map(|f| f.kind) {
                 Some(Kind::ObjectId) => Value::Int(i64::try_from(row).unwrap_or(i64::MAX)),
                 // Taken, not cloned: each column is read once, and the geometry's blob stays.
@@ -361,33 +438,58 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
                     geometry = patch.footprint;
                 }
                 Ok(Decoded::Empty) => {}
-                Err(()) => report.skipped += 1,
+                Err(()) => {
+                    bad_geometries += 1;
+                    report.skipped += 1;
+                }
             }
         }
-        let geometry = match (geometry, &to_lonlat) {
-            (Some(g), Some(t)) => {
-                let g = to_lonlat_geometry(g, t);
-                unprojected += usize::from(g.is_none());
-                g
+        // Kept as the file holds it, in its own system; counted when it has no place in
+        // longitude/latitude.
+        if let (Some(g), Some(t)) = (&geometry, &to_lonlat) {
+            match crate::io::places_lonlat_extent(g, t) {
+                Some(e) => beyond += usize::from(e.beyond_lonlat()),
+                None => unprojected += 1,
             }
-            (g, _) => g,
-        };
+        }
         ds.push_next(geometry, attrs);
     }
+    let rounded: usize = rounded_dates.iter().sum();
+    if rounded > 0 {
+        report.messages.push(crate::loss::Note::loss(
+            crate::loss::LossCode::ChangedRounded,
+            format!(
+                "{rounded} serial date values were rounded to the nearest microsecond, in {}",
+                crate::io::named_fields(&ds.fields, &rounded_dates)
+            ),
+        ));
+    }
+    report.unread_dates = crate::source::unread_dates_note(&ds.fields, &unread_dates);
+    report.messages.extend(report.unread_dates.clone());
     if curves > 0 {
-        report.messages.push(format!("{curves} curved segments are drawn as straight lines"));
+        report.messages.push(crate::loss::Note::loss(
+            crate::loss::LossCode::ApproximatedCurve,
+            format!("{curves} curved segments are drawn as straight lines"),
+        ));
+    }
+    if let Some(c) = crs.filter(|_| to_lonlat.is_some()) {
+        report.messages.extend(crate::io::beyond_lonlat_note("features", beyond, c));
     }
     if unprojected > 0 {
         report
             .messages
-            .push(format!("{unprojected} features have coordinates outside their coordinate system: they are kept without geometry"));
+            .push(if unprojected == 1 {
+                "one feature has a place that can't be given in longitude/latitude (coordinates outside its coordinate system): it is kept as the file holds it, but doesn't draw".to_string()
+            } else {
+                format!("{unprojected} features have a place that can't be given in longitude/latitude (coordinates outside their coordinate system): they are kept as the file holds them, but don't draw")
+            });
     }
     if zm {
         // The table declares them for every shape.
         ds.drop_zm(&mut report, decoded);
     }
     if patches {
-        report.messages.push("3D multipatches are drawn as their footprints, with their lowest and highest Z in z_min and z_max, and the difference in height".into());
+        report.messages.push("3D multipatches are drawn as their footprints, with their lowest and highest Z in z_min and z_max, and the difference in height");
     }
     if no_footprint > 0 {
         report.messages.push(format!(
@@ -404,15 +506,15 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
             format!("{unmerged} multipatches whose faces couldn't be merged are drawn as the outline of their points")
         });
     }
+    if bad_geometries > 0 {
+        let what = if bad_geometries == 1 {
+            "1 feature had an unreadable or non-finite geometry and is kept without geometry".to_string()
+        } else {
+            format!("{bad_geometries} features had unreadable or non-finite geometries and are kept without geometry")
+        };
+        report.messages.push(crate::loss::Note::loss(crate::loss::LossCode::DroppedGeometry, what));
+    }
     Ok(Some((ds, report)))
-}
-
-/// Projects a geometry to longitude/latitude; `None` when a point can't be.
-fn to_lonlat_geometry(g: Geometry, t: &Transformer) -> Option<Geometry> {
-    let mut ok = true;
-    let out = g.map_coords(&|c| t.to_lonlat(c).unwrap_or(Coord::new(f64::NAN, f64::NAN)));
-    out.for_each_coord(|c: Coord| ok &= c.is_finite());
-    ok.then_some(out)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -608,6 +710,9 @@ struct Table {
 
 /// One field's value in a row: a value, or a geometry's bytes.
 struct Cell<'a> {
+    /// A stored, non-null date was invalid; the table read counts it by field.
+    invalid_date: bool,
+    rounded_date: bool,
     value: Value,
     blob: Option<&'a [u8]>,
 }
@@ -744,11 +849,20 @@ impl Table {
         for f in &self.fields {
             let null = f.null_bit.is_some_and(|bit| nulls.get(bit / 8).is_some_and(|b| b >> (bit % 8) & 1 == 1));
             if null || f.kind == Kind::ObjectId {
-                out.push(Cell { value: Value::Null, blob: None });
+                out.push(Cell { value: Value::Null, blob: None, invalid_date: false, rounded_date: false });
                 continue;
             }
             let text = |b: &[u8]| if self.utf8 { String::from_utf8_lossy(b).into_owned() } else { utf16(b) };
-            let cell = |value: Value| Cell { value, blob: None };
+            let cell = |value: Value| Cell { value, blob: None, invalid_date: false, rounded_date: false };
+            let date_cell = |days: f64, offset: Option<i16>, only: bool| {
+                let value = match gdb_datetime(days, offset) {
+                    Value::DateTime(t) if only && t.is_date() => Value::Date(t.date()),
+                    Value::DateTime(_) if only => Value::Null,
+                    v => v,
+                };
+                let rounded_date = !value.is_null() && serial_rounds(days);
+                Cell { invalid_date: value.is_null(), rounded_date, value, blob: None }
+            };
             out.push(match f.kind {
                 Kind::Int16 => cell(Value::Int(i64::from(c.i16()?))),
                 Kind::Int32 => cell(Value::Int(i64::from(c.i32()?))),
@@ -759,26 +873,18 @@ impl Table {
                     let n = usize::try_from(c.varuint()?).ok()?;
                     cell(Value::Text(text(c.bytes(n)?)))
                 }
-                Kind::Date => cell(date(c.f64()?, "YYYY-MM-DDTHH:mm:ss")),
-                Kind::DateOnly => cell(date(c.f64()?, "YYYY-MM-DD")),
+                Kind::Date => date_cell(c.f64()?, None, false),
+                Kind::DateOnly => date_cell(c.f64()?, None, true),
                 Kind::TimeOnly => cell(date(c.f64()?, "HH:mm:ss")),
                 Kind::DateTimeOffset => {
                     let days = c.f64()?;
                     let minutes = c.i16()?;
-                    cell(match date(days, "YYYY-MM-DDTHH:mm:ss") {
-                        Value::Text(s) => Value::Text(format!(
-                            "{s}{}{:02}:{:02}",
-                            if minutes < 0 { '-' } else { '+' },
-                            minutes.unsigned_abs() / 60,
-                            minutes.unsigned_abs() % 60
-                        )),
-                        v => v,
-                    })
+                    date_cell(days, Some(minutes), false)
                 }
                 Kind::Guid | Kind::GlobalId => cell(Value::Text(guid(c.bytes(16)?))),
                 Kind::Geometry => {
                     let n = usize::try_from(c.varuint()?).ok()?;
-                    Cell { value: Value::Null, blob: Some(c.bytes(n)?) }
+                    Cell { value: Value::Null, blob: Some(c.bytes(n)?), invalid_date: false, rounded_date: false }
                 }
                 Kind::Binary => {
                     let n = usize::try_from(c.varuint()?).ok()?;
@@ -794,6 +900,22 @@ impl Table {
 
 fn float(v: f64) -> Value {
     if v.is_finite() { Value::Float(v) } else { Value::Null }
+}
+
+/// Whether the floating-point serial has precision below the microsecond RustGIS stores.
+fn serial_rounds(days: f64) -> bool {
+    crate::date::serial_datetime(days, -25_569).is_some_and(|(_, rounded)| rounded)
+}
+
+/// FileGDB days count from 1899-12-30. Offset fields store local clock days and minutes east
+/// of UTC. Round the binary floating-point serial to microseconds, retaining its precision.
+fn gdb_datetime(days: f64, offset: Option<i16>) -> Value {
+    let Some((wall, _)) = crate::date::serial_datetime(days, -25_569) else { return Value::Null };
+    let t = match offset {
+        None => Some(wall),
+        Some(off) => wall.micros().checked_sub(i64::from(off) * 60_000_000).and_then(|v| crate::DateTime::with_offset(v, off)),
+    };
+    t.map(Value::DateTime).unwrap_or_default()
 }
 
 /// Days since 1899-12-30 as text in `fmt`.
@@ -878,6 +1000,12 @@ fn row_offsets(x: &[u8]) -> Result<Vec<(u64, usize)>> {
             }
         }
     }
+    // Check for duplicate offsets in place without allocating an auxiliary hash set.
+    out.sort_unstable_by_key(|&(_, offset)| offset);
+    if out.windows(2).any(|w| matches!(w, [(_, a), (_, b)] if a == b)) {
+        return Err(bad("duplicate row offset"));
+    }
+    out.sort_unstable_by_key(|&(row, _)| row);
     Ok(out)
 }
 
@@ -919,7 +1047,11 @@ fn decode_geometry(b: &[u8], def: &GeomDef, budget: &mut usize) -> std::result::
             if vx == 0 || vy == 0 {
                 return Ok(Decoded::Empty);
             }
-            Ok(Decoded::Geometry(Geometry::Point(Coord::new(x((vx - 1) as f64), y((vy - 1) as f64))), 0))
+            let (px, py) = (x((vx - 1) as f64), y((vy - 1) as f64));
+            if !px.is_finite() || !py.is_finite() {
+                return Err(());
+            }
+            Ok(Decoded::Geometry(Geometry::Point(Coord::new(px, py)), 0))
         }
         // Multipoints.
         8 | 18 | 20 | 28 | 53 => {
@@ -1026,7 +1158,11 @@ fn deltas(c: &mut Cur, n: usize, def: &GeomDef) -> std::result::Result<Vec<Coord
     for _ in 0..n {
         dx = dx.checked_add(c.varint().ok_or(())?).ok_or(())?;
         dy = dy.checked_add(c.varint().ok_or(())?).ok_or(())?;
-        pts.push(Coord::new(dx as f64 / def.xy_scale + def.x0, dy as f64 / def.xy_scale + def.y0));
+        let (x, y) = (dx as f64 / def.xy_scale + def.x0, dy as f64 / def.xy_scale + def.y0);
+        if !x.is_finite() || !y.is_finite() {
+            return Err(());
+        }
+        pts.push(Coord::new(x, y));
     }
     Ok(pts)
 }
@@ -1061,48 +1197,72 @@ pub(crate) fn signed_area(ring: &[Coord]) -> f64 {
 }
 
 /// A multipatch's faces, each its outer ring and then its holes: triangles from strips, fans and
-/// triangle lists, and rings. At most [`MAX_FACES`]; the flag says some were left out.
+/// triangle lists, and rings. At most [`MAX_FACES`] rings in total; the flag says some were left
+/// out.
 fn faces(parts: &[Vec<P3>], kinds: &[u64]) -> (Vec<Vec<Vec<P3>>>, bool) {
+    faces_limited(parts, kinds, MAX_FACES)
+}
+
+fn faces_limited(parts: &[Vec<P3>], kinds: &[u64], limit: usize) -> (Vec<Vec<Vec<P3>>>, bool) {
     let mut faces: Vec<Vec<Vec<P3>>> = Vec::new();
+    let mut rings = 0usize;
     let mut truncated = false;
     for (part, &kind) in parts.iter().zip(kinds) {
-        // Faces past the cap are left out, within a part too (one strip can hold millions).
-        let room = MAX_FACES.saturating_sub(faces.len());
+        // Faces and inner rings past the cap are left out, within a part too (one strip can hold millions).
+        let room = limit.saturating_sub(rings);
         let has = match kind {
             0 | 1 => part.len().saturating_sub(2),
             6 => part.len() / 3,
-            3 => 0,
             _ => 1,
         };
         if has > room {
             truncated = true;
         }
         if room == 0 {
-            break;
+            if truncated {
+                break;
+            }
+            continue;
         }
         match kind {
             // Triangle strip, fan, triangles.
-            0 => faces.extend(part.windows(3).take(room).map(|w| vec![w.to_vec()])),
+            0 => {
+                let take = part.len().saturating_sub(2).min(room);
+                faces.extend(part.windows(3).take(take).map(|w| vec![w.to_vec()]));
+                rings += take;
+            }
             1 => {
                 if let Some((first, rest)) = part.split_first() {
+                    let take = rest.len().saturating_sub(1).min(room);
                     faces.extend(
                         rest.windows(2)
                             .filter_map(|w| match w {
                                 [a, b] => Some(vec![vec![*first, *a, *b]]),
                                 _ => None,
                             })
-                            .take(room),
+                            .take(take),
                     );
+                    rings += take;
                 }
             }
-            6 => faces.extend(part.as_chunks::<3>().0.iter().take(room).map(|w| vec![w.to_vec()])),
+            6 => {
+                let take = (part.len() / 3).min(room);
+                faces.extend(part.as_chunks::<3>().0.iter().take(take).map(|w| vec![w.to_vec()]));
+                rings += take;
+            }
             // An inner ring is a hole in the face before.
-            3 => match faces.last_mut() {
-                Some(face) => face.push(part.clone()),
-                None => faces.push(vec![part.clone()]),
-            },
+            3 => {
+                match faces.last_mut() {
+                    Some(face) => face.push(part.clone()),
+                    None => faces.push(vec![part.clone()]),
+                }
+                rings += 1;
+            }
             // Outer, first and plain rings.
-            _ => faces.push(vec![part.clone()]),
+            _ => {
+                faces.push(vec![part.clone()]);
+                rings += 1;
+            }
         }
     }
     (faces, truncated)

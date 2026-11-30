@@ -5,8 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rustgis_ui_egui::rustgis_engine::data::diagnostics::Capture;
-use rustgis_ui_egui::{Inbox, RustGisApp, Services, Slot};
+use rustgis_ui_egui::rustgis_engine::{
+    data::diagnostics::{
+        Capture,
+        fetch_reason::{BROWSER_UNREACHABLE, LARGER_THAN, STALLED},
+    },
+    sources::message_with_address,
+};
+use rustgis_ui_egui::{FindChords, Inbox, RustGisApp, Services, Slot};
 
 use crate::parts::Notes;
 use wasm_bindgen::JsCast as _;
@@ -20,6 +26,8 @@ const DATA_EXTS: &[&str] = &[
     "csv",
     "tsv",
     "txt",
+    "dat",
+    "gz",
     "xlsx",
     "xlsm",
     "xlsb",
@@ -55,6 +63,11 @@ const DATA_EXTS: &[&str] = &[
     "tif",
     "tiff",
     "asc",
+    "grb",
+    "grib",
+    "grb2",
+    "grib2",
+    // SRTM height tiles and DTED are added below (`ELEVATION_EXTENSIONS`).
 ];
 const CANVAS_ID: &str = "rustgis_canvas";
 const LOADING_ID: &str = "rustgis_loading";
@@ -103,6 +116,7 @@ pub fn start() {
         let dirty = Rc::new(Cell::new(false));
         // Inside another page (`?embed`) the page holds the work, so leaving it doesn't ask.
         let embedded = flag(&query(), "embed");
+        let preview = shared_preview();
         if !embedded && let Err(e) = guard_unload(dirty.clone()) {
             log::error!("no unsaved-changes guard: {e}");
         }
@@ -125,14 +139,17 @@ pub fn start() {
                     let font_inbox: Inbox = Inbox::default();
                     let notes = Notes::default();
                     let q = query();
-                    let project = params(&q, "project", 1).into_iter().next();
+                    let allow_links = crate::embed::startup_links_allowed(embedded);
+                    let project = if allow_links { params(&q, "project", 1).into_iter().next() } else { None };
                     let mut app = RustGisApp::with_sample().with_services(services(
                         inbox.clone(),
                         font_inbox,
                         notes.clone(),
                         cc.egui_ctx.clone(),
                         embedded,
+                        preview,
                     ));
+                    app.embedded = embedded;
                     // Settings › Start-up, unless `?blank`, `?projection=EPSG:3010` (a preset id,
                     // `mercator`, `globe`) or `?extent=minLon,minLat,maxLon,maxLat` says otherwise
                     // for this visit.
@@ -159,27 +176,6 @@ pub fn start() {
                             None => log::warn!("?lang={code}: no such interface language; following the browser's"),
                         }
                     }
-                    // `?project=<url>` opens a native project or imports a GeoLibre map asynchronously.
-                    // Keep this startup path exclusive: other links could otherwise add data
-                    // to different maps depending on when the import completes.
-                    if let Some(url) = &project {
-                        if let Err(e) = app.run("ui.openUrl", serde_json::json!({"url": url})) {
-                            app.session.notify(format!("?project={url}: {e}"), true);
-                        }
-                        let skipped: Vec<&str> =
-                            ["data", "stac", "style", "tiles", "zarr"].into_iter().filter(|k| !params(&q, k, 1).is_empty()).collect();
-                        if !skipped.is_empty() {
-                            let list = skipped.iter().map(|k| format!("?{k}=")).collect::<Vec<_>>().join(", ");
-                            app.session.notify(
-                                rustgis_ui_egui::i18n::fmt(
-                                    "?project= opens a project or imports a map, so {list} links were left out",
-                                    &[("list", &list)],
-                                ),
-                                false,
-                            );
-                        }
-                    }
-                    let links = if project.is_some() { "" } else { q.as_str() };
                     // `#zoom/lat/lon/bearing/pitch` (a MapLibre map link) places the map; without
                     // it, `?extent=` or `?data=`, the first `?style=` opens at the style's own view.
                     let fragment = hash();
@@ -191,60 +187,97 @@ pub fn start() {
                         }
                         r.is_ok()
                     };
-                    let placed = linked || param(&q, "extent").is_some_and(|e| !e.is_empty()) || !params(links, "data", 1).is_empty();
-                    // `?data=<url>` (repeatable) adds data by web address, downloaded in the
-                    // background, the map zoomed to the first file that lands with something to
-                    // show (unless a `#` map link placed it); `?style=<url>` adds a MapLibre style;
-                    // `?tiles=<template>` a tile layer. Links that share a map. What fails is said
-                    // in a notice.
-                    for url in params(links, "data", 16) {
-                        if let Err(e) = app.run("ui.addUrl", serde_json::json!({"url": url, "zoom": !linked})) {
-                            app.session.notify(format!("?data={url}: {e}"), true);
+                    // `?embed` starts blank and receives its project over postMessage; startup
+                    // address parameters run only in standalone visits.
+                    if allow_links {
+                        // `?project=<url>` opens a native project or imports a GeoLibre map asynchronously.
+                        // Keep this startup path exclusive: other links could otherwise add data
+                        // to different maps depending on when the import completes.
+                        if let Some(url) = &project {
+                            if let Err(e) = app.run("ui.openUrl", serde_json::json!({"url": url})) {
+                                app.session.notify(format!("?project={}", message_with_address(url, &e)), true);
+                            }
+                            let skipped: Vec<&str> =
+                                ["data", "stac", "style", "tiles", "zarr"].into_iter().filter(|k| !params(&q, k, 1).is_empty()).collect();
+                            if !skipped.is_empty() {
+                                let list = skipped.iter().map(|k| format!("?{k}=")).collect::<Vec<_>>().join(", ");
+                                app.session.notify(
+                                    rustgis_ui_egui::i18n::fmt(
+                                        "?project= opens a project or imports a map, so {list} links were left out",
+                                        &[("list", &list)],
+                                    ),
+                                    false,
+                                );
+                            }
                         }
-                    }
-                    // `?stac=<url>`: a STAC item (its default asset is added, signed when it is a
-                    // Planetary Computer one) or a collection (STAC Search opens on it).
-                    // One link: the dialog follows one document at a time, so others are said to
-                    // be skipped rather than lost.
-                    let stac = params(links, "stac", 4);
-                    if let Some(url) = stac.first()
-                        && let Err(e) = app.run("ui.stacLink", serde_json::json!({"url": url}))
-                    {
-                        app.session.notify(format!("?stac={url}: {e}"), true);
-                    }
-                    if stac.len() > 1 {
-                        app.session.notify(format!("only the first ?stac= link is opened ({} more were left out)", stac.len() - 1), false);
-                    }
-                    let mut style_view = project.is_none() && !placed;
-                    for (key, kind) in [("style", Some("style")), ("tiles", None)] {
-                        for url in params(links, key, 8) {
-                            let mut p = serde_json::json!({"url": url});
-                            if let Some(kind) = kind {
-                                p["kind"] = serde_json::json!(kind);
-                                if style_view {
-                                    p["view"] = serde_json::json!(true);
+                        let links = if project.is_some() { "" } else { q.as_str() };
+                        let placed = linked || param(&q, "extent").is_some_and(|e| !e.is_empty()) || !params(links, "data", 1).is_empty();
+                        // `?data=<url>` (repeatable) adds data by web address, downloaded in the
+                        // background, the map zoomed to the first file that lands with something to
+                        // show (unless a `#` map link placed it); `?style=<url>` adds a MapLibre style;
+                        // `?tiles=<template>` a tile layer. Links that share a map. What fails is said
+                        // in a notice.
+                        for url in params(links, "data", 16) {
+                            if let Err(e) = app.run("ui.addUrl", serde_json::json!({"url": url, "zoom": !linked})) {
+                                app.session.notify(format!("?data={}", message_with_address(&url, &e)), true);
+                            }
+                        }
+                        // `?stac=<url>`: a STAC item (its default asset is added, signed when it is a
+                        // Planetary Computer one) or a collection (STAC Search opens on it).
+                        // One link: the dialog follows one document at a time, so others are said to
+                        // be skipped rather than lost.
+                        let stac = params(links, "stac", 4);
+                        if let Some(url) = stac.first()
+                            && let Err(e) = app.run("ui.stacLink", serde_json::json!({"url": url}))
+                        {
+                            app.session.notify(format!("?stac={}", message_with_address(url, &e)), true);
+                        }
+                        if stac.len() > 1 {
+                            app.session
+                                .notify(format!("only the first ?stac= link is opened ({} more were left out)", stac.len() - 1), false);
+                        }
+                        let mut style_view = project.is_none() && !placed;
+                        for (key, kind) in [("style", Some("style")), ("tiles", None)] {
+                            for url in params(links, key, 8) {
+                                let mut p = serde_json::json!({"url": url});
+                                if let Some(kind) = kind {
+                                    p["kind"] = serde_json::json!(kind);
+                                    if style_view {
+                                        p["view"] = serde_json::json!(true);
+                                    }
+                                }
+                                match app.run("map.addTiles", p) {
+                                    // The first style added opens at its view, not one that failed.
+                                    Ok(_) => style_view &= kind.is_none(),
+                                    Err(e) => app.session.notify(format!("?{key}={}", message_with_address(&url, &e)), true),
                                 }
                             }
-                            match app.run("map.addTiles", p) {
-                                // The first style added opens at its view, not one that failed.
-                                Ok(_) => style_view &= kind.is_none(),
-                                Err(e) => app.session.notify(format!("?{key}={url}: {e}"), true),
-                            }
                         }
+                        // `?zarr=<url>` opens Add Zarr Variable on a store, its variables listed.
+                        // Read as `?data=` is, so a `+` in the address stays a `+`.
+                        if let Some(url) = params(links, "zarr", 1).into_iter().next()
+                            && let Err(e) = app.run("ui.addZarr", serde_json::json!({"address": url}))
+                        {
+                            app.session.notify(format!("?zarr={}", message_with_address(&url, &e)), true);
+                        }
+                        // `?registry=<url>` opens the Plugin Manager on another plugin registry for this
+                        // visit (a pull request's preview, say); installing still asks as usual.
+                        if let Some(url) = param(&q, "registry").filter(|u| !u.is_empty())
+                            && let Err(e) = app.run("ui.plugins", serde_json::json!({"open": true, "registry": url, "tab": "browse"}))
+                        {
+                            log::warn!("?registry={url}: {e}");
+                        }
+                    } else {
+                        crate::embed::notify_skipped_startup_links(&mut app.session, &q, embedded);
                     }
-                    // `?zarr=<url>` opens Add Zarr Variable on a store, its variables listed.
-                    // Read as `?data=` is, so a `+` in the address stays a `+`.
-                    if let Some(url) = params(links, "zarr", 1).into_iter().next()
-                        && let Err(e) = app.run("ui.addZarr", serde_json::json!({"address": url}))
-                    {
-                        app.session.notify(format!("?zarr={url}: {e}"), true);
-                    }
-                    // `?registry=<url>` opens the Plugin Manager on another plugin registry for this
-                    // visit (a pull request's preview, say); installing still asks as usual.
-                    if let Some(url) = param(&q, "registry").filter(|u| !u.is_empty())
-                        && let Err(e) = app.run("ui.plugins", serde_json::json!({"open": true, "registry": url, "tab": "browse"}))
-                    {
-                        log::warn!("?registry={url}: {e}");
+                    if preview {
+                        app.session.notify(
+                            rustgis_ui_egui::tl!(
+                                "This is a pull request preview. Previews share the browser's storage with each other, so this one saves nothing there: settings, AI provider keys and addresses, and plugin settings last until the page closes."
+                            )
+                            .to_string(),
+                            false,
+                        );
                     }
                     let embed = if embedded {
                         match Embed::listen(cc.egui_ctx.clone()) {
@@ -265,7 +298,13 @@ pub fn start() {
             match result {
                 Ok(()) => el.remove(),
                 Err(e) => {
-                    el.set_inner_html(&format!("<p>KHGIS failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>"))
+                    el.set_text_content(None);
+                    for line in [format!("KHGIS failed to start: {e:?}"), "A browser with WebGPU or WebGL2 is required.".into()] {
+                        if let Ok(p) = document.create_element("p") {
+                            p.set_text_content(Some(&line));
+                            let _ = el.append_child(&p);
+                        }
+                    }
                 }
             }
         }
@@ -317,13 +356,14 @@ struct WebShell {
     embed: Option<Embed>,
     /// The app's Ctrl (⌘) shortcuts, kept current for [`keep_app_shortcuts`].
     taken: TakenKeys,
-    /// [`RustGisApp::shortcuts_fingerprint`] when `taken` was last filled.
-    taken_print: Option<u64>,
+    /// [`RustGisApp::shortcuts_fingerprint`] and [`RustGisApp::script_find_keys`] when `taken`
+    /// was last filled.
+    taken_print: Option<(u64, FindChords)>,
 }
 
-/// The app's Ctrl (⌘) shortcuts as (Alt, Shift, key): [`RustGisApp::command_keys`], shared with
-/// the page's key listener.
-type TakenKeys = Rc<RefCell<Vec<(bool, bool, egui::Key)>>>;
+/// The app's Ctrl (⌘) shortcuts as (Alt, Shift, key), [`RustGisApp::command_keys`], and the Script
+/// box's find chords, [`RustGisApp::script_find_keys`], shared with the page's key listener.
+type TakenKeys = Rc<RefCell<(Vec<(bool, bool, egui::Key)>, FindChords)>>;
 
 /// The link to the page that embeds the app (`?embed`; see `embed.rs`).
 struct Embed {
@@ -347,8 +387,12 @@ impl Embed {
             if !e.source().is_some_and(|s| js_sys::Object::is(&s, &from)) {
                 return;
             }
+            let sender = e.origin();
+            if !crate::embed::valid_origin(&sender) {
+                return;
+            }
             let mut origin = o.borrow_mut();
-            if origin.as_deref().is_some_and(|known| known != e.origin()) {
+            if origin.as_deref().is_some_and(|known| known != sender) {
                 return;
             }
             let Some(text) = js_sys::JSON::stringify(&e.data()).ok().and_then(|t| t.as_string()) else {
@@ -358,7 +402,7 @@ impl Embed {
                 return;
             };
             if crate::embed::parse(&value).is_some() {
-                origin.get_or_insert_with(|| e.origin());
+                origin.get_or_insert(sender);
                 q.borrow_mut().push(value);
                 ctx.request_repaint();
             }
@@ -414,14 +458,26 @@ impl Embed {
             (true, _) => match app.session.peer_text(rustgis_engine::Peer::Embedder) {
                 Ok((text, report)) => {
                     self.answer(&crate::embed::project(&text));
-                    for notice in report.notices() {
-                        app.session.notify(notice, false);
-                    }
+                    report.notify(&mut app.session);
                 }
                 Err(e) => app.session.notify(e, true),
             },
             (false, Some(wait)) => ctx.request_repaint_after(wait),
             (false, None) => {}
+        }
+    }
+}
+
+impl WebShell {
+    /// Keeps the key listener's shortcuts current: the shortcuts can be changed in the app, and
+    /// the Script box takes its find chords only while it has the focus. Rebuilt only when one of
+    /// them changed.
+    fn follow_keys(&mut self, ctx: &egui::Context) {
+        let find = self.app.script_find_keys(ctx);
+        let print = (self.app.shortcuts_fingerprint(), find);
+        if self.taken_print.as_ref() != Some(&print) {
+            *self.taken.borrow_mut() = (self.app.command_keys(), print.1.clone());
+            self.taken_print = Some(print);
         }
     }
 }
@@ -457,24 +513,34 @@ impl eframe::App for WebShell {
         }
         self.app.logic(ctx);
         self.dirty.set(self.app.session.dirty());
-        // The shortcuts can be changed in the app: the key listener follows, rebuilt only when
-        // the keymap changed.
-        let print = self.app.shortcuts_fingerprint();
-        if self.taken_print != Some(print) {
-            self.taken_print = Some(print);
-            *self.taken.borrow_mut() = self.app.command_keys();
-        }
+        self.follow_keys(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.app.ui(ui);
+        // The pass may have moved the focus into the Script box, or out of it: a key pressed
+        // before the next frame's `logic` is judged by where the focus is now.
+        self.follow_keys(ui.ctx());
     }
 }
 
 /// Reads files picked or dropped together into the inbox, all at once, each Shapefile's loose
 /// parts zipped into one (`gather_shapefiles`) so it opens as a layer; `mark` starts each name.
-pub(crate) async fn read_together(files: Vec<web_sys::File>, mark: &str, inbox: &Inbox, notes: Notes) {
+pub(crate) async fn read_together(mut files: Vec<web_sys::File>, mark: &str, inbox: &Inbox, notes: Notes) {
     let mut read = Vec::new();
+    // The assistant's pictures: no more are read than a message takes, and those left out, or
+    // too large, are said once each kind.
+    let pictures = mark == rustgis_ui_egui::ASSISTANT_PICK;
+    let most = rustgis_ui_egui::rustgis_assistant::attach::MAX_PER_MESSAGE;
+    if pictures && files.len() > most {
+        let names: Vec<String> = files.drain(most..).map(|f| f.name()).collect();
+        let text = rustgis_ui_egui::i18n::fmt(
+            "{names} weren't attached: a message takes at most {n} pictures",
+            &[("names", &names.join(", ")), ("n", &most.to_string())],
+        );
+        notes.lock().unwrap_or_else(|e| e.into_inner()).push((text, true));
+    }
+    let mut too_large = Vec::new();
     for file in files {
         let name = file.name();
         let shortcut = mark == rustgis_ui_egui::SHORTCUT_PICK || (mark.is_empty() && name.to_ascii_lowercase().ends_with(".rgisshortcuts"));
@@ -485,17 +551,102 @@ pub(crate) async fn read_together(files: Vec<web_sys::File>, mark: &str, inbox: 
                 .push((rustgis_ui_egui::tl!("Shortcut file exceeds the size limit.").into(), true));
             continue;
         }
+        if mark == rustgis_ui_egui::SCRIPT_PICK && file.size() > rustgis_ui_egui::SCRIPT_FILE_MAX_BYTES as f64 {
+            let text = rustgis_ui_egui::i18n::fmt("{file} is larger than 1 MB", &[("file", &name)]);
+            notes.lock().unwrap_or_else(|e| e.into_inner()).push((text, true));
+            continue;
+        }
+        if pictures && file.size() > rustgis_ui_egui::ASSISTANT_FILE_MAX_BYTES as f64 {
+            too_large.push(name);
+            continue;
+        }
+        if mark.starts_with(rustgis_ui_egui::MARKER_PICK) && file.size() > rustgis_ui_egui::MARKER_FILE_MAX_BYTES as f64 {
+            notes.lock().unwrap_or_else(|e| e.into_inner()).push((rustgis_ui_egui::marker_file_too_large().into(), true));
+            continue;
+        }
         if let Some(bytes) = crate::parts::read_file(file, notes.clone()).await {
             read.push((name, bytes));
         }
+    }
+    if let Some(first) = too_large.first() {
+        let why = rustgis_ui_egui::rustgis_assistant::attach::too_large(first.clone());
+        let text = if too_large.len() == 1 {
+            rustgis_ui_egui::i18n::note(&why)
+        } else {
+            // In logical order inside the count's message, which is put in display form once.
+            let first = rustgis_ui_egui::i18n::note_raw(&why);
+            rustgis_ui_egui::i18n::fmt(
+                "{n} pictures weren't attached, such as {first}",
+                &[("n", &too_large.len().to_string()), ("first", &first)],
+            )
+        };
+        notes.lock().unwrap_or_else(|e| e.into_inner()).push((text, true));
+    }
+    // A request something waits on (Import DXF, a marker's «Image…») with nothing read, its
+    // picker cancelled or its file refused or unread, is answered empty: it stops waiting.
+    if (mark.starts_with(rustgis_ui_egui::DXF_PICK) || mark.starts_with(rustgis_ui_egui::MARKER_PICK)) && read.is_empty() {
+        inbox.lock().unwrap_or_else(|e| e.into_inner()).push((mark.to_string(), Vec::new()));
     }
     let (read, problems) = rustgis_ui_egui::rustgis_engine::data::io::gather_shapefiles(read);
     notes.lock().unwrap_or_else(|e| e.into_inner()).extend(problems.into_iter().map(|p| (p, true)));
     inbox.lock().unwrap_or_else(|e| e.into_inner()).extend(read.into_iter().map(|(name, bytes)| (format!("{mark}{name}"), bytes)));
 }
 
+/// A pull request preview (`<meta name="rustgis-preview">`, added by the workflow that publishes
+/// it). Every preview shares one origin with every other, whose pages are unreviewed code: what
+/// one saves in the browser, another can read or change. A preview therefore keeps its settings
+/// in memory for the visit (`embed::visit_prefs`) and reads nothing saved there; `index.html`
+/// clears what earlier previews left and installs no service worker.
+fn shared_preview() -> bool {
+    web_sys::window().and_then(|w| w.document()).and_then(|d| d.query_selector("meta[name=\"rustgis-preview\"]").ok().flatten()).is_some()
+}
+
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window().and_then(|w| w.local_storage().ok().flatten())
+}
+
+/// Where plugins keep what they remember (`host.settings`, `host.setSettings`): one localStorage
+/// entry per plugin, `rustgis.plugin-settings.<id>`; embedded or in a pull request preview, memory
+/// for the visit (as the preferences are: the page that embeds the app must not read what the user
+/// saved on the site, and another preview must not read or change what this one saved).
+/// A failure is reported to the plugin as a fixed text: what the browser's exception holds could
+/// include what was being saved.
+fn plugin_settings_storage(embedded: bool) -> rustgis_ui_egui::rustgis_engine::plugins::settings::BrowserStorage {
+    use rustgis_ui_egui::rustgis_engine::plugins::settings::BrowserStorage;
+    if embedded {
+        let kept = Rc::new(RefCell::new(HashMap::<String, String>::new()));
+        let (read, write, remove) = (kept.clone(), kept.clone(), kept);
+        return BrowserStorage {
+            read: Box::new(move |id: &str| -> Result<Option<String>, String> { Ok(read.borrow().get(id).cloned()) }),
+            write: Box::new(move |id: &str, text: &str| -> Result<(), String> {
+                write.borrow_mut().insert(id.to_string(), text.to_string());
+                Ok(())
+            }),
+            remove: Box::new(move |id: &str| -> Result<(), String> {
+                remove.borrow_mut().remove(id);
+                Ok(())
+            }),
+        };
+    }
+    fn local_storage() -> Result<web_sys::Storage, String> {
+        storage().ok_or_else(|| "the browser's storage isn't available".to_string())
+    }
+    fn key(id: &str) -> String {
+        format!("rustgis.plugin-settings.{id}")
+    }
+    BrowserStorage {
+        read: Box::new(|id: &str| -> Result<Option<String>, String> {
+            local_storage()?.get_item(&key(id)).map_err(|_| "the browser refused the read".to_string())
+        }),
+        write: Box::new(|id: &str, text: &str| -> Result<(), String> {
+            local_storage()?
+                .set_item(&key(id), text)
+                .map_err(|_| "the browser refused the write (its storage may be full or blocked)".to_string())
+        }),
+        remove: Box::new(|id: &str| -> Result<(), String> {
+            local_storage()?.remove_item(&key(id)).map_err(|_| "the browser refused the removal".to_string())
+        }),
+    }
 }
 
 /// Decodes a PNG, JPEG or WebP picture with the browser's decoder (`createImageBitmap`, off the
@@ -545,7 +696,8 @@ fn read_bitmap(bitmap: &web_sys::ImageBitmap, w: u32, h: u32) -> Result<Vec<u8>,
 /// How long a tile or document fetch may go without anything coming in: the answer's headers,
 /// or the next part of its body. A slow but steady answer is never cut off; one that stalls is
 /// given up, so it doesn't stay under way forever, holding its server's place in the queue.
-/// Downloads the user asked for have none.
+/// So is a picture the pop-up fetches. Downloads the user asked for have none
+/// (`cache::gives_up_when_stalled`).
 const STALL_MS: i32 = 30_000;
 
 /// What a step of a fetch waits for, or `None` once it has gone [`STALL_MS`] with nothing (the
@@ -614,42 +766,59 @@ async fn fetch_reached(
     let mut diagnostics = RequestDiagnostics::with_capture(url, "GET", capture);
     diagnostics.omit_statuses(omit);
     let answer = async {
-        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{address, cache, logins};
+        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{address, cache, copernicus, logins};
         let (promise, abort, range, tail, max, url, bound, authenticated) = crate::request::prepare_and_send(
             &still,
             || async {
                 let window = web_sys::window().ok_or("no window")?;
+                let gives_up = cache::gives_up_when_stalled(url, ceiling);
                 // A data download carries its caller's budget (at most MAX_DOWNLOAD); other fetches use 64 MB.
                 let (url, limit) = cache::split_download_limit(url);
                 let max = limit.map(|n| n as u64).unwrap_or(64 << 20);
                 let (url, tail) = cache::split_tail(url);
                 let (url, range) = cache::split_range(url);
-                // An `s3://` address becomes its web address, and a request to an S3 connection's endpoint
-                // is signed (the bucket's CORS rules must allow the Authorization and x-amz-* headers).
-                logins::check(url).map_err(str::to_string)?;
+                if let Some((a, b)) = range
+                    && cache::range_len(a, b).is_none()
+                {
+                    return Err("byte range is inverted or its length overflows".into());
+                }
+                // Share native GET routing: explicit service logins outrank implicit S3 endpoint signing.
                 let bound = url;
-                let prepared = rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::s3::prepare(logins::inner(url))?;
+                let prepared = cache::prepare_get(url)?;
                 let url = prepared.url.as_str();
                 let destination = check_destination(url, ceiling)?;
+                // A connection's own ArcGIS token (already in the login's address) outranks the portal
+                // sign-in: with one applied, the sign-in's token is neither renewed nor added.
+                let target = logins::inherit(bound, url);
+                let bare = prepared.bare();
+                let mut login = if bare { None } else { logins::apply(&target).map_err(str::to_string)? };
+                let explicit = login.as_ref().is_some_and(|applied| applied.arcgis);
                 // An ArcGIS sign-in's token, for the portal and the servers it covers, renewed first when it
                 // is about to expire. It goes as the request's `token` parameter, not a header: ArcGIS's
                 // query endpoints answer the header's CORS preflight with an error.
-                if !prepared.signed {
+                if !bare && !explicit {
                     crate::arcgis::renew_if_due(url, still.clone()).await;
+                    crate::copernicus::renew_if_due(url, still.clone()).await;
                     cache::check_still(&still)?;
+                    // The renewal suspended this request: its login is looked at once more.
+                    login = logins::apply(&target).map_err(str::to_string)?;
                 }
-                let target = logins::inherit(bound, url);
-                let login = if prepared.signed { None } else { logins::apply(&target).map_err(str::to_string)? };
                 let login_url = login.as_ref().map_or(url, |applied| applied.url.as_str());
-                let arcgis =
-                    if prepared.signed { None } else { rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::arcgis_auth::with_token(login_url) };
+                let arcgis = if bare || explicit {
+                    None
+                } else {
+                    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::arcgis_auth::with_token(login_url)
+                };
+                // A Copernicus Data Space sign-in's token goes to its data hosts only, as on the
+                // desktop; the request then refuses any redirect, so it never leaves them.
+                let copernicus = crate::request::copernicus_authorization(bare, login.is_some(), url);
                 // Only the request carries credentials: messages and cache keys keep the original address.
                 let request = arcgis.as_deref().unwrap_or(login_url);
                 // URL parsing in a browser can normalize a numeric or escaped hostname. Judge
                 // that actual destination against the already checked, prepared address.
                 let normalized = web_sys::Url::new(request).map_err(|_| "not a valid request address")?;
                 address::check_reach(&normalized.href(), ceiling)?;
-                let authenticated = prepared.signed || arcgis.is_some() || login.is_some();
+                let authenticated = prepared.signed || arcgis.is_some() || login.is_some() || copernicus.is_some();
                 let err = |e: wasm_bindgen::JsValue| {
                     if authenticated { "the browser couldn't process the authenticated request".to_string() } else { format!("{e:?}") }
                 };
@@ -660,12 +829,12 @@ async fn fetch_reached(
                     (None, None) => None,
                 };
                 let init = web_sys::RequestInit::new();
-                // A tile or document that stalls is given up (see `STALL_MS`).
-                let abort = if limit.is_none() { web_sys::AbortController::new().ok() } else { None };
+                // A tile, document or picture that stalls is given up (see `STALL_MS`).
+                let abort = if gives_up { web_sys::AbortController::new().ok() } else { None };
                 if let Some(a) = &abort {
                     init.set_signal(Some(&a.signal()));
                 }
-                if asked.is_some() || !prepared.headers.is_empty() || login_header.is_some() {
+                if asked.is_some() || !prepared.headers.is_empty() || login_header.is_some() || copernicus.is_some() {
                     let headers = web_sys::Headers::new().map_err(err)?;
                     if let Some(r) = &asked {
                         headers.set("Range", r).map_err(err)?;
@@ -678,13 +847,17 @@ async fn fetch_reached(
                     if let Some((name, value)) = login_header {
                         headers.set(name, value).map_err(err)?;
                     }
+                    if let Some(auth) = &copernicus {
+                        headers.set("Authorization", auth).map_err(err)?;
+                    }
                     init.set_headers(&headers);
                 }
                 // Fetch hides a manual redirect's Location, so the app cannot check its next
                 // destination. Refuse it instead of letting the browser follow it unchecked.
                 init.set_redirect(if authenticated { web_sys::RequestRedirect::Error } else { web_sys::RequestRedirect::Manual });
                 // A credential-bearing address goes nowhere else: no referrer from it, no cookies with it.
-                if arcgis.is_some() || login.is_some() {
+                // An anonymous request sends no cookies either.
+                if arcgis.is_some() || login.is_some() || copernicus.is_some() || prepared.anonymous {
                     init.set_referrer_policy(web_sys::ReferrerPolicy::NoReferrer);
                     init.set_credentials(web_sys::RequestCredentials::Omit);
                 }
@@ -698,7 +871,7 @@ async fn fetch_reached(
         let err = |e: wasm_bindgen::JsValue| {
             if authenticated { "the browser couldn't process the authenticated request".to_string() } else { format!("{e:?}") }
         };
-        let stalled = || format!("nothing came in {} seconds", STALL_MS / 1000);
+        let stalled = || format!("{STALLED} {} seconds", STALL_MS / 1000);
         let result = async {
             // A refused fetch is an opaque TypeError ("Failed to fetch") by design. Keep its message
             // only on requests without a login: even a browser's error may repeat credentials.
@@ -715,13 +888,17 @@ async fn fetch_reached(
                         e.dyn_ref::<js_sys::Error>().map(|e| String::from(e.message())).unwrap_or_else(|| err(e))
                     };
                     format!(
-                        "the browser couldn't reach it (offline, blocked by a browser extension or the network, or the server doesn't accept requests from web pages): {why}"
+                        "{BROWSER_UNREACHABLE} (offline, blocked by a browser extension or the network, or the server doesn't accept requests from web pages): {why}"
                     )
                 })?
                 .dyn_into()
                 .map_err(err)?;
             diagnostics.answered(resp.status());
             check_redirect(&resp)?;
+            // A data host refusing the request (or the token): say what to do.
+            if resp.status() == 401 && copernicus::is_data_host(&url) {
+                return Err(copernicus::refused_message(&url));
+            }
             if !resp.ok() {
                 return Err(refused(&resp));
             }
@@ -735,7 +912,7 @@ async fn fetch_reached(
             // holds the whole file (a small archive), checked once it's read; else no ranges.
             let whole = range.is_some() && resp.status() != 206;
             if range.is_some_and(|(a, _)| whole && a > 0) {
-                return Err(format!("{url}: {}", cache::NO_RANGES));
+                return Err(message_with_address(&url, cache::NO_RANGES));
             }
             // Fonts are at most about 10 MB and plugins 64 MB; refuse anything larger than allowed, by
             // header when there is one and by the downloaded size otherwise.
@@ -744,7 +921,7 @@ async fn fetch_reached(
             {
                 // The last bytes asked for and a longer file answered: no ranges, so it is downloaded whole.
                 if whole_tail.is_some() {
-                    return Err(format!("{url}: {}", cache::NO_RANGES));
+                    return Err(message_with_address(&url, cache::NO_RANGES));
                 }
                 return Err(format!("{len} bytes is too large"));
             }
@@ -772,9 +949,9 @@ async fn fetch_reached(
                     if (bytes.len() + n) as u64 > max {
                         let _ = reader.cancel();
                         if whole_tail.is_some() {
-                            return Err(format!("{url}: {}", cache::NO_RANGES));
+                            return Err(message_with_address(&url, cache::NO_RANGES));
                         }
-                        return Err(format!("larger than {max} bytes"));
+                        return Err(format!("{LARGER_THAN} {max} bytes"));
                     }
                     let at = bytes.len();
                     bytes.resize(at + n, 0);
@@ -784,10 +961,10 @@ async fn fetch_reached(
             if let Some((a, b)) = range.filter(|_| whole)
                 && bytes.len() as u64 > b - a + 1
             {
-                return Err(format!("{url}: {}", cache::NO_RANGES));
+                return Err(message_with_address(&url, cache::NO_RANGES));
             }
             if whole_tail.is_some_and(|n| bytes.len() as u64 > n) {
-                return Err(format!("{url}: {}", cache::NO_RANGES));
+                return Err(message_with_address(&url, cache::NO_RANGES));
             }
             Ok(cache::Fetched { bytes, origin: address::Origin::named(&url).retain_binding(&bound)? })
         }
@@ -804,14 +981,15 @@ async fn fetch_reached(
 /// following redirects; an error status is `HTTP <status>`.
 async fn post_json(
     url: &str,
+    ceiling: rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::address::Reach,
     body: &str,
     capture: Capture,
     still: Option<rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::Still>,
-) -> Result<Vec<u8>, String> {
+) -> Result<rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::Fetched, String> {
     use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{cache::RequestDiagnostics, failure::Failure};
     let mut diagnostics = RequestDiagnostics::with_capture(url, "POST", capture);
     let answer = async {
-        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{address, cache, logins, s3};
+        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{cache, logins, s3};
         let (promise, authenticated) = crate::request::prepare_and_send(
             &still,
             || async {
@@ -822,10 +1000,13 @@ async fn post_json(
                 if prepared.signed {
                     return Err("S3 signed JSON POST requests are not supported.".into());
                 }
-                let target = logins::inherit(url, &prepared.url);
-                let login = logins::apply(&target).map_err(str::to_string)?;
-                let request = prepared.url.as_str();
-                check_destination(request, address::Reach::Local)?;
+                let destination = check_destination(&prepared.url, ceiling)?;
+                let target = logins::inherit(url, &destination);
+                let login = if prepared.anonymous { None } else { logins::apply(&target).map_err(str::to_string)? };
+                let request = match &login {
+                    Some(applied) => check_destination(&applied.url, ceiling)?,
+                    None => destination,
+                };
                 let err = |e: wasm_bindgen::JsValue| {
                     if login.is_some() { "the browser couldn't process the authenticated request".to_string() } else { format!("{e:?}") }
                 };
@@ -844,11 +1025,12 @@ async fn post_json(
                 }
                 init.set_headers(&headers);
                 init.set_body(&wasm_bindgen::JsValue::from_str(body));
-                if login.is_some() {
+                // No referrer from a credential-bearing address; an anonymous request sends no cookies.
+                if login.is_some() || prepared.anonymous {
                     init.set_referrer_policy(web_sys::ReferrerPolicy::NoReferrer);
                     init.set_credentials(web_sys::RequestCredentials::Omit);
                 }
-                Ok((window, request.to_string(), init, login.is_some()))
+                Ok((window, request, init, login.is_some()))
             },
             |(window, request, init, authenticated)| (window.fetch_with_str_and_init(&request, &init), authenticated),
         )
@@ -859,7 +1041,7 @@ async fn post_json(
         let result = async {
             let resp: web_sys::Response = wasm_bindgen_futures::JsFuture::from(promise)
                 .await
-                .map_err(|_| "the browser couldn't reach it (offline, or the server doesn't accept requests from web pages)".to_string())?
+                .map_err(|_| format!("{BROWSER_UNREACHABLE} (offline, or the server doesn't accept requests from web pages)"))?
                 .dyn_into()
                 .map_err(err)?;
             diagnostics.answered(resp.status());
@@ -871,7 +1053,14 @@ async fn post_json(
             if bytes.length() as usize > cache::MAX_BYTES {
                 return Err(format!("{} bytes is too large", bytes.length()));
             }
-            Ok(bytes.to_vec())
+            let destination = check_destination(&resp.url(), ceiling)?;
+            let origin = cache::Fetched {
+                bytes: bytes.to_vec(),
+                origin: rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::address::Origin::named(&destination)
+                    .retain_binding(url)?
+                    .narrow_reach(ceiling),
+            };
+            Ok(origin)
         }
         .await;
         cache::check_still(&still)?;
@@ -887,13 +1076,14 @@ async fn post_json(
 /// (`Access-Control-Expose-Headers`); without it, the header is read as any other file's.
 async fn head(
     url: &str,
+    ceiling: rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::address::Reach,
     capture: Capture,
     still: Option<rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::Still>,
 ) -> Result<rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::Head, String> {
     use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{cache::RequestDiagnostics, failure::Failure};
     let mut diagnostics = RequestDiagnostics::with_capture(url, "HEAD", capture);
     let answer = async {
-        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{address, cache, logins, s3};
+        use rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::{cache, logins, s3};
         let sent = crate::request::prepare_and_send(
             &still,
             || async {
@@ -905,11 +1095,13 @@ async fn head(
                 if prepared.signed {
                     return Ok(None);
                 }
-                let url = prepared.url.as_str();
-                check_destination(url, address::Reach::Local)?;
-                let target = logins::inherit(bound, url);
-                let login = logins::apply(&target).map_err(str::to_string)?;
-                let request = login.as_ref().map_or(url, |applied| applied.url.as_str());
+                let destination = check_destination(&prepared.url, ceiling)?;
+                let target = logins::inherit(bound, &destination);
+                let login = if prepared.anonymous { None } else { logins::apply(&target).map_err(str::to_string)? };
+                let request = match &login {
+                    Some(applied) => check_destination(&applied.url, ceiling)?,
+                    None => destination.clone(),
+                };
                 let err = |e: wasm_bindgen::JsValue| {
                     if login.is_some() { "the browser couldn't process the authenticated request".to_string() } else { format!("{e:?}") }
                 };
@@ -929,11 +1121,12 @@ async fn head(
                     }
                     init.set_headers(&headers);
                 }
-                if login.is_some() {
+                // No referrer from a credential-bearing address; an anonymous request sends no cookies.
+                if login.is_some() || prepared.anonymous {
                     init.set_referrer_policy(web_sys::ReferrerPolicy::NoReferrer);
                     init.set_credentials(web_sys::RequestCredentials::Omit);
                 }
-                Ok(Some((window, request.to_string(), init, url.to_string(), login.is_some())))
+                Ok(Some((window, request, init, destination, login.is_some())))
             },
             |request| {
                 request.map(|(window, request, init, url, authenticated)| {
@@ -949,7 +1142,7 @@ async fn head(
         let result = async {
             let resp: web_sys::Response = wasm_bindgen_futures::JsFuture::from(promise)
                 .await
-                .map_err(|_| "the browser couldn't reach it (offline, or the server doesn't accept requests from web pages)".to_string())?
+                .map_err(|_| format!("{BROWSER_UNREACHABLE} (offline, or the server doesn't accept requests from web pages)"))?
                 .dyn_into()
                 .map_err(err)?;
             diagnostics.answered(resp.status());
@@ -1001,13 +1194,15 @@ async fn http(
     let limit = reply_limit(&req);
     let err = |e: wasm_bindgen::JsValue| format!("{e:?}");
     if !allowed_url(&req.url) {
-        return Err(format!("{}: only HTTPS addresses, or plain HTTP on this computer or network, are allowed", req.url).into());
+        return Err(crate::request::disallowed_assistant_url_error(&req.url).into());
     }
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
     init.set_method(req.method);
-    // The API key is never carried on to another address.
+    // The API key is never carried on to another address; no cookies or referrer leave with it.
     init.set_redirect(web_sys::RequestRedirect::Error);
+    init.set_credentials(web_sys::RequestCredentials::Omit);
+    init.set_referrer_policy(web_sys::ReferrerPolicy::NoReferrer);
     let headers = web_sys::Headers::new().map_err(err)?;
     for (k, v) in &req.headers {
         headers.set(k, v).map_err(err)?;
@@ -1059,7 +1254,10 @@ fn clipboard() -> Option<web_sys::Clipboard> {
 
 /// The browser's services. Embedded, settings live in memory for the visit: the page that embeds
 /// the app must not read what the user saved on the site.
-fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, embedded: bool) -> Services {
+/// `?embed` and a pull request preview never touch browser storage: embedded, preferences aren't
+/// kept (the page that embeds the app holds the work) and plugin settings last for the visit; in a
+/// preview, both last for the visit.
+fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, embedded: bool, preview: bool) -> Services {
     // Map tiles come through the browser's fetch (the app repaints when they arrive).
     rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_fetcher_with_origin(|url, ceiling, done, omit| {
         wasm_bindgen_futures::spawn_local(crate::request::handoff(
@@ -1081,49 +1279,53 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
         });
     });
     // So are HEAD requests (a GeoTIFF made on request saying how long its header is).
-    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_header(|url, done| {
+    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_header(|url, ceiling, done| {
         wasm_bindgen_futures::spawn_local(crate::request::handoff(
-            move |capture, still| async move { head(&url, capture, still).await },
+            move |capture, still| async move { head(&url, ceiling, capture, still).await },
             done,
         ));
     });
     // So are JSON documents POSTed (the NLDI's flowtrace).
-    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_poster(|url, body, done| {
+    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_poster_with_origin(|url, ceiling, body, done| {
         wasm_bindgen_futures::spawn_local(crate::request::handoff(
-            move |capture, still| async move { post_json(&url, &body, capture, still).await },
+            move |capture, still| async move { post_json(&url, ceiling, &body, capture, still).await },
             done,
         ));
     });
+    // So are the token requests of ArcGIS connections made from a user and password.
+    rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::arcgis_token::set_generator(crate::arcgis::generate_token);
     let open_inbox = inbox.clone();
     let font_ctx = ctx.clone();
     let (gl_list_ctx, gl_run_ctx) = (ctx.clone(), ctx.clone());
     let font_sink = font_inbox.clone();
     let fetch_ctx = ctx.clone();
     let http_ctx = ctx.clone();
-    let (load_pref, save_pref): (Box<dyn Fn(&str) -> Option<String>>, Box<dyn Fn(&str, &str)>) = if embedded {
-        let prefs = Rc::new(RefCell::new(HashMap::<String, String>::new()));
-        let saved = prefs.clone();
-        (
-            Box::new(move |key: &str| prefs.borrow().get(key).cloned()),
-            Box::new(move |key: &str, value: &str| {
-                saved.borrow_mut().insert(key.to_string(), value.to_string());
-            }),
-        )
+    let (load_pref, save_pref) = if preview && !embedded {
+        crate::embed::visit_prefs()
     } else {
-        (
-            Box::new(|key: &str| storage().and_then(|s| s.get_item(&format!("rustgis.{key}")).ok().flatten())),
-            Box::new(|key: &str, value: &str| {
+        crate::embed::pref_pair(
+            embedded,
+            |key: &str| storage().and_then(|s| s.get_item(&format!("rustgis.{key}")).ok().flatten()),
+            |key: &str, value: &str| {
                 if let Some(s) = storage() {
                     let _ = s.set_item(&format!("rustgis.{key}"), value);
                 }
-            }),
+            },
         )
     };
+    // Plugins' settings, bound before `with_services` restores the plugins that were installed.
+    rustgis_ui_egui::rustgis_engine::plugins::settings::set_browser_storage(plugin_settings_storage(embedded || preview));
     let arcgis_ctx = ctx.clone();
+    let copernicus_ctx = ctx.clone();
     let clipboard_ctx = ctx.clone();
     let qgis_ctx = ctx.clone();
     let qgis_run_ctx = ctx.clone();
     Services {
+        save_project: None,
+        // The browser's camera isn't asked yet (a phone's shell asks its own).
+        take_photo: None,
+        // The browser gives egui's own fields its typing: no text field of its own is needed.
+        enter_text: None,
         // A text field's Paste: the page reads the clipboard (Firefox and Safari show a Paste
         // button to confirm, Chrome asks once); only over HTTPS, where the browser offers it.
         read_clipboard: clipboard().map(|clipboard| -> Box<dyn Fn(Slot<Result<String, String>>)> {
@@ -1141,6 +1343,9 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
             })
         }),
         arcgis_sign_in: Some(Box::new(move |portal, client_id, slot| crate::arcgis::sign_in(portal, client_id, slot, arcgis_ctx.clone()))),
+        copernicus_sign_in: Some(Box::new(move |username, password, totp, slot| {
+            crate::copernicus::sign_in(username, password, totp, slot, copernicus_ctx.clone())
+        })),
         load_pref: Some(load_pref),
         save_pref: Some(save_pref),
         // No keychain in the browser: script on the page could read anything stored (#754).
@@ -1149,21 +1354,20 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
         recovery: None,
         fetch_font: Some(Box::new(move |url: &str| {
             let (url, inbox, ctx) = (url.to_string(), font_sink.clone(), font_ctx.clone());
-            let capture = Capture::current();
-            wasm_bindgen_futures::spawn_local(async move {
-                match fetch_bytes(&url, capture, None, &[]).await {
-                    Ok(bytes) => {
-                        inbox.lock().unwrap_or_else(|e| e.into_inner()).push((url, bytes));
-                        ctx.request_repaint();
-                    }
-                    Err(e) => {
-                        log::error!("couldn't load font {url}: {e}");
-                        // Empty bytes tell the app the download failed.
-                        inbox.lock().unwrap_or_else(|e| e.into_inner()).push((url, Vec::new()));
-                        ctx.request_repaint();
-                    }
-                }
-            });
+            let request = url.clone();
+            // Use the bounded internet-only transport, as native fallback fonts do.
+            rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::download_public_limited(
+                &request,
+                rustgis_ui_egui::rustgis_engine::render::fonts::MAX_FONT_BYTES,
+                Box::new(move |answer| {
+                    let bytes = answer.unwrap_or_else(|e| {
+                        log::warn!("couldn't load fallback font: {e}");
+                        Vec::new()
+                    });
+                    inbox.lock().unwrap_or_else(|e| e.into_inner()).push((url, bytes));
+                    ctx.request_repaint();
+                }),
+            );
         })),
         font_inbox: Some(font_inbox),
         local_folders: crate::webfolders::supported().then(|| {
@@ -1186,44 +1390,44 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
             // A file picked for Add Delimited Text carries its dialog's options.
             // So does a file picked for a tool's file parameter, which goes to the Tools pane.
             let tool_exts = purpose.strip_prefix(rustgis_ui_egui::TOOL_FILE_PURPOSE);
-            let mark = match (purpose, tool_exts) {
-                ("shortcuts", _) => rustgis_ui_egui::SHORTCUT_PICK,
-                ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
-                ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
-                (_, Some(_)) => rustgis_ui_egui::TOOL_FILE_PICK,
-                _ => "",
+            let dxf = purpose.strip_prefix("dxf:");
+            let marker = purpose.strip_prefix("marker:");
+            let mark = if let Some(id) = dxf {
+                format!("{}{id}:", rustgis_ui_egui::DXF_PICK)
+            } else if let Some(id) = marker {
+                format!("{}{id}:", rustgis_ui_egui::MARKER_PICK)
+            } else {
+                match (purpose, tool_exts) {
+                    ("shortcuts", _) => rustgis_ui_egui::SHORTCUT_PICK,
+                    ("script", _) => rustgis_ui_egui::SCRIPT_PICK,
+                    ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
+                    ("shapefile", _) => rustgis_ui_egui::SHAPEFILE_PICK,
+                    ("assistantPicture", _) => rustgis_ui_egui::ASSISTANT_PICK,
+                    (_, Some(_)) => rustgis_ui_egui::TOOL_FILE_PICK,
+                    _ => "",
+                }
+                .to_string()
             };
             let dialog = if let Some(exts) = tool_exts {
                 let exts: Vec<&str> = exts.split(',').filter(|e| !e.is_empty()).collect();
                 if exts.is_empty() { rfd::AsyncFileDialog::new() } else { rfd::AsyncFileDialog::new().add_filter(exts.join(", "), &exts) }
             } else if purpose == "shortcuts" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Keyboard shortcuts"), &["json", "rgisshortcuts"])
+            } else if purpose == "script" {
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Script"), &["txt"])
             } else if purpose == "shapefile" {
                 rfd::AsyncFileDialog::new().add_filter("Shapefile", &["shp", "dbf", "shx", "prj", "cpg", "zip"])
-            } else if purpose == "project" {
-                rfd::AsyncFileDialog::new().add_filter(
-                    rustgis_ui_egui::tl!("Projects and JSON data (KHGIS, GeoLibre)"),
-                    &["rgis", "rgisx", "rgispkg", "geolibre", "json"],
-                )
+            } else if let Some(exts) = crate::picker::filter_extensions(purpose) {
+                let label = if purpose == "project" {
+                    rustgis_ui_egui::tl!("Projects and JSON data (KHGIS, QGIS, GeoLibre)")
+                } else if purpose == "geolibre" {
+                    rustgis_ui_egui::tl!("GeoLibre project")
+                } else {
+                    "KHGIS items"
+                };
+                rfd::AsyncFileDialog::new().add_filter(label, exts)
             } else if purpose == "qgisProject" {
                 rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("QGIS project"), &["qgs", "qgz"])
-            } else if purpose == "item" {
-                rfd::AsyncFileDialog::new().add_filter(
-                    "KHGIS items",
-                    &[
-                        "rgismap",
-                        "rgismpk",
-                        "rgispkg",
-                        "rgislyr",
-                        "rgisstyle",
-                        "rgisramp",
-                        "rgistemplate",
-                        "rgistask",
-                        "rgisbookmarks",
-                        "rgis",
-                        "rgisx",
-                    ],
-                )
             } else if purpose == "ramp" {
                 rfd::AsyncFileDialog::new().add_filter("Colour ramps", &["rgisramp", "xml", "qml", "txt", "clr", "cpt"])
             } else if purpose == "layout" {
@@ -1231,15 +1435,28 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
             } else if purpose == "plugin" {
                 rfd::AsyncFileDialog::new().add_filter("KHGIS plugin", &["rgplugin"])
             } else if purpose == "text" {
+                rfd::AsyncFileDialog::new().add_filter(
+                    "Delimited text and spreadsheets",
+                    &["csv", "tsv", "txt", "dat", "gz", "xlsx", "xlsm", "xlsb", "xls", "ods"],
+                )
+            } else if dxf.is_some() {
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("DXF drawing"), &["dxf"])
+            } else if purpose == "assistantPicture" {
                 rfd::AsyncFileDialog::new()
-                    .add_filter("Delimited text and spreadsheets", &["csv", "tsv", "txt", "xlsx", "xlsm", "xlsb", "xls", "ods"])
+                    .add_filter(rustgis_ui_egui::tl!("Pictures"), rustgis_ui_egui::rustgis_assistant::attach::EXTENSIONS)
+            } else if marker.is_some() {
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Pictures"), rustgis_ui_egui::MARKER_EXTENSIONS)
             } else if purpose == "picture" {
-                rfd::AsyncFileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg"])
+                rfd::AsyncFileDialog::new().add_filter(rustgis_ui_egui::tl!("Pictures"), &["png", "jpg", "jpeg"])
             } else {
-                rfd::AsyncFileDialog::new().add_filter("Vector and raster data", DATA_EXTS)
+                rfd::AsyncFileDialog::new().add_filter(
+                    "Vector and raster data",
+                    &[DATA_EXTS, &rustgis_ui_egui::rustgis_engine::data::raster::ELEVATION_EXTENSIONS[..]].concat(),
+                )
             };
-            // Data may come several files at once (photos gather in one layer).
-            let many = matches!(purpose, "data" | "shapefile");
+            // Data may come several files at once (photos gather in one layer), as may the
+            // assistant's pictures.
+            let many = matches!(purpose, "data" | "shapefile" | "assistantPicture");
             // Add Data and Add Shapefile: a Shapefile by its .shp alone where the browser can read
             // its folder (`shppick`); the ordinary picker elsewhere.
             let folder_exts: Option<&'static [&'static str]> = match purpose {
@@ -1257,11 +1474,12 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
                 }
                 let files: Vec<rfd::FileHandle> =
                     if many { dialog.pick_files().await.unwrap_or_default() } else { dialog.pick_file().await.into_iter().collect() };
-                read_together(files.iter().map(|f| f.inner().clone()).collect(), mark, &inbox, notes).await;
+                read_together(files.iter().map(|f| f.inner().clone()).collect(), &mark, &inbox, notes).await;
                 ctx.request_repaint();
             });
         })),
-        download: Some(Box::new(|name: &str, bytes: Vec<u8>| download(name, &bytes))),
+        open_options: None,
+        download: Some(Box::new(|name: &str, bytes: std::sync::Arc<Vec<u8>>| download(name, &bytes))),
         inbox: Some(inbox),
         geolibre_manifests: Some(Box::new(move |slot| crate::geolibre::manifests(slot, gl_list_ctx.clone()))),
         geolibre_run: Some(Box::new(move |job, slot| crate::geolibre::run(job, slot, gl_run_ctx.clone()))),
@@ -1278,7 +1496,7 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
             let capture = Capture::current();
             let still = rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::current_still();
             wasm_bindgen_futures::spawn_local(async move {
-                let r = fetch_bytes(&url, capture, still, &[]).await.map_err(|e| format!("{url}: {e}"));
+                let r = fetch_bytes(&url, capture, still, &[]).await.map_err(|e| message_with_address(&url, &e));
                 *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
                 ctx.request_repaint();
             });
@@ -1340,7 +1558,10 @@ fn keep_app_shortcuts(taken: TakenKeys) -> Result<(), String> {
         // As eframe reads it, Ctrl or ⌘ is egui's command on every platform, so the app's
         // shortcut runs on either and the browser's is kept from both.
         let command = e.ctrl_key() || e.meta_key();
-        if RustGisApp::takes_browser_key(&taken.borrow(), &e.key(), &e.code(), command, e.alt_key(), e.shift_key()) {
+        let (keys, find) = &*taken.borrow();
+        if RustGisApp::takes_browser_key(keys, &e.key(), &e.code(), command, e.alt_key(), e.shift_key())
+            || find.takes(&e.key(), &e.code(), command, e.alt_key(), e.shift_key())
+        {
             e.prevent_default();
         }
     });

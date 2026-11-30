@@ -8,28 +8,31 @@ Formats](data-formats.md).
 | Format | Read | Write |
 | --- | --- | --- |
 | GeoJSON (`.geojson`, `.json`) | Yes | Yes |
-| Delimited text (`.csv`, `.tsv`, `.txt`) with x/y columns in a supported coordinate system, or WKT geometry | Yes | Yes |
+| Delimited text (`.csv`, `.tsv`, `.txt`, recognised `.dat`; also UTF-8 gzip-compressed text) with x/y columns in a supported coordinate system, or WKT geometry | Yes | CSV |
 | Shapefile (`.shp` + `.dbf`, or zipped in a `.zip`) | Yes (the web app also accepts sidecar files picked or dropped together) | Yes (`share.exportLayer`) |
 | GeoPackage (`.gpkg`, feature tables) | Yes | Yes (desktop) |
 | GeoParquet (`.parquet`, `.geoparquet`, WKB geometry) | Yes | Yes |
 | FlatGeobuf (`.fgb`) | Yes | Yes (`share.exportLayer`) |
 | KML/KMZ (with their styles), GPX | Yes | Yes |
 | Spreadsheets (`.xlsx`, `.xls`, `.ods`), GeoRSS feeds, LandXML, encoded polylines | Yes | No |
-| GML, MapInfo MIF/MID, OpenStreetMap PBF, TopoJSON, CityJSON (footprints with heights), AutoCAD DXF (ASCII) | Yes | No |
+| GML, MapInfo MIF/MID, OpenStreetMap PBF, TopoJSON, CityJSON and CityGML (footprints with heights), AutoCAD DXF (ASCII) | Yes | No |
 | LiDAR point clouds: LAS, LAZ, COPC (an evenly spread sample) | Yes | No |
 | Geotagged photos (JPEG with EXIF GPS): points with their thumbnails | Yes | No |
 | Esri File Geodatabase (`.gdb` folder; 3D multipatches as footprints) | Yes (desktop) | No |
 | Through GDAL: AutoCAD DWG, MapInfo TAB, OpenStreetMap XML, File Geodatabases KHGIS can't read itself… | Yes (desktop, when GDAL is installed) | No |
-| PostgreSQL/PostGIS databases, read live (large tables a view at a time) | Yes (desktop) | No |
-| MySQL and MariaDB databases, read live (large tables a view at a time) | Yes (desktop) | No |
-| SQL Server and Azure SQL databases, read live (large tables a view at a time) | Yes (desktop) | No |
+| PostgreSQL/PostGIS databases, read live (large tables a view at a time) | Yes (desktop and phones) | No |
+| MySQL and MariaDB databases, read live (large tables a view at a time) | Yes (desktop and phones) | No |
+| SQL Server and Azure SQL databases, read live (large tables a view at a time) | Yes (desktop and phones) | No |
 | DuckDB databases (`.duckdb`, `.ddb`) and SQL queries | Yes (desktop, when DuckDB is installed) | No |
 | GeoTIFF and cloud-optimised GeoTIFF (`.tif`, `.tiff`) | Yes | Yes |
 | ASCII grid (`.asc`, with an optional `.prj`) | Yes | No |
+| GRIB editions 1 and 2, simple packing and GRIB2's complex packing on latitude/longitude grids (`.grb`, `.grib`, `.grb2`, `.grib2`) | Yes | No |
+| SRTM height tiles (`.hgt`) and DTED (`.dt0`–`.dt2`) | Yes | No |
 | Unreferenced TIFF and PNG scans; JPEG with `"as": "scan"` | Yes | GeoTIFF after georeferencing |
-| Through GDAL: JPEG 2000, ERDAS Imagine, SRTM HGT, DTED, NetCDF, HDF, ENVI, SAGA… | Yes (desktop, when GDAL is installed) | No |
-| Web tiles: XYZ/TMS/WMS rasters, Mapbox Vector Tiles, MapLibre styles, PMTiles and MBTiles archives | Yes | Yes (Analyze › Create Hosted Imagery) |
-| KHGIS project (`.rgis`; older `.rgisx` files open too) | Yes | Yes |
+| PDF pages: GeoPDFs placed by their coordinates, other pages as scans | Yes (desktop, command line and Python) | GeoTIFF after georeferencing |
+| Through GDAL: JPEG 2000, ERDAS Imagine, NetCDF, HDF, ENVI, SAGA… | Yes (desktop, when GDAL is installed) | No |
+| Web tiles: XYZ/TMS/WMS rasters, Mapbox Vector Tiles, MapLibre styles, PMTiles and MBTiles archives | Yes | Yes (Imagery › Create Hosted Imagery) |
+| RustGIS project (`.rgis`; older `.rgisx` files open too) | Yes | Yes |
 
 Add data with **Home › Add › Add Data**: its main button opens the file picker, and its menu offers
 other ways to add data, including **Delimited Text…**, **From URL…** and **From Service…**. Files
@@ -44,16 +47,31 @@ double-clicked in the Browser: **Choose Layers** lists them, all ticked, with **
 **Select None** and a filter for a long list. Turn **Ask Which Layers to Add** off in the Add Data
 menu to add every layer, as before. Scripts pick one with `layer.addData`'s `"layer"`;
 `info.fileLayers` lists them.
+A DXF drawing opens **Import DXF** when it is picked, dropped or double-clicked: it asks for the
+coordinate system the drawing's coordinates are in (the map's, to start with; blank keeps them as
+they are) and whether its blocks (图块) are drawn. Drawings dropped together ask one after the
+other, so each keeps its own answers.
 A KML, KMZ, GPX, OpenStreetMap, DXF, LandXML or GeoRSS file, a zip of Shapefiles or a File
 Geodatabase that KHGIS reads itself, with layers of several geometry types, adds its polygons
 first and its points last, so its points are drawn on top, and a KML's ground overlays go under
 them. A name given goes to the first map layer added, the bottom one (a standalone table only gets
 it when the file has no map layer). A GeoPackage adds its tables in name order, and a file read
 through GDAL keeps its layers in the file's order and orders only the types within each layer.
+GeoPackage attribute-only tables are not supported. Adding a whole file reports their count in one
+notice. Tile and other unsupported GeoPackage contents are also counted by type. The omission counts
+cover catalog entries without a registered geometry column; unknown content types are combined into
+one counted "other" group. Only contents registered in `gpkg_contents` are considered; arbitrary
+unregistered SQLite tables are ignored. Desktop uploads add their first feature table, with the
+existing note naming how many feature tables the file contains. Browser uploads with virtual
+generated `table_name` or `data_type` catalog columns cannot be evaluated and are refused with an
+explanation; materialize these columns or select a feature table explicitly. A file containing only
+attribute or tile tables is refused with the count. Selecting a feature table explicitly adds only
+that table.
+
 On the desktop, **Home › Add › Add Data › Add Folder…** connects a folder to the Browser; the web
 app does not offer folder connections.
 On the desktop, a file Add Data reads whole (a GeoTIFF or another raster, one GDAL converts, a
-GeoJSON of up to 32 MB, delimited text or a spreadsheet) is read in the background, so the map
+GeoJSON of up to 32 MB, delimited text, a ZIP archive or a spreadsheet) is read in the background, so the map
 and the rest of the window stay in use: the status bar shows **Add Data**, how many files wait
 after it, and **Cancel**. Files dropped or added together are read one at a time and added in
 that order; one that asks which layers to add joins them once you choose. Cancel drops the file
@@ -63,60 +81,244 @@ service or a database adds as before, and scripts read the file where the comman
 **Delimited Text…**: it reads the file with the columns picked as you press **Add**, so a read
 that fails (a column that isn't in the file, a coordinate system it doesn't know) keeps the
 dialog open for another try.
+
+Published pipe-delimited `.dat` files open as tables when their header and rows reveal a
+separator; otherwise give `"delimiter":"|"` to `layer.addData`, or rename a text file to `.txt`.
+Gzip-compressed UTF-8 `.csv.gz`, `.tsv.gz`, `.txt.gz` and `.dat.gz` open directly, including by
+URL or upload. Decompression streams records, checks the gzip checksum and stops at the size read into memory
+(256 MiB in the web app; on the desktop it follows the computer's memory) of expanded text. Table rows are still kept in memory for type inference; CSV imports also refuse
+a retained-table estimate above a quarter of physical memory, between 256 MiB (the browser
+budget) and 4 GiB. This estimate includes cell objects and the dataset built alongside the rows. Delimited members
+in one ZIP share this allowance, including gzip-compressed members.
+For another encoding, decompress the file and add the `.txt` file, whose reader detects the encoding. Delimited text
+is exported as `.csv`; gzip is an input format.
+
+A GTFS zip adds its delimited `.txt` members as standalone tables; `stop_lon` and `stop_lat`
+place stops as points. This imports the tables, not a transit routing network. The archive's
+usual 32-layer/table limit applies, and skipped readable members are named in a notice. Text
+members that do not resemble tables, including single-column `README.txt` documentation, are
+skipped with a notice. Give `"crs"` when the archive's text tables use projected coordinates.
+A zipped File Geodatabase must be unzipped first: on the desktop, add the
+`.gdb` folder. The archive reader says this when it finds one, including beside readable files.
+
 **Home › Add › Add Data › Delimited Text…** asks for a CSV or a spreadsheet first, then lists its columns to pick the x and y (or WKT)
 ones from, with the coordinate system (such as `EPSG:2263`) and the separator (changing it reads
 the columns again); `info.fileColumns` lists them for scripts. Add Data finds them itself
-(columns named like longitude/latitude, easting/northing or geometry, and EWKT's `SRID=`) and
-says when coordinates aren't longitude/latitude. A CSV without coordinate columns, or a layer without geometry, opens as a
+(columns named like longitude/latitude, including GTFS `stop_lon`/`stop_lat`, easting/northing or
+geometry, and EWKT's `SRID=`). With no projected coordinate system or explicit column choices,
+KHGIS compares complete longitude/latitude and X/Y pairs regardless of column order.
+X/Y includes planar aliases such as easting/northing. KHGIS counts in-range, non-0,0 positions
+for each pair, preferring longitude/latitude when the counts are equal and nonzero.
+That pair is used for the whole file. Automatic detection keeps X/Y and longitude/latitude
+separate. If it finds candidate names for both axes but no matching pair or WKT column,
+the file opens as a table with a notice naming the candidates so you can choose x and y.
+The published aliases `Longitude Decimal Degrees`/`Latitude Decimal Degrees` and
+`Longitutde`, `Longtitude` and `Lattitude` are recognised too, and so are longitude and latitude
+in other languages and scripts: Chinese (`經度`/`緯度`, `座標經度`/`座標緯度`, `经度`/`纬度`), Japanese
+(`経度`/`緯度`), Korean (`경도`/`위도`), and the words for them in Vietnamese, Thai, Indonesian, Hindi,
+Arabic, Persian, Hebrew, Russian, Ukrainian, Greek, German (`Längengrad`/`Breitengrad`), Dutch,
+Spanish (`longitud`/`latitud`), Italian, the Nordic languages, Polish, Czech, Hungarian, Turkish
+and others, in any case. A note in brackets after a name (`經度(X)`, `Longitude (WGS84)`,
+`lat [deg]`) is set aside; a name as written comes before one with a note, in English and in
+other languages. A word that is also an object's length or width (German `Länge` and `Breite`)
+isn't taken as a coordinate, nor named in the notice; Spanish `longitud`, which is also a length,
+is taken only as written and beside `latitud`. English names come first when a file has both,
+and export writes English names. A name whose accents a file saved as separate marks (as some
+Macs save Vietnamese) reads as one typed with them. The dialog checks the first 1,000 rows
+of delimited text, or every row of a spreadsheet, to pick defaults. It recomputes unchanged defaults when you
+leave the coordinate-system box or press Enter; columns you picked stay picked. With a projected
+coordinate system, defaults prefer X/Y or easting/northing columns when the file also has
+longitude/latitude columns.
+If you leave the suggested columns untouched, Add Data checks all rows before choosing the pair.
+Coordinates still outside degree ranges are counted in a
+notice. Points placed at exactly 0,0 are also counted in a notice: these often mean missing
+coordinates, but the points are kept. A CSV without coordinate columns, or a layer without geometry, opens as a
 standalone table, listed under the map in Layers; right-click it to open or remove it. Tables
 can share a name: commands and tools take a table's id (`info.project` lists them) as well as its
 name, which stands for the first table of that name. An id given as a number is never taken for
 a name. The Tools pane and Geocode Addresses send the id of the table picked; a tool's run keeps
 the table's name beside it (`input_name`). The **XY Table To Point** tool
 ([Geoprocessing](analysis.md), and a table's right-click menu) makes points of a table already in
-the project, from two fields of coordinates and their coordinate system. In a text field a single comma is the decimal separator
+the project, from two fields of coordinates and their coordinate system. The points keep the table's
+numbers, held in that system, which exports use by default; a row whose numbers have no place in
+longitude/latitude gets no point. In a text field a single comma is the decimal separator
 (`1,234` is 1.234); thousands separators are not read.
+
+**Use a polygon's published interior point.** To place TIGER interior points, run **XY Table
+To Point** with the polygon layer as **Input Table**. Set **X Field** to `INTPTLON` and **Y Field**
+to `INTPTLAT` (use `INTPTLON20` and `INTPTLAT20` when the fields have that suffix). The tool
+reads signed, zero-padded text directly, such as `-093.1445780` and `+44.9500000`.
+Set the tool's **Coordinate System** (`crs`) to the fields' system: NAD83, `EPSG:4269`, for
+TIGER/Line. Left empty, it places them as WGS 84. The new layer
+keeps the attributes and places points at the published coordinates. Check the tool's messages
+for any rows kept without a point.
+
 Excel `.xls` records, formula operands and sheet bounds are checked before opening, including
 sheets that were not selected. The workbook shares a memory budget across its sheets and retained
-metadata. Value and formula grids are counted separately, with conservative estimates for
-formula strings, defined names and sheet state. Formula-heavy workbooks can reach this budget
-before their value-grid limit. A file with damaged records or excessive allocations is refused with the reason. Normal
-cached formula values are read. A formula's direct cell reference to row 65,536 is currently
-refused because the XLS reader cannot handle that reference safely.
+metadata. Value and formula grids are counted separately, with conservative allocation estimates
+for formula strings, defined names and sheet state. Formula-heavy workbooks can reach this budget
+before their value-grid limit. A file with damaged records or excessive allocations is refused
+with the reason. Normal cached formula values are read. A formula's direct cell reference to
+row 65,536 is currently refused because the XLS reader cannot handle that reference safely.
+
 **Home › Add › Add Data › Graphics Layer** adds a layer for [drawn graphics](cartography.md#graphics),
 and **Data › Layer Templates** adds empty layers with ready-made schemas to draw into.
 
-Vector geometry is stored as WGS 84 longitude/latitude. Data in another supported coordinate
-system is converted as it is read; Shapefiles use their `.prj`, and formats such as GeoPackage,
-GeoParquet and FlatGeobuf carry their coordinate system in the file. Rasters keep their own
-coordinate system and are reprojected as they draw. The map uses Web Mercator by default, but
-**View › Projection** can change it; see [Maps](maps.md).
+Dates and date-times remain typed when reading Shapefile, GeoPackage, GeoParquet, local
+FlatGeobuf, FileGDB, workbook date cells and GPX timestamps. Ordinary spreadsheet text that
+looks like a date stays text. A workbook column mixing date cells with ordinary text is read
+entirely as text; clean that column in the workbook before using date operations.
+Invalid dates become empty values with a notice naming the fields
+and counting the values; dates cover years 1–9999. Fractional seconds are kept to microseconds:
+digits past the sixth (nanosecond timestamps in Parquet, text read from a GeoPackage or FlatGeobuf, or
+converted by Convert Field) are rounded to the nearest microsecond, and a read says how many values it
+rounded and in which fields. Text typed in, kept in a project, read from GPX or compared in a
+where clause isn't rounded: with more digits than that it isn't a date. Floating-point serial dates in workbooks and FileGDB are rounded
+the same way, with a notice when rounding is needed. A workbook's 1900-02-29 (serial 60, a day
+that never existed) is read as empty and counted, in a column of dates or any other.
+Times without a day stay text; Parquet clocks retain `Z` when declared UTC.
 
-ESRI `.prj` files without an EPSG code use their projection parameters and, for ED50,
-Monte Mario (from Greenwich or from Rome), OSGB36, DHDN, Amersfoort, GGRS87, CH1903/CH1903+
-and S-JTSK, the same built-in Helmert datum transformation as the EPSG definition. A `TOWGS84`
-transformation in the file takes precedence. RDN2008 and IGM95 are treated as WGS 84-like
-datums. These transformations do not replace regional grid corrections for survey accuracy. An
-unrecognized datum keeps its ellipsoid and produces a notice when no transformation is
-available. Swiss oblique Mercator, the standard Krovak East/North variant, the oblique
-Mercator in its azimuth forms (the two-point form, with no azimuth, is refused), and the
-Cassini-Soldner, polyconic and Equal Earth methods are supported from their parameters, as are sinusoidal (MODIS), Robinson, orthographic and Mercator (variant A), in `.prj`
-files and in GeoTIFF keys. Esri's orthographic is a spherical projection: on an ellipsoid it is
-refused, with a notice, rather than computed as EPSG's ellipsoidal one. The equidistant
-cylindrical projection (EPSG:4087, World Equidistant Cylindrical) is computed on its ellipsoid,
-as EPSG defines it, not on a sphere, both for data and for a map drawn in it (as is the
-Equirectangular preset). An ellipsoid flatter than about 1/100, such as Jupiter's or Saturn's, is
-refused in it rather than approximated.
+GeoParquet exports use native dates and microsecond timestamps. Zoned date-times are written
+as UTC instants, with a notice when their displayed offsets change; unzoned times stay unzoned.
+A column mixing zoned and unzoned times is written as ISO text, with a notice, to preserve both.
+The writer makes a cancellable pass over timestamp columns before writing to choose that policy;
+a streamed export reads its source twice.
+If newly available date columns no longer match a saved layer's field positions (for example,
+a formerly unsupported INT96 column), reading or exporting that layer is refused. Add the file
+again to use its current schema; the saved fields are kept unchanged. Saved GeoParquet layers that still list dates as epoch integers are also refused: add the source
+again. Their saved fields, filters and styles are kept unchanged rather than partially migrated. An old integer field that
+now reads as time-only text is refused in the same way.
+FlatGeobuf exports use its native DateTime column type for both dates and date-times. Local
+files are scanned to distinguish date-only columns, date-times and time-only text. With no value
+to scan, a date field comes back as a date-time field, and the export says which fields. Reopening
+a saved desktop layer runs that scan off the window thread, with progress and Cancel in the
+status bar. Remote
+FlatGeobuf date/time columns stay ISO text with a notice so opening them can keep reading by
+range without downloading every feature.
+
+A layer keeps its file's own coordinates and coordinate system; Shapefiles use their `.prj`, and
+formats such as GeoPackage, GeoParquet and FlatGeobuf carry their coordinate system in the file.
+Rasters keep theirs too. The map uses Web Mercator by default, but **View › Projection** can
+change it; see [Maps](maps.md). On a map in a coordinate system, a layer or raster in that system
+is drawn as it is. On a map in a system made for one area (a UTM zone or a Gauss-Krüger strip,
+say), one in another system is drawn by the transformation PROJ picks between the two (between
+two datums, the one for that pair, not one through WGS 84); on a world projection, such a layer
+goes through WGS 84 longitude/latitude. On a map in a coordinate system, Zoom To Layer, Zoom To
+Selection and Full Extent frame a layer in the map's system by its own coordinates, and its
+simplified drawing at small scales is made from them, with nothing converted. Labels, the
+selection and hit-testing read its coordinates too, so the map keeps no second copy of such a
+layer; a layer read in place keeps none of the view it reads either.
+
+Coordinate systems are read and transformed as PROJ 9.9.0 does, through terrio-crs. A few EPSG
+and ESRI codes PROJ 9.9.0 dropped or can't compute (EPSG:3752 and 22700, ESRI:10820 and 65162)
+keep the definitions KHGIS read them by before, so they don't follow PROJ exactly. A project
+saved by an earlier release keeps the definition it saved for a layer in an ESRI code, so that
+layer is placed as it was then (ESRI:102144 246 m from PROJ 9.9.0, for one); the same code read
+from a file now is placed as PROJ places it.
+
+ESRI `.prj` files without an EPSG code use their projection parameters, and their datum is recognized by
+the name Esri gives it (ED50, OSGB36, DHDN, `D_Philippine_Reference_System_1992`,
+`D_Pulkovo_1942`, `D_Tokyo` and others): it takes the transformation PROJ uses for that datum
+and place. In a `.prj` or other WKT:
+
+- A transformation in the file (a `TOWGS84`, or a WKT2 `BOUNDCRS`'s) takes precedence, also over
+  the built-in one of an EPSG code in the WKT, as in PROJ and GDAL. It also takes precedence over
+  the EPSG code given beside the WKT in a GeoPackage system, a FlatGeobuf header or a File
+  Geodatabase. A system
+  KHGIS can read only by that code keeps the code's transformation, with a notice. Web Mercator
+  is on WGS 84, so a transformation its file gives is set aside, with a notice.
+- A `BOUNDCRS` whose transformation goes to another datum than WGS 84 continues with that
+  datum's own transformation to WGS 84: the one the file gives it, else none for a datum treated
+  as WGS 84 (such as RDN2008, IGM95 or NAD 83), else the built-in one. It is refused when there is
+  none of these, when the target gives a zero transformation where its datum has another (a
+  writer's placeholder, as for ED50 or NAD 27), or when combining the two transformations'
+  rotations could be off by a centimetre. When it is refused beside the EPSG code of a GeoPackage
+  system, a FlatGeobuf header or a File Geodatabase, the code is used instead, with a notice.
+- A grid transformation (NTv2 or NADCON, a `BOUNDCRS`'s, or GDAL's WKT1 `PROJ4_GRIDS` or
+  `+nadgrids` in its `PROJ4` extension), or another without Helmert translations, isn't applied:
+  the system is read without it, with a notice naming it and its grid file, as positions may be
+  off by as much as that shift. A system read by an EPSG or Esri code that has its own shift to
+  WGS 84 uses that shift instead, and the notice says so. A `BOUNDCRS` without a transformation, which
+  PROJ refuses, is read as its source system, with a notice unless the source is on WGS 84. A
+  ballpark offset is no known shift (the datum's own notice says so), and a null offset is none.
+- The notices come with WKT read from a Shapefile's or ASCII grid's `.prj`, a GeoPackage's,
+  FlatGeobuf's or FileGDB's system, a LAS file or a Zarr store. WKT given as a command's `crs`,
+  and a GeoPackage or FlatGeobuf system read by its EPSG code, say of these only the two above: a transformation that isn't
+  applied, and a `BOUNDCRS` without one (typed WKT also says its projection method's formula, as
+  below). A Zarr store's `crs` says them only when the slice uses it: a store that gives its own
+  system, or a longitude/latitude grid, doesn't. A Zarr store whose axes are longitude/latitude is
+  read in the geographic system it gives (a datum such as ED50, or another body's, said once).
+  With no system, or a projected system on degree axes, it uses WGS 84 and says so once for a
+  slice or a point series. When the store gives no system, the notice names a caller's
+  non-WGS84 `crs` that is ignored on those axes; explicit WGS 84 is not an assumption.
+  A declared store system takes precedence over the caller's fallback. A PROJ definition that names an ellipsoid
+  and no datum shift says so, as a WKT's datum without one does. Point time series use the
+  geographic system too when locating a WGS 84 query. A web store's slice or a directory window
+  is kept in a project as a GeoTIFF; if its keys cannot preserve the declared system (such as
+  another body's or a custom datum shift), adding it is refused rather than relabelling it
+  WGS 84. Imported slices retain the read notices that the GeoTIFF cannot carry.
+  A PostGIS, MySQL or SQL Server layer's `crs` is
+  read only for a geometry with no SRID of its own, by its EPSG code, with the same two notices; a
+  geometry that has an SRID ignores it, so nothing is said of it. A DuckDB query's `crs` isn't
+  read by KHGIS: it goes to DuckDB, which transforms the geometry from it even when the
+  geometry's type gives a system, so none of these notices come with it.
+- A UTM name (`WGS_1984_UTM_Zone_31N`) gives its EPSG code only when the parameters are that
+  zone's.
+- Transverse Mercator (South Orientated), the method GDAL and Esri write South Africa's Lo grids
+  with, counts westings and southings, and is read so, its false easting and northing as a false
+  westing and southing. Read from its parameters, a system declaring other axes is refused; one
+  with an EPSG code (EPSG:2048, say) is read by the code, as the code defines it, whatever axes
+  its WKT declares.
+- Projected axes pointing west or south, as in South Africa's Lo grids, are read as such, or
+  refused where they can't be (Web Mercator, Krovak, sinusoidal, or such axes declared northing
+  first, as in Austria's Ferro grids).
+- A WKT1 or Esri projection's angles (its latitude of origin, central meridian, standard
+  parallels, azimuth) and its prime meridian are in its geographic system's unit, such as grads
+  for NTF (Paris)'s Lambert zones, as PROJ reads them. The Paris meridian written as 2.33722917,
+  in degrees as GDAL and Esri write it whatever the unit, is read in degrees.
+
+RDN2008 and IGM95 are treated as WGS 84-like datums. These transformations do not replace
+regional grid corrections for survey accuracy. An unrecognized datum keeps its ellipsoid and
+produces a notice when no transformation is available. Swiss oblique Mercator, the standard
+Krovak East/North variant, the oblique Mercator in its azimuth forms (the two-point form, with
+no azimuth, is refused), and the Cassini-Soldner, polyconic and Equal Earth methods are
+supported from their parameters, as are sinusoidal (MODIS), Robinson, orthographic and Mercator
+(variant A), in `.prj` files and in GeoTIFF keys. Natural Earth, Winkel Tripel and Eckert IV are
+read from WKT as GDAL, Esri and PROJ write it, and by their ESRI codes (Natural Earth and Eckert
+IV, on WGS 84 and on a sphere: `ESRI:54077`, `53077`, `54012`, `53012`). They're computed on a
+sphere of the datum's semi-major axis, as PROJ computes them. Winkel Tripel's standard parallel
+is the file's; a definition or WKT without one is at 0, as PROJ and GDAL take a coordinate
+system without one (PROJ's `proj` program, which runs the bare projection, takes Winkel's own
+instead). The map's Winkel Tripel is at Winkel's own, acos(2/π) (about 50.46°), and its
+definition and WKT say so. A parameter that isn't a finite number, or a scale factor other than
+1, is refused rather than left out. Esri's orthographic is a spherical projection:
+on an ellipsoid it is refused, with a notice, rather than computed as EPSG's ellipsoidal one.
+The equidistant cylindrical projection (EPSG:4087, World Equidistant Cylindrical) is computed on its
+datum's ellipsoid (EPSG method 1028), as [PROJ 9.8](https://proj.org/en/stable/operations/projections/eqc.html)
+computes it, both for data and for a map drawn in it (including the Equirectangular preset); on
+a sphere it is the spherical formula. PROJ 9.7 and earlier, and so files they wrote, used a
+sphere of the semi-major axis on an ellipsoid too: such coordinates are placed up to tens of
+kilometres away from where that software put them (about 25 km at 55°N). Shapefile and ASCII-grid
+`.prj` files and GeoPackage WKT definitions that name EPSG method 1028 on an ellipsoid say so;
+code-only identifiers and GeoTIFF's coordinate transformation 17 don't name the method and say
+nothing. The datum's ellipsoid is retained for datum transformations and
+exported coordinate system definitions.
 
 Shapefile text uses a supported `.cpg` encoding, otherwise the `.dbf` code page, with UTF-8 as
-the fallback. Keep the sidecar files together.
+the fallback. Keep the sidecar files together. A shape with a coordinate that isn't a number (NaN,
+which some programs write for an empty point, or an infinity) has no place: its feature keeps its
+attributes without geometry, and a notice says how many (a large Shapefile read in place on the
+desktop leaves the whole record out, counted with its unreadable shapes). A project, project package or map package is never saved with such a
+coordinate, since it couldn't be opened again: the save is refused, saying which layer, and a file
+already there is kept as it was.
 
 ## Attribute tables and fields
 
 Open a feature layer's table with ++ctrl+t++ (++cmd+t++ on macOS), **Home › Selection › Attributes**
 or **Attribute Table** on a feature layer's **Data** tab (`table.open`). Rows and map selections stay in sync.
-Standalone tables open from their right-click menu; their cells are read only. See [The attribute table](analysis.md#the-attribute-table) for
-sorting, filtering, selection and the SQL `WHERE` clause syntax used by **Select By Attributes**
+Standalone tables open from their right-click menu and are edited the same way
+([editing a standalone table](analysis.md#editing-a-standalone-table)). See
+[The attribute table](analysis.md#the-attribute-table) for sorting, filtering, selection and the SQL `WHERE` clause syntax used by **Select By Attributes**
 and **Definition Query** (the full grammar is in [Expressions](expressions.md)). These clauses filter a layer; they are not DuckDB queries.
 
 For an editable feature layer, double-click a cell to change it. The table's toolbar also adds
@@ -138,15 +340,23 @@ or the folder holding them in `RUSTGIS_GDAL_BIN`; GDAL 3.8 or later), the deskto
 the vector formats GDAL reads: DWG, MapInfo TAB, OpenStreetMap XML, File Geodatabases KHGIS
 can't read itself (compressed ones, or ones with raster fields)
 and more. KHGIS doesn't link to GDAL: each layer is converted once, by `ogr2ogr`, into a
-FlatGeobuf with a spatial index in WGS 84 (GDAL reprojects it), kept in the cache folder
+FlatGeobuf with a spatial index in the layer's own coordinate system (in WGS 84, with a notice,
+when KHGIS can't read that system), kept in the cache folder
 (`~/.cache/rustgis/gdal` on Linux, `~/Library/Caches/RustGIS/gdal` on macOS,
-`%LOCALAPPDATA%\KHGIS\cache\gdal` on Windows, or `RUSTGIS_GDAL_CACHE`). Adding the file again
-reuses the conversion until the file changes, and large layers stream like any large FlatGeobuf
-(below). Every layer of the file is added; a layer mixing geometry types is added as one layer
-per type, its points on top and its polygons at the bottom. Curves become straight segments, and
+`%LOCALAPPDATA%\RustGIS\cache\gdal` on Windows, or `RUSTGIS_GDAL_CACHE`). Adding the file again
+reuses the conversion and its layer listing until the file's path, size or modification time
+changes (for a File Geodatabase folder, KHGIS checks its files too). Missing or unreadable
+cached listings are rebuilt; **Reload** always reads the source afresh. The first listing skips
+spatial extents but keeps feature counts to check for conversion losses. Large layers stream
+like any large FlatGeobuf (below). Every layer of the file is added; a layer mixing geometry
+types is added as one layer per type, its points on top and its polygons at the bottom. Curves become straight segments, and
 3D surfaces (an Esri multipatch, such as the buildings of swissBUILDINGS3D, is read as a TIN)
-become flat polygons, one part per face, without their heights. Projects remember the original
-file and convert it again if the cached copy is gone.
+become flat polygons, one part per face, without their heights. The conversion leaves out a
+feature it can't index, such as a polygon with no coordinates; when GDAL gives the layer's feature
+count, adding the file says how many were left out, also when it reuses a conversion. Projects
+remember the original file and convert it again if the cached copy is gone. A listing that runs
+past five minutes, or a conversion past thirty minutes, stops with an error naming the source
+file and the operation that exceeded its limit.
 
 ## SQL queries and DuckDB databases
 
@@ -180,7 +390,9 @@ WHERE bbox.xmin BETWEEN -83.95 AND -83.89 AND bbox.ymin BETWEEN 35.94 AND 35.98
 ```
 
 The first geometry column becomes the layer's geometry; other columns become its attributes (types
-KHGIS doesn't read, such as dates and lists, as text). A geometry that says its coordinate system
+KHGIS doesn't read, such as lists, as text). `DATE` columns become dates, `TIMESTAMP` columns
+date-times without a zone and `TIMESTAMPTZ` columns instants in UTC; a `TIMESTAMP_NS` is a
+date-time too, rounded to the microsecond, with a notice. A geometry that says its coordinate system
 is converted to longitude/latitude; give `"crs"` (such as `EPSG:2263`) for one that doesn't. A
 result mixing geometry types becomes a layer per type (points on top, polygons at the bottom), and
 rows without a geometry are left out.
@@ -189,6 +401,53 @@ database is trusted like the query, since its views run as part of it.
 
 **Home › Add › Add Data** opens a DuckDB database file (`.duckdb`, `.ddb`): every table with a geometry
 column becomes a layer (`"layer"` picks one).
+
+### Count GTFS departures per stop
+
+To count scheduled departures from 07:00 up to but excluding 09:00 on Tuesday, 8 December 2026,
+unzip the feed and run this in **Analyze › SQL** with DuckDB installed. Use the extracted files'
+full paths in `read_csv`. Reading the fields as text keeps IDs such as `006` distinct from `6`.
+
+```sql
+WITH exceptions AS (
+  SELECT service_id, exception_type
+  FROM read_csv('calendar_dates.txt', all_varchar = true)
+  WHERE date = '20261208'
+), active AS (
+  SELECT service_id
+  FROM read_csv('calendar.txt', all_varchar = true)
+  WHERE tuesday = '1' AND '20261208' BETWEEN start_date AND end_date
+    AND service_id NOT IN (SELECT service_id FROM exceptions WHERE exception_type = '2')
+  UNION
+  SELECT service_id FROM exceptions WHERE exception_type = '1'
+)
+SELECT s.stop_id, count(*) AS departures
+FROM read_csv('stop_times.txt', all_varchar = true) AS s
+JOIN read_csv('trips.txt', all_varchar = true) AS t USING (trip_id)
+JOIN active AS a ON a.service_id = t.service_id
+WHERE lpad(s.departure_time, 8, '0') >= '07:00:00'
+  AND lpad(s.departure_time, 8, '0') < '09:00:00'
+  AND s.stop_id IS NOT NULL
+  -- With frequencies.txt in the feed, also leave out its template trips:
+  -- AND t.trip_id NOT IN (SELECT trip_id FROM read_csv('frequencies.txt', all_varchar = true))
+GROUP BY s.stop_id
+ORDER BY s.stop_id
+```
+
+Match date exceptions to the weekly calendar by `service_id`. Type 2 removes service and
+type 1 adds it, even when the ID has no weekly row. Then match active services to trips by
+`service_id` and trips to stop times by `trip_id`. For another date, change both date literals
+and the weekday column. If the feed uses only `calendar_dates.txt`, keep just the additions
+in `active`. If it uses only `calendar.txt`, keep the weekly rule and omit the exception checks.
+
+The time filter pads one-digit hours and uses the feed's local service-day times, where
+`24:30:00` is after midnight on that service day. The result counts timed rows per `stop_id`,
+including repeat visits by a trip. Stops with no departures in the window have no row. The SQL
+pane previews the first 200 rows. This query uses the times in `stop_times.txt`. Frequency-based trips need a
+separate calculation using [`frequencies.txt`](https://gtfs.org/documentation/schedule/reference/#frequenciestxt),
+and their `trip_id`s left out of this query: their stop times are a template, which it would
+count as one departure. When the feed has that file, remove the `-- ` before the
+`AND t.trip_id NOT IN …` line.
 
 ### PostgreSQL and PostGIS
 
@@ -220,6 +479,12 @@ their ids between views: the table's integer primary key, else the row's place i
 rows of a view or a partitioned table without a key are numbered as read, so theirs can change
 between views).
 
+`date` columns are read as dates, and `timestamp` and `timestamptz` columns as date-times:
+a `timestamp` stays the wall-clock time it holds, and a `timestamptz` is the instant, shown in UTC
+whatever the server's or database's time zone. Values a date field can't hold (`infinity`, a
+year BC or after 9999) are read as empty, and the layer counts them by field. `time` and
+`interval` columns stay text.
+
 Passwords are never written to the project. By default, an entered password lasts until
 KHGIS closes. For a named desktop connection, **Remember on this computer** is an unchecked
 opt-in to the operating system's password store; see [Named connections](#named-connections)
@@ -242,7 +507,7 @@ rustgis-cli run --cmd 'layer.addSql={"sql":"SELECT name, geom FROM roads WHERE l
 
 KHGIS doesn't link to DuckDB: it runs `duckdb`, which writes the result as GeoParquet in the
 cache folder (`~/.cache/rustgis/duckdb` on Linux, `~/Library/Caches/RustGIS/duckdb` on macOS,
-`%LOCALAPPDATA%\KHGIS\cache\duckdb` on Windows, or `RUSTGIS_DUCKDB_CACHE`), sorted along a
+`%LOCALAPPDATA%\RustGIS\cache\duckdb` on Windows, or `RUSTGIS_DUCKDB_CACHE`), sorted along a
 Hilbert curve with a bounding-box covering, so large results stream like any large GeoParquet
 (below). DuckDB Spatial is installed the first time (a download from DuckDB's extension
 repository). A database table is converted once and reused until the file changes; a query runs
@@ -268,6 +533,8 @@ back to it. In **Home › Add › Add Data › Database…**, give a PostgreSQL 
   A table whose geometries are of several types loads each type as its own layer (points on top), each up to that many.
   A **condition** (an SQL expression on its columns, such as `population > 10000`) loads only the
   rows it keeps. The layer is an ordinary layer in memory, so every editing tool works on it.
+  It keeps the table's own coordinates when KHGIS knows its SRID, and edits are written back
+  in that SRID; a row whose geometry isn't edited keeps it as the table holds it.
 
 - **Edit › Manage Edits › Save to PostGIS…** (`pg.saveEdits`), there while a layer is loaded for
   editing, shows how many of the layer's rows are new, changed and deleted, and writes them to its
@@ -290,8 +557,11 @@ Only what you changed is written: the columns whose values differ, and the geome
 takes the value of its key field, else the table's default key (`serial`, identity), else its
 feature id, and its feature takes the key it was saved with. A new row's empty fields take their
 column's default, NULL when it has none. Fields the table has no column for
-aren't saved, and the message names them. The layer says when the database's user can't insert,
-update or delete the table's rows; saving is then refused.
+aren't saved, and the message names them. A date-time with an offset (`+02:00`) saved to a
+`timestamptz` column keeps its moment, held in UTC; saved to a `timestamp` column, it keeps the
+clock time it shows. Either way its offset isn't kept. A date-time without a zone saved to a
+`timestamptz` column is taken as UTC. The message counts each of these by field. The layer says
+when the database's user can't insert, update or delete the table's rows; saving is then refused.
 
 ```sh
 rustgis-cli run --cmd 'pg.connect={"host":"localhost","database":"gis","user":"postgres"}' \
@@ -311,7 +581,8 @@ On the desktop, **Home › Add › Add Data › Edit GeoPackage Table…** (`gpk
 feature table of an existing local `.gpkg` for editing. Choose its table with **List Tables**
 when the file has several. The table needs one `INTEGER PRIMARY KEY`. At most 100,000 rows
 are loaded; **Most rows** can lower that limit. Whole numbers may use comma-grouped thousands
-(for example, `1,000`); fractional values are rejected. KHGIS does not
+(for example, `1,000`); fractional values are rejected. The layer keeps the table's own
+coordinates (its `srs_id`), and edits are written back in them. KHGIS does not
 directly edit rows outside that load, including rows with unreadable geometry. File-owned
 triggers can change other rows.
 
@@ -321,7 +592,11 @@ changed or disappeared in the file since it was loaded, nothing is saved. A cons
 trigger failure also rolls everything back; pending edits remain in the layer. New features
 get source-assigned keys that cannot alias loaded rows, and unrelated columns and tables remain
 intact. The saved rows are read back within the transaction, so the layer keeps values assigned
-by defaults and triggers before it starts tracking its next edits. If a DELETE trigger recreates
+by defaults and triggers before it starts tracking its next edits. Dates are saved as a
+GeoPackage export writes them: a date-time with another offset than UTC's is saved in UTC, and one
+with digits past the millisecond (a GeoPackage DATETIME holds milliseconds, `YYYY-MM-DDTHH:MM:SS.SSSZ`)
+is rounded to the nearest millisecond, and a notice says each. A stored date that isn't one loads as empty, with a notice, and is left as it is
+unless that value is edited. If a DELETE trigger recreates
 a target row, that stored row reappears in the layer and is not counted as deleted. If triggers
 change or remove other rows already loaded in the layer, those rows are refreshed or removed
 before the next edits; rows outside the load are not added.
@@ -386,6 +661,11 @@ one becomes a layer unless one is chosen (`table`, or `table:column` for one of 
 columns). An address without a database lists the tables of every database but the server's own,
 as `database.table`. The session is read only, and a server asking for a local file (`LOAD DATA
 LOCAL INFILE`) is sent none.
+
+`DATE` columns are read as dates and `DATETIME` columns as date-times without a zone. `TIMESTAMP`
+columns, which MySQL holds as instants, are read in UTC whatever the server's time zone. Zero
+and partial dates (`0000-00-00`, `2026-03-00`) are read as empty, and the layer counts them by
+field. `TIME` and `YEAR` columns stay as they were: text and numbers.
 
 `ssl-mode` in the address's query sets the encryption, as the `mysql` client names it:
 `PREFERRED` (the default) encrypts, connecting unencrypted only when the server offers no
@@ -452,6 +732,12 @@ coordinates converted to longitude/latitude. Only rows with the first non-null g
 are read; give `"crs"` for SRID 0. Mixed geometry families become separate layers. An integer
 primary key provides stable feature ids; without one (including views), ids are numbered as read.
 
+`date` columns are read as dates, and `datetime`, `datetime2` and `smalldatetime` columns as
+date-times without a zone. A `datetimeoffset` keeps its offset. KHGIS keeps times to the
+microsecond, so a seventh digit of a second (100 ns) is left out. Looking at up to 100,000 rows,
+the layer names the columns where those rows hold one, and says a larger table's may when they
+hold none (or all of them may, when they couldn't be looked at). `time` columns stay text.
+
 At database compatibility level 100 or lower, streamed `geography` layers filter their whole-table
 read or sample locally instead of sending a viewport polygon to the server. A small view can
 therefore miss features in a large sampled table. `geometry` layers and higher compatibility
@@ -467,6 +753,118 @@ requires that same address to have been added this session: opening a project do
 authorize Windows identity. Reconnect with **Home › Add › Add Data › Database…** when needed. SQL queries
 (`layer.addSql`, the SQL pane) do not run on SQL Server connections.
 
+### Enterprise geodatabases (SDE)
+
+A SQL Server database that holds an Esri enterprise geodatabase is read through the same SQL
+Server connection, and browsed the way ArcGIS Pro's Catalog shows it. There is no separate kind
+of connection: KHGIS looks for the geodatabase's catalog tables when the connection is browsed
+or a table is opened. A database without them browses and reads exactly as described above. Only
+SQL Server geodatabases are read; PostgreSQL and Oracle ones are not, yet. Geodatabase layers and
+tables are read-only, versioned or not: nothing is edited or written back.
+
+**New Connection ▾ › Enterprise Geodatabase…** in the [Data Sources](#data-sources) pane (or
+**Home › Add › Add Data › New Connection › Enterprise Geodatabase…**) opens the connection dialog
+as a form with what ArcGIS Pro's own dialog asks for:
+
+- **Platform**: SQL Server.
+- **Server**: `gis-db`, `gis-db\utility` for a named instance, or `gis-db,1433` for a port.
+- **Sign in**: **Database user** (with **User** and **Password**) or **Windows**.
+- **Remember on this computer** keeps the password in the operating system's password store, as
+  for any [named connection](#named-connections).
+- **Database**.
+- **Trust the server's certificate**: tick it when connecting fails with "the server's certificate
+  isn't from an authority this computer trusts". SQL Server's own self-signed certificate does
+  that; Pro and SQL Server Management Studio connect to it with their **Trust server certificate**
+  option, and this is the same choice (`trust-server-certificate=true` in the address). Tick it
+  only for your organisation's server.
+- **Name** (`Geodatabase on <server>` when left blank) and **Group**.
+
+**Enter an address instead** swaps the form for the `mssql://…` address box, and **Use the form
+instead** swaps back, with the address taken apart into the form: a saved SQL Server connection
+opens in the address box, and **Use the form instead** shows it in the form. The address's other
+options (`encrypt=strict`, `ca=…`) stay in it and show in the form's **Options** row, which
+takes no password (type it in **Password**), instance (type it in **Server**) or certificate
+choice (tick the box). An address with a password or key in it stays in the address box, which
+says why, and so does one that isn't `mssql://`. **Database user** with no user can't be saved:
+no user is Windows sign-in.
+
+**From .sde file…** fills the form from a connection file saved by ArcGIS Pro, through
+`connection.readSde` below, and names the connection after the file unless a name was typed.
+Nothing is saved until **Save**, and the file's password is never read: type it in the form. A
+`.sde` file dropped on the window, or added with **Add Data**, opens the same form filled from
+it. A file for another platform leaves the form as it was and says why.
+
+`connection.readSde` reads a connection file saved by ArcGIS Pro and answers with its server,
+database, user, sign-in method and version, and the `mssql://` address they make, which
+`connection.new` takes. The server comes with its instance or port when the file gives them.
+**The password is never read from the file**, and nothing is saved by reading it. A file for
+another platform is refused with its platform named.
+
+```sh
+rustgis-cli run --cmd 'connection.readSde={"path":"utility.sde"}'
+```
+
+A saved connection's **Test** result names the geodatabase's release ("Enterprise geodatabase
+11.3.0, 40 tables with geometry"). When the account can't read the geodatabase's catalog, the
+result says why, and the database browses as plain SQL Server, with a note.
+
+The connection's tree shows what ArcGIS Pro shows, and none of the geodatabase's machinery:
+
+- **Feature datasets**, each with its feature classes.
+- **Feature classes** that aren't in a dataset, at the top.
+- **Tables**: the registered tables without geometry.
+- **Other spatial tables**: spatial tables and views the geodatabase doesn't register, left out
+  when there are none.
+
+A class is listed by its alias (else its name, without owner or database) and added as a layer
+of that name; field aliases come through as the layer's field aliases. A versioned class says
+"feature class · traditional" or "feature class · branch". The geodatabase's own tables (`GDB_*`
+and `SDE_*`, the delta tables, `_evw` views and archive tables) are hidden. A geodatabase with
+more than 10,000 items lists the first 10,000 and says so.
+
+`layer.addDatabase` takes a class as its name (`Mains`), `schema.table` or the name Pro writes,
+`db.schema.table`, and a registered table by its name:
+
+```sh
+rustgis-cli run --cmd 'layer.addDatabase={"database":"mssql://gis@gis-db/utility","password":"…","layer":"Mains"}'
+```
+
+Without `layer`, every feature class and other spatial table is added, and a notice counts the
+registered tables left for you to add by name. A class stored in a format KHGIS doesn't read
+(SDEBINARY: its table has no geometry or geography column) is left out. A class whose registered
+shape column isn't such a column, but whose table has another, is added and read from that
+column. One notice for each kind counts the classes and names the first few; when nothing can
+be added, the error says the same. A table with several spatial columns is named with its
+column (`Mains:SHAPE`).
+
+`info.databaseTables` lists a geodatabase's tables as `items`: each has `item` (`featureClass`,
+`table` or `other`), `dataset`, `alias`, `versioning` (`none`, `traditional` or `branch`) and
+`display`, the name the tree shows, and a feature class's `geometry` (`points`, `lines` or
+`polygons`, from its definition, else `null`); an `other` table, which the geodatabase doesn't
+register, has `dataset`, `alias` and `versioning` as `null` and its name with its schema as
+`display`. A database with 10,000 spatial columns or more has only the first 10,000 read, and the
+listing says so. `connection.browse` lists the tree level by level.
+
+**Versions.** A feature class shows the current rows of the **Default** version. When a `.sde`
+file names any other version, `connection.readSde` says so in a notice naming it: the layers
+show Default. A traditionally versioned class is read through its versioned view, so edits not
+yet compressed into the base table are included; if the view is missing, the class is refused
+with "ask the geodatabase administrator to enable SQL access for it", rather than showing the
+base table's stale rows. A branch-versioned class is read at the default branch: the latest row
+of each feature there, without the deleted ones (a class whose ObjectID column isn't registered
+is refused). A class that isn't versioned is read from its table, or through its versioned view
+when it has one. A class whose geodatabase definition can't be read is refused ("how it is
+versioned is unknown") rather than guessed at.
+
+**Tables** without geometry add as standalone tables: the whole table is loaded, up to 100,000
+rows (fewer when memory is short), with a notice when there may be more. A versioned table is read through its versioned
+view. A standalone table's rows are saved with the project, so it reopens as it was added; it
+isn't read from the database again, so add it again for the rows as they are now.
+
+**What isn't read.** Named versions other than Default; feature classes in Esri's older SDEBINARY
+storage (refused, naming the storage); subtype and domain descriptions (the codes are read as
+stored); relationship classes, topologies and attachments; PostgreSQL and Oracle geodatabases.
+
 ## Web Data
 
 **Home › Add › Web Data** gathers public web services and catalogs: STAC imagery catalogs, Overture
@@ -479,8 +877,17 @@ page of their own: [Web Data](web-data.md).
 layer's addresses into points: a CSV of addresses without coordinates is added as a standalone table, then each row's address
 fields (`"address"`: a field, or several such as street, city and country, joined with commas)
 are looked up, each distinct address once. The result is a new point layer holding every field
-plus `geocoded`, what the geocoder called the place; rows that weren't found stay in its table
-without a point.
+plus `geocoded`, what the geocoder called the place, and a text field `match_status`:
+
+- `matched`: the geocoder returned a usable point for the row's address.
+- `unmatched`: the row has no usable point, including an empty address or a failed lookup.
+
+Rows that weren't found stay in its table without a point, and a notice counts them; filter
+`match_status = 'unmatched'` to review them. A field of the same name in the input is kept, and
+the generated field gets underscores appended until its name is unique (`match_status_`,
+`match_status__`, and so on); filter the generated field. `matched` means the geocoder returned a point, not that
+it is the exact address: it may be placed along the street or at a broader place. The geocoders
+don't give a match score, so there is none in the output.
 
 The geocoder is OpenStreetMap's public [Nominatim](https://nominatim.org) by default, or
 [Photon](https://photon.komoot.io) (`"provider": "photon"`). Their usage policies allow light
@@ -498,11 +905,31 @@ addresses a run. An address is matched to the house before its street (`Damrak 1
 the building, not the middle of Damrak). Its places have a point but no extent, so Find Place
 zooms in close around them.
 
+For U.S. street addresses, `"provider": "census"` (**U.S. Census (addresses)**) uses the
+[Census Bureau geocoder](https://geocoding.geo.census.gov/geocoder/Geocoding_Services_API.html),
+with the `Public_AR_Current` benchmark. Give a house number and street plus city/state or ZIP;
+it does not search general place names. Coordinates are calculated along address ranges, rather
+than surveyed building positions. KHGIS sends one single-record request at a time, at most one
+a second, including through a proxy, with up to 10,000 distinct addresses a run; this pacing is a
+KHGIS precaution, not a published Census rate limit. This uses the single-line endpoint, not
+Census's file-upload service. Puerto Rico addresses requiring Urbanization or Municipio are not
+supported by that endpoint. No Census geography attributes are added. Find Place credits the
+U.S. Census Bureau and zooms around the returned point. Direct access works in the desktop app
+and CLI; Census does not support CORS, so the web app requires a CORS-enabled proxy in **Server**
+(`"url"`), exposing the same `/locations/onelineaddress` endpoint.
+
+Find Place shows up to eight candidates; `map.findPlace` honours its `limit` (1–20). When
+the server returns additional candidates, a notice counts those not shown, including candidates
+not inspected past the parser's 20-result safety cap. Supplied `places` answers need no network
+access and can be applied without a proxy in the browser.
+
 An answer's places without a usable position (no coordinate, or one that can't be read) are left
 out, and a notice says how many; an answer with places but none usable counts as a failed
 request, not as "not found". An address longer than the geocoder takes (400 characters for the
 Locatieserver, 500 for the others) isn't sent cut short: its request fails. In the app the requests go out in the background, one at a time, and the layer is added when the
-last answer lands; `layer.geocode` on the command line waits for them.
+last answer lands. The status bar shows progress and **Cancel**; cancelling discards the run
+without adding a layer, even if its current request later finishes. `layer.geocode` on the command
+line waits for the answers.
 
 ```sh
 rustgis-cli run --cmd 'layer.addData={"path":"stores.csv"}' --cmd 'layer.geocode={"table":"stores","address":["street","city","country"]}'
@@ -693,11 +1120,21 @@ server must also allow browser requests (CORS).
 
 In the pane, **New Connection ▾** and **Edit…** let you set the name, group and address;
 **Home › Add › Add Data › New Connection** opens the same form for a chosen kind. Leave a new
-connection's name blank to derive it from the address. **Test** checks the form without saving
-it: web-service, catalogue, STAC and S3 requests run in the background on both desktop and web;
-database tests run synchronously on desktop. The web app doesn't offer database kinds for new
-connections; saved database rows remain visible but cannot be opened or tested there. Earth
-Search and Planetary Computer remain available under **Library**.
+connection's name blank to derive it from the address (the host for an XYZ template). **Test**
+checks the form without saving it. Web-service, catalogue, STAC and S3 requests run in the
+background on both desktop and web; database tests run synchronously on desktop. The web app
+doesn't offer database kinds for new connections; saved database rows remain visible but cannot
+be opened or tested there. Earth Search and Planetary Computer remain available under **Library**.
+
+For a new web-service connection, enter its Basic password or header/query API key to test it before
+saving. The test uses only the entered login, not a saved service login or an S3 session login
+at the same address.
+For an `http://` address, tick the confirmation before sending the login unencrypted. After a test
+starts, KHGIS clears the password or key and the confirmation from the form; enter them again
+if you want to save a session login. The test does not save the connection or retain its login.
+Test status masks echoed login credentials, and the command log keeps response sizes rather than
+response bodies.
+For an existing service connection, save changes to its address or login definition before testing.
 
 **From Service…** (including **Catalogue search (CSW)**), **Database…**, **STAC Search…** and
 **S3…** can use saved connections directly. Service, database and S3 dialogs offer a **Saved
@@ -741,9 +1178,22 @@ Database connections are used on the desktop only. S3 options are `region`, `buc
 `connection.test` lists the endpoint's tables, layers, records, collections or buckets.
 It also accepts an unsaved definition (`kind`, `address`, `name`, `group`, `options`) instead
 of `id`. With `probe: true`, it returns the secret-free address to fetch (`fetch: null` for
-databases). For non-database kinds, pass that response text as `answer` with the same definition
-to parse it without a network request. Database kinds ignore `answer` and test through their
-driver. An anonymous S3 test needs at least one named bucket.
+databases). For text responses, including S3 listing XML, pass the response as `answer` with the
+same definition to parse it without a network request. Do not pass `answer` for an XYZ tile;
+database kinds ignore it and test through their driver. An anonymous S3 test needs at least
+one named bucket.
+
+**Test** recognises XYZ coordinates (`{z}/{x}/{y}`, also `{zoom}` and `{-y}`) and quadkeys
+(`{q}` or `{quadkey}`) in the address. It fills in the URL (including `{s}` when present) and
+fetches one tile instead of requesting capabilities: `0/0/0`, or `1/0/0` for a quadkey because
+the root tile has an empty key. A missing tile (HTTP 404 or an empty response) is not a pass:
+check the URL and the layer's zoom range. A direct `connection.test` returns
+`result: {kind: "xyz", tile: [z,x,y], status: "received"|"missing"}`; a probe returns `fetch`
+and the sample's `tile: {zoom, vector}`. **Test** does not add a layer. Use
+**Home › Add › Basemap › Add Tile Layer…** (`map.addTiles`) to add the template to the map.
+An API key embedded in a `;key=…` path component is saved as typed, not in the credential
+store. If the provider supports a query or header login, keep the key out of the address and
+use the connection's login instead.
 
 `connection.browse` lists what a connection offers, a level at a time: database roots list the
 schemas returned by their provider; opening a schema lists its spatial tables. Services list their
@@ -859,20 +1309,108 @@ previous one. CLI and Python connections last only for the run.
 #### Web-service logins
 
 A WMS, WMTS, WFS, WCS, OGC API, ArcGIS REST, CSW or STAC connection can log in: its form's
-**Login** picks **None**, **Basic authentication** (a user name and a password) or **API key in a
-header** (the header's name, such as `X-API-Key`, and the key). The connection keeps only the method,
-the user name and the header name, never the password or key.
+**Login** picks **None**, **Basic authentication** (a user name and a password), **API key in a
+header** (the header's name, such as `X-API-Key`, and the key) or **API key in the query** (the
+parameter's name, such as `api_key`, and the key). The connection keeps only the method, the user
+name and the header or parameter name, never the password or key.
 The password or key goes to `connection.login {"id":"c1","password":"…"}` (basic) or
-`{"id":"c1","apiKey":"…"}` and lasts only for this session. Web-service logins never access the
-computer's credential store. Editing the origin, method, user or header name ends the login (a
-connection's kind doesn't change: make a new one); renaming the connection or changing its path
-at the same origin does not. **Log Out**
-(`connection.logout`) removes the session login. Log in again when a new session needs it.
+`{"id":"c1","apiKey":"…"}` and lasts only for this session by default.
+On desktop, **Remember on this computer** is unchecked initially. Checking it
+(`"remember": true` in `connection.login`) saves the Basic password, header key or query key in
+the operating system's credential store: macOS Keychain, Windows Credential Manager or Secret
+Service. **Test** never remembers a login. If the store is absent, unavailable or refuses access,
+the entered login still works for this session and a warning says it was not remembered.
+An unchecked replacement stays session-only and leaves any previously saved login unchanged.
+The web app has no OS-store hook and remains session-only.
+
+A remembered login is read only when needed, for the same connection ID, exact origin (scheme,
+host and port), method, user and header or query parameter name. It is never borrowed by another
+connection. A missing or unavailable saved login leaves the connection waiting for an entered
+login; it does not prevent session-only sign-in. The credential envelope is versioned; unknown
+versions are refused without rewriting the saved value. A failed store read is not retried merely
+by opening the source again: choose **Log In** or run `connection.login` explicitly to retry.
+Deleting or replacing a saved login, by **Remember**, **Forget Saved Login**, or an edit or
+removal, first checks whose it is. Connection IDs are numbered per computer, so another
+connection, or a newer KHGIS, can have saved a login under the same ID. A login saved for this
+connection's origin, method, user and header or parameter name is replaced or deleted, and so is
+a damaged value that no version can read. A login saved for another connection or by a newer
+KHGIS is left unchanged: **Remember** then keeps the entered login for the session only, with a
+warning, and **Forget Saved Login** says the entry was left.
+Editing the origin, method, user or header or
+parameter name ends the login and deletes the saved one (a connection's kind doesn't change:
+make a new one); renaming or changing its path at the same origin keeps it. Removing a connection
+also deletes its saved login; duplicating it copies neither its session nor its saved login.
+If the store refuses the deletion for a connection marked remembered, the edit or removal does
+not happen. A connection that isn't marked can still have a login saved by another session, so a
+store is checked for it too; if that fails, the change goes on with a warning that a saved login
+may remain. This check can ask to unlock the credential store even for a connection that isn't
+marked.
+
+**Forget Saved Login** (`connection.forgetLogin {"id":"c1"}`) deletes only the stored login,
+leaving the session's login usable. **Log Out** (`connection.logout`) ends the session login,
+but keeps the stored one. Logout prevents automatic reuse for the rest of that session until
+an explicit login, including `connection.login {"id":"c1"}` to use the saved login again.
+
+An API key in the query suits services such as Planet's basemaps, whose address is
+`https://api.planet.com/basemaps/v1/mosaics/wmts?api_key=…`: save the connection as
+`connection.new {"kind":"wmts","address":"https://api.planet.com/basemaps/v1/mosaics/wmts","auth":"query","keyName":"api_key"}`,
+then log in with the key. The parameter, percent-encoded, is added to each request to the
+connection's origin (capabilities, tiles, feature pages and refreshes), replacing a parameter of
+the same name (whatever its case or escaping) that an address already holds, so it is sent once.
+The key is in no address that is saved, shown or recorded: a key typed into the address is left
+out of the saved connection. When the connection does not already use a query login, the result
+of `connection.new` or `connection.edit` offers up to four plain parameter names as
+`strippedParameters`, never their values; the notice explains how to use them for a query login.
+A parameter that a query login names is also
+left out of any other address that carries it, saved or recorded, for as long as KHGIS runs.
+A run holds up to 256 different parameter names; a connection or login with yet another one is
+refused (restart KHGIS, or reuse a name) rather than sent without that protection.
 
 Creating a login requires secure random numbers: the operating system's generator on desktop,
 or the browser's `crypto.getRandomValues` in the web app. If that source is missing or fails,
 KHGIS refuses the login rather than using a predictable fallback. A failed replacement leaves
 the previous active login usable.
+
+**ArcGIS token** (`"auth": "arcgis"`, on any web-service kind: an ArcGIS-hosted WMS or WMTS needs it
+too) logs in to ArcGIS Server or ArcGIS Enterprise with a token, sent as each request's one `token`
+parameter (a parameter of that name in an address is replaced, whatever its case or escaping, and
+an explicit connection token outranks a portal sign-in's, which is then neither sent nor renewed for
+that request). The connection keeps the method and an optional user; the token is given in one of
+two ways.
+
+- **Paste token**: `connection.login {"id":"c1","token":"…","expiresAt":1893456000000}`. The token is
+  ASCII letters, digits and `- _ . ~ + / =`, at most 4096 bytes. `expiresAt` is optional, in Unix
+  milliseconds and in the future; without it the token is used until the server refuses it, and
+  nothing is renewed or guessed. **Test** with a pasted token uses a temporary login that ends with
+  the test: the saved connection, its session login and its saved login are not used or replaced.
+- **Username and password**: `connection.generateToken {"id":"c1","tokenEndpoint":"https://host/arcgis/tokens/generateToken","password":"…"}`
+  asks the server's `generateToken` for a token for the connection's user (`client=requestip`, 60
+  minutes) and answers `{"id","pending":true}`. The endpoint must be an `https://` address at the
+  connection's own origin, with no user information, query or fragment, and is never taken from a
+  service's answer; a federated portal's sign-in uses the portal sign-in instead. The request runs
+  in the background on the desktop and in the web app (30 seconds at most, answers up to 1 MiB, no
+  redirects, cookies or other login). `connection.tokenStatus {"id":"c1"}` answers
+  `{"pending":true}` until it lands, then `connection.login`'s result with `"pending":false`;
+  `connection.cancelToken {"id":"c1"}` stops it, leaving any earlier login. Only the caller that
+  started it can ask or cancel, and a replaced project, a changed login (user, method or origin), a
+  logout, a removal, a pasted token, a closed form, or logging in or out of another connection ends
+  it. Failures say a fixed sentence, never the
+  server's text. The password is in that one request and is kept nowhere: not in the form once sent,
+  the connection, the session, the saved login, History, recordings or notices.
+  **Test** requires a saved connection, generates through the same commands with Remember off, and
+  leaves the resulting session-only token logged in before testing the service. Cancelling a native
+  request never waits for the worker; one blocking network operation can finish at its 30-second
+  deadline before the worker notices cancellation.
+
+With **Remember on this computer** (`"remember": true`, on `connection.login` or
+`connection.generateToken`) the token and its expiry, never a password, go to the credential store as
+the same versioned login described above. A saved or session token that has expired is not used: the
+login is revoked, cached authenticated responses are not read, nothing falls back to anonymous
+access or a portal sign-in, and the connection asks to log in again (`connection.login` with a new
+token, or `connection.generateToken`). An expired saved token is neither deleted nor rewritten until
+it is forgotten or replaced, and is not read again that session. A token is never renewed
+automatically, since that would need the password. From the command line and Python, poll
+`connection.tokenStatus` until `pending` is false.
 
 A login is sent only to the connection's origin: the same scheme, host and port, for its
 capabilities, listings, tiles, feature pages and refreshes. On the desktop a redirect within that
@@ -916,8 +1454,11 @@ to make one for its address. `connection.list` reports these as `loginRequests` 
 Logging in retries waiting remote rasters without changing their style. A dated layer also asks
 for the login covering dates at its recorded connection's origin, even when it reopens on a date
 hosted elsewhere. Those foreign-origin dates stay anonymous.
-CLI and Python use the same session-only `connection.login` commands. ArcGIS sign-in and tokens
-keep their own [ArcGIS sign-in](#web-data). A login ends with the session that made it.
+CLI and Python remain session-only unless `--use-saved-secrets` / `use_saved_secrets=True`
+opts into remembered logins, as for database passwords and S3 keys. An active login still ends
+with its session; only an explicitly remembered one can be loaded again.
+Earthdata Login and ArcGIS OAuth sign-in and tokens keep their own
+[sign-in rules](web-data.md); these web-service login controls do not change them.
 Unbound fetches never adopt another session's service login.
 Layers added by plugins stay anonymous, including after saving and reopening a project or adding
 a saved connection later. To use a connection's login, add the layer yourself through that connection.
@@ -936,9 +1477,33 @@ dataset. The layer reads features in view in the background as the map moves, us
 indexes: the GeoPackage R-tree, the FlatGeobuf packed R-tree, GeoParquet row-group bounding
 boxes, or a cached Shapefile R-tree built from the shapes' bounding boxes. When a
 local file's view holds more than 250,000 features (100,000 in the web app), the layer draws an
-evenly spread sample of them and its tooltip in Layers says so: zoom in to see them all. Remote files have lower limits (see
+evenly spread sample of them and its tooltip in Layers says so: zoom in to see them all. On a map
+in the file's own coordinate system (a UTM file on a UTM map), the view is read in map units: each
+feature's own bounding box is compared with it as the file holds it, with no coordinate
+converted, and a feature reaching past where longitude/latitude goes is read too (except from a
+GeoJSON file, which leaves such a feature out when it opens, and says so). On any other
+map, each feature is placed in longitude/latitude to be compared. Remote files have lower limits (see
 [Data formats](data-formats.md)). Smaller files load
 whole; `layer.addData` with `"stream": true` or `false` overrides the choice.
+
+On the desktop, adding a GeoPackage, GeoParquet, FlatGeobuf, Shapefile or `.geojson` file (with
+**Add Data**, by dropping it on the window or from the Browser pane) asks which: **Copy into the
+project** or **Link to the file**. The size rule above picks the answer already selected, so
+**Add** (or Enter) takes the file as before; a `.geojson` file is taken as the answer shows (one
+past 32 MiB starts at Link, and stays linked even when it holds few features). A linked layer is read in place, and the project keeps
+the file's path (relative to the project's folder when it can, so a folder moved whole keeps it),
+not its features: to edit it or define its projection, choose **Load All Features** first. A file
+too large to read whole can only be linked. A GeoPackage of several tables asks once, at the foot
+of **Choose Layers**, starting at **Link to the file** if any table would be linked. While that
+answer is untouched, a note says each table follows its own size (a large one is linked, a small
+one copied); clicking either answer sends it for every table. A GeoPackage table's size is the
+feature count GDAL keeps in `gpkg_ogr_contents`, when the file has one along with the triggers GDAL
+keeps it up to date by, so a large table isn't scanned to count it; otherwise its rows are counted
+(a table with Z or M on every geometry is always counted, as that also counts its geometries). A
+linked layer shows "(linked)" after its name in Layers, and Package Project
+names the layers it leaves linked to files outside the package. LiDAR is always linked, and a `.json`
+file (which may be a city model) isn't asked about: it is linked or copied by the size rule above,
+as before. Files read whole are copied.
 
 On the desktop, **Load All Features** from the layer's menu in Layers reads its features in the
 background, with **Cancel** in the status bar; the layer stays streamed until they are all read.
@@ -952,7 +1517,7 @@ rules. Attributes and the `.prj` are still read from the source files.
 
 The indexes are kept in the `shp-index` folder of the KHGIS cache directory:
 `~/Library/Caches/RustGIS/shp-index` on macOS, `~/.cache/rustgis/shp-index` on Linux
-(`$XDG_CACHE_HOME`), `%LOCALAPPDATA%\KHGIS\cache\shp-index` on Windows, or under
+(`$XDG_CACHE_HOME`), `%LOCALAPPDATA%\RustGIS\cache\shp-index` on Windows, or under
 `RUSTGIS_CACHE_DIR` when it is set. Set
 `RUSTGIS_SHP_CACHE` to choose another directory, `RUSTGIS_SHP_CACHE_MIB` to choose the
 retained index budget (2048 MiB by default, clamped to 64–65536 MiB), and
@@ -1066,32 +1631,53 @@ by picking it. Local ASCII grids can be up to 1 GiB; ASCII-grid uploads are limi
 A TIFF or PNG without coordinates opens as a scan to place with **Georeference**; see
 [Supported Data Formats](data-formats.md). An ASCII grid takes its coordinate system from a `.prj`
 file next to it (as a Shapefile does); otherwise, and always for uploads, it must be in
-longitude/latitude degrees. On the desktop, a GDAL `.aux.xml` file next to a raster (`dem.tif.aux.xml`
+longitude/latitude degrees, and is read as WGS 84 with a notice. On the desktop, a GDAL `.aux.xml` file next to a raster (`dem.tif.aux.xml`
 or `dem.aux.xml`) names its bands from their descriptions, gives the no-data value when the file
 has none, and supplies the band statistics when only an overview of the raster is read. Its
 category names (GDAL's `SetCategoryNames`, one per value) label the classes in the legend of a
-Colormap or Unique Values layer; a value without a name shows the value itself. The band
+Colormap or Unique Values layer; a value without a name shows the value itself. Without category
+names, the name column of a raster attribute table in the sidecar labels them the same way (a table
+of value ranges isn't read, and is said). The band
 descriptions GDAL and rasterio write inside a GeoTIFF (its `GDAL_METADATA` tag) name its bands
-too, a sidecar's taking precedence.
+too, a sidecar's taking precedence; a table's names don't replace class names the GeoTIFF itself
+gives, or the sidecar's category names, and a table left unread that way is said.
 Exporting a raster opened from an overview writes that overview; the results of adding and of
 exporting it (`layer.addData`, `share.exportRaster`) give the full size as `overviewOf`, so scripts
 and the MCP server see it too. A GeoTIFF read in place that is added before its overview is in
 (the desktop app, the browser) answers `"reading": true`, sized by its header when that is in, and
 with `null` for its size and bands until then.
-`share.exportRaster` writes an untiled GeoTIFF; with `"cog": true` it writes a cloud-optimised one:
-512-pixel tiles compressed with Deflate, overviews (each half the size of the last, down to one
-tile), and every directory ahead of the tiles, so a reader fetches the header once and then only the
-tiles it needs. Overviews are averaged, except for a palette raster or one with a few whole-number
-classes, whose overviews take a pixel so that no class is invented; a palette keeps its colour
-table, though not the table's transparency, which a TIFF colour table can't hold (GDAL drops it
-too). The file is classic TIFF when it would fit in 4 GiB even uncompressed and BigTIFF when it
-might not. Exported to a file it is written tile by tile, never held whole in memory (the browser
-builds it in memory to download it).
+`share.exportRaster` writes an untiled GeoTIFF, in strips of rows, with an 8-bit grey band (a
+hillshade, say) as bytes and another single band as 32-bit floats (so is an RGBA raster with a NaN
+colour that isn't see-through); with `"cog": true` it writes a cloud-optimised one: 512-pixel
+tiles, overviews (each half the size of the last, down to one tile), and every directory ahead of
+the tiles, so a reader fetches the header once and then only the tiles it needs. A cloud-optimised
+file makes that RGBA raster's NaN cell see-through instead. An integer raster's alpha written as
+floats is scaled to 0–1 (1 is opaque), so each pixel keeps how see-through it was. In a GeoTIFF a
+cell with no value stays without one; if a scaled alpha would equal the no-data value (a no-data
+value of 1, say), the no-data cells are written as NaN and the tag is `nan`. A cloud-optimised file
+writes the raster's own no-data value as its tag when the samples can hold it (a palette raster uses
+an unused index; NaN for a float raster without one that has cells with no value), and with an alpha
+band no tag, making those cells see-through. Both compress with Deflate after a predictor: the
+floating-point one for decimal values, differences along the row for whole numbers, none for
+classes. Overviews are averaged, except for a single band of classes (a palette raster's, a band
+with class names, or a band written as 8- or 16-bit whole numbers with a few distinct values), whose
+overviews take a pixel so that no class is invented; colour and grey-with-alpha files are always
+averaged. A palette keeps its colour table, though not the table's transparency, which a TIFF colour
+table can't hold (GDAL drops it too). Either file is classic TIFF when it would fit in 4 GiB even
+uncompressed and BigTIFF when it might not.
+Exported to a file, a cloud-optimised one is written tile by tile, never held whole in memory (the
+browser builds it in memory to download it).
 GeoTIFFs may be regular or cloud-optimised: grey, RGB(A), palette (coloured by the file's colour
 table, as land cover such as the NLCD is) or multiband, of any pixel type, tiled or striped, and
-compressed with Deflate, LZW, PackBits, JPEG or Zstandard. JPEG-compressed YCbCr images are shown
-as RGB; other YCbCr and CMYK images aren't read. A rotated or skewed image is resampled to a
-north-up grid as it is read. The coordinate system is an EPSG code,
+compressed with Deflate, LZW, PackBits, JPEG, Zstandard or LERC (alone, or wrapped in Deflate or
+Zstandard, as GDAL writes it; samples LERC marks invalid are no-data, and an alpha GDAL kept as
+LERC's mask is put back). JPEG-compressed YCbCr images are shown
+as RGB; other YCbCr and CMYK images aren't read. A rotated or skewed image is resampled (nearest pixel)
+to a north-up grid as it is read, and a notice gives the grid's size and cell, and says when the cell had
+to be coarser than the file's original full-resolution cells to stay within the sample limit,
+including when an overview or every few pixels of the image were read. A GeoTIFF with no coordinate system whose
+coordinates fit in degrees is read as WGS 84 with a notice, as is one whose own projection can't be read
+(the notice says why); metres of a system that can't be read are refused. The coordinate system is an EPSG code,
 or the file's own projection described in its GeoKeys (Albers, Lambert conformal conic, transverse
 Mercator, Mercator, Lambert azimuthal, stereographic, equirectangular, sinusoidal and others), which an
 exported GeoTIFF keeps. A raster too large to hold in memory (more than 120 million samples, or
@@ -1101,6 +1687,23 @@ an overview made as it is read, a strip or tile at a time (every second, fourth�
 so reading it takes as long as decoding the whole file once. A cloud-optimised GeoTIFF added by its
 web address is read in place instead, a tile at a time (see [Files on the
 web](data-formats.md#files-on-the-web)).
+
+On the desktop, a tiled GeoTIFF on this computer too large to hold, with overviews, is read in
+place too: the map draws the part in view at the level it needs. Commands that make a raster from
+it read the file again as they run. **Clip** by an extent reads only the part under the extent,
+at the file's full resolution when that part fits. **Indices**, **Raster Functions** (band math,
+NDVI, remap, threshold, slope, aspect and hillshade, those over a cell's neighbours reading each
+block with the cells around it), the **Function Editor** with those steps, and **Classification
+Tools** (each class's mean summed from the rows of the file under the training polygons, as
+from the whole raster) work a block of tiles at a time at the file's full resolution, as does
+**Process**'s resample. A result of up to 120 million pixels is held, as any other (a
+resample's, 120 million values of all its bands); a larger one is written to a tiled GeoTIFF in
+the project's results folder beside it (`Survey.rgis.data` for `Survey.rgis`), or in KHGIS's
+own folder for a project not saved yet, and the new layer reads it in place; a notice says where
+it is. A resample's file holds its means as 32-bit floats, every band. A chain that remaps or
+thresholds after a step over neighbours, or has a slope in percent before its last step, a
+resample the computer can't give the memory for, one of more than 32 bands too large to hold,
+and the other commands read the finest level of the file they can hold, and say which.
 
 The web app opens a picked or dropped file of up to 256 MB whole. A larger GeoTIFF is read a part
 at a time instead: its header, then only the tiles of the overview it opens from. A
@@ -1118,6 +1721,159 @@ With a raster layer selected in Layers, the **Style** and **Data** tabs show its
 | Style › Rendering | **Symbology**: Stretch, RGB, Classify, Unique Values, Colormap, Shaded Relief; **Stretch Type**: None, Minimum Maximum, Custom Min/Max (your own bounds, one pair per colour channel on an RGB layer), Percent Clip, Standard Deviation, Histogram Equalize; **DRA** (stretch the pixels in view); **Resampling** (nearest or bilinear); **Band Combination** (natural colour, colour infrared, or any bands) |
 | Style › Enhancement | Brightness, contrast, gamma |
 | Data | Raster information (size, bands, statistics, coordinate system) and Export Raster (GeoTIFF) |
+
+**See-through cells** of an image with an alpha band (RGBA, or grey and alpha) are left out of
+its colour bands' statistics. These are the cells the map draws fully see-through: an alpha of no
+value, or one under half a 256th of opaque. That is alpha 0 in an 8-bit image, 128 or less of
+65535 in a 16-bit one, and under about 0.002 of 1 in a Float32 one. Leaving them out changes
+Raster information's counts and ranges, and the stretches taken from them: Minimum Maximum,
+Percent Clip, Standard Deviation, Histogram Equalize, a style mask's, and a cloud-optimised
+GeoTIFF's own. So a value those cells hold, such as −3.4e38 in a Float32 image, doesn't set the
+stretch, and an opaque black cell still counts. The alpha band's own statistics count every
+alpha with a value, see-through ones included.
+**Change Detection** gives no-data where either image is see-through.
+
+When **Shaded Relief** is applied, or moved to another band, it posts a notice if the band's lowest
+or highest value lies outside −500 to 9,000. The notice gives those two extremes, not each such
+value. They come from the band's statistics, which leave out a no-data the file declares, so only
+the values it doesn't declare are named. On a layer held as an overview of its file, such as a
+large cloud-optimised GeoTIFF, they are the overview's unless the file stores its own, so a lone
+cell of such a value may not show in them; Check DEM runs on the same cells and says when they are
+an overview's. The values named may be real depths, as in a bathymetry such as GEBCO, which are
+drawn as they are, or a no-data the file doesn't declare, such as −32768, which the relief draws as
+cliffs. Check DEM (`checkDem`, see [Checking an elevation
+model](analysis.md#checking-an-elevation-model)) finds where they are, and `raster.mask` hides
+those that aren't terrain. A change of the relief's light, such as its azimuth or shadow, posts no
+notice again.
+
+**Cast shadows**, on a Shaded Relief layer (`raster.symbology` `"shadow"`, 0 to 1), darkens the
+slopes the terrain hides from the sun as well as those facing away from it: a valley behind a ridge
+is in shadow, with a soft edge. Only the direct light is darkened: a slope in full shadow keeps the
+relief's ambient light. 0, the default, draws the relief as before. The shadows are worked out once
+for the layer's sun, band and Z factor, off the map's frame on the desktop: the map and the Layout
+view draw without them for the moment that takes (under a second for a few million cells on a
+multi-core computer, several seconds on one thread; a sun under about 5° traces much farther, some
+seconds on a multi-core computer and twenty or so on one thread), then with them. An export
+waits for them; what the window draws at once (Copy Map or Copy Layout to the clipboard, printing,
+the presentation and report previews, an agent's snapshot) doesn't, and says the layers it drew
+without them.
+The strength is drawn, not worked out, so changing it is immediate. The browser works them out for
+rasters of at most 500,000 cells, and a cloud-optimised GeoTIFF read in place has none unless its
+whole image is held: either way the layer is drawn without them, and a notice says so. Terrain
+outside the raster casts nothing on it, and a grid spanning 0 to 360° casts nothing across its
+seam.
+
+**Shadow softness**, on a Shaded Relief layer (`raster.symbology` `"shadowSoftness"`, 0.5 to 15
+degrees), is how soft the edges of its cast shadows are: half the apparent size of the sun they are
+traced with. A shadow's edge is the share of the sun's disc the terrain hides, so a wider disc
+keeps a shadow sharp near what casts it and fades it farther away, as real shadows do; it isn't a
+blur. 5, the default, draws the shadows as before; a small value gives a crisp shadow line, for a
+large-scale map of a cliff, and a large one fades the shadows of a mountain range at a small scale.
+Changing it works the shadows out again, as moving the sun does, and going back to a softness used
+before draws at once. A value outside 0.5 to 15 is refused; `"shadowSoftness": null` goes back to
+the default. It changes nothing while Cast shadows is 0.
+
+**Sky visibility**, on a Shaded Relief layer (`raster.symbology` `"sky"`, 0 to 1), dims the
+relief's ambient light where the terrain around a cell hides part of the sky: valley floors, pits
+and the foot of a cliff get less of it than a plain or a ridge, whatever the sun. Each cell's sky is
+the share of the half sphere above its horizon, looked for in 16 directions up to 100 cells away
+(past 32 cells, in steps of a sixteenth of the distance, so a peak narrower than that far away can
+be missed); 1 scales the ambient light by it, 0, the default, draws the relief as before, and the
+direct light (and its cast shadows) is left as it is. It is worked out once for the layer's band,
+Z factor and mask, not for the sun, so moving the sun doesn't work it out again: off the map's
+frame on the desktop, about a second for two million cells on a multi-core computer, nine or so on
+one thread. It is drawn, waited for by
+exports, and said when it can't be drawn (in the browser over 500,000 cells, or a cloud-optimised
+GeoTIFF read in place) as cast shadows are. Terrain outside the raster, or farther than 100 cells,
+hides none of its sky.
+
+**Fill light**, on a Shaded Relief layer (`raster.symbology` `"fill"`, 0 to 1), opens the slopes
+turned away from the sun without lifting the rest of the map: a second, weaker light from the
+opposite side (the sun's azimuth plus 180°), 55° up, adds `fill × max(0, L − sin 55°)` of the
+colour to each cell, where `L` is how squarely the cell faces that light (the same slopes as the
+hillshade). Flat ground gets exactly `sin 55°` of it and so gains nothing, nor does a slope turned
+to the sun; the more a slope turns toward the fill, the more it gains, up to 0.18 of its colour
+with a fill of 1. Nothing shadows it, and it is drawn at once (nothing to work out). 0, the
+default, draws the relief as before, and it is saved with the project only when it isn't 0.
+
+**Rock on steep slopes**, on a Shaded Relief layer (`raster.symbology`
+`"rock": {"from": 25, "to": 40, "color": "#B2ACA4"}`), tints steep ground toward a rock colour,
+so cliffs and scarps stand out from the gentle slopes of the same height. Below **From** degrees
+of slope the ramp's colour is kept, above **To** the rock colour is used, and between them the two
+are blended on a smooth step. The lights (hillshade, cast shadows, sky visibility and fill light)
+then shade that colour as they shade the ramp. The slope is the ground's own, worked out from the
+same 3 × 3 window as the hillshade but without the Z factor, so 35° means 35° whatever the
+exaggeration (metres at the cell's latitude for a geographic raster). A 30 m DEM averages a cliff
+with its foot, so its walls come out gentler than they are: 25° to 40° suits it, and a finer DEM
+can start higher. Missing keys keep the current rock's (or those defaults), and `"rock": false`
+removes it; it is off by default and saved with the project only when set.
+
+**Ambient** and **Balanced light**, on a Shaded Relief layer (`raster.symbology` `"ambient"`, 0 to
+1, and `"balanced"`, true or false), set how the sun's light shades the colour. Each cell is drawn
+at `ambient × sky + (1 − ambient) × h × direct` of its colour, where `h` is how squarely it faces
+the sun (0 to 1), `sky` the share of the sky it sees (1 without sky visibility) and `direct` what
+cast shadows leave of the sun (1 without them); the fill light is added to that. So `ambient` is the
+share a slope turned fully from the sun keeps: lower draws deeper shadows. With the balanced light,
+`h` is divided by its value on flat ground (`sin altitude`), and the sum is held to at most 1.3
+before the fill light is added: flat ground that sees the whole sky is drawn in the ramp's own colour, the colour the legend
+shows, slopes turned to the sun brighten (each channel clamped to 255) and slopes turned away fall
+toward `ambient`. A sun within about 0.1° of the horizon lights no flat ground, so there the
+balanced light is drawn as the plain one, with its own ambient; below about 1° the picture changes
+sharply with small changes of altitude, so keep the sun higher with the balanced light. A layout's colour bar shows the
+colour of flat open ground, so with the balanced light it is the ramp itself; where sky visibility
+hides part of the sky, the ground is drawn darker than the bar. Left unset, `ambient` is
+0.25, as the relief was always drawn, or 0.5 with the balanced light, which keeps about the same
+contrast; `"ambient": null` goes back to that default. A Z factor of 1.5 to 2 suits the balanced
+light on 30 m data. Both are saved with the project only when set.
+
+**Aerial perspective**, on a Shaded Relief layer (`raster.symbology` `"aerial"`, 0 to 1), draws
+low ground with less contrast and hazed toward a light grey, as if seen through more air, so the
+high ground stands out from the hills, as relief artists draw it. The haze lightens dark colours
+and softens very light ones (above `#ECECEC`) slightly toward it. What is low follows the layer's
+stretch, as the colour ramp does: with `t` a cell's height on the stretch (0 at its low end, 1 at
+its high end) and
+`k = aerial × (1 − t)^1.5`, the cell's light is pulled `0.7 k` of the way toward flat ground's,
+and its colour, the fill light included, is mixed `0.45 k` of the way toward a light haze
+(`#ECECEC`). So the plains get most of it, the middle heights keep most of their relief and the
+summits none. 0, the default, draws the relief as before; 0.5 to 0.7 is a good start, and 1 washes
+the plains out. Set the stretch to the map's own heights, or the low end may be a sea floor or a
+pit. A layout's colour bar shows the haze but not the lowered contrast, which is the shading's. A
+value outside 0 to 1 is refused; `"aerial": null` or 0 removes it. It is saved with the project
+only when set.
+
+**Terrain type**, on a Shaded Relief layer (`raster.symbology` `"terrain"`, -1 to 1), changes how
+the sun lights gentle and steep slopes, so one setting suits a plain or a mountain range. Above 0,
+gentle slopes are lit as if steeper and slopes steeper than 30° as if gentler: low hills and
+shallow valleys show, while the mountains keep their tones. Below 0, steep ground is stressed and
+gentle ground calmed. Slopes of 30° are lit the same at any setting, and the direction a slope
+faces never changes. With `g` a cell's gradient (the tangent of its own slope, before the Z
+factor) and `g₀ = tan 30°`, the sun lights it as if its gradient were `g₀ × (g / g₀)^p`, with
+`p = 1 − 0.5 × terrain`; a slope is made at most 8 times steeper. Only the sun's light uses it:
+cast shadows, sky visibility, the fill light and the rock tint keep the ground's own slope, and a
+layout's colour bar, which shows flat ground, is the same at any setting. 0, the default, draws
+the relief as before; about 0.6 is a good start for a plateau or a plain with low hills. A value
+outside -1 to 1 is refused; `"terrain": null` or 0 removes it. It is saved with the project only
+when set.
+
+**Flat-area detail**, on a Shaded Relief layer (`raster.symbology` `"flats"`, an amount from 0 to
+1), brings out the landforms of flat ground, which the light draws as one even tone: levees,
+terraces, abandoned channels and shallow valleys on a plain or a plateau. Each cell is compared
+with the mean height of the cells within **Flat-area size** cells around it (6 by default, 1 to
+32): a cell standing above it is lit brighter, one sunk below it darker, by 40 levels of 255 for
+each unit of height (a metre in a DEM in metres), at most 80, times the amount. Only ground
+flatter than 4° changes, fading out as its own slope nears 4°, so hills and mountains keep their
+light. A wider size picks out wider landforms: about 3 for small ones, 6 for a 90 m DEM's
+plateau. It is best on a terrain model: on a surface model (Copernicus, SRTM), forest edges,
+fields, roads and embankments are heights too and show up as relief. In a script, `"flats":
+{"amount": 0.8, "size": 6}` sets it, an object's missing keys keep the current values (or 1
+and 6), and `false`, `null` or an amount of 0 removes it; an amount outside 0 to 1 or a size that
+isn't a whole number from 1 to 32 is refused. It is saved with the project only when set.
+
+With **Resampling** set to bilinear, a Shaded Relief layer's light (its hillshade, cast shadows,
+sky visibility and fill light) and its rock tint are blended between the cells' centres, as its
+values are, so a cell drawn over many pixels shades smoothly instead of in squares; nearest keeps
+one light per cell, as before. A cell with no data, or masked, is left out of the blend, so it
+doesn't darken the relief next to it.
 
 **Masking**, at the foot of the Symbology pane (`raster.mask`), hides pixel values from view without
 changing the data: values to draw as no data (a background of 0 or −9999 the file doesn't flag, QA
@@ -1142,7 +1898,16 @@ steps where they meet. `raster.stretch` with `{"like": "<layer>"}` gives a layer
 of another layer's stretch as fixed bounds, so the tiles match; `{"type": "custom", "min": …,
 "max": …}` sets the bounds yourself.
 
-Clicking a raster with the Explore tool shows its pixel values. Projects remember a raster's file
+Clicking a raster with the Explore tool shows its pixel values. On a raster of two bands or more,
+the pop-up's **Spectral Profile** button charts every band at that pixel and opens the profile, where
+more points are compared (see [Spectral Analysis](analysis.md)). A band's wavelength is read from the
+GeoTIFF's GDAL metadata or its `.aux.xml` sidecar: GDAL's `CENTRAL_WAVELENGTH_UM` (its `IMAGERY`
+domain), or a `wavelength` or `central_wavelength` item (as rasterio, STAC exports and ENVI files
+through GDAL write them) in the unit a `wavelength_units` item gives. With no unit, a value under 100
+is read as micrometres and any other as nanometres: imaging sensors see from about 0.3 to 15 µm, so
+the two never meet. One that isn't a length from 1 nm to 1 m, or another length for a band that has
+one, is said and left out. A GeoTIFF export writes the wavelengths of the bands it writes (one
+band, or a raster's RGB) back as `CENTRAL_WAVELENGTH_UM`. Projects remember a raster's file
 path relative to the project and reopen it; rasters added in the browser are stored inside the project.
 
 ### Zarr stores
@@ -1153,6 +1918,11 @@ the store's web address, or (on the desktop) its folder, and **Connect** lists i
 (`raster.zarrInfo`). A variable's map is its latitude/longitude (or y/x) dimensions; its other
 dimensions, such as time or pressure level, are picked a step at a time with a slider, labelled by
 their coordinates (CF time units as dates, the `noleap` and `360_day` model calendars included).
+A coordinate of whole years from 1000 to 9999 with no CF units (integers named `time` or `year`,
+or marked `axis: "T"` or `standard_name: "time"`, with no units or units of years, as the
+AlphaEarth mosaic's `2017…2025`) is a time axis too, each year on its 1 January, for the time
+slider and a series at a point. Step counts in that range stored the same way (no units, named
+`time`) would be read as years too: give such a coordinate CF units.
 **Add to Map** adds that step as a raster layer named after the variable and step (`tas
 2014-07-15`), and the dialog stays open to add others. Only the chunks the step needs are fetched,
 a few at a time, in the background.
@@ -1160,19 +1930,53 @@ a few at a time, in the background.
 Stores are read in pure Rust, in the web app as well as on the desktop: Zarr 2 with consolidated
 metadata (`.zmetadata`, as xarray writes) and Zarr 3 (`zarr.json`, sharded arrays too), chunks
 compressed with blosc (LZ4, zlib or zstd, byte- or bit-shuffled), zlib, gzip, zstd or LZ4, of
-integer or float values, in C or Fortran order. A sharded array's shards are fetched whole.
+integer or float values, in C or Fortran order. A sharded array's shards are fetched whole, except in a window (below) and in a series at a point (`zarr.series`), which reads each shard's index and then only the chunk holding the cell, by range.
 `_FillValue`, `missing_value` and a Zarr 2 array's fill value are no data; a Zarr 3 array's fill
 value isn't: chunks never written are left empty, but chunks missing from inside a shard show the
 fill value. `scale_factor` and `add_offset` are applied. The coordinates must be evenly spaced (a curvilinear grid isn't read);
 longitude/latitude grids of 0–360° are turned to -180–180°, and projected ones take their
 coordinate system from the variable's grid mapping (`crs_wkt`, `spatial_ref`, an EPSG code) or
-`"crs"`. Blosclz-compressed and transposed chunks and shards inside shards aren't read yet, and
-say so. A store by web address must allow the browser to fetch it (CORS) for the web app;
-Google Cloud's CMIP6 bucket does, ARCO-ERA5's doesn't (the desktop reads both).
+`"crs"`. A grid placed by the zarr-conventions `spatial:transform` (an affine transform with no
+rotation, pixel- or node-registered) reads no coordinates, and the transform wins over coordinates
+the store also holds. It is the variable's own, or that of the nearest group above it (up to 64
+levels up) that gives one, taken with that group's `spatial:shape`, which must be the variable's map's. Its map
+dimensions are those `spatial:dimensions` names. `proj:code`, `proj:wkt2` or `proj:epsg` give
+the coordinate system. The first of these that gives one is used: the variable's own attributes
+(its own `proj:` keys among them), then its grid mapping's, then the `proj:wkt2`, `proj:code` or
+`proj:epsg` of the nearest group above it that sets any of them (only when the variable sets none:
+a value that can't be read, on the variable or a group, isn't passed over for one further up), then a `spatial_ref` or `crs` array beside it. A variable opened by its own address doesn't see its
+groups' attributes: open the store's address with `"variable"` instead.
+A web store whose root lists no arrays (a Zarr 3 root `zarr.json` with no consolidated metadata,
+or a Zarr 2 `.zgroup` with no `.zmetadata`) needs `"variable"`: its array, the groups above it,
+the root's `spatial:dimensions` and the coordinates its dimensions name are then found by name
+(`raster.zarrInfo` without one says so). The Add Data › Zarr dialog can't name a variable before
+it connects yet: give it the address of one array.
+Blosclz-compressed and transposed chunks and shards inside shards aren't read yet, and say so. A
+blosc or LZ4 chunk whose header claims more bytes than its data can make, or whose blocks lie
+outside it, is refused, naming the array. A store by web address must allow the browser to fetch it
+(CORS) for the web app; Google Cloud's CMIP6 bucket does, ARCO-ERA5's doesn't (the desktop reads both).
 
 ```sh
 rustgis-cli run --cmd 'layer.addZarr={"url":"https://storage.googleapis.com/gcp-public-data-arco-era5/ar/1959-2022-full_37-1h-0p25deg-chunk-1.zarr-v2","variable":"2m_temperature","index":{"time":539100}}'
 ```
+
+**A window** of the map (`layer.addZarr` with `"cells": [first column, first row, end column, end
+row]`, the ends not included, or `"bbox": [west, south, east, north]` in the grid's coordinates,
+degrees for a longitude/latitude grid) reads only the chunks it touches, and only its part of the
+coordinates (by byte range when they are stored uncompressed). In a sharded array it reads each
+shard's index by range, then only the shard's chunks the window needs, one range each; a window
+over more than 4,096 of the shards' chunks reads its shards whole instead. A box is placed by the variable's
+coordinates, read whole, so it takes grids of up to 4,000,000 cells a side; a longer one takes
+`"cells"`. A grid placed by its `spatial:transform` places a box by arithmetic, whatever its
+size. A box reaching past the grid is read within it, and says so; one over a longitude grid's
+edge (0°/360°, or ±180°) is refused: give a box on each side (one round the whole globe is the
+whole grid); `raster.zarrInfo` with
+`"bbox"` gives the cells a box covers (`window.cells`). A window is at least 2 × 2 cells (a box within one cell is widened to two, and says so). A window
+is kept in the project as a GeoTIFF, as a web store's slice is, also from a folder; with
+`"time": true` it follows the time slider instead, each step reading only the window, and the
+project keeps the window's cells with the store. A grid whose axes aren't named or measured as
+longitude, but whose store gives a geographic system, takes a box or a point written either way
+round the globe too, as it is drawn.
 
 **Follow the time slider** (desktop; `layer.addZarr` with `"time": true`) adds the variable as one
 layer whose step is the time slider's. The slider turns on over the variable's dates when it is
@@ -1198,6 +2002,9 @@ point. Pick a Zarr layer, then **Pick a Point** on the map. A layer that follows
 gives its period, a slice the whole axis, and `"start"`/`"end"` any other. Only the chunks holding
 that point's cell are read. A store chunked one step at a time, such as ARCO-ERA5's map-oriented
 copy, reads a chunk per step: about 4,000 steps at most, so a long axis needs a shorter period.
+A sharded variable counts the chunks inside its shards the same way, since each one is its own
+request; each shard read also takes one request for its index, which the cap doesn't count, so a
+series with one step per shard makes about twice as many requests as it has steps.
 The chart draws up to six points as lines and marks the time slider's step, and a click on it
 takes the slider to that date. **Export CSV…** writes the date and value of each point.
 
@@ -1235,6 +2042,7 @@ KHGIS saves pieces of a project as files you can share and reuse:
 | --- | --- | --- | --- |
 | Map file (a map with its data) | `.rgismap` | Publish › Save As › Map File | Command Search (`map.import`), or drop it on the window |
 | Layer file (a layer with its symbology) | `.rgislyr` | Publish › Save As › Layer File | Add Data |
+| Layer file of a group (the group, its subgroups and their layers) | `.rgislyr` | Save Group File… in the group's menu in the Layers pane | Add Data, Add Layer File, or drop it on the window |
 | Styles (saved symbology) | `.rgisstyle` | Style › Styles › New Style, then Publish › Save As › Style Items | Style › Styles › Add Style File |
 | [Color ramps](cartography.md#custom-color-ramps) | `.rgisramp` (also reads QGIS `.xml`/`.qml`, GDAL color `.txt` and GMT `.cpt`) | Publish › Save As › Color Ramps, or by hand | Style › Styles › Add Color Ramp File |
 | Project template (the setup without features) | `.rgistemplate` | Publish › Save As, or Command Search (`project.saveTemplate`) | Command Search (`project.fromTemplate`) |
@@ -1249,11 +2057,22 @@ Packages are zip files. Project and map packages can newly embed a combined 512 
 raster files on the desktop (128 MiB in the web app); a raster that doesn't fit stays linked.
 Already embedded uploads are retained. Local streamed vector files, databases and web layers
 stay linked to their sources. A mobile map package keeps only the visible layers and simplifies their
-geometry, for phones and tablets. Styles can also be imported from the layers of a layer file,
-map file or project. Data › Layer Templates adds empty layers with ready-made schemas (places,
-routes, areas, observations…) to draw into. Add Folder connects a folder to the Browser, which
-also lists the project's layouts, styles and tasks. A task's steps each run a command; New Task
+geometry, for phones and tablets; what simplifying changes or leaves alone (a latitude past a pole
+taken as the pole, a one-vertex line part left out, a feature left as it was or too intricate to
+simplify whole) is said, as Simplify says it. Styles can also be imported from the layers of a
+layer file, map file or project. Data › Layer Templates adds empty layers with ready-made schemas
+(places, routes, areas, observations…) to draw into. Add Folder connects a folder to the Browser,
+which also lists the project's layouts, styles and tasks. A task's steps each run a command; New Task
 From History turns the geoprocessing history into a task you can replay.
+
+A layer file of a group is for a base shared by many maps (towns, roads, rivers, boundaries):
+the layers are saved as a layer file saves one, features inside and local rasters embedded within
+one budget for the whole file (a package's), and the layers left linked to files outside it are
+named. Added, the groups come in nested as saved, with their visibility, transparency,
+visibility ranges and folding, at the top of the map in one undo step; a name the map has gets
+" copy", as when pasting. They are copies: later changes to the file don't reach the project.
+Scripts use `layer.save` with `"group"` and `layer.addLayerFile` (`"group"` or `"to"` place it
+elsewhere).
 
 Saved projects, templates, map and layer files, and packages remove recognized credentials from
 supported addresses and recognized executable parameters. The open project keeps its credentials. Removal

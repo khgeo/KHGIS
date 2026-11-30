@@ -1,11 +1,14 @@
 //! Every command, grouped by ribbon tab.
 
 pub mod arcgis;
+pub(crate) mod block_model;
 pub mod catalogs;
 pub mod clipboard;
 pub mod connections;
+pub mod copernicus;
 pub mod cube;
 pub mod cube_catalog;
+pub mod cube_mask;
 pub mod deeplearning;
 pub mod design;
 pub mod diagram;
@@ -15,14 +18,20 @@ pub mod edit;
 pub mod effects;
 pub mod embeddings;
 pub mod exports;
+pub mod extensions;
+pub mod field;
+pub(crate) mod field_changes;
 pub mod geocode;
 pub mod geolibre;
 pub mod gp;
 pub mod gpkg;
 pub mod graphics;
 pub mod group;
+pub(crate) mod group_file;
 pub mod history;
 pub mod imagery;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod in_blocks;
 pub mod items;
 pub mod khgis;
 pub mod labels;
@@ -37,6 +46,7 @@ pub mod plugins;
 pub mod portals;
 pub mod presentation;
 pub mod project;
+pub mod publish;
 pub mod qgis;
 pub mod raster;
 pub mod reads;
@@ -50,14 +60,20 @@ pub mod service;
 pub mod service_added;
 pub mod share;
 pub mod sharing;
+mod similar;
 pub mod sources;
 pub mod sql;
 pub mod stac;
+pub mod stac_area;
+pub mod stac_bands;
+pub mod table_stats;
+pub(crate) mod terrain_blocks;
 pub mod tile_export;
 pub mod tiles;
 pub mod time;
 pub mod view;
 pub mod webdata;
+pub mod whole;
 pub mod workflows;
 pub mod workspace;
 pub mod zarr;
@@ -114,19 +130,95 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(sql::commands());
     v.extend(pg::commands());
     v.extend(gpkg::commands());
+    v.extend(publish::commands());
     v.extend(plugins::commands());
+    v.extend(extensions::commands());
     v.extend(sharing::commands());
     v.extend(stac::commands());
+    v.extend(stac_area::commands());
+    v.extend(stac_bands::commands());
     v.extend(portals::commands());
     v.extend(khgis::commands());
     v.extend(catalogs::commands());
     v.extend(webdata::commands());
     v.extend(embeddings::commands());
     v.extend(earthdata::commands());
+    v.extend(copernicus::commands());
     v.extend(arcgis::commands());
     v.extend(nldi::commands());
     v.extend(time::commands());
     v
+}
+
+/// Parse a user-supplied CRS and report an explicit WKT compatibility choice, or a shift its WKT
+/// gives that isn't applied.
+pub(crate) fn parse_crs(s: &mut Session, text: &str) -> Result<rustgis_data::raster::Crs, String> {
+    let crs = rustgis_data::raster::Crs::parse(text)?;
+    if let Some(note) = rustgis_data::raster::wkt::typed_crs_note(text, crs) {
+        s.warn(format!("crs: {note}"));
+    }
+    Ok(crs)
+}
+
+/// `text`, given as a command's `key`, when it has at most `limit` characters; else an error
+/// saying how long it is and what `of` takes. A name or a text a command is given is refused rather
+/// than cut without a word (#1888), as `layer.rename` refuses a long name (#1817). Characters are
+/// counted, not bytes.
+pub(crate) fn within(key: &str, of: &str, text: &str, limit: usize) -> Result<String, String> {
+    let n = text.chars().count();
+    if n > limit {
+        return Err(format!("{key} is {n} characters: {of} takes at most {limit}"));
+    }
+    Ok(text.to_string())
+}
+
+/// The `name` a command is given, trimmed, when it has at most `max` characters; else an error, as
+/// [`within`] gives. None when no name or a blank one is given.
+pub(crate) fn name_given(p: &Value, of: &str, max: usize) -> Result<Option<String>, String> {
+    ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map(|n| within("name", of, n, max)).transpose()
+}
+
+/// `items`, given as a command's `key`, when there are at most `limit`; else an error saying how
+/// many there are and how many `of` takes, rather than the rest dropped without a word (#1888).
+pub(crate) fn at_most<T>(key: &str, of: &str, items: &[T], limit: usize) -> Result<(), String> {
+    if items.len() > limit {
+        return Err(format!("{key} has {} entries: {of} takes at most {limit}", items.len()));
+    }
+    Ok(())
+}
+
+/// Report a CRS already validated by a pure options parser, after its options were applied.
+pub(crate) fn say_crs_note(s: &mut Session, text: &str) {
+    if let Ok(crs) = rustgis_data::raster::Crs::parse(text)
+        && let Some(note) = rustgis_data::raster::wkt::typed_crs_note(text, crs)
+    {
+        s.warn(format!("crs: {note}"));
+    }
+}
+
+/// What a save to a database table calls itself in a notice: the layer and the table, or the one
+/// name when they are the same (`wells: 1 date-time…`, not `wells: wells: 1 date-time…`).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn saved_target(layer: &str, table: &str) -> String {
+    if layer == table { layer.to_string() } else { format!("{layer}: {table}") }
+}
+
+/// An opaque colour under `k`: absent `None`, null `Some(None)`, `"#RRGGBB"` `Some(Some(colour))`;
+/// anything else, a translucent `#RRGGBBAA` included, refused. Six hex digits exactly: `from_hex`
+/// alone would take a sign in a pair ("#+F0000").
+pub(crate) fn opaque_color(p: &Value, k: &str) -> Result<Option<Option<rustgis_map::Rgba>>, String> {
+    match p.get(k) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(c)) => c
+            .trim()
+            .strip_prefix('#')
+            .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(rustgis_map::Rgba::from_hex)
+            .map(|rgba| Some(Some(rgba)))
+            .ok_or_else(|| format!("{k} must be \"#RRGGBB\" (opaque), not '{c}'")),
+        Some(_) => Err(format!("{k} must be \"#RRGGBB\" or null")),
+    }
 }
 
 pub(crate) fn ps<'a>(p: &'a Value, k: &str) -> Option<&'a str> {
@@ -141,6 +233,35 @@ pub(crate) fn f(p: &Value, k: &str) -> Option<f64> {
 /// numbers as floats).
 pub(crate) fn uint(p: &Value, k: &str) -> Option<u64> {
     f(p, k).filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x <= u64::MAX as f64).map(|x| x as u64)
+}
+
+/// Moves item `from` of `items` to `p`'s `to` (0: first; past the end: last) for `map.move` and
+/// `layout.move`, and gives where it went. A move to where the item is changes nothing and leaves
+/// no undo step.
+pub(crate) fn move_item<T>(s: &mut Session, items: impl Fn(&mut Session) -> &mut Vec<T>, from: usize, p: &Value) -> Result<usize, String> {
+    let to = uint(p, "to").ok_or("to is required (an index)")?;
+    let v = items(s);
+    if from >= v.len() {
+        return Err("no such item".into());
+    }
+    let to = usize::try_from(to).unwrap_or(usize::MAX).min(v.len() - 1);
+    if to == from {
+        s.request_only = true;
+    } else {
+        let item = v.remove(from);
+        v.insert(to, item);
+    }
+    Ok(to)
+}
+
+/// Where the item at `at` is after [`move_item`] took the one at `from` to `to`.
+pub(crate) fn after_move(at: usize, from: usize, to: usize) -> usize {
+    match at {
+        a if a == from => to,
+        a if from < a && a <= to => a - 1,
+        a if to <= a && a < from => a + 1,
+        a => a,
+    }
 }
 
 /// The longest name a map or a layout keeps.
@@ -165,15 +286,70 @@ pub(crate) fn numbered_within(base: &str, max: usize, taken: impl Fn(&str) -> bo
     name
 }
 
-/// A copy's name: the one `given` (trimmed), else `<original> copy` with the original cut so
-/// " copy" fits; then [`numbered`] by `taken`.
-pub(crate) fn copy_name(given: Option<&str>, original: &str, taken: impl Fn(&str) -> bool) -> String {
-    const COPY: &str = " copy";
-    let base = match given.map(str::trim).filter(|n| !n.is_empty()) {
-        Some(n) => n.to_string(),
-        None => original.chars().take(MAX_NAME - COPY.len()).chain(COPY.chars()).collect(),
+/// [`numbered_within`] for an item's name, with the notice to give when the number that tells it
+/// apart cuts the name. It is the same notice `task.new` gives (#1888). `command` is the command's
+/// title, such as "New Report", and `item` is what has that name already, such as "a report".
+/// `whose` says where the name came from: "the name given", or another phrase for a name the
+/// command made or read from a file. `base` is within `max` characters.
+pub(crate) fn numbered_saying(
+    command: &str,
+    item: &str,
+    whose: &str,
+    base: &str,
+    max: usize,
+    taken: impl Fn(&str) -> bool,
+) -> (String, Option<String>) {
+    let name = numbered_within(base, max, taken);
+    // The number cut the name when less of `base` is left before it than was given.
+    let cut = match name.rsplit_once(' ') {
+        Some((kept, number)) if name != base && kept.chars().count() < base.chars().count() => Some(format!(
+            "{command}: {item} has that name already, so {whose} is cut to {} characters to fit \" {number}\"",
+            kept.chars().count()
+        )),
+        _ => None,
     };
-    numbered(&base, taken)
+    (name, cut)
+}
+
+/// A copy's name: the one `given` (trimmed; the caller refuses one past [`MAX_NAME`]), else
+/// `<original> copy` with the original cut so " copy" fits; then [`numbered`] by `taken`. With the
+/// notice to give when that cut part of the name ([`name_cut`]); `command` is the command's title.
+pub(crate) fn copy_name(command: &str, given: Option<&str>, original: &str, taken: impl Fn(&str) -> bool) -> (String, Option<String>) {
+    const COPY: &str = " copy";
+    let (base, whole, whose) = match given.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => (n.to_string(), n.to_string(), "the name given"),
+        None => {
+            (original.chars().take(MAX_NAME - COPY.len()).chain(COPY.chars()).collect(), format!("{original}{COPY}"), "the copy's name")
+        }
+    };
+    let name = numbered(&base, taken);
+    let cut = name_cut(command, whose, &whole, &name);
+    (name, cut)
+}
+
+/// The notice to give when `name`, the name a command kept, doesn't keep all of `given`, the name
+/// it was making (#2639): cut to a limit, or cut to fit what follows it (" copy", " 2"), as
+/// [`numbered`] and [`copy_name`] do. `command` is the command's title, such as "Duplicate Map",
+/// and `whose` says where the name came from ("the name given", "the copy's name"). None when the
+/// whole of `given` is kept.
+pub(crate) fn name_cut(command: &str, whose: &str, given: &str, name: &str) -> Option<String> {
+    let kept = given.chars().zip(name.chars()).take_while(|(a, b)| a == b).count();
+    if kept >= given.chars().count() {
+        return None;
+    }
+    let after: String = name.chars().skip(kept).collect();
+    Some(if after.is_empty() {
+        format!("{command}: {whose} is cut to {kept} characters")
+    } else {
+        format!("{command}: {whose} is cut to {kept} characters to fit \"{after}\"")
+    })
+}
+
+/// Gives the [`name_cut`] notice, if any.
+pub(crate) fn say_name_cut(s: &mut Session, command: &str, whose: &str, given: &str, name: &str) {
+    if let Some(cut) = name_cut(command, whose, given, name) {
+        s.notify(cut, false);
+    }
 }
 
 /// The most unread true/false parameters one command names in its notice.
@@ -340,6 +516,12 @@ pub(crate) fn need_layer(s: &Session) -> Option<&'static str> {
         Some(_) => None,
         None => Some("select a layer in the Layers pane first"),
     }
+}
+
+/// A layer is active, or the command's parameters name a standalone table (`"table"`,
+/// [`Session::named_table`]).
+pub(crate) fn need_layer_or_table(s: &Session) -> Option<&'static str> {
+    if s.condition_table.is_some() { None } else { need_layer(s) }
 }
 
 /// A feature (vector) layer is active.

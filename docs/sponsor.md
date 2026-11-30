@@ -1,7 +1,7 @@
 # Become a Sponsor
 
 KHGIS is free and open-source software, released under the
-[Apache License 2.0](https://github.com/khgeo/KHGIS/blob/main/LICENSE) and developed in
+[Apache License 2.0](https://github.com/opengeos/RustGIS/blob/main/LICENSE) and developed in
 the open. There is no paid tier or seat licence. The desktop app and command line collect no
 analytics or usage telemetry; the hosted websites use analytics, as described in [Privacy](privacy.md).
 
@@ -24,7 +24,7 @@ Both go to [Qiusheng Wu](https://github.com/giswqs), the maintainer of KHGIS and
 ## What your sponsorship supports
 
 - **Development time**: new features from the
-  [roadmap](https://github.com/khgeo/KHGIS/blob/main/ROADMAP.md), bug fixes, and keeping
+  [roadmap](https://github.com/opengeos/RustGIS/blob/main/ROADMAP.md), bug fixes, and keeping
   up with fast-moving dependencies such as egui, wgpu and the GeoLibre tool suite.
 - **Shipping to every platform**: the Apple developer account, code signing and notarization
   behind the macOS app, the Microsoft Store listing, and building the Windows and Linux
@@ -48,13 +48,13 @@ Grant-funded and institutional support is welcome too.
 
 Sponsorship is not the only currency, and none of these cost anything:
 
-- **Star and share**: [star the repository](https://github.com/khgeo/KHGIS) and tell
+- **Star and share**: [star the repository](https://github.com/opengeos/RustGIS) and tell
   colleagues who are looking for a fast, open-source GIS.
 - **Report bugs well**: a reproducible [issue](https://github.com/khgeo/KHGIS/issues) is
   worth a great deal.
 - **Contribute code or plugins**: see [Contributing](contributing.md) and
   [Plugins](plugins.md#writing-a-plugin).
-- **Translate the interface**: KHGIS ships in 21 languages; see [Languages](i18n.md) to add or
+- **Translate the interface**: KHGIS ships in 22 languages; see [Languages](i18n.md) to add or
   improve one.
 
 ## Thank you

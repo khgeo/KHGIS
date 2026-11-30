@@ -20,9 +20,14 @@
 //!   Imagery plugin's would look.
 //! - `q` (echo): returns the request itself, so a test sees what the plugin was sent; its
 //!   `panel` (the panel's values) is then the answer's, and is taken in again.
+//! - `t` (tool host request): what `f` does for a tool request with no layers, whose params start
+//!   at byte 65 (`{"abi":1,"id":"t","kind":"tool","lang":"en","layers":{},"params":…}`): it sends
+//!   its params to KHGIS as a host request and returns the reply as the tool's reply, so a test
+//!   sees what a tool's host answers.
 //!
-//! [`panel_manifest`] declares a panel over `p` and `q`. With a panel, requests carry `panel`
-//! before `params`, so `f` reads them only from plugins without one.
+//! [`panel_manifest`] declares a panel over `p` and `q`, and [`pick_manifest`] one of picks on
+//! the map over `q`. With a panel, requests carry `panel` before `params`, so `f` reads them only
+//! from plugins without one.
 
 use std::io::Write;
 
@@ -65,6 +70,11 @@ const WAT: &str = r#"
       (return (call $reply (i32.const 0) (i32.const 24)))))
     (if (i32.eq (local.get $c) (i32.const 102)) (then
       (local.set $len (call $call (i32.add (local.get $p) (i32.const 56)) (i32.sub (local.get $n) (i32.const 57))))
+      (local.set $buf (call $alloc (local.get $len)))
+      (call $result (local.get $buf))
+      (return (call $reply (local.get $buf) (local.get $len)))))
+    (if (i32.eq (local.get $c) (i32.const 116)) (then
+      (local.set $len (call $call (i32.add (local.get $p) (i32.const 65)) (i32.sub (local.get $n) (i32.const 66))))
       (local.set $buf (call $alloc (local.get $len)))
       (call $result (local.get $buf))
       (return (call $reply (local.get $buf) (local.get $len)))))
@@ -160,6 +170,138 @@ pub fn manifest(id: &str, permissions: &[&str]) -> String {
     m.to_string()
 }
 
+/// A test module that makes one fixed host call, independent of the panel request's layout.
+pub fn wasm_with_host_call(request: &serde_json::Value) -> Vec<u8> {
+    let request = request.to_string();
+    let encoded: String = request.bytes().map(|byte| format!("\\{byte:02x}")).collect();
+    let len = request.len();
+    wat::parse_str(format!(
+        r#"
+        (module
+            (import "rustgis" "call" (func $call (param i32 i32) (result i32)))
+            (import "rustgis" "result" (func $result (param i32)))
+            (memory (export "memory") 2)
+            (global $heap (mut i32) (i32.const 4096))
+            (data (i32.const 0) "{encoded}")
+            (func (export "rustgis_alloc") (param $n i32) (result i32)
+                (local $p i32)
+                (local.set $p (global.get $heap))
+                (global.set $heap (i32.add (global.get $heap) (local.get $n)))
+                (local.get $p))
+            (func (export "rustgis_call") (param i32 i32) (result i64)
+                (local $len i32)
+                (local.set $len (call $call (i32.const 0) (i32.const {len})))
+                (call $result (i32.const 8192))
+                (i64.or (i64.shl (i64.const 8192) (i64.const 32)) (i64.extend_i32_u (local.get $len)))))
+    "#
+    ))
+    .unwrap_or_default()
+}
+
+/// A test module that makes fixed host calls one after another, in one call of its own, and
+/// answers what the last one replied: a command that asks for several things at once.
+pub fn wasm_with_host_calls(requests: &[serde_json::Value]) -> Vec<u8> {
+    calls_module(&[(None, requests)])
+}
+
+/// [`wasm_with_host_calls`] with the calls of each command, by its one-letter id (`'f'`, `'h'`…):
+/// a plugin whose commands ask for different things. A command not listed makes no call.
+pub fn wasm_with_host_calls_by_command(commands: &[(char, &[serde_json::Value])]) -> Vec<u8> {
+    let commands: Vec<(Option<char>, &[serde_json::Value])> = commands.iter().map(|(id, requests)| (Some(*id), *requests)).collect();
+    calls_module(&commands)
+}
+
+/// A module making `commands`' calls: each list for its command id (the byte at 15 of a command's
+/// request, `{"abi":1,"id":"f"…`), or for every command when it has none.
+fn calls_module(commands: &[(Option<char>, &[serde_json::Value])]) -> Vec<u8> {
+    // The requests, then the heap the host's answers are put in, then the last reply.
+    const REPLY: usize = 4 << 16;
+    let (mut data, mut calls, mut at) = (String::new(), String::new(), 0usize);
+    for (id, requests) in commands {
+        let mut block = String::new();
+        for request in *requests {
+            let request = request.to_string();
+            let encoded: String = request.bytes().map(|byte| format!("\\{byte:02x}")).collect();
+            data.push_str(&format!("(data (i32.const {at}) \"{encoded}\")\n"));
+            block.push_str(&format!(
+                "(local.set $len (call $call (i32.const {at}) (i32.const {len})))\n(call $result (i32.const {REPLY}))\n",
+                len = request.len(),
+            ));
+            at += request.len();
+        }
+        match id {
+            Some(id) => calls.push_str(&format!(
+                "(if (i32.eq (i32.load8_u (i32.add (local.get $request) (i32.const 15))) (i32.const {})) (then {block}))\n",
+                u32::from(*id)
+            )),
+            None => calls.push_str(&block),
+        }
+    }
+    let heap = at.div_ceil(65536).max(1) * 65536;
+    wat::parse_str(format!(
+        r#"
+        (module
+            (import "rustgis" "call" (func $call (param i32 i32) (result i32)))
+            (import "rustgis" "result" (func $result (param i32)))
+            (memory (export "memory") 6)
+            (global $heap (mut i32) (i32.const {heap}))
+            {data}
+            (func (export "rustgis_alloc") (param $n i32) (result i32)
+                (local $p i32)
+                (local.set $p (global.get $heap))
+                (global.set $heap (i32.add (global.get $heap) (local.get $n)))
+                (local.get $p))
+            (func (export "rustgis_call") (param $request i32) (param i32) (result i64)
+                (local $len i32)
+                {calls}
+                (i64.or (i64.shl (i64.const {REPLY}) (i64.const 32)) (i64.extend_i32_u (local.get $len)))))
+    "#
+    ))
+    .unwrap_or_default()
+}
+
+/// Calls the host, handles its error as data, and returns a successful plugin result.
+/// Exercises host-call rollback when the guest does not propagate the host's failure.
+pub fn wasm_with_handled_host_error(request: &serde_json::Value) -> Vec<u8> {
+    let request = request.to_string();
+    let encode = |text: &str| text.bytes().map(|byte| format!("\\{byte:02x}")).collect::<String>();
+    let heap = (request.len().div_ceil(65536) + 1) * 65536;
+    let output = heap + 65536;
+    let prefix = r#"{"ok":{"handled":"#;
+    let body = output + prefix.len();
+    wat::parse_str(format!(
+        r#"
+        (module
+            (import "rustgis" "call" (func $call (param i32 i32) (result i32)))
+            (import "rustgis" "result" (func $result (param i32)))
+            (memory (export "memory") {pages})
+            (global $heap (mut i32) (i32.const {heap}))
+            (data (i32.const 0) "{request}")
+            (data (i32.const {output}) "{prefix}")
+            (func (export "rustgis_alloc") (param $n i32) (result i32)
+                (local $p i32)
+                (local.set $p (global.get $heap))
+                (global.set $heap (i32.add (global.get $heap) (local.get $n)))
+                (local.get $p))
+            (func (export "rustgis_call") (param i32 i32) (result i64)
+                (local $len i32)
+                (local.set $len (call $call (i32.const 0) (i32.const {length})))
+                (call $result (i32.const {body}))
+                (i32.store8 (i32.add (i32.const {body}) (local.get $len)) (i32.const 125))
+                (i32.store8 (i32.add (i32.const {body_plus_one}) (local.get $len)) (i32.const 125))
+                (i64.or (i64.shl (i64.const {output}) (i64.const 32))
+                    (i64.extend_i32_u (i32.add (local.get $len) (i32.const {extra}))))))
+        "#,
+        pages = output / 65536 + 2,
+        request = encode(&request),
+        prefix = encode(prefix),
+        length = request.len(),
+        body_plus_one = body + 1,
+        extra = prefix.len() + 2,
+    ))
+    .unwrap_or_default()
+}
+
 /// A manifest for the test module with a panel like the Historical Imagery plugin's: texts, a
 /// checkbox and a stepped slider running the echo command `q`, a range kept by the host, buttons,
 /// and `p` as its state command.
@@ -191,6 +333,36 @@ pub fn panel_manifest(id: &str) -> String {
     m["i18n"] =
         serde_json::json!({"de": {"Hello": "Hallo", "Historical Imagery": "Historische Luftbilder", "Release timeline": "Zeitleiste"}});
     m.to_string()
+}
+
+/// A manifest for the test module with a panel of picks on the map, as a classification plugin's
+/// might be: a point that runs the echo command `q` (a seed to grow a sample from), a box that
+/// runs it too, and a point that runs nothing (its place goes with the next request). With `edit`,
+/// as such a plugin needs to add its samples.
+pub fn pick_manifest(id: &str) -> String {
+    let mut m: serde_json::Value = serde_json::from_str(&manifest(id, &["edit"])).unwrap_or_default();
+    if let Some(c) = m["commands"].as_array_mut() {
+        c.push(serde_json::json!({"id": "q", "label": "Echo"}));
+        c.push(serde_json::json!({"id": "q-grow", "label": "Grow a Sample", "help": "Grows a training sample from the pixel clicked."}));
+    }
+    m["panel"] = serde_json::json!({
+        "title": "Training Samples",
+        "icon": "identify",
+        "help": "Pick places on the map for the plugin.",
+        "items": [
+            {"kind": "text", "id": "about", "label": "Samples", "text": "Pick a pixel to grow a sample from it."},
+            {"kind": "pick", "id": "seed", "command": "q-grow"},
+            {"kind": "pick", "id": "area", "label": "Classify Inside a Box", "shape": "box", "command": "q"},
+            {"kind": "pick", "id": "spot", "label": "Mark a Spot", "shape": "point"}
+        ]
+    });
+    m["i18n"] = serde_json::json!({"de": {"Grow a Sample": "Probe wachsen lassen"}});
+    m.to_string()
+}
+
+/// A `.rgplugin` package of the test module with [`pick_manifest`].
+pub fn pick_package(id: &str) -> Vec<u8> {
+    zip_of(&[("plugin.json", pick_manifest(id).as_bytes()), ("plugin.wasm", &wasm())])
 }
 
 /// A `.rgplugin` package of the test module with [`panel_manifest`].
@@ -364,11 +536,11 @@ pub fn serve_if_child() {
             let _ = writeln!(out, "{}", json!({"progress": "step 1 of 3"}));
             let _ = out.flush();
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                std::thread::sleep(std::time::Duration::from_secs(1)); // test-wait: keep the hung fixture alive until cancelled
             }
         }
         Some('s') => loop {
-            std::thread::sleep(std::time::Duration::from_secs(1));
+            std::thread::sleep(std::time::Duration::from_secs(1)); // test-wait: keep the hung fixture alive until cancelled
         },
         // Logs forever, as fast as it can, saying on its error output once it has written more
         // than a pipe holds: from then on its output is waiting to be read, whenever it runs.
@@ -399,7 +571,7 @@ pub fn serve_if_child() {
                 let _ = out.flush();
             }
             loop {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                std::thread::sleep(std::time::Duration::from_secs(1)); // test-wait: keep the hung fixture alive until cancelled
             }
         }
         Some('m') => {
@@ -410,7 +582,7 @@ pub fn serve_if_child() {
                 let _ = std::fs::write(ready, b"started");
                 let start = std::time::Instant::now();
                 while !std::path::Path::new(release).is_file() && start.elapsed() < std::time::Duration::from_secs(20) {
-                    std::thread::sleep(std::time::Duration::from_millis(5));
+                    std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: hold the fixture until its release file appears
                 }
             }
             let _ = writeln!(out, "{}", json!({"progress": "making"}));
@@ -531,7 +703,7 @@ fn serve_session(mut input: impl std::io::BufRead, mut out: impl std::io::Write)
             Some('p') => {
                 let _ = writeln!(out, "{}", json!({"ok": "paused", "id": id}));
                 let _ = out.flush();
-                std::thread::sleep(std::time::Duration::from_secs(2));
+                std::thread::sleep(std::time::Duration::from_secs(2)); // test-wait: simulate a session paused between commands
                 continue;
             }
             // Answered first, so the request comes after the command.
@@ -549,7 +721,7 @@ fn serve_session(mut input: impl std::io::BufRead, mut out: impl std::io::Write)
                 std::process::exit(3);
             }
             Some('s') => loop {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                std::thread::sleep(std::time::Duration::from_secs(1)); // test-wait: keep the hung session alive until stopped
             },
             Some('z') => {
                 let _ = writeln!(out, "{}", json!({"ok": "bye", "id": id}));

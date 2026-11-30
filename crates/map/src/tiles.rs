@@ -134,6 +134,10 @@ pub struct TileLayer {
     /// hillshade).
     #[serde(default, skip_serializing_if = "is_normal")]
     pub blend: crate::effects::Blend,
+    /// How its pictures are drawn at a size other than their own: smooth (bilinear), as every
+    /// tile layer was before, or crisp, each of the picture's pixels a block (#2804).
+    #[serde(default = "smooth", skip_serializing_if = "is_smooth")]
+    pub resampling: crate::raster::Resampling,
     /// The catalog entry it came from (`osm`, `esri-imagery`), when it came from one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
@@ -171,6 +175,10 @@ pub struct TileLayer {
     /// can be saved, should projects keep it.
     #[serde(skip)]
     pub feature_info: Option<rustgis_data::ogc::FeatureInfo>,
+    /// `feature_info` was learned from a document read from the internet: the request it makes is
+    /// asked only there, whatever the addresses' records say later. For the session only, as it is.
+    #[serde(skip)]
+    pub feature_info_public: bool,
     /// Its legend pictures (a WMS or WMTS layer's, from its service's default style, or given to
     /// `map.addTiles`): the Layers pane shows the one for the map's scale under it, as ArcGIS
     /// Pro's Contents pane does. Web addresses only, at most [`MAX_LEGENDS`](rustgis_data::ogc::MAX_LEGENDS).
@@ -198,6 +206,18 @@ pub struct TileLayer {
     /// doesn't offer) it is drawn in tiles. Off in a project saved before: tiles, as then.
     #[serde(default, skip_serializing_if = "is_false")]
     pub single_image: bool,
+    /// A cloud-optimised GeoTIFF's files whose header losses have been said (as it was added, or
+    /// once a header landed: the engine's `Session::notice_landed_rasters`): each date's file of a
+    /// dated series, as the slider shows it. For the session only, so a project opened again says
+    /// them again.
+    #[serde(skip)]
+    pub headers_said: Vec<String>,
+    /// The addresses a dated series has shown (each date's file, as the slider moved to it),
+    /// for the session only: a file whose header lands after the slider moved on (or after an
+    /// export of the time steps drew it) is still said, by the engine's
+    /// `Session::notice_landed_rasters`. At most [`MAX_STEPS`](crate::time::MAX_STEPS).
+    #[serde(skip)]
+    pub headers_shown: Vec<String>,
 }
 
 /// The longest legend address kept.
@@ -210,7 +230,13 @@ pub fn checked_legends(legends: impl IntoIterator<Item = rustgis_data::ogc::Lege
     legends
         .into_iter()
         .map(|l| rustgis_data::ogc::Legend { url: l.url.trim().to_string(), min_scale: scale(l.min_scale), max_scale: scale(l.max_scale) })
-        .filter(|l| is_web(&l.url) && rustgis_data::login_address::inner(&l.url).len() <= MAX_LEGEND_URL)
+        .filter(|l| {
+            // Percent-escaping can use three bytes per original byte; advertised_len below
+            // still enforces the original 4,096-byte budget after recognized escapes normalize.
+            is_web(&l.url)
+                && rustgis_data::login_address::inner(&l.url).len() <= MAX_LEGEND_URL * 3
+                && rustgis_data::login_address::advertised_len(&l.url) <= MAX_LEGEND_URL
+        })
         .take(rustgis_data::ogc::MAX_LEGENDS)
         .collect()
 }
@@ -313,6 +339,14 @@ fn one() -> f32 {
 fn is_false(b: &bool) -> bool {
     !*b
 }
+fn smooth() -> crate::raster::Resampling {
+    crate::raster::Resampling::Bilinear
+}
+
+fn is_smooth(r: &crate::raster::Resampling) -> bool {
+    *r == smooth()
+}
+
 fn is_normal(b: &crate::effects::Blend) -> bool {
     *b == crate::effects::Blend::Normal
 }
@@ -346,6 +380,21 @@ fn sizable(base: &str) -> bool {
     })
 }
 
+/// Content discarded or settings changed while checking a tile layer read from a file.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TileRepairs {
+    /// Invalid, repeated or excess dated addresses removed.
+    pub addresses: usize,
+    /// Invalid or excess layer names and subdomain entries removed.
+    pub entries: usize,
+    /// Unreadable style definitions removed.
+    pub styles: usize,
+    /// Address, name, attribution or identifier fields shortened or replaced.
+    pub text: usize,
+    /// Coverage or numeric settings removed or brought into range.
+    pub settings: usize,
+}
+
 impl TileLayer {
     /// The local archive that Repair Data Source replaces.
     pub fn archive_file(&self) -> Option<&str> {
@@ -370,6 +419,7 @@ impl TileLayer {
             overlay: false,
             over: None,
             blend: crate::effects::Blend::Normal,
+            resampling: smooth(),
             id: String::new(),
             layers: Vec::new(),
             style_layers: String::new(),
@@ -380,12 +430,15 @@ impl TileLayer {
             time_hidden: false,
             error: None,
             feature_info: None,
+            feature_info_public: false,
             legends: Vec::new(),
             connection: String::new(),
             anonymous: false,
             expanded: false,
             selected: false,
             single_image: false,
+            headers_said: Vec::new(),
+            headers_shown: Vec::new(),
         }
     }
 
@@ -436,6 +489,10 @@ impl TileLayer {
     pub fn apply_time(&mut self, time: Option<&crate::time::TimeSlider>) {
         let window = time.map(crate::time::TimeSlider::window);
         let current = time.map(|t| t.current);
+        // The date it leaves is kept too: its header's read may have started as it was drawn.
+        if !self.time_urls.is_empty() || self.time_url.is_some() {
+            self.note_shown();
+        }
         if !self.time_urls.is_empty() {
             let at = match window {
                 Some((from, to)) => self.time_urls.iter().rposition(|(d, _)| *d >= from && *d < to),
@@ -445,6 +502,7 @@ impl TileLayer {
             if let Some((d, u)) = at.and_then(|i| self.time_urls.get(i)) {
                 self.url.clone_from(u);
                 self.time_at = *d;
+                self.note_shown();
             }
             return;
         }
@@ -452,12 +510,38 @@ impl TileLayer {
         if let Some(template) = self.time_url.as_ref().filter(|u| is_web(u)) {
             self.url = rustgis_data::time::fill_template(template, current.unwrap_or(self.time_at));
             self.time_at = current.unwrap_or(self.time_at);
+            self.note_shown();
+        }
+    }
+
+    /// Keeps the address it now shows among those a dated series has shown ([`TileLayer::headers_shown`]):
+    /// a cloud-optimised GeoTIFF's only, whose header's losses are said once it lands, and only
+    /// while they haven't been (a date whose file was said, its look at the address's end or
+    /// not, isn't kept again), so the list holds the dates still to say, not every date shown.
+    pub fn note_shown(&mut self) {
+        let file = self.url.rsplit_once('#').map_or(self.url.as_str(), |(file, _)| file);
+        let said = self.headers_said.iter().any(|f| *f == self.url || f == file);
+        if self.kind == TileKind::Cog
+            && !said
+            && self.headers_shown.len() < crate::time::MAX_STEPS
+            && !self.headers_shown.contains(&self.url)
+        {
+            self.headers_shown.push(self.url.clone());
         }
     }
 
     /// Checks the address and brings the numbers into range, after reading one from a project
     /// file or a command.
     pub fn repair(&mut self) -> Result<(), String> {
+        self.repair_counted().map(|_| ())
+    }
+
+    /// Applies the same checks, returning losses for a reader or command to report on success.
+    pub fn repair_counted(&mut self) -> Result<TileRepairs, String> {
+        let mut repairs = TileRepairs::default();
+        // Spaces round the address or the name are trimmed without a word: only text cut short
+        // is counted.
+        let dated = self.time_urls.len() + usize::from(self.time_url.is_some());
         self.url = self.url.trim().to_string();
         // A dated address is a web address whose date is filled in after the scheme and host.
         if self.time_url.as_ref().is_some_and(|u| !is_web(u) || rustgis_data::login_address::inner(u).len() > 4096) {
@@ -469,6 +553,7 @@ impl TileLayer {
         self.time_urls.sort_by(|a, b| a.0.total_cmp(&b.0));
         self.time_urls.dedup_by(|a, b| a.0 == b.0);
         self.time_urls.truncate(MAX_TIME_URLS);
+        repairs.addresses = dated - self.time_urls.len() - usize::from(self.time_url.is_some());
         let local = matches!(self.kind, TileKind::PmTiles | TileKind::MbTiles) && is_local_archive(&self.url);
         if let Some(name) = self.url.strip_prefix(UPLOAD).filter(|_| self.kind == TileKind::MbTiles) {
             if name.is_empty() || name.len() > 512 || name.chars().any(char::is_control) {
@@ -481,6 +566,7 @@ impl TileLayer {
         } else {
             check_url(&self.url)?;
         }
+        repairs.text += usize::from(self.name.trim().chars().nth(120).is_some());
         self.name = self.name.trim().chars().take(120).collect();
         if self.name.is_empty() {
             let file = || {
@@ -492,14 +578,17 @@ impl TileLayer {
             self.name = if local { file() } else { host_of(&self.url).map(str::to_string) }.unwrap_or_else(|| "Tiles".into());
         }
         // Layer names (a project file is hostile input): at most 64, each short and printable.
+        let entries = self.layers.len() + self.subdomains.len();
         self.layers.retain(|l| !l.trim().is_empty() && l.len() <= 200 && !l.chars().any(char::is_control));
         self.layers.truncate(64);
         // A project file's style layers that don't read are dropped: the tiles keep their colours.
         if !self.style_layers.is_empty() && checked_style_layers(&self.style_layers).is_err() {
             self.style_layers.clear();
+            repairs.styles += 1;
         }
         // Bounds from a project must describe a finite geographic rectangle. Invalid metadata
         // doesn't make the tiles unreadable; it only leaves their coverage unknown.
+        let settings = (self.bounds, self.min_zoom, self.max_zoom, self.tile_size, self.opacity);
         self.bounds = self.bounds.filter(valid_bounds);
         self.max_zoom = self.max_zoom.min(MAX_ZOOM);
         self.min_zoom = self.min_zoom.min(self.max_zoom);
@@ -515,9 +604,19 @@ impl TileLayer {
         self.opacity = self.opacity.clamp(0.0, 1.0);
         self.subdomains.retain(|s| !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
         self.subdomains.truncate(16);
+        repairs.entries = entries - self.layers.len() - self.subdomains.len();
+        repairs.settings = usize::from(settings.0 != self.bounds)
+            + usize::from(settings.1 != self.min_zoom)
+            + usize::from(settings.2 != self.max_zoom)
+            + usize::from(settings.3 != self.tile_size)
+            + usize::from(settings.4 != self.opacity);
+        repairs.text += usize::from(self.attribution.chars().nth(500).is_some());
+        repairs.text += usize::from(
+            self.id.chars().any(|c| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))) || self.id.chars().nth(80).is_some(),
+        );
         self.attribution = self.attribution.chars().take(500).collect();
         self.id = self.id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).take(80).collect();
-        Ok(())
+        Ok(repairs)
     }
 }
 
@@ -535,17 +634,28 @@ pub fn is_local_archive(url: &str) -> bool {
 }
 
 /// Whether an archive's file path may be read: absolute, a `.<ext>` file (`pmtiles`,
-/// `mbtiles`), no longer than 4096 bytes.
+/// `mbtiles`), no longer than 4096 bytes. The same rules as the tile reader's
+/// (`rustgis_tiles::pmtiles::check_local_prefix`, a crate this one can't depend on), so a layer
+/// accepted here isn't refused when it draws.
 pub fn check_path(path: &str, ext: &str) -> Result<(), String> {
-    let p = path.strip_prefix("file://").unwrap_or(path);
+    let (file_url, p) = match path.strip_prefix("file://") {
+        Some(p) => (true, p),
+        None => (false, path),
+    };
     if p.len() > 4096 || p.chars().any(char::is_control) {
         return Err("the path is too long or has control characters".into());
     }
-    let windows_drive = p.as_bytes().get(1) == Some(&b':') && p.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
-    // Not a network share (\\server\share, or file://server/…), which a project could use to
-    // make Windows connect to another machine.
-    let share = p.starts_with("\\\\") || p.starts_with("//") || (path.starts_with("file://") && !p.starts_with('/'));
-    if share || !(p.starts_with('/') || windows_drive) {
+    let sep = |b: Option<&u8>| matches!(b, Some(b'/' | b'\\'));
+    let double_sep = |q: &str| sep(q.as_bytes().first()) && sep(q.as_bytes().get(1));
+    let drive = |q: &str| q.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) && q.as_bytes().get(1) == Some(&b':');
+    let drive_abs = drive(p) && sep(p.as_bytes().get(2));
+    // Not a network share (`\\server\share`, `//server/share`, `/\server\share`, `\/server/share`,
+    // or `file://server/…`), which a project could use to make Windows connect to another machine,
+    // nor a drive's working folder (`C:map.pmtiles`, `file:///C:map.pmtiles`).
+    let share = double_sep(p)
+        || (file_url
+            && (!p.starts_with('/') || p.strip_prefix('/').is_some_and(|r| double_sep(r) || (drive(r) && !sep(r.as_bytes().get(2))))));
+    if share || !(p.starts_with('/') || drive_abs) {
         return Err(format!("'{p}': give the full path of the archive on this computer"));
     }
     if !p.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
@@ -573,13 +683,16 @@ pub fn check_url(url: &str) -> Result<(), String> {
     }
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("s3://")) {
-        return Err(format!("'{url}': tile addresses start with https://, http:// or s3://"));
+        return Err(format!(
+            "'{}': tile addresses start with https://, http:// or s3://",
+            rustgis_data::diagnostics::address_in_message(url)
+        ));
     }
     if host_of(url).is_none_or(str::is_empty) {
-        return Err(format!("'{url}' has no host"));
+        return Err(format!("'{}' has no host", rustgis_data::diagnostics::address_in_message(url)));
     }
     if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(format!("'{url}' has spaces in it"));
+        return Err(format!("'{}' has spaces in it", rustgis_data::diagnostics::address_in_message(url)));
     }
     Ok(())
 }
@@ -613,6 +726,7 @@ impl TileLayer {
             overlay: _,
             over: _,
             blend: _,
+            resampling: _,
             id: _,
             layers: _,
             style_layers: _,
@@ -623,12 +737,15 @@ impl TileLayer {
             time_hidden: _,
             error: _,
             feature_info: _,
+            feature_info_public: _,
             legends,
             connection: _,
             anonymous: _,
             expanded: _,
             selected: _,
             single_image: _,
+            headers_said: _,
+            headers_shown: _,
         } = self;
         use crate::TileRole as R;
         let mut out = vec![(R::Url, url.as_str(), self.archive_file().is_some())];
@@ -659,6 +776,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn archive_paths_refuse_shares_and_drive_relative_paths() {
+        for refused in [
+            "C:map.pmtiles",
+            r"/\server\share\a.pmtiles",
+            r"\/server/share/a.pmtiles",
+            r"\\server\share\a.pmtiles",
+            "//server/share/a.pmtiles",
+            r"file:///\\server\share\a.pmtiles",
+            "file:////server/share/a.pmtiles",
+            "file://server/share/a.pmtiles",
+            "file:///C:map.pmtiles",
+            "relative/a.pmtiles",
+        ] {
+            assert!(check_path(refused, "pmtiles").is_err(), "{refused} was accepted");
+        }
+        for accepted in
+            ["/data/a.pmtiles", r"C:\data\a.pmtiles", "C:/data/a.pmtiles", "file:///data/a.pmtiles", "file:///C:/data/a.pmtiles"]
+        {
+            assert_eq!(check_path(accepted, "pmtiles"), Ok(()), "{accepted}");
+        }
+    }
+
+    #[test]
+    fn invalid_secret_tile_addresses_keep_the_validation_reason() {
+        for (url, reason) in [
+            ("ftp://tiles.test/a?token=secret value", "tile addresses start with"),
+            ("https://?token=secret value", "has no host"),
+            ("https://tiles.test/a?token=secret value", "has spaces in it"),
+            ("https://tiles.test/a#token=secret value", "has spaces in it"),
+        ] {
+            let error = check_url(url).unwrap_err();
+            let error = rustgis_data::diagnostics::redact(&rustgis_data::diagnostics::redact(&error));
+            assert!(error.contains(reason), "{error}");
+            assert!(!error.contains("secret") && !error.contains("value"), "{error}");
+        }
+    }
+
+    #[test]
     fn runtime_bound_tile_and_legend_addresses_are_web_addresses() {
         let bound = rustgis_data::login_address::bind("0123456789abcdef", "https://maps.test", "https://maps.test/style.json").unwrap();
         assert!(is_web(&bound));
@@ -682,6 +837,31 @@ mod tests {
     }
 
     #[test]
+    fn a_near_limit_legend_keeps_spaces_encoded_for_its_login() {
+        use rustgis_data::{login_address, ogc::Legend};
+        let document = login_address::bind("0123456789abcdef", "https://maps.test", "https://maps.test/wms").unwrap();
+        let prefix = "https://maps.test/legend?name=";
+        let raw = format!("{prefix}{}x", " ".repeat(MAX_LEGEND_URL - prefix.len() - 1));
+        assert_eq!(raw.len(), MAX_LEGEND_URL);
+        let url = login_address::inherit(&document, &raw);
+        assert!(login_address::inner(&url).len() > MAX_LEGEND_URL);
+        assert_eq!(login_address::advertised_len(&url), raw.len());
+        assert_eq!(checked_legends([Legend { url: url.clone(), ..Default::default() }]).len(), 1);
+        let over = login_address::inherit(&document, &format!("{raw}x"));
+        assert!(checked_legends([Legend { url: over, ..Default::default() }]).is_empty());
+        // Arbitrary escapes do not bypass the advertised byte limit.
+        let long = format!("{prefix}{}", "%41".repeat(MAX_LEGEND_URL));
+        let long = login_address::inherit(&document, &long);
+        assert!(checked_legends([Legend { url: long, ..Default::default() }]).is_empty());
+        let encoded = login_address::inner(&url).to_string();
+        assert_eq!(
+            checked_legends([Legend { url: encoded, ..Default::default() }]).len(),
+            1,
+            "saved URLs retain the same budget after unbinding"
+        );
+    }
+
+    #[test]
     fn style_layers_are_checked() {
         assert!(checked_style_layers(r#"[{"id": "a", "type": "fill"}]"#).is_ok());
         assert!(checked_style_layers("{}").is_err());
@@ -698,6 +878,31 @@ mod tests {
         assert_eq!(TileKind::guess("https://api.maptiler.com/maps/streets/style.json?key=k"), TileKind::Style);
     }
 
+    /// Only a cloud-optimised GeoTIFF's dates are kept as shown (their headers' losses are said once
+    /// they land, #1331): the date it leaves and the one it goes to, from a list or a template;
+    /// other dated tile layers keep none, however the slider moves.
+    #[test]
+    fn only_a_cogs_dates_are_kept_as_shown() {
+        let (a, b) = ("https://a.example.com/2000.tif".to_string(), "https://a.example.com/2001.tif".to_string());
+        for (kind, kept) in [(TileKind::Cog, vec![a.clone(), b.clone()]), (TileKind::Raster, Vec::new())] {
+            let mut t = TileLayer::new("Series", kind, a.clone());
+            t.time_urls = vec![(1.0, a.clone()), (2.0, b.clone())];
+            t.apply_time(None);
+            assert_eq!(t.headers_shown, kept, "{kind:?}");
+            // A template: the address it fills in for its date is kept too.
+            let mut t = TileLayer::new("Series", kind, a.clone());
+            t.time_url = Some("https://a.example.com/{YYYY}.tif".into());
+            t.apply_time(None);
+            assert_eq!(t.headers_shown.contains(&t.url), kind == TileKind::Cog, "{kind:?}: {:?}", t.headers_shown);
+            // A date whose file was said isn't kept again, its look at the address's end or not.
+            let mut t = TileLayer::new("Series", kind, format!("{a}#bands=1"));
+            t.headers_said = vec![a.clone()];
+            t.time_urls = vec![(1.0, format!("{a}#bands=1")), (2.0, b.clone())];
+            t.apply_time(None);
+            assert_eq!(t.headers_shown, kept.iter().filter(|u| **u != a).cloned().collect::<Vec<_>>(), "{kind:?}");
+        }
+    }
+
     #[test]
     fn repairs() {
         let mut t = TileLayer::new("  ", TileKind::Raster, " https://a.tile.example.com/{z}/{x}/{y}.png ");
@@ -711,6 +916,18 @@ mod tests {
         for bad in ["file:///etc/passwd", "ftp://x/{z}", "https://", "https:// x.com/{z}", "javascript:alert(1)"] {
             assert!(TileLayer::new("x", TileKind::Raster, bad).repair().is_err(), "{bad}");
         }
+    }
+
+    /// Spaces round a name or an address are trimmed without counting as text shortened; a name
+    /// cut to its limit is counted.
+    #[test]
+    fn trimming_isnt_counted_as_shortening() {
+        let mut padded = TileLayer::new("  Streets  ", TileKind::Raster, "  https://a.tile.example.com/{z}/{x}/{y}.png ");
+        assert_eq!(padded.repair_counted().map(|r| r.text), Ok(0));
+        assert_eq!((padded.name.as_str(), padded.url.as_str()), ("Streets", "https://a.tile.example.com/{z}/{x}/{y}.png"));
+        let mut long = TileLayer::new(format!(" {} ", "n".repeat(121)), TileKind::Raster, "https://a.tile.example.com/{z}/{x}/{y}.png");
+        assert_eq!(long.repair_counted().map(|r| r.text), Ok(1));
+        assert_eq!(long.name.chars().count(), 120);
     }
 
     #[test]

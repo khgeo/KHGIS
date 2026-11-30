@@ -82,16 +82,7 @@ fn owns_child(child: &mut Child) -> bool {
 fn stamp() -> String {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
-    // Days since 1970-01-01 to a civil date (Howard Hinnant's algorithm).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = rustgis_engine::data::date::civil_from_days(days);
     format!("{year:04}-{month:02}-{day:02}-{:02}{:02}{:02}", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
@@ -167,92 +158,108 @@ impl Run {
             pid,
             _grant: grant,
         };
+        // A thread the system refuses returns the refusal; dropping `run` stops the program.
+        let refused = |e: std::io::Error| {
+            crate::i18n::fmt(
+                "{agent}: the system refused a thread to talk to it on ({error})",
+                &[("agent", spec.label), ("error", &e.to_string())],
+            )
+        };
         let (events, session, writer_ctx) = (run.events.clone(), run.session.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let Some(mut pipe) = stdin else { return };
-            for line in lines {
-                if pipe.write_all(line.as_bytes()).and_then(|()| pipe.write_all(b"\n")).and_then(|()| pipe.flush()).is_err() {
-                    let new = session.lock().map(|mut s| s.exited(false, crate::tl!("Agent input pipe closed."))).unwrap_or_default();
-                    if let Ok(mut events) = events.lock() {
-                        events.extend(new);
+        std::thread::Builder::new()
+            .name("rustgis-agent-input".into())
+            .spawn(move || {
+                let Some(mut pipe) = stdin else { return };
+                for line in lines {
+                    if pipe.write_all(line.as_bytes()).and_then(|()| pipe.write_all(b"\n")).and_then(|()| pipe.flush()).is_err() {
+                        let new = session.lock().map(|mut s| s.exited(false, crate::tl!("Agent input pipe closed."))).unwrap_or_default();
+                        if let Ok(mut events) = events.lock() {
+                            events.extend(new);
+                        }
+                        writer_ctx.request_repaint();
+                        break;
                     }
-                    writer_ctx.request_repaint();
-                    break;
                 }
-            }
-        });
+            })
+            .map_err(refused)?;
         send(&run.stdin, &init)?;
         // Its last bytes of errors, decoded once it ends (a character split across reads stays whole).
         let errors: Arc<Mutex<Vec<u8>>> = Arc::default();
         if let Some(mut stderr) = stderr {
             let errors = errors.clone();
-            std::thread::spawn(move || {
-                let mut buf = [0u8; 1024];
-                while let Ok(n) = stderr.read(&mut buf) {
-                    let Some(piece) = buf.get(..n).filter(|p| !p.is_empty()) else { break };
-                    if let Ok(mut e) = errors.lock() {
-                        e.extend_from_slice(piece);
-                        let over = e.len().saturating_sub(MAX_STDERR);
-                        if over > 0 {
-                            // Cut at the start of a character, not inside one.
-                            let cut = (over..e.len()).find(|i| e.get(*i).is_some_and(|b| b & 0xC0 != 0x80)).unwrap_or(e.len());
-                            e.drain(..cut);
+            std::thread::Builder::new()
+                .name("rustgis-agent-errors".into())
+                .spawn(move || {
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = stderr.read(&mut buf) {
+                        let Some(piece) = buf.get(..n).filter(|p| !p.is_empty()) else { break };
+                        if let Ok(mut e) = errors.lock() {
+                            e.extend_from_slice(piece);
+                            let over = e.len().saturating_sub(MAX_STDERR);
+                            if over > 0 {
+                                // Cut at the start of a character, not inside one.
+                                let cut = (over..e.len()).find(|i| e.get(*i).is_some_and(|b| b & 0xC0 != 0x80)).unwrap_or(e.len());
+                                e.drain(..cut);
+                            }
                         }
                     }
-                }
-            });
+                })
+                .map_err(refused)?;
         }
         let (events, session, stdin, child) = (run.events.clone(), run.session.clone(), run.stdin.clone(), run.child.clone());
-        std::thread::spawn(move || {
-            let push = |new: Vec<acp::Event>| {
-                if !new.is_empty() {
-                    if let Ok(mut e) = events.lock() {
-                        e.extend(new);
-                    }
-                    ctx.request_repaint();
-                }
-            };
-            if let Some(stdout) = stdout {
-                // Its lines, each at most the relay's limit: an oversized or unreadable one is
-                // skipped, not buffered whole.
-                let mut reader = BufReader::new(stdout);
-                'reading: loop {
-                    let line = match read_message_max(&mut reader, MAX_LINE, Oversize::Skip) {
-                        Ok(Some(line)) => line,
-                        Ok(None) | Err(FramingError::Io(_)) => break,
-                        Err(_) => continue,
-                    };
-                    let new = match session.lock() {
-                        Ok(mut s) => {
-                            let (out, new) = s.line(&line);
-                            // Queue writes under the state lock: auto-off cannot overtake a
-                            // prompt that passed readiness, nor can that prompt follow cancel.
-                            for l in out {
-                                if let Err(why) = send(&stdin, &l) {
-                                    push(s.exited(false, &why));
-                                    break 'reading;
-                                }
-                            }
-                            new
+        std::thread::Builder::new()
+            .name("rustgis-agent-output".into())
+            .spawn(move || {
+                let push = |new: Vec<acp::Event>| {
+                    if !new.is_empty() {
+                        if let Ok(mut e) = events.lock() {
+                            e.extend(new);
                         }
-                        Err(_) => break,
-                    };
-                    push(new);
+                        ctx.request_repaint();
+                    }
+                };
+                if let Some(stdout) = stdout {
+                    // Its lines, each at most the relay's limit: an oversized or unreadable one is
+                    // skipped, not buffered whole.
+                    let mut reader = BufReader::new(stdout);
+                    'reading: loop {
+                        let line = match read_message_max(&mut reader, MAX_LINE, Oversize::Skip) {
+                            Ok(Some(line)) => line,
+                            Ok(None) | Err(FramingError::Io(_)) => break,
+                            Err(_) => continue,
+                        };
+                        let new = match session.lock() {
+                            Ok(mut s) => {
+                                let (out, new) = s.line(&line);
+                                // Queue writes under the state lock: auto-off cannot overtake a
+                                // prompt that passed readiness, nor can that prompt follow cancel.
+                                for l in out {
+                                    if let Err(why) = send(&stdin, &l) {
+                                        push(s.exited(false, &why));
+                                        break 'reading;
+                                    }
+                                }
+                                new
+                            }
+                            Err(_) => break,
+                        };
+                        push(new);
+                    }
                 }
-            }
-            // Its output ended: wait for it to exit without holding the lock (Stop must not wait).
-            let ok = loop {
-                let status = child.lock().ok().and_then(|mut c| c.as_mut().map(child_status));
-                match status {
-                    Some(Ok(Some(ok))) => break ok,
-                    Some(Ok(None)) => std::thread::sleep(Duration::from_millis(50)),
-                    _ => break false,
-                }
-            };
-            let why = errors.lock().map(|e| String::from_utf8_lossy(&e).into_owned()).unwrap_or_default();
-            let new = session.lock().map(|mut s| s.exited(ok, &why)).unwrap_or_default();
-            push(new);
-        });
+                // Its output ended: wait for it to exit without holding the lock (Stop must not wait).
+                let ok = loop {
+                    let status = child.lock().ok().and_then(|mut c| c.as_mut().map(child_status));
+                    match status {
+                        Some(Ok(Some(ok))) => break ok,
+                        Some(Ok(None)) => std::thread::sleep(Duration::from_millis(50)),
+                        _ => break false,
+                    }
+                };
+                let why = errors.lock().map(|e| String::from_utf8_lossy(&e).into_owned()).unwrap_or_default();
+                let new = session.lock().map(|mut s| s.exited(ok, &why)).unwrap_or_default();
+                push(new);
+            })
+            .map_err(refused)?;
         Ok(run)
     }
 
@@ -504,7 +511,7 @@ mod tests {
                             &mut out,
                             update(json!({"sessionUpdate":"tool_call","toolCallId":"blocked","title":"Blocked","status":"in_progress"})),
                         );
-                        std::thread::sleep(Duration::from_secs(30));
+                        std::thread::sleep(Duration::from_secs(30)); // test-wait: simulate an agent that blocks instead of consuming stdin
                         continue;
                     }
                     if task.contains("HANG") {
@@ -555,7 +562,7 @@ mod tests {
             if done {
                 return all;
             }
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for agent events
         }
         all
     }
@@ -587,7 +594,7 @@ mod tests {
                     return title;
                 }
                 assert!(Instant::now() < deadline, "fake ACP barrier timed out: {prefix}");
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(Duration::from_millis(5)); // test-wait: legacy polling for the fake agent barrier
             }
         }
         /// Inject a provider reply through Agent's normal delegation queue, with no HTTP.
@@ -676,6 +683,7 @@ mod tests {
             client_id: String::new(),
             session: String::new(),
             reasoning: None,
+            openrouter_private: true,
             tool_output_token_limit: rustgis_assistant::tools::DEFAULT_OUTPUT_TOKENS,
         };
         let app = h.state_mut();
@@ -761,7 +769,7 @@ mod tests {
         assert_eq!(report(&until_done(&run)), Some(("Declined.".into(), false)));
         // Its relay token is its own, revoked with it; Stop ends a task that never would.
         assert!(run.follow_up("HANG", false));
-        std::thread::sleep(Duration::from_millis(300));
+        std::thread::sleep(Duration::from_millis(300)); // test-wait: legacy delay before stopping the hung agent
         let pid = run.pid;
         let grant_file = run._grant.token_file().to_path_buf();
         assert!(grant_file.exists());
@@ -771,7 +779,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         while alive(pid) {
             assert!(Instant::now() < deadline, "the agent's process outlived Stop");
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(50)); // test-wait: legacy polling for agent process exit
         }
         relay.stop();
         let _ = std::fs::remove_dir_all(&work);
@@ -848,7 +856,7 @@ mod tests {
                 break;
             }
             assert!(Instant::now() < deadline, "fake agent never blocked");
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for the blocked-stdin marker
         }
         // Fill the writer pipe and its bounded queue while the fake agent refuses reads.
         for _ in 0..16 {
@@ -868,7 +876,7 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         while child.lock().unwrap().as_mut().unwrap().try_wait().unwrap().is_none() {
             assert!(Instant::now() < until, "agent survived Stop");
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for the stopped child to exit
         }
         relay.stop();
         let _ = std::fs::remove_dir_all(work);
@@ -899,7 +907,7 @@ mod tests {
                 break;
             }
             assert!(Instant::now() < until);
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for the descendant marker
         }
         let descendant: u32 = std::fs::read_to_string(work.join("descendant.pid")).unwrap().trim().parse().unwrap();
         assert!(alive(descendant));
@@ -908,7 +916,7 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         while alive(descendant) {
             assert!(Instant::now() < until, "descendant survived Stop");
-            std::thread::sleep(Duration::from_millis(20));
+            std::thread::sleep(Duration::from_millis(20)); // test-wait: legacy polling for descendant process exit
         }
         relay.stop();
         let _ = std::fs::remove_dir_all(base);

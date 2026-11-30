@@ -7,9 +7,18 @@ use rustgis_map::Map;
 use serde::{Deserialize, Serialize};
 
 use crate::GpRecord;
+use crate::received::Named;
+use crate::render::rustgis_tiles::address::Reach;
 
+#[path = "project_capabilities.rs"]
+mod capabilities;
 #[path = "project_label_losses.rs"]
 pub(crate) mod label_losses;
+pub(crate) use capabilities::{
+    group_file_within, layer_file_within, layout_file_within, map_file_within, model_capabilities, task_capabilities,
+};
+#[cfg(test)]
+pub(crate) use capabilities::{layer_file_bytes, map_file_bytes};
 
 /// A map export cannot keep runtime-only download reservations, even in a larger project.
 pub(crate) fn ensure_map_imports_complete(map: &Map) -> Result<(), String> {
@@ -41,7 +50,9 @@ pub const PACKAGE_EXTENSION: &str = "rgispkg";
 /// Whether a file name or path opens as a project: a project file or a project package, ignoring
 /// case. Unlike [`is_project_file`], this includes packages, which a project never saves to.
 pub fn opens_as_project(name: &str) -> bool {
-    is_project_file(name) || name.to_ascii_lowercase().strip_suffix(PACKAGE_EXTENSION).is_some_and(|s| s.ends_with('.'))
+    is_project_file(name)
+        || name.to_ascii_lowercase().strip_suffix(PACKAGE_EXTENSION).is_some_and(|s| s.ends_with('.'))
+        || crate::cmd::field::is_field_package(name)
 }
 
 /// The command that opens a file given by its path, as the desktop app's command line and a file
@@ -56,9 +67,117 @@ pub fn open_command(path: &str) -> &'static str {
         "layer.addData"
     }
 }
-/// Saved-document compatibility version, independent of the KHGIS release version.
-/// Advance it when an older reader would lose meaningful saved information on resaving.
-pub const FORMAT: u32 = 1;
+/// The format this KHGIS writes: the saved-document compatibility version, independent of the
+/// KHGIS release version. Advance it when an older reader would lose meaningful saved
+/// information on resaving; within format 2, such an addition is named in `requires` instead
+/// (see [`READ_FORMAT`] and [`CAPABILITIES`]).
+pub const FORMAT: u32 = 2;
+/// The newest format this KHGIS reads. Format 2 was made readable before writing began
+/// (#1853): a document of format 2 opens when this KHGIS knows every capability it `requires`,
+/// so what a later KHGIS adds to format 2, and an older one would lose, is listed there and
+/// refused by name instead.
+pub const READ_FORMAT: u32 = 2;
+/// The saved additions this KHGIS understands. Writers require only capabilities used by
+/// their payload, so a format-2 reader without them refuses instead of discarding their fields.
+pub const CAPABILITIES: &[&str] = &[
+    "terrain-block",
+    "terrain-block-shape",
+    "terrain-block-polygon",
+    "terrain-water",
+    "terrain-water-shore",
+    "terrain-block-water",
+    "terrain-block-water-bed",
+    "terrain-block-walls-layer",
+    "terrain-block-walls-top",
+    "shaded-relief-effects",
+    "normalized-legend-urls",
+    "field-origin",
+    "slope-percent",
+    "shaded-relief-light",
+    "table-export-order",
+    "tabulate-intersection-unit",
+    "tabulate-intersection-empty-zones",
+    "layout-element-background",
+    SIZE_BY_CAPABILITY,
+    "picture-markers",
+    crate::cmd::group_file::LAYER_GROUP,
+    "graticule-mgrs",
+    "graticule-on-top",
+    "graticule-color",
+    "layout-element-ink",
+    "layout-element-wrap",
+    "layout-text-block",
+    "layout-chart-data",
+    "layout-chart-look",
+    "layout-chart-classes",
+    "layout-chart-stack",
+    "layout-chart-facing",
+    "layout-chart-outline",
+    "field-generation",
+    "field-package",
+    FIELD_CONFLICTS,
+    "offline-map-area-id",
+    "crs-wkt",
+    "zarr-window",
+    "blank-paper",
+    "layout-frame-border",
+    "layout-section",
+    "layout-profile",
+    NATIVE_COORDINATES,
+    "layout-text-size",
+    "layout-legend-fit",
+    "layout-legend-class-labels",
+    "layout-legend-counts",
+    "layout-legend-subtitle",
+    "layout-legend-nested-sizes",
+    "layout-legend-order",
+    "layout-picture-source",
+    "layout-scale-bar-details",
+    "label-guide",
+    "label-weight",
+    PROJECT_CRS,
+    "dggs-system",
+    "label-clearance",
+    "svg-markers",
+    "label-duplicates",
+    "layer-raster-mask",
+    "unique-keep-order",
+    "tile-resampling",
+    "layout-page-color",
+    "layout-text-statistics",
+    "layout-publication-parts",
+    "layout-publication-legend",
+    "shaded-relief-shadow-softness",
+    "shaded-relief-aerial",
+    "shaded-relief-terrain-type",
+    "shaded-relief-flats",
+    "layout-publication-crs",
+];
+/// An offline area keeping the versions that lost a sync or a Bring Back
+/// (`OfflineArea::conflicts`, #2468): an older reader would save it again without them.
+pub(crate) const FIELD_CONFLICTS: &str = "field-conflicts";
+/// A layer or table saved in a coordinate system of its own, not longitude/latitude
+/// (`Dataset::held_in`, #2032 C2d): an older reader would read its coordinates as degrees.
+pub(crate) const NATIVE_COORDINATES: &str = "native-coordinates";
+/// A project with a coordinate system of its own, or taking one from its first layer
+/// (`Project::coordinate_system`, `Project::crs_from_first_layer`, #2032 C3a): an older reader
+/// would save it again without them.
+pub(crate) const PROJECT_CRS: &str = "project-crs";
+/// Independent marker sizes alongside classified point colours (`Layer::size_by`).
+pub(crate) const SIZE_BY_CAPABILITY: &str = "classified-point-size";
+/// The most entries a document's `requires` may list: past it the document is refused without
+/// the rest being read.
+pub(crate) const MAX_REQUIRES: usize = 256;
+/// The longest capability name kept whole, in bytes: a longer one can't be a known capability
+/// (none is longer, held below), so only its start is kept, marked `…`, for the refusal to show.
+const MAX_CAPABILITY_BYTES: usize = 128;
+const _: () = {
+    let mut i = 0;
+    while i < CAPABILITIES.len() {
+        assert!(CAPABILITIES[i].len() <= MAX_CAPABILITY_BYTES, "a known capability's name is at most MAX_CAPABILITY_BYTES");
+        i += 1;
+    }
+};
 /// Largest project file read or saved in the browser, or on a computer whose memory isn't known
 /// (512 MiB): the floor of [`max_bytes`].
 pub const BYTES_FLOOR: u64 = 512 << 20;
@@ -316,14 +435,33 @@ pub(crate) fn public_login_params(value: &serde_json::Value) -> Option<serde_jso
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(remote = "Self")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Project {
+    /// Which layers have been looked at for the project's coordinate system, and which wait for
+    /// their pixels (`crate::cmd::project::take_first_layer_system`): never saved, and kept with
+    /// the project so that Undo and a rolled-back command restore it with the layers.
+    #[serde(skip)]
+    pub(crate) first_layer: FirstLayerSeen,
     /// Read-time adjustments (labels, diagrams, layouts), consumed by the session and never saved.
     #[serde(skip)]
-    pub(crate) read_notices: Vec<(ReadPart, String)>,
+    pub(crate) read_notices: Vec<(ReadPart, NoticeText)>,
     /// The format read from disk; serialization always declares the current writer's format.
     #[serde(default = "format", serialize_with = "write_format")]
     pub format: u32,
     pub name: String,
+    /// Persistent home-project identity for offline returns; legacy projects acquire it when packaged.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin_id: String,
+    /// The home and area this field copy belongs to, retained through ordinary saves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field_origin: Option<FieldOrigin>,
+    /// The rows a field package from home gave, taken as it opened and not yet kept on this device
+    /// (`offline.keepRows`). Never saved.
+    #[serde(skip)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    pub(crate) given: Option<std::sync::Arc<crate::cmd::field_changes::GivenRows>>,
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub maps: Vec<Map>,
     pub active_map: usize,
     #[serde(default)]
@@ -335,6 +473,7 @@ pub struct Project {
     #[serde(default)]
     pub gp_history: Vec<GpRecord>,
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub layouts: Vec<rustgis_map::layout::Layout>,
     /// Folder connections shown in the Browser.
     #[serde(default)]
@@ -344,6 +483,7 @@ pub struct Project {
     pub styles: Vec<StyleItem>,
     /// Custom colour ramps, offered beside the built-in ones (renderers keep their own copy).
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub ramps: Vec<rustgis_map::color::CustomRamp>,
     /// Step-by-step tasks: guided command sequences.
     #[serde(default)]
@@ -356,6 +496,7 @@ pub struct Project {
     pub models: Vec<Model>,
     /// Ortho and reality mapping workspaces.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub workspaces: Vec<crate::cmd::imagery::Workspace>,
     /// Maps move together (View › Link Views).
     #[serde(default)]
@@ -371,21 +512,54 @@ pub struct Project {
     pub offline_areas: Vec<OfflineArea>,
     /// Reports on layers' records.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub reports: Vec<rustgis_map::report::Report>,
     /// Presentations: pages of maps, text, images and videos.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub presentations: Vec<rustgis_map::presentation::Presentation>,
     /// Notebooks of text and command cells.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub notebooks: Vec<crate::cmd::notebook::Notebook>,
     /// Trained deep learning models.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub dl_models: Vec<crate::cmd::deeplearning::DlModel>,
     /// Shares made (Publish › Share As › Jobs) and the folders they go to.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub shared: Vec<crate::cmd::sharing::SharedItem>,
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<crate::schema::Open>"))]
     pub data_stores: Vec<crate::cmd::sharing::DataStore>,
+    /// The project's coordinate system (#2032 C3a): new maps are drawn in it, when a map can be,
+    /// and new empty layers hold their coordinates in it. Maps and layers already in the project
+    /// keep theirs. `None`: new maps in Web Mercator and new layers in longitude/latitude, as
+    /// before there was one. Saved with [`PROJECT_CRS`], which an older reader refuses rather
+    /// than saving the project again without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate_system: Option<rustgis_data::raster::Crs>,
+    /// While the project has no coordinate system, the first layer added with one of its own
+    /// gives it its system ([`Project::coordinate_system`]). Off by default.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub crs_from_first_layer: bool,
+}
+
+/// The layers a project taking its system from the first layer added has looked at, by instance
+/// id: those looked at (each once, by the innermost step that added it), and rasters added whose
+/// pixels were still to come.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FirstLayerSeen {
+    pub(crate) considered: std::collections::HashSet<u64>,
+    pub(crate) pending: Vec<u64>,
+}
+
+impl FirstLayerSeen {
+    /// The project has a system, or doesn't take one: the rasters waiting count as looked at.
+    pub(crate) fn settle(&mut self) {
+        self.considered.extend(self.pending.drain(..));
+    }
 }
 
 /// A standalone table: a dataset without geometry, under an id that stays with it. Names can
@@ -397,6 +571,28 @@ pub struct Table {
     pub id: u32,
     #[serde(flatten)]
     pub dataset: Dataset,
+    /// Runtime identity of these contents; snapshots retain it, wholesale replacements renew it.
+    #[serde(skip)]
+    instance_id: u64,
+}
+
+/// A fresh runtime identity, independent of reusable project-local table ids.
+fn next_table_instance() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+impl Table {
+    /// Wraps a dataset under its project-local id with a fresh, unsaved runtime identity.
+    pub fn new(id: u32, dataset: Dataset) -> Self {
+        Self { id, dataset, instance_id: next_table_instance() }
+    }
+
+    /// Identifies these live contents across ordinary edits and undo snapshots, but not replacement.
+    pub fn instance_id(&self) -> u64 {
+        self.instance_id
+    }
 }
 
 /// A table as a file holds it: the dataset's fields beside the id (absent from files written
@@ -404,6 +600,7 @@ pub struct Table {
 /// geometry lost to it and Z or M values dropped (absent from files written before tables kept
 /// them). Read field by field, since `flatten` would buffer every row first.
 #[derive(Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 struct TableFile {
     #[serde(default)]
     id: u32,
@@ -419,13 +616,18 @@ struct TableFile {
     crs_incomplete: bool,
     #[serde(default)]
     zm_dropped: bool,
+    /// The system its features are in, when not longitude/latitude (`Dataset::held_in`).
+    #[serde(default)]
+    held_in: Option<rustgis_data::raster::Crs>,
 }
 
 impl From<TableFile> for Table {
+    /// Loads stored data under a fresh runtime identity, never one supplied by the file.
     fn from(t: TableFile) -> Self {
-        let TableFile { id, name, geometry_type, fields, features, source, crs, crs_incomplete, zm_dropped } = t;
+        let TableFile { id, name, geometry_type, fields, features, source, crs, crs_incomplete, zm_dropped, held_in } = t;
         Table {
             id,
+            instance_id: next_table_instance(),
             dataset: Dataset {
                 name,
                 geometry_type,
@@ -436,8 +638,27 @@ impl From<TableFile> for Table {
                 crs_incomplete,
                 zm_dropped,
                 windowed: false,
+                // As `Dataset`'s own saving writes them.
+                held_in: held_in.unwrap_or(rustgis_data::raster::Crs::LonLat),
+                shown_in: None,
             },
         }
+    }
+}
+
+/// A table is saved as [`TableFile`] reads it.
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for Table {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Table".into()
+    }
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut schema = TableFile::json_schema(generator);
+        schema.insert(
+            "description".into(),
+            "A standalone table: a dataset without geometry, under an id unique among the project's tables (absent from files written before tables had ids).".into(),
+        );
+        schema
     }
 }
 
@@ -467,6 +688,7 @@ impl std::ops::DerefMut for Table {
 
 /// A unit of work tracked in the Workflow Manager.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Job {
     pub id: u32,
     pub name: String,
@@ -485,9 +707,96 @@ pub struct Job {
     pub updated: f64,
 }
 
+/// A field copy's exact home and offline-area identities (128 random bits each).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FieldOrigin {
+    pub project: String,
+    pub area: String,
+    /// The area's [`OfflineArea::generation`] when the package was made. Bring Back accepts a
+    /// package without a list of its changes only while the area still has it. Empty for a package
+    /// made before packages carried one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub generation: String,
+    /// This package's own identity, new for each package made: Bring Back refuses a package whose
+    /// identity its area has brought back already ([`OfflineArea::returned`]), and the phone finds
+    /// the copy of the rows it was given by it. Empty for a package made before packages had one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub package: String,
+    /// The highest feature id each of the package's layers had when it was made, by layer id: a
+    /// feature added in the field is given an id above it, even after the features with the
+    /// highest ids are deleted, so it is never taken for one the package gave.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "std::collections::BTreeMap<u32, crate::schema::IdFloor>"))]
+    pub ids: std::collections::BTreeMap<u32, u64>,
+}
+
+impl Project {
+    /// Keeps the ids new features are given above those field packages hold: in a field project,
+    /// those its package gave ([`FieldOrigin::ids`]); at home, those an offline area's packages gave
+    /// ([`OfflineArea::ids`]), in both maps a feature can be added to for the area, its source map
+    /// (by [`OfflineArea::map`]) and its offline map when open (by its area id, or the offline title
+    /// a map saved before maps carried one has). The session runs it after every command, Undo and
+    /// Redo, and when a project is opened ([`crate::Session::keep_field_floors`]), so a layer whose
+    /// rows were replaced (reloaded, renewed, restored) still keeps them.
+    pub(crate) fn keep_field_floors(&mut self) {
+        if let (Some(origin), Some(map)) = (self.field_origin.clone(), self.maps.first_mut()) {
+            origin.keep_ids(map);
+        }
+        for area in &self.offline_areas {
+            let offline = format!("{}{}", area.name, crate::cmd::field::OFFLINE);
+            let is_area_map = |m: &Map| {
+                m.name.eq_ignore_ascii_case(&area.map)
+                    || (!area.id.is_empty() && m.offline_area_id.as_deref() == Some(area.id.as_str()))
+                    || (m.offline_area_id.is_none() && m.name.eq_ignore_ascii_case(&offline))
+            };
+            for map in self.maps.iter_mut().filter(|m| is_area_map(m)) {
+                for (layer, id) in &area.ids {
+                    if let Some(l) = map.layers.iter_mut().find(|l| l.id == *layer && !l.is_raster()) {
+                        l.dataset.features.keep_ids_above(*id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl FieldOrigin {
+    /// Keeps the ids new features of `map`'s layers are given above those the package gave
+    /// ([`FieldOrigin::ids`]).
+    pub(crate) fn keep_ids(&self, map: &mut Map) {
+        for (layer, id) in &self.ids {
+            if let Some(l) = map.layers.iter_mut().find(|l| l.id == *layer && !l.is_raster()) {
+                l.dataset.features.keep_ids_above(*id);
+            }
+        }
+    }
+}
+
+pub(crate) fn field_id() -> Result<String, String> {
+    let mut bits = [0u8; 16];
+    getrandom::fill(&mut bits).map_err(|e| format!("cannot make a field-package identity: {e}"))?;
+    Ok(bits.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Whether the highest ids a field package's layers had ([`FieldOrigin::ids`], [`OfflineArea::ids`])
+/// can be: below the largest id a GeoPackage or PostGIS feature can have (`i64::MAX`), so the next
+/// new feature's id is one either can hold. One at or above it is hostile, and refused.
+pub(crate) fn valid_id_floors(ids: &std::collections::BTreeMap<u32, u64>) -> bool {
+    ids.values().all(|id| *id < i64::MAX.unsigned_abs())
+}
+
+pub(crate) fn valid_field_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 /// A map's data clipped to an extent, to take into the field.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OfflineArea {
+    /// Persistent identity, independent of the editable display name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     /// The map it came from (by name).
     pub map: String,
@@ -495,12 +804,83 @@ pub struct OfflineArea {
     pub created: f64,
     #[serde(default)]
     pub synced: f64,
+    /// Which state of the area its field packages were made from: given when a package is first
+    /// made of the area, and replaced at every sync or Bring Back. A package without a list of its
+    /// changes, compared with the area as last synced, comes back only while the area still has the
+    /// one it was made with, so it can't undo or repeat what came home since. Empty until a package
+    /// is made.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub generation: String,
+    /// The identities ([`FieldOrigin::package`]) of the field packages of this area already
+    /// brought back: each comes back once, so its changes can't be applied twice.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returned: Vec<String>,
+    /// The highest feature id each layer of its map had in any field package made of the area, by
+    /// layer id: a feature added to the map here is given an id above it, so a package still out
+    /// never takes one added since for a feature it was given.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "std::collections::BTreeMap<u32, crate::schema::IdFloor>"))]
+    pub ids: std::collections::BTreeMap<u32, u64>,
+    /// The versions that lost when a sync or a Bring Back of the area found a feature changed both
+    /// here and in the field, oldest first: kept so they can be looked at again after the notice
+    /// is gone (Data › Offline › Conflicts), until they are dismissed.
+    // Each shared, so neither an Undo step's copy of the project nor a change to the list (one
+    // added or dismissed) copies a conflict's values and shape: only the pointers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<std::sync::Arc<AreaConflict>>,
     /// The snapshot: the map's feature layers holding the features meeting the extent.
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Open"))]
     pub data: Map,
+}
+
+/// A feature a sync or a Bring Back of an offline area changed in one place and found changed in
+/// the other too, with the version that lost (#2468).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AreaConflict {
+    /// When it was found, in seconds since 1970, as [`OfflineArea::synced`].
+    pub at: f64,
+    /// The field package that brought it ([`FieldOrigin::package`]); empty for a sync, or for a
+    /// package made before packages had one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub package: String,
+    /// The layer, by id, in the area's map, and its name then.
+    pub layer: u32,
+    pub layer_name: String,
+    /// The feature, by its id in the map.
+    pub feature: u64,
+    pub kind: ConflictKind,
+    /// The values that lost, by field name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<(String, rustgis_data::Value)>,
+    /// Whether the shape lost too: then [`AreaConflict::geometry`] is the shape that lost, in
+    /// longitude/latitude (`None`: it had none).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shape: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geometry: Option<rustgis_data::Geometry>,
+}
+
+/// What happened to a feature changed in both places, and so which version an
+/// [`AreaConflict`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictKind {
+    /// Edited in both places: the field's version went in, and the values the map had lost.
+    Replaced,
+    /// Deleted in the field after a change in the map: deleted, and the map's feature lost.
+    Deleted,
+    /// Deleted in the field after a change in the map: kept, and only the deletion lost.
+    Kept,
+    /// Edited in the field but deleted in the map meanwhile: left deleted, and the field's edits
+    /// lost.
+    Dropped,
 }
 
 /// Settings every geoprocessing run honours.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GpEnvironment {
     /// Tools only process features meeting this longitude/latitude extent (when no features are
     /// selected).
@@ -509,12 +889,45 @@ pub struct GpEnvironment {
     /// The cell size (degrees) of rasters tools create, when they don't say.
     #[serde(default)]
     pub cell_size: Option<f64>,
+    /// The projected coordinate system the Geostatistical Wizard makes its surface in, and the cell
+    /// size in its units, when the run doesn't say; `None`: the projected system the layer was read in,
+    /// else degrees with `cell_size`. Kept apart
+    /// from `cell_size` so an older KHGIS, which reads only that, still makes it in degrees rather
+    /// than reading this system's units as degrees: losing it costs that version the setting, not
+    /// the raster.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected: Option<ProjectedCells>,
+}
+
+impl GpEnvironment {
+    /// The cell size set for rasters made in `crs`: the projected one's in its own system, the
+    /// degree one in longitude/latitude (whether or not a system is set), none in another system.
+    pub fn cell_in(&self, crs: rustgis_data::raster::Crs) -> Option<f64> {
+        match self.projected {
+            Some(g) if g.crs == crs => g.cell_size,
+            _ if crs == rustgis_data::raster::Crs::LonLat => self.cell_size,
+            _ => None,
+        }
+    }
+}
+
+/// A projected coordinate system for the rasters the environment sets ([`GpEnvironment::projected`]).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ProjectedCells {
+    /// The system, never one in degrees: `gp.env` refuses those, and opening a project leaves one
+    /// out.
+    pub crs: rustgis_data::raster::Crs,
+    /// The cell size in the system's units; `None`: the tool's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_size: Option<f64>,
 }
 
 /// A model: geoprocessing steps run in order. A parameter value `%n` stands for the output layer
 /// of step n (1-based). A model drawn in ModelBuilder keeps its `graph` too, which is what runs;
 /// `steps` then holds the same tools in run order, for older versions and web tools.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Model {
     pub name: String,
     #[serde(default)]
@@ -526,6 +939,7 @@ pub struct Model {
 /// A model as ModelBuilder draws it: input, tool and output nodes joined by edges from an output
 /// port to an input port (see `crate::model`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelGraph {
     #[serde(default)]
     pub nodes: Vec<ModelNode>,
@@ -534,6 +948,7 @@ pub struct ModelGraph {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum ModelNodeKind {
     /// A layer of the map the model reads.
@@ -546,6 +961,7 @@ pub enum ModelNodeKind {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelNode {
     pub id: String,
     pub kind: ModelNodeKind,
@@ -570,6 +986,7 @@ pub struct ModelNode {
 
 /// An edge from node `from`'s output port to node `to`'s input port (a tool parameter's name).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelEdge {
     pub from: String,
     #[serde(rename = "fromPort", default)]
@@ -580,6 +997,7 @@ pub struct ModelEdge {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ModelStep {
     pub tool: String,
     pub params: serde_json::Value,
@@ -587,10 +1005,13 @@ pub struct ModelStep {
 
 /// A saved style: a layer's symbology and labels.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StyleItem {
     pub name: String,
     pub geometry: rustgis_data::GeometryType,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Open"))]
     pub renderer: rustgis_map::Renderer,
+    #[cfg_attr(feature = "schema", schemars(with = "crate::schema::Open"))]
     pub labels: rustgis_map::Labeling,
     #[serde(default)]
     pub transparency: f32,
@@ -598,6 +1019,7 @@ pub struct StyleItem {
 
 /// A task: steps that each run a command, in order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Task {
     pub name: String,
     #[serde(default)]
@@ -606,6 +1028,7 @@ pub struct Task {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TaskStep {
     pub title: String,
     #[serde(default)]
@@ -655,11 +1078,202 @@ fn plain_web_address(path: &str) -> bool {
 struct FileFormat {
     #[serde(default)]
     format: u64,
+    #[serde(default)]
+    requires: Requires,
+}
+
+/// What a document's `requires` holds, read without keeping anything else: the names it lists
+/// (at most [`MAX_REQUIRES`]), or that it lists more, or something that isn't a list of names.
+#[derive(Default)]
+enum Requires {
+    #[default]
+    Nothing,
+    Names(Vec<String>),
+    TooMany,
+    NotNames,
+}
+
+impl<'de> Deserialize<'de> for Requires {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(RequiresVisitor)
+    }
+}
+
+/// One entry of `requires`: a name, or anything else, skipped without being kept.
+enum RequiredName {
+    Name(String),
+    Other,
+}
+
+impl<'de> Deserialize<'de> for RequiredName {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(RequiredNameVisitor)
+    }
+}
+
+/// Skips the rest of a list without keeping any of it.
+fn skip_seq<'de, A: serde::de::SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
+    while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+    Ok(())
+}
+
+/// Skips the rest of an object without keeping any of it.
+fn skip_map<'de, A: serde::de::MapAccess<'de>>(mut map: A) -> Result<(), A::Error> {
+    while map.next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?.is_some() {}
+    Ok(())
+}
+
+/// Implements the visitor methods for the JSON values that are neither a list nor a name: each
+/// gives `$other`.
+macro_rules! other_values {
+    ($other:expr) => {
+        fn visit_bool<E: serde::de::Error>(self, _: bool) -> Result<Self::Value, E> {
+            Ok($other)
+        }
+        fn visit_i64<E: serde::de::Error>(self, _: i64) -> Result<Self::Value, E> {
+            Ok($other)
+        }
+        fn visit_u64<E: serde::de::Error>(self, _: u64) -> Result<Self::Value, E> {
+            Ok($other)
+        }
+        fn visit_f64<E: serde::de::Error>(self, _: f64) -> Result<Self::Value, E> {
+            Ok($other)
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            skip_map(map)?;
+            Ok($other)
+        }
+    };
+}
+
+struct RequiredNameVisitor;
+
+impl<'de> serde::de::Visitor<'de> for RequiredNameVisitor {
+    type Value = RequiredName;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a capability name")
+    }
+    fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        // A long name keeps its first bytes (on a character's boundary) and `…` for the refusal;
+        // longer than any known name (held by the assertion above), it can't be taken for one.
+        if v.len() > MAX_CAPABILITY_BYTES {
+            let mut end = MAX_CAPABILITY_BYTES;
+            while !v.is_char_boundary(end) {
+                end -= 1;
+            }
+            Ok(RequiredName::Name(format!("{}…", v.get(..end).unwrap_or_default())))
+        } else {
+            Ok(RequiredName::Name(v.to_string()))
+        }
+    }
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+        Ok(RequiredName::Other)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        skip_seq(seq)?;
+        Ok(RequiredName::Other)
+    }
+    other_values!(RequiredName::Other);
+}
+
+struct RequiresVisitor;
+
+impl<'de> serde::de::Visitor<'de> for RequiresVisitor {
+    type Value = Requires;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a list of capability names")
+    }
+    fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+        Ok(Requires::Nothing)
+    }
+    fn visit_str<E: serde::de::Error>(self, _: &str) -> Result<Self::Value, E> {
+        Ok(Requires::NotNames)
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut names = Vec::new();
+        loop {
+            if names.len() >= MAX_REQUIRES {
+                // One more entry is one too many; the rest is skipped unread.
+                if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                    skip_seq(seq)?;
+                    return Ok(Requires::TooMany);
+                }
+                return Ok(Requires::Names(names));
+            }
+            match seq.next_element::<RequiredName>()? {
+                None => return Ok(Requires::Names(names)),
+                Some(RequiredName::Name(n)) => names.push(n),
+                // Not a list of names, whatever else it holds: the rest is skipped unread.
+                Some(RequiredName::Other) => {
+                    skip_seq(seq)?;
+                    return Ok(Requires::NotNames);
+                }
+            }
+        }
+    }
+    other_values!(Requires::NotNames);
+}
+
+/// The capabilities a document requires that this KHGIS doesn't know, each once, or why its
+/// `requires` can't be read (`open`: what that refusal says to update KHGIS for).
+fn unknown_capabilities(requires: &Requires, kind: &str, open: &str) -> Result<Vec<String>, String> {
+    let names = match requires {
+        Requires::Nothing => return Ok(Vec::new()),
+        Requires::Names(names) => names,
+        Requires::TooMany => {
+            return Err(format!(
+                "this {kind} lists more than {MAX_REQUIRES} things it needs (`requires`), more than this KHGIS reads. It may be damaged, or from a newer KHGIS: update KHGIS to {open} it."
+            ));
+        }
+        Requires::NotNames => {
+            return Err(format!(
+                "this {kind} lists what it needs (`requires`) as something other than names, so this KHGIS can't tell whether it reads it. It may be damaged, or from a newer KHGIS: update KHGIS to {open} it."
+            ));
+        }
+    };
+    let mut unknown: Vec<String> = Vec::new();
+    for name in names {
+        if !CAPABILITIES.contains(&name.as_str()) && !unknown.contains(name) {
+            unknown.push(name.clone());
+        }
+    }
+    Ok(unknown)
+}
+
+/// A capability name as a refusal says it: line breaks, other control characters and the
+/// characters that reorder text as spaces, and `(unnamed)` for one with nothing else.
+fn capability_said(name: &str) -> String {
+    let shown: String = name.chars().map(rustgis_data::io::dbf_notice_char).collect();
+    let shown = shown.trim();
+    if shown.is_empty() { "(unnamed)".to_string() } else { shown.to_string() }
+}
+
+/// Whether a saved document's text, read for its format, is one to keep as written rather than
+/// rewrite through KHGIS's types. For a kind whose reader looks at `requires` and reads format 2
+/// (`reads_format_2`: projects and maps): of a format past [`READ_FORMAT`], or requiring anything,
+/// as the typed copy wouldn't keep the list, even of capabilities it knows. For the others (tasks,
+/// presentations, notebooks, models): of a format past [`FORMAT`], which the reader refuses; a
+/// task's and a model's cleaned copy keeps `requires` itself (`roles::task_document`,
+/// `roles::model_document`). A list (a legacy style file), or text whose `format` isn't a number,
+/// isn't one.
+pub(crate) fn kept_as_written(text: &str, reads_format_2: bool) -> bool {
+    if text.trim_start().starts_with('[') {
+        return false;
+    }
+    serde_json::from_str::<FileFormat>(text).is_ok_and(|h| {
+        let requires_nothing = match &h.requires {
+            Requires::Nothing => true,
+            Requires::Names(names) => names.is_empty(),
+            Requires::TooMany | Requires::NotNames => false,
+        };
+        if reads_format_2 { h.format > u64::from(READ_FORMAT) || !requires_nothing } else { h.format > u64::from(FORMAT) }
+    })
 }
 
 /// Refuse future document formats before typed deserialization or normalization. Missing
-/// metadata is legacy content; arrays include legacy style files. Writers remain unchanged
-/// until a change needs a newer format, at which point it must declare that format.
+/// metadata is legacy content; arrays include legacy style files. Up to [`READ_FORMAT`] is read,
+/// unless the document requires a capability this KHGIS doesn't know: that refusal names them.
+/// A change an older reader would lose names a capability in `requires` (see [`CAPABILITIES`]).
 pub(crate) fn check_format(text: &str, kind: &str) -> Result<(), String> {
     let max = max_bytes();
     if text.len() as u64 > max {
@@ -669,8 +1283,34 @@ pub(crate) fn check_format(text: &str, kind: &str) -> Result<(), String> {
         return Ok(());
     }
     let header: FileFormat = serde_json::from_str(text).map_err(|e| format!("not a KHGIS {kind}: {e}"))?;
-    if header.format > u64::from(FORMAT) {
+    if header.format > u64::from(READ_FORMAT) {
         return Err(format!("this {kind} was saved by a newer KHGIS (format {}). Update KHGIS to open it.", header.format));
+    }
+    requires_known(&header.requires, kind, "open")
+}
+
+/// Refuse a document whose `requires` (`None` when it has none) lists a capability this KHGIS
+/// doesn't know, naming them, as [`check_format`] does: for files read as JSON values, such as
+/// models and web tools. `open` is what the refusal says to update KHGIS for ("import").
+pub(crate) fn check_requires(requires: Option<&serde_json::Value>, kind: &str, open: &str) -> Result<(), String> {
+    let requires = match requires {
+        None => Requires::Nothing,
+        Some(v) => Requires::deserialize(v).map_err(|e| format!("not a KHGIS {kind}: {e}"))?,
+    };
+    requires_known(&requires, kind, open)
+}
+
+/// Refuse what `requires` lists that this KHGIS doesn't know, each name said once.
+fn requires_known(requires: &Requires, kind: &str, open: &str) -> Result<(), String> {
+    let unknown = unknown_capabilities(requires, kind, open)?;
+    if !unknown.is_empty() {
+        let mut said: Vec<String> = Vec::new();
+        for name in unknown.iter().map(|n| capability_said(n)) {
+            if !said.contains(&name) {
+                said.push(name);
+            }
+        }
+        return Err(format!("this {kind} needs what this KHGIS can't read: {}. Update KHGIS to {open} it.", crate::names_said(&said)));
     }
     Ok(())
 }
@@ -700,9 +1340,13 @@ impl Project {
 
     pub fn new(name: impl Into<String>) -> Self {
         Project {
+            first_layer: FirstLayerSeen::default(),
             read_notices: Vec::new(),
             format: FORMAT,
             name: name.into(),
+            origin_id: String::new(),
+            field_origin: None,
+            given: None,
             maps: vec![Map::new("Map")],
             active_map: 0,
             tables: Vec::new(),
@@ -726,6 +1370,8 @@ impl Project {
             dl_models: Vec::new(),
             shared: Vec::new(),
             data_stores: Vec::new(),
+            coordinate_system: None,
+            crs_from_first_layer: false,
         }
     }
 
@@ -827,49 +1473,106 @@ impl Project {
         self.next_table_id = self.next_table_id.max(other.next_table_id);
     }
 
+    /// Keeps the ids field packages hold, recorded in another state of the project, in this one,
+    /// which takes its place (undo, redo): each offline area's ([`OfflineArea::ids`], by area id)
+    /// and the field project's own ([`FieldOrigin::ids`], for the same package) only go up. A
+    /// package sent goes on holding its ids whatever is undone at home.
+    pub(crate) fn keep_field_ids(&mut self, other: &Project) {
+        let up = |into: &mut std::collections::BTreeMap<u32, u64>, from: &std::collections::BTreeMap<u32, u64>| {
+            for (layer, id) in from {
+                let held = into.entry(*layer).or_insert(0);
+                *held = (*held).max(*id);
+            }
+        };
+        for area in self.offline_areas.iter_mut().filter(|a| !a.id.is_empty()) {
+            if let Some(was) = other.offline_areas.iter().find(|o| o.id == area.id) {
+                up(&mut area.ids, &was.ids);
+            }
+        }
+        if let (Some(origin), Some(was)) = (self.field_origin.as_mut(), other.field_origin.as_ref())
+            && !origin.package.is_empty()
+            && origin.package == was.package
+        {
+            up(&mut origin.ids, &was.ids);
+        }
+    }
+
     /// Adds a standalone table, and returns the id it got.
     pub fn add_table(&mut self, dataset: Dataset) -> u32 {
         let id = self.new_table_id();
-        self.tables.push(Table { id, dataset });
+        self.tables.push(Table::new(id, dataset));
         id
     }
 
     /// Adds a tool's output table in place of the tables of its name, as running the tool again
-    /// replaces its result: the first of them keeps its id, so a view open on it stays on it.
+    /// replaces its result: the first keeps its id, so an open view stays on it, but the fresh
+    /// runtime identity invalidates drafts that belonged to the previous contents.
     pub fn put_table(&mut self, dataset: Dataset) -> u32 {
         let id = match self.tables.iter().find(|t| t.name == dataset.name) {
             Some(t) => t.id,
             None => self.new_table_id(),
         };
         self.tables.retain(|t| t.name != dataset.name);
-        self.tables.push(Table { id, dataset });
+        self.tables.push(Table::new(id, dataset));
         id
     }
 
     /// Takes the notices of what reading the project changed, keeping those of the parts given
     /// (an import says only what it takes); the rest are dropped.
-    pub(crate) fn take_read_notices(&mut self, parts: &[ReadPart]) -> Vec<String> {
-        std::mem::take(&mut self.read_notices).into_iter().filter(|(part, _)| parts.contains(part)).map(|(_, n)| n).collect()
+    pub(crate) fn take_read_notices(&mut self, parts: &[ReadPart]) -> Vec<NoticeText> {
+        let mut notices: Vec<NoticeText> =
+            std::mem::take(&mut self.read_notices).into_iter().filter(|(part, _)| parts.contains(part)).map(|(_, n)| n).collect();
+        if parts.contains(&ReadPart::AreaExpressions)
+            && let Some(message) = crate::cmd::design::display_area_messages(self.maps.iter().flat_map(|map| map.layers.iter()))
+        {
+            notices.push(message.into());
+        }
+        if parts.contains(&ReadPart::Maps) {
+            // Offline snapshots are saved with the project too.
+            let layers = self.maps.iter().chain(self.offline_areas.iter().map(|a| &a.data)).flat_map(|map| map.layers.iter());
+            notices.extend(picture_notices(layers, self.styles.iter().map(|s| (s.name.as_str(), &s.renderer))));
+        }
+        notices
     }
 
     /// Repairs invariants after loading (at least one map; a valid active index). Returns a
-    /// notice for each kind of change made to the project's layouts, for the session to show.
+    /// notice for each kind of change that removed, cut or renamed something, for the session
+    /// to show.
     #[must_use]
     pub fn normalize(&mut self) -> Vec<String> {
-        self.repair(false)
+        self.normalize_text().into_iter().map(|n| n.english()).collect()
+    }
+
+    /// The same repairs with deferred translation for session-owned interface notices.
+    pub(crate) fn normalize_text(&mut self) -> Vec<NoticeText> {
+        self.normalize_after("while checking the project")
+    }
+
+    /// [`Project::normalize_text`] after something was added to the project, its notices saying
+    /// `when` the repairs were made ("while importing the map").
+    pub(crate) fn normalize_after(&mut self, when: &'static str) -> Vec<NoticeText> {
+        self.repair(false, when).into_iter().map(|(_, n)| n).collect()
     }
 
     /// [`Project::normalize`] for a project read from its file, which also opens its plain COG
     /// tile layers (a project saved before GeoTIFFs read in place were raster layers, or with
     /// those `map.addTiles` adds) as raster layers read in place: as the project opens only. A
     /// later repair (a layer file added, maps imported) leaves a tile layer added this session
-    /// as it is. Returns a notice for each kind of change made to the project's layouts.
-    pub(crate) fn normalize_opened(&mut self) -> Vec<String> {
-        self.repair(true)
+    /// as it is. Returns a notice for each kind of change that removed, cut or renamed
+    /// something, and one for the presentation pages whose map the project doesn't have, each
+    /// with the part of the project it is about.
+    pub(crate) fn normalize_opened(&mut self) -> Vec<(ReadPart, NoticeText)> {
+        let mut notices = self.repair(true, "while opening the project");
+        // Pages naming a map the project doesn't have are drawn over the active map (#3191).
+        use crate::cmd::presentation::{PagesOf, pages_without_their_map};
+        notices.extend(pages_without_their_map(self, PagesOf::All).map(|notice| (ReadPart::Items, notice)));
+        notices
     }
 
-    /// Repairs the project; returns a notice per kind of change made to its layouts.
-    fn repair(&mut self, opened: bool) -> Vec<String> {
+    /// Reports removed or shortened content, renamed items and repaired group display settings
+    /// with their affected part, each saying `when` it was made. Table ids absent from older
+    /// formats are filled in for compatibility.
+    fn repair(&mut self, opened: bool, when: &'static str) -> Vec<(ReadPart, NoticeText)> {
         if self.maps.is_empty() {
             self.maps.push(Map::new("Map"));
         }
@@ -902,41 +1605,65 @@ impl Project {
                 repairs.push((l.name.clone(), r));
             }
         }
-        let when = if opened { "while opening the project" } else { "while checking the project" };
-        let notices = layout_notices(&self.name, when, layouts_dropped, &repairs);
+        let mut notices: Vec<(ReadPart, NoticeText)> =
+            layout_notices(&self.name, when, layouts_dropped, &repairs).into_iter().map(|n| (ReadPart::Layouts, n.into())).collect();
+        let mut done = Repaired::default();
         // Files skip the commands' limits, and notebooks and presentations are found (and
         // notebooks trusted) by name, so names are made unique.
-        for r in &mut self.reports {
-            r.clamp();
+        for (what, len) in [
+            ("report(s)", self.reports.len()),
+            ("presentation(s)", self.presentations.len()),
+            ("notebook(s)", self.notebooks.len()),
+            ("deep-learning model(s)", self.dl_models.len()),
+            ("shared item(s)", self.shared.len()),
+            ("data store(s)", self.data_stores.len()),
+            ("color ramp(s)", self.ramps.len()),
+        ] {
+            done.over_limit.add_kind(len.saturating_sub(MAX_ITEMS), what);
         }
         self.reports.truncate(MAX_ITEMS);
         self.presentations.truncate(MAX_ITEMS);
         self.notebooks.truncate(MAX_ITEMS);
         self.dl_models.truncate(MAX_ITEMS);
-        self.dl_models.retain(|m| m.model.validate().is_ok());
+        self.dl_models.retain(|m| {
+            let valid = m.model.validate().is_ok();
+            if !valid {
+                done.models_removed.add(1, &m.name);
+            }
+            valid
+        });
         self.shared.truncate(MAX_ITEMS);
         self.data_stores.truncate(MAX_ITEMS);
+        for r in &mut self.reports {
+            let repairs = r.clamp();
+            done.content(repairs, &r.name);
+        }
         for p in &mut self.presentations {
-            p.clamp();
+            let repairs = p.clamp();
+            done.content(repairs, &p.name);
         }
         for nb in &mut self.notebooks {
-            nb.clamp();
+            let repairs = nb.clamp();
+            done.content(repairs, &nb.name);
         }
-        unique_names(self.presentations.iter_mut().map(|p| &mut p.name));
-        unique_names(self.notebooks.iter_mut().map(|nb| &mut nb.name));
-        unique_names(self.dl_models.iter_mut().map(|m| &mut m.name));
+        done.renamed.add_kind(unique_names(self.presentations.iter_mut().map(|p| &mut p.name)), "presentation(s)");
+        done.renamed.add_kind(unique_names(self.notebooks.iter_mut().map(|nb| &mut nb.name)), "notebook(s)");
+        done.renamed.add_kind(unique_names(self.dl_models.iter_mut().map(|m| &mut m.name)), "deep-learning model(s)");
         // Custom ramps are found by name, before them the built-in schemes: a hand edit's repeated
         // or built-in name gets a suffix, so every ramp stays reachable.
         self.ramps.truncate(MAX_ITEMS);
         for r in &mut self.ramps {
             if rustgis_map::Ramp::from_name(r.name()).is_some() {
+                done.ramps_suffixed.add(1, r.name());
                 r.name_mut().push_str(" (custom)");
             }
         }
-        unique_names(self.ramps.iter_mut().map(|r| r.name_mut()));
+        done.renamed.add_kind(unique_names(self.ramps.iter_mut().map(|r| r.name_mut())), "color ramp(s)");
         for m in &mut self.maps {
             // Groups from project files must stay shallow, bounded and unambiguous. Children
             // refer to existing ordinary layers; no layer belongs to two groups.
+            let groups_before = m.service_groups.len() + m.groups.len();
+            let (mut members_removed, mut names_cut) = (0usize, 0usize);
             m.service_groups.truncate(2000);
             let layer_ids: std::collections::HashSet<u32> = m.layers.iter().map(|l| l.id).collect();
             let mut ids = layer_ids.clone();
@@ -945,9 +1672,12 @@ impl Project {
                 if g.id == 0 || g.url.len() > 8192 || !ids.insert(g.id) {
                     return false;
                 }
+                names_cut += usize::from(g.name.chars().nth(200).is_some());
                 g.name = g.name.chars().take(200).collect();
+                let members = g.children.len();
                 g.children.truncate(2000);
                 g.children.retain(|c| layer_ids.contains(&c.layer) && children.insert(c.layer));
+                members_removed += members - g.children.len();
                 true
             });
             // Layer groups likewise: ids of their own, children that exist and are in no other
@@ -958,23 +1688,48 @@ impl Project {
                 if g.id == 0 || !ids.insert(g.id) {
                     return false;
                 }
+                names_cut += usize::from(g.name.chars().nth(200).is_some());
                 g.name = g.name.chars().take(200).collect();
+                let (transparency, min_scale, max_scale) = (g.transparency, g.min_scale, g.max_scale);
                 g.transparency = if g.transparency.is_finite() { g.transparency.clamp(0.0, 100.0) } else { 0.0 };
                 g.min_scale = g.min_scale.filter(|v| v.is_finite() && *v > 0.0);
                 g.max_scale = g.max_scale.filter(|v| v.is_finite() && *v > 0.0);
+                done.group_settings.add(
+                    usize::from(transparency != g.transparency)
+                        + usize::from(min_scale != g.min_scale)
+                        + usize::from(max_scale != g.max_scale),
+                    &m.name,
+                );
+                let members = g.children.len();
                 g.children.retain(|c| layer_ids.contains(c) && children.insert(*c));
+                members_removed += members - g.children.len();
                 true
             });
-            m.tidy_groups();
+            done.groups_removed.add(groups_before - m.service_groups.len() - m.groups.len(), &m.name);
+            done.members_removed.add(members_removed, &m.name);
+            done.group_names_cut.add(names_cut, &m.name);
+            done.group_parents.add(m.tidy_groups(), &m.name);
             // A projection this version can't use (a hand edit, or a newer file) falls back to
             // Web Mercator rather than being named while another is drawn.
             if let rustgis_map::Projection::Custom(code) = &m.projection
                 && let Err(e) = rustgis_map::projection::Projector::new(code)
             {
                 log::warn!("{}: {e}; using Web Mercator", m.name);
+                done.projection_lost.add(1, &m.name);
+                done.bookmarks_kept |= !m.bookmarks.is_empty();
                 m.projection = rustgis_map::Projection::WebMercator;
                 // The camera is in the lost projection's units: start from the whole world.
                 m.camera = rustgis_map::Camera::world();
+            }
+            // A terrain water's glint and shore band from 0 to 1, as `map.terrain` checks them:
+            // another value (a hand edit, or a newer file) is brought into that range, and said.
+            if let Some(w) = m.view.terrain.as_mut().and_then(|t| t.water.as_mut()) {
+                let g = w.glint;
+                w.glint = if g.is_finite() { g.clamp(0.0, 1.0) } else { rustgis_map::view::WATER_GLINT };
+                done.water_glint.add(usize::from(w.glint != g), &m.name);
+                let d = w.shore;
+                w.shore = if d.is_finite() { d.clamp(0.0, 1.0) } else { rustgis_map::view::WATER_SHORE };
+                done.water_shore.add(usize::from(w.shore != d), &m.name);
             }
             m.camera.clamp();
             // The time slider's window and dated tile addresses, before the addresses are checked.
@@ -985,7 +1740,24 @@ impl Project {
                 }
             }
             // Tile layers with an address that can't be fetched (a hand edit) are dropped.
-            m.tiles.retain_mut(|t| t.repair().map_err(|e| log::warn!("{}: {e}", m.name)).is_ok());
+            let mut kept_tiles = 0usize;
+            m.tiles.retain_mut(|t| match t.repair_counted() {
+                Ok(repairs) => {
+                    let converted = opened && crate::cmd::tiles::cog_tile_is_raster(t);
+                    if converted || kept_tiles < rustgis_map::tiles::MAX_TILE_LAYERS {
+                        done.tile(repairs, &t.name);
+                    }
+                    if !converted {
+                        kept_tiles += 1;
+                    }
+                    true
+                }
+                Err(e) => {
+                    log::warn!("{}: {e}", m.name);
+                    done.tiles_removed.add(1, &t.name);
+                    false
+                }
+            });
             // GeoTIFFs read in place are raster layers (a project from before saved tile layers),
             // so they don't count toward the tile layers kept. As the project opens only: a tile
             // layer added this session stays one until the project is opened again.
@@ -1008,6 +1780,7 @@ impl Project {
                     }
                 }
             }
+            done.tiles_over_limit.add(m.tiles.len().saturating_sub(rustgis_map::tiles::MAX_TILE_LAYERS), &m.name);
             m.tiles.truncate(rustgis_map::tiles::MAX_TILE_LAYERS);
             #[cfg(not(target_arch = "wasm32"))]
             for t in &mut m.tiles {
@@ -1063,6 +1836,8 @@ impl Project {
                 }
                 l.normalize_selection();
                 let fields = l.dataset.fields.len();
+                let extra = l.dataset.features.iter().filter(|f| f.attrs.len() > fields).count();
+                done.values_cut.add(extra, &l.name);
                 for f in &mut l.dataset.features {
                     f.attrs.resize(fields, rustgis_data::Value::Null);
                 }
@@ -1070,6 +1845,7 @@ impl Project {
             }
             read_in_place(m);
         }
+        notices.extend(done.notices(&self.name, when));
         notices
     }
 
@@ -1129,9 +1905,19 @@ impl Project {
     /// Writes controlled durable fields and relative paths in one guarded transaction. Live
     /// fields are restored on every return and native unwind; only explicit saves are remembered.
     pub fn saved_text(&mut self, dir: Option<&Path>) -> Result<(String, crate::durable::Report), String> {
+        self.saved_with(dir, project_text)
+    }
+
+    /// [`Self::saved_text`] with the text made by `write`, for a save held to less than a project
+    /// file may come to, such as a download.
+    pub(crate) fn saved_with(
+        &mut self,
+        dir: Option<&Path>,
+        write: impl FnOnce(&Project) -> Result<String, String>,
+    ) -> Result<(String, crate::durable::Report), String> {
         self.ensure_imports_complete()?;
         let unrecorded = self.bound_address_losses(false);
-        let (text, mut report) = crate::durable::output_remembered(self, dir.and_then(Path::to_str), project_text)?;
+        let (text, mut report) = crate::durable::output_remembered(self, dir.and_then(Path::to_str), write)?;
         report.addresses = report.addresses.saturating_add(u32::try_from(unrecorded).unwrap_or(u32::MAX));
         Ok((text, report))
     }
@@ -1172,34 +1958,107 @@ impl Project {
 
     /// Reads a project from its JSON text (a browser upload).
     pub fn from_json(text: &str) -> Result<Project, String> {
-        Self::read_json(text, true, None, true)
+        Self::read_json(text, true, None, true, None, None).map(|(p, _)| p)
+    }
+
+    /// [`Project::from_json`] for a file whose addresses reach no wider than `reach`
+    /// ([`crate::Session::file_reach`]), held so before anything it names is read.
+    pub(crate) fn from_json_within(text: &str, reach: Reach) -> Result<(Project, Named), String> {
+        Self::read_json(text, true, None, true, None, Some(reach))
     }
 
     /// Reads imported JSON (including package contents) without restoring a saved file's secrets.
+    /// A command reads through [`Project::from_import_json_within`], which holds what it names.
+    #[cfg(test)]
     pub(crate) fn from_import_json(text: &str, dir: Option<&Path>) -> Result<Project, String> {
-        Self::read_json(text, false, dir, true)
+        Self::read_json(text, false, dir, true, None, None).map(|(p, _)| p)
+    }
+
+    /// Whether imported JSON reads as a project, refused as [`Project::from_import_json`] refuses
+    /// it, without its repair: nothing it names is read.
+    pub(crate) fn check_import_json(text: &str, dir: Option<&Path>) -> Result<(), String> {
+        Self::read_json(text, false, dir, false, None, None).map(|_| ())
+    }
+
+    /// [`Project::from_import_json`] within `reach`, as [`Project::from_json_within`].
+    pub(crate) fn from_import_json_within(text: &str, dir: Option<&Path>, reach: Reach) -> Result<(Project, Named), String> {
+        Self::read_json(text, false, dir, true, None, Some(reach))
+    }
+
+    /// Repairs only the maps the import will retain, so excluded maps produce no notices.
+    #[cfg(test)]
+    pub(crate) fn from_import_maps_json(text: &str, dir: Option<&Path>, limit: usize) -> Result<Project, String> {
+        Self::read_json(text, false, dir, true, Some(limit), None).map(|(p, _)| p)
+    }
+
+    /// Repairs only the maps the import will retain, so excluded maps produce no notices, holding
+    /// their addresses within `reach`, as [`Project::from_json_within`].
+    pub(crate) fn from_import_maps_json_within(
+        text: &str,
+        dir: Option<&Path>,
+        limit: usize,
+        reach: Reach,
+    ) -> Result<(Project, Named), String> {
+        Self::read_json(text, false, dir, true, Some(limit), Some(reach))
     }
 
     /// Peer census must precede normalization: duplicate ids cannot become proof of a unique
     /// matching slot after the normalizer renumbers or drops them. Saved-text restore is absent.
     pub(crate) fn from_peer_raw(text: &str) -> Result<Project, String> {
-        Self::read_json(text, false, None, false)
+        Self::read_json(text, false, None, false, None, None).map(|(p, _)| p)
     }
 
     /// Validates compatibility before typed decoding. Saved files may restore exact fields;
     /// peer input stays unnormalized until its slot census has rejected ambiguous identities.
-    fn read_json(text: &str, restore: bool, dir: Option<&Path>, normalize: bool) -> Result<Project, String> {
+    /// With `held`, every address the project keeps is held within that reach
+    /// ([`crate::received::hold`]) before its repair reads anything it names (rasters read in
+    /// place, streamed sources).
+    fn read_json(
+        text: &str,
+        restore: bool,
+        dir: Option<&Path>,
+        normalize: bool,
+        map_limit: Option<usize>,
+        held: Option<Reach>,
+    ) -> Result<(Project, Named), String> {
         check_format(text, "project")?;
-        let mut p: Project = serde_json::from_str(text).map_err(|e| {
+        let refused = |e: serde_json::Error| {
             let msg = e.to_string();
             if msg.contains("unknown variant") {
                 format!("this project may have been saved by a newer KHGIS: {msg}. Update KHGIS to open it.")
             } else {
                 format!("not a KHGIS project: {msg}")
             }
-        })?;
+        };
+        // Keys this version doesn't read (a hand-edited file, or one another program wrote) are
+        // left out, as before, and now said: counted, a few named (#2639).
+        let mut unknown = UnknownKeys::default();
+        let mut de = serde_json::Deserializer::from_str(text);
+        let mut p: Project = serde_ignored::deserialize(&mut de, |path| unknown.add(&path.to_string())).map_err(refused)?;
+        de.end().map_err(refused)?;
+        let mut area_ids = std::collections::HashSet::new();
+        let mut offline_map_ids = std::collections::HashSet::new();
+        if (!p.origin_id.is_empty() && !valid_field_id(&p.origin_id))
+            || p.field_origin.as_ref().is_some_and(|origin| {
+                !valid_field_id(&origin.project)
+                    || !valid_field_id(&origin.area)
+                    || (!origin.generation.is_empty() && !valid_field_id(&origin.generation))
+                    || (!origin.package.is_empty() && !valid_field_id(&origin.package))
+                    || !valid_id_floors(&origin.ids)
+            })
+            || p.offline_areas.iter().any(|area| {
+                (!area.id.is_empty() && (!valid_field_id(&area.id) || !area_ids.insert(area.id.as_str())))
+                    || (!area.generation.is_empty() && !valid_field_id(&area.generation))
+                    || area.returned.iter().any(|id| !valid_field_id(id))
+                    || !valid_id_floors(&area.ids)
+            })
+            || p.maps.iter().any(|map| map.offline_area_id.as_deref().is_some_and(|id| !valid_field_id(id) || !offline_map_ids.insert(id)))
+        {
+            return Err("not a RustGIS project: an offline field identity is invalid or duplicated".into());
+        }
         p.ensure_imports_complete().map_err(|_| "a project file cannot contain runtime GeoLibre download reservations".to_string())?;
-        if p.format > FORMAT {
+        // (A backstop: `check_format` has refused it already.)
+        if p.format > READ_FORMAT {
             return Err(format!("this project was saved by a newer KHGIS (format {}). Update KHGIS to open it.", p.format));
         }
         if restore {
@@ -1213,15 +2072,94 @@ impl Project {
         if let Some(d) = dir.and_then(Path::to_str) {
             p.resolve_paths(d);
         }
-        let layout_notices = if normalize { p.normalize_opened() } else { Vec::new() };
-        p.read_notices = label_losses::notices(text, &p)?;
-        p.read_notices.extend(layout_notices.into_iter().map(|n| (ReadPart::Layouts, n)));
-        Ok(p)
+        let excluded_maps = map_limit.map_or(0, |limit| p.maps.len().saturating_sub(limit));
+        if let Some(limit) = map_limit {
+            p.maps.truncate(limit);
+        }
+        let named = held.map(|reach| crate::received::hold(p.addresses_mut(), reach)).unwrap_or_default();
+        // Maps imported from a project are read as it opens, and said as imported.
+        let repair_notices = match (normalize, map_limit) {
+            (false, _) => Vec::new(),
+            (true, None) => p.normalize_opened(),
+            (true, Some(_)) => p.repair(true, "while importing the maps"),
+        };
+        p.read_notices =
+            label_losses::notices_for_maps(text, &p, map_limit.is_some())?.into_iter().map(|(part, text)| (part, text.into())).collect();
+        p.read_notices.extend(repair_notices);
+        // What `gp.env` refuses, which only a hand-edited file holds, is left out, and said: a system
+        // in degrees or geocentric (its cell size would be read in the wrong units) or one this
+        // version can't project to, and a cell size that isn't above 0.
+        if let Some(g) = p.gp_env.projected.filter(|g| g.crs.is_geographic() || g.crs.is_geocentric() || g.crs.transformer().is_err()) {
+            p.gp_env.projected = None;
+            p.read_notices.push((
+                ReadPart::Items,
+                NoticeText::format(
+                    "the environment's coordinate system {crs} isn't a projected one this version can use, so it was left out",
+                    [("crs", g.crs.label().into())],
+                ),
+            ));
+        }
+        // A measured graticule's system `map.graticule` would refuse (too long, unreadable here, or
+        // in degrees), from a hand-edited file or one saved where it reads (a PROJ string the web
+        // app can't): left out, said, and the graticule falls back to the map's own system.
+        // One notice for all of them, with how many and which.
+        let mut left_out = Vec::new();
+        for m in &mut p.maps {
+            let Some(c) = m.graticule_crs.take() else { continue };
+            let usable = c.trim().chars().nth(rustgis_map::layout::MAX_GRID_CRS).is_none()
+                && rustgis_data::raster::Crs::parse(c.trim())
+                    .is_ok_and(|r| !r.is_geographic() && !r.is_geocentric() && r.transformer().is_ok());
+            if usable {
+                m.graticule_crs = Some(c);
+            } else {
+                left_out.push(format!("{} ({})", m.name, rustgis_map::graticule::short_crs(&c)));
+            }
+        }
+        if !left_out.is_empty() {
+            let n = left_out.len();
+            let mut which = left_out.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            if n > 3 {
+                which = format!("{which} and {} more", n - 3);
+            }
+            p.read_notices.push((
+                ReadPart::Maps,
+                NoticeText::format(
+                    "{n} map(s): the measured graticule's coordinate system isn't a projected one this version can use, so it was left out (the map's own, else the UTM zone at the centre, is used): {which}",
+                    [("n", n.to_string().into()), ("which", which.into())],
+                ),
+            ));
+        }
+        if let Some(g) = p.gp_env.projected.as_mut()
+            && let Some(c) = g.cell_size.filter(|c| !(c.is_finite() && *c > 0.0))
+        {
+            g.cell_size = None;
+            p.read_notices.push((
+                ReadPart::Items,
+                NoticeText::format(
+                    "the environment's cell size {size} isn't above 0, so it was left out",
+                    [("size", c.to_string().into())],
+                ),
+            ));
+        }
+        if excluded_maps > 0 {
+            p.read_notices.push((
+                ReadPart::Maps,
+                NoticeText::format("{n} map(s) beyond the import limit left out", [("n", excluded_maps.to_string().into())]),
+            ));
+        }
+        p.read_notices.extend(unknown.notices(map_limit));
+        Ok((p, named))
     }
 
     /// Opens a project file (a regular file within [`max_bytes`]; see `read_file`), resolving
     /// its relative paths against its folder.
     pub fn load(path: &Path) -> Result<Project, String> {
+        Self::load_within(path, None).map(|(p, _)| p)
+    }
+
+    /// [`Project::load`], holding what the file names within `held`, as
+    /// [`Project::from_json_within`].
+    pub(crate) fn load_within(path: &Path, held: Option<Reach>) -> Result<(Project, Named), String> {
         let max = max_bytes();
         // Past the limit: said with its size and the limit here, before anything is read.
         if let Ok(meta) = std::fs::metadata(path)
@@ -1252,7 +2190,7 @@ impl Project {
         let bytes = read_file(path, max)?;
         let text = String::from_utf8(bytes).map_err(|_| format!("{} isn't a KHGIS project", path.display()))?;
         let dir = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf));
-        Self::read_json(&text, true, dir.as_deref(), true)
+        Self::read_json(&text, true, dir.as_deref(), true, None, held)
     }
 }
 
@@ -1299,12 +2237,12 @@ pub(crate) fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, String> {
         return Err(too_large());
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(max.saturating_add(1)).read_to_end(&mut bytes))
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = rustgis_data::provenance::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    (&file).take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.len() as u64 > max {
         return Err(too_large());
     }
+    rustgis_data::provenance::buffer(path, &file, &bytes);
     Ok(bytes)
 }
 
@@ -1316,23 +2254,269 @@ fn empty_map() -> &'static Map {
 /// Most reports, presentations and notebooks a project file may hold.
 pub const MAX_ITEMS: usize = 1000;
 
+/// What a read made of the image markers of `layers` and saved `styles` (by name): those not
+/// kept, which saving loses, and those the renderer draws as circles, by why (not a PNG, JPEG
+/// or SVG that decodes, past `render::MARKER_PIXELS`, an SVG with too much to draw or with
+/// filters, text, images, animation or links to other files, or past what the run has left of
+/// `render::RUN_MARKER_PIXELS`; each image checked once); both are drawn as circles. Checking
+/// decodes each new image, on the UI thread: at most what the run decodes, once.
+pub(crate) fn picture_notices<'a>(
+    layers: impl IntoIterator<Item = &'a rustgis_map::Layer>,
+    styles: impl IntoIterator<Item = (&'a str, &'a rustgis_map::Renderer)>,
+) -> Vec<NoticeText> {
+    picture_notices_by(layers, styles, &|p| rustgis_render::picture_marker_kept_check(p).err())
+}
+
+/// [`picture_notices`], each kept image's refusal given by `check` (the renderer's; a test's own,
+/// to say what a run past its budget says without spending the process's).
+pub(crate) fn picture_notices_by<'a>(
+    layers: impl IntoIterator<Item = &'a rustgis_map::Layer>,
+    styles: impl IntoIterator<Item = (&'a str, &'a rustgis_map::Renderer)>,
+    check: &dyn Fn(rustgis_map::Picture) -> Option<rustgis_render::MarkerRefusal>,
+) -> Vec<NoticeText> {
+    use rustgis_map::Picture;
+    use rustgis_map::symbology::{MAX_PICTURE_BYTES, MAX_PICTURES, MAX_PICTURES_BYTES};
+    use rustgis_render::MarkerRefusal;
+    let seen = std::cell::RefCell::new(std::collections::HashMap::new());
+    let refused = |p: Picture| {
+        if p.is_default() {
+            return None;
+        }
+        *seen.borrow_mut().entry(p).or_insert_with(|| check(p))
+    };
+    // The names with an image refused so, by each refusal in `WHY`, in the order their notices go.
+    const WHY: [MarkerRefusal; 11] = [
+        MarkerRefusal::NotAnImage,
+        MarkerRefusal::TooManyBytes,
+        MarkerRefusal::TooManyPixels,
+        MarkerRefusal::TooMuchToDraw,
+        MarkerRefusal::SvgTooMuchToRead,
+        MarkerRefusal::SvgTooNested,
+        MarkerRefusal::SvgUnknownRadius,
+        MarkerRefusal::SvgTooSmall,
+        MarkerRefusal::SvgNotUtf8,
+        MarkerRefusal::SvgUndrawn,
+        MarkerRefusal::PastRunPixels,
+    ];
+    let (mut dropped, mut bad) = (Vec::new(), WHY.map(|_| Vec::<&str>::new()));
+    let mut note = |name: &'a str, any: &dyn Fn(&dyn Fn(Picture) -> bool) -> bool| {
+        if any(&Picture::is_dropped) {
+            dropped.push(name);
+        }
+        // One walk of the symbols (answering no to see them all), noting each refusal met.
+        let met = std::cell::Cell::new([false; WHY.len()]);
+        any(&|p| {
+            if let Some(why) = refused(p)
+                && let Some(i) = WHY.iter().position(|w| *w == why)
+            {
+                let mut seen = met.get();
+                seen[i] = true;
+                met.set(seen);
+            }
+            false
+        });
+        for (names, met) in bad.iter_mut().zip(met.get()) {
+            if met {
+                names.push(name);
+            }
+        }
+    };
+    for l in layers {
+        note(&l.name, &|f| l.any_picture(f));
+    }
+    for (name, renderer) in styles {
+        note(name, &|f| renderer.any_picture(f));
+    }
+    let mut notices = Vec::new();
+    if !dropped.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} weren't kept (longer than {mib} MiB, or past the {count} images or {total} MiB a run keeps) and are drawn as circles; saving loses them",
+            [
+                ("names", picture_names(&dropped)),
+                ("mib", (MAX_PICTURE_BYTES >> 20).to_string().into()),
+                ("count", MAX_PICTURES.to_string().into()),
+                ("total", (MAX_PICTURES_BYTES >> 20).to_string().into()),
+            ],
+        ));
+    }
+    let [not_images, too_long, too_large, too_much, too_much_to_read, too_nested, unknown_radius, too_small, not_utf8, filtered, past_run] =
+        &bad;
+    if !not_images.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} aren't PNG, JPEG or SVG images and are drawn as circles",
+            [("names", picture_names(not_images))],
+        ));
+    }
+    if !too_long.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} are longer than {mib} MiB as base64 and are drawn as circles",
+            [("names", picture_names(too_long)), ("mib", (MAX_PICTURE_BYTES >> 20).to_string().into())],
+        ));
+    }
+    if !too_large.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} have more pixels than {side} × {side} and are drawn as circles",
+            [("names", picture_names(too_large)), ("side", rustgis_render::MARKER_PIXELS_SIDE.to_string().into())],
+        ));
+    }
+    if !too_much.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} are SVGs with more to draw than a {side} × {side} image and are drawn as circles",
+            [("names", picture_names(too_much)), ("side", rustgis_render::MARKER_PIXELS_SIDE.to_string().into())],
+        ));
+    }
+    // Each SVG's own cause (#2713), its figures as the renderer's phrase gives them.
+    for (names, what) in [
+        (
+            too_much_to_read,
+            "Image markers in {names} are SVGs whose style sheets, element attributes, namespaces or entities take more to read than KHGIS allows and are drawn as circles",
+        ),
+        (
+            too_nested,
+            "Image markers in {names} are SVGs with more than 40,000 XML nodes or nested deeper than 64 levels and are drawn as circles",
+        ),
+        (
+            unknown_radius,
+            "Image markers in {names} are SVGs with a radius whose size KHGIS can't know (in em or ex, or in % of a size in em or ex, or of a nested size in % over 100%), and are drawn as circles",
+        ),
+        (too_small, "Image markers in {names} are SVGs too small to draw and are drawn as circles"),
+        (not_utf8, "Image markers in {names} are SVGs that aren't UTF-8 text and are drawn as circles"),
+    ] {
+        if !names.is_empty() {
+            notices.push(NoticeText::format(what, [("names", picture_names(names))]));
+        }
+    }
+    if !filtered.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} are SVGs with filters, text, images, animation or links to other files, which KHGIS doesn't draw in marker images, and are drawn as circles",
+            [("names", picture_names(filtered))],
+        ));
+    }
+    if !past_run.is_empty() {
+        notices.push(NoticeText::format(
+            "Image markers in {names} are past what KHGIS decodes of marker images until it restarts ({mpx} megapixels, {mib} MiB) and are drawn as circles",
+            [
+                ("names", picture_names(past_run)),
+                ("mpx", (rustgis_render::RUN_MARKER_PIXELS / 1_000_000).to_string().into()),
+                ("mib", (rustgis_render::RUN_MARKER_BYTES >> 20).to_string().into()),
+            ],
+        ));
+    }
+    notices
+}
+
+/// Literal layer and style names, the first five, and a translatable count of the rest.
+fn picture_names(names: &[&str]) -> NoticeText {
+    const SHOWN: usize = 5;
+    let shown: NoticeText = names.iter().take(SHOWN).map(|n| format!("\"{}\"", short_name(n))).collect::<Vec<_>>().join(", ").into();
+    match names.len().saturating_sub(SHOWN) {
+        0 => shown,
+        more => NoticeText::format("{names} and {n} more", [("names", shown), ("n", more.to_string().into())]),
+    }
+}
+
 /// The part of a project a read notice is about, so an import says only what it takes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum ReadPart {
+    AreaExpressions,
     Labels,
     Diagrams,
     /// Diagrams that won't show for their layer's aggregation or extrusion (#1596).
     HiddenDiagrams,
     Layouts,
+    /// The maps' groups, projections, tile layers and attribute values.
+    Maps,
+    /// The project's other lists: reports, presentations, notebooks, models, ramps and the like.
+    Items,
+}
+
+/// The most keys an unknown-keys notice names for each part; the rest are counted.
+const MAX_UNKNOWN_NAMED: usize = 3;
+
+/// The keys a project file has that this version doesn't read, by the part of the project each
+/// is in: counted, and the first few kept by their place in the file (`maps.0.layers.2.glow`).
+#[derive(Default)]
+struct UnknownKeys {
+    /// (part, map index for a key inside a map, place in the file), the first few of each part and
+    /// map.
+    named: Vec<(ReadPart, Option<usize>, String)>,
+    /// How many keys each part (and each map) has.
+    counted: std::collections::HashMap<(ReadPart, Option<usize>), usize>,
+}
+
+impl UnknownKeys {
+    /// Notes the key at `place` (serde_ignored's path, segments joined by dots).
+    fn add(&mut self, place: &str) {
+        // The header's `requires`, which `check_format` reads.
+        if place == "requires" {
+            return;
+        }
+        let mut parts = place.split('.');
+        let (part, map) = match parts.next() {
+            Some("maps") => (ReadPart::Maps, parts.next().and_then(|i| i.parse().ok())),
+            Some("layouts") => (ReadPart::Layouts, None),
+            _ => (ReadPart::Items, None),
+        };
+        // The first few of each part and map, so an import that leaves some maps out still names
+        // those of the maps it takes.
+        let seen = self.counted.entry((part, map)).or_default();
+        if *seen < MAX_UNKNOWN_NAMED {
+            // A key from the file is shown on one line of plain text: controls and directional
+            // marks flattened, as field names are.
+            let shown: String = place.chars().map(rustgis_data::io::dbf_notice_char).collect();
+            self.named.push((part, map, crate::project::short_name(&shown)));
+        }
+        *seen += 1;
+    }
+
+    /// One notice for each part with keys left out, leaving out keys in maps past `map_limit`
+    /// (an import that doesn't take those maps says nothing of them).
+    fn notices(self, map_limit: Option<usize>) -> Vec<(ReadPart, NoticeText)> {
+        let kept = |map: &Option<usize>| map_limit.is_none_or(|limit| map.is_none_or(|i| i < limit));
+        [ReadPart::Maps, ReadPart::Layouts, ReadPart::Items]
+            .into_iter()
+            .filter_map(|part| {
+                let n: usize = self.counted.iter().filter(|((p, m), _)| *p == part && kept(m)).map(|(_, n)| n).sum();
+                if n == 0 {
+                    return None;
+                }
+                let named: Vec<&str> = self
+                    .named
+                    .iter()
+                    .filter(|(p, m, _)| *p == part && kept(m))
+                    .map(|(.., place)| place.as_str())
+                    .take(MAX_UNKNOWN_NAMED)
+                    .collect();
+                let mut which = named.join(", ");
+                if n > named.len() {
+                    which = format!("{which} and {} more", n - named.len());
+                }
+                Some((
+                    part,
+                    NoticeText::format(
+                        "{n} key(s) this version doesn't read were left out (from a newer KHGIS, another program or a hand edit): {which}",
+                        [("n", n.to_string().into()), ("which", which.into())],
+                    ),
+                ))
+            })
+            .collect()
+    }
 }
 
 /// Every part: a whole project opened.
-pub(crate) const ALL_PARTS: [ReadPart; 4] = [ReadPart::Labels, ReadPart::Diagrams, ReadPart::HiddenDiagrams, ReadPart::Layouts];
+pub(crate) const ALL_PARTS: [ReadPart; 7] = [
+    ReadPart::AreaExpressions,
+    ReadPart::Labels,
+    ReadPart::Diagrams,
+    ReadPart::HiddenDiagrams,
+    ReadPart::Layouts,
+    ReadPart::Maps,
+    ReadPart::Items,
+];
 
 /// The most layouts a project keeps (`layout.*` commands refuse to make more).
 pub(crate) const MAX_LAYOUTS: usize = 200;
 
-/// The layouts named in a notice, the first few of them.
 /// A name cut to 100 characters for a notice, so a long one can't crowd out the count (a
 /// notice too long is withheld whole).
 pub(crate) fn short_name(name: &str) -> String {
@@ -1342,16 +2526,285 @@ pub(crate) fn short_name(name: &str) -> String {
     }
 }
 
+/// The layouts named in a notice, the first few of them.
 fn layout_names(
     repairs: &[(String, rustgis_map::layout::LayoutRepairs)],
     of: impl Fn(&rustgis_map::layout::LayoutRepairs) -> usize,
 ) -> String {
     let names: Vec<&str> = repairs.iter().filter(|(_, r)| of(r) > 0).map(|(n, _)| n.as_str()).collect();
-    let mut text = names.iter().take(3).map(|n| format!("\"{}\"", short_name(n))).collect::<Vec<_>>().join(", ");
-    if names.len() > 3 {
-        text.push_str(&format!(" and {} more", names.len() - 3));
+    quoted_names(names.len(), names.iter().take(3).copied())
+}
+
+/// The first three of `total` names, quoted and shortened, then how many more there are.
+fn quoted_names<'a>(total: usize, first: impl Iterator<Item = &'a str>) -> String {
+    let mut text = first.take(3).map(|n| format!("\"{}\"", short_name(n))).collect::<Vec<_>>().join(", ");
+    if total > 3 {
+        text.push_str(&format!(" and {} more", total - 3));
     }
     text
+}
+
+/// A count of one kind of repair and where it was made: the first few names (of maps, layers or
+/// items) and how many there were in all.
+#[derive(Default)]
+struct Tally {
+    count: usize,
+    names: Vec<String>,
+    places: usize,
+    kinds: Vec<(usize, &'static str)>,
+}
+
+impl Tally {
+    /// Adds `n` repairs made in `place`; nothing when `n` is 0.
+    fn add(&mut self, n: usize, place: &str) {
+        if n == 0 {
+            return;
+        }
+        self.count = self.count.saturating_add(n);
+        self.places += 1;
+        if self.names.len() < 3 {
+            self.names.push(place.to_string());
+        }
+    }
+
+    /// Adds `n` repairs of the kind of item `what` (as "notebook(s)"); nothing when `n` is 0.
+    /// Every kind is named: a tally has a few kinds at most.
+    fn add_kind(&mut self, n: usize, what: &'static str) {
+        if n > 0 {
+            self.count = self.count.saturating_add(n);
+            self.places += 1;
+            self.kinds.push((n, what));
+        }
+    }
+
+    /// Literal project names and a translatable count of places beyond the first three.
+    fn places(&self) -> NoticeText {
+        let names: NoticeText = self.names.iter().map(|name| format!("\"{}\"", short_name(name))).collect::<Vec<_>>().join(", ").into();
+        if self.places > 3 {
+            NoticeText::format("{names} and {n} more", [("names", names), ("n", (self.places - 3).to_string().into())])
+        } else {
+            names
+        }
+    }
+
+    /// A counted list whose item-kind labels are translated independently of saved names.
+    fn kinds(&self) -> NoticeText {
+        NoticeText::list(
+            self.kinds
+                .iter()
+                .map(|(n, kind)| NoticeText::format("{n} {kind}", [("n", n.to_string().into()), ("kind", NoticeText::term(kind))])),
+        )
+    }
+}
+
+/// The same content notices for a standalone import, published only after it succeeds.
+pub(crate) fn content_notices(repairs: rustgis_map::content::ContentRepairs, name: &str) -> Vec<NoticeText> {
+    let mut done = Repaired::default();
+    done.content(repairs, name);
+    done.notices(name, "while importing the item").into_iter().map(|(_, n)| n).collect()
+}
+
+/// Successful tile additions use the same counted, redacted notices as project reads.
+pub(crate) fn tile_notices(repairs: rustgis_map::tiles::TileRepairs, name: &str) -> Vec<NoticeText> {
+    let mut done = Repaired::default();
+    done.tile(repairs, name);
+    done.notices(name, "while checking the tile layer").into_iter().map(|(_, n)| n).collect()
+}
+
+/// What [`Project::repair`] removed, cut or renamed outside the layouts, for its notices.
+#[derive(Default)]
+struct Repaired {
+    over_limit: Tally,
+    models_removed: Tally,
+    renamed: Tally,
+    ramps_suffixed: Tally,
+    groups_removed: Tally,
+    members_removed: Tally,
+    group_names_cut: Tally,
+    group_settings: Tally,
+    group_parents: Tally,
+    content_text: Tally,
+    content_filters: Tally,
+    content_entries: Tally,
+    content_images: Tally,
+    content_settings: Tally,
+    projection_lost: Tally,
+    water_glint: Tally,
+    water_shore: Tally,
+    /// A map whose projection was lost has bookmarks, which stay in that projection's units.
+    bookmarks_kept: bool,
+    tile_addresses: Tally,
+    tile_entries: Tally,
+    tile_styles: Tally,
+    tile_text: Tally,
+    tile_settings: Tally,
+    tiles_removed: Tally,
+    tiles_over_limit: Tally,
+    values_cut: Tally,
+}
+
+impl Repaired {
+    /// Groups successful tile repairs by kind without keeping any saved addresses.
+    fn tile(&mut self, repairs: rustgis_map::tiles::TileRepairs, name: &str) {
+        self.tile_addresses.add(repairs.addresses, name);
+        self.tile_entries.add(repairs.entries, name);
+        self.tile_styles.add(repairs.styles, name);
+        self.tile_text.add(repairs.text, name);
+        self.tile_settings.add(repairs.settings, name);
+    }
+
+    /// Keeps loss kinds separate while aggregating affected item names across their clamps.
+    fn content(&mut self, repairs: rustgis_map::content::ContentRepairs, name: &str) {
+        self.content_text.add(repairs.text, name);
+        self.content_filters.add(repairs.filters, name);
+        self.content_entries.add(repairs.entries, name);
+        self.content_images.add(repairs.images, name);
+        self.content_settings.add(repairs.settings, name);
+    }
+
+    /// One deferred notice per kind: only trusted templates and kind labels are translated.
+    fn notices(&self, name: &str, when: &'static str) -> Vec<(ReadPart, NoticeText)> {
+        let name = short_name(name);
+        let mut notices = Vec::new();
+        let mut say = |part, tally: &Tally, text: NoticeText| {
+            if tally.count > 0 {
+                notices.push((part, NoticeText::format("{name}: {message}", [("name", name.clone().into()), ("message", text)])));
+            }
+        };
+        let message = |key, t: &Tally, extra: Vec<(&'static str, NoticeText)>| {
+            let mut args = vec![("n", t.count.to_string().into()), ("places", t.places()), ("when", NoticeText::term(when))];
+            args.extend(extra);
+            NoticeText::format(key, args)
+        };
+        let t = &self.over_limit;
+        say(
+            ReadPart::Items,
+            t,
+            message(
+                "{kinds} beyond the {limit} of each a project holds removed {when}",
+                t,
+                vec![("kinds", t.kinds()), ("limit", MAX_ITEMS.to_string().into())],
+            ),
+        );
+        for (t, key) in [
+            (&self.content_text, "{n} report, presentation or notebook text field(s) shortened to supported limits {when} ({places})"),
+            (&self.content_filters, "{n} report filter(s) shortened to 2000 characters; included records may change {when} ({places})"),
+            (
+                &self.content_entries,
+                "{n} report field(s), group(s), statistic(s), section(s), presentation page(s) or notebook cell(s) beyond supported limits removed {when} ({places})",
+            ),
+            (&self.content_images, "{n} presentation picture(s) or video poster(s) beyond the size limit removed {when} ({places})"),
+            (
+                &self.content_settings,
+                "{n} report or presentation page-size, timing or map-view setting(s) brought into supported ranges {when} ({places})",
+            ),
+        ] {
+            say(ReadPart::Items, t, message(key, t, vec![]));
+        }
+        let t = &self.models_removed;
+        say(ReadPart::Items, t, message("{n} deep-learning model(s) this version can't use removed {when} ({places})", t, vec![]));
+        let t = &self.renamed;
+        say(ReadPart::Items, t, message("names used more than once renamed with a number {when}: {kinds}", t, vec![("kinds", t.kinds())]));
+        let t = &self.ramps_suffixed;
+        say(
+            ReadPart::Items,
+            t,
+            message("{n} color ramp(s) named like a built-in ramp renamed with \" (custom)\" {when} ({places})", t, vec![]),
+        );
+        let t = &self.groups_removed;
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} layer group(s) with no id, a repeated id, an over-long address or beyond the limit removed {when} (in {places})",
+                t,
+                vec![],
+            ),
+        );
+        let t = &self.members_removed;
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} group member(s) for a missing layer, a layer already in another group or beyond the limit removed {when} (in {places})",
+                t,
+                vec![],
+            ),
+        );
+        let t = &self.group_names_cut;
+        say(ReadPart::Maps, t, message("{n} group name(s) cut to 200 characters {when} (in {places})", t, vec![]));
+        let t = &self.group_settings;
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} group transparency or scale-range setting(s) replaced or removed to fit supported values {when} (in {places})",
+                t,
+                vec![],
+            ),
+        );
+        let t = &self.group_parents;
+        say(ReadPart::Maps, t, message("{n} group(s) with an invalid parent moved to the top level {when} (in {places})", t, vec![]));
+        let t = &self.water_glint;
+        say(
+            ReadPart::Maps,
+            t,
+            message("{n} terrain water glint(s) outside 0 to 1 brought into that range {when} (in {places})", t, vec![]),
+        );
+        let t = &self.water_shore;
+        say(
+            ReadPart::Maps,
+            t,
+            message("{n} terrain water shore band(s) outside 0 to 1 brought into that range {when} (in {places})", t, vec![]),
+        );
+        let t = &self.projection_lost;
+        let bookmarks = if self.bookmarks_kept {
+            NoticeText::term("; their bookmarks are still in the old projection's units")
+        } else {
+            String::new().into()
+        };
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} map(s) with a projection this version can't use drawn in Web Mercator from the whole world {when} ({places}){bookmarks}",
+                t,
+                vec![("bookmarks", bookmarks)],
+            ),
+        );
+        for (t, key) in [
+            (&self.tile_addresses, "{n} invalid, repeated or excess dated tile address(es) removed {when} ({places})"),
+            (&self.tile_entries, "{n} invalid or excess tile layer-name or subdomain entry(ies) removed {when} ({places})"),
+            (&self.tile_styles, "{n} unreadable tile style definition(s) removed {when}; the tiles keep their colours ({places})"),
+            (&self.tile_text, "{n} tile address, name, attribution or identifier field(s) shortened or replaced {when} ({places})"),
+            (&self.tile_settings, "{n} tile coverage or numeric setting(s) removed or brought into range {when} ({places})"),
+        ] {
+            say(ReadPart::Maps, t, message(key, t, vec![]));
+        }
+        let t = &self.tiles_removed;
+        say(ReadPart::Maps, t, message("{n} tile layer(s) with an address that can't be used removed {when} ({places})", t, vec![]));
+        let t = &self.tiles_over_limit;
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} tile layer(s) beyond the {limit} a map holds removed {when} (in {places})",
+                t,
+                vec![("limit", rustgis_map::tiles::MAX_TILE_LAYERS.to_string().into())],
+            ),
+        );
+        let t = &self.values_cut;
+        say(
+            ReadPart::Maps,
+            t,
+            message(
+                "{n} feature(s) with more attribute values than their layer has fields lost the extra values {when} (in {places})",
+                t,
+                vec![],
+            ),
+        );
+        notices
+    }
 }
 
 /// One notice per kind of change [`Project::repair`] made to the layouts of a project read from
@@ -1372,14 +2825,14 @@ pub(crate) fn layout_notices(
     let adjusted = total(|r| r.elements_adjusted);
     if adjusted > 0 {
         notices.push(format!(
-            "{name}: {adjusted} layout element(s) with a value out of range, a repeated id, an over-long name or a missing map frame reference repaired {when} (in {})",
+            "{name}: {adjusted} layout element(s) with a value out of range, a repeated id, an over-long name, a missing map frame reference or a background on a map frame repaired {when} (in {})",
             layout_names(repairs, |r| r.elements_adjusted)
         ));
     }
     let cut = total(|r| r.elements_cut);
     if cut > 0 {
         notices.push(format!(
-            "{name}: {cut} layout element(s) with a name, text, polygon points or legend exclusions cut to their limits {when} (in {})",
+            "{name}: {cut} layout element(s) with a name, text, polygon points, section lines, legend exclusions, scale bar unit labels or legend labels cut to their limits {when} (in {})",
             layout_names(repairs, |r| r.elements_cut)
         ));
     }
@@ -1393,8 +2846,15 @@ pub(crate) fn layout_notices(
     let pages = total(|r| r.page_adjusted);
     if pages > 0 {
         notices.push(format!(
-            "{name}: the page size, guides or map series margin of {pages} layout(s) adjusted {when} (in {})",
+            "{name}: the page size, guides, page colour or map series margin of {pages} layout(s) adjusted {when} (in {})",
             layout_names(repairs, |r| r.page_adjusted)
+        ));
+    }
+    let mgrs = total(|r| r.mgrs_off);
+    if mgrs > 0 {
+        notices.push(format!(
+            "{name}: MGRS labels turned off on {mgrs} map frame grid(s) that weren't measured grids in a WGS 84 UTM zone (named by its EPSG code) {when} (in {})",
+            layout_names(repairs, |r| r.mgrs_off)
         ));
     }
     let series = total(|r| r.series_removed);
@@ -1409,13 +2869,16 @@ pub(crate) fn layout_notices(
 
 /// Renames names repeated (ignoring case) after their first use: "Tour", "Tour 2", …. Each base
 /// name remembers the last number it gave, so many repeats cost no more than a few each.
-fn unique_names<'a>(names: impl Iterator<Item = &'a mut String>) {
+/// Returns how many it renamed.
+fn unique_names<'a>(names: impl Iterator<Item = &'a mut String>) -> usize {
     let mut seen = std::collections::HashSet::new();
     let mut next: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut renamed = 0;
     for name in names {
         if seen.insert(name.to_ascii_lowercase()) {
             continue;
         }
+        renamed += 1;
         let base = name.clone();
         let k = next.entry(base.to_ascii_lowercase()).or_insert(1);
         loop {
@@ -1426,18 +2889,24 @@ fn unique_names<'a>(names: impl Iterator<Item = &'a mut String>) {
             }
         }
     }
+    renamed
 }
 
 // Durable ownership is classified here so private fields cannot disappear from the inventory.
 use crate::durable::{Durable, FieldMut, Leaf, Owner, Prepare};
+use crate::notice_text::NoticeText;
 
 impl Durable for Project {
     /// Offers classified whole fields once, before any live mutation.
     fn prepare(&self, p: &mut Prepare<'_>) {
         let Self {
+            first_layer: _,
             read_notices: _,
             format: _,
             name: _,
+            origin_id: _,
+            field_origin: _,
+            given: _,
             maps,
             active_map: _,
             tables,
@@ -1461,13 +2930,17 @@ impl Durable for Project {
             dl_models: _,
             shared: _,
             data_stores: _,
+            coordinate_system: _,
+            crs_from_first_layer: _,
         } = self;
         for (i, v) in maps.iter().enumerate() {
             p.child(Owner::Map(i), v);
         }
         for (i, v) in offline_areas.iter().enumerate() {
-            let OfflineArea { name: _, map: _, extent: _, created: _, synced: _, data } = v;
+            let OfflineArea { id: _, name, map: _, extent: _, created: _, synced: _, generation: _, returned: _, ids: _, conflicts, data } =
+                v;
             p.child(Owner::Area(i), data);
+            p.count_conflicts(name, conflicts);
         }
         for (i, v) in tables.iter().enumerate() {
             p.child(Owner::Table(i), v);
@@ -1509,7 +2982,7 @@ impl Durable for Project {
 impl Durable for Table {
     /// Offers classified whole fields once, before any live mutation.
     fn prepare(&self, p: &mut Prepare<'_>) {
-        let Self { id: _, dataset } = self;
+        let Self { id: _, dataset, instance_id: _ } = self;
         let Dataset {
             name: _,
             geometry_type: _,
@@ -1520,10 +2993,13 @@ impl Durable for Table {
             crs_incomplete: _,
             zm_dropped: _,
             windowed: _,
+            held_in: _,
+            shown_in: _,
         } = dataset;
         if let Some(v) = provenance {
             p.string(Leaf::Table, v, true, rustgis_map::paths::is_local(v));
         }
+        p.count_numbers(dataset);
     }
 
     /// Resolves a prepared location through owned fields, without allocation or policy.
@@ -1607,7 +3083,37 @@ impl Durable for ModelGraph {
 /// Enforces the opening bound inside the formatter, before any destination is replaced.
 fn project_text(p: &Project) -> Result<String, String> {
     let max = max_bytes();
-    json_within(p, max)?.ok_or_else(|| format!("the project is too large to save (maximum {})", limit_said(max)))
+    json_within(p, max)?.ok_or_else(|| too_large_to_save(max))
+}
+
+/// Why a project whose text passes `max` bytes isn't saved.
+pub(crate) fn too_large_to_save(max: u64) -> String {
+    format!("the project is too large to save (maximum {})", limit_said(max))
+}
+
+#[cfg(test)]
+mod requires_tests {
+    use super::*;
+
+    fn requires(names: serde_json::Value) -> Requires {
+        serde_json::from_value::<FileFormat>(serde_json::json!({"format": 2, "requires": names})).map(|h| h.requires).unwrap_or_default()
+    }
+
+    /// At most [`MAX_REQUIRES`] entries are read, and a long name keeps only its start.
+    #[test]
+    fn requires_is_read_within_its_bounds() {
+        let names = |n: usize| serde_json::Value::from((0..n).map(|i| format!("c{i}")).collect::<Vec<_>>());
+        assert!(matches!(requires(names(MAX_REQUIRES)), Requires::Names(n) if n.len() == MAX_REQUIRES));
+        assert!(matches!(requires(names(MAX_REQUIRES + 1)), Requires::TooMany));
+        // A name of a million characters is kept as its first 128 bytes and `…`; a long name of
+        // characters of three bytes is cut on a boundary, and a short one kept whole.
+        let Requires::Names(n) = requires(serde_json::json!(["y".repeat(1_000_000), "名".repeat(50), "名".repeat(42)])) else { panic!() };
+        assert_eq!(n[0], format!("{}…", "y".repeat(MAX_CAPABILITY_BYTES)));
+        assert_eq!(n[1], format!("{}…", "名".repeat(42)));
+        assert_eq!(n[2], "名".repeat(42));
+        // The first entry that isn't a name ends the reading.
+        assert!(matches!(requires(serde_json::json!(["a", 1, "b"])), Requires::NotNames));
+    }
 }
 
 #[cfg(test)]
@@ -1676,9 +3182,30 @@ mod limit_tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod login_binding_tests {
     use super::*;
+
+    #[test]
+    fn a_near_limit_encoded_legend_survives_save_and_recovery_unbinding() {
+        use rustgis_data::{login_address, ogc::Legend};
+        let document = login_address::bind("0123456789abcdef", "https://maps.test", "https://maps.test/wms").unwrap();
+        let prefix = "https://maps.test/legend?name=";
+        let raw = format!("{prefix}{}x", " ".repeat(rustgis_map::tiles::MAX_LEGEND_URL - prefix.len() - 1));
+        let bound = login_address::inherit(&document, &raw);
+        let mut tile = rustgis_map::TileLayer::new("Legend", rustgis_map::tiles::TileKind::Raster, "https://maps.test/{z}/{x}/{y}.png");
+        tile.legends = rustgis_map::tiles::checked_legends([Legend { url: bound.clone(), ..Default::default() }]);
+        assert_eq!(tile.legends.len(), 1);
+        let mut project = Project::default();
+        project.map_mut().tiles.push(tile);
+        let (saved, _) = project.saved_text(None).unwrap();
+        for text in [saved, project.recovery_text().unwrap()] {
+            assert!(!text.contains(login_address::PREFIX));
+            let opened = Project::from_json(&text).unwrap();
+            let legends = &opened.map().tiles[0].legends;
+            assert_eq!(legends.len(), 1, "unbinding must not make an accepted legend too long");
+            assert_eq!(legends[0].url, login_address::inner(&bound));
+        }
+    }
 
     #[test]
     fn saves_and_imports_strip_runtime_capabilities_including_recorded_urls() {

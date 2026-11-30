@@ -228,7 +228,7 @@ fn draw_preset(ui: &Ui, r: Rect, p: &Preset, g: GeometryType) {
         GeometryType::Polygon | GeometryType::None => {
             let inner = r.shrink(p.symbol.stroke_width.max(1.0) / 2.0);
             if !p.fills.is_empty() {
-                crate::fill_editor::preview(ui, inner, &p.fills, &p.symbol);
+                crate::fill_editor::preview(painter, inner, &p.fills, &p.symbol);
             } else if p.symbol.fill.a() > 0 {
                 painter.rect_filled(inner, 0.0, c32(p.symbol.fill));
             }
@@ -265,7 +265,7 @@ fn draw_preset(ui: &Ui, r: Rect, p: &Preset, g: GeometryType) {
         }
         _ => {
             let s = Symbol { size: p.symbol.size.min(r.height() * 0.8), ..p.symbol };
-            crate::panes::patch(painter, r, &s, GeometryType::Point);
+            crate::panes::patch(painter, r, &s, GeometryType::Point, crate::panes::Stack::default());
         }
     }
 }
@@ -420,8 +420,13 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
     // The picked node's properties.
     match picked {
         Node::Root => root_rows(app, ui, l, s, g),
-        Node::Simple => crate::panes::symbol_rows(app, ui, s, g, (!l.graphics).then_some(l.outline_dash)),
-        Node::Fill(i) => crate::fill_editor::fill_rows(app, ui, i, &stack, None, &s, t),
+        Node::Simple => {
+            let hidden = rustgis_engine::cmd::layer::hidden_fill_opacity(l, None);
+            if crate::panes::symbol_rows(app, ui, s, g, (!l.graphics).then_some(l.outline_dash), hidden) {
+                crate::markerpick::pick(app, crate::MarkerImage::symbol(l.id));
+            }
+        }
+        Node::Fill(i) => crate::fill_editor::fill_rows(app, ui, l.id, i, &stack, None, &s, t),
     }
     ui.add_space(8.0);
     ui.separator();

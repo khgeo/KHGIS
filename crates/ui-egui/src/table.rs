@@ -1,30 +1,177 @@
 //! The attribute table, docked under the map: sort, filter to the selection, select rows (synced
-//! with the map) and edit values in place.
+//! with the map) and edit values in place, a layer's or a standalone table's.
+
+mod cursor;
+mod dates;
+mod rowmenu;
 
 use std::collections::HashMap;
+use std::sync::Weak;
 
 use egui::{Sense, Stroke, Ui, vec2};
 use egui_extras::{Column, TableBuilder};
-use rustgis_engine::data::{Dataset, Field, Value as V};
+use rustgis_engine::data::{Dataset, Feature, Field, Value as V};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, semibold};
-use crate::widgets::small;
+use crate::widgets::{small, small_for};
 use crate::{RustGisApp, icons};
+pub(crate) use cursor::take_keys;
 
 #[derive(Default)]
 pub struct TableState {
     pub folder: Option<std::path::PathBuf>,
+    /// A date conversion choice, tied to the rows it previews.
+    dates: Option<dates::Dialog>,
     sort: Option<(usize, bool)>,
+    /// The displayed schema that gives a positional sort its meaning, until a command changes it.
+    sort_schema: Option<(ViewKey, Vec<Field>)>,
     selected_only: bool,
     editing: Option<CellEdit>,
     /// The pass the cell editor last had the focus in (see [`had_focus`]).
     focus_pass: Option<u64>,
     filter: String,
+    /// The sorted or filtered row indices for the table on screen.
+    row_order: Option<RowOrder>,
     /// Which columns are hidden and in what order, per table (view only, kept for the session).
     views: HashMap<ViewKey, ColumnView>,
     /// The project the views are for ([`rustgis_engine::Session::opened`]).
     opened: u64,
+    /// The answer of Statistics… for a column, shown in a window until it is closed.
+    stats: Option<ColumnStats>,
+    /// The cell a row's right-click menu was last opened on.
+    menu: Option<rowmenu::Opened>,
+    /// The cell the arrow keys move and Enter edits.
+    current: Option<cursor::Current>,
+    /// The frame's cell keys, taken as it began ([`take_keys`]) for [`show`] to act on.
+    keys: Vec<egui::Key>,
+    /// Whether the next frame scrolls the current cell into view.
+    reveal: bool,
+}
+
+struct RowOrder {
+    /// A weak key sees edits and replacements without keeping the old features alive.
+    source: Weak<Vec<Feature>>,
+    sort: Option<(usize, bool)>,
+    filter: String,
+    /// Selection participates only in the selected-only view.
+    selection: Option<Vec<usize>>,
+    indices: Vec<usize>,
+}
+
+impl RowOrder {
+    /// Reuses the row indices until their inputs change. An unsorted, unfiltered view uses the
+    /// selection slice directly, or returns None to display the dataset's rows in place.
+    fn displayed<'a>(
+        cache: &'a mut Option<Self>,
+        ds: &Dataset,
+        sort: Option<(usize, bool)>,
+        filter: &str,
+        selection: Option<&'a [usize]>,
+    ) -> Option<&'a [usize]> {
+        let filter = filter.trim().to_lowercase();
+        if sort.is_none() && filter.is_empty() {
+            *cache = None;
+            return selection;
+        }
+        let source = ds.features.allocation_key();
+        if cache.as_ref().is_none_or(|order| {
+            !order.source.ptr_eq(&source) || order.sort != sort || order.filter != filter || order.selection.as_deref() != selection
+        }) {
+            let mut indices = selection.map_or_else(|| (0..ds.features.len()).collect::<Vec<_>>(), <[usize]>::to_vec);
+            if !filter.is_empty() {
+                indices.retain(|r| {
+                    ds.features.get(*r).is_some_and(|ft| ft.attrs.iter().any(|v| v.to_string().to_lowercase().contains(&filter)))
+                });
+            }
+            if let Some((c, asc)) = sort {
+                indices.sort_by(|a, b| {
+                    let o = ds.value(*a, c).partial_cmp(ds.value(*b, c)).unwrap_or(std::cmp::Ordering::Equal);
+                    if asc { o } else { o.reverse() }
+                });
+            }
+            *cache = Some(Self { source, sort, filter, selection: selection.map(<[usize]>::to_vec), indices });
+        }
+        cache.as_ref().map(|order| order.indices.as_slice())
+    }
+}
+
+/// What `table.statistics` answered for a column of a layer, kept to show.
+struct ColumnStats {
+    /// The layer it was run on, by its id and by its instance (a layer that takes a removed one's
+    /// id is another): shown another table, the window goes.
+    layer: u32,
+    instance: u64,
+    /// The project and map it was run in ([`rustgis_engine::Session::opened`], the map's
+    /// instance): a script or an agent can change them between two frames, so they are compared
+    /// before the window shows.
+    opened: u64,
+    map: u64,
+    /// The rows it counted, by their allocation ([`rustgis_engine::data::Features::allocation_key`]):
+    /// an edit to a value, or a row added or deleted, stops it matching, so the window goes rather
+    /// than show a sum the layer no longer has.
+    rows: std::sync::Weak<Vec<Feature>>,
+    /// Selected-only answers cease to match when the layer's selection changes.
+    selection: Option<Vec<usize>>,
+    answer: Value,
+}
+
+impl ColumnStats {
+    /// Whether it is still of the table showing: the same project, map and layer instance, and the
+    /// rows it counted.
+    fn of(&self, app: &RustGisApp, layer: Option<u32>) -> bool {
+        let live = layer.and_then(|id| app.session.map().layer(id));
+        Some(self.layer) == layer
+            && self.opened == app.session.opened
+            && self.map == app.session.map().instance_id()
+            && live.is_some_and(|l| {
+                l.instance_id() == self.instance
+                    && l.dataset.features.allocation_key().ptr_eq(&self.rows)
+                    && self.selection.as_ref().is_none_or(|s| *s == l.selection)
+            })
+    }
+}
+
+impl RustGisApp {
+    /// What the Statistics window holds, for tests.
+    #[cfg(test)]
+    pub(crate) fn table_stats_kept(&self) -> Option<&Value> {
+        self.table.stats.as_ref().map(|s| &s.answer)
+    }
+}
+
+/// Keeps what `table.statistics` answered for the window, once it has counted (on a thread of its
+/// own on the desktop, so here as it lands). Shown only if the layer is still the one it counted.
+pub(crate) fn statistics_landed(app: &mut RustGisApp, landed: crate::Landed) {
+    // Said already if it failed or never ran.
+    let crate::Landed::Ran(Ok(answer)) = landed else { return };
+    let Some(layer) = answer.get("layerId").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok()) else { return };
+    let Some(l) = app.session.map().layer(layer) else {
+        return;
+    };
+    app.table.stats = Some(ColumnStats {
+        layer,
+        instance: l.instance_id(),
+        opened: app.session.opened,
+        map: app.session.map().instance_id(),
+        rows: l.dataset.features.allocation_key(),
+        selection: (answer.get("selected").and_then(Value::as_bool) == Some(true)).then(|| l.selection.clone()),
+        answer,
+    });
+}
+
+/// Asks `table.statistics` for a column and keeps what it gives the window. On the desktop the
+/// count runs on a thread of its own and lands through [`statistics_landed`] (its start answers
+/// `started`, which has no layer and is ignored); the browser, or a run not off the frame, gets the
+/// answer back at once, so it is kept here too.
+fn ask_statistics(app: &mut RustGisApp, asked: Value) {
+    // Refused (a layer read in place, not all loaded): said, unless the command said so.
+    let mark = app.session.notice_mark();
+    match app.run("table.statistics", asked) {
+        Ok(answer) => statistics_landed(app, crate::Landed::Ran(Ok(answer))),
+        Err(e) if app.session.notices_since(mark).is_empty() => app.session.notify(e, true),
+        Err(_) => {}
+    }
 }
 
 /// A table's identity for its view: a live layer, by its instance (so a layer that takes a removed
@@ -43,18 +190,55 @@ pub(crate) fn prune_views(app: &mut RustGisApp) {
     // again at 1, so no view carries over.
     if app.table.opened != app.session.opened {
         app.table.views.clear();
+        app.table.stats = None;
+        app.table.editing = None;
+        app.table.sort = None;
+        app.table.sort_schema = None;
+        app.table.row_order = None;
+        app.table.menu = None;
+        app.table.current = None;
         app.table.opened = app.session.opened;
     }
     let project = &app.session.project;
-    app.table.views.retain(|key, view| {
-        let fields = match *key {
-            ViewKey::Layer(instance) => {
-                project.maps.iter().flat_map(|m| &m.layers).find(|l| l.instance_id() == instance).map(|l| &l.dataset.fields)
-            }
-            ViewKey::Table(id) => project.table(id).map(|t| &t.dataset.fields),
-        };
-        fields.map(|f| view.repair(f)).is_some()
-    });
+    let fields_for = |key: ViewKey| match key {
+        ViewKey::Layer(instance) => {
+            project.maps.iter().flat_map(|m| &m.layers).find(|l| l.instance_id() == instance).map(|l| &l.dataset.fields)
+        }
+        ViewKey::Table(id) => project.table(id).map(|t| &t.dataset.fields),
+    };
+    app.table.views.retain(|key, view| fields_for(*key).map(|fields| view.repair(fields)).is_some());
+    if let Some((key, schema)) = &app.table.sort_schema {
+        let current = fields_for(*key);
+        if current.is_none_or(|fields| fields != schema) {
+            let key = *key;
+            app.table.sort = None;
+            app.table.sort_schema = current.map(|fields| (key, fields.clone()));
+        }
+    }
+    if app.table.editing.as_ref().is_some_and(|edit| {
+        fields_for(edit.view).is_none_or(|fields| fields != &edit.schema)
+            || matches!(edit.view, ViewKey::Table(id) if project.table(id).is_none_or(|t| Some(t.instance_id()) != edit.table_instance))
+    }) {
+        app.table.editing = None;
+    }
+}
+
+#[cfg(test)]
+impl TableState {
+    pub(crate) fn seed_view_for_tests(&mut self, opened: u64, layer_instance: u64) {
+        self.opened = opened;
+        self.views.insert(ViewKey::Layer(layer_instance), ColumnView::default());
+    }
+
+    pub(crate) fn has_views_for_tests(&self) -> bool {
+        !self.views.is_empty()
+    }
+}
+
+/// Why a column can't be changed, translated: the edit commands find a field by name, ignoring
+/// case, and an earlier field has this one's name but for case.
+fn shadowed() -> &'static str {
+    tl!("An earlier field has this name but for case, and edits by name reach that one: this column can't be changed here.")
 }
 
 /// What a column's right-click menu asked for.
@@ -164,12 +348,17 @@ pub fn had_focus(st: &TableState, pass: u64) -> bool {
 
 /// A value being typed into a cell.
 struct CellEdit {
-    /// The layer the table showed: shown another (Ctrl+T), the edit is dropped.
-    layer: Option<u32>,
+    /// The layer or table the view showed: shown another (Ctrl+T), the edit is dropped.
+    view: ViewKey,
     /// The feature's id, not its row: rows deleted meanwhile, it still finds its feature (or,
     /// gone, writes nothing).
     fid: u64,
     col: usize,
+    /// The schema this positional column belongs to. A schema change discards the draft before
+    /// the old index can identify another field, including fields with duplicate names.
+    schema: Vec<Field>,
+    /// The standalone table contents this draft belongs to; ordinary edits preserve the identity.
+    table_instance: Option<u64>,
     text: String,
     /// The text it opened with: left as it was, nothing is written (a null stays null).
     was: String,
@@ -179,47 +368,73 @@ struct CellEdit {
 }
 
 impl CellEdit {
-    fn new(layer: Option<u32>, fid: u64, col: usize, text: String) -> CellEdit {
-        CellEdit { layer, fid, col, was: text.clone(), text, focus: true }
+    /// An edit of column `col` in its opening schema, starting from `text` and taking focus.
+    /// A schema change or table replacement discards it instead of redirecting the draft.
+    fn new(view: ViewKey, fid: u64, col: usize, text: String, fields: &[Field], table_instance: Option<u64>) -> CellEdit {
+        CellEdit { view, fid, col, table_instance, schema: fields.to_vec(), was: text.clone(), text, focus: true }
     }
 }
 
+/// The attribute table of the layer (`table_layer`) or standalone table (`table_standalone`)
+/// shown, docked under the map: its rows, toolbar and cell editor. Edits run as commands.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
+    dates::show(app, ui.ctx());
+    let keys = std::mem::take(&mut app.table.keys);
     let layer_id = app.session.table_layer;
-    // An edit is the layer's it was opened on: the table closed (however) or showing another
-    // layer, it is dropped rather than written later to whatever row has its place.
-    if app.table.editing.as_ref().is_some_and(|e| e.layer != layer_id) {
+    // An edit is the layer's or table's it was opened on: the view closed (however) or showing
+    // another, it is dropped rather than written later to whatever row has its place.
+    let showing = match layer_id.and_then(|id| app.session.map().layer(id)) {
+        Some(l) => Some(ViewKey::Layer(l.instance_id())),
+        None => app.session.table_standalone.map(ViewKey::Table),
+    };
+    if app.table.editing.as_ref().is_some_and(|e| Some(e.view) != showing) {
         app.table.editing = None;
     }
     if layer_id.is_none() && app.session.table_standalone.is_none() {
+        app.table.stats = None;
+        app.table.row_order = None;
+        app.table.current = None;
         return;
+    }
+    if app.table.stats.as_ref().is_some_and(|s| !s.of(app, layer_id)) {
+        app.table.stats = None;
     }
     let t = Tokens::get(ui.ctx());
     let pass = ui.ctx().cumulative_pass_nr();
-    egui::Panel::bottom("attribute_table")
+    let layer = ui.layer_id();
+    let panel = egui::Panel::bottom("attribute_table")
         .resizable(true)
         .default_size(250.0)
         .size_range(120.0..=600.0)
         .frame(egui::Frame::NONE.fill(t.pane))
         .show(ui, |ui| {
-            // Data source: a layer or a standalone table.
-            let (ds, selection, title, key): (Dataset, Vec<usize>, String, ViewKey) =
-                match layer_id.and_then(|id| app.session.map().layer(id)) {
-                    Some(l) => (l.dataset.clone(), l.selection.clone(), l.name.clone(), ViewKey::Layer(l.instance_id())),
+            prune_views(app);
+            // Data source: a layer or a standalone table. The header reads it through a short
+            // borrow, never a clone, so the toolbar's commands run with no extra reference
+            // pinning the rows (an edit would otherwise copy them).
+            let (title, key, table_instance, selected_n, total_n, shown, hidden_n) = {
+                let (ds, selected_n, title, key, table_instance) = match layer_id.and_then(|id| app.session.map().layer(id)) {
+                    Some(l) => (&l.dataset, l.selection.len(), l.name.clone(), ViewKey::Layer(l.instance_id()), None),
                     None => match app.session.table_standalone.and_then(|id| app.session.project.table(id)) {
-                        Some(tb) => (tb.dataset.clone(), Vec::new(), tb.name.clone(), ViewKey::Table(tb.id)),
+                        Some(tb) => (&tb.dataset, 0, tb.name.clone(), ViewKey::Table(tb.id), Some(tb.instance_id())),
                         None => {
                             app.session.table_standalone = None;
                             return;
                         }
                     },
                 };
-            let is_layer = layer_id.is_some();
-            prune_views(app);
-            let view = app.table.views.entry(key).or_default();
-            view.repair(&ds.fields);
-            let shown = view.shown(&ds.fields);
-            let hidden_n = view.hidden_count(&ds.fields);
+                if app.table.sort_schema.as_ref().is_none_or(|(view, fields)| *view != key || *fields != ds.fields) {
+                    app.table.sort = None;
+                    app.table.sort_schema = Some((key, ds.fields.clone()));
+                }
+                let view = app.table.views.entry(key).or_default();
+                view.repair(&ds.fields);
+                let shown = view.shown(&ds.fields);
+                let hidden_n = view.hidden_count(&ds.fields);
+                (title, key, table_instance, selected_n, ds.features.len(), shown, hidden_n)
+            };
+            // By what is shown: a stale layer id with a table shown aims nothing at the layer.
+            let is_layer = matches!(key, ViewKey::Layer(_));
             let mut show_all = false;
             // Header.
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
@@ -236,7 +451,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.label(
                     egui::RichText::new(crate::i18n::fmt(
                         "{n} of {total} selected",
-                        &[("n", &selection.len().to_string()), ("total", &ds.features.len().to_string())],
+                        &[("n", &selected_n.to_string()), ("total", &total_n.to_string())],
                     ))
                     .size(11.5)
                     .color(t.text_dim),
@@ -284,6 +499,14 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     );
                     ui.add_space(6.0);
                     ui.checkbox(&mut app.table.selected_only, egui::RichText::new(tl!("Selected only")).size(11.5));
+                } else if let ViewKey::Table(id) = key {
+                    // A standalone table: rows and fields, judged as the commands judge them.
+                    let add_row = json!({"table": id});
+                    let why = app.session.why_blocked("edit.addFeature", &add_row);
+                    small_for(ui, app, "new", "", "Add row", "edit.addFeature", add_row, why);
+                    small(ui, app, "field", "", "Add field", "ui.dialog", json!({"name": "addField", "table": id}), false);
+                    small(ui, app, "calculate", "", "Calculate field", "ui.dialog", json!({"name": "calculateField", "table": id}), false);
+                    ui.add_space(6.0);
                 }
                 ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(160.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -294,19 +517,39 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     }
                 });
             }
-            // Rows to show.
-            let mut rows: Vec<usize> =
-                if app.table.selected_only && is_layer { selection.clone() } else { (0..ds.features.len()).collect() };
-            let f = app.table.filter.trim().to_lowercase();
-            if !f.is_empty() {
-                rows.retain(|r| ds.features.get(*r).is_some_and(|ft| ft.attrs.iter().any(|v| v.to_string().to_lowercase().contains(&f))));
+            // The grid borrows the data source (the toolbar's commands may have changed it) until
+            // the frame's commands are resolved to what they need, below.
+            let source = match key {
+                ViewKey::Layer(_) => layer_id.and_then(|id| app.session.map().layer(id)).map(|l| (&l.dataset, l.selection.as_slice())),
+                ViewKey::Table(id) => app.session.project.table(id).map(|tb| (&tb.dataset, &[] as &[usize])),
+            };
+            let Some((ds, selection)) = source else { return };
+            let rows = RowOrder::displayed(
+                &mut app.table.row_order,
+                ds,
+                app.table.sort,
+                &app.table.filter,
+                (app.table.selected_only && is_layer).then_some(selection),
+            );
+            let row_count = rows.map_or(ds.features.len(), <[usize]>::len);
+            let table = cursor::Shown { view: key, table_instance, ds, rows, columns: &shown };
+            if app.table.current.as_mut().is_some_and(|c| !c.follow(&table)) {
+                app.table.current = None;
             }
-            if let Some((c, asc)) = app.table.sort {
-                rows.sort_by(|a, b| {
-                    let o = ds.value(*a, c).partial_cmp(ds.value(*b, c)).unwrap_or(std::cmp::Ordering::Equal);
-                    if asc { o } else { o.reverse() }
-                });
-            }
+            let mark = app.table.current.as_ref().and_then(|c| c.mark(ds));
+            // The place and field of the current cell, when this frame is to scroll to it.
+            let reveal = std::mem::take(&mut app.table.reveal)
+                .then(|| app.table.current.as_mut().and_then(|c| c.place(&table).zip(c.mark(ds)).map(|(at, (_, field))| (at, field))))
+                .flatten();
+            // Sideways, the column's header is scrolled to: it is drawn wherever the rows are, and
+            // the rows' own scroll area keeps what is asked inside it.
+            let reveal_column = |ui: &Ui, field: Option<usize>| {
+                if reveal.is_some_and(|(_, f)| f == field) {
+                    ui.scroll_to_rect_animation(ui.max_rect(), None, egui::style::ScrollAnimation::none());
+                }
+            };
+            // The place and field of the cell clicked.
+            let mut pressed: Option<(usize, Option<usize>)> = None;
             let mut clicked: Option<(usize, bool)> = None;
             let mut commits: Vec<(u64, usize, String, String)> = Vec::new();
             // Whether the cell being typed in was laid out (its row scrolled into view).
@@ -314,7 +557,19 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             let mut cancel: Option<(u64, usize)> = None;
             let mut sort_click: Option<usize> = None;
             let mut column_action: Option<(usize, ColumnAction)> = None;
+            // A text field to convert to dates ("date") or date-times ("datetime").
+            let mut convert: Option<(usize, &str)> = None;
+            // A field to show the statistics of.
+            let mut statistics: Option<usize> = None;
+            // A field to delete.
+            let mut delete_field: Option<usize> = None;
+            // A cell double-clicked in a column whose name finds another field.
+            let mut by_other_name = false;
+            // The row right-clicked, or whose menu is open.
+            let mut menu_row: Option<rowmenu::RowAt> = None;
             egui::ScrollArea::horizontal().show(ui, |ui| {
+                // The table's width on screen.
+                let view = ui.clip_rect().x_range();
                 let mut tb = TableBuilder::new(ui)
                     .striped(true)
                     .resizable(true)
@@ -324,14 +579,19 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 for _ in &shown {
                     tb = tb.column(Column::initial(120.0).at_least(50.0).clip(true));
                 }
+                if let Some((at, _)) = reveal {
+                    tb = tb.scroll_to_row(at, None).animate_scrolling(false);
+                }
                 tb.min_scrolled_height(0.0)
                     .header(24.0, |mut h| {
                         h.col(|ui| {
+                            reveal_column(ui, None);
                             ui.label(egui::RichText::new(tl!("Feature ID")).font(semibold(11.5)).color(t.text_dim))
                                 .on_hover_text(tl!("Feature identifier, not a dataset field or a row position."));
                         });
                         for &i in &shown {
                             h.col(|ui| {
+                                reveal_column(ui, Some(i));
                                 let Some(fd) = ds.fields.get(i) else { return };
                                 let arrow = match app.table.sort {
                                     Some((c, true)) if c == i => " ↑",
@@ -368,21 +628,96 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                                         show_all = true;
                                         ui.close();
                                     }
+                                    if is_layer {
+                                        ui.separator();
+                                        if ui.button(tl!("Statistics…")).clicked() {
+                                            statistics = Some(i);
+                                            ui.close();
+                                        }
+                                    }
+                                    // The edit commands find a field by name, ignoring case: a
+                                    // column whose name finds another one isn't changed by name.
+                                    let named = ds.field_index(&fd.name) == Some(i);
+                                    if fd.ty == rustgis_engine::data::FieldType::Text {
+                                        ui.separator();
+                                        if ui
+                                            .add_enabled(named, egui::Button::new(tl!("Convert to Date")))
+                                            .on_disabled_hover_text(shadowed())
+                                            .clicked()
+                                        {
+                                            convert = Some((i, "date"));
+                                            ui.close();
+                                        }
+                                        if ui
+                                            .add_enabled(named, egui::Button::new(tl!("Convert to Date and Time")))
+                                            .on_disabled_hover_text(shadowed())
+                                            .clicked()
+                                        {
+                                            convert = Some((i, "datetime"));
+                                            ui.close();
+                                        }
+                                    }
+                                    // A layer's fields are deleted from Data › Data Design; a
+                                    // table has no other place to delete them.
+                                    if !is_layer {
+                                        ui.separator();
+                                        if ui
+                                            .add_enabled(named, egui::Button::new(tl!("Delete Field")))
+                                            .on_disabled_hover_text(shadowed())
+                                            .clicked()
+                                        {
+                                            delete_field = Some(i);
+                                            ui.close();
+                                        }
+                                    }
                                 });
                             });
                         }
                     })
                     .body(|body| {
-                        body.rows(22.0, rows.len(), |mut row| {
-                            let Some(&r) = rows.get(row.index()) else { return };
+                        body.rows(22.0, row_count, |mut row| {
+                            let r = match rows {
+                                Some(rows) => {
+                                    let Some(&index) = rows.get(row.index()) else { return };
+                                    index
+                                }
+                                None => row.index(),
+                            };
                             let sel = selection.contains(&r);
                             row.set_selected(sel);
                             let oid = ds.features.get(r).map(|f| f.id).unwrap_or(0);
-                            row.col(|ui| {
-                                ui.label(egui::RichText::new(oid.to_string()).size(11.5).color(t.text_dim));
+                            // The row's cells and the text in them, one response for its menu,
+                            // and the cell right-clicked.
+                            let mut over: Option<egui::Response> = None;
+                            let mut right: Option<usize> = None;
+                            let at = row.index();
+                            let mut take = |cell: egui::Response, text: Option<egui::Response>, col: Option<usize>| {
+                                let cell = match text {
+                                    Some(text) => cell | text,
+                                    None => cell,
+                                };
+                                if cell.secondary_clicked() {
+                                    right = col;
+                                }
+                                if cell.clicked() || cell.secondary_clicked() {
+                                    pressed = Some((at, col));
+                                }
+                                match over.as_mut() {
+                                    Some(o) => *o |= cell,
+                                    None => over = Some(cell),
+                                }
+                            };
+                            let mut text = None;
+                            let (_, cell) = row.col(|ui| {
+                                text = Some(ui.label(egui::RichText::new(oid.to_string()).size(11.5).color(t.text_dim)));
+                                if mark == Some((r, None)) {
+                                    cursor::outline(ui, &t, view);
+                                }
                             });
+                            take(cell, text, None);
                             for &c in &shown {
-                                row.col(|ui| {
+                                let mut text = None;
+                                let (_, cell) = row.col(|ui| {
                                     let editing = app.table.editing.as_ref().is_some_and(|e| e.fid == oid && e.col == c);
                                     if editing {
                                         if let Some(e) = app.table.editing.as_mut() {
@@ -416,29 +751,57 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                                         let txt = egui::RichText::new(shown).size(11.5);
                                         let txt = if matches!(v, V::Null) || picture { txt.color(t.text_disabled).italics() } else { txt };
                                         let resp = ui.add(egui::Label::new(txt).sense(Sense::click()).truncate());
-                                        if resp.double_clicked() && is_layer {
-                                            // The cell being typed in is kept first (once: its
-                                            // editor may have kept it on losing the focus).
-                                            if let Some(e) = app.table.editing.take()
-                                                && !commits.iter().any(|q| q.0 == e.fid && q.1 == e.col)
-                                                && cancel != Some((e.fid, e.col))
-                                            {
-                                                commits.push((e.fid, e.col, e.text, e.was));
-                                            }
-                                            let text = if matches!(v, V::Null) { String::new() } else { v.to_string() };
-                                            app.table.editing = Some(CellEdit::new(layer_id, oid, c, text));
+                                        if resp.double_clicked() {
+                                            by_other_name |= !table.open_editor((r, oid, c), &mut app.table.editing, &mut commits, cancel);
                                         } else if resp.clicked() {
                                             clicked = Some((r, ui.input(|i| i.modifiers.command || i.modifiers.shift)));
                                         }
+                                        text = Some(resp);
+                                        if mark == Some((r, Some(c))) {
+                                            cursor::outline(ui, &t, view);
+                                        }
                                     }
                                 });
+                                take(cell, text, Some(c));
                             }
                             if row.response().clicked() {
                                 clicked = Some((r, row.response().ctx.input(|i| i.modifiers.command || i.modifiers.shift)));
                             }
+                            // A right-click wins over another row's menu, still open this frame.
+                            if let Some(resp) = over
+                                && (resp.secondary_clicked() || (menu_row.is_none() && resp.context_menu_opened()))
+                            {
+                                menu_row = Some(rowmenu::RowAt { resp, row: r, fid: oid, col: right });
+                            }
                         });
                     });
             });
+            // The frame's click, then its keys: a cell clicked and a key pressed in one frame act
+            // in that order. What they change shows on the next frame.
+            if let Some((at, field)) = pressed {
+                app.table.current = table.cell(at, field);
+                ui.ctx().request_repaint();
+            }
+            for pressed_key in keys {
+                if pressed_key == egui::Key::Enter {
+                    let Some(at) = app.table.current.as_mut().and_then(|c| c.editable(&table)) else { continue };
+                    // Pressed again before the editor was drawn (its row is being scrolled to):
+                    // it stays as it is.
+                    if !app.table.editing.as_ref().is_some_and(|e| e.fid == at.1 && e.col == at.2) {
+                        by_other_name |= !table.open_editor(at, &mut app.table.editing, &mut commits, cancel);
+                    }
+                } else if let Some(next) = table.step(app.table.current.as_mut(), pressed_key) {
+                    app.table.current = Some(next);
+                } else {
+                    continue;
+                }
+                app.table.reveal = true;
+                ui.ctx().request_repaint();
+                // What was pressed after the Enter that opened a cell is not the table's.
+                if pressed_key == egui::Key::Enter {
+                    break;
+                }
+            }
             if let Some(i) = sort_click {
                 app.table.sort = match app.table.sort {
                     Some((c, true)) if c == i => Some((i, false)),
@@ -463,12 +826,6 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     view.show_all();
                 }
             }
-            if let Some((r, add)) = clicked
-                && is_layer
-            {
-                let mode = if add { if selection.contains(&r) { "remove" } else { "add" } } else { "new" };
-                let _ = app.run("select.rows", json!({"layer": layer_id, "rows": [r], "mode": mode}));
-            }
             // A cell scrolled out of view loses the focus unseen: kept, as a click elsewhere (left
             // as it was on Escape).
             if !drawn
@@ -477,21 +834,77 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             {
                 commits.push((e.fid, e.col, e.text, e.was));
             }
+            // What the frame's commands need from the data source, read now so that none of them
+            // runs while the grid's borrow (or a copy) holds the rows.
+            let field_name = |i: usize| ds.fields.get(i).map(|fd| fd.name.clone());
+            let statistics = statistics.and_then(|i| field_name(i).map(|name| (i, name)));
+            let streamed = is_layer && layer_id.and_then(|id| app.session.map().layer(id)).is_some_and(|l| l.is_streamed());
+            // Only the dialog's background scan takes a copy, and only when it opens.
+            let convert = convert.and_then(|(i, ty)| field_name(i).map(|name| (i, ty, name, (!streamed).then(|| ds.clone()))));
+            let delete_field = delete_field.and_then(field_name);
+            let clicked = clicked.filter(|_| is_layer).map(|(r, add)| {
+                let mode = if add { if selection.contains(&r) { "remove" } else { "add" } } else { "new" };
+                (r, mode)
+            });
+            let commits: Vec<_> = commits.into_iter().map(|(fid, c, text, was)| (fid, c, text, was, ds.fields.get(c).cloned())).collect();
+            if let Some((i, name)) = statistics
+                && let Some(layer) = layer_id
+            {
+                // By the column's place, so a second column of the same name is its own.
+                let asked = json!({"layer": layer, "field": name, "index": i, "selected": app.table.selected_only});
+                ask_statistics(app, asked);
+            }
+            // The layer or table the view shows, as the edit commands name it.
+            let target = |mut p: Value| {
+                match key {
+                    ViewKey::Layer(_) => p["layer"] = json!(layer_id),
+                    ViewKey::Table(id) => p["table"] = json!(id),
+                }
+                p
+            };
+            if let Some((i, ty, name, copy)) = convert {
+                let params = target(json!({"field": name, "type": ty}));
+                match copy {
+                    Some(copy) => app.table.dates = Some(dates::Dialog::new(key, table_instance, copy, i, ty, params)),
+                    // Use the ordinary command admission refusal before scanning a view sample.
+                    None => {
+                        let _ = app.run("edit.convertField", params);
+                    }
+                }
+            }
+            if by_other_name {
+                app.session.notify(shadowed().to_string(), true);
+            }
+            if let Some(name) = delete_field {
+                // Refused (a definition query reading it): said, unless the command said so.
+                let mark = app.session.notice_mark();
+                if let Err(e) = app.run("edit.deleteField", target(json!({"field": name})))
+                    && app.session.notices_since(mark).is_empty()
+                {
+                    app.session.notify(e, true);
+                }
+            }
+            if let Some((r, mode)) = clicked {
+                let _ = app.run("select.rows", json!({"layer": layer_id, "rows": [r], "mode": mode}));
+            }
             let ends = |editing: &Option<CellEdit>, fid: u64, c: usize| editing.as_ref().is_some_and(|e| e.fid == fid && e.col == c);
             if let Some((fid, c)) = cancel
                 && ends(&app.table.editing, fid, c)
             {
                 app.table.editing = None;
             }
-            for (fid, c, text, was) in commits {
+            for (fid, c, text, was, field) in commits {
                 if ends(&app.table.editing, fid, c) {
                     app.table.editing = None;
                 }
-                // Its feature where it is now, in the layer as it is (the table's own Delete runs
-                // after `ds` was read); gone, nothing is written.
-                let live =
-                    layer_id.and_then(|id| app.session.map().layer(id)).and_then(|l| l.dataset.features.iter().position(|f| f.id == fid));
-                let (Some(fd), Some(r)) = (ds.fields.get(c), live) else { continue };
+                // Its feature where it is now, in the layer or table as it is (the table's own Delete
+                // runs after `ds` was read); gone, nothing is written.
+                let rows = match key {
+                    ViewKey::Layer(_) => layer_id.and_then(|id| app.session.map().layer(id)).map(|l| &l.dataset.features),
+                    ViewKey::Table(id) => app.session.project.table(id).map(|t| &t.dataset.features),
+                };
+                let live = rows.and_then(|rows| rows.iter().position(|f| f.id == fid));
+                let (Some(fd), Some(r)) = (field, live) else { continue };
                 if text == was {
                     continue;
                 }
@@ -507,13 +920,176 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 }
                 // Refused (editing turned off, a domain or rule): said, unless the command said so.
                 let mark = app.session.notice_mark();
-                if let Err(e) = app.run("edit.setValue", json!({"layer": layer_id, "row": r, "field": fd.name, "value": text}))
+                if let Err(e) = app.run("edit.setValue", target(json!({"row": r, "field": fd.name, "value": text})))
                     && app.session.notices_since(mark).is_empty()
                 {
                     app.session.notify(e, true);
                 }
             }
+            // Last, so a cell being typed in is kept before the menu's rows act.
+            if let Some(at) = menu_row {
+                rowmenu::show(app, key, at);
+            }
         });
+    app.ui.in_use.drawn(crate::inuse::Pane::Table, layer, panel.response.rect);
+    statistics_window(app, ui.ctx());
+}
+
+/// The window with a column's statistics, until it is closed.
+fn statistics_window(app: &mut RustGisApp, ctx: &egui::Context) {
+    let Some(st) = app.table.stats.as_ref() else { return };
+    let (title, covers, lines) = (stats_title(&st.answer), stats_coverage(&st.answer), stats_lines(&st.answer));
+    let mut open = true;
+    egui::Window::new(tl!("Column Statistics"))
+        .id(egui::Id::unique("column_statistics"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .show(ctx, |ui| {
+            ui.label(egui::RichText::new(title).strong());
+            ui.label(egui::RichText::new(covers).weak());
+            ui.add_space(4.0);
+            egui::Grid::new("column_statistics_grid").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+                for (name, value, _) in &lines {
+                    ui.label(name);
+                    ui.label(egui::RichText::new(value).monospace());
+                    ui.end_row();
+                }
+            });
+            ui.add_space(4.0);
+            if ui.button(tl!("Copy")).clicked() {
+                // The values as the answer holds them, not as the window rounds them, for a spreadsheet.
+                ui.ctx().copy_text(stats_tsv(&lines));
+            }
+        });
+    if !open {
+        app.table.stats = None;
+    }
+}
+
+/// The statistics as tab-separated lines, one per statistic: a tab or line break inside a name
+/// or value (a text column's minimum, say) becomes a space so it can't split the pasted table.
+fn stats_tsv(lines: &[(String, String, String)]) -> String {
+    let cell = |s: &str| s.replace(['\t', '\r', '\n'], " ");
+    let text: Vec<String> = lines.iter().map(|(n, _, full)| format!("{}\t{}", cell(n), cell(full))).collect();
+    text.join("\n")
+}
+
+/// The window's first line: the layer and the field.
+fn stats_title(answer: &Value) -> String {
+    let text = |k: &str| answer.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    crate::i18n::fmt("{layer} › {field}", &[("layer", &text("layer")), ("field", &text("field"))])
+}
+
+/// Which rows the statistics cover: all of them, or the selected ones.
+fn stats_coverage(answer: &Value) -> String {
+    let n = answer.get("rows").and_then(Value::as_u64).unwrap_or(0);
+    let selected = answer.get("selected").and_then(Value::as_bool).unwrap_or(false);
+    let count = fmt_stat(n as f64);
+    let args = [("n", count.as_str())];
+    match (selected, n) {
+        (true, 1) => crate::i18n::fmt("The 1 selected row", &args),
+        (true, _) => crate::i18n::fmt("The {n} selected rows", &args),
+        (false, 1) => crate::i18n::fmt("All 1 row", &args),
+        (false, _) => crate::i18n::fmt("All {n} rows", &args),
+    }
+}
+
+/// The rows of the statistics window: each statistic's name, its value as the window shows it, and
+/// its value as the answer holds it, in full, for the copy. The field's kind decides the rows (a
+/// text or date field has no sum or mean); the values left out, when there are any, last.
+fn stats_lines(answer: &Value) -> Vec<(String, String, String)> {
+    let number = answer.get("kind").and_then(Value::as_str) == Some("number");
+    let count = |k: &str| fmt_stat(answer.get(k).and_then(Value::as_f64).unwrap_or(0.0));
+    let value = |k: &str| match answer.get(k) {
+        // A whole number past 2^53 is an integer (or its digits), shown as it is, never as a decimal.
+        Some(Value::Number(n)) if !n.is_f64() => n.to_string().parse::<i128>().map(fmt_whole).unwrap_or_else(|_| n.to_string()),
+        Some(Value::Number(n)) => match n.as_f64() {
+            // A whole number a decimal holds is grouped as a whole, not in scientific form from 1e15.
+            Some(x) if number && x.fract() == 0.0 && x.abs() < 9_007_199_254_740_992.0 => fmt_whole(x as i128),
+            x => x.map(fmt_stat).unwrap_or_default(),
+        },
+        Some(Value::String(s)) if number => s.parse::<i128>().map(fmt_whole).unwrap_or_else(|_| s.clone()),
+        Some(Value::String(s)) => s.clone(),
+        _ => tl!("none").to_string(),
+    };
+    // The same value as the answer holds it: a number's digits as they are, text as it is.
+    let full = |k: &str| match answer.get(k) {
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::String(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let line = |name: &str, shown: String, exact: String| (name.to_string(), shown, exact);
+    let mut out = vec![line(tl!("Count"), count("count"), full("count")), line(tl!("Empty"), count("nulls"), full("nulls"))];
+    if number {
+        out.push(line(tl!("Sum"), value("sum"), full("sum")));
+        out.push(line(tl!("Mean"), value("mean"), full("mean")));
+        out.push(line(tl!("Minimum"), value("min"), full("min")));
+        out.push(line(tl!("Maximum"), value("max"), full("max")));
+        out.push(line(tl!("Standard deviation"), value("stdDev"), full("stdDev")));
+        if answer.get("skipped").and_then(Value::as_u64).unwrap_or(0) > 0 {
+            out.push(line(tl!("Not numbers"), count("skipped"), full("skipped")));
+        }
+    } else {
+        // The copy keeps "more than" for a capped count, with the digits plain.
+        let capped = answer.get("distinctCapped").and_then(Value::as_bool).unwrap_or(false);
+        let more = |v: String| if capped { crate::i18n::fmt("more than {n}", &[("n", &v)]) } else { v };
+        out.push(line(tl!("Distinct"), more(count("distinct")), more(full("distinct"))));
+        out.push(line(tl!("Minimum"), value("min"), full("min")));
+        out.push(line(tl!("Maximum"), value("max"), full("max")));
+    }
+    out
+}
+
+/// A whole number with all its digits, grouped by thousands.
+fn fmt_whole(v: i128) -> String {
+    let digits = v.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if v < 0 { format!("-{out}") } else { out }
+}
+
+/// A number for reading: digits grouped by thousands, a fraction to the precision its size
+/// deserves (6 places below 1, 4 below 1,000, else 2) without trailing zeros, and very large or
+/// small ones in scientific form.
+fn fmt_stat(x: f64) -> String {
+    if !x.is_finite() {
+        return x.to_string();
+    }
+    let a = x.abs();
+    if a != 0.0 && !(1e-6..1e15).contains(&a) {
+        return format!("{x:e}");
+    }
+    let places = if x.fract() == 0.0 {
+        0
+    } else if a >= 1000.0 {
+        2
+    } else if a >= 1.0 {
+        4
+    } else {
+        6
+    };
+    let text = format!("{a:.places$}");
+    let (whole, fraction) = text.split_once('.').unwrap_or((text.as_str(), ""));
+    let fraction = fraction.trim_end_matches('0');
+    let mut out = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if !fraction.is_empty() {
+        out.push('.');
+        out.push_str(fraction);
+    }
+    // A value that rounds to nothing is no minus zero.
+    if x < 0.0 && out.chars().any(|c| c.is_ascii_digit() && c != '0') { format!("-{out}") } else { out }
 }
 
 /// Whether `text` reads as a value of a `ty` field (`Value::parse`'s reading): blank is null;
@@ -532,7 +1108,10 @@ fn fits(text: &str, ty: rustgis_engine::data::FieldType) -> bool {
                 t.parse::<i64>().is_ok() || t.parse::<f64>().is_ok_and(|f| f.fract() == 0.0 && f >= i64::MIN as f64 && f < i64::MAX as f64)
             }
             T::Double => t.parse::<f64>().is_ok_and(f64::is_finite),
-            T::Boolean => matches!(t.to_ascii_lowercase().as_str(), "true" | "false" | "yes" | "no" | "1" | "0" | "y" | "n"),
+            T::Boolean => rustgis_engine::data::Value::yes_no(t).is_some(),
+            // ISO 8601: `2026-03-05`; for a date-time, that and `14:30`, with or without a zone.
+            T::Date => rustgis_engine::data::Date::parse(t).is_some(),
+            T::DateTime => rustgis_engine::data::DateTime::parse(t).is_some(),
         }
 }
 
@@ -540,6 +1119,54 @@ fn fits(text: &str, ty: rustgis_engine::data::FieldType) -> bool {
 mod tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
+
+    /// The docked table keeps its row order across frames, then refreshes when a view option
+    /// changes or an edit reaches the dataset through the session.
+    #[test]
+    fn table_reuses_row_order_until_inputs_change() {
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let mut ds = Dataset::new("Parcels", rustgis_engine::data::GeometryType::Point, fields(&["Name"]));
+        for name in ["Bravo parcel", "Alpha parcel", "Other lot"] {
+            ds.push(None, vec![V::Text(name.into())]);
+        }
+        let id = app.session.map_mut().add_dataset(ds);
+        app.session.table_layer = Some(id);
+        app.session.run("edit.enable", &json!({"on": true})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(2);
+        h.get_by_label("Name").click();
+        h.run_steps(4);
+        let indices: fn(&RustGisApp) -> &[usize] = |app| app.table.row_order.as_ref().unwrap().indices.as_slice();
+        assert_eq!(indices(h.state()), [1, 0, 2]);
+        let before = indices(h.state()).as_ptr();
+        h.run_steps(3);
+        assert_eq!(indices(h.state()).as_ptr(), before, "unchanged frames reuse the sorted indices");
+
+        h.state_mut().table.filter = " PARCEL ".into();
+        h.run_steps(2);
+        assert_eq!(indices(h.state()), [1, 0]);
+        assert!(h.query_by_label("Other lot").is_none());
+
+        h.get_by_label("Selected only").click();
+        h.state_mut().session.run("select.rows", &json!({"layer": id, "rows": [0, 1], "mode": "new"})).unwrap();
+        h.run_steps(3);
+        assert_eq!(indices(h.state()), [1, 0]);
+        h.state_mut().session.run("select.rows", &json!({"layer": id, "rows": [1, 2], "mode": "new"})).unwrap();
+        h.run_steps(2);
+        assert_eq!(indices(h.state()), [1]);
+        assert!(h.query_by_label("Bravo parcel").is_none());
+
+        h.state_mut().session.run("edit.setValue", &json!({"layer": id, "row": 2, "field": "Name", "value": "Aardvark parcel"})).unwrap();
+        h.run_steps(2);
+        assert_eq!(indices(h.state()), [2, 1]);
+        assert!(h.query_by_label("Aardvark parcel").is_some());
+    }
 
     /// A value typed into a cell is kept on Enter, and Escape leaves the cell as it was (not the
     /// tool: the shortcuts run first, egui has dropped the focus on Escape by then). The editor
@@ -554,9 +1181,11 @@ mod tests {
         let col = (0..ds.fields.len()).find(|&c| matches!(ds.value(0, c), V::Text(_))).expect("a text field");
         let num = (0..ds.fields.len()).find(|&c| matches!(ds.value(0, c), V::Int(_) | V::Float(_))).expect("a number field");
         let fid: Vec<u64> = ds.features.iter().map(|f| f.id).collect();
+        let key = ViewKey::Layer(app.session.map().layer(id).unwrap().instance_id());
         let value = |app: &RustGisApp, row: usize| app.session.map().layer(id).unwrap().dataset.value(row, col).to_string();
         let (first, second) = (value(&app, 0), value(&app, 1));
         let number = app.session.map().layer(id).unwrap().dataset.value(0, num).to_string();
+        let schema = ds.fields.clone();
         let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).with_max_steps(64).build_ui_state(
             |ui, app: &mut RustGisApp| {
                 let ctx = ui.ctx().clone();
@@ -568,7 +1197,7 @@ mod tests {
         h.run_steps(4);
         let tool = h.state().session.tool;
         // Opened as a double-click opens it, the text selected by nothing: typing adds to it.
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id), fid[0], col, first.clone()));
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid[0], col, first.clone(), &schema, None));
         h.run_steps(2);
         h.event(egui::Event::Text("Zed".into()));
         h.run_steps(2);
@@ -577,7 +1206,7 @@ mod tests {
         assert_eq!(value(h.state(), 0), format!("{first}Zed"));
         assert!(h.state().table.editing.is_none(), "the editor closed");
         // Escape: typed, then left as it was, the tool kept.
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id), fid[1], col, second.clone()));
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid[1], col, second.clone(), &schema, None));
         h.run_steps(2);
         h.event(egui::Event::Text("Nope".into()));
         h.run_steps(2);
@@ -588,11 +1217,11 @@ mod tests {
         assert_eq!(h.state().session.tool, tool, "Escape left the cell, not the tool");
         // Shown another layer meanwhile (Ctrl+T), an open edit is dropped, not written there;
         // so is one left open when the table closes.
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id + 1000), fid[0], col, String::new()));
+        h.state_mut().table.editing = Some(CellEdit::new(ViewKey::Layer(u64::MAX), fid[0], col, String::new(), &schema, None));
         h.run_steps(2);
         assert!(h.state().table.editing.is_none());
         // A number mistyped is refused, not written as null.
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id), fid[0], num, String::new()));
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid[0], num, String::new(), &schema, None));
         h.run_steps(2);
         h.event(egui::Event::Text("12a".into()));
         h.run_steps(2);
@@ -603,7 +1232,7 @@ mod tests {
         // With editing turned off, a value isn't kept, and the table says why.
         h.state_mut().session.map_mut().editing.settings.enabled = false;
         let mark = h.state().session.notice_mark();
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id), fid[0], col, String::new()));
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid[0], col, String::new(), &schema, None));
         h.run_steps(2);
         h.event(egui::Event::Text("Off".into()));
         h.run_steps(2);
@@ -612,10 +1241,648 @@ mod tests {
         assert_eq!(value(h.state(), 0), format!("{first}Zed"));
         assert!(h.state().session.notices_since(mark).iter().any(|n| n.text.contains("editing is turned off")), "said why");
         h.state_mut().session.map_mut().editing.settings.enabled = true;
-        h.state_mut().table.editing = Some(CellEdit::new(Some(id), fid[0], col, String::new()));
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid[0], col, String::new(), &schema, None));
         h.state_mut().session.table_layer = None;
         h.run_steps(2);
         assert!(h.state().table.editing.is_none(), "dropped when the table closed");
+        // A standalone table's cell is edited the same way, its layer's view left alone.
+        h.state_mut().run("layer.addDataText", json!({"fileName": "sites.csv", "text": "id,street\n1,Rue Cler\n"})).unwrap();
+        let table = h.state().session.project.tables[0].id;
+        let tfid = h.state().session.project.tables[0].dataset.features[0].id;
+        let table_fields = h.state().session.project.tables[0].dataset.fields.clone();
+        let table_instance = Some(h.state().session.project.tables[0].instance_id());
+        h.state_mut().session.table_standalone = Some(table);
+        h.run_steps(2);
+        h.state_mut().table.editing = Some(CellEdit::new(ViewKey::Table(table), tfid, 1, "Rue Cler".into(), &table_fields, table_instance));
+        h.run_steps(2);
+        h.event(egui::Event::Text(" 2".into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(2);
+        assert_eq!(h.state().session.project.tables[0].dataset.value(0, 1).to_string(), "Rue Cler 2");
+        assert!(h.state().table.editing.is_none(), "the editor closed");
+    }
+
+    /// A right-click on a row selects it, or keeps a selection it is in, and opens its menu, whose
+    /// rows act on those features of this layer alone: Zoom To; Copy; Delete, in one step to undo
+    /// and greyed while editing is off; and Copy Value for the cell clicked, the only row a
+    /// standalone table's menu can choose.
+    #[test]
+    fn right_clicking_a_row_opens_its_menu() {
+        use egui_kittest::kittest::NodeT;
+        use rustgis_engine::data::{Geometry, GeometryType};
+        use rustgis_engine::geom::Coord;
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let points = |name: &str, rows: &[(&str, f64, f64)]| {
+            let mut ds = Dataset::new(name, GeometryType::Point, fields(&["Name"]));
+            for &(name, x, y) in rows {
+                ds.push(Some(Geometry::Point(Coord::new(x, y))), vec![V::Text(name.into())]);
+            }
+            ds
+        };
+        let other = app.session.map_mut().add_dataset(points("Other", &[("Elsewhere", 1.0, 1.0)]));
+        let places = [("Alpha", 10.0, 20.0), ("Bravo", 40.0, -30.0), ("Charlie", -70.0, 5.0)];
+        let id = app.session.map_mut().add_dataset(points("Places", &places));
+        app.session.table_layer = Some(id);
+        app.session.run("edit.enable", &json!({"on": true})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(2);
+        let names = |app: &RustGisApp, layer: u32| -> Vec<String> {
+            app.session.map().layer(layer).unwrap().dataset.features.column(0).map(ToString::to_string).collect()
+        };
+        let selected = |app: &RustGisApp, layer: u32| app.session.map().layer(layer).unwrap().selection.clone();
+
+        // A row that isn't selected is selected alone, as a click on it does: the selection in
+        // another layer goes too.
+        h.state_mut().run("select.rows", json!({"layer": other, "rows": [0]})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Bravo").click_secondary();
+        h.run_steps(3);
+        assert_eq!(selected(h.state(), id), [1], "the right-click selected the row");
+        assert!(selected(h.state(), other).is_empty(), "as a click does, in every layer");
+        for row in ["Zoom To", "Remove from Selection", "Copy Ctrl+C", "Copy Value", "Delete Delete"] {
+            assert!(h.query_by_label(row).is_some(), "{row} is in the menu");
+        }
+        h.get_by_label("Zoom To").click();
+        h.run_steps(3);
+        let at = h.state().session.map().camera.center_lonlat();
+        assert!((at.x - 40.0).abs() < 1e-3 && (at.y + 30.0).abs() < 1e-3, "zoomed to Bravo, not {at:?}");
+        assert!(h.query_by_label("Zoom To").is_none(), "choosing a row closes the menu");
+
+        h.get_by_label("Charlie").click_secondary();
+        h.run_steps(3);
+        h.get_by_label("Copy Value").click();
+        h.step();
+        assert_eq!(h.state().ui.copy_out.as_deref(), Some("Charlie"));
+        // The Feature ID cell opens the menu too, and its value is the feature's id.
+        let at = egui::pos2(h.get_by_label("Feature ID").rect().center().x, h.get_by_label("Charlie").rect().center().y);
+        h.event(egui::Event::PointerMoved(at));
+        h.step();
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.step();
+        }
+        h.run_steps(2);
+        h.get_by_label("Copy Value").click();
+        h.step();
+        let charlie = h.state().session.map().layer(id).unwrap().dataset.features.row(2).unwrap().id();
+        assert_eq!(h.state().ui.copy_out.clone(), Some(charlie.to_string()));
+
+        // A row inside a selection keeps it, and the menu acts on it all; the selection in another
+        // layer, which Delete would take too, is left behind.
+        h.state_mut().run("select.rows", json!({"layer": other, "rows": [0]})).unwrap();
+        h.state_mut().run("select.rows", json!({"layer": id, "rows": [0, 2], "mode": "new"})).unwrap();
+        h.state_mut().run("select.rows", json!({"layer": other, "rows": [0], "mode": "add"})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Charlie").click_secondary();
+        h.run_steps(3);
+        assert_eq!(selected(h.state(), id), [0, 2]);
+        assert_eq!(selected(h.state(), other), [0], "opening the menu changed nothing");
+        assert!(h.query_by_label("Zoom To 2 Rows").is_some());
+        // No keys beside Copy and Delete here: the keys would take the other layer's row too.
+        assert!(h.query_by_label("Copy 2 Rows Ctrl+C").is_none() && h.query_by_label("Delete 2 Rows Delete").is_none());
+        h.get_by_label("Copy 2 Rows").click();
+        h.run_steps(3);
+        let text = h.state().ui.copy_out.clone().unwrap();
+        assert!(text.contains("Alpha") && text.contains("Charlie"), "{text}");
+        assert!(!text.contains("Bravo") && !text.contains("Elsewhere"), "{text}");
+        h.state_mut().run("select.rows", json!({"layer": other, "rows": [0], "mode": "add"})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Charlie").click_secondary();
+        h.run_steps(3);
+        h.get_by_label("Delete 2 Rows").click();
+        h.run_steps(3);
+        assert_eq!(names(h.state(), id), ["Bravo"]);
+        assert_eq!(names(h.state(), other), ["Elsewhere"], "only this table's rows went");
+
+        h.state_mut().run("edit.undo", json!({})).unwrap();
+        h.run_steps(2);
+        assert_eq!(names(h.state(), id), ["Alpha", "Bravo", "Charlie"], "one Undo restores them");
+
+        // One row, deleted alone and brought back by one Undo.
+        h.state_mut().run("select.clear", json!({})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Alpha").click_secondary();
+        h.run_steps(3);
+        h.get_by_label("Delete Delete").click();
+        h.run_steps(3);
+        assert_eq!(names(h.state(), id), ["Bravo", "Charlie"]);
+        h.state_mut().run("edit.undo", json!({})).unwrap();
+        h.run_steps(2);
+        assert_eq!(names(h.state(), id), ["Alpha", "Bravo", "Charlie"]);
+
+        // The fields change under an open menu: the cell it was opened on may be another field's
+        // now, so the menu closes rather than copy that one's value.
+        h.get_by_label("Bravo").click_secondary();
+        h.run_steps(3);
+        assert!(h.query_by_label("Copy Value").is_some());
+        h.state_mut().run("edit.addField", json!({"layer": id, "name": "Rank", "type": "long"})).unwrap();
+        h.run_steps(3);
+        assert!(h.query_by_label("Copy Value").is_none(), "the menu closed");
+
+        h.state_mut().run("edit.enable", json!({"on": false})).unwrap();
+        h.run_steps(2);
+        h.get_by_label("Bravo").click_secondary();
+        h.run_steps(3);
+        assert!(h.get_by_label("Delete Delete").accesskit_node().is_disabled(), "editing is off");
+        assert!(!h.get_by_label("Zoom To").accesskit_node().is_disabled());
+        h.get_by_label("Remove from Selection").click();
+        h.run_steps(3);
+        assert!(selected(h.state(), id).is_empty());
+
+        let table = h.state_mut().run("layer.addDataText", json!({"fileName": "sites.csv", "text": "Name\nDelta\n"})).unwrap();
+        h.state_mut().session.table_layer = None;
+        h.state_mut().session.table_standalone = table["id"].as_u64().and_then(|id| u32::try_from(id).ok());
+        h.run_steps(2);
+        h.get_by_label("Delta").click_secondary();
+        h.run_steps(3);
+        for row in ["Zoom To", "Remove from Selection", "Copy", "Delete"] {
+            assert!(h.get_by_label(row).accesskit_node().is_disabled(), "{row} can't act on a table's row");
+        }
+        h.get_by_label("Copy Value").click();
+        h.step();
+        assert_eq!(h.state().ui.copy_out.as_deref(), Some("Delta"));
+    }
+
+    type Window = egui_kittest::Harness<'static, RustGisApp>;
+
+    /// The whole window, as its frames run, so the keys are read where a frame reads them and the
+    /// pane in use follows the pointer. No right pane: more room for the table and the map.
+    fn window(mut app: RustGisApp) -> Window {
+        app.ui.right_open.clear();
+        app.ui.right = None;
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1200.0, 900.0)).with_max_steps(64).with_step_dt(0.25).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(6);
+        h
+    }
+
+    /// An app whose table shows "Places", with fields Name, Note and Rank and editing on: four
+    /// points whose names and ranks sort them differently.
+    fn places() -> (RustGisApp, u32) {
+        use rustgis_engine::data::{FieldType, Geometry, GeometryType};
+        use rustgis_engine::geom::Coord;
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let schema = vec![Field::new("Name", FieldType::Text), Field::new("Note", FieldType::Text), Field::new("Rank", FieldType::Integer)];
+        let mut ds = Dataset::new("Places", GeometryType::Point, schema);
+        for (i, (name, rank)) in [("Alpha", 3), ("Bravo", 1), ("Charlie", 4), ("Delta", 2)].into_iter().enumerate() {
+            let at = Geometry::Point(Coord::new(10.0 * i as f64, 0.0));
+            ds.push(Some(at), vec![V::Text(name.into()), V::Text(format!("note {name}")), V::Int(rank)]);
+        }
+        let id = app.session.map_mut().add_dataset(ds);
+        app.session.table_layer = Some(id);
+        app.run("edit.enable", json!({"on": true})).unwrap();
+        (app, id)
+    }
+
+    /// Of two fields of one name, one is deleted: which of them the current cell was in can't be
+    /// told any more, so there is none, rather than one in the field that is left.
+    #[test]
+    fn the_current_cell_goes_when_a_field_of_its_name_does() {
+        use rustgis_engine::data::{FieldType, Geometry, GeometryType};
+        use rustgis_engine::geom::Coord;
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let schema = vec![Field::new("Name", FieldType::Text), Field::new("v", FieldType::Text), Field::new("v", FieldType::Text)];
+        let mut ds = Dataset::new("Twins", GeometryType::Point, schema);
+        ds.push(
+            Some(Geometry::Point(Coord::new(0.0, 0.0))),
+            vec![V::Text("Alpha".into()), V::Text("first".into()), V::Text("second".into())],
+        );
+        let id = app.session.map_mut().add_dataset(ds);
+        app.session.table_layer = Some(id);
+        let mut h = window(app);
+        h.get_by_label("first").click();
+        h.run_steps(3);
+        assert!(h.state().table.current.is_some(), "the click made the cell current");
+        // An unrelated field added leaves it.
+        h.state_mut().run("edit.addField", json!({"layer": id, "name": "Rank", "type": "long"})).unwrap();
+        h.run_steps(3);
+        assert!(h.state().table.current.is_some(), "another field added leaves the current cell");
+        h.state_mut().run("edit.deleteField", json!({"layer": id, "field": "v"})).unwrap();
+        h.run_steps(3);
+        assert!(h.state().table.current.is_none(), "one of the two fields named v has gone");
+    }
+
+    /// The current cell as its row's Name and its field's name, "Feature ID" for that column.
+    fn current(h: &Window) -> Option<(String, String)> {
+        let app = h.state();
+        let ds = match app.session.table_layer {
+            Some(id) => &app.session.map().layer(id)?.dataset,
+            None => &app.session.project.table(app.session.table_standalone?)?.dataset,
+        };
+        let (row, field) = app.table.current.as_ref()?.mark(ds)?;
+        let field = field.map_or_else(|| "Feature ID".to_string(), |i| ds.fields[i].name.clone());
+        Some((ds.value(row, ds.field_index("Name")?).to_string(), field))
+    }
+
+    /// What [`current`] answers for the cell of the row named `name`, in `field`.
+    fn at(name: &str, field: &str) -> Option<(String, String)> {
+        Some((name.to_string(), field.to_string()))
+    }
+
+    /// A key pressed and let go.
+    fn key(h: &mut Window, key: egui::Key) {
+        h.key_press(key);
+        h.run_steps(2);
+    }
+
+    /// A turn of the mouse wheel at `pos`, which makes the pane there the one in use.
+    fn wheel(h: &mut Window, pos: egui::Pos2, lines: f32) {
+        h.event(egui::Event::PointerMoved(pos));
+        h.step();
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0.0, lines),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(8);
+    }
+
+    /// Where the map or the layout is, above the table.
+    const ON_THE_VIEW: egui::Pos2 = egui::pos2(700.0, 350.0);
+
+    /// A click makes a cell current, and each arrow moves it as the table shows its rows and
+    /// columns: sorted, filtered, reordered and with a column hidden. It stops at the edges, leaves
+    /// the selection alone, and goes with its feature, its field or its table.
+    #[test]
+    fn arrow_keys_move_the_current_cell_as_the_table_shows_it() {
+        use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+        let (app, id) = places();
+        let mut h = window(app);
+        assert_eq!(current(&h), None);
+        h.get_by_label("Bravo").click();
+        h.run_steps(3);
+        assert_eq!(current(&h), at("Bravo", "Name"));
+        let selected = |h: &Window| h.state().session.map().layer(id).unwrap().selection.clone();
+        assert_eq!(selected(&h), [1], "the click selects, as before");
+
+        for (pressed, want) in [
+            (ArrowDown, ("Charlie", "Name")),
+            (ArrowRight, ("Charlie", "Note")),
+            (ArrowRight, ("Charlie", "Rank")),
+            (ArrowRight, ("Charlie", "Rank")),
+            (ArrowDown, ("Delta", "Rank")),
+            (ArrowDown, ("Delta", "Rank")),
+            (ArrowLeft, ("Delta", "Note")),
+            (ArrowLeft, ("Delta", "Name")),
+            (ArrowLeft, ("Delta", "Feature ID")),
+            (ArrowLeft, ("Delta", "Feature ID")),
+            (ArrowUp, ("Charlie", "Feature ID")),
+            (ArrowUp, ("Bravo", "Feature ID")),
+            (ArrowUp, ("Alpha", "Feature ID")),
+            (ArrowUp, ("Alpha", "Feature ID")),
+        ] {
+            key(&mut h, pressed);
+            assert_eq!(current(&h), at(want.0, want.1), "after {pressed:?}");
+            assert_eq!(selected(&h), [1], "the selection stays");
+        }
+        // A widget that has the keyboard (reached with Tab) keeps the keys: the cell stays. A
+        // click on a cell takes the keyboard back for the table.
+        key(&mut h, egui::Key::Tab);
+        assert!(h.ctx.memory(|m| m.focused()).is_some(), "Tab gave a widget the keyboard");
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Alpha", "Feature ID"), "the arrows are the focused widget's");
+        h.get_by_label("Bravo").click();
+        h.run_steps(3);
+        assert_eq!(current(&h), at("Bravo", "Name"));
+        key(&mut h, ArrowUp);
+        key(&mut h, ArrowLeft);
+        assert_eq!(current(&h), at("Alpha", "Feature ID"), "the arrows are the table's again");
+        assert_eq!(selected(&h), [1]);
+        // Two presses in one frame move twice.
+        h.input_mut().events.extend([ArrowDown, ArrowDown].map(|key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }));
+        h.run_steps(3);
+        assert_eq!(current(&h), at("Charlie", "Feature ID"));
+        // A held key repeats.
+        for (held, want) in [(ArrowUp, "Alpha"), (ArrowDown, "Charlie")] {
+            h.key_down(held);
+            h.key_down(held);
+            h.key_up(held);
+            h.run_steps(3);
+            assert_eq!(current(&h), at(want, "Feature ID"), "held {held:?}");
+        }
+
+        // Sorted by rank (Bravo, Delta, Alpha, Charlie), Rank moved to the front and Note hidden.
+        let fields = h.state().session.map().layer(id).unwrap().dataset.fields.clone();
+        let instance = h.state().session.map().layer(id).unwrap().instance_id();
+        let mut view = ColumnView::default();
+        view.shift(&fields, 2, true);
+        view.shift(&fields, 2, true);
+        view.hide(&fields, 1);
+        h.state_mut().table.views.insert(ViewKey::Layer(instance), view);
+        h.run_steps(2);
+        h.get_by_label("Rank").click();
+        h.run_steps(3);
+        assert_eq!(current(&h), at("Charlie", "Feature ID"), "the cell stays with its feature");
+        for (pressed, want) in [
+            (ArrowUp, ("Alpha", "Feature ID")),
+            (ArrowRight, ("Alpha", "Rank")),
+            (ArrowRight, ("Alpha", "Name")),
+            (ArrowRight, ("Alpha", "Name")),
+            (ArrowUp, ("Delta", "Name")),
+            (ArrowUp, ("Bravo", "Name")),
+            (ArrowUp, ("Bravo", "Name")),
+        ] {
+            key(&mut h, pressed);
+            assert_eq!(current(&h), at(want.0, want.1), "sorted, after {pressed:?}");
+        }
+        // Filtered to the names with an "l" (Delta, Alpha, Charlie): Bravo is left out, so an arrow
+        // starts at the first row shown, in the same column.
+        h.state_mut().table.filter = "l".into();
+        h.run_steps(2);
+        for (pressed, want) in [(ArrowDown, "Delta"), (ArrowDown, "Alpha"), (ArrowDown, "Charlie"), (ArrowDown, "Charlie")] {
+            key(&mut h, pressed);
+            assert_eq!(current(&h), at(want, "Name"), "filtered, after {pressed:?}");
+        }
+        // A hidden column's cell starts again at the first column, in the same row.
+        let mut view = ColumnView::default();
+        view.hide(&fields, 0);
+        h.state_mut().table.views.insert(ViewKey::Layer(instance), view);
+        h.state_mut().table.filter.clear();
+        h.state_mut().table.sort = None;
+        h.run_steps(2);
+        key(&mut h, ArrowUp);
+        assert_eq!(current(&h), at("Charlie", "Feature ID"));
+        assert_eq!(selected(&h), [1]);
+
+        // Edits under it: another field added and a row before it deleted leave it; its own field
+        // or feature gone, it goes. Then the first arrow starts at the first row and column.
+        key(&mut h, ArrowRight);
+        assert_eq!(current(&h), at("Charlie", "Note"));
+        h.state_mut().run("edit.addField", json!({"layer": id, "name": "Extra", "type": "long"})).unwrap();
+        h.state_mut().run("edit.delete", Value::Null).unwrap();
+        h.run_steps(2);
+        assert_eq!(current(&h), at("Charlie", "Note"), "Bravo, above it, was deleted");
+        h.state_mut().run("edit.deleteField", json!({"layer": id, "field": "Note"})).unwrap();
+        h.run_steps(2);
+        assert!(h.state().table.current.is_none(), "its field is gone");
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Alpha", "Feature ID"));
+        h.state_mut().run("select.rows", json!({"layer": id, "rows": [0], "mode": "new"})).unwrap();
+        h.state_mut().run("edit.delete", Value::Null).unwrap();
+        h.run_steps(2);
+        assert!(h.state().table.current.is_none(), "its feature is gone");
+
+        // Another table, and another project, start with none.
+        let table = h.state_mut().run("layer.addDataText", json!({"fileName": "sites.csv", "text": "Name\nEcho\nFoxtrot\n"})).unwrap();
+        key(&mut h, ArrowDown);
+        assert!(h.state().table.current.is_some());
+        h.state_mut().session.table_layer = None;
+        h.state_mut().session.table_standalone = table["id"].as_u64().and_then(|id| u32::try_from(id).ok());
+        h.run_steps(2);
+        assert!(h.state().table.current.is_none(), "another table");
+        h.get_by_label("Echo").click();
+        h.run_steps(3);
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Foxtrot", "Name"), "a standalone table's cells too");
+        h.state_mut().run("project.new", Value::Null).unwrap();
+        h.run_steps(2);
+        assert!(h.state().table.current.is_none(), "another project");
+    }
+
+    /// The arrows are the table's only while it is the pane in use and nothing is being typed: with
+    /// the map in use they pan it; a text box keeps them; and a selected layout element is nudged
+    /// only while the layout is in use.
+    #[test]
+    fn the_cell_keys_are_the_tables_only_while_it_is_in_use() {
+        use crate::inuse::{Pane, pane};
+        use egui::Key::{ArrowDown, ArrowRight, Enter};
+        let (app, id) = places();
+        let mut h = window(app);
+        let center = |h: &Window| {
+            let at = h.state().session.map().camera.center_lonlat();
+            (at.x, at.y)
+        };
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        assert_eq!(pane(h.state()), Pane::Table);
+        let before = center(&h);
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Bravo", "Name"));
+        assert_eq!(center(&h), before, "the map doesn't pan too");
+
+        wheel(&mut h, ON_THE_VIEW, 1.0);
+        assert_eq!(pane(h.state()), Pane::View);
+        let before = center(&h);
+        key(&mut h, ArrowDown);
+        key(&mut h, Enter);
+        assert_eq!(current(&h), at("Bravo", "Name"), "the map is in use");
+        assert!(h.state().table.editing.is_none());
+        assert_ne!(center(&h), before, "the arrow pans the map");
+
+        // In the filter box the arrows move its cursor, and Enter leaves the cell alone.
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        let row = h.get_by_label("Selected only").rect().center().y;
+        let inputs = h.query_all_by_role(egui::accesskit::Role::TextInput);
+        let filter: Vec<_> = inputs.filter(|n| (n.rect().center().y - row).abs() < 12.0).collect();
+        assert_eq!(filter.len(), 1, "the filter box is the text box in the table's toolbar");
+        filter[0].click();
+        h.run_steps(3);
+        assert!(h.ctx.egui_wants_keyboard_input(), "the cursor is in the filter box");
+        assert_eq!(pane(h.state()), Pane::Table);
+        key(&mut h, ArrowDown);
+        key(&mut h, ArrowRight);
+        assert_eq!(current(&h), at("Alpha", "Name"));
+        key(&mut h, Enter);
+        assert!(h.state().table.editing.is_none());
+
+        // A key the user bound to a command still runs it.
+        let bound = crate::keymap::Chord::parse("ArrowRight").unwrap();
+        h.state_mut().ui.keymap.assign(bound, "select.clear", Value::Null);
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        key(&mut h, ArrowRight);
+        assert!(h.state().session.map().layer(id).unwrap().selection.is_empty(), "the shortcut ran");
+        assert_eq!(current(&h), at("Alpha", "Name"), "and the cell stayed");
+        h.state_mut().ui.keymap.remove(bound);
+
+        // A layout's element selected: the arrows are the cells' while the table is in use.
+        h.state_mut().run("layout.new", json!({"name": "Sheet"})).unwrap();
+        let li = h.state().session.active_layout.unwrap();
+        let title = h.state().session.project.layouts[li].elements.iter().find(|e| e.name == "Title").unwrap().id;
+        h.run_steps(3);
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        h.state_mut().layout.selected = Some(title);
+        h.run_steps(2);
+        let place = |h: &Window| {
+            let e = h.state().session.project.layouts[li].element(title).unwrap();
+            (e.x, e.y)
+        };
+        let before = place(&h);
+        key(&mut h, ArrowDown);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, ArrowDown);
+        h.run_steps(2);
+        assert_eq!(current(&h), at("Bravo", "Name"));
+        assert_eq!(place(&h), before, "no nudge, with Shift or without");
+        wheel(&mut h, ON_THE_VIEW, 1.0);
+        assert_eq!(pane(h.state()), Pane::View);
+        key(&mut h, ArrowDown);
+        assert_ne!(place(&h), before, "the layout is in use");
+        assert_eq!(current(&h), at("Bravo", "Name"));
+    }
+
+    /// Enter edits the current cell as a double-click does: the value typed is kept, Escape leaves
+    /// it, a held Enter doesn't reopen it, and Feature ID or a dialog up leave Enter alone.
+    #[test]
+    fn enter_edits_the_current_cell() {
+        use egui::Key::{ArrowDown, ArrowLeft, Enter, Escape};
+        let (app, id) = places();
+        let mut h = window(app);
+        let name = |h: &Window, row: usize| h.state().session.map().layer(id).unwrap().dataset.value(row, 0).to_string();
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        let selected = h.state().session.map().layer(id).unwrap().selection.clone();
+        key(&mut h, ArrowDown);
+        key(&mut h, Enter);
+        let fid = h.state().session.map().layer(id).unwrap().dataset.features.row(1).unwrap().id();
+        assert_eq!(h.state().table.editing.as_ref().map(|e| (e.fid, e.col)), Some((fid, 0)), "the current cell, not the selected");
+        h.event(egui::Event::Text(" two".into()));
+        h.run_steps(2);
+        // The arrows are the editor's.
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Bravo", "Name"));
+        // Enter held: it keeps the value, and its repeat doesn't open the cell again.
+        h.key_down(Enter);
+        h.run_steps(2);
+        h.key_down(Enter);
+        h.run_steps(2);
+        h.key_up(Enter);
+        h.run_steps(2);
+        assert_eq!(name(&h, 1), "Bravo two");
+        assert!(h.state().table.editing.is_none(), "the editor closed");
+        assert_eq!(current(&h), at("Bravo two", "Name"), "still the current cell");
+        assert_eq!(h.state().session.map().layer(id).unwrap().selection, selected);
+
+        key(&mut h, Enter);
+        h.event(egui::Event::Text(" no".into()));
+        h.run_steps(2);
+        key(&mut h, Escape);
+        assert!(h.state().table.editing.is_none());
+        assert_eq!(name(&h, 1), "Bravo two", "Escape leaves it");
+        key(&mut h, ArrowDown);
+        assert_eq!(current(&h), at("Charlie", "Name"), "the arrows are the table's again");
+
+        // With editing turned off it opens, and keeping the value says why it can't.
+        h.state_mut().run("edit.enable", json!({"on": false})).unwrap();
+        let mark = h.state().session.notice_mark();
+        key(&mut h, Enter);
+        h.event(egui::Event::Text("x".into()));
+        h.run_steps(2);
+        key(&mut h, Enter);
+        assert_eq!(name(&h, 2), "Charlie");
+        assert!(h.state().session.notices_since(mark).iter().any(|n| n.text.contains("editing is turned off")));
+        h.state_mut().run("edit.enable", json!({"on": true})).unwrap();
+
+        // A dialog that is up has Enter.
+        h.state_mut().run("ui.dialog", json!({"name": "bookmark"})).unwrap();
+        h.run_steps(3);
+        key(&mut h, Enter);
+        assert!(h.state().table.editing.is_none(), "Enter was the dialog's");
+        h.state_mut().dialogs.open = None;
+        h.run_steps(2);
+
+        // Feature ID can't be edited.
+        h.get_by_label("Alpha").click();
+        h.run_steps(3);
+        key(&mut h, ArrowLeft);
+        assert_eq!(current(&h), at("Alpha", "Feature ID"));
+        key(&mut h, Enter);
+        assert!(h.state().table.editing.is_none());
+    }
+
+    /// The table scrolls, down and sideways, to keep the current cell in view, and Enter scrolls
+    /// back to a cell scrolled away from before it edits it.
+    #[test]
+    fn the_table_scrolls_to_the_current_cell() {
+        use egui::Key::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Enter};
+        let names: Vec<String> = (0..14).map(|c| format!("field{c}")).collect();
+        let mut ds =
+            Dataset::new("Grid", rustgis_engine::data::GeometryType::Point, fields(&names.iter().map(String::as_str).collect::<Vec<_>>()));
+        for r in 0..200 {
+            ds.push(None, (0..14).map(|c| V::Text(format!("r{r}c{c}"))).collect());
+        }
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let id = app.session.map_mut().add_dataset(ds);
+        app.session.table_layer = Some(id);
+        app.run("edit.enable", json!({"on": true})).unwrap();
+        let mut h = window(app);
+        h.get_by_label("r0c0").click();
+        h.run_steps(3);
+        // Where the table's columns start, right of the Layers pane.
+        let left = h.get_by_label("Feature ID").rect().left() - 8.0;
+        // Drawn inside the table: right of its edge, below the column headers and above the
+        // status bar.
+        let in_view = |h: &Window, cell: &str| {
+            let header = h.get_by_label("Feature ID").rect().bottom();
+            let Some(r) = h.query_by_label(cell).map(|n| n.rect()) else { return false };
+            r.left() >= left && r.right() <= 1200.0 && r.top() >= header && r.bottom() <= 875.0
+        };
+        // A key, and the frames in which the scroll it asks for is drawn.
+        let step = |h: &mut Window, pressed: egui::Key| {
+            key(h, pressed);
+            h.run_steps(2);
+        };
+        assert!(in_view(&h, "r0c0") && !in_view(&h, "r40c0") && !in_view(&h, "r0c13"));
+        for row in 1..=40 {
+            step(&mut h, ArrowDown);
+            assert!(in_view(&h, &format!("r{row}c0")), "row {row} is in view");
+        }
+        for column in 1..14 {
+            step(&mut h, ArrowRight);
+            assert!(in_view(&h, &format!("r40c{column}")), "column {column} is in view");
+        }
+        for column in (0..13).rev() {
+            step(&mut h, ArrowLeft);
+            assert!(in_view(&h, &format!("r40c{column}")), "column {column} is back in view");
+        }
+        step(&mut h, ArrowLeft);
+        let id_header = h.get_by_label("Feature ID").rect();
+        assert!(id_header.left() >= left, "the Feature ID column is in view: {id_header:?}");
+        step(&mut h, ArrowRight);
+        for row in (0..40).rev() {
+            step(&mut h, ArrowUp);
+            assert!(in_view(&h, &format!("r{row}c0")), "row {row} is back in view");
+        }
+
+        // Scrolled far from the cell, Enter scrolls back and the editor takes what is typed.
+        let on_table = h.get_by_label("r2c3").rect().center();
+        wheel(&mut h, on_table, -60.0);
+        assert!(h.query_by_label("r0c0").is_none(), "scrolled away");
+        key(&mut h, Enter);
+        h.run_steps(4);
+        h.event(egui::Event::Text("!".into()));
+        h.run_steps(2);
+        key(&mut h, Enter);
+        let value = h.state().session.map().layer(id).unwrap().dataset.value(0, 0).to_string();
+        assert_eq!(value, "r0c0!");
+        assert!(in_view(&h, "r0c0!"), "and the table shows it");
     }
 
     fn fields(names: &[&str]) -> Vec<Field> {
@@ -762,16 +2029,120 @@ mod tests {
         // The table follows this project from here.
         prune_views(&mut app);
         let (id, fs) = table(&mut app);
+        let table_instance = Some(app.session.project.table(id).unwrap().instance_id());
         let mut v = ColumnView::default();
         v.hide(&fs, 0);
         app.table.views.insert(ViewKey::Table(id), v);
         prune_views(&mut app);
         assert_eq!(app.table.views.get(&ViewKey::Table(id)).map(|v| v.hidden_count(&fs)), Some(1), "kept in its project");
+        app.table.editing = Some(CellEdit::new(ViewKey::Table(id), 1, 0, "old draft".into(), &fs, table_instance));
         app.session.run("project.new", &json!({})).unwrap();
         let (again, _) = table(&mut app);
         assert_eq!(again, id, "the new project's table takes the same id");
         prune_views(&mut app);
         assert!(app.table.views.is_empty());
+        assert!(app.table.editing.is_none(), "a pending draft must not reach the new project's same-id table");
+    }
+
+    /// Schema changes and tool replacements discard a focused draft, but ordinary edits keep it.
+    #[test]
+    fn a_cell_draft_cannot_write_replaced_data() {
+        for change in ["schema", "replacement", "edit"] {
+            let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+            let added =
+                app.run("layer.addDataText", json!({"fileName": "draft.csv", "text": "gone,edited,victim\nA,B,C\nD,E,F\n"})).unwrap();
+            app.run("edit.enable", json!({"on": true})).unwrap();
+            let id = added["id"].as_u64().unwrap() as u32;
+            app.session.table_standalone = Some(id);
+            let fields = app.session.project.tables[0].dataset.fields.clone();
+            let fid = app.session.project.tables[0].dataset.features[0].id;
+            let table_instance = Some(app.session.project.tables[0].instance_id());
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).with_max_steps(64).build_ui_state(
+                |ui, app: &mut RustGisApp| {
+                    let ctx = ui.ctx().clone();
+                    app.logic(&ctx);
+                    app.ui(ui);
+                },
+                app,
+            );
+            h.run_steps(4);
+            h.state_mut().table.editing = Some(CellEdit::new(ViewKey::Table(id), fid, 1, "B".into(), &fields, table_instance));
+            h.run_steps(2);
+            h.event(egui::Event::Text(" draft".into()));
+            h.run_steps(2);
+            match change {
+                "schema" => {
+                    h.state_mut().session.run("edit.deleteField", &json!({"table": id, "field": "gone"})).unwrap();
+                }
+                "replacement" => {
+                    let mut data = h.state().session.project.table(id).unwrap().dataset.clone();
+                    data.features[0].attrs[1] = V::Text("replacement".into());
+                    assert_eq!(h.state_mut().session.project.put_table(data), id);
+                }
+                _ => {
+                    h.state_mut()
+                        .session
+                        .run("edit.setValue", &json!({"table": id, "row": 1, "field": "edited", "value": "ordinary edit"}))
+                        .unwrap();
+                }
+            }
+            h.key_press(egui::Key::Enter);
+            h.run_steps(4);
+            let data = &h.state().session.project.tables[0].dataset;
+            assert_eq!(data.value(0, data.field_index("victim").unwrap()).to_string(), "C");
+            assert_eq!(
+                data.value(0, data.field_index("edited").unwrap()).to_string(),
+                match change {
+                    "replacement" => "replacement",
+                    "edit" => "B draft",
+                    _ => "B",
+                }
+            );
+            assert!(h.state().table.editing.is_none());
+        }
+    }
+
+    /// Deleting through the menu clears sorting when the schema lands, including a sort picked
+    /// while the desktop worker is pending. Rendering alone deliberately does not land the job.
+    #[test]
+    fn deleting_a_field_from_its_menu_clears_the_sort() {
+        for background in [false, true] {
+            let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+            let added = app
+                .run("layer.addDataText", json!({"fileName": "columns.csv", "text": "alpha,beta,gamma,delta\n1,8,3,4\n2,7,4,5\n"}))
+                .unwrap();
+            app.session.table_standalone = Some(added["id"].as_u64().unwrap() as u32);
+            app.reads_off_frame = background;
+            let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).with_max_steps(64).build_ui_state(
+                |ui, app: &mut RustGisApp| {
+                    app.logic(&ui.ctx().clone());
+                    show(app, ui);
+                },
+                app,
+            );
+            h.run_steps(4);
+            h.state_mut().table.sort = Some((2, true));
+            h.run_steps(2);
+            h.get_by_label("alpha").click_secondary();
+            h.run_steps(2);
+            h.get_by_label("Delete Field").click();
+            h.run_steps(4);
+            if background {
+                assert!(h.state().session.project.tables[0].dataset.field_index("alpha").is_some());
+                assert_eq!(h.state().table.sort, Some((2, true)), "queuing is not a schema change");
+                h.state_mut().table.sort = Some((2, false));
+                h.run_steps(2);
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                while crate::readjob::showing(h.state()) {
+                    assert!(std::time::Instant::now() < end);
+                    crate::readjob::land(h.state_mut());
+                    std::thread::sleep(std::time::Duration::from_millis(1)); // test-wait: legacy polling for field deletion completion
+                }
+                h.run_steps(2);
+            }
+            assert!(h.state().session.project.tables[0].dataset.field_index("alpha").is_none());
+            assert!(h.state().table.sort.is_none(), "the old index would now sort by delta instead of gamma");
+        }
     }
 
     /// Typing into a cell of a reordered table, with a column hidden before it, writes the field
@@ -863,5 +2234,403 @@ mod tests {
         ] {
             assert_eq!(fits(text, ty), ok, "{text:?} as {ty:?}");
         }
+    }
+
+    #[test]
+    fn statistics_are_formatted_for_reading() {
+        assert_eq!(fmt_stat(1234567.0), "1,234,567");
+        assert_eq!(fmt_stat(-1234.5), "-1,234.5");
+        assert_eq!(fmt_stat(0.25), "0.25");
+        assert_eq!(fmt_stat(12.345678), "12.3457");
+        assert_eq!(fmt_stat(12345.678), "12,345.68");
+        assert_eq!(fmt_stat(0.0), "0");
+        assert_eq!(fmt_stat(1e20), "1e20");
+        let all = json!({"layer": "L", "field": "f", "selected": false, "rows": 1234});
+        assert_eq!(stats_coverage(&all), "All 1,234 rows");
+        let some = json!({"layer": "L", "field": "f", "selected": true, "rows": 12});
+        assert_eq!(stats_coverage(&some), "The 12 selected rows");
+        let numbers = json!({"kind": "number", "count": 3, "nulls": 1, "skipped": 0, "sum": 12000.5, "mean": 4000.1667, "min": 2.0, "max": 6.0, "stdDev": 1.5});
+        let lines = stats_lines(&numbers);
+        assert_eq!(lines.iter().find(|(n, _, _)| n == "Sum").map(|l| l.1.as_str()), Some("12,000.5"));
+        assert!(lines.iter().all(|(n, _, _)| n != "Not numbers"));
+        let text = json!({"kind": "text", "count": 3, "nulls": 0, "distinct": 2, "min": "a", "max": "b"});
+        let names: Vec<String> = stats_lines(&text).into_iter().map(|l| l.0).collect();
+        assert_eq!(names, ["Count", "Empty", "Distinct", "Minimum", "Maximum"]);
+    }
+
+    /// A count made here, not off the frame, is kept for the window too: the answer is not dropped.
+    #[test]
+    fn statistics_counted_at_once_are_kept_for_the_window() {
+        let mut app = RustGisApp::with_sample();
+        let id = app.session.map().layers.first().map(|l| l.id).unwrap();
+        let ds = &app.session.map().layer(id).unwrap().dataset;
+        let num = ds.fields.iter().find(|f| f.ty.is_numeric()).map(|f| f.name.clone()).expect("a number field");
+        assert!(app.table_stats_kept().is_none());
+        ask_statistics(&mut app, json!({"layer": id, "field": num}));
+        let kept = app.table_stats_kept().expect("kept at once");
+        assert_eq!(kept["field"], num);
+    }
+
+    /// Statistics… on a column answers in a window that names the rows it covers and shows the sum.
+    #[test]
+    fn the_statistics_window_shows_the_column_sum() {
+        let mut app = RustGisApp::with_sample();
+        let id = app.session.map().layers.first().map(|l| l.id).unwrap();
+        let ds = &app.session.map().layer(id).unwrap().dataset;
+        let num = ds.fields.iter().find(|f| f.ty.is_numeric()).map(|f| f.name.clone()).expect("a number field");
+        let rows = ds.features.len();
+        app.session.table_layer = Some(id);
+        let answer = app.run("table.statistics", json!({"layer": id, "field": num})).unwrap();
+        let sum = fmt_stat(answer["sum"].as_f64().unwrap());
+        statistics_landed(&mut app, crate::Landed::Ran(Ok(answer)));
+        assert!(app.table.stats.is_some(), "the answer is kept for the window");
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).with_max_steps(64).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        assert!(h.query_by_label(&sum).is_some(), "the sum {sum} is shown");
+        assert!(h.query_by_label(&format!("All {} rows", fmt_stat(rows as f64))).is_some());
+        // Closing the table drops the window.
+        h.state_mut().session.table_layer = None;
+        h.run_steps(2);
+        assert!(h.state().table.stats.is_none());
+    }
+
+    /// A whole-number sum from 1e15 up to 2^53 is grouped, not in scientific form, and the copy
+    /// holds the digits the window rounds.
+    #[test]
+    fn a_whole_sum_from_1e15_is_grouped_and_the_copy_keeps_the_digits() {
+        let whole = json!({"kind": "number", "count": 2, "nulls": 0, "skipped": 0, "sum": 2e15, "mean": 1e15,
+            "min": 1, "max": 1999999999999999_i64, "stdDev": 0.5});
+        let lines = stats_lines(&whole);
+        let of = |n: &str| lines.iter().find(|l| l.0 == n).map(|l| (l.1.clone(), l.2.clone()));
+        assert_eq!(of("Sum"), Some(("2,000,000,000,000,000".to_string(), json!(2e15).to_string())));
+        assert_eq!(of("Mean").map(|l| l.0).as_deref(), Some("1,000,000,000,000,000"));
+        let decimal = json!({"kind": "number", "count": 2, "nulls": 0, "skipped": 0, "sum": 12345.678, "mean": 0.1234567,
+            "min": 1.0, "max": 2.0, "stdDev": 0.5});
+        let lines = stats_lines(&decimal);
+        let of = |n: &str| lines.iter().find(|l| l.0 == n).map(|l| (l.1.clone(), l.2.clone()));
+        assert_eq!(of("Sum"), Some(("12,345.68".to_string(), "12345.678".to_string())));
+        assert_eq!(of("Mean"), Some(("0.123457".to_string(), "0.1234567".to_string())));
+    }
+
+    #[test]
+    fn a_tab_or_line_break_in_a_text_value_keeps_one_copied_line_per_statistic() {
+        let text = json!({"kind": "text", "count": 2, "nulls": 0, "distinct": 2, "min": "a\tb", "max": "c\r\nd"});
+        let lines = stats_lines(&text);
+        let copied = stats_tsv(&lines);
+        assert_eq!(copied.lines().count(), lines.len());
+        assert!(copied.lines().all(|l| l.matches('\t').count() == 1), "{copied}");
+        assert!(copied.contains("a b") && copied.contains("c  d"), "{copied}");
+    }
+
+    #[test]
+    fn whole_numbers_past_2_53_and_a_capped_distinct_count_are_shown_as_they_are() {
+        assert_eq!(fmt_whole(9_007_199_254_740_993), "9,007,199,254,740,993");
+        assert_eq!(fmt_whole(-1_234), "-1,234");
+        assert_eq!(fmt_whole(0), "0");
+        let numbers = json!({"kind": "number", "count": 2, "nulls": 0, "skipped": 0, "sum": 18_014_398_509_481_986_i64,
+            "mean": 9.0e15, "min": 9_007_199_254_740_993_i64, "max": "170141183460469231731687303715884105727", "stdDev": 0.0});
+        let lines = stats_lines(&numbers);
+        let of = |n: &str| lines.iter().find(|l| l.0 == n).map(|l| l.1.clone());
+        assert_eq!(of("Sum").as_deref(), Some("18,014,398,509,481,986"));
+        assert_eq!(of("Minimum").as_deref(), Some("9,007,199,254,740,993"));
+        assert_eq!(of("Maximum").as_deref(), Some("170,141,183,460,469,231,731,687,303,715,884,105,727"));
+        // A text column's minimum is text, never regrouped as a number.
+        let text =
+            json!({"kind": "text", "count": 1, "nulls": 0, "distinct": 100000, "distinctCapped": true, "min": "12345", "max": "12345"});
+        let lines = stats_lines(&text);
+        assert_eq!(lines.iter().find(|l| l.0 == "Distinct").map(|l| l.1.as_str()), Some("more than 100,000"));
+        assert_eq!(lines.iter().find(|l| l.0 == "Minimum").map(|l| l.1.as_str()), Some("12345"));
+        let exact = json!({"kind": "text", "count": 1, "nulls": 0, "distinct": 5, "min": "a", "max": "b"});
+        assert_eq!(stats_lines(&exact).iter().find(|l| l.0 == "Distinct").map(|l| l.1.as_str()), Some("5"));
+    }
+
+    /// The copy holds the counts as plain digits (a comma would read as a decimal in a spreadsheet),
+    /// and a capped distinct count keeps "more than" with the digits plain.
+    #[test]
+    fn copied_counts_are_plain_digits() {
+        let numbers = json!({"kind": "number", "count": 1234, "nulls": 1234, "skipped": 1234, "sum": 1.0, "mean": 1.0,
+            "min": 1.0, "max": 1.0, "stdDev": 0.0});
+        let lines = stats_lines(&numbers);
+        let of = |n: &str| lines.iter().find(|l| l.0 == n).map(|l| (l.1.clone(), l.2.clone()));
+        assert_eq!(of("Count"), Some(("1,234".to_string(), "1234".to_string())));
+        assert_eq!(of("Empty"), Some(("1,234".to_string(), "1234".to_string())));
+        assert_eq!(of("Not numbers"), Some(("1,234".to_string(), "1234".to_string())));
+        let text = json!({"kind": "text", "count": 1, "nulls": 0, "distinct": 100000, "distinctCapped": true, "min": "a", "max": "b"});
+        let lines = stats_lines(&text);
+        let of = |n: &str| lines.iter().find(|l| l.0 == n).map(|l| (l.1.clone(), l.2.clone()));
+        assert_eq!(of("Distinct"), Some(("more than 100,000".to_string(), "more than 100000".to_string())));
+    }
+
+    /// Statistics left from another project, map or layer instance are not shown.
+    #[test]
+    fn statistics_of_another_project_map_or_layer_are_not_kept() {
+        let mut app = RustGisApp::with_sample();
+        let id = app.session.map().layers.first().map(|l| l.id).unwrap();
+        let field = app.session.map().layer(id).unwrap().dataset.fields.iter().find(|f| f.ty.is_numeric()).map(|f| f.name.clone()).unwrap();
+        app.session.table_layer = Some(id);
+        let answer = app.run("table.statistics", json!({"layer": id, "field": field})).unwrap();
+        statistics_landed(&mut app, crate::Landed::Ran(Ok(answer)));
+        let st = app.table.stats.as_ref().unwrap();
+        assert!(st.of(&app, Some(id)), "the table it was run on");
+        assert!(!st.of(&app, Some(id + 1000)), "another layer");
+        assert!(!st.of(&app, None), "no table");
+        let mut other_project = ColumnStats {
+            layer: st.layer,
+            instance: st.instance,
+            opened: st.opened + 1,
+            map: st.map,
+            rows: st.rows.clone(),
+            selection: st.selection.clone(),
+            answer: Value::Null,
+        };
+        assert!(!other_project.of(&app, Some(id)), "another project");
+        other_project.opened = st.opened;
+        other_project.map += 1;
+        assert!(!other_project.of(&app, Some(id)), "another map");
+        other_project.map = st.map;
+        other_project.instance += 1;
+        assert!(!other_project.of(&app, Some(id)), "a layer that took the id of another");
+        // A project opened between two frames drops it with the views.
+        app.session.opened += 1;
+        prune_views(&mut app);
+        assert!(app.table.stats.is_none());
+    }
+
+    /// Of two columns of one name, Statistics… counts the one chosen, by its place.
+    #[test]
+    fn statistics_of_a_second_column_of_the_same_name_count_that_column() {
+        use rustgis_engine::data::{Field, FieldType, GeometryType};
+        let mut app = RustGisApp::with_sample();
+        let mut ds =
+            Dataset::new("twins", GeometryType::Point, vec![Field::new("v", FieldType::Double), Field::new("v", FieldType::Double)]);
+        ds.push(None, vec![V::Float(1.0), V::Float(100.0)]);
+        rustgis_engine::cmd::layer::add_dataset(&mut app.session, ds);
+        let id = app.session.map().layer_by_name("twins").map(|l| l.id).unwrap();
+        let second = app.run("table.statistics", json!({"layer": id, "field": "v", "index": 1})).unwrap();
+        assert_eq!((second["sum"].clone(), second["index"].clone()), (json!(100.0), json!(1)));
+        let by_name = app.run("table.statistics", json!({"layer": id, "field": "v"})).unwrap();
+        assert_eq!(by_name["sum"], 1.0, "by name alone, the first");
+    }
+
+    /// Statistics kept for a layer stop showing once a value is edited or a row is added: the
+    /// window would otherwise keep a sum the layer no longer has.
+    #[test]
+    fn statistics_stop_showing_once_the_layers_rows_change() {
+        use rustgis_engine::data::{FieldType, GeometryType};
+        let mut app = RustGisApp::with_sample();
+        let mut ds = Dataset::new("counted", GeometryType::Point, vec![Field::new("n", FieldType::Integer)]);
+        ds.push(None, vec![V::Int(1)]);
+        ds.push(None, vec![V::Int(2)]);
+        let id = rustgis_engine::cmd::layer::add_dataset(&mut app.session, ds);
+        let answer = app.run("table.statistics", json!({"layer": id, "field": "n"})).unwrap();
+        statistics_landed(&mut app, crate::Landed::Ran(Ok(answer)));
+        assert!(app.table.stats.as_ref().is_some_and(|s| s.of(&app, Some(id))), "kept while the rows are as counted");
+        app.session.run("edit.setValue", &json!({"layer": id, "row": 0, "field": "n", "value": 7})).unwrap();
+        assert!(app.table.stats.as_ref().is_some_and(|s| !s.of(&app, Some(id))), "an edited value changes the rows counted");
+        let answer = app.run("table.statistics", json!({"layer": id, "field": "n"})).unwrap();
+        statistics_landed(&mut app, crate::Landed::Ran(Ok(answer)));
+        assert_eq!(app.table.stats.as_ref().map(|s| s.answer["sum"].clone()), Some(json!(9.0)), "counted again after the edit");
+        let added = json!({"layer": id, "geometry": {"type": "Point", "coordinates": [1.0, 2.0]}, "attributes": {"n": 5}});
+        app.session.run("edit.addFeature", &added).unwrap();
+        assert!(app.table.stats.as_ref().is_some_and(|s| !s.of(&app, Some(id))), "an added row changes the rows counted");
+    }
+
+    #[test]
+    fn selected_statistics_stop_matching_when_the_selection_changes() {
+        use rustgis_engine::data::{FieldType, GeometryType};
+        for selected in [false, true] {
+            let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+            let mut ds = Dataset::new("counted", GeometryType::Point, vec![Field::new("n", FieldType::Integer)]);
+            ds.push(None, vec![V::Int(1)]);
+            ds.push(None, vec![V::Int(2)]);
+            let id = rustgis_engine::cmd::layer::add_dataset(&mut app.session, ds);
+            app.session.table_layer = Some(id);
+            app.session.map_mut().layer_mut(id).unwrap().selection = vec![0];
+            let answer = app.run("table.statistics", json!({"layer":id,"field":"n","selected":selected})).unwrap();
+            statistics_landed(&mut app, crate::Landed::Ran(Ok(answer)));
+            assert!(app.table.stats.as_ref().unwrap().of(&app, Some(id)));
+            app.session.map_mut().layer_mut(id).unwrap().selection = vec![1];
+            let mut output = egui::Context::default().run_ui(Default::default(), |ui| show(&mut app, ui));
+            output.textures_delta.clear();
+            assert_eq!(app.table.stats.is_some(), !selected, "only the selected-row window closes");
+        }
+    }
+
+    /// Replacing the project via `open_peer_text` prunes stale column views from the previous project.
+    #[test]
+    fn peer_project_replacement_prunes_stale_table_views() {
+        let mut app = RustGisApp::with_sample();
+        prune_views(&mut app);
+        let layer = app.session.map().layers.iter().find(|l| l.name == "Countries").unwrap();
+        let mut v = ColumnView::default();
+        v.hide(&layer.dataset.fields, 0);
+        app.table.views.insert(ViewKey::Layer(layer.instance_id()), v);
+        assert_eq!(app.table.views.len(), 1);
+
+        let (text, _) = rustgis_engine::Project::default().saved_text(None).unwrap();
+        app.open_peer_text(&text).unwrap();
+        assert!(app.table.views.is_empty(), "open_peer_text must prune stale table views");
+    }
+
+    /// Attribute table mutations (`edit.setValue`, `edit.delete`, `edit.addFeature`,
+    /// `edit.deleteField`) must not run while the table pane holds an extra `Dataset` clone.
+    #[test]
+    fn attribute_table_drops_dataset_borrow_before_mutating_commands() {
+        use rustgis_engine::data::{FieldType, GeometryType};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+
+        let sample_ds = || {
+            let mut ds = Dataset::new(
+                "Parcels",
+                GeometryType::Point,
+                vec![Field::new("name", FieldType::Text), Field::new("code", FieldType::Integer)],
+            );
+            for i in 0..8 {
+                ds.push(None, vec![V::Text(format!("Parcel {i}")), V::Int(i)]);
+            }
+            ds
+        };
+
+        // 1. Cell edit (`edit.setValue`): only live + Undo snapshot (2), no extra table clone.
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let id = app.session.map_mut().add_dataset(sample_ds());
+        app.session.table_layer = Some(id);
+        app.session.map_mut().editing.settings.enabled = true;
+        let ds_ref = &app.session.map().layer(id).unwrap().dataset;
+        let fid0 = ds_ref.features[0].id;
+        let schema = ds_ref.fields.clone();
+        let key = ViewKey::Layer(app.session.map().layer(id).unwrap().instance_id());
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(2);
+        h.state_mut().table.editing = Some(CellEdit::new(key, fid0, 0, "Parcel 0".into(), &schema, None));
+        h.run_steps(2);
+        h.event(egui::Event::Text("X".into()));
+        h.run_steps(2);
+        let weak = h.state().session.map().layer(id).unwrap().dataset.features.allocation_key();
+        assert_eq!(weak.strong_count(), 1);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_c = Arc::clone(&seen);
+        let weak_c = weak.clone();
+        h.key_press(egui::Key::Enter);
+        let ((), fired) = rustgis_engine::data::before_rows_copy(
+            Box::new(move || {
+                seen_c.store(weak_c.strong_count(), Ordering::SeqCst);
+            }),
+            || h.step(),
+        );
+        assert!(fired);
+        assert_eq!(seen.load(Ordering::SeqCst), 2, "table::show must not hold an extra Dataset Arc across edit.setValue");
+        h.run_steps(1);
+        assert_eq!(h.state().session.map().layer(id).unwrap().dataset.value(0, 0).to_string(), "Parcel 0X");
+
+        // 2. Toolbar Delete (`edit.delete`): only live + Undo snapshot (2), no extra table clone.
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let id = app.session.map_mut().add_dataset(sample_ds());
+        app.session.table_layer = Some(id);
+        app.session.active_layer = Some(id);
+        app.session.map_mut().editing.settings.enabled = true;
+        app.session.map_mut().layer_mut(id).unwrap().selection = vec![0];
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(2);
+        let weak = h.state().session.map().layer(id).unwrap().dataset.features.allocation_key();
+        assert_eq!(weak.strong_count(), 1);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_c = Arc::clone(&seen);
+        let weak_c = weak.clone();
+        h.get_by_label("Delete selected rows").click();
+        let ((), fired) = rustgis_engine::data::before_rows_copy(
+            Box::new(move || {
+                seen_c.store(weak_c.strong_count(), Ordering::SeqCst);
+            }),
+            || h.step(),
+        );
+        assert!(fired);
+        assert_eq!(seen.load(Ordering::SeqCst), 2, "table::show must not hold an extra Dataset Arc across edit.delete");
+
+        // 3. Standalone table Add row (`edit.addFeature`) and Delete Field (`edit.deleteField`).
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let mut tb_ds =
+            Dataset::new("Notes", GeometryType::None, vec![Field::new("alpha", FieldType::Text), Field::new("beta", FieldType::Text)]);
+        tb_ds.push(None, vec![V::Text("a".into()), V::Text("b".into())]);
+        let tid = app.session.project.add_table(tb_ds);
+        app.session.table_standalone = Some(tid);
+        app.session.map_mut().editing.settings.enabled = true;
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(2);
+        let weak = h.state().session.project.table(tid).unwrap().dataset.features.allocation_key();
+        assert_eq!(weak.strong_count(), 1);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_c = Arc::clone(&seen);
+        let weak_c = weak.clone();
+        h.get_by_label("Add row").click();
+        let ((), fired) = rustgis_engine::data::before_rows_copy(
+            Box::new(move || {
+                seen_c.store(weak_c.strong_count(), Ordering::SeqCst);
+            }),
+            || h.step(),
+        );
+        assert!(fired);
+        assert_eq!(seen.load(Ordering::SeqCst), 2, "table::show must not hold an extra Dataset Arc across edit.addFeature");
+
+        // Fresh table for Delete Field so Undo starts empty.
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        let mut tb_ds =
+            Dataset::new("Notes", GeometryType::None, vec![Field::new("alpha", FieldType::Text), Field::new("beta", FieldType::Text)]);
+        tb_ds.push(None, vec![V::Text("a".into()), V::Text("b".into())]);
+        let tid = app.session.project.add_table(tb_ds);
+        app.session.table_standalone = Some(tid);
+        app.session.map_mut().editing.settings.enabled = true;
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                app.logic(&ui.ctx().clone());
+                show(app, ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        h.get_by_label("alpha").click_secondary();
+        h.run_steps(2);
+        let weak = h.state().session.project.table(tid).unwrap().dataset.features.allocation_key();
+        assert_eq!(weak.strong_count(), 1);
+        let seen = Arc::new(AtomicUsize::new(0));
+        let seen_c = Arc::clone(&seen);
+        let weak_c = weak.clone();
+        h.get_by_label("Delete Field").click();
+        let ((), fired) = rustgis_engine::data::before_rows_copy(
+            Box::new(move || {
+                seen_c.store(weak_c.strong_count(), Ordering::SeqCst);
+            }),
+            || h.step(),
+        );
+        assert!(fired);
+        assert_eq!(seen.load(Ordering::SeqCst), 2, "table::show must not hold an extra Dataset Arc across edit.deleteField");
     }
 }

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::{b, f, ps};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::render::rustgis_tiles::s3;
-use crate::render::rustgis_tiles::stac::{self, Item, Search};
+use crate::render::rustgis_tiles::stac::{self, Item, Search, area};
 use crate::{CmdResult, CommandSpec as C, Session};
 
 pub fn commands() -> Vec<C> {
@@ -15,12 +15,12 @@ pub fn commands() -> Vec<C> {
             .view()
             .params(r#"{"url"?: "a STAC API (default: Earth Search, https://earth-search.aws.element84.com/v1; Planetary Computer: https://planetarycomputer.microsoft.com/api/stac/v1), or a static catalog's catalog.json or collection.json (its child catalogs and collections are listed)", "connection"?: "as service.add: the saved web-service connection whose login the request uses"}"#),
         C::new("stac.search", "STAC Search", "Home › Add › Web Data › STAC Search", search).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
-            r#"{"url"?: "a STAC API (default: Earth Search), or a static catalog's catalog.json or collection.json (walked from there, at most 400 documents)", "collections"?: id | [ids] (APIs), "bbox"?: [west, south, east, north] | "view" (the map's extent), "datetime"?: "2024-06-01" | "2024-06-01/2024-06-30", "limit"?: 1–200 (default 10), "maxCloud"?: percent, "sortby"?: "eo:cloud_cover" | "-datetime" (APIs that sort), "phase"?: "pre" | "post" (static catalogs of events), "properties"?: bool (every property of each item, not only its date and cloud cover; default false), "footprints"?: bool (adds the items' footprints as a layer, default true), "connection"?: "as service.add: the saved web-service connection whose login the request uses"}"#,
+            r#"{"url"?: "a STAC API (default: Earth Search), or a static catalog's catalog.json or collection.json (walked from there, at most 400 documents)", "collections"?: id | [ids] (APIs), "bbox"?: [west, south, east, north] | "view" (the map's extent), "intersects"?: GeoJSON (a geometry, a feature or a collection of features, as stac.area returns) | "selection" (the selected features of "layer"): the search area, which replaces bbox; only the highest dimension present is kept (polygons, then lines, then points) and what is left out is reported, "layer"?: the layer (name or id) whose selection "selection" uses (default the active layer), "buffer"?: the distance to widen an intersects point or line into a polygon (default 0), "unit"?: "Meters" | "Feet" | "Kilometers" | "Miles" (the buffer's unit, default Meters), "datetime"?: "2024-06-01" | "2024-06-01/2024-06-30", "limit"?: 1–200 (default 10), "maxCloud"?: percent, "sortby"?: "eo:cloud_cover" | "-datetime" (APIs that sort), "phase"?: "pre" | "post" (static catalogs of events), "properties"?: bool (every property of each item, not only its date and cloud cover; default false), "footprints"?: bool (adds the items' footprints as a layer, default true), "connection"?: "as service.add: the saved web-service connection whose login the request uses"}"#,
         ),
         C::new("stac.addFootprints", "Add STAC Footprints", "Home › Add › Web Data › STAC Search", add_footprints_cmd).roles(&[]).effects(crate::policy::Effects::NONE)
             .params(r#"{"footprints": GeoJSON FeatureCollection (items' footprints, as STAC Search finds them), "name"?: text}"#),
         C::new("stac.addCube", "Add STAC Data Cube", "Home › Add › Web Data › STAC Search", add_cube).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
-            r#"{"url"?: a STAC API (default: Earth Search), or the collection.json of a static collection laid out by date (JAXA Earth's), "collection": id, "asset": key (a band, such as NDVI), "bbox"?: [west, south, east, north] | "view" (default: the map's extent), "start", "end": dates, "maxCloud"?: percent, "range"?: [low, high] (the values shown from black to white, in the asset's own units after its raster:bands scale and offset, the same for every date and tile; default: each file's 2nd–98th percentile), "name"?: text, "connection"?: "as service.add: the saved web-service connection whose login the request uses"} → a tile layer per tile of the grid the items cover, each a file per date following the time slider, which turns on over their dates when it is off (desktop)"#,
+            r#"{"url"?: a STAC API (default: Earth Search), or the collection.json of a static collection laid out by date (JAXA Earth's), "collection": id, "asset": key (a band, such as NDVI), "bbox"?: [west, south, east, north] | "view" (default: the map's extent), "start", "end": dates, "maxCloud"?: percent, "range"?: [low, high] (the values shown from black to white, in the asset's own units after its raster:bands scale and offset, the same for every date and tile; default: each file's 2nd–98th percentile) | "auto" (one range for every date and tile, the 2nd–98th percentiles of a sample: the newest file of up to four tiles, read at an overview), "name"?: text, "attribution"?: text, at most 500 characters (the credit its tile layers show, as in tiles.add), "connection"?: "as service.add: the saved web-service connection whose login the request uses"} → a tile layer per tile of the grid the items cover, each a file per date following the time slider, which turns on over their dates when it is off (desktop)"#,
         ),
         C::new("stac.addAsset", "Add STAC Asset", "Home › Add › Web Data › STAC Search", add_asset).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r#"{"item": a STAC item (as stac.search returns it) | "url": an item's address (Planetary Computer assets are signed), "asset"?: key (default: visual, else the first GeoTIFF, else the first data asset), "name"?: text, "connection"?: "as service.add"}"#,
@@ -63,11 +63,12 @@ pub fn search_params(s: &Session, p: &Value) -> Result<Search, String> {
         limit: f(p, "limit").map(|l| l.clamp(1.0, stac::MAX_ITEMS as f64) as usize).unwrap_or(10),
         max_cloud: f(p, "maxCloud"),
         sortby: ps(p, "sortby").map(str::to_string),
+        intersects: None,
     })
 }
 
 /// The map's extent in longitude/latitude, within the globe.
-fn view(s: &Session) -> Result<[f64; 4], String> {
+pub fn view(s: &Session) -> Result<[f64; 4], String> {
     let e = super::workspace::view_extent(s);
     if e.is_empty() {
         return Err("the map's extent isn't known; give bbox".into());
@@ -128,20 +129,71 @@ pub(super) fn collections(s: &mut Session, p: &Value) -> CmdResult {
         } else {
             stac::collections_url(&api)
         };
-        let bytes = crate::render::rustgis_tiles::cache::download_blocking(&url)?;
-        collections_json(&api, &bytes)
+        let fetched = crate::render::rustgis_tiles::cache::download_blocking_with_origin(&url)?;
+        collections_json_from_origin(s, &api, &fetched.bytes, &fetched.origin)
     }
 }
 
-pub(super) fn collections_json(api: &str, bytes: &[u8]) -> CmdResult {
+pub(super) fn collections_json(s: &mut Session, api: &str, bytes: &[u8]) -> CmdResult {
+    collections_json_from_origin(s, api, bytes, &crate::render::rustgis_tiles::address::Origin::named(api))
+}
+
+/// The notices for the catalog links a listing left out: `refused` by the document's network
+/// reach, `skipped` for their addresses, and `omitted` past the listing limit, in that order and
+/// only those that happened. Callers give them the severity they need.
+pub(crate) fn catalog_link_notes(refused: usize, skipped: usize, omitted: usize) -> Vec<String> {
+    [
+        (refused, "was refused by the document's network reach", "were refused by the document's network reach"),
+        (
+            skipped,
+            "was left out because its address is missing, invalid or not HTTP(S)",
+            "were left out because their addresses are missing, invalid or not HTTP(S)",
+        ),
+        (omitted, "was left out because the listing limit was reached", "were left out because the listing limit was reached"),
+    ]
+    .into_iter()
+    .filter(|(n, ..)| *n > 0)
+    .map(|(n, one, many)| if n == 1 { format!("1 catalog link {one}") } else { format!("{n} catalog links {many}") })
+    .collect()
+}
+
+fn collections_json_from_origin(
+    s: &mut Session,
+    api: &str,
+    bytes: &[u8],
+    origin: &crate::render::rustgis_tiles::address::Origin,
+) -> CmdResult {
     if stac::catalog::is_static(api) {
-        let c = stac::catalog::parse_children(bytes, api)?;
-        return Ok(
-            json!({"count": c.len(), "static": true, "collections": c.iter().map(|c| json!({"id": c.url, "title": c.title})).collect::<Vec<_>>()}),
-        );
+        let listing = stac::catalog::parse_children_noted(bytes, origin)?;
+        for note in catalog_link_notes(listing.refused, listing.skipped, listing.omitted) {
+            s.warn(note);
+        }
+        let c = listing.links;
+        let mut out = json!({"count": c.len(), "static": true, "collections": c.iter().map(|c| json!({"id": c.url, "title": c.title})).collect::<Vec<_>>()});
+        if listing.refused > 0 || listing.omitted > 0 || listing.skipped > 0 {
+            out["truncated"] = json!(true);
+        }
+        return Ok(out);
     }
     let c = stac::parse_collections(bytes)?;
     Ok(json!({"count": c.len(), "collections": c.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>()}))
+}
+
+/// The search `p` describes, limited to the shape it names (`intersects`, widened by `buffer`),
+/// which replaces its bbox.
+pub fn search_with_area(s: &mut Session, p: &Value) -> Result<(Search, Option<area::Area>), String> {
+    let mut search = search_params(s, p)?;
+    let area = super::stac_area::from_params(s, p)?;
+    if let Some(a) = &area {
+        if super::stac_area::names_bbox(p) {
+            s.warn("bbox (or view) is not used: the search area replaces it");
+        }
+        search.bbox = None;
+        search.intersects = Some(a.geometry.clone());
+    } else if p.get("buffer").is_some_and(|b| !b.is_null()) {
+        s.warn("buffer is not used: it widens the search area (intersects), and none was given");
+    }
+    Ok((search, area))
 }
 
 fn search(s: &mut Session, p: &Value) -> CmdResult {
@@ -149,19 +201,58 @@ fn search(s: &mut Session, p: &Value) -> CmdResult {
     if stac::catalog::is_static(&api) {
         return search_static(s, p, &api);
     }
-    let url = stac::search_url(&api, &search_params(s, p)?)?;
+    let (search, area) = search_with_area(s, p)?;
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (s, url);
+        let _ = (s, area, search);
         Err("in the web app, search STAC with Home › Add › Web Data › STAC Search".into())
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let bytes = crate::render::rustgis_tiles::cache::download_blocking(&url)?;
-        let (items, next) = stac::parse_items(&bytes, &url)?;
+        // A shape goes in the body of a POST, which has no limit that matters; a server that
+        // refuses it is asked again in the query, when the shape is short enough for one.
+        let (fetched, posted) = if search.intersects.is_some() {
+            let post = stac::search_post_url(&api);
+            let body = stac::search_body(&search)?.to_string();
+            match crate::render::rustgis_tiles::cache::post_json_named_blocking_with_origin(&post, &body) {
+                Ok(fetched) => (fetched, true),
+                Err(e) => {
+                    let url = stac::search_url(&api, &search).map_err(|_| e.clone())?;
+                    (crate::render::rustgis_tiles::cache::download_blocking_with_origin(&url).map_err(|_| e)?, false)
+                }
+            }
+        } else {
+            let url = stac::search_url(&api, &search)?;
+            (crate::render::rustgis_tiles::cache::download_blocking_with_origin(&url)?, false)
+        };
+        let bytes = fetched.bytes;
+        let origin = fetched.origin;
+        let (items, next) = stac::parse_items_from_origin(&bytes, &origin)?;
+        // A POST's next link is a request with a body, which is not an address to give back.
+        let next = if posted {
+            // `parse_items` drops a POST link, so the answer itself says whether there are more.
+            let more = stac::has_next(&bytes) || stac::parse_matched(&bytes).is_some_and(|m| m > items.len() as u64);
+            if more {
+                s.warn(format!("more items meet the search area than the {} loaded: raise limit or narrow the search", items.len()));
+            }
+            None
+        } else {
+            // `parse_items` drops a next link the reach refuses: said, so the missing page isn't taken for none.
+            if stac::next_refused(&bytes, &origin) {
+                s.warn("the answer's next page link is refused (it points where this search may not read), so only this page is loaded");
+            }
+            next
+        };
+        // An API without the sort extension may ignore a sort instead of refusing it.
+        if let Some(note) = sort_ignored(&items, search.sortby.as_deref()).or_else(|| sort_unchecked(&items, search.sortby.as_deref())) {
+            s.warn(note);
+        }
         let all = b(p, "properties").unwrap_or(false);
         let mut out =
             json!({"count": items.len(), "items": items.iter().map(|i| stac::item_json_with(i, all)).collect::<Vec<_>>(), "next": next});
+        if let Some(a) = &area {
+            out["intersects"] = area::to_geojson(&a.geometry);
+        }
         if b(p, "footprints").unwrap_or(true)
             && let Some(id) = add_footprints(s, &items, "STAC footprints")?
         {
@@ -174,10 +265,37 @@ fn search(s: &mut Session, p: &Value) -> CmdResult {
     }
 }
 
+/// What to warn when the items an API answered are visibly not in the order asked for (an API
+/// without the sort extension may ignore a sort rather than refuse it); none when they are in
+/// order or it can't be told. Only the desktop searches here (the web app searches from its pane).
+#[cfg(not(target_arch = "wasm32"))]
+fn sort_ignored(items: &[Item], sortby: Option<&str>) -> Option<String> {
+    (stac::sort_followed(items, sortby) == Some(false)).then(|| {
+        format!(
+            "sortby {} was not followed: the items are not in that order, so this API may not sort (its first {} items are shown in its own order)",
+            sortby.unwrap_or("").trim(),
+            items.len()
+        )
+    })
+}
+
+/// What to say when a sort was asked for and the items can't show whether the API followed it
+/// (the sort is on a field that isn't compared, or the dates can't be compared): the order is
+/// the API's, and not known to be the one asked for.
+#[cfg(not(target_arch = "wasm32"))]
+fn sort_unchecked(items: &[Item], sortby: Option<&str>) -> Option<String> {
+    stac::sort_unchecked(items, sortby).then(|| {
+        format!(
+            "sortby {} could not be checked: the items' order can't be told, so it is not known whether this API sorted them",
+            sortby.unwrap_or("").trim()
+        )
+    })
+}
+
 /// A search of a static catalog: a walk from its document, keeping the items that match.
 fn search_static(s: &mut Session, p: &Value, root: &str) -> CmdResult {
     crate::render::rustgis_tiles::address::check(root, None)?;
-    let search = search_params(s, p)?;
+    let (search, area) = search_with_area(s, p)?;
     // A static catalog has no search: it is walked in its own order, and its nodes are its
     // collections.
     let mut ignored = Vec::new();
@@ -196,7 +314,7 @@ fn search_static(s: &mut Session, p: &Value, root: &str) -> CmdResult {
     let filter = stac::catalog::Filter::from_search(&search, ps(p, "phase"))?;
     #[cfg(target_arch = "wasm32")]
     {
-        let _ = (s, filter, root, note);
+        let _ = (s, filter, root, note, area);
         Err("in the web app, search STAC with Home › Add › Web Data › STAC Search".into())
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -204,12 +322,19 @@ fn search_static(s: &mut Session, p: &Value, root: &str) -> CmdResult {
         let walk = stac::catalog::walk_blocking(root, filter, search.limit);
         let complete = walk.complete();
         let (read, failed) = (walk.reads, walk.failed);
+        let (refused, skipped) = (walk.refused(), walk.skipped());
+        for note in catalog_link_notes(refused, skipped, 0) {
+            s.warn(note);
+        }
         let items = walk.into_items();
         let all = b(p, "properties").unwrap_or(false);
         let mut out = json!({"count": items.len(), "items": items.iter().map(|i| stac::item_json_with(i, all)).collect::<Vec<_>>(),
-            "complete": complete, "read": read, "failed": failed});
+            "complete": complete, "read": read, "failed": failed, "refused": refused, "skipped": skipped});
         if let Some(n) = note {
             out["note"] = json!(n);
+        }
+        if let Some(a) = &area {
+            out["intersects"] = area::to_geojson(&a.geometry);
         }
         if b(p, "footprints").unwrap_or(true)
             && let Some(id) = add_footprints(s, &items, "STAC footprints")?
@@ -238,11 +363,16 @@ fn item(p: &Value) -> Result<Item, String> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let bytes = crate::render::rustgis_tiles::cache::download_blocking(url)?;
-        let mut i = stac::parse_item(&bytes, url)?;
-        i.url.get_or_insert_with(|| url.to_string());
-        Ok(i)
+        item_downloaded(crate::render::rustgis_tiles::cache::download_blocking_fetched(url)?, url)
     }
+}
+
+/// Revalidates the item at its fresh transport-observed origin, including any redirects.
+#[cfg(not(target_arch = "wasm32"))]
+fn item_downloaded(fetched: crate::render::rustgis_tiles::cache::Fetched, requested: &str) -> Result<Item, String> {
+    let mut item = stac::parse_item_from_origin(&fetched.bytes, &fetched.origin)?;
+    item.url.get_or_insert_with(|| requested.to_string());
+    Ok(item)
 }
 
 fn add_asset(s: &mut Session, p: &Value) -> CmdResult {
@@ -258,6 +388,10 @@ fn add_asset(s: &mut Session, p: &Value) -> CmdResult {
     #[cfg(not(target_arch = "wasm32"))]
     let href = stac::sign_blocking(&href)?;
     let mut add = json!({"url": href, "name": name});
+    // This value comes from the freshly fetched item (or a conservative JSON parser), never a caller's reach claim.
+    if i.origin_reach == crate::render::rustgis_tiles::address::Reach::Public {
+        add["fromDocument"] = json!(true);
+    }
     if let Some(connection) = p.get("connection") {
         add["connection"] = connection.clone();
     }
@@ -321,9 +455,21 @@ pub struct CubeFiles {
     pub scales_differ: bool,
     /// Files whose metadata names codes for a failed retrieval (JAXA Earth's `dn.error`).
     pub coded: usize,
+    /// Each file's mask, the same item's quality asset, with the values its metadata says aren't
+    /// values, by the file's tile and day (one item each): only when a mask is asked for
+    /// (`cube.reduce`'s `"mask"`).
+    pub masks: std::collections::HashMap<(String, i64), (String, Vec<f64>)>,
+    /// Each file's item's other bands, in the order asked, by the file's tile and day: only when
+    /// several are asked for (`cube.reduce`'s `"assets"`).
+    pub bands: std::collections::HashMap<(String, i64), Vec<Band>>,
     pub collection: String,
     pub asset: String,
 }
+
+/// One of an item's other bands: its address, (scale, offset), and the stored values its metadata
+/// says aren't values.
+#[cfg(not(target_arch = "wasm32"))]
+pub type Band = (String, (f64, f64), Vec<f64>);
 
 /// The first moment after a period given as a year (`"2024"`) or a month (`"2024-03"`), so an
 /// end given so takes all of it; `None` for a date (an end on that day) or anything else.
@@ -344,9 +490,12 @@ pub(crate) fn period_after(v: &Value) -> Option<f64> {
 
 /// Searches a collection over an area and period, every page up to `max_items`, and
 /// groups the items' asset by tile and day: `{"url"?, "collection", "asset", "bbox"? | "view",
-/// "start", "end", "maxCloud"?}`.
+/// "start", "end", "maxCloud"?}`. With `mask`, an asset key, each file's mask is the same item's
+/// asset of that key, and an item without one is left out (and said). With `others`, more band
+/// keys (`cube.reduce`'s `"assets"` after the first), each file's item's assets of those keys go
+/// in [`CubeFiles::bands`], and an item without one of them is left out (and said).
 #[cfg(not(target_arch = "wasm32"))]
-pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFiles, String> {
+pub fn cube_files(s: &mut Session, p: &Value, max_items: usize, mask: Option<&str>, others: &[String]) -> Result<CubeFiles, String> {
     let api = request_api(s, p)?;
     let collection = ps(p, "collection").map(str::trim).filter(|c| !c.is_empty()).ok_or("collection is required")?;
     let asset = ps(p, "asset").map(str::trim).filter(|a| !a.is_empty()).ok_or("asset is required (a band, such as NDVI)")?;
@@ -446,6 +595,10 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
     let mut codes_unread = 0usize;
     let mut duplicates = 0usize;
     let mut without = 0usize;
+    let mut masks: std::collections::HashMap<(String, i64), (String, Vec<f64>)> = Default::default();
+    let mut unmasked = 0usize;
+    let mut bands: std::collections::HashMap<(String, i64), Vec<Band>> = Default::default();
+    let mut lacking = 0usize;
     // Each public bucket's region, found once ([`public_web`]).
     let mut regions: std::collections::HashMap<String, Option<String>> = Default::default();
     for i in &items {
@@ -454,11 +607,39 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
             continue;
         };
         let Some(a) = i.assets.iter().find(|a| a.key.eq_ignore_ascii_case(asset)) else {
+            // With several bands asked for, said with the items lacking one of the others.
+            lacking += usize::from(!others.is_empty());
+            without += 1;
+            continue;
+        };
+        // Its mask, the same item's quality asset: an item without one can't be masked.
+        let masked_by = match mask {
+            None => None,
+            Some(key) => match i.assets.iter().find(|m| m.key.eq_ignore_ascii_case(key)) {
+                // Its codes for a failed retrieval not read whole: they could pass for classes.
+                Some(m) if m.codes_unread => {
+                    codes_unread += 1;
+                    without += 1;
+                    continue;
+                }
+                Some(m) => Some(m),
+                None => {
+                    unmasked += 1;
+                    without += 1;
+                    continue;
+                }
+            },
+        };
+        // Its other bands: an item without one of them would give some cells' bands from
+        // another date's item.
+        let more: Option<Vec<_>> = others.iter().map(|k| i.assets.iter().find(|b| b.key.eq_ignore_ascii_case(k))).collect();
+        let Some(more) = more else {
+            lacking += 1;
             without += 1;
             continue;
         };
         // Its codes for a failed retrieval not read whole: its values can't be told from them.
-        if a.codes_unread {
+        if a.codes_unread || more.iter().any(|b| b.codes_unread) {
             codes_unread += 1;
             without += 1;
             continue;
@@ -468,7 +649,7 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
             None => i.id.clone(),
         });
         let d = (ms / 86_400_000.0).floor() as i64;
-        let by_day = tiles.entry(key).or_default();
+        let by_day = tiles.entry(key.clone()).or_default();
         if by_day.contains_key(&d) {
             // A tile and day already have a file; this one is left out (and counted), its scale too.
             duplicates += 1;
@@ -479,6 +660,22 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
         // A public bucket's `s3://` file (Digital Earth Australia's, the Copernicus DEM's) is read
         // anonymously at its web address, as a cube's files are kept.
         let href = if s3::is_s3(&href) { public_web(&href, &mut regions)? } else { href };
+        if let Some(m) = masked_by {
+            let mh = crate::render::rustgis_tiles::logins::inherit(&api, m.href.split('#').next().unwrap_or(&m.href));
+            let mh = if s3::is_s3(&mh) { public_web(&mh, &mut regions)? } else { mh };
+            let stored = m.nodata.iter().chain(&m.invalid).copied().collect();
+            masks.insert((key.clone(), d), (mh, stored));
+        }
+        if !more.is_empty() {
+            let mut these = Vec::with_capacity(more.len());
+            for b in more {
+                let bh = crate::render::rustgis_tiles::logins::inherit(&api, b.href.split('#').next().unwrap_or(&b.href));
+                let bh = if s3::is_s3(&bh) { public_web(&bh, &mut regions)? } else { bh };
+                let stored = b.nodata.iter().chain(&b.invalid).copied().collect();
+                these.push((bh, (b.scale.unwrap_or(1.0), b.offset.unwrap_or(0.0)), stored));
+            }
+            bands.insert((key, d), these);
+        }
         // No scale or offset in the metadata reads as 1 and 0, the values as stored.
         let this = (a.scale.unwrap_or(1.0), a.offset.unwrap_or(0.0));
         scales.insert(href.clone(), this);
@@ -498,13 +695,19 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
             stac::MAX_INVALID
         )
     });
+    let no_mask =
+        mask.filter(|_| unmasked > 0).map(|key| format!("{unmasked} item(s) left out, as they have no asset {key} to mask them by"));
+    let all_of = std::iter::once(asset).chain(others.iter().map(String::as_str)).collect::<Vec<_>>().join(", ");
+    let no_band = (lacking > 0).then(|| format!("{lacking} item(s) left out, as they don't have all the assets {all_of}"));
     if tiles.is_empty() {
-        return Err(match unread_codes {
-            Some(why) => format!("{collection}: {why}"),
-            None => format!("no item of {collection} has an asset {asset}"),
+        let has = if others.is_empty() { format!("an asset {asset}") } else { format!("all the assets {all_of}") };
+        return Err(match (unread_codes, no_mask) {
+            (Some(why), _) => format!("{collection}: {why}"),
+            (None, Some(_)) => format!("no item of {collection} has both {has} and the mask's {}", mask.unwrap_or_default()),
+            (None, None) => format!("no item of {collection} has {has}"),
         });
     }
-    if let Some(why) = unread_codes {
+    for why in unread_codes.into_iter().chain(no_mask).chain(no_band) {
         s.warn(format!("{collection}: {why}"));
     }
     // Files reached through signed addresses (Planetary Computer's) expire within hours, so a
@@ -512,14 +715,17 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
     // The files' addresses come from the API's answer: each is checked as one that answer points
     // to (http or https, never a forbidden address, and not into the local network from a public
     // API), before a cube on the map or a trend reads it.
-    if let Some(e) = tiles
-        .values()
-        .flat_map(|by_day| by_day.values())
-        .find_map(|href| crate::render::rustgis_tiles::address::check(href, Some(&api)).err())
-    {
+    let all = || {
+        tiles
+            .values()
+            .flat_map(|by_day| by_day.values())
+            .chain(masks.values().map(|(m, _)| m))
+            .chain(bands.values().flatten().map(|(b, ..)| b))
+    };
+    if let Some(e) = all().find_map(|href| crate::render::rustgis_tiles::address::check(href, Some(&api)).err()) {
         return Err(e);
     }
-    if tiles.values().flat_map(|by_day| by_day.values()).any(|href| stac::needs_signing(href)) {
+    if all().any(|href| stac::needs_signing(href)) {
         return Err(format!(
             "{collection}'s files are reached through signed addresses that expire within hours, which neither a data cube on the map nor a trend reads: use an API with public files (Earth Search, the Brazil Data Cube)"
         ));
@@ -535,6 +741,8 @@ pub fn cube_files(s: &mut Session, p: &Value, max_items: usize) -> Result<CubeFi
         duplicates,
         scales_differ,
         coded,
+        masks,
+        bands,
         collection: collection.to_string(),
         asset: asset.to_string(),
     })
@@ -586,7 +794,14 @@ thread_local! {
     /// For tests: the values a piece holds at most, in place of [`super::cube::MAX_VALUES`], so a
     /// small cube is read in several pieces.
     pub(crate) static PIECE_VALUES: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    /// For tests: the dates read at once, in place of [`STAC_READERS`], so one at a time reads
+    /// them in turn.
+    pub(crate) static READERS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
+
+/// For tests: the band files a STAC cube read the values of, by address, in the order read.
+#[cfg(test)]
+pub(crate) static BANDS_READ: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// A STAC collection's band as a data cube for `cube.trend` (#579): each date's files (a grid
 /// tile each, MODIS's h13v09 and h13v10 for one date), read in place from their tiled GeoTIFFs
@@ -596,9 +811,21 @@ thread_local! {
 #[cfg(not(target_arch = "wasm32"))]
 pub struct StacCube {
     dates: Vec<f64>,
-    /// Each date's files, with their (scale, offset) and the stored values their metadata says
-    /// aren't values.
-    files: Vec<Vec<(String, (f64, f64), Vec<f64>)>>,
+    /// Each date's files, with their (scale, offset), the stored values their metadata says
+    /// aren't values, and when masked their mask (the same item's quality asset): its address and
+    /// the stored values its metadata says aren't values; and its item's other bands, when several
+    /// are asked for (`"assets"`).
+    files: Vec<Vec<(String, (f64, f64), Vec<f64>, Option<Mask>, Vec<Band>)>>,
+    /// The bands asked for, when several (`"assets"`): a slice holds one band for each.
+    assets: Vec<String>,
+    /// Pixels with a value in some of the bands but not all at a date, left out of it (so each
+    /// cell's bands are the mean of the same pixels): said once the run has read its slices.
+    partial: std::sync::atomic::AtomicU64,
+    /// The quality values that let a cell through, for a cube masked by its items' quality band.
+    mask: Option<super::cube_mask::Test>,
+    /// Band pixels read that their item's mask file doesn't cover, left out as not clear, and the
+    /// first such mask's address: said once the run has read its slices.
+    uncovered: std::sync::Mutex<(u64, Option<String>)>,
     /// The level read (0: the full images), and how many of its pixels a cell's side takes: 1
     /// when the cells are that level's own pixels (`"resampling": "nearest"`, an overview as the
     /// file stores it), more when a cell is the mean of the full images' pixels in it.
@@ -660,6 +887,7 @@ pub fn piece_rows(width: u32, height: u32, dates: usize, tile_height: u32, max: 
 pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
     use crate::render::rustgis_tiles::cog;
     // The parameters read here, before the search and the first header are waited for.
+    let mask = super::cube_mask::parse(p)?;
     let size = match p.get("cellSize").filter(|v| !v.is_null()) {
         None => None,
         Some(v) => {
@@ -698,14 +926,23 @@ pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
     if let Some(o) = searched.as_object_mut() {
         o.insert("bbox".into(), json!(bbox));
     }
+    // Several bands: the first read as `asset`, the others from the same items.
+    let assets = assets(p)?;
+    if let (Some(first), Some(o)) = (assets.first(), searched.as_object_mut()) {
+        o.insert("asset".into(), json!(first));
+    }
     let max_items = if s.long_runs.is_some() { MAX_SERIES_ITEMS } else { MAX_CUBE_ITEMS };
-    let CubeFiles { tiles, scales, nodata, collection, asset, .. } = cube_files(s, &searched, max_items)?;
+    let CubeFiles { tiles, scales, nodata, masks, mut bands, collection, asset, .. } =
+        cube_files(s, &searched, max_items, mask.as_ref().map(|m| m.asset.as_str()), assets.get(1..).unwrap_or_default())?;
     // Every tile's file for a date, by day.
-    let mut by_day: std::collections::BTreeMap<i64, Vec<(String, (f64, f64), Vec<f64>)>> = Default::default();
-    for days in tiles.values() {
+    let mut by_day: std::collections::BTreeMap<i64, Vec<(String, (f64, f64), Vec<f64>, Option<Mask>, Vec<Band>)>> = Default::default();
+    for (tile, days) in &tiles {
         for (d, href) in days {
             let scale = scales.get(href).copied().unwrap_or((1.0, 0.0));
-            by_day.entry(*d).or_default().push((href.clone(), scale, nodata.get(href).cloned().unwrap_or_default()));
+            let mask = masks.get(&(tile.clone(), *d)).map(|(m, stored)| (m.clone(), stored.iter().map(|v| *v as f32).collect()));
+            let more = bands.remove(&(tile.clone(), *d)).unwrap_or_default();
+            let file = (href.clone(), scale, nodata.get(href).cloned().unwrap_or_default(), mask, more);
+            by_day.entry(*d).or_default().push(file);
         }
     }
     if by_day.len() > super::cube::MAX_DATES {
@@ -713,50 +950,79 @@ pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
     }
     // The first file's header gives the coordinate system, the grid and its overviews.
     let first = by_day.values().flatten().next().map(|(h, ..)| h.clone()).ok_or("no file to read")?;
-    let info = cog::info_blocking(&first)?;
+    let info = values_header(&first)?;
     let layout = &info.layout;
     if layout.transform.pixel_height > 0.0 {
-        return Err(format!("{first} is stored bottom up, which a trend doesn't read yet"));
+        return Err(crate::sources::message_with_address(&first, "stored bottom up, which a trend doesn't read yet"));
     }
     // The level whose cells are nearest the size asked, by ratio (`1000` takes MODIS's 926.6 m
     // overview, not its 463 m one); the full images by default.
-    let level = match size {
-        None => 0,
-        Some(size) => {
-            let off = |l: &rustgis_data::raster::cog::Level| (layout.transform_of(l).pixel_width.abs() / size).ln().abs();
-            (0..layout.levels.len()).min_by(|a, b| off(&layout.levels[*a]).total_cmp(&off(&layout.levels[*b]))).unwrap_or(0)
-        }
-    };
+    let level = size.map_or(0, |size| level_near(layout, size));
     let lv = layout.levels.get(level).ok_or("the file has no image")?;
-    let lt = layout.transform_of(lv);
+    let mut lt = layout.transform_of(lv);
     let full = layout.levels.first().ok_or("the file has no image")?;
-    let (read, factor) = if average && level > 0 {
+    // A file in strips with no overview near the size (#2592): its full image's blocks of `f` ×
+    // `f` pixels are the cells, averaged; nearest would read every pixel to keep one in each, so
+    // it is refused, saying what to take.
+    let blocks = size.map(|size| (size / lt.pixel_width.abs()).round()).filter(|f| layout.strips && level == 0 && *f >= 2.0);
+    if let Some(f) = blocks {
+        if !average {
+            return Err(crate::sources::message_with_address(
+                &first,
+                "a GeoTIFF in strips with no overview near that cellSize: take \"resampling\": \"average\" (each cell the mean of its pixels)",
+            ));
+        }
+        if f > 64.0 {
+            return Err(crate::sources::message_with_address(
+                &first,
+                &format!("a cellSize of {f} of its cells; averaging takes 64 at most"),
+            ));
+        }
+        lt = rustgis_data::raster::GeoTransform { pixel_width: lt.pixel_width * f, pixel_height: lt.pixel_height * f, ..lt };
+    }
+    let (read, factor) = if let Some(f) = blocks {
+        (0, f as u32)
+    } else if average && level > 0 {
         let f = (f64::from(full.width) / f64::from(lv.width.max(1))).round();
         // Averaging takes `f` × `f` full pixels a cell: the overview has to be exactly the full
         // image's size divided by `f` (rounded up), or its cells aren't those blocks.
         let fits = |full: u32, ov: u32| ov.checked_mul(f as u32) == Some(full);
         if !(1.0..=64.0).contains(&f) || !fits(full.width, lv.width) || !fits(full.height, lv.height) {
-            return Err(format!(
-                "{first}'s overview ({} × {}) isn't its full image ({} × {}) divided by a whole number, so its cells can't be averaged from it: take \"resampling\": \"nearest\"",
-                lv.width, lv.height, full.width, full.height
+            return Err(crate::sources::message_with_address(
+                &first,
+                &format!(
+                    "its overview ({} × {}) isn't its full image ({} × {}) divided by a whole number, so its cells can't be averaged from it: take \"resampling\": \"nearest\"",
+                    lv.width, lv.height, full.width, full.height
+                ),
             ));
         }
         (0, f as u32)
     } else {
         (level, 1)
     };
+    // The cells read, said when they aren't the size asked (the overview nearest it, or a whole
+    // number of a file in strips' cells): the cube is that much finer or coarser.
+    if let Some(size) = size {
+        let got = lt.pixel_width.abs();
+        if (got - size).abs() > size * 1e-6 {
+            let show = |v: f64| format!("{v:.9}").trim_end_matches('0').trim_end_matches('.').to_string();
+            s.notify(format!("cellSize {} is read as {}: the files' cells nearest it", show(size), show(got)), false);
+        }
+    }
     let read_tile_rows = layout.levels.get(read).map_or(1, |l| l.tile_height).div_ceil(factor).max(1);
     // The area, in the files' coordinates: the box's edges, each at 32 points, as a curved grid
-    // (MODIS's sinusoidal) bends them.
+    // (MODIS's sinusoidal) bends them. A point the system refuses (one it can't bring back,
+    // #1925) is an error: the points left would bound less than the box.
     let tr = layout.crs.transformer()?;
     let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     let [w, so, e, n] = bbox;
     for k in 0..=32 {
         let t = f64::from(k) / 32.0;
         for (lon, lat) in [(w + (e - w) * t, so), (w + (e - w) * t, n), (w, so + (n - so) * t), (e, so + (n - so) * t)] {
-            if let Some(c) = tr.from_lonlat(rustgis_geom::Coord::new(lon, lat)) {
-                (x0, y0, x1, y1) = (x0.min(c.x), y0.min(c.y), x1.max(c.x), y1.max(c.y));
-            }
+            let c = tr.from_lonlat(rustgis_geom::Coord::new(lon, lat)).ok_or_else(|| {
+                format!("the area reaches ({lon:.3}, {lat:.3}), which {} can't hold; choose a smaller area", layout.crs.label())
+            })?;
+            (x0, y0, x1, y1) = (x0.min(c.x), y0.min(c.y), x1.max(c.x), y1.max(c.y));
         }
     }
     if !(x0 < x1 && y0 < y1) {
@@ -794,7 +1060,7 @@ pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
     let mut probed = 0;
     while !covered && probed < COVER_PROBES {
         let Some(h) = others.next() else { break };
-        covered = covers(&*cog::info_blocking(h)?);
+        covered = covers(&*values_header(h)?);
         probed += 1;
     }
     // Tiles beyond the probes are left to the reading, which leaves what none covers empty.
@@ -802,11 +1068,13 @@ pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
         return Err(format!("no file of {collection}'s {asset} covers the area, only comes near it: take another bbox"));
     }
     // Within a run's block, and each slice within what a reader holds.
-    let per_slice = (MAX_PIECE_PIXELS / u64::from(factor).pow(2)).max(1);
+    // Several bands share both: a slice holds one of each.
+    let nb = assets.len().max(1) as u64;
+    let per_slice = (MAX_PIECE_PIXELS / u64::from(factor).pow(2) / nb).max(1);
     #[cfg(test)]
-    let block = PIECE_VALUES.with(|v| v.get()).unwrap_or(super::cube::MAX_VALUES);
+    let block = PIECE_VALUES.with(|v| v.get()).unwrap_or(super::cube::MAX_VALUES) / nb;
     #[cfg(not(test))]
-    let block = super::cube::MAX_VALUES;
+    let block = super::cube::MAX_VALUES / nb;
     let max = block.min(per_slice.saturating_mul(by_day.len() as u64));
     let rows = piece_rows(width, height, by_day.len(), read_tile_rows, max).ok_or_else(|| {
         format!(
@@ -827,8 +1095,148 @@ pub fn stac_cube(s: &mut Session, p: &Value) -> Result<StacCube, String> {
         crs: layout.crs,
         rows,
         met: Default::default(),
-        label: format!("{collection} {asset}"),
+        label: if assets.is_empty() { format!("{collection} {asset}") } else { format!("{collection} {}", assets.join("-")) },
+        mask: mask.map(|m| m.test),
+        uncovered: Default::default(),
+        assets,
+        partial: Default::default(),
     })
+}
+
+/// The most bands `"assets"` takes.
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_ASSETS: usize = 16;
+
+/// `cube.reduce`'s `"assets"`: two or more of a collection's bands, read from the same items into
+/// one slice of a band each; empty when not given (one `"asset"`).
+#[cfg(not(target_arch = "wasm32"))]
+fn assets(p: &Value) -> Result<Vec<String>, String> {
+    let Some(v) = p.get("assets").filter(|v| !v.is_null()) else { return Ok(Vec::new()) };
+    if p.get("asset").is_some_and(|a| !a.is_null()) {
+        return Err("give asset (one band) or assets (several), not both".into());
+    }
+    let keys: Option<Vec<String>> =
+        v.as_array().and_then(|a| a.iter().map(|k| k.as_str().map(str::trim).filter(|k| !k.is_empty()).map(str::to_string)).collect());
+    let keys = keys.ok_or("assets is a list of the collection's bands, such as [\"B04\", \"B03\", \"B02\"]")?;
+    if !(2..=MAX_ASSETS).contains(&keys.len()) {
+        return Err(format!("assets takes 2 to {MAX_ASSETS} bands (one band is \"asset\"), not {}", keys.len()));
+    }
+    if let Some(k) = keys.iter().enumerate().find_map(|(n, k)| keys[..n].iter().any(|o| o.eq_ignore_ascii_case(k)).then_some(k)) {
+        return Err(format!("assets names {k} twice"));
+    }
+    Ok(keys)
+}
+
+/// The pixels of a clear share's mask read at once, and about the most over an area: its
+/// overview level is the one nearest that many pixels over the area.
+#[cfg(not(target_arch = "wasm32"))]
+const SHARE_PIXELS: f64 = 1_000_000.0;
+
+/// A file's mask: its address, and the stored values its metadata says aren't values (SCL's 0 at
+/// the Brazil Data Cube), never let through whatever the test says.
+#[cfg(not(target_arch = "wasm32"))]
+type Mask = (String, Vec<f32>);
+
+/// A mask file's header, its level read for a band window, and the window's columns' and rows'
+/// pixels in it (`None` off the file): [`StacCube::mask_place`].
+#[cfg(not(target_arch = "wasm32"))]
+type MaskPlace = (std::sync::Arc<crate::render::rustgis_tiles::cog::Info>, usize, Vec<Option<u32>>, Vec<Option<u32>>);
+
+/// A window of a mask's values (band 1), as [`read_values_counted_blocking`] reads them: refused
+/// when `f32` rounded any (whole numbers past 2^24, in a 32- or 64-bit band), whose classes or
+/// bits can't then be told; `stop` heard within the read.
+///
+/// [`read_values_counted_blocking`]: crate::render::rustgis_tiles::cog::read_values_counted_blocking
+#[cfg(not(target_arch = "wasm32"))]
+fn mask_values(
+    info: &std::sync::Arc<crate::render::rustgis_tiles::cog::Info>,
+    href: &str,
+    level: usize,
+    cols: (u32, u32),
+    rows: (u32, u32),
+    stop: &std::sync::atomic::AtomicBool,
+) -> Result<Vec<f32>, String> {
+    let (values, rounded, lost) = crate::render::rustgis_tiles::cog::read_values_counted_blocking(info, href, level, 0, cols, rows, stop)?;
+    if rounded > 0 || lost > 0 {
+        return Err(crate::sources::message_with_address(
+            href,
+            &format!(
+                "a mask with {} value(s) past 2^24, which can't be read exactly, so its classes or bits can't be tested",
+                rounded + lost
+            ),
+        ));
+    }
+    Ok(values)
+}
+
+/// A file's header for reading its values (a cube's windows, its range's sample): a GeoTIFF in
+/// strips too, whose windows are read strip by strip (#2592). Cached per address, as
+/// [`info_blocking`](crate::render::rustgis_tiles::cog::info_blocking) caches it.
+#[cfg(not(target_arch = "wasm32"))]
+fn values_header(href: &str) -> Result<std::sync::Arc<crate::render::rustgis_tiles::cog::Info>, String> {
+    crate::render::rustgis_tiles::cog::window_info_until(href, &std::sync::atomic::AtomicBool::new(false))
+}
+
+/// The level of a file whose pixels are nearest `size` across, by ratio.
+#[cfg(not(target_arch = "wasm32"))]
+fn level_near(layout: &rustgis_data::raster::cog::Layout, size: f64) -> usize {
+    let off = |l: &rustgis_data::raster::cog::Level| (layout.transform_of(l).pixel_width.abs() / size).ln().abs();
+    (0..layout.levels.len()).min_by(|a, b| off(&layout.levels[*a]).total_cmp(&off(&layout.levels[*b]))).unwrap_or(0)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl StacCube {
+    /// Where a band window's pixels (as [`mask_window`](Self::mask_window) takes them) fall in
+    /// the mask file `href`: its header, the level read, and each column's and row's pixel of it
+    /// (`None` off the file). Only the header is read, cached per address.
+    fn mask_place(
+        &self,
+        href: &str,
+        lt: &rustgis_data::raster::GeoTransform,
+        cols: (u32, u32),
+        rows: (u32, u32),
+    ) -> Result<MaskPlace, String> {
+        use super::cube_mask::nearest;
+        let info = values_header(href)?;
+        if info.layout.crs != self.crs {
+            return Err(crate::sources::message_with_address(href, "a mask in another coordinate system than its band"));
+        }
+        let level = level_near(&info.layout, lt.pixel_width.abs());
+        let lv = info.layout.levels.get(level).ok_or_else(|| crate::sources::message_with_address(href, "a mask with no image"))?;
+        let mt = info.layout.transform_of(lv);
+        let xs = nearest(lt.origin_x, lt.pixel_width, cols, mt.origin_x, mt.pixel_width, lv.width);
+        let ys = nearest(lt.origin_y, lt.pixel_height, rows, mt.origin_y, mt.pixel_height, lv.height);
+        Ok((info, level, xs, ys))
+    }
+    /// The mask's say over a window of a band file's level (`lt` its grid; columns `cols`, rows
+    /// `rows`), pixel by pixel in the window's order: the mask file `href` read at its level
+    /// nearest the band's pixels, each band pixel taking the mask pixel holding its centre;
+    /// `None` for a pixel the mask file doesn't cover.
+    fn mask_window(
+        &self,
+        (href, stored): &Mask,
+        test: &super::cube_mask::Test,
+        lt: &rustgis_data::raster::GeoTransform,
+        cols: (u32, u32),
+        rows: (u32, u32),
+    ) -> Result<Vec<Option<bool>>, String> {
+        use super::cube_mask::span;
+        let (info, level, xs, ys) = self.mask_place(href, lt, cols, rows)?;
+        let (Some(mc), Some(mr)) = (span(&xs), span(&ys)) else { return Ok(vec![None; xs.len() * ys.len()]) };
+        let m = mask_values(&info, href, level, mc, mr, &std::sync::atomic::AtomicBool::new(false))?;
+        let across = (mc.1 - mc.0) as usize;
+        let mut out = Vec::with_capacity(xs.len() * ys.len());
+        for y in &ys {
+            for x in &xs {
+                let v = match (x, y) {
+                    (Some(x), Some(y)) => m.get((y - mr.0) as usize * across + (x - mc.0) as usize),
+                    _ => None,
+                };
+                out.push(v.map(|v| !stored.contains(v) && test.accepts(*v)));
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -854,25 +1262,160 @@ impl super::cube::TimeCube for StacCube {
         Some((self.width as usize, self.height as usize))
     }
     fn readers(&self) -> usize {
+        #[cfg(test)]
+        if let Some(n) = READERS.with(std::cell::Cell::get) {
+            return n;
+        }
         STAC_READERS
     }
     fn nothing_read(&self) -> Option<String> {
         let met = self.met.load(std::sync::atomic::Ordering::Relaxed);
         (!met).then(|| format!("no file of {} covers the area, only comes near it: take another bbox", self.label))
     }
+    fn masked(&self) -> bool {
+        self.mask.is_some()
+    }
+    fn assets(&self) -> &[String] {
+        &self.assets
+    }
+    /// Band pixels their item's mask file doesn't cover: left out as not clear, and said with
+    /// their count and the first such mask; and pixels left out at a date for a value in only some
+    /// of the bands asked for.
+    fn lost(&self) -> Vec<rustgis_data::loss::Note> {
+        // Pixels with a value left out as not clear: a value lost.
+        let mut said = match self.uncovered.lock().map(|u| u.clone()) {
+            Ok((n, Some(href))) if n > 0 => vec![rustgis_data::loss::Note::loss(
+                rustgis_data::loss::LossCode::DroppedValue,
+                crate::sources::message_with_address(
+                    &href,
+                    &format!(
+                        "{n} band pixel(s) with a value lie outside their item's mask file (this one the first), so they were left out as not clear"
+                    ),
+                ),
+            )],
+            _ => Vec::new(),
+        };
+        let partial = self.partial.load(std::sync::atomic::Ordering::Relaxed);
+        if partial > 0 {
+            // Values in some of a date's bands, left out with the rest of that date: values lost.
+            said.push(rustgis_data::loss::Note::loss(
+                rustgis_data::loss::LossCode::DroppedValue,
+                format!(
+                    "{}: {partial} pixel(s) had a value in some of the bands {} but not all at a date, so they were left out at that date (each cell's bands are of the same pixels)",
+                    self.label,
+                    self.assets.join(", ")
+                ),
+            ));
+        }
+        said
+    }
+    /// The part of the area date `i`'s masks let through: a grid over the area of about
+    /// [`SHARE_PIXELS`] cells (coarser than the band's for a large area), each cell clear when a
+    /// mask lets its centre through, so tiles that overlap count it once. Each mask is read at its
+    /// level nearest the grid's cells, in bands of rows of about that many pixels, `cancel`
+    /// checked between them and heard within each read; the area's cells no file covers count
+    /// as not clear.
+    fn clear_share(&self, i: usize, cancel: &std::sync::atomic::AtomicBool) -> Result<Option<f64>, String> {
+        use super::cube_mask::{nearest, span};
+        use std::sync::atomic::Ordering::Relaxed;
+        let Some(test) = &self.mask else { return Ok(None) };
+        let files = self.files.get(i).ok_or_else(|| format!("no date {i}"))?;
+        let t = &self.transform;
+        let (x0, x1) = (t.origin_x, t.origin_x + f64::from(self.width) * t.pixel_width);
+        let (y1, y0) = (t.origin_y, t.origin_y + f64::from(self.height) * t.pixel_height);
+        let size = (((x1 - x0) * (y1 - y0)).abs() / SHARE_PIXELS).sqrt().max(t.pixel_width.abs());
+        let cells = |a: f64, b: f64| ((b - a).abs() / size).ceil().clamp(1.0, 1e5) as u32;
+        let (gw, gh) = (cells(x0, x1), cells(y0, y1));
+        // The grid fitted to the area, so every sample's centre is inside it.
+        let (sx, sy) = ((x1 - x0) / f64::from(gw), (y1 - y0).abs() / f64::from(gh));
+        let mut clear = vec![false; gw as usize * gh as usize];
+        for (href, stored) in files.iter().filter_map(|f| f.3.as_ref()) {
+            let info = values_header(href)?;
+            if info.layout.crs != self.crs {
+                return Err(crate::sources::message_with_address(href, "a mask in another coordinate system than its band"));
+            }
+            let level = level_near(&info.layout, size);
+            let Some(lv) = info.layout.levels.get(level) else { continue };
+            let mt = info.layout.transform_of(lv);
+            let xs = nearest(x0, sx, (0, gw), mt.origin_x, mt.pixel_width, lv.width);
+            let Some(mc) = span(&xs) else { continue };
+            // A band of grid rows reads about SHARE_PIXELS of the mask's pixels.
+            let per_row = f64::from(mc.1 - mc.0) * (sy / mt.pixel_height.abs()).max(1.0);
+            let band = (SHARE_PIXELS / per_row).floor().clamp(1.0, f64::from(gh)) as u32;
+            let mut r = 0;
+            while r < gh {
+                if cancel.load(Relaxed) {
+                    return Err("cancelled".into());
+                }
+                let next = r.saturating_add(band).min(gh);
+                let ys = nearest(y1, -sy, (r, next), mt.origin_y, mt.pixel_height, lv.height);
+                if let Some(mr) = span(&ys) {
+                    let m = match mask_values(&info, href, level, mc, mr, cancel) {
+                        Ok(m) => m,
+                        Err(_) if cancel.load(Relaxed) => return Err("cancelled".into()),
+                        Err(e) => return Err(e),
+                    };
+                    let across = (mc.1 - mc.0) as usize;
+                    for (j, y) in ys.iter().enumerate() {
+                        let Some(y) = y else { continue };
+                        for (k, x) in xs.iter().enumerate() {
+                            let Some(x) = x else { continue };
+                            let v = m.get((y - mr.0) as usize * across + (x - mc.0) as usize);
+                            if v.is_some_and(|v| !stored.contains(v) && test.accepts(*v))
+                                && let Some(c) = clear.get_mut((r as usize + j) * gw as usize + k)
+                            {
+                                *c = true;
+                            }
+                        }
+                    }
+                }
+                r = next;
+            }
+        }
+        Ok(Some(clear.iter().filter(|c| **c).count() as f64 / clear.len().max(1) as f64))
+    }
     /// Rows `piece × rows` on of the area at date `i`: each file's part of them, its values
     /// scaled as its metadata says, a cell the mean of the pixels read in it (one, or a block of
     /// the full images'); a cell no file covers (or none has a value for) is NaN.
     fn slice_of(&self, i: usize, piece: usize) -> Result<Option<(std::sync::Arc<rustgis_data::raster::Raster>, usize)>, String> {
+        self.read_slice(i, piece, None)
+    }
+    /// As [`slice_of`](Self::slice_of), but an item whose pixels the mask lets through (all of
+    /// them, unmasked) all fall in `decided` cells isn't read past its mask: its bands' windows
+    /// couldn't change a cell. One with pixels its mask file doesn't cover is read, so those are
+    /// said as ever; the pixels with a value in only some of the bands are counted over the items
+    /// read (a skipped item's lie in cells a better date filled).
+    fn first_slice_of(
+        &self,
+        i: usize,
+        piece: usize,
+        decided: &(dyn Fn(usize) -> bool + Sync),
+    ) -> Result<Option<(std::sync::Arc<rustgis_data::raster::Raster>, usize)>, String> {
+        self.read_slice(i, piece, Some(decided))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl StacCube {
+    /// [`TimeCube::slice_of`](super::cube::TimeCube::slice_of), or with `decided`
+    /// [`TimeCube::first_slice_of`](super::cube::TimeCube::first_slice_of).
+    fn read_slice(
+        &self,
+        i: usize,
+        piece: usize,
+        decided: Option<&(dyn Fn(usize) -> bool + Sync)>,
+    ) -> Result<Option<(std::sync::Arc<rustgis_data::raster::Raster>, usize)>, String> {
         use crate::render::rustgis_tiles::cog;
         let files = self.files.get(i).ok_or_else(|| format!("no date {i}"))?;
         let top = u32::try_from(piece).ok().and_then(|p| p.checked_mul(self.rows)).filter(|t| *t < self.height).ok_or("no such piece")?;
         let h = self.rows.min(self.height - top);
         let w = self.width;
         let f = self.factor.max(1);
-        // Each cell's sum and count of the pixels read in it.
-        let mut sum = vec![0.0f64; w as usize * h as usize];
-        let mut count = vec![0u32; w as usize * h as usize];
+        // Each band's cells' sum and count of the pixels read in them.
+        let nb = self.assets.len().max(1);
+        let cells = w as usize * h as usize;
+        let mut sums = vec![vec![0.0f64; cells]; nb];
+        let mut counts = vec![vec![0u32; cells]; nb];
         // The area's grid at the level read: a cell is `f` × `f` of its pixels.
         let grid = rustgis_data::raster::GeoTransform {
             pixel_width: self.transform.pixel_width / f64::from(f),
@@ -880,21 +1423,30 @@ impl super::cube::TimeCube for StacCube {
             ..self.transform
         };
         let (wf, top_f, hf) = (i64::from(w) * i64::from(f), i64::from(top) * i64::from(f), i64::from(h) * i64::from(f));
-        for (href, (k, o), fill) in files {
-            let fill: Vec<f32> = fill.iter().map(|v| *v as f32).collect();
+        for (href, scale, fill, mask, more) in files {
             // Cached per address for the process (`with_info`, a failure too, for a while), so a
             // file's header is fetched once however many pieces and dates read it.
-            let info = cog::info_blocking(href)?;
+            let info = values_header(href)?;
             if info.layout.crs != self.crs {
-                return Err(format!("{href} is in another coordinate system than the first file"));
+                return Err(crate::sources::message_with_address(href, "in another coordinate system than the first file"));
             }
-            let lv = info.layout.levels.get(self.level).ok_or_else(|| format!("{href} has fewer overviews than the first file"))?;
+            let lv = info
+                .layout
+                .levels
+                .get(self.level)
+                .ok_or_else(|| crate::sources::message_with_address(href, "has fewer overviews than the first file"))?;
             let lt = info.layout.transform_of(lv);
-            let (dx, dy) = offset_in(&grid, &lt).ok_or_else(|| format!("{href} is on another grid of pixels than the first file"))?;
-            // Averaged, a cell is a block of `f` × `f` of the file's pixels: the file's corner
-            // has to fall on a block's, or the blocks would straddle cells.
-            if dx.rem_euclid(i64::from(f)) != 0 || dy.rem_euclid(i64::from(f)) != 0 {
-                return Err(format!("{href}'s pixels don't fall in whole cells of the area: take \"resampling\": \"nearest\""));
+            let (dx, dy) = offset_in(&grid, &lt)
+                .ok_or_else(|| crate::sources::message_with_address(href, "on another grid of pixels than the first file"))?;
+            // Averaged, a cell is a block of `f` × `f` of the file's pixels: a tiled file's corner
+            // has to fall on a block's, or the blocks would straddle cells ("nearest" reads its
+            // overview instead). A file in strips has none to take (#2592): a block its corner
+            // cuts takes its pixels from the files on both sides, each counted in the cell's mean.
+            if !info.layout.strips && (dx.rem_euclid(i64::from(f)) != 0 || dy.rem_euclid(i64::from(f)) != 0) {
+                return Err(crate::sources::message_with_address(
+                    href,
+                    "its pixels don't fall in whole cells of the area: take \"resampling\": \"nearest\"",
+                ));
             }
             // The piece's columns and rows in the file's pixels, within the file.
             let (fc0, fc1) = (dx.max(0), (dx + wf).min(i64::from(lv.width)));
@@ -905,24 +1457,125 @@ impl super::cube::TimeCube for StacCube {
             self.met.store(true, std::sync::atomic::Ordering::Relaxed);
             let cols = (fc0 as u32, fc1 as u32);
             let rows = (fr0 as u32, fr1 as u32);
-            let read = cog::read_values_blocking(&info, href, self.level, 0, cols, rows)?;
             let across = (fc1 - fc0) as usize;
-            for (r, line) in read.chunks(across).enumerate() {
-                let row = ((fr0 - dy - top_f) as usize + r) / f as usize;
-                for (c, v) in line.iter().enumerate() {
-                    let col = ((fc0 - dx) as usize + c) / f as usize;
-                    let cell = row * w as usize + col;
-                    if v.is_finite()
-                        && !fill.contains(v)
-                        && let (Some(s), Some(n)) = (sum.get_mut(cell), count.get_mut(cell))
-                    {
-                        *s += f64::from(*v) * k + o;
+            let pixels = across * (fr1 - fr0) as usize;
+            // The piece's cell of the window's pixel `i`.
+            let cell_of = |i: usize| {
+                let row = ((fr0 - dy - top_f) as usize + i / across) / f as usize;
+                let col = ((fc0 - dx) as usize + i % across) / f as usize;
+                row * w as usize + col
+            };
+            // First: an item whose window's cells all hold a better date's value, its mask file
+            // covering the window (its header says), could fill none and has no pixel to say
+            // outside its mask, so neither its mask nor its bands are read.
+            if let Some(decided) = decided
+                && (0..pixels).all(|i| decided(cell_of(i)))
+                && match (&self.mask, mask) {
+                    (Some(_), Some((m, _))) => {
+                        let (_, _, xs, ys) = self.mask_place(m, &lt, cols, rows)?;
+                        xs.iter().chain(&ys).all(Option::is_some)
+                    }
+                    _ => self.mask.is_none(),
+                }
+            {
+                continue;
+            }
+            // A masked cube's pixels go in only where the same item's mask lets them through.
+            let keep = match (&self.mask, mask) {
+                (Some(test), Some(m)) => Some(self.mask_window(m, test, &lt, cols, rows)?),
+                // Every file of a masked cube has its item's mask (cube_files leaves out the items
+                // without one): one that doesn't would let clouds through unsaid.
+                (Some(_), None) => return Err(crate::sources::message_with_address(href, "has no quality band to mask its cells by")),
+                _ => None,
+            };
+            // First: an item that could fill no cell (each pixel the mask lets through falls in one
+            // holding a better date's value) isn't read; one with pixels its mask doesn't cover
+            // is, so they are counted and said as they would be.
+            if let Some(decided) = decided
+                && !keep.as_ref().is_some_and(|k| k.iter().any(Option::is_none))
+            {
+                let lets = |i: usize| keep.as_ref().is_none_or(|k| k.get(i).copied().flatten() == Some(true));
+                if !(0..pixels).any(|i| lets(i) && !decided(cell_of(i))) {
+                    continue;
+                }
+            }
+            // The item's pixels with a value that the mask file doesn't cover, and those with a value
+            // in only some of the bands asked for.
+            let mut outside = 0u64;
+            let mut partial = 0u64;
+            let bands = std::iter::once((href, scale, fill)).chain(more.iter().map(|(h, s, f)| (h, s, f)));
+            // Every band's window is read before any pixel goes in, so a cell's bands are the mean of
+            // the same pixels: one with a value in only some of them goes in none (said).
+            let mut reads: Vec<(Vec<f32>, Vec<f32>, (f64, f64))> = Vec::with_capacity(nb);
+            for (b, (bh, (k, o), fill)) in bands.enumerate() {
+                let fill: Vec<f32> = fill.iter().map(|v| *v as f32).collect();
+                // The item's other bands are read on its first band's pixels, the same window.
+                let read = if b == 0 {
+                    cog::read_values_blocking(&info, href, self.level, 0, cols, rows)?
+                } else {
+                    let bi = values_header(bh)?;
+                    let same = bi.layout.crs == self.crs
+                        && bi.layout.levels.get(self.level).is_some_and(|l| {
+                            (l.width, l.height) == (lv.width, lv.height) && offset_in(&grid, &bi.layout.transform_of(l)) == Some((dx, dy))
+                        });
+                    if !same {
+                        return Err(crate::sources::message_with_address(
+                            bh,
+                            &format!("not on the pixels of its item's {}: assets takes bands of one cell size", self.assets.join(", ")),
+                        ));
+                    }
+                    cog::read_values_blocking(&bi, bh, self.level, 0, cols, rows)?
+                };
+                #[cfg(test)]
+                if let Ok(mut read) = BANDS_READ.lock() {
+                    read.push(bh.clone());
+                }
+                reads.push((read, fill, (*k, *o)));
+            }
+            let pixels = reads.iter().map(|(r, ..)| r.len()).min().unwrap_or(0);
+            for i in 0..pixels {
+                let valued = reads.iter().filter(|(read, fill, _)| read[i].is_finite() && !fill.contains(&read[i])).count();
+                if valued == 0 {
+                    continue;
+                }
+                let clear = match &keep {
+                    None => true,
+                    Some(kept) => match kept.get(i).copied().flatten() {
+                        Some(clear) => clear,
+                        None => {
+                            outside += 1;
+                            false
+                        }
+                    },
+                };
+                if !clear {
+                    continue;
+                }
+                if valued < reads.len() {
+                    partial += 1;
+                    continue;
+                }
+                let cell = cell_of(i);
+                for ((read, _, (k, o)), (sum, count)) in reads.iter().zip(sums.iter_mut().zip(&mut counts)) {
+                    if let (Some(s), Some(n)) = (sum.get_mut(cell), count.get_mut(cell)) {
+                        *s += f64::from(read[i]) * k + o;
                         *n += 1;
                     }
                 }
             }
+            self.partial.fetch_add(partial, std::sync::atomic::Ordering::Relaxed);
+            if outside > 0
+                && let (Ok(mut u), Some((m, _))) = (self.uncovered.lock(), mask)
+            {
+                u.0 += outside;
+                u.1.get_or_insert_with(|| m.clone());
+            }
         }
-        let vals: Vec<f32> = sum.iter().zip(&count).map(|(s, n)| if *n > 0 { (s / f64::from(*n)) as f32 } else { f32::NAN }).collect();
+        let bands: Vec<Vec<f32>> = sums
+            .iter()
+            .zip(&counts)
+            .map(|(sum, count)| sum.iter().zip(count).map(|(s, n)| if *n > 0 { (s / f64::from(*n)) as f32 } else { f32::NAN }).collect())
+            .collect();
         let transform = rustgis_data::raster::GeoTransform {
             origin_y: self.transform.origin_y + f64::from(top) * self.transform.pixel_height,
             ..self.transform
@@ -931,7 +1584,7 @@ impl super::cube::TimeCube for StacCube {
             &self.label,
             w,
             h,
-            vec![vals],
+            bands,
             transform,
             self.crs,
             None,
@@ -958,7 +1611,10 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
     {
         let bound = crate::service_logins::request_params(s, p)?;
         let p = bound.as_ref();
-        let range = match p.get("range").filter(|v| !v.is_null()) {
+        // "auto": worked out from a sample of the files once they are found (an entry of the cube
+        // catalog that gives none, as JAXA Earth's don't).
+        let auto = p.get("range").and_then(Value::as_str).is_some_and(|r| r.trim() == "auto");
+        let range = match p.get("range").filter(|v| !v.is_null() && !auto) {
             None => None,
             Some(v) => {
                 // Two finite numbers, nothing else: a value that isn't one is refused, not skipped.
@@ -966,15 +1622,25 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
                     v.as_array().filter(|a| a.len() == 2).and_then(|a| a.iter().map(|x| x.as_f64().filter(|x| x.is_finite())).collect());
                 match r.as_deref() {
                     Some([lo, hi]) if lo < hi => Some((*lo, *hi)),
-                    _ => return Err("range is [low, high], low below high".into()),
+                    _ => return Err("range is [low, high], low below high, or \"auto\"".into()),
                 }
             }
         };
+        // The credit each tile layer of the cube shows (a catalog entry's, as JAXA's terms ask).
+        if p.get("attribution").is_some_and(|v| !v.is_null() && !v.is_string()) {
+            return Err("attribution is text, at most 500 characters".into());
+        }
+        let attribution = ps(p, "attribution").map(str::trim).filter(|a| !a.is_empty()).map(str::to_string);
+        // A project keeps 500 characters of a tile layer's credit (TileLayer::repair): a longer one
+        // is refused, not cut on the way.
+        if let Some(n) = attribution.as_ref().map(|a| a.chars().count()).filter(|n| *n > 500) {
+            return Err(format!("attribution is {n} characters; a tile layer's credit is at most 500"));
+        }
         let CubeFiles {
             tiles,
             scale,
-            scales: _,
-            nodata: _,
+            scales,
+            nodata,
             items,
             named_tiles,
             without,
@@ -983,51 +1649,17 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
             coded,
             collection,
             asset,
-        } = cube_files(s, p, MAX_CUBE_ITEMS)?;
+            ..
+        } = cube_files(s, p, MAX_CUBE_ITEMS, None, &[])?;
         // A tile layer's look has no way to name them, so on the map they are values.
         if coded > 0 {
             s.warn(format!(
                 "{collection}: {coded} file(s) mark failed retrievals with codes, which the map draws as values (inside its range or stretch); Trend Analysis and cube summaries skip them"
             ));
         }
-        // One range can't hold if the files store their values alike no longer (a processing
-        // change of scale or offset partway).
-        if range.is_some() && scales_differ {
-            return Err(format!(
-                "the {asset} files don't all have the same scale and offset, so one range can't fit them all: leave range out"
-            ));
-        }
-        // The range in the files' stored values.
-        let look = match (range, scale) {
-            (Some(_), Some((k, o))) if k == 0.0 || !k.is_finite() || !o.is_finite() => {
-                return Err(format!(
-                    "the {asset} files' metadata gives a scale of {k} and an offset of {o}, so a range in the band's units can't be set: leave range out"
-                ));
-            }
-            (Some((lo, hi)), Some((k, o))) => {
-                let (a, b) = ((lo - o) / k, (hi - o) / k);
-                format!("#range={},{}", a.min(b), a.max(b))
-            }
-            (Some((lo, hi)), None) => format!("#range={lo},{hi}"),
-            (None, _) => String::new(),
-        };
-        let base = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map_or_else(|| format!("{collection} {asset}"), str::to_string);
-        let mut dates: Vec<f64> = Vec::new();
-        let many = tiles.len() > 1;
-        let mut added = Vec::new();
-        // What the map had: a cube that can't be added whole puts its tile layers back as they
-        // were (those it replaced, the same cube added before, included) and takes out the layers
-        // it added. The rest (the view a file framed, the slider) comes back with the project
-        // snapshot the command runs under (`Session::guarded`), as for any command that fails.
-        let (tiles_before, layers_before): (Vec<rustgis_map::TileLayer>, Vec<u32>) =
-            (s.map().tiles.clone(), s.map().layers.iter().map(|l| l.id).collect());
-        let undo = |s: &mut Session| {
-            let m = s.map_mut();
-            m.tiles = tiles_before.clone();
-            m.layers.retain(|l| layers_before.contains(&l.id));
-        };
-        // A tile layer per grid tile, each reading its first file's header, within the map's room
-        // for tile layers: a catalog without grid tiles (keyed by footprint) could make hundreds.
+        // Refused before anything is read for a range. A tile layer per grid tile, each reading its
+        // first file's header, within the map's room for tile layers: a catalog without grid tiles
+        // (keyed by footprint) could make hundreds.
         let room = rustgis_map::tiles::MAX_TILE_LAYERS.saturating_sub(s.map().tiles.len());
         if tiles.len() > room {
             // Items naming no grid tile are told apart by footprint, which can differ scene by scene.
@@ -1054,9 +1686,112 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
                 bad.chars().take(200).collect::<String>()
             ));
         }
+        // The cube's dates, all its tiles' (as the slider will step through them), within the
+        // slider's steps, its own dates included when it has them: refused before the sample too.
+        let mut dates: Vec<f64> = tiles.values().flat_map(|by_day| by_day.keys()).map(|d| *d as f64 * 86_400_000.0).collect();
+        dates.sort_by(f64::total_cmp);
+        dates.dedup();
+        // At most MAX_CUBE_ITEMS dates, well under the slider's steps; were it ever more, the cube
+        // is refused rather than left with files the slider can't reach.
+        if dates.len() > rustgis_map::time::MAX_STEPS {
+            return Err(format!("{} dates; the time slider takes {} at most", dates.len(), rustgis_map::time::MAX_STEPS));
+        }
+        if let Some(t) = s.map().time.as_ref().filter(|t| !t.dates.is_empty()) {
+            let mut all: Vec<f64> = t.dates.iter().chain(&dates).copied().collect();
+            all.sort_by(f64::total_cmp);
+            all.dedup();
+            if all.len() > rustgis_map::time::MAX_STEPS {
+                return Err(format!(
+                    "the time slider's dates and the cube's make {}, more than its {} steps: take a shorter period",
+                    all.len(),
+                    rustgis_map::time::MAX_STEPS
+                ));
+            }
+        }
+        // A range from the files themselves: one for every date and tile, as a range given is.
+        let mut sampled = None;
+        let range = if !auto {
+            range
+        } else if scales_differ {
+            s.warn(format!(
+                "the {asset} files don't all have the same scale and offset, so no one range fits them all: each file is stretched on its own"
+            ));
+            None
+        } else if let Some((k, o)) = scale.filter(|(k, o)| *k == 0.0 || !k.is_finite() || !o.is_finite()) {
+            s.warn(format!(
+                "the {asset} files' metadata gives a scale of {k} and an offset of {o}, so no range in the band's units fits them: each file is stretched on its own"
+            ));
+            None
+        } else {
+            match sample_range(&tiles, &scales, scale, &nodata) {
+                Ok(Sample::Range(r)) => {
+                    sampled = Some(r);
+                    Some((r[0], r[1]))
+                }
+                // Classes drawn in their own colours take no range.
+                Ok(Sample::Classes) => {
+                    s.warn(format!("{collection}: the {asset} files are classes drawn in their own colours, so no range is set for them"));
+                    None
+                }
+                Ok(Sample::Empty) => {
+                    s.warn(format!("{collection}: the sample of the {asset} files holds no values to set a range by, so each file is stretched on its own"));
+                    None
+                }
+                Err(e) => {
+                    s.warn(format!(
+                        "{collection}: the {asset} files couldn't be sampled for a range ({e}), so each file is stretched on its own"
+                    ));
+                    None
+                }
+            }
+        };
+        // One range can't hold if the files store their values alike no longer (a processing
+        // change of scale or offset partway).
+        if range.is_some() && scales_differ {
+            return Err(format!(
+                "the {asset} files don't all have the same scale and offset, so one range can't fit them all: leave range out"
+            ));
+        }
+        // The range in the files' stored values.
+        let look = match (range, scale) {
+            (Some(_), Some((k, o))) if k == 0.0 || !k.is_finite() || !o.is_finite() => {
+                return Err(format!(
+                    "the {asset} files' metadata gives a scale of {k} and an offset of {o}, so a range in the band's units can't be set: leave range out"
+                ));
+            }
+            (Some((lo, hi)), Some((k, o))) => {
+                let (a, b) = ((lo - o) / k, (hi - o) / k);
+                format!("#range={},{}", a.min(b), a.max(b))
+            }
+            (Some((lo, hi)), None) => format!("#range={lo},{hi}"),
+            (None, _) => String::new(),
+        };
+        let base = ps(p, "name").map(str::trim).filter(|n| !n.is_empty()).map_or_else(|| format!("{collection} {asset}"), str::to_string);
+        let many = tiles.len() > 1;
+        let mut added = Vec::new();
+        // What the map had: a cube that can't be added whole puts its tile layers back as they
+        // were (those it replaced, the same cube added before, included) and takes out the layers
+        // it added. The rest (the view a file framed, the slider) comes back with the project
+        // snapshot the command runs under (`Session::guarded`), as for any command that fails.
+        let (tiles_before, layers_before): (Vec<rustgis_map::TileLayer>, Vec<u32>) =
+            (s.map().tiles.clone(), s.map().layers.iter().map(|l| l.id).collect());
+        let undo = |s: &mut Session| {
+            let m = s.map_mut();
+            m.tiles = tiles_before.clone();
+            m.layers.retain(|l| layers_before.contains(&l.id));
+        };
         for (tile, by_day) in &tiles {
-            let urls: Vec<(f64, String)> = by_day.iter().map(|(d, u)| (*d as f64 * 86_400_000.0, format!("{u}{look}"))).collect();
-            dates.extend(urls.iter().map(|(d, _)| *d));
+            // Each date's file keeps the cube's look, and says it is a data cube's: the map draws
+            // it in place in strips too (#2592), at every date the slider shows.
+            let urls: Vec<(f64, String)> = by_day
+                .iter()
+                .map(|(d, u)| {
+                    let file = format!("{u}{look}");
+                    let mut cube = crate::render::rustgis_tiles::cog::split(&file).1;
+                    cube.cube = true;
+                    (*d as f64 * 86_400_000.0, crate::render::rustgis_tiles::cog::with_look(&file, &cube))
+                })
+                .collect();
             let Some((_, first)) = urls.first() else { continue };
             let name = if many { format!("{base} {tile}") } else { base.clone() };
             let r = match super::layer::add_url(s, &json!({"url": first, "name": name, "cube": true, "connection": p.get("connection")})) {
@@ -1066,67 +1801,44 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
                     return Err(e);
                 }
             };
+            let file = first.split('#').next().unwrap_or(first);
+            // A file left to the app to download (a plugin's command in the app, whose address
+            // doesn't name a GeoTIFF) added nothing yet, and would come as a file read whole.
+            if r.get("pending").and_then(Value::as_bool) == Some(true) {
+                undo(s);
+                return Err(format!(
+                    "{file}: left to the app to download, not read in place as a GeoTIFF; a data cube needs cloud-optimised GeoTIFFs (.tif) read in place"
+                ));
+            }
             // The tile layer add_url put in (at the index it gives, and the file's address) follows
             // the slider through its dates; a file read whole instead (a GeoTIFF that isn't
             // cloud-optimised) can't.
             let m = s.map_mut();
-            let file = first.split('#').next();
             let at = r.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok());
-            match at.and_then(|i| m.tiles.get_mut(i)).filter(|t| t.url.split('#').next() == file) {
+            match at.and_then(|i| m.tiles.get_mut(i)).filter(|t| t.url.split('#').next() == Some(file)) {
                 Some(t) => {
                     t.time_urls = urls;
                     t.name = name;
+                    if let Some(a) = &attribution {
+                        t.attribution = a.clone();
+                    }
                     added.push(r);
                 }
                 None => {
                     undo(s);
-                    return Err(format!(
-                        "{}: not a cloud-optimised GeoTIFF read in place; a data cube needs those",
-                        first.split('#').next().unwrap_or(first)
-                    ));
+                    return Err(format!("{file}: not a cloud-optimised GeoTIFF read in place; a data cube needs those"));
                 }
             }
         }
-        dates.sort_by(f64::total_cmp);
-        dates.dedup();
-        // At most MAX_CUBE_ITEMS dates, well under the slider's steps; were it ever more, the cube
-        // is refused rather than left with files the slider can't reach.
-        if dates.len() > rustgis_map::time::MAX_STEPS {
-            undo(s);
-            return Err(format!("{} dates; the time slider takes {} at most", dates.len(), rustgis_map::time::MAX_STEPS));
-        }
-        // The slider over the cube's dates: on over them when it is off; when it is on, taking
-        // them in (its own dates and the cube's, or its span widened to theirs), so every file
-        // can be reached.
-        let slider = match s.map().time.as_ref() {
-            None => {
-                let d: Vec<Value> = dates.iter().map(|d| json!(d)).collect();
-                json!({"dates": d})
-            }
-            Some(t) if !t.dates.is_empty() => {
-                let mut all: Vec<f64> = t.dates.iter().chain(&dates).copied().collect();
-                all.sort_by(f64::total_cmp);
-                all.dedup();
-                if all.len() > rustgis_map::time::MAX_STEPS {
-                    undo(s);
-                    return Err(format!(
-                        "the time slider's dates and the cube's make {}, more than its {} steps: take a shorter period",
-                        all.len(),
-                        rustgis_map::time::MAX_STEPS
-                    ));
-                }
-                json!({"dates": all, "date": t.current})
-            }
-            Some(t) => {
-                let (first, last) = (dates.first().copied().unwrap_or(t.start), dates.last().copied().unwrap_or(t.end));
-                json!({"start": t.start.min(first), "end": t.end.max(last), "date": t.current})
-            }
-        };
-        if let Err(e) = super::time::set(s, &slider) {
+        if let Err(e) = cube_slider(s, &mut dates, &json!({})) {
             undo(s);
             return Err(e);
         }
         let mut out = json!({"items": items, "tiles": tiles.len(), "dates": dates.len(), "layers": added.len()});
+        if let Some(r) = sampled {
+            out["range"] = json!(r);
+            out["rangeFrom"] = json!("sample");
+        }
         if without > 0 {
             out["skipped"] = json!(without);
         }
@@ -1137,9 +1849,166 @@ fn add_cube(s: &mut Session, p: &Value) -> CmdResult {
     }
 }
 
+/// Turns the time slider on over a data cube's dates (sorted and deduplicated here), or, when it
+/// is on, takes them in (its own dates and the cube's, or its span widened to theirs), so every
+/// file can be reached. `fresh`: what else a slider turned on here is set to (AlphaEarth's years
+/// shown as years). Refused, the slider unchanged, when the dates are more than its steps: a cube
+/// left with files the slider can't reach would say nothing of them.
+pub(crate) fn cube_slider(s: &mut Session, dates: &mut Vec<f64>, fresh: &Value) -> Result<(), String> {
+    dates.sort_by(f64::total_cmp);
+    dates.dedup();
+    if dates.len() > rustgis_map::time::MAX_STEPS {
+        return Err(format!("{} dates; the time slider takes {} at most", dates.len(), rustgis_map::time::MAX_STEPS));
+    }
+    let slider = match s.map().time.as_ref() {
+        None => {
+            let mut q = if fresh.is_object() { fresh.clone() } else { json!({}) };
+            q["dates"] = json!(dates);
+            q
+        }
+        Some(t) if !t.dates.is_empty() => {
+            let mut all: Vec<f64> = t.dates.iter().chain(dates.iter()).copied().collect();
+            all.sort_by(f64::total_cmp);
+            all.dedup();
+            if all.len() > rustgis_map::time::MAX_STEPS {
+                return Err(format!(
+                    "the time slider's dates and the cube's make {}, more than its {} steps: take a shorter period",
+                    all.len(),
+                    rustgis_map::time::MAX_STEPS
+                ));
+            }
+            json!({"dates": all, "date": t.current})
+        }
+        Some(t) => {
+            let (first, last) = (dates.first().copied().unwrap_or(t.start), dates.last().copied().unwrap_or(t.end));
+            let (a, z) = (t.start.min(first), t.end.max(last));
+            // Its steps over the span widened (an hourly slider over years): past what it lists,
+            // the cube's later dates couldn't be reached.
+            let n = rustgis_data::time::steps(a, z, t.unit, t.interval, rustgis_map::time::MAX_STEPS + 1).len();
+            if n > rustgis_map::time::MAX_STEPS {
+                return Err(format!(
+                    "the time slider's steps over the cube's period would be more than its {}: make its step longer (time.set unit) or take a shorter period",
+                    rustgis_map::time::MAX_STEPS
+                ));
+            }
+            // Each of the cube's dates shown at some step: a step longer than the dates' spacing
+            // (two years over yearly files) shows the later of two in one window, never the other.
+            let mut w = t.clone();
+            (w.start, w.end) = (a, z);
+            let mut shown = vec![false; dates.len()];
+            for step in w.steps() {
+                w.current = step;
+                let (from, to) = w.window();
+                let i = dates.partition_point(|d| *d < to);
+                if let Some(seen) = i.checked_sub(1).filter(|&j| dates.get(j).is_some_and(|d| *d >= from)).and_then(|j| shown.get_mut(j)) {
+                    *seen = true;
+                }
+            }
+            let unseen: Vec<String> =
+                dates.iter().zip(&shown).filter(|(_, s)| !**s).map(|(d, _)| rustgis_data::time::format(*d, "YYYY-MM-DD")).collect();
+            if !unseen.is_empty() {
+                let more = if unseen.len() > 5 { format!(" and {} more", unseen.len() - 5) } else { String::new() };
+                return Err(format!(
+                    "the time slider's step never shows {} of the cube's {} dates on their own ({}{more}): make its step shorter (time.set unit, interval) or turn it off first",
+                    unseen.len(),
+                    dates.len(),
+                    unseen.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+            json!({"start": a, "end": z, "date": t.current})
+        }
+    };
+    super::time::set(s, &slider).map(|_| ())
+}
+
+/// The files a cube's range is sampled from, at most, and the most pixels a side read from each.
+#[cfg(not(target_arch = "wasm32"))]
+const SAMPLE_FILES: usize = 4;
+#[cfg(not(target_arch = "wasm32"))]
+const SAMPLE_SIDE: u32 = 512;
+
+/// A band's range from a sample of a cube's files (`"range": "auto"`), as GeoLibre's JAXA Earth
+/// panel sets one: the newest file of up to four of its tiles (spread over them), each read at its
+/// finest overview no larger than 512 pixels a side (the middle of its coarsest one otherwise),
+/// its values scaled as its metadata says, its codes for no value left out, and the 2nd to 98th
+/// percentiles of them all ([`cubes::percentile_range`]).
+#[cfg(not(target_arch = "wasm32"))]
+fn sample_range(
+    tiles: &std::collections::BTreeMap<String, std::collections::BTreeMap<i64, String>>,
+    scales: &std::collections::HashMap<String, (f64, f64)>,
+    scale: Option<(f64, f64)>,
+    nodata: &std::collections::HashMap<String, Vec<f64>>,
+) -> Result<Sample, String> {
+    use crate::render::rustgis_tiles::{cog, cubes};
+    let newest: Vec<&String> = tiles.values().filter_map(|by_day| by_day.values().next_back()).collect();
+    let n = newest.len();
+    let picked: Vec<&String> = (0..n.min(SAMPLE_FILES)).filter_map(|i| newest.get(i * n / n.min(SAMPLE_FILES))).copied().collect();
+    let mut values = Vec::new();
+    for href in picked {
+        let info = values_header(href)?;
+        let l = &info.layout;
+        if l.palette.is_some() {
+            return Ok(Sample::Classes);
+        }
+        let level = l.levels.iter().position(|v| v.width.max(v.height) <= SAMPLE_SIDE).or(l.levels.len().checked_sub(1));
+        let Some((level, lv)) = level.and_then(|i| l.levels.get(i).map(|lv| (i, lv))) else {
+            return Err(format!("{href}: it has no image to sample"));
+        };
+        let (w, h) = (lv.width.min(SAMPLE_SIDE), lv.height.min(SAMPLE_SIDE));
+        let (c0, r0) = ((lv.width - w) / 2, (lv.height - h) / 2);
+        let read = cog::read_values_blocking(&info, href, level, 0, (c0, c0 + w), (r0, r0 + h))?;
+        let (k, o) = scales.get(href).copied().or(scale).unwrap_or((1.0, 0.0));
+        let fill: Vec<f32> = nodata.get(href).map(|f| f.iter().map(|v| *v as f32).collect()).unwrap_or_default();
+        values.extend(read.into_iter().filter(|v| v.is_finite() && !fill.contains(v)).map(|v| f64::from(v) * k + o));
+    }
+    if values.is_empty() {
+        return Ok(Sample::Empty);
+    }
+    // Values there, but spread wider than a number holds (a scale from hostile metadata).
+    cubes::percentile_range(values).map(Sample::Range).ok_or_else(|| "its values spread wider than one range can hold".to_string())
+}
+
+/// What a sample of a cube's files gives for its range.
+#[cfg(not(target_arch = "wasm32"))]
+enum Sample {
+    Range([f64; 2]),
+    /// No value in it.
+    Empty,
+    /// The files are a palette's classes, drawn in their own colours.
+    Classes,
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use rustgis_data::raster::GeoTransform;
+
+    /// A search sorted by date warns when the API's items are not in that order, and only then.
+    #[test]
+    fn a_sort_the_api_ignored_is_warned_and_one_it_followed_is_not() {
+        let features: Vec<_> = ["2024-06-03T00:00:00Z", "2024-06-02T00:00:00Z", "2024-06-01T00:00:00Z"]
+            .iter()
+            .enumerate()
+            .map(
+                |(n, d)| serde_json::json!({"type": "Feature", "id": format!("i{n}"), "bbox": [0, 0, 1, 1], "properties": {"datetime": d}}),
+            )
+            .collect();
+        let body = serde_json::json!({"type": "FeatureCollection", "features": features}).to_string();
+        let items = crate::render::rustgis_tiles::stac::parse_items(body.as_bytes(), "https://x.org/v1/search").unwrap().0;
+        // Newest first, as answered: nothing to say. Asked oldest first: the API did not sort.
+        assert_eq!(super::sort_ignored(&items, Some("-datetime")), None);
+        assert_eq!(super::sort_ignored(&items, None), None);
+        assert_eq!(super::sort_ignored(&items, Some("platform")), None);
+        let note = super::sort_ignored(&items, Some(" datetime ")).unwrap();
+        assert!(note.contains("sortby datetime was not followed") && note.contains("3 items"), "{note}");
+        // A sort the items can't show is said so, and only then: not for one the items show, no
+        // sort, or one item.
+        let unknown = super::sort_unchecked(&items, Some(" platform ")).unwrap();
+        assert!(unknown.contains("sortby platform could not be checked"), "{unknown}");
+        assert_eq!(super::sort_unchecked(&items, Some("-datetime")), None);
+        assert_eq!(super::sort_unchecked(&items, Some("datetime")), None, "ignored is the other note's to say");
+        assert_eq!(super::sort_unchecked(&items, None), None);
+        assert_eq!(super::sort_unchecked(&items[..1], Some("platform")), None);
+    }
 
     /// A piece's rows: as many as fit, whole tiles of rows when one fits, at least one; none when
     /// a single row is too many. Piauí at ~1 km over 25 years of 16-day composites (645 × 984
@@ -1170,7 +2039,6 @@ mod tests {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used)]
 mod deferred_asset_tests {
     use super::*;
 
@@ -1209,6 +2077,7 @@ mod deferred_asset_tests {
         assert_eq!(requests.len(), 1);
         let request = requests.remove(0);
         let mut params = request.params().clone();
+        assert_eq!(params["fromDocument"], true);
         let download = s.download_started_for(&request).unwrap();
         assert!(
             s.download_landed(
@@ -1229,5 +2098,46 @@ mod deferred_asset_tests {
         assert_eq!(layer.connection, connection);
         assert_eq!(layer.name, "Downloaded asset");
         assert_eq!(layer.dataset.features.len(), 1);
+    }
+    #[test]
+    fn refetched_assets_use_the_observed_item_origin_instead_of_its_hostname() {
+        use crate::render::rustgis_tiles::{address::Origin, cache::Fetched};
+        let requested = "https://catalog.corp.example/item.json";
+        let bytes = json!({"type":"Feature","id":"scene","geometry":null,"properties":{},
+            "assets":{"data":{"href":"http://10.0.0.5/scene.geojson","roles":["data"]}},"links":[]})
+        .to_string()
+        .into_bytes();
+        let local = Origin::connected(requested, "10.0.0.5".parse().unwrap()).unwrap();
+        let item = item_downloaded(Fetched { bytes: bytes.clone(), origin: local }, requested).unwrap();
+        assert_eq!(item.asset_href(Some("data")).unwrap().1, "http://10.0.0.5/scene.geojson");
+        let public = Origin::connected("https://redirected.example/item.json", "93.184.216.34".parse().unwrap()).unwrap();
+        let item = item_downloaded(Fetched { bytes, origin: public }, requested).unwrap();
+        assert!(item.asset_href(Some("data")).is_err());
+    }
+
+    #[test]
+    fn partial_collection_listings_report_omissions_and_duplicates_stay_quiet() {
+        let api = "https://public.example/catalog.json";
+        let mut session = Session::new(crate::Project::default());
+        for (count, refused) in [(1999, false), (2001, true)] {
+            let mut links: Vec<Value> =
+                (0..count).map(|i| json!({"rel":"child","href":format!("https://public.example/{i}.json")})).collect();
+            links.extend([links[0].clone(), links[1].clone()]);
+            if refused {
+                links.push(json!({"rel":"child","href":"http://10.0.0.5/private.json"}));
+                links.push(json!({"rel":"child","href":"ftp://files.example/catalog.json"}));
+            }
+            let text = json!({"type":"Catalog","id":"test","links":links}).to_string();
+            let mark = session.notice_mark();
+            let result = collections_json(&mut session, api, text.as_bytes()).unwrap();
+            assert_eq!(result["count"], count.min(2000));
+            assert_eq!(result.get("truncated").and_then(Value::as_bool).unwrap_or(false), refused);
+            let notices = session.notices_since(mark);
+            assert_eq!(notices.len(), if refused { 3 } else { 0 });
+            if refused {
+                assert!(notices.iter().any(|n| n.text.contains("1 catalog link was refused")));
+                assert!(notices.iter().any(|n| n.text.contains("1 catalog link was left out because its address")));
+            }
+        }
     }
 }

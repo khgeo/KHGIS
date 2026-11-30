@@ -4,6 +4,16 @@ use super::*;
 use crate::layout::TextAlign;
 use crate::symbology::{Glyph, LabelPlacement, LineCap, LineMark, Marker, Placements};
 
+/// [`super::read_project`] given no image file (the tests of raster image markers give theirs).
+fn read_project(text: &str, dir: &str, report: &mut Report) -> Result<Project, String> {
+    super::read_project(text, dir, &mut |_, _| Err((super::IMAGE_UNOPENED, false)), report)
+}
+
+/// [`super::read_style`] given no image file and no folder.
+fn read_style(text: &str, layer: &str, report: &mut Report) -> Result<Style, String> {
+    super::read_style(text, layer, "", &mut |_, _| Err((super::IMAGE_UNOPENED, false)), report)
+}
+
 const PROJECT: &str = r#"<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
 <qgis projectname="Towns" version="3.42.0-Münster">
   <title>Towns</title>
@@ -42,7 +52,7 @@ const PROJECT: &str = r#"<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTE
         </symbols>
       </renderer-v2>
       <layerOpacity>0.75</layerOpacity>
-      <blendMode>13</blendMode>
+      <blendMode>6</blendMode>
       <labeling type="simple">
         <settings><text-style fieldName="name" fontSize="12" fontSizeUnit="Point" textColor="20,40,60,255" namedStyle="Bold Italic" fontFamily="Liberation Sans Narrow">
           <text-buffer bufferDraw="1"/></text-style><placement placement="1" quadOffset="2"/></settings>
@@ -179,7 +189,7 @@ fn a_project_reads_into_layers_in_tree_order_with_their_styles() {
     let towns = &p.layers[0];
     assert_eq!(
         towns.source,
-        Source::Xyz { url: "https://tile.example.org/{z}/{x}/{y}.png".into(), zmin: None, zmax: Some(19), vector: false }
+        Source::Xyz { url: "https://tile.example.org/{z}/{x}/{y}.png".into(), zmin: None, zmax: Some(19), vector: false, style: None }
     );
     let Some(Renderer::Unique { field, classes, other, .. }) = &towns.style.renderer else { panic!() };
     assert_eq!((field.as_str(), classes.len()), ("rank", 2));
@@ -193,6 +203,7 @@ fn a_project_reads_into_layers_in_tree_order_with_their_styles() {
     // Its second class's line pattern fill: hatch lines of its blue line, 2 mm apart, at QGIS's
     // 45°, half see-through as the symbol is; read, not noted.
     assert!(!said("Land", NoteKind::Approximated, "line pattern"));
+    assert!(said("Land", NoteKind::Approximated, "letter case"));
     let Some(Renderer::Graduated { class_fills, .. }) = &land.style.renderer else { panic!() };
     let hatch = class_fills.get(&1).and_then(|f| f.first()).copied().unwrap();
     assert_eq!(hatch.color, Some(Rgba::new(0, 0, 255, 128)));
@@ -266,13 +277,35 @@ fn hostile_files_are_refused_or_bounded() {
     for i in 0..(MAX_NOTES + 500) {
         r.approximated("a", format!("note {i}"));
     }
-    assert_eq!(r.notes.len(), MAX_NOTES);
+    // Those past it are counted in a closing note of their kind, after the kept ones.
+    assert_eq!(r.notes.len(), MAX_NOTES + 1);
+    let last = r.notes.last().unwrap();
+    assert_eq!((last.text.as_str(), last.kind, last.layer.as_str()), ("501 more note(s) not listed", NoteKind::Approximated, ""));
     r.approximated("a", "note 7");
     r.approximated("b", "note 7");
     r.skipped("a", "note 7");
     let at = r.notes.iter().position(|n| n.text == "note 7").unwrap();
     assert_eq!((r.notes[at].count, r.notes[at].kind), (2, NoteKind::Approximated));
     assert!(!r.notes.iter().any(|n| n.layer == "b"), "past the cap, a new note isn't kept");
+    // "b"'s approximation joins the approximated closing note; the skipped one has its own.
+    let closing = |kind| r.notes.iter().rev().take(2).find(|n| n.kind == kind).map(|n| (n.text.clone(), n.count));
+    assert_eq!(closing(NoteKind::Approximated), Some(("502 more note(s) not listed".to_string(), 502)));
+    assert_eq!(closing(NoteKind::Skipped), Some(("1 more note(s) not listed".to_string(), 1)));
+    assert_eq!(r.notes.len(), MAX_NOTES + 2);
+    // A note withdrawn below the cap moves the closing notes up; a later overflow still finds its
+    // kind's one closing note.
+    for i in 9..12 {
+        r.forget("a", NoteKind::Approximated, &format!("note {i}"));
+    }
+    r.approximated("a", "fresh below the cap");
+    r.approximated("a", "past the cap again");
+    let closers = r.notes.iter().filter(|n| n.text.ends_with(" more note(s) not listed")).count();
+    assert_eq!(closers, 2, "one closing note a kind");
+    let approximated = r.notes.iter().find(|n| n.kind == NoteKind::Approximated && n.text.ends_with(" more note(s) not listed"));
+    assert_eq!(approximated.map(|n| (n.text.as_str(), n.count)), Some(("503 more note(s) not listed", 503)));
+    let mut few = Report::default();
+    few.skipped("a", "one");
+    assert!(!few.notes.iter().any(|n| n.text.contains("not listed")), "under the cap, nothing is counted apart");
 }
 
 #[test]
@@ -308,6 +341,8 @@ fn merged_categories_and_dashes_carry_over() {
     let Some(Renderer::Unique { classes, class_strokes, class_labels, other, .. }) = &s.renderer else { panic!("{:?}", s.renderer) };
     let values: Vec<&str> = classes.iter().map(|c| c.0.as_str()).collect();
     assert_eq!(values, ["a", "c", "d"], "both values of the merged category, not \"all others\"");
+    let listed: Vec<String> = s.renderer.as_ref().unwrap().legend().into_iter().map(|e| e.label).collect();
+    assert_eq!(listed, ["a", "c or d", crate::symbology::OTHER_VALUES], "one legend row for the merged category");
     assert_eq!((classes[1].1.stroke, classes[2].1.stroke), (Rgba::rgb(20, 0, 0), Rgba::rgb(20, 0, 0)));
     assert_eq!(other.stroke, Rgba::rgb(30, 0, 0));
     assert_eq!(class_labels.get("c").map(String::as_str), Some("c or d"));
@@ -664,6 +699,17 @@ fn files_of_qgis_1_and_2_read_by_their_old_names() {
     assert_eq!(p.crs.as_deref(), Some("EPSG:21781"), "the canvas's");
     let names: Vec<(&str, bool)> = p.layers.iter().map(|l| (l.name.as_str(), l.visible)).collect();
     assert_eq!(names, [("roads", true), ("land", false)], "the legend's order; land's group is unchecked");
+    assert!(!report.notes.iter().any(|n| n.text.contains("layer order")), "the legend's own order: {:?}", report.notes);
+    // A legend keeping a drawing order of its own: noted, as it isn't read.
+    let own = qgs
+        .replace(r#"<legend updateDrawingOrder="true">"#, r#"<legend updateDrawingOrder="false">"#)
+        .replace(r#"name="land">"#, r#"name="land" drawingOrder="0">"#);
+    let mut own_report = Report::default();
+    read_project(&own, "", &mut own_report).unwrap();
+    assert!(own_report.notes.iter().any(|n| n.text.contains("set apart from the legend")), "{:?}", own_report.notes);
+    let base = p.groups.iter().map(|g| (g.name.as_str(), g.checked, g.expanded)).collect::<Vec<_>>();
+    assert_eq!(base, [("base", false, true)], "the legend's group");
+    assert_eq!((p.layers[1].group, p.layers[1].checked), (Some(0), true));
     let (roads, land) = (&p.layers[0].style, &p.layers[1].style);
     // maximumScale was the out-beyond limit, minimumScale the in-beyond.
     let (min, max) = (land.min_scale.flatten().unwrap(), land.max_scale.flatten().unwrap());
@@ -709,6 +755,7 @@ fn what_rustgis_has_no_place_for_is_noted() {
         </maplayer>
       </projectlayers>
       <main-annotation-layer><items><item type="pointtext"/><item type="linetext"/></items></main-annotation-layer>
+      <Annotations><TextAnnotationItem/></Annotations>
       <Layouts><Layout name="One"/></Layouts>
       <Bookmarks><Bookmark name="Here"/></Bookmarks>
       <visibility-presets><visibility-preset name="Only points"/></visibility-presets>
@@ -716,13 +763,20 @@ fn what_rustgis_has_no_place_for_is_noted() {
     </qgis>"#
     );
     let mut report = Report::default();
-    read_project(&qgs, "", &mut report).unwrap();
+    let p = read_project(&qgs, "", &mut report).unwrap();
     let said = |layer: &str, part: &str| report.notes.iter().any(|n| n.layer == layer && n.text.contains(part));
-    for part in ["print layouts (1)", "annotations (2", "bookmarks (1)", "map themes (1)", "relations between layers (1)"] {
+    for part in [
+        "print layouts (1)",
+        "annotations of QGIS's older kind (1",
+        "bookmarks whose place doesn't read (1: Here)",
+        "map themes (1)",
+        "relations that name no layers or fields (1: r)",
+    ] {
         assert!(said("", part), "{part}: {:?}", report.notes);
     }
+    // The main annotation layer's items, placed nowhere, are noted on it.
+    assert!(said("Annotations", "2 annotations whose geometry doesn't read"), "{:?}", report.notes);
     for part in [
-        "time settings",
         "other styles (night)",
         "joins",
         "virtual fields",
@@ -740,6 +794,9 @@ fn what_rustgis_has_no_place_for_is_noted() {
     assert_eq!(report.notes.iter().find(|n| n.text.contains("draw effects")).map(|n| n.count), Some(1));
     // Wrapping and repeats along lines are read now, not noted.
     assert!(!said("A", "wrapped") && !said("A", "repeated"), "{:?}", report.notes);
+    // Its time by a date field is read now, not noted.
+    assert!(!said("A", "time settings"), "{:?}", report.notes);
+    assert_eq!(p.layers.iter().find(|l| l.name == "A").and_then(|l| l.style.time.as_deref()), Some("day"));
 }
 
 /// A raster style file with `renderer` as its renderer and `pipe` after it in the pipe.
@@ -844,7 +901,26 @@ fn raster_renderers_read_as_rustgis_raster_styles() {
         r#"<huesaturation saturation="-30" grayscaleMode="1" colorizeOn="0" invertColors="1"/>"#,
     );
     let r = s.raster.unwrap();
-    assert_eq!(r.renderer, RasterRenderer::ShadedRelief { band: 0, ramp: None, azimuth: 300.0, altitude: 35.0, z_factor: 2.0 });
+    assert_eq!(
+        r.renderer,
+        RasterRenderer::ShadedRelief {
+            band: 0,
+            ramp: None,
+            azimuth: 300.0,
+            altitude: 35.0,
+            z_factor: 2.0,
+            shadow: 0.0,
+            sky: 0.0,
+            fill: 0.0,
+            rock: None,
+            ambient: None,
+            balanced: false,
+            shadow_softness: None,
+            aerial: 0.0,
+            terrain_type: 0.0,
+            flats: None,
+        }
+    );
     assert!(r.saturation == -30.0 && r.invert, "{r:?}");
     assert!(report.notes.iter().any(|n| n.text.contains("greyscale")));
     let (s, report) = read(r#"<rasterrenderer type="contour" band="1"/>"#, "");
@@ -856,9 +932,184 @@ fn raster_renderers_read_as_rustgis_raster_styles() {
     }
 }
 
+/// QGIS's annotation items come in as graphics, in z order, with their look; what KHGIS draws
+/// differently or not at all is noted.
+#[test]
+fn annotations_carry_over_as_graphics() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qgs");
+    let text = std::fs::read_to_string(root.join("annotations-styled.qgs")).unwrap();
+    let mut report = Report::default();
+    let project = read_project(&text, "/p/qgs", &mut report).unwrap();
+    let layer = project.layers.iter().find(|l| l.kind == "annotation").unwrap();
+    assert_eq!((layer.name.as_str(), layer.crs.as_deref()), ("styled annotations", Some("EPSG:2056")));
+    let kinds: Vec<&str> = layer.annotations.iter().map(|a| a.graphic.kind).collect();
+    // The polygon (z -1) first, the bold text (z 5) last; the box of the centred text under it.
+    assert_eq!(kinds.first(), Some(&"polygon"), "{kinds:?}");
+    assert_eq!(layer.annotations.last().and_then(|a| a.graphic.text.as_deref()), Some("right, bold, red"));
+    // Switched off and SVG: left out.
+    let texts: Vec<&str> = layer.annotations.iter().filter_map(|a| a.graphic.text.as_deref()).collect();
+    assert!(!texts.contains(&"switched off"), "{texts:?}");
+    assert!(texts.contains(&"html text"), "HTML read as plain text: {texts:?}");
+    assert_eq!(kinds.iter().filter(|k| **k == "picture").count(), 1, "{kinds:?}");
+
+    let bold = layer.annotations.last().unwrap().graphic.clone();
+    assert!(bold.bold && !bold.italic, "{bold:?}");
+    assert_eq!((bold.fill, bold.align, bold.font_size), (Some(Rgba::rgb(200, 0, 0)), Some(TextAlign::Right), Some(14.0)));
+    assert_eq!(bold.geometry, rustgis_data::Geometry::Point(rustgis_geom::Coord::new(2697000.0, 1261800.0)));
+    let italic = layer.annotations.iter().find(|a| a.graphic.text.as_deref() == Some("turned, italic")).unwrap();
+    // 4 mm in typographic points.
+    assert!(italic.graphic.italic && !italic.graphic.bold && (italic.graphic.font_size.unwrap() - 4.0 * 72.0 / 25.4).abs() < 1e-3);
+    let square = layer.annotations.iter().find(|a| a.graphic.kind == "point" && a.graphic.fill == Some(Rgba::rgb(255, 0, 0))).unwrap();
+    assert!((square.graphic.size.unwrap() - 4.0 * 96.0 / 25.4).abs() < 1e-3, "{square:?}");
+    let line = layer.annotations.iter().find(|a| a.graphic.outline == Some(Rgba::rgb(0, 0, 255))).unwrap();
+    assert_eq!(line.graphic.kind, "line");
+    let Some(rustgis_data::Geometry::Polygon(rings)) = layer.annotations.first().map(|a| &a.graphic.geometry) else { panic!() };
+    assert_eq!(rings[0].len(), 2, "the hole is kept");
+    // The centred text's box: its background with its frame's outline, under the text.
+    let at = layer.annotations.iter().position(|a| a.graphic.text.as_deref() == Some("centred in a box")).unwrap();
+    let boxed = &layer.annotations[at - 1].graphic;
+    assert_eq!((boxed.kind, boxed.fill, boxed.outline), ("rectangle", Some(Rgba::rgb(255, 255, 180)), Some(Rgba::rgb(200, 0, 0))));
+    // The picture: its file from the project's folder, fitted keeping its aspect; its frame over it.
+    let pic = layer.annotations.iter().position(|a| a.picture.is_some()).unwrap();
+    assert_eq!(layer.annotations[pic].picture.as_deref(), Some("/p/qgs/../data/picture.png"));
+    assert!(layer.annotations[pic].keep_aspect);
+    assert_eq!(layer.annotations[pic + 1].graphic.kind, "rectangle");
+    // The main annotation layer, over the others.
+    let main = project.main_annotations.as_ref().unwrap();
+    assert_eq!((main.name.as_str(), main.annotations.len()), ("Annotations", 1));
+
+    let said = |part: &str| report.notes.iter().any(|n| n.layer == "styled annotations" && n.text.contains(part));
+    for part in [
+        "a switched-off annotation",
+        "an SVG picture annotation",
+        "4 text annotations, centred on their points",
+        "a turned text annotation, drawn level",
+        "a text annotation in HTML",
+        "sized at a reference scale",
+        "a text along a line, drawn level",
+        "a rectangle text aligned to a side of its box",
+        "a rectangle text of a fixed size",
+        "marker annotation of another shape, drawn as a circle",
+        "symbol of dashes",
+        "text annotations in DejaVu Sans",
+        "rectangle texts, drawn on their own lines rather than wrapped",
+    ] {
+        assert!(said(part), "{part}: {:#?}", report.notes);
+    }
+}
+
+/// A point text without an alignment (a file from before QGIS wrote one) is left aligned, as
+/// QGIS reads it; a picture naming no file and a huge font are noted.
+#[test]
+fn annotation_defaults_and_limits() {
+    let qgs = r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:3857</authid></spatialrefsys></projectCrs><projectlayers>
+      <maplayer type="annotation"><id>a</id><layername>N</layername><items>
+        <item type="pointtext" text="old" x="1" y="2"/>
+        <item type="pointtext" text="huge" x="1" y="2"><pointTextFormat><text-style fontSize="900" fontSizeUnit="Point"/></pointTextFormat></item>
+        <item type="picture" path="" xMin="0" yMin="0" xMax="1" yMax="1"/>
+      </items></maplayer></projectlayers></qgis>"#;
+    let mut report = Report::default();
+    let p = read_project(qgs, "", &mut report).unwrap();
+    let a = &p.layers[0].annotations;
+    assert_eq!(a[0].graphic.align, Some(TextAlign::Left));
+    let said = |part: &str| report.notes.iter().any(|n| n.text.contains(part));
+    assert!(said("a picture annotation that names no picture"), "{:?}", report.notes);
+    assert!(said("an annotation with a text longer, a font"), "{:?}", report.notes);
+}
+
+/// An HTML text's tags are dropped (and its head, as QGIS's editor writes it), but a `<` that
+/// opens no tag (`a < b`, or one never closed) is kept as text, with what follows it; white
+/// space and entities are read as HTML reads them.
+#[test]
+fn html_annotation_texts_keep_a_lone_less_than() {
+    for (html, plain) in [
+        ("<b>a</b> &lt; b", "a < b"),
+        ("x < 3 and y > 2", "x < 3 and y > 2"),
+        ("1 <2 <b>bold</b>", "1 <2 bold"),
+        ("left<br>right", "left\nright"),
+        ("never closed <b", "never closed <b"),
+        // As QGIS's text editor writes it (Qt's `toHtml`): the head and its style aren't text,
+        // the source's line breaks and indents are white space, paragraphs are lines.
+        (
+            "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0//EN\" \"http://www.w3.org/TR/REC-html40/strict.dtd\">\n<html><head><meta name=\"qrichtext\" content=\"1\" /><style type=\"text/css\">\np, li { white-space: pre-wrap; }\n</style></head><body style=\" font-family:'Sans'; font-size:10pt;\">\n<p style=\" margin-top:0px;\">Hello   <b>bold</b></p>\n<p style=\" margin-top:0px;\">World &#233;&#xE9;&nbsp;!</p></body></html>",
+            "Hello bold\nWorld éé !",
+        ),
+        ("&unknown; &amp;lt;", "&unknown; &lt;"),
+        // Qt's empty paragraph is one blank line; blocks left open still break lines; table cells
+        // stay apart; a comment holding a `>` is dropped; a control character isn't text.
+        ("<p>a</p>\n<p style=\"-qt-paragraph-type:empty;\"><br /></p>\n<p>b</p>", "a\n\nb"),
+        ("<p>one<p>two<ul><li>x<li>y</ul>", "one\ntwo\nx\ny"),
+        ("<table><tr><td>a</td><td>b</td></tr></table>", "a b"),
+        ("a<!-- x > y -->b", "ab"),
+        ("bell&#7;&#+65;&#0;", "bell&#7;&#+65;&#0;"),
+    ] {
+        let qgs = format!(
+            r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:3857</authid></spatialrefsys></projectCrs><projectlayers>
+      <maplayer type="annotation"><id>a</id><layername>N</layername><items>
+        <item type="pointtext" text="{}" x="1" y="2"><pointTextFormat><text-style allowHtml="1"/></pointTextFormat></item>
+      </items></maplayer></projectlayers></qgis>"#,
+            html.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\n', "&#10;")
+        );
+        let mut report = Report::default();
+        let p = read_project(&qgs, "", &mut report).unwrap();
+        assert_eq!(p.layers[0].annotations[0].graphic.text.as_deref(), Some(plain), "{html}");
+    }
+    // Many a `<` with no `>` after it: read in linear time (a quadratic scan of 200,000 would
+    // take minutes), each kept.
+    // As many an `&` with no `;`.
+    for lone in ["<".repeat(200_000), "&".repeat(200_000)] {
+        let qgs = format!(
+            r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:3857</authid></spatialrefsys></projectCrs><projectlayers>
+      <maplayer type="annotation"><id>a</id><layername>N</layername><items>
+        <item type="pointtext" text="{}" x="1" y="2"><pointTextFormat><text-style allowHtml="1"/></pointTextFormat></item>
+      </items></maplayer></projectlayers></qgis>"#,
+            lone.replace('&', "&amp;").replace('<', "&lt;")
+        );
+        let started = std::time::Instant::now();
+        let p = read_project(&qgs, "", &mut Report::default()).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        assert_eq!(p.layers[0].annotations[0].graphic.text.as_ref().map(String::len), Some(200_000));
+    }
+}
+
+/// What `push` clamps, `cut` says it cuts (and so the import notes it): a negative width or size,
+/// and letter spacing outside its range, as well as the limits above.
+#[test]
+fn graphics_cut_counts_every_clamp() {
+    let point = rustgis_data::Geometry::Point(rustgis_geom::Coord::new(0.0, 0.0));
+    let with = |f: &dyn Fn(&mut crate::graphics::Graphic)| {
+        let mut g = crate::graphics::Graphic::new("point", point.clone());
+        f(&mut g);
+        crate::graphics::cut(&g)
+    };
+    assert!(!with(&|g| g.width = Some(2.0)));
+    assert!(with(&|g| g.width = Some(-1.0)));
+    assert!(with(&|g| g.size = Some(-0.5)));
+    assert!(with(&|g| g.letter_spacing = 60.0));
+    assert!(with(&|g| g.letter_spacing = -60.0));
+    assert!(!with(&|g| g.letter_spacing = 2.0));
+    assert!(with(&|g| g.letter_spacing = f32::INFINITY));
+    assert!(with(&|g| g.letter_spacing = f32::NAN));
+}
+
+/// QGIS 4 (on Qt 6) weighs fonts from 100 to 1000, QGIS 3 from 0 to 99: a normal weight in
+/// either isn't bold.
+#[test]
+fn font_weights_read_on_both_scales() {
+    for (weight, bold) in [("50", false), ("75", true), ("400", false), ("600", true), ("700", true)] {
+        let qml = format!(
+            r#"<qgis><labeling type="simple"><settings><text-style fieldName="name" fontWeight="{weight}"/></settings></labeling></qgis>"#
+        );
+        let mut report = Report::default();
+        let s = read_style(&qml, "layer", &mut report).unwrap();
+        assert_eq!(s.labels.unwrap().default.bold, bold, "weight {weight}");
+    }
+}
+
 /// Every generated style and project in `testdata/qgis` reads, each project with its layers.
 #[test]
 fn every_corpus_file_reads() {
+    const PASSWORD: &str = "qgis-corpus-private-password-73194";
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis");
     let files = |dir: &str, extensions: &[&str]| {
         let mut paths: Vec<_> = std::fs::read_dir(root.join(dir)).unwrap().map(|e| e.unwrap().path()).collect();
@@ -868,14 +1119,40 @@ fn every_corpus_file_reads() {
     };
     // Pin the corpus sizes so a regeneration cannot silently drop fixtures.
     let styles = files("generated/qml", &["qml"]);
-    assert_eq!(styles.len(), 90, "style corpus changed: {styles:?}");
+    assert_eq!(styles.len(), 126, "style corpus changed: {styles:?}");
+    // Raster image markers' files are found from the style's folder and the project's.
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        use base64::Engine;
+        let b64 = match source.strip_prefix("base64:") {
+            Some(b64) => b64.to_string(),
+            None => base64::engine::general_purpose::STANDARD.encode(std::fs::read(source).map_err(|_| (super::IMAGE_UNOPENED, false))?),
+        };
+        Ok((b64, 0.5, false))
+    };
     for path in &styles {
         let text = std::fs::read_to_string(path).unwrap();
+        let dir = path.parent().unwrap().to_string_lossy().to_string();
         let mut report = Report::default();
-        read_style(&text, "layer", &mut report).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        super::read_style(&text, "layer", &dir, &mut read, &mut report).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        // By the file's name: the checkout's own folders may contain anything.
+        let name = path.file_name().unwrap().to_string_lossy();
+        if name.starts_with("symbol-raster-marker-") {
+            assert!(
+                !report.notes.iter().any(|n| n.text.starts_with("raster image markers whose")),
+                "{}: {:?}",
+                path.display(),
+                report.notes
+            );
+        }
+        // SVG markers draw their file; QGIS's own library's are circles, and say why.
+        if name.starts_with("symbol-svg-marker-") {
+            let circles: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).filter(|n| n.starts_with("SVG markers")).collect();
+            let expected: &[&str] = if name == "symbol-svg-marker-library.qml" { &[SVG_LIBRARY] } else { &[] };
+            assert_eq!(circles, expected, "{}", path.display());
+        }
     }
     let projects = files("generated/qgs", &["qgs", "qgz"]);
-    assert_eq!(projects.len(), 21, "project corpus changed: {projects:?}");
+    assert_eq!(projects.len(), 38, "project corpus changed: {projects:?}");
     for path in &projects {
         let bytes = std::fs::read(path).unwrap();
         let text = if path.extension().is_some_and(|e| e == "qgz") {
@@ -884,12 +1161,21 @@ fn every_corpus_file_reads() {
         } else {
             String::from_utf8(bytes).unwrap()
         };
+        // The worktree path itself may contain "secret"; use a distinct credential sentinel.
+        let text = text.replace("password='secret'", &format!("password='{PASSWORD}'"));
         let dir = path.parent().unwrap().to_string_lossy().to_string();
         let mut report = Report::default();
-        let project = read_project(&text, &dir, &mut report).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let project = super::read_project(&text, &dir, &mut read, &mut report).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(!report.notes.iter().any(|n| n.text.starts_with("raster image markers whose")), "{}: {:?}", path.display(), report.notes);
         assert!(!project.layers.is_empty(), "{}: no layers", path.display());
+        if path.file_name().unwrap() == "svg-markers.qgs" {
+            let mut circles: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).filter(|n| n.starts_with("SVG markers")).collect();
+            circles.sort_unstable();
+            circles.dedup();
+            assert_eq!(circles, [SVG_LIBRARY], "{:?}", report.notes);
+        }
         // The PostGIS and SQL Server projects' made-up password reaches neither the layers nor the notes.
-        assert!(!format!("{project:?} {report:?}").contains("secret"), "{}: the password came through", path.display());
+        assert!(!format!("{project:?} {report:?}").contains(PASSWORD), "{}: the password came through", path.display());
     }
 }
 
@@ -1117,6 +1403,623 @@ fn marker_symbols_of_several_layers_carry_over_as_marks_turned_by_their_field() 
     let mut report = Report::default();
     read_style(old, "Signs", &mut report).unwrap();
     assert!(report.notes.iter().any(|n| n.text.contains("data-defined")), "{:?}", report.notes);
+}
+
+const SVG_LIBRARY: &str = "SVG markers whose file isn't beside the project or style (or is one of QGIS's own SVG library, which KHGIS doesn't include), drawn as circles";
+
+/// An SVG marker layer showing `file`, 4 mm wide, with `extra` settings.
+fn svg_marker(file: &str, extra: &str) -> String {
+    format!(
+        r#"<layer class="SvgMarker" enabled="1"><Option type="Map"><Option name="name" value="{file}"/><Option name="size" value="4"/>
+        <Option name="size_unit" value="MM"/><Option name="color" value="30,150,60,255"/>{extra}</Option></layer>"#
+    )
+}
+
+/// A reader giving every source as an SVG of `body`, half as tall as wide; one with `param(` is
+/// painted in the colours given, which its text then tells apart.
+fn svg_reader(body: &'static str) -> impl FnMut(&str, Option<&SvgColours>) -> Result<(String, f32, bool), (&'static str, bool)> {
+    use base64::Engine;
+    move |source, colours| {
+        let colours = colours.filter(|_| body.contains("param("));
+        let svg = format!("<svg><!--{source} {colours:?}-->{body}</svg>");
+        Ok((base64::engine::general_purpose::STANDARD.encode(svg), 0.5, colours.is_some()))
+    }
+}
+
+#[test]
+fn svg_markers_draw_their_file_read_once_from_the_style_folder() {
+    use crate::symbology::Picture;
+    let picture = |source: &str| Marker::Picture(Picture::new(&svg_reader("")(source, None).unwrap().0));
+    // A file beside the style, and one embedded in it.
+    for (file, asked_for) in [("./pins/a.svg", "/styles/pins/a.svg"), ("base64:PHN2Zy8+", "base64:PHN2Zy8+")] {
+        let mut asked = Vec::new();
+        let mut svg = svg_reader("");
+        let mut read = |source: &str, colours: Option<&SvgColours>| {
+            asked.push(source.to_string());
+            svg(source, colours)
+        };
+        let mut report = Report::default();
+        let twice = format!("{}{}", svg_marker(file, ""), svg_marker(file, ""));
+        let s = super::read_style(&marker_qml("1", &twice), "Pins", "/styles", &mut read, &mut report).unwrap();
+        assert_eq!(asked, [asked_for], "read once");
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{:?}", s.renderer) };
+        assert_eq!(sym.marker, picture(asked_for));
+        assert!((sym.size - 4.0 * 96.0 / 25.4).abs() < 1e-3, "its width: {}", sym.size);
+        assert!(report.notes.is_empty(), "{:?}", report.notes);
+    }
+
+    // Along a line, the SVG is the mark.
+    let line = |sub: &str| {
+        format!(
+            r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0" alpha="1">
+            <layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/></Option>
+            <symbol type="marker" name="@0@0" alpha="1">{sub}</symbol></layer></symbol></symbols></renderer-v2></qgis>"#
+        )
+    };
+    let mut report = Report::default();
+    let s = super::read_style(&line(&svg_marker("base64:QUJD", "")), "Road", "", &mut svg_reader(""), &mut report).unwrap();
+    assert_eq!(s.line_strokes.unwrap()[0].markers.map(|m| m.mark), Some(LineMark::Marker(picture("base64:QUJD"))));
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+    // A path from an expression along a line says so, as a point's does.
+    let by_expression = |file: &str| {
+        svg_marker(file, "").replace(
+            "</layer>",
+            r#"<data_defined_properties><Option type="Map"><Option type="Map" name="properties"><Option type="Map" name="name">
+            <Option value="true" type="bool" name="active"/><Option value="&quot;icon&quot;" type="QString" name="expression"/>
+            <Option value="3" type="int" name="type"/></Option></Option></Option></data_defined_properties></layer>"#,
+        )
+    };
+    let expression = "SVG markers whose image comes from a field or an expression, which KHGIS doesn't evaluate, drawn as circles";
+    for qml in [marker_qml("1", &by_expression("")), line(&by_expression(""))] {
+        let mut report = Report::default();
+        super::read_style(&qml, "Pins", "", &mut svg_reader(""), &mut report).unwrap();
+        assert!(report.notes.iter().any(|n| n.text == expression), "{:?}", report.notes);
+    }
+
+    // The raster marker's notes, said of image markers.
+    let anchored = r#"<Option name="fixedAspectRatio" value="2"/><Option name="horizontal_anchor_point" value="0"/>"#;
+    let faded = line(&svg_marker("base64:QUJD", anchored)).replace(r#"name="@0@0" alpha="1""#, r#"name="@0@0" alpha="0.5""#);
+    let mut report = Report::default();
+    super::read_style(&faded, "Road", "", &mut svg_reader(""), &mut report).unwrap();
+    let mut notes: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    notes.sort_unstable();
+    assert_eq!(
+        notes,
+        [
+            "image markers along lines anchored off their centre, drawn centred",
+            "image markers of a fixed aspect ratio, drawn in their image's own",
+            "see-through image markers, drawn opaque",
+        ]
+    );
+    let mut report = Report::default();
+    let qml = marker_qml("1", &svg_marker("base64:QUJD", r#"<Option name="fixedAspectRatio" value="2"/>"#));
+    super::read_style(&qml, "Pins", "", &mut svg_reader(""), &mut report).unwrap();
+    assert_eq!(
+        report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
+        ["image markers of a fixed aspect ratio, drawn in their image's own"]
+    );
+}
+
+#[test]
+fn svg_markers_rustgis_cant_draw_are_circles_in_their_colour_and_say_why() {
+    let circle = |file: &str, dir: &str, read: &mut super::ReadImage| {
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &svg_marker(file, "")), "Pins", dir, read, &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{:?}", s.renderer) };
+        assert_eq!((sym.marker, sym.fill), (Marker::Circle, Rgba::rgb(30, 150, 60)), "{file}");
+        report.notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>()
+    };
+    let unopened = |_: &str, _: Option<&SvgColours>| Err((super::IMAGE_UNOPENED, false));
+    for (file, dir, note) in [
+        ("", "/styles", "SVG markers with no image, drawn as circles"),
+        (
+            "https://example.invalid/a.svg",
+            "/styles",
+            "SVG markers whose image is at a web address, which KHGIS doesn't fetch, drawn as circles",
+        ),
+        ("//host/share/a.svg", "/styles", "SVG markers whose image is on a network share, which KHGIS doesn't open, drawn as circles"),
+        (
+            "attachment:///a.svg",
+            "/styles",
+            "SVG markers whose image is kept inside the .qgz project, which KHGIS doesn't read it from, drawn as circles",
+        ),
+        (
+            "C:a.svg",
+            "/styles",
+            "SVG markers whose image file is relative to a drive's working folder, which no project folder tells, drawn as circles",
+        ),
+        ("arrows/Arrow_01.svg", "", "SVG markers whose image file is relative to a folder the import wasn't given, drawn as circles"),
+        ("arrows/Arrow_01.svg", "/styles", SVG_LIBRARY),
+        ("/gone/a.svg", "/styles", "SVG markers whose image file doesn't open, drawn as circles"),
+    ] {
+        assert_eq!(circle(file, dir, &mut { unopened }), [note], "{file}");
+    }
+    // What the check refuses is said in its words.
+    let refused = |_: &str, _: Option<&SvgColours>| Err(("whose image has more pixels than 2048 × 2048", false));
+    assert_eq!(
+        circle("a.svg", "/styles", &mut { refused }),
+        ["SVG markers whose image has more pixels than 2048 × 2048, drawn as circles"]
+    );
+}
+
+/// An SVG with `param(…)` values is read once for each set of colours its layers give it (as the
+/// file of a raster image marker's too, which takes none), one without them once whatever they are.
+#[test]
+fn svg_markers_are_read_once_for_each_set_of_colours_their_svg_takes() {
+    let mm = 96.0 / 25.4;
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    let layer = |outline: &str| {
+        svg_marker(
+            "a.svg",
+            &format!(
+                r#"<Option name="outline_color" value="{outline}"/><Option name="outline_width" value="0.4"/>
+                <Option name="outline_width_unit" value="MM"/>"#
+            ),
+        )
+    };
+    let layers = format!("{}{}{}", layer("200,30,30,255"), layer("200,30,30,255"), layer("0,0,0,128"));
+    for (body, reads) in [(r#"<path fill="param(fill)"/>"#, 2), ("<path/>", 1)] {
+        let mut asked = Vec::new();
+        let mut svg = svg_reader(body);
+        let mut read = |source: &str, colours: Option<&SvgColours>| {
+            asked.push(colours.copied());
+            svg(source, colours)
+        };
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &layers), "Pins", "/styles", &mut read, &mut report).unwrap();
+        assert_eq!(asked.len(), reads, "{body}");
+        let first = asked[0].unwrap();
+        assert_eq!((first.fill, first.outline), (Rgba::rgb(30, 150, 60), Rgba::rgb(200, 30, 30)));
+        assert!(near(first.outline_width, 0.4 * mm) && near(first.size, 4.0 * mm), "{first:?}");
+        if reads == 2 {
+            assert_eq!(asked[1].unwrap().outline, Rgba::new(0, 0, 0, 128));
+        }
+        let marks: Vec<_> = s.line_strokes.unwrap().iter().filter_map(|m| m.markers.map(|k| k.mark)).collect();
+        assert!(matches!(marks[..], [LineMark::Marker(Marker::Picture(_)), ..]), "{marks:?}");
+        assert_eq!(marks[0], marks[1], "{body}");
+        assert_eq!(marks[0] == marks[2], reads == 1, "{body}");
+        assert!(report.notes.is_empty(), "{:?}", report.notes);
+    }
+
+    // QGIS 2 names the unit on the symbol.
+    let mut asked = None;
+    let mut svg = svg_reader(r#"<path fill="param(fill)"/>"#);
+    let mut read = |source: &str, colours: Option<&SvgColours>| {
+        asked = colours.copied();
+        svg(source, colours)
+    };
+    let old = marker_qml(
+        "1",
+        r#"<layer class="SvgMarker" enabled="1"><prop k="name" v="a.svg"/><prop k="size" v="12"/><prop k="outline_width" v="3"/></layer>"#,
+    )
+    .replace(r#"type="marker""#, r#"type="marker" outputUnit="Point""#);
+    let mut report = Report::default();
+    super::read_style(&old, "Pins", "/styles", &mut read, &mut report).unwrap();
+    let got = asked.unwrap();
+    assert!(near(got.size, 16.0) && near(got.outline_width, 4.0), "{got:?}");
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+
+    // Along a line too; and the same file as a raster image marker's is read with no colours.
+    let mut asked = Vec::new();
+    let mut svg = svg_reader(r#"<path fill="param(fill)"/>"#);
+    let mut read = |source: &str, colours: Option<&SvgColours>| {
+        asked.push(colours.is_some());
+        svg(source, colours)
+    };
+    let both = format!("{}{}", raster_marker("a.svg", ""), svg_marker("a.svg", ""));
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &both), "Pins", "/styles", &mut read, &mut report).unwrap();
+    let marks: Vec<_> = s.line_strokes.unwrap().iter().filter_map(|m| m.markers.map(|k| k.mark)).collect();
+    assert!(matches!(marks[..], [LineMark::Marker(a), LineMark::Marker(b)] if a != b), "{marks:?}");
+    let line = format!(
+        r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0" alpha="1">
+        <layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/></Option>
+        <symbol type="marker" name="@0@0" alpha="1">{}</symbol></layer></symbol></symbols></renderer-v2></qgis>"#,
+        svg_marker("a.svg", "")
+    );
+    let mut report = Report::default();
+    let s = super::read_style(&line, "Road", "/styles", &mut read, &mut report).unwrap();
+    assert!(matches!(s.line_strokes.unwrap()[0].markers.map(|m| m.mark), Some(LineMark::Marker(Marker::Picture(_)))));
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+    assert_eq!(asked, [false, true, true]);
+}
+
+/// A refusal of an SVG painted in a layer's colours (a wide outline can be too much to draw) is
+/// that layer's alone: the same file in other colours is read, and drawn.
+#[test]
+fn a_painted_svg_markers_refusal_is_its_own_colours() {
+    let layer = |outline: &str| svg_marker("a.svg", &format!(r#"<Option name="outline_color" value="{outline}"/>"#));
+    let mut svg = svg_reader(r#"<path stroke="param(outline)"/>"#);
+    let mut asked = 0;
+    let mut read = |source: &str, colours: Option<&SvgColours>| {
+        asked += 1;
+        if colours.is_some_and(|c| c.outline == Rgba::rgb(200, 30, 30)) {
+            return Err(("whose image is too much", true));
+        }
+        svg(source, colours)
+    };
+    let layers = format!("{}{}", layer("200,30,30,255"), layer("0,0,0,255"));
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &layers), "Pins", "/styles", &mut read, &mut report).unwrap();
+    assert_eq!(asked, 2);
+    let marks: Vec<_> = s.line_strokes.unwrap().iter().filter_map(|m| m.markers.map(|k| k.mark)).collect();
+    assert!(matches!(marks[..], [LineMark::Marker(Marker::Circle), LineMark::Marker(Marker::Picture(_))]), "{marks:?}");
+    assert_eq!(report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), ["SVG markers whose image is too much, drawn as circles"]);
+}
+
+/// A picture draws none of a symbol's colours: an SVG painted in its layer's, whose colours or
+/// outline width a field sets, stays a circle, which takes them. One with its own colours is drawn.
+#[test]
+fn a_painted_svg_marker_coloured_by_a_field_is_a_circle_that_takes_it() {
+    const CIRCLE: &str =
+        "SVG markers whose colours the style sets, with colours or outline widths from a field or an expression, drawn as circles";
+    let by_field = |property: &str| {
+        svg_marker("a.svg", "").replace(
+            "</layer>",
+            &format!(
+                r#"<data_defined_properties><Option type="Map"><Option type="Map" name="properties"><Option type="Map" name="{property}">
+                <Option value="true" type="bool" name="active"/><Option value="tint" type="QString" name="field"/>
+                <Option value="2" type="int" name="type"/></Option></Option></Option></data_defined_properties></layer>"#
+            ),
+        )
+    };
+    for property in ["fillColor", "outlineColor", "outlineWidth"] {
+        for (body, painted) in [(r#"<path fill="param(fill)"/>"#, true), ("<path/>", false)] {
+            let mut report = Report::default();
+            let qml = marker_qml("1", &by_field(property));
+            let s = super::read_style(&qml, "Pins", "/styles", &mut svg_reader(body), &mut report).unwrap();
+            let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{:?}", s.renderer) };
+            assert_eq!(sym.marker == Marker::Circle, painted, "{property} {body}");
+            assert_eq!(report.notes.iter().any(|n| n.text == CIRCLE), painted, "{property} {body}: {:?}", report.notes);
+        }
+    }
+    // Marks take no colour from a field whatever their shape: drawn, as it already says.
+    let line = format!(
+        r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0" alpha="1">
+        <layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/></Option>
+        <symbol type="marker" name="@0@0" alpha="1">{}</symbol></layer></symbol></symbols></renderer-v2></qgis>"#,
+        by_field("fillColor")
+    );
+    let mut report = Report::default();
+    let s = super::read_style(&line, "Road", "/styles", &mut svg_reader(r#"<path fill="param(fill)"/>"#), &mut report).unwrap();
+    assert!(matches!(s.line_strokes.unwrap()[0].markers.map(|m| m.mark), Some(LineMark::Marker(Marker::Picture(_)))));
+    assert!(report.notes.iter().any(|n| n.text.contains("data-defined")), "{:?}", report.notes);
+}
+
+/// A style's own SVG parameters (`param(name)`) aren't applied, and say so.
+#[test]
+fn svg_markers_with_parameters_of_their_own_say_they_are_drawn_without_them() {
+    let own =
+        r##"<Option name="parameters" type="Map"><Option name="leaf" type="Map"><Option name="val" value="#00ff00"/></Option></Option>"##;
+    for (extra, notes) in [
+        (own, vec!["SVG markers with parameters of their own, drawn without them"]),
+        (r#"<Option name="parameters"/>"#, vec![]),
+        (r#"<Option name="parameters" type="Map"/>"#, vec![]),
+    ] {
+        let mut report = Report::default();
+        let qml = marker_qml("1", &svg_marker("a.svg", extra));
+        let s = super::read_style(&qml, "Pins", "/styles", &mut svg_reader(""), &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{:?}", s.renderer) };
+        assert!(matches!(sym.marker, Marker::Picture(_)), "{extra}");
+        assert_eq!(report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), notes, "{extra}");
+    }
+}
+
+/// A raster image marker layer showing `file`, 4 mm wide, with `extra` settings.
+fn raster_marker(file: &str, extra: &str) -> String {
+    format!(
+        r#"<layer class="RasterMarker" enabled="1"><Option type="Map"><Option name="imageFile" value="{file}"/><Option name="size" value="4"/>
+        <Option name="size_unit" value="MM"/>{extra}</Option></layer>"#
+    )
+}
+
+/// A style of one marker symbol of `layers`, at `alpha`.
+fn marker_qml(alpha: &str, layers: &str) -> String {
+    format!(
+        r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="marker" name="0" alpha="{alpha}">{layers}</symbol></symbols></renderer-v2></qgis>"#
+    )
+}
+
+#[test]
+fn raster_image_markers_draw_their_image_read_once_from_the_style_folder() {
+    use crate::symbology::Picture;
+    let mm = 96.0 / 25.4;
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    // A file relative to the style's folder; the reader gives the image and its height over width.
+    let mut asked = Vec::new();
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.push(source.to_string());
+        Ok((format!("image of {source}"), 0.5, false))
+    };
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &raster_marker("./pins/a.png", "")), "Pins", "/styles", &mut read, &mut report).unwrap();
+    assert_eq!(asked, ["/styles/pins/a.png"]);
+    let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{:?}", s.renderer) };
+    assert_eq!(sym.marker, Marker::Picture(Picture::new("image of /styles/pins/a.png")));
+    assert!(near(sym.size, 4.0 * mm), "its width: {}", sym.size);
+    assert_eq!(s.line_strokes, Some(Vec::new()), "centred and upright, it is the symbol itself");
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+
+    // One file, however its path is written, is read once.
+    asked.clear();
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.push(source.to_string());
+        Ok((format!("image of {source}"), 0.5, false))
+    };
+    let twice = format!("{}{}", raster_marker("./pins/a.png", ""), raster_marker("pins/a.png", ""));
+    super::read_style(&marker_qml("1", &twice), "Pins", "/styles", &mut read, &mut Report::default()).unwrap();
+    assert_eq!(asked, ["/styles/pins/a.png"]);
+
+    // Two layers of one image read it once, and anchored at their top left they sit half their
+    // width right of the point and half their height (the image's, not their width) below it.
+    asked.clear();
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.push(source.to_string());
+        Ok((format!("image of {source}"), 0.5, false))
+    };
+    let anchored = r#"<Option name="horizontal_anchor_point" value="0"/><Option name="vertical_anchor_point" value="0"/>"#;
+    let qml = marker_qml("1", &format!("{}{}", raster_marker("base64:QUJD", ""), raster_marker("base64:QUJD", anchored)));
+    let mut report = Report::default();
+    let s = super::read_style(&qml, "Pins", "", &mut read, &mut report).unwrap();
+    assert_eq!(asked, ["base64:QUJD"], "read once, a folder or none");
+    let marks = s.line_strokes.unwrap();
+    let picture = LineMark::Marker(Marker::Picture(Picture::new("image of base64:QUJD")));
+    assert!(marks.iter().all(|m| m.markers.is_some_and(|k| k.mark == picture)), "{marks:?}");
+    let top = marks.iter().find(|m| m.offset != 0.0).unwrap();
+    assert!(near(top.offset, mm) && near(top.markers.unwrap().offset_along, 2.0 * mm), "{top:?}");
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+
+    // Along a line, the image is the mark.
+    let line = format!(
+        r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0" alpha="1">
+        <layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/></Option>
+        <symbol type="marker" name="@0@0" alpha="1">{}</symbol></layer></symbol></symbols></renderer-v2></qgis>"#,
+        raster_marker("base64:QUJD", "")
+    );
+    let mut read = |source: &str, _: Option<&SvgColours>| Ok((format!("image of {source}"), 0.5, false));
+    let mut report = Report::default();
+    let s = super::read_style(&line, "Road", "", &mut read, &mut report).unwrap();
+    assert_eq!(s.line_strokes.unwrap()[0].markers.map(|m| m.mark), Some(picture));
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+    // Its marker symbol see-through: drawn opaque, noted.
+    let mut report = Report::default();
+    let faded = line.replace(r#"name="@0@0" alpha="1""#, r#"name="@0@0" alpha="0.5""#);
+    super::read_style(&faded, "Road", "", &mut read, &mut report).unwrap();
+    assert_eq!(report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), ["see-through image markers, drawn opaque"]);
+    // The line see-through as well: one symbol, one note.
+    let mut report = Report::default();
+    let both = faded.replace(r#"type="line" name="0" alpha="1""#, r#"type="line" name="0" alpha="0.5""#);
+    assert_ne!(both, faded);
+    super::read_style(&both, "Road", "", &mut read, &mut report).unwrap();
+    let notes: Vec<_> = report.notes.iter().map(|n| (n.text.as_str(), n.count)).collect();
+    assert_eq!(notes, [("see-through image markers, drawn opaque", 1)]);
+}
+
+/// A `file:` address is the file it names, read as a tile archive's address is (decoded, from the
+/// folder when relative); with a host it is a network share.
+#[test]
+fn raster_image_markers_read_a_file_address_as_the_file_it_names() {
+    use crate::symbology::Picture;
+    let asked = std::cell::RefCell::new(Vec::new());
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.borrow_mut().push(source.to_string());
+        Ok(("QUJD".to_string(), 1.0, false))
+    };
+    let cases = [
+        ("file:///data/my%20pin.png", "/data/my pin.png"),
+        ("file:///C:/data/a.png", "C:/data/a.png"),
+        // A drive's colon may be encoded.
+        ("file:///C%3A/data/a.png", "C:/data/a.png"),
+        ("file://C:/data/a.png", "C:/data/a.png"),
+        ("file:./pins/a.png", "/styles/pins/a.png"),
+        // `://` encoded in a name is a name, not a web address.
+        ("file:///data/a%3A%2F%2Fb.png", "/data/a://b.png"),
+    ];
+    for (file, path) in cases {
+        asked.borrow_mut().clear();
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &raster_marker(file, "")), "Pins", "/styles", &mut read, &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{file}") };
+        assert_eq!(sym.marker, Marker::Picture(Picture::new("QUJD")), "{file}");
+        assert_eq!(*asked.borrow(), [path], "{file}");
+        assert!(report.notes.is_empty(), "{file}: {:?}", report.notes);
+    }
+    // A relative name with `://` encoded in it isn't read from wherever the program runs, though.
+    asked.borrow_mut().clear();
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &raster_marker("file:./a%3A%2F%2Fb.png", "")), "Pins", "/styles", &mut read, &mut report)
+        .unwrap();
+    let Some(Renderer::Single(sym)) = &s.renderer else { panic!() };
+    assert_eq!(sym.marker, Marker::Circle);
+    assert!(asked.borrow().is_empty(), "{:?}", asked.borrow());
+    assert_eq!(
+        report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
+        ["raster image markers whose image is a relative file name with `://` in it, which KHGIS doesn't read, drawn as circles"]
+    );
+    // A relative name that starts with a separator isn't joined to a project at a drive's root into a share
+    // (`.//host/share` from `/` is `//host/share`), though a project that is itself on a share reads its own.
+    for (file, dir, refused) in [
+        ("file:.//host/share/a.png", "/", true),
+        ("file:.//host/share/a.png", "\\", true),
+        (".//host/share/a.png", "/", true),
+        ("file:./a.png", "/", false),
+        ("file:./a.png", "//server/proj", false),
+    ] {
+        asked.borrow_mut().clear();
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &raster_marker(file, "")), "Pins", dir, &mut read, &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{file}") };
+        if refused {
+            assert_eq!(sym.marker, Marker::Circle, "{file} from {dir}");
+            assert!(asked.borrow().is_empty(), "{file} from {dir}: {:?}", asked.borrow());
+            assert_eq!(
+                report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(),
+                ["raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles"],
+                "{file} from {dir}"
+            );
+        } else {
+            assert_eq!(sym.marker, Marker::Picture(crate::symbology::Picture::new("QUJD")), "{file} from {dir}");
+            assert_eq!(asked.borrow().len(), 1, "{file} from {dir}");
+        }
+    }
+}
+
+/// A raster image marker follows a picture annotation's rules: a project on a share reads the images
+/// in its own folder, not the rest of the share, and a `.qgz` attachment is one in either case.
+#[test]
+fn raster_image_markers_on_a_share_stay_in_the_project_folder() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.borrow_mut().push(source.to_string());
+        Ok(("QUJD".to_string(), 1.0, false))
+    };
+    let dir = r"\\nas\gis\proj";
+    for (file, refusal) in [
+        (r"..\..\x.png", Some("leaves the project's folder")),
+        (r"\\nas\gis\proj\..\other\x.png", Some("leaves the project's folder")),
+        (r"\\other\share\x.png", Some("network share")),
+        ("ATTACHMENT:x.png", Some(".qgz project")),
+        ("sub/x.png", None),
+        (r"\\NAS\gis\proj\x.png", None),
+    ] {
+        asked.borrow_mut().clear();
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &raster_marker(file, "")), "Pins", dir, &mut read, &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!("{file}") };
+        match refusal {
+            Some(why) => {
+                assert_eq!(sym.marker, Marker::Circle, "{file}");
+                assert!(asked.borrow().is_empty(), "{file}: {:?}", asked.borrow());
+                assert!(report.notes.iter().any(|n| n.text.contains(why)), "{file}: {:?}", report.notes);
+            }
+            None => assert_eq!(asked.borrow().len(), 1, "{file}: {:?}", report.notes),
+        }
+    }
+}
+
+/// A raster image marker whose image a field or an expression gives has no image of its own to
+/// read; the note says that, not that it has none.
+#[test]
+fn a_raster_image_from_an_expression_is_noted_as_one_not_as_no_image() {
+    // A raster image marker layer of `file` whose image path is also set by an expression.
+    let by_expression = |file: &str| {
+        format!(
+            r#"<layer class="RasterMarker" enabled="1"><Option type="Map"><Option name="imageFile" value="{file}"/><Option name="size" value="4"/></Option>
+        <data_defined_properties><Option type="Map"><Option name="name" value="" type="QString"/><Option name="properties" type="Map">
+        <Option name="name" type="Map"><Option name="active" value="true" type="bool"/><Option name="expression" value="'pin_' || &quot;kind&quot; || '.png'" type="QString"/>
+        <Option name="type" value="3" type="int"/></Option></Option></Option></data_defined_properties></layer>"#
+        )
+    };
+    let from = "raster image markers whose image comes from a field or an expression, which KHGIS doesn't evaluate, drawn as circles";
+    let generic = "data-defined symbol settings (from fields or expressions)";
+    let mut read = |_: &str, _: Option<&SvgColours>| Ok(("QUJD".to_string(), 1.0, false));
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &by_expression("")), "Pins", "", &mut read, &mut report).unwrap();
+    let Some(Renderer::Single(sym)) = &s.renderer else { panic!() };
+    assert_eq!(sym.marker, Marker::Circle);
+    let notes: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    assert!(notes.contains(&from), "{notes:?}");
+    assert!(!notes.iter().any(|n| n.contains("no image")), "{notes:?}");
+    // Along a line, the same.
+    let line = format!(
+        r#"<qgis version="4.2.3"><renderer-v2 type="singleSymbol"><symbols><symbol type="line" name="0" alpha="1">
+        <layer class="MarkerLine" enabled="1"><Option type="Map"><Option name="placements" value="Interval"/><Option name="interval" value="5"/></Option>
+        <symbol type="marker" name="@0@0" alpha="1">{}</symbol></layer></symbol></symbols></renderer-v2></qgis>"#,
+        by_expression("")
+    );
+    let mut report = Report::default();
+    super::read_style(&line, "Road", "", &mut read, &mut report).unwrap();
+    let notes: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    assert!(notes.contains(&from), "{notes:?}");
+    // With an image of its own too, it is drawn, and the expression is said (the generic note).
+    let mut report = Report::default();
+    let s = super::read_style(&marker_qml("1", &by_expression("base64:QUJD")), "Pins", "", &mut read, &mut report).unwrap();
+    let Some(Renderer::Single(sym)) = &s.renderer else { panic!() };
+    assert!(matches!(sym.marker, Marker::Picture(_)), "{:?}", sym.marker);
+    let notes: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    assert!(notes.contains(&generic) && !notes.contains(&from), "{notes:?}");
+    // With no expression, an empty image is still no image.
+    let mut report = Report::default();
+    super::read_style(&marker_qml("1", &raster_marker("", "")), "Pins", "", &mut read, &mut report).unwrap();
+    assert_eq!(report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), ["raster image markers with no image, drawn as circles"]);
+}
+
+#[test]
+fn raster_image_markers_that_cant_be_drawn_are_circles_saying_why() {
+    // Each kind of image the reader isn't asked for, or can't give, with what the note says.
+    let mut asked = Vec::new();
+    let mut read = |source: &str, _: Option<&SvgColours>| {
+        asked.push(source.to_string());
+        if source.ends_with("gone.png") { Err((super::IMAGE_UNOPENED, false)) } else { Ok(("QUJD".to_string(), 1.0, false)) }
+    };
+    let cases = [
+        ("", "raster image markers with no image, drawn as circles"),
+        (
+            "https://example.invalid/pin.png",
+            "raster image markers whose image is at a web address, which KHGIS doesn't fetch, drawn as circles",
+        ),
+        ("pins/a.png", "raster image markers whose image file is relative to a folder the import wasn't given, drawn as circles"),
+        (
+            "C:pins\\a.png",
+            "raster image markers whose image file is relative to a drive's working folder, which no project folder tells, drawn as circles",
+        ),
+        (
+            "attachment:///abc_a.png",
+            "raster image markers whose image is kept inside the .qgz project, which KHGIS doesn't read it from, drawn as circles",
+        ),
+        ("\\\\host\\share\\a.png", "raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles"),
+        ("//host/share/a.png", "raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles"),
+        // A web address written after `file:` is still one, whatever else its form looks like.
+        (
+            "file://https://example.invalid/a.png",
+            "raster image markers whose image is at a web address, which KHGIS doesn't fetch, drawn as circles",
+        ),
+        (
+            "file:https://example.invalid/a.png",
+            "raster image markers whose image is at a web address, which KHGIS doesn't fetch, drawn as circles",
+        ),
+        ("file://host/share/a.png", "raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles"),
+        // A share written so that decoding leaves a space before it, which `absolute` would trim.
+        (
+            "file:%20%2F%2Fhost/share/a.png",
+            "raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles",
+        ),
+        (
+            "file:%09%5C%5Chost%5Cshare%5Ca.png",
+            "raster image markers whose image is on a network share, which KHGIS doesn't open, drawn as circles",
+        ),
+        ("/data/gone.png", "raster image markers whose image file doesn't open, drawn as circles"),
+    ];
+    for (file, note) in cases {
+        let mut report = Report::default();
+        let s = super::read_style(&marker_qml("1", &raster_marker(file, "")), "Pins", "", &mut read, &mut report).unwrap();
+        let Some(Renderer::Single(sym)) = &s.renderer else { panic!() };
+        assert_eq!(sym.marker, Marker::Circle, "{file}");
+        assert_eq!(report.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), [note], "{file}");
+    }
+    assert_eq!(asked, ["/data/gone.png"], "neither a web address, a network share nor a relative path without a folder is looked for");
+
+    // Drawn, but not as QGIS draws it: a ratio of its own, see-through (the layer's or the symbol's).
+    let mut read = |_: &str, _: Option<&SvgColours>| Ok(("QUJD".to_string(), 0.5, false));
+    let own = r#"<Option name="fixedAspectRatio" value="1"/><Option name="alpha" value="0.5"/>"#;
+    let mut report = Report::default();
+    super::read_style(&marker_qml("0.5", &raster_marker("base64:QUJD", own)), "Pins", "", &mut read, &mut report).unwrap();
+    let notes: Vec<_> = report.notes.iter().map(|n| (n.text.as_str(), n.count)).collect();
+    assert_eq!(
+        notes,
+        [("image markers of a fixed aspect ratio, drawn in their image's own", 1), ("see-through image markers, drawn opaque", 1)]
+    );
+    // A ratio that is the image's own is no change; a switched-off layer's image isn't read.
+    let mut asked = 0;
+    let mut read = |_: &str, _: Option<&SvgColours>| {
+        asked += 1;
+        Ok(("QUJD".to_string(), 0.5, false))
+    };
+    let off = raster_marker("/data/off.png", "").replace(r#"enabled="1""#, r#"enabled="0""#);
+    let qml = marker_qml("1", &format!("{off}{}", raster_marker("base64:QUJD", r#"<Option name="fixedAspectRatio" value="0.5"/>"#)));
+    let mut report = Report::default();
+    super::read_style(&qml, "Pins", "", &mut read, &mut report).unwrap();
+    assert_eq!((asked, report.notes.len()), (1, 0), "{:?}", report.notes);
 }
 
 /// Gradient and shapeburst fills carry over: their two colours (or their ramp's, with its stops,
@@ -1449,7 +2352,8 @@ fn a_rule_based_renderer_classes_each_feature_by_the_first_rule_it_meets() {
     assert!(e.starts_with("CASE WHEN (\"kind\" = 'a') THEN 'a' WHEN "), "{e}");
     assert!(e.contains("(length(\"name\") > 3) THEN 'fn'"), "kept as QGIS wrote it: {e}");
     assert!(e.contains("(\"value\" < 50) AND (\"kind\" = 'c') THEN 'inner'"), "the parent's filter too: {e}");
-    assert!(!report.notes.iter().any(|n| n.text.contains("rules")), "{:?}", report.notes);
+    assert!(!report.notes.iter().any(|n| n.text.contains("rules") && !n.text.contains("letter case")), "{:?}", report.notes);
+    assert_eq!(letter_case_notes(&report, "points"), 1, "{:?}", report.notes);
     assert_eq!(s.rules.len(), 4);
 
     let mut l = rule_points(&[("a", 10, "ab"), ("b", 60, "xy"), ("c", 20, "abcd"), ("c", 20, "ab"), ("z", 99, "ab")]);
@@ -1561,6 +2465,7 @@ fn a_categorized_renderer_by_an_expression_classes_by_it() {
         class_fills: [("true".to_string(), Vec::new())].into(),
         other_fills: Vec::new(),
         expression: None,
+        keep_order: false,
     };
     assert!(!rename_class(&mut r, "true", "x") && !rename_class(&mut r, "nosuch", "y"));
     assert!(rename_class(&mut r, "true", "True"));
@@ -1893,4 +2798,1179 @@ fn a_subset_string_reading_the_scale_is_left_out() {
         assert_eq!(p.layers[0].definition_query.is_some(), kept, "{subset}");
         assert_eq!(report.notes.iter().any(|n| n.text.contains("reads the map's scale")), !kept, "{subset}: {:?}", report.notes);
     }
+}
+
+#[test]
+fn a_resolved_diagram_note_keeps_other_same_named_layers_notes() {
+    let mut report = Report::default();
+    let styles = ["value", "angle"].map(|field| {
+        let xml = format!(
+            r##"<qgis><LinearlyInterpolatedDiagramRenderer diagramType="Pie" lowerValue="0" upperValue="10" lowerWidth="2" upperWidth="4" classificationField="value"><DiagramCategory enabled="1"><attribute field="{field}" color="#ff0000"/><attribute field="nosuch" color="#00ff00"/></DiagramCategory></LinearlyInterpolatedDiagramRenderer></qgis>"##
+        );
+        read_style(&xml, "same", &mut report).unwrap()
+    });
+    assert_eq!(report.notes.iter().find(|n| n.text.contains("not by")).unwrap().count, 2);
+    for (style, field) in styles.iter().zip(["value", "angle"]) {
+        let mut data = rustgis_data::Dataset::new("same", rustgis_data::GeometryType::Point, Vec::new());
+        data.fields.push(rustgis_data::Field::new(field, rustgis_data::FieldType::Double));
+        let mut layer = crate::Layer::new(1, data);
+        style.apply(&mut layer);
+        style.check_diagram_fields(&mut layer, "same", &mut report);
+    }
+    assert_eq!(report.notes.iter().find(|n| n.text.contains("not by")).unwrap().count, 1, "only one layer's provisional note is withdrawn");
+}
+
+#[test]
+fn diagrams_carry_over_as_pie_diagrams() {
+    use crate::{DiagramKind, DiagramSize};
+    let read = |name: &str| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("testdata/qgis/generated/qml/diagram-{name}.qml"));
+        let mut report = Report::default();
+        let s = read_style(&std::fs::read_to_string(path).unwrap(), "polygons", &mut report).unwrap();
+        (s, report)
+    };
+    let fields = |d: &crate::DiagramSettings| d.categories.iter().map(|c| c.field.clone()).collect::<Vec<_>>();
+    let mm = |v: f32| v * 96.0 / 25.4;
+    let said = |r: &Report, part: &str| r.notes.iter().any(|n| n.text.contains(part));
+
+    // A pie as QGIS writes it: 12 mm across, its slices counterclockwise from 12 o'clock (drawn
+    // clockwise in reverse order), a white background and a 0.3 mm grey outline. Nothing noted.
+    let (s, report) = read("pie");
+    let d = s.diagram.clone().unwrap();
+    assert_eq!(d.kind, DiagramKind::Pie);
+    assert_eq!(fields(&d), ["angle", "value"]);
+    assert_eq!(d.categories[1].colour, Rgba::rgb(0xe4, 0x1a, 0x1c));
+    assert!(matches!(d.size, DiagramSize::Fixed(r) if (r - mm(6.0)).abs() < 1e-3), "{:?}", d.size);
+    assert_eq!(d.start_angle, 0.0);
+    assert_eq!(d.background, Some(Rgba::rgb(255, 255, 255)));
+    assert_eq!(d.stroke, Rgba::rgb(0x33, 0x33, 0x33));
+    assert!((d.stroke_width - mm(0.3)).abs() < 1e-3);
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+    // Applied, the layer draws it.
+    let ds = rustgis_data::Dataset::new("polygons", rustgis_data::GeometryType::Polygon, Vec::new());
+    let mut layer = crate::Layer::new(1, ds);
+    s.apply(&mut layer);
+    assert_eq!(layer.diagram, Some(d));
+    // A style with no diagram KHGIS draws (here a text diagram) leaves the layer's own.
+    read("text").0.apply(&mut layer);
+    assert!(layer.diagram.is_some());
+
+    // A category by an expression is left out, noted once with it.
+    let (s, report) = read("pie-expression");
+    assert_eq!(fields(&s.diagram.unwrap()), ["id", "value"]);
+    assert!(said(&report, r#"1 diagram category by an expression (the first: `"angle" / 2`)"#), "{:?}", report.notes);
+
+    // Sized by its categories, with the zero lower radius raised to the visible minimum: noted.
+    let (s, report) = read("pie-scaled");
+    let DiagramSize::Scaled { min_size, max_size, min, max } = s.diagram.unwrap().size else { panic!("not scaled") };
+    assert!(min_size == crate::diagram::MIN_SIZE && (max_size - mm(10.0)).abs() < 1e-3 && min == 0.0 && max == 400.0);
+    assert!(said(&report, "smaller than KHGIS draws them"), "{:?}", report.notes);
+    assert!(!said(&report, "not by"), "{:?}", report.notes);
+
+    // Histograms and stacked bars are left out, noted: KHGIS's bars draw shares, not values.
+    for (name, part) in [
+        ("histogram", "its histogram diagrams"),
+        ("histogram-scaled", "its histogram diagrams"),
+        ("stackedbar", "its stacked bar diagrams"),
+    ] {
+        let (s, report) = read(name);
+        assert!(s.diagram.is_none(), "{name}");
+        assert!(said(&report, part), "{name}: {:?}", report.notes);
+    }
+    // Sized by a field rather than the sum of its categories: noted.
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qml/diagram-pie-scaled.qml");
+    let text = std::fs::read_to_string(path)
+        .unwrap()
+        .replace(r#"classificationAttributeExpression="&quot;value&quot; + &quot;angle&quot;""#, r#"classificationField="value""#);
+    let mut report = Report::default();
+    assert!(read_style(&text, "polygons", &mut report).unwrap().diagram.is_some());
+    assert!(said(&report, "sized by the sum of their categories, not by `value`"), "{:?}", report.notes);
+    // A text diagram has no KHGIS counterpart.
+    let (s, report) = read("text");
+    assert!(s.diagram.is_none());
+    assert!(said(&report, "its diagrams (of the kind Text)"), "{:?}", report.notes);
+
+    // Written by hand: clockwise from 3 o'clock, half opaque, no background, its settings noted.
+    let attrs: String = (0..18).map(|i| format!(r##"<attribute field="f{i}" color="#ff0000" colorOpacity="0.5"/>"##)).collect();
+    let qml = |category: &str, settings: &str| {
+        format!(
+            r#"<qgis version="3.40.0"><SingleCategoryDiagramRenderer diagramType="Pie">{category}</SingleCategoryDiagramRenderer>{settings}</qgis>"#
+        )
+    };
+    let style = |text: &str| {
+        let mut report = Report::default();
+        let s = read_style(text, "A", &mut report).unwrap();
+        (s.diagram, report)
+    };
+    let (d, report) = style(&qml(
+        &format!(
+            r##"<DiagramCategory enabled="1" opacity="0.5" rotationOffset="0" direction="0" width="4" sizeType="Point" backgroundColor="#ffffff" backgroundAlpha="0" penColor="#000000" penWidth="1" lineSizeType="Pixel" scaleBasedVisibility="1">{attrs}</DiagramCategory>"##
+        ),
+        r#"<DiagramLayerSettings dist="3" showAll="0"><properties><Option type="Map"><Option name="properties" type="Map"><Option name="show" type="Map"><Option name="active" type="bool" value="true"/></Option></Option></Option></properties></DiagramLayerSettings>"#,
+    ));
+    let d = d.unwrap();
+    assert_eq!(d.start_angle, 90.0);
+    assert_eq!(fields(&d)[..2], ["f0", "f1"]);
+    assert_eq!(d.categories.len(), crate::diagram::MAX_CATEGORIES);
+    assert_eq!(d.categories[0].colour, Rgba::new(255, 0, 0, 64));
+    assert_eq!(d.background, None);
+    assert!(matches!(d.size, DiagramSize::Fixed(r) if (r - 2.0 * 96.0 / 72.0).abs() < 1e-3));
+    assert_eq!(d.stroke, Rgba::new(0, 0, 0, 128));
+    assert_eq!(d.stroke_width, 1.0);
+    for part in [
+        "2 diagram categories past the first 16",
+        "scale range",
+        "distance from their features",
+        "where they overlap",
+        "data-defined settings",
+    ] {
+        assert!(said(&report, part), "{part}: {:?}", report.notes);
+    }
+    // Switched off: none, and nothing to say.
+    let (d, report) = style(&qml(r##"<DiagramCategory enabled="0"><attribute field="a" color="#ff0000"/></DiagramCategory>"##, ""));
+    assert!(d.is_none() && report.notes.is_empty(), "{:?}", report.notes);
+    // Only categories by expressions: none, noted.
+    let (d, report) =
+        style(&qml(r##"<DiagramCategory enabled="1"><attribute field="&quot;a&quot; * 2" color="#ff0000"/></DiagramCategory>"##, ""));
+    assert!(d.is_none());
+    assert!(said(&report, "no category from a field"), "{:?}", report.notes);
+    // Too large, or too wide an outline: drawn at KHGIS's largest, noted.
+    let (d, report) = style(&qml(
+        r##"<DiagramCategory enabled="1" width="150" penWidth="5"><attribute field="a" color="#ff0000"/></DiagramCategory>"##,
+        "",
+    ));
+    assert!(matches!(d.unwrap().size, DiagramSize::Fixed(r) if r == crate::diagram::MAX_SIZE));
+    assert!(said(&report, "larger than KHGIS draws them") && said(&report, "outline, wider"), "{:?}", report.notes);
+    for (width, floored) in [("0", true), ("0.1", true), ("2", false)] {
+        let (_, report) = style(&qml(
+            &format!(r##"<DiagramCategory enabled="1" width="{width}"><attribute field="a" color="#ff0000"/></DiagramCategory>"##),
+            "",
+        ));
+        assert_eq!(said(&report, "smaller than KHGIS draws them"), floored, "{width}: {:?}", report.notes);
+    }
+    // Between two values: the zero minimum radius is noted independently of the value range.
+    let scaled = |lower: &str| {
+        format!(
+            r##"<qgis version="3.40.0"><LinearlyInterpolatedDiagramRenderer diagramType="Pie" lowerValue="{lower}" upperValue="400" lowerWidth="0" upperWidth="20" classificationField="a"><DiagramCategory enabled="1"><attribute field="a" color="#ff0000"/></DiagramCategory></LinearlyInterpolatedDiagramRenderer></qgis>"##
+        )
+    };
+    let (_, report) = style(&scaled("100"));
+    assert!(said(&report, "from a lower value other than 0"), "{:?}", report.notes);
+    let (_, report) = style(&scaled("0"));
+    assert!(said(&report, "smaller than KHGIS draws them"), "{:?}", report.notes);
+    assert!(!said(&report, "from a lower value other than 0"), "{:?}", report.notes);
+    // Several diagrams of a kind left out: only that is said.
+    let two = r##"<DiagramCategory enabled="1"><attribute field="a" color="#ff0000"/></DiagramCategory><DiagramCategory enabled="1"><attribute field="b" color="#ff0000"/></DiagramCategory>"##;
+    let (d, report) = style(&qml(two, "").replace(r#"diagramType="Pie""#, r#"diagramType="Histogram""#));
+    assert!(d.is_none() && !said(&report, "only the first"), "{:?}", report.notes);
+    let (d, report) = style(&qml(two, ""));
+    assert!(d.is_some() && said(&report, "only the first"), "{:?}", report.notes);
+    // Without a direction, counterclockwise as QGIS draws it (reversed); without an offset, from
+    // 3 o'clock; an older file's angleOffset (sixteenths, counterclockwise) over rotationOffset.
+    let pie = |attrs: &str| {
+        let (d, report) = style(&qml(
+            &format!(
+                r##"<DiagramCategory enabled="1" {attrs}><attribute field="a" color="#ff0000"/><attribute field="b" color="#0000ff"/></DiagramCategory>"##
+            ),
+            "",
+        ));
+        let d = d.unwrap();
+        (d.categories.iter().map(|c| c.field.clone()).collect::<Vec<_>>(), d.start_angle, report)
+    };
+    assert_eq!(pie("").0, ["b", "a"]);
+    assert_eq!(pie(r#"direction="0""#).0, ["a", "b"]);
+    assert_eq!(pie(r#"direction="1""#).0, ["b", "a"]);
+    assert_eq!(pie("").1, 90.0);
+    assert_eq!(pie(r#"rotationOffset="270" angleOffset="2880""#).1, 270.0);
+    assert_eq!(pie(r#"angleOffset="1440""#).1, 0.0);
+    assert_eq!(pie(r#"rotationOffset="-90""#).1, 0.0);
+    assert_eq!(pie(r#"angleOffset="-1440""#).1, 180.0);
+    assert!((0.0..360.0).contains(&pie(r#"rotationOffset="1e300""#).1));
+    // A category QGIS labels other than its field is noted; one labelled by its field isn't.
+    let (_, report) = style(&qml(
+        r##"<DiagramCategory enabled="1"><attribute field="a" label="Apples" color="#ff0000"/><attribute field="b" label="b" color="#0000ff"/></DiagramCategory>"##,
+        "",
+    ));
+    assert!(
+        said(&report, r#"1 diagram category with a label of its own, which KHGIS's legend shows by its field (the first: a as "Apples")"#),
+        "{:?}",
+        report.notes
+    );
+    let (_, report) = style(&qml(
+        r##"<DiagramCategory enabled="1"><attribute field="a" label="Apples" color="#ff0000"/><attribute field="b" label="Bananas" color="#0000ff"/></DiagramCategory>"##,
+        "",
+    ));
+    assert!(
+        said(&report, "2 diagram categories with a label of their own, which KHGIS's legend shows by their fields"),
+        "{:?}",
+        report.notes
+    );
+    assert!(pie("").2.notes.is_empty());
+}
+
+/// A project's layer tree, as QGIS 4.2 writes it (measured): groups nested, a hidden one, a
+/// collapsed one, one showing a layer at a time, one drawn as one (a group layer, with its
+/// opacity and blending in a `<maplayer type="group">`), and an empty one.
+const GROUPS: &str = r#"<qgis version="4.2.3-Firenze">
+  <layer-tree-group>
+    <layer-tree-group checked="Qt::Checked" expanded="1" groupLayer="" name="Outer">
+      <layer-tree-group checked="Qt::Checked" expanded="1" groupLayer="" name="Inner">
+        <layer-tree-layer checked="Qt::Checked" expanded="1" id="p1" name="pts1"/>
+      </layer-tree-group>
+      <layer-tree-layer checked="Qt::Checked" expanded="1" id="p2" name="pts2"/>
+    </layer-tree-group>
+    <layer-tree-group checked="Qt::Unchecked" expanded="1" groupLayer="" name="Hidden">
+      <layer-tree-layer checked="Qt::Checked" expanded="1" id="p3" name="pts3"/>
+    </layer-tree-group>
+    <layer-tree-group checked="Qt::Checked" expanded="0" groupLayer="" name="Collapsed">
+      <layer-tree-layer checked="Qt::Unchecked" expanded="1" id="p4" name="pts4"/>
+    </layer-tree-group>
+    <layer-tree-group checked="Qt::Checked" expanded="1" groupLayer="" mutually-exclusive="1" mutually-exclusive-child="0" name="Exclusive">
+      <layer-tree-layer checked="Qt::Checked" expanded="1" id="e1" name="ex1"/>
+      <layer-tree-layer checked="Qt::Unchecked" expanded="1" id="e2" name="ex2"/>
+    </layer-tree-group>
+    <layer-tree-group checked="Qt::Checked" expanded="1" groupLayer="AsGroup_1" name="AsGroup">
+      <layer-tree-layer checked="Qt::Checked" expanded="1" id="g1" name="gl1"/>
+    </layer-tree-group>
+    <layer-tree-layer checked="Qt::Checked" expanded="1" id="top" name="top"/>
+    <layer-tree-group checked="Qt::Checked" expanded="1" groupLayer="" name="Empty"/>
+  </layer-tree-group>
+  <projectlayers>
+    <maplayer type="group"><id>AsGroup_1</id><datasource></datasource><layername>AsGroup</layername>
+      <childLayers><child layerid="g1"/></childLayers><layerOpacity>0.5</layerOpacity><blendMode>6</blendMode></maplayer>
+    {LAYERS}
+  </projectlayers>
+</qgis>"#;
+
+fn groups_project() -> String {
+    let layers: String = ["p1", "p2", "p3", "p4", "e1", "e2", "g1", "top"]
+        .iter()
+        .map(|id| format!(r#"<maplayer type="vector"><id>{id}</id><datasource>/d/{id}.shp</datasource><layername>{id}</layername><provider>ogr</provider></maplayer>"#))
+        .collect();
+    GROUPS.replace("{LAYERS}", &layers)
+}
+
+#[test]
+fn layer_tree_groups_carry_over() {
+    let mut report = Report::default();
+    let p = read_project(&groups_project(), "", &mut report).unwrap();
+    let groups: Vec<(&str, bool, bool, Option<usize>, Option<f32>)> =
+        p.groups.iter().map(|g| (g.name.as_str(), g.checked, g.expanded, g.parent, g.transparency)).collect();
+    assert_eq!(
+        groups,
+        [
+            ("Outer", true, true, None, None),
+            ("Inner", true, true, Some(0), None),
+            ("Hidden", false, true, None, None),
+            ("Collapsed", true, false, None, None),
+            ("Exclusive", true, true, None, None),
+            ("AsGroup", true, true, None, Some(50.0)),
+            ("Empty", true, true, None, None),
+        ]
+    );
+    // The group layer is its group's opacity, not a layer.
+    let layers: Vec<(&str, Option<usize>, bool, bool)> =
+        p.layers.iter().map(|l| (l.name.as_str(), l.group, l.checked, l.visible)).collect();
+    assert_eq!(
+        layers,
+        [
+            ("p1", Some(1), true, true),
+            ("p2", Some(0), true, true),
+            ("p3", Some(2), true, false),
+            ("p4", Some(3), false, false),
+            ("e1", Some(4), true, true),
+            ("e2", Some(4), false, false),
+            ("g1", Some(5), true, true),
+            ("top", None, true, true),
+        ],
+        "each in its group, its own box apart from what the groups above add"
+    );
+    let texts: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    for part in [
+        "one layer at a time (1: Exclusive)",
+        "opacity of groups drawn as one (1: AsGroup)",
+        "blending mode of groups drawn as one (1: AsGroup)",
+    ] {
+        assert!(texts.iter().any(|t| t.contains(part)), "{part}: {texts:?}");
+    }
+    assert!(!texts.iter().any(|t| t.contains("group layers")), "{texts:?}");
+
+    // A group layer's draw effect is noted; a layer order of its own, when it differs from the
+    // tree's, is noted (the tree's is drawn).
+    let effect = r#"<paintEffect><effect enabled="1" type="effectStack"><effect type="dropShadow"><Option type="Map"><Option name="enabled" type="QString" value="1"/></Option></effect><effect type="drawSource"/></effect></paintEffect>"#;
+    let order = r#"<custom-order enabled="1"><item>top</item><item>p1</item></custom-order></layer-tree-group>
+  <projectlayers>"#;
+    let qgs = groups_project().replace("<blendMode>6</blendMode>", effect).replacen("</layer-tree-group>\n  <projectlayers>", order, 1);
+    let mut report = Report::default();
+    read_project(&qgs, "", &mut report).unwrap();
+    let texts: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    for part in ["draw effects of groups drawn as one (1: AsGroup)", "its layer order (set apart from the layer tree)"] {
+        assert!(texts.iter().any(|t| t.contains(part)), "{part}: {texts:?}");
+    }
+    // The same order as the tree's: nothing to note.
+    let same = groups_project().replacen(
+        "</layer-tree-group>\n  <projectlayers>",
+        &order.replace("<item>top</item><item>p1</item>", "<item>p1</item><item>top</item>"),
+        1,
+    );
+    let mut report = Report::default();
+    read_project(&same, "", &mut report).unwrap();
+    assert!(!report.notes.iter().any(|n| n.text.contains("layer order")), "{:?}", report.notes);
+
+    // A tree of plain groups, all shown, carries over without a note.
+    let mut report = Report::default();
+    let plain = r#"<qgis><layer-tree-group><layer-tree-group checked="Qt::Checked" expanded="1" name="A"><layer-tree-layer checked="Qt::Checked" id="a"/></layer-tree-group></layer-tree-group>
+      <projectlayers><maplayer type="vector"><id>a</id><datasource>/d/a.shp</datasource><layername>a</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#;
+    let p = read_project(plain, "", &mut report).unwrap();
+    assert_eq!((p.groups.len(), p.layers[0].group), (1, Some(0)));
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+}
+
+#[test]
+fn groups_past_the_limits_put_their_layers_in_the_group_holding_them() {
+    // Ten levels: the ninth and tenth aren't kept. The tenth is unchecked, so its layer comes in
+    // unchecked in the eighth.
+    let mut tree = String::new();
+    for level in 1..=10 {
+        let checked = if level == 10 { "Qt::Unchecked" } else { "Qt::Checked" };
+        tree.push_str(&format!(r#"<layer-tree-group checked="{checked}" name="L{level}">"#));
+    }
+    tree.push_str(r#"<layer-tree-layer checked="Qt::Checked" id="a"/>"#);
+    tree.push_str(&"</layer-tree-group>".repeat(10));
+    let qgs = format!(
+        r#"<qgis><layer-tree-group>{tree}</layer-tree-group><projectlayers><maplayer type="vector"><id>a</id><datasource>/d/a.shp</datasource><layername>a</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#
+    );
+    let mut report = Report::default();
+    let p = read_project(&qgs, "", &mut report).unwrap();
+    assert_eq!(p.groups.len(), crate::MAX_GROUP_DEPTH);
+    assert_eq!((p.layers[0].group, p.layers[0].checked, p.layers[0].visible), (Some(crate::MAX_GROUP_DEPTH - 1), false, false));
+    assert!(report.notes.iter().any(|n| n.text.contains("groups past KHGIS's 8 levels") && n.text.contains("(2)")), "{:?}", report.notes);
+
+    // The ninth group drawn as one: its group layer isn't a layer, and its opacity is noted as
+    // left out (its layer went in the eighth group).
+    let drawn = qgs.replace(r#"name="L9">"#, r#"name="L9" groupLayer="gl9">"#).replace(
+        "</projectlayers>",
+        r#"<maplayer type="group"><id>gl9</id><layername>L9</layername><layerOpacity>0.5</layerOpacity></maplayer></projectlayers>"#,
+    );
+    let mut report = Report::default();
+    let p = read_project(&drawn, "", &mut report).unwrap();
+    assert_eq!(p.layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["a"]);
+    assert!(
+        report.notes.iter().any(|n| n.text.contains("drawn as one past KHGIS's group limits give their layers (1: L9 (opacity))")),
+        "{:?}",
+        report.notes
+    );
+    // One that gives its layers nothing: no note.
+    let mut report = Report::default();
+    read_project(&drawn.replace("<layerOpacity>0.5</layerOpacity>", "<layerOpacity>1</layerOpacity>"), "", &mut report).unwrap();
+    assert!(!report.notes.iter().any(|n| n.text.contains("drawn as one")), "{:?}", report.notes);
+
+    // A tree deeper than it is walked (64 levels): the layers further in are still read, in the
+    // eighth group, with the boxes of the groups between; noted. The 70th group is unchecked.
+    let mut tree = String::new();
+    for level in 1..=70 {
+        let checked = if level == 70 { "Qt::Unchecked" } else { "Qt::Checked" };
+        tree.push_str(&format!(r#"<layer-tree-group checked="{checked}" name="L{level}">"#));
+    }
+    // An empty group beside it, below 64 levels, counted with the groups not kept.
+    tree.push_str(r#"<layer-tree-layer checked="Qt::Checked" id="a"/><layer-tree-group checked="Qt::Checked" name="E"/>"#);
+    tree.push_str(&"</layer-tree-group>".repeat(70));
+    let qgs = format!(
+        r#"<qgis><layer-tree-group>{tree}<layer-tree-layer checked="Qt::Checked" id="b"/></layer-tree-group><projectlayers><maplayer type="vector"><id>a</id><datasource>/d/a.shp</datasource><layername>a</layername><provider>ogr</provider></maplayer><maplayer type="vector"><id>b</id><datasource>/d/b.shp</datasource><layername>b</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#
+    );
+    let mut report = Report::default();
+    let p = read_project(&qgs, "", &mut report).unwrap();
+    let layers: Vec<(&str, Option<usize>, bool, bool)> =
+        p.layers.iter().map(|l| (l.name.as_str(), l.group, l.checked, l.visible)).collect();
+    assert_eq!(layers, [("a", Some(crate::MAX_GROUP_DEPTH - 1), false, false), ("b", None, true, true)], "a hidden by its 70th group");
+    assert!(report.notes.iter().any(|n| n.text.contains("layers below 64 levels of groups (1)")), "{:?}", report.notes);
+    // Levels 9 to 70 and the empty group: 63 groups not kept.
+    assert!(report.notes.iter().any(|n| n.text.contains("2000 groups (63)")), "{:?}", report.notes);
+
+    // Layer entries past those read (4000) are noted.
+    let entries: String = (0..TREE_LAYERS + 2).map(|i| format!(r#"<layer-tree-layer checked="Qt::Checked" id="x{i}"/>"#)).collect();
+    let mut report = Report::default();
+    read_project(&format!("<qgis><layer-tree-group>{entries}</layer-tree-group></qgis>"), "", &mut report).unwrap();
+    let cut = report.notes.iter().find(|n| n.text.contains("entries past the first 4000 (2)"));
+    assert_eq!(cut.map(|n| n.kind), Some(NoteKind::Approximated), "their layers come in: {:?}", report.notes);
+
+    // Past the most groups a map keeps: the rest aren't kept.
+    let many = r#"<layer-tree-group checked="Qt::Checked" name="G"/>"#.repeat(crate::MAX_GROUPS + 3);
+    let p = read_project(&format!("<qgis><layer-tree-group>{many}</layer-tree-group></qgis>"), "", &mut Report::default()).unwrap();
+    assert_eq!(p.groups.len(), crate::MAX_GROUPS);
+}
+
+#[test]
+fn blending_modes_read_by_the_numbers_qgis_saves() {
+    // QGIS saves its own numbers (measured, QGIS 4.2): 6 is Multiply; Qt's 13 is not one of
+    // KHGIS's modes in them (it is QGIS's "Source"), so it is drawn as Normal with a note.
+    for (number, blend, noted) in [
+        (0, Blend::Normal, false),
+        (1, Blend::Lighten, false),
+        (2, Blend::Screen, false),
+        (5, Blend::Darken, false),
+        (6, Blend::Multiply, false),
+        (8, Blend::Overlay, false),
+        (11, Blend::Difference, false),
+        (13, Blend::Normal, true),
+        (10, Blend::Normal, true),
+    ] {
+        let mut report = Report::default();
+        let s = read_style(&format!("<qgis><blendMode>{number}</blendMode></qgis>"), "L", &mut report).unwrap();
+        assert_eq!(s.blend, Some(blend), "{number}");
+        assert_eq!(report.notes.iter().any(|n| n.text.contains("blending mode")), noted, "{number}");
+    }
+}
+
+/// The corpus's groups, as QGIS wrote them: the tree as groups, the group layer's opacity on its
+/// group (Multiply noted), each layer in its group with its own box.
+#[test]
+fn the_corpus_groups_read_as_qgis_wrote_them() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qgs");
+    let text = std::fs::read_to_string(root.join("groups-nested-hidden-collapsed-drawn-as-one.qgs")).unwrap();
+    let mut report = Report::default();
+    let p = read_project(&text, "/p/qgs", &mut report).unwrap();
+    let groups: Vec<(&str, bool, bool, Option<usize>, Option<f32>)> =
+        p.groups.iter().map(|g| (g.name.as_str(), g.checked, g.expanded, g.parent, g.transparency)).collect();
+    assert_eq!(
+        groups,
+        [
+            ("Outer", true, true, None, None),
+            ("Inner", true, true, Some(0), None),
+            ("Hidden", false, true, None, None),
+            ("Drawn as one", true, false, None, Some(40.0)),
+            ("Empty", true, true, None, None),
+        ]
+    );
+    let layers: Vec<(&str, Option<usize>, bool)> = p.layers.iter().map(|l| (l.name.as_str(), l.group, l.checked)).collect();
+    assert_eq!(layers, [("points", Some(1), true), ("lines", Some(0), false), ("dem", Some(2), true), ("polygons", Some(3), true)]);
+    let texts: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    assert!(texts.iter().any(|t| t.contains("blending mode of groups drawn as one (1: Drawn as one)")), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("group layers")), "{texts:?}");
+}
+
+/// A temporal element as QGIS 4.2 saves a vector layer's time settings (measured), `set`
+/// taking the place of its defaults.
+fn temporal(mode: &str, set: &[(&str, &str)]) -> String {
+    let defaults = [
+        ("accumulate", "0"),
+        ("durationField", ""),
+        ("durationUnit", "min"),
+        ("endExpression", ""),
+        ("endField", ""),
+        ("fixedDuration", "0"),
+        ("limitMode", "0"),
+        ("startExpression", ""),
+        ("startField", ""),
+    ];
+    let attrs: String =
+        defaults.iter().map(|(k, v)| format!(r#" {k}="{}""#, set.iter().find(|(s, _)| s == k).map_or(*v, |(_, v)| *v))).collect();
+    format!(r#"<temporal enabled="1" mode="{mode}"{attrs}><fixedRange><start></start><end></end></fixedRange></temporal>"#)
+}
+
+/// Bookmarks, relations, the map's rotation and time settings, in the shapes QGIS 4.2 saves
+/// them (measured): each read, and what KHGIS has no place for noted.
+#[test]
+fn bookmarks_relations_and_time_read_as_qgis_saves_them() {
+    let layer = |id: &str, t: &str| {
+        format!(
+            r#"<maplayer type="vector" geometry="Point"><id>{id}</id><datasource>./{id}.gpkg</datasource><layername>{id}</layername><provider>ogr</provider>{t}</maplayer>"#
+        )
+    };
+    let layers = [
+        layer("instant", &temporal("1", &[("startField", "when"), ("accumulate", "1")])),
+        layer("span", &temporal("2", &[("startField", "t0"), ("endField", "t1")])),
+        layer("lasting", &temporal("3", &[("startField", "t0"), ("durationField", "d")])),
+        layer("by_field", &temporal("4", &[("startExpression", "&quot;t0&quot;"), ("endExpression", "&quot;t1&quot;")])),
+        layer("by_expr", &temporal("4", &[("startExpression", "&quot;t&quot; + make_interval(days:=1)")])),
+        layer("fixed", &temporal("0", &[])),
+        layer("redraw", &temporal("5", &[])),
+        layer("closed", &temporal("1", &[("startField", "when"), ("limitMode", "1")])),
+        layer("lasting_events", &temporal("1", &[("startField", "when"), ("fixedDuration", "3"), ("durationUnit", "h")])),
+        layer("piling", &temporal("1", &[("startField", "when"), ("fixedDuration", "3"), ("accumulate", "1")])),
+        layer("unnamed", &temporal("1", &[])),
+        r#"<maplayer type="raster"><id>dem</id><datasource>./dem.tif</datasource><layername>dem</layername><provider>gdal</provider><temporal enabled="1" mode="0"/></maplayer>"#.to_string(),
+    ]
+    .concat();
+    // A ring of 10,001 points: not read in part.
+    let long = vec!["1 2"; 10_001].join(", ");
+    let wgs84 =
+        "<spatialrefsys nativeFormat=\"Wkt\"><proj4>+proj=longlat +datum=WGS84 +no_defs</proj4><authid>EPSG:4326</authid></spatialrefsys>";
+    let qgs = format!(
+        r#"<qgis version="4.2.3-Belém do Pará">
+      <projectCrs><spatialrefsys><authid>EPSG:3857</authid></spatialrefsys></projectCrs>
+      <mapcanvas annotationsVisible="1" name="theMapCanvas"><units>meters</units><extent><xmin>0</xmin><ymin>0</ymin><xmax>10</xmax><ymax>10</ymax></extent><rotation>15</rotation></mapcanvas>
+      <mapcanvas name="mapCanvas2"><rotation>x</rotation></mapcanvas>
+      <projectlayers>{layers}</projectlayers>
+      <relations>
+        <relation id="own" name="Owners of parcel" referencedLayer="parcels_1" referencingLayer="owners_1" strength="Composition"><fieldRef referencedField="id" referencingField="pid"/></relation>
+        <relation id="two" name="two keys" referencedLayer="parcels_1" referencingLayer="owners_1" strength="Association"><fieldRef referencedField="id" referencingField="pid"/><fieldRef referencedField="k2" referencingField="pk2"/></relation>
+        <relation id="none" name="" referencedLayer="parcels_1" referencingLayer="owners_1" strength="Association"/>
+        <relation id="nameless" name="" referencedLayer="parcels_1" referencingLayer="owners_1" strength="Association"><fieldRef referencedField="id" referencingField="pid"/></relation>
+        <relation id="half" name="half pair" referencedLayer="parcels_1" referencingLayer="owners_1" strength="Association"><fieldRef referencedField="id" referencingField="pid"/><fieldRef referencedField="k2"/></relation>
+      </relations>
+      <polymorphicRelations><relation id="poly" name="poly" referencedLayerExpression="@layer_name" referencedLayerField="y" referencedLayerIds="a,b" referencingLayer="events" relationStrength="Association"><fieldRef referencedField="id" referencingField="y"/></relation></polymorphicRelations>
+      <Bookmarks>
+        <Bookmark extent="Polygon ((8.40000000000000036 47.29999999999999716, 8.59999999999999964 47.29999999999999716, 8.59999999999999964 47.45000000000000284, 8.40000000000000036 47.45000000000000284, 8.40000000000000036 47.29999999999999716))" group="Swiss" id="{{0ac0}}" name="Zurich" rotation="0">{wgs84}</Bookmark>
+        <Bookmark extent="Polygon ((900000 5900000, 1000000 5900000, 1000000 6000000, 900000 6000000, 900000 5900000))" group="" id="{{0072}}" name="Web" rotation="30"/>
+        <Bookmark extent="Point (1 2)" group="" id="x" name="Nowhere" rotation="0"/>
+        <Bookmark extent="Polygon ((1 2, 3 2, 3 4, 1 4, 1 2))" group="" id="y" name="Askew" rotation="abc"/>
+        <Bookmark extent="Polygon (({long}))" group="" id="z" name="Long" rotation="0"/>
+        <Bookmark extent="Polygon ((1 2 9, 3 2 9, 3 4 9, 1 4 9, 1 2 9))" group="" id="h" name="High" rotation="0"/>
+        <Bookmark extent="Polygon ((1 2, 3 2, 3 4, 1 4, 1 2))" group="" id="n" name=" " rotation="0"/>
+        <Bookmark extent="Polygon ((1 2, 3 2, 3 4, 1 4, 1 2))" group="Lost" id="u" name="Blank" rotation="x"><spatialrefsys><authid></authid></spatialrefsys></Bookmark>
+      </Bookmarks>
+      <ProjectTimeSettings cumulativeTemporalRange="1" frameRate="5" timeStep="2" timeStepUnit="wk" totalMovieFrames="100">
+        <TemporalRange><start>2020-01-01T00:00:00Z</start><end>2020-12-31T00:00:00Z</end></TemporalRange>
+      </ProjectTimeSettings>
+    </qgis>"#
+    );
+    let mut report = Report::default();
+    let p = read_project(&qgs, "/p", &mut report).unwrap();
+    // The main canvas's (another canvas's unreadable one isn't read).
+    assert_eq!(p.rotation, 15.0);
+    let marks: Vec<(&str, [f64; 4], Option<&str>, f64)> =
+        p.bookmarks.iter().map(|b| (b.name.as_str(), b.extent, b.crs.as_deref(), b.rotation)).collect();
+    assert_eq!(
+        marks,
+        [
+            ("Zurich", [8.4, 47.3, 8.6, 47.45], Some("EPSG:4326"), 0.0),
+            ("Web", [900000.0, 5900000.0, 1000000.0, 6000000.0], None, 30.0),
+            ("Askew", [1.0, 2.0, 3.0, 4.0], None, 0.0),
+            ("Bookmark", [1.0, 2.0, 3.0, 4.0], None, 0.0)
+        ]
+    );
+    let rels: Vec<(&str, &str, &str, &str, &str)> = p
+        .relations
+        .iter()
+        .map(|r| {
+            (r.name.as_str(), r.referenced.as_str(), r.referenced_field.as_str(), r.referencing.as_str(), r.referencing_field.as_str())
+        })
+        .collect();
+    assert_eq!(
+        rels,
+        [
+            ("Owners of parcel", "parcels_1", "id", "owners_1", "pid"),
+            ("two keys", "parcels_1", "id", "owners_1", "pid"),
+            ("nameless", "parcels_1", "id", "owners_1", "pid"),
+            ("half pair", "parcels_1", "id", "owners_1", "pid")
+        ]
+    );
+    let time = |name: &str| p.layers.iter().find(|l| l.name == name).and_then(|l| l.style.time.as_deref());
+    for (name, field) in [
+        ("instant", Some("when")),
+        ("span", Some("t0")),
+        ("lasting", Some("t0")),
+        ("by_field", Some("t0")),
+        ("by_expr", None),
+        ("fixed", None),
+        ("redraw", None),
+        ("closed", Some("when")),
+        ("unnamed", None),
+        ("dem", None),
+    ] {
+        assert_eq!(time(name), field, "{name}");
+    }
+    let said =
+        |layer: &str, kind: NoteKind, part: &str| report.notes.iter().any(|n| n.layer == layer && n.kind == kind && n.text.contains(part));
+    use NoteKind::{Approximated as A, Skipped as S};
+    for (layer, kind, part) in [
+        ("", S, "the groups of its bookmarks (1: Swiss)"),
+        ("", S, "its bookmarks whose place doesn't read (3: Nowhere, Long, High)"),
+        ("", S, "its relation half pair's pairs of fields that don't name both (1)"),
+        ("", A, "its bookmarks with no name, named Bookmark (1)"),
+        ("", S, "its bookmarks whose coordinate system doesn't read (1: Blank)"),
+        ("", A, "its relations with no name, named by their id, else Relation (1: nameless)"),
+        ("", A, "its bookmarks whose rotation doesn't read, facing north (1: Askew)"),
+        ("lasting_events", A, "its features lasting 3 hours each: each shown at its date alone"),
+        ("", S, "its relation Owners of parcel's composition"),
+        ("", A, "its relation two keys on 2 pairs of fields: related by the first (pid = id) alone"),
+        ("", S, "its relations that name no layers or fields (1: none)"),
+        ("", S, "its polymorphic relations (1"),
+        ("", S, "its time span and steps (2020-01-01 to 2020-12-31, steps of 2 weeks, cumulative): the time slider is left off"),
+        ("instant", A, "its features accumulating over time"),
+        ("span", A, "its features' end dates (the field t1): each shown at its start date alone"),
+        ("lasting", A, "its features' durations (the field d)"),
+        ("by_field", A, "its features' end dates (`\"t1\"`)"),
+        ("by_expr", S, "its time, from the expression `\"t\" + make_interval(days:=1)`"),
+        ("fixed", S, "its fixed time range"),
+        ("redraw", S, "its redrawing as the map's time changes"),
+        ("closed", A, "a feature at the very end of a time step"),
+        ("unnamed", S, "its time settings, which name no field"),
+        ("dem", S, "its time settings"),
+    ] {
+        assert!(said(layer, kind, part), "{layer}: {part}: {:#?}", report.notes);
+    }
+    // Accumulating, an event has no duration of its own.
+    assert!(!said("piling", A, "lasting"), "{:#?}", report.notes);
+    assert!(!report.notes.iter().any(|n| n.text.contains("the map's rotation")), "{:#?}", report.notes);
+    // Each layer's time noted once.
+    assert_eq!(report.notes.iter().filter(|n| n.layer == "by_expr").count(), 1, "{:#?}", report.notes);
+}
+
+/// A project whose bookmarks, relation and time settings carry over whole gives no note on them:
+/// QGIS's default time settings (no span) included.
+#[test]
+fn bookmarks_relations_and_time_that_carry_over_whole_are_not_noted() {
+    let qgs = format!(
+        r#"<qgis version="4.2.3">
+      <projectlayers><maplayer type="vector" geometry="Point"><id>a</id><datasource>./a.gpkg</datasource><layername>a</layername><provider>ogr</provider>{}</maplayer></projectlayers>
+      <relations><relation id="r" name="r" referencedLayer="a" referencingLayer="b" strength="Association"><fieldRef referencedField="id" referencingField="aid"/></relation></relations>
+      <Bookmarks><Bookmark extent="Polygon ((1 2, 3 2, 3 4, 1 4, 1 2))" group="" id="b" name="Here" rotation="0"/></Bookmarks>
+      <ProjectTimeSettings cumulativeTemporalRange="0" frameRate="1" timeStep="1" timeStepUnit="h" totalMovieFrames="100"/>
+    </qgis>"#,
+        temporal("1", &[("startField", "day")])
+    );
+    let mut report = Report::default();
+    let p = read_project(&qgs, "/p", &mut report).unwrap();
+    assert_eq!((p.bookmarks.len(), p.relations.len(), p.rotation), (1, 1, 0.0));
+    assert_eq!(p.layers.first().and_then(|l| l.style.time.as_deref()), Some("day"));
+    assert!(report.notes.is_empty(), "{:#?}", report.notes);
+}
+
+/// The corpus's project structure, as QGIS wrote it: its bookmark, relation and a layer's time
+/// by a date field.
+#[test]
+fn the_corpus_bookmarks_relations_and_time_read_as_qgis_wrote_them() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qgs");
+    let text = std::fs::read_to_string(root.join("structure-groups-themes-bookmarks-variables-relations-joins-time.qgs")).unwrap();
+    let mut report = Report::default();
+    let p = read_project(&text, "/p/qgs", &mut report).unwrap();
+    let marks: Vec<(&str, [f64; 4], Option<&str>)> = p.bookmarks.iter().map(|b| (b.name.as_str(), b.extent, b.crs.as_deref())).collect();
+    assert_eq!(marks, [("Old town", [2696400.0, 1261250.0, 2698200.0, 1262350.0], Some("EPSG:2056"))]);
+    let rels: Vec<(&str, &str, &str)> =
+        p.relations.iter().map(|r| (r.name.as_str(), r.referenced_field.as_str(), r.referencing_field.as_str())).collect();
+    assert_eq!(rels, [("lines to points", "id", "id")]);
+    let points = p.layers.iter().find(|l| l.name == "points").unwrap();
+    assert_eq!(points.style.time.as_deref(), Some("day"));
+    let texts: Vec<&str> = report.notes.iter().map(|n| n.text.as_str()).collect();
+    assert!(!texts.iter().any(|t| t.contains("bookmark") || t.contains("relation") || t.contains("time settings")), "{texts:?}");
+}
+
+/// The corpus's bookmarks, relations and time settings as QGIS 4.2 wrote them: a bookmark turned
+/// and in a group, one in degrees; relations on one pair of fields, on two, a composition and a
+/// polymorphic one; a span of months, and each layer's time read or noted.
+#[test]
+fn the_corpus_bookmarks_relations_and_time_settings_read_as_qgis_wrote_them() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qgs");
+    let text = std::fs::read_to_string(root.join("bookmarks-relations-time.qgs")).unwrap();
+    let mut report = Report::default();
+    let p = read_project(&text, "/p/qgs", &mut report).unwrap();
+    let marks: Vec<(&str, Option<&str>, f64)> = p.bookmarks.iter().map(|b| (b.name.as_str(), b.crs.as_deref(), b.rotation)).collect();
+    assert_eq!(marks, [("Old town", Some("EPSG:2056"), 30.0), ("Region", Some("EPSG:4326"), 0.0)]);
+    assert_eq!(p.bookmarks[0].extent, [2696400.0, 1261250.0, 2698200.0, 1262350.0]);
+    let rels: Vec<&str> = p.relations.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(rels, ["lines to points", "lines to points by kind", "polygons of points"]);
+    let time = |name: &str| p.layers.iter().find(|l| l.name == name).and_then(|l| l.style.time.as_deref());
+    assert_eq!((time("points"), time("lines"), time("polygons")), (Some("day"), Some("day"), None));
+    let said = |layer: &str, part: &str| report.notes.iter().any(|n| n.layer == layer && n.text.contains(part));
+    for (layer, part) in [
+        ("", "the groups of its bookmarks (1: Places)"),
+        ("", "its relation lines to points by kind on 2 pairs of fields"),
+        ("", "its relation polygons of points's composition"),
+        ("", "its polymorphic relations (1"),
+        ("", "its time span and steps (2024-01-01 to 2024-12-31, steps of 1 month, cumulative)"),
+        ("points", "accumulating over time"),
+        ("lines", "its features' durations (the field value)"),
+        ("polygons", "its fixed time range"),
+    ] {
+        assert!(said(layer, part), "{layer}: {part}: {:#?}", report.notes);
+    }
+}
+
+/// Each provider's project in the corpus reads into the source KHGIS opens it from, as QGIS 4.2.3
+/// wrote it (the files needn't be there).
+#[test]
+fn the_corpus_sources_read_as_qgis_wrote_them() {
+    use rustgis_data::GeometryType;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/qgis/generated/qgs");
+    let read = |name: &str| {
+        let text = std::fs::read_to_string(root.join(format!("provider-{name}.qgs"))).unwrap();
+        let mut report = Report::default();
+        let p = read_project(&text, "/p/qgs", &mut report).unwrap();
+        (p.layers.into_iter().map(|l| (l.source, l.definition_query)).collect::<Vec<_>>(), report)
+    };
+    let one = |name: &str| read(name).0.into_iter().next().unwrap().0;
+    let file = |path: &str, layer: Option<&str>, subset: Option<&str>| Source::File {
+        path: path.into(),
+        layer: layer.map(Into::into),
+        subset: subset.map(Into::into),
+        ignored: Vec::new(),
+    };
+    assert_eq!(
+        one("vectortile"),
+        Source::Xyz {
+            url: "https://example.invalid/tiles/{z}/{x}/{y}.pbf".into(),
+            zmin: Some(0),
+            zmax: Some(14),
+            vector: true,
+            style: None
+        }
+    );
+    let Source::Xyz { style, .. } = one("vectortile-style") else { panic!() };
+    assert_eq!(style.as_deref(), Some("https://example.invalid/style.json"));
+    assert_eq!(
+        one("mbtilesvectortiles"),
+        Source::Archive { path: "/p/qgs/../data/tiles.mbtiles".into(), kind: "mbtiles", vector: true, zoom: (None, None) }
+    );
+    assert_eq!(
+        one("pmtiles"),
+        Source::Archive { path: "/p/qgs/../data/tiles.pmtiles".into(), kind: "pmtiles", vector: true, zoom: (None, None) }
+    );
+    assert_eq!(
+        one("mbtiles-raster"),
+        Source::Archive { path: "/p/qgs/../data/raster.mbtiles".into(), kind: "mbtiles", vector: false, zoom: (None, None) }
+    );
+    assert_eq!(one("gpx"), file("/p/qgs/../data/waypoints.gpx", Some("waypoints"), None));
+    assert_eq!(one("gpx-track"), file("/p/qgs/../data/waypoints.gpx", Some("tracks"), None));
+    let Source::Memory { geometry, fields, crs, .. } = one("memory") else { panic!() };
+    assert_eq!(crs.as_deref(), Some("EPSG:2056"));
+    assert_eq!((geometry, fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>()), (GeometryType::Point, vec!["name", "n"]));
+    let Source::SqlServer { table, connection, .. } = one("mssql") else { panic!() };
+    assert_eq!((table.as_str(), connection.as_str()), ("dbo.towns", "dbname=gis host=db.invalid user=me"));
+    // Virtual layers on one layer read as it with their filter; another is left for a note.
+    let gpkg = "/p/qgs/../data/sample.gpkg";
+    let (layers, _) = read("virtual");
+    let filtered = (file(gpkg, Some("points"), Some("value > 20")), Some(r#""value" > 20"#.to_string()));
+    assert_eq!(layers, std::slice::from_ref(&filtered));
+    let (layers, _) = read("virtual-ref");
+    let sources: Vec<_> = layers.iter().map(|(s, q)| (s.clone(), q.clone())).collect();
+    // (The virtual layer on top, as QGIS added it last.)
+    assert_eq!(sources, [filtered, (file(gpkg, Some("points"), None), None)]);
+    let Source::Virtual { query, from: None, filter: None } = one("virtual-grouped") else { panic!() };
+    assert_eq!(query, "SELECT kind, count(*) AS n FROM pts GROUP BY kind");
+    // Web services: each as the service and the layer KHGIS's service commands name (#882 10b).
+    let none = super::WebOptions::default();
+    let wfs = |layer: &str, ogc_api: bool, url: &str, filter: Option<Result<String, String>>| Source::Wfs {
+        url: url.into(),
+        layer: layer.into(),
+        ogc_api,
+        filter,
+        options: none.clone(),
+    };
+    assert_eq!(one("wfs"), wfs("ms:roads", false, "https://example.invalid/wfs", None));
+    assert_eq!(one("wfs-filtered"), wfs("ms:roads", false, "https://example.invalid/wfs", Some(Ok("kind = 'a'".into()))));
+    assert_eq!(one("oapif"), wfs("roads", true, "https://example.invalid/ogcapi", None));
+    let arcgis = |service: &str, layer: &str, features: bool| Source::ArcGis {
+        url: format!("https://example.invalid/arcgis/rest/services/{service}"),
+        layer: layer.into(),
+        features,
+        style: false,
+        options: none.clone(),
+    };
+    assert_eq!(one("arcgisfeatureserver"), arcgis("Roads/FeatureServer", "0", true));
+    assert_eq!(one("arcgismapserver"), arcgis("Topo/MapServer", "map:0", false));
+    assert_eq!(one("arcgisimageserver"), arcgis("Elev/ImageServer", "image", false));
+    assert_eq!(one("arcgisvectortileservice"), arcgis("Base/VectorTileServer", "style", false));
+    assert_eq!(one("wcs"), Source::Wcs { url: "https://example.invalid/wcs".into(), coverage: "dem".into(), options: none.clone() });
+    let Source::Wms { layer, wmts: true, .. } = one("wmts") else { panic!() };
+    assert_eq!(layer, "roads");
+    let Source::Wms { wmts: false, options, .. } = one("wms") else { panic!() };
+    assert_eq!(options, none);
+}
+
+/// A virtual layer on another layer of the project reads as that layer's file, with both
+/// filters; one on a layer that isn't there, or isn't a file, is left as it is.
+#[test]
+fn a_virtual_layer_on_another_layer_takes_its_filter_too() {
+    let layer = |id: &str, provider: &str, source: &str| {
+        format!(
+            r#"<maplayer type="vector"><id>{id}</id><datasource>{source}</datasource><layername>{id}</layername><provider>{provider}</provider></maplayer>"#
+        )
+    };
+    let qgs = format!(
+        "<qgis><projectlayers>{}{}{}{}</projectlayers></qgis>",
+        layer("v", "virtual", "?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20value%20%3E%202"),
+        layer("base", "ogr", "./a.gpkg|layername=a|subset=kind = 'x'"),
+        layer("lost", "virtual", "?layer_ref=nosuch:b&amp;query=SELECT%20*%20FROM%20b"),
+        layer("web", "virtual", "?layer_ref=tiles:t&amp;query=SELECT%20*%20FROM%20t"),
+    );
+    let mut report = Report::default();
+    let p = read_project(&qgs, "/d", &mut report).unwrap();
+    let v = p.layers.iter().find(|l| l.id == "v").unwrap();
+    assert_eq!(
+        v.source,
+        Source::File {
+            path: "/d/a.gpkg".into(),
+            layer: Some("a".into()),
+            subset: Some("(kind = 'x') AND (value > 2)".into()),
+            ignored: Vec::new()
+        }
+    );
+    assert_eq!(v.definition_query.as_deref(), Some(r#"( "kind" = 'x' ) AND ( "value" > 2 )"#));
+    // A virtual layer on a virtual layer further down is read too.
+    let qgs = format!(
+        "<qgis><projectlayers>{}{}{}</projectlayers></qgis>",
+        layer("top", "virtual", "?layer_ref=v:x&amp;query=SELECT%20*%20FROM%20x%20WHERE%20n%20%3C%209"),
+        layer("v", "virtual", "?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20value%20%3E%202"),
+        layer("base", "ogr", "./a.gpkg|layername=a"),
+    );
+    let mut report = Report::default();
+    let p2 = read_project(&qgs, "/d", &mut report).unwrap();
+    let Source::File { subset, .. } = &p2.layers.iter().find(|l| l.id == "top").unwrap().source else { panic!() };
+    assert_eq!(subset.as_deref(), Some("(value > 2) AND (n < 9)"));
+    // A filter past any KHGIS reads isn't kept, noted.
+    let long = format!("value > {}", "9".repeat(rustgis_data::query::MAX_LEN));
+    let qgs = format!(
+        "<qgis><projectlayers>{}{}</projectlayers></qgis>",
+        layer(
+            "v",
+            "virtual",
+            &format!("?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20{}", long.replace(' ', "%20").replace('>', "%3E"))
+        ),
+        layer("base", "ogr", "./a.gpkg|layername=a"),
+    );
+    let mut report = Report::default();
+    let p3 = read_project(&qgs, "/d", &mut report).unwrap();
+    let v3 = p3.layers.iter().find(|l| l.id == "v").unwrap();
+    assert!(matches!(&v3.source, Source::File { subset: None, .. }) && v3.definition_query.is_none(), "{:?}", v3.source);
+    assert!(report.notes.iter().any(|n| n.layer == "v" && n.text.contains("too long to read")), "{:?}", report.notes);
+    // A base layer's filter past any KHGIS reads is left behind, not copied: the virtual
+    // layer's own filter is kept, and each layer that selects from it says so.
+    let base_long = format!("./a.gpkg|layername=a|subset=value &gt; {}", "9".repeat(rustgis_data::query::MAX_LEN));
+    let qgs = format!(
+        "<qgis><projectlayers>{}{}{}</projectlayers></qgis>",
+        layer("v1", "virtual", "?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20value%20%3E%202"),
+        layer("v2", "virtual", "?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20value%20%3E%202"),
+        layer("base", "ogr", &base_long),
+    );
+    let mut report = Report::default();
+    let p4 = read_project(&qgs, "/d", &mut report).unwrap();
+    for id in ["v1", "v2"] {
+        let v = p4.layers.iter().find(|l| l.id == id).unwrap();
+        assert_eq!(v.definition_query.as_deref(), Some(r#""value" > 2"#), "{id}");
+        assert!(
+            report.notes.iter().any(|n| n.layer == id && n.text.contains("the filter of the layer its virtual layer selects from")),
+            "{id}"
+        );
+    }
+    for id in ["lost", "web"] {
+        let l = p.layers.iter().find(|l| l.id == id).unwrap();
+        assert!(matches!(l.source, Source::Virtual { .. }), "{id}: {:?}", l.source);
+    }
+}
+
+/// The map's rotation that doesn't read faces north, noted.
+#[test]
+fn a_map_rotation_that_does_not_read_is_noted() {
+    let qgs = r#"<qgis version="4.2.3"><mapcanvas name="theMapCanvas"><rotation>sideways</rotation></mapcanvas></qgis>"#;
+    let mut report = Report::default();
+    let p = read_project(qgs, "/p", &mut report).unwrap();
+    assert_eq!(p.rotation, 0.0);
+    assert!(
+        report.notes.iter().any(|n| n.text == "the map's rotation `sideways`, which doesn't read: facing north"),
+        "{:#?}",
+        report.notes
+    );
+}
+
+/// A project nested past the limit, or whose namespaces would take too long to resolve, is refused
+/// before it is parsed, never a crash or a hang.
+#[test]
+fn a_hostile_project_is_refused_before_parsing() {
+    let deep = format!("<!DOCTYPE qgis><qgis>{}{}</qgis>", "<a>".repeat(10_000), "</a>".repeat(10_000));
+    let refused = parse(&deep, "a QGIS project").unwrap_err();
+    assert!(refused.contains("deep"), "{refused}");
+    let declarations: String = (0..20_000).map(|k| format!(r#" xmlns:n{k}="urn:{k}""#)).collect();
+    let flood = format!("<qgis{declarations}/>");
+    let refused = parse(&flood, "a QGIS project").unwrap_err();
+    assert!(refused.contains("namespace declarations"), "{refused}");
+}
+
+fn letter_case_notes(report: &Report, layer: &str) -> usize {
+    report.notes.iter().filter(|n| n.layer == layer && n.kind == NoteKind::Approximated && n.text.contains("letter case")).count()
+}
+
+/// A filter that matches text ignoring case where QGIS (or the filter's own database) tells case
+/// apart is noted, once, under the rules of its dialect; one that doesn't differ is not.
+#[test]
+fn text_matched_ignoring_case_is_noted_where_qgis_tells_case_apart() {
+    for (file, subset, noted) in [
+        ("./a.gpkg", r#"&quot;kind&quot; = 'x'"#, true),
+        ("./a.gpkg", r#"&quot;kind&quot; IN ('a', 'B')"#, true),
+        ("./a.gpkg", r#"&quot;name&quot; &gt; 'M'"#, true),
+        ("./a.gpkg", r#"&quot;kind&quot; LIKE 'x%'"#, false),
+        ("./a.gpkg", r#"&quot;kind&quot; LIKE 'é%'"#, false),
+        ("./a.gpkg", r#"lower(&quot;kind&quot;) = 'x'"#, false),
+        ("./a.gpkg", r#"upper(&quot;kind&quot;) LIKE '%PARK%'"#, false),
+        ("./a.gpkg", r#"format_date(&quot;d&quot;, 'yyyy') IS NULL"#, false),
+        ("./a.shp", r#"&quot;kind&quot; = 'x'"#, false),
+        ("./a.shp", r#"&quot;kind&quot; LIKE 'x%'"#, true),
+        ("./a.shp", r#"&quot;kind&quot; ILIKE 'x%'"#, false),
+        ("./a.shp", r#"&quot;kind&quot; &gt; 'M'"#, false),
+        ("./a.shp", r#"&quot;kind&quot; &gt; 'É'"#, true),
+        ("./a.gpkg", r#"&quot;kind&quot; = '12' AND &quot;pop&quot; &gt; 5"#, false),
+        ("./a.gpkg", r#"&quot;kind&quot; = 'é'"#, false),
+    ] {
+        let project = format!(
+            r#"<qgis><projectlayers><maplayer type="vector"><id>a</id><datasource>{file}|layername=a|subset={subset}</datasource><layername>A</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#
+        );
+        let mut report = Report::default();
+        read_project(&project, "/maps", &mut report).unwrap();
+        assert_eq!(letter_case_notes(&report, "A"), usize::from(noted), "{file} {subset}: {:?}", report.notes);
+    }
+    for (file, subset, noted) in [
+        ("./a.gpkg", "&quot;pop&quot; NOT IN (1, NULL)", true),
+        ("./a.gpkg", "&quot;pop&quot; NOT IN (1, 2)", false),
+        ("./a.shp", "&quot;pop&quot; NOT IN (1, NULL)", true),
+    ] {
+        let project = format!(
+            r#"<qgis><projectlayers><maplayer type="vector"><id>a</id><datasource>{file}|layername=a|subset={subset}</datasource><layername>A</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#
+        );
+        let mut report = Report::default();
+        read_project(&project, "/maps", &mut report).unwrap();
+        let n = report.notes.iter().filter(|n| n.layer == "A" && n.text.contains("NOT IN list holds NULL")).count();
+        assert_eq!(n, usize::from(noted), "{subset}: {:?}", report.notes);
+    }
+}
+
+fn rules_layer(renderer_rules: &str, label_rules: &str) -> String {
+    format!(
+        r#"<qgis><projectlayers><maplayer type="vector"><id>a</id><datasource>./a.gpkg|layername=a</datasource><layername>A</layername><provider>ogr</provider>
+        <renderer-v2 type="RuleRenderer"><rules key="r">{renderer_rules}</rules>
+        <symbols><symbol type="marker" name="0"><layer class="SimpleMarker" enabled="1"/></symbol><symbol type="marker" name="1"><layer class="SimpleMarker" enabled="1"/></symbol></symbols></renderer-v2>
+        <labeling type="rule-based"><rules key="l">{label_rules}</rules></labeling></maplayer></projectlayers></qgis>"#
+    )
+}
+
+#[test]
+fn rules_matching_text_ignoring_case_are_noted_and_unique_values_are_not() {
+    let label = r#"<rule key="1" filter="&quot;kind&quot; = 'x'"><settings><text-style fieldName="name"/></settings></rule>"#;
+    let mut report = Report::default();
+    let rules =
+        r#"<rule key="1" filter="&quot;kind&quot; LIKE 'x%'" symbol="0"/><rule key="2" filter="&quot;kind&quot; ILIKE 'y%'" symbol="1"/>"#;
+    read_project(&rules_layer(rules, label), "/m", &mut report).unwrap();
+    let said =
+        |part: &str| report.notes.iter().filter(|n| n.layer == "A" && n.text.contains(part) && n.text.contains("letter case")).count();
+    assert_eq!((said("its rules,"), said("its label rules,")), (1, 1), "{:?}", report.notes);
+    let mut report = Report::default();
+    let rules = r#"<rule key="1" filter="&quot;kind&quot; = 'x'" symbol="0"/><rule key="2" filter="&quot;kind&quot; = 'y'" symbol="1"/>"#;
+    read_project(&rules_layer(rules, ""), "/m", &mut report).unwrap();
+    assert!(!report.notes.iter().any(|n| n.text.contains("its rules,")), "{:?}", report.notes);
+    // Only rules the import keeps are noted: one whose symbol can't be read isn't kept.
+    let mut report = Report::default();
+    let rules = r#"<rule key="1" filter="&quot;value&quot; &gt; 1" symbol="0"/><rule key="2" filter="&quot;value&quot; &gt; 2" symbol="1"/><rule key="3" filter="&quot;kind&quot; LIKE 'x%'" symbol="9"/>"#;
+    read_project(&rules_layer(rules, ""), "/m", &mut report).unwrap();
+    assert_eq!(letter_case_notes(&report, "A"), 0, "{:?}", report.notes);
+    // But an else rule takes what its siblings don't draw, so their filters count with it.
+    let mut report = Report::default();
+    let rules = r#"<rule key="1" filter="&quot;value&quot; &gt; 1" symbol="0"/><rule key="3" filter="&quot;kind&quot; LIKE 'x%'" symbol="9"/><rule key="4" filter="ELSE" symbol="1" scalemaxdenom="50000"/>"#;
+    read_project(&rules_layer(rules, ""), "/m", &mut report).unwrap();
+    assert_eq!(letter_case_notes(&report, "A"), 1, "{:?}", report.notes);
+    // Label rules likewise: one without settings isn't imported.
+    let mut report = Report::default();
+    let bare = r#"<rule key="1" filter="&quot;kind&quot; = 'x'"/>"#;
+    read_project(&rules_layer("", bare), "/m", &mut report).unwrap();
+    assert_eq!(letter_case_notes(&report, "A"), 0, "{:?}", report.notes);
+    // Nor one past the 64 classes read.
+    let mut report = Report::default();
+    let many: String = (0..64)
+        .map(|k| format!(r#"<rule key="n{k}" filter="&quot;n&quot; = 1"><settings><text-style fieldName="name"/></settings></rule>"#))
+        .collect::<String>()
+        + label;
+    read_project(&rules_layer("", &many), "/m", &mut report).unwrap();
+    assert_eq!(letter_case_notes(&report, "A"), 0, "{:?}", report.notes);
+    // A label else rule takes what its sibling labels, and that sibling's filter counts with it
+    // even where the sibling makes no class (no text style).
+    let mut report = Report::default();
+    let siblings = r#"<rule key="1" filter="&quot;kind&quot; LIKE 'x%'"><settings/></rule><rule key="2" filter="ELSE"><settings><text-style fieldName="name"/></settings></rule>"#;
+    read_project(&rules_layer("", siblings), "/m", &mut report).unwrap();
+    assert_eq!(letter_case_notes(&report, "A"), 1, "{:?}", report.notes);
+}
+
+#[test]
+fn a_virtual_layer_filter_matching_text_ignoring_case_is_noted() {
+    let layer = |id: &str, provider: &str, source: &str| {
+        format!(
+            r#"<maplayer type="vector"><id>{id}</id><datasource>{source}</datasource><layername>{id}</layername><provider>{provider}</provider></maplayer>"#
+        )
+    };
+    for (base, query, noted) in [
+        ("./a.shp|layername=a", "SELECT%20*%20FROM%20b%20WHERE%20kind%20%3D%20'x'", true),
+        ("./a.shp|layername=a|subset=kind = 'x'", "SELECT%20*%20FROM%20b", false),
+    ] {
+        let qgs = format!(
+            "<qgis><projectlayers>{}{}</projectlayers></qgis>",
+            layer("v", "virtual", &format!("?layer_ref=base:b&amp;query={query}")),
+            layer("base", "ogr", base),
+        );
+        let mut report = Report::default();
+        read_project(&qgs, "/d", &mut report).unwrap();
+        assert_eq!(letter_case_notes(&report, "v"), usize::from(noted), "{base}: {:?}", report.notes);
+    }
+    // A virtual layer on a virtual layer reads the parts of the one below under their dialects.
+    for (base, v1, noted) in [
+        ("./a.shp|layername=a", "SELECT%20*%20FROM%20b%20WHERE%20kind%20%3D%20'x'", true),
+        ("./a.gpkg|layername=a|subset=kind LIKE 'x%'", "SELECT%20*%20FROM%20b", false),
+        ("./a.shp|layername=a|subset=kind = 'x'", "SELECT%20*%20FROM%20b", false),
+    ] {
+        let qgs = format!(
+            "<qgis><projectlayers>{}{}{}</projectlayers></qgis>",
+            layer("v2", "virtual", "?layer_ref=v1:b&amp;query=SELECT%20*%20FROM%20b"),
+            layer("v1", "virtual", &format!("?layer_ref=base:b&amp;query={v1}")),
+            layer("base", "ogr", base),
+        );
+        let mut report = Report::default();
+        read_project(&qgs, "/d", &mut report).unwrap();
+        assert_eq!(letter_case_notes(&report, "v2"), usize::from(noted), "{base}: {:?}", report.notes);
+    }
+}
+
+/// A virtual layer's filter dropped for being too long to read together with its base's isn't
+/// noted for.
+#[test]
+fn a_dropped_virtual_filter_is_not_noted_for_letter_case() {
+    let max = rustgis_data::query::MAX_LEN;
+    let base = format!("value &gt; {}", "9".repeat(max - 60));
+    let qgs = format!(
+        r#"<qgis><projectlayers><maplayer type="vector"><id>v</id><datasource>?layer_ref=base:b&amp;query=SELECT%20*%20FROM%20b%20WHERE%20kind%20%3D%20'{}x'</datasource><layername>v</layername><provider>virtual</provider></maplayer>
+        <maplayer type="vector"><id>base</id><datasource>./a.shp|subset={base}</datasource><layername>base</layername><provider>ogr</provider></maplayer></projectlayers></qgis>"#,
+        "y".repeat(100)
+    );
+    let mut report = Report::default();
+    read_project(&qgs, "/d", &mut report).unwrap();
+    assert!(report.notes.iter().any(|n| n.layer == "v" && n.text.contains("too long to read together")), "{:?}", report.notes);
+    assert_eq!(letter_case_notes(&report, "v"), 0, "{:?}", report.notes);
+}
+
+#[test]
+fn picture_annotations_reject_unsafe_paths() {
+    let cases = [
+        (r"\\server\share\a.png", "/d", "network share"),
+        ("//server/share/a.png", "/d", "network share"),
+        (r"/\server\share\a.png", "/d", "network share"),
+        (r"\/server/share/a.png", "/d", "network share"),
+        ("C:relative.png", "/d", "drive's working folder"),
+        ("https://example.com/a.png", "/d", "web address"),
+        ("file:///etc/passwd.png", "/d", "web address"),
+        ("attachment:a.png", "/d", ".qgz project"),
+        ("relative.png", "", "folder the import wasn't given"),
+    ];
+    for (path, dir, expected_note) in cases {
+        let qgs = format!(
+            r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:4326</authid></spatialrefsys></projectCrs><projectlayers>
+            <maplayer type="annotation"><id>a</id><layername>Pics</layername><items>
+              <item type="picture" path="{path}" xMin="0" yMin="0" xMax="1" yMax="1"/>
+            </items></maplayer></projectlayers></qgis>"#
+        );
+        let mut report = Report::default();
+        let p = read_project(&qgs, dir, &mut report).unwrap();
+        assert!(p.layers[0].annotations.is_empty(), "{path} (dir={dir:?}) produced {:?}", p.layers[0].annotations);
+        assert!(
+            report.notes.iter().any(|n| n.layer == "Pics" && n.kind == NoteKind::Skipped && n.text.contains(expected_note)),
+            "{path}: {:?}",
+            report.notes
+        );
+    }
+
+    // A refused picture still keeps its background box and frame graphics, omitting only the picture.
+    let qgs = r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:4326</authid></spatialrefsys></projectCrs><projectlayers>
+      <maplayer type="annotation"><id>a</id><layername>Framed</layername><items>
+        <item type="picture" path="\\server\share\a.png" backgroundEnabled="1" frameEnabled="1" xMin="0" yMin="0" xMax="1" yMax="1">
+          <symbol type="fill" name="backgroundSymbol"><layer class="SimpleFill"><prop k="color" v="255,255,255,255"/></layer></symbol>
+          <symbol type="fill" name="frameSymbol"><layer class="SimpleFill"><prop k="outline_color" v="0,0,0,255"/></layer></symbol>
+        </item>
+      </items></maplayer></projectlayers></qgis>"#;
+    let mut report = Report::default();
+    let p = read_project(qgs, "/d", &mut report).unwrap();
+    let anns = &p.layers[0].annotations;
+    assert_eq!(anns.len(), 2, "background and frame must be kept: {anns:?}");
+    assert!(anns.iter().all(|a| a.graphic.kind == "rectangle" && a.picture.is_none()), "{anns:?}");
+    assert!(
+        report.notes.iter().any(|n| n.layer == "Framed" && n.kind == NoteKind::Skipped && n.text.contains("network share")),
+        "{:?}",
+        report.notes
+    );
+
+    // An absolute UNC picture path inside the user-opened UNC project folder is accepted, while
+    // another share, sibling folder, or `..` traversal escaping `dir` stays refused.
+    let unc_dir = r"\\nas\gis\proj";
+    for allowed in [r"\\nas\gis\proj\pic.png", r"\\nas\gis\proj\sub\pic.png", r"\\nas\gis\proj\sub\..\pic.png", "//nas/gis/proj/pic.png"] {
+        let qgs = format!(
+            r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:4326</authid></spatialrefsys></projectCrs><projectlayers>
+            <maplayer type="annotation"><id>a</id><layername>UncOk</layername><items>
+              <item type="picture" path="{allowed}" xMin="0" yMin="0" xMax="1" yMax="1"/>
+            </items></maplayer></projectlayers></qgis>"#
+        );
+        let mut report = Report::default();
+        let p = read_project(&qgs, unc_dir, &mut report).unwrap();
+        assert_eq!(p.layers[0].annotations.len(), 1, "{allowed}: {:?}", report.notes);
+        assert_eq!(p.layers[0].annotations[0].picture.as_deref(), Some(allowed));
+        assert!(!report.notes.iter().any(|n| n.text.contains("network share")), "{allowed}: {:?}", report.notes);
+    }
+    for denied in [
+        r"\\other\share\pic.png",
+        r"\\nas\other\pic.png",
+        r"\\nas\gis\proj2\pic.png",
+        r"\\nas\gis\proj\..\other\pic.png",
+        r"\\nas\gis\proj\sub\..\..\other\pic.png",
+        r"\\nas\gis\proj//other/pic.png",
+        r"\\nas\gis\proj/\other/pic.png",
+    ] {
+        let qgs = format!(
+            r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:4326</authid></spatialrefsys></projectCrs><projectlayers>
+            <maplayer type="annotation"><id>a</id><layername>UncNo</layername><items>
+              <item type="picture" path="{denied}" xMin="0" yMin="0" xMax="1" yMax="1"/>
+            </items></maplayer></projectlayers></qgis>"#
+        );
+        let mut report = Report::default();
+        let p = read_project(&qgs, unc_dir, &mut report).unwrap();
+        assert!(p.layers[0].annotations.is_empty(), "{denied} produced {:?}", p.layers[0].annotations);
+        assert!(
+            report.notes.iter().any(|n| n.layer == "UncNo" && n.kind == NoteKind::Skipped && n.text.contains("network share")),
+            "{denied}: {:?}",
+            report.notes
+        );
+    }
+
+    // A relative picture path whose first segment happens to match a relative project folder is
+    // still resolved relative to `dir` rather than treated as already resolved.
+    assert_eq!(local_image_source("maps/logo.png", "maps"), Ok(ImageSource::File("maps/maps/logo.png".into())));
+    assert_eq!(check_resolved_image_source("data/../pic.png", "data"), Ok(ImageSource::File("data/../pic.png".into())));
+
+    // A relative picture path inside a UNC project folder stays allowed when it remains under
+    // `dir`, but is refused when `..` climbs outside the opened share folder.
+    assert_eq!(local_image_source("sub/../pic.png", unc_dir), Ok(ImageSource::File(format!("{unc_dir}/sub/../pic.png"))));
+    for escaping in ["../other/pic.png", "sub/../../other/pic.png", "../../../other/share/pic.png"] {
+        assert!(
+            local_image_source(escaping, unc_dir).is_err_and(|e| e.contains("network share")),
+            "{escaping} under {unc_dir} should be refused"
+        );
+    }
+    // A relative picture climbing out of a project folder on a share says it leaves that folder,
+    // read from the project and checked again once resolved.
+    let qgs = r#"<qgis><projectCrs><spatialrefsys><authid>EPSG:4326</authid></spatialrefsys></projectCrs><projectlayers>
+      <maplayer type="annotation"><id>a</id><layername>Up</layername><items>
+        <item type="picture" path="../img/x.png" xMin="0" yMin="0" xMax="1" yMax="1"/>
+      </items></maplayer></projectlayers></qgis>"#;
+    let mut report = Report::default();
+    let p = read_project(qgs, unc_dir, &mut report).unwrap();
+    assert!(p.layers[0].annotations.is_empty(), "{:?}", p.layers[0].annotations);
+    assert!(report.notes.iter().any(|n| n.layer == "Up" && n.text.contains("leaves the project's folder")), "{:?}", report.notes);
+    assert!(check_resolved_image_source(r"\\nas\gis\proj/../img/x.png", unc_dir).is_err_and(|e| e.contains("leaves the project's folder")));
+    // The share's server and share names (and folders) match in either case, as on Windows.
+    assert_eq!(local_image_source(r"\\NAS\Gis\proj\pic.png", unc_dir), Ok(ImageSource::File(r"\\NAS\Gis\proj\pic.png".into())));
+    // Local sibling assets remain allowed when the project folder is local.
+    assert_eq!(local_image_source("../other/pic.png", "/d/proj"), Ok(ImageSource::File("/d/proj/../other/pic.png".into())));
+}
+
+/// Layers past the most an import reads are a data loss only when one of them holds data: a
+/// group or annotation layer holds none.
+#[test]
+fn layers_past_the_limit_are_coded_only_when_one_holds_data() {
+    let past = |tail: &str| {
+        let group = r#"<maplayer type="group"><id>g</id><layername>g</layername></maplayer>"#.repeat(super::MAX_LAYERS);
+        let text = format!("<qgis><projectlayers>{group}{tail}</projectlayers></qgis>");
+        let mut report = Report::default();
+        read_project(&text, "/maps", &mut report).unwrap();
+        report.notes.iter().find(|n| n.text.contains("layers past the first")).map(|n| n.loss)
+    };
+    let group = r#"<maplayer type="group"><id>h</id><layername>h</layername></maplayer>"#;
+    let vector =
+        r#"<maplayer type="vector"><id>v</id><layername>v</layername><provider>ogr</provider><datasource>v.shp</datasource></maplayer>"#;
+    assert_eq!(past(group), Some(None), "only a group past the limit: plain");
+    let memory =
+        r#"<maplayer type="vector"><id>m</id><layername>m</layername><provider>memory</provider><datasource>Point</datasource></maplayer>"#;
+    assert_eq!(past(memory), Some(None), "a memory layer opens empty: plain");
+    assert_eq!(past(vector), Some(Some(rustgis_data::loss::LossCode::DroppedFeature)));
 }

@@ -25,15 +25,12 @@ pub const VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 /// The most messages one batch may hold.
 pub const MAX_BATCH: usize = 16;
 
-/// The largest map image `view_map` draws (pixels a side).
-const MAX_VIEW: f64 = 2048.0;
-
 /// The longest a screen snapshot waits for the map to finish drawing (seconds), and the default.
 pub const MAX_SNAPSHOT_WAIT: f64 = 30.0;
 const SNAPSHOT_WAIT: f64 = 5.0;
 
 /// What the model is told about the server when it connects.
-const INSTRUCTIONS: &str = "KHGIS is a desktop GIS. This server holds one KHGIS project in memory and acts on it.\n\
+const INSTRUCTIONS: &str = "KHGIS is a desktop GIS. This server holds one RustGIS project in memory and acts on it.\n\
 - list_layers shows the map. view_map shows it as an image: look after changing it. snapshot adds the view's extent and scale, and can save the image.\n\
 - Every action is a command: search_commands finds one, run_command runs it (navigation, layers, symbology, labels, selection, editing, layouts, export…). run runs several commands at once, as one undo step.\n\
 - Geoprocessing: search_tools, then describe_tool for its parameters, then run_tool; its output is a new layer, or a standalone table.\n\
@@ -88,6 +85,144 @@ pub(crate) fn request_key(root: &str, position: usize) -> String {
     format!("{root}/{position}")
 }
 
+/// A relay message paused at an admitted standalone archive command. Batch positions and
+/// one-use permits remain owned here; no suffix entry runs until the actual command lands.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct ArchiveBatch {
+    server: Server,
+    scope: Scope,
+    permits: Vec<(String, Permit)>,
+    request: String,
+    messages: std::vec::IntoIter<Value>,
+    position: usize,
+    batch: bool,
+    replies: Vec<Value>,
+    pending: Option<(Value, tools::CommandCompletion)>,
+    ahead: Option<rustgis_engine::cmd::reads::ReadAhead>,
+    /// Successful explicit selections in the current uninterrupted execution segment.
+    picked: bool,
+}
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) enum ArchiveStep {
+    Done(Option<String>, bool),
+    Read(Box<ArchiveBatch>),
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl ArchiveBatch {
+    pub(crate) fn take_read(&mut self) -> Option<rustgis_engine::cmd::reads::ReadAhead> {
+        self.ahead.take()
+    }
+    pub(crate) fn picked(&self) -> bool {
+        self.picked
+    }
+    /// The command's reply reports changes made from the moment it actually runs, not from its
+    /// admission: the queue may run user work or other reads first.
+    pub(crate) fn begin_landing(&mut self, s: &Session) {
+        if let Some((_, completion)) = &mut self.pending {
+            *completion = tools::CommandCompletion::capture(s);
+        }
+    }
+    pub(crate) fn finish(mut self, s: &mut Session, result: Result<Value, String>) -> ArchiveStep {
+        self.finish_pending(s, result);
+        self.advance(s)
+    }
+    /// A changed project or map invalidates the suffix, not the command's actual result; so does
+    /// the app closing. Complete every remaining request with `remaining` as its error, without
+    /// dispatching even a read-only tool.
+    pub(crate) fn cancel_remaining(mut self, s: &mut Session, result: Result<Value, String>, remaining: &str) -> ArchiveStep {
+        self.finish_pending(s, result);
+        for msg in self.messages.by_ref() {
+            match request_identity(&msg) {
+                Ok(Some((_, id))) => {
+                    self.replies.push(error_value(&id, -32000, remaining));
+                }
+                Ok(None) => {}
+                Err(reply) => self.replies.push(reply),
+            }
+        }
+        self.done()
+    }
+    fn finish_pending(&mut self, s: &mut Session, result: Result<Value, String>) {
+        self.picked = false;
+        if let Some((id, completion)) = self.pending.take() {
+            self.replies.push(archive_reply(id, completion.finish(s, result)));
+        }
+    }
+    fn advance(mut self, s: &mut Session) -> ArchiveStep {
+        while let Some(msg) = self.messages.next() {
+            let request = request_key(&self.request, self.position);
+            self.position += 1;
+            let archive = (|| {
+                let id = msg.get("id")?;
+                if !matches!(id, Value::String(_) | Value::Number(_)) || msg.get("method").and_then(Value::as_str) != Some("tools/call") {
+                    return None;
+                }
+                let (name, args) = tool_request(msg.get("params")?).ok()?;
+                if name != "run_command"
+                    || !matches!(
+                        args.get("command").and_then(Value::as_str).map(str::trim),
+                        Some(
+                            "map.reloadTiles"
+                                | "map.repairTiles"
+                                | "table.statistics"
+                                | "data.similar"
+                                | "topology.validate"
+                                | "edit.previewShapeConversion"
+                                | "raster.imageGrid"
+                                | "layer.sizeBy"
+                        )
+                    )
+                {
+                    return None;
+                }
+                Some((id.clone(), ToolCall { id: request.clone(), name: name.into(), args }))
+            })();
+            if let Some((id, call)) = archive {
+                let permit = self.permits.iter().position(|(key, _)| key == &request).map(|i| self.permits.remove(i).1);
+                let completion = tools::CommandCompletion::capture(s);
+                let admitted = tools::policy_call(&call)
+                    .and_then(|call| call.ok_or_else(|| "missing archive adapter".to_string()))
+                    .and_then(|call| s.start_scoped_archive_read(self.scope.clone(), &call, permit));
+                match admitted {
+                    Ok(ahead) => {
+                        self.pending = Some((id, completion));
+                        self.ahead = Some(ahead);
+                        return ArchiveStep::Read(Box::new(self));
+                    }
+                    Err(error) => self.replies.push(archive_reply(id, completion.finish(s, Err(error)))),
+                }
+            } else if let Some(reply) = self.server.handle_value(s, &msg, &self.scope, &mut self.permits, &request) {
+                if reply.get("error").is_none() && reply.pointer("/result/isError") == Some(&Value::Bool(false)) {
+                    self.picked |= msg.get("params").is_some_and(|params| {
+                        let Some(name) = params.get("name").and_then(Value::as_str) else { return false };
+                        params.get("arguments").is_some_and(|args| tools::selects_layer(name, args))
+                    });
+                }
+                self.replies.push(reply);
+            }
+        }
+        self.done()
+    }
+    fn done(mut self) -> ArchiveStep {
+        let reply = if self.replies.is_empty() {
+            None
+        } else if self.batch {
+            Some(Value::Array(self.replies).to_string())
+        } else {
+            self.replies.pop().map(|reply| reply.to_string())
+        };
+        ArchiveStep::Done(reply, self.picked)
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn archive_reply(id: Value, result: Result<String, String>) -> Value {
+    let (text, failed) = match result {
+        Ok(text) => (text, false),
+        Err(error) => (error, true),
+    };
+    json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":text}],"isError":failed}})
+}
+
 impl Server {
     /// A server with the built-in skills. `rustgis-cli mcp` and the desktop's relay replace them
     /// with the skills switched on (`skills::installed`): the user's, the plugins' and shared ones.
@@ -99,6 +234,38 @@ impl Server {
     /// a response.
     pub fn handle(&self, s: &mut Session, message: &str) -> Option<String> {
         self.handle_scoped(s, message, self.scope(s), Vec::new(), "")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    /// Desktop relay ingress; direct archive and column-statistics commands pause. Scripts and other transports
+    /// retain their synchronous contract, and malformed messages keep normal JSON-RPC handling.
+    pub(crate) fn start_archive_batch(
+        self,
+        s: &mut Session,
+        message: &str,
+        scope: Scope,
+        permits: Vec<(String, Permit)>,
+        request: &str,
+    ) -> ArchiveStep {
+        let parsed = serde_json::from_str::<Value>(message);
+        let (messages, batch) = match parsed {
+            Ok(Value::Array(batch)) if !batch.is_empty() && batch.len() <= MAX_BATCH => (batch, true),
+            Ok(msg) if !msg.is_array() => (vec![msg], false),
+            _ => return ArchiveStep::Done(self.handle_scoped(s, message, scope, permits, request), false),
+        };
+        ArchiveBatch {
+            server: self,
+            scope,
+            permits,
+            request: request.into(),
+            messages: messages.into_iter(),
+            position: 0,
+            batch,
+            replies: Vec::new(),
+            pending: None,
+            ahead: None,
+            picked: false,
+        }
+        .advance(s)
     }
     /// Named relay/file-bridge ingress; permits are engine plans stored when approval was shown.
     pub(crate) fn handle_scoped(
@@ -145,22 +312,12 @@ impl Server {
         permits: &mut Vec<(String, Permit)>,
         request: &str,
     ) -> Option<Value> {
-        let Some(obj) = msg.as_object() else {
-            return Some(error_value(&Value::Null, INVALID_REQUEST, "expected a JSON-RPC object"));
+        let (method, id) = match request_identity(msg) {
+            Ok(Some(request)) => request,
+            Ok(None) => return None,
+            Err(reply) => return Some(reply),
         };
-        let id = obj.get("id").cloned();
-        let Some(method) = obj.get("method").and_then(Value::as_str) else {
-            // A response to a request of ours (we send none), or junk.
-            return id
-                .filter(|_| !obj.contains_key("result") && !obj.contains_key("error"))
-                .map(|id| error_value(&id, INVALID_REQUEST, "expected a method"));
-        };
-        // Notifications (no id) get no reply.
-        let id = id?;
-        if !matches!(id, Value::String(_) | Value::Number(_)) {
-            return Some(error_value(&Value::Null, INVALID_REQUEST, "id must be a string or a number"));
-        }
-        let params = obj.get("params").cloned().unwrap_or(Value::Null);
+        let params = msg.get("params").cloned().unwrap_or(Value::Null);
         Some(match self.call(s, method, &params, scope, permits, request) {
             Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
             Err((code, message)) => error_value(&id, code, &message),
@@ -214,12 +371,16 @@ impl Server {
         let call = ToolCall { id: request.into(), name: name.into(), args: args.clone() };
         let result = match name {
             "view_map" => {
-                let result = (|| {
-                    let engine = tools::policy_call(&call)?.ok_or("missing view adapter")?;
-                    let owned = s.defer(scope, &engine, permit)?;
-                    s.finish_deferred(owned, |s| view_map(s, &args))?
-                })();
-                return result.unwrap_or_else(|e| text(e, true));
+                return match tools::view_map(s, &call, scope, permit) {
+                    Ok((caption, image)) => json!({
+                        "content": [
+                            {"type": "image", "data": image.base64(), "mimeType": "image/png"},
+                            {"type": "text", "text": caption},
+                        ],
+                        "isError": false,
+                    }),
+                    Err(e) => text(e, true),
+                };
             }
             "snapshot" => {
                 let admitted = (|| {
@@ -313,19 +474,21 @@ fn initialize(params: &Value, instructions: &str) -> Value {
 }
 
 /// The tools this server adds to the assistant's.
-const TOOL_NAMES: &[&str] = &["view_map", "run", "snapshot"];
+const TOOL_NAMES: &[&str] = &["run", "snapshot"];
 
 /// Tools that only look: list, search, read, view. A snapshot can be saved over a file.
 fn read_only(name: &str) -> bool {
     !matches!(name, "run_command" | "run_tool" | "run" | "snapshot")
 }
 
+/// The tools `tools/list` offers: the assistant's, with MCP's own wording where the server's
+/// rules differ (`--yes`), and MCP's own tools (`run`, `snapshot`).
 fn tool_list() -> Vec<Value> {
     let mut out: Vec<Value> = tools::defs()
         .into_iter()
         .map(|d| {
             let description = match d.name {
-                "run_command" => "Run a KHGIS command by id with JSON parameters (see search_commands for ids and parameters). Each run is one undo step (edit.undo undoes it). Commands that read or write files or use the network run only when the server was started with --yes.".to_string(),
+                "run_command" => "Run a KHGIS command by id with JSON parameters (see search_commands for ids and parameters). Each run that changes the project is one undo step (edit.undo undoes it). Commands that read or write files or use the network run only when the server was started with --yes. A notice that reports lost data with a loss code is also in the result's losses, as {code, kind, text, action}; for an assumed.* code, ask the user rather than guess.".to_string(),
                 "read_doc" => {
                     let pages: Vec<&str> = docs::PAGES.iter().map(|p| p.path).collect();
                     format!("Read a KHGIS documentation page or section as Markdown. Use next_offset to continue budgeted results. Pages: {}.", pages.join(", "))
@@ -337,7 +500,7 @@ fn tool_list() -> Vec<Value> {
         .collect();
     out.push(json!({
         "name": "run",
-        "description": "Run several KHGIS commands in one call, as one undo step: a script with one `command-id {json}` per line (# starts a comment), e.g. `map.basemap {\"name\": \"ocean\"}`. A failing line stops the script, nothing it did to the project is kept (a file an earlier line wrote stays written), and the error names the line. Returns {success, result (the last command's), lines, layersAdded, notices, error, duration_s}. Each line follows the same rules as run_command.",
+        "description": "Run several KHGIS commands in one call, as one undo step (none when its lines only read the project, moved the view, exported, left a request, or ran a command that reports it changed nothing, such as a move to where the layers already are; a line that sets a value to the one it has still counts): a script with one `command-id {json}` per line (# starts a comment), e.g. `map.basemap {\"name\": \"ocean\"}`. A failing line stops the script, nothing it did to the project is kept (a file an earlier line wrote stays written), and the error names the line. Returns {success, result (the last command's), lines, layersAdded, notices, losses ({code, kind, text, action} for each notice that reports lost data with a loss code), error, duration_s}. Each line follows the same rules as run_command.",
         "inputSchema": {
             "type": "object",
             "properties": {"script": {"type": "string", "description": "One command per line: id {json}"}},
@@ -359,18 +522,6 @@ fn tool_list() -> Vec<Value> {
             }
         },
         "annotations": annotations("snapshot"),
-    }));
-    out.push(json!({
-        "name": "view_map",
-        "description": "The map as it looks now, as a PNG image: look after changing it. The current view, at a size of your choosing (default 1024 x 640).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "width": {"type": "integer", "description": "Pixels (64 to 2048)"},
-                "height": {"type": "integer", "description": "Pixels (64 to 2048)"}
-            }
-        },
-        "annotations": annotations("view_map"),
     }));
     out
 }
@@ -396,30 +547,6 @@ fn resource_list() -> Vec<Value> {
         .collect()
 }
 
-fn view_map(s: &mut Session, a: &Value) -> Result<Value, String> {
-    use base64::Engine;
-    let size = |k: &str, default: f64| a.get(k).and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(default).clamp(64.0, MAX_VIEW);
-    let (w, h) = (size("width", 1024.0), size("height", 640.0));
-    let png = rustgis_engine::cmd::share::map_png(s, Some(w), Some(h), None)?;
-    let m = s.map();
-    let c = m.center_lonlat();
-    let caption = format!(
-        "Map \"{}\", {} layers, centre {:.4}, {:.4} (lon, lat), scale 1:{:.0}, {w:.0} x {h:.0} px.",
-        m.name,
-        m.layers.len(),
-        c.x,
-        c.y,
-        m.scale()
-    );
-    Ok(json!({
-        "content": [
-            {"type": "image", "data": base64::engine::general_purpose::STANDARD.encode(png), "mimeType": "image/png"},
-            {"type": "text", "text": caption},
-        ],
-        "isError": false,
-    }))
-}
-
 /// Where a snapshot is to be saved, if anywhere.
 fn save_path(a: &Value) -> Option<&str> {
     a.get("save_path").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty())
@@ -432,34 +559,24 @@ pub fn snapshot_wait(a: &Value) -> f64 {
 
 /// A `snapshot` drawn offscreen at `max_width` in the view's shape, with `note` saying why when it
 /// was asked of the screen.
-pub fn render_snapshot(s: &mut Session, a: &Value, note: Option<&str>) -> Result<Value, String> {
-    render_snapshot_with(s, a, note, None)
-}
 pub(crate) fn render_snapshot_checked(s: &mut Session, a: &Value, note: Option<&str>, scope: &Scope) -> Result<Value, String> {
-    render_snapshot_with(s, a, note, Some(scope))
-}
-fn render_snapshot_with(s: &mut Session, a: &Value, note: Option<&str>, scope: Option<&Scope>) -> Result<Value, String> {
-    let asked = a.get("max_width").and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(1024.0).clamp(64.0, MAX_VIEW);
+    let asked = a.get("max_width").and_then(Value::as_f64).filter(|v| v.is_finite()).unwrap_or(1024.0).clamp(64.0, tools::MAX_VIEW);
     // The view's shape, so the image shows what the window does: a very tall view is narrowed
     // to fit rather than squashed.
     let (vw, vh) = s.view_size;
     let shape = if vw >= 1.0 && vh >= 1.0 { vh / vw } else { 0.625 };
-    let width = asked.min(MAX_VIEW / shape.max(f64::MIN_POSITIVE)).max(64.0);
-    let height = (width * shape).clamp(64.0, MAX_VIEW);
+    let width = asked.min(tools::MAX_VIEW / shape.max(f64::MIN_POSITIVE)).max(64.0);
+    let height = (width * shape).clamp(64.0, tools::MAX_VIEW);
     let png = rustgis_engine::cmd::share::map_png(s, Some(width), Some(height), None)?;
     // Tiles still on their way are missing from it.
     let settled = rustgis_engine::render::rustgis_tiles::cache::in_flight() == 0;
-    snapshot_result_with(s, &png, "render", settled, a, note, scope)
+    snapshot_result_checked(s, &png, "render", settled, a, note, scope)
 }
 
-/// A `snapshot` result: the image, and the view it shows as JSON. `mode` is how it was made
-/// (`screen` or `render`) and `settled` whether drawing had finished. Saves the PNG to
-/// `save_path` when the arguments name one (the caller checked the server allows it).
-pub fn snapshot_result(s: &mut Session, png: &[u8], mode: &str, settled: bool, a: &Value, note: Option<&str>) -> Result<Value, String> {
-    snapshot_result_with(s, png, mode, settled, a, note, None)
-}
-/// Formats a delivered screenshot inside its already resumed initiating scope.
-#[cfg(not(target_arch = "wasm32"))]
+/// A `snapshot` result, formatted inside its already resumed initiating scope: the image, and the
+/// view it shows as JSON. `mode` is how it was made (`screen` or `render`) and `settled` whether
+/// drawing had finished. Saves the PNG to `save_path` when the arguments name one, checking the
+/// scope still allows writing files at that moment.
 pub(crate) fn snapshot_result_checked(
     s: &mut Session,
     png: &[u8],
@@ -469,27 +586,11 @@ pub(crate) fn snapshot_result_checked(
     note: Option<&str>,
     scope: &Scope,
 ) -> Result<Value, String> {
-    snapshot_result_with(s, png, mode, settled, a, note, Some(scope))
-}
-/// Checks late save authority and acquires metadata through inherited dispatch.
-fn snapshot_result_with(
-    s: &mut Session,
-    png: &[u8],
-    mode: &str,
-    settled: bool,
-    a: &Value,
-    note: Option<&str>,
-    scope: Option<&Scope>,
-) -> Result<Value, String> {
     use base64::Engine;
-    if let Some(scope) = scope {
-        scope.check_live(Effects::NONE)?;
-    }
+    scope.check_live(Effects::NONE)?;
     let saved = match save_path(a) {
         Some(path) => {
-            if let Some(scope) = scope {
-                scope.check_live(Effects::NONE.with(rustgis_engine::policy::Effect::Files))?;
-            }
+            scope.check_live(Effects::NONE.with(rustgis_engine::policy::Effect::Files))?;
             std::fs::write(path, png).map_err(|e| format!("could not save the snapshot to '{path}': {e}"))?;
             Some(path)
         }
@@ -537,9 +638,30 @@ pub fn expects_reply(message: &str) -> bool {
     }
 }
 
+/// Applies JSON-RPC identity rules without executing a request.
+fn request_identity(msg: &Value) -> Result<Option<(&str, Value)>, Value> {
+    let Some(obj) = msg.as_object() else {
+        return Err(error_value(&Value::Null, INVALID_REQUEST, "expected a JSON-RPC object"));
+    };
+    let id = obj.get("id").cloned();
+    let Some(method) = obj.get("method").and_then(Value::as_str) else {
+        // A response to a request of ours (we send none), or junk.
+        return match id.filter(|_| !obj.contains_key("result") && !obj.contains_key("error")) {
+            Some(id) => Err(error_value(&id, INVALID_REQUEST, "expected a method")),
+            None => Ok(None),
+        };
+    };
+    // Notifications (no id) get no reply.
+    let Some(id) = id else { return Ok(None) };
+    if !matches!(id, Value::String(_) | Value::Number(_)) {
+        return Err(error_value(&Value::Null, INVALID_REQUEST, "id must be a string or a number"));
+    }
+    Ok(Some((method, id)))
+}
+
 /// Projects generated RPC error text while retaining the exact correlation id and code.
 fn error_value(id: &Value, code: i64, message: &str) -> Value {
-    let message = rustgis_engine::render::rustgis_tiles::logins::scrub_error(message);
+    let message = rustgis_engine::sources::scrub_s3_wrappers(&rustgis_engine::render::rustgis_tiles::logins::scrub_error(message));
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 

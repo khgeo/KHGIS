@@ -3,9 +3,11 @@
 //!
 //! The address must be `http(s)://` and on the internet: never this computer, the local network
 //! or a forbidden address (see `rustgis_tiles::address`), and no redirect may lead there. It is
-//! read anonymously (never signed with an S3 connection's credentials), at most
-//! [`MAX_BYTES`], and must be UTF-8. Answers are kept for a while ([`TTL`]) in a small cache,
-//! so a plugin walking the same chain of documents again doesn't fetch them again.
+//! read anonymously, with no credential at any hop: never signed with an S3 connection's
+//! credentials, and without a login or a sign-in's token (Earthdata, Copernicus Data Space,
+//! ArcGIS; [`s3::Prepared::anonymous`]). At most [`MAX_BYTES`], and it must be UTF-8. Answers
+//! are kept for a while ([`TTL`]) in a small cache, so a plugin walking the same chain of
+//! documents again doesn't fetch them again.
 //!
 //! Natively the request waits for the answer, at most [`TIMEOUT`] each and [`CALL_BUDGET`] for
 //! all of one plugin call's fetches. In the browser nothing may wait: the fetch starts, the
@@ -20,7 +22,9 @@
 //!
 //! A plugin command's `service.add` on the desktop waits the same way (#1319): the documents it
 //! reads are fetched off the frame ([`Session::left_document`]), and its features or coverage are
-//! left to the app as `layer.addUrl`'s download is.
+//! left to the app as `layer.addUrl`'s download is. So does its `cube.reduce` or `cube.trend` on a
+//! STAC collection (#3183): the slices are read on a thread of the session's (see
+//! [`super::summary`]).
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -114,19 +118,28 @@ fn cache() -> std::sync::MutexGuard<'static, Cache> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-#[cfg(test)]
+#[cfg(any(test, all(feature = "testing", debug_assertions)))]
 thread_local! {
     /// Tests: let the plugin fetch from this computer (a test server) and, when `wait` is off,
     /// fetch as the browser does (pending, then run again).
     pub(crate) static TEST: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, true)) };
 }
 
+/// Tests in other crates: lets the plugins this thread runs reach this computer (their test
+/// server), with `host.fetch` and the addresses they give commands, as the engine's own tests do.
+/// Only in a test build: the `testing` feature with debug assertions, never a release build.
+#[cfg(all(feature = "testing", debug_assertions))]
+#[doc(hidden)]
+pub fn plugins_reach_this_computer() {
+    TEST.with(|t| t.set((true, t.get().1)));
+}
+
 fn allow_local() -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "testing", debug_assertions)))]
     {
         TEST.with(|t| t.get().0)
     }
-    #[cfg(not(test))]
+    #[cfg(not(any(test, all(feature = "testing", debug_assertions))))]
     {
         false
     }
@@ -155,26 +168,103 @@ pub fn checked(url: &str) -> Result<String, String> {
     }
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://")) {
-        let shown: String = url.chars().take(80).collect();
-        return Err(format!("{shown}: plugins fetch only http:// and https:// addresses"));
+        return Err(crate::sources::shortened_message_with_address(url, 80, "plugins fetch only http:// and https:// addresses"));
     }
     // A fragment never reaches the server (and KHGIS marks byte ranges with one).
     let url = url.split('#').next().unwrap_or(url);
     address::check(url, None)?;
     if address::reach(url) != address::Reach::Public && !allow_local() {
-        return Err(format!("{url}: plugins fetch only from the internet, not this computer or the local network"));
+        return Err(crate::sources::message_with_address(url, INTERNET_ONLY));
     }
     Ok(url.to_string())
+}
+
+/// Why a plugin can't reach an address: plugins reach only the internet.
+const INTERNET_ONLY: &str = "plugins fetch only from the internet, not this computer or the local network";
+
+impl Session {
+    /// The widest reach a service or catalogue the caller names (`url`, the address discovery
+    /// starts from) is read within. A plugin reaches only the internet, as its own `host.fetch`
+    /// does: under its authority an address on this computer or the local network is refused,
+    /// and one on the internet starts discovery within the internet, so the documents read from
+    /// it, the text the plugin supplies for it and everything they name are held there too. Any
+    /// other caller's address is its own choice, held only by what the app recorded of it.
+    pub(crate) fn named_reach(&self, url: &str) -> Result<address::Reach, String> {
+        if !self.policy_plugin() {
+            return Ok(crate::render::rustgis_tiles::cache::ceiling_for(url));
+        }
+        match address::check_reach(url, address::Reach::Public) {
+            Ok(()) => Ok(address::Reach::Public),
+            Err(e) if address::is_refusal(&e) => Err(crate::sources::message_with_address(url, INTERNET_ONLY)),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Whether what runs now is held to the internet: a plugin's authority is in the scope (as
+    /// for [`Self::named_reach`]), unless a test lets it reach its server on this computer.
+    pub(crate) fn plugin_held(&self) -> bool {
+        self.policy_plugin() && !allow_local()
+    }
+
+    /// Holds the web addresses a plugin gives a command that connects as [`Self::named_reach`]
+    /// holds the service it names, with its wording: each one among the command's parameters
+    /// (not inside the contents of a file it gives, `data` or `text`) on this computer or the local
+    /// network is refused, naming it, before anything is read. The rest are recorded as reaching
+    /// only the internet ([`cache::restrict_to_public`]), wherever their names resolve, so the
+    /// reads made of them later or elsewhere (a download left to the app, a tile layer drawn)
+    /// are held there too; while the command runs, all its requests are
+    /// ([`cache::held_to_public`]). Any other caller's addresses are its own choice, as before.
+    ///
+    /// [`cache::restrict_to_public`]: crate::render::rustgis_tiles::cache::restrict_to_public
+    /// [`cache::held_to_public`]: crate::render::rustgis_tiles::cache::held_to_public
+    pub(crate) fn hold_plugin_addresses(&self, params: &Value) -> Result<(), String> {
+        if !self.plugin_held() {
+            return Ok(());
+        }
+        let named = web_addresses(params);
+        for url in &named {
+            // An address wrong some other way (spaces in it) is the command's to judge; it is
+            // held to the internet below all the same.
+            if let Err(e) = address::check_reach(url, address::Reach::Public)
+                && address::is_refusal(&e)
+            {
+                return Err(crate::sources::message_with_address(url, INTERNET_ONLY));
+            }
+        }
+        for url in named {
+            crate::render::rustgis_tiles::cache::restrict_to_public(url);
+        }
+        Ok(())
+    }
+}
+
+/// The web addresses among a command's own parameters, not inside the contents of a file it
+/// gives (`data`, `text`).
+fn web_addresses(params: &Value) -> Vec<&str> {
+    let Some(o) = params.as_object() else { return Vec::new() };
+    o.iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "data" | "text"))
+        .filter_map(|(_, v)| v.as_str().map(str::trim))
+        .filter(|v| is_web_address(v))
+        .collect()
+}
+
+/// Whether `v` is a web address the app fetches (`http://`, `https://` or `s3://`), as given or
+/// marked with a saved login, an S3 connection or an anonymous read.
+fn is_web_address(v: &str) -> bool {
+    let plain = crate::render::rustgis_tiles::s3::split_anonymous(v).0;
+    let plain = rustgis_data::login_address::inner(rustgis_data::s3_address::inner(plain)).to_ascii_lowercase();
+    ["http://", "https://", "s3://"].iter().any(|scheme| plain.starts_with(scheme))
 }
 
 /// The answer for a fetched document: `{url, text}`, and `json` when the text is a JSON object
 /// or array.
 pub fn answer(url: &str, bytes: &[u8]) -> Result<Value, String> {
     if bytes.len() > MAX_BYTES {
-        return Err(format!("{url}: larger than {MAX_BYTES} bytes"));
+        return Err(crate::sources::message_with_address(url, &format!("larger than {MAX_BYTES} bytes")));
     }
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let text = std::str::from_utf8(bytes).map_err(|_| format!("{url}: the answer isn't UTF-8 text"))?;
+    let text = std::str::from_utf8(bytes).map_err(|_| crate::sources::message_with_address(url, "the answer isn't UTF-8 text"))?;
     let trimmed = text.trim_start();
     let parsed = if trimmed.starts_with('{') || trimmed.starts_with('[') { serde_json::from_str::<Value>(text).ok() } else { None };
     Ok(match parsed {
@@ -205,7 +295,7 @@ fn start(key: &str, url: &str) {
         &s3::anonymous(&url),
         MAX_BYTES,
         Box::new(move |r| {
-            let answer = r.map_err(|e| format!("{url}: {e}")).and_then(|bytes| answer(&url, &bytes));
+            let answer = r.map_err(|e| crate::sources::message_with_address(&url, &e)).and_then(|bytes| answer(&url, &bytes));
             cache().keep(&key, answer);
         }),
     );
@@ -227,19 +317,25 @@ impl Calls {
         Calls { plugin: plugin.to_string(), ..Calls::default() }
     }
 
-    /// Runs `host.fetch {url}` for a plugin that may.
+    /// Runs `host.fetch {url, json?}` for a plugin that may. `json: false` leaves `json` out of
+    /// the answer (a plugin that only passes `text` on doesn't parse it in its fuel); the cache
+    /// keeps the whole answer, so a later call without it still gets `json`.
     pub(super) fn fetch(&mut self, p: &Value) -> CmdResult {
         let url = checked(p.get("url").and_then(Value::as_str).ok_or("url is required")?)?;
+        let with_json = match p.get("json") {
+            None => true,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err("json must be true or false".into()),
+        };
         if self.count >= MAX_PER_CALL {
             return Err(format!("a plugin call may fetch at most {MAX_PER_CALL} documents"));
         }
         self.count += 1;
         let key = key(&self.plugin, &url);
         let kept = cache().get(&key);
-        if let Some(answer) = kept {
-            return answer;
-        }
-        if !waits() {
+        let answer = if let Some(answer) = kept {
+            answer
+        } else if !waits() {
             if !self.pending.contains(&key) {
                 if self.pending.len() >= MAX_PENDING {
                     return Err(format!("a plugin call may wait for at most {MAX_PENDING} documents at once"));
@@ -248,8 +344,15 @@ impl Calls {
                 start(&key, &url);
             }
             return Ok(json!({"pending": true, "url": url}));
-        }
-        self.blocking(&key, &url)
+        } else {
+            self.blocking(&key, &url)
+        };
+        answer.map(|mut a| {
+            if !with_json && let Some(o) = a.as_object_mut() {
+                o.remove("json");
+            }
+            a
+        })
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -257,7 +360,10 @@ impl Calls {
         let started = *self.started.get_or_insert_with(Instant::now);
         let left = CALL_BUDGET.saturating_sub(started.elapsed());
         if left.is_zero() {
-            return Err(format!("{url}: this plugin call's fetches took longer than {} s in all", CALL_BUDGET.as_secs()));
+            return Err(crate::sources::message_with_address(
+                url,
+                &format!("this plugin call's fetches took longer than {} s in all", CALL_BUDGET.as_secs()),
+            ));
         }
         // Names are checked again where they resolve: a public-looking name for a local address
         // (or a redirect to one) is refused there. Tests fetch from a server on this computer.
@@ -269,7 +375,7 @@ impl Calls {
         };
         // Errors are kept too (for `ERROR_TTL`), so a plugin run again and again on an address
         // that doesn't answer doesn't wait for it each time.
-        let answer = bytes.map_err(|e| format!("{url}: {e}")).and_then(|bytes| answer(url, &bytes));
+        let answer = bytes.map_err(|e| crate::sources::message_with_address(url, &e)).and_then(|bytes| answer(url, &bytes));
         cache().keep(key, answer.clone());
         answer
     }
@@ -277,7 +383,7 @@ impl Calls {
     #[cfg(target_arch = "wasm32")]
     fn blocking(&mut self, _key: &str, url: &str) -> CmdResult {
         let _ = self.started;
-        Err(format!("{url}: the web app can't wait for a fetch"))
+        Err(crate::sources::message_with_address(url, "the web app can't wait for a fetch"))
     }
 }
 
@@ -316,14 +422,22 @@ pub(crate) struct Retry {
     tries: u32,
 }
 
+/// The key a window of the view is told apart by when a command run again is answered
+/// ([`Session::with_view`]): matched only, never read as a parameter.
+const VIEW_ASKED: &str = "viewAsked";
+
 /// The downloads plugin commands wait for (#1202): those the app is making, with what was
 /// asked and since when, and those added, with what adding them answered, until the command
 /// waiting for them runs again.
 #[derive(Clone, Default)]
 pub(crate) struct UrlWaits {
+    /// The view's boxes of the window requests asked with `"bbox": "view"`, by their numbers: a
+    /// request for the view joins one being made only when it was asked in the same view. Kept
+    /// here, they go aside with a project and back on a rollback as the waits do.
+    pub(crate) views: std::collections::BTreeMap<u64, [f64; 4]>,
     owners: std::collections::BTreeMap<u64, crate::policy::Continuation>,
     in_flight: Vec<(u64, Value, Instant)>,
-    landed: Vec<(u64, Value, CmdResult, Added)>,
+    pub(super) landed: Vec<(u64, Value, CmdResult, Added)>,
     /// Requests given up (past [`REQUEST_WAIT`], or their command replaced or dropped), with their
     /// addresses (about [`MAX_EXPIRED`] at most, see `remember_given_up`): one that lands after is
     /// refused, not added with no command left to go on with it.
@@ -333,7 +447,9 @@ pub(crate) struct UrlWaits {
     /// added twice.
     added: VecDeque<(u64, Value)>,
     /// A service's documents being read off the frame, by request number.
-    reading: Vec<(u64, Arc<Mutex<Option<Result<Vec<u8>, String>>>>)>,
+    reading: Vec<(u64, String, Arc<Mutex<Option<Result<Vec<u8>, String>>>>)>,
+    /// Data cubes' summaries being read off the frame ([`super::summary`]).
+    pub(super) summaries: Vec<super::summary::Reading>,
 }
 
 /// What adding a landed download added, to tell when its command runs again whether it is still
@@ -351,6 +467,8 @@ pub(crate) struct Added {
     pub(crate) map: u64,
     /// A service's document read off the frame ([`Session::left_document`]), which adds nothing.
     pub(crate) document: Option<Arc<[u8]>>,
+    /// A data cube's summary read off the frame ([`super::summary`]), which its command adds.
+    pub(crate) summary: Option<super::summary::Summary>,
 }
 
 impl Added {
@@ -370,7 +488,12 @@ impl Added {
             (None, Some(i)) => usize::try_from(i).ok().and_then(|i| map.tiles.get(i)).cloned().into_iter().collect(),
             _ => Vec::new(),
         };
-        Added { layers, tiles, map: at, document: None }
+        Added { layers, tiles, map: at, document: None, summary: None }
+    }
+
+    /// What a data cube's summary read off the frame made: no layer yet, its command adds them.
+    pub(super) fn of_summary(summary: super::summary::Summary) -> Added {
+        Added { summary: Some(summary), ..Added::default() }
     }
 
     /// `answer` as it stands in `map` now: a tile layer's place in the list, which moves as others
@@ -418,9 +541,9 @@ fn same_tile(t: &rustgis_map::tiles::TileLayer, added: &rustgis_map::tiles::Tile
 fn not_started(cancelled: &[String]) -> String {
     match cancelled {
         [] => String::new(),
-        [one] => format!("; its download of {} wasn't started, and won't be", crate::sources::redact(one)),
+        [one] => format!("; its download of {} wasn't started, and won't be", crate::sources::address_in_message(one)),
         many => {
-            let shown: Vec<_> = many.iter().map(|u| crate::sources::redact(u)).collect();
+            let shown: Vec<_> = many.iter().map(|u| crate::sources::address_in_message(u)).collect();
             format!("; its {} downloads not yet started won't be: {}", many.len(), shown.join(", "))
         }
     }
@@ -435,27 +558,55 @@ const MAX_EXPIRED: usize = 1024;
 /// asked for: the same address (spaces around it set aside), and every other key it gave that
 /// the front end passes on, with the same value. What the front end leaves out or sets itself,
 /// and what the app adds of its own (`id`), don't count. Another import of the same address
-/// (other columns, another name) isn't it.
+/// (other columns, another name) isn't it. A byte range of a GRIB file (`"bytes"`) comes back as
+/// the address the front end downloads, with the range marked in it
+/// ([`crate::cmd::layer::ranged_address`]), and its rows of a box (`"bbox"`) with the box too.
 fn asked_by(asked: &Value, params: &Value) -> bool {
+    // A summary read off the frame has no address: no front end's download is it.
+    if super::summary::is_summary(asked) {
+        return false;
+    }
     let Some(o) = asked.as_object() else { return false };
+    let range = match asked.get("bytes").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([a, b]) => a.as_u64().zip(b.as_u64()),
+        _ => None,
+    };
     // What the front end passes on to a download's own `layer.addUrl` (the desktop app's
     // `ui.addUrl`): only these come back, and must come back the same. Any other key (`whole`,
     // `cog`, `dates`, a `name` that isn't text…) it leaves out. `zoom` it passes on, but may change
     // (a link's data, once zoomed to), so it isn't compared.
     let passed_on = |k: &str, v: &Value| match k {
         "name" | "layer" | "crs" | "connection" => v.as_str().is_some_and(|s| !s.trim().is_empty()),
-        "x" | "y" | "wkt" | "delimiter" | "paperSpace" | "stream" | "as" => !v.is_null(),
+        "x" | "y" | "wkt" | "delimiter" | "paperSpace" | "blocks" | "stream" | "as" => !v.is_null(),
         "service" | "coverage" | "anonymous" => v == &json!(true),
         "bounds" => v.is_array(),
         _ => false,
     };
     let given = o.iter().all(|(k, v)| match k.as_str() {
-        "url" => v.as_str().map(str::trim) == params["url"].as_str().map(str::trim),
+        "url" => {
+            let (u, given) = (v.as_str(), params["url"].as_str().map(str::trim));
+            // The desktop app marks a range on the address as asked, spaces and all; it may come
+            // marked on it trimmed too.
+            u.map(str::trim) == given
+                || u.zip(range)
+                    .is_some_and(|(u, r)| [u, u.trim()].iter().any(|u| given == Some(crate::cmd::layer::ranged_address(u, r).trim())))
+        }
         _ if passed_on(k, v) => params.get(k) == Some(v),
         _ => true,
     });
+    // The rows of a box of a range (`"bbox"` with `"bytes"`, #3055) come back with their box marked
+    // (`"window"`, as the app reads them off the frame), or as asked: the range with another box,
+    // or with none (the whole record), isn't it, nor is a box for a range asked without one.
+    let boxed = |q: &Value| {
+        q.get("window")
+            .and_then(|w| w.get("bbox"))
+            .or_else(|| q.get("bbox"))
+            .filter(|b| !b.is_null() && b.as_bool() != Some(false))
+            .cloned()
+    };
+    let boxes = range.is_none() || boxed(asked) == boxed(params);
     // ... and nothing it passes on that wasn't asked for (another import of the address).
-    given && params.as_object().is_none_or(|p| p.iter().all(|(k, v)| k == "url" || !passed_on(k, v) || o.get(k) == Some(v)))
+    given && boxes && params.as_object().is_none_or(|p| p.iter().all(|(k, v)| k == "url" || !passed_on(k, v) || o.get(k) == Some(v)))
 }
 
 impl UrlWaits {
@@ -497,8 +648,8 @@ impl UrlWaits {
     pub(crate) fn land(&mut self, n: u64, answer: CmdResult, added: Added) {
         if let Some(i) = self.in_flight.iter().position(|(m, ..)| *m == n) {
             let (_, asked, _) = self.in_flight.remove(i);
-            // (A document adds nothing, and no front end lands it again by its number.)
-            if answer.is_ok() && added.document.is_none() {
+            // (A document or a summary adds nothing, and no front end lands it again by its number.)
+            if answer.is_ok() && added.document.is_none() && added.summary.is_none() {
                 if self.added.len() >= MAX_EXPIRED {
                     self.added.pop_front();
                 }
@@ -514,7 +665,7 @@ impl UrlWaits {
     }
 
     /// Waits for request `n`, which asked for `asked`.
-    fn wait(&mut self, n: u64, asked: Value) {
+    pub(super) fn wait(&mut self, n: u64, asked: Value) {
         if !self.has(n) {
             self.in_flight.push((n, asked, Instant::now()));
         }
@@ -527,13 +678,14 @@ impl UrlWaits {
         let late: Vec<(u64, Value)> = self
             .in_flight
             .iter()
-            .filter(|(.., at)| now.saturating_duration_since(*at) >= REQUEST_WAIT)
+            // A summary still being read has its own end, and its Cancel.
+            .filter(|(n, _, at)| now.saturating_duration_since(*at) >= REQUEST_WAIT && !self.summarising(*n))
             .map(|(n, q, _)| (*n, q.clone()))
             .collect();
         let mut addresses = Vec::new();
         for (n, asked) in late {
             self.land(n, Err(format!("no download in {} minutes", REQUEST_WAIT.as_secs() / 60)), Added::default());
-            addresses.extend(asked["url"].as_str().map(crate::sources::redact));
+            addresses.extend(asked["url"].as_str().map(crate::sources::address_in_message));
             self.remember_given_up(n, asked);
         }
         addresses
@@ -543,6 +695,9 @@ impl UrlWaits {
     /// so a late landing is refused.
     /// `taken`: whether the front end took it (it may still land); one it didn't is just forgotten.
     fn give_up(&mut self, n: u64, taken: bool) {
+        // A summary being read is stopped, and never lands: there is nothing to refuse later.
+        let taken = taken && !self.summarising(n);
+        self.stop_summaries(|m| m != n);
         if let Some(i) = self.in_flight.iter().position(|(m, ..)| *m == n) {
             let (_, asked, _) = self.in_flight.remove(i);
             if taken {
@@ -566,27 +721,29 @@ impl UrlWaits {
     pub(crate) fn read_document(&mut self, n: u64, asked: &Value) {
         let slot: Arc<Mutex<Option<Result<Vec<u8>, String>>>> = Arc::default();
         let land = slot.clone();
-        crate::render::rustgis_tiles::cache::download_within(
-            asked["url"].as_str().unwrap_or(""),
+        let url = asked["url"].as_str().unwrap_or("").to_string();
+        let read = url.clone();
+        crate::render::rustgis_tiles::cache::download_within_with_origin(
+            &url,
             MAX_DOCUMENT,
             DOCUMENT_TIMEOUT,
-            Box::new(move |r| *land.lock().unwrap_or_else(|e| e.into_inner()) = Some(r)),
+            Box::new(move |r| *land.lock().unwrap_or_else(|e| e.into_inner()) = Some(document_read(&read, r))),
         );
-        self.reading.push((n, slot));
+        self.reading.push((n, url, slot));
     }
 
     /// Lands the documents read by now. One whose command gave up is dropped, and forgotten.
     fn documents_in(&mut self) {
-        for (n, slot) in std::mem::take(&mut self.reading) {
+        for (n, url, slot) in std::mem::take(&mut self.reading) {
             let answer = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
             let Some(answer) = answer else {
-                self.reading.push((n, slot));
+                self.reading.push((n, url, slot));
                 continue;
             };
             match answer {
                 Ok(bytes) => self.land(n, Ok(json!({})), Added { document: Some(bytes.into()), ..Added::default() }),
                 // Its command gets this as its answer: without the address's keys.
-                Err(e) => self.land(n, Err(crate::sources::redact_text(&e)), Added::default()),
+                Err(e) => self.land(n, Err(crate::sources::message_with_address(&url, &e)), Added::default()),
             }
             self.refused(n);
         }
@@ -610,11 +767,19 @@ impl UrlWaits {
         }
     }
 
+    /// Keeps the views of the requests still being made or landed only.
+    fn prune_views(&mut self) {
+        let live: Vec<u64> = self.in_flight.iter().map(|(n, ..)| *n).chain(self.landed.iter().map(|(n, ..)| *n)).collect();
+        self.views.retain(|n, _| live.contains(n));
+    }
+
     /// Only what `waiting` still waits for is kept.
     fn keep_only(&mut self, waiting: &[Retry]) {
         let wanted = |n: &u64| waiting.iter().any(|r| r.requests.contains(n));
         self.in_flight.retain(|(n, ..)| wanted(n));
         self.landed.retain(|(n, ..)| wanted(n));
+        self.views.retain(|n, _| wanted(n));
+        self.stop_summaries(|n| wanted(&n));
         let retained: Vec<u64> = self
             .in_flight
             .iter()
@@ -624,6 +789,21 @@ impl UrlWaits {
             .collect();
         self.owners.retain(|n, _| retained.contains(n));
     }
+}
+
+/// The bytes of a service's document read off the frame from `url`. One that came from the
+/// internet, wherever its name pointed, is recorded so ([`cache::restrict_to_public`]): the
+/// command, run again, reads the documents it links to and adds the layers it lists only from
+/// there, as it does for a document it fetches itself.
+///
+/// [`cache::restrict_to_public`]: crate::render::rustgis_tiles::cache::restrict_to_public
+pub(crate) fn document_read(url: &str, read: Result<crate::render::rustgis_tiles::cache::Fetched, String>) -> Result<Vec<u8>, String> {
+    read.map(|fetched| {
+        if fetched.origin.reach() == address::Reach::Public {
+            crate::render::rustgis_tiles::cache::restrict_to_public(url);
+        }
+        fetched.bytes
+    })
 }
 
 /// A download request without its number: what a command asked for.
@@ -661,10 +841,13 @@ impl Session {
     /// eventual `layer.addDownload`; a command run again asks for the same.
     pub(crate) fn asked_for(&self, p: &Value) -> Value {
         let mut asked = without_request(p);
-        if self.web_logins.is_anonymous()
-            && let Some(o) = asked.as_object_mut()
-        {
-            o.insert("anonymous".into(), json!(true));
+        if let Some(o) = asked.as_object_mut() {
+            // Only the session tells windows of the view apart ([`Session::with_view`]): a caller's
+            // own `viewAsked` is left out.
+            o.remove(VIEW_ASKED);
+            if self.web_logins.is_anonymous() {
+                o.insert("anonymous".into(), json!(true));
+            }
         }
         asked
     }
@@ -725,6 +908,17 @@ impl Session {
             asked_now.push((number, asked));
         }
         Ok(None)
+    }
+
+    /// What a window of the view was asked as, for a command run again to be answered by: `asked`
+    /// with the box the view was then (`UrlWaits::views`), so two windows of the view asked in
+    /// two views are told apart. Others are `asked` as it is.
+    pub(crate) fn with_view(asked: &Value, view: Option<[f64; 4]>) -> Value {
+        let mut asked = asked.clone();
+        if let (Some(v), Some(o)) = (view, asked.as_object_mut()) {
+            o.insert(VIEW_ASKED.into(), json!(v));
+        }
+        asked
     }
 
     /// Whether a command run again has an answer for `wanted`.
@@ -796,8 +990,14 @@ impl Session {
         if !fetching.is_empty() {
             answer["fetching"] = json!(fetching);
         }
-        if !requests.is_empty() {
-            answer["downloading"] = json!(requests.iter().map(|(_, q)| q["url"].as_str().map(crate::sources::redact)).collect::<Vec<_>>());
+        let (summaries, downloads): (Vec<&(u64, Value)>, Vec<&(u64, Value)>) =
+            requests.iter().partition(|(_, q)| super::summary::is_summary(q));
+        if !downloads.is_empty() {
+            answer["downloading"] = json!(downloads.iter().map(|(_, q)| q["url"].as_str().map(crate::sources::redact)).collect::<Vec<_>>());
+        }
+        // A summary read off the frame, by its command's name.
+        if !summaries.is_empty() {
+            answer["reading"] = json!(summaries.iter().map(|(_, q)| q["summary"].clone()).collect::<Vec<_>>());
         }
         let numbers = requests.iter().map(|(n, _)| *n).collect();
         for (n, asked) in requests {
@@ -879,7 +1079,9 @@ impl Session {
     /// by then are given up (a test passes a later time instead of backdating the waits).
     fn poll_plugin_retries_at(&mut self, now: Instant) -> Vec<(String, CmdResult)> {
         self.url_waits.documents_in();
+        self.url_waits.summaries_in();
         if self.plugin_retries.is_empty() {
+            self.url_waits.prune_views();
             return Vec::new();
         }
         // Said here too: the command may go on without it, and what it answers goes nowhere.
@@ -911,12 +1113,9 @@ impl Session {
                 // runs, and the ones it waited for. These stay in `landed` until no command waits
                 // for them (`keep_only`, below), so another command waiting for the same download
                 // gets the answer too.
-                let mine = self
-                    .url_waits
-                    .landed
-                    .iter()
-                    .filter(|(n, ..)| r.requests.contains(n))
-                    .map(|(_, asked, answer, added)| (asked.clone(), answer.clone(), added.clone()));
+                let mine = self.url_waits.landed.iter().filter(|(n, ..)| r.requests.contains(n)).map(|(n, asked, answer, added)| {
+                    (Self::with_view(asked, self.url_waits.views.get(n).copied()), answer.clone(), added.clone())
+                });
                 self.rerun_landed = r.answered.iter().cloned().chain(mine).collect();
                 self.rerun_said = r.said;
                 self.retry_tries = r.tries;
@@ -952,6 +1151,17 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A long refused address is shortened without cutting an omission marker in half: the
+    /// address before it is cut instead, and its query stays out.
+    #[test]
+    fn a_shortened_refused_address_keeps_whole_markers() {
+        let url = format!("ftp://h.example/{}?page=1&token=hidden", "a".repeat(52));
+        let error = checked(&url).unwrap_err();
+        assert!(!error.contains("hidden") && !error.contains("page=1"), "{error}");
+        assert!(error.ends_with("a…[query omitted]: plugins fetch only http:// and https:// addresses"), "{error}");
+        assert_eq!(error.split(": plugins").next().map(|a| a.chars().count()), Some(80), "{error}");
+    }
 
     /// A failure answers once a run, in the order it came, and a call made again after it is a new
     /// download: a command trying again gets its next try, not the same failure for ever. What was
@@ -1054,11 +1264,12 @@ mod tests {
         waits.wait(2, doc(2));
         waits.wait(3, doc(3));
         waits.remember_given_up(4, doc(4));
+        // Each read carries the address it fetched, which the error names.
         waits.reading = vec![
-            (1, reading(Some(Ok(b"caps".to_vec())))),
-            (2, reading(Some(Err("https://x.org/2?token=hunter2: 404 Not Found".into())))),
-            (3, reading(None)),
-            (4, reading(Some(Ok(b"late".to_vec())))),
+            (1, "https://x.org/1".into(), reading(Some(Ok(b"caps".to_vec())))),
+            (2, "https://x.org/2?token=hunter2".into(), reading(Some(Err("https://x.org/2?token=hunter2: 404 Not Found".into())))),
+            (3, "https://x.org/3".into(), reading(None)),
+            (4, "https://x.org/4".into(), reading(Some(Ok(b"late".to_vec())))),
         ];
         waits.documents_in();
         let landed = |n: u64| waits.landed.iter().find(|(m, ..)| *m == n);
@@ -1171,6 +1382,53 @@ mod tests {
         assert!(!asked_by(&json!({"url": u}), &json!({"url": u, "connection": "c1"})));
     }
 
+    /// A byte range of a GRIB file lands under the address the front end downloads, the range
+    /// marked in it: that is what was asked, and another range of the same file isn't (#2428).
+    #[test]
+    fn a_byte_range_lands_under_its_marked_address() {
+        let u = "https://x.org/model.grb";
+        let asked = json!({"url": u, "bytes": [100, 199], "format": "grib", "name": "rain", "anonymous": true});
+        let ranged = crate::cmd::layer::ranged_address(u, (100, 199));
+        assert!(asked_by(&asked, &json!({"url": ranged, "name": "rain", "anonymous": true, "id": 3})));
+        let other = crate::cmd::layer::ranged_address(u, (200, 299));
+        assert!(!asked_by(&asked, &json!({"url": other, "name": "rain", "anonymous": true, "id": 3})));
+        // An address asked with spaces around it: the app marks the range on it as given.
+        let spaced = json!({"url": format!("{u} "), "bytes": [100, 199], "name": "rain", "anonymous": true});
+        let marked = crate::cmd::layer::ranged_address(&format!("{u} "), (100, 199));
+        assert!(asked_by(&spaced, &json!({"url": marked, "name": "rain", "anonymous": true, "id": 3})));
+        assert!(asked_by(&spaced, &json!({"url": ranged, "name": "rain", "anonymous": true, "id": 3})));
+        // Without a range asked, the marked address is another download.
+        assert!(!asked_by(
+            &json!({"url": u, "name": "rain", "anonymous": true}),
+            &json!({"url": ranged, "name": "rain", "anonymous": true})
+        ));
+    }
+
+    /// The rows of a box of a range (#3055) land with their box marked (`"window"`, as the app
+    /// reads them off the frame), or as asked: the range with another box, or with none, isn't
+    /// what was asked, nor are the rows of a box what a range asked without one is.
+    #[test]
+    fn the_rows_of_a_box_land_only_with_their_box() {
+        let u = "https://x.org/model.grb";
+        let bbox = json!([-51.45, -23.32, -39.46, -13.83]);
+        let asked = json!({"url": u, "bytes": [100, 199], "bbox": bbox, "name": "rain", "anonymous": true});
+        let ranged = crate::cmd::layer::ranged_address(u, (100, 199));
+        let landed = |window: Value| json!({"url": ranged, "name": "rain", "anonymous": true, "id": 3, "window": window});
+        assert!(asked_by(&asked, &landed(json!({"bbox": bbox}))));
+        assert!(!asked_by(&asked, &landed(json!({"bbox": [-50, -23, -40, -14]}))));
+        assert!(!asked_by(&asked, &json!({"url": ranged, "name": "rain", "anonymous": true, "id": 3})), "the whole record");
+        // A failure the app says with the parameters asked.
+        assert!(asked_by(&asked, &asked));
+        // "view" stays "view": the box it was is the request's own.
+        let view = json!({"url": u, "bytes": [100, 199], "bbox": "view", "anonymous": true});
+        assert!(asked_by(&view, &json!({"url": ranged, "anonymous": true, "window": {"bbox": "view"}})));
+        // A range asked without a box: its whole record lands it, the rows of a box don't.
+        let whole = json!({"url": u, "bytes": [100, 199], "name": "rain", "anonymous": true});
+        assert!(asked_by(&whole, &json!({"url": ranged, "name": "rain", "anonymous": true, "id": 3})));
+        assert!(!asked_by(&whole, &landed(json!({"bbox": bbox}))));
+        assert!(asked_by(&json!({"url": u, "bytes": [100, 199], "bbox": false}), &json!({"url": ranged})), "a false box is none");
+    }
+
     fn load_test_plugin(id: &str) -> String {
         let package = rustgis_plugins::Package::from_zip(&rustgis_plugins::testing::package(id, &["edit", "network"])).unwrap();
         rustgis_plugins::load(package, "test").unwrap();
@@ -1197,7 +1455,7 @@ mod tests {
         s.poll_plugin_retries();
         let said: Vec<_> = s.notices_since(mark).iter().filter(|n| n.error && n.text.contains("stopped waiting")).collect();
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].text.starts_with("https://x.org/slow.csv") && !said[0].text.contains("hunter2"));
+        assert!(said[0].text.starts_with("https://x.org/slow.csv[query omitted]: no download") && !said[0].text.contains("hunter2"));
         // A real late claim is refused before its bytes can add anything.
         let id = s.download_started_for(&taken[0]).unwrap();
         assert!(s.download_landed(id, b"x,y\n1,2\n".to_vec()));
@@ -1214,8 +1472,9 @@ mod tests {
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
             said[0].text.starts_with("2 downloads")
-                && said[0].text.contains("https://x.org/a.csv")
+                && said[0].text.contains("https://x.org/a.csv[query omitted]")
                 && said[0].text.contains("https://x.org/b.csv")
+                && !said[0].text.contains("b.csv[")
         );
         assert!(!said[0].text.contains("hunter2"));
         rustgis_plugins::unload("eng-slow-real");
@@ -1239,6 +1498,44 @@ mod tests {
         assert!(taken[0].params()["url"].as_str().unwrap().contains("hunter3"), "the actual request remains exact");
         cache().in_flight.retain(|(k, _)| k != &cache_key);
         rustgis_plugins::unload("eng-keys-real");
+    }
+
+    /// A plugin's service download is added with the `drawingInfo` the app read from the ArcGIS
+    /// layer's description, drawn as it says; the same key on a download that isn't a service's
+    /// is a changed request, refused (#2080).
+    #[test]
+    fn a_plugins_service_download_is_added_with_its_drawing_info() {
+        let mut s = Session::new(crate::project::Project::default());
+        let command = load_test_plugin("eng-drawing-info");
+        let answer = br#"{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"A": 1},
+            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]}"#;
+        let drawing = json!({"renderer": {"type": "simple", "symbol": {"type": "esriSFS", "color": [0, 92, 230, 255]}}});
+        for (url, service) in
+            [("https://x.org/arcgis/rest/services/Z/FeatureServer/0/query?f=geojson", true), ("https://x.org/zones.geojson", false)]
+        {
+            let mut asked = json!({"url": url, "name": if service { "Zones" } else { "Plain" }});
+            if service {
+                asked["service"] = json!(true);
+            }
+            ask(&mut s, &command, asked).unwrap();
+            let taken = s.take_url_requests();
+            let id = s.download_started_for(&taken[0]).unwrap();
+            assert!(s.download_landed(id, answer.to_vec()));
+            let mut p = taken[0].params().clone();
+            p["id"] = json!(id);
+            p["drawingInfo"] = drawing.clone();
+            let r = s.complete_download(id, &p);
+            if service {
+                r.unwrap();
+            } else {
+                assert!(r.unwrap_err().contains("parameters changed"));
+            }
+        }
+        let zones = s.map().layer_by_name("Zones").unwrap();
+        let rustgis_map::Renderer::Single(sym) = zones.renderer else { panic!("{:?}", zones.renderer) };
+        assert_eq!(sym.fill, rustgis_map::Rgba::rgb(0, 92, 230));
+        assert!(s.map().layer_by_name("Plain").is_none());
+        rustgis_plugins::unload("eng-drawing-info");
     }
 
     /// Refusal requires a real claim and cannot consume a different caller's bytes by number.
@@ -1320,8 +1617,21 @@ mod tests {
         for cancelled in
             [vec!["https://x.org/a?token=hunter2".into()], vec!["https://x.org/a?token=hunter2".into(), "https://x.org/b".into()]]
         {
-            assert!(!not_started(&cancelled).contains("hunter2"));
+            let said = not_started(&cancelled);
+            assert!(!said.contains("hunter2") && said.contains("https://x.org/a[query omitted]"), "{said}");
+            // A second address with nothing taken out is named as it is.
+            assert_eq!(said.contains("https://x.org/b"), cancelled.len() == 2, "{said}");
         }
+        for clean in [vec!["https://x.org/a".into()], vec!["https://x.org/a".into(), "https://x.org/b".into()]] {
+            assert!(!not_started(&clean).contains("omitted]"), "no query went, none said");
+        }
+        // A notice's own redaction already drops a public query and says so, whatever composed it:
+        // naming the address with `address_in_message` changes that for secret queries only.
+        let public = "https://x.org/wms?LAYER=a";
+        let old = Session::redacted(&format!("its download of {} wasn't started", crate::sources::redact(public)));
+        let new = Session::redacted(&format!("its download of {} wasn't started", crate::sources::address_in_message(public)));
+        assert_eq!(old.as_str(), new.as_str());
+        assert!(new.as_str().contains("https://x.org/wms[query omitted]"), "{}", new.as_str());
     }
 
     /// Sharing is bounded by the original plugin incarnation; duplicate clicks of that owner

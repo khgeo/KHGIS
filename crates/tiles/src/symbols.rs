@@ -151,7 +151,6 @@ pub(crate) fn placement_rank(layer_index: usize) -> f64 {
 
 /// Collects the labels `layer` puts on the features of `it` into `out`, for a `view`-sized
 /// pixmap (device pixels) at `frame`.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn collect(
     out: &mut Vec<Label>,
     it: &Item,
@@ -555,7 +554,7 @@ fn signed_area(r: &[(f32, f32)]) -> f32 {
 /// The point inside a polygon (outer ring, then holes) farthest from its edges, to within
 /// `precision` (after Mapbox's polylabel, ISC; see `INCLUDED` in `xtask/src/notices.rs`): where a
 /// label sits best in an area. `None` for a polygon with no area.
-pub(crate) fn pole_of_inaccessibility(poly: &[Vec<(f32, f32)>], precision: f32) -> Option<(f32, f32)> {
+pub fn pole_of_inaccessibility(poly: &[Vec<(f32, f32)>], precision: f32) -> Option<(f32, f32)> {
     let outer = poly.first()?;
     let (mut x0, mut y0, mut x1, mut y1) = (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
     for p in outer.iter().filter(|p| p.0.is_finite() && p.1.is_finite()) {

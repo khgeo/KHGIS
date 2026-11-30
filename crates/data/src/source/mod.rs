@@ -7,6 +7,7 @@
 //!
 //! Sources are hostile input: malformed rows are skipped and counted, never a panic.
 
+pub mod arcgis;
 pub mod credentials;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod duckdb;
@@ -16,6 +17,7 @@ pub(crate) mod external;
 pub mod fgb;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod gdal;
+pub mod geodatabase;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod geojson;
 #[cfg(not(target_arch = "wasm32"))]
@@ -33,6 +35,7 @@ pub mod pgconn;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod postgis;
 pub mod remote;
+pub mod sdefile;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod shp;
 #[cfg(not(target_arch = "wasm32"))]
@@ -164,13 +167,13 @@ pub struct SourceInfo {
     pub extent: Extent,
     /// Number of features, when known without reading them.
     pub count: Option<u64>,
-    /// The source's coordinate system, as `EPSG:…`.
+    /// The source's coordinate system, as `EPSG:…`, or as its definition ([`Crs::definition_text`]).
     pub crs: String,
     /// Whether extent queries use a spatial index rather than a scan.
     pub indexed: bool,
     /// Things worth telling whoever adds the source (an unknown coordinate system read as
     /// longitude/latitude, tables left out).
-    pub notes: Vec<String>,
+    pub notes: crate::loss::Notes,
     /// The source has Z or M values, which reading drops (see [`Dataset::zm_dropped`]).
     pub zm_dropped: bool,
 }
@@ -182,25 +185,16 @@ impl SourceInfo {
     pub(crate) fn drop_zm(&mut self, features: Option<u64>) {
         if !self.zm_dropped && features != Some(0) {
             self.zm_dropped = true;
-            self.notes.push(crate::zm_note(features));
+            self.notes.push(crate::loss::Note::loss(crate::loss::LossCode::DroppedZm, crate::zm_note(features)));
         }
     }
 
-    /// Notes what happened to some columns in one note, counting them and naming the first 12
-    /// with their kind ("price (decimal)"): `what` says it for one column, then for several.
-    /// Nothing when there are none.
+    /// Notes what happened to some columns in one note ([`columns_note`]). Nothing when there are
+    /// none.
     pub(crate) fn note_columns(&mut self, cols: &[(String, String)], what: [&str; 2]) {
-        const NAMED: usize = 12;
-        let [one, several] = what;
-        let n = cols.len();
-        let what = match n {
-            0 => return,
-            1 => one,
-            _ => several,
-        };
-        let named: Vec<String> = cols.iter().take(NAMED).map(|(name, kind)| format!("{name} ({kind})")).collect();
-        let more = if n > NAMED { format!(" and {} more", n - NAMED) } else { String::new() };
-        self.notes.push(format!("{n} column{} {what}: {}{more}", if n == 1 { "" } else { "s" }, named.join(", ")));
+        if let Some(note) = columns_note(cols, what) {
+            self.notes.push(note);
+        }
     }
 
     /// The source's coordinate system, when it isn't longitude/latitude: one known by its EPSG
@@ -210,18 +204,53 @@ impl SourceInfo {
     }
 }
 
+/// The note of some columns a reader left out, counting them and naming the first 12 with their
+/// kind ("photo (binary)"): `what` says it for one column, then for several. `None` when there
+/// are none.
+pub(crate) fn columns_note(cols: &[(String, String)], what: [&str; 2]) -> Option<String> {
+    const NAMED: usize = 12;
+    let [one, several] = what;
+    let n = cols.len();
+    let what = match n {
+        0 => return None,
+        1 => one,
+        _ => several,
+    };
+    let named: Vec<String> = cols.iter().take(NAMED).map(|(name, kind)| format!("{name} ({kind})")).collect();
+    let more = if n > NAMED { format!(" and {} more", n - NAMED) } else { String::new() };
+    Some(format!("{n} column{} {what}: {}{more}", if n == 1 { "" } else { "s" }, named.join(", ")))
+}
+
 /// A read: the features intersecting `extent` (longitude/latitude; `None` = all), at most `limit`.
+/// A zero-limit count may be refused when matching would require a full geometry scan.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Request {
     pub extent: Option<Extent>,
     pub limit: usize,
+    /// The same box in a projected system, when the asker has it there exactly (a map in that
+    /// system gives its view in map units), with `extent` its longitude/latitude bounds. A source
+    /// whose own system ([`FeatureSource::coord_crs`]) it is tests each feature's own box against
+    /// it, converting nothing; any other source reads `extent`, as without it.
+    pub own: Option<(Crs, Extent)>,
 }
 
 impl Request {
     /// Every feature, up to [`MAX_LIMIT`].
     pub fn all() -> Self {
-        Request { extent: None, limit: MAX_LIMIT }
+        Request { extent: None, limit: MAX_LIMIT, own: None }
     }
+}
+
+/// A box over the whole plane: as [`Request::own`], every feature in the source's own system,
+/// those longitude/latitude can't place included (a map in that system draws them as they are).
+pub fn whole_plane() -> Extent {
+    Extent::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY)
+}
+
+/// Refuses an unknown count rather than reporting an unbounded view as empty. A zero-limit
+/// request does not start the full geometry scan needed to determine its matches.
+pub(crate) fn unbounded_count() -> DataError {
+    DataError::Format("A zero-limit read cannot count a view that cannot be bounded in the source coordinate system; request a nonzero limit to count matching features".into())
 }
 
 /// The answer to a [`Request`].
@@ -236,6 +265,261 @@ pub struct Batch {
     pub complete: bool,
     /// Rows that couldn't be read.
     pub skipped: usize,
+    /// Values in date fields that weren't dates, and text in yes/no fields that was neither yes nor
+    /// no ([`yes_no_text`]), read as null, counted for each field by its position; empty when there
+    /// were none. Said by [`unread_dates_note`].
+    pub unread_dates: Vec<usize>,
+    /// Date-times of date fields that had digits past the microsecond, rounded to it, counted for
+    /// each field by its position. Said by [`rounded_dates_note`].
+    pub rounded_dates: Vec<usize>,
+    /// Text values `<Null>` read as null, counted for each field by its position. Said by
+    /// [`null_text_note`].
+    pub null_text: Vec<usize>,
+    /// What else the read lost or assumed, one note per kind with its count (values that don't fit
+    /// their field, rings without area): said as they are.
+    pub notes: crate::loss::Notes,
+    /// Text values of a Shapefile that aren't valid in the encoding they were read in
+    /// ([`FeatureSource::text_encoding`]), so hold U+FFFD in place of those bytes, counted for each
+    /// field by its position. Said by [`not_utf8_note`].
+    pub not_utf8: Vec<usize>,
+}
+
+/// Counts one more value of the field at `k` that wasn't a date, or one date-time rounded to the
+/// microsecond ([`Batch::unread_dates`], [`Batch::rounded_dates`]).
+pub(crate) fn unread_date(counts: &mut Vec<usize>, k: usize) {
+    unread_dates_by(counts, k, 1);
+}
+
+/// The value of the yes/no field at `k` from a file's text ([`crate::Value::yes_no`]): text that
+/// is neither yes nor no is null, counted in `counts` ([`Batch::unread_dates`]), which says it as a
+/// value that isn't yes or no ([`unread_dates_note`]). Empty text and `<Null>` are null, uncounted.
+pub(crate) fn yes_no_text(text: &str, counts: &mut Vec<usize>, k: usize) -> crate::Value {
+    let v = crate::Value::parse(text, crate::FieldType::Boolean);
+    if v.is_null() && !text.trim().is_empty() && !crate::Value::is_null_marker(text) {
+        unread_date(counts, k);
+    }
+    v
+}
+
+/// The value of the number field at `k` (`ty` Integer or Double) from a file's text
+/// ([`crate::Value::parse_source`]): text that isn't a number is null, counted in `counts`
+/// ([`Batch::unread_dates`]), which says it as a value that isn't a number ([`unread_dates_note`]).
+/// Empty text and `<Null>` are null, uncounted.
+pub(crate) fn number_text(
+    text: &str,
+    ty: crate::FieldType,
+    counts: &mut Vec<usize>,
+    rounded: Option<&mut Vec<usize>>,
+    k: usize,
+) -> crate::Value {
+    // `NaN` and `inf` written as words are kept as they are (a field holds them, and a save writes
+    // them back); a number in digits past a decimal's range (`1e400`) would be infinity, which it
+    // isn't: empty, and said as text that isn't a number.
+    let words = |t: &str| matches!(t.trim().trim_start_matches(['-', '+']).to_ascii_lowercase().as_str(), "nan" | "inf" | "infinity");
+    let v = match crate::Value::parse_source(text, ty) {
+        crate::Value::Float(f) if !f.is_finite() && !words(text) => crate::Value::Null,
+        v => v,
+    };
+    if v.is_null() && !text.trim().is_empty() && !crate::Value::is_null_marker(text) {
+        unread_date(counts, k);
+    }
+    // A number whose whole-number digits a decimal can't hold (`9007199254740993`) is rounded:
+    // counted in `rounded` ([`Batch::rounded_dates`]), as a whole number stored past 2^53 is. A
+    // fraction past what a decimal holds reads as the nearest decimal, as a stored one does.
+    let trimmed = text.trim().trim_start_matches(['-', '+']);
+    // Text past a decimal's range reads as infinity: an overflow, not a rounding.
+    if let (crate::Value::Float(f), Some(rounded)) = (&v, rounded)
+        && f.is_finite()
+        && crate::query::whole_digits_round(trimmed)
+    {
+        unread_date(rounded, k);
+    }
+    v
+}
+
+/// The text encoding a GeoPackage reader gives ([`FeatureSource::text_encoding`]): UTF-8, which the
+/// standard requires, so [`not_utf8_note`] says why without a `.cpg` to point to.
+pub const GEOPACKAGE_TEXT: &str = "UTF-8 (GeoPackage)";
+
+/// A text field's value from bytes SQLite holds as text or as a blob: the text, or, when they
+/// aren't valid UTF-8, the text with U+FFFD in place of what isn't, counted in `not_utf8`
+/// ([`Batch::not_utf8`], said by [`not_utf8_note`]).
+pub(crate) fn utf8_text(bytes: &[u8], not_utf8: &mut Vec<usize>, k: usize) -> crate::Value {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => crate::Value::Text(text.to_string()),
+        Err(_) => {
+            not_utf8_at(not_utf8, k);
+            crate::Value::Text(String::from_utf8_lossy(bytes).into_owned())
+        }
+    }
+}
+
+/// The decimal value of a whole number stored in a Double field at `k`: counted in `rounded`
+/// ([`Batch::rounded_dates`]) when a decimal can't hold it exactly (past 2^53).
+pub(crate) fn int_as_double(i: i64, rounded: Option<&mut Vec<usize>>, k: usize) -> crate::Value {
+    if let Some(rounded) = rounded
+        && crate::Value::Int(i).rounds_as_double()
+    {
+        unread_date(rounded, k);
+    }
+    crate::Value::Float(i as f64)
+}
+
+/// Counts one more text value `<Null>` read as null in the field at `k` ([`Batch::null_text`]).
+pub(crate) fn null_text_at(counts: &mut Vec<usize>, k: usize) {
+    unread_dates_by(counts, k, 1);
+}
+
+/// Counts one more text value that isn't valid in its encoding in the field at `k` ([`Batch::not_utf8`]).
+pub(crate) fn not_utf8_at(counts: &mut Vec<usize>, k: usize) {
+    unread_dates_by(counts, k, 1);
+}
+
+/// [`unread_date`], `n` more times.
+pub(crate) fn unread_dates_by(counts: &mut Vec<usize>, k: usize, n: usize) {
+    if n == 0 {
+        return;
+    }
+    if counts.len() <= k {
+        counts.resize(k + 1, 0);
+    }
+    if let Some(c) = counts.get_mut(k) {
+        *c = c.saturating_add(n);
+    }
+}
+
+/// The value of the date field at `k` from a database server's ISO 8601 text (PostgreSQL, MySQL,
+/// SQL Server): null for none. Text that isn't a date of the field's type KHGIS holds
+/// (`infinity`, a year BC or past 9999, MySQL's `0000-00-00`) is null too, counted in `unread`
+/// ([`Batch::unread_dates`]); digits past the microsecond make it one that isn't a date.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn server_date(text: Option<&str>, ty: crate::FieldType, unread: &mut Vec<usize>, k: usize) -> crate::Value {
+    let Some(text) = text else { return crate::Value::Null };
+    gpkg_blob::temporal(Some(text), ty, unread, None, k)
+}
+
+/// Adds the counts of a later read to `counts` ([`Batch::unread_dates`]).
+pub fn add_unread_dates(counts: &mut Vec<usize>, more: &[usize]) {
+    if counts.len() < more.len() {
+        counts.resize(more.len(), 0);
+    }
+    for (c, n) in counts.iter_mut().zip(more) {
+        *c = c.saturating_add(*n);
+    }
+}
+
+/// What a read says of values in date fields that weren't dates ([`Batch::unread_dates`]), naming
+/// the first five fields. `None` when there were none.
+pub fn unread_dates_note(fields: &[crate::Field], counts: &[usize]) -> Option<crate::loss::Note> {
+    let total: usize = counts.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    // Fields of other types count values too: text that isn't yes or no ([`yes_no_text`]), text or a
+    // blob that isn't a number ([`number_text`]), a blob.
+    let mut kinds: Vec<&str> = Vec::new();
+    for (f, _) in fields.iter().zip(counts).filter(|(_, n)| **n > 0) {
+        let kind = match f.ty {
+            crate::FieldType::Boolean => "yes/no values",
+            crate::FieldType::Integer | crate::FieldType::Double => "numbers",
+            // A text field counts dates a mixed column held ([`crate::sheets`]).
+            crate::FieldType::Text | crate::FieldType::Date | crate::FieldType::DateTime => "dates",
+        };
+        if !kinds.contains(&kind) {
+            kinds.push(kind);
+        }
+    }
+    // Dates first, as a read of dates alone always said, then the rest in a fixed order.
+    kinds.sort_by_key(|k| ["dates", "yes/no values", "numbers"].iter().position(|n| n == k));
+    let what = match (kinds.as_slice(), total == 1) {
+        ([], true) | (["dates"], true) => "1 value isn't a date and was".to_string(),
+        ([], false) | (["dates"], false) => format!("{total} values aren't dates and were"),
+        (["yes/no values"], true) => "1 value isn't yes or no and was".to_string(),
+        (["yes/no values"], false) => format!("{total} values aren't yes or no and were"),
+        (["numbers"], true) => "1 value isn't a number and was".to_string(),
+        (["numbers"], false) => format!("{total} values aren't numbers and were"),
+        (kinds, _) => {
+            let (last, first) = kinds.split_last().map_or(("", &[][..]), |(l, f)| (*l, f));
+            let list = if first.is_empty() { last.to_string() } else { format!("{} or {last}", first.join(", ")) };
+            format!("{total} values aren't {list} and were")
+        }
+    };
+    let text = format!("{what} read as empty, in {}", crate::io::named_fields(fields, counts));
+    Some(crate::loss::Note::loss(crate::loss::LossCode::DroppedValue, text))
+}
+
+/// What a read says of text values `<Null>` it read as null ([`crate::Value::is_null_marker`],
+/// [`Batch::null_text`]), naming the first five fields. `None` when there were none. It names the
+/// marker as `Null`, without its brackets: notices are redacted, which takes `<Null>` for a tag.
+pub fn null_text_note(fields: &[crate::Field], counts: &[usize]) -> Option<crate::loss::Note> {
+    let total: usize = counts.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let what = if total == 1 { "1 value written as Null was".to_string() } else { format!("{total} values written as Null were") };
+    let text = format!("{what} read as empty, in {}", crate::io::named_fields(fields, counts));
+    Some(crate::loss::Note::loss(crate::loss::LossCode::AssumedNullMarker, text))
+}
+
+/// What a read says of a `.dbf`'s text values that aren't valid in the `encoding` they were read in
+/// ([`Batch::not_utf8`], [`FeatureSource::text_encoding`]): how many, in which fields (the first five
+/// named), and why they were read in it. `None` when there were none.
+pub fn not_utf8_note(fields: &[crate::Field], counts: &[usize], encoding: &str) -> Option<crate::loss::Note> {
+    let total: usize = counts.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    // A GeoPackage's text is UTF-8 by its standard: no file chooses another.
+    let (encoding, cause) = if encoding == GEOPACKAGE_TEXT {
+        ("UTF-8", "a GeoPackage holds its text in UTF-8".to_string())
+    } else {
+        (encoding, crate::dbf::cause(encoding))
+    };
+    let what = if total == 1 {
+        format!("1 text value isn't valid {encoding} and was")
+    } else {
+        format!("{total} text values aren't valid {encoding} and were")
+    };
+    let text = format!(
+        "{what} read with U+FFFD in place of the bytes that can't be read, in {}; {}",
+        crate::io::named_fields(fields, counts),
+        cause
+    );
+    Some(crate::loss::Note::loss(crate::loss::LossCode::ChangedEncoding, text))
+}
+
+/// What a read says of values it rounded ([`Batch::rounded_dates`]): date-times to the microsecond,
+/// whole numbers past 2^53 to the nearest decimal number a Double field holds. Names the first five
+/// fields. `None` when there were none.
+pub fn rounded_dates_note(fields: &[crate::Field], counts: &[usize]) -> Option<crate::loss::Note> {
+    let total: usize = counts.iter().sum();
+    if total == 0 {
+        return None;
+    }
+    let number = |f: &crate::Field| matches!(f.ty, crate::FieldType::Integer | crate::FieldType::Double);
+    let counted = |numbers: bool| fields.iter().zip(counts).any(|(f, n)| *n > 0 && number(f) == numbers);
+    let (numbers, dates) = (counted(true), counted(false));
+    let text = match (numbers, dates) {
+        (true, true) => format!(
+            "{total} values were rounded, date-times to the microsecond and numbers to the nearest decimal number, as more digits than that aren't kept, in {}",
+            crate::io::named_fields(fields, counts)
+        ),
+        (true, false) => {
+            let what = if total == 1 { "1 number was".to_string() } else { format!("{total} numbers were") };
+            format!(
+                "{what} rounded to the nearest decimal number, changing digits before the point, as a decimal field doesn't keep more than 15 or 16 digits, in {}",
+                crate::io::named_fields(fields, counts)
+            )
+        }
+        _ => {
+            let what = if total == 1 { "1 date-time was".to_string() } else { format!("{total} date-times were") };
+            format!(
+                "{what} rounded to the microsecond, as more digits than that aren't kept, in {}",
+                crate::io::named_fields(fields, counts)
+            )
+        }
+    };
+    Some(crate::loss::Note::loss(crate::loss::LossCode::ChangedRounded, text))
 }
 
 /// A vector data source read in place.
@@ -252,6 +536,25 @@ pub trait FeatureSource: Send + Sync {
     fn visits_chunks(&self) -> bool {
         self.streams_chunks()
     }
+    /// Whether a read by area ([`FeatureSource::visit_chunks`] with an extent) gives every
+    /// feature of a whole read whose shape meets the area: false where some can't be placed by
+    /// area (a Shapefile's records without a usable box, left out of reads by area), and for a
+    /// source that doesn't say.
+    fn finds_all_by_area(&self) -> bool {
+        false
+    }
+    /// Whether the source is as it was when opened, judged cheaply (its files' sizes and
+    /// modification times), for what was read from it and kept beside it: `Ok(false)` when it
+    /// changed or the source can't say, and the error a read would give when it can't be read.
+    fn same_as_opened(&self) -> Result<bool> {
+        Ok(false)
+    }
+    /// Whether a complete bounded traversal for a geographic extent is available. This also
+    /// covers readers whose view and whole-export paths still use their existing sample or
+    /// whole-read contracts.
+    fn visits_extent_chunks(&self) -> bool {
+        self.visits_chunks()
+    }
     /// Visits every matching feature in source painter order: the features and ids a complete
     /// [`FeatureSource::read`] of the same extent gives, in the same order and with the same
     /// skipped count when there is no extent (an extent read through an index may order and skip
@@ -265,7 +568,51 @@ pub trait FeatureSource: Send + Sync {
     fn visit_chunks(&self, _extent: Option<Extent>, _bytes: usize, _visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>) -> Result<Batch> {
         Err(DataError::Unsupported("a source that can't be read a chunk at a time".into()))
     }
+    /// Whether [`FeatureSource::visit_ids_chunks`] is available.
+    fn visits_ids(&self) -> bool {
+        false
+    }
+    /// The features with these ids ([`Feature::id`], in order), visited a chunk at a time in
+    /// source order, as [`FeatureSource::visit_chunks`] visits them: for a read of features
+    /// someone already knows by id. Ids the source doesn't hold are left out.
+    fn visit_ids_chunks(&self, _ids: &[u64], _bytes: usize, _visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>) -> Result<Batch> {
+        Err(DataError::Unsupported("a source that can't be read by feature id".into()))
+    }
+    /// [`FeatureSource::visit_chunks`] for a whole request, its box in the source's own system
+    /// ([`Request::own`]) too (one over the whole plane, [`whole_plane`], reads every feature as a
+    /// map in that system draws them): a source that reads one this way tests each feature's own box
+    /// against it, converting nothing. One that doesn't visits every feature when given a box in
+    /// its own system, never fewer than it holds (its extent, in longitude/latitude, may hold
+    /// less), and reads the extent otherwise (no box, or one in another system).
+    fn visit_request_chunks(&self, req: &Request, bytes: usize, visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>) -> Result<Batch> {
+        // A box in another system is read as if absent, as `Request::own` has it.
+        let in_own = req.own.is_some_and(|(crs, _)| crs == self.coord_crs());
+        self.visit_chunks(if in_own { None } else { req.extent }, bytes, visit)
+    }
     fn info(&self) -> &SourceInfo;
+    /// The coordinate system of the features it gives: a file read in place gives them as the file
+    /// holds them, in its own system (Shapefile, GeoPackage, FlatGeobuf, GeoParquet, GeoJSON); a
+    /// source that converts them (a database or service that answers in longitude/latitude) says
+    /// longitude/latitude, the default. One that wraps another says the other's. A request's
+    /// extent is in longitude/latitude whatever this is.
+    fn coord_crs(&self) -> crate::raster::Crs {
+        crate::raster::Crs::LonLat
+    }
+
+    /// Whether a read ([`FeatureSource::read`]) given its box in the source's own system
+    /// ([`Request::own`]) tests its features against that box (a file read in place, PostGIS), so
+    /// a map in that system keeps its window in map units for it. A complete visit does so only
+    /// where the source says so through [`FeatureSource::visit_request_chunks`]. A source that reads by the longitude/latitude extent
+    /// whatever it is given (another database, a service, a converted copy) says no: its window is
+    /// kept in longitude/latitude, as it reads.
+    fn reads_own_box(&self) -> bool {
+        false
+    }
+    /// The encoding the source's text values are read in, for the notice of those that aren't
+    /// valid in it ([`not_utf8_note`]).
+    fn text_encoding(&self) -> &'static str {
+        "UTF-8"
+    }
     /// Whether features were left out of every read because the coordinate system the source
     /// declares can't place them, so that defining its projection again can't bring them back.
     fn lost_to_crs(&self) -> bool {
@@ -275,6 +622,24 @@ pub trait FeatureSource: Send + Sync {
     /// whole read's `ReadReport::skipped` to count with what reads skip.
     fn skipped_at_open(&self) -> usize {
         0
+    }
+    /// The smallest and largest value of a numeric field across the whole source, when the source
+    /// states them without being read (GeoParquet column statistics); `None` when any part of it
+    /// doesn't, or the field has no value.
+    fn field_range(&self, _field: &str) -> Option<(f64, f64)> {
+        None
+    }
+    /// Whether the source holds more features than the `n` read, asked of it when its count
+    /// ([`SourceInfo::count`]) may be wrong and it can tell without reading them all (a
+    /// GeoPackage's kept count, #2898); `None` when its count is taken as it is, or it can't tell.
+    fn holds_more_than(&self, _n: u64) -> Option<bool> {
+        None
+    }
+    /// Whether the source's notes ([`SourceInfo::notes`]) already count the features it keeps
+    /// with a place that can't be given in longitude/latitude, so a whole read doesn't count them
+    /// again.
+    fn says_unplaced_at_open(&self) -> bool {
+        false
     }
     /// Reads the features a request asks for. A source read by its web address fails with
     /// [`remote::NEED`] until the bytes the read needs are fetched: run it with
@@ -424,7 +789,10 @@ fn open_file_now(file: std::sync::Arc<remote::Remote>) -> Result<Box<dyn Feature
     } else if path.ends_with(".parquet") || path.ends_with(".geoparquet") {
         Ok(Box::new(parquet::ParquetSource::open_remote(file, &name)?))
     } else {
-        Err(DataError::Unsupported(format!("{url}: only FlatGeobuf and GeoParquet are read in place by address")))
+        Err(DataError::Unsupported(crate::diagnostics::message_with_address(
+            url,
+            "only FlatGeobuf and GeoParquet are read in place by address",
+        )))
     }
 }
 
@@ -516,12 +884,36 @@ impl FeatureSource for Fetching {
         self.0.info()
     }
 
+    fn coord_crs(&self) -> crate::raster::Crs {
+        self.0.coord_crs()
+    }
+
+    fn reads_own_box(&self) -> bool {
+        self.0.reads_own_box()
+    }
+
     fn lost_to_crs(&self) -> bool {
         self.0.lost_to_crs()
     }
 
+    fn text_encoding(&self) -> &'static str {
+        self.0.text_encoding()
+    }
+
     fn skipped_at_open(&self) -> usize {
         self.0.skipped_at_open()
+    }
+
+    fn field_range(&self, field: &str) -> Option<(f64, f64)> {
+        self.0.field_range(field)
+    }
+
+    fn holds_more_than(&self, n: u64) -> Option<bool> {
+        self.0.holds_more_than(n)
+    }
+
+    fn says_unplaced_at_open(&self) -> bool {
+        self.0.says_unplaced_at_open()
     }
 
     fn read(&self, req: &Request) -> Result<Batch> {
@@ -542,35 +934,92 @@ pub fn layers(path: &Path) -> Result<Vec<String>> {
 /// source can, otherwise in one read up to [`MAX_LIMIT`]. A larger source, or an incomplete read,
 /// is refused.
 pub fn materialize(src: &dyn FeatureSource) -> Result<(Dataset, ReadReport)> {
-    materialize_within(src, MAX_READ_BYTES)
+    materialize_within(src, MAX_READ_BYTES, None)
 }
 
-/// [`materialize`], with `budget` bytes for a source read a chunk at a time.
-fn materialize_within(src: &dyn FeatureSource, budget: u64) -> Result<(Dataset, ReadReport)> {
+/// [`materialize`] for a caller that can hold only `budget` bytes of features: a larger source is
+/// refused with the error `refusal`. It is refused before it is read when the count it gives says
+/// its rows and their values alone are larger. A source that can be walked whole a chunk at a time
+/// ([`FeatureSource::visits_extent_chunks`], a GeoJSON read in place too) is refused as soon as
+/// what is read passes the budget, having held no more than a chunk, or one larger feature, past
+/// it. A file by its web address that can't be walked is refused before it is read, as neither its
+/// count nor its size says what its geometry and text decode to. Any other source read at once
+/// can't be stopped partway: it is measured once read.
+pub fn materialize_up_to(src: &dyn FeatureSource, budget: u64, refusal: &str) -> Result<(Dataset, ReadReport)> {
     let info = src.info();
-    let (features, skipped) = if src.visits_chunks() { read_chunks(src, budget)? } else { read_at_once(src)? };
+    let row = std::mem::size_of::<Feature>().saturating_add(info.fields.len().saturating_mul(std::mem::size_of::<crate::Value>()));
+    if info.count.is_some_and(|n| n.saturating_mul(row as u64) > budget) {
+        return Err(DataError::Format(refusal.to_string()));
+    }
+    if src.remote().is_some() && !src.visits_extent_chunks() {
+        return Err(DataError::Format(format!(
+            "{}: a file read by its web address can't be read whole within a memory limit: download it and add the file, or use the desktop app",
+            info.name
+        )));
+    }
+    materialize_within(src, budget, Some(refusal))
+}
+
+/// [`materialize`], with `budget` bytes for a source read a chunk at a time. `refusal`, given by a
+/// caller held to the budget, is the error for a source over it: then a source that can only be
+/// walked by extent is walked too, and one read at once is measured against the budget.
+fn materialize_within(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> Result<(Dataset, ReadReport)> {
+    let info = src.info();
+    let batch = if src.visits_chunks() || (refusal.is_some() && src.visits_extent_chunks()) {
+        read_chunks(src, budget, refusal)?
+    } else {
+        let batch = read_at_once(src)?;
+        if let Some(refusal) = refusal
+            && chunk_memory::features_bytes(&batch.features) as u64 > budget
+        {
+            return Err(DataError::Format(refusal.to_string()));
+        }
+        batch
+    };
+    let Batch { features, skipped, unread_dates, rounded_dates, null_text, notes, not_utf8, .. } = batch;
     let mut ds = Dataset::new(info.name.clone(), info.geometry_type, info.fields.clone());
     ds.crs = info.coordinate_system();
-    // A streamed Shapefile skips unconvertible shapes rather than retaining empty geometry.
-    // Once materialized, it must still direct CRS repairs back to the original file.
-    ds.crs_incomplete = (info.format == "Shapefile" && skipped > 0) || src.lost_to_crs();
+    // A shape with no place in longitude/latitude is kept as the source holds it
+    // ([`Reproject::place`]), so only a source that says it lost features to its system leaves
+    // Define Projection unable to place them.
+    ds.crs_incomplete = src.lost_to_crs();
     ds.zm_dropped = info.zm_dropped;
     ds.features = features.into();
-    let report = ReadReport {
+    // Held as the source gives its features, in its own system.
+    ds.held_in = src.coord_crs();
+    let rounded = rounded_dates_note(&info.fields, &rounded_dates);
+    let unread_dates = unread_dates_note(&info.fields, &unread_dates);
+    let mut report = ReadReport {
         skipped: skipped + src.skipped_at_open(),
-        messages: info.notes.iter().map(|n| format!("{}: {n}", info.name)).collect(),
+        messages: info.notes.clone().prefixed(&info.name),
+        synced: None,
+        unread_dates: unread_dates.clone(),
+        rounded_dates: rounded.clone(),
+        extrusion: None,
+        columns_lacking: None,
     };
+    let null_text = null_text_note(&info.fields, &null_text);
+    let not_utf8 = not_utf8_note(&info.fields, &not_utf8, src.text_encoding());
+    report.messages.extend(unread_dates.into_iter().chain(rounded).chain(null_text).map(|n| n.prefixed(&info.name)));
+    report.messages.extend(notes.prefixed(&info.name));
+    report.messages.extend(not_utf8.into_iter().map(|n| n.prefixed(&info.name)));
     if ds.geometry_type == GeometryType::None
         && let Some(g) = ds.features.iter().find_map(|f| f.geometry.as_ref())
     {
         ds.geometry_type = g.kind();
     }
+    // The features kept with a place that can't be given in longitude/latitude, said once, as a
+    // file read whole says them; a source that said them when it was opened isn't counted again.
+    if !src.says_unplaced_at_open() {
+        let notes = ds.kept_unplaced_notes().map_err(DataError::of_conversion)?;
+        report.messages.extend(notes.into_iter().map(|n| format!("{}: {n}", info.name)));
+    }
     Ok((ds, report))
 }
 
-/// Every feature of a source in one read, and the rows it skipped, refusing a source over
-/// [`MAX_LIMIT`] and an incomplete read.
-fn read_at_once(src: &dyn FeatureSource) -> Result<(Vec<Feature>, usize)> {
+/// Every feature of a source in one read, with the rows it skipped and the values it counted
+/// ([`Batch::unread_dates`]), refusing a source over [`MAX_LIMIT`] and an incomplete read.
+fn read_at_once(src: &dyn FeatureSource) -> Result<Batch> {
     let info = src.info();
     let too_many = |n| DataError::Format(format!("{}: the layer has {n} features, more than the {MAX_LIMIT} read at once", info.name));
     // Refuse before reading or allocating a sample when the source already knows its size.
@@ -593,20 +1042,22 @@ fn read_at_once(src: &dyn FeatureSource) -> Result<(Vec<Feature>, usize)> {
     if info.count.is_none() && batch.features.len() >= MAX_LIMIT {
         return Err(DataError::Format(format!("{}: the layer has more features than the {MAX_LIMIT} read at once", info.name)));
     }
-    Ok((batch.features, batch.skipped))
+    Ok(batch)
 }
 
-/// Every feature of a source that can be read a chunk at a time, and the rows it skipped,
-/// refusing the source once its features would hold more than `budget` bytes.
-fn read_chunks(src: &dyn FeatureSource, budget: u64) -> Result<(Vec<Feature>, usize)> {
+/// Every feature of a source that can be read a chunk at a time, with the rows it skipped and the
+/// values it counted, refusing the source once its features would hold more than `budget` bytes,
+/// with the error `refusal` when given.
+fn read_chunks(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> Result<Batch> {
     let info = src.info();
     let row_bytes = std::mem::size_of::<Feature>() as u64;
     let too_large = || {
-        DataError::Format(format!(
-            "{}: the layer needs more than the {} MiB a whole read may hold: clip or filter it first",
-            info.name,
-            budget >> 20
-        ))
+        DataError::Format(match refusal {
+            Some(refusal) => refusal.to_string(),
+            None => {
+                format!("{}: the layer needs more than the {} MiB a whole read may hold: clip or filter it first", info.name, budget >> 20)
+            }
+        })
     };
     let no_memory = || DataError::Format(format!("{}: not enough memory to read the whole layer", info.name));
     // A count that alone is too many rows is refused before reading. It isn't trusted to size the
@@ -633,12 +1084,12 @@ fn read_chunks(src: &dyn FeatureSource, budget: u64) -> Result<(Vec<Feature>, us
         features.extend(chunk);
         Ok(())
     })?;
-    Ok((features, batch.skipped))
+    Ok(Batch { features, ..batch })
 }
 
 /// The geometry type of a source that doesn't declare one, from its first feature.
 pub(crate) fn peek_kind(src: &dyn FeatureSource) -> GeometryType {
-    src.read(&Request { extent: None, limit: 1 })
+    src.read(&Request { extent: None, limit: 1, own: None })
         .ok()
         .and_then(|b| b.features.into_iter().find_map(|f| f.geometry))
         .map(|g| g.kind())
@@ -647,6 +1098,17 @@ pub(crate) fn peek_kind(src: &dyn FeatureSource) -> GeometryType {
 
 fn ext(path: &Path) -> String {
     path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+}
+
+/// The EPSG code a database layer's `crs` gives its geometry when the geometry doesn't say one,
+/// with a note of a shift its WKT gives that the code doesn't apply (#1678). Text without a code is
+/// refused.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn given_epsg(given: &str) -> Result<(u16, Option<String>)> {
+    match Crs::parse(given) {
+        Ok(c) if c.epsg() > 0 => Ok((c.epsg(), crate::raster::wkt::unapplied_note(given, c).map(|note| format!("crs: {note}")))),
+        _ => Err(DataError::Format(format!("'{given}': give the coordinate system as EPSG:<code>"))),
+    }
 }
 
 /// A source's coordinate system: converts its geometry to longitude/latitude and a request's
@@ -659,8 +1121,8 @@ pub(crate) struct Reproject {
 }
 
 impl Reproject {
-    /// For a reader that converts only EPSG codes: a coordinate system declared without one, by
-    /// `authority` and `code` or by a `wkt` definition, when it is another body's
+    /// For [`declared_reproject`]: a coordinate system declared by `authority` and `code` or by a
+    /// `wkt` definition, when it is another body's
     /// ([`crate::raster::planetary::declared`]). `None` when it isn't.
     /// - Its longitude/latitude are read as they are, with a note. The layer keeps the system when
     ///   the definition gives it.
@@ -672,7 +1134,7 @@ impl Reproject {
         authority: Option<&str>,
         code: Option<i64>,
         wkt: Option<&str>,
-        notes: &mut Vec<String>,
+        notes: &mut crate::loss::Notes,
     ) -> Option<Result<Reproject>> {
         use crate::raster::planetary::{Declared, declared};
         Some(match declared(authority, code, wkt)? {
@@ -685,7 +1147,7 @@ impl Reproject {
     }
 
     /// From an EPSG code; an unknown or missing code is taken as longitude/latitude, with a note.
-    pub(crate) fn from_epsg(code: Option<u32>, notes: &mut Vec<String>) -> Reproject {
+    pub(crate) fn from_epsg(code: Option<u32>, notes: &mut crate::loss::Notes) -> Reproject {
         let crs = match code {
             None | Some(0) => Crs::LonLat,
             Some(c) => match Crs::from_epsg(c) {
@@ -693,7 +1155,10 @@ impl Reproject {
                 None => {
                     // Unknown, or one only the desktop app can use (an azimuthal equidistant one in
                     // the web app), which it says.
-                    notes.push(format!("{}; read as longitude/latitude", crate::raster::crs::unusable_epsg(c)));
+                    notes.push(crate::loss::Note::loss(
+                        crate::loss::LossCode::AssumedCrs,
+                        format!("{}; read as longitude/latitude", crate::raster::crs::unusable_epsg(c)),
+                    ));
                     Crs::LonLat
                 }
             },
@@ -703,13 +1168,13 @@ impl Reproject {
 
     /// From a coordinate system; one that can't be converted is taken as longitude/latitude, with
     /// a note.
-    pub(crate) fn from_crs(crs: Crs, notes: &mut Vec<String>) -> Reproject {
+    pub(crate) fn from_crs(crs: Crs, notes: &mut crate::loss::Notes) -> Reproject {
         let t = match crs {
             Crs::LonLat => None,
             other => match other.transformer() {
                 Ok(t) => Some(t),
                 Err(e) => {
-                    notes.push(format!("{e}; read as longitude/latitude"));
+                    notes.push(crate::loss::Note::loss(crate::loss::LossCode::AssumedCrs, format!("{e}; read as longitude/latitude")));
                     None
                 }
             },
@@ -742,20 +1207,107 @@ impl Reproject {
         self.crs.label()
     }
 
-    /// The system as [`SourceInfo::crs`] gives it: a custom one (another body's, declared by a
-    /// definition) by its PROJ definition, which [`SourceInfo::coordinate_system`] reads back as
-    /// that very system, as the Shapefile source does; else its name.
+    /// The system as [`SourceInfo::crs`] gives it ([`Crs::definition_text`]), which
+    /// [`SourceInfo::coordinate_system`] reads back as that very system, as the Shapefile source does.
     pub(crate) fn info_crs(&self) -> String {
-        self.crs.custom_def().map(|d| d.proj4.clone()).unwrap_or_else(|| self.label())
+        self.crs.definition_text()
     }
 
-    /// The geometry in longitude/latitude; `None` when a coordinate can't be converted.
-    pub(crate) fn geometry(&self, g: Geometry) -> Option<Geometry> {
+    /// The system the source's features are given in ([`FeatureSource::coord_crs`]): its own, as
+    /// the file holds them (longitude/latitude for one read as such).
+    pub(crate) fn crs(&self) -> Crs {
+        self.crs
+    }
+
+    /// The geometry converted to longitude/latitude; `None` when a coordinate can't be converted:
+    /// for a source that gives its features there (a database, a GeoPackage table loaded for
+    /// editing), unlike [`Reproject::read`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn to_lonlat_geometry(&self, g: Geometry) -> Option<Geometry> {
         let Some(t) = &self.t else { return Some(g) };
         let mut ok = true;
         let out = g.map_coords(&|c| t.to_lonlat(c).unwrap_or(Coord::new(f64::NAN, f64::NAN)));
         out.for_each_coord(|c| ok &= c.is_finite());
         ok.then_some(out)
+    }
+
+    /// A geometry as the source holds it, kept in its own coordinates ([`Reproject::crs`]), with
+    /// its box in longitude/latitude for a request's extent to test, for a source read by its
+    /// rows (MySQL, SQL Server). A geometry with a place that can't be given in
+    /// longitude/latitude is kept as well, with no box (#2032 C2f-4b): within a read with no
+    /// extent (a whole read) and outside any extent, as [`Reproject::place`] keeps it. For a
+    /// source in another system than longitude/latitude, `None` for one with a coordinate that
+    /// isn't a number, which the reader leaves out and counts. Each coordinate is converted to be
+    /// checked, none is kept converted.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn read(&self, g: Geometry) -> Option<Placed> {
+        let Some(t) = &self.t else {
+            let lonlat = Some(g.extent());
+            return Some(Placed { geometry: g, lonlat });
+        };
+        if !g.is_finite() {
+            return None;
+        }
+        let lonlat = crate::io::places_lonlat_extent(&g, t);
+        Some(Placed { geometry: g, lonlat })
+    }
+
+    /// Whether a geometry read with its box ([`Placed::lonlat`]) is within a request's extent: a
+    /// read with no extent holds every one, one with no place in longitude/latitude none with an
+    /// extent.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn within(lonlat: Option<&Extent>, extent: Option<&Extent>) -> bool {
+        extent.is_none_or(|e| lonlat.is_some_and(|l| l.intersects(e)))
+    }
+
+    /// A geometry as the file holds it, kept in the source's own coordinates, and whether it is
+    /// within `req`; `None` for one with a coordinate that isn't a number, for the reader to
+    /// count. Given the request's box in those coordinates ([`Request::own`]), its own box is
+    /// tested against it, converting nothing. Otherwise its box in longitude/latitude
+    /// ([`Reproject::read`]) is tested against the extent; a geometry with a place that can't be
+    /// given there is kept as well (#2032 C2f-4b), within a read with no extent (a whole read)
+    /// and outside any extent.
+    pub(crate) fn place(&self, g: Geometry, req: &Request) -> Option<Fitted> {
+        if let Some(own) = self.own_box(req) {
+            // A coordinate that isn't a number has no place here either: left out, as `read`
+            // leaves it out, for the reader to count.
+            if !g.is_finite() {
+                return None;
+            }
+            // A box over the whole plane holds every shape, one with no place (an empty part) too.
+            let inside = own == whole_plane() || g.extent().intersects(&own);
+            return Some(Fitted { geometry: g, inside });
+        }
+        if !g.is_finite() {
+            return None;
+        }
+        let Some(e) = req.extent else { return Some(Fitted { geometry: g, inside: true }) };
+        let lonlat = match &self.t {
+            None => Some(g.extent()),
+            Some(t) => {
+                let mut box_ = Some(Extent::EMPTY);
+                g.for_each_coord(|c| match (t.to_lonlat(c).filter(|l| l.is_finite()), &mut box_) {
+                    (Some(l), Some(b)) => b.expand(l),
+                    _ => box_ = None,
+                });
+                box_
+            }
+        };
+        let inside = lonlat.is_some_and(|l| l.intersects(&e));
+        Some(Fitted { geometry: g, inside })
+    }
+
+    /// The request's box in the source's own coordinates, when the asker gave it there
+    /// ([`Request::own`]) and they are projected.
+    pub(crate) fn own_box(&self, req: &Request) -> Option<Extent> {
+        req.own.filter(|(crs, _)| self.t.is_some() && *crs == self.crs).map(|(_, e)| e)
+    }
+
+    /// The request's box in the source's own coordinates, for an index to narrow by: the one the
+    /// asker gave there ([`Request::own`]), else its extent converted
+    /// ([`Reproject::extent_from_lonlat`]); `None` for none, or one that can't be bounded there.
+    pub(crate) fn request_box(&self, req: &Request) -> Option<Extent> {
+        self.own_box(req).or_else(|| req.extent.and_then(|e| self.extent_from_lonlat(&e)))
     }
 
     /// A longitude/latitude geometry in the source's coordinates.
@@ -778,40 +1330,61 @@ impl Reproject {
         }
     }
 
-    /// A longitude/latitude extent in native coordinates.
-    pub(crate) fn extent_from_lonlat(&self, e: &Extent) -> Extent {
+    /// A database's query box: refuse an unbounded view before any whole-table sampling.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn database_extent(&self, e: &Extent) -> Result<Extent> {
+        self.extent_from_lonlat(e)
+            .filter(|n| !n.is_empty() && [n.min_x, n.min_y, n.max_x, n.max_y].iter().all(|v| v.is_finite()))
+            .ok_or_else(unbounded_database_view)
+    }
+
+    /// A longitude/latitude extent in native coordinates, or `None` when the system refuses a
+    /// place on its edge (one it can't bring back, #1925): the edge's other places no longer bound
+    /// what's inside it. Local reads scan and filter geometry; database reads refuse explicitly
+    /// rather than sample the whole table before filtering.
+    pub(crate) fn extent_from_lonlat(&self, e: &Extent) -> Option<Extent> {
         match &self.t {
-            None => *e,
+            None => Some(*e),
             Some(t) => {
                 // Clamp to the valid range first: projections fail near the poles.
                 let c = Extent::new(e.min_x.max(-180.0), e.min_y.max(-89.9), e.max_x.min(180.0), e.max_y.min(89.9));
-                around(&c, |p| t.from_lonlat(p))
+                let refused = std::cell::Cell::new(false);
+                let out = around(&c, |p| {
+                    let q = t.from_lonlat(p);
+                    refused.set(refused.get() || q.is_none());
+                    q
+                });
+                (!refused.get()).then_some(out)
             }
         }
     }
 }
 
-/// A GeoPackage table's `gpkg_spatial_ref_sys` row: organization, its code, and the definition.
+/// A refused database view must not become a whole-table sample before local filtering.
+#[cfg(not(target_arch = "wasm32"))]
+fn unbounded_database_view() -> DataError {
+    DataError::Format("the requested view can't be bounded in the database's coordinate system; choose a smaller view".into())
+}
+
+/// A GeoPackage table's `gpkg_spatial_ref_sys` row: organization, its code, and its WKT
+/// definitions (`definition`, and the WKT2 one when the file has the `gpkg_crs_wkt` extension).
 pub(crate) struct GpkgSrs {
     pub(crate) organization: Option<String>,
     pub(crate) code: Option<i64>,
     pub(crate) definition: Option<String>,
+    /// The WKT2 definition of the `gpkg_crs_wkt` extension (GeoPackage 1.2 and later).
+    pub(crate) definition_12_063: Option<String>,
 }
 
 /// A GeoPackage table's coordinate system, decided the same way on the desktop and in the browser
-/// (#1476): by its EPSG code when its organization is EPSG and the code is known, else by its WKT
-/// definition, else longitude/latitude, with a note. With no row for `srs_id`, it is taken as an
-/// EPSG code only for WGS 84 and Web Mercator, the ids writers commonly use without defining.
-/// Another body's system ([`Reproject::planetary`]) is said, or an error when its coordinates
-/// would be in the wrong place as longitude/latitude.
-pub(crate) fn gpkg_reproject(srs_id: i64, row: Option<GpkgSrs>, notes: &mut Vec<String>) -> Result<Reproject> {
-    // The WKT the row defines the system with, if any. ("undefined", or a writer's "undefined
-    // geographic …", defines nothing.)
-    let definition = row
-        .as_ref()
-        .and_then(|r| r.definition.as_deref())
-        .map(str::trim)
-        .filter(|d| !d.is_empty() && !d.get(..9).is_some_and(|p| p.eq_ignore_ascii_case("undefined")));
+/// (#1476): as its `gpkg_spatial_ref_sys` row declares it ([`declared_reproject`]), else
+/// longitude/latitude, with a note. The row's WKT2 (`definition_12_063`, the `gpkg_crs_wkt`
+/// extension) takes priority over its `definition`, as OGC 12-128r19 F.10 says. With no row for
+/// `srs_id`, it is taken as an EPSG code only for WGS 84 and Web Mercator, the ids writers commonly
+/// use without defining.
+pub(crate) fn gpkg_reproject(srs_id: i64, row: Option<GpkgSrs>, notes: &mut crate::loss::Notes) -> Result<Reproject> {
+    let wkt2 = row.as_ref().and_then(|r| defined(r.definition_12_063.as_deref()));
+    let wkt1 = row.as_ref().and_then(|r| defined(r.definition.as_deref()));
     // An EPSG code: the row's when its organization is EPSG (a table-local id such as 100001
     // isn't one, nor is 0); with no row, or a row naming neither organization nor code nor a
     // definition, the id itself for WGS 84 and Web Mercator only.
@@ -819,53 +1392,173 @@ pub(crate) fn gpkg_reproject(srs_id: i64, row: Option<GpkgSrs>, notes: &mut Vec<
         Some(GpkgSrs { organization: Some(org), code: Some(code), .. }) if org.eq_ignore_ascii_case("epsg") => {
             u32::try_from(*code).ok().filter(|c| *c != 0)
         }
-        Some(GpkgSrs { organization: None, code: None, .. }) if definition.is_none() => {
+        Some(GpkgSrs { organization: None, code: None, .. }) if wkt2.or(wkt1).is_none() => {
             u32::try_from(srs_id).ok().filter(|c| matches!(c, 4326 | 3857))
         }
         None => u32::try_from(srs_id).ok().filter(|c| matches!(c, 4326 | 3857)),
         Some(_) => None,
     };
-    if let Some(crs) = epsg.and_then(Crs::from_epsg) {
-        return Ok(Reproject::from_crs(crs, notes));
-    }
     let what = format!("its coordinate system (srs_id {srs_id})");
-    // Another body's system that can't be converted is told by its definition, or without one by
-    // its organization and code (an IAU one). Its longitude/latitude are read with a notice. Other
-    // coordinates are refused, because they would land in the wrong place. A planetary definition
-    // that `read_wkt` reads is converted like any other, with its own notice.
-    let other_body = |definition: Option<&str>, notes: &mut Vec<String>| {
-        row.as_ref().and_then(|r| Reproject::planetary(&what, r.organization.as_deref(), r.code, definition, notes))
+    let declared = DeclaredCrs {
+        what: &what,
+        organization: row.as_ref().and_then(|r| r.organization.as_deref()),
+        code: row.as_ref().and_then(|r| r.code),
+        epsg,
+        wkt1,
+        wkt2,
     };
-    // Else the WKT the row defines it with: a custom system, or a code this build doesn't know.
-    if let Some(definition) = definition {
-        let crs = match crate::raster::wkt::read_wkt(definition) {
-            Ok((crs, note)) => {
-                notes.extend(note.map(|n| format!("{what}: {n}")));
-                crs
-            }
-            Err(e) => {
-                if let Some(reproject) = other_body(Some(definition), notes) {
-                    return reproject;
-                }
-                notes.push(format!("{what} can't be read ({e}); read as longitude/latitude"));
-                Crs::LonLat
-            }
-        };
-        return Ok(Reproject::from_crs(crs, notes));
-    }
-    if let Some(reproject) = other_body(None, notes) {
+    if let Some(reproject) = declared_reproject(declared, notes) {
         return reproject;
-    }
-    if epsg.is_some() {
-        // A code this build doesn't know, and no definition to fall back on: said by its code.
-        return Ok(Reproject::from_epsg(epsg, notes));
     }
     // Longitude/latitude is what WGS 84 and the spec's "undefined geographic" id 0 mean; any other
     // id, the "undefined cartesian" -1 too, is assumed to be it.
     if srs_id != 0 && srs_id != 4326 {
-        notes.push(format!("its coordinate system (srs_id {srs_id}) has no EPSG code; read as longitude/latitude"));
+        notes.push(crate::loss::Note::loss(
+            crate::loss::LossCode::AssumedCrs,
+            format!("{what} has no EPSG code; read as longitude/latitude"),
+        ));
     }
     Ok(Reproject::from_crs(Crs::LonLat, notes))
+}
+
+/// A definition's text, unless it is empty or "undefined" (or a writer's "undefined geographic
+/// …"), which defines nothing.
+pub(crate) fn defined(d: Option<&str>) -> Option<&str> {
+    d.map(str::trim).filter(|d| !d.is_empty() && !d.get(..9).is_some_and(|p| p.eq_ignore_ascii_case("undefined")))
+}
+
+/// A coordinate system a file declares by an organization's code and WKT definitions, as a
+/// GeoPackage's `gpkg_spatial_ref_sys` row and a FlatGeobuf header's `crs` do.
+#[derive(Clone, Copy)]
+pub(crate) struct DeclaredCrs<'a> {
+    /// What starts a note or an error (`its coordinate system (srs_id 49900)`).
+    pub(crate) what: &'a str,
+    /// The organization and its code, as the file gives them.
+    pub(crate) organization: Option<&'a str>,
+    pub(crate) code: Option<i64>,
+    /// The EPSG code they stand for, if any.
+    pub(crate) epsg: Option<u32>,
+    /// The WKT definition (`definition`), and a WKT2 one that takes priority over it.
+    pub(crate) wkt1: Option<&'a str>,
+    pub(crate) wkt2: Option<&'a str>,
+}
+
+/// A declared coordinate system, read the same way for every format that declares one so
+/// (GeoPackage, FlatGeobuf): by its EPSG code when the code is known, else by its WKT definition,
+/// with a note. The definition comes before the code when it gives another shift to WGS 84 than
+/// the code's, or is another body's system, as a `.prj` comes before its own `AUTHORITY`
+/// ([`read_wkt_over_code`](crate::raster::wkt::read_wkt_over_code)). Another body's system
+/// ([`Reproject::planetary`]) is said, or an error when its coordinates would be in the wrong place
+/// as longitude/latitude. An Earth definition beside another body's IAU code is read, and said.
+/// `None` when there is nothing to read it by: no EPSG code, no definition and no other body's
+/// code; the format then says what its coordinates are taken as.
+pub(crate) fn declared_reproject(declared: DeclaredCrs, notes: &mut crate::loss::Notes) -> Option<Result<Reproject>> {
+    let DeclaredCrs { what, organization, code: declared_code, epsg, wkt1, wkt2 } = declared;
+    let definition = wkt2.or(wkt1);
+    if let Some(code) = epsg
+        && let Some(crs) = Crs::from_epsg(code)
+    {
+        // The method is the WKT2's, or the WKT1's when the WKT2 can't be parsed. Another body's
+        // WKT2 is used even then, so its system is caught as it is without a code (below).
+        let wkt2_named = wkt2.filter(|d| crate::raster::wkt::parses(d) || crate::raster::wkt::planetary_datum(d).is_some());
+        let named = wkt2_named.or(wkt1).or(wkt2);
+        // The definition that counts (the WKT2 when there is one) is said when it can't be parsed,
+        // as it is without a code (below), with what is `used` in its place. One that parses has
+        // its shift compared with the code's, and the code names its system.
+        let which = if wkt2.is_some() { "WKT2 definition" } else { "definition" };
+        let passed_over = |used: &str| {
+            let e = definition.filter(|d| !crate::raster::wkt::parses(d)).and_then(|d| crate::raster::wkt::read_wkt(d).err())?;
+            Some(format!("{what}: its {which} can't be read ({e}), so {used} is used"))
+        };
+        // The definition is read in place of the code when it gives another shift to WGS 84, or is
+        // another body's system, as a `.prj` is read in place of its own `AUTHORITY` (#1677).
+        match named.and_then(|d| crate::raster::wkt::read_wkt_over_code(d, code)) {
+            Some(Ok((crs, note))) => {
+                // Read from the WKT1, in place of a WKT2 that can't be parsed.
+                if wkt2.is_some() && named != wkt2 {
+                    notes.extend(passed_over("its WKT1 definition"));
+                }
+                notes.extend(note.map(|n| format!("{what}: {n}")));
+                return Some(Ok(Reproject::from_crs(crs, notes)));
+            }
+            // Another body's system that can't be read: not returned here, as the definition path
+            // below refuses it, and says a WKT2 it passes over.
+            Some(Err(_)) => {}
+            None => {
+                notes.extend(passed_over(&format!("EPSG:{code}")));
+                if let Some(note) = named.and_then(|d| crate::raster::wkt::projection_compatibility_note(d, crs)) {
+                    notes.push(format!("{what}: using EPSG:{} parameters in preference to the WKT definition; {note}", crs.epsg()));
+                }
+                // A grid the definition gives isn't applied by the code either (#1678).
+                if let Some(note) = named.and_then(|d| crate::raster::wkt::unapplied_note(d, crs)) {
+                    notes.push(format!("{what}: {note}"));
+                }
+                return Some(Ok(Reproject::from_crs(crs, notes)));
+            }
+        }
+    }
+    // Another body's system that can't be converted is told by its definition, or without one by
+    // its organization and code (an IAU one). Its longitude/latitude are read with a notice. Other
+    // coordinates are refused, because they would land in the wrong place. A planetary definition
+    // that `read_wkt` reads is converted like any other, with its own notice.
+    let other_body = |definition: Option<&str>, notes: &mut crate::loss::Notes| {
+        Reproject::planetary(what, organization, declared_code, definition, notes)
+    };
+    // Else the WKT it is defined with: a custom system, or a code this build doesn't know.
+    if let Some(mut definition) = definition {
+        // The definition read is the WKT2 whenever there is one.
+        let from_wkt2 = wkt2.is_some();
+        let mut read = crate::raster::wkt::read_wkt(definition);
+        // A WKT2 this build can't read gives way to the WKT1 definition, which should define the
+        // same system. Said, as the two may differ.
+        if let Err(e) = &read
+            && from_wkt2
+            && let Some(wkt1) = wkt1
+        {
+            // Unless the WKT2 is another body's system that is refused: it is the one that counts.
+            // (One the WKT2 can't tell the coordinates of, as when it can't be parsed, gives way,
+            // so the code isn't asked here: an IAU projected code would refuse a WKT1 that reads.)
+            if let Some(Err(refused)) = Reproject::planetary(what, None, None, Some(definition), &mut crate::loss::Notes::new()) {
+                return Some(Err(refused));
+            }
+            notes.push(format!("{what}: its WKT2 definition can't be read ({e}), so its WKT1 definition is used"));
+            definition = wkt1;
+            read = crate::raster::wkt::read_wkt(wkt1);
+        }
+        let crs = match read {
+            Ok((crs, note)) => {
+                notes.extend(note.map(|n| format!("{what}: {n}")));
+                // An IAU code names another body's system, so an Earth definition read in its
+                // place is said.
+                if !crs.is_planetary()
+                    && let (Some(org), Some(code)) = (organization, declared_code)
+                    && crate::raster::planetary::iau_code(org, code).is_some()
+                {
+                    let system = format!("{}:{code}", org.trim());
+                    notes.push(format!("{what}: its code {system} is another body's, but its definition is the Earth's, which is used"));
+                }
+                crs
+            }
+            Err(e) => {
+                // The WKT2 is asked first: when the WKT1 read in its place can't be read either,
+                // the WKT2 still tells another body's system.
+                if let Some(reproject) = wkt2.into_iter().chain([definition]).find_map(|d| other_body(Some(d), notes)) {
+                    return Some(reproject);
+                }
+                notes.push(crate::loss::Note::loss(
+                    crate::loss::LossCode::AssumedCrs,
+                    format!("{what} can't be read ({e}); read as longitude/latitude"),
+                ));
+                Crs::LonLat
+            }
+        };
+        return Some(Ok(Reproject::from_crs(crs, notes)));
+    }
+    if let Some(reproject) = other_body(None, notes) {
+        return Some(reproject);
+    }
+    // A code this build doesn't know, and no definition to fall back on: said by its code.
+    epsg.map(|_| Ok(Reproject::from_epsg(epsg, notes)))
 }
 
 /// The extent of an extent's edges (sampled, since edges curve when reprojected) through `f`.
@@ -954,11 +1647,27 @@ pub(crate) fn clamp_limit(limit: usize) -> usize {
 }
 
 /// Whether a feature's geometry falls in a request's extent (always true without one).
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn in_request(g: &Geometry, req: &Request) -> bool {
     match &req.extent {
         Some(e) => g.extent().intersects(e),
         None => true,
     }
+}
+
+/// A geometry a source read, in its own coordinates, and its box in longitude/latitude
+/// ([`Reproject::read`]): `None` when a place of it can't be given there.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) struct Placed {
+    pub(crate) geometry: Geometry,
+    pub(crate) lonlat: Option<Extent>,
+}
+
+/// A geometry a source read for a request, in its own coordinates, and whether it is within the
+/// request ([`Reproject::place`]).
+pub(crate) struct Fitted {
+    pub(crate) geometry: Geometry,
+    pub(crate) inside: bool,
 }
 
 /// Makes ring rustls's process-wide crypto provider. SQL Server's client also builds aws-lc-rs
@@ -969,8 +1678,76 @@ pub(crate) fn tls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
+/// Largest custom CA certificate bundle read (`sslrootcert`, `ssl-ca`, `ca`).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const MAX_CA_BYTES: u64 = 1 << 20;
+
+/// How [`read_ca_roots`] treats non-PEM custom CA files.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CaDer {
+    /// PEM only (`sslrootcert`).
+    None,
+    /// Single DER certificate when the file extension is `.der` (`ca`).
+    Extension,
+    /// Single DER certificate regardless of extension when no PEM block header is present (`ssl-ca`).
+    Fallback,
+}
+
+/// Reads and validates a custom CA certificate file (`<= 1 MiB`, regular file, valid PEM or single
+/// DER per `der`), never echoing file contents in an error.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_ca_roots(label: &str, file: &Path, der: CaDer) -> Result<rustls::RootCertStore> {
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
+    use std::io::Read;
+
+    let bad = |msg: &str| DataError::Format(format!("{label} {}: {msg}", file.display()));
+    let io_err = |e: std::io::Error| match e.kind() {
+        std::io::ErrorKind::NotFound => bad("no such file"),
+        std::io::ErrorKind::PermissionDenied => bad("permission denied"),
+        _ => bad("couldn't read file"),
+    };
+    let meta = std::fs::metadata(file).map_err(io_err)?;
+    if !meta.is_file() {
+        return Err(bad("not a file"));
+    }
+    if meta.len() > MAX_CA_BYTES {
+        return Err(bad("file is larger than 1 MB"));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    std::fs::File::open(file).map_err(io_err)?.take(MAX_CA_BYTES + 1).read_to_end(&mut bytes).map_err(io_err)?;
+    if bytes.len() as u64 > MAX_CA_BYTES {
+        return Err(bad("file is larger than 1 MB"));
+    }
+    if bytes.is_empty() {
+        return Err(bad("no certificates"));
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    let pem_bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let has_pem = pem_bytes.windows(10).any(|w| w == b"-----BEGIN");
+    let try_der = match der {
+        CaDer::None => false,
+        CaDer::Extension => !has_pem && file.extension().is_some_and(|e| e.eq_ignore_ascii_case("der")),
+        CaDer::Fallback => !has_pem,
+    };
+    if try_der {
+        roots.add(CertificateDer::from(bytes)).map_err(|_| bad("invalid certificate"))?;
+        return Ok(roots);
+    }
+    for cert in CertificateDer::pem_slice_iter(pem_bytes) {
+        let cert = cert.map_err(|_| bad("invalid certificate"))?;
+        roots.add(cert).map_err(|_| bad("invalid certificate"))?;
+    }
+    if roots.is_empty() {
+        return Err(bad("no certificates"));
+    }
+    Ok(roots)
+}
+
 #[cfg(test)]
-mod tests;
+mod own_box_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 
 pub mod chunk_memory;
 #[cfg(not(target_arch = "wasm32"))]
