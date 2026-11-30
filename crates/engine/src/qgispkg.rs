@@ -852,7 +852,7 @@ const MERCATOR_WKT: &str = r#"PROJCS["WGS 84 / Pseudo-Mercator",GEOGCS["WGS 84",
 /// A raster layer's tiles: `(zoom, column, row, png)`, the zooms, and its bounds in Web Mercator;
 /// none for a raster with nothing to draw. Too many tiles at its own resolution, it is saved a
 /// level or more coarser, and a notice says so.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, reason = "the tuple is read where it is built")]
 fn raster_tiles(
     l: &Layer,
     room: usize,

@@ -119,7 +119,7 @@ pub fn candidates() -> Vec<PathBuf> {
 /// A command for the bridge under `python`, without a console window on Windows, with QGIS's
 /// prefix set where the Python doesn't set it itself (the macOS app bundle).
 fn command(python: &Path, script: &Path, args: &[&str]) -> Command {
-    #[allow(unused_mut)]
+    #[allow(unused_mut, reason = "mutated only on some platforms")]
     let mut c = Command::new(python);
     c.arg(script).args(args);
     // …/QGIS.app/Contents/MacOS/bin/python3 → …/QGIS.app/Contents/MacOS
