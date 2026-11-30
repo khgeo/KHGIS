@@ -231,6 +231,7 @@ layer.addSql sql name? database? password? crs? stream? ran?
 layer.addUrl url bytes? format? name? layer? zoom? x? y? wkt? crs? delimiter? paperSpace? blocks? stream? as? whole? cog? bbox? cellSize? cube? start? end? unit? interval? dates? connection? service? bounds? from? fromDocument? anonymous? coverage? coverageCrs? request?
 layer.addZarr path url variable? index? cells? bbox? crs? name? time? start? end? ran? summary? anonymous?
 layer.aggregation layer? shape size?
+layer.autoStyle layer? labels?
 layer.blend layer? mode
 layer.classStyle layer? value? index? other? color? outline? label?
 layer.classVisible layer? value? index? other? all? visible
