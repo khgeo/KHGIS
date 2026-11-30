@@ -927,7 +927,7 @@ fn add_folder(app: &mut RustGisApp) {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(dir) = rfd::FileDialog::new().set_title(tl!("Add Folder to Favorites")).pick_folder() {
+    if let Some(dir) = crate::filedialog::FileDialog::new().set_title(tl!("Add Folder to Favorites")).pick_folder() {
         let _ = app.run("project.addFolder", json!({"path": dir.display().to_string()}));
     }
 }

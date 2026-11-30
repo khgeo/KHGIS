@@ -1550,7 +1550,7 @@ fn bridge_contents(app: &mut RustGisApp, ui: &mut Ui) {
                     .desired_width(ui.available_width() - 90.0),
             );
             if ui.button(tl!("Browse…")).clicked()
-                && let Some(p) = rfd::FileDialog::new().set_title(tl!("QGIS's Python")).pick_file()
+                && let Some(p) = crate::filedialog::FileDialog::new().set_title(tl!("QGIS's Python")).pick_file()
             {
                 app.ui.qgis.bridge.python = p.display().to_string();
             }
@@ -1657,7 +1657,7 @@ fn bridge_contents(app: &mut RustGisApp, ui: &mut Ui) {
                 egui::TextEdit::singleline(&mut app.ui.qgis.bridge.zip).hint_text("plugin.zip").desired_width(ui.available_width() - 170.0),
             );
             if ui.button(tl!("Browse…")).clicked()
-                && let Some(p) = rfd::FileDialog::new().add_filter("QGIS plugin", &["zip"]).pick_file()
+                && let Some(p) = crate::filedialog::FileDialog::new().add_filter("QGIS plugin", &["zip"]).pick_file()
             {
                 app.ui.qgis.bridge.zip = p.display().to_string();
             }
