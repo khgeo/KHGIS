@@ -9,7 +9,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(inline_js = r#"
 const SIDECARS = ["dbf", "shx", "prj", "cpg"];
 export async function khgis_pick_data(exts, multiple) {
-  if (typeof window.showOpenFilePicker !== "function" || window.self !== window.top) return null;
+  // Under automation (a test's browser) the ordinary picker, which a driver can fill in.
+  if (typeof window.showOpenFilePicker !== "function" || window.self !== window.top || navigator.webdriver) return null;
   const accept = exts.filter((e) => /^[a-z0-9]{1,15}$/i.test(e)).map((e) => "." + e);
   let handles;
   try {

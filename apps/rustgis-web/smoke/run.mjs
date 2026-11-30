@@ -97,7 +97,7 @@ const origin = `http://127.0.0.1:${server.address().port}`;
 // Chrome, headless, offline: every host but the loopback fails to resolve. WebGL2 through
 // SwiftShader, as on a machine without a GPU; WebGPU finds no adapter and the app falls back.
 const browser = spawn(chrome, [
-  "--headless", "--remote-debugging-pipe", `--user-data-dir=${join(work, "profile")}`, "--no-first-run",
+  "--headless", "--enable-automation", "--remote-debugging-pipe", `--user-data-dir=${join(work, "profile")}`, "--no-first-run",
   "--no-default-browser-check", "--no-sandbox", "--window-size=1400,900", "--use-angle=swiftshader",
   "--enable-unsafe-swiftshader", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank",
 ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
