@@ -5074,14 +5074,39 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     } else {
         None
     };
-    // KHGIS: one click styles the layer from its attributes (`layer.autoStyle`).
+    // KHGIS: one Auto Style button. A click styles this layer: as a topographic map draws it when
+    // its name tells what it shows, else from its attributes. Its menu has the other ways: this
+    // layer by its attributes only, or the whole map as one topographic map (`map.topoStyle`).
     if !l.graphics {
         ui.horizontal(|ui| {
-        let resp = ui
-            .button(tl!("Auto Style"))
-            .on_hover_text(tl!("Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back."));
-        if resp.clicked() {
-            match app.run_by_user("layer.autoStyle", json!({"layer": l.id, "lang": crate::khdata::lang()})) {
+            ui.spacing_mut().item_spacing.x = 1.0;
+            let resp = ui.button(tl!("Auto Style")).on_hover_text(tl!(
+                "Style this layer in one click: roads, rivers, land cover, boundaries, places, schools, pagodas, contours or geology as a topographic map draws them, told by the layer's name; any other layer from its attributes (categories by a type or class, graduated colors by a number). Labels by a name. Undo puts the old style back. The arrow has more ways."
+            ));
+            let mut run: Option<(&str, Value)> = None;
+            if resp.clicked() {
+                run = Some(("layer.autoStyle", json!({"layer": l.id, "lang": crate::khdata::lang()})));
+            }
+            ui.menu_button("▾", |ui| {
+                if ui.button(tl!("This Layer by Its Attributes")).clicked() {
+                    run = Some(("layer.autoStyle", json!({"layer": l.id, "topo": false})));
+                    ui.close();
+                }
+                ui.separator();
+                ui.label(egui::RichText::new(tl!("Whole Map as a Topographic Map")).weak());
+                for (palette, label) in [("swiss", "Swiss Colours"), ("usgs", "USGS-like Colours"), ("mono", "Monochrome Print")] {
+                    if ui.button(tl!(label)).clicked() {
+                        run = Some(("map.topoStyle", json!({"palette": palette, "lang": crate::khdata::lang()})));
+                        ui.close();
+                    }
+                }
+            });
+            let Some((id, params)) = run else { return };
+            match app.run_by_user(id, params) {
+                Ok(v) if id == "map.topoStyle" => {
+                    let n = v["styled"].as_array().map_or(0, Vec::len).to_string();
+                    app.session.notify(crate::i18n::fmt("Topographic map: {n} layers styled", &[("n", n.as_str())]), false);
+                }
                 Ok(v) => {
                     let what = match (v["type"].as_str(), v["field"].as_str()) {
                         (Some("topographic"), _) => crate::i18n::fmt("Auto Style: topographic {role}", &[("role", v["roleLabel"].as_str().unwrap_or(""))]),
@@ -5093,20 +5118,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 }
                 Err(e) => app.session.notify(e, true),
             }
-        }
-        let topo = ui
-            .button(tl!("Topographic Map"))
-            .on_hover_text(tl!("Style every layer as one topographic map, as the TopoStyler plugin does: roads cased by class, rivers, water, land cover with patterns, boundaries, places, pagodas, schools, health, contours and geology, told by each layer's name; the layers put in map order. Undo puts it all back."));
-        if topo.clicked() {
-            match app.run_by_user("map.topoStyle", json!({"lang": crate::khdata::lang()})) {
-                Ok(v) => {
-                    let n = v["styled"].as_array().map_or(0, Vec::len).to_string();
-                    app.session.notify(crate::i18n::fmt("Topographic map: {n} layers styled", &[("n", n.as_str())]), false);
-                }
-                Err(e) => app.session.notify(e, true),
-            }
-        }
-    });
+        });
     }
     ui.add_space(4.0);
     if app.ui.qgis_layout {
