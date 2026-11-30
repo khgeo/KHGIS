@@ -595,7 +595,7 @@ pub struct Services {
     pub qgis_layout_default: bool,
     /// The web app: connects the QGIS bridge service at the address given, putting its answer
     /// (the bridge's status, or an error) in the slot.
-    #[allow(clippy::type_complexity, reason = "the tuple is read where it is built")]
+    #[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
     pub qgis_connect: Option<Box<dyn Fn(String, std::sync::Arc<std::sync::Mutex<Option<Result<Value, String>>>>)>>,
     /// Local folders the browser can read (Chrome, Edge), for the Browser panel; `None` on the
     /// desktop (which reads folders itself) and in browsers without folder access.
@@ -667,7 +667,7 @@ pub struct Services {
 
 /// The browser's local folders (`Services::local_folders`): a folder picked once is kept for
 /// later visits; its contents are listed by path (`""` the folder itself, `"a/b"` inside it).
-#[allow(clippy::type_complexity, reason = "the tuple is read where it is built")]
+#[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
 pub struct LocalFolders {
     /// The folders connected before: (id, name) each.
     pub known: Box<dyn Fn(Slot<Result<Vec<(u32, String)>, String>>)>,

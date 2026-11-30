@@ -737,7 +737,7 @@ fn button(ui: &mut Ui, app: &mut RustGisApp, icon: &str, tip: &str, id: &str, pa
 }
 
 /// [`button`], greyed out unless `allowed` too.
-#[allow(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
 fn button_when(ui: &mut Ui, app: &mut RustGisApp, icon: &str, tip: &str, id: &str, params: Value, checked: bool, allowed: bool) {
     let t = Tokens::get(ui.ctx());
     let on = allowed && enabled(app, id);
@@ -1701,7 +1701,6 @@ mod toolbar_tests {
 /// (one KHGIS draws, not the plain square an unknown name gets), no two tools of the toolbars
 /// sharing one, and running a command that exists.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test helpers fail loudly on a broken fixture")]
 mod tool_audit {
     /// The quoted strings after each `prefix` in `src`: up to `n` of them, in order, the first
     /// right after the prefix.

@@ -11,7 +11,7 @@
 //! change* (area-adjusted accuracy and areas with confidence intervals).
 
 // Matrix arithmetic (covariances, inverses, eigenvectors) reads clearest by index.
-#![allow(clippy::needless_range_loop, reason = "matrix arithmetic reads clearest by index")]
+#![expect(clippy::needless_range_loop, reason = "matrix arithmetic reads clearest by index")]
 
 use rustgis_data::raster::Raster;
 use rustgis_geom::Coord;

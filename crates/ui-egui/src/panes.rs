@@ -6385,7 +6385,7 @@ fn manual_breaks(app: &mut RustGisApp, ui: &mut Ui, field: &str, breaks: &[f64],
 /// `hidden`: the opacity of a fill No Fill hides, which its swatch shows ([`hidden_fill_opacity`]);
 /// `outline`: a polygon layer's outline style ([`symbol_rows`]). Whether Shape's «Image…» was
 /// clicked, for the caller to pick the image for its layer.
-#[allow(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
 fn symbol_editor(
     app: &mut RustGisApp,
     ui: &mut Ui,
