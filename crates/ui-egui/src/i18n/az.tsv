@@ -2882,8 +2882,8 @@ Not a GeoLibre project	GeoLibre layihəsi deyil
 Not a number: {fields}	Ədəd deyil: {fields}
 not a picture	şəkil deyil
 not a KHGIS layout	KHGIS tərtibatı deyil
-Not a RustGIS project	KHGIS layihəsi deyil
-not a RustGIS project	KHGIS layihəsi deyil
+Not a KHGIS project	KHGIS layihəsi deyil
+not a KHGIS project	KHGIS layihəsi deyil
 not a UTM or MGRS grid reference	UTM və ya MGRS şəbəkə istinadı deyil
 Not added: a drawn line holds at most 10,000 points	Əlavə edilmədi: çəkilmiş xətt ən çox 10 000 nöqtə saxlayır
 Not applied yet.	Hələ tətbiq olunmayıb.
@@ -3643,8 +3643,8 @@ KHGIS model	KHGIS modeli
 KHGIS or Jupyter notebook	KHGIS və ya Jupyter bloknotu
 KHGIS plugin	KHGIS plagini
 KHGIS presentation	KHGIS təqdimatı
-RustGIS project	KHGIS layihəsi
-RustGIS project template	KHGIS layihə şablonu
+KHGIS project	KHGIS layihəsi
+KHGIS project template	KHGIS layihə şablonu
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS ötən dəfə daxili xəta ilə qarşılaşdı. Təfərrüatlar {path} faylındadır; lütfən, onları xəta hesabatına əlavə edin.
 KHGIS report or report template	KHGIS hesabatı və ya hesabat şablonu
 KHGIS styles	KHGIS üslubları
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Menyunun, panelləri
 The slider's span, step and playback are on View › Time.	Sürgünün aralığı, addımı və oynatma ayarları Görünüş › Zaman bölməsindədir.
 The source changed. Preview the conversion again.	Mənbə dəyişdi. Çevirməni yenidən önizləyin.
 The start-up project {path} didn't open: {error}	{path} başlanğıc layihəsi açılmadı: {error}
-The start-up project {path} isn't a RustGIS project file.	{path} başlanğıc layihəsi KHGIS layihə faylı deyil.
+The start-up project {path} isn't a KHGIS project file.	{path} başlanğıc layihəsi KHGIS layihə faylı deyil.
 The step's layer {name} isn't in the map.	Addımın layı {name} xəritədə yoxdur.
 The store has no variables with two or more dimensions.	Anbarda iki və ya daha çox ölçülü dəyişən yoxdur.
 the store is gone	anbar artıq yoxdur

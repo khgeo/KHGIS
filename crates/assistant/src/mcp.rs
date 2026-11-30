@@ -30,7 +30,7 @@ pub const MAX_SNAPSHOT_WAIT: f64 = 30.0;
 const SNAPSHOT_WAIT: f64 = 5.0;
 
 /// What the model is told about the server when it connects.
-const INSTRUCTIONS: &str = "KHGIS is a desktop GIS. This server holds one RustGIS project in memory and acts on it.\n\
+const INSTRUCTIONS: &str = "KHGIS is a desktop GIS. This server holds one KHGIS project in memory and acts on it.\n\
 - list_layers shows the map. view_map shows it as an image: look after changing it. snapshot adds the view's extent and scale, and can save the image.\n\
 - Every action is a command: search_commands finds one, run_command runs it (navigation, layers, symbology, labels, selection, editing, layouts, export…). run runs several commands at once, as one undo step.\n\
 - Geoprocessing: search_tools, then describe_tool for its parameters, then run_tool; its output is a new layer, or a standalone table.\n\

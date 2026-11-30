@@ -2882,8 +2882,8 @@ Not a GeoLibre project	To nie projekt GeoLibre
 Not a number: {fields}	To nie liczba: {fields}
 not a picture	to nie obraz
 not a KHGIS layout	to nie układ KHGIS
-Not a RustGIS project	To nie jest projekt KHGIS
-not a RustGIS project	to nie projekt KHGIS
+Not a KHGIS project	To nie jest projekt KHGIS
+not a KHGIS project	to nie projekt KHGIS
 not a UTM or MGRS grid reference	to nie jest odniesienie siatki UTM ani MGRS
 Not added: a drawn line holds at most 10,000 points	Nie dodano: rysowana linia może mieć najwyżej 10 000 punktów
 Not applied yet.	Jeszcze nie zastosowano.
@@ -3643,8 +3643,8 @@ KHGIS model	Model KHGIS
 KHGIS or Jupyter notebook	Notatnik KHGIS lub Jupyter
 KHGIS plugin	Wtyczka KHGIS
 KHGIS presentation	Prezentacja KHGIS
-RustGIS project	Projekt KHGIS
-RustGIS project template	Szablon projektu KHGIS
+KHGIS project	Projekt KHGIS
+KHGIS project template	Szablon projektu KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS napotkał ostatnim razem błąd wewnętrzny. Szczegóły są w {path}. Dołącz je do zgłoszenia błędu.
 KHGIS report or report template	Raport lub szablon raportu KHGIS
 KHGIS styles	Style KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Rozmiar menu, paneli
 The slider's span, step and playback are on View › Time.	Zakres, krok i odtwarzanie suwaka znajdują się w Widok › Czas.
 The source changed. Preview the conversion again.	Źródło się zmieniło. Ponownie wyświetl podgląd konwersji.
 The start-up project {path} didn't open: {error}	Projekt startowy {path} nie otworzył się: {error}
-The start-up project {path} isn't a RustGIS project file.	Projekt startowy {path} nie jest plikiem projektu KHGIS.
+The start-up project {path} isn't a KHGIS project file.	Projekt startowy {path} nie jest plikiem projektu KHGIS.
 The step's layer {name} isn't in the map.	Warstwy {name} tego kroku nie ma na mapie.
 The store has no variables with two or more dimensions.	Magazyn nie ma zmiennych o dwóch lub więcej wymiarach.
 the store is gone	magazyn zniknął

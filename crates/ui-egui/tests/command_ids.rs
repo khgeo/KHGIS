@@ -31,6 +31,8 @@ const NOT_IDS: &[&str] = &[
 /// each with why. A literal listed here that the scan no longer finds fails the test, so the list
 /// stays true.
 const EXEMPT: &[(&str, &str)] = &[
+    ("plugin.zip", "a file name hint in the QGIS plugin installer, not a command"),
+    ("script.py", "the file name an RS Lab script is saved as, not a command"),
     ("ui.layoutNudge", "an arrow key on a selected layout element, handled where the key is read (chrome.rs), not a command"),
     ("ui.undoHistory", "the toolbar's Undo History button: a menu, not a command"),
     ("ui.stac.planet", "a Web Data preset: `ui.stac.*` is resolved by `stacui::Preset::from_id`"),

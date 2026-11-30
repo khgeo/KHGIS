@@ -2882,8 +2882,8 @@ Not a GeoLibre project	GeoLibre প্রজেক্ট নয়
 Not a number: {fields}	সংখ্যা নয়: {fields}
 not a picture	ছবি নয়
 not a KHGIS layout	KHGIS layout নয়
-Not a RustGIS project	KHGIS প্রজেক্ট নয়
-not a RustGIS project	RustGIS project নয়
+Not a KHGIS project	KHGIS প্রজেক্ট নয়
+not a KHGIS project	KHGIS project নয়
 not a UTM or MGRS grid reference	UTM বা MGRS গ্রিড রেফারেন্স নয়
 Not added: a drawn line holds at most 10,000 points	যোগ করা হয়নি: আঁকা রেখায় সর্বোচ্চ 10,000টি বিন্দু থাকতে পারে
 Not applied yet.	এখনও প্রয়োগ করা হয়নি।
@@ -3643,8 +3643,8 @@ KHGIS model	KHGIS মডেল
 KHGIS or Jupyter notebook	KHGIS বা Jupyter notebook
 KHGIS plugin	KHGIS প্লাগইন
 KHGIS presentation	KHGIS প্রেজেন্টেশন
-RustGIS project	KHGIS প্রকল্প
-RustGIS project template	KHGIS প্রকল্প টেমপ্লেট
+KHGIS project	KHGIS প্রকল্প
+KHGIS project template	KHGIS প্রকল্প টেমপ্লেট
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	গতবার KHGIS একটি অভ্যন্তরীণ ত্রুটিতে পড়েছিল। বিবরণ {path}-এ আছে; bug report-এ যুক্ত করুন।
 KHGIS report or report template	KHGIS report বা report template
 KHGIS styles	KHGIS স্টাইল
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	মেনু, প্
 The slider's span, step and playback are on View › Time.	স্লাইডারের পরিসর, ধাপ ও প্লেব্যাক দেখুন › সময়-এ আছে।
 The source changed. Preview the conversion again.	উৎস বদলে গেছে। রূপান্তরের প্রিভিউ আবার দেখুন।
 The start-up project {path} didn't open: {error}	Startup project {path} খোলা যায়নি: {error}
-The start-up project {path} isn't a RustGIS project file.	Startup project {path} RustGIS project file নয়।
+The start-up project {path} isn't a KHGIS project file.	Startup project {path} KHGIS project file নয়।
 The step's layer {name} isn't in the map.	ধাপের layer {name} মানচিত্রে নেই।
 The store has no variables with two or more dimensions.	Store-এ দুই বা তার বেশি dimension-যুক্ত কোনো variable নেই।
 the store is gone	Store আর নেই

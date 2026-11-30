@@ -316,7 +316,7 @@ const OPEN_ITEMS: &[(&str, &str, &[&str], &str, &str)] = &[
     ("geolibreProject", "project.importGeolibre", GEOLIBRE_EXTS, "GeoLibre project", "geolibre"),
     ("qgisProject", "project.importQgis", &["qgs", "qgz"], "QGIS project", "qgisProject"),
     ("qgisStyle", "style.importQgis", &["qml"], "QGIS layer style", "item"),
-    ("template", "project.fromTemplate", &["rgistemplate"], "RustGIS project template", "item"),
+    ("template", "project.fromTemplate", &["rgistemplate"], "KHGIS project template", "item"),
     ("task", "task.import", &["rgistask"], "KHGIS task", "item"),
     ("bookmarks", "bookmark.import", &["rgisbookmarks"], "KHGIS bookmarks", "item"),
     ("report", "report.open", &["rgisreport", "rgisrpttemplate"], "KHGIS report or report template", "item"),
@@ -6472,7 +6472,7 @@ impl RustGisApp {
             {
                 return Err(tl!("Embedded sessions open peer project JSON only").into());
             }
-            let text = std::str::from_utf8(bytes).map_err(|_| tl!("Not a RustGIS project").to_string())?;
+            let text = std::str::from_utf8(bytes).map_err(|_| tl!("Not a KHGIS project").to_string())?;
             self.open_peer_text(text)?;
             self.map.invalidate();
             return Ok(Value::Null);
@@ -6490,7 +6490,7 @@ impl RustGisApp {
         let text = if package {
             rustgis_engine::cmd::items::package_text(bytes)?
         } else {
-            std::str::from_utf8(bytes).map_err(|_| tl!("Not a RustGIS project").to_string())?.to_string()
+            std::str::from_utf8(bytes).map_err(|_| tl!("Not a KHGIS project").to_string())?.to_string()
         };
         let mut p = json!({"text": text, "package": package});
         if let Some(f) = file.filter(|_| !package) {
@@ -10567,7 +10567,7 @@ mod download_service_tests {
         app.run("presentation.mapPage", json!({})).unwrap();
         let map = app.session.map().name.clone();
         app.session.project.name = "Atlas".into();
-        app.ui.web_file = Some("Atlas.rgis".into());
+        app.ui.web_file = Some("Atlas.kgis".into());
         for (id, params, file) in [
             ("ui.exportLayer", json!({"layer": "Cities/Towns", "format": "geojson"}), "Cities_Towns.geojson".to_string()),
             ("ui.exportLayer", json!({"layer": "Cities/Towns", "format": "shp"}), "Cities_Towns.zip".into()),
@@ -10579,7 +10579,7 @@ mod download_service_tests {
             ("ui.saveLayout", json!({}), "Page.rgislayout".into()),
             ("ui.exportReport", json!({}), "List.pdf".into()),
             ("ui.exportPresentation", json!({}), "Slides.html".into()),
-            ("ui.save", json!({}), "Atlas.rgis".into()),
+            ("ui.save", json!({}), "Atlas.kgis".into()),
         ] {
             app.session.active_layer = dem;
             app.session.active_layout = Some(0);
@@ -11058,7 +11058,7 @@ mod peer_output_tests {
         let pkg_bytes = rustgis_engine::data::zip::write(&[("other.rgis".into(), other_text.as_bytes().to_vec())]).unwrap();
 
         for (file, bytes, expected_web_file) in [
-            ("other.rgis", other_text.as_bytes(), Some("other.rgis")),
+            ("other.rgis", other_text.as_bytes(), Some("other.kgis")),
             ("other.rgispkg", pkg_bytes.as_slice(), None),
             ("other.rgistemplate", other_text.as_bytes(), None),
         ] {

@@ -246,7 +246,7 @@ pub fn commands() -> Vec<C> {
                 Ok(proj) => proj,
                 Err(error) => {
                     super::connections::restore_active(s);
-                    return Err(error.replace("RustGIS project", "KHGIS template").replace("this project ", "this template "));
+                    return Err(error.replace("KHGIS project", "KHGIS template").replace("this project ", "this template "));
                 }
             };
             proj.name = name;
@@ -683,7 +683,7 @@ fn import_maps(s: &mut Session, p: &Value) -> CmdResult {
 /// said to be none of them, not only a failed project. Other refusals (such as "Update KHGIS")
 /// are kept as they are.
 fn not_a(error: String, kinds: &str) -> String {
-    match error.strip_prefix("not a RustGIS project: ") {
+    match error.strip_prefix("not a KHGIS project: ") {
         Some(why) => format!("not a KHGIS {kinds}: {why}"),
         None => error,
     }
@@ -899,7 +899,7 @@ fn package_project(s: &mut Session, notes: &mut rustgis_data::loss::Notes, out: 
     // Offline areas are maps too, and their copies keep a streamed layer's source and the tiles.
     let linked = left_linked("Package Project", p.maps.iter().chain(p.offline_areas.iter().map(|a| &a.data)));
     let name = p.name.clone();
-    let readme = format!("{} — a RustGIS project package.\nOpen it with KHGIS (Project › Open), or unzip it for {}.rgis.\n", name, name);
+    let readme = format!("{} — a KHGIS project package.\nOpen it with KHGIS (Project › Open), or unzip it for {}.rgis.\n", name, name);
     // The package as unzipped, the README with it, within what a zip and a project may hold.
     let limit = crate::project::max_bytes().min(rustgis_data::zip::MAX_TOTAL as u64);
     let room = limit.saturating_sub(readme.len() as u64);
@@ -1906,8 +1906,8 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("layer", "rgislyr", "KHGIS layer file"),
     ("styles", "rgisstyle", "KHGIS styles"),
     ("ramps", "rgisramp", "KHGIS colour ramps"),
-    ("template", "rgistemplate", "RustGIS project template"),
-    ("projectPackage", "rgispkg", "RustGIS project package"),
+    ("template", "rgistemplate", "KHGIS project template"),
+    ("projectPackage", "rgispkg", "KHGIS project package"),
     ("fieldPackage", "rgisfield", "KHGIS field package"),
     ("mapPackage", "rgismpk", "KHGIS map package"),
     ("mobilePackage", "rgismpk", "KHGIS mobile map package"),

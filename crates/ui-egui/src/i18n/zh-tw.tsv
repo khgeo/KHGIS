@@ -92,7 +92,7 @@ A map, feature or coverage service's address: WMS, WMTS, WFS, WCS, OGC API Featu
 A message takes at most {n} pictures	一則訊息最多可附 {n} 張圖片
 A name or EPSG code, WKT or a PROJ string; empty: the map's own when it is projected, else the UTM zone at the view's centre	名稱或 EPSG 代碼、WKT 或 PROJ 字串；留空：已投影時使用地圖本身的坐標系統，否則使用檢視中心的 UTM 分帶
 a name, or owner/name such as giswqs/geospatial	名稱，或 owner/name 形式，例如 giswqs/geospatial
-A named endpoint you can reuse. Keys are kept until RustGIS closes unless you choose to remember them on this computer; the connection itself never keeps them.	可重複使用的命名端點。除非選擇在此電腦上記住，否則金鑰保留到 RustGIS 關閉為止；連線本身從不儲存金鑰。
+A named endpoint you can reuse. Keys are kept until KHGIS closes unless you choose to remember them on this computer; the connection itself never keeps them.	可重複使用的命名端點。除非選擇在此電腦上記住，否則金鑰保留到 KHGIS 關閉為止；連線本身從不儲存金鑰。
 A named endpoint you can reuse. Passwords and keys last for this session unless you choose to remember them on this computer; the connection itself never keeps them.	可重複使用的具名端點。密碼和金鑰僅在本次工作階段中有效，除非您選擇在此電腦上記住它們；連線本身從不保存它們。
 A named endpoint you can reuse. Passwords last for this session unless you choose to remember them in this computer's password store.	可重複使用的命名端點。除非選擇在此電腦的密碼存放區中記住，否則密碼僅在本次工作階段中有效。
 A new GeoPackage	新的 GeoPackage
@@ -103,7 +103,7 @@ A password or token in the address was left out of the saved connection definiti
 A picture of the results is left out: {first}	結果圖片已省略：{first}
 A place or an address	地點或地址
 A PNG, JPEG or SVG file as the marker	作為標記的 PNG、JPEG 或 SVG 檔案
-A PostgreSQL/PostGIS connection (host=… port=… dbname=… user=…, or a postgresql:// address), a MySQL or MariaDB address (mysql://user@host:3306/database), a SQL Server address (mssql://user@host:1433/database) or a DuckDB file. PostGIS, MySQL, MariaDB and SQL Server tables are read live, large ones a view at a time; the password is kept until RustGIS closes, never in the project.	PostgreSQL/PostGIS 連線（host=… port=… dbname=… user=…，或 postgresql:// 位址）、MySQL 或 MariaDB 位址（mysql://user@host:3306/database）、SQL Server 位址（mssql://user@host:1433/database），或 DuckDB 檔案。PostGIS、MySQL、MariaDB 和 SQL Server 的資料表會即時讀取，大型資料表一次讀取一個畫面範圍；密碼只保留到 RustGIS 關閉，不會存入專案。
+A PostgreSQL/PostGIS connection (host=… port=… dbname=… user=…, or a postgresql:// address), a MySQL or MariaDB address (mysql://user@host:3306/database), a SQL Server address (mssql://user@host:1433/database) or a DuckDB file. PostGIS, MySQL, MariaDB and SQL Server tables are read live, large ones a view at a time; the password is kept until KHGIS closes, never in the project.	PostgreSQL/PostGIS 連線（host=… port=… dbname=… user=…，或 postgresql:// 位址）、MySQL 或 MariaDB 位址（mysql://user@host:3306/database）、SQL Server 位址（mssql://user@host:1433/database），或 DuckDB 檔案。PostGIS、MySQL、MariaDB 和 SQL Server 的資料表會即時讀取，大型資料表一次讀取一個畫面範圍；密碼只保留到 KHGIS 關閉，不會存入專案。
 A previously saved key is still kept unencrypted in the app's preferences until it can be moved to the system keychain.	之前儲存的金鑰在可以移入系統鑰匙圈之前，仍以未加密形式儲存在應用程式偏好設定中。
 A project keeps at least one map	專案至少保留一個地圖
 A project save is already in progress.	專案已在儲存中。
@@ -145,8 +145,8 @@ A Zarr variable's values through time at points clicked on the map.	地圖上點
 A5 Grid	A5 網格
 About	關於
 About plugins	關於外掛
-About RustGIS	關於 RustGIS
-About RustGIS.	關於 RustGIS。
+About KHGIS	關於 KHGIS
+About KHGIS.	關於 KHGIS。
 Above	上方
 Above Left	左上方
 Above Right	右上方
@@ -346,8 +346,8 @@ Agent threads	代理程式執行緒
 Agent threads stopped: {n}.	已停止的代理程式執行緒：{n}。
 Agent work	Agent work
 Agents have full access: they may run scripts, tasks, models and plugins. Click to stop the MCP relay	代理程式擁有完全存取權限：它們可以執行指令碼、任務、模型和外掛。點選以停止 MCP 中繼
-Agents on this computer can still control RustGIS: that isn't part of the extension. Click its status in the status bar to stop it.	這部電腦上的代理程式仍可控制 RustGIS：這不屬於此擴充功能。若要停止，請點選狀態列中它的狀態。
-Agents on this computer that connect (Claude Code, Codex, Cursor and others) work on the map open here, with RustGIS's tools: they can open and save files and use the web. Scripts and plugin management stay off.	已連線的本機代理程式（Claude Code、Codex、Cursor 等）使用 RustGIS 的工具處理此處開啟的地圖：它們可以開啟和儲存檔案並使用網路。指令碼和外掛管理保持關閉。
+Agents on this computer can still control KHGIS: that isn't part of the extension. Click its status in the status bar to stop it.	這部電腦上的代理程式仍可控制 KHGIS：這不屬於此擴充功能。若要停止，請點選狀態列中它的狀態。
+Agents on this computer that connect (Claude Code, Codex, Cursor and others) work on the map open here, with KHGIS's tools: they can open and save files and use the web. Scripts and plugin management stay off.	已連線的本機代理程式（Claude Code、Codex、Cursor 等）使用 KHGIS 的工具處理此處開啟的地圖：它們可以開啟和儲存檔案並使用網路。指令碼和外掛管理保持關閉。
 Agents then run commands, change files and use the web on this computer without asking you.	代理程式將不經詢問就在這台電腦上執行命令、變更檔案並使用網路。
 Aggregate Points to A5	將點聚合到 A5
 Aggregate Points to Grid	將點聚合到網格
@@ -375,7 +375,7 @@ Allow Feature Selection	允許圖徵選取
 Allow only certain combinations of values across fields.	僅允許欄位間的特定值組合。
 Allow such actions for this conversation	在本次對話中允許此類操作
 Allow this action?	允許此操作？
-Allow this agent's RustGIS action?	允許此代理程式的 RustGIS 操作？
+Allow this agent's KHGIS action?	允許此代理程式的 KHGIS 操作？
 Along lines	沿線
 Along Selected Line	沿所選線
 Alt+	Alt+
@@ -387,7 +387,7 @@ Alternating bar	交替條
 Altitude	高度角
 Always allow	一律允許
 Amazon S3	Amazon S3
-Amazon S3, or an S3-compatible service (MinIO, Cloudflare R2, Wasabi…) by its endpoint. Keys are kept until RustGIS closes; a saved connection keeps its name, endpoint and region, never its secret.	Amazon S3，或透過端點指定的 S3 相容服務（MinIO、Cloudflare R2、Wasabi…）。金鑰保留到 RustGIS 關閉為止；儲存的連線只儲存其名稱、端點和區域，從不儲存私密金鑰。
+Amazon S3, or an S3-compatible service (MinIO, Cloudflare R2, Wasabi…) by its endpoint. Keys are kept until KHGIS closes; a saved connection keeps its name, endpoint and region, never its secret.	Amazon S3，或透過端點指定的 S3 相容服務（MinIO、Cloudflare R2、Wasabi…）。金鑰保留到 KHGIS 關閉為止；儲存的連線只儲存其名稱、端點和區域，從不儲存私密金鑰。
 Ambient	環境光
 amenity=cafe, shop	amenity=cafe, shop
 An agent on this computer asks to:	這台電腦上的一個代理程式請求：
@@ -461,7 +461,7 @@ Arrange	排列
 Arrange Element	排列元素
 Arrow	箭頭
 Arrowheads	箭頭樣式
-Ask a question about your data, or describe what to do with the map. The assistant runs RustGIS commands for you; every change can be undone.	提出有關資料的問題，或描述要對地圖進行的操作。助理會為您執行 RustGIS 命令；每項變更都可以復原。
+Ask a question about your data, or describe what to do with the map. The assistant runs KHGIS commands for you; every change can be undone.	提出有關資料的問題，或描述要對地圖進行的操作。助理會為您執行 KHGIS 命令；每項變更都可以復原。
 Ask about the map, or tell it what to do…	詢問有關地圖的問題，或告訴它要做什麼…
 Ask about your data, or tell the assistant what to do with the map.	詢問有關資料的問題，或告訴助理要對地圖做什麼。
 Ask OpenRouter to exclude endpoints that collect request data. Turning this off permits more endpoints, subject to your OpenRouter account settings.	要求 OpenRouter 排除會收集請求資料的端點。關閉後可使用更多端點，視您的 OpenRouter 帳戶設定而定。
@@ -908,7 +908,7 @@ Color Vision Simulator	色覺模擬器
 Colorbar	色帶圖例
 Colormap	色彩對映表
 Colors from the raster's own color table.	使用網格本身色表中的顏色。
-Colour ramps (RustGIS, QGIS, GDAL, GMT)	色帶（RustGIS、QGIS、GDAL、GMT）
+Colour ramps (KHGIS, QGIS, GDAL, GMT)	色帶（KHGIS、QGIS、GDAL、GMT）
 Column Statistics	欄統計
 Columns	欄
 Combinations from the box above, one per line	上方框中的組合，每行一個
@@ -1204,7 +1204,7 @@ Delete selected rows	刪除所選列
 Delete Style	刪除樣式
 Delete Task	刪除任務
 Delete Task Step	刪除任務步驟
-Delete the GeoLibre runner that RustGIS installed. Install it again at any time.	刪除 RustGIS 安裝的 GeoLibre 執行器。可隨時重新安裝。
+Delete the GeoLibre runner that KHGIS installed. Install it again at any time.	刪除 KHGIS 安裝的 GeoLibre 執行器。可隨時重新安裝。
 Delete the layout {name}?	刪除圖面配置 {name}？
 Delete the map {name}?	刪除地圖 {name}？
 Delete the selected features.	刪除所選圖徵。
@@ -1490,7 +1490,7 @@ Elevation	高程
 Elevation model	高程模型
 Elevation profiles along lines, cross sections and more.	沿線高程剖面、橫斷面等。
 Elevation Raster	高程網格
-Eligible requests in RustGIS use your ChatGPT plan. You can manage usage in ChatGPT settings.	RustGIS 中符合條件的請求會使用您的 ChatGPT 方案。您可以在 ChatGPT 設定中管理用量。
+Eligible requests in KHGIS use your ChatGPT plan. You can manage usage in ChatGPT settings.	KHGIS 中符合條件的請求會使用您的 ChatGPT 方案。您可以在 ChatGPT 設定中管理用量。
 Ellipse	橢圓
 Embedded sessions open peer project JSON only	嵌入式工作階段只能開啟對等專案 JSON
 Embedded sessions receive projects from the host page	嵌入式工作階段從宿主頁面接收專案
@@ -1639,7 +1639,7 @@ Exports contain ordinary polygons and feature properties. Image/grid choices and
 Export…	匯出…
 Expression	運算式
 Extensions	擴充功能
-Extensions are optional parts of RustGIS: nothing to download. Turn one off to hide its buttons and commands.	擴充功能是 RustGIS 的可選部分：無需下載。關閉某個擴充功能可隱藏其按鈕和命令。
+Extensions are optional parts of KHGIS: nothing to download. Turn one off to hide its buttons and commands.	擴充功能是 KHGIS 的可選部分：無需下載。關閉某個擴充功能可隱藏其按鈕和命令。
 Extensions…	擴充功能…
 Extent	範圍
 Extent in	範圍坐標系統
@@ -1747,7 +1747,7 @@ Find any command by name (Ctrl+K).	依名稱尋找任何命令（Ctrl+K）。
 Find each tile's file of every year; Add years shows them as one layer that follows the time slider	尋找每個圖磚在各年份的檔案；新增年份會將它們顯示為一個隨時間滑桿變化的圖層
 Find Items	尋找項目
 Find Place	尋找地點
-Find plugins in the RustGIS plugin registry.	在 RustGIS 外掛庫中尋找外掛。
+Find plugins in the KHGIS plugin registry.	在 KHGIS 外掛庫中尋找外掛。
 Find Similar	尋找相似圖徵
 Find Tools	尋找工具
 Finding routes…	正在查詢路線…
@@ -1797,7 +1797,7 @@ Follow the time slider	跟隨時間滑桿
 Font	字型
 font URL has no file name	字型 URL 中沒有檔案名稱
 for a store that doesn't say	用於未註明的儲存
-For ArcGIS Online, the client ID is RustGIS's own app. For an ArcGIS Enterprise portal, register an OAuth app on it (Content › New item › Developer credentials) whose redirect URL is {redirect}, and give its client ID.	對於 ArcGIS Online，用戶端 ID 是 RustGIS 內建的應用程式。對於 ArcGIS Enterprise 入口網站，請在入口網站上註冊一個 OAuth 應用程式（內容 › 新增項目 › 開發者憑證），其重新導向網址為 {redirect}，並填寫其用戶端 ID。
+For ArcGIS Online, the client ID is KHGIS's own app. For an ArcGIS Enterprise portal, register an OAuth app on it (Content › New item › Developer credentials) whose redirect URL is {redirect}, and give its client ID.	對於 ArcGIS Online，用戶端 ID 是 KHGIS 內建的應用程式。對於 ArcGIS Enterprise 入口網站，請在入口網站上註冊一個 OAuth 應用程式（內容 › 新增項目 › 開發者憑證），其重新導向網址為 {redirect}，並填寫其用戶端 ID。
 For img1.tiff, suggest img1.geojson. Choose the location in the save dialog.	對於 img1.tiff，建議使用 img1.geojson。請在儲存對話框中選擇位置。
 for the layers that change with time, as they list their times (2024-06-01, 1995)	用於隨時間變化的圖層，依其列出時間的形式（2024-06-01、1995）
 Forest	森林
@@ -1808,7 +1808,7 @@ Forget Saved Password	清除已儲存的密碼
 Forget this plugin: the app stops trying to load it at start.	移除此外掛：應用程式啟動時將不再嘗試載入它。
 Forgets the sign-in, deletes the one remembered on this computer and empties the download cache.	忘記登入，刪除此電腦上記住的登入，並清空下載快取。
 Format	格式
-Found: {names}. An agent works on this map through RustGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › RustGIS › Agent work. It asks you before each action.	已找到：{names}。代理程式透過 RustGIS 的工具和它自己的工具（網路、指令碼、檔案）處理這張地圖，在它自己的資料夾中工作，該資料夾儲存在 文件 › RustGIS › Agent work 中。每次操作前都會徵求您的同意。
+Found: {names}. An agent works on this map through KHGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › KHGIS › Agent work. It asks you before each action.	已找到：{names}。代理程式透過 KHGIS 的工具和它自己的工具（網路、指令碼、檔案）處理這張地圖，在它自己的資料夾中工作，該資料夾儲存在 文件 › KHGIS › Agent work 中。每次操作前都會徵求您的同意。
 Fr	五
 Frame rate	影格率
 Frame rate, draw time, data size and memory.	影格率、繪製時間、資料大小和記憶體。
@@ -2026,7 +2026,7 @@ How far the label sits from the line, to the text's nearest edge; 0 is on the li
 How many cells around each cell its height is compared with, from 1 to 32	每個網格單元與其周圍多少個網格單元比較高度，範圍 1 到 32
 How much of each zone each class of polygons covers, with the classes' totals shared out to the zones by area.	每類多邊形覆蓋各分區的面積，各類的總計依面積分配到各分區。
 How much the sky each cell sees, over the terrain around it, scales its ambient light, from 0 (not at all) to 1	每個網格單元越過周圍地形能看到的天空比例，對其環境光的縮放程度，從 0（完全不）到 1
-How often RustGIS keeps a copy of unsaved work, to offer it back after a crash.	RustGIS 保留未儲存工作副本的頻率，以便在異常終止後提供復原。
+How often KHGIS keeps a copy of unsaved work, to offer it back after a crash.	KHGIS 保留未儲存工作副本的頻率，以便在異常終止後提供復原。
 How soft the edges of the cast shadows are: half the sun's apparent size, from 0.5° (crisp) to 15°	投射陰影邊緣的柔和程度：太陽視直徑的一半，從 0.5°（清晰）到 15°
 How the ground between the observer and a cell is read: the cell each point falls in, or between the cells' centres. Between cells is an estimate too, but closer on ground that bulges, a hill seen from its top, where the nearest cell can hide cells just inside the horizon.	觀察點與網格單元之間的地面如何讀取：取每個點所落入的網格單元，或在網格單元中心之間內插。「網格單元之間」同樣是估計值，但在隆起的地面上更接近實際，例如從山頂看山時，最近的網格單元可能會遮擋剛好位於地平線以內的網格單元。
 How the layer's colours combine with the tile layers and basemap beneath.	圖層顏色與下方圖磚圖層和底圖的混合方式。
@@ -2113,7 +2113,7 @@ In place, holding a {w} × {h} overview	就地，保留 {w} × {h} 概覽
 In Progress	進行中
 in progress	進行中
 In project	在專案中
-In RustGIS, it can:	在 RustGIS 中，它可以：
+In KHGIS, it can:	在 KHGIS 中，它可以：
 In the browser, pick the .shp and .dbf together, with any sidecars, or pick a ZIP. The override applies to every Shapefile in the ZIP.	在瀏覽器中，請同時選擇 .shp 和 .dbf 及所有附屬檔案，或選擇一個 ZIP。該覆蓋設定適用於 ZIP 中的每個 Shapefile。
 In the coordinate system's units, or degrees without one	使用坐標系統的單位，無坐標系統時使用度
 In the coordinate system's units: metres for UTM.	以坐標系統單位表示：UTM 為公尺。
@@ -2236,7 +2236,7 @@ its data or pending edits changed; confirm Reload Data again	其資料或待處�
 its data source changed	其資料來源已變更
 its default	預設值
 Its default: {default}. Its times: {times}	預設值：{default}。時間：{times}
-Its firewall ({firewall}) blocked RustGIS. The service may only allow some applications: contact its administrator and send them the details below.	其防火牆（{firewall}）阻止了 RustGIS。該服務可能只允許部分應用程式存取：請聯絡其管理員並將以下詳細資訊傳送給他們。
+Its firewall ({firewall}) blocked KHGIS. The service may only allow some applications: contact its administrator and send them the details below.	其防火牆（{firewall}）阻止了 KHGIS。該服務可能只允許部分應用程式存取：請聯絡其管理員並將以下詳細資訊傳送給他們。
 its layer was removed	其圖層已被移除
 Its own colour for its text and lines; off, the default dark grey	其文字和線條使用自己的顏色；關閉時使用預設深灰色
 its shape	其形狀
@@ -2279,8 +2279,8 @@ Keep Tool	保持工具
 Keep value	保留值
 Keeps the access key ID and secret access key in this computer's credential store, never in the connection or the project.	將存取金鑰 ID 和私密存取金鑰儲存在此電腦的認證存放區中，從不儲存在連線或專案中。
 Keeps the parts of two polygon layers that only one of them covers, with that layer's attributes.	保留兩個多邊形圖層中僅一方覆蓋的部分，並帶有該圖層的屬性。
-Keeps the token in the system's credential store, so it is there when RustGIS starts again. Unticked, a token remembered before is deleted when you save another.	將權杖儲存在系統認證存放區中，以便 RustGIS 再次啟動時仍可使用。取消勾選後，儲存其他權杖時會刪除之前記住的權杖。
-Keeps the username and password in the system's credential store, so RustGIS signs in by itself when it starts again. Not for an account with two-factor authentication. Unticked, a sign-in remembered before is deleted when you sign in.	將使用者名稱和密碼保存在系統的認證存放區中，讓 RustGIS 再次啟動時自動登入。不適用於啟用雙重驗證的帳戶。未勾選時，登入會刪除先前記住的登入。
+Keeps the token in the system's credential store, so it is there when KHGIS starts again. Unticked, a token remembered before is deleted when you save another.	將權杖儲存在系統認證存放區中，以便 KHGIS 再次啟動時仍可使用。取消勾選後，儲存其他權杖時會刪除之前記住的權杖。
+Keeps the username and password in the system's credential store, so KHGIS signs in by itself when it starts again. Not for an account with two-factor authentication. Unticked, a sign-in remembered before is deleted when you sign in.	將使用者名稱和密碼保存在系統的認證存放區中，讓 KHGIS 再次啟動時自動登入。不適用於啟用雙重驗證的帳戶。未勾選時，登入會刪除先前記住的登入。
 Kernel Density	核密度
 Kernel Type	核類型
 Key	Key
@@ -2381,7 +2381,7 @@ Legend label. Clear it to show the value again.	圖例標籤。清除後將重�
 Length	長度
 Length {length} · gain {gain} · loss {loss}	長度 {length} · 上升 {gain} · 下降 {loss}
 Let the assistant hand tasks to agents on this computer	允許助理把任務交給這台電腦上的代理程式
-Let your Agents Control RustGIS	讓您的代理程式控制 RustGIS
+Let your Agents Control KHGIS	讓您的代理程式控制 KHGIS
 Letter spacing	字間距
 Levees, terraces and shallow channels on ground flatter than 4°, lit by their height above the ground around them, from 0 (none) to 1	坡度小於 4° 地面上的堤防、階地和淺溝，依其高出周圍地面的高度照亮，從 0（無）到 1
 Level	層級
@@ -2448,7 +2448,7 @@ List The National Map Services	列出 The National Map 服務
 List the provider's models	列出提供者的模型
 List this layer in the legend	在圖例中列出此圖層
 List what it holds	列出其內容
-Listed for discovery: RustGIS doesn't read this dataset yet. Its data and paper are linked above.	僅供發現：RustGIS 尚不能讀取此資料集。其資料和論文連結見上方。
+Listed for discovery: KHGIS doesn't read this dataset yet. Its data and paper are linked above.	僅供發現：KHGIS 尚不能讀取此資料集。其資料和論文連結見上方。
 Listing datasets…	正在列出資料集…
 Listing…	正在列出…
 Lit	亮面
@@ -2513,7 +2513,7 @@ Low ground, by its height on the stretch, lit with less contrast and hazed, so t
 Low Percentile	低百分位數
 Lower Priority	降低優先順序
 Lowest Elevation	最低高程
-Made in RustGIS: samples, drawings and tool outputs	在 RustGIS 中建立：範例、繪圖和工具輸出
+Made in KHGIS: samples, drawings and tool outputs	在 KHGIS 中建立：範例、繪圖和工具輸出
 Magnifier	放大鏡
 Major Lakes	主要湖泊
 Major Rivers	主要河流
@@ -2757,7 +2757,7 @@ Nearest cell	最近網格單元
 Nearest Neighbor	最鄰近
 Neatline	圖廓線
 Needed to make a token from a password	以密碼產生權杖時需要
-Needs RustGIS {min}	需要 RustGIS {min}
+Needs KHGIS {min}	需要 KHGIS {min}
 Needs three or more bands.	需要三個或更多波段。
 Needs two or more numeric fields.	需要兩個或以上數值欄位。
 Needs {what}, which isn't given: {place}.	需要 {what}，但未提供：{place}。
@@ -2837,7 +2837,7 @@ no data	無資料
 No data at the points picked.	所選點處無資料。
 No data cube matches	沒有符合的資料立方體
 No datasets match.	沒有符合的資料集。
-No datasets with data RustGIS can add	沒有包含 RustGIS 可新增資料的資料集
+No datasets with data KHGIS can add	沒有包含 KHGIS 可新增資料的資料集
 no date in the name	名稱中沒有日期
 No diagnostic entries match this filter.	沒有符合此篩選條件的診斷條目。
 No edits since the project was saved	自專案儲存以來沒有編輯
@@ -2923,9 +2923,9 @@ NOT	NOT
 Not a GeoLibre project	不是 GeoLibre 專案
 Not a number: {fields}	不是數字：{fields}
 not a picture	不是圖片
-not a RustGIS layout	不是 RustGIS 圖面配置
-Not a RustGIS project	不是 RustGIS 專案
-not a RustGIS project	不是 RustGIS 專案
+not a KHGIS layout	不是 KHGIS 圖面配置
+Not a KHGIS project	不是 KHGIS 專案
+not a KHGIS project	不是 KHGIS 專案
 not a UTM or MGRS grid reference	不是 UTM 或 MGRS 網格參考
 Not added: a drawn line holds at most 10,000 points	未新增：繪製的線最多包含 10,000 個點
 Not applied yet.	尚未套用。
@@ -2934,7 +2934,7 @@ Not bound	未繫結
 Not for texts: a text is edited in the Format pane.	不適用於文字：文字在格式窗格中編輯。
 Not loaded	未載入
 not needed	無需填寫
-Not on a phone: these tools run as a program of their own, which a phone can't run. Use them in RustGIS on a computer.	不適用於手機：這些工具以獨立程式執行，而手機無法執行該程式。請在電腦上的 RustGIS 中使用它們。
+Not on a phone: these tools run as a program of their own, which a phone can't run. Use them in KHGIS on a computer.	不適用於手機：這些工具以獨立程式執行，而手機無法執行該程式。請在電腦上的 KHGIS 中使用它們。
 Not sandboxed	未沙箱隔離
 Not saved yet	尚未儲存
 Not searched, as they didn't load: {folders}	由於以下資料夾未能載入，未進行搜尋：{folders}
@@ -3022,7 +3022,7 @@ open a file	開啟檔案
 open a layout first	請先開啟圖面配置
 Open a model file (*.model.json)	開啟模型檔案（*.model.json）
 Open a model of this project	開啟此專案的模型
-Open a RustGIS or Jupyter notebook.	開啟 RustGIS 或 Jupyter 筆記本。
+Open a KHGIS or Jupyter notebook.	開啟 KHGIS 或 Jupyter 筆記本。
 Open an offline area to edit.	開啟要編輯的離線區域。
 Open browser again	重新開啟瀏覽器
 Open Custom Template	開啟自訂範本
@@ -3051,7 +3051,7 @@ Open the layer's attribute table.	開啟圖層的屬性表。
 Open the layer's table.	開啟圖層的資料表。
 Open the plugin's panel.	開啟外掛的面板。
 Open the Release Page	開啟發行頁面
-Open the RustGIS user guide.	開啟 RustGIS 使用者指南。
+Open the KHGIS user guide.	開啟 KHGIS 使用者指南。
 Open the selected layer's table.	開啟所選圖層的資料表。
 Open the Symbology pane.	開啟符號系統窗格。
 Open the task's steps	開啟任務的步驟
@@ -3269,9 +3269,9 @@ Plugin Panel State	外掛面板狀態
 Plugin registry	外掛登錄庫
 Plugins	外掛
 Plugins are .rgplugin files. Install only plugins from people you trust.	外掛是 .rgplugin 檔案。請只安裝來自您信任的人的外掛。
-Plugins can't be installed on iOS: Apple doesn't let an app download code that adds to what it does. Use them in RustGIS on a computer or in the browser.	無法在 iOS 上安裝外掛：Apple 不允許應用程式下載擴充其功能的程式碼。請在電腦上或瀏覽器中的 RustGIS 使用外掛。
+Plugins can't be installed on iOS: Apple doesn't let an app download code that adds to what it does. Use them in KHGIS on a computer or in the browser.	無法在 iOS 上安裝外掛：Apple 不允許應用程式下載擴充其功能的程式碼。請在電腦上或瀏覽器中的 KHGIS 使用外掛。
 Plugins marked Not sandboxed run as programs on your computer instead, and can do anything you can.	標為「未沙箱隔離」的外掛則作為程式在您的電腦上執行，能做您能做的任何事。
-Plugins run in a sandbox: they can't reach your files or the network, and they change the project only through RustGIS's own commands, within the permissions you accept.	外掛在沙箱中執行：它們無法存取您的檔案或網路，只能在您接受的權限範圍內透過 RustGIS 自身的命令變更專案。
+Plugins run in a sandbox: they can't reach your files or the network, and they change the project only through KHGIS's own commands, within the permissions you accept.	外掛在沙箱中執行：它們無法存取您的檔案或網路，只能在您接受的權限範圍內透過 KHGIS 自身的命令變更專案。
 Plugins › Extensions	外掛 › 擴充功能
 PMTiles archive	PMTiles 封存檔
 PNG frames (zip)	PNG 影格（zip）
@@ -3365,7 +3365,7 @@ Projected system	投影坐標系統
 projected system (EPSG:32616), or degrees	投影坐標系統（EPSG:32616）或度
 Projection	投影
 Projections	投影
-Projects and JSON data (RustGIS, QGIS, GeoLibre)	專案和 JSON 資料（RustGIS、QGIS、GeoLibre）
+Projects and JSON data (KHGIS, QGIS, GeoLibre)	專案和 JSON 資料（KHGIS、QGIS、GeoLibre）
 Properties	屬性
 Properties…	屬性…
 Property	屬性
@@ -3437,7 +3437,7 @@ Read the bands picked for the view (at most about 6 km a side)	讀取為檢視�
 Read the map's layers and features	讀取地圖的圖層和圖徵
 Read the points in the view, coloured by their principal components	讀取檢視中的點，依其主成分著色
 Read the selected layer's local source again. Folders reload only when you choose Reload Data; they are not watched. Undo restores in-memory data and configuration, not overwritten files or historical streamed contents.	重新讀取所選圖層的本機資料來源。資料夾只有在您選擇重新載入資料時才會重新載入，不會自動監看。復原會還原記憶體中的資料和組態，但不會還原被覆寫的檔案或歷史串流內容。
-Reading a granule's files needs an Earthdata Login token, which works for every NASA DAAC. It is kept until RustGIS closes unless you tick Remember, never in the project, and sent only to NASA's Earthdata data servers.	讀取顆粒的檔案需要 Earthdata Login 權杖，該權杖適用於所有 NASA DAAC。除非勾選「記住」，否則它只會保留到 RustGIS 關閉為止，絕不儲存在專案中，並且只傳送到 NASA 的 Earthdata 資料伺服器。
+Reading a granule's files needs an Earthdata Login token, which works for every NASA DAAC. It is kept until KHGIS closes unless you tick Remember, never in the project, and sent only to NASA's Earthdata data servers.	讀取顆粒的檔案需要 Earthdata Login 權杖，該權杖適用於所有 NASA DAAC。除非勾選「記住」，否則它只會保留到 KHGIS 關閉為止，絕不儲存在專案中，並且只傳送到 NASA 的 Earthdata 資料伺服器。
 Reading dates…	正在讀取日期…
 Reading for {command}…	正在為 {command} 讀取…
 Reading in place…	正在就地讀取…
@@ -3668,37 +3668,37 @@ Run {name}	執行 {name}
 Running the query for the map…	正在為地圖執行查詢…
 Running…	正在執行…
 Russia	俄羅斯
-RustGIS	RustGIS
-RustGIS bookmarks	RustGIS 書籤
-RustGIS could not confirm that any previously saved key was deleted from the system keychain.	RustGIS 無法確認之前儲存的金鑰是否已從系統鑰匙圈中刪除。
-RustGIS couldn't reach the server.	RustGIS 無法連線到伺服器。
-RustGIS deep learning package	RustGIS 深度學習套件
-RustGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	RustGIS 上次未正常關閉，因此本次以 World Atlas 啟動，而不是您的啟動專案。準備好後，請從「專案」選單開啟該專案。
-RustGIS didn't close properly last time.	RustGIS 上次未正常關閉。
-RustGIS doesn't have this tool. Install the tools it comes from, or delete the node.	RustGIS 沒有此工具。請安裝提供該工具的工具集，或刪除該節點。
-RustGIS field package	RustGIS 外業資料包
-RustGIS is a free and open-source GIS written in pure Rust. It runs on the desktop and in the browser, and every action is a command you can also run from the command line.	RustGIS 是一款用純 Rust 編寫的免費開源 GIS。它可在桌面和瀏覽器中執行，並且每個操作都是一條命令，也可以在命令列中執行。
-RustGIS is closing	RustGIS 正在關閉
-RustGIS layer file	RustGIS 圖層檔案
-RustGIS layers, maps and projects	RustGIS 圖層、地圖和專案
-RustGIS layout	RustGIS 圖面配置
-RustGIS maps and projects	RustGIS 地圖和專案
-RustGIS model	RustGIS 模型
-RustGIS or Jupyter notebook	RustGIS 或 Jupyter 筆記本
-RustGIS plugin	RustGIS 外掛
-RustGIS presentation	RustGIS 簡報
-RustGIS project	RustGIS 專案
-RustGIS project template	RustGIS 專案範本
-RustGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	RustGIS 上次執行時發生內部錯誤。詳細資訊在 {path} 中，請將其附加到錯誤報告。
-RustGIS report or report template	RustGIS 報表或報表範本
-RustGIS styles	RustGIS 樣式
-RustGIS task	RustGIS 任務
-RustGIS was quit last time without saving your changes.	RustGIS 上次結束時未儲存您的變更。
-RustGIS was updated to {version}.	RustGIS 已更新到 {version}。
-RustGIS {latest} is available.	RustGIS {latest} 已發布。
-RustGIS {version} installs when RustGIS closes.	RustGIS {version} 將在 RustGIS 關閉時安裝。
-RustGIS {version} is the latest version.	RustGIS {version} 是最新版本。
-RustGIS {version} wasn't installed: try again from Help › Check for Updates, or install it from the release page.	RustGIS {version} 未安裝：請透過「說明 › 檢查更新」重試，或從發行頁面安裝。
+KHGIS	KHGIS
+KHGIS bookmarks	KHGIS 書籤
+KHGIS could not confirm that any previously saved key was deleted from the system keychain.	KHGIS 無法確認之前儲存的金鑰是否已從系統鑰匙圈中刪除。
+KHGIS couldn't reach the server.	KHGIS 無法連線到伺服器。
+KHGIS deep learning package	KHGIS 深度學習套件
+KHGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	KHGIS 上次未正常關閉，因此本次以 World Atlas 啟動，而不是您的啟動專案。準備好後，請從「專案」選單開啟該專案。
+KHGIS didn't close properly last time.	KHGIS 上次未正常關閉。
+KHGIS doesn't have this tool. Install the tools it comes from, or delete the node.	KHGIS 沒有此工具。請安裝提供該工具的工具集，或刪除該節點。
+KHGIS field package	KHGIS 外業資料包
+KHGIS is a free and open-source GIS written in pure Rust. It runs on the desktop and in the browser, and every action is a command you can also run from the command line.	KHGIS 是一款用純 Rust 編寫的免費開源 GIS。它可在桌面和瀏覽器中執行，並且每個操作都是一條命令，也可以在命令列中執行。
+KHGIS is closing	KHGIS 正在關閉
+KHGIS layer file	KHGIS 圖層檔案
+KHGIS layers, maps and projects	KHGIS 圖層、地圖和專案
+KHGIS layout	KHGIS 圖面配置
+KHGIS maps and projects	KHGIS 地圖和專案
+KHGIS model	KHGIS 模型
+KHGIS or Jupyter notebook	KHGIS 或 Jupyter 筆記本
+KHGIS plugin	KHGIS 外掛
+KHGIS presentation	KHGIS 簡報
+KHGIS project	KHGIS 專案
+KHGIS project template	KHGIS 專案範本
+KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS 上次執行時發生內部錯誤。詳細資訊在 {path} 中，請將其附加到錯誤報告。
+KHGIS report or report template	KHGIS 報表或報表範本
+KHGIS styles	KHGIS 樣式
+KHGIS task	KHGIS 任務
+KHGIS was quit last time without saving your changes.	KHGIS 上次結束時未儲存您的變更。
+KHGIS was updated to {version}.	KHGIS 已更新到 {version}。
+KHGIS {latest} is available.	KHGIS {latest} 已發布。
+KHGIS {version} installs when KHGIS closes.	KHGIS {version} 將在 KHGIS 關閉時安裝。
+KHGIS {version} is the latest version.	KHGIS {version} 是最新版本。
+KHGIS {version} wasn't installed: try again from Help › Check for Updates, or install it from the release page.	KHGIS {version} 未安裝：請透過「說明 › 檢查更新」重試，或從發行頁面安裝。
 RUSTGIS_ASSISTANT_MODEL	RUSTGIS_ASSISTANT_MODEL
 RUSTGIS_ASSISTANT_PROVIDER	RUSTGIS_ASSISTANT_PROVIDER
 RUSTGIS_GPU	RUSTGIS_GPU
@@ -3710,7 +3710,7 @@ S3 Connections	S3 連線
 S3…	S3…
 Sa	六
 Sample data (Natural Earth)	範例資料（Natural Earth）
-Sample data © Natural Earth (public domain). RustGIS is licensed under Apache-2.0.	範例資料 © Natural Earth（公有領域）。RustGIS 採用 Apache-2.0 授權條款。
+Sample data © Natural Earth (public domain). KHGIS is licensed under Apache-2.0.	範例資料 © Natural Earth（公有領域）。KHGIS 採用 Apache-2.0 授權條款。
 Sample data: Natural Earth (public domain). Licensed under Apache-2.0.	範例資料：Natural Earth（公有領域）。採用 Apache-2.0 授權條款。
 Sans-serif	無襯線
 Satellite Embedding Change	衛星嵌入向量變化
@@ -3888,7 +3888,7 @@ See the diagnostics a bug report needs, then copy them or open a bug report on G
 See the diagnostics a bug report needs, then copy them or open a bug report on GitHub.	檢視錯誤報告所需的診斷資訊，然後複製，或在 GitHub 上開啟錯誤報告。
 See the map as people with colour vision deficiencies do.	以色覺缺陷人士的視角檢視地圖。
 See the tools you've run.	檢視已執行的工具。
-See whether a newer RustGIS has been released.	檢查是否發布了更新的 RustGIS。
+See whether a newer KHGIS has been released.	檢查是否發布了更新的 KHGIS。
 seed	亂數種子
 SELECT	SELECT
 Select	選取
@@ -4128,8 +4128,8 @@ signed in	已登入
 Signed in as {name}.	已登入為 {name}。
 Signed in to {portal}	已登入 {portal}
 Signed in to {portal} as {user}	已以 {user} 身份登入 {portal}
-Signed out on this computer, but OpenAI didn't confirm it. You can disconnect RustGIS in ChatGPT's settings.	已在此電腦上登出，但 OpenAI 未確認。您可以在 ChatGPT 設定中中斷與 RustGIS 的連線。
-Signed out on this computer, but the system keychain couldn't be read, so OpenAI wasn't asked to end the session. You can disconnect RustGIS in ChatGPT's settings.	已在此電腦上登出，但無法讀取系統鑰匙圈，因此未請求 OpenAI 結束工作階段。您可以在 ChatGPT 設定中中斷與 RustGIS 的連線。
+Signed out on this computer, but OpenAI didn't confirm it. You can disconnect KHGIS in ChatGPT's settings.	已在此電腦上登出，但 OpenAI 未確認。您可以在 ChatGPT 設定中中斷與 KHGIS 的連線。
+Signed out on this computer, but the system keychain couldn't be read, so OpenAI wasn't asked to end the session. You can disconnect KHGIS in ChatGPT's settings.	已在此電腦上登出，但無法讀取系統鑰匙圈，因此未請求 OpenAI 結束工作階段。您可以在 ChatGPT 設定中中斷與 KHGIS 的連線。
 Significance level	顯著水準
 Signing in with ChatGPT works in the desktop app.	使用 ChatGPT 登入僅適用於桌面應用程式。
 Signing in with the account remembered on this computer…	正在以此電腦上記住的帳戶登入…
@@ -4436,7 +4436,7 @@ The active project or map changed; reopen the PostGIS dialog for the intended la
 The address fields are empty in every row.	所有列的地址欄位均為空。
 The address's other options, as written, such as encrypt=strict or ca=…: they stay in the address.	位址的其他選項，依原樣書寫，如 encrypt=strict 或 ca=…：它們保留在位址中。
 The AI Assistant is off. Pictures not attached: {n}.	AI 助理已關閉。未附加的圖片：{n}。
-The AI Assistant's conversation is kept until RustGIS closes: turn the extension on again to see it.	AI 助理的對話會保留到 RustGIS 關閉：重新開啟此擴充功能即可看到。
+The AI Assistant's conversation is kept until KHGIS closes: turn the extension on again to see it.	AI 助理的對話會保留到 KHGIS 關閉：重新開啟此擴充功能即可看到。
 The AI Assistant's running request was stopped; what it had already done stays.	AI 助理正在執行的請求已停止；已完成的部分會保留。
 The angles run counterclockwise, as in mathematics	角度依逆時針方向增加，與數學中相同
 The answer isn't UTF-8 text	回應不是 UTF-8 文字
@@ -4452,7 +4452,7 @@ The background worker could not start ({error}). Retry the command.	背景工作
 The basemap now shows the {view} worldview; the project's Countries layer keeps its borders	底圖現在顯示{view}世界觀；專案的「國家」圖層保持其國界
 The basemap's grid color	底圖的網格顏色
 The Basemaps plugin's tab of public basemaps.	底圖外掛中列出公開底圖的索引標籤。
-The browser didn't give RustGIS the clipboard ({why}): paste with {keys}.	瀏覽器未向 RustGIS 提供剪貼簿（{why}）：請使用 {keys} 貼上。
+The browser didn't give KHGIS the clipboard ({why}): paste with {keys}.	瀏覽器未向 KHGIS 提供剪貼簿（{why}）：請使用 {keys} 貼上。
 the browser kept neither a copy of it nor where to download it	瀏覽器既未儲存其副本，也未儲存其下載網址
 the browser runs everything on one thread	瀏覽器在單一執行緒上執行所有內容
 The certificate choice and the options were for the previous server, and were cleared. {next}	憑證選擇和選項是針對先前的伺服器，已被清除。{next}
@@ -4470,7 +4470,7 @@ The country list couldn't be read ({e}): type a country's code	無法讀取國�
 The current elevation stays in effect while you edit inputs. Click Apply elevation to apply the value and units.	編輯輸入時目前高程保持有效。點選「套用高程」以套用該值和單位。
 The cursor's line and column, and how many characters are selected	游標所在的行和欄，以及選取了多少個字元
 The database's table names for completion couldn't be read: {reason}	無法讀取用於自動完成的資料庫資料表名稱：{reason}
-The dataset has nothing RustGIS can add	該資料集中沒有 RustGIS 可新增的內容
+The dataset has nothing KHGIS can add	該資料集中沒有 KHGIS 可新增的內容
 the deletion	刪除操作
 The desktop app adds data cubes	桌面應用程式可新增資料立方體
 The distance between lines, as a multiple of the usual	行與行之間的距離，以一般行距的倍數表示
@@ -4502,7 +4502,7 @@ The image changed. Reload its grid before drawing.	影像已變更。繪製前�
 The image context changed. Select the image again before drawing.	影像情境已變更。繪製前請重新選擇影像。
 the images' projected system, else degrees	影像的投影坐標系統，否則為度
 The installed GeoLibre runner lists no tools.	已安裝的 GeoLibre 執行器未列出任何工具。
-The installer is downloaded and checked. RustGIS closes, installs the update and opens again.	已下載並驗證安裝程式。RustGIS 將關閉、安裝更新並重新開啟。
+The installer is downloaded and checked. KHGIS closes, installs the update and opens again.	已下載並驗證安裝程式。KHGIS 將關閉、安裝更新並重新開啟。
 The interface colours, spacing and text sizes: a built-in theme or a file from the themes folder.	介面顏色、間距和文字大小：內建主題或 themes 資料夾中的檔案。
 The job covers the map view	作業覆蓋地圖檢視
 The kept tool translations can't be read: {error}	無法讀取保留的工具翻譯：{error}
@@ -4524,7 +4524,7 @@ The layer's fills	圖層的填滿
 the layer's projected system, else degrees	圖層的投影坐標系統，否則為度
 The layer's strokes	圖層的筆畫
 The link doesn't say its STAC API: Find Items searches {api}	該連結未註明其 STAC API：「查詢項目」將搜尋 {api}
-The list of plugins to browse. Leave it empty for the RustGIS plugin registry.	要瀏覽的外掛清單。留空則使用 RustGIS 外掛庫。
+The list of plugins to browse. Leave it empty for the KHGIS plugin registry.	要瀏覽的外掛清單。留空則使用 KHGIS 外掛庫。
 The log cut it short or took its secrets out: it would run only in part	記錄截斷了它或移除了其中的金鑰：它只能部分執行
 The login is available for this session but was not remembered on this computer.	登入資訊可在本次工作階段中使用，但未在此電腦上記住。
 The longest a callout's line may be.	引線的最大長度。
@@ -4536,7 +4536,7 @@ The map has no line or polygon layer to be square to.	地圖中沒有可供垂�
 the map has no PostGIS layer loaded for editing (Home › Add Data › Database…, Load for editing)	地圖中沒有已載入以供編輯的 PostGIS 圖層（常用 › 新增資料 › 資料庫…，載入以供編輯）
 The map has no tile archive read from a file.	地圖中沒有從檔案讀取的圖磚封存檔。
 The map is drawn in this coordinate system; layers are projected on the fly.	地圖以此坐標系統繪製；圖層將即時投影。
-the map isn't on screen in RustGIS (a layout or the catalog is shown), so it was drawn offscreen	RustGIS 中地圖未顯示在螢幕上（正在顯示圖面配置或目錄），因此已在螢幕外繪製
+the map isn't on screen in KHGIS (a layout or the catalog is shown), so it was drawn offscreen	KHGIS 中地圖未顯示在螢幕上（正在顯示圖面配置或目錄），因此已在螢幕外繪製
 the map it was asked for isn't open	所請求的地圖未開啟
 The map view as it is now	目前的地圖檢視
 The map's extent isn't known yet	地圖範圍尚未知
@@ -4630,7 +4630,7 @@ The saved login was forgotten; a login in this session keeps working.	已清除�
 The saved password could not be used. Type a password to try again; check Remember on this computer to replace the saved password.	無法使用已儲存的密碼。請輸入密碼重試；勾選「在此電腦上記住」可取代已儲存的密碼。
 The saved S3 connection no longer matches this source.	已儲存的 S3 連線與此資料來源不再符合。
 The saved sign-in changed. Select your account again.	儲存的登入資訊已變更。請重新選取帳戶。
-The saved thread setting “{value}” isn't a number from 1 to 1024; RustGIS uses the default.	儲存的執行緒設定「{value}」不是 1 到 1024 的數字；RustGIS 使用預設值。
+The saved thread setting “{value}” isn't a number from 1 to 1024; KHGIS uses the default.	儲存的執行緒設定「{value}」不是 1 到 1024 的數字；KHGIS 使用預設值。
 The saved worldview '{code}' isn't one this version knows, so it is ignored until you choose one	此版本無法辨識已儲存的世界觀「{code}」，因此在您選擇之前將予以忽略
 The saved worldview detail '{code}' isn't one this version knows; simplified borders are used	此版本無法辨識已儲存的世界觀細節「{code}」；將使用簡化的國界
 The scale the layer's symbol and label sizes are set for. At other scales they grow and shrink with the map, as on paper.	圖層符號和標註大小所對應的比例尺。在其他比例尺下，它們會像紙質地圖一樣隨地圖放大和縮小。
@@ -4669,7 +4669,7 @@ The size of the menu, the panes and the text drawn in them.	選單、窗格及�
 The slider's span, step and playback are on View › Time.	滑桿的時間跨度、步長和播放位於「檢視 › 時間」。
 The source changed. Preview the conversion again.	來源已變更。請重新預覽轉換。
 The start-up project {path} didn't open: {error}	無法開啟啟動專案 {path}：{error}
-The start-up project {path} isn't a RustGIS project file.	啟動專案 {path} 不是 RustGIS 專案檔案。
+The start-up project {path} isn't a KHGIS project file.	啟動專案 {path} 不是 KHGIS 專案檔案。
 The step's layer {name} isn't in the map.	此步驟的圖層 {name} 不在地圖中。
 The store has no variables with two or more dimensions.	該資料存放區中沒有二維或更多維的變數。
 the store is gone	該資料存放區已不存在
@@ -4678,7 +4678,7 @@ The summary failed unexpectedly	彙總意外失敗
 The summary finished after another project was opened, so it wasn't added	彙總完成時已開啟另一個專案，因此未新增
 The system keychain could not complete the request.	系統鑰匙圈無法完成該請求。
 The system keychain is locked or access was refused.	系統鑰匙圈已鎖定或存取被拒絕。
-The system keychain is unavailable, so this sign-in won't be remembered: it lasts until RustGIS closes.	系統鑰匙圈不可用，因此不會記住此登入：它在 RustGIS 關閉前有效。
+The system keychain is unavailable, so this sign-in won't be remembered: it lasts until KHGIS closes.	系統鑰匙圈不可用，因此不會記住此登入：它在 KHGIS 關閉前有效。
 The system keychain is unavailable.	系統鑰匙圈不可用。
 The system refused a thread to do this on ({error}); try again	系統拒絕為此操作提供執行緒（{error}）；請再試一次
 the system refused a thread to read them on ({error})	系統拒絕提供讀取它們的執行緒（{error}）
@@ -4728,7 +4728,7 @@ There is no offline area '{name}'.	沒有離線區域「{name}」。
 There is no touch interface to go back to: it is on phones.	沒有可返回的觸控介面：它僅在手機上提供。
 there is no unsaved work to recover	沒有可復原的未儲存工作
 Thermal	熱力
-These diagnostics help someone find what went wrong: this RustGIS and computer, the bugs met, the last commands as a script that runs them again, and Messages. Logins and secrets RustGIS recognises are taken out, but not every password can be told from other text, and file paths and layer names stay. Read them first, and delete anything you don't want to share: Copy and Report on GitHub use the text as you leave it.	這些診斷資訊有助於他人找出問題所在：此 RustGIS 和電腦、遇到的錯誤、以可重新執行的指令碼形式記錄的最近命令，以及訊息。RustGIS 能辨識的登入資訊和密鑰會被移除，但並非所有密碼都能與其他文字區分，檔案路徑和圖層名稱也會保留。請先閱讀，並刪除任何不想分享的內容：「複製」和「在 GitHub 上回報」會使用您保留的文字。
+These diagnostics help someone find what went wrong: this KHGIS and computer, the bugs met, the last commands as a script that runs them again, and Messages. Logins and secrets KHGIS recognises are taken out, but not every password can be told from other text, and file paths and layer names stay. Read them first, and delete anything you don't want to share: Copy and Report on GitHub use the text as you leave it.	這些診斷資訊有助於他人找出問題所在：此 KHGIS 和電腦、遇到的錯誤、以可重新執行的指令碼形式記錄的最近命令，以及訊息。KHGIS 能辨識的登入資訊和密鑰會被移除，但並非所有密碼都能與其他文字區分，檔案路徑和圖層名稱也會保留。請先閱讀，並刪除任何不想分享的內容：「複製」和「在 GitHub 上回報」會使用您保留的文字。
 These layers share no numeric field.	這些圖層沒有共同的數值欄位。
 Thesis figure, full page (160 × 225 mm)	論文插圖，整頁（160 × 225 mm）
 Thesis figure, half page (160 × 110 mm)	論文插圖，半頁（160 × 110 mm）
@@ -4762,14 +4762,14 @@ This font isn't installed here, so the text is drawn in the serif	此處未安�
 This image can't be a marker: it has more pixels than {side} × {side}; make it smaller	此影像無法作為標記：像素超過 {side} × {side}，請將其縮小
 This image can't be a marker: it is an SVG that isn't UTF-8 text	此圖片無法作為標記：它是一個不是 UTF-8 文字的 SVG
 This image can't be a marker: it is an SVG too small to draw	此圖片無法作為標記：它是一個太小而無法繪製的 SVG
-This image can't be a marker: it is an SVG whose style sheets, element attributes, namespaces or entities take more to read than RustGIS allows	此圖片無法作為標記：它是一個樣式表、元素屬性、命名空間或實體的讀取量超出 RustGIS 允許範圍的 SVG
-This image can't be a marker: it is an SVG with a radius whose size RustGIS can't know (in em or ex, or in % of a size in em or ex, or of a nested size in % over 100%)	此圖片無法作為標記：它是一個含有 RustGIS 無法確定大小之半徑的 SVG（以 em 或 ex 為單位，或為以 em 或 ex 為單位之尺寸的 %，或為超過 100% 之巢狀尺寸的 %）
-This image can't be a marker: it is an SVG with filters, text, images, animation or links to other files, which RustGIS doesn't draw in marker images	此圖片無法作為標記：它是一個包含濾鏡、文字、影像、動畫或指向其他檔案之連結的 SVG，RustGIS 不會在標記影像中繪製這些內容
+This image can't be a marker: it is an SVG whose style sheets, element attributes, namespaces or entities take more to read than KHGIS allows	此圖片無法作為標記：它是一個樣式表、元素屬性、命名空間或實體的讀取量超出 KHGIS 允許範圍的 SVG
+This image can't be a marker: it is an SVG with a radius whose size KHGIS can't know (in em or ex, or in % of a size in em or ex, or of a nested size in % over 100%)	此圖片無法作為標記：它是一個含有 KHGIS 無法確定大小之半徑的 SVG（以 em 或 ex 為單位，或為以 em 或 ex 為單位之尺寸的 %，或為超過 100% 之巢狀尺寸的 %）
+This image can't be a marker: it is an SVG with filters, text, images, animation or links to other files, which KHGIS doesn't draw in marker images	此圖片無法作為標記：它是一個包含濾鏡、文字、影像、動畫或指向其他檔案之連結的 SVG，KHGIS 不會在標記影像中繪製這些內容
 This image can't be a marker: it is an SVG with more than 40,000 XML nodes or nested deeper than 64 levels	此圖片無法作為標記：它是一個 XML 節點超過 40,000 個或巢狀深於 64 層的 SVG
 This image can't be a marker: it is an SVG with more to draw than a {side} × {side} image	此圖片無法作為標記：它是一個需繪製內容多於 {side} × {side} 影像的 SVG
 This image can't be a marker: it is longer than {mib} MiB as base64; make it smaller	此圖片無法作為標記：其 base64 長度超過 {mib} MiB；請將其縮小
 This image can't be a marker: it isn't a readable PNG, JPEG or SVG	此圖片無法作為標記：它不是可讀取的 PNG、JPEG 或 SVG
-This image can't be a marker: RustGIS has decoded as many marker images as it does until it restarts; restart it to use another	此影像無法作為標記：RustGIS 已解碼重新啟動前可解碼的標記影像上限，請重新啟動以使用其他影像
+This image can't be a marker: KHGIS has decoded as many marker images as it does until it restarts; restart it to use another	此影像無法作為標記：KHGIS 已解碼重新啟動前可解碼的標記影像上限，請重新啟動以使用其他影像
 This image is too large for a marker: at most about 1.5 MiB	此影像過大，無法作為標記：最多約 1.5 MiB
 This image is unavailable. Choose another image or No image.	此影像無法使用。請選擇其他影像或「無影像」。
 this is not a file	這不是檔案
@@ -4785,7 +4785,7 @@ This map's thumbnail, from an image.	此地圖的縮圖，來自影像。
 This map's thumbnail, from the view.	此地圖的縮圖，來自檢視。
 This platform does not report the system theme	此平台不會回報系統主題
 This plugin can:	此外掛可以：
-This plugin runs as a program on your computer, outside RustGIS's sandbox. It can do anything you can: read and change your files, use the network and run other programs. Install it only if you trust its author.	此外掛作為程式在您的電腦上執行，位於 RustGIS 沙箱之外。它能做您能做的任何事：讀取和變更您的檔案、使用網路以及執行其他程式。請僅在信任其作者時安裝。
+This plugin runs as a program on your computer, outside KHGIS's sandbox. It can do anything you can: read and change your files, use the network and run other programs. Install it only if you trust its author.	此外掛作為程式在您的電腦上執行，位於 KHGIS 沙箱之外。它能做您能做的任何事：讀取和變更您的檔案、使用網路以及執行其他程式。請僅在信任其作者時安裝。
 This project	此專案
 This project uses a connection for {origin} that is not saved on this computer.	此專案使用了一個 {origin} 的連線，但此電腦上未儲存該連線。
 This read was already started	此讀取已開始
@@ -4917,7 +4917,7 @@ Turn Labels Off	關閉標註
 Turn labels on or off.	開啟或關閉標註。
 Turn Off	關閉
 Turn off for collections without eo:cloud_cover	對於沒有 eo:cloud_cover 的集合請關閉
-Turn on or off the optional parts of RustGIS, such as Imagery.	開啟或關閉 RustGIS 的選用元件，例如影像。
+Turn on or off the optional parts of KHGIS, such as Imagery.	開啟或關閉 KHGIS 的選用元件，例如影像。
 Turn on the Basemaps plugin	啟用底圖外掛
 Turn the mark by the layer's rotation field, its offset with it	依圖層的旋轉欄位旋轉標記，其偏移也隨之旋轉
 Turn the time slider off: every feature shows again.	關閉時間滑桿：所有圖徵將再次顯示。
@@ -4986,7 +4986,7 @@ Unknown shortcut binding field.	未知的快速鍵繫結欄位。
 Unknown shortcut command.	未知的快速鍵命令。
 unknown tab: give general, source, display, query or time	未知的索引標籤：請使用 general、source、display、query 或 time
 UNKNOWN TOOL	未知工具
-Unload the GeoLibre tools and stop loading them when RustGIS starts.	卸載 GeoLibre 工具，並在 RustGIS 啟動時不再載入。
+Unload the GeoLibre tools and stop loading them when KHGIS starts.	卸載 GeoLibre 工具，並在 KHGIS 啟動時不再載入。
 Unsaved changes	未儲存的變更
 Unsplit Line	合併分割線
 Unsupervised classes (k-means)	非監督分類（k-means）
@@ -5154,23 +5154,23 @@ Website	網站
 Weekly usage	每週用量
 Weight	權重
 Weights	權重
-Welcome to RustGIS	歡迎使用 RustGIS
+Welcome to KHGIS	歡迎使用 KHGIS
 West	西
 WFS	WFS
 WGS 84 / Globe	WGS 84 / 地球儀
 WGS 84 / Web Mercator	WGS 84 / Web Mercator
 What each slice or bar says beside it: its value, its share in percent, or both	在每個扇區或長條旁顯示的內容：數值、百分比或兩者
 What happened	發生了什麼
-What RustGIS opens with: the World Atlas sample or a blank map.	RustGIS 啟動時開啟的內容：World Atlas 範例或空白地圖。
-What RustGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	RustGIS 啟動時開啟的內容：World Atlas 範例、空白地圖、您選擇的專案，或上次開啟或儲存的專案。
+What KHGIS opens with: the World Atlas sample or a blank map.	KHGIS 啟動時開啟的內容：World Atlas 範例或空白地圖。
+What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	KHGIS 啟動時開啟的內容：World Atlas 範例、空白地圖、您選擇的專案，或上次開啟或儲存的專案。
 What the graticule draws: latitudes and longitudes, a measured grid, the UTM zones or the MGRS grid.	地理網格繪製的內容：經緯線、量測網格、UTM 分帶或 MGRS 網格。
 What the walls stand on: the ground, a field or the constant Base (m).	牆體立於何處：地面、欄位或常數「底部（m）」。
 What to do	如何處理
 What to do, where to find it and why	做什麼、在哪裡找到以及原因
 What's near a point	某點附近有什麼
 What's new	新功能
-When a coordinate system's most accurate datum transformation needs a grid RustGIS doesn't have, download it from PROJ's grid server (cdn.proj.org). Grids already downloaded stay in use for this session when this is off.	當坐標系統最精確的基準轉換需要 RustGIS 沒有的網格時，從 PROJ 的網格伺服器（cdn.proj.org）下載。關閉時，已下載的網格在本次工作階段中仍會使用。
-When a coordinate system's most accurate datum transformation needs a grid RustGIS doesn't have, download it from PROJ's grid server (cdn.proj.org). Grids already downloaded stay in use when this is off: to stop using them, delete the datum-grids folder in RustGIS's app data and start RustGIS again (grids installed for PROJ are still used).	當坐標系統最精確的基準轉換需要 RustGIS 沒有的網格時，從 PROJ 的網格伺服器（cdn.proj.org）下載。關閉時仍會使用已下載的網格：若要停止使用，請刪除 RustGIS 應用程式資料中的 datum-grids 資料夾，然後重新啟動 RustGIS（為 PROJ 安裝的網格仍會使用）。
+When a coordinate system's most accurate datum transformation needs a grid KHGIS doesn't have, download it from PROJ's grid server (cdn.proj.org). Grids already downloaded stay in use for this session when this is off.	當坐標系統最精確的基準轉換需要 KHGIS 沒有的網格時，從 PROJ 的網格伺服器（cdn.proj.org）下載。關閉時，已下載的網格在本次工作階段中仍會使用。
+When a coordinate system's most accurate datum transformation needs a grid KHGIS doesn't have, download it from PROJ's grid server (cdn.proj.org). Grids already downloaded stay in use when this is off: to stop using them, delete the datum-grids folder in KHGIS's app data and start KHGIS again (grids installed for PROJ are still used).	當坐標系統最精確的基準轉換需要 KHGIS 沒有的網格時，從 PROJ 的網格伺服器（cdn.proj.org）下載。關閉時仍會使用已下載的網格：若要停止使用，請刪除 KHGIS 應用程式資料中的 datum-grids 資料夾，然後重新啟動 KHGIS（為 PROJ 安裝的網格仍會使用）。
 When a file holds several layers, choose the ones to add instead of adding them all.	當檔案包含多個圖層時，選擇要新增的圖層，而不是全部新增。
 When its place is taken, the label tries the other places round the point, corners first.	當其位置被佔用時，標註會嘗試點周圍的其他位置，角落優先。
 WHERE	WHERE
@@ -5372,7 +5372,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {name} has no package for {platform}. It is available for: {platforms}.	{name} 沒有適用於 {platform} 的套件。可用於：{platforms}。
 {name} is already set by {path}	{name} 已由 {path} 設定
 {name} is larger than {mb} MB	{name} 大於 {mb} MB
-{name} is not a text file: RustGIS opens GeoJSON, CSV, GeoTIFF and .rgis here	{name} 不是文字檔：RustGIS 在這裡可開啟 GeoJSON、CSV、GeoTIFF 和 .rgis
+{name} is not a text file: KHGIS opens GeoJSON, CSV, GeoTIFF and .rgis here	{name} 不是文字檔：KHGIS 在這裡可開啟 GeoJSON、CSV、GeoTIFF 和 .rgis
 {name} is off: its tab and commands are hidden.	{name} 已關閉：它的頁籤和命令已隱藏。
 {name} is on.	{name} 已開啟。
 {name} now reads {n} project sources	{name} 現在讀取 {n} 個專案來源
@@ -5381,7 +5381,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {name} now reads {n} project sources; {reading} still being read and {failed} could not be read	{name} 現在讀取 {n} 個專案來源；{reading} 個仍在讀取，{failed} 個無法讀取
 {name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} 作為程式在您的電腦上執行：需要桌面應用程式或 rustgis-cli。
 {name} was withdrawn from the plugin registry: {reason}	{name} 已從外掛庫下架：{reason}
-{name} {version} needs RustGIS {min} or newer; this is {this}.	{name} {version} 需要 RustGIS {min} 或更新版本；目前版本為 {this}。
+{name} {version} needs KHGIS {min} or newer; this is {this}.	{name} {version} 需要 KHGIS {min} 或更新版本；目前版本為 {this}。
 {name}: 1 control character at an end of the name was removed	{name}：已移除名稱開頭或結尾的 1 個控制字元
 {name}: 1 control character in the name was shown as a space	{name}：名稱中的 1 個控制字元已顯示為空格
 {name}: 1 size was held to what the window draws	{name}：1 個尺寸已限制在視窗可繪製的範圍內
@@ -5418,7 +5418,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {n} files	{n} 個檔案
 {n} found where the map is	在地圖所在範圍找到 {n} 個
 {n} found; the map holds more than one search reads: zoom in for the rest	找到 {n} 個；地圖範圍內的數量超過一次搜尋能讀取的上限：放大地圖可看到其餘的
-{n} installed plugins couldn't be read (from a newer RustGIS, or damaged): they aren't loaded, and are kept as they were.	有 {n} 個已安裝的外掛無法讀取（來自較新版本的 RustGIS，或已損毀）：它們不會被載入，並保持原樣。
+{n} installed plugins couldn't be read (from a newer KHGIS, or damaged): they aren't loaded, and are kept as they were.	有 {n} 個已安裝的外掛無法讀取（來自較新版本的 KHGIS，或已損毀）：它們不會被載入，並保持原樣。
 {n} items in {bucket}	{bucket} 中有 {n} 個項目
 {n} layers in {k} categories	{k} 個類別中有 {n} 個圖層
 {n} layers: choose the ones to add.	{n} 個圖層：請選擇要新增的圖層。

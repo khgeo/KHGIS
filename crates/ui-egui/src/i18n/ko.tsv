@@ -2882,8 +2882,8 @@ Not a GeoLibre project	GeoLibre 프로젝트가 아닙니다
 Not a number: {fields}	숫자가 아닙니다: {fields}
 not a picture	그림이 아닙니다
 not a KHGIS layout	KHGIS 레이아웃이 아닙니다
-Not a RustGIS project	KHGIS 프로젝트가 아닙니다
-not a RustGIS project	KHGIS 프로젝트가 아닙니다
+Not a KHGIS project	KHGIS 프로젝트가 아닙니다
+not a KHGIS project	KHGIS 프로젝트가 아닙니다
 not a UTM or MGRS grid reference	UTM 또는 MGRS 격자 참조가 아닙니다
 Not added: a drawn line holds at most 10,000 points	추가되지 않음: 그린 라인은 최대 10,000개의 점을 가질 수 있습니다
 Not applied yet.	아직 적용되지 않았습니다.
@@ -3643,8 +3643,8 @@ KHGIS model	KHGIS 모델
 KHGIS or Jupyter notebook	KHGIS 또는 Jupyter 노트북
 KHGIS plugin	KHGIS 플러그인
 KHGIS presentation	KHGIS 프레젠테이션
-RustGIS project	KHGIS 프로젝트
-RustGIS project template	KHGIS 프로젝트 템플릿
+KHGIS project	KHGIS 프로젝트
+KHGIS project template	KHGIS 프로젝트 템플릿
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	지난번에 KHGIS에서 내부 오류가 발생했습니다. 자세한 내용은 {path}에 있습니다. 버그 보고서에 첨부해 주세요.
 KHGIS report or report template	KHGIS 보고서 또는 보고서 템플릿
 KHGIS styles	KHGIS 스타일
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	메뉴, 창 및 그 
 The slider's span, step and playback are on View › Time.	슬라이더의 범위, 단계, 재생은 보기 › 시간에 있습니다.
 The source changed. Preview the conversion again.	소스가 바뀌었습니다. 변환을 다시 미리 보세요.
 The start-up project {path} didn't open: {error}	시작 프로젝트 {path}을(를) 열지 못했습니다: {error}
-The start-up project {path} isn't a RustGIS project file.	시작 프로젝트 {path}은(는) KHGIS 프로젝트 파일이 아닙니다.
+The start-up project {path} isn't a KHGIS project file.	시작 프로젝트 {path}은(는) KHGIS 프로젝트 파일이 아닙니다.
 The step's layer {name} isn't in the map.	단계의 레이어 {name}이(가) 지도에 없습니다.
 The store has no variables with two or more dimensions.	저장소에 2차원 이상의 변수가 없습니다.
 the store is gone	저장소가 없어졌습니다

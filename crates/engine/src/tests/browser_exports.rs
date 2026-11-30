@@ -1000,7 +1000,7 @@ fn a_browser_project_save_downloads_the_project() {
     let files = Files::new();
     for (command, path, file, named) in [
         ("project.saveAs", "Atlas.rgis", "Atlas.rgis", "Atlas"),
-        ("project.saveAs", "/home/me/Atlas", "Atlas.rgis", "Atlas"),
+        ("project.saveAs", "/home/me/Atlas", "Atlas.kgis", "Atlas"),
         ("project.save", "Copy.rgis", "Copy.rgis", "Untitled"),
     ] {
         let mut s = session(&files, true);

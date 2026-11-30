@@ -11011,7 +11011,7 @@ mod tests {
         let (ds, rep) = &layers[0];
         assert_eq!((ds.name.as_str(), ds.features.len()), ("Paris", 1));
         assert_eq!(ds.value(0, 0), &Value::Int(1));
-        let c = ds.features[0].geometry.as_ref().and_then(Geometry::label_point).unwrap();
+        let c = ds.in_lonlat().unwrap().features[0].geometry.as_ref().and_then(Geometry::label_point).unwrap();
         assert!((c.x - 2.335).abs() < 1e-6, "{c:?}");
         assert!(rep.messages.iter().any(|m| m.contains(".dbf wasn't with it")), "{:?}", rep.messages);
         // A metadata file that isn't GeoJSON doesn't keep the Shapefile out.

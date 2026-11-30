@@ -2054,7 +2054,7 @@ impl Project {
             })
             || p.maps.iter().any(|map| map.offline_area_id.as_deref().is_some_and(|id| !valid_field_id(id) || !offline_map_ids.insert(id)))
         {
-            return Err("not a RustGIS project: an offline field identity is invalid or duplicated".into());
+            return Err("not a KHGIS project: an offline field identity is invalid or duplicated".into());
         }
         p.ensure_imports_complete().map_err(|_| "a project file cannot contain runtime GeoLibre download reservations".to_string())?;
         // (A backstop: `check_format` has refused it already.)

@@ -6945,13 +6945,13 @@ fn save_refuses_a_path_that_isnt_a_project_file() {
     let data = dir.join("roads.geojson");
     std::fs::write(&data, b"keep this data").unwrap();
     let e = s.run("project.saveAs", &json!({"path": data})).unwrap_err();
-    assert!(e.contains("a .rgis file, not a .geojson one"), "{e}");
+    assert!(e.contains("a .kgis file, not a .geojson one"), "{e}");
     let e = s.run("project.save", &json!({"path": dir.join("data.GPKG")})).unwrap_err();
     assert!(e.contains("not a .gpkg one"), "{e}");
     // A bare trailing dot, or a folder named like a project, is refused without naming an extension.
     for odd in ["foo.", "a.rgis.", "atlas.rgis/"] {
         let e = s.run("project.saveAs", &json!({"path": format!("{}/{odd}", dir.display())})).unwrap_err();
-        assert_eq!(e, "a project saves to a .rgis file", "{odd}");
+        assert_eq!(e, "a project saves to a .kgis file", "{odd}");
     }
     let package = dir.join("atlas.rgispkg");
     let e = s.run("project.saveAs", &json!({"path": package})).unwrap_err();
@@ -59729,7 +59729,7 @@ fn importing_a_file_that_is_neither_map_nor_project_says_so() {
     // Text that isn't JSON at all is said to be none of them the same way.
     let e = s.run("map.import", &json!({"text": "not json"})).unwrap_err();
     assert!(e.contains("not a KHGIS map file, project or package"), "{e}");
-    assert!(!e.contains("not a RustGIS project"), "{e}");
+    assert!(!e.contains("not a KHGIS project"), "{e}");
     let e = s.run("style.import", &json!({"text": r#"{"name": 5, "layers": 3}"#})).unwrap_err();
     assert!(e.contains("not a KHGIS layer file, map file or project"), "{e}");
     let e = s.run("style.import", &json!({"text": "not json"})).unwrap_err();

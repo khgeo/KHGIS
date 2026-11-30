@@ -1,7 +1,7 @@
 name: KHGIS schema (temporary)
 
 # Regenerates schema/project.schema.json for the upstream sync branch and uploads it, so the
-# change can be committed from a machine that can't build the workspace.
+# change can be committed from a machine that can't build the workspace (run 2).
 on:
   push:
     branches: [upstream-sync]

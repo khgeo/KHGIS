@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Kein GeoLibre-Projekt
 Not a number: {fields}	Keine Zahl: {fields}
 not a picture	kein Bild
 not a KHGIS layout	kein RustGIS-Layout
-Not a RustGIS project	Kein RustGIS-Projekt
-not a RustGIS project	kein RustGIS-Projekt
+Not a KHGIS project	Kein RustGIS-Projekt
+not a KHGIS project	kein RustGIS-Projekt
 not a UTM or MGRS grid reference	keine UTM- oder MGRS-Gitterreferenz
 Not added: a drawn line holds at most 10,000 points	Nicht hinzugefügt: Eine gezeichnete Linie fasst höchstens 10.000 Punkte
 Not applied yet.	Noch nicht angewendet.
@@ -3643,8 +3643,8 @@ KHGIS model	RustGIS-Modell
 KHGIS or Jupyter notebook	RustGIS- oder Jupyter-Notizbuch
 KHGIS plugin	RustGIS-Plugin
 KHGIS presentation	RustGIS-Präsentation
-RustGIS project	RustGIS-Projekt
-RustGIS project template	RustGIS-Projektvorlage
+KHGIS project	RustGIS-Projekt
+KHGIS project template	RustGIS-Projektvorlage
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	KHGIS hatte beim letzten Mal einen internen Fehler. Die Details stehen in {path}; bitte hängen Sie sie an einen Fehlerbericht an.
 KHGIS report or report template	RustGIS-Bericht oder -Berichtsvorlage
 KHGIS styles	RustGIS-Stile
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Die Größe des Men�
 The slider's span, step and playback are on View › Time.	Spanne, Schritt und Wiedergabe des Schiebereglers befinden sich unter Ansicht › Zeit.
 The source changed. Preview the conversion again.	Die Quelle hat sich geändert. Zeigen Sie die Konvertierungsvorschau erneut an.
 The start-up project {path} didn't open: {error}	Das Startprojekt {path} ließ sich nicht öffnen: {error}
-The start-up project {path} isn't a RustGIS project file.	Das Startprojekt {path} ist keine RustGIS-Projektdatei.
+The start-up project {path} isn't a KHGIS project file.	Das Startprojekt {path} ist keine RustGIS-Projektdatei.
 The step's layer {name} isn't in the map.	Der Layer {name} des Schritts ist nicht in der Karte.
 The store has no variables with two or more dimensions.	Der Speicher hat keine Variablen mit zwei oder mehr Dimensionen.
 the store is gone	der Speicher ist nicht mehr vorhanden

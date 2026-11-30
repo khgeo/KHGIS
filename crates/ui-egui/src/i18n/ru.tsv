@@ -2882,8 +2882,8 @@ Not a GeoLibre project	Не проект GeoLibre
 Not a number: {fields}	Не число: {fields}
 not a picture	не изображение
 not a KHGIS layout	не макет KHGIS
-Not a RustGIS project	Не проект KHGIS
-not a RustGIS project	не проект KHGIS
+Not a KHGIS project	Не проект KHGIS
+not a KHGIS project	не проект KHGIS
 not a UTM or MGRS grid reference	это не ссылка сетки UTM или MGRS
 Not added: a drawn line holds at most 10,000 points	Не добавлено: нарисованная линия содержит не более 10 000 точек
 Not applied yet.	Ещё не применено.
@@ -3643,8 +3643,8 @@ KHGIS model	Модель KHGIS
 KHGIS or Jupyter notebook	Блокнот KHGIS или Jupyter
 KHGIS plugin	Модуль KHGIS
 KHGIS presentation	Презентация KHGIS
-RustGIS project	Проект KHGIS
-RustGIS project template	Шаблон проекта KHGIS
+KHGIS project	Проект KHGIS
+KHGIS project template	Шаблон проекта KHGIS
 KHGIS ran into an internal error last time. The details are in {path}; please attach them to a bug report.	В прошлый раз в KHGIS произошла внутренняя ошибка. Подробности в {path}; приложите их к отчёту об ошибке.
 KHGIS report or report template	Отчёт или шаблон отчёта KHGIS
 KHGIS styles	Стили KHGIS
@@ -4616,7 +4616,7 @@ The size of the menu, the panes and the text drawn in them.	Размер мен�
 The slider's span, step and playback are on View › Time.	Диапазон, шаг и воспроизведение ползунка находятся в Вид › Время.
 The source changed. Preview the conversion again.	Источник изменился. Выполните предпросмотр преобразования снова.
 The start-up project {path} didn't open: {error}	Не удалось открыть стартовый проект {path}: {error}
-The start-up project {path} isn't a RustGIS project file.	Стартовый проект {path} не является файлом проекта KHGIS.
+The start-up project {path} isn't a KHGIS project file.	Стартовый проект {path} не является файлом проекта KHGIS.
 The step's layer {name} isn't in the map.	Слоя {name} из этого шага нет на карте.
 The store has no variables with two or more dimensions.	В хранилище нет переменных с двумя и более измерениями.
 the store is gone	хранилище больше недоступно

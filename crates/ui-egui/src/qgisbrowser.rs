@@ -1194,8 +1194,9 @@ mod tests {
         let layers: Vec<&str> = app.session.map().layers.iter().map(|l| l.name.as_str()).collect();
         assert!(
             app.session.map().layer_by_name("wells").is_some(),
-            "added by a double-click: selected {:?}, layers {layers:?}, notices {notices:?}",
-            app.ui.qgis.browse.selected
+            "added by a double-click: selected {:?}, layers {layers:?}, notices {notices:?}, choosing {}",
+            app.ui.qgis.browse.selected,
+            app.ui.choosing.len()
         );
     }
 

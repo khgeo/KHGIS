@@ -744,7 +744,7 @@ fn legacy_field_recovery_cannot_be_requested_by_restricted_ingress() {
     let mut s = world();
     let (_, bytes) = crate::cmd::field::package(&mut s, &json!({"name":"Site","extent":[-180,-85,180,85]})).unwrap();
     let entries = rustgis_data::zip::read(&bytes).unwrap();
-    let (_, project) = entries.iter().find(|(name, _)| name.ends_with(".rgis")).unwrap();
+    let (_, project) = entries.iter().find(|(name, _)| crate::project::is_project_file(name)).unwrap();
     let mut project: Value = serde_json::from_slice(project).unwrap();
     project["format"] = json!(1);
     project.as_object_mut().unwrap().remove("field_origin");

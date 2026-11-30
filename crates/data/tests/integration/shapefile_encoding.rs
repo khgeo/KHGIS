@@ -75,7 +75,7 @@ fn named_parts(field: &[u8], text: &[u8], ldid: u8, cpg: Option<&[u8]>, rows: us
 }
 
 /// Why text was read as UTF-8, as the notes of text that isn't UTF-8 end.
-const NO_OTHER_ENCODING: &str = "no .cpg file names another encoding RustGIS reads (a .cpg file containing 950 names Big5)";
+const NO_OTHER_ENCODING: &str = "no .cpg file names another encoding KHGIS reads (a .cpg file containing 950 names Big5)";
 
 /// The end of a notice of text that isn't valid in `encoding`: UTF-8 is read when no `.cpg` names
 /// another, so it says that; another encoding was declared, so it names it.
@@ -626,7 +626,7 @@ const UNSUPPORTED_LDIDS: &[(u8, &str)] = &[
     (0x97, "10029, Mac Central European"),
 ];
 
-/// An encoding RustGIS falls back to is said as assumed: a code page it can't use. A `.cpg` it
+/// An encoding KHGIS falls back to is said as assumed: a code page it can't use. A `.cpg` it
 /// can't use is assumed only when there is no code page (`ldid` 0) to give the encoding instead.
 fn encoding_assumed(notes: &rustgis_data::loss::Notes, ldid: u8) {
     for note in notes.iter().filter(|n| n.contains("; using ")) {

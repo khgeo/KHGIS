@@ -3053,7 +3053,8 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     }
     // KHGIS: right-click opens the radial menu (Shift + right-click, the classic one).
     // Selection-area tools return early below; their right-click must still open the menu.
-    if crate::radial::press(app, ui, rect) {
+    // With the Explore tool only: the other tools keep the classic menu, with their own actions.
+    if tool == Tool::Explore && crate::radial::press(app, ui, rect) {
         app.map.menu_lonlat = None;
     } else if resp.secondary_clicked() && !app.ws.radial.is_open() && !matches!(tool, Tool::RotatedBox | Tool::Circle) {
         app.map.menu_lonlat = app.map.pointer_lonlat;
@@ -4493,7 +4494,7 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     let picture = picture_key.and_then(|k| attrs.remove(&k)).and_then(|v| v.as_str().map(|s| picture_texture(app, ui.ctx(), s)));
     let picture_is_data = picture.is_some();
     // Without one, a picture from a web address in the values (`image_url`, a `.jpg` address…):
-    // fetched as the pop-up opens only from RustGIS's own asset server, from anywhere else only
+    // fetched as the pop-up opens only from KHGIS's own asset server, from anywhere else only
     // once the user asks; kept for the session. Its address stays in the rows as a link.
     let web_picture = if picture.is_none() {
         crate::popupmedia::picture_link(attrs.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_str()?)))).map(str::to_string)
