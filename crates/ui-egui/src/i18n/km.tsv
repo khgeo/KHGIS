@@ -1962,3 +1962,12 @@ Style this layer from its attributes in one click: categories by a type or class
 Auto Style: categories by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ចំណាត់ថ្នាក់តាម {field}
 Auto Style: graduated colors by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ពណ៌តាមកម្រិតតាម {field}
 Auto Style: a single symbol (no field to class by)	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ និមិត្តសញ្ញាតែមួយ (គ្មានវាលសម្រាប់ចាត់ថ្នាក់)
+Topographic Map	ផែនទីសណ្ឋានដី
+Style every layer as one topographic map, as the TopoStyler plugin does: roads cased by class, rivers, water, land cover with patterns, boundaries, places, pagodas, schools, health, contours and geology, told by each layer's name; the layers put in map order. Undo puts it all back.	រចនាស្រទាប់ទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ ដូចកម្មវិធីជំនួយ (Plugin) TopoStyler៖ ផ្លូវតាមថ្នាក់ ទន្លេ ផ្ទៃទឹក គម្របដីមានលំនាំ ព្រំប្រទល់ ទីតាំង វត្ត សាលារៀន មណ្ឌលសុខភាព ខ្សែកម្រិតកម្ពស់ និងភូគព្ភសាស្ត្រ ដោយស្គាល់តាមឈ្មោះស្រទាប់នីមួយៗ ហើយរៀបស្រទាប់តាមលំដាប់ផែនទី។ Undo ធ្វើឲ្យត្រឡប់ដូចដើមវិញ។
+Auto Style: topographic {role}	រចនាស្វ័យប្រវត្តិ៖ ផែនទីសណ្ឋានដី {role}
+Topographic map: {n} layers styled	ផែនទីសណ្ឋានដី៖ បានរចនា {n} ស្រទាប់
+Topographic Map Style	រចនាផែនទីសណ្ឋានដី
+Topographic Sheet Index	សន្ទស្សន៍ផ្ទាំងផែនទីសណ្ឋានដី
+Swiss Colours	ពណ៌ស្វីស
+USGS-like Colours	ពណ៌បែប USGS
+Monochrome Print	បោះពុម្ពសខ្មៅ

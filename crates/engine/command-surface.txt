@@ -197,6 +197,7 @@ khgis.areas province?
 khgis.autoLayout lang? title? subtitle? profile? style? accent? author?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
+khgis.sheetIndex series? bbox? lang?
 labels.by layer? class? text? size? color? angle?
 labels.class.add layer? name where? from?
 labels.class.clear layer?
@@ -231,7 +232,7 @@ layer.addSql sql name? database? password? crs? stream? ran?
 layer.addUrl url bytes? format? name? layer? zoom? x? y? wkt? crs? delimiter? paperSpace? blocks? stream? as? whole? cog? bbox? cellSize? cube? start? end? unit? interval? dates? connection? service? bounds? from? fromDocument? anonymous? coverage? coverageCrs? request?
 layer.addZarr path url variable? index? cells? bbox? crs? name? time? start? end? ran? summary? anonymous?
 layer.aggregation layer? shape size?
-layer.autoStyle layer? labels?
+layer.autoStyle layer? labels? topo? palette? lang?
 layer.blend layer? mode
 layer.classStyle layer? value? index? other? color? outline? label?
 layer.classVisible layer? value? index? other? all? visible
@@ -373,6 +374,7 @@ map.setTiles name? index? id? visible? opacity? blend? resampling? brightness? c
 map.terrain layer? tiles? encoding? exaggeration? block? water? off?
 map.thumbnail create? image? path? clear?
 map.tiles
+map.topoStyle palette? labels? order? lang?
 map.viewMode mode
 map.walk forward? right? up?
 map.zoomFull

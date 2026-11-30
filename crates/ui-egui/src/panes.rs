@@ -5081,14 +5081,27 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             .button(tl!("Auto Style"))
             .on_hover_text(tl!("Style this layer from its attributes in one click: categories by a type or class field, graduated colors by a number, labels by a name when there are few features. Undo puts the old style back."));
         if resp.clicked() {
-            match app.run_by_user("layer.autoStyle", json!({"layer": l.id})) {
+            match app.run_by_user("layer.autoStyle", json!({"layer": l.id, "lang": crate::khdata::lang()})) {
                 Ok(v) => {
                     let what = match (v["type"].as_str(), v["field"].as_str()) {
+                        (Some("topographic"), _) => crate::i18n::fmt("Auto Style: topographic {role}", &[("role", v["roleLabel"].as_str().unwrap_or(""))]),
                         (Some("unique"), Some(f)) => crate::i18n::fmt("Auto Style: categories by {field}", &[("field", f)]),
                         (Some("graduated"), Some(f)) => crate::i18n::fmt("Auto Style: graduated colors by {field}", &[("field", f)]),
                         _ => tl!("Auto Style: a single symbol (no field to class by)").to_string(),
                     };
                     app.session.notify(what, false);
+                }
+                Err(e) => app.session.notify(e, true),
+            }
+        }
+        let topo = ui
+            .button(tl!("Topographic Map"))
+            .on_hover_text(tl!("Style every layer as one topographic map, as the TopoStyler plugin does: roads cased by class, rivers, water, land cover with patterns, boundaries, places, pagodas, schools, health, contours and geology, told by each layer's name; the layers put in map order. Undo puts it all back."));
+        if topo.clicked() {
+            match app.run_by_user("map.topoStyle", json!({"lang": crate::khdata::lang()})) {
+                Ok(v) => {
+                    let n = v["styled"].as_array().map_or(0, Vec::len).to_string();
+                    app.session.notify(crate::i18n::fmt("Topographic map: {n} layers styled", &[("n", n.as_str())]), false);
                 }
                 Err(e) => app.session.notify(e, true),
             }

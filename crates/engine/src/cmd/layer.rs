@@ -172,7 +172,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
-            .params(r#"{"layer"?, "labels"?: bool (label the features by a name field when there are few enough of them; default true)}"#),
+            .params(r#"{"layer"?, "labels"?: bool (label the features by a name field when there are few enough of them; default true), "topo"?: bool (a layer whose name tells what it shows (roads, rivers, land cover, provinces, villages, schools, pagodas, contours, geology…) drawn as a topographic map draws it, as map.topoStyle; default true), "palette"?: "swiss" (default)|"usgs"|"mono" (the topographic colours), "lang"?: "km"|"en" (topographic legend labels; default English)} → {"type": "unique"|"graduated"|"single"|"topographic", "field", "labels", "role"? (topographic), "classes"?}"#),
         C::new("layer.ramp", "Color Scheme", "Style › Drawing", |s, p| {
             let r = s.ramp(s_req(p, "ramp")?)?;
             let mut dropped = None;
@@ -9542,6 +9542,18 @@ fn auto_style(s: &mut Session, p: &Value) -> CmdResult {
     if l.is_raster() || l.graphics {
         return Err("Auto Style styles a vector layer's features".into());
     }
+    // A layer whose name tells what it shows is drawn as a topographic map draws it.
+    if b(p, "topo").unwrap_or(true) {
+        let pal = match ps(p, "palette").unwrap_or("swiss") {
+            x @ ("swiss" | "usgs" | "mono") => x.to_string(),
+            other => return Err(format!("palette is swiss, usgs or mono, not '{other}'")),
+        };
+        let khmer = ps(p, "lang") == Some("km");
+        if let Some(v) = super::topo::style_layer(s, id, &pal, b(p, "labels").unwrap_or(true), khmer)? {
+            return Ok(v);
+        }
+    }
+    let l = s.map().layer(id).ok_or("no such layer")?;
     let ds = &l.dataset;
     let rows = l.visible_rows();
     let lower = |n: &str| n.to_ascii_lowercase();

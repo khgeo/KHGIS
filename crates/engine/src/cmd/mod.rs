@@ -71,6 +71,7 @@ pub(crate) mod terrain_blocks;
 pub mod tile_export;
 pub mod tiles;
 pub mod time;
+pub mod topo;
 pub mod view;
 pub mod webdata;
 pub mod whole;
@@ -139,6 +140,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(stac_bands::commands());
     v.extend(portals::commands());
     v.extend(khgis::commands());
+    v.extend(topo::commands());
     v.extend(catalogs::commands());
     v.extend(webdata::commands());
     v.extend(embeddings::commands());
