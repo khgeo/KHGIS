@@ -397,7 +397,7 @@ impl TileAdjust {
         let contrast = if a.contrast >= 0.0 { 1.0 + 3.0 * a.contrast } else { 1.0 + a.contrast };
         let sat = 1.0 + a.saturation;
         let (sin, cos) = a.hue.to_radians().sin_cos();
-        for px in rgba.chunks_exact_mut(4) {
+        for px in rgba.as_chunks_mut::<4>().0 {
             let alpha = f32::from(px[3]);
             if alpha == 0.0 {
                 continue;
