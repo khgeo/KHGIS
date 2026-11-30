@@ -1129,7 +1129,6 @@ fn roots() -> Vec<std::path::PathBuf> {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used, reason = "test helpers fail loudly on a broken fixture")]
 mod tests {
     use egui_kittest::kittest::Queryable;
     use serde_json::json;
@@ -1180,7 +1179,7 @@ mod tests {
             if h.state().session.map().layer_by_name("wells").is_some() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: the folder is read on a thread of its own, polled as the app polls it
         }
         let app = h.state();
         let notices: Vec<&str> = app.session.notices.iter().map(|n| n.text.as_str()).collect();
@@ -1262,7 +1261,7 @@ mod tests {
             if h.query_by_label("roads").is_some() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: the folder is read on a thread of its own, polled as the app polls it
         }
         assert!(h.query_by_label("wells").is_some(), "its layers are listed");
         // A click shows its properties under the tree, read off the frame.
@@ -1272,7 +1271,7 @@ mod tests {
             if h.query_all_by_label("EPSG:4326").next().is_some() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: the folder is read on a thread of its own, polled as the app polls it
         }
         assert!(h.query_all_by_label("Features").next().is_some(), "its properties show");
         assert!(h.query_all_by_label("EPSG:4326").next().is_some(), "with its coordinate system");
@@ -1284,7 +1283,7 @@ mod tests {
             if h.state().session.map().layer_by_name("roads").is_some() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: the folder is read on a thread of its own, polled as the app polls it
         }
         assert!(h.state().session.map().layer_by_name("roads").is_some(), "added by a double-click");
         assert!(h.state().session.map().layer_by_name("wells").is_none(), "only the one picked");

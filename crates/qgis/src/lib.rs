@@ -824,7 +824,7 @@ pub fn finish(job: &Job, files: &[(String, Vec<u8>)], result: &Value, logs: &[St
     if layers.is_empty() && messages.is_empty() {
         messages.push(format!("{} finished without output", job.name));
     }
-    ToolResult { output: Output::Layers(layers), messages }
+    ToolResult { output: Output::Layers(layers), messages, losses: Vec::new() }
 }
 
 /// Runs an algorithm to completion through the native bridge. The browser's bridge service is

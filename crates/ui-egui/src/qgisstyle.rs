@@ -1270,7 +1270,6 @@ pub(crate) fn unique_table(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "test helpers fail loudly on a broken fixture")]
 mod tests {
     use egui::vec2;
     use egui_kittest::kittest::Queryable;

@@ -2013,7 +2013,7 @@ print(m)
             crate::analysispane::land_job(&mut app);
             crate::rslab::poll(&mut app, &ctx);
             poll(&mut app, &ctx);
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: the script runs in a process of its own, polled as the app polls it
         }
         let out: Vec<String> = app.ui.rslab.lee.out.iter().map(|o| format!("{o:?}")).collect();
         let text = out.join("\n");

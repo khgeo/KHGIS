@@ -248,7 +248,7 @@ pub(crate) fn fills_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tok
 
 /// One fill's rows (`fills[i]`, of the class picked or the layer's): what it draws, its colour
 /// and its pattern's settings. Layer Styling's symbol tree shows them for the fill picked.
-#[allow(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
 pub(crate) fn fill_rows(
     app: &mut RustGisApp,
     ui: &mut Ui,

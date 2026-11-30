@@ -414,7 +414,7 @@ mod tests {
 }
 const LATER: &str = r#"a.after_tests"#;
 #[cfg(test)]
-#[allow(dead_code, reason = "kept for the tests that read it")]
+#[allow(dead_code)]
 mod more {
     const Y: &str = "a.second_attribute";
 }
