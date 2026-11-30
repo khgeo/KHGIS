@@ -9582,7 +9582,10 @@ fn auto_style(s: &mut Session, p: &Value) -> CmdResult {
         }
         let n = ds.unique_values(i, &rows, 13).len();
         let keyword = hint(&f.name, &CATEGORY);
-        if (2..=12).contains(&n) && (!f.ty.is_numeric() || (keyword && n <= 7)) {
+        // A name, or a value each feature has its own, labels; it doesn't class.
+        let own_each = n == ds.len() && n > 2;
+        let named = lower(&f.name).contains("name");
+        if (2..=12).contains(&n) && !own_each && !named && (!f.ty.is_numeric() || (keyword && n <= 7)) {
             let score = i64::from(keyword) * 100 - n as i64;
             if unique.as_ref().is_none_or(|(b, _)| score > *b) {
                 unique = Some((score, f.name.clone()));
