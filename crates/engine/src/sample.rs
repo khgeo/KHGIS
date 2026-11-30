@@ -356,7 +356,9 @@ pub fn cambodia_communes() -> &'static str {
     })
 }
 /// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom).
-pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 5] = [
+/// Google's are its public map tiles, as QGIS users add them as XYZ Tiles; they come under
+/// Google's terms of service.
+pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 11] = [
     (
         "Esri Shaded Relief",
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
@@ -382,6 +384,12 @@ pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 5] = [
         16,
     ),
     ("OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors", 19),
+    ("Google Satellite", "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", "Imagery © Google", 20),
+    ("Google Hybrid", "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", "Imagery and map data © Google", 20),
+    ("Google Roads", "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", "Map data © Google", 20),
+    ("Google Terrain", "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}", "Map data © Google", 20),
+    ("Google Terrain Only", "https://mt1.google.com/vt/lyrs=t&x={x}&y={y}&z={z}", "Map data © Google", 15),
+    ("Google Labels Only", "https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}", "Map data © Google", 20),
 ];
 
 /// Tonle Sap, which the administrative boundaries leave as a gap between provinces.

@@ -3240,6 +3240,79 @@ impl Map {
         units
     }
 
+    /// Where a layer goes when the Layers panel is arranged by geometry, top first: graphics,
+    /// points, lines, polygons, then tables and rasters (QGIS users' usual order, so nothing hides
+    /// what is drawn under it).
+    pub fn geometry_rank(&self, id: u32) -> u8 {
+        let Some(l) = self.layer(id) else { return 5 };
+        if l.graphics {
+            0
+        } else if l.is_raster() {
+            5
+        } else {
+            match l.geometry_type() {
+                GeometryType::Point => 1,
+                GeometryType::Polyline => 2,
+                GeometryType::Polygon => 3,
+                GeometryType::None => 4,
+            }
+        }
+    }
+
+    /// The rank of a top-level unit (a layer alone, or a group's layers): its highest-placed kind.
+    fn unit_rank(&self, unit: &[u32]) -> u8 {
+        unit.iter().map(|id| self.geometry_rank(*id)).min().unwrap_or(5)
+    }
+
+    /// Moves a newly added layer, outside any group, to the top of the layers of its kind: above
+    /// the first top-level layer or group of the same kind or lower in [`Map::geometry_rank`]'s
+    /// order, so points stay over lines and lines over polygons. The other layers keep their order.
+    /// Whether it moved.
+    pub fn arrange_new_layer(&mut self, id: u32) -> bool {
+        let units = self.units();
+        let Some(at) = units.iter().position(|u| u.len() == 1 && u[0] == id) else { return false };
+        let rank = self.geometry_rank(id);
+        let mut rest: Vec<Vec<u32>> = units.into_iter().filter(|u| !(u.len() == 1 && u[0] == id)).collect();
+        let to = rest.iter().position(|u| self.unit_rank(u) >= rank).unwrap_or(rest.len());
+        if to == at {
+            return false;
+        }
+        rest.insert(to, vec![id]);
+        self.reorder_units(&rest);
+        true
+    }
+
+    /// Sorts the top-level layers and groups by kind ([`Map::geometry_rank`]): points over lines
+    /// over polygons over tables and rasters, each kind keeping its own order. Whether anything
+    /// moved.
+    pub fn sort_by_geometry(&mut self) -> bool {
+        let units = self.units();
+        let mut sorted = units.clone();
+        sorted.sort_by_key(|u| self.unit_rank(u));
+        if sorted == units {
+            return false;
+        }
+        self.reorder_units(&sorted);
+        true
+    }
+
+    /// Lays the layers out in the order of `units` (each top-level unit's layers kept together, in
+    /// their own order), as [`Map::units`] lists them.
+    fn reorder_units(&mut self, units: &[Vec<u32>]) {
+        let mut taken: std::collections::HashMap<u32, Layer> = self.layers.drain(..).map(|l| (l.id, l)).collect();
+        for u in units {
+            for id in u {
+                if let Some(l) = taken.remove(id) {
+                    self.layers.push(l);
+                }
+            }
+        }
+        // Nothing is lost: a layer the units didn't name (there is none) goes back at the bottom.
+        let mut left: Vec<Layer> = taken.into_values().collect();
+        left.sort_by_key(|l| l.id);
+        self.layers.extend(left);
+    }
+
     /// Where each tile layer is drawn, by index: just over this map layer (the topmost of its
     /// group, as a tile layer never goes inside one), or under all of them (None, as for a layer
     /// it names that the map no longer has).

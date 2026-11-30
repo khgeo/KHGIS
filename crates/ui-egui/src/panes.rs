@@ -1059,6 +1059,26 @@ fn paste_label(app: &RustGisApp) -> &'static str {
     }
 }
 
+/// KHGIS's settings for added layers: arranged by geometry, and named tidily from their files.
+pub(crate) fn auto_arrange_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    let mut arrange = app.session.arrange_new_layers;
+    if ui
+        .checkbox(&mut arrange, tl!("Arrange Added Layers by Geometry"))
+        .on_hover_text(tl!("A layer you add goes to the top of the layers of its kind: points over lines over polygons over rasters."))
+        .changed()
+    {
+        let _ = app.run("ui.arrangeNewLayers", json!({"on": arrange}));
+    }
+    let mut tidy = app.session.tidy_new_layer_names;
+    if ui
+        .checkbox(&mut tidy, tl!("Tidy Added Layer Names"))
+        .on_hover_text(tl!("A layer added from a file is named without its extension, with spaces for underscores and dashes, and a number when another layer has its name."))
+        .changed()
+    {
+        let _ = app.run("ui.tidyLayerNames", json!({"on": tidy}));
+    }
+}
+
 /// The basemap's name: the web basemap at the bottom of the map's tile layers, else the drawn one.
 fn basemap_name(app: &RustGisApp) -> String {
     let m = app.session.map();
@@ -1191,6 +1211,15 @@ fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         if view_button(ui, "table", tl!("Open Attribute Table"), false, t).clicked() {
             let _ = app.run("table.open", Value::Null);
         }
+        // KHGIS: points over lines over polygons over rasters, groups moved whole; a right-click
+        // sets whether added layers are arranged and named so by themselves.
+        let resp = view_button(ui, "sort_geometry", tl!("Sort Layers by Geometry (points, lines, polygons, rasters)"), false, t);
+        if resp.clicked()
+            && let Err(e) = app.run("layer.sortByGeometry", json!({}))
+        {
+            app.session.notify(e, true);
+        }
+        resp.context_menu(|ui| auto_arrange_menu(app, ui));
         ui.add_space(6.0);
         for (icon, tip, on) in [("expand_all", "Expand All", true), ("collapse_all", "Collapse All", false)] {
             if view_button(ui, icon, tl!(tip), false, t).clicked() {

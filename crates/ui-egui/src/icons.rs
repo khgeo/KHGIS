@@ -1348,6 +1348,14 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
         "point_layer" => p.circle(12.0, 12.0, 5.0, Some(accent), Some((1.2, ink))),
         "line_layer" => p.line(&[(3.0, 17.0), (9.0, 8.0), (15.0, 15.0), (21.0, 6.0)], 2.2, accent),
         "polygon_layer" => p.polygon_shape(&[(3.0, 8.0), (11.0, 3.0), (21.0, 7.0), (19.0, 20.0), (5.0, 19.0)], 180),
+        // Sort by geometry: a point over a line over a polygon, and an arrow down their side.
+        "sort_geometry" => {
+            p.circle(6.0, 4.5, 2.6, Some(accent), Some((1.0, ink)));
+            p.line(&[(2.0, 12.5), (6.0, 9.5), (10.0, 12.0)], 1.8, accent);
+            p.polygon_shape(&[(2.0, 16.0), (10.0, 15.5), (11.0, 21.0), (3.0, 21.0)], 180);
+            p.line(&[(17.0, 3.0), (17.0, 20.0)], 1.6, ink);
+            p.line(&[(13.5, 16.5), (17.0, 20.5), (20.5, 16.5)], 1.6, ink);
+        }
         // A block raised over the ground: what an extrusion stands on (Style › Extrusion › Base).
         "extrusion_base" => {
             p.line(&[(2.0, 20.0), (22.0, 20.0)], 1.4, ink);
@@ -1902,6 +1910,7 @@ pub const ALL: &[&str] = &[
     "point_layer",
     "line_layer",
     "polygon_layer",
+    "sort_geometry",
     "extrusion_base",
     "globe_view",
     "planet",

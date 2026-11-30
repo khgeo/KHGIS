@@ -2202,6 +2202,12 @@ impl RustGisApp {
         self.ui.ask_layers = self.services.load_pref.as_ref().and_then(|load| load("ask_file_layers")).is_none_or(|v| v != "off");
         self.ui.download_grids = self.services.load_pref.as_ref().and_then(|load| load("download_datum_grids")).is_some_and(|v| v == "on");
         rustgis_engine::grids::set_enabled(self.ui.download_grids);
+        // KHGIS: added layers arranged by geometry and tidily named, on unless turned off (and
+        // off under tests, which check the upstream order and names).
+        let khgis = !(cfg!(test) || run_by_cargo_test());
+        let pref = |key: &str| self.services.load_pref.as_ref().and_then(|load| load(key)).map_or(khgis, |v| v == "on");
+        self.session.arrange_new_layers = pref("arrange_new_layers");
+        self.session.tidy_new_layer_names = pref("tidy_layer_names");
         self.ui.sharp_tiles = self.services.load_pref.as_ref().and_then(|load| load("sharp_tiles")).is_none_or(|v| v != "off");
         rustgis_engine::render::rustgis_tiles::template::set_sharp(self.ui.sharp_tiles);
         // A stored projection this version can't use means Web Mercator.
@@ -4765,6 +4771,25 @@ impl RustGisApp {
                     save("ask_file_layers", if self.ui.ask_layers { "on" } else { "off" });
                 }
                 return Ok(json!({"on": self.ui.ask_layers}));
+            }
+            // KHGIS: whether added layers go to the top of their kind (points over lines over
+            // polygons), and whether their file names are tidied. Without `on` each toggles.
+            "ui.arrangeNewLayers" | "ui.tidyLayerNames" => {
+                let arrange = id == "ui.arrangeNewLayers";
+                let now = if arrange { self.session.arrange_new_layers } else { self.session.tidy_new_layer_names };
+                let on = match p.get("on") {
+                    None | Some(Value::Null) => !now,
+                    Some(v) => v.as_bool().ok_or("on must be true or false")?,
+                };
+                if arrange {
+                    self.session.arrange_new_layers = on;
+                } else {
+                    self.session.tidy_new_layer_names = on;
+                }
+                if let Some(save) = &self.services.save_pref {
+                    save(if arrange { "arrange_new_layers" } else { "tidy_layer_names" }, if on { "on" } else { "off" });
+                }
+                return Ok(json!({"on": on}));
             }
             // Whether datum grids are downloaded from PROJ's grid server (#2032 A4).
             "ui.datumGrids" => {

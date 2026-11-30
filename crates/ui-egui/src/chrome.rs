@@ -1473,6 +1473,8 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.themeReload", "Reload Themes", "Settings › Theme"),
     ("ui.scale", "Reset Interface Scale", "Settings › Theme"),
     ("ui.datumGrids", "Toggle Downloading Datum Grids", "Settings › Datum Grids"),
+    ("ui.arrangeNewLayers", "Toggle Arranging Added Layers by Geometry", "Settings › Layers"),
+    ("ui.tidyLayerNames", "Toggle Tidying Added Layer Names", "Settings › Layers"),
     ("ui.sharpTiles", "Toggle Sharp Tiles on HiDPI Displays", "Settings › Map Tiles"),
     ("ui.map.gpu", "Toggle GPU Rendering", "View"),
     ("ui.importShapefile", "Import Shapefile with Projection…", "Home › Add"),

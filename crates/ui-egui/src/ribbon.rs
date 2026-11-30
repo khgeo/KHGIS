@@ -4143,6 +4143,7 @@ pub(crate) fn settings_tab(app: &mut RustGisApp, ui: &mut Ui) {
             let _ = app.run("ui.sharpTiles", json!({"on": on}));
         }
     });
+    group(ui, "Layers", |ui| col(ui, |ui| crate::panes::auto_arrange_menu(app, ui)));
     // The browser has no threads to set.
     if !cfg!(target_arch = "wasm32") {
         group(ui, "Performance", |ui| threads_menu(app, ui));
