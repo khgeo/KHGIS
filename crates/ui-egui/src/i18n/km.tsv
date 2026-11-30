@@ -1941,3 +1941,5 @@ Columns	ជួរឈរ
 Explore	រុករក
 Rows	ជួរដេក
 Select By Attributes	ជ្រើសរើសតាមលក្ខណៈ
+the web app	កម្មវិធីលើបណ្ដាញ (web)
+{name} has no package for {platform}. It is available for: {platforms}.	{name} មិនមានកញ្ចប់សម្រាប់ {platform} ទេ។ វាមានសម្រាប់៖ {platforms}។

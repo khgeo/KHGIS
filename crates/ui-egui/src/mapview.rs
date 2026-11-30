@@ -3053,8 +3053,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     }
     // KHGIS: right-click opens the radial menu (Shift + right-click, the classic one).
     // Selection-area tools return early below; their right-click must still open the menu.
-    // With the Explore tool only: the other tools keep the classic menu, with their own actions.
-    if tool == Tool::Explore && crate::radial::press(app, ui, rect) {
+    // With the Explore tool and nothing selected: the other tools, and a selection (its shapes to
+    // convert, its features to act on), keep the classic menu with their own actions.
+    if tool == Tool::Explore && app.session.map().selection_count() == 0 && crate::radial::press(app, ui, rect) {
         app.map.menu_lonlat = None;
     } else if resp.secondary_clicked() && !app.ws.radial.is_open() && !matches!(tool, Tool::RotatedBox | Tool::Circle) {
         app.map.menu_lonlat = app.map.pointer_lonlat;
