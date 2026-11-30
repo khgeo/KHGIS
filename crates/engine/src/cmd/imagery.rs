@@ -1790,12 +1790,14 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
         // (reflectance from a satellite's stored numbers).
         // Some of a raster's bands, in the order given.
         "select" => {
+            // The layer's raster, held whole (one read in place is refused by `raster`).
+            let r = raster(s, p)?;
             let bands = bands_param(p, &r)?;
             if bands.is_empty() {
                 return Err("select: bands is required: [1-based band numbers]".into());
             }
             r.require_coordinates()?;
-            let out = name(p, format!("{}_select", r.name));
+            let out = name(p, format!("{}_select", r.name))?;
             Ok(Box::new(move || {
                 let picked: Vec<Vec<f32>> = bands
                     .iter()
@@ -1816,6 +1818,8 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
         }
         op @ ("stack" | "merge") => {
             const MAX_STACK: usize = 64;
+            // The layers' rasters, held whole (one read in place is refused by `raster`).
+            let r = raster(s, p)?;
             let merge = op == "merge";
             let others: Vec<String> = match p.get("layers") {
                 None | Some(Value::Null) if merge => Vec::new(),
@@ -1891,7 +1895,7 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                 mask_values.iter().any(|m| (f64::from(v) - m).abs() < 1e-6)
                     || mask_bits.iter().any(|bit| *bit >= 0.0 && *bit < 32.0 && (v as u32 >> (*bit as u32)) & 1 == 1)
             };
-            let out = name(p, format!("{}_{op}", r.name));
+            let out = name(p, format!("{}_{op}", r.name))?;
             Ok(Box::new(move || {
                 let stop = || -> Result<(), String> {
                     if rustgis_analysis::control::stop_requested() { Err(rustgis_analysis::control::CANCELLED.to_string()) } else { Ok(()) }

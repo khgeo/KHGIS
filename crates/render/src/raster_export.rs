@@ -167,6 +167,114 @@ pub fn export_within(layer: &RasterLayer, min_zoom: u8, max_zoom: u8, opacity: f
     })
 }
 
+/// The zooms a raster's tiles go between: the one whose pixels are about the raster's own (finer
+/// by a level when between two), and the one where the whole raster fits a tile or two.
+pub fn zooms(layer: &RasterLayer) -> Result<(u8, u8), String> {
+    let r = layer.data.as_deref().ok_or("the raster's pixels are not loaded")?;
+    let e = r.extent();
+    let m = extent_to_merc(&rustgis_geom::Extent::new(e.min_x, e.min_y.max(-MAX_LAT), e.max_x, e.max_y.min(MAX_LAT)));
+    let across = f64::from(r.width.max(1));
+    let res = (m.max_x - m.min_x) / across;
+    if !res.is_finite() || res <= 0.0 {
+        return Err("the raster has no size on the map".into());
+    }
+    let world = 2.0 * std::f64::consts::PI * MERCATOR_R;
+    let max = (world / (f64::from(TILE_SIZE) * res)).log2().ceil().clamp(0.0, 16.0) as u8;
+    let span = (m.max_x - m.min_x).max(m.max_y - m.min_y);
+    let min = (world / span).log2().floor().clamp(0.0, f64::from(max)) as u8;
+    Ok((min, max))
+}
+
+/// The raster as Web Mercator PNG tiles `(zoom, column, row from the top, png)`, drawn as the map
+/// draws it, from `min_zoom` to `max_zoom`; at most `max_tiles` tiles and `max_bytes` of them (a
+/// GeoPackage's tiles, KHGIS's QGIS package). A raster read in place is refused: its pixels are
+/// drawn from its file as an archive is written ([`export`]).
+pub fn tiles(
+    layer: &RasterLayer,
+    min_zoom: u8,
+    max_zoom: u8,
+    opacity: f32,
+    max_tiles: u64,
+    max_bytes: usize,
+) -> Result<Vec<(u8, u32, u32, Vec<u8>)>, String> {
+    if min_zoom > max_zoom || max_zoom > 16 {
+        return Err("zoom range must satisfy 0 <= minZoom <= maxZoom <= 16".into());
+    }
+    if layer.reads_in_place() {
+        return Err("it is read in place from its file: its pixels aren't all here to save".into());
+    }
+    let r = layer.data.as_deref().ok_or("the raster's pixels are not loaded")?;
+    r.require_coordinates()?;
+    if layer.style.dra || layer.style.rotation.rem_euclid(360.0) != 0.0 {
+        return Err("turn off dynamic range adjustment and raster rotation before exporting tiles".into());
+    }
+    let e = r.extent();
+    if e.is_empty()
+        || ![e.min_x, e.min_y, e.max_x, e.max_y].iter().all(|x| x.is_finite())
+        || e.min_x < -180.0
+        || e.max_x > 180.0
+        || e.max_y < -MAX_LAT
+        || e.min_y > MAX_LAT
+    {
+        return Err("the raster must have bounds within one Web Mercator world".into());
+    }
+    let e = rustgis_geom::Extent::new(e.min_x, e.min_y.max(-MAX_LAT), e.max_x, e.max_y.min(MAX_LAT));
+    let m = extent_to_merc(&e);
+    let half = std::f64::consts::PI * MERCATOR_R;
+    let mut places = Vec::new();
+    let mut count = 0u64;
+    for z in min_zoom..=max_zoom {
+        let n = 1u32 << z;
+        let (x0, x1) = tile_range((m.min_x + half) / (2.0 * half), (m.max_x + half) / (2.0 * half), n);
+        let (y0, y1) = tile_range((half - m.max_y) / (2.0 * half), (half - m.min_y) / (2.0 * half), n);
+        count = count.saturating_add(u64::from(x1 - x0 + 1) * u64::from(y1 - y0 + 1));
+        if count > max_tiles {
+            return Err(format!("raster export exceeds {max_tiles} tiles; reduce the zoom range or raster extent"));
+        }
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                places.push((z, x, y));
+            }
+        }
+    }
+    let stats = layer.masked_stats();
+    let lit = |got: rustgis_map::raster::CastShadows, what: &str| match got {
+        rustgis_map::raster::CastShadows::Ready(grid) => Ok(Some(grid)),
+        rustgis_map::raster::CastShadows::Unavailable(why) => Err(format!("{}: {why}, so its tiles aren't saved", r.name)),
+        rustgis_map::raster::CastShadows::Pending => Err(format!("{}: its {what} worked out, so its tiles aren't saved", r.name)),
+        rustgis_map::raster::CastShadows::None => Ok(None),
+    };
+    let shadow = lit(layer.cast_shadows(true, (u64::MAX, u64::MAX), || {}), "cast shadows weren't")?;
+    let sky = lit(layer.sky_view(true, (u64::MAX, u64::MAX), || {}), "sky visibility wasn't")?;
+    let light = raster::Lights { shadow: shadow.as_deref().map(Vec::as_slice), sky: sky.as_deref().map(Vec::as_slice), water: None };
+    let mut out = Vec::new();
+    let mut bytes = 0usize;
+    for (z, x, y) in places {
+        if crate::cancel::requested() {
+            return Err(rustgis_data::DataError::Cancelled.to_string());
+        }
+        let size = 2.0 * half / f64::from(1u32 << z);
+        let center = Coord::new(-half + (f64::from(x) + 0.5) * size, half - (f64::from(y) + 0.5) * size);
+        let view = View { width: 256.0, height: 256.0, pixels_per_point: 1.0, camera: Camera::new(center, size / 256.0), sky: false };
+        let place = raster::Place::Flat(&Flat::Mercator, "EPSG:3857");
+        let mut image = Pixmap::new(TILE_SIZE, TILE_SIZE).ok_or("couldn't allocate a raster tile")?;
+        raster::draw(&mut image, r, &layer.style, stats.as_deref().map(Vec::as_slice), &view, opacity, true, place, light);
+        if image.data().as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
+            continue;
+        }
+        let png = image.encode_png().map_err(|e| format!("couldn't encode a raster tile: {e}"))?;
+        bytes = bytes.checked_add(png.len()).ok_or("raster tile data is too large")?;
+        if bytes > max_bytes {
+            return Err(format!("raster export exceeds {} MiB of tile data; reduce the zoom range or raster extent", max_bytes >> 20));
+        }
+        out.push((z, x, y, png));
+    }
+    if out.is_empty() {
+        return Err("the raster has no visible pixels in the requested tiles".into());
+    }
+    Ok(out)
+}
+
 #[expect(clippy::disallowed_methods, reason = "a thread the system refuses fails the test, as it should")]
 #[cfg(test)]
 mod tests {

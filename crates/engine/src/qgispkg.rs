@@ -111,7 +111,7 @@ fn opt(out: &mut String, name: &str, value: &str) {
 
 fn marker_name(m: Marker) -> &'static str {
     match m {
-        Marker::Circle | Marker::Char(_) => "circle",
+        Marker::Circle | Marker::Char(_) | Marker::Picture(_) => "circle",
         Marker::Square => "square",
         Marker::Triangle => "triangle",
         Marker::Diamond => "diamond",
@@ -611,6 +611,8 @@ pub fn build(
                 FieldType::Double => "REAL",
                 FieldType::Text => "TEXT",
                 FieldType::Boolean => "BOOLEAN",
+                FieldType::Date => "DATE",
+                FieldType::DateTime => "DATETIME",
             };
             sql.push_str(&format!(", {} {ty}", ident(&name)));
             cols.push(name);

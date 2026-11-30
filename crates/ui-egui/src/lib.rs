@@ -8184,6 +8184,7 @@ fn fallback_script_name(script: rustgis_engine::render::fonts::ScriptFont) -> &'
         ScriptFont::Arabic => tl!("Arabic script"),
         ScriptFont::Bengali => tl!("Bengali"),
         ScriptFont::Lao => tl!("Lao"),
+        ScriptFont::Khmer => tl!("Khmer"),
         ScriptFont::Cjk(region) => RustGisApp::cjk_language(region).english(),
     }
 }
