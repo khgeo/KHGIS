@@ -4564,6 +4564,21 @@ impl RustGisApp {
             "ui.pane.bookmarks" => toggle_right(&mut self.ui, RightPane::Bookmarks),
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
+            "ui.cambodiaThemes" => {
+                // A province's (or district's) OpenStreetMap themes, downloaded in the background
+                // as the Cambodia Data pane does; with "topo", the map styled topographically after.
+                let province = p.get("province").and_then(Value::as_str).ok_or("province is required")?.to_string();
+                let district = p.get("district").and_then(Value::as_str).unwrap_or("").to_string();
+                let wanted: Vec<String> =
+                    p.get("themes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+                let st = &mut self.ui.khdata;
+                st.province = province;
+                st.district = district;
+                st.themes = khdata::theme_ids().iter().map(|id| wanted.iter().any(|w| w == id)).collect();
+                st.dem = false;
+                st.then_topo = p.get("topo").and_then(Value::as_bool).unwrap_or(false);
+                khdata::load(self)?;
+            }
             "ui.cambodia3d" => {
                 let bbox = match p.get("bbox").and_then(Value::as_array) {
                     Some(a) if a.len() == 4 && a.iter().all(|v| v.as_f64().is_some_and(f64::is_finite)) => {

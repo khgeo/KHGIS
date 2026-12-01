@@ -10,7 +10,7 @@ pub fn commands() -> Vec<C> {
             r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
-            r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"] (default all but worship; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
+            r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"|"buildings"] (default all but worship and buildings; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
         ),
         C::new("khgis.areas", "List Cambodia Areas", "Home › Add › Cambodia Data", areas).roles(&[]).effects(crate::policy::Effects::NONE).view().params(
             r#"{"province"?: English name (its districts; none: the provinces)} → [{"name", "name_km"}]"#,
@@ -29,6 +29,12 @@ pub const THEMES: &[(&str, &str, &str, &str)] = &[
     ("health", "Health facilities", "មណ្ឌលសុខភាព", "amenity=hospital, amenity=clinic, amenity=doctors, healthcare=centre"),
     ("places", "Villages and towns", "ភូមិ និងទីប្រជុំជន", "place=village, place=town, place=city, place=hamlet"),
     ("worship", "Pagodas and places of worship", "វត្តអារាម", "amenity=place_of_worship"),
+    (
+        "buildings",
+        "Buildings",
+        "អគារ",
+        "building=yes, building=house, building=residential, building=school, building=commercial, building=industrial, building=retail, building=apartments, building=hut, building=temple",
+    ),
 ];
 
 fn bundled(text: &str) -> Vec<Value> {
@@ -116,7 +122,7 @@ fn load_area(s: &mut Session, p: &Value) -> CmdResult {
     let _ = s.run("layer.zoomTo", &json!({"layer": area}));
     let wanted: Vec<String> = match p.get("themes").and_then(Value::as_array) {
         Some(a) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
-        None => THEMES.iter().map(|t| t.0.to_string()).filter(|t| t != "worship").collect(),
+        None => THEMES.iter().map(|t| t.0.to_string()).filter(|t| t != "worship" && t != "buildings").collect(),
     };
     let mut failed = Vec::new();
     for (id, en, km, tags) in THEMES.iter().filter(|t| wanted.iter().any(|w| w == t.0)) {
