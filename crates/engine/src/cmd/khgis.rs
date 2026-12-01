@@ -7,7 +7,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("khgis.autoLayout", "Auto Map Layout", "Publish › Layout", auto_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
+            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"] (default all but worship; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
@@ -431,6 +431,9 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         "locator": "inset",
         "name": if khmer { "ប្លង់ផែនទី" } else { "Map Layout" },
     });
+    if let Some(note) = text("note") {
+        params["note"] = json!(note);
+    }
     if let Some(grid) = preset.and_then(|p| p.grid.map(|(style, color)| json!({"style": style, "color": color}))) {
         params["grid"] = grid;
     }
