@@ -69,7 +69,7 @@ pub fn commands() -> Vec<C> {
         }).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .params(r#"{"layer": raster, "classes"?: 2..50 (isodata: the most), "method"?: "kmeans" (default)|"isodata", "minClasses"?: 2..50 (isodata: the fewest), "iterations"?: 2..50 (default 20), "bands"?: [1-based], "name"?: output, "ran"?: (internal: classes the app has worked out)}"#),
         C::new("raster.classifySupervised", "Classification Tools", "Imagery › Image Classification", supervised).inputs(supervised_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster, "training"?: polygon layer, "classField"?: its class field, "trainingRaster"?: class raster to train from instead (a land cover map; 0 and no-data are no class), "method"?: "minDistance" (default)|"mahalanobis"|"maxLikelihood"|"sam"|"parallelepiped"|"knn"|"randomForest", "option"?: n (parallelepiped: standard deviations, default 2; knn: k, default 5; randomForest: trees, default 50), "perClass"?: training pixels kept a class (default 2000), "bands"?: [1-based], "name"?: output, "ran"?: (internal: a raster the app has worked out)} → the classes, the training accuracy (optimistic) and, for a random forest, each band's importance"#),
+            .params(r#"{"layer": raster, "training"?: polygon layer, "classField"?: its class field, "trainingRaster"?: class raster to train from instead (a land cover map; 0 and no-data are no class), "method"?: "minDistance" (default)|"mahalanobis"|"maxLikelihood"|"sam"|"parallelepiped"|"knn"|"randomForest", "option"?: n (parallelepiped: standard deviations, default 2; knn: k, default 5; randomForest: trees, default 50), "perClass"?: training pixels kept a class (default 2000), "bands"?: [1-based], "library"?: "improve" (this image's training pixels added to the land cover model library, then trained on every place's)|"use" (trained on the library alone, no training data needed) (see raster.modelLibrary), "place"?: text (the place the image shows, the library's name for it), "name"?: output, "ran"?: (internal: a raster the app has worked out)} → the classes, the training accuracy (optimistic) and, for a random forest, each band's importance"#),
         C::new("raster.index", "Indices", "Imagery › Imagery Tools", index).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layer": raster, "index": "ndvi"|"ndwi"|"savi"|"nbr"|"ndbi"|"evi", "red"?, "green"?, "blue"?, "nir"?, "swir"?: band numbers, "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
@@ -1559,7 +1559,10 @@ pub(crate) fn supervised_work(s: &Session, p: &Value) -> Result<super::workflows
     }
     // KHGIS: a classifier named (RS Lab's seven), a class raster to train from, or a sample size
     // per class runs RS Lab's classifiers on the raster read whole.
-    if p.get("method").is_some_and(|v| !v.is_null()) || ps(p, "trainingRaster").is_some() || p.get("perClass").is_some_and(|v| !v.is_null())
+    if p.get("method").is_some_and(|v| !v.is_null())
+        || ps(p, "trainingRaster").is_some()
+        || p.get("perClass").is_some_and(|v| !v.is_null())
+        || ps(p, "library").is_some()
     {
         return rslab_supervised_work(s, p, r, bands);
     }
@@ -1676,17 +1679,44 @@ fn rslab_supervised_work(s: &Session, p: &Value, r: super::workflows::Input, ban
         Raster(Arc<Raster>),
         Polygons(Vec<(String, Vec<Vec<Coord>>)>),
     }
-    let training = match ps(p, "trainingRaster") {
-        Some(n) => Training::Raster(raster_named(s, n)?),
-        None => Training::Polygons(super::rslab::training_polygons(s, p)?),
+    // KHGIS (Sat2Topo): the model library, learnt from place by place: "improve" adds this
+    // image's training pixels to it and trains on every place's; "use" trains on the library alone.
+    let library = match ps(p, "library") {
+        None => None,
+        Some(m @ ("improve" | "use")) => Some(m.to_string()),
+        Some(o) => return Err(format!("library is improve or use, not '{o}'")),
+    };
+    let place = ps(p, "place").map(str::trim).filter(|t| !t.is_empty()).unwrap_or("unnamed place").to_string();
+    let training = match (ps(p, "trainingRaster"), library.as_deref()) {
+        (Some(n), _) => Some(Training::Raster(raster_named(s, n)?)),
+        (None, Some("use")) => None,
+        (None, _) => Some(Training::Polygons(super::rslab::training_polygons(s, p)?)),
     };
     let out = name(p, format!("{}_classified", r.held().name))?;
+    let image_name = r.held().name.clone();
     Ok(Box::new(move || {
         use rustgis_analysis::rslab;
         let r = r.read()?;
-        let samples = match &training {
-            Training::Raster(labels) => super::rslab::raster_samples(&r, &bands, labels, per_class)?,
-            Training::Polygons(polygons) => rslab::samples_from_polygons(&r, &bands, polygons, per_class)?,
+        let own = match &training {
+            Some(Training::Raster(labels)) => super::rslab::raster_samples(&r, &bands, labels, per_class)?,
+            Some(Training::Polygons(polygons)) => rslab::samples_from_polygons(&r, &bands, polygons, per_class)?,
+            None => Vec::new(),
+        };
+        let mut learnt = Value::Null;
+        let samples = match library.as_deref() {
+            None => own,
+            Some(mode) => {
+                let mut lib = super::library::load()?;
+                if mode == "improve" {
+                    let today = super::library::today();
+                    lib.learn(&place, &image_name, &today, &own)?;
+                    super::library::save(&lib)?;
+                } else if lib.bands != 0 && lib.bands != bands.len() {
+                    return Err(format!("the model library learnt from {} bands; {} are given", lib.bands, bands.len()));
+                }
+                learnt = lib.summary();
+                lib.samples()
+            }
         };
         if samples.len() < 2 {
             return Err("the training data need at least two classes with pixels under them".into());
@@ -1705,6 +1735,7 @@ fn rslab_supervised_work(s: &Session, p: &Value, r: super::workflows::Input, ban
             .map(|b| r.bands.get(*b).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Band {}", b + 1)))
             .collect();
         let extra = json!({
+            "library": learnt,
             "classes": legend,
             "trainingAccuracy": rslab::training_accuracy(&model, &samples),
             "importance": model.importance.iter().zip(&band_names).map(|(v, n)| json!({"band": n, "importance": v})).collect::<Vec<_>>(),
@@ -3790,6 +3821,8 @@ fn supervised_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super
     let s = input;
     let training = match ps(p, "trainingRaster") {
         Some(t) => t,
+        // The library alone: the image is all it reads.
+        None if ps(p, "library") == Some("use") => return super::Inputs::named(s.map(), [raster_name(p)?]),
         None => training_name(p)?,
     };
     super::Inputs::named(s.map(), [raster_name(p)?, training])

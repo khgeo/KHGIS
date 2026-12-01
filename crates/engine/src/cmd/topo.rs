@@ -1642,8 +1642,8 @@ pub(crate) struct SheetPreset {
     /// How much the sky's share darkens valleys (0 to 1), and the raised model's shadow in points.
     valleys: f64,
     cast: f64,
-    /// How much the geology's colours are aged toward sepia (0 to 100).
-    aged: f64,
+    /// How much the geology's colours are aged toward sepia (0 to 100); a sheet aged has aged paper.
+    pub(crate) aged: f64,
 }
 
 /// california (1977 Geologic Map of California), british (1969 Geological Map of the British
@@ -1691,6 +1691,47 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
         },
         _ => return None,
     })
+}
+
+/// An aged-paper texture (the vintage sheet's), `w` × `h` pixels as a PNG: the paper colour
+/// mottled by two scales of smooth noise, a little browner and darker toward the edges.
+pub(crate) fn paper_png(base: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let (br, bg, bb) = hex_rgb(base);
+    let mut pm = tiny_skia::Pixmap::new(w.max(1), h.max(1)).ok_or("the paper's picture couldn't be made")?;
+    // Value noise: a seeded grid of random numbers, smoothly interpolated.
+    let grid = |cells: usize, seed: u64| -> Vec<f64> {
+        let mut x = seed;
+        (0..(cells + 2) * (cells + 2))
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x % 10_000) as f64 / 5_000.0 - 1.0
+            })
+            .collect()
+    };
+    let noise = |g: &[f64], cells: usize, u: f64, v: f64| -> f64 {
+        let (fx, fy) = (u * cells as f64, v * cells as f64);
+        let (ix, iy) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = (fx - fx.floor(), fy - fy.floor());
+        let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+        let at = |c: usize, r: usize| g.get(r.min(cells + 1) * (cells + 2) + c.min(cells + 1)).copied().unwrap_or(0.0);
+        let top = at(ix, iy) * (1.0 - sx) + at(ix + 1, iy) * sx;
+        let bottom = at(ix, iy + 1) * (1.0 - sx) + at(ix + 1, iy + 1) * sx;
+        top * (1.0 - sy) + bottom * sy
+    };
+    let (coarse, fine) = (grid(6, 0x9E37_79B9_7F4A_7C15), grid(18, 0xD1B5_4A32_D192_ED03));
+    let (wf, hf) = (f64::from(w.max(1)), f64::from(h.max(1)));
+    for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
+        let (x, y) = ((i % w.max(1) as usize) as f64 / wf, (i / w.max(1) as usize) as f64 / hf);
+        let m = noise(&coarse, 6, x, y) * 0.6 + noise(&fine, 18, x, y) * 0.4;
+        let e = 1.0 - ((x.min(1.0 - x) / 0.18).min(y.min(1.0 - y) / 0.18)).clamp(0.0, 1.0);
+        let e = e * e * (3.0 - 2.0 * e);
+        let light = 1.0 + 0.035 * m - 0.07 * e;
+        let c = |v: f64, brown: f64| ((v * light - brown * e).clamp(0.0, 1.0) * 255.0).round() as u8;
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(c(br, 0.0), c(bg, 0.02), c(bb, 0.06), 255).ok_or("the paper's colour")?;
+    }
+    pm.encode_png().map_err(|e| e.to_string())
 }
 
 fn is_dem_name(name: &str) -> bool {
@@ -2171,6 +2212,7 @@ mod tests {
         assert_ne!(tone("#6fb94a", 22.0), "#6fb94a");
         assert!(sheet_preset("vintage").is_some() && sheet_preset("swiss").is_none());
         assert_eq!(nice_interval(200.0, 20.0), 10.0);
+        assert!(paper_png("#EFE4C2", 40, 30).is_ok_and(|png| png.starts_with(b"\x89PNG")));
         assert_eq!(nice_interval(45.0, 20.0), 2.5);
     }
 }

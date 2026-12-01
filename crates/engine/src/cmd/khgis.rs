@@ -449,6 +449,19 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     {
         // The sheet's paper under everything.
         s.run("layout.page", &json!({"layout": name, "color": p.paper}))?;
+        // An old sheet's paper is aged: mottled, browner toward its edges.
+        if p.aged > 0.0
+            && let Some((w, h)) = s.project.layouts.last().map(|l| (l.width, l.height))
+        {
+            use base64::Engine as _;
+            let png = super::topo::paper_png(p.paper, 420, ((420.0 * h / w.max(1.0)).round() as u32).clamp(1, 1200))?;
+            let image = base64::engine::general_purpose::STANDARD.encode(png);
+            let added =
+                s.run("layout.addElement", &json!({"layout": name, "kind": "picture", "image": image, "x": 0, "y": 0, "w": w, "h": h}))?;
+            if let Some(el) = added.get("element") {
+                s.run("layout.arrange", &json!({"layout": name, "element": el, "to": "back"}))?;
+            }
+        }
     }
     Ok(out)
 }
