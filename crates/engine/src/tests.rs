@@ -66735,6 +66735,11 @@ fn khgis_geology_poster_adds_cambodias_geology_with_khmer_names_and_an_atlas() {
     assert!(g.shadow.is_some(), "the raised model's shadow");
     let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
     assert!(text.contains("មាត្រដ្ឋានពេលវេលាភូគព្ភសាស្ត្រ"), "the time scale");
+    assert!(text.contains("ផែនទីភូគព្ភសាស្ត្រកម្ពុជា") && text.contains("GEOLOGIC MAP OF CAMBODIA"), "Cambodia's titles");
+    assert!(text.contains("GEOLOGIC LEGEND") && text.contains("PLUTONIC ROCKS"), "the 1977 legend table");
+    assert!(text.contains("GULF OF THAILAND") && text.contains("EXPLANATION"), "the sea's name and the explanation");
+    let sheet = s.project.layouts.last().unwrap();
+    assert!(sheet.width > sheet.height, "a landscape sheet");
     assert!(s.project.layouts.last().unwrap().series.is_some(), "a page a province");
     let legend = serde_json::to_string(&g.renderer).unwrap();
     assert!(legend.contains("ដីល្បាប់ថ្មី / Young alluvium"), "Khmer unit names");

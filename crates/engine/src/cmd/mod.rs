@@ -45,6 +45,7 @@ pub mod notebook;
 pub mod pg;
 pub mod plugins;
 pub mod portals;
+pub mod poster;
 pub mod presentation;
 pub mod project;
 pub mod publish;

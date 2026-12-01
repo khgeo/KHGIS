@@ -251,7 +251,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.classStyle", "Class Style", "Style › Drawing", class_style).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
             .params(
-                r##"{"layer"?, "value"?: text|number (a Unique Values class), "index"?: number (a Graduated Colors class, 0 = the lowest), "other"?: true (Unique Values' <all other values>), "color"?: "#RRGGBB" (preserves polygon translucency, minimum alpha 150)|"#RRGGBBAA" (sets alpha exactly), "outline"?: "#RRGGBB"|"#RRGGBBAA", "label"?: text (the legend label; "" goes back to the value or range)}"##,
+                r##"{"layer"?, "value"?: text|number (a Unique Values class), "index"?: number (a Graduated Colors class, 0 = the lowest), "other"?: true (Unique Values' <all other values>), "color"?: "#RRGGBB" (preserves polygon translucency, minimum alpha 150)|"#RRGGBBAA" (sets alpha exactly), "outline"?: "#RRGGBB"|"#RRGGBBAA", "outlineWidth"?: points (0: no outline, QGIS's No Line; a line class's width), "size"?: points (a point class's marker size), "label"?: text (the legend label; "" goes back to the value or range)}"##,
             ),
         C::new("layer.groupClasses", "Group Classes", "Style › Drawing", group_classes).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
@@ -8757,9 +8757,26 @@ fn class_style(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     let preserve_fill_alpha = ps(p, "color").is_some_and(|hex| hex.trim().trim_start_matches('#').len() == 6);
-    let style = ClassStyle { color: s.get_color(p, "color")?, outline: s.get_color(p, "outline")?, label, preserve_fill_alpha };
+    let number = |k: &str, most: f64| -> Result<Option<f32>, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v
+                .as_f64()
+                .filter(|x| x.is_finite() && *x >= 0.0)
+                .map(|x| Some(x.min(most) as f32))
+                .ok_or_else(|| format!("{k} is a number of points, 0 or more")),
+        }
+    };
+    let style = ClassStyle {
+        color: s.get_color(p, "color")?,
+        outline: s.get_color(p, "outline")?,
+        label,
+        preserve_fill_alpha,
+        outline_width: number("outlineWidth", 20.0)?,
+        size: number("size", 200.0)?,
+    };
     if style == ClassStyle::default() {
-        return Err("nothing to change: give a color, an outline or a label".into());
+        return Err("nothing to change: give a color, an outline, an outlineWidth, a size or a label".into());
     }
     let id = s.layer_id(p)?;
     let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
@@ -8773,7 +8790,9 @@ fn class_style(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(a) = at.and_then(|i| l.hidden_fills.as_mut().filter(|h| h.alphas.len() == now)?.alphas.get_mut(i)) {
         *a = e.symbol.fill.a();
     }
-    Ok(json!({"label": e.label, "color": e.symbol.fill.hex(), "outline": e.symbol.stroke.hex()}))
+    Ok(
+        json!({"label": e.label, "color": e.symbol.fill.hex(), "outline": e.symbol.stroke.hex(), "outlineWidth": e.symbol.stroke_width, "size": e.symbol.size}),
+    )
 }
 
 /// `layer.groupClasses`: several Unique Values classes listed as one legend entry (#3308).
