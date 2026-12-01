@@ -200,7 +200,7 @@ loss_codes! {
 }
 
 /// The guide's page of loss codes, which has an entry for each, anchored by its identifier.
-pub const GUIDE: &str = "https://rustgis.app/user-guide/loss-codes/";
+pub const GUIDE: &str = "https://khgeo.github.io/KHGIS/docs/user-guide/loss-codes/";
 
 impl LossCode {
     /// The address of this code's entry in the guide: what it means, where it is said and what to

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 /// Where the published documentation lives.
-pub const SITE: &str = "https://rustgis.app/";
+pub const SITE: &str = "https://khgeo.github.io/KHGIS/docs/";
 
 /// One documentation page: its path under `docs/` and its Markdown.
 pub struct Page {

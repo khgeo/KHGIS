@@ -160,7 +160,7 @@ def test_losses_are_warnings_with_their_code(tmp_path):
         s.run("edit.calculateField", table="records", field="n", expression="n + 1.5")
     assert [w.message.code for w in seen if issubclass(w.category, rustgis.DataLossWarning)] == ["changed.truncated"]
     [url] = [w.message.url for w in seen if issubclass(w.category, rustgis.DataLossWarning)]
-    assert url == "https://rustgis.app/user-guide/loss-codes/#changed.truncated"
+    assert url == "https://khgeo.github.io/KHGIS/docs/user-guide/loss-codes/#changed.truncated"
     s.notices()
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter("always")

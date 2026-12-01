@@ -797,7 +797,7 @@ fn download_layer_with(
             previous = Some(fetched.origin);
             let page = fetched.bytes;
             if page.len() > left {
-                return Err("the pages are larger than RustGIS downloads".into());
+                return Err("the pages are larger than KHGIS downloads".into());
             }
             // The description isn't the features: it leaves them the whole budget.
             if !describing {
@@ -2415,7 +2415,7 @@ mod tests {
                 } else if url.contains("SORTBY=k") {
                     assert_eq!(budget, 0);
                     exhausted = true;
-                    return Err("the pages are larger than RustGIS downloads".into());
+                    return Err("the pages are larger than KHGIS downloads".into());
                 } else if url.contains("STARTINDEX=3") {
                     return Err("HTTP 400".into());
                 } else {

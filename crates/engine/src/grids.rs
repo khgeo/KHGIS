@@ -1,4 +1,4 @@
-//! Datum grids RustGIS downloads itself (#2032 A4), when its user turns that on ([`set_enabled`]):
+//! Datum grids KHGIS downloads itself (#2032 A4), when its user turns that on ([`set_enabled`]):
 //! the grids a coordinate system's most accurate datum transformation needs, from PROJ's grid
 //! server (`https://cdn.proj.org/`), as `projsync` would get them. On a computer they are kept in
 //! KHGIS's grid folder ([`crs::grid_dir`]) and read from there on later runs; in the browser they
@@ -347,7 +347,7 @@ impl State {
             Some("its name isn't a plain file name".to_string())
         } else if !name.ends_with(".tif") {
             // The server's other files (deformation models, point lists) aren't grids KHGIS reads.
-            Some("RustGIS downloads PROJ's GeoTIFF grids only".to_string())
+            Some("KHGIS downloads PROJ's GeoTIFF grids only".to_string())
         } else if !can_keep {
             Some("KHGIS has no folder to keep it in".to_string())
         } else if self.started >= MAX_GRIDS || self.bytes >= MAX_BYTES {
@@ -411,12 +411,12 @@ pub(crate) fn missed_text(missed: u64) -> crate::notice_text::NoticeText {
 }
 
 /// Why a grid isn't downloaded that trying again doesn't change.
-const FINAL: [&str; 3] = ["its name isn't a plain file name", "KHGIS has no folder", "RustGIS downloads PROJ's GeoTIFF grids only"];
+const FINAL: [&str; 3] = ["its name isn't a plain file name", "KHGIS has no folder", "KHGIS downloads PROJ's GeoTIFF grids only"];
 
 /// Why a grid past the limits isn't downloaded.
 fn limit_text() -> String {
     format!(
-        "RustGIS downloads at most {MAX_GRIDS} grids each time the setting is turned on, and starts none once {} GB of grids have been kept",
+        "KHGIS downloads at most {MAX_GRIDS} grids each time the setting is turned on, and starts none once {} GB of grids have been kept",
         MAX_BYTES >> 30
     )
 }
@@ -900,7 +900,7 @@ mod tests {
         let limit: Vec<News> = (0..5).map(|i| News::Failed { name: format!("g{i}.tif"), error: limit_text() }).collect();
         let said = news_texts(&limit);
         assert!(
-            said[0].0.starts_with("5 datum grids couldn't be downloaded: g0.tif, g1.tif, g2.tif and 2 more (RustGIS downloads at most"),
+            said[0].0.starts_with("5 datum grids couldn't be downloaded: g0.tif, g1.tif, g2.tif and 2 more (KHGIS downloads at most"),
             "{said:?}"
         );
         assert_eq!(said[0].0.matches("at most 16").count(), 1, "{said:?}");

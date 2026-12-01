@@ -78,7 +78,7 @@ shared addresses when a service uses names outside the recognized saved-credenti
 The open session keeps its credentials, but a saved workflow or protected source may
 need them again when reopened. User notes, feature data and opaque content are preserved.
 Review addresses and preserved content before sharing a file; see
-[Sharing projects and generated items](https://github.com/opengeos/RustGIS/blob/main/SECURITY.md#sharing-projects-and-generated-items)
+[Sharing projects and generated items](https://github.com/khgeo/KHGIS/blob/main/SECURITY.md#sharing-projects-and-generated-items)
 for the supported scope.
 A cloud-optimised GeoTIFF's look in its address (`#bands=…`, `#range=…`, `#dequantize=aef`, a data
 cube's fixed range too) is saved; any other `#` part isn't.

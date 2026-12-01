@@ -1,11 +1,11 @@
 [project]
-site_name = "RustGIS"
+site_name = "KHGIS"
 site_description = "A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser"
-site_author = "opengeos"
-site_url = "https://rustgis.app"
-repo_url = "https://github.com/opengeos/RustGIS"
-repo_name = "opengeos/RustGIS"
-copyright = "Copyright &copy; 2026 Qiusheng Wu"
+site_author = "khgeo"
+site_url = "https://khgeo.github.io/KHGIS/docs/"
+repo_url = "https://github.com/khgeo/KHGIS"
+repo_name = "khgeo/KHGIS"
+copyright = "KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu"
 extra_css = ["stylesheets/extra.css"]
 
 nav = [
@@ -13,7 +13,7 @@ nav = [
   { "Installation" = "installation.md" },
   { "Getting Started" = "getting-started.md" },
   { "Video Tutorials" = "videos.md" },
-  { "Web App" = "https://web.rustgis.app" },
+  { "Web App" = "https://khgeo.github.io/KHGIS/" },
   { "User Guide" = [
     "user-guide/index.md",
     "user-guide/data.md",
@@ -52,12 +52,12 @@ nav = [
   { "How to Cite" = "citation.md" },
   { "Sponsor" = "sponsor.md" },
   { "Privacy" = "privacy.md" },
-  { "Report Issues" = "https://github.com/opengeos/RustGIS/issues" },
+  { "Report Issues" = "https://github.com/khgeo/KHGIS/issues" },
 ]
 
 [project.theme]
-logo = "https://assets.rustgis.app/images/logo.svg"
-favicon = "https://assets.rustgis.app/images/favicon.png"
+logo = "assets/khgis-logo.svg"
+favicon = "assets/khgis-icon.svg"
 features = [
   "content.code.copy",
   "navigation.indexes",
@@ -102,8 +102,8 @@ permalink = true
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
-link = "https://github.com/opengeos/RustGIS"
-name = "RustGIS on GitHub"
+link = "https://github.com/khgeo/KHGIS"
+name = "KHGIS on GitHub"
 
 [[project.extra.social]]
 icon = "fontawesome/solid/heart"

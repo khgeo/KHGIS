@@ -9,13 +9,11 @@ Map operations are commands you can script from the command line, Python or the 
 
 <div class="hero-actions" markdown>
 
-[Try it in your browser](https://web.rustgis.app){ .md-button .md-button--primary }
+[Try it in your browser](https://khgeo.github.io/KHGIS/){ .md-button .md-button--primary }
 [Download](installation.md){ .md-button }
 [Get started](getting-started.md){ .md-button }
 [Compare](comparison/index.md){ .md-button }
-[![Get it from Microsoft](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9ppjw8h561lq?mode=direct)
 [![Get it on Google Play](https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png){ .store-badge-play }](https://play.google.com/store/apps/details?id=org.rustgis.mobile)
-[![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/app/rustgis/id6834987896)
 
 </div>
 
