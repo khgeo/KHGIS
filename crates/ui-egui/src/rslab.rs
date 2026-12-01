@@ -1044,7 +1044,7 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
     let clean = fresh(app, &format!("{image}_landcover"));
     let mut learn = makes(
         "raster.classifySupervised",
-        json!({"layer": image, "trainingRaster": cover, "method": "randomForest", "option": 50, "perClass": 1000, "bands": [1, 2, 3, 4, 5, 6], "name": learnt}),
+        json!({"layer": image, "trainingRaster": cover, "method": "randomForest", "option": 50, "perClass": 1000, "bands": [1, 2, 3, 4, 5, 6], "library": "improve", "place": a.place, "name": learnt}),
         &learnt,
     );
     learn.keep = Some("training");
@@ -1073,12 +1073,15 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
     // background, the map styled again when they land.
     if st_area_named(app) {
         let st = &app.ui.rslab;
-        let mut themes = vec!["roads", "water", "places", "schools", "health", "worship"];
-        // A district's buildings too (a province has too many to download at once).
-        if !st.district.is_empty() {
-            themes.push("buildings");
-        }
+        let themes = vec!["roads", "water", "places", "schools", "health", "worship"];
+        let district = !st.district.is_empty();
         steps.push(step("ui.cambodiaThemes", json!({"province": st.province, "district": st.district, "themes": themes, "topo": true})));
+        // A district's buildings too, from Overture (Google, Microsoft and OpenStreetMap
+        // footprints together); a province has too many to read at once.
+        if district {
+            steps.push(step("layer.zoomTo", json!({"layer": image})));
+            steps.push(step("ui.overtureInView", json!({"theme": "buildings", "type": "building", "topo": true})));
+        }
     }
     steps.push(step("layer.zoomTo", json!({"layer": image})));
     // The area's outline is added once, however many downloads clip to it.
@@ -2314,11 +2317,53 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
     if ui
         .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
         .on_hover_text(tl!(
-            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and its buildings for a district), all styled as one topographic map"
+            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and Overture's building footprints for a district: Google, Microsoft and OpenStreetMap), all styled as one topographic map"
         ))
         .clicked()
     {
         sat_to_topo(app);
+    }
+    // The model library learnt place by place.
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tl!("Model library")).on_hover_text(tl!("The places the land cover model learnt from: each topographic map adds its place's training pixels, and the model is trained on every place's")).clicked() {
+            match app.run("raster.modelLibrary", json!({})) {
+                Ok(v) => {
+                    let places = v["places"].as_array().cloned().unwrap_or_default();
+                    let list: Vec<String> = places.iter().map(|p| format!("{} ({})", p["place"].as_str().unwrap_or(""), p["learnt"].as_str().unwrap_or(""))).collect();
+                    let line = crate::i18n::fmt("Model library: {n} place(s): {list}. Kept {at}.", &[("n", &places.len().to_string()), ("list", &list.join(", ")), ("at", v["keptAt"].as_str().unwrap_or(""))]);
+                    say(app, true, line);
+                }
+                Err(e) => say(app, false, e),
+            }
+        }
+        let place = area(app).map(|a| a.place).unwrap_or_default();
+        if !place.is_empty() && ui.button(tl!("Forget this place")).clicked() {
+            match app.run("raster.modelLibrary", json!({"action": "forget", "place": place})) {
+                Ok(_) => say(app, true, crate::i18n::fmt("The model library forgot {place}.", &[("place", &place)])),
+                Err(e) => say(app, false, e),
+            }
+        }
+        if ui.button(tl!("Reset library")).clicked() {
+            match app.run("raster.modelLibrary", json!({"action": "reset"})) {
+                Ok(_) => say(app, true, tl!("The model library is empty.").to_string()),
+                Err(e) => say(app, false, e),
+            }
+        }
+    });
+    // Roads traced from the image itself (best on sharp imagery).
+    let image = app.ui.rslab.image.clone();
+    if ui
+        .add_enabled(!image.is_empty() && app.session.map().layer_by_name(&image).is_some(), egui::Button::new(tl!("Detect roads in the image")))
+        .on_hover_text(tl!("Roads no map has yet, traced from the image: long narrow strips brighter or darker than both their sides. Best on sharp imagery (0.5 to 3 m: Google, Esri, drone); a 10 m image misses most"))
+        .clicked()
+    {
+        match app.run("raster.detectRoads", json!({"layer": image})) {
+            Ok(v) => {
+                let _ = app.run("map.topoStyle", json!({"lang": crate::khdata::lang(), "order": false}));
+                say(app, true, crate::i18n::fmt("{n} road line(s) traced.", &[("n", &v["roads"].to_string())]));
+            }
+            Err(e) => say(app, false, e),
+        }
     }
     heading(ui, "3D");
     if ui

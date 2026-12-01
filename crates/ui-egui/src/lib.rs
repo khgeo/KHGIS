@@ -4579,6 +4579,13 @@ impl RustGisApp {
                 st.then_topo = p.get("topo").and_then(Value::as_bool).unwrap_or(false);
                 khdata::load(self)?;
             }
+            "ui.overtureInView" => {
+                // Overture's features where the map is, in the background (Sat2Topo's buildings).
+                let theme = p.get("theme").and_then(Value::as_str).unwrap_or("buildings").to_string();
+                let ty = p.get("type").and_then(Value::as_str).unwrap_or("building").to_string();
+                let topo = p.get("topo").and_then(Value::as_bool).unwrap_or(false);
+                catalogsui::add_in_view(self, &theme, &ty, topo)?;
+            }
             "ui.cambodia3d" => {
                 let bbox = match p.get("bbox").and_then(Value::as_array) {
                     Some(a) if a.len() == 4 && a.iter().all(|v| v.as_f64().is_some_and(f64::is_finite)) => {

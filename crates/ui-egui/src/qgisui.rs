@@ -748,7 +748,8 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let raster = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
     if let Some(dem) = raster {
         menu_item(ui, app, "relief", "Contours From the Selected Raster", "raster.contours", json!({"layer": dem.clone()}));
-        menu_item(ui, app, "relief", "Spot Heights From the Selected Raster", "raster.spotHeights", json!({"layer": dem}));
+        menu_item(ui, app, "relief", "Spot Heights From the Selected Raster", "raster.spotHeights", json!({"layer": dem.clone()}));
+        menu_item(ui, app, "relief", "Detect Roads in the Selected Image", "raster.detectRoads", json!({"layer": dem}));
     }
     ui.separator();
     for (id, label) in [

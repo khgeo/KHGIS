@@ -487,10 +487,11 @@ raster.change before after band? method? name? ran?
 raster.classAreas layer band?
 raster.classNames layer names colors? colorsByName?
 raster.classify layer classes? method? minClasses? iterations? bands? name? ran?
-raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? name? ran?
+raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? library? place? name? ran?
 raster.clusterStats layer image bands? examples?
 raster.contours layer interval? band? index? name?
 raster.crossTab from to name? ran?
+raster.detectRoads layer bands? sensitivity? width? minLength? name?
 raster.dra layer? on?
 raster.editPixels layer polygon value? band?
 raster.enhance layer? brightness? contrast? gamma? saturation? invert?
@@ -506,6 +507,7 @@ raster.magicWand layer lon lat tolerance? maxPixels? bands? addTo? class? classF
 raster.mask layer? values? min? max? inside? clear?
 raster.measure layer? kind points base?
 raster.measurements clear?
+raster.modelLibrary action? place?
 raster.mosaic inputs name? path? ran?
 raster.pca layer bands? components? name? ran?
 raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? extent? polygon? selectedOnly? factor? name? ran?

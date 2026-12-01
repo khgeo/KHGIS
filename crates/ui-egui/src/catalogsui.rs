@@ -51,6 +51,8 @@ pub struct State {
     opening: Option<(Vec<String>, Vec<Slot<Result<(), String>>>)>,
     pub error: Option<String>,
     pub info: Option<String>,
+    /// Style the whole map as a topographic map once the features are added (Sat2Topo).
+    pub then_topo: bool,
 }
 
 impl Default for State {
@@ -70,6 +72,7 @@ impl Default for State {
             opening: None,
             error: None,
             info: None,
+            then_topo: false,
         }
     }
 }
@@ -123,9 +126,31 @@ fn poll_opening(app: &mut RustGisApp, ctx: &egui::Context) {
             ));
         }),
     };
+    if r.is_ok() && std::mem::take(&mut app.ui.catalogs.then_topo) {
+        let _ = app.run("map.topoStyle", json!({"lang": crate::khdata::lang()}));
+    }
     match r {
         Ok(()) => app.map.invalidate(),
         Err(e) => app.ui.catalogs.error = Some(e),
+    }
+}
+
+/// Adds Overture's features of a theme where the map is, in the background, as the dialog's Add
+/// does (Google, Microsoft and OpenStreetMap buildings together for "buildings"); with `topo`, the
+/// map is styled as a topographic map once they land.
+pub(crate) fn add_in_view(app: &mut RustGisApp, theme: &str, ty: &str, topo: bool) -> Result<(), String> {
+    let st = &mut app.ui.catalogs;
+    st.theme = theme.to_string();
+    st.ty = ty.to_string();
+    st.tiles = false;
+    st.error = None;
+    st.info = None;
+    st.then_topo = topo;
+    if st.release.is_some() {
+        overture_next(app, false)
+    } else {
+        st.waiting = Some((Asked::Latest { tiles: false }, fetch(&overture::catalog_url())));
+        Ok(())
     }
 }
 
