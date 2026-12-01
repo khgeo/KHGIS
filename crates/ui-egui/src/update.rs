@@ -12,7 +12,7 @@ use crate::{RustGisApp, Slot};
 mod install;
 
 /// The latest release, as JSON naming its tag and page.
-const LATEST: &str = "https://api.github.com/repos/opengeos/RustGIS/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/khgeo/KHGIS/releases/latest";
 /// Every release, for when the check can't reach GitHub.
 const RELEASES: &str = "https://github.com/khgeo/KHGIS/releases";
 /// The release JSON is a few kilobytes (some tens with long notes); anything far larger isn't it.

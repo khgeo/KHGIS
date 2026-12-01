@@ -8186,7 +8186,7 @@ mod tests {
             ("http status: 503 (retry after 30 s)", vec![8]),
             ("cancelled while it was read", vec![8]),
             ("the pages timed out", vec![8]),
-            ("the pages are larger than RustGIS downloads", vec![8]),
+            ("the pages are larger than KHGIS downloads", vec![8]),
         ] {
             let mut asked = Vec::new();
             let (bytes, note) = super::join_pages(query, 100, |url| {

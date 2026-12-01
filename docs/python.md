@@ -128,7 +128,7 @@ in the app. Use a zip for a Shapefile. The whole project goes across after each 
 simultaneous changes do not merge: the later one wins. A change made in the app replaces Python's
 project, so `m.undo()` undoes only what Python did since.
 
-The app is the [web app](installation.md), loaded from https://web.rustgis.app, so the
+The app is the [web app](installation.md), loaded from https://khgeo.github.io/KHGIS/, so the
 notebook needs to be online. `Map(url=...)` or the `RUSTGIS_WEB_URL` environment variable points
 it at another copy (a self-hosted one, such as one built with the
 [Dockerfile](installation.md#self-host-the-web-app-with-docker), or `trunk serve` in

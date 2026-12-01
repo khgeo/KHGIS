@@ -65,6 +65,18 @@ jobs:
           mkdir -p dist/web/about
           cp landing/index.html landing/NotoSansKhmer-Regular.ttf landing/NotoSansKhmer-OFL.txt dist/web/about/
 
+      - name: Add the user guide at /docs/
+        # The documentation (docs/, zensical.toml) as KHGIS's own site. A failed docs build
+        # publishes the app without it rather than holding the app back.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/docs-venv"
+          "$RUNNER_TEMP/docs-venv/bin/pip" install -q -r requirements_docs.txt
+          "$RUNNER_TEMP/docs-venv/bin/zensical" build
+          mkdir -p dist/web/docs
+          cp -r site/. dist/web/docs/
+
       - name: Prepare the site for GitHub Pages
         working-directory: dist/web
         run: |

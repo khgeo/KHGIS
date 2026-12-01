@@ -1526,7 +1526,7 @@ layers.
 
 The suite is an optional download, so KHGIS itself stays small: the **GeoLibre runner**, a
 single `geolibre` program (about 20 MB to download). In the Tools pane, click
-**Install Whitebox and GeoLibre tools** under *Whitebox and GeoLibre tools*: RustGIS downloads the runner for your
+**Install Whitebox and GeoLibre tools** under *Whitebox and GeoLibre tools*: KHGIS downloads the runner for your
 platform from the geolibre-rust release it was built and tested with
 ([1.8.3](https://github.com/opengeos/geolibre-rust/releases/tag/v1.8.3), the same runner the browser
 uses), checks it against its published SHA-256 checksum (which catches a corrupted download; the

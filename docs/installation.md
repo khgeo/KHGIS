@@ -1,114 +1,13 @@
 # Installation
 
-## Install with an agent
+KHGIS is the Khmer and Cambodian edition of [KHGIS](https://github.com/khgeo/KHGIS). It has
+no installers of its own yet: use it in the browser, or build the desktop app from source.
 
-Point your agent at the [KHGIS skill](https://github.com/khgeo/KHGIS/blob/main/skills/rustgis/SKILL.md)
-and ask it to install KHGIS. The skill picks the platform, installs the app and `rustgis-cli`,
-checks the release checksum, and registers the MCP server. The same skill is how an agent manages
-the desktop app that is already open.
+## In the browser
 
-## Microsoft Store
-
-On Windows 10 and 11, the easiest way to install KHGIS is from the Microsoft Store, which
-signs the app and keeps it up to date:
-
-[![Get it from Microsoft](https://get.microsoft.com/images/en-us%20dark.svg){ width="200" }](https://apps.microsoft.com/detail/9ppjw8h561lq?mode=direct)
-
-## Phones and tablets
-
-The [field app](user-guide/field-work.md) for collecting and editing data away from a desk is on
-Google Play for Android and on the App Store for iPhone and iPad:
-
-<div class="store-badges" markdown>
-
-[![Get it on Google Play](https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png){ .store-badge-play }](https://play.google.com/store/apps/details?id=org.rustgis.mobile)
-[![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/app/rustgis/id6834987896)
-
-</div>
-
-Releases from v0.7.0 on also carry signed Android APKs (below), for a device without Google
-Play.
-
-## Download
-
-Each [GitHub release](https://github.com/khgeo/KHGIS/releases/latest) carries ready-to-run
-builds of the desktop app and `rustgis-cli`. The same files, grouped by platform, are mirrored at
-**[downloads.rustgis.app](https://downloads.rustgis.app)**:
-
-| Platform | File |
-| --- | --- |
-| Windows x64 / arm64 (installer, no admin rights) | `RustGIS-<version>-windows-x86_64-setup.exe` / `RustGIS-<version>-windows-aarch64-setup.exe` |
-| Windows x64 / arm64 (installer for all users) | `RustGIS-<version>-windows-x86_64.msi` / `RustGIS-<version>-windows-aarch64.msi` |
-| Windows x64 / arm64 (no install) | `RustGIS-<version>-windows-x86_64-portable.zip` / `RustGIS-<version>-windows-aarch64-portable.zip` (unzip and run `rustgis.exe`) |
-| Windows x64 / arm64 (Microsoft Store package) | `RustGIS-<version>-windows-x86_64.msix` / `RustGIS-<version>-windows-aarch64.msix` |
-| macOS Apple Silicon | `RustGIS-<version>-macos-aarch64.dmg` |
-| macOS Intel | `RustGIS-<version>-macos-x86_64.dmg` |
-| Linux x64 / arm64 (Debian, Ubuntu) | `rustgis_<version>_amd64.deb` / `rustgis_<version>_arm64.deb` |
-| Linux x64 / arm64 (Fedora, RHEL, openSUSE) | `rustgis-<version>-1.x86_64.rpm` / `rustgis-<version>-1.aarch64.rpm` |
-| Linux x64 / arm64 (any distribution, no install) | `RustGIS-<version>-linux-x86_64.AppImage` / `RustGIS-<version>-linux-aarch64.AppImage` |
-| Linux x64 / arm64 (other) | `RustGIS-<version>-linux-x86_64.tar.gz` / `RustGIS-<version>-linux-aarch64.tar.gz` |
-| Android arm64 / x86_64 (phones, tablets and emulators; see [Field Work](user-guide/field-work.md)) | `RustGIS-<version>-android-arm64.apk` / `RustGIS-<version>-android-x86_64.apk` |
-
-On macOS the command-line tool is a separate `rustgis-cli-<version>-macos-<arch>.tar.gz`;
-the other packages include it (the Windows installers and the MSIX add `rustgis-cli` to every
-new terminal). `SHA256SUMS` lists the checksum of every file.
-
-The AppImages carry update information, so tools such as Gear Lever can update them to the
-latest release. AppImageUpdate, and AppImageLauncher through the AppImageUpdate library, download
-only the parts that changed, with the `.zsync` file published beside each AppImage.
-
-On Windows, `setup.exe` installs for your account in `%LOCALAPPDATA%\Programs\KHGIS` and needs
-no admin rights; the `.msi` installs for every user in `Program Files` and suits managed
-deployment (`msiexec /i RustGIS-<version>-windows-<arch>.msi /qn`, where `<arch>` is `x86_64` or
-`aarch64`). Both add a Start menu
-entry, open `.rgis` projects, list KHGIS under **Open with** for `.geojson`, and
-uninstall from **Settings › Apps**.
-
-KHGIS installed with `setup.exe` (by hand or by winget, which runs it) updates itself: **Help ›
-Check for Updates** shows a newer release's version and notes, and **Download and Install**
-downloads that release's `setup.exe` for your computer and checks it against the release's
-`SHA256SUMS` before it may run. That catches a damaged or incomplete download; it can't tell a
-replaced release, whose checksums would be replaced too, until Windows builds are signed.
-**Install and Restart** then closes KHGIS (asking to save unsaved changes first), installs the
-update over it and opens it again; settings, plugins and data stay where they are. Chosen and
-then cancelled at the save question, the update installs the next time KHGIS closes. The next
-start says whether the new version arrived. The `.msi`, the Store and the portable zip update
-their own way.
-
-The `.msix` is the package submitted to the Microsoft Store, which signs it. It is unsigned
-on the release page, so Windows only installs it from the
-[Store](https://apps.microsoft.com/detail/9ppjw8h561lq); outside the Store, download an installer
-or the portable zip instead.
-
-The macOS app needs macOS 11 or later. It is signed and notarized by Apple, so it opens without a
-warning; the command-line tool is too, but macOS checks it online the first time it runs. The
-`setup.exe`, `.msi` and portable zip are not signed: if SmartScreen warns about an unknown
-publisher, choose **More info › Run anyway**.
-
-## Package managers
-
-KHGIS is also published to these package managers, which keep it up to date:
-
-| Platform | Command |
-| --- | --- |
-| Windows x64 ([winget](https://learn.microsoft.com/windows/package-manager/)) | `winget install OpenGeos.RustGIS` (x64 only for now: on ARM64, use the ARM64 setup.exe or .msi above) |
-| macOS and Linux ([Homebrew](https://github.com/Homebrew/homebrew-cask/blob/main/Casks/r/rustgis.rb)) | `brew install --cask rustgis` (the DMG on macOS, the AppImage on Linux) |
-| macOS and Linux, command-line tool only (Homebrew) | `brew install opengeos/rustgis/rustgis-cli` |
-| Arch Linux ([AUR](https://aur.archlinux.org/packages/rustgis-bin)) | `yay -S rustgis-bin` (or any AUR helper) |
-| Fedora ([COPR](https://copr.fedorainfracloud.org/coprs/giswqs/rustgis/)) | `sudo dnf copr enable giswqs/rustgis && sudo dnf install rustgis` |
-
-winget installs for your account with the setup.exe; add `--scope machine` for the `.msi`. Close
-KHGIS and `rustgis-cli` before `winget upgrade`: the setup.exe, run silently, waits 30 seconds
-for each to close and otherwise stops without installing (exit code 2), rather than replace only
-part of it. The same goes for Help › Check for Updates › Install and Restart: close any other
-KHGIS window first, or the update waits for it and then isn't installed (KHGIS says so).
-The `rustgis` cask is in Homebrew's own repository, so it needs no tap. The `rustgis-cli`
-formula comes from the opengeos/rustgis tap; installing it by that full name trusts just that
-formula, with no separate `brew trust` step. If you installed the app from that tap
-before (`opengeos/rustgis/rustgis`), it keeps updating from there; to move to Homebrew's cask,
-run `brew uninstall --cask opengeos/rustgis/rustgis && brew install --cask rustgis`.
-Each package is the same build as the release page, and a new release reaches the package
-managers shortly after it is published (winget after Microsoft's review).
+Open **[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)**. Nothing to install: the
+whole app runs in the browser, in Khmer or English, and your files stay on your computer. It is
+rebuilt from the [KHGIS repository](https://github.com/khgeo/KHGIS) each time it changes.
 
 ## From source
 
@@ -140,12 +39,12 @@ RUSTGIS_DATA_DIR=/path/to/data cargo build --release
 | Windows | Supported |
 | Android | The [field app](user-guide/field-work.md) from [Google Play](https://play.google.com/store/apps/details?id=org.rustgis.mobile), or the signed APKs with each release from v0.7.0 on |
 | iOS and iPadOS | The [field app](user-guide/field-work.md) from the [App Store](https://apps.apple.com/app/rustgis/id6834987896) |
-| Web browser | Supported: [web.rustgis.app](https://web.rustgis.app) (WebGPU or WebGL2), installable as an app on iOS, Android and desktops ([how](#install-the-web-app)) |
+| Web browser | Supported: [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/) (WebGPU or WebGL2), installable as an app on iOS, Android and desktops ([how](#install-the-web-app)) |
 
 ## Web app
 
 KHGIS also runs in the browser, compiled to WebAssembly: open
-**[web.rustgis.app](https://web.rustgis.app)**. It is the same app, with these differences:
+**[khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/)**. It is the same app, with these differences:
 
 - **Open** and **Add Data** use the browser's file picker, and you can drop files on the page.
   GeoJSON, CSV, GeoTIFF, ASCII grids, `.rgis` projects and the other formats in

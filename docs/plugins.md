@@ -1179,7 +1179,7 @@ so that nobody downloads the other platforms' programs. Its registry entry then 
 
 The keys are those of a manifest's `run` (`windows`, `macos`, `linux`); other keys are ignored.
 Each package holds the same `plugin.json` (id, version, permissions) with the `run` of its
-platform, and is checked like any other: its hash, its id and its runtime. RustGIS downloads the
+platform, and is checked like any other: its hash, its id and its runtime. KHGIS downloads the
 one for the platform it runs on. The entry's own `package` and `sha256` are then optional: when
 given, they are the package for the platforms `packages` doesn't name (and the only one the web
 app installs). A plugin with no package for your platform stays in the list, marked

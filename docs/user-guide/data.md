@@ -32,7 +32,7 @@ Formats](data-formats.md).
 | PDF pages: GeoPDFs placed by their coordinates, other pages as scans | Yes (desktop, command line and Python) | GeoTIFF after georeferencing |
 | Through GDAL: JPEG 2000, ERDAS Imagine, NetCDF, HDF, ENVI, SAGA… | Yes (desktop, when GDAL is installed) | No |
 | Web tiles: XYZ/TMS/WMS rasters, Mapbox Vector Tiles, MapLibre styles, PMTiles and MBTiles archives | Yes | Yes (Imagery › Create Hosted Imagery) |
-| RustGIS project (`.rgis`; older `.rgisx` files open too) | Yes | Yes |
+| KHGIS project (`.kgis`; RustGIS `.rgis` and older `.rgisx` files open too) | Yes | Yes |
 
 Add data with **Home › Add › Add Data**: its main button opens the file picker, and its menu offers
 other ways to add data, including **Delimited Text…**, **From URL…** and **From Service…**. Files
@@ -305,7 +305,7 @@ nothing. The datum's ellipsoid is retained for datum transformations and
 exported coordinate system definitions.
 
 Shapefile text uses a supported `.cpg` encoding, otherwise the `.dbf` code page, with UTF-8 as
-the fallback. Keep the sidecar files together. RustGIS does not decode using `.cst`. When neither
+the fallback. Keep the sidecar files together. KHGIS does not decode using `.cst`. When neither
 a usable `.cpg` nor a supported DBF language driver declares the encoding, an accompanying
 `.cst` produces an advisory: if you trust its encoding label, write that label to a
 same-basename `.cpg` (replacing an unusable declaration if present) and reopen the data, or

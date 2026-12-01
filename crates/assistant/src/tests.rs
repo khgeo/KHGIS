@@ -1747,9 +1747,9 @@ fn docs_pages_and_addresses() {
     }
     assert_eq!(found.len(), docs::PAGES.len());
 
-    assert_eq!(docs::page("index.md").unwrap().url(), "https://rustgis.app/");
-    assert_eq!(docs::page("user-guide").unwrap().url(), "https://rustgis.app/user-guide/");
-    assert_eq!(docs::page("https://rustgis.app/user-guide/maps/").unwrap().path, "user-guide/maps.md");
+    assert_eq!(docs::page("index.md").unwrap().url(), "https://khgeo.github.io/KHGIS/docs/");
+    assert_eq!(docs::page("user-guide").unwrap().url(), "https://khgeo.github.io/KHGIS/docs/user-guide/");
+    assert_eq!(docs::page("https://khgeo.github.io/KHGIS/docs/user-guide/maps/").unwrap().path, "user-guide/maps.md");
     assert_eq!(docs::slug("Chaining commands"), "chaining-commands");
     assert_eq!(docs::slug("What the agent may do"), "what-the-agent-may-do");
     // Headings in code blocks aren't sections.

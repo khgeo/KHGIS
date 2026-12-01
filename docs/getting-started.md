@@ -2,7 +2,7 @@
 
 ## Open the app
 
-- **In the browser**: open [web.rustgis.app](https://web.rustgis.app). Nothing to install.
+- **In the browser**: open [khgeo.github.io/KHGIS](https://khgeo.github.io/KHGIS/). Nothing to install.
 - **On the desktop**: [install](installation.md) KHGIS and start it. On first launch it opens
   the World Atlas sample: countries, cities, rivers and lakes from Natural Earth.
 - **From source**:
