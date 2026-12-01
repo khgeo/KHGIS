@@ -1068,16 +1068,18 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
         steps.push(step("layer.transparency", json!({"layer": shade, "value": 45})));
         steps.push(step("layer.visibility", json!({"layer": dem, "visible": false})));
     }
-    // Roads, rivers, villages and the rest from OpenStreetMap for a province or district.
+    steps.push(step("map.topoStyle", json!({"lang": crate::khdata::lang()})));
+    // Roads, rivers, villages and the rest from OpenStreetMap for a province or district, in the
+    // background, the map styled again when they land.
     if st_area_named(app) {
         let st = &app.ui.rslab;
-        let mut q = json!({"province": st.province, "themes": ["roads", "water", "places", "schools", "health", "worship"], "lang": crate::khdata::lang()});
+        let mut themes = vec!["roads", "water", "places", "schools", "health", "worship"];
+        // A district's buildings too (a province has too many to download at once).
         if !st.district.is_empty() {
-            q["district"] = json!(st.district);
+            themes.push("buildings");
         }
-        steps.push(step("khgis.loadArea", q));
+        steps.push(step("ui.cambodiaThemes", json!({"province": st.province, "district": st.district, "themes": themes, "topo": true})));
     }
-    steps.push(step("map.topoStyle", json!({"lang": crate::khdata::lang()})));
     steps.push(step("layer.zoomTo", json!({"layer": image})));
     // The area's outline is added once, however many downloads clip to it.
     let mut added: Vec<String> = Vec::new();
@@ -2312,7 +2314,7 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
     if ui
         .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
         .on_hover_text(tl!(
-            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map"
+            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and its buildings for a district), all styled as one topographic map"
         ))
         .clicked()
     {

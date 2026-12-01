@@ -221,7 +221,38 @@ fn has(name: &str, keys: &[&str]) -> bool {
 
 /// What a layer shows, from its name, its fields and its geometry (TopoStyler's `detect_role`).
 pub(crate) fn detect_role(layer_name: &str, fields: &[String], g: GeometryType) -> &'static str {
-    let name = norm(layer_name);
+    // A Khmer name says the same in Khmer words: each read as its English keyword.
+    const KHMER: &[(&str, &str)] = &[
+        ("ផ្លូវដែក", "rail"),
+        ("ផ្លូវ", "road"),
+        ("ប្រឡាយ", "canal"),
+        ("ទន្លេ", "river"),
+        ("ស្ទឹង", "river"),
+        ("បឹង", "lake"),
+        ("ទឹក", "water"),
+        ("សាលា", "school"),
+        ("មន្ទីរពេទ្យ", "hospital"),
+        ("សុខភាព", "health"),
+        ("វត្ត", "pagoda"),
+        ("ភូមិ", "village"),
+        ("ទីប្រជុំជន", "town"),
+        ("អគារ", "building"),
+        ("គម្របដី", "land cover"),
+        ("ភូគព្ភ", "geology"),
+        ("ខ្សែកម្រិតកម្ពស់", "contour"),
+        ("ចំណុចកម្ពស់", "spot height"),
+        ("តំបន់ការពារ", "protected"),
+        ("ឃុំ", "commune"),
+        ("ស្រុក", "district"),
+        ("ខេត្ត", "province"),
+    ];
+    let mut name = norm(layer_name);
+    for (km, en) in KHMER {
+        if layer_name.contains(km) {
+            name.push(' ');
+            name.push_str(en);
+        }
+    }
     let field = |f: &str| fields.iter().any(|x| x.eq_ignore_ascii_case(f));
     match g {
         GeometryType::Polygon => {
@@ -675,6 +706,7 @@ fn style_geology(
     field: Option<&str>,
     aged: f64,
     outline: &str,
+    khmer: bool,
 ) -> Result<Option<(String, Vec<String>)>, String> {
     let pick = facts
         .fields
@@ -2119,6 +2151,9 @@ mod tests {
         assert_eq!(detect_role("Villages", &none, GeometryType::Point), "place_village");
         assert_eq!(detect_role("Pagodas", &none, GeometryType::Point), "poi_temple");
         assert_eq!(detect_role("Geology of Cambodia", &none, GeometryType::Polygon), "geology");
+        assert_eq!(detect_role("ផ្លូវធំៗ · កណ្ដាល", &none, GeometryType::Polyline), "roads");
+        assert_eq!(detect_role("សាលារៀន · កណ្ដាល", &none, GeometryType::Point), "poi_school");
+        assert_eq!(detect_role("អគារ · កណ្ដាល", &none, GeometryType::Polygon), "buildings");
         assert_eq!(classify_value("Paddy field", LANDCOVER), Some("paddy"));
         assert_eq!(classify_value("Evergreen forest", LANDCOVER), Some("forest"));
         assert_eq!(classify_value("National Road", ROADS), Some("main"));

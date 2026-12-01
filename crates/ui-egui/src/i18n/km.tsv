@@ -1981,7 +1981,7 @@ Sheet style	រចនាប័ទ្មផ្ទាំង
 KHGIS (panel)	KHGIS (ផ្ទាំងចំហៀង)
 Topographic map (Sat2Topo)	ផែនទីសណ្ឋានដី (Sat2Topo)
 Topographic map from the latest image	ផែនទីសណ្ឋានដីពីរូបភាពចុងក្រោយបំផុត
-As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map	ដូចកម្មវិធីជំនួយ (Plugin) Sat2Topo៖ រូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុតនៃតំបន់សិក្សា គម្របដីរៀនពី ESA WorldCover (random forest សម្អាត និងជាពហុកោណ) ខ្សែកម្រិតកម្ពស់ ចំណុចកម្ពស់ និងរលាក់ដីពី Copernicus DEM ផ្លូវ ទន្លេ ភូមិ សាលារៀន មណ្ឌលសុខភាព និងវត្តពី OpenStreetMap សម្រាប់ខេត្ត ឬស្រុក ហើយរចនាទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ
+As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and its buildings for a district), all styled as one topographic map	ដូចកម្មវិធីជំនួយ (Plugin) Sat2Topo៖ រូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុតនៃតំបន់សិក្សា គម្របដីរៀនពី ESA WorldCover (random forest សម្អាត និងជាពហុកោណ) ខ្សែកម្រិតកម្ពស់ ចំណុចកម្ពស់ និងរលាក់ដីពី Copernicus DEM ផ្លូវ ទន្លេ ភូមិ សាលារៀន មណ្ឌលសុខភាព និងវត្តពី OpenStreetMap សម្រាប់ខេត្ត ឬស្រុក (និងអគារសម្រាប់ស្រុក) ហើយរចនាទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ
 Topographic map: looking for the latest clear Sentinel-2 image…	ផែនទីសណ្ឋានដី៖ កំពុងស្វែងរករូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុត…
 Topographic map: the image of {date} ({cloud}% cloud).	ផែនទីសណ្ឋានដី៖ រូបភាពថ្ងៃ {date} (ពពក {cloud}%)។
 No Sentinel-2 image of the area in the last five months: try another area.	គ្មានរូបភាព Sentinel-2 នៃតំបន់នេះក្នុងរយៈពេលប្រាំខែចុងក្រោយ៖ សូមសាកតំបន់ផ្សេង។
@@ -1992,3 +1992,4 @@ Making the topographic map	កំពុងធ្វើផែនទីសណ្�
 Province Atlas (a page a province)	អាត្លាសខេត្ត (មួយទំព័រមួយខេត្ត)
 Add Geology of Cambodia (2006)	បន្ថែមភូគព្ភសាស្ត្រកម្ពុជា (២០០៦)
 Spot Heights From the Selected Raster	ចំណុចកម្ពស់ពីរ៉ាស្ទ័រដែលបានជ្រើស
+The map is styled as one topographic map.	ផែនទីត្រូវបានរចនាជាផែនទីសណ្ឋានដីតែមួយ។

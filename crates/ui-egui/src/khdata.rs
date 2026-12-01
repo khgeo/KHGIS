@@ -22,7 +22,18 @@ const THEMES: &[(&str, &str, &str, &str)] = &[
     ("health", "Health facilities", "មណ្ឌលសុខភាព", "amenity=hospital, amenity=clinic, amenity=doctors, healthcare=centre"),
     ("places", "Villages and towns", "ភូមិ និងទីប្រជុំជន", "place=village, place=town, place=city, place=hamlet"),
     ("worship", "Pagodas and places of worship", "វត្តអារាម", "amenity=place_of_worship"),
+    (
+        "buildings",
+        "Buildings",
+        "អគារ",
+        "building=yes, building=house, building=residential, building=school, building=commercial, building=industrial, building=retail, building=apartments, building=hut, building=temple",
+    ),
 ];
+
+/// The themes' ids, in order (`State::themes` follows it).
+pub(crate) fn theme_ids() -> Vec<&'static str> {
+    THEMES.iter().map(|t| t.0).collect()
+}
 
 /// The pane's choices and the work under way.
 pub struct State {
@@ -38,6 +49,8 @@ pub struct State {
     pub log: Vec<(bool, String)>,
     /// Make the map layout when the loading ends (the "Province profile" workflow).
     pub then_layout: bool,
+    /// Style the whole map as a topographic map when the loading ends (Sat2Topo in LEE RS Lab).
+    pub then_topo: bool,
     /// Workflow distances, in km.
     pub flood_km: f64,
     pub school_km: f64,
@@ -49,13 +62,14 @@ impl Default for State {
         State {
             province: String::new(),
             district: String::new(),
-            themes: vec![true, true, true, true, true, false],
+            themes: vec![true, true, true, true, true, false, false],
             dem: true,
             queue: Vec::new(),
             waiting: None,
             area: None,
             log: Vec::new(),
             then_layout: false,
+            then_topo: false,
             flood_km: 1.0,
             school_km: 3.0,
             health_km: 5.0,
@@ -233,8 +247,16 @@ fn next(app: &mut RustGisApp) {
     let Some((_, b)) = st.area.clone() else { return };
     if st.queue.is_empty() {
         st.area = None;
+        let topo = std::mem::take(&mut st.then_topo);
         if std::mem::take(&mut st.then_layout) {
             auto_layout(app);
+        }
+        if topo {
+            match app.run("map.topoStyle", json!({"lang": lang()})) {
+                Ok(_) => app.ui.khdata.log.push((true, tl!("The map is styled as one topographic map.").to_string())),
+                Err(e) => app.ui.khdata.log.push((false, e)),
+            }
+            app.map.invalidate();
         }
         return;
     }
