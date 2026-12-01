@@ -21,7 +21,7 @@ pub fn commands() -> Vec<C> {
             r##"{"palette"?: "swiss" (default)|"usgs"|"mono", "labels"?: bool (label places, water, rivers, areas and boundaries by their names; default true), "order"?: bool (the layers in cartographic order: points on top, then roads, boundaries, rivers, water, land cover; default true), "lang"?: "km"|"en" (legend labels; default English)} → every vector layer whose name or fields tell what it shows (land cover, water, roads, railways, rivers, canals, dams, contours, boundaries, protected areas, buildings, places, pagodas, schools, health, spot heights, geology) styled as one topographic map; answers each layer's role and classes"##,
         ),
         C::new("khgis.geologyPoster", "Geology Poster", "Publish › Layout", geology_poster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: the plugin's landscape sheet: the map across it, a column of the title block with scale bar, the explanation, the 1977-style legend table of ages by rock family and the time scale, the sea's and neighbours' names, north arrow and the style's border), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?: the title in the sheet's language, "subtitle"?: the title in the other, "page"?: "a0"|"a1"|"a2"|"a3" (default "a1"), "author"?: who compiled it, "org"?: lines of the producer as Khmer and English pairs (default the Royal University of Phnom Penh's), "labels"?: bool (the sea's and neighbours' names; default true), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster sheet, as Sarath's Geo Relief Poster plugin makes it"##,
+            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: the plugin's landscape sheet: the map across it, a column of the title block with scale bar, the explanation, the 1977-style legend table of ages by rock family and the time scale, the sea's and neighbours' names, north arrow and the style's border), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?: the title in the sheet's language, "subtitle"?: the title in the other, "page"?: "a0"|"a1"|"a2"|"a3" (default "a1"), "author"?: who compiled it, "org"?: lines of the producer as Khmer and English pairs (default the Royal University of Phnom Penh's), "labels"?: bool (the sea's and neighbours' names; default true), "plinth"?: bool (Cambodia's geology raised on a plinth with its edge and a long cast shadow; default true), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster sheet, as Sarath's Geo Relief Poster plugin makes it"##,
         ),
         C::new("khgis.geology", "Geology of Cambodia (2006)", "Home › Add › Cambodia Data", add_geology).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"lang"?: "km"|"en" (the layer's name and the legend: Khmer first, then English)} → adds Geology of Cambodia (2006) (Save Cambodia's Wildlife, Atlas of Cambodia; Open Development Cambodia), built in and unsimplified: 22 units with name and name_km, coloured by age and rock type"##,
@@ -1881,11 +1881,36 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
             );
         }
     }
-    // The raised model: the geology casts a soft shadow away from the sun (north-west).
-    s.run(
-        "layer.shadow",
-        &json!({"layer": geo, "color": "#2B26228C", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.3}),
-    )?;
+    // The raised model. On Cambodia's geology, a plinth: the country under the geology casts the
+    // long soft shadow, and the geology's own shadow, short and hard in the wall's colour, is the
+    // model's edge. Elsewhere the geology casts the soft shadow itself.
+    let extent = s.map().layer(geo).map(rustgis_map::Layer::extent).unwrap_or(rustgis_geom::Extent::EMPTY);
+    let cambodia = (102.0..108.0).contains(&extent.center().x) && (10.0..15.0).contains(&extent.center().y) && extent.width() > 4.0;
+    let plinth = if khmer { "ផ្ទាំងគំរូ" } else { "Plinth" };
+    if cambodia && super::b(p, "plinth").unwrap_or(true) {
+        if s.map().layer_by_name(plinth).is_none() {
+            s.run("layer.addDataText", &json!({"fileName": "plinth.geojson", "text": crate::sample::CAMBODIA_PROVINCES, "name": plinth}))?;
+        }
+        let wall = preset.wall;
+        s.run("layer.color", &json!({"layer": plinth, "color": wall}))?;
+        let _ = s.run("layer.outline", &json!({"layer": plinth, "color": wall, "width": 0.0}));
+        s.run(
+            "layer.shadow",
+            &json!({"layer": plinth, "color": "#2B26227A", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.6}),
+        )?;
+        let edge = preset.thickness * 2.2;
+        s.run("layer.shadow", &json!({"layer": geo, "color": format!("{wall}FF"), "offsetX": edge, "offsetY": edge, "blur": 0.4}))?;
+        // Just under the geology.
+        if let Some(i) = s.map().layer_index(geo) {
+            let to = if s.map().layer_index(s.map().layer_by_name(plinth).map_or(0, |l| l.id)).is_some_and(|j| j < i) { i } else { i + 1 };
+            s.run("layer.move", &json!({"layer": plinth, "to": to}))?;
+        }
+    } else {
+        s.run(
+            "layer.shadow",
+            &json!({"layer": geo, "color": "#2B26228C", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.3}),
+        )?;
+    }
     s.active_layer = Some(geo);
     s.run("layer.zoomTo", &json!({"layer": geo}))?;
     let mut layout = Value::Null;
