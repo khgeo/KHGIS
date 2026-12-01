@@ -1061,6 +1061,7 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
         let (dw, dh, _) = grid(a.bbox, 30.0);
         steps.extend(image_steps(app, Dataset::Dem, &items(d), a, &dem, (dw, dh), false, false, clip_to));
         steps.push(step("raster.contours", json!({"layer": dem, "name": format!("Contours {}", a.short)})));
+        steps.push(step("raster.spotHeights", json!({"layer": dem, "name": format!("Spot heights {}", a.short)})));
         let shade = fresh(app, &format!("Hillshade {}", a.short));
         steps.push(makes("raster.function", json!({"layer": dem, "function": "hillshade", "zFactor": 2, "name": shade}), &shade));
         steps.push(step("layer.blend", json!({"layer": shade, "mode": "multiply"})));
@@ -2311,7 +2312,7 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
     if ui
         .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
         .on_hover_text(tl!(
-            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map"
+            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map"
         ))
         .clicked()
     {

@@ -724,6 +724,16 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
         ] {
             menu_item(ui, app, "relief", label, "khgis.geologyPoster", json!({"style": style, "lang": lang()}));
         }
+        ui.separator();
+        menu_item(
+            ui,
+            app,
+            "relief",
+            "Province Atlas (a page a province)",
+            "khgis.geologyPoster",
+            json!({"style": "california", "atlas": true, "lang": lang()}),
+        );
+        menu_item(ui, app, "relief", "Add Geology of Cambodia (2006)", "khgis.geology", json!({"lang": lang()}));
     });
     submenu_row(ui, "new_layout", tl!("Map Layout in a Classic Sheet Style"), |ui| {
         for (style, label) in [
@@ -737,7 +747,8 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     // Contours of the raster chosen in the Layers panel.
     let raster = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
     if let Some(dem) = raster {
-        menu_item(ui, app, "relief", "Contours From the Selected Raster", "raster.contours", json!({"layer": dem}));
+        menu_item(ui, app, "relief", "Contours From the Selected Raster", "raster.contours", json!({"layer": dem.clone()}));
+        menu_item(ui, app, "relief", "Spot Heights From the Selected Raster", "raster.spotHeights", json!({"layer": dem}));
     }
     ui.separator();
     for (id, label) in [

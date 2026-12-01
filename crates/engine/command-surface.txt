@@ -194,8 +194,9 @@ job.new name description? assigned? viewExtent?
 job.remove job
 job.update job status? assigned? description?
 khgis.areas province?
-khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset?
-khgis.geologyPoster geology? field? dem? style? zFactor? layout? title? subtitle? profile? lang?
+khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note?
+khgis.geology lang?
+khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? profile? lang?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
 khgis.sheetIndex series? bbox? lang?
@@ -519,6 +520,7 @@ raster.sieve layer minPixels? majority? name? ran?
 raster.signatures layer training classField bands?
 raster.spectral layer lon? lat? points? zone?
 raster.splitCluster layer image value classes? bands? name?
+raster.spotHeights layer radius? rise? most? name?
 raster.stretch layer? type low? high? n? min? max? like?
 raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey?
 raster.texture layer band? window? measures? name? ran?

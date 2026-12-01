@@ -355,6 +355,24 @@ pub fn cambodia_communes() -> &'static str {
             .unwrap_or_default()
     })
 }
+/// Geology of Cambodia (2006) by Save Cambodia's Wildlife (Atlas of Cambodia), as Open Development
+/// Cambodia publishes it: 22 units, unsimplified, in degrees, each with its name in English (`name`)
+/// and Khmer (`name_km`, from the Geology Poster's glossary), zlib-compressed (14.5 MB of GeoJSON in
+/// 4.6 MB).
+const CAMBODIA_GEOLOGY_ZLIB: &[u8] = include_bytes!("../data/cambodia_geology_2006.geojson.zz");
+
+/// The geology as GeoJSON (see [`CAMBODIA_GEOLOGY_ZLIB`]): unpacked when first asked for, then kept.
+/// Empty if the bundle can't be unpacked (it always can: a test unpacks it).
+pub fn cambodia_geology() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(CAMBODIA_GEOLOGY_ZLIB, 32 << 20)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .unwrap_or_default()
+    })
+}
+
 /// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom).
 /// Google's are its public map tiles, as QGIS users add them as XYZ Tiles; they come under
 /// Google's terms of service.

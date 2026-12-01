@@ -66721,3 +66721,33 @@ fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
     assert!(s.run("khgis.geologyPoster", &json!({"style": "swiss"})).is_err());
     assert!(s.run("khgis.autoLayout", &json!({"preset": "british"})).is_ok());
 }
+
+#[test]
+fn khgis_geology_poster_adds_cambodias_geology_with_khmer_names_and_an_atlas() {
+    let mut s = Session::new(Project::default());
+    // The built-in geology unpacks whole: 22 units.
+    let fc: Value = serde_json::from_str(crate::sample::cambodia_geology()).unwrap();
+    assert_eq!(fc["features"].as_array().unwrap().len(), 22);
+    let out = s.run("khgis.geologyPoster", &json!({"lang": "km", "atlas": true})).unwrap();
+    assert_eq!(out["geology"].as_str(), Some("ភូគព្ភសាស្ត្រកម្ពុជា ២០០៦"), "{out}");
+    assert_eq!(out["units"].as_array().unwrap().len(), 22);
+    let g = s.map().layer_by_name("ភូគព្ភសាស្ត្រកម្ពុជា ២០០៦").unwrap();
+    assert!(g.shadow.is_some(), "the raised model's shadow");
+    let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
+    assert!(text.contains("មាត្រដ្ឋានពេលវេលាភូគព្ភសាស្ត្រ"), "the time scale");
+    assert!(s.project.layouts.last().unwrap().series.is_some(), "a page a province");
+    let legend = serde_json::to_string(&g.renderer).unwrap();
+    assert!(legend.contains("ដីល្បាប់ថ្មី / Young alluvium"), "Khmer unit names");
+}
+
+#[test]
+fn khgis_spot_heights_find_the_hill_top() {
+    let mut s = Session::new(Project::default());
+    khgis_cone_dem(&mut s, "SRTM hill");
+    let out = s.run("raster.spotHeights", &json!({"layer": "SRTM hill"})).unwrap();
+    assert_eq!(out["points"].as_u64(), Some(1), "{out}");
+    let l = s.map().layer_by_name("SRTM hill spot heights").unwrap();
+    let style = s.run("layer.autoStyle", &json!({"layer": l.id})).unwrap();
+    assert_eq!(style["role"].as_str(), Some("spot_height"), "{style}");
+    assert!(s.run("raster.spotHeights", &json!({"layer": "SRTM hill", "rise": 1000})).is_err());
+}
