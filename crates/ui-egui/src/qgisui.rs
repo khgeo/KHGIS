@@ -716,6 +716,29 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "graticule", "1:100 000", "khgis.sheetIndex", json!({"series": "100k", "lang": lang()}));
         menu_item(ui, app, "graticule", "1:50 000", "khgis.sheetIndex", json!({"series": "50k", "lang": lang()}));
     });
+    submenu_row(ui, "relief", tl!("Geology Poster"), |ui| {
+        for (style, label) in [
+            ("california", "California 1977 (white sheet)"),
+            ("british", "British 1969 (grey sheet, degree ticks)"),
+            ("vintage", "Vintage Atlas (cream paper, sepia)"),
+        ] {
+            menu_item(ui, app, "relief", label, "khgis.geologyPoster", json!({"style": style, "lang": lang()}));
+        }
+    });
+    submenu_row(ui, "new_layout", tl!("Map Layout in a Classic Sheet Style"), |ui| {
+        for (style, label) in [
+            ("california", "California 1977 (white sheet)"),
+            ("british", "British 1969 (grey sheet, degree ticks)"),
+            ("vintage", "Vintage Atlas (cream paper, sepia)"),
+        ] {
+            menu_item(ui, app, "new_layout", label, "khgis.autoLayout", json!({"preset": style, "lang": lang()}));
+        }
+    });
+    // Contours of the raster chosen in the Layers panel.
+    let raster = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
+    if let Some(dem) = raster {
+        menu_item(ui, app, "relief", "Contours From the Selected Raster", "raster.contours", json!({"layer": dem}));
+    }
     ui.separator();
     for (id, label) in [
         ("floodExposure", "Villages Exposed to Floods"),

@@ -66661,3 +66661,63 @@ fn khgis_sheet_index_covers_cambodia_as_the_series_does() {
     let out = s.run("khgis.sheetIndex", &json!({"series": "100k", "bbox": [104.5, 12.0, 105.0, 12.5], "lang": "km"})).unwrap();
     assert_eq!(out["sheets"].as_u64(), Some(1), "{out}");
 }
+
+/// A cone of 41 cells of 30 m in UTM 48N near Kampong Speu, 0 m at the rim to 400 m at the top.
+fn khgis_cone_dem(s: &mut Session, name: &str) {
+    use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster, geotiff};
+    let cone: Vec<f32> = (0..41 * 41)
+        .map(|i| {
+            let (c, r) = ((i % 41) as f32 - 20.0, (i / 41) as f32 - 20.0);
+            (400.0 - 20.0 * (c * c + r * r).sqrt()).max(0.0)
+        })
+        .collect();
+    let gt = GeoTransform { origin_x: 450_000.0, origin_y: 1_270_000.0, pixel_width: 30.0, pixel_height: -30.0 };
+    let r = Raster::new(name, 41, 41, vec![cone], gt, Crs::from_epsg(32648).unwrap(), None, ColorHint::Gray, "Float32").unwrap();
+    let bytes = geotiff::write(&r, 0).unwrap();
+    crate::cmd::raster::add_raster(s, name, rustgis_map::RasterLayer::from_bytes(r, format!("{name}.tif"), bytes)).unwrap();
+}
+
+#[test]
+fn khgis_contours_ring_a_hill_and_auto_style_draws_them() {
+    let mut s = Session::new(Project::default());
+    khgis_cone_dem(&mut s, "SRTM hill");
+    let out = s.run("raster.contours", &json!({"layer": "SRTM hill", "interval": 50})).unwrap();
+    assert_eq!(out["interval"].as_f64(), Some(50.0));
+    // 50 to 350 m: seven rings.
+    assert_eq!(out["lines"].as_u64(), Some(7), "{out}");
+    let l = s.map().layer_by_name("SRTM hill contours").unwrap();
+    assert_eq!(l.geometry_type(), rustgis_data::GeometryType::Polyline);
+    let id = l.id;
+    let style = s.run("layer.autoStyle", &json!({"layer": id})).unwrap();
+    assert_eq!(style["role"].as_str(), Some("contours"), "{style}");
+    assert!(s.run("raster.contours", &json!({"layer": "SRTM hill", "interval": -1})).is_err());
+    assert!(s.run("raster.contours", &json!({"layer": "SRTM hill", "interval": 0.1})).is_err(), "4,000 levels");
+}
+
+#[test]
+fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
+    let mut s = Session::new(Project::default());
+    // Units around the cone's place (about 104.54° E, 11.48° N).
+    let square = |x: f64| json!([[[x, 11.40], [x + 0.03, 11.40], [x + 0.03, 11.56], [x, 11.56], [x, 11.40]]]);
+    let units = ["Quaternary alluvium", "Granite", "Jurassic sandstone", "Triassic shale"];
+    let fs: Vec<Value> = (0..4).map(|i| json!({"type": "Feature", "properties": {"name": units[i], "code": i}, "geometry": {"type": "Polygon", "coordinates": square(104.48 + i as f64 * 0.03)}})).collect();
+    let text = json!({"type": "FeatureCollection", "features": fs}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "g.geojson", "text": text, "name": "Units"})).unwrap();
+    let n = s.project.layouts.len();
+    // No DEM yet: the geology alone, and a notice says why there is no relief.
+    let out = s.run("khgis.geologyPoster", &json!({"layout": false})).unwrap();
+    assert_eq!(out["field"].as_str(), Some("name"), "{out}");
+    assert!(out["relief"].is_null());
+    assert!(s.notices.iter().any(|n| n.text.contains("no elevation model")));
+    khgis_cone_dem(&mut s, "Copernicus DEM");
+    let out = s.run("khgis.geologyPoster", &json!({"style": "vintage", "lang": "km"})).unwrap();
+    assert_eq!(out["relief"].as_str(), Some("Copernicus DEM"), "{out}");
+    assert_eq!(s.map().layers[0].name, "Copernicus DEM");
+    assert_eq!(s.map().layers[1].name, "Units");
+    assert!(matches!(s.map().layers[0].blend, rustgis_map::effects::Blend::Multiply));
+    assert_eq!(s.project.layouts.len(), n + 1);
+    let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
+    assert!(text.contains("ផែនទីភូគព្ភសាស្ត្រ"), "the Khmer title");
+    assert!(s.run("khgis.geologyPoster", &json!({"style": "swiss"})).is_err());
+    assert!(s.run("khgis.autoLayout", &json!({"preset": "british"})).is_ok());
+}

@@ -194,7 +194,8 @@ job.new name description? assigned? viewExtent?
 job.remove job
 job.update job status? assigned? description?
 khgis.areas province?
-khgis.autoLayout lang? title? subtitle? profile? style? accent? author?
+khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset?
+khgis.geologyPoster geology? field? dem? style? zFactor? layout? title? subtitle? profile? lang?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
 khgis.sheetIndex series? bbox? lang?
@@ -487,6 +488,7 @@ raster.classNames layer names colors? colorsByName?
 raster.classify layer classes? method? minClasses? iterations? bands? name? ran?
 raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? name? ran?
 raster.clusterStats layer image bands? examples?
+raster.contours layer interval? band? index? name?
 raster.crossTab from to name? ran?
 raster.dra layer? on?
 raster.editPixels layer polygon value? band?

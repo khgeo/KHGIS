@@ -249,6 +249,10 @@ pub struct State {
     pub(crate) chain: Option<Chain>,
     /// LEE scripts (tab 5).
     pub lee: crate::leelab::Lee,
+    /// Sat2Topo: the searches of a topographic map from the latest image, under way.
+    pub(crate) topo: Option<TopoRun>,
+    /// The map layout's sheet style: "" (KHGIS's) or a Geology Poster sheet.
+    pub sheet: &'static str,
     /// The magic wand's tolerance and the class it draws; the spectral profiles picked.
     pub wand_tolerance: f64,
     pub wand_class: String,
@@ -338,6 +342,8 @@ impl Default for State {
             picked: None,
             chain: None,
             lee: Default::default(),
+            topo: None,
+            sheet: "",
             wand_tolerance: 1.5,
             wand_class: String::new(),
             class_list: crate::rsclasses::scheme(0),
@@ -922,9 +928,207 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             }
         }
     }
+    if app.ui.rslab.topo.is_some() {
+        topo_poll(app, ctx);
+    }
     if app.ui.rslab.chain.is_some() {
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
         drive(app);
+    }
+}
+
+/// The searches of [`sat_to_topo`], one after another: the image, then the land cover it learns
+/// from, then the elevation model.
+pub(crate) enum TopoRun {
+    Image(Answer),
+    Cover(Answer, Scene),
+    Dem(Answer, Scene, Scene),
+}
+
+/// Sat2Topo, as Sarath's plugin makes a topographic map from an image, here from the latest
+/// clear Sentinel-2 image of the study area: a classifier learns the land cover from ESA
+/// WorldCover over the image's six bands, the classes are cleaned up and made polygons; the
+/// Copernicus DEM gives contours and a hillshade; a province or district gets OpenStreetMap
+/// roads, rivers, villages, schools, health and pagodas; and the whole map is styled as one
+/// topographic map.
+pub(crate) fn sat_to_topo(app: &mut RustGisApp) {
+    if app.ui.rslab.topo.is_some() || app.ui.rslab.chain.is_some() {
+        return say(app, false, tl!("Another step is still running: wait for it, or cancel it.").to_string());
+    }
+    let a = match area(app) {
+        Ok(a) => a,
+        Err(e) => return say(app, false, e),
+    };
+    let url = search_url(Dataset::Sentinel2, a.bbox, &crate::stacui::days_ago(150), &crate::stacui::days_ago(0), 40.0);
+    app.ui.rslab.topo = Some(TopoRun::Image(fetch(&url)));
+    say(app, true, tl!("Topographic map: looking for the latest clear Sentinel-2 image…").to_string());
+}
+
+fn topo_poll(app: &mut RustGisApp, ctx: &egui::Context) {
+    let landed = match &app.ui.rslab.topo {
+        Some(TopoRun::Image(a) | TopoRun::Cover(a, _) | TopoRun::Dem(a, _, _)) => a.lock().unwrap_or_else(|e| e.into_inner()).take(),
+        None => return,
+    };
+    let Some(r) = landed else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        return;
+    };
+    let Some(run) = app.ui.rslab.topo.take() else { return };
+    let a = match area(app) {
+        Ok(a) => a,
+        Err(e) => return say(app, false, e),
+    };
+    match run {
+        TopoRun::Image(_) => match r.and_then(|b| scenes(Dataset::Sentinel2, &b)) {
+            Ok(found) => {
+                // The latest date with little cloud over the area, else the clearest.
+                let pick = found.iter().filter(|s| s.cloud <= 15.0).max_by(|x, y| x.date.cmp(&y.date)).or_else(|| found.first()).cloned();
+                let Some(image) = pick else {
+                    return say(app, false, tl!("No Sentinel-2 image of the area in the last five months: try another area.").to_string());
+                };
+                say(
+                    app,
+                    true,
+                    crate::i18n::fmt(
+                        "Topographic map: the image of {date} ({cloud}% cloud).",
+                        &[("date", &image.date), ("cloud", &format!("{:.0}", image.cloud))],
+                    ),
+                );
+                let url = search_url(Dataset::WorldCover, a.bbox, "", "", 100.0);
+                app.ui.rslab.topo = Some(TopoRun::Cover(fetch(&url), image));
+            }
+            Err(e) => say(app, false, e),
+        },
+        TopoRun::Cover(_, image) => match r.and_then(|b| scenes(Dataset::WorldCover, &b)) {
+            Ok(found) => {
+                let Some(cover) = found.into_iter().next() else {
+                    return say(app, false, tl!("ESA WorldCover has no tile over the area.").to_string());
+                };
+                let url = search_url(Dataset::Dem, a.bbox, "", "", 100.0);
+                app.ui.rslab.topo = Some(TopoRun::Dem(fetch(&url), image, cover));
+            }
+            Err(e) => say(app, false, e),
+        },
+        TopoRun::Dem(_, image, cover) => {
+            // Without an elevation model, the map has no contours or relief (said).
+            let dem = r.and_then(|b| scenes(Dataset::Dem, &b)).ok().and_then(|f| f.into_iter().next());
+            if dem.is_none() {
+                say(
+                    app,
+                    false,
+                    tl!("The Copernicus DEM has no tile over the area: the map is made without contours and relief.").to_string(),
+                );
+            }
+            topo_chain(app, &a, &image, &cover, dem.as_ref());
+        }
+    }
+}
+
+fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: &Scene, dem_scene: Option<&Scene>) {
+    let st = &app.ui.rslab;
+    let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
+    let area_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
+    let clip_to = clip.then_some(area_layer.as_str());
+    let items = |s: &Scene| -> Vec<(String, f64, f64)> { s.items.iter().map(|i| (i.clone(), s.scale, s.offset)).collect() };
+    let (w, h, _) = grid(a.bbox, 10.0);
+    let image = fresh(app, &format!("S2_{}_{}", image_scene.date, a.short));
+    let cover = fresh(app, &format!("WorldCover_{}", a.short));
+    let mut steps = image_steps(app, Dataset::Sentinel2, &items(image_scene), a, &image, (w, h), true, false, clip_to);
+    steps.push(step("raster.bands", json!({"layer": image, "red": 3, "green": 2, "blue": 1})));
+    steps.push(step("raster.stretch", json!({"layer": image, "type": "percentClip", "low": 2, "high": 2})));
+    steps.extend(image_steps(app, Dataset::WorldCover, &items(cover_scene), a, &cover, (w, h), false, false, clip_to));
+    let names: serde_json::Map<String, Value> = WORLDCOVER.iter().map(|(v, n)| (v.to_string(), json!(n))).collect();
+    steps.push(step("raster.classNames", json!({"layer": cover, "names": names})));
+    // The land cover learnt from WorldCover over the image, cleaned up, as polygons.
+    let learnt = fresh(app, &format!("{image}_classes"));
+    let clean = fresh(app, &format!("{image}_landcover"));
+    let mut learn = makes(
+        "raster.classifySupervised",
+        json!({"layer": image, "trainingRaster": cover, "method": "randomForest", "option": 50, "perClass": 1000, "bands": [1, 2, 3, 4, 5, 6], "name": learnt}),
+        &learnt,
+    );
+    learn.keep = Some("training");
+    steps.push(learn);
+    steps.push(step("raster.classNames", json!({"layer": learnt, "names": names})));
+    steps.push(makes("raster.sieve", json!({"layer": learnt, "minPixels": 8, "majority": 3, "name": clean}), &clean));
+    steps.push(step("raster.classNames", json!({"layer": clean, "names": names})));
+    let polygons = fresh(app, &format!("Land cover {}", image_scene.date));
+    steps.push(step("raster.toPolygons", json!({"layer": clean, "minPixels": 8, "name": polygons})));
+    steps.push(step("layer.remove", json!({"layer": [learnt]})));
+    // Contours and relief from the elevation model.
+    if let Some(d) = dem_scene {
+        let dem = fresh(app, &format!("DEM_{}", a.short));
+        let (dw, dh, _) = grid(a.bbox, 30.0);
+        steps.extend(image_steps(app, Dataset::Dem, &items(d), a, &dem, (dw, dh), false, false, clip_to));
+        steps.push(step("raster.contours", json!({"layer": dem, "name": format!("Contours {}", a.short)})));
+        let shade = fresh(app, &format!("Hillshade {}", a.short));
+        steps.push(makes("raster.function", json!({"layer": dem, "function": "hillshade", "zFactor": 2, "name": shade}), &shade));
+        steps.push(step("layer.blend", json!({"layer": shade, "mode": "multiply"})));
+        steps.push(step("layer.transparency", json!({"layer": shade, "value": 45})));
+        steps.push(step("layer.visibility", json!({"layer": dem, "visible": false})));
+    }
+    // Roads, rivers, villages and the rest from OpenStreetMap for a province or district.
+    if st_area_named(app) {
+        let st = &app.ui.rslab;
+        let mut q = json!({"province": st.province, "themes": ["roads", "water", "places", "schools", "health", "worship"], "lang": crate::khdata::lang()});
+        if !st.district.is_empty() {
+            q["district"] = json!(st.district);
+        }
+        steps.push(step("khgis.loadArea", q));
+    }
+    steps.push(step("map.topoStyle", json!({"lang": crate::khdata::lang()})));
+    steps.push(step("layer.zoomTo", json!({"layer": image})));
+    // The area's outline is added once, however many downloads clip to it.
+    let mut added: Vec<String> = Vec::new();
+    steps.retain(|s| {
+        if s.command != "layer.addDataText" {
+            return true;
+        }
+        let name = s.params["name"].as_str().unwrap_or("").to_string();
+        if added.contains(&name) {
+            return false;
+        }
+        added.push(name);
+        true
+    });
+    app.ui.rslab.image = image.clone();
+    app.ui.rslab.class_map = clean;
+    let place = a.place.clone();
+    let year: String = image_scene.date.chars().take(4).collect();
+    app.ui.rslab.title = topo_title(&place, &year, crate::khdata::khmer());
+    let done = crate::i18n::fmt(
+        "Topographic map of {date} is ready: land cover, contours, relief and the map styled. Tab 6 makes its layout.",
+        &[("date", &image_scene.date)],
+    );
+    start_chain(app, tl!("Making the topographic map").to_string(), steps, done);
+}
+
+/// Whether the study area is a province or district (OpenStreetMap themes load for those).
+fn st_area_named(app: &RustGisApp) -> bool {
+    app.ui.rslab.area_kind == 0 && !app.ui.rslab.province.is_empty() && app.ui.rslab.commune.is_empty()
+}
+
+fn topo_title(place: &str, year: &str, km: bool) -> String {
+    let year_ok = year.len() == 4 && year.chars().all(|c| c.is_ascii_digit());
+    if km {
+        let digits: String = year.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x17E0 + d)).unwrap_or(c)).collect();
+        let mut t = "ផែនទីសណ្ឋានដី".to_string();
+        if !place.is_empty() {
+            t.push_str(&format!(" {place}"));
+        }
+        if year_ok {
+            t.push_str(&format!(" ឆ្នាំ{digits}"));
+        }
+        t
+    } else {
+        let mut t = "Topographic map".to_string();
+        if !place.is_empty() {
+            t.push_str(&format!(" of {place}"));
+        }
+        if year_ok {
+            t.push_str(&format!(", {year}"));
+        }
+        t
     }
 }
 
@@ -2066,16 +2270,31 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.rslab.title = auto_title(&place, &year, true, km);
         }
     });
+    ui.horizontal(|ui| {
+        ui.label(tl!("Sheet style"));
+        let label = |k: &str| match k {
+            "california" => tl!("California 1977 (white sheet)"),
+            "british" => tl!("British 1969 (grey sheet, degree ticks)"),
+            "vintage" => tl!("Vintage Atlas (cream paper, sepia)"),
+            _ => tl!("KHGIS (panel)"),
+        };
+        egui::ComboBox::from_id_salt("rslab_sheet").selected_text(label(app.ui.rslab.sheet)).show_ui(ui, |ui| {
+            for k in ["", "california", "british", "vintage"] {
+                ui.selectable_value(&mut app.ui.rslab.sheet, k, label(k));
+            }
+        });
+    });
     if ui
         .button(egui::RichText::new(tl!("Create map layout")).strong())
         .on_hover_text(tl!("An A4 map of the view: title, legend, scale bar, north arrow, inset and sources"))
         .clicked()
     {
         let title = app.ui.rslab.title.clone();
-        match app.run(
-            "khgis.autoLayout",
-            json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP"}),
-        ) {
+        let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP"});
+        if !app.ui.rslab.sheet.is_empty() {
+            q["preset"] = json!(app.ui.rslab.sheet);
+        }
+        match app.run("khgis.autoLayout", q) {
             Ok(_) => say(app, true, tl!("Map layout made: Publish › Export to save it as PDF.").to_string()),
             Err(e) => say(app, false, e),
         }
@@ -2086,6 +2305,17 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
         .clicked()
     {
         crate::rstools::report(app);
+    }
+    heading(ui, "Topographic map (Sat2Topo)");
+    let busy = app.ui.rslab.topo.is_some() || app.ui.rslab.chain.is_some();
+    if ui
+        .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
+        .on_hover_text(tl!(
+            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map"
+        ))
+        .clicked()
+    {
+        sat_to_topo(app);
     }
     heading(ui, "3D");
     if ui
