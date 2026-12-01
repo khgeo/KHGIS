@@ -6285,11 +6285,13 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     let fill = e.symbol.fill;
                     let fill = hidden_fill_opacity(l, Some(class_ref)).map_or(fill, |a| fill.with_alpha(a));
                     let (response, picked) = crate::widgets::rgba_button(ui, fill);
-                    let response_w = response.rect.width();
-                    // QGIS's Symbol Settings for one class: right-click the colour.
-                    let _ = response.on_hover_text(tl!("Class color (right-click: outline, stroke style and size)")).context_menu(|ui| {
-                        class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type());
-                    });
+                    // QGIS's Symbol Settings for one class, beside its colour (a menu on the colour
+                    // itself would share the picker's popup).
+                    let menu = ui
+                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type()))
+                        .response
+                        .on_hover_text(tl!("Symbol settings: outline, stroke style and size"));
+                    let response_w = menu.rect.right() - response.rect.left();
                     if qgis {
                         // The symbol column's width, whatever the colour button's.
                         ui.add_space((SYMBOL_W - response_w).max(0.0));
