@@ -5426,6 +5426,9 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| class_order_choice(app, ui, &l, t));
             });
+            if app.ui.qgis_layout {
+                all_classes_symbol(app, ui, &l);
+            }
             legend_list(app, ui, &l, t);
             if app.ui.qgis_layout {
                 crate::qgisstyle::class_buttons(app, ui, &l);
@@ -5471,6 +5474,9 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ramp_picker_with(app, ui, ramp, t, !l.graphics);
             }
             ui.add_space(6.0);
+            if app.ui.qgis_layout {
+                all_classes_symbol(app, ui, &l);
+            }
             legend_list(app, ui, &l, t);
             if app.ui.qgis_layout {
                 crate::qgisstyle::class_buttons(app, ui, &l);
@@ -6280,7 +6286,10 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     let fill = hidden_fill_opacity(l, Some(class_ref)).map_or(fill, |a| fill.with_alpha(a));
                     let (response, picked) = crate::widgets::rgba_button(ui, fill);
                     let response_w = response.rect.width();
-                    response.on_hover_text(tl!("Class color"));
+                    // QGIS's Symbol Settings for one class: right-click the colour.
+                    let _ = response.on_hover_text(tl!("Class color (right-click: outline, stroke style and size)")).context_menu(|ui| {
+                        class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type());
+                    });
                     if qgis {
                         // The symbol column's width, whatever the colour button's.
                         ui.add_space((SYMBOL_W - response_w).max(0.0));
@@ -6637,6 +6646,131 @@ pub(crate) fn symbol_rows(
         });
     }
     image
+}
+
+/// One class's symbol settings, as QGIS's Symbol Settings: its outline colour, width and stroke
+/// style (No Line or solid; a polygon layer's dashes are the layer's, set above the classes) and
+/// a point's size. `with` makes the class's `layer.classStyle` parameters.
+fn class_symbol_menu(app: &mut RustGisApp, ui: &mut Ui, with: &dyn Fn(&str, Value) -> Value, sym: Symbol, g: GeometryType) {
+    ui.label(egui::RichText::new(tl!("Symbol settings")).strong());
+    egui::Grid::new("class_symbol_menu").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        if g != GeometryType::Polyline {
+            ui.label(tl!("Stroke color"));
+            let mut c = c32(sym.stroke);
+            let resp = crate::widgets::color_button(ui, &mut c);
+            if resp.changed() {
+                crate::widgets::one_step_per_press(app, &resp);
+                run_class_style(app, with("outline", json!(rgba(c).hex8())));
+            }
+            ui.end_row();
+        }
+        let input_label = ui.label(tl!(if g == GeometryType::Polyline { "Line width" } else { "Stroke width" }));
+        let mut w = sym.stroke_width;
+        let resp = ui
+            .add(egui::DragValue::new(&mut w).update_while_editing(false).range(0.0..=20.0).speed(0.05).suffix(" pt"))
+            .labelled_by(input_label.id);
+        if crate::widgets::changed(&resp) {
+            crate::widgets::one_step_per_press(app, &resp);
+            run_class_style(app, with("outlineWidth", json!(w)));
+        }
+        ui.end_row();
+        if g != GeometryType::Polyline {
+            ui.label(tl!("Stroke style"));
+            ui.horizontal(|ui| {
+                let none = sym.stroke_width <= 0.0 || sym.stroke.a() == 0;
+                if ui.selectable_label(none, tl!("No Line")).clicked() && !none {
+                    run_class_style(app, with("outlineWidth", json!(0.0)));
+                }
+                if ui.selectable_label(!none, tl!("Solid Line")).clicked() && none {
+                    let mut q = with("outlineWidth", json!(0.75));
+                    if sym.stroke.a() == 0 {
+                        q["outline"] = json!("#232323FF");
+                    }
+                    run_class_style(app, q);
+                }
+            });
+            ui.end_row();
+        }
+        if g == GeometryType::Point {
+            let input_label = ui.label(tl!("Size"));
+            let mut z = sym.size;
+            let resp = ui
+                .add(egui::DragValue::new(&mut z).update_while_editing(false).range(0.5..=60.0).speed(0.1).suffix(" pt"))
+                .labelled_by(input_label.id);
+            if crate::widgets::changed(&resp) {
+                crate::widgets::one_step_per_press(app, &resp);
+                run_class_style(app, with("size", json!(z)));
+            }
+            ui.end_row();
+        }
+    });
+}
+
+/// The symbol every class shares, as QGIS's Symbol button above Categorized and Graduated: the
+/// outline's colour, width and stroke style (No Line, solid or a dash) for all the classes at once.
+pub(crate) fn all_classes_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
+    let g = l.geometry_type();
+    if l.graphics || g == GeometryType::Polyline {
+        return;
+    }
+    let mut first = None;
+    let mut copy = l.renderer.clone();
+    copy.map_symbols(|s| {
+        if first.is_none() {
+            first = Some(*s);
+        }
+    });
+    let Some(sym) = first else { return };
+    egui::CollapsingHeader::new(tl!("Symbol (all classes)")).id_salt(("qgis_all_classes_symbol", l.id)).default_open(false).show(
+        ui,
+        |ui| {
+            egui::Grid::new(("all_classes_symbol", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+                ui.label(tl!("Stroke color"));
+                let mut c = c32(sym.stroke);
+                let resp = crate::widgets::color_button(ui, &mut c);
+                if resp.changed() {
+                    crate::widgets::one_step_per_press(app, &resp);
+                    let _ = app.run("layer.outline", json!({"color": rgba(c).hex8()}));
+                }
+                ui.end_row();
+                let input_label = ui.label(tl!("Stroke width"));
+                let mut w = sym.stroke_width;
+                let resp = ui
+                    .add(egui::DragValue::new(&mut w).update_while_editing(false).range(0.0..=20.0).speed(0.05).suffix(" pt"))
+                    .labelled_by(input_label.id);
+                if crate::widgets::changed(&resp) {
+                    crate::widgets::one_step_per_press(app, &resp);
+                    let _ = app.run("layer.outline", json!({"width": w}));
+                }
+                ui.end_row();
+                ui.label(tl!("Stroke style"));
+                ui.horizontal(|ui| {
+                    let none = sym.stroke_width <= 0.0 || sym.stroke.a() == 0;
+                    if ui.selectable_label(none, tl!("No Line")).on_hover_text(tl!("No outline round any class")).clicked() && !none {
+                        let _ = app.run("layer.outline", json!({"width": 0.0}));
+                    }
+                    if g == GeometryType::Polygon {
+                        // With No Line, a pattern no button shows, so each of them (Solid too) can turn
+                        // the outline back on.
+                        let current = if none { Dash::new(&[0.1, 99.0]) } else { l.outline_dash };
+                        if let Some(picked) = outline_styles(ui, current, sym.stroke_width.max(0.75)) {
+                            let steps = picked.map(|d| d.steps().to_vec());
+                            let mut q = json!({"dash": steps});
+                            if none {
+                                q["width"] = json!(0.75);
+                            }
+                            if let Err(e) = app.run("layer.outline", q) {
+                                app.session.notify(e, true);
+                            }
+                        }
+                    } else if ui.selectable_label(!none, tl!("Solid Line")).clicked() && none {
+                        let _ = app.run("layer.outline", json!({"width": 0.75}));
+                    }
+                });
+                ui.end_row();
+            });
+        },
+    );
 }
 
 /// The outline styles as a row of symbols, each drawing its pattern, the one in use marked and a

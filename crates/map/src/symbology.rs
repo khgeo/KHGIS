@@ -1207,6 +1207,10 @@ pub struct ClassStyle {
     pub outline: Option<Rgba>,
     /// `Some("")` clears a label set by hand, so the class shows its value or range again.
     pub label: Option<String>,
+    /// The outline's (a line's) width in points; 0 draws no outline (QGIS's No Line).
+    pub outline_width: Option<f32>,
+    /// A point class's marker size in points.
+    pub size: Option<f32>,
 }
 
 impl Renderer {
@@ -2281,6 +2285,12 @@ impl Renderer {
             }
             if let Some(c) = style.outline {
                 s.stroke = c;
+            }
+            if let Some(w) = style.outline_width {
+                s.stroke_width = w;
+            }
+            if let Some(z) = style.size {
+                s.size = z;
             }
         };
         // The class's row in `legend()`, which lists the classes and then `other`. Unique Values

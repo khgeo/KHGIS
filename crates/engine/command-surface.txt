@@ -196,7 +196,7 @@ job.update job status? assigned? description?
 khgis.areas province?
 khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note?
 khgis.geology lang?
-khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? profile? lang?
+khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? lang?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
 khgis.sheetIndex series? bbox? lang?
@@ -236,7 +236,7 @@ layer.addZarr path url variable? index? cells? bbox? crs? name? time? start? end
 layer.aggregation layer? shape size?
 layer.autoStyle layer? labels? topo? palette? lang?
 layer.blend layer? mode
-layer.classStyle layer? value? index? other? color? outline? label?
+layer.classStyle layer? value? index? other? color? outline? outlineWidth? size? label?
 layer.classVisible layer? value? index? other? all? visible
 layer.clearDiagram layer?
 layer.color layer? color

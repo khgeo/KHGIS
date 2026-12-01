@@ -21,7 +21,7 @@ pub fn commands() -> Vec<C> {
             r##"{"palette"?: "swiss" (default)|"usgs"|"mono", "labels"?: bool (label places, water, rivers, areas and boundaries by their names; default true), "order"?: bool (the layers in cartographic order: points on top, then roads, boundaries, rivers, water, land cover; default true), "lang"?: "km"|"en" (legend labels; default English)} → every vector layer whose name or fields tell what it shows (land cover, water, roads, railways, rivers, canals, dams, contours, boundaries, protected areas, buildings, places, pagodas, schools, health, spot heights, geology) styled as one topographic map; answers each layer's role and classes"##,
         ),
         C::new("khgis.geologyPoster", "Geology Poster", "Publish › Layout", geology_poster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: a print layout in the style's sheet, with the time scale of its units), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?, "subtitle"?, "profile"?: as layout.publication (default "a3"), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster layout, as Sarath's Geo Relief Poster plugin makes it"##,
+            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: the plugin's landscape sheet: the map across it, a column of the title block with scale bar, the explanation, the 1977-style legend table of ages by rock family and the time scale, the sea's and neighbours' names, north arrow and the style's border), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?: the title in the sheet's language, "subtitle"?: the title in the other, "page"?: "a0"|"a1"|"a2"|"a3" (default "a1"), "author"?: who compiled it, "org"?: lines of the producer as Khmer and English pairs (default the Royal University of Phnom Penh's), "labels"?: bool (the sea's and neighbours' names; default true), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster sheet, as Sarath's Geo Relief Poster plugin makes it"##,
         ),
         C::new("khgis.geology", "Geology of Cambodia (2006)", "Home › Add › Cambodia Data", add_geology).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"lang"?: "km"|"en" (the layer's name and the legend: Khmer first, then English)} → adds Geology of Cambodia (2006) (Save Cambodia's Wildlife, Atlas of Cambodia; Open Development Cambodia), built in and unsimplified: 22 units with name and name_km, coloured by age and rock type"##,
@@ -511,7 +511,7 @@ fn class_label(class: &str, khmer: bool) -> String {
 
 // ------------------------------------------------------------------- geology
 /// Geologic ages young to old: key, colour, keywords (Geo Relief Poster's `AGES`).
-const AGES: &[(&str, &str, &[&str])] = &[
+pub(crate) const AGES: &[(&str, &str, &[&str])] = &[
     (
         "holocene",
         "#f5efd2",
@@ -613,6 +613,17 @@ pub(crate) fn geology_class(name: &str) -> (u8, usize, String) {
     }
 }
 
+/// The rock family a unit's name says (granite, basalt, metamorphic…), as the legend groups it.
+pub(crate) fn rock_of(name: &str) -> Option<&'static str> {
+    let lname = format!(" {} ", name.to_lowercase().replace('_', " "));
+    ROCKS.iter().find(|(_, _, _, kws)| kws.iter().any(|k| lname.contains(k))).map(|r| r.0)
+}
+
+/// A rock family's colour (as [`rock_of`] names it), grey for one not listed.
+pub(crate) fn rock_colour(rock: &str) -> &'static str {
+    ROCKS.iter().find(|r| r.0 == rock).map_or("#cccccc", |r| r.2)
+}
+
 /// How many geologic words a list of values holds.
 fn geology_hits(values: &[String]) -> usize {
     values
@@ -675,6 +686,13 @@ fn hls_to_rgb((h, l, s): (f64, f64, f64)) -> (f64, f64, f64) {
     (hue(h + 1.0 / 3.0), hue(h), hue(h - 1.0 / 3.0))
 }
 
+/// A colour darker by `factor` (as Qt's `darker`: 1.65 is 165 %), its hue kept.
+pub(crate) fn darker(hex: &str, factor: f64) -> String {
+    let (r, g, b) = hex_rgb(hex);
+    let k = 1.0 / factor.max(1.0);
+    rgb_hex((r * k, g * k, b * k))
+}
+
 /// A colour lighter (delta > 0) or darker, its hue and saturation kept (HLS lightness).
 pub(crate) fn shade(hex: &str, delta: f64) -> String {
     let (h, l, s) = rgb_to_hls(hex_rgb(hex));
@@ -707,7 +725,7 @@ fn style_geology(
     aged: f64,
     outline: &str,
     khmer: bool,
-) -> Result<Option<(String, Vec<String>)>, String> {
+) -> Result<Option<(String, Vec<String>, Vec<String>)>, String> {
     let pick = facts
         .fields
         .iter()
@@ -730,6 +748,7 @@ fn style_geology(
     by_value.sort_by_key(|a| (a.1, a.2, a.0.to_lowercase()));
     let mut used: Vec<(String, usize)> = Vec::new();
     let mut units = Vec::new();
+    let mut colours = Vec::new();
     for (v, _, _, base) in &by_value {
         let n = match used.iter_mut().find(|(b, _)| b == base) {
             Some((_, n)) => {
@@ -742,7 +761,11 @@ fn style_geology(
             }
         };
         let col = if n == 0 { base.clone() } else { shade(base, SHADE_STEPS[n % SHADE_STEPS.len()]) };
-        let mut q = json!({"layer": lid, "value": v, "color": tone(&col, aged), "outline": outline});
+        let fill = tone(&col, aged);
+        // A thin line between units, the unit's own colour darkened (the plugin's 0.08 mm),
+        // unless an outline colour is given.
+        let line = if outline.is_empty() { format!("{}96", darker(&fill, 1.65)) } else { outline.to_string() };
+        let mut q = json!({"layer": lid, "value": v, "color": fill, "outline": line, "outlineWidth": 0.23});
         // Khmer first and English second, as on the Geology Poster.
         let km = unit_khmer(v);
         if khmer && !km.is_empty() {
@@ -750,9 +773,10 @@ fn style_geology(
         }
         let _ = s.run("layer.classStyle", &q);
         units.push(v.clone());
+        colours.push(fill);
     }
     let _ = s.run("layer.orderClasses", &json!({"layer": lid, "values": units}));
-    Ok(Some((f.clone(), units)))
+    Ok(Some((f.clone(), units, colours)))
 }
 
 /// Khmer names of the Geology of Cambodia (2006) units, by their normalised English names (the
@@ -879,7 +903,7 @@ pub(crate) fn unit_khmer(name: &str) -> String {
 
 /// The geologic time scale: an age's key (as [`AGES`]), its English and Khmer names, and its span
 /// in millions of years.
-const TIME_SCALE: &[(&str, &str, &str, &str)] = &[
+pub(crate) const TIME_SCALE: &[(&str, &str, &str, &str)] = &[
     ("holocene", "Holocene", "ហូឡូសែន", "0–0.012"),
     ("quaternary", "Quaternary", "ចតុត្ថភាគ", "0–2.6"),
     ("pleistocene", "Pleistocene", "ប្លេស្តូសែន", "0.012–2.6"),
@@ -1187,7 +1211,7 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
     let mut field: Option<String> = None;
     match role {
         "geology" => {
-            let Some((f, units)) = style_geology(s, id, &facts, None, 0.0, "#5A504866", khmer)? else { return Ok(None) };
+            let Some((f, units, _)) = style_geology(s, id, &facts, None, 0.0, "", khmer)? else { return Ok(None) };
             field = Some(f);
             classes = units;
         }
@@ -1628,6 +1652,19 @@ fn sheet_index(s: &mut Session, p: &Value) -> CmdResult {
 /// A sheet style of the Geology Poster, after classic relief-shaded geologic maps.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SheetPreset {
+    /// The panels' white, the border's ink, the body text's ink, the graticule's colour, and the
+    /// sea's and neighbouring countries' names' inks; the raised model's wall.
+    pub(crate) panel: &'static str,
+    pub(crate) frame: &'static str,
+    pub(crate) ink: &'static str,
+    pub(crate) grat: &'static str,
+    pub(crate) sea_ink: &'static str,
+    pub(crate) land_ink: &'static str,
+    pub(crate) wall: &'static str,
+    /// The sheet's border: "line", "ticks" (degree ticks) or "zebra" (graduated band).
+    pub(crate) neatline: &'static str,
+    /// The model's thickness (mm on an A1 sheet).
+    pub(crate) thickness: f64,
     pub(crate) paper: &'static str,
     pub(crate) title_ink: &'static str,
     pub(crate) rule: &'static str,
@@ -1651,6 +1688,15 @@ pub(crate) struct SheetPreset {
 pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
     Some(match name {
         "california" => SheetPreset {
+            panel: "#FFFFFF",
+            frame: "#4A423A",
+            ink: "#2B2622",
+            grat: "#D9D3C7",
+            sea_ink: "#5D7F93",
+            land_ink: "#978B7A",
+            wall: "#B7AFA2",
+            neatline: "line",
+            thickness: 0.6,
             paper: "#FDFCF8",
             title_ink: "#4A423A",
             rule: "#5A5048",
@@ -1664,6 +1710,15 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             aged: 0.0,
         },
         "british" => SheetPreset {
+            panel: "#FBFBFA",
+            frame: "#5D5953",
+            ink: "#2B2A28",
+            grat: "#D2D0CB",
+            sea_ink: "#6C6A66",
+            land_ink: "#8D8A85",
+            wall: "#9F9B94",
+            neatline: "ticks",
+            thickness: 1.1,
             paper: "#ECEBE8",
             title_ink: "#5D5953",
             rule: "#55514B",
@@ -1673,10 +1728,19 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             shadow: 0.7,
             relief_opacity: 0.9,
             valleys: 0.75,
-            cast: 9.0,
+            cast: 11.0,
             aged: 0.0,
         },
         "vintage" => SheetPreset {
+            panel: "#F8F0D8",
+            frame: "#8C6A3C",
+            ink: "#3B2D1D",
+            grat: "#CDB98D",
+            sea_ink: "#3F78A8",
+            land_ink: "#8A7354",
+            wall: "#B6A172",
+            neatline: "zebra",
+            thickness: 0.8,
             paper: "#EFE4C2",
             title_ink: "#8A6634",
             rule: "#8C6A3C",
@@ -1686,7 +1750,7 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             shadow: 0.55,
             relief_opacity: 0.8,
             valleys: 0.6,
-            cast: 6.0,
+            cast: 7.5,
             aged: 22.0,
         },
         _ => return None,
@@ -1779,7 +1843,7 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
     }
     let f = facts(s, geo)?;
     let field = p.get("field").and_then(Value::as_str);
-    let (field, units) = style_geology(s, geo, &f, field, preset.aged, &format!("{}99", preset.rule), khmer)?
+    let (field, units, unit_colours) = style_geology(s, geo, &f, field, preset.aged, "", khmer)?
         .ok_or("no field of the geology names geologic units (ages such as Quaternary or Jurassic, rocks such as granite or basalt); give the unit field")?;
     // The relief: the DEM named, else the first raster that reads as one.
     let dem = match p.get("dem").filter(|v| !v.is_null()) {
@@ -1827,20 +1891,64 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
     let mut layout = Value::Null;
     if super::b(p, "layout").unwrap_or(true) {
         let area = super::khgis::area_name(s, khmer);
-        let title = p.get("title").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_string).unwrap_or_else(|| {
-            match (khmer, &area) {
-                (true, Some(a)) => format!("ផែនទីភូគព្ភសាស្ត្រ {a}"),
-                (true, None) => "ផែនទីភូគព្ភសាស្ត្រ".to_string(),
-                (false, Some(a)) => format!("Geological Map of {}", a.trim_start_matches("Kingdom of ")),
-                (false, None) => "Geological Map".to_string(),
-            }
-        });
-        let mut q = json!({"lang": if khmer { "km" } else { "en" }, "title": title, "preset": style, "profile": p.get("profile").and_then(Value::as_str).unwrap_or("a3"), "note": time_scale(&units, khmer)});
-        if let Some(sub) = p.get("subtitle").and_then(Value::as_str) {
-            q["subtitle"] = json!(sub);
+        let extent = s.map().layer(geo).map(rustgis_map::Layer::extent).ok_or("the geology isn't on the map")?;
+        // The built-in geology, or any that covers the country, is Cambodia's.
+        let country =
+            area.as_deref().is_none_or(|a| a.contains("Cambodia") || a.contains("កម្ពុជា")) || (extent.width() > 4.0 && extent.height() > 3.0);
+        let given = |key: &str| p.get(key).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
+        let (title_km, title_en) = match (given("title"), country) {
+            (Some(t), _) if khmer => (t, given("subtitle").unwrap_or_default()),
+            (Some(t), _) => (given("subtitle").unwrap_or_default(), t),
+            (None, true) => ("ផែនទីភូគព្ភសាស្ត្រកម្ពុជា".to_string(), "Geologic Map of Cambodia".to_string()),
+            (None, false) => match &area {
+                Some(a) => (format!("ផែនទីភូគព្ភសាស្ត្រ {a}"), format!("Geologic Map of {}", a.trim_start_matches("Kingdom of "))),
+                None => ("ផែនទីភូគព្ភសាស្ត្រ".to_string(), "Geologic Map".to_string()),
+            },
+        };
+        let builtin = s.map().layer(geo).is_some_and(|l| l.name.contains("2006"));
+        let mut credits = if builtin || country {
+            "ភូគព្ភសាស្ត្រ៖ Geology of Cambodia (2006), Save Cambodia's Wildlife / Open Development Cambodia, CC BY-SA 4.0.\nGeology: Geology of Cambodia (2006), Save Cambodia's Wildlife via Open Development Cambodia, CC BY-SA 4.0.".to_string()
+        } else {
+            format!("Geology: {}", s.map().layer(geo).map(|l| l.name.clone()).unwrap_or_default())
+        };
+        if let Some(r) = &relief {
+            credits.push_str(&format!("\nRelief: {r} (shaded relief ×{z}, multiply)."));
         }
-        s.run("khgis.autoLayout", &q)?;
-        layout = s.project.layouts.last().map_or(Value::Null, |l| json!(l.name));
+        let org: Vec<(String, String)> = match p.get("org").and_then(Value::as_array) {
+            Some(lines) => lines
+                .iter()
+                .filter_map(|l| {
+                    let km = l.get(0).and_then(Value::as_str)?;
+                    Some((km.to_string(), l.get(1).and_then(Value::as_str).unwrap_or_default().to_string()))
+                })
+                .collect(),
+            None => super::poster::DEFAULT_ORG.iter().map(|(a, b)| ((*a).to_string(), (*b).to_string())).collect(),
+        };
+        let page = match p.get("page").and_then(Value::as_str).unwrap_or("a1") {
+            "a0" => "a0",
+            "a2" => "a2",
+            "a3" => "a3",
+            "a1" => "a1",
+            other => return Err(format!("page is a0, a1, a2 or a3, not '{other}'")),
+        };
+        let sheet = super::poster::Sheet {
+            title_km,
+            title_en,
+            author: given("author"),
+            org,
+            credits,
+            page,
+            z,
+            relief: relief.is_some(),
+            labels: country && super::b(p, "labels").unwrap_or(true),
+        };
+        let colours: Vec<super::poster::Unit> = units.iter().zip(&unit_colours).map(|(u, c)| super::poster::Unit::of(u, c)).collect();
+        // A sheet on paper: no basemap under it.
+        let tiles = s.map().tiles.len();
+        for i in 0..tiles {
+            let _ = s.run("map.setTiles", &json!({"index": i, "visible": false}));
+        }
+        layout = json!(super::poster::build(s, extent, &colours, preset, &sheet)?);
         // The province atlas: a page a province, the frame following each.
         if super::b(p, "atlas").unwrap_or(false)
             && let Some(name) = layout.as_str().map(str::to_string)
@@ -1861,7 +1969,9 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     let name = s.map().layer(geo).map(|l| l.name.clone());
-    Ok(json!({"geology": name, "field": field, "units": units, "relief": relief, "style": style, "layout": layout}))
+    Ok(
+        json!({"geology": name, "field": field, "units": units, "relief": relief, "style": style, "layout": layout, "timeScale": time_scale(&units, khmer)}),
+    )
 }
 
 /// `khgis.geology`: Geology of Cambodia (2006), built in, as a polygon layer.
@@ -1878,7 +1988,7 @@ fn add_geology(s: &mut Session, p: &Value) -> CmdResult {
     s.run("layer.addDataText", &json!({"fileName": "geology_2006.geojson", "text": text, "name": name}))?;
     if let Some(id) = s.map().layer_by_name(name).map(|l| l.id) {
         let f = facts(s, id)?;
-        let _ = style_geology(s, id, &f, Some("name"), 0.0, "#5A504866", khmer)?;
+        let _ = style_geology(s, id, &f, Some("name"), 0.0, "", khmer)?;
     }
     Ok(
         json!({"layer": name, "added": true, "source": "Geology of Cambodia (2006), Save Cambodia's Wildlife, Atlas of Cambodia; Open Development Cambodia"}),
