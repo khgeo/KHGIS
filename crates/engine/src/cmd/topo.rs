@@ -1712,8 +1712,10 @@ fn contours(s: &mut Session, p: &Value) -> CmdResult {
         None => nice_interval(hi - lo, 20.0),
     };
     let every = super::uint(p, "index").map_or(5, |n| n.clamp(1, 100)) as f64;
-    let first = (lo / interval).ceil() * interval;
-    let levels = ((hi - first) / interval).floor() as i64 + 1;
+    // The levels strictly between the lowest and highest values: one at either would only
+    // outline a flat or a single peak cell.
+    let first = ((lo / interval).floor() + 1.0) * interval;
+    let levels = ((hi - first) / interval).ceil() as i64;
     if levels > 400 {
         return Err(format!("{levels} levels are too many: choose an interval of at least {}", nice_interval(hi - lo, 400.0)));
     }
