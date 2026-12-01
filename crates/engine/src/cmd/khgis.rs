@@ -7,7 +7,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("khgis.autoLayout", "Auto Map Layout", "Publish › Layout", auto_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel"), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2), "author"?: text} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
+            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"] (default all but worship; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
@@ -415,10 +415,14 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     };
     let author = text("author")
         .unwrap_or_else(|| if khmer { "បង្កើតដោយ KHGIS · {date}".into() } else { "Made with KHGIS · {date}".into() });
-    let params = json!({
+    let preset = match text("preset").as_deref() {
+        None => None,
+        Some(x) => Some(super::topo::sheet_preset(x).ok_or_else(|| format!("preset is california, british or vintage, not '{x}'"))?),
+    };
+    let mut params = json!({
         "profile": text("profile").unwrap_or_else(|| "a4".into()),
-        "style": text("style").unwrap_or_else(|| "panel".into()),
-        "accent": text("accent").unwrap_or_else(|| "#0891B2".into()),
+        "style": text("style").or_else(|| preset.map(|p| p.layout_style.to_string())).unwrap_or_else(|| "panel".into()),
+        "accent": text("accent").or_else(|| preset.map(|p| p.title_ink.to_string())).unwrap_or_else(|| "#0891B2".into()),
         "title": title,
         "subtitle": subtitle,
         "sources": srcs,
@@ -427,7 +431,32 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         "locator": "inset",
         "name": if khmer { "ប្លង់ផែនទី" } else { "Map Layout" },
     });
-    s.run("layout.publication", &params)
+    if let Some(grid) = preset.and_then(|p| p.grid.map(|(style, color)| json!({"style": style, "color": color}))) {
+        params["grid"] = grid;
+    }
+    let out = s.run("layout.publication", &params)?;
+    if let Some(p) = preset
+        && let Some(name) = s.project.layouts.last().map(|l| l.name.clone())
+    {
+        // The sheet's paper under everything.
+        s.run("layout.page", &json!({"layout": name, "color": p.paper}))?;
+    }
+    Ok(out)
+}
+
+/// The area the map shows: its province, or Cambodia when the whole country is in view.
+pub(crate) fn area_name(s: &Session, khmer: bool) -> Option<String> {
+    let c = s.map().center_lonlat();
+    let area = province_at(c.x, c.y, khmer);
+    if s.map().scale() > 4_000_000.0 || area.is_none() && (102.0..108.0).contains(&c.x) && (10.0..15.0).contains(&c.y) {
+        Some(if khmer {
+            "ព្រះរាជាណាចក្រកម្ពុជា".to_string()
+        } else {
+            "Kingdom of Cambodia".to_string()
+        })
+    } else {
+        area
+    }
 }
 
 #[cfg(test)]

@@ -20,6 +20,12 @@ pub fn commands() -> Vec<C> {
         C::new("map.topoStyle", "Topographic Map Style", "Style › Drawing", topo_style_all).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"palette"?: "swiss" (default)|"usgs"|"mono", "labels"?: bool (label places, water, rivers, areas and boundaries by their names; default true), "order"?: bool (the layers in cartographic order: points on top, then roads, boundaries, rivers, water, land cover; default true), "lang"?: "km"|"en" (legend labels; default English)} → every vector layer whose name or fields tell what it shows (land cover, water, roads, railways, rivers, canals, dams, contours, boundaries, protected areas, buildings, places, pagodas, schools, health, spot heights, geology) styled as one topographic map; answers each layer's role and classes"##,
         ),
+        C::new("khgis.geologyPoster", "Geology Poster", "Publish › Layout", geology_poster).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: a print layout in the style's sheet), "title"?, "subtitle"?, "profile"?: as layout.publication (default "a3"), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it, and the poster layout, as Sarath's Geo Relief Poster plugin makes it"##,
+        ),
+        C::new("raster.contours", "Contours", "Analyze › Raster", contours).inputs(contour_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"layer": elevation raster, "interval"?: number (default: a round step giving about 20 levels), "band"?: 1-based (default 1), "index"?: n (every nth level an index contour; default 5), "name"?: output layer} → a line layer of contours: elev and index (true on index contours), which Auto Style draws as a topographic map does"##,
+        ),
         C::new("khgis.sheetIndex", "Topographic Sheet Index", "Home › Add › Cambodia Data", sheet_index).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"series"?: "100k" (default: 1:100 000, 30′ sheets numbered CCRR as the JICA series, e.g. 5933)|"50k" (1:50 000 quadrants I NE, II SE, III SW, IV NW, e.g. "5933 IV")|"250k" (1:250 000 JOG sheets 1.5° × 1°, e.g. "NC 48-2"), "bbox"?: [west, south, east, north] degrees (default: Cambodia, only the sheets with land), "lang"?: "km"|"en"} → adds the sheet index as a polygon layer (sheet, name, name_km, province, scale and its bounds), each sheet named after the district at its centre, labelled by its number"##,
         ),
@@ -587,52 +593,122 @@ fn hex_rgb(hex: &str) -> (f64, f64, f64) {
     (c(0), c(2), c(4))
 }
 
-/// A colour lighter (delta > 0) or darker, its hue and saturation kept (HLS lightness).
-pub(crate) fn shade(hex: &str, delta: f64) -> String {
-    let (r, g, b) = hex_rgb(hex);
-    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
-    let l = f64::midpoint(mx, mn);
-    let (h, s) = if (mx - mn).abs() < 1e-12 {
-        (0.0, 0.0)
-    } else {
-        let d = mx - mn;
-        let s = if l > 0.5 { d / (2.0 - mx - mn) } else { d / (mx + mn) };
-        let h = if (mx - r).abs() < 1e-12 {
-            (g - b) / d + if g < b { 6.0 } else { 0.0 }
-        } else if (mx - g).abs() < 1e-12 {
-            (b - r) / d + 2.0
-        } else {
-            (r - g) / d + 4.0
-        };
-        (h / 6.0, s)
-    };
-    let l = (l + delta).clamp(0.12, 0.93);
-    let (r, g, b) = if s.abs() < 1e-12 {
-        (l, l, l)
-    } else {
-        let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
-        let p = 2.0 * l - q;
-        let hue = |mut t: f64| {
-            if t < 0.0 {
-                t += 1.0;
-            }
-            if t > 1.0 {
-                t -= 1.0;
-            }
-            if t < 1.0 / 6.0 {
-                p + (q - p) * 6.0 * t
-            } else if t < 0.5 {
-                q
-            } else if t < 2.0 / 3.0 {
-                p + (q - p) * (2.0 / 3.0 - t) * 6.0
-            } else {
-                p
-            }
-        };
-        (hue(h + 1.0 / 3.0), hue(h), hue(h - 1.0 / 3.0))
-    };
+fn rgb_hex((r, g, b): (f64, f64, f64)) -> String {
     let to = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
     format!("#{:02x}{:02x}{:02x}", to(r), to(g), to(b))
+}
+
+/// Hue, lightness and saturation, each 0 to 1.
+fn rgb_to_hls((r, g, b): (f64, f64, f64)) -> (f64, f64, f64) {
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let l = f64::midpoint(mx, mn);
+    if (mx - mn).abs() < 1e-12 {
+        return (0.0, l, 0.0);
+    }
+    let d = mx - mn;
+    let s = if l > 0.5 { d / (2.0 - mx - mn) } else { d / (mx + mn) };
+    let h = if (mx - r).abs() < 1e-12 {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if (mx - g).abs() < 1e-12 {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    (h / 6.0, l, s)
+}
+
+fn hls_to_rgb((h, l, s): (f64, f64, f64)) -> (f64, f64, f64) {
+    if s.abs() < 1e-12 {
+        return (l, l, l);
+    }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let hue = |t: f64| {
+        let t = t.rem_euclid(1.0);
+        if t < 1.0 / 6.0 {
+            p + (q - p) * 6.0 * t
+        } else if t < 0.5 {
+            q
+        } else if t < 2.0 / 3.0 {
+            p + (q - p) * (2.0 / 3.0 - t) * 6.0
+        } else {
+            p
+        }
+    };
+    (hue(h + 1.0 / 3.0), hue(h), hue(h - 1.0 / 3.0))
+}
+
+/// A colour lighter (delta > 0) or darker, its hue and saturation kept (HLS lightness).
+pub(crate) fn shade(hex: &str, delta: f64) -> String {
+    let (h, l, s) = rgb_to_hls(hex_rgb(hex));
+    rgb_hex(hls_to_rgb((h, (l + delta).clamp(0.12, 0.93), s)))
+}
+
+/// A colour aged like a hand-coloured print, `amount` 0 to 100: a little less saturated, darker
+/// and warmer, toward sepia (Geology Poster's vintage sheet).
+pub(crate) fn tone(hex: &str, amount: f64) -> String {
+    let t = (amount / 100.0).clamp(0.0, 1.0);
+    if t <= 0.0 {
+        return hex.to_string();
+    }
+    let (h, l, s) = rgb_to_hls(hex_rgb(hex));
+    let (r, g, b) = hls_to_rgb((h, l * (1.0 - 0.06 * t), s * (1.0 - 0.45 * t)));
+    let k = 0.30 * t;
+    let w = 0.6 + 0.4 * l;
+    rgb_hex((r * (1.0 - k) + 0.79 * k * w, g * (1.0 - k) + 0.66 * k * w, b * (1.0 - k) + 0.42 * k * w))
+}
+
+/// Draws a layer's geologic units in their colours by age and rock type, the youngest first in
+/// the legend; units with one base colour get lighter and darker shades. `field` names the unit
+/// field, else the one with most geologic words. Answers the field and the units, or `None` when
+/// no field names geologic units.
+fn style_geology(
+    s: &mut Session,
+    id: u32,
+    facts: &Facts,
+    field: Option<&str>,
+    aged: f64,
+    outline: &str,
+) -> Result<Option<(String, Vec<String>)>, String> {
+    let pick = facts
+        .fields
+        .iter()
+        .filter(|(n, numeric, v)| {
+            !numeric && !v.is_empty() && v.len() <= rustgis_map::symbology::MAX_UNIQUE && field.is_none_or(|f| n.eq_ignore_ascii_case(f))
+        })
+        .map(|(n, _, v)| (geology_hits(v) * 2 + usize::from(n.eq_ignore_ascii_case("name")), n, v))
+        .filter(|(hits, ..)| *hits > 1 || field.is_some())
+        .max_by_key(|(hits, ..)| *hits);
+    let Some((_, f, values)) = pick else { return Ok(None) };
+    let lid = json!(id);
+    s.run("layer.symbology", &json!({"layer": lid, "type": "unique", "field": f}))?;
+    let mut by_value: Vec<(String, u8, usize, String)> = values
+        .iter()
+        .map(|v| {
+            let (g, a, col) = geology_class(v);
+            (v.clone(), g, a, col)
+        })
+        .collect();
+    by_value.sort_by_key(|a| (a.1, a.2, a.0.to_lowercase()));
+    let mut used: Vec<(String, usize)> = Vec::new();
+    let mut units = Vec::new();
+    for (v, _, _, base) in &by_value {
+        let n = match used.iter_mut().find(|(b, _)| b == base) {
+            Some((_, n)) => {
+                *n += 1;
+                *n - 1
+            }
+            None => {
+                used.push((base.clone(), 1));
+                0
+            }
+        };
+        let col = if n == 0 { base.clone() } else { shade(base, SHADE_STEPS[n % SHADE_STEPS.len()]) };
+        let _ = s.run("layer.classStyle", &json!({"layer": lid, "value": v, "color": tone(&col, aged), "outline": outline}));
+        units.push(v.clone());
+    }
+    let _ = s.run("layer.orderClasses", &json!({"layer": lid, "values": units}));
+    Ok(Some((f.clone(), units)))
 }
 
 // ------------------------------------------------------------------ styling
@@ -901,43 +977,9 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
     let mut field: Option<String> = None;
     match role {
         "geology" => {
-            // The unit-name field: "name" if it has geologic words, else the field with most.
-            let pick = facts
-                .fields
-                .iter()
-                .filter(|(_, numeric, v)| !numeric && !v.is_empty() && v.len() <= rustgis_map::symbology::MAX_UNIQUE)
-                .map(|(n, _, v)| (geology_hits(v) * 2 + usize::from(n.eq_ignore_ascii_case("name")), n, v))
-                .filter(|(hits, ..)| *hits > 1)
-                .max_by_key(|(hits, ..)| *hits);
-            let Some((_, f, values)) = pick else { return Ok(None) };
-            s.run("layer.symbology", &json!({"layer": lid, "type": "unique", "field": f}))?;
-            let mut by_value: Vec<(String, u8, usize, String)> = values
-                .iter()
-                .map(|v| {
-                    let (g, a, col) = geology_class(v);
-                    (v.clone(), g, a, col)
-                })
-                .collect();
-            by_value.sort_by_key(|a| (a.1, a.2, a.0.to_lowercase()));
-            // Units with one base colour get lighter and darker shades.
-            let mut used: Vec<(String, usize)> = Vec::new();
-            for (v, _, _, base) in &by_value {
-                let n = match used.iter_mut().find(|(b, _)| b == base) {
-                    Some((_, n)) => {
-                        *n += 1;
-                        *n - 1
-                    }
-                    None => {
-                        used.push((base.clone(), 1));
-                        0
-                    }
-                };
-                let col = if n == 0 { base.clone() } else { shade(base, SHADE_STEPS[n % SHADE_STEPS.len()]) };
-                let _ = s.run("layer.classStyle", &json!({"layer": lid, "value": v, "color": col, "outline": "#5A504866"}));
-                classes.push(v.clone());
-            }
-            let _ = s.run("layer.orderClasses", &json!({"layer": lid, "values": classes}));
-            field = Some(f.clone());
+            let Some((f, units)) = style_geology(s, id, &facts, None, 0.0, "#5A504866")? else { return Ok(None) };
+            field = Some(f);
+            classes = units;
         }
         "landcover" | "roads" | "railway" | "rivers" | "canals" | "dams" | "contours" => {
             let classed = if role == "contours" {
@@ -1372,9 +1414,368 @@ fn sheet_index(s: &mut Session, p: &Value) -> CmdResult {
     Ok(json!({"layer": name, "sheets": n, "series": label}))
 }
 
+// ------------------------------------------------------------- geology poster
+/// A sheet style of the Geology Poster, after classic relief-shaded geologic maps.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SheetPreset {
+    pub(crate) paper: &'static str,
+    pub(crate) title_ink: &'static str,
+    pub(crate) rule: &'static str,
+    /// layout.publication's arrangement.
+    pub(crate) layout_style: &'static str,
+    /// The frame grid's style and colour, over the default graticule.
+    pub(crate) grid: Option<(&'static str, &'static str)>,
+    /// The relief's vertical exaggeration, how dark its cast shadows are and how much it shows.
+    z: f64,
+    shadow: f64,
+    relief_opacity: f64,
+    /// How much the geology's colours are aged toward sepia (0 to 100).
+    aged: f64,
+}
+
+/// california (1977 Geologic Map of California), british (1969 Geological Map of the British
+/// Islands) or vintage (an old atlas sheet), as Sarath's Geo Relief Poster plugin draws them.
+pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
+    Some(match name {
+        "california" => SheetPreset {
+            paper: "#FDFCF8",
+            title_ink: "#4A423A",
+            rule: "#5A5048",
+            layout_style: "classic",
+            grid: None,
+            z: 6.0,
+            shadow: 0.5,
+            relief_opacity: 0.85,
+            aged: 0.0,
+        },
+        "british" => SheetPreset {
+            paper: "#ECEBE8",
+            title_ink: "#5D5953",
+            rule: "#55514B",
+            layout_style: "classic",
+            grid: Some(("ticks", "#55514B")),
+            z: 9.0,
+            shadow: 0.7,
+            relief_opacity: 0.9,
+            aged: 0.0,
+        },
+        "vintage" => SheetPreset {
+            paper: "#EFE4C2",
+            title_ink: "#8A6634",
+            rule: "#8C6A3C",
+            layout_style: "editorial",
+            grid: Some(("linesAndTicks", "#CDB98D")),
+            z: 7.0,
+            shadow: 0.55,
+            relief_opacity: 0.8,
+            aged: 22.0,
+        },
+        _ => return None,
+    })
+}
+
+fn is_dem_name(name: &str) -> bool {
+    has(&norm(name), &["dem", "srtm", "elev", "copernicus", "terrain", "height", "alos", "aster", "dtm", "dsm", "glo"])
+}
+
+/// `khgis.geologyPoster`: the geology over shaded relief on a poster sheet.
+fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
+    let style = p.get("style").and_then(Value::as_str).unwrap_or("california");
+    let preset = sheet_preset(style).ok_or_else(|| format!("style is california, british or vintage, not '{style}'"))?;
+    let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
+    // The geology: the layer named, else the first polygon layer of geologic units.
+    let geo = match p.get("geology").filter(|v| !v.is_null()) {
+        Some(_) => s.layer_id(&json!({"layer": p["geology"]}))?,
+        None => {
+            let candidates: Vec<(u32, String)> = s
+                .map()
+                .layers
+                .iter()
+                .filter(|l| !l.is_raster() && !l.graphics && l.geometry_type() == GeometryType::Polygon)
+                .map(|l| (l.id, l.name.clone()))
+                .collect();
+            let mut found = None;
+            for (id, name) in candidates {
+                let f = facts(s, id)?;
+                let named = has(&norm(&name), &["geolog", "litholog", "lithology", "rock unit", "^geo"]);
+                if named || f.fields.iter().any(|(_, numeric, v)| !numeric && v.len() >= 2 && geology_hits(v) * 10 >= v.len() * 4) {
+                    found = Some(id);
+                    break;
+                }
+            }
+            found.ok_or("no geology layer: add the geologic units' polygons (Geology of Cambodia 2006 from Open Development Cambodia, or your own), then run this again")?
+        }
+    };
+    if s.map().layer(geo).is_none_or(|l| l.is_raster() || l.geometry_type() != GeometryType::Polygon) {
+        return Err("the geology is a polygon layer of geologic units".into());
+    }
+    let f = facts(s, geo)?;
+    let field = p.get("field").and_then(Value::as_str);
+    let (field, units) = style_geology(s, geo, &f, field, preset.aged, &format!("{}99", preset.rule))?
+        .ok_or("no field of the geology names geologic units (ages such as Quaternary or Jurassic, rocks such as granite or basalt); give the unit field")?;
+    // The relief: the DEM named, else the first raster that reads as one.
+    let dem = match p.get("dem").filter(|v| !v.is_null()) {
+        Some(d) => Some(s.layer_id(&json!({"layer": d}))?),
+        None => s
+            .map()
+            .layers
+            .iter()
+            .filter(|l| l.is_raster() && l.raster.as_ref().is_some_and(|r| r.bands.len() == 1))
+            .find(|l| is_dem_name(&l.name))
+            .map(|l| l.id),
+    };
+    let z = super::f(p, "zFactor").map_or(preset.z, |v| v.clamp(1.0, 30.0));
+    let mut relief = None;
+    match dem {
+        Some(d) => {
+            s.run(
+                "raster.symbology",
+                &json!({"layer": d, "type": "shadedRelief", "grey": true, "balanced": true, "zFactor": z, "azimuth": 315, "altitude": 40, "shadow": preset.shadow, "sky": 0.5}),
+            )?;
+            s.run("layer.blend", &json!({"layer": d, "mode": "multiply"}))?;
+            s.run("layer.transparency", &json!({"layer": d, "value": ((1.0 - preset.relief_opacity) * 100.0).round()}))?;
+            // The relief over the geology, both on top.
+            s.run("layer.move", &json!({"layer": d, "to": 0}))?;
+            s.run("layer.move", &json!({"layer": geo, "to": 1}))?;
+            relief = s.map().layer(d).map(|l| l.name.clone());
+        }
+        None => {
+            s.run("layer.move", &json!({"layer": geo, "to": 0}))?;
+            s.notify(
+                "Geology Poster: no elevation model, so no relief: add one (LEE RS Lab › Copernicus DEM, or a DEM file) and run it again"
+                    .to_string(),
+                false,
+            );
+        }
+    }
+    s.active_layer = Some(geo);
+    s.run("layer.zoomTo", &json!({"layer": geo}))?;
+    let mut layout = Value::Null;
+    if super::b(p, "layout").unwrap_or(true) {
+        let area = super::khgis::area_name(s, khmer);
+        let title = p.get("title").and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_string).unwrap_or_else(|| {
+            match (khmer, &area) {
+                (true, Some(a)) => format!("ផែនទីភូគព្ភសាស្ត្រ {a}"),
+                (true, None) => "ផែនទីភូគព្ភសាស្ត្រ".to_string(),
+                (false, Some(a)) => format!("Geological Map of {}", a.trim_start_matches("Kingdom of ")),
+                (false, None) => "Geological Map".to_string(),
+            }
+        });
+        let mut q = json!({"lang": if khmer { "km" } else { "en" }, "title": title, "preset": style, "profile": p.get("profile").and_then(Value::as_str).unwrap_or("a3")});
+        if let Some(sub) = p.get("subtitle").and_then(Value::as_str) {
+            q["subtitle"] = json!(sub);
+        }
+        s.run("khgis.autoLayout", &q)?;
+        layout = s.project.layouts.last().map_or(Value::Null, |l| json!(l.name));
+    }
+    let name = s.map().layer(geo).map(|l| l.name.clone());
+    Ok(json!({"geology": name, "field": field, "units": units, "relief": relief, "style": style, "layout": layout}))
+}
+
+// ------------------------------------------------------------------- contours
+/// The most cells a contour run reads: it runs on the UI thread, one pass a level.
+const CONTOUR_MOST: usize = 16_000_000;
+
+/// A round contour interval giving about `levels` lines over `range`: 1, 2, 2.5 or 5 × 10ⁿ.
+pub(crate) fn nice_interval(range: f64, levels: f64) -> f64 {
+    if !(range.is_finite() && range > 0.0) {
+        return 1.0;
+    }
+    let raw = range / levels.max(1.0);
+    let p = 10f64.powf(raw.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * p).find(|v| *v >= raw).unwrap_or(10.0 * p)
+}
+
+/// The contour lines of a grid at `level` (marching squares through the cell centres, saddles
+/// settled by the cell's mean), joined into lines, in pixel coordinates.
+pub(crate) fn contour_lines(data: &[f32], w: usize, h: usize, valid: &dyn Fn(f32) -> bool, level: f64) -> Vec<Vec<(f64, f64)>> {
+    use std::collections::HashMap;
+    let at = |c: usize, r: usize| data.get(r * w + c).copied().unwrap_or(f32::NAN);
+    // An edge between two cell centres: 0 across (c,r)-(c+1,r), 1 down (c,r)-(c,r+1).
+    type Edge = (u8, usize, usize);
+    let point = |e: Edge| -> (f64, f64) {
+        let (c, r) = (e.1, e.2);
+        let (a, b) = if e.0 == 0 { (at(c, r), at(c + 1, r)) } else { (at(c, r), at(c, r + 1)) };
+        let t = if (f64::from(b) - f64::from(a)).abs() < 1e-12 {
+            0.5
+        } else {
+            ((level - f64::from(a)) / (f64::from(b) - f64::from(a))).clamp(0.0, 1.0)
+        };
+        if e.0 == 0 { (c as f64 + 0.5 + t, r as f64 + 0.5) } else { (c as f64 + 0.5, r as f64 + 0.5 + t) }
+    };
+    let mut segs: Vec<(Edge, Edge)> = Vec::new();
+    for r in 0..h.saturating_sub(1) {
+        for c in 0..w.saturating_sub(1) {
+            let (tl, tr, br, bl) = (at(c, r), at(c + 1, r), at(c + 1, r + 1), at(c, r + 1));
+            if ![tl, tr, br, bl].iter().all(|v| valid(*v)) {
+                continue;
+            }
+            let above = |v: f32| f64::from(v) >= level;
+            let case = usize::from(above(tl)) << 3 | usize::from(above(tr)) << 2 | usize::from(above(br)) << 1 | usize::from(above(bl));
+            let (top, right, bottom, left): (Edge, Edge, Edge, Edge) = ((0, c, r), (1, c + 1, r), (0, c, r + 1), (1, c, r));
+            let centre_above = (f64::from(tl) + f64::from(tr) + f64::from(br) + f64::from(bl)) / 4.0 >= level;
+            match case {
+                0 | 15 => {}
+                1 | 14 => segs.push((left, bottom)),
+                2 | 13 => segs.push((bottom, right)),
+                3 | 12 => segs.push((left, right)),
+                4 | 11 => segs.push((top, right)),
+                6 | 9 => segs.push((top, bottom)),
+                7 | 8 => segs.push((left, top)),
+                5 => {
+                    if centre_above {
+                        segs.push((left, top));
+                        segs.push((bottom, right));
+                    } else {
+                        segs.push((left, bottom));
+                        segs.push((top, right));
+                    }
+                }
+                _ => {
+                    // 10
+                    if centre_above {
+                        segs.push((left, bottom));
+                        segs.push((top, right));
+                    } else {
+                        segs.push((left, top));
+                        segs.push((bottom, right));
+                    }
+                }
+            }
+        }
+    }
+    // Join the pieces end to end.
+    let mut ends: HashMap<Edge, Vec<usize>> = HashMap::new();
+    for (i, (a, b)) in segs.iter().enumerate() {
+        ends.entry(*a).or_default().push(i);
+        ends.entry(*b).or_default().push(i);
+    }
+    let mut used = vec![false; segs.len()];
+    let mut lines = Vec::new();
+    let next = |e: Edge, used: &[bool], ends: &HashMap<Edge, Vec<usize>>| {
+        ends.get(&e).and_then(|v| v.iter().copied().find(|i| !used.get(*i).copied().unwrap_or(true)))
+    };
+    // Open lines first (from an end with one piece), then the closed ones.
+    let starts: Vec<usize> = (0..segs.len())
+        .filter(|i| {
+            segs.get(*i).is_some_and(|(a, b)| ends.get(a).is_some_and(|v| v.len() == 1) || ends.get(b).is_some_and(|v| v.len() == 1))
+        })
+        .chain(0..segs.len())
+        .collect();
+    for i in starts {
+        if used.get(i).copied().unwrap_or(true) {
+            continue;
+        }
+        let Some(&(a, b)) = segs.get(i) else { continue };
+        if let Some(u) = used.get_mut(i) {
+            *u = true;
+        }
+        // Start from the lone end, so an open line is walked whole.
+        let (first, mut cur) = if ends.get(&b).is_some_and(|v| v.len() == 1) { (b, a) } else { (a, b) };
+        let mut line = vec![point(first), point(cur)];
+        while let Some(j) = next(cur, &used, &ends) {
+            if let Some(u) = used.get_mut(j) {
+                *u = true;
+            }
+            let Some(&(x, y)) = segs.get(j) else { break };
+            cur = if x == cur { y } else { x };
+            line.push(point(cur));
+        }
+        if line.len() >= 2 {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
+/// `raster.contours`: contour lines of an elevation model. Runs here, not in the background:
+/// one pass over the grid a level, refused past 16 million cells and 400 levels, and it looks
+/// at Cancel between levels.
+fn contours(s: &mut Session, p: &Value) -> CmdResult {
+    let r = super::imagery::raster(s, p)?;
+    r.require_coordinates()?;
+    let (w, h) = (r.width as usize, r.height as usize);
+    if w.saturating_mul(h) > CONTOUR_MOST {
+        return Err(format!("{} has {} cells; contours are made from {CONTOUR_MOST} at most: resample it first", r.name, w * h));
+    }
+    let band = super::uint(p, "band").map_or(0, |b| (b as usize).saturating_sub(1));
+    let data = r.bands.get(band).map(|b| b.data.as_slice()).ok_or("the raster has no such band")?;
+    let nodata = r.nodata;
+    let valid = move |v: f32| v.is_finite() && v > -1e30 && nodata.is_none_or(|n| (f64::from(v) - n).abs() > 1e-6);
+    let (lo, hi) = data.iter().filter(|v| valid(**v)).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(f64::from(*v)), b.max(f64::from(*v))));
+    if lo > hi {
+        return Err(format!("{} has no values to contour", r.name));
+    }
+    let interval = match super::f(p, "interval") {
+        Some(v) if v.is_finite() && v > 0.0 => v,
+        Some(_) => return Err("interval is a positive number".into()),
+        None => nice_interval(hi - lo, 20.0),
+    };
+    let every = super::uint(p, "index").map_or(5, |n| n.clamp(1, 100)) as f64;
+    let first = (lo / interval).ceil() * interval;
+    let levels = ((hi - first) / interval).floor() as i64 + 1;
+    if levels > 400 {
+        return Err(format!("{levels} levels are too many: choose an interval of at least {}", nice_interval(hi - lo, 400.0)));
+    }
+    let tr = r.transformer();
+    let mut features = Vec::new();
+    for k in 0..levels.max(0) {
+        let level = first + k as f64 * interval;
+        let index = ((level / (interval * every)).round() * interval * every - level).abs() < interval * 1e-6;
+        for line in contour_lines(data, w, h, &valid, level) {
+            let coords: Vec<[f64; 2]> = line
+                .iter()
+                .filter_map(|(c, rr)| tr.to_lonlat(r.transform.to_world(*c, *rr)))
+                .map(|ll| [(ll.x * 1e7).round() / 1e7, (ll.y * 1e7).round() / 1e7])
+                .collect();
+            if coords.len() >= 2 {
+                let elev = (level * 1e6).round() / 1e6;
+                features.push(json!({"type": "Feature", "properties": {"elev": elev, "index": index}, "geometry": {"type": "LineString", "coordinates": coords}}));
+            }
+        }
+        if rustgis_analysis::control::stop_requested() {
+            return Err(rustgis_analysis::control::CANCELLED.to_string());
+        }
+    }
+    if features.is_empty() {
+        return Err(format!("{} is level: no contour at an interval of {interval}", r.name));
+    }
+    let n = features.len();
+    let layer = super::imagery::name(p, format!("{} contours", r.name))?;
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
+    out["lines"] = json!(n);
+    out["interval"] = json!(interval);
+    Ok(out)
+}
+
+fn contour_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), [super::imagery::raster_name(p)?])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cone_gives_closed_round_contours() {
+        // A cone 0 at the edge to 10 in the middle of a 21 × 21 grid.
+        let (w, h) = (21usize, 21usize);
+        let data: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (c, r) = ((i % w) as f32 - 10.0, (i / w) as f32 - 10.0);
+                (10.0 - (c * c + r * r).sqrt()).max(0.0)
+            })
+            .collect();
+        let lines = contour_lines(&data, w, h, &|v| v.is_finite(), 5.0);
+        assert_eq!(lines.len(), 1, "one ring");
+        let ring = &lines[0];
+        assert!(ring.len() > 20);
+        let (a, b) = (ring[0], ring[ring.len() - 1]);
+        assert!((a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9, "closed: {a:?} {b:?}");
+        // About 5 cells from the middle (10.5, 10.5 in pixel coordinates).
+        assert!(ring.iter().all(|(x, y)| (((x - 10.5).powi(2) + (y - 10.5).powi(2)).sqrt() - 5.0).abs() < 0.6));
+    }
 
     #[test]
     fn sheets_are_numbered_as_the_cambodian_series() {
@@ -1406,5 +1807,10 @@ mod tests {
         assert_eq!(geology_class("Quaternary alluvium").2, "#f5efd2");
         assert_eq!(geology_class("Jurassic sandstone").1, 7);
         assert_eq!(shade("#808080", 0.0), "#808080");
+        assert_eq!(tone("#6fb94a", 0.0), "#6fb94a");
+        assert_ne!(tone("#6fb94a", 22.0), "#6fb94a");
+        assert!(sheet_preset("vintage").is_some() && sheet_preset("swiss").is_none());
+        assert_eq!(nice_interval(200.0, 20.0), 10.0);
+        assert_eq!(nice_interval(45.0, 20.0), 2.5);
     }
 }

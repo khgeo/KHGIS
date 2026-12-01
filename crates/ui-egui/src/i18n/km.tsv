@@ -1971,3 +1971,21 @@ Monochrome Print	បោះពុម្ពសខ្មៅ
 Style this layer in one click: roads, rivers, land cover, boundaries, places, schools, pagodas, contours or geology as a topographic map draws them, told by the layer's name; any other layer from its attributes (categories by a type or class, graduated colors by a number). Labels by a name. Undo puts the old style back. The arrow has more ways.	រចនាស្រទាប់នេះដោយចុចតែម្ដង៖ ផ្លូវ ទន្លេ គម្របដី ព្រំប្រទល់ ទីតាំង សាលារៀន វត្ត ខ្សែកម្រិតកម្ពស់ ឬភូគព្ភសាស្ត្រ តាមរបៀបផែនទីសណ្ឋានដី ដោយស្គាល់តាមឈ្មោះស្រទាប់ ហើយស្រទាប់ផ្សេងទៀតតាមលក្ខណៈរបស់វា (ប្រភេទតាមវាល type ឬ class ពណ៌កម្រិតតាមលេខ)។ ស្លាកតាមឈ្មោះ។ Undo ធ្វើឲ្យរចនាប័ទ្មចាស់ត្រឡប់មកវិញ។ ព្រួញមានជម្រើសច្រើនទៀត។
 This Layer by Its Attributes	ស្រទាប់នេះតាមលក្ខណៈរបស់វា
 Whole Map as a Topographic Map	ផែនទីទាំងមូលជាផែនទីសណ្ឋានដី
+Geology Poster	ផ្ទាំងរូបភាពភូគព្ភសាស្ត្រ
+California 1977 (white sheet)	កាលីហ្វ័រញ៉ា ១៩៧៧ (ក្រដាសស)
+British 1969 (grey sheet, degree ticks)	អង់គ្លេស ១៩៦៩ (ក្រដាសប្រផេះ សញ្ញាដឺក្រេ)
+Vintage Atlas (cream paper, sepia)	អាត្លាសបុរាណ (ក្រដាសពណ៌ក្រែម ពណ៌ត្នោតចាស់)
+Map Layout in a Classic Sheet Style	ប្លង់ផែនទីតាមរចនាប័ទ្មផ្ទាំងបុរាណ
+Contours From the Selected Raster	ខ្សែកម្រិតកម្ពស់ពីរ៉ាស្ទ័រដែលបានជ្រើស
+Sheet style	រចនាប័ទ្មផ្ទាំង
+KHGIS (panel)	KHGIS (ផ្ទាំងចំហៀង)
+Topographic map (Sat2Topo)	ផែនទីសណ្ឋានដី (Sat2Topo)
+Topographic map from the latest image	ផែនទីសណ្ឋានដីពីរូបភាពចុងក្រោយបំផុត
+As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district, all styled as one topographic map	ដូចកម្មវិធីជំនួយ (Plugin) Sat2Topo៖ រូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុតនៃតំបន់សិក្សា គម្របដីរៀនពី ESA WorldCover (random forest សម្អាត និងជាពហុកោណ) ខ្សែកម្រិតកម្ពស់ និងរលាក់ដីពី Copernicus DEM ផ្លូវ ទន្លេ ភូមិ សាលារៀន មណ្ឌលសុខភាព និងវត្តពី OpenStreetMap សម្រាប់ខេត្ត ឬស្រុក ហើយរចនាទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ
+Topographic map: looking for the latest clear Sentinel-2 image…	ផែនទីសណ្ឋានដី៖ កំពុងស្វែងរករូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុត…
+Topographic map: the image of {date} ({cloud}% cloud).	ផែនទីសណ្ឋានដី៖ រូបភាពថ្ងៃ {date} (ពពក {cloud}%)។
+No Sentinel-2 image of the area in the last five months: try another area.	គ្មានរូបភាព Sentinel-2 នៃតំបន់នេះក្នុងរយៈពេលប្រាំខែចុងក្រោយ៖ សូមសាកតំបន់ផ្សេង។
+ESA WorldCover has no tile over the area.	ESA WorldCover គ្មានផ្ទាំងលើតំបន់នេះទេ។
+The Copernicus DEM has no tile over the area: the map is made without contours and relief.	Copernicus DEM គ្មានផ្ទាំងលើតំបន់នេះទេ៖ ផែនទីត្រូវបានធ្វើដោយគ្មានខ្សែកម្រិតកម្ពស់ និងរលាក់ដី។
+Topographic map of {date} is ready: land cover, contours, relief and the map styled. Tab 6 makes its layout.	ផែនទីសណ្ឋានដីថ្ងៃ {date} រួចរាល់៖ គម្របដី ខ្សែកម្រិតកម្ពស់ រលាក់ដី និងរចនាផែនទី។ ផ្ទាំងទី ៦ បង្កើតប្លង់។
+Making the topographic map	កំពុងធ្វើផែនទីសណ្ឋានដី
