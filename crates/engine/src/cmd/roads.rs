@@ -30,7 +30,7 @@ const DIRECTIONS: usize = 12;
 /// The filter's answer at each pixel: how much it stands out (0 to 1) and its direction.
 pub(crate) fn line_filter(lum: &[f32], w: usize, h: usize, half: usize, side: f32) -> Result<(Vec<f32>, Vec<u8>), String> {
     let dirs: Vec<(f32, f32)> =
-        (0..DIRECTIONS).map(|k| (k as f32 * std::f32::consts::PI / DIRECTIONS as f32)).map(|a| (a.cos(), a.sin())).collect();
+        (0..DIRECTIONS).map(|k| k as f32 * std::f32::consts::PI / DIRECTIONS as f32).map(|a| (a.cos(), a.sin())).collect();
     let at = |x: f32, y: f32| -> Option<f32> {
         let (c, r) = (x.round(), y.round());
         if c < 0.0 || r < 0.0 || c >= w as f32 || r >= h as f32 {
