@@ -973,7 +973,7 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
     let c = |k: &str| colour(pal, k).to_string();
     let lid = json!(id);
     let mut out = json!({"type": "topographic", "role": role, "roleLabel": class_label(role, khmer), "palette": pal});
-    let mut classes: Vec<String> = Vec::new();
+    let classes: Vec<String>;
     let mut field: Option<String> = None;
     match role {
         "geology" => {
@@ -1520,7 +1520,7 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
             .map()
             .layers
             .iter()
-            .filter(|l| l.is_raster() && l.raster.as_ref().is_some_and(|r| r.bands.len() == 1))
+            .filter(|l| l.is_raster() && l.raster.as_ref().is_some_and(|r| r.data.as_ref().is_none_or(|d| d.bands.len() == 1)))
             .find(|l| is_dem_name(&l.name))
             .map(|l| l.id),
     };
