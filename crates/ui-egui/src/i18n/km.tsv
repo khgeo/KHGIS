@@ -2004,7 +2004,7 @@ Detect roads in the image	រកផ្លូវក្នុងរូបភាព
 Roads no map has yet, traced from the image: long narrow strips brighter or darker than both their sides. Best on sharp imagery (0.5 to 3 m: Google, Esri, drone); a 10 m image misses most	ផ្លូវដែលផែនទីមិនទាន់មាន គូសចេញពីរូបភាព៖ ឆ្នូតវែងតូចចង្អៀតភ្លឺ ឬងងឹតជាងសងខាង។ ល្អបំផុតលើរូបភាពច្បាស់ (០.៥ ដល់ ៣ ម៉ែត្រ៖ Google, Esri, ដ្រូន)៖ រូបភាព ១០ ម៉ែត្រខកខានភាគច្រើន
 {n} road line(s) traced.	បានគូសខ្សែផ្លូវ {n}។
 Detect Roads in the Selected Image	រកផ្លូវក្នុងរូបភាពដែលបានជ្រើស
-Class color (right-click: outline, stroke style and size)	ពណ៌ថ្នាក់ (ចុចស្ដាំ៖ បន្ទាត់គែម របៀបបន្ទាត់ និងទំហំ)
+Symbol settings: outline, stroke style and size	ការកំណត់និមិត្តសញ្ញា៖ បន្ទាត់គែម របៀបបន្ទាត់ និងទំហំ
 No Line	គ្មានបន្ទាត់
 No outline round any class	គ្មានបន្ទាត់គែមជុំវិញថ្នាក់ណាមួយ
 Solid Line	បន្ទាត់ពេញ
