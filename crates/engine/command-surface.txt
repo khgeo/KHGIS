@@ -196,7 +196,7 @@ job.update job status? assigned? description?
 khgis.areas province?
 khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note?
 khgis.geology lang?
-khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? lang?
+khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? plinth? lang?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
 khgis.sheetIndex series? bbox? lang?
