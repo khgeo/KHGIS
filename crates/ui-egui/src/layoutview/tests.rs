@@ -3068,7 +3068,9 @@ fn a_selected_element_is_formatted_in_its_pane() {
     assert_eq!(h.state().ui.right, Some(Bookmarks), "nothing selected, nothing opened");
     h.state_mut().run("ui.pane.format", json!({})).unwrap();
     h.run_steps(2);
-    assert!(h.query_by_label("Select an element to format it.").is_some(), "opened by hand: nothing to format");
+    // Nothing selected on a layout: the page's own settings, as QGIS's layout properties.
+    assert!(h.query_by_label("Layout: Page").is_some(), "opened by hand: the page's settings");
+    assert!(h.query_by_label("Portrait").is_some() && h.query_by_label("Landscape").is_some(), "its orientation");
     h.state_mut().run("ui.pane.format", json!({})).unwrap();
     h.state_mut().layout.selected = ids.first().copied();
     h.run_steps(2);
