@@ -13,20 +13,19 @@ use rustgis_map::{Rgba, Symbol};
 pub(crate) const MAX_MODELS: usize = 100_000;
 
 /// A point layer's models as extruded parts: their polygons (the map's coordinates) with heights,
-/// bases and tops, the extrusion that reads them, and each part's colour.
+/// bases and tops, the extrusion that reads them, and each part's colour. Points past
+/// [`MAX_MODELS`] are left out, and said.
 pub(crate) struct ModelScene {
     pub ds: Dataset,
     pub x: Extrusion,
     pub colors: Vec<Rgba>,
-    /// The points left out past [`MAX_MODELS`].
-    pub skipped: usize,
 }
 
 impl ModelScene {
     /// Part `row`'s symbol: `base`'s, filled with its colour and outlined a shade darker.
     pub fn symbol(&self, base: &Symbol, row: usize) -> Symbol {
         let fill = self.colors.get(row).copied().unwrap_or(base.fill);
-        Symbol { fill, stroke: fill.shade(0.6), stroke_width: 0.5, ..base.clone() }
+        Symbol { fill, stroke: fill.shade(0.6), stroke_width: 0.5, ..*base }
     }
 
     /// Each part's geometry, for the painters.
@@ -112,5 +111,5 @@ pub(crate) fn scene(
         roof: Some(Roof { shape: RoofShape::Flat, shape_field: Some("r".into()), height_field: Some("rh".into()), ..Roof::default() }),
         ..Extrusion::default()
     };
-    ModelScene { ds: out, x, colors, skipped }
+    ModelScene { ds: out, x, colors }
 }
