@@ -2175,3 +2175,4 @@ Staggered rows (triangular planting)	ជួរឆ្លាស់ (ដាំរ�
 Rows run along each field's longest side.	ជួររត់តាមជ្រុងវែងបំផុតនៃស្រែនីមួយៗ។
 Their own 3D shapes (CityGML, CityJSON)	រាង 3D ផ្ទាល់របស់វា (CityGML, CityJSON)
 Each object stands with its walls and roofs as the city model has them, instead of an extruded footprint	វត្ថុនីមួយៗឈរជាមួយជញ្ជាំង និងដំបូលដូចក្នុងគំរូទីក្រុង ជំនួសឲ្យប្លង់ដែលលើកឡើង
+Plant	ដំណាំ
