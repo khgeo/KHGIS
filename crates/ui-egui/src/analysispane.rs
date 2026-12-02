@@ -1161,21 +1161,29 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ("", "Points only", "5", "5"),
             ];
             let now = MODELS.iter().find(|m| m.0 == app.workflow.field).map_or("Points only", |m| m.1);
-            egui::ComboBox::from_id_salt("wf_plant_model").selected_text(tl!(now)).width(180.0).show_ui(ui, |ui| {
-                for (id, label, sp, row) in MODELS {
-                    if ui.selectable_label(app.workflow.field == id, tl!(label)).clicked() {
-                        app.workflow.field = id.to_string();
-                        // The usual spacing for the plant.
-                        app.workflow.number = sp.to_string();
-                        app.workflow.number2 = row.to_string();
-                    }
-                }
+            ui.horizontal(|ui| {
+                let plant_label = ui.label(tl!("Plant"));
+                egui::ComboBox::from_id_salt("wf_plant_model")
+                    .selected_text(tl!(now))
+                    .width(150.0)
+                    .show_ui(ui, |ui| {
+                        for (id, label, sp, row) in MODELS {
+                            if ui.selectable_label(app.workflow.field == id, tl!(label)).clicked() {
+                                app.workflow.field = id.to_string();
+                                // The usual spacing for the plant.
+                                app.workflow.number = sp.to_string();
+                                app.workflow.number2 = row.to_string();
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(plant_label.id);
             });
             ui.horizontal(|ui| {
-                ui.label(tl!("Spacing (m)"));
-                ui.add(egui::TextEdit::singleline(&mut app.workflow.number).hint_text("0.25").desired_width(60.0));
-                ui.label(tl!("Rows (m)"));
-                ui.add(egui::TextEdit::singleline(&mut app.workflow.number2).hint_text("0.25").desired_width(60.0));
+                let spacing = ui.label(tl!("Spacing (m)"));
+                ui.add(egui::TextEdit::singleline(&mut app.workflow.number).hint_text("0.25").desired_width(60.0)).labelled_by(spacing.id);
+                let rows = ui.label(tl!("Rows (m)"));
+                ui.add(egui::TextEdit::singleline(&mut app.workflow.number2).hint_text("0.25").desired_width(60.0)).labelled_by(rows.id);
             });
             ui.checkbox(&mut app.workflow.stagger, tl!("Staggered rows (triangular planting)"));
             ui.weak(tl!("Rows run along each field's longest side."));
