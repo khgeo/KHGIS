@@ -54,6 +54,8 @@ pub(crate) fn scene(
     let mut out = Dataset::new("models", GeometryType::Polygon, fields);
     let mut colors = Vec::new();
     let c = model.columns(ds);
+    // A model of one's own stands in place of every built-in one (see `meshes`).
+    let geoms = if model.mesh.is_some() { &[][..] } else { geoms };
     let (mut placed, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {
@@ -176,12 +178,11 @@ pub(crate) fn meshes(
     m_per_unit: impl Fn(Coord) -> f64,
     cull: Option<Extent>,
 ) -> Vec<MeshInstance> {
-    let Some(mesh) = model.mesh.as_ref().and_then(|m| m.mesh()) else { return Vec::new() };
-    let natural = f64::from(mesh.height()).max(1e-6);
+    let imported = model.mesh.as_ref().and_then(|m| m.mesh());
     let c = model.columns(ds);
     let mut out = Vec::new();
-    // Each size and turn posed once, shared by the points that stand so.
-    let mut posed_as: Vec<((u64, u64), Posed)> = Vec::new();
+    // Each model, size and turn posed once, shared by the points that stand so.
+    let mut posed_as: Vec<(std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed)> = Vec::new();
     let (mut drawn, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {
@@ -192,7 +193,18 @@ pub(crate) fn meshes(
             Some(Geometry::MultiPoint(ps)) => ps.clone(),
             _ => continue,
         };
-        let Some((_, height, turn)) = model.at(ds, row, c) else { continue };
+        let Some((kind, _, turn)) = model.at(ds, row, c) else { continue };
+        // A model of one's own, else a plant grown (one of four of its kind, by its row).
+        let mesh = match (&imported, kind.plant()) {
+            (Some(m), _) => m.clone(),
+            (None, Some(plant)) => {
+                let variant = (row as u32).wrapping_mul(2_654_435_761) >> 30;
+                rustgis_map::plants::grown(plant, model.growth_at(ds, row, c, kind), variant)
+            }
+            (None, None) => continue,
+        };
+        let natural = f64::from(mesh.height()).max(1e-6);
+        let height = model.height_at(ds, row, c).unwrap_or(natural);
         for p in points {
             let mpu = m_per_unit(p);
             if !p.is_finite() || !(mpu.is_finite() && mpu > 0.0) {
@@ -206,13 +218,13 @@ pub(crate) fn meshes(
                 continue;
             }
             drawn += mesh.triangles.len();
-            let key = (height.to_bits(), turn.to_bits());
-            let tris = match posed_as.iter().find(|(k, _)| *k == key) {
-                Some((_, t)) => t.clone(),
+            let (hb, tb) = (height.to_bits(), turn.to_bits());
+            let tris = match posed_as.iter().find(|(m, h, t, _)| std::sync::Arc::ptr_eq(m, &mesh) && *h == hb && *t == tb) {
+                Some((.., t)) => t.clone(),
                 None => {
                     let t = std::sync::Arc::new(posed(&mesh, height / natural, turn));
-                    if posed_as.len() < 256 {
-                        posed_as.push((key, t.clone()));
+                    if posed_as.len() < 512 {
+                        posed_as.push((mesh.clone(), hb, tb, t.clone()));
                     }
                     t
                 }

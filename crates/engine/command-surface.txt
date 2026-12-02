@@ -275,7 +275,7 @@ layer.loadAll layer?
 layer.marker layer? shape? char? font? image? size?
 layer.markerRotation layer? field counterclockwise?
 layer.mask layer? mask
-layer.model layer? model? field? height? heightField? rotationField? color? shadows? mesh?
+layer.model layer? model? field? height? heightField? rotationField? color? shadows? growth? growthField? mesh?
 layer.modelImport layer? path? data? name? height?
 layer.move layer? to
 layer.moveDown layer?

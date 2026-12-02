@@ -411,6 +411,58 @@ fn models_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
     pick(app, ui, "model_field", "Model by", "field", m.kind_field.clone(), &texts, "Same for all");
     pick(app, ui, "model_height_field", "Height by", "heightField", m.height_field.clone(), &numeric, "Same for all");
     pick(app, ui, "model_rotation_field", "Turn by", "rotationField", m.rotation_field.clone(), &numeric, "None");
+    if let Some(label) = m.kind.growth_label() {
+        let all: Vec<String> = l.dataset.fields.iter().map(|f| f.name.clone()).collect();
+        let g = m.growth.unwrap_or(m.kind.default_growth());
+        ui.horizontal(|ui| {
+            let input_label = ui.label(tl!(label));
+            match m.kind {
+                ModelKind::Rice => {
+                    const STAGES: [&str; 9] = [
+                        "Germination",
+                        "Leaf development",
+                        "Tillering",
+                        "Stem elongation",
+                        "Booting",
+                        "Flowering",
+                        "Milk (green grains)",
+                        "Mature (golden)",
+                        "Stubble after harvest",
+                    ];
+                    let now = (g.round().clamp(0.0, 8.0)) as usize;
+                    egui::ComboBox::from_id_salt(("model_rice_stage", id))
+                        .selected_text(tl!(STAGES.get(now).copied().unwrap_or("Mature (golden)")))
+                        .width(160.0)
+                        .show_ui(ui, |ui| {
+                            for (i, st) in STAGES.iter().enumerate() {
+                                if ui.selectable_label(i == now, tl!(st)).clicked() {
+                                    run(app, "layer.model", json!({"layer": id, "growth": i}));
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(input_label.id);
+                }
+                ModelKind::Cashew => {
+                    let mut age = g;
+                    if ui
+                        .add(egui::DragValue::new(&mut age).range(1.0..=40.0).speed(0.2).max_decimals(0))
+                        .labelled_by(input_label.id)
+                        .changed()
+                    {
+                        run(app, "layer.model", json!({"layer": id, "growth": age}));
+                    }
+                }
+                _ => {
+                    let mut pct = (g * 100.0).round();
+                    if ui.add(egui::Slider::new(&mut pct, 10.0..=100.0).suffix("%")).labelled_by(input_label.id).changed() {
+                        run(app, "layer.model", json!({"layer": id, "growth": pct / 100.0}));
+                    }
+                }
+            }
+        });
+        pick(app, ui, "model_growth_field", "Growth by", "growthField", m.growth_field.clone(), &all, "Same for all");
+    }
     ui.horizontal(|ui| {
         let mut fixed = m.height.is_some();
         if ui

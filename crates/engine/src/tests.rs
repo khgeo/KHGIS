@@ -67059,7 +67059,7 @@ fn points_stand_as_3d_models() {
     let l = s.map().layer(id).unwrap();
     let m = l.model.clone().unwrap();
     let c = m.columns(&l.dataset);
-    assert_eq!(m.at(&l.dataset, 0, c).map(|(k, h, _)| (k, h)), Some((rustgis_map::models::ModelKind::Palm, 15.0)));
+    assert_eq!(m.at(&l.dataset, 0, c).map(|(k, h, _)| (k, h)), Some((rustgis_map::models::ModelKind::SugarPalm, 15.0)));
     assert!(m.at(&l.dataset, 3, c).is_none());
     // Drawn flat (leaning) and tilted, without failing.
     let dir = std::env::temp_dir().join(format!("khgis_models_{}", std::process::id()));
@@ -67125,5 +67125,43 @@ fn points_stand_as_imported_models_and_osm_buildings_rise() {
         "its own roof:shape over the school's hip"
     );
     assert!((x.metres_at(&l.dataset, 1, c) - 6.0).abs() < 1e-9, "no levels: the layer's height");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rupa_plants_grow_on_points() {
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new(
+        "Fields",
+        rustgis_data::GeometryType::Point,
+        vec![
+            rustgis_data::Field::new("crop", rustgis_data::FieldType::Text),
+            rustgis_data::Field::new("stage", rustgis_data::FieldType::Text),
+        ],
+    );
+    for (i, (crop, stage)) in [("ស្រូវ", "ទុំ"), ("rice", "tiller"), ("cashew", "12"), ("ដូង", ""), ("cassava", "60")].iter().enumerate()
+    {
+        ds.push(
+            Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(104.92 + i as f64 * 0.0002, 11.55))),
+            vec![rustgis_data::Value::Text(crop.to_string()), rustgis_data::Value::Text(stage.to_string())],
+        );
+    }
+    let id = s.map_mut().add_dataset(ds);
+    s.run("layer.model", &json!({"layer": id, "model": "rice", "field": "crop", "growthField": "stage"})).unwrap();
+    assert!(s.run("layer.model", &json!({"layer": id, "growth": "sprouting wildly"})).is_err());
+    s.run("layer.model", &json!({"layer": id, "growth": "flower"})).unwrap();
+    let l = s.map().layer(id).unwrap();
+    let m = l.model.clone().unwrap();
+    let c = m.columns(&l.dataset);
+    use rustgis_map::models::ModelKind;
+    assert_eq!(m.growth_at(&l.dataset, 0, c, ModelKind::Rice), 7.0, "ទុំ: mature");
+    assert_eq!(m.growth_at(&l.dataset, 1, c, ModelKind::Rice), 2.0);
+    assert_eq!(m.growth_at(&l.dataset, 2, c, ModelKind::Cashew), 12.0);
+    assert!((m.growth_at(&l.dataset, 4, c, ModelKind::Cassava) - 0.6).abs() < 1e-9, "a percentage");
+    assert_eq!(m.at(&l.dataset, 3, c).map(|x| x.0), Some(ModelKind::Coconut));
+    let dir = std::env::temp_dir().join(format!("khgis_plants_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
