@@ -67031,3 +67031,42 @@ fn buildings_drawn_by_khmer_type() {
     s.run("layer.buildingTypes", &json!({"layer": id, "field": null})).unwrap();
     assert!(s.map().layer(id).unwrap().extrusion.as_ref().unwrap().types.is_none());
 }
+
+#[test]
+fn points_stand_as_3d_models() {
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new(
+        "Trees",
+        rustgis_data::GeometryType::Point,
+        vec![
+            rustgis_data::Field::new("kind", rustgis_data::FieldType::Text),
+            rustgis_data::Field::new("h", rustgis_data::FieldType::Double),
+        ],
+    );
+    for (i, (k, h)) in [("ដើមត្នោត", 15.0), ("tree", 9.0), ("street_lamp", 7.0), ("rock", 1.0)].iter().enumerate() {
+        ds.push(
+            Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(104.92 + i as f64 * 0.0002, 11.55))),
+            vec![rustgis_data::Value::Text(k.to_string()), rustgis_data::Value::Float(*h)],
+        );
+    }
+    let id = s.map_mut().add_dataset(ds);
+    let mark = s.notice_mark();
+    let out = s.run("layer.model", &json!({"layer": id, "model": "tree", "field": "kind", "heightField": "h", "shadows": true})).unwrap();
+    assert_eq!(out["model"], json!("tree"));
+    assert!(s.notices_since(mark).iter().any(|n| n.text.contains("1 of 4 points")), "the rock is said");
+    assert!(s.run("layer.model", &json!({"layer": id, "model": "dragon"})).is_err());
+    assert!(s.run("layer.model", &json!({"layer": id, "height": 900})).is_err());
+    let l = s.map().layer(id).unwrap();
+    let m = l.model.clone().unwrap();
+    let c = m.columns(&l.dataset);
+    assert_eq!(m.at(&l.dataset, 0, c).map(|(k, h, _)| (k, h)), Some((rustgis_map::models::ModelKind::Palm, 15.0)));
+    assert!(m.at(&l.dataset, 3, c).is_none());
+    // Drawn flat (leaning) and tilted, without failing.
+    let dir = std::env::temp_dir().join(format!("khgis_models_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
+    s.run("layer.model", &json!({"layer": id, "model": null})).unwrap();
+    assert!(s.map().layer(id).unwrap().model.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

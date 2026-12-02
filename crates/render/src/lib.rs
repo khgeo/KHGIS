@@ -28,6 +28,7 @@ pub mod logo;
 mod mapgrid;
 mod mesh;
 mod mesh_tiles;
+mod models;
 mod native_tiles;
 mod pattern_fill;
 pub mod pdf;
@@ -3838,6 +3839,7 @@ pub fn gpu_may_turn(map: &Map, view: &View) -> bool {
             && !(l.size_by.is_some() && rustgis_map::symbol_by::SizeBy::applies_to(l))
             && l.renderer.expression().is_none()
             && (l.extrusion.is_none() || view.camera.pitch != 0.0)
+            && (l.model.is_none() || view.camera.pitch != 0.0)
             && !(view.camera.pitch != 0.0 && l.renderer.has_char_or_picture_markers() && stands_up(map, l))
     })
 }
@@ -3975,13 +3977,33 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
     let mut out = Vec::new();
     for li in order {
         let Some(layer) = map.layers.get_mut(li) else { continue };
-        if map.projection.is_globe()
-            || !layer.visible
-            || !layer.in_scale_range(scale)
-            || held.contains(&layer.id)
-            || layer.raster.is_some()
-            || layer.geometry_type() != GeometryType::Polygon
+        if map.projection.is_globe() || !layer.visible || !layer.in_scale_range(scale) || held.contains(&layer.id) || layer.raster.is_some()
         {
+            continue;
+        }
+        // A point layer's models, as extruded parts.
+        if layer.geometry_type() == GeometryType::Point
+            && let Some(model) = layer.model.clone()
+        {
+            let alpha = ((layer.opacity() * group_opacity.get(&layer.id).copied().unwrap_or(1.0)).clamp(0.0, 1.0) * 255.0).round() as u8;
+            if alpha == 0 {
+                continue;
+            }
+            let rows = layer.drawn_rows_with(scale, env);
+            layer.projected_in(&flat, &key);
+            let layer: &rustgis_map::Layer = layer;
+            let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
+            let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
+            let columns = scene.x.columns(&scene.ds);
+            let base = layer.symbol(0);
+            let place = Placing { flat: &flat, body, cull: &cull, res: view.camera.res, alpha };
+            for row in 0..scene.ds.features.len() {
+                let Some(Geometry::Polygon(polys)) = scene.ds.features.geometry(row) else { continue };
+                out.extend(extruded_shape(polys, row, &scene.ds, &scene.x, columns, None, scene.symbol(&base, row), &place));
+            }
+            continue;
+        }
+        if layer.geometry_type() != GeometryType::Polygon {
             continue;
         }
         let Some(x) = layer.extrusion.clone() else { continue };
@@ -4002,49 +4024,72 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
             if rows.get(row) != Some(&true) {
                 continue;
             }
-            let Some(origin) = polys.iter().flatten().flatten().find(|c| c.is_finite()).copied() else { continue };
-            let metres = x.metres_at(&layer.dataset, row, columns);
-            let base_metres = x.base_metres_at(&layer.dataset, row, columns);
-            let per_unit = (flat.ground_per_unit(origin) * body).max(1e-9);
-            let height = metres / per_unit;
-            let base_height = base_metres / per_unit;
-            // Off the ground the view shows, even by its top: a tall building just off screen
-            // still stands up into view.
-            let reach = [height, base_height].iter().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1e9)).sum::<f64>();
-            if extents.get(row).is_some_and(|e| !e.padded(0.0, reach).intersects(&cull)) {
-                continue;
-            }
-            let roof = mesh::fill_polygon(polys, [origin.x, origin.y], [0.0; 4], view.camera.res * 0.5, mesh::NO_LIMIT);
-            let Ok(Some((verts, indices))) = roof else { continue };
             let sym = styler.symbol(row);
-            let pts: Vec<Coord> = polys.iter().filter_map(|p| p.first()).flatten().copied().filter(|c| c.is_finite()).collect();
-            let n = pts.len().max(1) as f64;
-            let center = Coord::new(pts.iter().map(|c| c.x).sum::<f64>() / n, pts.iter().map(|c| c.y).sum::<f64>() / n);
-            out.push(ExtrudedShape {
-                origin,
-                center,
-                roof: verts.iter().map(|v| v.position).collect(),
-                roof_indices: indices,
-                rings: polys.iter().filter_map(|p| p.first()).filter(|r| r.len() >= 3).cloned().collect(),
-                holes: polys.iter().flat_map(|p| p.iter().skip(1)).filter(|r| r.len() >= 3).cloned().collect(),
-                metres,
-                height,
-                base_metres,
-                base_height,
-                fill: x.walls_at(&layer.dataset, row, columns).unwrap_or(sym.fill).with_alpha(alpha),
-                stroke: sym.stroke,
-                face_culling: x.face_culling,
-                lighting: x.lighting,
-                shadows: x.shadows,
-                pitched: if polys.iter().any(|p| p.len() > 1) {
-                    None
-                } else {
-                    RoofSpec::of(&x, &layer.dataset, row, columns, 1.0 / per_unit)
-                },
-            });
+            let place = Placing { flat: &flat, body, cull: &cull, res: view.camera.res, alpha };
+            out.extend(extruded_shape(polys, row, &layer.dataset, &x, columns, extents.get(row).copied(), sym, &place));
         }
     }
     out
+}
+
+/// What [`extruded_shape`] places a feature by: the map's flat projection and body (heights are
+/// metres there), the ground the view shows, its resolution and the layer's alpha.
+struct Placing<'a> {
+    flat: &'a rustgis_map::projection::Flat,
+    body: f64,
+    cull: &'a Extent,
+    res: f64,
+    alpha: u8,
+}
+
+/// Feature `row` of `ds` (its polygons `polys`, the map's coordinates; its extent, when known)
+/// extruded by `x` for a tilted view, in its symbol `sym`; `None` off the ground the view shows.
+fn extruded_shape(
+    polys: &[Vec<Vec<Coord>>],
+    row: usize,
+    ds: &Dataset,
+    x: &rustgis_map::effects::Extrusion,
+    columns: rustgis_map::effects::ExtrusionColumns,
+    extent: Option<Extent>,
+    sym: Symbol,
+    place: &Placing<'_>,
+) -> Option<ExtrudedShape> {
+    let (flat, body, cull, alpha) = (place.flat, place.body, place.cull, place.alpha);
+    let origin = polys.iter().flatten().flatten().find(|c| c.is_finite()).copied()?;
+    let metres = x.metres_at(ds, row, columns);
+    let base_metres = x.base_metres_at(ds, row, columns);
+    let per_unit = (flat.ground_per_unit(origin) * body).max(1e-9);
+    let height = metres / per_unit;
+    let base_height = base_metres / per_unit;
+    // Off the ground the view shows, even by its top: a tall building just off screen
+    // still stands up into view.
+    let reach = [height, base_height].iter().filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1e9)).sum::<f64>();
+    if extent.is_some_and(|e| !e.padded(0.0, reach).intersects(cull)) {
+        return None;
+    }
+    let roof = mesh::fill_polygon(polys, [origin.x, origin.y], [0.0; 4], place.res * 0.5, mesh::NO_LIMIT);
+    let Ok(Some((verts, indices))) = roof else { return None };
+    let pts: Vec<Coord> = polys.iter().filter_map(|p| p.first()).flatten().copied().filter(|c| c.is_finite()).collect();
+    let n = pts.len().max(1) as f64;
+    let center = Coord::new(pts.iter().map(|c| c.x).sum::<f64>() / n, pts.iter().map(|c| c.y).sum::<f64>() / n);
+    Some(ExtrudedShape {
+        origin,
+        center,
+        roof: verts.iter().map(|v| v.position).collect(),
+        roof_indices: indices,
+        rings: polys.iter().filter_map(|p| p.first()).filter(|r| r.len() >= 3).cloned().collect(),
+        holes: polys.iter().flat_map(|p| p.iter().skip(1)).filter(|r| r.len() >= 3).cloned().collect(),
+        metres,
+        height,
+        base_metres,
+        base_height,
+        fill: x.walls_at(ds, row, columns).unwrap_or(sym.fill).with_alpha(alpha),
+        stroke: sym.stroke,
+        face_culling: x.face_culling,
+        lighting: x.lighting,
+        shadows: x.shadows,
+        pitched: if polys.iter().any(|p| p.len() > 1) { None } else { RoofSpec::of(x, ds, row, columns, 1.0 / per_unit) },
+    })
 }
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
@@ -4196,6 +4241,7 @@ fn stands_up(map: &Map, layer: &rustgis_map::Layer) -> bool {
     };
     layer.raster.is_none()
         && layer.geometry_type() == GeometryType::Point
+        && layer.model.is_none()
         && layer.aggregation.is_none()
         && !layer.graphics
         && layer.mask.is_none()
@@ -4505,12 +4551,50 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
     order.sort_by_key(|i| map.layers.get(*i).map_or(0, |l| l.priority));
     for li in order {
         let Some(layer) = map.layers.get_mut(li) else { continue };
-        if !layer.visible
-            || !layer.in_scale_range(scale)
-            || held.contains(&layer.id)
-            || layer.raster.is_some()
-            || layer.geometry_type() != GeometryType::Polygon
+        if !layer.visible || !layer.in_scale_range(scale) || held.contains(&layer.id) || layer.raster.is_some() {
+            continue;
+        }
+        // A point layer's models, as extruded parts.
+        if layer.geometry_type() == GeometryType::Point
+            && let Some(model) = layer.model.clone()
         {
+            let opacity = (layer.opacity() * group_opacity.get(&layer.id).copied().unwrap_or(1.0)).clamp(0.0, 1.0);
+            if opacity <= 0.0 {
+                continue;
+            }
+            let rows = layer.drawn_rows_with(scale, env);
+            layer.projected_in(&flat, &key);
+            let layer: &rustgis_map::Layer = layer;
+            let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
+            let cull = view.camera.extent(view.width, view.height).padded(0.3, 0.0);
+            let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
+            let parts = scene.geoms();
+            let all = vec![true; parts.len()];
+            let base = layer.symbol(0);
+            let draw = |target: &mut Pixmap| {
+                effects::extrude_tilted(
+                    target,
+                    view,
+                    &scene.ds,
+                    &parts,
+                    &all,
+                    &scene.x,
+                    |c| flat.ground_per_unit(c) * body,
+                    fog,
+                    |r| scene.symbol(&base, r),
+                )
+            };
+            if opacity < 1.0 {
+                let mut own = Pixmap::new(pm.width(), pm.height())?;
+                draw(&mut own);
+                let over = PixmapPaint { opacity, ..PixmapPaint::default() };
+                pm.draw_pixmap(0, 0, own.as_ref(), &over, Transform::identity(), None);
+            } else {
+                draw(pm);
+            }
+            continue;
+        }
+        if layer.geometry_type() != GeometryType::Polygon {
             continue;
         }
         let Some(x) = layer.extrusion.clone() else { continue };
@@ -5968,6 +6052,7 @@ fn render_frame(
                 && !offscreen
                 && layer.aggregation.is_none()
                 && layer.extrusion.is_none()
+                && layer.model.is_none()
                 && !layer.graphics
                 && !layer.has_strokes()
                 && !layer.has_fills()
@@ -6122,7 +6207,21 @@ fn render_frame(
                 let dest = if direct { &mut pm } else { &mut target };
                 let aggregate = layer.aggregation.filter(|_| layer.geometry_type() == GeometryType::Point);
                 let extrude = layer.extrusion.as_ref().filter(|_| layer.geometry_type() == GeometryType::Polygon && globe.is_none());
-                if let Some(a) = aggregate {
+                let model = layer.model.as_ref().filter(|_| layer.geometry_type() == GeometryType::Point && globe.is_none());
+                if let Some(model) = model {
+                    // Stood up in perspective over a tilted view (`render_tilted`); on a flat one,
+                    // drawn here leaning as extruded buildings do.
+                    if matches!(labels_to, Labels::Tilted(..)) {
+                        drawn_here = false;
+                    } else if !matches!(labels_to, Labels::Shared) {
+                        let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
+                        let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, None);
+                        let parts = scene.geoms();
+                        let all = vec![true; parts.len()];
+                        let base = styler.symbol(0);
+                        effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
+                    }
+                } else if let Some(a) = aggregate {
                     bins.add((w, h), ctx, &geoms, &rows, a);
                     aggregate_symbol.get_or_insert_with(|| layer.symbol(0));
                 } else if extrude.is_some() && matches!(labels_to, Labels::Tilted(..)) {

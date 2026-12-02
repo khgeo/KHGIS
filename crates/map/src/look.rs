@@ -63,6 +63,7 @@ fn bare(layer: &Layer) -> Layer {
         display_filters,
         aggregation,
         extrusion,
+        model,
         line_strokes,
         fill_layers,
         no_fill,
@@ -142,6 +143,7 @@ fn bare(layer: &Layer) -> Layer {
         display_filters: display_filters.clone(),
         aggregation: *aggregation,
         extrusion: extrusion.clone(),
+        model: model.clone(),
         line_strokes: line_strokes.clone(),
         fill_layers: fill_layers.clone(),
         no_fill: *no_fill,
@@ -252,6 +254,7 @@ impl LayerLook {
             display_filters,
             aggregation,
             extrusion,
+            model,
             line_strokes,
             fill_layers,
             no_fill,
@@ -322,6 +325,7 @@ impl LayerLook {
             && *display_filters == layer.display_filters
             && *aggregation == layer.aggregation
             && *extrusion == layer.extrusion
+            && *model == layer.model
             && *line_strokes == layer.line_strokes
             && *fill_layers == layer.fill_layers
             && *no_fill == layer.no_fill

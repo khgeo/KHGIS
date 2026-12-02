@@ -19,6 +19,7 @@ pub mod label_by;
 pub mod layout;
 pub mod lod;
 pub mod look;
+pub mod models;
 pub mod palette;
 pub mod paths;
 pub mod planets;
@@ -248,6 +249,9 @@ pub struct Layer {
     /// Polygons drawn extruded.
     #[serde(default)]
     pub extrusion: Option<effects::Extrusion>,
+    /// Points drawn as 3D models (trees, street lights, cars) standing on them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<models::PointModel>,
     /// A line layer's stacked strokes, drawn bottom first in place of its single stroke (none:
     /// the renderer's stroke alone). A point layer's are its marks: each stroke of markers draws
     /// its marker at the point, bottom first, in place of the symbol's (see
@@ -459,6 +463,7 @@ impl Layer {
             display_filters: _,
             aggregation: _,
             extrusion: _,
+            model: _,
             line_strokes: _,
             fill_layers: _,
             no_fill: _,
@@ -719,6 +724,7 @@ impl Layer {
             hidden_classes: symbology::HiddenClasses::default(),
             aggregation: None,
             extrusion: None,
+            model: None,
             line_strokes: Vec::new(),
             fill_layers: Vec::new(),
             outline_dash: None,
@@ -4392,6 +4398,7 @@ impl Layer {
             hidden_classes: _,
             aggregation: _,
             extrusion: _,
+            model: _,
             line_strokes: _,
             fill_layers: _,
             outline_dash: _,

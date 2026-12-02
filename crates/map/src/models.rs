@@ -1,0 +1,299 @@
+//! 3D models standing on points, as CityEngine's and ArcGIS Pro's 3D symbols: trees (broadleaf,
+//! Cambodia's sugar palm, conifer), bushes, street lights, power poles, cars and people.
+//!
+//! A model is a few simple parts, each a footprint (metres around the point) raised from a base to
+//! a height, with a flat or pitched top: the same boxes, prisms and pyramids extruded buildings are
+//! drawn with, so it stands up in the flat 2.5D view, the tilted view and on the GPU alike.
+
+use serde::{Deserialize, Serialize};
+
+use crate::Rgba;
+use crate::roof::RoofShape;
+
+/// A built-in model.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelKind {
+    #[default]
+    Tree,
+    Palm,
+    Conifer,
+    Bush,
+    StreetLight,
+    PowerPole,
+    Car,
+    Person,
+}
+
+impl ModelKind {
+    pub const ALL: [ModelKind; 8] =
+        [Self::Tree, Self::Palm, Self::Conifer, Self::Bush, Self::StreetLight, Self::PowerPole, Self::Car, Self::Person];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Tree => "tree",
+            Self::Palm => "palm",
+            Self::Conifer => "conifer",
+            Self::Bush => "bush",
+            Self::StreetLight => "streetLight",
+            Self::PowerPole => "powerPole",
+            Self::Car => "car",
+            Self::Person => "person",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Tree => "Tree",
+            Self::Palm => "Sugar palm",
+            Self::Conifer => "Conifer",
+            Self::Bush => "Bush",
+            Self::StreetLight => "Street light",
+            Self::PowerPole => "Power pole",
+            Self::Car => "Car",
+            Self::Person => "Person",
+        }
+    }
+
+    /// The model a name gives: its own, or English, Khmer and OSM tags (natural=tree,
+    /// highway=street_lamp, power=pole).
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase().replace([' ', '-', '_'], "");
+        Some(match s.as_str() {
+            "tree" | "broadleaf" | "broadleaved" | "deciduous" | "ដើមឈើ" | "ឈើ" => Self::Tree,
+            "palm" | "sugarpalm" | "palmtree" | "coconut" | "ដើមត្នោត" | "ត្នោត" | "ដូង" => Self::Palm,
+            "conifer" | "needleleaved" | "pine" | "ស្រល់" => Self::Conifer,
+            "bush" | "shrub" | "scrub" | "គុម្ពោត" => Self::Bush,
+            "streetlight" | "streetlamp" | "lamp" | "ភ្លើងបំភ្លឺផ្លូវ" => Self::StreetLight,
+            "powerpole" | "pole" | "utilitypole" | "tower" | "បង្គោលភ្លើង" => Self::PowerPole,
+            "car" | "vehicle" | "parking" | "ឡាន" | "រថយន្ត" => Self::Car,
+            "person" | "people" | "pedestrian" | "មនុស្ស" => Self::Person,
+            _ => return None,
+        })
+    }
+
+    /// Its usual height in metres.
+    pub fn height(self) -> f64 {
+        match self {
+            Self::Tree => 8.0,
+            Self::Palm => 14.0,
+            Self::Conifer => 10.0,
+            Self::Bush => 1.5,
+            Self::StreetLight => 8.0,
+            Self::PowerPole => 10.0,
+            Self::Car => 1.5,
+            Self::Person => 1.7,
+        }
+    }
+
+    /// Its main colour: a crown's, a car's body.
+    pub fn color(self) -> Rgba {
+        match self {
+            Self::Tree => Rgba::rgb(63, 125, 50),
+            Self::Palm => Rgba::rgb(78, 143, 58),
+            Self::Conifer => Rgba::rgb(47, 94, 46),
+            Self::Bush => Rgba::rgb(76, 138, 60),
+            Self::StreetLight => Rgba::rgb(90, 96, 104),
+            Self::PowerPole => Rgba::rgb(150, 150, 145),
+            Self::Car => Rgba::rgb(192, 57, 43),
+            Self::Person => Rgba::rgb(52, 101, 164),
+        }
+    }
+}
+
+/// How a point layer's points stand as models.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PointModel {
+    #[serde(default)]
+    pub kind: ModelKind,
+    /// Each point's model from this text field (as [`ModelKind::parse`] reads it), else `kind`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind_field: Option<String>,
+    /// Its height in metres, else the model's usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    /// Each point's height (metres) from this numeric field, else `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_field: Option<String>,
+    /// Each point's turn (degrees clockwise from north) from this numeric field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation_field: Option<String>,
+    /// The main colour (a crown's, a car's body), else the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Rgba>,
+    /// The models cast shadows on the map.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shadows: bool,
+}
+
+impl Default for PointModel {
+    fn default() -> Self {
+        Self {
+            kind: ModelKind::Tree,
+            kind_field: None,
+            height: None,
+            height_field: None,
+            rotation_field: None,
+            color: None,
+            shadows: false,
+        }
+    }
+}
+
+/// The columns of a dataset a model reads, found once per layer.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ModelColumns {
+    pub kind: Option<usize>,
+    pub height: Option<usize>,
+    pub rotation: Option<usize>,
+}
+
+/// The most metres a model stands.
+pub const MAX_MODEL_HEIGHT: f64 = 500.0;
+
+impl PointModel {
+    pub fn columns(&self, ds: &rustgis_data::Dataset) -> ModelColumns {
+        let f = |n: &Option<String>| n.as_deref().and_then(|n| ds.field_index(n));
+        ModelColumns { kind: f(&self.kind_field), height: f(&self.height_field), rotation: f(&self.rotation_field) }
+    }
+
+    /// Point `row`'s model, its height (metres) and turn (degrees clockwise from north); `None`
+    /// where its field names no model.
+    pub fn at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns) -> Option<(ModelKind, f64, f64)> {
+        let kind = match c.kind {
+            Some(i) => ModelKind::parse(&ds.value(row, i).to_string())?,
+            None => self.kind,
+        };
+        let h = c
+            .height
+            .and_then(|i| ds.value(row, i).as_f64())
+            .or(self.height)
+            .filter(|h| h.is_finite() && *h > 0.0)
+            .unwrap_or(kind.height())
+            .min(MAX_MODEL_HEIGHT);
+        let turn = c.rotation.and_then(|i| ds.value(row, i).as_f64()).filter(|a| a.is_finite()).unwrap_or(0.0);
+        Some((kind, h, turn))
+    }
+}
+
+/// A part of a model: its footprint (metres east and north of the point), from `base` up to
+/// `base + height`, its top flat or pitched `roof_height` more, in its colour.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub ring: Vec<(f64, f64)>,
+    pub base: f64,
+    pub height: f64,
+    pub roof: RoofShape,
+    pub roof_height: f64,
+    pub color: Rgba,
+}
+
+/// A regular polygon of `n` corners `r` metres from `(cx, cy)`.
+fn round(cx: f64, cy: f64, r: f64, n: usize) -> Vec<(f64, f64)> {
+    (0..n)
+        .map(|i| {
+            let a = std::f64::consts::TAU * (i as f64 + 0.5) / n as f64;
+            (cx + r * a.cos(), cy + r * a.sin())
+        })
+        .collect()
+}
+
+/// A box `w` metres east–west and `d` north–south centred on `(cx, cy)`.
+fn rect(cx: f64, cy: f64, w: f64, d: f64) -> Vec<(f64, f64)> {
+    vec![(cx - w / 2.0, cy - d / 2.0), (cx + w / 2.0, cy - d / 2.0), (cx + w / 2.0, cy + d / 2.0), (cx - w / 2.0, cy + d / 2.0)]
+}
+
+/// The parts of `kind` standing `height` metres, turned `turn` degrees clockwise from north, its
+/// main colour `color` (else the model's own).
+pub fn parts(kind: ModelKind, height: f64, turn: f64, color: Option<Rgba>) -> Vec<Part> {
+    let main = color.unwrap_or(kind.color());
+    let k = if height.is_finite() && height > 0.0 { height.min(MAX_MODEL_HEIGHT) / kind.height() } else { 1.0 };
+    let wood = Rgba::rgb(107, 74, 43);
+    let p = |ring: Vec<(f64, f64)>, base: f64, h: f64, roof: RoofShape, rh: f64, color: Rgba| Part {
+        ring,
+        base,
+        height: h,
+        roof,
+        roof_height: rh,
+        color,
+    };
+    let mut v = match kind {
+        ModelKind::Tree => vec![
+            p(rect(0.0, 0.0, 0.5, 0.5), 0.0, 3.2, RoofShape::Flat, 0.0, wood),
+            p(round(0.0, 0.0, 2.8, 8), 2.6, 2.6, RoofShape::Pyramid, 2.8, main),
+        ],
+        ModelKind::Palm => {
+            let mut v = vec![p(rect(0.0, 0.0, 0.45, 0.45), 0.0, 12.8, RoofShape::Flat, 0.0, Rgba::rgb(122, 106, 85))];
+            // Fronds out every way from the crown, drooping: thin pitched blades.
+            for i in 0..8 {
+                let a = std::f64::consts::TAU * i as f64 / 8.0;
+                let (c, s) = (a.cos(), a.sin());
+                let blade: Vec<(f64, f64)> =
+                    [(0.2, -0.35), (3.2, -0.15), (3.2, 0.15), (0.2, 0.35)].iter().map(|&(x, y)| (x * c - y * s, x * s + y * c)).collect();
+                v.push(p(blade, 12.4, 0.25, RoofShape::Gable, 0.5, main));
+            }
+            v.push(p(round(0.0, 0.0, 0.9, 8), 12.2, 1.0, RoofShape::Pyramid, 0.8, main));
+            v
+        }
+        ModelKind::Conifer => vec![
+            p(rect(0.0, 0.0, 0.4, 0.4), 0.0, 1.6, RoofShape::Flat, 0.0, wood),
+            p(round(0.0, 0.0, 2.2, 8), 1.5, 0.4, RoofShape::Pyramid, 8.1, main),
+        ],
+        ModelKind::Bush => vec![p(round(0.0, 0.0, 1.2, 8), 0.0, 0.8, RoofShape::Pyramid, 0.7, main)],
+        ModelKind::StreetLight => vec![
+            p(rect(0.0, 0.0, 0.2, 0.2), 0.0, 8.0, RoofShape::Flat, 0.0, main),
+            p(rect(0.0, 0.8, 0.15, 1.6), 7.85, 0.15, RoofShape::Flat, 0.0, main),
+            p(rect(0.0, 1.5, 0.35, 0.6), 7.6, 0.25, RoofShape::Flat, 0.0, Rgba::rgb(245, 233, 168)),
+        ],
+        ModelKind::PowerPole => vec![
+            p(rect(0.0, 0.0, 0.3, 0.3), 0.0, 10.0, RoofShape::Flat, 0.0, main),
+            p(rect(0.0, 0.0, 2.4, 0.15), 9.2, 0.15, RoofShape::Flat, 0.0, wood),
+        ],
+        ModelKind::Car => vec![
+            p(rect(0.0, 0.0, 1.8, 4.4), 0.2, 0.7, RoofShape::Flat, 0.0, main),
+            p(rect(0.0, -0.3, 1.6, 2.3), 0.9, 0.55, RoofShape::Hip, 0.05, Rgba::rgb(44, 62, 80)),
+        ],
+        ModelKind::Person => vec![
+            p(rect(0.0, 0.0, 0.4, 0.25), 0.0, 0.85, RoofShape::Flat, 0.0, Rgba::rgb(60, 60, 70)),
+            p(rect(0.0, 0.0, 0.45, 0.28), 0.85, 0.6, RoofShape::Flat, 0.0, main),
+            p(round(0.0, 0.0, 0.12, 6), 1.45, 0.15, RoofShape::Pyramid, 0.1, Rgba::rgb(214, 170, 130)),
+        ],
+    };
+    let (c, s) = ((-turn).to_radians().cos(), (-turn).to_radians().sin());
+    for part in &mut v {
+        // Turned clockwise from north, then scaled to its height.
+        for q in &mut part.ring {
+            let (x, y) = (q.0 * c - q.1 * s, q.0 * s + q.1 * c);
+            *q = (x * k, y * k);
+        }
+        part.base *= k;
+        part.height *= k;
+        part.roof_height *= k;
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn models_stand_as_high_as_asked() {
+        for kind in ModelKind::ALL {
+            let top = |h: f64| parts(kind, h, 0.0, None).iter().map(|p| p.base + p.height + p.roof_height).fold(0.0, f64::max);
+            let usual = top(kind.height());
+            assert!((usual - kind.height()).abs() / kind.height() < 0.15, "{kind:?} stands about its height: {usual}");
+            assert!((top(kind.height() * 2.0) - usual * 2.0).abs() < 1e-9, "{kind:?} scales");
+            assert_eq!(ModelKind::parse(kind.name()), Some(kind));
+        }
+        assert_eq!(ModelKind::parse("ដើមត្នោត"), Some(ModelKind::Palm));
+        assert_eq!(ModelKind::parse("street_lamp"), Some(ModelKind::StreetLight));
+    }
+
+    #[test]
+    fn a_turned_car_faces_east() {
+        let body = &parts(ModelKind::Car, 1.5, 90.0, None)[0];
+        let (w, d) = body.ring.iter().fold((0.0f64, 0.0f64), |(w, d), q| (w.max(q.0.abs()), d.max(q.1.abs())));
+        assert!(w > d, "long east–west once turned: {w} × {d}");
+    }
+}
