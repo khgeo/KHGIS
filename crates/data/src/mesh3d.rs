@@ -47,9 +47,9 @@ impl Mesh3d {
         self.colors = keep_c;
         let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in &self.positions {
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k]);
-                hi[k] = hi[k].max(p[k]);
+            for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+                *l = l.min(*v);
+                *h = h.max(*v);
             }
         }
         if lo.iter().chain(&hi).all(|v| v.is_finite()) {
@@ -334,8 +334,8 @@ impl Glb<'_> {
         let (mut s, mut n) = ([0f64; 3], 0f64);
         for p in im.pixels() {
             if p.0[3] >= 128 {
-                for k in 0..3 {
-                    s[k] += f64::from(p.0[k]);
+                for (sum, v) in s.iter_mut().zip(p.0) {
+                    *sum += f64::from(v);
                 }
                 n += 1.0;
             }
@@ -413,7 +413,7 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
             for k in 0..n {
                 mesh.positions.push(axes(apply(&m, [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]])));
             }
-            for t in idx.chunks_exact(3) {
+            for t in idx.as_chunks::<3>().0 {
                 if mesh.triangles.len() >= MAX_TRIANGLES {
                     return Err(too_many());
                 }
@@ -526,7 +526,7 @@ mod tests {
         let pos: Vec<u8> = [0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 3.0, 0.0].iter().flat_map(|v| v.to_le_bytes()).collect();
         let json = r#"{"asset":{"version":"2.0"},"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0,"translation":[0,1,0]}],"scenes":[{"nodes":[0]}],"materials":[]}"#;
         let mut j = json.as_bytes().to_vec();
-        while j.len() % 4 != 0 {
+        while !j.len().is_multiple_of(4) {
             j.push(b' ');
         }
         let mut b = Vec::new();
