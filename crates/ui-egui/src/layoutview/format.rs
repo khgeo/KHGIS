@@ -214,10 +214,10 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
             .response
             .labelled_by(input_label.id);
         ui.end_row();
-        let input_label = ui.label(tl!("Orientation"));
+        ui.label(tl!("Orientation"));
         ui.horizontal(|ui| {
             for (o, label, on) in [("portrait", "Portrait", !landscape), ("landscape", "Landscape", landscape)] {
-                if ui.selectable_label(on, tl!(label)).labelled_by(input_label.id).clicked() && !on {
+                if ui.selectable_label(on, tl!(label)).clicked() && !on {
                     let _ = app.run("layout.page", json!({"layout": li, "orientation": o}));
                 }
             }
