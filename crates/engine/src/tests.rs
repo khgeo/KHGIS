@@ -66935,3 +66935,52 @@ fn map_themes_and_a_frames_own_layers() {
     assert_eq!(s.map().themes.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn floors_and_pitched_roofs_on_extruded_buildings() {
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new(
+        "Buildings",
+        rustgis_data::GeometryType::Polygon,
+        vec![
+            rustgis_data::Field::new("floors", rustgis_data::FieldType::Integer),
+            rustgis_data::Field::new("roof", rustgis_data::FieldType::Text),
+        ],
+    );
+    let sq = |x: f64| {
+        let d = 0.0002;
+        rustgis_data::Geometry::Polygon(vec![vec![vec![
+            rustgis_geom::Coord::new(x, 11.55),
+            rustgis_geom::Coord::new(x + 2.0 * d, 11.55),
+            rustgis_geom::Coord::new(x + 2.0 * d, 11.55 + d),
+            rustgis_geom::Coord::new(x, 11.55 + d),
+            rustgis_geom::Coord::new(x, 11.55),
+        ]]])
+    };
+    ds.push(Some(sq(104.92)), vec![rustgis_data::Value::Int(3), rustgis_data::Value::Text("hipped".into())]);
+    ds.push(Some(sq(104.921)), vec![rustgis_data::Value::Int(2), rustgis_data::Value::Text("flat".into())]);
+    let id = s.map_mut().add_dataset(ds);
+    assert!(s.run("layer.roof", &json!({"layer": id, "shape": "gable"})).is_err(), "extrusion first");
+    s.run("layer.extrusion", &json!({"layer": id, "type": "height", "height": 9.0})).unwrap();
+    s.run("layer.floors", &json!({"layer": id, "field": "floors", "floorHeight": 3.5})).unwrap();
+    let out = s.run("layer.roof", &json!({"layer": id, "shape": "gable", "field": "roof", "pitch": 35, "color": "#A0452E"})).unwrap();
+    assert_eq!(out["shape"], json!("gable"));
+    assert!(s.run("layer.roof", &json!({"layer": id, "shape": "dome-ish"})).is_err());
+    assert!(s.run("layer.roof", &json!({"layer": id, "pitch": 89})).is_err());
+    let l = s.map().layer(id).unwrap();
+    let x = l.extrusion.clone().unwrap();
+    let c = x.columns(&l.dataset);
+    assert!((x.metres_at(&l.dataset, 0, c) - 10.5).abs() < 1e-9, "3 floors of 3.5 m");
+    let (shape, _, _) = x.roof_at(&l.dataset, 0, c).unwrap();
+    assert_eq!(shape, rustgis_map::roof::RoofShape::Hip, "from the field");
+    assert!(x.roof_at(&l.dataset, 1, c).is_none(), "flat by its field");
+    // Drawn flat and tilted, the roofs paint.
+    let dir = std::env::temp_dir().join(format!("khgis_roofs_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
+    // Flat again: the roof goes.
+    s.run("layer.roof", &json!({"layer": id, "shape": "flat", "field": null})).unwrap();
+    assert!(s.map().layer(id).unwrap().extrusion.as_ref().unwrap().roof.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -27,6 +27,7 @@ pub mod projection;
 pub mod qgis;
 pub mod raster;
 pub mod report;
+pub mod roof;
 mod row_boxes;
 pub mod rows;
 pub mod shadow;

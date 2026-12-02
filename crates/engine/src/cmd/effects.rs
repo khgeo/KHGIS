@@ -218,6 +218,16 @@ pub fn commands() -> Vec<C> {
         .effects(crate::policy::Effects::NONE)
         .when(need_polygons)
         .params(r#"{"layer"?, "lighting"?: bool, "shadows"?: bool}"#),
+        C::new("layer.roof", "Roof", "Style › Extrusion", roof)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "shape"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard" (flat with no field removes the roof), "field"?: a text field naming each feature's shape (gable, hip… or OSM's roof:shape values gabled, hipped, skillion…; null clears it), "height"?: metres above the walls|null (null: from the pitch), "heightField"?: a numeric field of roof heights in metres|null, "pitch"?: degrees (1 to 75; 30 by default), "across"?: bool (the ridge along the short side), "color"?: #RRGGBB|null (null: the walls' colour)} → the roof"#),
+        C::new("layer.floors", "Floors", "Style › Extrusion", floors)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "field"?: a numeric field of each feature's floors|null (null clears it), "floorHeight"?: metres a floor (0.5 to 100; 3 by default)} → the walls stand floors × floor height high where the height field gives no number"#),
         C::new("layer.extrusionBase", "Extrusion Base", "Style › Extrusion", extrusion_base)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -415,6 +425,94 @@ fn extrusion_base(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     Ok(Value::Null)
+}
+
+/// A field of `ds` named `n` (its own spelling), any type.
+fn any_field(ds: &rustgis_data::Dataset, n: &str) -> Result<String, String> {
+    ds.field_index(n).and_then(|i| ds.fields.get(i)).map(|f| f.name.clone()).ok_or_else(|| format!("no field '{n}'"))
+}
+
+/// A field name to set (`Some(Some)`), clear (`Some(None)`: null or "") or leave (`None`).
+fn field_param(p: &Value, k: &str) -> Result<Option<Option<String>>, String> {
+    match p.get(k) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(n)) if n.trim().is_empty() => Ok(Some(None)),
+        Some(Value::String(n)) => Ok(Some(Some(n.trim().to_string()))),
+        Some(_) => Err(format!("{k} is a field name, or null to clear it")),
+    }
+}
+
+/// `layer.roof`: the extruded layer's pitched roof (CityEngine's and ArcGIS Pro's procedural
+/// roofs): one shape for every feature or each from a field, its height or pitch, which way the
+/// ridge runs and its colour. Each key left out stays as it is.
+fn roof(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{Roof, RoofShape};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let x = l.extrusion.as_ref().ok_or("turn extrusion on first (Layer Extrusion)")?;
+    let mut r = x.roof.clone().unwrap_or_default();
+    if let Some(v) = p.get("shape") {
+        let name = v.as_str().ok_or("shape is flat, gable, hip, pyramid, shed or mansard")?;
+        r.shape =
+            RoofShape::parse(name).ok_or_else(|| format!("unknown roof shape '{name}': flat, gable, hip, pyramid, shed or mansard"))?;
+    }
+    if let Some(f) = field_param(p, "field")? {
+        r.shape_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "heightField")? {
+        r.height_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("height") {
+        None => {}
+        Some(Value::Null) => r.height = None,
+        Some(v) => {
+            let h = v.as_f64().filter(|h| h.is_finite() && (0.0..=10_000.0).contains(h)).ok_or("height is 0 to 10,000 metres, or null")?;
+            r.height = Some(h);
+        }
+    }
+    if let Some(v) = p.get("pitch") {
+        r.pitch = v.as_f64().filter(|d| d.is_finite() && (1.0..=75.0).contains(d)).ok_or("pitch is 1 to 75 degrees")?;
+    }
+    if let Some(v) = b(p, "across") {
+        r.across = v;
+    }
+    match p.get("color") {
+        None => {}
+        Some(Value::Null) => r.color = None,
+        Some(Value::String(c)) => r.color = Some(rustgis_map::Rgba::from_hex(c).ok_or("color must be #RRGGBB or #RRGGBBAA")?),
+        Some(_) => return Err("color is #RRGGBB, or null".into()),
+    }
+    let keep = r.shape != RoofShape::Flat || r.shape_field.is_some();
+    let out = json!({
+        "shape": r.shape.name(), "field": r.shape_field, "height": r.height, "heightField": r.height_field,
+        "pitch": r.pitch, "across": r.across, "color": r.color.map(|c| c.hex()), "on": keep,
+    });
+    let roof: Option<Roof> = keep.then_some(r);
+    change_extrusion(s, p, |x| x.roof = roof)?;
+    Ok(out)
+}
+
+/// `layer.floors`: walls as high as each feature's floors times a floor's height, where the
+/// height field gives no number (as CityEngine's building rules count floors).
+fn floors(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let x = l.extrusion.as_ref().ok_or("turn extrusion on first (Layer Extrusion)")?;
+    let mut field = x.floors_field.clone();
+    let mut height = x.floor_height;
+    if let Some(f) = field_param(p, "field")? {
+        field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(v) = p.get("floorHeight") {
+        height = v.as_f64().filter(|h| h.is_finite() && (0.5..=100.0).contains(h)).ok_or("floorHeight is 0.5 to 100 metres")?;
+    }
+    let out = json!({"field": field, "floorHeight": height});
+    change_extrusion(s, p, |x| {
+        x.floors_field = field;
+        x.floor_height = height;
+    })?;
+    Ok(out)
 }
 
 fn change_extrusion(s: &mut Session, p: &Value, f: impl FnOnce(&mut Extrusion)) -> CmdResult {

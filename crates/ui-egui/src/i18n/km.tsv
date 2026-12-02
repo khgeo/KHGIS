@@ -2096,3 +2096,23 @@ Show this theme's layers	បង្ហាញស្រទាប់នៃប្រ�
 Replace	ជំនួស
 Keep the layers shown now in this theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញក្នុងប្រធានបទនេះ
 Remove Theme	លុបប្រធានបទ
+Floors	ជាន់
+× m	× ម៉ែត្រ
+A floor's height in metres	កម្ពស់មួយជាន់ គិតជាម៉ែត្រ
+Each feature's number of floors: its walls are floors × floor height high where the height field gives no number.	ចំនួនជាន់នៃធាតុនីមួយៗ៖ ជញ្ជាំងខ្ពស់ ចំនួនជាន់ × កម្ពស់មួយជាន់ ពេលវាលកម្ពស់គ្មានលេខ។
+Roof	ដំបូល
+Flat	រាបស្មើ
+Gable	ពីរជ្រុង
+Hip	បួនជ្រុង
+Pyramid	ពីរ៉ាមីត
+Shed	មួយជ្រុង
+Mansard	ម៉ង់សារ
+A pitched roof over the walls, as CityEngine's: gable, hip, pyramid, shed or mansard	ដំបូលទេរលើជញ្ជាំង ដូច CityEngine៖ ពីរជ្រុង បួនជ្រុង ពីរ៉ាមីត មួយជ្រុង ឬម៉ង់សារ
+Same for all	ដូចគ្នាទាំងអស់
+Each feature's roof from a field: gable, hip, pyramid, shed, mansard or flat (OSM's roof:shape values too)	ដំបូលនៃធាតុនីមួយៗពីវាលមួយ៖ gable, hip, pyramid, shed, mansard ឬ flat (តម្លៃ roof:shape របស់ OSM ក៏បាន)
+Pitch (°)	ជម្រាល (°)
+Height (m)	កម្ពស់ (ម៉ែត្រ)
+A fixed roof height above the walls instead of the pitch	កម្ពស់ដំបូលថេរលើជញ្ជាំង ជំនួសជម្រាល
+Ridge across	កំពូលដំបូលទទឹង
+The ridge runs along the short side	កំពូលដំបូលរត់តាមជ្រុងខ្លី
+Roof colour	ពណ៌ដំបូល

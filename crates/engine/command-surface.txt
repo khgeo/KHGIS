@@ -259,6 +259,7 @@ layer.extrusionBase layer? field? base?
 layer.faces layer? culling? lighting?
 layer.fields layer?
 layer.fillLayers layer? value? index? other? fills
+layer.floors layer? field? floorHeight?
 layer.geocode table? layer? address provider? url? name? places?
 layer.glow layer? on? color? spread?
 layer.group layer? group before?
@@ -291,6 +292,7 @@ layer.removeClass layer? value? all?
 layer.rename layer? name
 layer.repairSource layer? path table?
 layer.restoreFill layer?
+layer.roof layer? shape? field? height? heightField? pitch? across? color?
 layer.save layer? group? path
 layer.scaleRange layer? min? max?
 layer.select layer? mode?

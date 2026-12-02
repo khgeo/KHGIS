@@ -3947,6 +3947,8 @@ pub struct ExtrudedShape {
     pub face_culling: bool,
     pub lighting: bool,
     pub shadows: bool,
+    /// Its pitched roof, its height in the camera's units; `None` flat.
+    pub pitched: Option<RoofSpec>,
 }
 
 /// The extruded features of a tilted `view` of `map`, tessellated for [`ExtrudedShape`]s, from
@@ -4034,6 +4036,11 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
                 face_culling: x.face_culling,
                 lighting: x.lighting,
                 shadows: x.shadows,
+                pitched: if polys.iter().any(|p| p.len() > 1) {
+                    None
+                } else {
+                    RoofSpec::of(&x, &layer.dataset, row, columns, 1.0 / per_unit)
+                },
             });
         }
     }
@@ -4041,7 +4048,7 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
 }
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
-pub use effects::{TiltedWall, base_within, clip_near, shadow_shift, tilted_shadow_quads, tilted_walls};
+pub use effects::{RoofPiece, RoofSpec, TiltedWall, base_within, clip_near, roof_pieces, shadow_shift, tilted_shadow_quads, tilted_walls};
 
 /// Extruded features as GPU commands, relative to `origin`: the shadows they cast (when any
 /// do), then their roofs and walls, which the depth buffer sorts out. Walls carry their outward
@@ -4051,7 +4058,7 @@ fn extrusion_cmds(shapes: &[ExtrudedShape], origin: [f64; 2]) -> Option<Vec<gpu_
     // a device's buffer limit or u32 indices could be reached: past it, `None` (the view is
     // drawn on the CPU rather than with features missing).
     const MAX_VERTICES: usize = 4_000_000;
-    use gpu_scene::{EXTRUDE_ROOF, EXTRUDE_SHADOW, EXTRUDE_WALL, ExtrudeVertex};
+    use gpu_scene::{EXTRUDE_ROOF, EXTRUDE_SHADOW, EXTRUDE_SLOPE, EXTRUDE_WALL, ExtrudeVertex};
     let rel = |c: Coord, z: f64| [(c.x - origin[0]) as f32, (c.y - origin[1]) as f32, z as f32];
     let vertex =
         |position: [f32; 3], normal: [f32; 2], color: [f32; 4], info: [f32; 4]| ExtrudeVertex { position, normal, color, info, _pad: 0.0 };
@@ -4076,14 +4083,58 @@ fn extrusion_cmds(shapes: &[ExtrudedShape], origin: [f64; 2]) -> Option<Vec<gpu_
         let color = mesh::premul(s.fill);
         let lit = if s.lighting { 1.0 } else { 0.0 };
         let roof_at = |p: &[f32; 2]| Coord::new(s.origin.x + f64::from(p[0]), s.origin.y + f64::from(p[1]));
-        // The roof.
-        let base = solid.len() as u32;
-        solid.extend(s.roof.iter().map(|p| vertex(rel(roof_at(p), top), [0.0; 2], color, [1.0, EXTRUDE_ROOF, lit, 0.0])));
-        solid_i.extend(s.roof_indices.iter().map(|i| base + i));
+        let outline: Vec<Vec<(f64, f64)>> = s.rings.iter().map(|r| r.iter().map(|c| (c.x, c.y)).collect()).collect();
+        let pitched = s.pitched.as_ref().and_then(|spec| Some((spec, spec.planes(&outline, !s.holes.is_empty())?)));
+        let mut ridge = 0.0;
+        match &pitched {
+            Some((spec, planes)) => {
+                // Its faces, lit by their slope in the shader, and the gables' walls up to them.
+                let roof_color = spec.color.map_or(color, |c| mesh::premul(c.with_alpha(s.fill.a())));
+                for (r, p) in outline.iter().zip(planes) {
+                    ridge = f64::max(ridge, p.top);
+                    for f in p.faces(r) {
+                        let n = (-f.slope[0], -f.slope[1], 1.0);
+                        let l = (n.0 * n.0 + n.1 * n.1 + 1.0).sqrt();
+                        let normal = [(n.0 / l) as f32, (n.1 / l) as f32];
+                        let k = solid.len() as u32;
+                        solid.extend(
+                            f.points.iter().map(|q| {
+                                vertex(rel(Coord::new(q[0], q[1]), top + q[2]), normal, roof_color, [1.0, EXTRUDE_SLOPE, lit, 0.0])
+                            }),
+                        );
+                        solid_i.extend(f.triangles.iter().flat_map(|t| t.map(|i| k + i as u32)));
+                    }
+                    let edges = || (0..r.len()).filter_map(|i| Some((*r.get(i)?, *r.get((i + 1) % r.len())?)));
+                    let area2: f64 = edges().map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+                    for (a, b) in edges() {
+                        let Some(g) = p.gable(a, b) else { continue };
+                        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                        let len = dx.hypot(dy);
+                        if !(len > 0.0 && len.is_finite()) {
+                            continue;
+                        }
+                        let n = if area2 > 0.0 { [(dy / len) as f32, (-dx / len) as f32] } else { [(-dy / len) as f32, (dx / len) as f32] };
+                        let k = solid.len() as u32;
+                        solid.extend(
+                            g.iter().map(|q| vertex(rel(Coord::new(q[0], q[1]), top + q[2]), n, color, [1.0, EXTRUDE_WALL, lit, 0.0])),
+                        );
+                        solid_i.extend((1..g.len().saturating_sub(1) as u32).flat_map(|j| [k, k + j, k + j + 1]));
+                    }
+                }
+            }
+            None => {
+                // The roof.
+                let base = solid.len() as u32;
+                solid.extend(s.roof.iter().map(|p| vertex(rel(roof_at(p), top), [0.0; 2], color, [1.0, EXTRUDE_ROOF, lit, 0.0])));
+                solid_i.extend(s.roof_indices.iter().map(|i| base + i));
+            }
+        }
         if s.shadows {
-            // The footprint moved away from the light (in the shader).
+            // The footprint moved away from the light (in the shader); a pitched roof casts as
+            // high as about half its ridge.
+            let fall = (top + ridge * 0.5) as f32;
             let base = shade.len() as u32;
-            shade.extend(s.roof.iter().map(|p| vertex(rel(roof_at(p), 0.0), [0.0; 2], shadow, [0.0, EXTRUDE_SHADOW, 0.0, top as f32])));
+            shade.extend(s.roof.iter().map(|p| vertex(rel(roof_at(p), 0.0), [0.0; 2], shadow, [0.0, EXTRUDE_SHADOW, 0.0, fall])));
             shade_i.extend(s.roof_indices.iter().map(|i| base + i));
         }
         // The walls; a hole's face into it (a courtyard).
@@ -14727,6 +14778,48 @@ mod tests {
     /// Extruded features with junk heights or roof indices (hostile data) give finite geometry
     /// or are left out, never garbage.
     #[test]
+    fn gpu_extrusions_raise_pitched_roofs() {
+        let ring = vec![Coord::new(0.0, 0.0), Coord::new(20.0, 0.0), Coord::new(20.0, 10.0), Coord::new(0.0, 10.0)];
+        let spec = RoofSpec {
+            shape: rustgis_map::roof::RoofShape::Gable,
+            height: Some(4.0),
+            slope: 0.5,
+            across: false,
+            color: Some(Rgba::rgb(160, 60, 40)),
+        };
+        let shape = ExtrudedShape {
+            origin: Coord::new(0.0, 0.0),
+            center: Coord::new(10.0, 5.0),
+            roof: vec![[0.0, 0.0], [20.0, 0.0], [20.0, 10.0], [0.0, 10.0]],
+            roof_indices: vec![0, 1, 2, 0, 2, 3],
+            rings: vec![ring],
+            holes: vec![],
+            metres: 6.0,
+            height: 6.0,
+            base_metres: 0.0,
+            base_height: 0.0,
+            fill: Rgba::rgb(220, 210, 190),
+            stroke: Rgba::rgb(0, 0, 0),
+            face_culling: true,
+            lighting: true,
+            shadows: false,
+            pitched: Some(spec),
+        };
+        let cmds = extrusion_cmds(&[shape], [0.0, 0.0]).expect("within the budget");
+        let verts: Vec<gpu_scene::ExtrudeVertex> = cmds
+            .into_iter()
+            .flat_map(|c| match c {
+                gpu_scene::DrawCmd::Extrusion { vertices, .. } => vertices,
+                _ => Vec::new(),
+            })
+            .collect();
+        let top = verts.iter().map(|v| v.position[2]).fold(0.0, f32::max);
+        assert!((top - 10.0).abs() < 1e-4, "the ridge 4 over the 6 high walls: {top}");
+        assert!(verts.iter().any(|v| v.info[1] == gpu_scene::EXTRUDE_SLOPE), "lit faces");
+        assert!(!verts.iter().any(|v| v.info[1] == gpu_scene::EXTRUDE_ROOF), "no flat roof");
+    }
+
+    #[test]
     fn gpu_extrusions_survive_junk_heights() {
         let ring = vec![Coord::new(0.0, 0.0), Coord::new(10.0, 0.0), Coord::new(10.0, 10.0), Coord::new(0.0, 10.0)];
         let shape = |height: f64, roof_indices: Vec<u32>| ExtrudedShape {
@@ -14745,6 +14838,7 @@ mod tests {
             face_culling: true,
             lighting: true,
             shadows: true,
+            pitched: None,
         };
         let shapes = [shape(f64::NAN, vec![0, 1, 2, 0, 2, 3]), shape(f64::INFINITY, vec![0, 1, 2]), shape(5.0, vec![0, 1, 99])];
         for cmd in extrusion_cmds(&shapes, [0.0, 0.0]).expect("within the budget") {
@@ -14782,6 +14876,7 @@ mod tests {
             face_culling: true,
             lighting: true,
             shadows: true,
+            pitched: None,
         };
         let falls = |base: f64, holes: Vec<Vec<Coord>>| -> Vec<f32> {
             let cmds = extrusion_cmds(&[shape(base, holes)], [0.0, 0.0]).expect("within the budget");
