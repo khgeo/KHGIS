@@ -2261,6 +2261,44 @@ pub enum Drawn {
     Tile(usize),
 }
 
+/// The most themes a map keeps.
+pub const MAX_THEMES: usize = 100;
+
+/// A map theme (QGIS's): a name and the layers it shows (by id), the rest hidden.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MapTheme {
+    pub name: String,
+    #[serde(default)]
+    pub visible: Vec<u32>,
+}
+
+impl Map {
+    /// The theme of this name (case aside).
+    pub fn theme(&self, name: &str) -> Option<&MapTheme> {
+        self.themes.iter().find(|t| t.name.eq_ignore_ascii_case(name))
+    }
+
+    /// The layers shown now, as a theme keeps them.
+    pub fn shown_layers(&self) -> Vec<u32> {
+        self.layers.iter().filter(|l| l.visible).map(|l| l.id).collect()
+    }
+
+    /// Runs `f` with only the layers `shown` (ids) visible, then puts every layer's visibility back
+    /// as it was: how a map frame locked to its layers or following a theme draws its map.
+    pub fn with_shown<R>(&mut self, shown: Option<&[u32]>, f: impl FnOnce(&mut Map) -> R) -> R {
+        let Some(shown) = shown else { return f(self) };
+        let before: Vec<bool> = self.layers.iter().map(|l| l.visible).collect();
+        for l in &mut self.layers {
+            l.visible = shown.contains(&l.id);
+        }
+        let out = f(self);
+        for (l, v) in self.layers.iter_mut().zip(before) {
+            l.visible = v;
+        }
+        out
+    }
+}
+
 /// A map: an ordered list of layers (index 0 draws on top), a basemap and a camera.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Map {
@@ -2287,6 +2325,10 @@ pub struct Map {
     pub camera: Camera,
     #[serde(default)]
     pub bookmarks: Vec<Bookmark>,
+    /// Map themes (QGIS's): named sets of the layers shown, which a layout's map frame can follow
+    /// and the Layers panel can switch to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub themes: Vec<MapTheme>,
     #[serde(default = "yes")]
     pub graticule: bool,
     /// What the graticule draws: latitudes and longitudes, a measured grid, the UTM zones or MGRS.
@@ -2435,6 +2477,7 @@ impl Map {
             tiles: _,
             camera: _,
             bookmarks: _,
+            themes: _,
             graticule: _,
             graticule_type: _,
             graticule_crs: _,
@@ -2485,6 +2528,7 @@ impl Map {
             tiles: Vec::new(),
             camera: Camera::world(),
             bookmarks: Vec::new(),
+            themes: Vec::new(),
             graticule: true,
             graticule_type: graticule::GraticuleType::Degrees,
             graticule_crs: None,
@@ -4233,6 +4277,7 @@ impl Map {
             tiles,
             camera: _,
             bookmarks: _,
+            themes: _,
             graticule: _,
             graticule_type: _,
             graticule_crs: _,

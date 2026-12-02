@@ -373,6 +373,7 @@ pub(super) fn frame_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Eleme
         .response
         .labelled_by(input_label.id);
     ui.end_row();
+    frame_layer_rows(app, ui, li, id, map);
     let input_label = ui.label(tl!("Scale 1:"));
     let mut sc = *scale;
     let speed = sc * 0.01;
@@ -461,4 +462,54 @@ pub(super) fn frame_sections(
             }
         });
     }
+}
+
+/// QGIS's Lock layers and Follow map theme: a frame shows its own layers (a main map and its
+/// inset from one map), kept with the layout, so the Layers panel no longer changes it.
+fn frame_layer_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, id: u32, map: &str) {
+    let (locked, theme) = app
+        .session
+        .project
+        .layouts
+        .get(li)
+        .and_then(|l| l.frame_layers.get(&id))
+        .map(|f| (f.locked.is_some(), f.theme.clone()))
+        .unwrap_or((false, None));
+    let themes: Vec<String> = app
+        .session
+        .project
+        .maps
+        .iter()
+        .find(|m| m.name.eq_ignore_ascii_case(map))
+        .map(|m| m.themes.iter().map(|t| t.name.clone()).collect())
+        .unwrap_or_default();
+    ui.label(tl!("Layers"));
+    let mut lock = locked;
+    if ui
+        .checkbox(&mut lock, tl!("Lock layers"))
+        .on_hover_text(tl!("Keep the layers this frame shows now; the Layers panel no longer changes it"))
+        .changed()
+    {
+        let _ = app.run("layout.frameLayers", json!({"layout": li, "element": id, "lock": lock}));
+    }
+    ui.end_row();
+    let input_label = ui.label(tl!("Map theme"));
+    let none = tl!("(none)");
+    egui::ComboBox::from_id_salt(("frame_theme", id))
+        .selected_text(theme.clone().unwrap_or_else(|| none.to_string()))
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(theme.is_none(), none).clicked() {
+                let _ = app.run("layout.frameLayers", json!({"layout": li, "element": id, "theme": null}));
+            }
+            for t in &themes {
+                let on = theme.as_deref().is_some_and(|c| c.eq_ignore_ascii_case(t));
+                if ui.selectable_label(on, t.as_str()).clicked() {
+                    let _ = app.run("layout.frameLayers", json!({"layout": li, "element": id, "theme": t}));
+                }
+            }
+        })
+        .response
+        .on_hover_text(tl!("Follow a map theme (Layers panel › Map Themes); it wins over Lock layers"))
+        .labelled_by(input_label.id);
+    ui.end_row();
 }

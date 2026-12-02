@@ -66891,3 +66891,47 @@ fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
     assert_eq!(s.map().layers.iter().filter(|l| l.name == "Land").count(), 1);
     assert!(s.run("khgis.bombSoil", &json!({"spacing": 500})).is_err());
 }
+
+#[test]
+fn map_themes_and_a_frames_own_layers() {
+    let mut s = world();
+    let ids: Vec<u32> = s.map().layers.iter().map(|l| l.id).collect();
+    assert!(ids.len() >= 2, "the sample has layers");
+    // A theme keeps the layers shown; applying it shows them again.
+    s.run("map.themeAdd", &json!({"name": "All"})).unwrap();
+    s.run("layer.visibility", &json!({"layer": ids[0], "visible": false})).unwrap();
+    s.run("map.themeAdd", &json!({"name": "Inset"})).unwrap();
+    assert_eq!(s.map().themes.len(), 2);
+    s.run("map.themeAdd", &json!({"name": "inset"})).unwrap();
+    assert_eq!(s.map().themes.len(), 2, "the same name is replaced");
+    s.run("map.themeApply", &json!({"name": "All"})).unwrap();
+    assert!(s.map().layers.iter().all(|l| l.visible), "All shows every layer");
+    assert!(s.run("map.themeApply", &json!({"name": "None such"})).is_err());
+    // A frame follows a theme, or locks the layers it shows.
+    s.run("layout.new", &json!({"page": "a4", "orientation": "portrait", "template": "map"})).unwrap();
+    let li = s.project.layouts.len() - 1;
+    let frame = s.project.layouts[li].elements.iter().find(|e| e.kind.code() == "mapFrame").map(|e| e.id).unwrap();
+    let out = s.run("layout.frameLayers", &json!({"layout": li, "element": frame, "theme": "Inset"})).unwrap();
+    assert_eq!(out["theme"], json!("Inset"));
+    assert!(!out["layers"].as_array().unwrap().contains(&json!(ids[0])), "the inset hides the first layer: {out}");
+    assert!(s.run("layout.frameLayers", &json!({"layout": li, "element": frame, "theme": "Nope"})).is_err());
+    s.run("layout.frameLayers", &json!({"layout": li, "element": frame, "theme": null})).unwrap();
+    s.run("layer.visibility", &json!({"layer": ids[1], "visible": false})).unwrap();
+    let out = s.run("layout.frameLayers", &json!({"layout": li, "element": frame, "lock": true})).unwrap();
+    assert_eq!(out["lock"], json!(true));
+    s.run("map.themeApply", &json!({"name": "All"})).unwrap();
+    let map = s.map().clone();
+    let shown = s.project.layouts[li].frame_shown(frame, &map).unwrap();
+    assert!(!shown.contains(&ids[1]), "locked: the Layers panel no longer changes the frame");
+    // Drawing the page leaves the Layers panel as it was.
+    let dir = std::env::temp_dir().join(format!("khgis_themes_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("page.png");
+    s.run("layout.export", &json!({"layout": li, "path": path.to_string_lossy(), "dpi": 36})).unwrap();
+    assert!(s.map().layers.iter().all(|l| l.visible), "visibility restored after the frame is drawn");
+    s.run("layout.frameLayers", &json!({"layout": li, "element": frame, "lock": false})).unwrap();
+    assert!(s.project.layouts[li].frame_layers.is_empty(), "nothing kept once unlocked");
+    s.run("map.themeRemove", &json!({"name": "Inset"})).unwrap();
+    assert_eq!(s.map().themes.len(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}

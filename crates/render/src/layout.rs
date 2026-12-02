@@ -396,10 +396,14 @@ fn draw_page(
             let scale = map.ground_res_at(&cam) / rustgis_geom::PIXEL_M;
             map.sync_sources_in(&lonlat, own.as_ref(), scale, true, env);
             let mut failed_source = None;
+            // The layers its frame shows: those it locked, or its theme's.
+            let only = layout.frame_shown(*f, map);
             if classes {
                 // Every layer, those a legend leaves out too: the frame draws them, and the legends
                 // of a frame share this read, each leaving out its own as it lists its rows.
-                let Some(entries) = complete_shown_legends(map, scale, *show_no_data, &[], &mut failed_source, env) else {
+                let Some(entries) =
+                    map.with_shown(only.as_deref(), |map| complete_shown_legends(map, scale, *show_no_data, &[], &mut failed_source, env))
+                else {
                     *source_error = failed_source_error(map, failed_source);
                     return None;
                 };
@@ -407,7 +411,9 @@ fn draw_page(
             }
             if show_counts.shown() {
                 let asked = (*all_classes, *show_no_data);
-                let Some(counts) = complete_counted_legends(map, scale, asked, exclude, &mut failed_source, env) else {
+                let Some(counts) =
+                    map.with_shown(only.as_deref(), |map| complete_counted_legends(map, scale, asked, exclude, &mut failed_source, env))
+                else {
                     *source_error = failed_source_error(map, failed_source);
                     return None;
                 };
@@ -444,8 +450,13 @@ fn draw_page(
                     sections.iter().filter_map(|s| Some((s, section_ends(map, &cam, (fw, fh), shape, s.line).ok()?))).collect();
                 let over = FrameOver { grid, sections: &sections };
                 let mut failed_source = None;
-                let Some(mut frame_pm) = frame_canvas(map, &view, pm.is_recording(), &mut pending.frames, over, &mut failed_source, env)
-                else {
+                // Its own layers when it locked them or follows a theme (QGIS's Lock layers and
+                // Follow map theme); the map's visibility is put back after.
+                let only = layout.frame_shown(e.id, map);
+                let recording = pm.is_recording();
+                let Some(mut frame_pm) = map.with_shown(only.as_deref(), |map| {
+                    frame_canvas(map, &view, recording, &mut pending.frames, over, &mut failed_source, env)
+                }) else {
                     if frame_requires_complete(map, &view) {
                         *source_error = failed_source_error(map, failed_source);
                         return None;
@@ -459,7 +470,8 @@ fn draw_page(
                     frame_pm.overflowed() || pm.recorded_cost().saturating_add(frame_pm.recorded_cost()) > crate::vector::max_cost();
                 if frame_pm.is_recording()
                     && too_large
-                    && let Some(pixels) = frame_canvas(map, &view, false, &mut pending.frames, over, &mut None, env)
+                    && let Some(pixels) =
+                        map.with_shown(only.as_deref(), |map| frame_canvas(map, &view, false, &mut pending.frames, over, &mut None, env))
                 {
                     frame_pm = pixels;
                     if let Some(list) = record.as_deref_mut() {
