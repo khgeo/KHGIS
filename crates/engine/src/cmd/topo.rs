@@ -686,13 +686,6 @@ fn hls_to_rgb((h, l, s): (f64, f64, f64)) -> (f64, f64, f64) {
     (hue(h + 1.0 / 3.0), hue(h), hue(h - 1.0 / 3.0))
 }
 
-/// A colour darker by `factor` (as Qt's `darker`: 1.65 is 165 %), its hue kept.
-pub(crate) fn darker(hex: &str, factor: f64) -> String {
-    let (r, g, b) = hex_rgb(hex);
-    let k = 1.0 / factor.max(1.0);
-    rgb_hex((r * k, g * k, b * k))
-}
-
 /// A colour lighter (delta > 0) or darker, its hue and saturation kept (HLS lightness).
 pub(crate) fn shade(hex: &str, delta: f64) -> String {
     let (h, l, s) = rgb_to_hls(hex_rgb(hex));
@@ -1706,8 +1699,6 @@ pub(crate) struct SheetPreset {
     pub(crate) legend: &'static str,
     /// The sheet's border: "line", "ticks" (degree ticks) or "zebra" (graduated band).
     pub(crate) neatline: &'static str,
-    /// The model's thickness (mm on an A1 sheet).
-    pub(crate) thickness: f64,
     pub(crate) paper: &'static str,
     pub(crate) title_ink: &'static str,
     pub(crate) rule: &'static str,
@@ -1743,7 +1734,6 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             land_ink: "#978B7A",
             wall: "#B7AFA2",
             neatline: "line",
-            thickness: 0.6,
             paper: "#FDFCF8",
             title_ink: "#4A423A",
             rule: "#5A5048",
@@ -1769,7 +1759,6 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             land_ink: "#8D8A85",
             wall: "#9F9B94",
             neatline: "ticks",
-            thickness: 1.1,
             paper: "#ECEBE8",
             title_ink: "#5D5953",
             rule: "#55514B",
@@ -1795,7 +1784,6 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             land_ink: "#8A7354",
             wall: "#B6A172",
             neatline: "zebra",
-            thickness: 0.8,
             paper: "#EFE4C2",
             title_ink: "#8A6634",
             rule: "#8C6A3C",
