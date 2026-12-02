@@ -130,6 +130,8 @@ pub struct MeshInstance {
     pub at: Coord,
     pub m_per_unit: f64,
     pub tris: Posed,
+    /// Metres it stands above the ground (a building part on its building).
+    pub lift: f64,
 }
 
 /// The light a model's faces are shaded by (east, north, up), from the north-west above.
@@ -229,7 +231,7 @@ pub(crate) fn meshes(
                     t
                 }
             };
-            out.push(MeshInstance { at: p, m_per_unit: mpu, tris });
+            out.push(MeshInstance { at: p, m_per_unit: mpu, tris, lift: 0.0 });
         }
     }
     if skipped > 0 {
@@ -254,7 +256,7 @@ pub(crate) fn mesh_paths(
     let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::new();
     for m in instances {
         for (t, colour) in m.tris.iter() {
-            let corner = |q: &[f64; 3]| (Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2]);
+            let corner = |q: &[f64; 3]| (Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
             let pts: Option<Vec<(f32, f32)>> = t
                 .iter()
                 .map(|q| {
@@ -280,4 +282,76 @@ pub(crate) fn mesh_paths(
             Some((pb.finish()?, colour))
         })
         .collect()
+}
+
+/// City objects' own 3D shapes, unpacked and shaded once, by their layer's data, row and the
+/// shape's length: a frame doesn't unpack them again.
+static CITY: std::sync::Mutex<Option<std::collections::HashMap<(usize, usize, usize), Posed>>> = std::sync::Mutex::new(None);
+/// The most shapes kept unpacked; past it they are unpacked again as they are drawn.
+const MAX_CITY_KEPT: usize = 400_000;
+
+/// The city objects of `ds` (polygons `geoms`, the map's coordinates) that `rows` draws and that
+/// have their own 3D shape in the extrusion's mesh field, as model instances, each standing on its
+/// footprint's middle and its base; and the rows left to stand as extruded footprints.
+pub(crate) fn city_meshes(
+    ds: &Dataset,
+    x: &Extrusion,
+    geoms: &[Option<&Geometry>],
+    rows: &[bool],
+    m_per_unit: impl Fn(Coord) -> f64,
+) -> (Vec<MeshInstance>, Vec<bool>) {
+    let c = x.columns(ds);
+    let Some(col) = c.mesh else { return (Vec::new(), rows.to_vec()) };
+    let mut rest = rows.to_vec();
+    let mut out = Vec::new();
+    let mut drawn = 0usize;
+    let key0 = ds as *const Dataset as usize;
+    let mut kept = CITY.lock().ok();
+    for (row, g) in geoms.iter().enumerate() {
+        if rows.get(row) != Some(&true) {
+            continue;
+        }
+        let Some(Geometry::Polygon(polys)) = g else { continue };
+        let text = match ds.value(row, col) {
+            rustgis_data::Value::Text(t) if !t.is_empty() => t,
+            _ => continue,
+        };
+        let key = (key0, row, text.len());
+        let cached = kept.as_mut().and_then(|k| k.get_or_insert_with(Default::default).get(&key).cloned());
+        let tris = match cached {
+            Some(t) => t,
+            None => {
+                let Some(mesh) = rustgis_data::mesh3d::Mesh3d::unpack(text) else { continue };
+                let t: Posed = std::sync::Arc::new(posed(&mesh, 1.0, 0.0));
+                if let Some(Some(k)) = kept.as_mut().map(|k| k.as_mut()) {
+                    if k.len() >= MAX_CITY_KEPT {
+                        k.clear();
+                    }
+                    k.insert(key, t.clone());
+                }
+                t
+            }
+        };
+        if drawn + tris.len() > MAX_MESH_TRIANGLES {
+            // Past the view's triangles, it stands as its footprint.
+            continue;
+        }
+        let pts = polys.iter().filter_map(|p| p.first()).flatten().filter(|c| c.is_finite());
+        let (mut lo, mut hi) = (Coord::new(f64::INFINITY, f64::INFINITY), Coord::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+        for p in pts {
+            (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
+        }
+        let at = Coord::new((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+        let mpu = m_per_unit(at);
+        if !at.is_finite() || !(mpu.is_finite() && mpu > 0.0) {
+            continue;
+        }
+        drawn += tris.len();
+        if let Some(r) = rest.get_mut(row) {
+            *r = false;
+        }
+        let lift = x.base_metres_at(ds, row, c);
+        out.push(MeshInstance { at, m_per_unit: mpu, tris, lift: if lift.is_finite() { lift } else { 0.0 } });
+    }
+    (out, rest)
 }

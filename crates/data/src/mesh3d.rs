@@ -115,6 +115,132 @@ impl Mesh3d {
     }
 }
 
+/// The corners of a simple polygon's triangles (ear clipping), as indices into it; a fan past
+/// 2,000 corners or when its corners won't clip.
+pub fn ear_clip(poly: &[(f64, f64)]) -> Vec<[usize; 3]> {
+    let n = poly.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    if n > 2000 {
+        return (1..n - 1).map(|i| [0, i, i + 1]).collect();
+    }
+    let pt = |i: usize| poly.get(i).copied().unwrap_or((0.0, 0.0));
+    let cross = |o: (f64, f64), a: (f64, f64), b: (f64, f64)| (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0);
+    let area: f64 = (0..n).map(|i| cross((0.0, 0.0), pt(i), pt((i + 1) % n))).sum();
+    let ccw = area > 0.0;
+    let mut idx: Vec<usize> = (0..n).collect();
+    let mut out = Vec::with_capacity(n - 2);
+    while idx.len() > 3 {
+        let m = idx.len();
+        let ear = (0..m).find(|&k| {
+            let (a, b, c) = (idx[(k + m - 1) % m], idx[k], idx[(k + 1) % m]);
+            let turn = cross(pt(a), pt(b), pt(c));
+            if (ccw && turn <= 0.0) || (!ccw && turn >= 0.0) {
+                return false;
+            }
+            idx.iter().all(|&q| {
+                if q == a || q == b || q == c {
+                    return true;
+                }
+                let p = pt(q);
+                let (d1, d2, d3) = (cross(pt(a), pt(b), p), cross(pt(b), pt(c), p), cross(pt(c), pt(a), p));
+                let (neg, pos) = (d1 < 0.0 || d2 < 0.0 || d3 < 0.0, d1 > 0.0 || d2 > 0.0 || d3 > 0.0);
+                neg && pos
+            })
+        });
+        match ear {
+            Some(k) => {
+                out.push([idx[(k + m - 1) % m], idx[k], idx[(k + 1) % m]]);
+                idx.remove(k);
+            }
+            None => {
+                let first = idx[0];
+                out.extend(idx.windows(2).skip(1).map(|w| [first, w[0], w[1]]));
+                return out;
+            }
+        }
+    }
+    if let [a, b, c] = idx[..] {
+        out.push([a, b, c]);
+    }
+    out
+}
+
+/// A city object's surfaces as a model: each face (its outer ring; holes are filled) cut into
+/// triangles in its own plane, roofs (faces turned up) in a tiled roof's colour and the rest in a
+/// wall's, faces marked `ground` left out (they are under it). Its x and y are the file's, so
+/// metres in a projected system; `None` with no triangles, and `Err` past [`MAX_TRIANGLES`].
+pub fn from_faces<'a>(faces: impl Iterator<Item = (&'a Vec<Vec<[f64; 3]>>, bool)>) -> Result<Option<Mesh3d>> {
+    let mut mesh = Mesh3d::default();
+    // The corners in the file's numbers until they are moved to the model's own middle: f32 holds
+    // a projected system's millions of metres only to a decimetre.
+    let mut corners: Vec<[f64; 3]> = Vec::new();
+    let faces: Vec<(&Vec<Vec<[f64; 3]>>, bool)> = faces.filter(|(_, ground)| !ground).collect();
+    // A level face at the very bottom is a floor, under the object: left out as a ground is.
+    let bottom =
+        faces.iter().filter_map(|(f, _)| f.first()).flatten().map(|p| p[2]).filter(|z| z.is_finite()).fold(f64::INFINITY, f64::min);
+    for (face, _) in faces {
+        let Some(ring) = face.first() else { continue };
+        let mut pts: Vec<[f64; 3]> = ring.iter().copied().filter(|p| p.iter().all(|v| v.is_finite())).collect();
+        if pts.len() > 1 && pts.first() == pts.last() {
+            pts.pop();
+        }
+        if pts.len() < 3 {
+            continue;
+        }
+        // Newell's normal: the face's plane, whatever its winding.
+        let mut n = [0.0f64; 3];
+        for i in 0..pts.len() {
+            let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+            n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+            n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+            n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+        }
+        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if !(len > 0.0 && len.is_finite()) {
+            continue;
+        }
+        // Drawn in the plane the face is most square to.
+        let (ax, ay) = if n[2].abs() >= n[0].abs() && n[2].abs() >= n[1].abs() {
+            (0, 1)
+        } else if n[0].abs() >= n[1].abs() {
+            (1, 2)
+        } else {
+            (0, 2)
+        };
+        if n[2].abs() / len > 0.99 && pts.iter().all(|p| (p[2] - bottom).abs() < 0.01) {
+            continue;
+        }
+        let flat: Vec<(f64, f64)> = pts.iter().map(|p| (p[ax], p[ay])).collect();
+        // Turned up or down (a file may wind its faces either way): a roof.
+        let roof = n[2].abs() / len > 0.3;
+        let colour = if roof { [168, 92, 70, 255] } else { [226, 219, 206, 255] };
+        let base = corners.len() as u32;
+        corners.extend(pts.iter().copied());
+        for t in ear_clip(&flat) {
+            if mesh.triangles.len() >= MAX_TRIANGLES {
+                return Err(too_many());
+            }
+            mesh.triangles.push(t.map(|i| base + i as u32));
+            mesh.colors.push(colour);
+        }
+    }
+    if mesh.triangles.is_empty() {
+        return Ok(None);
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in &corners {
+        for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+            *l = l.min(*v);
+            *h = h.max(*v);
+        }
+    }
+    let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+    mesh.positions = corners.iter().map(|p| [(p[0] - cx) as f32, (p[1] - cy) as f32, (p[2] - lo[2]) as f32]).collect();
+    Ok(Some(mesh))
+}
+
 /// What reading a model left out or changed, for the reader to say.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MeshReport {
@@ -518,6 +644,20 @@ mod tests {
         assert!((m.height() - 2.0).abs() < 1e-6, "OBJ's y is up");
         assert_eq!(Mesh3d::unpack(&m.pack()), Some(m));
         assert!(Mesh3d::unpack("not base64!").is_none());
+    }
+
+    #[test]
+    fn a_house_s_faces_become_a_model_of_roof_and_walls() {
+        let (x, y) = (500_000.0, 1_200_000.0);
+        let wall = vec![vec![[x, y, 10.0], [x + 10.0, y, 10.0], [x + 10.0, y, 13.0], [x, y, 13.0]]];
+        let roof = vec![vec![[x, y, 13.0], [x + 10.0, y, 13.0], [x + 10.0, y + 4.0, 15.0], [x, y + 4.0, 15.0]]];
+        let floor = vec![vec![[x, y, 10.0], [x + 10.0, y, 10.0], [x + 10.0, y + 8.0, 10.0], [x, y + 8.0, 10.0]]];
+        let m = from_faces([(&wall, false), (&roof, false), (&floor, true)].into_iter()).unwrap().unwrap();
+        assert_eq!(m.triangles.len(), 4, "the ground left out");
+        assert!((m.height() - 5.0).abs() < 1e-4, "from its lowest point, to the decimetre and better");
+        assert!(m.colors.iter().any(|c| c[0] == 168) && m.colors.iter().any(|c| c[0] == 226), "roof and wall");
+        assert!(m.positions.iter().all(|p| p[0].abs() <= 5.0 + 1e-4), "centred");
+        assert_eq!(ear_clip(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]).len(), 4);
     }
 
     #[test]

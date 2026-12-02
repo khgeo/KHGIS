@@ -1,6 +1,7 @@
 analysis.interpolate layer field crs? cellSize? power? neighbors? name? ran?
 analysis.lineOfSight layer from to band? observerHeight? targetHeight? name?
 analysis.neighborhood lon lat radius layers? select?
+analysis.plantingPoints layer spacing? rowSpacing? angle? stagger? jitter? seed? model? growth? name?
 analysis.route layer from to costField? snapDistance? name?
 analysis.simulate layer count? seed? field? rate? name?
 analysis.suitability criteria name? ran?
@@ -242,6 +243,7 @@ layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
 layer.buildingTypes layer? field preset? types?
 layer.buildings3d layer?
+layer.cityShapes layer? on field?
 layer.classStyle layer? value? index? other? color? outline? dash? outlineWidth? size? label?
 layer.classVisible layer? value? index? other? all? visible
 layer.clearDiagram layer?

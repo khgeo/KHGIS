@@ -1620,6 +1620,7 @@ fn search_action(id: &str) -> Option<SearchAction> {
         "analysis.route" => Workflow("network"),
         "analysis.neighborhood" => Workflow("neighborhood"),
         "analysis.simulate" => Workflow("simulation"),
+        "analysis.plantingPoints" => Workflow("planting"),
         "data.profile" => Workflow("profile"),
         "data.explore" => Workflow("explore"),
         "data.similar" => Workflow("similar"),

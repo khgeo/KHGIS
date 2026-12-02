@@ -246,6 +246,11 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE)
             .when(need_polygons)
             .params(r#"{"layer"?} → the fields found: buildings raised by their own height, floors, base, roof shape and roof height, and drawn by type (Khmer preset), from OpenStreetMap's tags (height, building:levels, min_height, roof:shape, roof:height, building) or Overture's and CityJSON's fields (height, num_floors, min_height, roof_shape, roof_height, class)"#),
+        C::new("layer.cityShapes", "City Model 3D Shapes", "Style › Extrusion", city_shapes)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "on": bool (a city model's objects stand as their own 3D shapes, from their mesh3d field; off: as extruded footprints), "field"?: the field of shapes (mesh3d by default)} → whether they do"#),
         C::new("layer.buildingTypes", "Building Types", "Style › Extrusion", building_types)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -518,6 +523,29 @@ fn roof(s: &mut Session, p: &Value) -> CmdResult {
     });
     let roof: Option<Roof> = keep.then_some(r);
     change_extrusion(s, p, |x| x.roof = roof)?;
+    Ok(out)
+}
+
+/// `layer.cityShapes`: a CityGML or CityJSON layer's objects stand as their own 3D shapes (walls,
+/// roofs and all, as the file has them) or as extruded footprints.
+fn city_shapes(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let on = b(p, "on").ok_or("on is true or false")?;
+    let field = if on {
+        let name = ps(p, "field").unwrap_or("mesh3d");
+        Some(
+            any_field(&l.dataset, name)
+                .map_err(|_| format!("no field '{name}' of 3D shapes: a CityGML or CityJSON file in a projected system brings one"))?,
+        )
+    } else {
+        None
+    };
+    if l.extrusion.is_none() {
+        return Err("turn extrusion on first (Layer Extrusion)".into());
+    }
+    let out = json!({"on": field.is_some(), "field": field});
+    change_extrusion(s, p, |x| x.mesh_field = field)?;
     Ok(out)
 }
 

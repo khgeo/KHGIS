@@ -710,7 +710,7 @@ pub fn raster_land(s: &mut Session, id: u64, m: Made) -> Result<bool, String> {
 }
 
 /// The output's name the parameters give, else `default`; one over 200 characters is refused (#1888).
-fn out_name(p: &Value, default: String) -> Result<String, String> {
+pub(crate) fn out_name(p: &Value, default: String) -> Result<String, String> {
     Ok(super::name_given(p, "the output's name", 200)?.unwrap_or(default))
 }
 

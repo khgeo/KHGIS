@@ -7537,7 +7537,9 @@ fn stand(l: &mut rustgis_map::Layer, x: &rustgis_data::SuggestedExtrusion) {
     let numeric = |n: &str| super::effects::numeric_field(&l.dataset, n).ok();
     let Some(field) = numeric(&x.height_field) else { return };
     let base_field = numeric(&x.base_field);
-    l.extrusion = Some(rustgis_map::effects::Extrusion { field: Some(field), base_field, ..Default::default() });
+    // Objects with their own 3D shapes stand as those.
+    let mesh_field = x.mesh_field.as_deref().filter(|f| l.dataset.field_index(f).is_some()).map(str::to_string);
+    l.extrusion = Some(rustgis_map::effects::Extrusion { field: Some(field), base_field, mesh_field, ..Default::default() });
 }
 
 fn add_sample(s: &mut Session, p: &Value) -> CmdResult {

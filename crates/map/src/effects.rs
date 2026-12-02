@@ -166,6 +166,10 @@ pub struct Extrusion {
     /// A pitched roof over the walls; flat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roof: Option<crate::roof::Roof>,
+    /// A text field of each feature's own 3D shape (a city model's, packed as
+    /// [`rustgis_data::mesh3d::Mesh3d::pack`]): a feature with one stands as it, the rest extruded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh_field: Option<String>,
     /// Buildings by type (a CityEngine rule per kind): each type's floors, base, roof and colours
     /// over the layer's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -192,6 +196,7 @@ pub struct ExtrusionColumns {
     pub floors: Option<usize>,
     pub roof: crate::roof::RoofColumns,
     pub kind: Option<usize>,
+    pub mesh: Option<usize>,
 }
 
 impl Default for Extrusion {
@@ -209,6 +214,7 @@ impl Default for Extrusion {
             floor_height: 3.0,
             roof: None,
             types: None,
+            mesh_field: None,
         }
     }
 }
@@ -222,6 +228,7 @@ impl Extrusion {
             floors: self.floors_field.as_deref().and_then(|f| ds.field_index(f)),
             roof: self.roof.as_ref().map(|r| r.columns(ds)).unwrap_or_default(),
             kind: self.types.as_ref().and_then(|t| ds.field_index(&t.field)),
+            mesh: self.mesh_field.as_deref().and_then(|f| ds.field_index(f)),
         }
     }
 

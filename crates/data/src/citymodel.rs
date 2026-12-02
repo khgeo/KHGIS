@@ -25,6 +25,10 @@ pub(crate) const MAX_FACES: usize = 200_000;
 /// Most faces merged for one file, whatever its objects ask: past it, footprints are hulls, so a
 /// crafted file can't make loading take hours.
 pub(crate) const MAX_FILE_FACES: usize = if cfg!(target_arch = "wasm32") { 500_000 } else { 4_000_000 };
+/// Most triangles of 3D shapes kept for one file: past it, objects stand as extruded footprints.
+pub(crate) const MAX_FILE_MESH_TRIANGLES: usize = if cfg!(target_arch = "wasm32") { 500_000 } else { 3_000_000 };
+/// The field a city object's 3D shape is kept in.
+const MESH: &str = "mesh3d";
 /// The rounds of passing heights up to parents always allowed. The specification has two levels.
 pub(crate) const MIN_PARENT_ROUNDS: usize = 8;
 /// Most objects and parent links visited passing heights up, and again taking grounds from the
@@ -105,13 +109,15 @@ pub(crate) struct Row {
     pub(crate) unconverted: bool,
     /// It draws something: a geometry, and for lines one of two different points.
     pub(crate) draws: bool,
+    /// Its surfaces as a 3D model, packed ([`crate::mesh3d::Mesh3d::pack`]), for polygons.
+    pub(crate) mesh: Option<String>,
 }
 
 impl Row {
     /// The row of an object with no geometry of its own: its attributes stay, and its children, in
     /// their own rows, are where it is drawn.
     pub(crate) fn without_geometry(object: usize) -> Row {
-        Row { family: Family::Polygon, geometry: None, object, lod: None, z_dropped: false, unconverted: false, draws: false }
+        Row { family: Family::Polygon, geometry: None, object, lod: None, z_dropped: false, unconverted: false, draws: false, mesh: None }
     }
 }
 
@@ -155,6 +161,9 @@ pub(crate) struct Counts {
     pub(crate) beyond: Option<String>,
     pub(crate) crs: Option<Crs>,
     pub(crate) bad_heights: usize,
+    /// Triangles of 3D shapes kept, and objects whose shape was left out (too many, or none).
+    pub(crate) mesh_triangles: usize,
+    pub(crate) meshes_left_out: usize,
     /// Objects whose lowest and highest Z, or lowest Z and ground, are too far apart for their
     /// difference to be a number.
     pub(crate) height_overflows: usize,
@@ -310,6 +319,34 @@ fn object_footprint(surfaces: Vec<Surface>, counts: &mut Counts, budget: &mut us
         return (Some(geometry), attempt.lod, passed_unusable);
     }
     (None, first_lod, false)
+}
+
+/// An object's surfaces at its highest level of detail as a 3D model, packed; `None` past the
+/// file's [`MAX_FILE_MESH_TRIANGLES`] (counted, to be said) or with nothing to show.
+fn object_mesh(surfaces: &[Surface], counts: &mut Counts) -> Option<String> {
+    let rank = surfaces.iter().filter(|s| !s.faces.faces.is_empty()).map(|s| s.rank).max_by(f64::total_cmp)?;
+    // LoD 0 is flat: a footprint, not a shape.
+    if rank <= 0.0 {
+        return None;
+    }
+    let faces = surfaces
+        .iter()
+        .filter(|s| s.rank == rank)
+        .flat_map(|s| s.faces.faces.iter().zip(s.faces.ground.iter().copied().chain(std::iter::repeat(false))));
+    let mesh = match crate::mesh3d::from_faces(faces) {
+        Ok(Some(m)) => m,
+        Ok(None) => return None,
+        Err(_) => {
+            counts.meshes_left_out += 1;
+            return None;
+        }
+    };
+    if counts.mesh_triangles + mesh.triangles.len() > MAX_FILE_MESH_TRIANGLES {
+        counts.meshes_left_out += 1;
+        return None;
+    }
+    counts.mesh_triangles += mesh.triangles.len();
+    Some(mesh.pack())
 }
 
 /// One source's try at a footprint.
@@ -814,12 +851,16 @@ pub(crate) fn object_rows(parts: ObjectParts, object: usize, counts: &mut Counts
     let mut push = |family: Family, lod: Option<String>, geometry: Option<Geometry>, z_dropped: bool, drawable: bool| {
         shapeless |= geometry.is_none();
         let draws = drawable && geometry.is_some();
-        rows.push(Row { family, geometry, object, lod, z_dropped, unconverted: false, draws });
+        rows.push(Row { family, geometry, object, lod, z_dropped, unconverted: false, draws, mesh: None });
     };
     if !surfaces.is_empty() {
+        let mesh = object_mesh(&surfaces, counts);
         let (geometry, lod, passed_unusable) = object_footprint(surfaces, counts, budget);
         unusable |= passed_unusable;
         push(Family::Polygon, lod, geometry, false, true);
+        if let Some(r) = rows.last_mut() {
+            r.mesh = mesh;
+        }
     }
     let coords = |p: &[P3]| p.iter().map(|p| Coord::new(p[0], p[1])).collect::<Vec<_>>();
     let lines_lost = lines.lost_unusable();
@@ -920,7 +961,12 @@ pub(crate) fn set_grounds(built: &mut [Built], visits: usize) -> Option<usize> {
 
 /// A row's properties, its attributes under their layer's `names` (unique, as [`attribute_names`]
 /// makes them), sorted by name as a GeoJSON feature's are. Attributes are borrowed, not copied.
-fn properties<'a>(b: &'a Built, lod: Option<&'a str>, names: &'a HashMap<String, String>) -> BTreeMap<&'a str, Cow<'a, Json>> {
+fn properties<'a>(
+    b: &'a Built,
+    lod: Option<&'a str>,
+    names: &'a HashMap<String, String>,
+    mesh: Option<&str>,
+) -> BTreeMap<&'a str, Cow<'a, Json>> {
     let (lo, hi) = (b.z.map(|z| z.0), b.z.map(|z| z.1));
     let parent = (!b.parent_ids.is_empty()).then(|| b.parent_ids.join(", "));
     let fixed = [
@@ -936,7 +982,14 @@ fn properties<'a>(b: &'a Built, lod: Option<&'a str>, names: &'a HashMap<String,
         (BASE_HEIGHT, number(lo.zip(b.ground).map(|(l, g)| l - g))),
     ];
     let own = b.attributes.iter().map(|(k, v)| (names.get(k).map_or(k.as_str(), String::as_str), Cow::Borrowed(v)));
-    fixed.into_iter().map(|(k, v)| (k, Cow::Owned(v))).chain(own).chain(heights.into_iter().map(|(k, v)| (k, Cow::Owned(v)))).collect()
+    let shape = mesh.map(|m| (MESH, Cow::Owned(Json::from(m))));
+    fixed
+        .into_iter()
+        .map(|(k, v)| (k, Cow::Owned(v)))
+        .chain(own)
+        .chain(heights.into_iter().map(|(k, v)| (k, Cow::Owned(v))))
+        .chain(shape)
+        .collect()
 }
 
 /// A height as JSON: null when there is none, or it isn't a finite number.
@@ -949,7 +1002,9 @@ fn number(v: Option<f64>) -> Json {
 fn field_order(fields: &[Field]) -> Vec<usize> {
     let rank = |f: &Field| {
         let lead = LEAD.iter().position(|r| *r == f.name);
-        lead.or_else(|| HEIGHTS.iter().position(|r| *r == f.name).map(|at| LEAD.len() + 1 + at)).unwrap_or(LEAD.len())
+        lead.or_else(|| HEIGHTS.iter().position(|r| *r == f.name).map(|at| LEAD.len() + 1 + at))
+            .or_else(|| (f.name == MESH).then_some(LEAD.len() + 1 + HEIGHTS.len()))
+            .unwrap_or(LEAD.len())
     };
     let mut order: Vec<usize> = (0..fields.len()).collect();
     order.sort_by_key(|&i| fields.get(i).map_or(LEAD.len(), rank));
@@ -1035,8 +1090,11 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         // Typed as the GeoJSON reader types properties, without writing them out and reading them
         // back: first every value for the types, then each row's, one row at a time.
         let mut schema = crate::io::Schema::default();
+        // 3D shapes kept for a file in a projected system, whose numbers are metres to stand by.
+        let shapes = !crs.is_geographic() && crs != Crs::LonLat;
+        let mesh_of = |r: &Row| if shapes { r.mesh.as_deref() } else { None };
         for (r, b) in &rows {
-            for (k, v) in &properties(b, r.lod.as_deref(), &renames) {
+            for (k, v) in &properties(b, r.lod.as_deref(), &renames, mesh_of(r)) {
                 schema.see(k, v);
             }
         }
@@ -1060,7 +1118,7 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         let z_dropped = rows.iter().filter(|(r, _)| r.z_dropped).count();
         for (row, b) in rows {
             let mut attrs = vec![Value::Null; fields.len()];
-            for (k, v) in &properties(b, row.lod.as_deref(), &renames) {
+            for (k, v) in &properties(b, row.lod.as_deref(), &renames, mesh_of(&row)) {
                 let i = schema.index(k);
                 if let Some(field) = i.and_then(|i| fields.get(i))
                     && let Some(slot) = i.and_then(|i| at.get(i)).and_then(|&to| attrs.get_mut(to))
@@ -1072,7 +1130,8 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         }
         let mut report = ReadReport::default();
         if standing {
-            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into() });
+            let mesh_field = ds.field_index(MESH).map(|_| MESH.to_string());
+            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into(), mesh_field });
         }
         ds.crs = (crs != Crs::LonLat).then_some(crs);
         ds.held_in = crs;
@@ -1113,6 +1172,13 @@ pub(crate) fn messages(c: &Counts) -> Vec<String> {
         format!(
             "{} 3D city objects are drawn as their footprints, with their lowest and highest Z in z_min and z_max, the difference in height, and in base_height how far their lowest point is above the lowest point of the topmost object they are part of (0 for that object)",
             c.footprints
+        ),
+    );
+    say(
+        c.meshes_left_out,
+        format!(
+            "{} city objects stand as extruded footprints rather than their own 3D shapes, past the {} triangles of shapes kept for a file or the triangles one shape may have",
+            c.meshes_left_out, MAX_FILE_MESH_TRIANGLES
         ),
     );
     say(c.wall_hulls, format!("{} city objects with no faces seen from above are drawn as the outline of their points", c.wall_hulls));

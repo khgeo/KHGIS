@@ -67165,3 +67165,73 @@ fn rupa_plants_grow_on_points() {
     s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_field_is_planted_in_rows_and_grows_rice() {
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new("Paddies", rustgis_data::GeometryType::Polygon, vec![]);
+    // About 22 m east–west by 11 m north–south near Phnom Penh.
+    let (x0, y0, dx, dy) = (104.92, 11.55, 0.0002, 0.0001);
+    ds.push(
+        Some(rustgis_data::Geometry::Polygon(vec![vec![vec![
+            rustgis_geom::Coord::new(x0, y0),
+            rustgis_geom::Coord::new(x0 + dx, y0),
+            rustgis_geom::Coord::new(x0 + dx, y0 + dy),
+            rustgis_geom::Coord::new(x0, y0 + dy),
+            rustgis_geom::Coord::new(x0, y0),
+        ]]])),
+        vec![],
+    );
+    let id = s.map_mut().add_dataset(ds);
+    let out = s.run("analysis.plantingPoints", &json!({"layer": id, "spacing": 1.0, "model": "rice", "growth": "milk"})).unwrap();
+    let n = out["points"].as_u64().unwrap();
+    // 21.8 m × 11.1 m at 1 m: about 21 × 11.
+    assert!((200..=260).contains(&n), "{n}");
+    let pid = out["layer"].as_u64().unwrap() as u32;
+    let m = s.map().layer(pid).unwrap().model.clone().expect("rice on them");
+    assert_eq!((m.kind, m.growth), (rustgis_map::models::ModelKind::Rice, Some(6.0)));
+    let staggered = s
+        .run("analysis.plantingPoints", &json!({"layer": id, "spacing": 4.0, "rowSpacing": 3.0, "stagger": true, "angle": "auto"}))
+        .unwrap();
+    assert!(staggered["points"].as_u64().unwrap() > 5);
+    assert!(s.run("analysis.plantingPoints", &json!({"layer": id, "spacing": 0.0})).is_err());
+    assert!(s.run("analysis.plantingPoints", &json!({"layer": id, "spacing": 0.1, "rowSpacing": 0.1})).is_ok(), "about 24,000");
+}
+
+#[test]
+fn a_city_model_stands_in_its_own_3d_shapes() {
+    let mut s = Session::new(Project::default());
+    let v: Vec<Value> = [[0, 0, 0], [10, 0, 0], [10, 8, 0], [0, 8, 0], [0, 0, 6], [10, 0, 6], [10, 8, 6], [0, 8, 6], [5, 0, 9], [5, 8, 9]]
+        .iter()
+        .map(|p| json!(p))
+        .collect();
+    // A gabled house: floor, two walls, two gable ends with their peaks, two roof planes.
+    let shell = json!([[
+        [[0, 3, 2, 1]],
+        [[0, 1, 5, 4]],
+        [[2, 3, 7, 6]],
+        [[1, 2, 6, 9, 5]],
+        [[3, 0, 4, 8, 7]],
+        [[4, 5, 8]],
+        [[5, 9, 8]],
+        [[7, 8, 9, 6]]
+    ]]);
+    let doc = json!({
+        "type": "CityJSON", "version": "2.0",
+        "transform": {"scale": [1.0, 1.0, 1.0], "translate": [491000.0, 1279000.0, 10.0]},
+        "metadata": {"referenceSystem": "https://www.opengis.net/def/crs/EPSG/0/32648"},
+        "vertices": v,
+        "CityObjects": {"house": {"type": "Building", "geometry": [{"type": "Solid", "lod": "2.2", "boundaries": shell}]}},
+    });
+    let out = s.run("layer.addDataText", &json!({"fileName": "house.city.json", "text": doc.to_string(), "name": "House"})).unwrap();
+    let id = out["layer"].as_u64().unwrap() as u32;
+    let x = s.map().layer(id).unwrap().extrusion.clone().expect("stands");
+    assert_eq!(x.mesh_field.as_deref(), Some("mesh3d"));
+    let dir = std::env::temp_dir().join(format!("khgis_city_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
+    s.run("layer.cityShapes", &json!({"layer": id, "on": false})).unwrap();
+    assert!(s.map().layer(id).unwrap().extrusion.as_ref().unwrap().mesh_field.is_none());
+    s.run("layer.cityShapes", &json!({"layer": id, "on": true})).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -45,6 +45,7 @@ pub mod navigate;
 pub mod nldi;
 pub mod notebook;
 pub mod pg;
+pub mod planting;
 pub mod plugins;
 pub mod portals;
 pub mod poster;
@@ -150,6 +151,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(bivariate::commands());
     v.extend(bombsoil::commands());
     v.extend(themes::commands());
+    v.extend(planting::commands());
     v.extend(library::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());
