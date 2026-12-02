@@ -10,6 +10,8 @@ use serde_json::Value as Json;
 
 use crate::{DataError, Result};
 
+/// The field a city model's layer keeps each object's 3D shape in.
+pub const MESH_FIELD: &str = "mesh3d";
 /// The most triangles a model keeps: past it, the file is refused with a way out (reduce faces).
 pub const MAX_TRIANGLES: usize = 60_000;
 /// The most bytes a model file may hold.

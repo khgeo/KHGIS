@@ -28,7 +28,7 @@ pub(crate) const MAX_FILE_FACES: usize = if cfg!(target_arch = "wasm32") { 500_0
 /// Most triangles of 3D shapes kept for one file: past it, objects stand as extruded footprints.
 pub(crate) const MAX_FILE_MESH_TRIANGLES: usize = if cfg!(target_arch = "wasm32") { 500_000 } else { 3_000_000 };
 /// The field a city object's 3D shape is kept in.
-const MESH: &str = "mesh3d";
+const MESH: &str = crate::mesh3d::MESH_FIELD;
 /// The rounds of passing heights up to parents always allowed. The specification has two levels.
 pub(crate) const MIN_PARENT_ROUNDS: usize = 8;
 /// Most objects and parent links visited passing heights up, and again taking grounds from the
@@ -1136,8 +1136,8 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         }
         let mut report = ReadReport::default();
         if standing {
-            let mesh_field = ds.field_index(MESH).map(|_| MESH.to_string());
-            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into(), mesh_field });
+            let meshes = ds.field_index(MESH).is_some();
+            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into(), meshes });
         }
         ds.crs = (crs != Crs::LonLat).then_some(crs);
         ds.held_in = crs;
