@@ -1424,9 +1424,19 @@ fn styling_foot(app: &mut RustGisApp, ui: &mut Ui, foot: Rect, layer: Option<(u3
         }
     }
     bar.add_space(6.0);
+    // What the rest of the row needs: when the pane is too narrow for the switch's words
+    // (Khmer's run long), the switch goes without them (they stay in its tip) and then Apply
+    // narrows, so nothing overlaps.
+    let font = egui::TextStyle::Body.resolve(bar.style());
+    let width = |text: &str| bar.painter().layout_no_wrap(text.to_string(), font.clone(), t.text).size().x;
+    let room = bar.available_width();
+    let others = 24.0 + 6.0 + width(tl!("Style")) + 18.0 + 10.0;
+    let words = others + width(tl!("Live update")) + 6.0 + 80.0 <= room;
+    let apply_w = if words || others + 80.0 <= room { 80.0 } else { 64.0 };
     let mut live = app.ui.qgis.live || raster;
+    let label = if words { tl!("Live update") } else { "" };
     let resp = bar
-        .add_enabled(!raster, egui::Checkbox::new(&mut live, tl!("Live update")))
+        .add_enabled(!raster, egui::Checkbox::new(&mut live, label))
         .on_hover_text(tl!("On: the map shows each change at once. Off: change the style, then press Apply."))
         .on_disabled_hover_text(tl!("A raster's style always shows at once"));
     if resp.changed() {
@@ -1456,7 +1466,7 @@ fn styling_foot(app: &mut RustGisApp, ui: &mut Ui, foot: Rect, layer: Option<(u3
     style_menu(app, &mut bar, layer);
     bar.with_layout(egui::Layout::right_to_left(egui::Align::Center), |bar| {
         let held = !app.ui.qgis.live && !raster;
-        if crate::widgets::primary_button(bar, tl!("Apply"), held, vec2(80.0, 26.0))
+        if crate::widgets::primary_button(bar, tl!("Apply"), held, vec2(apply_w, 26.0))
             .on_disabled_hover_text(tl!("Live update shows each change at once"))
             .clicked()
             && held
