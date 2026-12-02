@@ -7539,7 +7539,7 @@ fn stand(l: &mut rustgis_map::Layer, x: &rustgis_data::SuggestedExtrusion) {
     let base_field = numeric(&x.base_field);
     // Objects with their own 3D shapes stand as those.
     let shapes = rustgis_data::mesh3d::MESH_FIELD;
-    let mesh_field = (x.meshes && l.dataset.field_index(shapes).is_some()).then(|| shapes.to_string());
+    let mesh_field = l.dataset.field_index(shapes).is_some().then(|| shapes.to_string());
     l.extrusion = Some(rustgis_map::effects::Extrusion { field: Some(field), base_field, mesh_field, ..Default::default() });
 }
 

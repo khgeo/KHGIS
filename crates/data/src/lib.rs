@@ -848,9 +848,6 @@ pub struct ReadReport {
 pub struct SuggestedExtrusion {
     pub height_field: String,
     pub base_field: String,
-    /// Each object's 3D shape is in [`mesh3d::MESH_FIELD`] ([`mesh3d::Mesh3d::pack`]), to stand in
-    /// its place.
-    pub meshes: bool,
 }
 
 /// What a read says when it drops Z or M values (see [`Dataset::zm_dropped`]): from `features` of

@@ -1819,7 +1819,7 @@ fn a_building_in_a_projected_system_keeps_its_3d_shape() {
     let mesh = crate::mesh3d::Mesh3d::unpack(&packed).unwrap();
     assert_eq!(mesh.triangles.len(), 4, "the roof and a wall; the floor is under it");
     assert!((mesh.height() - 5.0).abs() < 1e-4);
-    assert!(report.extrusion.as_ref().is_some_and(|x| x.meshes));
+    assert!(report.extrusion.is_some(), "it stands");
     // In longitude/latitude, footprints only.
     let lonlat = read(
         "house.city.json",
