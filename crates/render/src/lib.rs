@@ -3995,27 +3995,11 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
             layer.projected_in(&flat, &key);
             let layer: &rustgis_map::Layer = layer;
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
-            for m in models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull)) {
-                out.push(ExtrudedShape {
-                    origin: m.at,
-                    center: m.at,
-                    roof: Vec::new(),
-                    roof_indices: Vec::new(),
-                    rings: Vec::new(),
-                    holes: Vec::new(),
-                    metres: 0.0,
-                    height: 0.0,
-                    base_metres: 0.0,
-                    base_height: 0.0,
-                    fill: Rgba::new(255, 255, 255, alpha),
-                    stroke: Rgba::new(0, 0, 0, alpha),
-                    face_culling: false,
-                    lighting: false,
-                    shadows: false,
-                    pitched: None,
-                    mesh: Some(m),
-                });
-            }
+            out.extend(
+                models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull))
+                    .into_iter()
+                    .map(|m| mesh_shape(m, alpha)),
+            );
             let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
             let columns = scene.x.columns(&scene.ds);
             let base = layer.symbol(0);
@@ -4042,7 +4026,11 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
         let styler = layer.styler_with(env.at_scale(Some(scale)));
         let extents = layer.projected_extents();
         let columns = x.columns(&layer.dataset);
-        for (row, g) in layer.thinned_cache(tol).iter().enumerate() {
+        // City objects with their own 3D shapes stand as those, the rest as extruded footprints.
+        let thinned: Vec<Option<&Geometry>> = layer.thinned_cache(tol).iter().collect();
+        let (city, rows) = models::city_meshes(&layer.dataset, &x, &thinned, &rows, |c| flat.ground_per_unit(c) * body);
+        out.extend(city.into_iter().map(|m| mesh_shape(m, alpha)));
+        for (row, g) in thinned.iter().enumerate() {
             let Some(Geometry::Polygon(polys)) = g else { continue };
             if rows.get(row) != Some(&true) {
                 continue;
@@ -4053,6 +4041,29 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
         }
     }
     out
+}
+
+/// A model standing at its point for a tilted view (its triangles in place of rings and a roof).
+fn mesh_shape(m: MeshInstance, alpha: u8) -> ExtrudedShape {
+    ExtrudedShape {
+        origin: m.at,
+        center: m.at,
+        roof: Vec::new(),
+        roof_indices: Vec::new(),
+        rings: Vec::new(),
+        holes: Vec::new(),
+        metres: 0.0,
+        height: 0.0,
+        base_metres: 0.0,
+        base_height: 0.0,
+        fill: Rgba::new(255, 255, 255, alpha),
+        stroke: Rgba::new(0, 0, 0, alpha),
+        face_culling: false,
+        lighting: false,
+        shadows: false,
+        pitched: None,
+        mesh: Some(m),
+    }
 }
 
 /// What [`extruded_shape`] places a feature by: the map's flat projection and body (heights are
@@ -4147,7 +4158,7 @@ fn extrusion_cmds(shapes: &[ExtrudedShape], origin: [f64; 2]) -> Option<Vec<gpu_
                 let color = mesh::premul(colour.with_alpha(s.fill.a()));
                 for q in t {
                     let c = Coord::new(m.at.x + q[0] / mpu, m.at.y + q[1] / mpu);
-                    solid.push(vertex(rel(c, (q[2] / mpu).clamp(-1e9, 1e9)), [0.0; 2], color, [1.0, EXTRUDE_ROOF, 0.0, 0.0]));
+                    solid.push(vertex(rel(c, ((q[2] + m.lift) / mpu).clamp(-1e9, 1e9)), [0.0; 2], color, [1.0, EXTRUDE_ROOF, 0.0, 0.0]));
                 }
                 solid_i.extend([k, k + 1, k + 2]);
             }
@@ -4656,18 +4667,21 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
         let layer: &rustgis_map::Layer = layer;
         let styler = layer.styler_with(env.at_scale(Some(scale)));
         let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
+        // City objects with their own 3D shapes stand as those, the rest as extruded footprints.
+        let mpu = |c: Coord| flat.ground_per_unit(c) * body;
+        let (city, rows) = models::city_meshes(&layer.dataset, &x, &geoms, &rows, mpu);
+        let (cam, ppp) = (view.camera, view.pixels_per_point as f32);
         let draw = |target: &mut Pixmap| {
-            effects::extrude_tilted(
-                target,
-                view,
-                &layer.dataset,
-                &geoms,
-                &rows,
-                &x,
-                |c| flat.ground_per_unit(c) * body,
-                fog,
-                |r| styler.symbol(r),
-            )
+            effects::extrude_tilted(target, view, &layer.dataset, &geoms, &rows, &x, mpu, fog, |r| styler.symbol(r));
+            let project = |c: Coord, z: f64| {
+                let (u, v) = cam.ground_px(c);
+                let up = z / mpu(c).max(1e-9) / cam.res.max(1e-9);
+                let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
+                Some((x as f32 * ppp, y as f32 * ppp))
+            };
+            for (p, c) in models::mesh_paths(&city, project, |c| cam.ground_px(c).1) {
+                target.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+            }
         };
         // Below 1, on a pixmap of its own laid over the map once, so the layer's back walls don't
         // show through its roofs.
@@ -6290,6 +6304,17 @@ fn render_frame(
                     drawn_here = false;
                 } else if let Some(x) = extrude.filter(|_| !matches!(labels_to, Labels::Shared)) {
                     let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
+                    // City objects with their own 3D shapes stand as those, leaning as the rest do.
+                    let (city, rows) = models::city_meshes(ds_ptr, x, &geoms, &rows, |c| flat.ground_per_unit(c) * body);
+                    if !city.is_empty() {
+                        let project = |c: Coord, z: f64| {
+                            let (x, y) = ctx.px(c);
+                            Some((x, y - (z * px_per_m) as f32))
+                        };
+                        for (p, c) in models::mesh_paths(&city, project, |c| f64::from(ctx.px(c).1)) {
+                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                        }
+                    }
                     // The diagrams go over the extruded polygons (#1596): after the spool draws them
                     // all, or straight after these.
                     if let Some(spool) = &mut extrusions {

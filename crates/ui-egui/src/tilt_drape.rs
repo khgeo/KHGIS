@@ -486,7 +486,7 @@ impl TiltDrape {
                 for (t, colour) in m.tris.iter() {
                     let at = |q: &[f64; 3]| {
                         let (u, v) = cam.ground_px(Coord::new(m.at.x + q[0] / mpu, m.at.y + q[1] / mpu));
-                        cam.project_raised(u, v, q[2] / mpu / cam.res.max(1e-9), w, h)
+                        cam.project_raised(u, v, (q[2] + m.lift) / mpu / cam.res.max(1e-9), w, h)
                             .filter(|p| p.0.is_finite() && p.1.is_finite())
                             .map(|p| (v, pos(p)))
                     };

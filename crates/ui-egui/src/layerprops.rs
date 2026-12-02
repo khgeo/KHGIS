@@ -568,6 +568,16 @@ fn extrusion(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
 fn floors_and_roof(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, x: &rustgis_engine::map::effects::Extrusion, numeric: &[String]) {
     use rustgis_engine::map::roof::RoofShape;
     let id = l.id;
+    if l.dataset.field_index("mesh3d").is_some() {
+        let mut on = x.mesh_field.is_some();
+        if ui
+            .checkbox(&mut on, tl!("Their own 3D shapes (CityGML, CityJSON)"))
+            .on_hover_text(tl!("Each object stands with its walls and roofs as the city model has them, instead of an extruded footprint"))
+            .changed()
+        {
+            run(app, "layer.cityShapes", json!({"layer": id, "on": on}));
+        }
+    }
     if ui
         .button(tl!("Buildings in 3D from their fields"))
         .on_hover_text(tl!(

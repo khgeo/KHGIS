@@ -1802,3 +1802,30 @@ fn a_building_of_parts_stands_in_them() {
     let out = read("m.city.json", &installed, None).unwrap();
     assert!(stands_in(&out, "m Building"), "an installation isn't a part");
 }
+
+#[test]
+fn a_building_in_a_projected_system_keeps_its_3d_shape() {
+    let mut v: Json = serde_json::from_slice(&doc(
+        box_vertices(),
+        json!({"b": {"type": "Building", "geometry": [{"type": "Solid", "lod": "2", "boundaries": box_shell()}]}}),
+    ))
+    .unwrap();
+    v["metadata"]["referenceSystem"] = json!("https://www.opengis.net/def/crs/EPSG/0/32648");
+    v["transform"]["translate"] = json!([500000.0, 1280000.0, 3.0]);
+    let out = read("house.city.json", v.to_string().as_bytes(), None).unwrap();
+    let (ds, report) = &out[0];
+    let i = ds.field_index("mesh3d").expect("a field of shapes");
+    let crate::Value::Text(packed) = ds.value(0, i).clone() else { panic!("a shape") };
+    let mesh = crate::mesh3d::Mesh3d::unpack(&packed).unwrap();
+    assert_eq!(mesh.triangles.len(), 4, "the roof and a wall; the floor is under it");
+    assert!((mesh.height() - 5.0).abs() < 1e-4);
+    assert_eq!(report.extrusion.as_ref().and_then(|x| x.mesh_field.as_deref()), Some("mesh3d"));
+    // In longitude/latitude, footprints only.
+    let lonlat = read(
+        "house.city.json",
+        &doc(box_vertices(), json!({"b": {"type": "Building", "geometry": [{"type": "Solid", "lod": "2", "boundaries": box_shell()}]}})),
+        None,
+    )
+    .unwrap();
+    assert!(lonlat[0].0.field_index("mesh3d").is_none());
+}

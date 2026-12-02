@@ -24,6 +24,8 @@ type LayerSystems =
 pub struct Workflow {
     pub section: &'static str,
     pub layer: String,
+    /// Planting Points: every other row shifted half a spacing.
+    pub stagger: bool,
     pub layer2: String,
     pub field: String,
     pub number: String,
@@ -690,6 +692,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("network", "Network Analysis"),
     ("neighborhood", "Neighborhood Explorer"),
     ("simulation", "Simulation"),
+    ("planting", "Planting Points"),
     ("profile", "Data Engineering"),
     ("explore", "Exploratory Analysis"),
     ("similar", "Embeddings"),
@@ -813,7 +816,7 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         | "trend" => &rasters,
         "interpolate" => &points,
         "network" => &lines,
-        "simulation" => &polygons,
+        "simulation" | "planting" => &polygons,
         _ => &features,
     };
     if !inputs.contains(&w.layer) {
@@ -1142,6 +1145,53 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     "analysis.simulate",
                     json!({"layer": app.workflow.layer, "count": num(&app.workflow.number, 100.0), "seed": num(&app.workflow.number2, 42.0)}),
                 );
+            }
+        }
+        "planting" => {
+            heading(ui, "Plants in rows inside fields and orchards");
+            combo(ui, "wf_plant_layer", "Layer", &mut app.workflow.layer, &polygons);
+            const MODELS: [(&str, &str, &str, &str); 8] = [
+                ("rice", "Rice", "0.25", "0.25"),
+                ("cashew", "Cashew", "8", "8"),
+                ("mango", "Mango", "10", "10"),
+                ("sugarPalm", "Sugar palm", "6", "6"),
+                ("coconut", "Coconut", "8", "8"),
+                ("cassava", "Cassava", "1", "1"),
+                ("bokChoy", "Bok choy", "0.3", "0.3"),
+                ("", "Points only", "5", "5"),
+            ];
+            let now = MODELS.iter().find(|m| m.0 == app.workflow.field).map_or("Points only", |m| m.1);
+            egui::ComboBox::from_id_salt("wf_plant_model").selected_text(tl!(now)).width(180.0).show_ui(ui, |ui| {
+                for (id, label, sp, row) in MODELS {
+                    if ui.selectable_label(app.workflow.field == id, tl!(label)).clicked() {
+                        app.workflow.field = id.to_string();
+                        // The usual spacing for the plant.
+                        app.workflow.number = sp.to_string();
+                        app.workflow.number2 = row.to_string();
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tl!("Spacing (m)"));
+                ui.add(egui::TextEdit::singleline(&mut app.workflow.number).hint_text("0.25").desired_width(60.0));
+                ui.label(tl!("Rows (m)"));
+                ui.add(egui::TextEdit::singleline(&mut app.workflow.number2).hint_text("0.25").desired_width(60.0));
+            });
+            ui.checkbox(&mut app.workflow.stagger, tl!("Staggered rows (triangular planting)"));
+            ui.weak(tl!("Rows run along each field's longest side."));
+            if ui.button(tl!("Run")).clicked() {
+                let mut params = json!({
+                    "layer": app.workflow.layer,
+                    "spacing": num(&app.workflow.number, 0.25),
+                    "rowSpacing": num(&app.workflow.number2, num(&app.workflow.number, 0.25)),
+                    "stagger": app.workflow.stagger,
+                    "angle": "auto",
+                    "jitter": 0.08,
+                });
+                if !app.workflow.field.is_empty() {
+                    params["model"] = json!(app.workflow.field);
+                }
+                run(app, "analysis.plantingPoints", params);
             }
         }
         "profile" | "explore" => {
