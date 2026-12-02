@@ -179,6 +179,7 @@ impl Default for PointModel {
             rotation_field: None,
             color: None,
             shadows: false,
+            mesh: None,
         }
     }
 }
