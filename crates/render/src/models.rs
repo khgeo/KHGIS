@@ -118,13 +118,16 @@ pub(crate) fn scene(
 /// stand without theirs.
 pub(crate) const MAX_MESH_TRIANGLES: usize = 1_500_000;
 
+/// A model's triangles (metres east, north and up of its point), each in its shaded colour.
+pub type Posed = std::sync::Arc<Vec<([[f64; 3]; 3], Rgba)>>;
+
 /// A model of one's own standing on a point: where (the map's coordinates), the ground metres
 /// per map unit there, and its triangles (metres east, north and up of the point) in their shaded
 /// colours.
 pub struct MeshInstance {
     pub at: Coord,
     pub m_per_unit: f64,
-    pub tris: std::sync::Arc<Vec<([[f64; 3]; 3], Rgba)>>,
+    pub tris: Posed,
 }
 
 /// The light a model's faces are shaded by (east, north, up), from the north-west above.
@@ -178,7 +181,7 @@ pub(crate) fn meshes(
     let c = model.columns(ds);
     let mut out = Vec::new();
     // Each size and turn posed once, shared by the points that stand so.
-    let mut posed_as: Vec<((u64, u64), std::sync::Arc<Vec<([[f64; 3]; 3], Rgba)>>)> = Vec::new();
+    let mut posed_as: Vec<((u64, u64), Posed)> = Vec::new();
     let (mut drawn, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {

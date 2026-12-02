@@ -694,7 +694,7 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
 /// their average colour, and said.
 fn model_import(s: &mut Session, p: &Value) -> CmdResult {
     use base64::Engine;
-    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel, PointModel};
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel};
     let id = s.layer_id(p)?;
     let l = s.map().layer(id).ok_or("no such layer")?;
     if l.geometry_type() != GeometryType::Point {
@@ -751,7 +751,7 @@ fn model_import(s: &mut Session, p: &Value) -> CmdResult {
     model.mesh = Some(m);
     model.kind_field = None;
     model.height = height;
-    with(s, p, |l| l.model = Some(model as PointModel))?;
+    with(s, p, |l| l.model = Some(model))?;
     Ok(json!({"name": name, "triangles": triangles, "height": natural}))
 }
 
