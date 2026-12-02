@@ -67097,7 +67097,7 @@ fn points_stand_as_imported_models_and_osm_buildings_rise() {
     let mut b = rustgis_data::Dataset::new(
         "OSM buildings",
         rustgis_data::GeometryType::Polygon,
-        ["building", "building:levels", "roof:shape"].iter().map(|n| rustgis_data::Field::new(n, rustgis_data::FieldType::Text)).collect(),
+        ["building", "building:levels", "roof:shape"].iter().map(|n| rustgis_data::Field::new(*n, rustgis_data::FieldType::Text)).collect(),
     );
     let sq = rustgis_data::Geometry::Polygon(vec![vec![vec![
         rustgis_geom::Coord::new(104.92, 11.55),
