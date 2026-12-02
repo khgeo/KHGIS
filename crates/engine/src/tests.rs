@@ -66738,7 +66738,11 @@ fn khgis_geology_poster_adds_cambodias_geology_with_khmer_names_and_an_atlas() {
     assert_eq!(out["geology"].as_str(), Some("ភូគព្ភសាស្ត្រកម្ពុជា ២០០៦"), "{out}");
     assert_eq!(out["units"].as_array().unwrap().len(), 22);
     let g = s.map().layer_by_name("ភូគព្ភសាស្ត្រកម្ពុជា ២០០៦").unwrap();
-    assert!(g.shadow.is_some(), "the raised model's shadow");
+    assert!(g.shadow.is_none(), "the plinth under it casts the shadow");
+    let plinth = s.map().layer_by_name("ផ្ទាំងគំរូ").expect("the plinth");
+    assert!(plinth.shadow.is_some(), "the raised model's shadow");
+    let sea = s.map().layer_by_name("ឈូងសមុទ្រថៃ").expect("the Gulf of Thailand's panel");
+    assert!(sea.shadow.is_some(), "the sea panel raised too");
     let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
     assert!(text.contains("មាត្រដ្ឋានពេលវេលាភូគព្ភសាស្ត្រ"), "the time scale");
     assert!(text.contains("ផែនទីភូគព្ភសាស្ត្រកម្ពុជា") && text.contains("GEOLOGIC MAP OF CAMBODIA"), "Cambodia's titles");
