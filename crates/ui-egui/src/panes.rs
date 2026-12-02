@@ -6675,7 +6675,7 @@ fn class_symbol_menu(
     egui::Grid::new("class_symbol_menu").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         if g == GeometryType::Polygon {
             let input_label = ui.label(tl!("Fill style"));
-            if let Some(b) = crate::brush::combo(ui, "class_fill_style", brush, Some(input_label.id)) {
+            if let Some(b) = crate::brush::combo(ui, egui::Id::new("class_fill_style"), brush, Some(input_label.id)) {
                 let mut q = with("fills", Value::Null);
                 if let Some(o) = q.as_object_mut() {
                     o.remove("fills");

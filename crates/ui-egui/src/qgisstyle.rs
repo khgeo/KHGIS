@@ -430,7 +430,9 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let input_label = ui.label(tl!("Fill style"));
-                    if let Some(b) = crate::brush::combo(ui, ("qgis_fill_style", l.id), crate::brush::of_layer(l), Some(input_label.id)) {
+                    if let Some(b) =
+                        crate::brush::combo(ui, egui::Id::new(("qgis_fill_style", l.id)), crate::brush::of_layer(l), Some(input_label.id))
+                    {
                         crate::brush::set_layer(app, l, b);
                     }
                 });
