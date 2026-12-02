@@ -66690,6 +66690,12 @@ fn khgis_contours_ring_a_hill_and_auto_style_draws_them() {
     let id = l.id;
     let style = s.run("layer.autoStyle", &json!({"layer": id})).unwrap();
     assert_eq!(style["role"].as_str(), Some("contours"), "{style}");
+    // The index contours' heights along their lines, each cutting its line round it.
+    let l = s.map().layer(id).unwrap();
+    assert!(l.labels.enabled && l.labels.default.field == "elev", "{style}");
+    assert!(l.labels.default.mask.as_ref().is_some_and(|m| m.layers.is_empty() && m.size > 0.0), "a mask on its own line");
+    assert!(l.labels.default.where_.as_deref().is_some_and(|w| w.contains("index")), "index contours alone");
+    assert!(matches!(l.labels.default.query(&l.dataset), Some(Some(_))), "a clause that reads");
     assert!(s.run("raster.contours", &json!({"layer": "SRTM hill", "interval": -1})).is_err());
     assert!(s.run("raster.contours", &json!({"layer": "SRTM hill", "interval": 0.1})).is_err(), "4,000 levels");
 }
@@ -66755,4 +66761,24 @@ fn khgis_spot_heights_find_the_hill_top() {
     let style = s.run("layer.autoStyle", &json!({"layer": l.id})).unwrap();
     assert_eq!(style["role"].as_str(), Some("spot_height"), "{style}");
     assert!(s.run("raster.spotHeights", &json!({"layer": "SRTM hill", "rise": 1000})).is_err());
+}
+
+#[test]
+fn label_masks_name_the_layers_they_cut() {
+    let mut s = Session::new(Project::default());
+    s.run("layer.addDataText", &json!({"fileName": "roads.geojson", "text": r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"A"},"geometry":{"type":"LineString","coordinates":[[0,0],[1,1]]}}]}"#})).unwrap();
+    s.run("layer.addDataText", &json!({"fileName": "rivers.geojson", "text": r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"R"},"geometry":{"type":"LineString","coordinates":[[0,1],[1,0]]}}]}"#})).unwrap();
+    let out = s.run("labels.mask", &json!({"layer": "roads"})).unwrap();
+    assert_eq!(out, json!({"size": 1.5, "opacity": 1.0, "layers": []}), "its own layer by default");
+    let out = s.run("labels.mask", &json!({"layer": "roads", "size": 3, "opacity": 0.5, "layers": ["RIVERS", "roads"]})).unwrap();
+    assert_eq!(out["layers"], json!(["rivers", "roads"]), "kept by the layers' own names");
+    // Saved and read back with the project.
+    let text = serde_json::to_string(&s.project).unwrap();
+    let back: Project = serde_json::from_str(&text).unwrap();
+    let mask = back.maps[0].layer_by_name("roads").unwrap().labels.default.mask.clone().unwrap();
+    assert_eq!((mask.size, mask.opacity), (3.0, 0.5));
+    assert!(s.run("labels.mask", &json!({"layer": "roads", "size": 99})).is_err());
+    assert!(s.run("labels.mask", &json!({"layer": "roads", "layers": ["nowhere"]})).is_err());
+    assert_eq!(s.run("labels.mask", &json!({"layer": "roads", "on": false})).unwrap(), Value::Null);
+    assert!(s.map().layer_by_name("roads").unwrap().labels.default.mask.is_none());
 }

@@ -3177,6 +3177,10 @@ pub struct LabelClass {
     /// size and colour above alone).
     #[serde(default, skip_serializing_if = "crate::label_by::LabelBy::is_empty", deserialize_with = "crate::label_by::de_label_by")]
     pub by: crate::label_by::LabelBy,
+    /// A mask round its letters, as QGIS's label mask: where its labels are, the layers it names
+    /// are cut away (a contour's number reads clean of its line); none masks nothing.
+    #[serde(default, deserialize_with = "de_mask", skip_serializing_if = "Option::is_none")]
+    pub mask: Option<LabelMask>,
 }
 
 /// A label moved by hand: its feature's id, and where its text is centred, in the layer's
@@ -3378,6 +3382,66 @@ pub fn wrapped(text: &str, wrap_char: Option<&str>, wrap_length: u32) -> String 
 
 /// How far a label's offset moves it each way (points).
 pub const LABEL_OFFSET: std::ops::RangeInclusive<f64> = -200.0..=200.0;
+
+/// The largest a label mask reaches beyond the letters (points).
+pub const MAX_MASK_SIZE: f32 = 20.0;
+/// The most layers one label mask cuts.
+pub const MAX_MASKED_LAYERS: usize = 32;
+
+/// A label class's mask (QGIS's label mask): round each letter, `size` points beyond it, the
+/// `layers` it names (by name; none: the labels' own layer) are cut away, `opacity` of the way
+/// (1 clean through, 0.5 half faded).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LabelMask {
+    #[serde(default = "mask_size")]
+    pub size: f32,
+    #[serde(default = "mask_opacity")]
+    pub opacity: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+}
+
+fn mask_size() -> f32 {
+    1.5
+}
+
+fn mask_opacity() -> f32 {
+    1.0
+}
+
+impl Default for LabelMask {
+    fn default() -> Self {
+        LabelMask { size: mask_size(), opacity: mask_opacity(), layers: Vec::new() }
+    }
+}
+
+impl LabelMask {
+    /// Within its ranges: a size from 0 to [`MAX_MASK_SIZE`], an opacity from 0 to 1, at most
+    /// [`MAX_MASKED_LAYERS`] layers, each named once (case aside).
+    pub fn clamped(mut self) -> LabelMask {
+        self.size = if self.size.is_finite() { self.size.clamp(0.0, MAX_MASK_SIZE) } else { mask_size() };
+        self.opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { mask_opacity() };
+        let mut names: Vec<String> = Vec::new();
+        for n in self.layers {
+            let n = n.trim().to_string();
+            if !n.is_empty() && names.len() < MAX_MASKED_LAYERS && !names.iter().any(|o| o.eq_ignore_ascii_case(&n)) {
+                names.push(n);
+            }
+        }
+        self.layers = names;
+        self
+    }
+
+    /// Whether it cuts the layer `name`, its labels being `own`'s.
+    pub fn cuts(&self, own: &str, name: &str) -> bool {
+        if self.layers.is_empty() { own.eq_ignore_ascii_case(name) } else { self.layers.iter().any(|n| n.eq_ignore_ascii_case(name)) }
+    }
+}
+
+/// A label class's mask; one that doesn't read is none.
+fn de_mask<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<LabelMask>, D::Error> {
+    Ok(lenient::<D, LabelMask>(d)?.map(LabelMask::clamped))
+}
 
 /// A rectangle behind a label's text, as QGIS's rectangle background: the text's block grown by
 /// its padding, filled and outlined, its corners rounded.
@@ -3964,6 +4028,7 @@ impl LabelClass {
             stretch: None,
             moved: Vec::new(),
             by: Default::default(),
+            mask: None,
         }
     }
 
