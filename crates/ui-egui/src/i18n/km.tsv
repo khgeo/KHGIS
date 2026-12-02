@@ -2134,3 +2134,13 @@ Height by	កម្ពស់តាម
 Turn by	បង្វិលតាម
 A height for every model instead of each one's usual height	កម្ពស់ដូចគ្នាសម្រាប់គំរូទាំងអស់ ជំនួសកម្ពស់ធម្មតារបស់វា
 The model's main colour: a crown's, a car's body	ពណ៌សំខាន់របស់គំរូ៖ ស្លឹកឈើ ឬតួរថយន្ត
+Import Model…	នាំចូលគំរូ…
+A .glb or .obj model of your own (Rupa 3D Studio's, SketchUp's, Blender's) on every point	គំរូ .glb ឬ .obj ផ្ទាល់ខ្លួន (ពី Rupa 3D Studio, SketchUp, Blender) លើចំណុចនីមួយៗ
+Import a 3D model	នាំចូលគំរូ 3D
+3D models	គំរូ 3D
+Make one in Rupa 3D Studio ↗	បង្កើតនៅ Rupa 3D Studio ↗
+Rice, cashew, palms and other Cambodian trees and crops: export a GLB, then Import Model	ស្រូវ ស្វាយចន្ទី ត្នោត និងដើមឈើ ដំណាំកម្ពុជាផ្សេងៗ៖ នាំចេញ GLB រួចចុច នាំចូលគំរូ
+{name}: {n} triangles	{name}៖ ត្រីកោណ {n}
+Use built-in models	ប្រើគំរូដែលមានស្រាប់
+Buildings in 3D from their fields	អគារ 3D ពីវាលរបស់វា
+Reads OpenStreetMap's, Overture's or CityJSON's fields: height, floors, base, roof shape, roof height and building type	អានវាលរបស់ OpenStreetMap, Overture ឬ CityJSON៖ កម្ពស់ ជាន់ មូលដ្ឋាន រាងដំបូល កម្ពស់ដំបូល និងប្រភេទអគារ

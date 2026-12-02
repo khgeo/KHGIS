@@ -358,6 +358,35 @@ fn models_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
             .labelled_by(input_label.id)
             .on_hover_text(tl!("Stand a 3D model on each point, as CityEngine's 3D symbols; tilt the map to see them in 3D"));
     });
+    ui.horizontal(|ui| {
+        #[cfg(not(target_arch = "wasm32"))]
+        if ui
+            .button(tl!("Import Model…"))
+            .on_hover_text(tl!("A .glb or .obj model of your own (Rupa 3D Studio's, SketchUp's, Blender's) on every point"))
+            .clicked()
+            && let Some(path) = crate::filedialog::FileDialog::new()
+                .set_title(tl!("Import a 3D model"))
+                .add_filter(tl!("3D models"), &["glb", "obj"])
+                .pick_file()
+        {
+            run(app, "layer.modelImport", json!({"layer": id, "path": path.display().to_string()}));
+        }
+        ui.add(
+            egui::Hyperlink::from_label_and_url(tl!("Make one in Rupa 3D Studio ↗"), "https://khgeo.github.io/rupa-3d/")
+                .open_in_new_tab(true),
+        )
+        .on_hover_text(tl!("Rice, cashew, palms and other Cambodian trees and crops: export a GLB, then Import Model"));
+    });
+    if let Some(mesh) = m.as_ref().and_then(|m| m.mesh.as_ref()) {
+        let (name, n) = (mesh.name.clone(), mesh.triangles.to_string());
+        ui.horizontal(|ui| {
+            ui.weak(crate::i18n::fmt("{name}: {n} triangles", &[("name", &name), ("n", &n)]));
+            if ui.small_button(tl!("Use built-in models")).clicked() {
+                let kind = m.as_ref().map_or("tree", |m| m.kind.name());
+                run(app, "layer.model", json!({"layer": id, "model": kind, "mesh": null}));
+            }
+        });
+    }
     let Some(m) = m else { return };
     let pick = |app: &mut RustGisApp, ui: &mut Ui, salt: &str, label: &str, key: &str, now: Option<String>, list: &[String], none: &str| {
         ui.horizontal(|ui| {
@@ -487,6 +516,15 @@ fn extrusion(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
 fn floors_and_roof(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, x: &rustgis_engine::map::effects::Extrusion, numeric: &[String]) {
     use rustgis_engine::map::roof::RoofShape;
     let id = l.id;
+    if ui
+        .button(tl!("Buildings in 3D from their fields"))
+        .on_hover_text(tl!(
+            "Reads OpenStreetMap's, Overture's or CityJSON's fields: height, floors, base, roof shape, roof height and building type"
+        ))
+        .clicked()
+    {
+        run(app, "layer.buildings3d", json!({"layer": id}));
+    }
     ui.horizontal(|ui| {
         let input_label = ui.label(tl!("Building types"));
         let by = x.types.as_ref().map(|t| t.field.clone());

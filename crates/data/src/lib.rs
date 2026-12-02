@@ -38,6 +38,7 @@ pub mod loss;
 pub mod mapinfo;
 pub mod mbtiles;
 pub mod memory;
+pub mod mesh3d;
 pub mod ogc;
 pub mod osm;
 pub mod photo;
