@@ -23,6 +23,7 @@ pub mod models;
 pub mod palette;
 pub mod paths;
 pub mod planets;
+pub mod plants;
 pub mod presentation;
 pub mod projection;
 pub mod qgis;

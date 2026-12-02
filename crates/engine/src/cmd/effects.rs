@@ -40,7 +40,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(need_points)
-            .params(r#"{"layer"?, "model"?: "tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "mesh"?: null (drops an imported model: the built-in ones again)} → the model"#),
+            .params(r#"{"layer"?, "model"?: "rice"|"cashew"|"mango"|"tamarind"|"sugarPalm"|"coconut"|"pine"|"cassava"|"bokChoy"|"tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "growth"?: number|text|null (a grown plant's growth: rice's stage, germ, leaf, tiller, elong, boot, flower, milk, mature or stubble, or 0 to 8; a cashew's age in years; cassava's or bok choy's growth, 0 to 1 or a percentage), "growthField"?: a field of each point's growth|null, "mesh"?: null (drops an imported model: the built-in ones again)} → the model. Rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava and bokChoy are grown as Rupa 3D Studio grows them"#),
         C::new("layer.blend", "Layer Blend", "Style › Effects", |s, p| {
             let m = ps(p, "mode").ok_or("mode is required")?;
             let mode = Blend::from_code(m).ok_or_else(|| format!("unknown blend mode '{m}'"))?;
@@ -633,9 +633,9 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     }
     let mut m = l.model.clone().unwrap_or_default();
     if let Some(v) = p.get("model") {
-        let n = v.as_str().ok_or("model is tree, palm, conifer, bush, streetLight, powerPole, car or person")?;
-        m.kind = ModelKind::parse(n)
-            .ok_or_else(|| format!("unknown model '{n}': tree, palm, conifer, bush, streetLight, powerPole, car or person"))?;
+        let all = "rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava, bokChoy, tree, palm, conifer, bush, streetLight, powerPole, car or person";
+        let n = v.as_str().ok_or_else(|| format!("model is {all}"))?;
+        m.kind = ModelKind::parse(n).ok_or_else(|| format!("unknown model '{n}': {all}"))?;
     }
     if let Some(f) = field_param(p, "field")? {
         m.kind_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
@@ -666,6 +666,27 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(v) = b(p, "shadows") {
         m.shadows = v;
     }
+    match p.get("growth") {
+        None => {}
+        Some(Value::Null) => m.growth = None,
+        Some(Value::String(t)) => {
+            let g = if m.kind == ModelKind::Rice {
+                rustgis_map::plants::rice_stage(t).map(|v| v as f64)
+            } else {
+                t.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|v| v.is_finite())
+            };
+            m.growth =
+                Some(g.ok_or_else(|| format!("unknown growth '{t}': a rice stage (germ … stubble, or 0 to 8), an age or a growth"))?);
+        }
+        Some(v) => {
+            m.growth = Some(
+                v.as_f64().filter(|g| g.is_finite() && (0.0..=200.0).contains(g)).ok_or("growth is 0 to 200, a stage's name, or null")?,
+            );
+        }
+    }
+    if let Some(f) = field_param(p, "growthField")? {
+        m.growth_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
     match p.get("mesh") {
         None => {}
         Some(Value::Null) => m.mesh = None,
@@ -683,6 +704,7 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     let out = json!({
         "model": m.kind.name(), "field": m.kind_field, "height": m.height, "heightField": m.height_field,
         "rotationField": m.rotation_field, "color": m.color.map(|c| c.hex()), "shadows": m.shadows,
+        "growth": m.growth, "growthField": m.growth_field,
     });
     let keep: PointModel = m;
     with(s, p, |l| l.model = Some(keep))?;

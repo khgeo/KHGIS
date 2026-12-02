@@ -23,11 +23,75 @@ pub enum ModelKind {
     PowerPole,
     Car,
     Person,
+    // Grown as Rupa 3D Studio grows them (`crate::plants`).
+    Rice,
+    Cashew,
+    Mango,
+    Tamarind,
+    SugarPalm,
+    Coconut,
+    Pine,
+    Cassava,
+    BokChoy,
 }
 
 impl ModelKind {
-    pub const ALL: [ModelKind; 8] =
-        [Self::Tree, Self::Palm, Self::Conifer, Self::Bush, Self::StreetLight, Self::PowerPole, Self::Car, Self::Person];
+    pub const ALL: [ModelKind; 17] = [
+        Self::Rice,
+        Self::Cashew,
+        Self::Mango,
+        Self::Tamarind,
+        Self::SugarPalm,
+        Self::Coconut,
+        Self::Pine,
+        Self::Cassava,
+        Self::BokChoy,
+        Self::Tree,
+        Self::Palm,
+        Self::Conifer,
+        Self::Bush,
+        Self::StreetLight,
+        Self::PowerPole,
+        Self::Car,
+        Self::Person,
+    ];
+
+    /// The plant it grows as, for Rupa 3D Studio's plants; `None` for the simple models.
+    pub fn plant(self) -> Option<crate::plants::Plant> {
+        use crate::plants::Plant;
+        Some(match self {
+            Self::Rice => Plant::Rice,
+            Self::Cashew => Plant::Cashew,
+            Self::Mango => Plant::Mango,
+            Self::Tamarind => Plant::Tamarind,
+            Self::SugarPalm => Plant::SugarPalm,
+            Self::Coconut => Plant::Coconut,
+            Self::Pine => Plant::Pine,
+            Self::Cassava => Plant::Cassava,
+            Self::BokChoy => Plant::BokChoy,
+            _ => return None,
+        })
+    }
+
+    /// What its growth means, for the form: a rice stage, a tree's age, a crop's growth.
+    pub fn growth_label(self) -> Option<&'static str> {
+        match self {
+            Self::Rice => Some("Growth stage"),
+            Self::Cashew => Some("Age (years)"),
+            Self::Cassava | Self::BokChoy => Some("Growth (%)"),
+            _ => None,
+        }
+    }
+
+    /// Its growth when none is given: mature rice, an 8-year-old cashew, a crop 80% grown.
+    pub fn default_growth(self) -> f64 {
+        match self {
+            Self::Rice => 7.0,
+            Self::Cashew => 8.0,
+            Self::Cassava | Self::BokChoy => 0.8,
+            _ => 0.0,
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -39,19 +103,37 @@ impl ModelKind {
             Self::PowerPole => "powerPole",
             Self::Car => "car",
             Self::Person => "person",
+            Self::Rice => "rice",
+            Self::Cashew => "cashew",
+            Self::Mango => "mango",
+            Self::Tamarind => "tamarind",
+            Self::SugarPalm => "sugarPalm",
+            Self::Coconut => "coconut",
+            Self::Pine => "pine",
+            Self::Cassava => "cassava",
+            Self::BokChoy => "bokChoy",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Tree => "Tree",
-            Self::Palm => "Sugar palm",
+            Self::Palm => "Palm (simple)",
             Self::Conifer => "Conifer",
             Self::Bush => "Bush",
             Self::StreetLight => "Street light",
             Self::PowerPole => "Power pole",
             Self::Car => "Car",
             Self::Person => "Person",
+            Self::Rice => "Rice",
+            Self::Cashew => "Cashew",
+            Self::Mango => "Mango",
+            Self::Tamarind => "Tamarind",
+            Self::SugarPalm => "Sugar palm",
+            Self::Coconut => "Coconut",
+            Self::Pine => "Pine",
+            Self::Cassava => "Cassava",
+            Self::BokChoy => "Bok choy",
         }
     }
 
@@ -61,8 +143,17 @@ impl ModelKind {
         let s = s.trim().to_ascii_lowercase().replace([' ', '-', '_'], "");
         Some(match s.as_str() {
             "tree" | "broadleaf" | "broadleaved" | "deciduous" | "ដើមឈើ" | "ឈើ" => Self::Tree,
-            "palm" | "sugarpalm" | "palmtree" | "coconut" | "ដើមត្នោត" | "ត្នោត" | "ដូង" => Self::Palm,
-            "conifer" | "needleleaved" | "pine" | "ស្រល់" => Self::Conifer,
+            "palm" | "palmtree" | "palmsimple" => Self::Palm,
+            "sugarpalm" | "borassus" | "ដើមត្នោត" | "ត្នោត" => Self::SugarPalm,
+            "coconut" | "coconutpalm" | "ដើមដូង" | "ដូង" => Self::Coconut,
+            "conifer" | "needleleaved" => Self::Conifer,
+            "pine" | "pinetree" | "ស្រល់" | "ដើមស្រល់" => Self::Pine,
+            "rice" | "paddy" | "riceplant" | "ស្រូវ" | "ដើមស្រូវ" => Self::Rice,
+            "cashew" | "cashewtree" | "ស្វាយចន្ទី" => Self::Cashew,
+            "mango" | "mangotree" | "ស្វាយ" | "ដើមស្វាយ" => Self::Mango,
+            "tamarind" | "អំពិល" | "ដើមអំពិល" => Self::Tamarind,
+            "cassava" | "manioc" | "ដំឡូងមី" => Self::Cassava,
+            "bokchoy" | "pakchoi" | "ស្ពៃ" | "ស្ពៃចង្កឹះ" => Self::BokChoy,
             "bush" | "shrub" | "scrub" | "គុម្ពោត" => Self::Bush,
             "streetlight" | "streetlamp" | "lamp" | "ភ្លើងបំភ្លឺផ្លូវ" => Self::StreetLight,
             "powerpole" | "pole" | "utilitypole" | "tower" | "បង្គោលភ្លើង" => Self::PowerPole,
@@ -83,6 +174,15 @@ impl ModelKind {
             Self::PowerPole => 10.0,
             Self::Car => 1.5,
             Self::Person => 1.7,
+            Self::Rice => 1.0,
+            Self::Cashew => 5.0,
+            Self::Mango => 10.0,
+            Self::Tamarind => 12.0,
+            Self::SugarPalm => 15.0,
+            Self::Coconut => 12.0,
+            Self::Pine => 15.0,
+            Self::Cassava => 2.0,
+            Self::BokChoy => 0.3,
         }
     }
 
@@ -97,6 +197,8 @@ impl ModelKind {
             Self::PowerPole => Rgba::rgb(150, 150, 145),
             Self::Car => Rgba::rgb(192, 57, 43),
             Self::Person => Rgba::rgb(52, 101, 164),
+            // A grown plant keeps its own colours.
+            _ => Rgba::rgb(70, 120, 50),
         }
     }
 }
@@ -124,6 +226,13 @@ pub struct PointModel {
     /// The models cast shadows on the map.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shadows: bool,
+    /// How far a grown plant has grown: a rice stage (0 germination to 8 stubble), a cashew's age
+    /// in years, a crop's growth from 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub growth: Option<f64>,
+    /// Each point's growth from this field (a rice stage's name or number, an age, a growth).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub growth_field: Option<String>,
     /// A model of one's own (a `.glb` or `.obj`: Rupa 3D Studio's, SketchUp's, Blender's), in
     /// place of the built-in ones, for every point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +288,8 @@ impl Default for PointModel {
             rotation_field: None,
             color: None,
             shadows: false,
+            growth: None,
+            growth_field: None,
             mesh: None,
         }
     }
@@ -190,6 +301,7 @@ pub struct ModelColumns {
     pub kind: Option<usize>,
     pub height: Option<usize>,
     pub rotation: Option<usize>,
+    pub growth: Option<usize>,
 }
 
 /// The most metres a model stands.
@@ -198,7 +310,38 @@ pub const MAX_MODEL_HEIGHT: f64 = 500.0;
 impl PointModel {
     pub fn columns(&self, ds: &rustgis_data::Dataset) -> ModelColumns {
         let f = |n: &Option<String>| n.as_deref().and_then(|n| ds.field_index(n));
-        ModelColumns { kind: f(&self.kind_field), height: f(&self.height_field), rotation: f(&self.rotation_field) }
+        ModelColumns {
+            kind: f(&self.kind_field),
+            height: f(&self.height_field),
+            rotation: f(&self.rotation_field),
+            growth: f(&self.growth_field),
+        }
+    }
+
+    /// Point `row`'s height (metres) when the layer or its field sets one.
+    pub fn height_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns) -> Option<f64> {
+        c.height
+            .and_then(|i| ds.value(row, i).as_f64())
+            .or(self.height)
+            .filter(|h| h.is_finite() && *h > 0.0)
+            .map(|h| h.min(MAX_MODEL_HEIGHT))
+    }
+
+    /// Point `row`'s growth for `kind`: a rice stage (0 to 8, from a stage's name or number), a
+    /// cashew's age in years, a crop's growth from 0 to 1 (a percentage past 1 is read as one).
+    pub fn growth_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns, kind: ModelKind) -> f64 {
+        let text = c.growth.map(|i| ds.value(row, i).to_string());
+        let g = match (kind, text.as_deref()) {
+            (ModelKind::Rice, Some(t)) => crate::plants::rice_stage(t).map(|s| s as f64),
+            (_, Some(t)) => t.trim().parse::<f64>().ok().filter(|v| v.is_finite()),
+            _ => None,
+        }
+        .or(self.growth)
+        .unwrap_or(kind.default_growth());
+        match kind {
+            ModelKind::Cassava | ModelKind::BokChoy if g > 1.0 => (g / 100.0).clamp(0.0, 1.0),
+            _ => g,
+        }
     }
 
     /// Point `row`'s model, its height (metres) and turn (degrees clockwise from north); `None`
@@ -302,7 +445,8 @@ pub fn parts(kind: ModelKind, height: f64, turn: f64, color: Option<Rgba>) -> Ve
             p(rect(0.0, 0.0, 0.4, 0.25), 0.0, 0.85, RoofShape::Flat, 0.0, Rgba::rgb(60, 60, 70)),
             p(rect(0.0, 0.0, 0.45, 0.28), 0.85, 0.6, RoofShape::Flat, 0.0, main),
             p(round(0.0, 0.0, 0.12, 6), 1.45, 0.15, RoofShape::Pyramid, 0.1, Rgba::rgb(214, 170, 130)),
-        ],
+        ], // Grown plants are meshes (`crate::plants`), not parts.
+        _ => Vec::new(),
     };
     let (c, s) = ((-turn).to_radians().cos(), (-turn).to_radians().sin());
     for part in &mut v {
@@ -325,13 +469,19 @@ mod tests {
     #[test]
     fn models_stand_as_high_as_asked() {
         for kind in ModelKind::ALL {
+            assert_eq!(ModelKind::parse(kind.name()), Some(kind));
+            if kind.plant().is_some() {
+                assert!(parts(kind, 1.0, 0.0, None).is_empty());
+                continue;
+            }
             let top = |h: f64| parts(kind, h, 0.0, None).iter().map(|p| p.base + p.height + p.roof_height).fold(0.0, f64::max);
             let usual = top(kind.height());
             assert!((usual - kind.height()).abs() / kind.height() < 0.15, "{kind:?} stands about its height: {usual}");
             assert!((top(kind.height() * 2.0) - usual * 2.0).abs() < 1e-9, "{kind:?} scales");
             assert_eq!(ModelKind::parse(kind.name()), Some(kind));
         }
-        assert_eq!(ModelKind::parse("ដើមត្នោត"), Some(ModelKind::Palm));
+        assert_eq!(ModelKind::parse("ដើមត្នោត"), Some(ModelKind::SugarPalm));
+        assert_eq!(ModelKind::parse("ស្រូវ"), Some(ModelKind::Rice));
         assert_eq!(ModelKind::parse("street_lamp"), Some(ModelKind::StreetLight));
     }
 

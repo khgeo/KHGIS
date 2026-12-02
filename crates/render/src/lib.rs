@@ -3995,30 +3995,26 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
             layer.projected_in(&flat, &key);
             let layer: &rustgis_map::Layer = layer;
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
-            if model.mesh.is_some() {
-                for m in models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull))
-                {
-                    out.push(ExtrudedShape {
-                        origin: m.at,
-                        center: m.at,
-                        roof: Vec::new(),
-                        roof_indices: Vec::new(),
-                        rings: Vec::new(),
-                        holes: Vec::new(),
-                        metres: 0.0,
-                        height: 0.0,
-                        base_metres: 0.0,
-                        base_height: 0.0,
-                        fill: Rgba::new(255, 255, 255, alpha),
-                        stroke: Rgba::new(0, 0, 0, alpha),
-                        face_culling: false,
-                        lighting: false,
-                        shadows: false,
-                        pitched: None,
-                        mesh: Some(m),
-                    });
-                }
-                continue;
+            for m in models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull)) {
+                out.push(ExtrudedShape {
+                    origin: m.at,
+                    center: m.at,
+                    roof: Vec::new(),
+                    roof_indices: Vec::new(),
+                    rings: Vec::new(),
+                    holes: Vec::new(),
+                    metres: 0.0,
+                    height: 0.0,
+                    base_metres: 0.0,
+                    base_height: 0.0,
+                    fill: Rgba::new(255, 255, 255, alpha),
+                    stroke: Rgba::new(0, 0, 0, alpha),
+                    face_culling: false,
+                    lighting: false,
+                    shadows: false,
+                    pitched: None,
+                    mesh: Some(m),
+                });
             }
             let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
             let columns = scene.x.columns(&scene.ds);
@@ -4615,11 +4611,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
             let cull = view.camera.extent(view.width, view.height).padded(0.3, 0.0);
             let mpu = |c: Coord| flat.ground_per_unit(c) * body;
             let instances = models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull));
-            let scene = if model.mesh.is_some() {
-                None
-            } else {
-                Some(models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull)))
-            };
+            let scene = Some(models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull)));
             let base = layer.symbol(0);
             let cam = view.camera;
             let ppp = view.pixels_per_point as f32;
@@ -6271,21 +6263,18 @@ fn render_frame(
                     } else if !matches!(labels_to, Labels::Shared) {
                         let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
                         let mpu = |c: Coord| flat.ground_per_unit(c) * body;
-                        if model.mesh.is_some() {
-                            let instances = models::meshes(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
-                            let project = |c: Coord, z: f64| {
-                                let (x, y) = ctx.px(c);
-                                Some((x, y - (z * px_per_m) as f32))
-                            };
-                            for (p, c) in models::mesh_paths(&instances, project, |c| f64::from(ctx.px(c).1)) {
-                                dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-                            }
-                        } else {
-                            let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
-                            let parts = scene.geoms();
-                            let all = vec![true; parts.len()];
-                            let base = styler.symbol(0);
-                            effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
+                        let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
+                        let parts = scene.geoms();
+                        let all = vec![true; parts.len()];
+                        let base = styler.symbol(0);
+                        effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
+                        let instances = models::meshes(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
+                        let project = |c: Coord, z: f64| {
+                            let (x, y) = ctx.px(c);
+                            Some((x, y - (z * px_per_m) as f32))
+                        };
+                        for (p, c) in models::mesh_paths(&instances, project, |c| f64::from(ctx.px(c).1)) {
+                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
                         }
                     }
                 } else if let Some(a) = aggregate {
