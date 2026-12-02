@@ -2064,3 +2064,10 @@ Offset Y	រំកិល Y
 Draw callouts	គូរបន្ទាត់ចង្អុល
 Longest line	បន្ទាត់វែងបំផុត
 The line is drawn in the label's colour over its halo.	បន្ទាត់ត្រូវបានគូរជាពណ៌ស្លាក ពីលើរង្វង់ពន្លឺរបស់វា។
+Bomb–Soil Dot Map	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី
+Download Data and Build the Map	ទាញយកទិន្នន័យ ហើយបង្កើតផែនទី
+Build From the Loaded Layers	បង្កើតពីស្រទាប់ដែលបានផ្ទុក
+The Bomb–Soil Dot Map's data is still downloading	ទិន្នន័យផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី កំពុងទាញយកនៅឡើយ
+Bomb–Soil Dot Map: downloading the bombing sites and the soil fertility map…	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី៖ កំពុងទាញយកទីតាំងទម្លាក់គ្រាប់បែក និងផែនទីជីជាតិដី…
+Bomb–Soil Dot Map: {cells} cells, {tonnes} million tonnes	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី៖ {cells} ក្រឡា, {tonnes} លានតោន
+the answer isn't text	ចម្លើយមិនមែនជាអត្ថបទ

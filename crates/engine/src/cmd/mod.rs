@@ -3,6 +3,7 @@
 pub mod arcgis;
 pub mod bivariate;
 pub(crate) mod block_model;
+pub mod bombsoil;
 pub mod catalogs;
 pub mod clipboard;
 pub mod connections;
@@ -146,6 +147,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(khgis::commands());
     v.extend(topo::commands());
     v.extend(bivariate::commands());
+    v.extend(bombsoil::commands());
     v.extend(library::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());

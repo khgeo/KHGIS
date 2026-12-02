@@ -21,6 +21,7 @@ mod assistantpictures;
 mod autosave;
 mod backstage;
 mod bivariateui;
+mod bombsoilui;
 mod bookmarkpane;
 mod brush;
 mod catalogsui;
@@ -4581,6 +4582,11 @@ impl RustGisApp {
                 st.then_topo = p.get("topo").and_then(Value::as_bool).unwrap_or(false);
                 khdata::load(self)?;
             }
+            "ui.bombSoil" => {
+                // The Bomb–Soil Dot Map: its data fetched in the background where missing, then built.
+                let lang = p.get("lang").and_then(Value::as_str).unwrap_or("en").to_string();
+                bombsoilui::start(self, &lang)?;
+            }
             "ui.overtureInView" => {
                 // Overture's features where the map is, in the background (Sat2Topo's buildings).
                 let theme = p.get("theme").and_then(Value::as_str).unwrap_or("buildings").to_string();
@@ -7758,6 +7764,7 @@ impl RustGisApp {
         connectiontree::poll(self, ctx);
         portalsui::poll(self, ctx);
         khdata::poll(self, ctx);
+        bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
         leelab::poll(self, ctx);
         rstools::poll(self, ctx);
