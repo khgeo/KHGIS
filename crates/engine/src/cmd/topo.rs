@@ -764,8 +764,10 @@ fn style_geology(
         let fill = tone(&col, aged);
         // A thin line between units, the unit's own colour darkened (the plugin's 0.08 mm),
         // unless an outline colour is given.
-        let line = if outline.is_empty() { format!("{}96", darker(&fill, 1.65)) } else { outline.to_string() };
-        let mut q = json!({"layer": lid, "value": v, "color": fill, "outline": line, "outlineWidth": 0.23});
+        // As the plugin's sheets: no line between units (their colours and the relief part them);
+        // an outline asked for is drawn thin.
+        let (line, width) = if outline.is_empty() { (fill.clone(), 0.0) } else { (outline.to_string(), 0.23) };
+        let mut q = json!({"layer": lid, "value": v, "color": fill, "outline": line, "outlineWidth": width});
         // Khmer first and English second, as on the Geology Poster.
         let km = unit_khmer(v);
         if khmer && !km.is_empty() {
@@ -1679,6 +1681,10 @@ fn sheet_index(s: &mut Session, p: &Value) -> CmdResult {
 }
 
 // ------------------------------------------------------------- geology poster
+/// The Gulf of Thailand's panel on the plugin's sheets (lon, lat): from the Thai coast at Trat to
+/// Hà Tiên, below the country, which covers it where they meet.
+const SEA_PANEL: [(f64, f64); 5] = [(102.22, 12.2), (104.6, 12.2), (104.6, 10.1), (102.22, 10.1), (102.22, 12.2)];
+
 /// A sheet style of the Geology Poster, after classic relief-shaded geologic maps.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SheetPreset {
@@ -1691,6 +1697,13 @@ pub(crate) struct SheetPreset {
     pub(crate) sea_ink: &'static str,
     pub(crate) land_ink: &'static str,
     pub(crate) wall: &'static str,
+    /// The line round the raised country and the sea panel, and its width in points; the sea
+    /// panel's colour; the legend's form: "table" (the 1977 table of ages by rock family) or
+    /// "column" (numbered units down the side, grouped by era, as the British sheet's).
+    pub(crate) edge: &'static str,
+    pub(crate) edge_width: f64,
+    pub(crate) sea: &'static str,
+    pub(crate) legend: &'static str,
     /// The sheet's border: "line", "ticks" (degree ticks) or "zebra" (graduated band).
     pub(crate) neatline: &'static str,
     /// The model's thickness (mm on an A1 sheet).
@@ -1718,6 +1731,10 @@ pub(crate) struct SheetPreset {
 pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
     Some(match name {
         "california" => SheetPreset {
+            edge: "#2B2622",
+            edge_width: 0.45,
+            sea: "#E6EEF6",
+            legend: "table",
             panel: "#FFFFFF",
             frame: "#4A423A",
             ink: "#2B2622",
@@ -1740,6 +1757,10 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             aged: 0.0,
         },
         "british" => SheetPreset {
+            edge: "#1E1C1A",
+            edge_width: 0.5,
+            sea: "#E9EFF4",
+            legend: "column",
             panel: "#FBFBFA",
             frame: "#5D5953",
             ink: "#2B2A28",
@@ -1762,6 +1783,10 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             aged: 0.0,
         },
         "vintage" => SheetPreset {
+            edge: "#3B2D1D",
+            edge_width: 0.45,
+            sea: "#DCE4DA",
+            legend: "table",
             panel: "#F8F0D8",
             frame: "#8C6A3C",
             ink: "#3B2D1D",
@@ -1824,6 +1849,61 @@ pub(crate) fn paper_png(base: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
         let light = 1.0 + 0.035 * m - 0.07 * e;
         let c = |v: f64, brown: f64| ((v * light - brown * e).clamp(0.0, 1.0) * 255.0).round() as u8;
         *px = tiny_skia::PremultipliedColorU8::from_rgba(c(br, 0.0), c(bg, 0.02), c(bb, 0.06), 255).ok_or("the paper's colour")?;
+    }
+    pm.encode_png().map_err(|e| e.to_string())
+}
+
+/// A legend chip as the plugin draws it: a little block of the unit's colour shaded as relief
+/// (seeded by the colour, so each unit's looks its own), lit from the north-west, with a bevelled
+/// edge; `w` × `h` pixels as a PNG.
+pub(crate) fn chip_png(colour: &str, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let (br, bg, bb) = hex_rgb(colour);
+    let (w, h) = (w.max(4), h.max(4));
+    let mut pm = tiny_skia::Pixmap::new(w, h).ok_or("the chip's picture couldn't be made")?;
+    let seed = colour.bytes().fold(0x9E37_79B9_7F4A_7C15_u64, |a, b| (a ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3)) | 1;
+    let grid = |cells: usize, seed: u64| -> Vec<f64> {
+        let mut x = seed;
+        (0..(cells + 2) * (cells + 2))
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x % 10_000) as f64 / 10_000.0
+            })
+            .collect()
+    };
+    let noise = |g: &[f64], cells: usize, u: f64, v: f64| -> f64 {
+        let (fx, fy) = (u * cells as f64, v * cells as f64);
+        let (ix, iy) = (fx.floor().max(0.0) as usize, fy.floor().max(0.0) as usize);
+        let (tx, ty) = (fx - fx.floor(), fy - fy.floor());
+        let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+        let at = |c: usize, r: usize| g.get(r.min(cells + 1) * (cells + 2) + c.min(cells + 1)).copied().unwrap_or(0.0);
+        let top = at(ix, iy) * (1.0 - sx) + at(ix + 1, iy) * sx;
+        let bottom = at(ix, iy + 1) * (1.0 - sx) + at(ix + 1, iy + 1) * sx;
+        top * (1.0 - sy) + bottom * sy
+    };
+    let (a, b, c) = (grid(3, seed), grid(7, seed.rotate_left(17)), grid(16, seed.rotate_left(31)));
+    let (wf, hf) = (f64::from(w), f64::from(h));
+    let height = |x: f64, y: f64| noise(&a, 3, x, y) * 0.55 + noise(&b, 7, x, y) * 0.3 + noise(&c, 16, x, y) * 0.15;
+    let bevel = 2.0_f64.max(wf / 30.0);
+    for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
+        let (ix, iy) = ((i % w as usize) as f64, (i / w as usize) as f64);
+        let (x, y) = (ix / wf, iy / hf);
+        // Lambert shading of the height field, lit from the north-west, 45° up.
+        let d = 1.0 / wf;
+        let (dx, dy) = ((height(x + d, y) - height(x - d, y)) * 14.0, (height(x, y + d) - height(x, y - d)) * 14.0);
+        let (nx, ny, nz) = (-dx, -dy, 1.0);
+        let len = (nx * nx + ny * ny + nz * nz).sqrt();
+        let lambert = ((-nx - ny) * 0.5 + nz * 0.707) / len;
+        let mut light = 0.62 + 0.5 * lambert;
+        // The bevel: the top and left edges catch the light, the bottom and right fall away.
+        if ix < bevel || iy < bevel {
+            light += 0.18;
+        } else if ix >= wf - bevel || iy >= hf - bevel {
+            light -= 0.22;
+        }
+        let ch = |v: f64| ((v * light).clamp(0.0, 1.0) * 255.0).round() as u8;
+        *px = tiny_skia::PremultipliedColorU8::from_rgba(ch(br), ch(bg), ch(bb), 255).ok_or("the chip's colour")?;
     }
     pm.encode_png().map_err(|e| e.to_string())
 }
@@ -1911,35 +1991,52 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
             );
         }
     }
-    // The raised model. On Cambodia's geology, a plinth: the country under the geology casts the
-    // long soft shadow, and the geology's own shadow, short and hard in the wall's colour, is the
-    // model's edge. Elsewhere the geology casts the soft shadow itself.
+    // The relief only over the geology, as the plugin clips it to the country.
+    if let (Some(d), Some(g)) = (dem, s.map().layer(geo).map(|l| l.name.clone())) {
+        let _ = s.run("layer.mask", &json!({"layer": d, "mask": g}));
+    }
+    // The raised model, as the plugin's sheets draw it. On Cambodia's geology: the country under
+    // the geology, a dark line round it and a long soft shadow cast to the south-east; the Gulf of
+    // Thailand as a pale sea panel raised the same way. Elsewhere the geology casts the shadow.
     let extent = s.map().layer(geo).map(rustgis_map::Layer::extent).unwrap_or(rustgis_geom::Extent::EMPTY);
     let cambodia = (102.0..108.0).contains(&extent.center().x) && (10.0..15.0).contains(&extent.center().y) && extent.width() > 4.0;
     let plinth = if khmer { "ផ្ទាំងគំរូ" } else { "Plinth" };
+    let sea = if khmer { "ឈូងសមុទ្រថៃ" } else { "Gulf of Thailand" };
+    let shadow = json!({"color": "#2B26226B", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.6});
+    let _ = s.run("layer.shadow", &json!({"layer": geo, "on": false}));
     if cambodia && super::b(p, "plinth").unwrap_or(true) {
         if s.map().layer_by_name(plinth).is_none() {
             s.run("layer.addDataText", &json!({"fileName": "plinth.geojson", "text": crate::sample::CAMBODIA_PROVINCES, "name": plinth}))?;
         }
-        let wall = preset.wall;
-        s.run("layer.color", &json!({"layer": plinth, "color": wall}))?;
-        let _ = s.run("layer.outline", &json!({"layer": plinth, "color": wall, "width": 0.0}));
-        s.run(
-            "layer.shadow",
-            &json!({"layer": plinth, "color": "#2B26227A", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.6}),
-        )?;
-        let edge = preset.thickness * 2.2;
-        s.run("layer.shadow", &json!({"layer": geo, "color": format!("{wall}FF"), "offsetX": edge, "offsetY": edge, "blur": 0.4}))?;
-        // Just under the geology.
-        if let Some(i) = s.map().layer_index(geo) {
-            let to = if s.map().layer_index(s.map().layer_by_name(plinth).map_or(0, |l| l.id)).is_some_and(|j| j < i) { i } else { i + 1 };
-            s.run("layer.move", &json!({"layer": plinth, "to": to}))?;
+        // Filled in the wall's colour under the geology; only the outer half of its line shows.
+        s.run("layer.color", &json!({"layer": plinth, "color": preset.wall}))?;
+        let _ = s.run("layer.outline", &json!({"layer": plinth, "color": preset.edge, "width": preset.edge_width * 2.0, "join": "round"}));
+        let mut q = shadow.clone();
+        q["layer"] = json!(plinth);
+        s.run("layer.shadow", &q)?;
+        if s.map().layer_by_name(sea).is_none() {
+            let text = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Gulf of Thailand", "name_km": "ឈូងសមុទ្រថៃ"},
+                "geometry": {"type": "Polygon", "coordinates": [SEA_PANEL.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>()]}}]});
+            s.run("layer.addDataText", &json!({"fileName": "gulf.geojson", "text": text.to_string(), "name": sea}))?;
+        }
+        s.run("layer.color", &json!({"layer": sea, "color": preset.sea}))?;
+        let _ = s.run("layer.outline", &json!({"layer": sea, "color": preset.edge, "width": preset.edge_width, "join": "miter"}));
+        let mut q = shadow.clone();
+        q["layer"] = json!(sea);
+        s.run("layer.shadow", &q)?;
+        // The geology on top, then the plinth, then the sea under them.
+        for name in [plinth, sea] {
+            if let (Some(i), Some(id)) = (s.map().layer_index(geo), s.map().layer_by_name(name).map(|l| l.id)) {
+                let below = s.map().layer_index(id).is_some_and(|j| j < i);
+                let at =
+                    if name == plinth { i } else { s.map().layer_by_name(plinth).and_then(|l| s.map().layer_index(l.id)).unwrap_or(i) };
+                s.run("layer.move", &json!({"layer": id, "to": if below { at } else { at + 1 }}))?;
+            }
         }
     } else {
-        s.run(
-            "layer.shadow",
-            &json!({"layer": geo, "color": "#2B26228C", "offsetX": preset.cast, "offsetY": preset.cast, "blur": preset.cast * 1.3}),
-        )?;
+        let mut q = shadow.clone();
+        q["layer"] = json!(geo);
+        s.run("layer.shadow", &q)?;
     }
     s.active_layer = Some(geo);
     s.run("layer.zoomTo", &json!({"layer": geo}))?;
@@ -1998,7 +2095,8 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
             labels: country && super::b(p, "labels").unwrap_or(true),
         };
         let colours: Vec<super::poster::Unit> = units.iter().zip(&unit_colours).map(|(u, c)| super::poster::Unit::of(u, c)).collect();
-        // A sheet on paper: no basemap under it.
+        // A sheet on paper: no basemap under it, the map's ground the sheet's paper.
+        let _ = s.run("map.basemap", &json!({"name": "blank", "color": preset.paper}));
         let tiles = s.map().tiles.len();
         for i in 0..tiles {
             let _ = s.run("map.setTiles", &json!({"index": i, "visible": false}));

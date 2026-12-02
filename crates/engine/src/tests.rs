@@ -66848,3 +66848,42 @@ fn outline_joins_offsets_glows_and_class_dashes_are_set() {
     assert_eq!(out["offsetX"], json!(2.0));
     assert!(s.run("labels.shadow", &json!({"layer": "parcels", "offsetY": 99})).is_err());
 }
+
+#[test]
+fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
+    let mut s = Session::new(Project::default());
+    // Bombs around Kampong Cham (east, high fertility) and Pursat (west, low), 1965-75.
+    let mut bombs = Vec::new();
+    for k in 0..60 {
+        let (lon, lat, year) =
+            if k % 2 == 0 { (105.4 + f64::from(k % 7) * 0.01, 12.0, 1970) } else { (103.9, 12.5 + f64::from(k % 5) * 0.01, 1972) };
+        let year = if k == 59 { 1975 } else { year };
+        bombs.push(json!({"type": "Feature", "properties": {"load_lbs": 1000, "msndate": format!("{year}0415")}, "geometry": {"type": "Point", "coordinates": [lon, lat]}}));
+    }
+    let text = json!({"type": "FeatureCollection", "features": bombs}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "us_bombing.geojson", "text": text})).unwrap();
+    let fert = json!({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"class": "High"}, "geometry": {"type": "Polygon", "coordinates": [[[104.8, 10.3], [107.8, 10.3], [107.8, 14.8], [104.8, 14.8], [104.8, 10.3]]]}},
+        {"type": "Feature", "properties": {"class": "Low"}, "geometry": {"type": "Polygon", "coordinates": [[[102.2, 10.3], [104.8, 10.3], [104.8, 14.8], [102.2, 14.8], [102.2, 10.3]]]}}
+    ]}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "soil_fertility_2003.geojson", "text": fert})).unwrap();
+    let out = s.run("khgis.bombSoil", &json!({})).unwrap();
+    assert_eq!(out["fertField"], json!("class"), "{out}");
+    assert_eq!(out["records"], json!(59), "1975 is past the original's years: {out}");
+    // 59 × 1,000 lb = 26.8 tonnes.
+    assert!((out["totalTonnes"].as_f64().unwrap() - 27.0).abs() < 1.0, "{out}");
+    assert!(out["byClass"]["High"].as_u64().unwrap() >= 1 && out["byClass"]["Low"].as_u64().unwrap() >= 1, "{out}");
+    let l = s.map().layer_by_name("Bomb payload × soil fertility").unwrap();
+    assert_eq!(l.geometry_type(), rustgis_data::GeometryType::Point);
+    assert!(l.size_by.is_some() && l.reference_scale.is_some(), "area-proportional dots in map units");
+    assert!(s.map().layer_by_name("Land").is_some());
+    let lay = s.project.layouts.iter().find(|x| x.name == "Bomb-soil dot map").expect("the layout");
+    let page = serde_json::to_string(lay).unwrap();
+    assert!(page.contains("Cambodia, soil fertility and American bombs dropped 1965-73") && page.contains("Soil fertility"));
+    assert!(page.contains("failed to explode"), "the original's callouts");
+    assert!(s.project.maps.iter().any(|m| m.name == "Locator"), "the locator inset's map");
+    // Run again: replaced, not doubled.
+    s.run("khgis.bombSoil", &json!({"spacing": 20, "layout": false})).unwrap();
+    assert_eq!(s.map().layers.iter().filter(|l| l.name == "Land").count(), 1);
+    assert!(s.run("khgis.bombSoil", &json!({"spacing": 500})).is_err());
+}

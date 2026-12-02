@@ -735,6 +735,10 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
         );
         menu_item(ui, app, "relief", "Add Geology of Cambodia (2006)", "khgis.geology", json!({"lang": lang()}));
     });
+    submenu_row(ui, "proportional", tl!("Bomb–Soil Dot Map"), |ui| {
+        menu_item(ui, app, "proportional", "Download Data and Build the Map", "ui.bombSoil", json!({"lang": lang()}));
+        menu_item(ui, app, "proportional", "Build From the Loaded Layers", "khgis.bombSoil", json!({"lang": lang()}));
+    });
     submenu_row(ui, "new_layout", tl!("Map Layout in a Classic Sheet Style"), |ui| {
         for (style, label) in [
             ("california", "California 1977 (white sheet)"),

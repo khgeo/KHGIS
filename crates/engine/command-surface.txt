@@ -195,6 +195,7 @@ job.remove job
 job.update job status? assigned? description?
 khgis.areas province?
 khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note?
+khgis.bombSoil bombs? weight? unit? date? from? to? fertility? fertField? boundary? spacing? mode? minTonnes? maxFactor? minFactor? legend? layout? title? kicker? sizeTitle? callouts? source? lang?
 khgis.geology lang?
 khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? plinth? lang?
 khgis.loadArea province district? themes? lang?

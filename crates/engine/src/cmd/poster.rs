@@ -73,7 +73,8 @@ pub(crate) fn page_size(code: &str) -> Option<(f64, f64)> {
 
 /// The sea and the neighbours named on the sheet: Khmer, English, longitude, latitude, sea.
 const PAGE_LABELS: &[(&str, &str, f64, f64, bool)] = &[
-    ("ឈូងសមុទ្រថៃ", "GULF OF THAILAND", 103.05, 10.15, true),
+    // Under the sea panel, as the plugin's sheets set it.
+    ("ឈូងសមុទ្រថៃ", "GULF OF THAILAND", 103.4, 9.93, true),
     ("ប្រទេសថៃ", "THAILAND", 102.55, 14.45, false),
     ("ប្រទេសឡាវ", "LAOS", 106.0, 14.9, false),
     ("ប្រទេសវៀតណាម", "VIETNAM", 107.25, 11.35, false),
@@ -188,12 +189,22 @@ pub(crate) fn height_mm(text: &str, pt: f64, w: f64, spacing: f64) -> f64 {
 }
 
 // ------------------------------------------------------------------- drawing
+/// The Khmer and Latin serifs the plugin's headings are set in, the first installed taken.
+const KHMER_SERIFS: &[&str] = &["Noto Serif Khmer", "Khmer OS Muol Light", "Khmer MN", "Khmer Sangam MN", "Khmer OS Battambang"];
+const LATIN_SERIFS: &[&str] = &["Georgia", "Times New Roman", "Times", "Noto Serif", "DejaVu Serif"];
+
+/// The first of `names` installed here.
+fn installed(names: &[&'static str]) -> Option<&'static str> {
+    names.iter().copied().find(|n| rustgis_render::families::find_ready(n).is_some())
+}
 struct Page<'a> {
     s: &'a mut Session,
     layout: String,
     /// The sheet's scale against the A1 sheet the plugin's sizes are given for.
     k: f64,
     st: SheetPreset,
+    /// The relief chips made so far, by colour (base64 PNGs).
+    chips: std::collections::HashMap<String, String>,
 }
 
 #[derive(Clone, Copy)]
@@ -242,8 +253,23 @@ impl<'a> Page<'a> {
             if f.spacing > 0.0 {
                 q["letterSpacing"] = json!(f.spacing);
             }
-            if f.serif && !is_khmer(text) {
-                q["font"] = json!("serif");
+            // Headings as the plugin sets them: a heavy Khmer serif where one is installed, the
+            // English in a serif (Georgia, Times or Noto Serif where installed).
+            match (f.serif, is_khmer(text)) {
+                (true, true) => {
+                    if let Some(name) = installed(KHMER_SERIFS) {
+                        q["font"] = json!(name);
+                        q["fallback"] = json!("sans");
+                    }
+                }
+                (true, false) => match installed(LATIN_SERIFS) {
+                    Some(name) => {
+                        q["font"] = json!(name);
+                        q["fallback"] = json!("serif");
+                    }
+                    None => q["font"] = json!("serif"),
+                },
+                _ => {}
             }
             self.add(q)?;
         }
@@ -261,18 +287,35 @@ impl<'a> Page<'a> {
         self.rect(x, y, w, h, &format!("{color}FF"), "#00000000", 0.0)
     }
 
-    /// A panel: the sheet's white over a soft shadow, a hairline round it.
+    /// A panel as the plugin's: the sheet's white on a soft shadow falling to the bottom right
+    /// (layers of it, each a little further and fainter), a hairline round it.
     fn panel(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
         let k = self.k;
-        self.rect(x + 0.9 * k, y + 1.1 * k, w, h, "#2B262214", "#00000000", 0.0)?;
-        let fill = format!("{}F2", self.st.panel);
-        self.rect(x, y, w, h, &fill, "#D6D0C4", 0.15 * k)
+        for (d, a) in [(2.4, "08"), (1.6, "0C"), (0.9, "12"), (0.4, "16")] {
+            self.rect(x + d * k, y + d * 1.15 * k, w, h, &format!("#2B2622{a}"), "#00000000", 0.0)?;
+        }
+        let fill = format!("{}FF", self.st.panel);
+        self.rect(x, y, w, h, &fill, "#DAD5CB", 0.12 * k)
     }
 
-    /// A colour chip with its rule.
+    /// A unit's chip as the plugin's: its colour shaded as a little block of relief, with a
+    /// bevelled edge and a soft shadow.
     fn chip(&mut self, colour: &str, x: f64, y: f64, w: f64, h: f64) -> Result<(), String> {
-        let fill = format!("{}FF", colour.get(..7).unwrap_or(colour));
-        self.rect(x, y, w, h, &fill, self.st.rule, 0.1 * self.k)
+        let hex = colour.get(..7).unwrap_or(colour).to_string();
+        let k = self.k;
+        self.rect(x + 0.35 * k, y + 0.45 * k, w, h, "#2B262240", "#00000000", 0.0)?;
+        let image = match self.chips.get(&hex) {
+            Some(b) => b.clone(),
+            None => {
+                use base64::Engine as _;
+                let png = topo::chip_png(&hex, 96, 60)?;
+                let b = base64::engine::general_purpose::STANDARD.encode(png);
+                self.chips.insert(hex.clone(), b.clone());
+                b
+            }
+        };
+        self.add(json!({"kind": "picture", "image": image, "x": x, "y": y, "w": w, "h": h}))?;
+        Ok(())
     }
 
     fn font(&self, pt: f64) -> Font<'static> {
@@ -282,7 +325,7 @@ impl<'a> Page<'a> {
     /// A Khmer heading with its English under it, spaced capitals; its height.
     fn heading(&mut self, draw: bool, km: &str, en: &str, x: f64, y: f64, w: f64, pt: f64, align: Align) -> Result<f64, String> {
         let ink = self.st.title_ink;
-        let h = self.text(draw, km, x, y, w, Font { pt, color: ink, bold: true, ..self.font(pt) }, align)?;
+        let h = self.text(draw, km, x, y, w, Font { pt, color: ink, bold: true, serif: true, ..self.font(pt) }, align)?;
         let e = pt * 0.72;
         Ok(h + self.text(
             draw,
@@ -333,7 +376,7 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
     s.run("layout.new", &json!({"name": name, "page": sh.page, "orientation": "landscape", "template": "blank"}))?;
     let layout = s.project.layouts.last().map(|l| l.name.clone()).ok_or("the layout wasn't made")?;
     s.run("layout.page", &json!({"layout": layout, "color": st.paper}))?;
-    let mut pg = Page { s, layout: layout.clone(), k, st };
+    let mut pg = Page { s, layout: layout.clone(), k, st, chips: Default::default() };
     if st.aged > 0.0 {
         use base64::Engine as _;
         let png = topo::paper_png(st.paper, 840, ((840.0 * h / w).round() as u32).clamp(1, 1200))?;
@@ -343,7 +386,10 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
     // The map across the sheet.
     let frame = pg.s.run("layout.addFrame", &json!({"layout": layout, "x": ox, "y": ox, "w": w - 2.0 * ox, "h": h - 2.0 * ox}))?;
     let frame_id = frame.get("element").cloned().unwrap_or(Value::Null);
-    let mut q = json!({"layout": layout, "element": frame_id, "scale": scale, "center": [frame_ll.x, frame_ll.y]});
+    // The plugin's frames: no border round the map on the white sheet, a fine inner line on the
+    // sheets with degree ticks.
+    let border = if framed { json!({"color": st.frame, "width": 0.6}) } else { json!({"color": st.frame, "width": 0}) };
+    let mut q = json!({"layout": layout, "element": frame_id, "scale": scale, "center": [frame_ll.x, frame_ll.y], "border": border});
     let label_pt = (6.5 * k).max(4.0);
     match st.neatline {
         "ticks" => q["grid"] = json!({"style": "ticks", "color": st.frame, "labelSize": label_pt}),
@@ -382,8 +428,7 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
             )?;
         }
     }
-    // A north arrow at the region's top right.
-    pg.add(json!({"kind": "northArrow", "frame": frame_id, "x": region.2 - 14.0 * k, "y": region.1, "w": 12.0 * k, "h": 18.0 * k, "fill": format!("{}FF", st.ink)}))?;
+    // (No north arrow: the plugin's sheets have none; north is up and the graticule says so.)
     // The column: the title block, the explanation, the legend and the time scale.
     let y = title_block(&mut pg, rx, m, rw, sh, &frame_id)?;
     let y = explanation(&mut pg, rx, y + 5.0 * k, rw, sh)?;
@@ -391,7 +436,11 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
     let ts_h = timescale(&mut pg, false, units, rx, 0.0, ts_w)?;
     let bottom = h - m;
     let limit = bottom - if ts_h > 0.0 { ts_h + 5.0 * k } else { 0.0 };
-    let used = legend_table(&mut pg, rx, y + 4.0 * k, rw, limit - y - 4.0 * k, units)?;
+    let used = if st.legend == "column" {
+        legend_column(&mut pg, rx, y + 4.0 * k, rw, limit - y - 4.0 * k, units)?
+    } else {
+        legend_table(&mut pg, rx, y + 4.0 * k, rw, limit - y - 4.0 * k, units)?
+    };
     if ts_h > 0.0 {
         let ty = (y + 4.0 * k + used + 5.0 * k).min(bottom - ts_h);
         timescale(&mut pg, true, units, rx, ty, ts_w)?;
@@ -412,7 +461,15 @@ fn title_block(pg: &mut Page<'_>, x: f64, y: f64, w: f64, sh: &Sheet, frame: &Va
         while size > 8.0 * k && width_mm(&sh.title_km, size, 0.0) > iw {
             size *= 0.94;
         }
-        cy += pg.text(draw, &sh.title_km, x + pad, cy, iw, Font { pt: size, color: ink, bold: true, ..pg.font(size) }, Align::Center)?;
+        cy += pg.text(
+            draw,
+            &sh.title_km,
+            x + pad,
+            cy,
+            iw,
+            Font { pt: size, color: ink, bold: true, serif: true, ..pg.font(size) },
+            Align::Center,
+        )?;
         let en = sh.title_en.to_uppercase();
         let mut esize = 20.0 * k;
         while esize > 8.0 * k && width_mm(&en, esize, 1.2 * k) > iw {
@@ -514,6 +571,143 @@ fn row_titles(key: &str) -> (String, String, String) {
             _ => ("មិនបញ្ជាក់អាយុ".into(), "Age not specified".into(), String::new()),
         },
     }
+}
+
+/// The column legend of the British sheet: every unit down the side, numbered from the youngest
+/// down, its chip carrying its number, grouped by era and period (or by rock family) in brackets
+/// whose names run up beside them; fitted to `avail` mm by its text size. Its height.
+fn legend_column(pg: &mut Page<'_>, x: f64, y: f64, w: f64, avail: f64, units: &[Unit]) -> Result<f64, String> {
+    let k = pg.k;
+    let pad = 5.0 * k;
+    if units.is_empty() || avail <= 10.0 * k {
+        return Ok(0.0);
+    }
+    // The rows, youngest sediments first, then the igneous, metamorphic rocks and water, each with
+    // its outer group and inner one.
+    type Group = (String, String);
+    let mut rows: Vec<(&Unit, Group, Option<Group>)> = Vec::new();
+    let mut order: Vec<&str> = AGES.iter().map(|a| a.0).collect();
+    order.push("undated");
+    for key in &order {
+        for u in units.iter().filter(|u| col_of(u) == 0 && u.group != 4 && row_key(u) == *key) {
+            let (km, en, _) = row_titles(key);
+            let era = era_of(key);
+            rows.push((u, (era_km(era).to_string(), era.to_uppercase()), Some((km, en.to_uppercase()))));
+        }
+    }
+    for (group, km, en) in [(1u8, "សិលាភ្នំភ្លើង", "VOLCANIC"), (2, "សិលាម៉ាក់ម៉ាជម្រៅ", "PLUTONIC")]
+    {
+        for u in units.iter().filter(|u| col_of(u) == group) {
+            rows.push((u, ("សិលាម៉ាក់ម៉ា".into(), "IGNEOUS ROCKS".into()), Some((km.into(), en.into()))));
+        }
+    }
+    for u in units.iter().filter(|u| col_of(u) == 3) {
+        rows.push((u, ("សិលាប្រែកំណើត".into(), "METAMORPHIC ROCKS".into()), None));
+    }
+    for u in units.iter().filter(|u| u.group == 4) {
+        rows.push((u, ("ផ្ទៃទឹក".into(), "WATER".into()), None));
+    }
+    let n = rows.len();
+    let (outer_w, inner_w) = (9.0 * k, 9.0 * k);
+    let chip_x = x + pad + outer_w + inner_w;
+    let plan = |pg: &mut Page<'_>, f: f64, draw: bool| -> Result<f64, String> {
+        let chip_w = (f * 0.3528 * 2.6).max(5.0 * k);
+        let text_x = chip_x + chip_w + 2.5 * k;
+        let text_w = x + w - pad - text_x;
+        let mut cy = y + pad;
+        cy += pg.heading(draw, "សញ្ញាសម្គាល់ភូគព្ភសាស្ត្រ", "GEOLOGIC LEGEND", x, cy, w, 10.0 * k, Align::Center)? + 3.0 * k;
+        let top = cy;
+        // Each row's top and height.
+        let mut spans: Vec<(f64, f64)> = Vec::new();
+        for (u, _, _) in &rows {
+            let h1 = pg.text(false, &u.km, text_x, cy, text_w, pg.font(f), Align::Left)?;
+            let h2 = pg.text(false, &u.value, text_x, cy, text_w, Font { italic: true, serif: true, ..pg.font(f * 0.86) }, Align::Left)?;
+            let rh = (h1 + h2 + 1.2 * k).max(chip_w * 0.9);
+            spans.push((cy, rh));
+            cy += rh;
+        }
+        if draw {
+            for (i, ((u, _, _), (ry, rh))) in rows.iter().zip(&spans).enumerate() {
+                pg.chip(&u.colour, chip_x, *ry, chip_w, *rh - 0.3 * k)?;
+                // Its number, dark on a light chip, white on a dark one.
+                let (r, g, b) = topo_rgb(&u.colour);
+                let ink = if 0.299 * r + 0.587 * g + 0.114 * b > 0.55 { "#2B2622" } else { "#FFFFFF" };
+                let label = format!("{}", n - i);
+                let fpt = (f * 0.62).max(3.0);
+                pg.text(
+                    true,
+                    &label,
+                    chip_x,
+                    ry + rh / 2.0 - fpt * 0.3528 * 0.66,
+                    chip_w,
+                    Font { pt: fpt, color: ink, serif: true, ..pg.font(fpt) },
+                    Align::Center,
+                )?;
+                let h1 = pg.text(true, &u.km, text_x, ry + 0.4 * k, text_w, pg.font(f), Align::Left)?;
+                pg.text(
+                    true,
+                    &u.value,
+                    text_x,
+                    ry + 0.4 * k + h1,
+                    text_w,
+                    Font { color: "#4A423A", italic: true, serif: true, ..pg.font(f * 0.86) },
+                    Align::Left,
+                )?;
+            }
+            // The brackets: a line down each run of one group, ticks at its ends, its name up it.
+            let bracket = |pg: &mut Page<'_>, bx: f64, from: usize, to: usize, g: &Group| -> Result<(), String> {
+                let (Some(a), Some(b)) = (spans.get(from), spans.get(to)) else { return Ok(()) };
+                let (y0, y1) = (a.0 + 0.6 * k, b.0 + b.1 - 0.6 * k);
+                let rule = pg.st.rule;
+                pg.line(bx + 6.5 * k, y0, 0.15 * k, y1 - y0, rule)?;
+                pg.line(bx + 6.5 * k, y0, 1.2 * k, 0.15 * k, rule)?;
+                pg.line(bx + 6.5 * k, y1, 1.2 * k, 0.15 * k, rule)?;
+                let len = y1 - y0;
+                let text = format!("{}\n{}", g.0, g.1);
+                let fs = (f * 0.62).min(len / 0.3528 / 6.0).max(2.5);
+                let th = 6.0 * k;
+                let q = json!({"kind": "text", "text": text, "x": bx + 3.2 * k - len / 2.0, "y": (y0 + y1) / 2.0 - th / 2.0, "w": len, "h": th,
+                    "size": fs, "color": "#2B2622", "bold": true, "align": "center", "wrap": true, "valign": "middle", "rotation": -90});
+                pg.add(q)?;
+                Ok(())
+            };
+            let runs = |key: &dyn Fn(usize) -> Option<Group>| -> Vec<(usize, usize, Group)> {
+                let mut out: Vec<(usize, usize, Group)> = Vec::new();
+                for i in 0..n {
+                    let Some(g) = key(i) else { continue };
+                    match out.last_mut() {
+                        Some(last) if last.2 == g && last.1 + 1 == i => last.1 = i,
+                        _ => out.push((i, i, g)),
+                    }
+                }
+                out
+            };
+            for (a, b, g) in runs(&|i| rows.get(i).map(|r| r.1.clone())) {
+                bracket(pg, x + pad, a, b, &g)?;
+            }
+            for (a, b, g) in runs(&|i| rows.get(i).and_then(|r| r.2.clone())) {
+                bracket(pg, x + pad + outer_w, a, b, &g)?;
+            }
+        }
+        Ok(cy - top + (top - y) + pad)
+    };
+    let mut f = 8.5 * k;
+    let mut total = plan(pg, f, false)?;
+    while total > avail && f > 3.0 * k {
+        f *= 0.94;
+        total = plan(pg, f, false)?;
+    }
+    let used = total.min(avail);
+    pg.panel(x, y, w, used)?;
+    plan(pg, f, true)?;
+    Ok(used)
+}
+
+/// A colour's red, green and blue, 0 to 1.
+fn topo_rgb(hex: &str) -> (f64, f64, f64) {
+    let h = hex.trim_start_matches('#');
+    let c = |i: usize| f64::from(u8::from_str_radix(h.get(i..i + 2).unwrap_or("80"), 16).unwrap_or(128)) / 255.0;
+    (c(0), c(2), c(4))
 }
 
 /// The 1977-style legend: the ages down, the rock families across, each unit a chip with its
