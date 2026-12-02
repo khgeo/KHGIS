@@ -252,13 +252,87 @@ fn listed(name: &str, filter: &str) -> bool {
 }
 
 /// One row of the tree: an icon and a name, clickable; its response.
+/// What a row of the Browser carries when dragged onto the map: a file on this computer (one of
+/// its layers, or all), or a file of a folder connected in the browser.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum BrowserItem {
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a file by its path is the desktop's"))]
+    File {
+        path: std::path::PathBuf,
+        layer: Option<String>,
+    },
+    Web {
+        key: (u32, String),
+        name: String,
+        layer: Option<String>,
+    },
+}
+
+impl BrowserItem {
+    fn label(&self) -> String {
+        match self {
+            BrowserItem::File { path, layer } => layer
+                .clone()
+                .unwrap_or_else(|| path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())),
+            BrowserItem::Web { name, layer, .. } => layer.clone().unwrap_or_else(|| name.clone()),
+        }
+    }
+}
+
+/// Makes a row a drag source: what it carries is set as its drag starts, and its name follows
+/// the pointer while it is carried, as QGIS's Browser lets a layer be dragged onto the map.
+fn drag_item(ui: &Ui, resp: &egui::Response, item: BrowserItem) {
+    if resp.drag_started() {
+        egui::DragAndDrop::set_payload(ui.ctx(), item.clone());
+    }
+    if egui::DragAndDrop::payload::<BrowserItem>(ui.ctx()).is_some_and(|d| *d == item)
+        && let Some(p) = ui.ctx().pointer_latest_pos()
+    {
+        let t = Tokens::get(ui.ctx());
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("browser_drag")));
+        let text = format!("+ {}", item.label());
+        let galley = painter.layout_no_wrap(text, regular(12.5), t.text);
+        let r = egui::Rect::from_min_size(p + vec2(14.0, 8.0), galley.size() + vec2(12.0, 6.0));
+        painter.rect_filled(r, 4.0, t.pane);
+        painter.rect_stroke(r, 4.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        painter.galley(r.min + vec2(6.0, 3.0), galley, t.text);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+}
+
+/// Adds what was dropped on the map from the Browser, as a double-click on it does.
+pub(crate) fn drop_on_map(app: &mut RustGisApp, item: &BrowserItem) {
+    match item {
+        #[cfg(not(target_arch = "wasm32"))]
+        BrowserItem::File { path, layer: Some(l) } => {
+            let r = crate::readjob::run(app, "layer.addData", json!({"path": path.display().to_string(), "layer": l}));
+            if let Err(e) = r {
+                app.session.notify(e, true);
+            }
+            app.map.invalidate();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        BrowserItem::File { path, layer: None } => open_path(app, path),
+        #[cfg(target_arch = "wasm32")]
+        BrowserItem::File { .. } => {}
+        BrowserItem::Web { key, name, layer } => {
+            if app.ui.qgis.browse.web_files.contains_key(key) {
+                web_add(app, key, name, layer.as_deref());
+            } else if let Some(f) = &app.services.local_folders {
+                (f.open)(key.0, key.1.rsplit_once('/').map_or(String::new(), |(d, _)| d.to_string()), name.clone());
+            }
+        }
+    }
+}
+
 fn leaf(ui: &mut Ui, icon: &str, text: &str, t: &Tokens) -> egui::Response {
     leaf_marked(ui, icon, text, t, false)
 }
 
 /// A row of the tree, marked when it is the one picked.
 fn leaf_marked(ui: &mut Ui, icon: &str, text: &str, t: &Tokens, on: bool) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click());
+    // Dragged, it carries what it names onto the map (see [`drag_item`]).
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::click_and_drag());
     if on {
         ui.painter().rect_filled(r, 3.0, t.checked);
     } else if resp.hovered() {
@@ -278,7 +352,7 @@ fn node(ui: &mut Ui, id: egui::Id, open: bool, icon: &str, text: &str, t: &Token
         .show_header(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
             icons::paint(ui.painter(), r, icon, t.icon, t.accent);
-            ui.add(egui::Label::new(egui::RichText::new(text).font(regular(12.5))).sense(Sense::click()).selectable(false))
+            ui.add(egui::Label::new(egui::RichText::new(text).font(regular(12.5))).sense(Sense::click_and_drag()).selectable(false))
         })
         .body(body);
     // A click on the name opens or shuts it, as the arrow does.
@@ -471,7 +545,8 @@ fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &
             Some(Ok(layers)) => {
                 for (layer, icon) in layers.into_iter().filter(|(n, _)| filter.is_empty() || n.to_lowercase().contains(&filter)).take(500) {
                     let on = app.ui.qgis.browse.selected.as_ref().is_some_and(|(sp, l)| sp == path && l.as_deref() == Some(layer.as_str()));
-                    let resp = leaf_marked(ui, icon, &layer, t, on).on_hover_text(tl!("Double-click to add it to the map"));
+                    let resp = leaf_marked(ui, icon, &layer, t, on).on_hover_text(tl!("Double-click or drag onto the map to add it"));
+                    drag_item(ui, &resp, BrowserItem::File { path: path.to_path_buf(), layer: Some(layer.clone()) });
                     if resp.clicked() {
                         select(app, path, Some(&layer));
                     }
@@ -493,7 +568,8 @@ fn file_node(app: &mut RustGisApp, ui: &mut Ui, path: &std::path::Path, label: &
             }
         }
     });
-    let resp = resp.on_hover_text(tl!("Click to see its layers"));
+    let resp = resp.on_hover_text(tl!("Click to see its layers; drag onto the map to add them"));
+    drag_item(ui, &resp, BrowserItem::File { path: path.to_path_buf(), layer: None });
     resp.context_menu(|ui| {
         if ui.button(tl!("Add All Layers to Project")).clicked() {
             open_path(app, path);
@@ -855,7 +931,8 @@ fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name
             }
             Some(Ok(layers)) => {
                 for (layer, icon) in layers.into_iter().take(500) {
-                    let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click to add it to the map"));
+                    let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click or drag onto the map to add it"));
+                    drag_item(ui, &resp, BrowserItem::Web { key: key.clone(), name: name.to_string(), layer: Some(layer.clone()) });
                     let mut add = resp.double_clicked();
                     resp.context_menu(|ui| {
                         if ui.button(tl!("Add Layer to Project")).clicked() {
@@ -870,7 +947,8 @@ fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name
             }
         }
     });
-    let resp = resp.on_hover_text(tl!("Click to see its layers"));
+    let resp = resp.on_hover_text(tl!("Click to see its layers; drag onto the map to add them"));
+    drag_item(ui, &resp, BrowserItem::Web { key: key.clone(), name: name.to_string(), layer: None });
     resp.context_menu(|ui| {
         if ui.button(tl!("Add All Layers to Project")).clicked() {
             if app.ui.qgis.browse.web_files.contains_key(&key) {

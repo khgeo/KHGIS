@@ -209,9 +209,15 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                 && rotate_at(app, layout, page, s, pos).is_none()
         })
     {
-        app.layout.selected = layout.hit(p.0, p.1);
-        // A click on the element already selected brings back the pane closed over it.
-        if app.layout.selected.is_some_and(|id| app.layout.formatted == Some((li, id))) {
+        // Alt-click (as QGIS's): the element under the one selected there, round to the top again,
+        // so boxes drawn over each other can each be picked.
+        let alt = ui.input(|i| i.modifiers.alt);
+        app.layout.selected = if alt { layout.hit_below(p.0, p.1, app.layout.selected) } else { layout.hit(p.0, p.1) };
+        // A click on the element already selected brings back the pane closed over it; one on the
+        // bare page opens it on the page's own settings (QGIS's layout properties).
+        if app.layout.selected.is_some_and(|id| app.layout.formatted == Some((li, id)))
+            || (app.layout.selected.is_none() && app.ui.qgis_layout)
+        {
             app.ui.open_right(crate::RightPane::Format);
         }
     }
@@ -228,7 +234,11 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
         })
     {
         let hit = layout.hit(p.0, p.1);
-        if hit != app.layout.selected {
+        // What its menu's Select Item Below picks from: what is under the pointer.
+        app.layout.menu_at = Some(p);
+        // A right-click on any of the elements under the pointer keeps the one selected (it may be
+        // under another, picked by Alt-click or the menu).
+        if !app.layout.selected.is_some_and(|id| layout.hits(p.0, p.1).contains(&id)) && hit != app.layout.selected {
             app.layout.selected = hit;
         }
     }

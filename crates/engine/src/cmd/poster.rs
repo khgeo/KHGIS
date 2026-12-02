@@ -190,7 +190,29 @@ pub(crate) fn height_mm(text: &str, pt: f64, w: f64, spacing: f64) -> f64 {
 
 // ------------------------------------------------------------------- drawing
 /// The Khmer and Latin serifs the plugin's headings are set in, the first installed taken.
-const KHMER_SERIFS: &[&str] = &["Noto Serif Khmer", "Khmer OS Muol Light", "Khmer MN", "Khmer Sangam MN", "Khmer OS Battambang"];
+/// (Muol first, as Cambodian map titles are set.)
+const KHMER_SERIFS: &[&str] = &[
+    "Khmer OS Muol Light",
+    "Khmer OS Muol",
+    "Moul",
+    "Khmer Moul",
+    "Khmer OS Muol Pali",
+    "Noto Serif Khmer",
+    "Khmer MN",
+    "Khmer Sangam MN",
+    "Khmer OS Battambang",
+];
+
+/// The Khmer title font: Muol (Khmer OS Muol Light, Khmer OS Muol or Moul) where installed, else
+/// the first Khmer serif there is.
+pub(crate) fn khmer_title_font() -> Option<&'static str> {
+    installed(KHMER_SERIFS)
+}
+
+/// How much wider than the bundled Khmer sans a title set in `font` runs (Muol is broad).
+fn title_width_factor(font: Option<&str>) -> f64 {
+    if font.is_some_and(|f| f.contains("Muol") || f.contains("Moul")) { 1.35 } else { 1.0 }
+}
 const LATIN_SERIFS: &[&str] = &["Georgia", "Times New Roman", "Times", "Noto Serif", "DejaVu Serif"];
 
 /// The first of `names` installed here.
@@ -458,7 +480,8 @@ fn title_block(pg: &mut Page<'_>, x: f64, y: f64, w: f64, sh: &Sheet, frame: &Va
         let mut cy = y + pad;
         let ink = pg.st.title_ink;
         let mut size = 30.0 * k;
-        while size > 8.0 * k && width_mm(&sh.title_km, size, 0.0) > iw {
+        let broad = title_width_factor(khmer_title_font());
+        while size > 8.0 * k && width_mm(&sh.title_km, size, 0.0) * broad > iw {
             size *= 0.94;
         }
         cy += pg.text(

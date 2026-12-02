@@ -197,6 +197,8 @@ pub struct LayoutView {
     /// Where the primary button last went down: egui forgets it on release, and a click is
     /// judged by where it started.
     pressed: Option<Pos2>,
+    /// Where the last right-click on the page was (mm): its menu picks among what is under it.
+    pub(crate) menu_at: Option<(f64, f64)>,
     /// The map of a frame being panned, with [`PAN_OVERSCAN`] of map past each side: drawn once
     /// as the pan starts and slid under the pointer, so the map comes into view as it moves; None
     /// when it couldn't be drawn (it isn't tried again for that pan).
@@ -695,7 +697,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             tl!("Locked: unlock it in the Format pane to move or change it").to_string()
         }
         None => crate::i18n::fmt(
-            "{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift-drag a map frame to pan it, wheel to zoom",
+            "{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Alt-click: the item below, Shift-drag a map frame to pan it, wheel to zoom",
             &[
                 ("w", &format!("{:.0}", layout.width)),
                 ("h", &format!("{:.0}", layout.height)),

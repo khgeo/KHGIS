@@ -171,10 +171,97 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ui.add_enabled_ui(!e.locked, |ui| properties(app, ui, &layout, li));
             element_actions(app, ui, &layout, li, e.id);
         }
+        // Nothing selected on a layout: the page's own settings, as QGIS's Layout properties.
+        (Some((li, layout)), None) => page_properties(app, ui, &layout, li, t),
         _ => {
             ui.label(egui::RichText::new(tl!("Select an element to format it.")).color(t.text_dim));
         }
     }
+}
+
+/// The page's settings, shown when the bare page is clicked: its name, size (a standard one or
+/// its own), orientation, width and height, colour and guides.
+fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize, t: &Tokens) {
+    use rustgis_engine::map::layout::PAGES;
+    ui.label(egui::RichText::new(tl!("Layout: Page")).font(semibold(14.0)));
+    ui.separator();
+    let landscape = layout.width > layout.height;
+    let (short, long) = (layout.width.min(layout.height), layout.width.max(layout.height));
+    let current = PAGES.iter().find(|p| (p.2 - short).abs() < 0.5 && (p.3 - long).abs() < 0.5);
+    egui::Grid::new(("layout_page", li)).num_columns(2).spacing(vec2(10.0, 8.0)).show(ui, |ui| {
+        let input_label = ui.label(tl!("Name"));
+        if let Some(name) = text_field(app, ui, (li, u32::MAX, "page_name"), &layout.name, false, input_label.id)
+            && !name.trim().is_empty()
+            && name != layout.name
+        {
+            let _ = app.run("layout.rename", json!({"layout": li, "newName": name.trim()}));
+        }
+        ui.end_row();
+        let input_label = ui.label(tl!("Size"));
+        let shown = current.map_or_else(|| tl!("Custom").to_string(), |p| tl!(p.1).to_string());
+        egui::ComboBox::from_id_salt(("layout_page_size", li))
+            .selected_text(shown)
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                for (id, label, w, h) in PAGES {
+                    let text = format!("{}  ({w} × {h} mm)", tl!(*label));
+                    if ui.selectable_label(current.is_some_and(|c| c.0 == *id), text).clicked() {
+                        let o = if landscape { "landscape" } else { "portrait" };
+                        let _ = app.run("layout.page", json!({"layout": li, "page": id, "orientation": o}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(input_label.id);
+        ui.end_row();
+        let input_label = ui.label(tl!("Orientation"));
+        ui.horizontal(|ui| {
+            for (o, label, on) in [("portrait", "Portrait", !landscape), ("landscape", "Landscape", landscape)] {
+                if ui.selectable_label(on, tl!(label)).labelled_by(input_label.id).clicked() && !on {
+                    let _ = app.run("layout.page", json!({"layout": li, "orientation": o}));
+                }
+            }
+        });
+        ui.end_row();
+        for (label, key, v) in [("Width (mm)", "width", layout.width), ("Height (mm)", "height", layout.height)] {
+            let input_label = ui.label(tl!(label));
+            let mut x = v;
+            let r = ui
+                .add(egui::DragValue::new(&mut x).range(10.0..=5000.0).speed(1.0).max_decimals(1).update_while_editing(false))
+                .labelled_by(input_label.id);
+            if crate::widgets::changed(&r) && (x - v).abs() > 1e-6 {
+                let _ = app.run("layout.page", json!({"layout": li, key: x}));
+            }
+            ui.end_row();
+        }
+        let input_label = ui.label(tl!("Page color"));
+        let paper = layout.paper.unwrap_or(rustgis_engine::map::Rgba::rgb(255, 255, 255));
+        let mut c = crate::theme::c32(paper);
+        let r = crate::widgets::color_button(ui, &mut c).labelled_by(input_label.id);
+        if r.changed() {
+            let picked = crate::theme::rgba(c);
+            let _ = app.run(
+                "layout.page",
+                json!({"layout": li, "color": rustgis_engine::map::Rgba::rgb(picked.r(), picked.g(), picked.b()).hex()}),
+            );
+        }
+        ui.end_row();
+    });
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui.button(tl!("White Page")).clicked() {
+            let _ = app.run("layout.page", json!({"layout": li, "color": null}));
+        }
+        let guides = !layout.guides.x.is_empty() || !layout.guides.y.is_empty();
+        if ui.add_enabled(guides, egui::Button::new(tl!("Clear Guides"))).clicked() {
+            let _ = app.run("layout.guides", json!({"layout": li, "clear": true}));
+        }
+    });
+    ui.add_space(6.0);
+    let n = layout.elements.len().to_string();
+    ui.label(
+        egui::RichText::new(crate::i18n::fmt("{n} items · Alt-click an item to pick the one under it", &[("n", &n)])).color(t.text_dim),
+    );
 }
 
 /// What the Format pane says of a text's lines left out (#2346), below its box or past the 200
