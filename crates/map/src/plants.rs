@@ -812,9 +812,7 @@ fn cassava(g: f64, seed: u32) -> Mesh3d {
     let mut mb = Mb::default();
     let g = if g.is_finite() { g.clamp(0.1, 1.0) } else { 0.8 };
     let h = 0.35 + 1.95 * g.powf(0.8);
-    let ns = if g < 0.2 {
-        1
-    } else if r.next() < 0.15 {
+    let ns = if g < 0.2 || r.next() < 0.15 {
         1
     } else if r.next() < 0.6 {
         2
