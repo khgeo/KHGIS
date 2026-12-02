@@ -1411,7 +1411,7 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
             Ok(())
         })?;
         // Index contours alone, where the layer says which.
-        let clause = s.map().layer(lid).and_then(|l| {
+        let clause = s.map().layer(id).and_then(|l| {
             l.dataset.fields.iter().any(|f| f.name.eq_ignore_ascii_case("index")).then_some(())?;
             ["\"index\" = true", "\"index\" = 1"].into_iter().find(|w| {
                 let probe = rustgis_map::LabelClass { where_: Some((*w).to_string()), ..l.labels.default.clone() };
