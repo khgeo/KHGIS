@@ -64,7 +64,8 @@ fn longest_side(rings: &[Vec<(f64, f64)>]) -> f64 {
         .filter_map(|i| Some((*outer.get(i)?, *outer.get((i + 1) % n)?)))
         .map(|(a, b)| (b.0 - a.0, b.1 - a.1))
         .max_by(|p, q| p.0.hypot(p.1).total_cmp(&q.0.hypot(q.1)));
-    best.map_or(90.0, |(dx, dy)| dx.atan2(dy).to_degrees())
+    // A row runs both ways: from 0 up to 180.
+    best.map_or(90.0, |(dx, dy)| dx.atan2(dy).to_degrees().rem_euclid(180.0))
 }
 
 /// Mulberry32, so a seed plants the same jitter.
