@@ -21,6 +21,7 @@ pub(crate) fn commands() -> Vec<C> {
             .when(need_feature_layer)
             .params(r#"{"layer"?, "field1": a numeric field (across the colour grid), "field2": a numeric field (up it), "classes"?: 2..5 (each field's; default 3), "method"?: "quantile" (default)|"equalInterval"|"naturalBreaks", "palette"?: "pinkBlue" (default)|"greenBlue"|"redBlue"|"purpleGold"} → each field's class bounds and the n × n colours; features with no value in either field are No data"#),
         C::new("layout.bivariateLegend", "Bivariate Legend", "Insert › Layout", bivariate_legend).roles(&[]).effects(crate::policy::Effects::NONE)
+            .when(need_feature_layer)
             .params(r#"{"layout"?: name (default: the last layout), "layer"?: a layer drawn in Bivariate Colors (default: the active one), "x"?: mm, "y"?: mm (its top left; default 20, 20), "size"?: mm (the square's side; default 30)} → the elements added: the square of colours with each field's name and arrow along its sides"#),
     ]
 }
