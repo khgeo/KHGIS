@@ -166,6 +166,10 @@ pub struct Extrusion {
     /// A pitched roof over the walls; flat without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roof: Option<crate::roof::Roof>,
+    /// Buildings by type (a CityEngine rule per kind): each type's floors, base, roof and colours
+    /// over the layer's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<crate::roof::BuildingTypes>,
 }
 
 fn three() -> f64 {
@@ -187,6 +191,7 @@ pub struct ExtrusionColumns {
     pub base: Option<usize>,
     pub floors: Option<usize>,
     pub roof: crate::roof::RoofColumns,
+    pub kind: Option<usize>,
 }
 
 impl Default for Extrusion {
@@ -203,6 +208,7 @@ impl Default for Extrusion {
             floors_field: None,
             floor_height: 3.0,
             roof: None,
+            types: None,
         }
     }
 }
@@ -215,6 +221,7 @@ impl Extrusion {
             base: self.base_field.as_deref().and_then(|f| ds.field_index(f)),
             floors: self.floors_field.as_deref().and_then(|f| ds.field_index(f)),
             roof: self.roof.as_ref().map(|r| r.columns(ds)).unwrap_or_default(),
+            kind: self.types.as_ref().and_then(|t| ds.field_index(&t.field)),
         }
     }
 
@@ -225,6 +232,11 @@ impl Extrusion {
             .and_then(|i| ds.value(row, i).as_f64())
             .filter(|v| v.is_finite())
             .or_else(|| self.floors_at(ds, row, c).map(|n| n * self.floor_metres()))
+            .or_else(|| {
+                let t = self.kind_at(ds, row, c)?;
+                let fh = t.floor_height.filter(|h| h.is_finite()).map_or(self.floor_metres(), |h| h.clamp(0.5, 100.0));
+                t.floors.filter(|n| n.is_finite() && *n >= 0.0).map(|n| n.min(1000.0) * fh)
+            })
             .unwrap_or(self.height)
             * self.factor
     }
@@ -239,20 +251,49 @@ impl Extrusion {
         c.floors.and_then(|i| ds.value(row, i).as_f64()).filter(|v| v.is_finite() && *v >= 0.0).map(|v| v.min(1000.0))
     }
 
+    /// Feature `row`'s building type, when the layer draws buildings by type.
+    pub fn kind_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> Option<&crate::roof::BuildingType> {
+        self.types.as_ref()?.of(ds, row, c.kind)
+    }
+
+    /// Feature `row`'s walls' colour from its building type.
+    pub fn walls_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> Option<crate::Rgba> {
+        self.kind_at(ds, row, c)?.walls
+    }
+
     /// Feature `row`'s roof: its shape, its height in metres times `factor` (`None`: from the
-    /// pitch) and the slope; `None` for a flat one.
-    pub fn roof_at(
-        &self,
-        ds: &rustgis_data::Dataset,
-        row: usize,
-        c: ExtrusionColumns,
-    ) -> Option<(crate::roof::RoofShape, Option<f64>, f64)> {
-        let r = self.roof.as_ref()?;
+    /// pitch), the slope, whether the ridge runs across, and its colour; `None` for a flat one. Its
+    /// building type's roof comes first, then the layer's.
+    pub fn roof_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> Option<crate::roof::RoofAt> {
+        use crate::roof::{Roof, RoofAt, RoofShape};
+        let r = self.roof.as_ref();
+        if let Some(t) = self.kind_at(ds, row, c)
+            && let Some(shape) = t.roof
+        {
+            if shape == RoofShape::Flat {
+                return None;
+            }
+            let pitch = Roof { pitch: t.pitch.unwrap_or(30.0), ..Roof::default() };
+            return Some(RoofAt {
+                shape,
+                metres: None,
+                slope: pitch.slope(),
+                across: r.is_some_and(|r| r.across),
+                color: t.roof_color.or(r.and_then(|r| r.color)),
+            });
+        }
+        let r = r?;
         let shape = r.shape_at(ds, row, c.roof);
-        if shape == crate::roof::RoofShape::Flat {
+        if shape == RoofShape::Flat {
             return None;
         }
-        Some((shape, r.metres_at(ds, row, c.roof).map(|m| m * self.factor), r.slope()))
+        Some(RoofAt {
+            shape,
+            metres: r.metres_at(ds, row, c.roof).map(|m| m * self.factor),
+            slope: r.slope(),
+            across: r.across,
+            color: r.color,
+        })
     }
 
     /// How high (metres) the walls of feature `row` of `ds` start: its base field, else `base`
@@ -260,7 +301,13 @@ impl Extrusion {
     /// `factor`, with its columns `c` found already. The result is 0 when it is no finite number
     /// or negative.
     pub fn base_metres_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> f64 {
-        let b = c.base.and_then(|i| ds.value(row, i).as_f64()).filter(|v| v.is_finite()).unwrap_or(self.base) * self.factor;
+        let b = c
+            .base
+            .and_then(|i| ds.value(row, i).as_f64())
+            .filter(|v| v.is_finite())
+            .or_else(|| self.kind_at(ds, row, c).and_then(|t| t.base).filter(|v| v.is_finite()))
+            .unwrap_or(self.base)
+            * self.factor;
         if b.is_finite() && b > 0.0 { b } else { 0.0 }
     }
 }

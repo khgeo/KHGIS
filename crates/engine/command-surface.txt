@@ -240,6 +240,7 @@ layer.aggregation layer? shape size?
 layer.autoStyle layer? labels? topo? palette? lang?
 layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
+layer.buildingTypes layer? field preset? types?
 layer.classStyle layer? value? index? other? color? outline? dash? outlineWidth? size? label?
 layer.classVisible layer? value? index? other? all? visible
 layer.clearDiagram layer?

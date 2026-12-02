@@ -2116,3 +2116,5 @@ A fixed roof height above the walls instead of the pitch	កម្ពស់ដ�
 Ridge across	កំពូលដំបូលទទឹង
 The ridge runs along the short side	កំពូលដំបូលរត់តាមជ្រុងខ្លី
 Roof colour	ពណ៌ដំបូល
+Building types	ប្រភេទអគារ
+Buildings by type, as CityEngine rules: shophouse, villa, stilt house, house, pagoda, school, apartment, market, warehouse and government buildings each get their floors, roof and colours (English, Khmer or OSM building= values)	អគារតាមប្រភេទ ដូចច្បាប់ CityEngine៖ ផ្ទះល្វែង វីឡា ផ្ទះឈើលើសសរ ផ្ទះ វត្ត សាលារៀន អគារខ្ពស់ ផ្សារ ឃ្លាំង និងអគាររដ្ឋ នីមួយៗមានជាន់ ដំបូល និងពណ៌រៀងខ្លួន (តម្លៃជាអង់គ្លេស ខ្មែរ ឬ building= របស់ OSM)

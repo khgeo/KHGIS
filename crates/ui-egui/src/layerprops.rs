@@ -397,6 +397,29 @@ fn floors_and_roof(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, x: &rustgis_eng
     use rustgis_engine::map::roof::RoofShape;
     let id = l.id;
     ui.horizontal(|ui| {
+        let input_label = ui.label(tl!("Building types"));
+        let by = x.types.as_ref().map(|t| t.field.clone());
+        let texts: Vec<String> = l.dataset.fields.iter().filter(|f| !f.ty.is_numeric()).map(|f| f.name.clone()).collect();
+        egui::ComboBox::from_id_salt(("layer_properties_building_types", l.instance_id()))
+            .selected_text(by.clone().map_or_else(|| tl!("None").to_string(), |f| crate::i18n::fmt("By {field}", &[("field", &f)])))
+            .width(150.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(by.is_none(), tl!("None")).clicked() {
+                    run(app, "layer.buildingTypes", json!({"layer": id, "field": null}));
+                }
+                for f in &texts {
+                    if ui.selectable_label(by.as_deref() == Some(f.as_str()), f.as_str()).clicked() {
+                        run(app, "layer.buildingTypes", json!({"layer": id, "field": f, "preset": "khmer"}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(input_label.id)
+            .on_hover_text(tl!(
+                "Buildings by type, as CityEngine rules: shophouse, villa, stilt house, house, pagoda, school, apartment, market, warehouse and government buildings each get their floors, roof and colours (English, Khmer or OSM building= values)"
+            ));
+    });
+    ui.horizontal(|ui| {
         let input_label = ui.label(tl!("Floors"));
         let shown = x.floors_field.clone().unwrap_or_else(|| tl!("None").to_string());
         egui::ComboBox::from_id_salt(("layer_properties_floors", l.instance_id()))

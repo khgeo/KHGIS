@@ -4031,7 +4031,7 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
                 height,
                 base_metres,
                 base_height,
-                fill: sym.fill.with_alpha(alpha),
+                fill: x.walls_at(&layer.dataset, row, columns).unwrap_or(sym.fill).with_alpha(alpha),
                 stroke: sym.stroke,
                 face_culling: x.face_culling,
                 lighting: x.lighting,
