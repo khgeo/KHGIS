@@ -21,6 +21,7 @@ fn cached_pixels_equal_sequential_strokes_including_overlap_and_alpha() {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: tiny_skia::LineJoin::Round,
         };
         let mut expected = Pixmap::new((600.0 * ppp) as u32, (400.0 * ppp) as u32).unwrap();
         let mut actual = expected.clone();
@@ -102,6 +103,7 @@ fn path_storage_is_reused_and_large_paths_are_not_retained() {
         globe: None,
         sprites: Default::default(),
         bursts: Default::default(),
+        outline_join: tiny_skia::LineJoin::Round,
     };
     let mut image = Pixmap::new(600, 400).unwrap();
     let symbol = Symbol::default_for(rustgis_data::GeometryType::Polyline, 0);
