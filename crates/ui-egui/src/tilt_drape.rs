@@ -434,7 +434,10 @@ impl TiltDrape {
             .shapes
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.rings.iter().flatten().any(|c| cam.depth_scale(*c, h).is_some_and(|k| k * FAR >= 1.0)))
+            .filter(|(_, s)| {
+                let reach = |c: &Coord| cam.depth_scale(*c, h).is_some_and(|k| k * FAR >= 1.0);
+                s.rings.iter().flatten().any(reach) || (s.mesh.is_some() && reach(&s.center))
+            })
             .map(|(i, s)| {
                 let depth = cam.depth_scale(s.center, h).map_or(1.0, |k| 1.0 / k.max(1e-9));
                 (cam.ground_px(s.center).1, depth, i)
@@ -476,6 +479,30 @@ impl TiltDrape {
             }
         }
         for (s, depth, foot, up, rings, holes) in &shapes {
+            // A model of one's own: its triangles far to near.
+            if let Some(m) = &s.mesh {
+                let mpu = m.m_per_unit.max(1e-9);
+                let mut tris: Vec<(f64, [egui::Pos2; 3], Color32)> = Vec::new();
+                for (t, colour) in m.tris.iter() {
+                    let at = |q: &[f64; 3]| {
+                        let (u, v) = cam.ground_px(Coord::new(m.at.x + q[0] / mpu, m.at.y + q[1] / mpu));
+                        cam.project_raised(u, v, q[2] / mpu / cam.res.max(1e-9), w, h)
+                            .filter(|p| p.0.is_finite() && p.1.is_finite())
+                            .map(|p| (v, pos(p)))
+                    };
+                    let (Some(a), Some(b), Some(c)) = (at(&t[0]), at(&t[1]), at(&t[2])) else { continue };
+                    tris.push(((a.0 + b.0 + c.0) / 3.0, [a.1, b.1, c.1], c32(colour.with_alpha(s.fill.a()))));
+                }
+                tris.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for (_, [a, b, c], colour) in tris {
+                    let k = mesh.vertices.len() as u32;
+                    for p in [a, b, c] {
+                        mesh.colored_vertex(p, colour);
+                    }
+                    mesh.add_triangle(k, k + 1, k + 2);
+                }
+                continue;
+            }
             let t = ((depth - FAR * 0.5) / (FAR * 0.5)).clamp(0.0, 1.0);
             // Fog fades the colour, not the layer's transparency (the alpha stays).
             let base = s.fill.lerp(fog, t * t * (3.0 - 2.0 * t)).with_alpha(s.fill.a());

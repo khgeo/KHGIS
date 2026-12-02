@@ -124,6 +124,49 @@ pub struct PointModel {
     /// The models cast shadows on the map.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shadows: bool,
+    /// A model of one's own (a `.glb` or `.obj`: Rupa 3D Studio's, SketchUp's, Blender's), in
+    /// place of the built-in ones, for every point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<MeshModel>,
+}
+
+/// A model read from a file, kept in the project: its name, its triangles packed
+/// ([`rustgis_data::mesh3d::Mesh3d::pack`]), how many, and how tall it stands (metres).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MeshModel {
+    pub name: String,
+    pub data: String,
+    #[serde(default)]
+    pub triangles: usize,
+    #[serde(default)]
+    pub height: f64,
+}
+
+/// Models unpacked, by their packed text's hash, so a frame doesn't unpack them again.
+static UNPACKED: std::sync::Mutex<Vec<(u64, std::sync::Arc<rustgis_data::mesh3d::Mesh3d>)>> = std::sync::Mutex::new(Vec::new());
+
+impl MeshModel {
+    /// Its triangles; `None` when its packed text is no model.
+    pub fn mesh(&self) -> Option<std::sync::Arc<rustgis_data::mesh3d::Mesh3d>> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.data.hash(&mut h);
+        let key = h.finish();
+        if let Ok(v) = UNPACKED.lock()
+            && let Some((_, m)) = v.iter().find(|(k, _)| *k == key)
+        {
+            return Some(m.clone());
+        }
+        let m = std::sync::Arc::new(rustgis_data::mesh3d::Mesh3d::unpack(&self.data)?);
+        if let Ok(mut v) = UNPACKED.lock() {
+            // A few models at a time: the oldest goes first.
+            if v.len() >= 16 {
+                v.remove(0);
+            }
+            v.push((key, m.clone()));
+        }
+        Some(m)
+    }
 }
 
 impl Default for PointModel {
@@ -160,16 +203,17 @@ impl PointModel {
     /// Point `row`'s model, its height (metres) and turn (degrees clockwise from north); `None`
     /// where its field names no model.
     pub fn at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns) -> Option<(ModelKind, f64, f64)> {
-        let kind = match c.kind {
-            Some(i) => ModelKind::parse(&ds.value(row, i).to_string())?,
-            None => self.kind,
+        let kind = match (c.kind, &self.mesh) {
+            (Some(i), None) => ModelKind::parse(&ds.value(row, i).to_string())?,
+            _ => self.kind,
         };
+        let usual = self.mesh.as_ref().map(|m| m.height).filter(|h| h.is_finite() && *h > 0.0).unwrap_or(kind.height());
         let h = c
             .height
             .and_then(|i| ds.value(row, i).as_f64())
             .or(self.height)
             .filter(|h| h.is_finite() && *h > 0.0)
-            .unwrap_or(kind.height())
+            .unwrap_or(usual)
             .min(MAX_MODEL_HEIGHT);
         let turn = c.rotation.and_then(|i| ds.value(row, i).as_f64()).filter(|a| a.is_finite()).unwrap_or(0.0);
         Some((kind, h, turn))

@@ -40,7 +40,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(need_points)
-            .params(r#"{"layer"?, "model"?: "tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool} → the model"#),
+            .params(r#"{"layer"?, "model"?: "tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "mesh"?: null (drops an imported model: the built-in ones again)} → the model"#),
         C::new("layer.blend", "Layer Blend", "Style › Effects", |s, p| {
             let m = ps(p, "mode").ok_or("mode is required")?;
             let mode = Blend::from_code(m).ok_or_else(|| format!("unknown blend mode '{m}'"))?;
@@ -236,6 +236,16 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE)
             .when(need_polygons)
             .params(r#"{"layer"?, "shape"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard" (flat with no field removes the roof), "field"?: a text field naming each feature's shape (gable, hip… or OSM's roof:shape values gabled, hipped, skillion…; null clears it), "height"?: metres above the walls|null (null: from the pitch), "heightField"?: a numeric field of roof heights in metres|null, "pitch"?: degrees (1 to 75; 30 by default), "across"?: bool (the ridge along the short side), "color"?: #RRGGBB|null (null: the walls' colour)} → the roof"#),
+        C::new("layer.modelImport", "Import 3D Model", "Style › 3D Models", model_import)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .when(need_points)
+            .params(r#"{"layer"?, "path"?: "*.glb|*.obj" (an OBJ's .mtl beside it gives its colours), "data"?: base64 of the file, "name"?: text, "height"?: metres (each point's model so tall; left out, the model's own height)} → the model, its triangles and height; every point of the layer stands as it (Rupa 3D Studio's exports, SketchUp's, Blender's)"#),
+        C::new("layer.buildings3d", "Buildings in 3D", "Style › Extrusion", buildings3d)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?} → the fields found: buildings raised by their own height, floors, base, roof shape and roof height, and drawn by type (Khmer preset), from OpenStreetMap's tags (height, building:levels, min_height, roof:shape, roof:height, building) or Overture's and CityJSON's fields (height, num_floors, min_height, roof_shape, roof_height, class)"#),
         C::new("layer.buildingTypes", "Building Types", "Style › Extrusion", building_types)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -656,6 +666,11 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(v) = b(p, "shadows") {
         m.shadows = v;
     }
+    match p.get("mesh") {
+        None => {}
+        Some(Value::Null) => m.mesh = None,
+        Some(_) => return Err("mesh is null, to drop an imported model (Import 3D Model brings one)".into()),
+    }
     // Points whose field names no model stand as nothing: said, with how many.
     if let Some(i) = m.kind_field.as_deref().and_then(|f| l.dataset.field_index(f)) {
         let n = l.dataset.features.len();
@@ -672,6 +687,107 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     let keep: PointModel = m;
     with(s, p, |l| l.model = Some(keep))?;
     Ok(out)
+}
+
+/// `layer.modelImport`: every point of a point layer stands as a model read from a `.glb` or
+/// `.obj` file (Rupa 3D Studio's exports among them), kept in the project. Textures are drawn as
+/// their average colour, and said.
+fn model_import(s: &mut Session, p: &Value) -> CmdResult {
+    use base64::Engine;
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel, PointModel};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Point {
+        return Err("3D models stand on point layers".into());
+    }
+    let max = rustgis_data::mesh3d::MAX_FILE;
+    let (bytes, mtl, file) = match (ps(p, "data"), ps(p, "path")) {
+        (Some(d), _) => {
+            if d.len() as u64 > max / 3 * 4 {
+                return Err("the model file is too large".into());
+            }
+            (base64::engine::general_purpose::STANDARD.decode(d.trim()).map_err(|_| "data must be base64".to_string())?, None, None)
+        }
+        (None, Some(path)) => {
+            let path = std::path::Path::new(path);
+            let bytes = crate::project::read_file(path, max)?;
+            // An OBJ's materials, in the .mtl beside it.
+            let mtl = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("obj"))
+                .then(|| crate::project::read_file(&path.with_extension("mtl"), 8 << 20).ok())
+                .flatten()
+                .and_then(|b| String::from_utf8(b).ok());
+            let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+            (bytes, mtl, stem)
+        }
+        (None, None) => return Err("path or data is required".into()),
+    };
+    let (mesh, report) = rustgis_data::mesh3d::read(&bytes, mtl.as_deref()).map_err(|e| e.to_string())?;
+    let name = ps(p, "name").map(str::to_string).or(file).unwrap_or_else(|| "Model".into());
+    let height = match p.get("height") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            Some(v.as_f64().filter(|h| h.is_finite() && *h > 0.0 && *h <= MAX_MODEL_HEIGHT).ok_or("height is above 0, up to 500 metres")?)
+        }
+    };
+    if report.textures_averaged > 0 {
+        s.notify(
+            format!(
+                "'{name}': {} textures are drawn as their average colour (KHGIS doesn't drape textures on models)",
+                report.textures_averaged
+            ),
+            false,
+        );
+    }
+    if report.skipped_primitives > 0 {
+        s.notify(format!("'{name}': {} parts that aren't triangles (points, lines) were left out", report.skipped_primitives), false);
+    }
+    let natural = f64::from(mesh.height());
+    let triangles = mesh.triangles.len();
+    let m = MeshModel { name: name.clone(), data: mesh.pack(), triangles, height: natural };
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let mut model = l.model.clone().unwrap_or_default();
+    model.mesh = Some(m);
+    model.kind_field = None;
+    model.height = height;
+    with(s, p, |l| l.model = Some(model as PointModel))?;
+    Ok(json!({"name": name, "triangles": triangles, "height": natural}))
+}
+
+/// `layer.buildings3d`: an OpenStreetMap, Overture or CityJSON buildings layer in 3D in one step,
+/// its own fields read: height, floors, base, roof shape and height, and its type by the Khmer
+/// preset. A field it doesn't have is left out; the rest of the extrusion is kept.
+fn buildings3d(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{BuildingTypes, Roof, RoofShape, khmer_building_types};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Polygon {
+        return Err("buildings in 3D raise polygon layers".into());
+    }
+    let ds = &l.dataset;
+    let find = |names: &[&str]| names.iter().find_map(|n| ds.field_index(n).and_then(|i| ds.fields.get(i)).map(|f| f.name.clone()));
+    let height = find(&["height", "building:height", "measuredHeight", "Height", "HEIGHT"]);
+    let floors = find(&["building:levels", "num_floors", "levels", "storeysAboveGround", "floors"]);
+    let base = find(&["min_height", "building:min_height", "min_floor"]);
+    let shape = find(&["roof:shape", "roof_shape", "roofType", "roof"]);
+    let roof_h = find(&["roof:height", "roof_height"]);
+    let kind = find(&["building", "class", "subtype", "type", "function"]);
+    let mut x = l.extrusion.clone().unwrap_or(rustgis_map::effects::Extrusion { height: 6.0, ..Default::default() });
+    x.field = height.clone();
+    x.floors_field = floors.clone();
+    x.base_field = base.clone();
+    if shape.is_some() || roof_h.is_some() {
+        let mut r = x.roof.clone().unwrap_or(Roof { shape: RoofShape::Flat, ..Roof::default() });
+        r.shape_field = shape.clone();
+        r.height_field = roof_h.clone();
+        x.roof = Some(r);
+    }
+    if let Some(k) = &kind {
+        x.types = Some(BuildingTypes { field: k.clone(), types: khmer_building_types() });
+    }
+    with(s, p, |l| l.extrusion = Some(x))?;
+    Ok(json!({"height": height, "floors": floors, "base": base, "roofShape": shape, "roofHeight": roof_h, "type": kind}))
 }
 
 /// `layer.floors`: walls as high as each feature's floors times a floor's height, where the

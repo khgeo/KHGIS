@@ -267,6 +267,21 @@ impl Extrusion {
     pub fn roof_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> Option<crate::roof::RoofAt> {
         use crate::roof::{Roof, RoofAt, RoofShape};
         let r = self.roof.as_ref();
+        // A feature's own roof field (OSM's roof:shape) comes before its type's roof.
+        let own = r.and_then(|r| c.roof.shape.and_then(|i| RoofShape::parse(&ds.value(row, i).to_string())).map(|shape| (r, shape)));
+        if let Some((r, shape)) = own {
+            if shape == RoofShape::Flat {
+                return None;
+            }
+            let pitch = self.kind_at(ds, row, c).and_then(|t| t.pitch).map_or(r.slope(), |p| Roof { pitch: p, ..Roof::default() }.slope());
+            return Some(RoofAt {
+                shape,
+                metres: r.metres_at(ds, row, c.roof).map(|m| m * self.factor),
+                slope: pitch,
+                across: r.across,
+                color: self.kind_at(ds, row, c).and_then(|t| t.roof_color).or(r.color),
+            });
+        }
         if let Some(t) = self.kind_at(ds, row, c)
             && let Some(shape) = t.roof
         {

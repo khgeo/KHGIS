@@ -3951,6 +3951,8 @@ pub struct ExtrudedShape {
     pub shadows: bool,
     /// Its pitched roof, its height in the camera's units; `None` flat.
     pub pitched: Option<RoofSpec>,
+    /// A model of one's own standing here, in place of rings and a roof.
+    pub mesh: Option<MeshInstance>,
 }
 
 /// The extruded features of a tilted `view` of `map`, tessellated for [`ExtrudedShape`]s, from
@@ -3993,6 +3995,31 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
             layer.projected_in(&flat, &key);
             let layer: &rustgis_map::Layer = layer;
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
+            if model.mesh.is_some() {
+                for m in models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull))
+                {
+                    out.push(ExtrudedShape {
+                        origin: m.at,
+                        center: m.at,
+                        roof: Vec::new(),
+                        roof_indices: Vec::new(),
+                        rings: Vec::new(),
+                        holes: Vec::new(),
+                        metres: 0.0,
+                        height: 0.0,
+                        base_metres: 0.0,
+                        base_height: 0.0,
+                        fill: Rgba::new(255, 255, 255, alpha),
+                        stroke: Rgba::new(0, 0, 0, alpha),
+                        face_culling: false,
+                        lighting: false,
+                        shadows: false,
+                        pitched: None,
+                        mesh: Some(m),
+                    });
+                }
+                continue;
+            }
             let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
             let columns = scene.x.columns(&scene.ds);
             let base = layer.symbol(0);
@@ -4089,11 +4116,13 @@ fn extruded_shape(
         lighting: x.lighting,
         shadows: x.shadows,
         pitched: if polys.iter().any(|p| p.len() > 1) { None } else { RoofSpec::of(x, ds, row, columns, 1.0 / per_unit) },
+        mesh: None,
     })
 }
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
 pub use effects::{RoofPiece, RoofSpec, TiltedWall, base_within, clip_near, roof_pieces, shadow_shift, tilted_shadow_quads, tilted_walls};
+pub use models::MeshInstance;
 
 /// Extruded features as GPU commands, relative to `origin`: the shadows they cast (when any
 /// do), then their roofs and walls, which the depth buffer sorts out. Walls carry their outward
@@ -4111,6 +4140,23 @@ fn extrusion_cmds(shapes: &[ExtrudedShape], origin: [f64; 2]) -> Option<Vec<gpu_
     let (mut shade, mut shade_i) = (Vec::new(), Vec::<u32>::new());
     let shadow = mesh::premul(Rgba::new(0, 0, 0, 60));
     for s in shapes {
+        // A model of one's own: its triangles, shaded already.
+        if let Some(m) = &s.mesh {
+            if solid.len().saturating_add(shade.len()).saturating_add(m.tris.len().saturating_mul(3)) > MAX_VERTICES {
+                return None;
+            }
+            let mpu = m.m_per_unit.max(1e-9);
+            for (t, colour) in m.tris.iter() {
+                let k = solid.len() as u32;
+                let color = mesh::premul(colour.with_alpha(s.fill.a()));
+                for q in t {
+                    let c = Coord::new(m.at.x + q[0] / mpu, m.at.y + q[1] / mpu);
+                    solid.push(vertex(rel(c, (q[2] / mpu).clamp(-1e9, 1e9)), [0.0; 2], color, [1.0, EXTRUDE_ROOF, 0.0, 0.0]));
+                }
+                solid_i.extend([k, k + 1, k + 2]);
+            }
+            continue;
+        }
         // The walls stand from their base, the roof at the base plus the height, together within
         // 1e9; a height or base that is no number (hostile attributes) is the ground.
         let foot = base_within(s.base_height, 1e9);
@@ -4567,22 +4613,31 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
             let layer: &rustgis_map::Layer = layer;
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
             let cull = view.camera.extent(view.width, view.height).padded(0.3, 0.0);
-            let scene = models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull));
-            let parts = scene.geoms();
-            let all = vec![true; parts.len()];
+            let mpu = |c: Coord| flat.ground_per_unit(c) * body;
+            let instances = models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull));
+            let scene = if model.mesh.is_some() {
+                None
+            } else {
+                Some(models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull)))
+            };
             let base = layer.symbol(0);
+            let cam = view.camera;
+            let ppp = view.pixels_per_point as f32;
             let draw = |target: &mut Pixmap| {
-                effects::extrude_tilted(
-                    target,
-                    view,
-                    &scene.ds,
-                    &parts,
-                    &all,
-                    &scene.x,
-                    |c| flat.ground_per_unit(c) * body,
-                    fog,
-                    |r| scene.symbol(&base, r),
-                )
+                if let Some(scene) = &scene {
+                    let parts = scene.geoms();
+                    let all = vec![true; parts.len()];
+                    effects::extrude_tilted(target, view, &scene.ds, &parts, &all, &scene.x, mpu, fog, |r| scene.symbol(&base, r));
+                }
+                let project = |c: Coord, z: f64| {
+                    let (u, v) = cam.ground_px(c);
+                    let up = z / mpu(c).max(1e-9) / cam.res.max(1e-9);
+                    let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
+                    Some((x as f32 * ppp, y as f32 * ppp))
+                };
+                for (p, c) in models::mesh_paths(&instances, project, |c| cam.ground_px(c).1) {
+                    target.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                }
             };
             if opacity < 1.0 {
                 let mut own = Pixmap::new(pm.width(), pm.height())?;
@@ -6215,11 +6270,23 @@ fn render_frame(
                         drawn_here = false;
                     } else if !matches!(labels_to, Labels::Shared) {
                         let px_per_m = view.pixels_per_point / (map_ground_res(view, &flat) * body);
-                        let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, None);
-                        let parts = scene.geoms();
-                        let all = vec![true; parts.len()];
-                        let base = styler.symbol(0);
-                        effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
+                        let mpu = |c: Coord| flat.ground_per_unit(c) * body;
+                        if model.mesh.is_some() {
+                            let instances = models::meshes(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
+                            let project = |c: Coord, z: f64| {
+                                let (x, y) = ctx.px(c);
+                                Some((x, y - (z * px_per_m) as f32))
+                            };
+                            for (p, c) in models::mesh_paths(&instances, project, |c| f64::from(ctx.px(c).1)) {
+                                dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                            }
+                        } else {
+                            let scene = models::scene(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
+                            let parts = scene.geoms();
+                            let all = vec![true; parts.len()];
+                            let base = styler.symbol(0);
+                            effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
+                        }
                     }
                 } else if let Some(a) = aggregate {
                     bins.add((w, h), ctx, &geoms, &rows, a);
@@ -14903,6 +14970,7 @@ mod tests {
             lighting: true,
             shadows: false,
             pitched: Some(spec),
+            mesh: None,
         };
         let cmds = extrusion_cmds(&[shape], [0.0, 0.0]).expect("within the budget");
         let verts: Vec<gpu_scene::ExtrudeVertex> = cmds
@@ -14938,6 +15006,7 @@ mod tests {
             lighting: true,
             shadows: true,
             pitched: None,
+            mesh: None,
         };
         let shapes = [shape(f64::NAN, vec![0, 1, 2, 0, 2, 3]), shape(f64::INFINITY, vec![0, 1, 2]), shape(5.0, vec![0, 1, 99])];
         for cmd in extrusion_cmds(&shapes, [0.0, 0.0]).expect("within the budget") {
@@ -14976,6 +15045,7 @@ mod tests {
             lighting: true,
             shadows: true,
             pitched: None,
+            mesh: None,
         };
         let falls = |base: f64, holes: Vec<Vec<Coord>>| -> Vec<f32> {
             let cmds = extrusion_cmds(&[shape(base, holes)], [0.0, 0.0]).expect("within the budget");

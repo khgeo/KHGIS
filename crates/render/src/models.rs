@@ -113,3 +113,156 @@ pub(crate) fn scene(
     };
     ModelScene { ds: out, x, colors }
 }
+
+/// The most triangles of models of one's own drawn in one view: past it, the rest of the points
+/// stand without theirs.
+pub(crate) const MAX_MESH_TRIANGLES: usize = 1_500_000;
+
+/// A model of one's own standing on a point: where (the map's coordinates), the ground metres
+/// per map unit there, and its triangles (metres east, north and up of the point) in their shaded
+/// colours.
+pub struct MeshInstance {
+    pub at: Coord,
+    pub m_per_unit: f64,
+    pub tris: std::sync::Arc<Vec<([[f64; 3]; 3], Rgba)>>,
+}
+
+/// The light a model's faces are shaded by (east, north, up), from the north-west above.
+const MESH_LIGHT: [f64; 3] = [-0.35, 0.45, 0.82];
+
+/// A model's triangles turned `turn` degrees clockwise from north and scaled `k` times, each in its
+/// colour shaded by the way it faces the light (both sides lit, as leaves are).
+fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> Vec<([[f64; 3]; 3], Rgba)> {
+    let (c, s) = ((-turn).to_radians().cos(), (-turn).to_radians().sin());
+    let l = (MESH_LIGHT[0] * MESH_LIGHT[0] + MESH_LIGHT[1] * MESH_LIGHT[1] + MESH_LIGHT[2] * MESH_LIGHT[2]).sqrt();
+    let corner = |i: u32| -> Option<[f64; 3]> {
+        let p = mesh.positions.get(i as usize)?;
+        let (x, y, z) = (f64::from(p[0]) * k, f64::from(p[1]) * k, f64::from(p[2]) * k);
+        Some([x * c - y * s, x * s + y * c, z])
+    };
+    mesh.triangles
+        .iter()
+        .zip(&mesh.colors)
+        .filter_map(|(t, col)| {
+            let (a, b, cc) = (corner(t[0])?, corner(t[1])?, corner(t[2])?);
+            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let v = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+            let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            if !(len > 0.0 && len.is_finite()) {
+                return None;
+            }
+            if n[2] < 0.0 {
+                n = [-n[0], -n[1], -n[2]];
+            }
+            let lit = ((n[0] * MESH_LIGHT[0] + n[1] * MESH_LIGHT[1] + n[2] * MESH_LIGHT[2]) / len / l).max(0.0);
+            let colour = Rgba::new(col[0], col[1], col[2], 255).shade(0.62 + 0.45 * lit);
+            Some(([a, b, cc], colour))
+        })
+        .collect()
+}
+
+/// The models of one's own of `model` on the points `geoms` of `ds` (the layer `name`) that `rows`
+/// draws and that stand within `cull` (when given); empty when the model has none.
+pub(crate) fn meshes(
+    name: &str,
+    ds: &Dataset,
+    model: &PointModel,
+    geoms: &[Option<&Geometry>],
+    rows: &[bool],
+    m_per_unit: impl Fn(Coord) -> f64,
+    cull: Option<Extent>,
+) -> Vec<MeshInstance> {
+    let Some(mesh) = model.mesh.as_ref().and_then(|m| m.mesh()) else { return Vec::new() };
+    let natural = f64::from(mesh.height()).max(1e-6);
+    let c = model.columns(ds);
+    let mut out = Vec::new();
+    // Each size and turn posed once, shared by the points that stand so.
+    let mut posed_as: Vec<((u64, u64), std::sync::Arc<Vec<([[f64; 3]; 3], Rgba)>>)> = Vec::new();
+    let (mut drawn, mut skipped) = (0usize, 0usize);
+    for (row, g) in geoms.iter().enumerate() {
+        if rows.get(row) != Some(&true) {
+            continue;
+        }
+        let points: Vec<Coord> = match g {
+            Some(Geometry::Point(p)) => vec![*p],
+            Some(Geometry::MultiPoint(ps)) => ps.clone(),
+            _ => continue,
+        };
+        let Some((_, height, turn)) = model.at(ds, row, c) else { continue };
+        for p in points {
+            let mpu = m_per_unit(p);
+            if !p.is_finite() || !(mpu.is_finite() && mpu > 0.0) {
+                continue;
+            }
+            if cull.is_some_and(|e| !e.padded(0.0, height / mpu).contains(p)) {
+                continue;
+            }
+            if drawn + mesh.triangles.len() > MAX_MESH_TRIANGLES {
+                skipped += 1;
+                continue;
+            }
+            drawn += mesh.triangles.len();
+            let key = (height.to_bits(), turn.to_bits());
+            let tris = match posed_as.iter().find(|(k, _)| *k == key) {
+                Some((_, t)) => t.clone(),
+                None => {
+                    let t = std::sync::Arc::new(posed(&mesh, height / natural, turn));
+                    if posed_as.len() < 256 {
+                        posed_as.push((key, t.clone()));
+                    }
+                    t
+                }
+            };
+            out.push(MeshInstance { at: p, m_per_unit: mpu, tris });
+        }
+    }
+    if skipped > 0 {
+        crate::approximations::note(
+            format!("meshes:{name}"),
+            format!(
+                "'{name}': {skipped} points past the {MAX_MESH_TRIANGLES} model triangles a view draws stand without their models; zoom in, or reduce the model's faces"
+            ),
+        );
+    }
+    out
+}
+
+/// The triangles of `instances` as paths, far to near, each with its colour: each corner put on
+/// screen by `project` (a point of the map, metres up) and each triangle's depth by `depth`
+/// (larger is nearer).
+pub(crate) fn mesh_paths(
+    instances: &[MeshInstance],
+    project: impl Fn(Coord, f64) -> Option<(f32, f32)>,
+    depth: impl Fn(Coord) -> f64,
+) -> Vec<(tiny_skia::Path, Rgba)> {
+    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::new();
+    for m in instances {
+        for (t, colour) in m.tris.iter() {
+            let corner = |q: &[f64; 3]| (Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2]);
+            let pts: Option<Vec<(f32, f32)>> = t
+                .iter()
+                .map(|q| {
+                    let (c, z) = corner(q);
+                    project(c, z)
+                })
+                .collect();
+            let Some(pts) = pts else { continue };
+            let (Some(&a), Some(&b), Some(&c)) = (pts.first(), pts.get(1), pts.get(2)) else { continue };
+            let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
+            let d = depth(Coord::new(m.at.x + mid[0] / m.m_per_unit, m.at.y + mid[1] / m.m_per_unit));
+            tris.push((d, [a, b, c], *colour));
+        }
+    }
+    tris.sort_by(|a, b| a.0.total_cmp(&b.0));
+    tris.into_iter()
+        .filter_map(|(_, [a, b, c], colour)| {
+            let mut pb = tiny_skia::PathBuilder::new();
+            pb.move_to(a.0, a.1);
+            pb.line_to(b.0, b.1);
+            pb.line_to(c.0, c.1);
+            pb.close();
+            Some((pb.finish()?, colour))
+        })
+        .collect()
+}

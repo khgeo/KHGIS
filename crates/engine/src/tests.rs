@@ -67070,3 +67070,60 @@ fn points_stand_as_3d_models() {
     assert!(s.map().layer(id).unwrap().model.is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn points_stand_as_imported_models_and_osm_buildings_rise() {
+    use base64::Engine;
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new("Palms", rustgis_data::GeometryType::Point, vec![]);
+    for i in 0..3 {
+        ds.push(Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(104.92 + i as f64 * 0.0002, 11.55))), vec![]);
+    }
+    let id = s.map_mut().add_dataset(ds);
+    // A little pyramid, 4 m tall, as an OBJ.
+    let obj = "v -1 0 -1\nv 1 0 -1\nv 1 0 1\nv -1 0 1\nv 0 4 0\nf 1 2 5\nf 2 3 5\nf 3 4 5\nf 4 1 5\nf 1 2 3 4\n";
+    let data = base64::engine::general_purpose::STANDARD.encode(obj);
+    let out = s.run("layer.modelImport", &json!({"layer": id, "data": data, "name": "pyramid"})).unwrap();
+    assert_eq!(out["triangles"], json!(6));
+    assert!((out["height"].as_f64().unwrap() - 4.0).abs() < 1e-6);
+    assert!(s.run("layer.modelImport", &json!({"layer": id, "data": "bm90IGEgbW9kZWw="})).is_err(), "not a model");
+    let dir = std::env::temp_dir().join(format!("khgis_meshes_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    s.run("share.exportMap", &json!({"path": dir.join("flat.png").to_string_lossy(), "width": 300, "height": 200})).unwrap();
+    s.run("layer.model", &json!({"layer": id, "mesh": null})).unwrap();
+    assert!(s.map().layer(id).unwrap().model.as_ref().unwrap().mesh.is_none());
+    // OSM's building tags, as text.
+    let mut b = rustgis_data::Dataset::new(
+        "OSM buildings",
+        rustgis_data::GeometryType::Polygon,
+        ["building", "building:levels", "roof:shape"].iter().map(|n| rustgis_data::Field::new(n, rustgis_data::FieldType::Text)).collect(),
+    );
+    let sq = rustgis_data::Geometry::Polygon(vec![vec![vec![
+        rustgis_geom::Coord::new(104.92, 11.55),
+        rustgis_geom::Coord::new(104.9204, 11.55),
+        rustgis_geom::Coord::new(104.9204, 11.5502),
+        rustgis_geom::Coord::new(104.92, 11.5502),
+        rustgis_geom::Coord::new(104.92, 11.55),
+    ]]]);
+    let t = |v: &str| rustgis_data::Value::Text(v.into());
+    b.push(Some(sq.clone()), vec![t("school"), t("4"), t("gabled")]);
+    b.push(Some(sq), vec![t("yes"), t(""), t("")]);
+    let bid = s.map_mut().add_dataset(b);
+    let out = s.run("layer.buildings3d", &json!({"layer": bid})).unwrap();
+    assert_eq!(
+        (out["floors"].as_str(), out["roofShape"].as_str(), out["type"].as_str()),
+        (Some("building:levels"), Some("roof:shape"), Some("building"))
+    );
+    let l = s.map().layer(bid).unwrap();
+    let x = l.extrusion.clone().unwrap();
+    let c = x.columns(&l.dataset);
+    assert!((x.metres_at(&l.dataset, 0, c) - 4.0 * 3.0).abs() < 1e-9, "4 levels at the layer's 3 m floors");
+    assert_eq!(
+        x.roof_at(&l.dataset, 0, c).map(|r| r.shape),
+        Some(rustgis_map::roof::RoofShape::Gable),
+        "its own roof:shape over the school's hip"
+    );
+    assert!((x.metres_at(&l.dataset, 1, c) - 6.0).abs() < 1e-9, "no levels: the layer's height");
+    let _ = std::fs::remove_dir_all(&dir);
+}
