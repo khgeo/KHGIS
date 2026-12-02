@@ -1116,6 +1116,7 @@ fn masks_skip_undrawn_targets_and_reuse_one_complete_source_with_distinct_swipes
         globe: None,
         sprites: Default::default(),
         bursts: Default::default(),
+        outline_join: tiny_skia::LineJoin::Round,
     };
     let flat = base.flat();
     let scale = base.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M;

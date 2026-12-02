@@ -177,6 +177,7 @@ pub(super) fn stacked_swatch(
         globe: None,
         sprites: Default::default(),
         bursts: Default::default(),
+        outline_join: tiny_skia::LineJoin::Round,
     };
     let at = |(x, y): (f32, f32)| Coord::new(f64::from(x / ppp), -f64::from(y / ppp));
     if l.geometry_type() == GeometryType::Polyline {
