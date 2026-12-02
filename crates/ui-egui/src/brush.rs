@@ -112,7 +112,7 @@ pub(crate) fn of_layer(l: &Layer) -> Option<usize> {
 }
 
 /// The Fill style combo: the brush picked, if one was.
-pub(crate) fn combo(ui: &mut Ui, salt: egui::Id, current: Option<usize>, labelled_by: Option<egui::Id>) -> Option<usize> {
+pub(crate) fn combo(ui: &mut Ui, salt: egui::IdSalt, current: Option<usize>, labelled_by: Option<egui::Id>) -> Option<usize> {
     let shown = current.and_then(|i| BRUSHES.get(i)).map_or_else(|| tl!("Custom (symbol layers)").to_string(), |b| tl!(b).to_string());
     let mut picked = None;
     let r = egui::ComboBox::from_id_salt(salt).selected_text(shown).width(150.0).show_ui(ui, |ui| {
@@ -179,9 +179,9 @@ mod tests {
                 })
                 .collect()
         };
-        for b in 0..BRUSHES.len() {
+        for (b, name) in BRUSHES.iter().enumerate() {
             let list = fills(b).unwrap_or_else(|| vec![json!({"color": "#00000000"})]);
-            assert_eq!(of(&read(&list)), Some(b), "{}", BRUSHES[b]);
+            assert_eq!(of(&read(&list)), Some(b), "{name}");
         }
         // A stack of the user's own is none of them.
         assert_eq!(of(&[FillLayer::hatch(30.0, 4.5, 0.5)]), None);
