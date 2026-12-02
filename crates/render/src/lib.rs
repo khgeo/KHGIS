@@ -5018,7 +5018,10 @@ fn render_frame(
         && !full_res_rasters
         && matches!(labels_to, Labels::Own)
         && frame_cache::fits(w, h)
-        && keeps_pictures(map, view))
+        && keeps_pictures(map, view)
+        // A layer a label mask cuts changes with the labels' places, which the kept picture
+        // doesn't know.
+        && !has_label_masks(map))
     .then(|| {
         let frame = frame_cache::Frame {
             backend,
@@ -7867,6 +7870,11 @@ impl Drop for KnockoutPass {
     fn drop(&mut self) {
         KNOCKOUTS.with(|c| *c.borrow_mut() = None);
     }
+}
+
+/// Whether any shown layer's labels have a mask.
+fn has_label_masks(map: &Map) -> bool {
+    map.layers.iter().any(|l| l.labels.enabled && l.labels.in_order().any(|c| c.mask.is_some()))
 }
 
 /// Whether this thread is drawing a frame's second pass, cut by its labels' masks.

@@ -6592,12 +6592,10 @@ pub(crate) fn symbol_rows(
                 // A polygon's outline style, as symbols beside its colour: a click sets it.
                 if let Some(dash) = outline.filter(|_| g == GeometryType::Polygon) {
                     ui.add_space(6.0);
-                    // QGIS's No Pen: no outline at all; a style picked after it brings one back.
                     let none = s.stroke_width <= 0.0;
-                    if ui.selectable_label(none, tl!("No Pen")).on_hover_text(tl!("No outline")).clicked() && !none {
-                        let _ = app.run("layer.outline", json!({"width": 0.0}));
-                    }
-                    if let Some(picked) = outline_styles(ui, dash.filter(|_| !none), s.stroke_width) {
+                    // Under No Pen no style is lit, so any picked brings the outline back.
+                    let shown = if none { Dash::new(&[0.1, 99.0]) } else { dash };
+                    if let Some(picked) = outline_styles(ui, shown, s.stroke_width) {
                         let steps = picked.map(|d| d.steps().to_vec());
                         let mut q = json!({"dash": steps});
                         if none {
@@ -6606,6 +6604,11 @@ pub(crate) fn symbol_rows(
                         if let Err(e) = app.run("layer.outline", q) {
                             app.session.notify(e, true);
                         }
+                    }
+                    // QGIS's No Pen, after the styles: no outline at all; a style picked after it
+                    // brings one back.
+                    if ui.selectable_label(none, tl!("No Pen")).on_hover_text(tl!("No outline")).clicked() && !none {
+                        let _ = app.run("layer.outline", json!({"width": 0.0}));
                     }
                 }
             });
