@@ -262,6 +262,25 @@ fn class(
         crate::symbology::LabelMask { size: size as f32, opacity: num(m, "maskOpacity").unwrap_or(1.0) as f32, layers: Vec::new() }
             .clamped()
     });
+    // Its shadow, without the blur KHGIS doesn't draw.
+    let shadow = child(text, "shadow").filter(|sh| sh.attribute("shadowDraw") == Some("1")).map(|sh| {
+        let dist = points(
+            num(sh, "shadowOffsetDist").unwrap_or(1.0),
+            sh.attribute("shadowOffsetUnit").unwrap_or("MM"),
+            "label shadows",
+            layer,
+            report,
+        );
+        // QGIS's angle is clockwise from north, its default 135 (down and right).
+        let a = (num(sh, "shadowOffsetAngle").unwrap_or(135.0) - 90.0).to_radians();
+        let c = sh.attribute("shadowColor").and_then(color).unwrap_or(Rgba::rgb(0, 0, 0));
+        let opacity = num(sh, "shadowOpacity").unwrap_or(0.7).clamp(0.0, 1.0) as f32;
+        crate::symbology::LabelShadow {
+            color: c.with_alpha((f32::from(c.a()) * opacity).round() as u8),
+            offset: [(dist * a.cos()) as f32, (dist * a.sin()) as f32],
+        }
+        .clamped()
+    });
     let halo_width = buffer.map(|b| {
         let w = points(num(b, "bufferSize").unwrap_or(1.0), b.attribute("bufferSizeUnits").unwrap_or("MM"), "label halos", layer, report);
         w.clamp(*HALO_WIDTH.start(), *HALO_WIDTH.end()) as f32
@@ -339,6 +358,7 @@ fn class(
         moved: Vec::new(),
         by,
         mask,
+        shadow,
     })
 }
 

@@ -458,6 +458,7 @@ fn locked_multipart_lines_do_not_follow_a_distant_parts_extension() {
         globe: None,
         sprites: Default::default(),
         bursts: Default::default(),
+        outline_join: tiny_skia::LineJoin::Round,
     };
     let parts = vec![vec![Coord::new(-100.0, 0.0), Coord::new(-90.0, 0.0)], vec![Coord::new(-10.0, 0.0), Coord::new(10.0, 0.0)]];
     let (line, at) = line_near_anchor(&ctx, &parts, (200.0, 100.0), 5.0).unwrap();

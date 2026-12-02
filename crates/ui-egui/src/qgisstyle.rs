@@ -440,6 +440,9 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
                     }
                 });
             }
+            if !l.graphics {
+                extra_rows(app, ui, l, polygon);
+            }
         }
         Node::Fill(i) => crate::fill_editor::fill_rows(app, ui, l.id, i, &stack, None, &s, t),
     }
@@ -873,12 +876,88 @@ pub(crate) fn layer_rendering(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
         });
 }
 
+/// QGIS's Simple Fill rows past its colours and widths: a polygon outline's Join style, and the
+/// Offset that moves the whole drawing.
+fn extra_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, polygon: bool) {
+    let x = &l.draw_extras;
+    egui::Grid::new(("qgis_symbol_extras", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        if polygon {
+            let input_label = ui.label(tl!("Join style"));
+            let name = |j: rustgis_engine::map::LineJoin| match j {
+                rustgis_engine::map::LineJoin::Round => "Round",
+                rustgis_engine::map::LineJoin::Miter => "Miter",
+                rustgis_engine::map::LineJoin::Bevel => "Bevel",
+            };
+            egui::ComboBox::from_id_salt(("qgis_join", l.id))
+                .selected_text(tl!(name(x.outline_join)))
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for j in rustgis_engine::map::LineJoin::ALL {
+                        if ui.selectable_label(j == x.outline_join, tl!(name(j))).clicked() && j != x.outline_join {
+                            let _ = app.run("layer.outline", json!({"layer": l.id, "join": name(j).to_lowercase()}));
+                        }
+                    }
+                })
+                .response
+                .labelled_by(input_label.id);
+            ui.end_row();
+        }
+        let input_label = ui.label(tl!("Offset"));
+        ui.horizontal(|ui| {
+            for (key, v) in [("x", x.offset[0]), ("y", x.offset[1])] {
+                ui.label(key);
+                let mut val = v;
+                let r = ui
+                    .add(
+                        egui::DragValue::new(&mut val)
+                            .range(-100.0..=100.0)
+                            .speed(0.1)
+                            .max_decimals(2)
+                            .suffix(" pt")
+                            .update_while_editing(false),
+                    )
+                    .labelled_by(input_label.id);
+                if crate::widgets::changed(&r) && val != v {
+                    crate::widgets::one_step_per_press(app, &r);
+                    let _ = app.run("layer.offset", json!({"layer": l.id, key: val}));
+                }
+            }
+        });
+        ui.end_row();
+    });
+}
+
 /// Draw Effects, as QGIS offers them for a layer: a drop shadow, with its colour, offset and blur.
 fn draw_effects(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
     ui.add_space(4.0);
     let mut on = l.shadow.is_some();
     if ui.checkbox(&mut on, tl!("Draw effects: drop shadow")).changed() {
         let _ = app.run("layer.shadow", json!({"layer": l.id, "on": on}));
+    }
+    // An outer glow round it, in a colour, spread so far.
+    let mut glow = l.draw_extras.glow.is_some();
+    if ui.checkbox(&mut glow, tl!("Draw effects: outer glow")).changed() {
+        let _ = app.run("layer.glow", json!({"layer": l.id, "on": glow}));
+    }
+    if let Some(g) = l.draw_extras.glow {
+        egui::Grid::new(("qgis_glow", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+            ui.label(tl!("Color"));
+            let mut c = crate::theme::c32(g.color);
+            let r = crate::widgets::color_button(ui, &mut c);
+            if r.changed() {
+                crate::widgets::one_step_per_press(app, &r);
+                let _ = app.run("layer.glow", json!({"layer": l.id, "color": crate::theme::rgba(c).hex8()}));
+            }
+            ui.end_row();
+            ui.label(tl!("Spread"));
+            let mut x = g.blur;
+            let r = ui.add(egui::Slider::new(&mut x, 0.0..=30.0).suffix(" pt").max_decimals(1).update_while_editing(false));
+            if crate::widgets::changed(&r) && x != g.blur {
+                crate::widgets::one_step_per_press(app, &r);
+                let _ = app.run("layer.glow", json!({"layer": l.id, "spread": x}));
+            }
+            ui.end_row();
+        });
     }
     let Some(sh) = l.shadow else { return };
     egui::Grid::new(("qgis_shadow", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {

@@ -1140,6 +1140,16 @@ pub enum ClassRef {
     Other,
 }
 
+/// A class's key in a layer's per-class settings: `v:` and its value, `i:` and its index, or
+/// `other`.
+pub fn class_key(class: &ClassRef) -> String {
+    match class {
+        ClassRef::Value(v) => format!("v:{v}"),
+        ClassRef::Index(i) => format!("i:{i}"),
+        ClassRef::Other => "other".to_string(),
+    }
+}
+
 /// Reads a class expression leniently: text up to [`rustgis_data::query::MAX_LEN`], blank or
 /// anything else none.
 fn de_expression<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -1603,6 +1613,18 @@ impl Renderer {
     /// renderers, and for a Graduated Colors row without a number.
     fn class_of(&self, ds: &Dataset, row: usize) -> Option<Slot> {
         self.class_in(ds, row, &self.classer(ds, None))
+    }
+
+    /// The key a feature row's class has in a layer's per-class settings
+    /// ([`crate::effects::DrawExtras::class_dashes`]), as [`class_key`] makes it; `None` for a row
+    /// in no class and for the other renderers (`c` from [`Renderer::classer`]).
+    pub fn class_key_in(&self, ds: &Dataset, row: usize, c: &Classer) -> Option<String> {
+        match (self, self.class_in(ds, row, c)?) {
+            (Renderer::Unique { classes, .. }, Slot::Class(i)) => classes.get(i).map(|(k, _)| class_key(&ClassRef::Value(k.clone()))),
+            (Renderer::Unique { .. }, Slot::Other) => Some(class_key(&ClassRef::Other)),
+            (Renderer::Graduated { .. }, Slot::Class(i)) => Some(class_key(&ClassRef::Index(i))),
+            _ => None,
+        }
     }
 
     /// [`Renderer::class_of`] with its class expression compiled (`c`, from [`Renderer::classer`]).
@@ -3181,6 +3203,10 @@ pub struct LabelClass {
     /// are cut away (a contour's number reads clean of its line); none masks nothing.
     #[serde(default, deserialize_with = "de_mask", skip_serializing_if = "Option::is_none")]
     pub mask: Option<LabelMask>,
+    /// A shadow under its text, as QGIS's label shadow: the text again in the shadow's colour,
+    /// moved; none draws none.
+    #[serde(default, deserialize_with = "de_label_shadow", skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<LabelShadow>,
 }
 
 /// A label moved by hand: its feature's id, and where its text is centred, in the layer's
@@ -3436,6 +3462,47 @@ impl LabelMask {
     pub fn cuts(&self, own: &str, name: &str) -> bool {
         if self.layers.is_empty() { own.eq_ignore_ascii_case(name) } else { self.layers.iter().any(|n| n.eq_ignore_ascii_case(name)) }
     }
+}
+
+/// How far a label's shadow may be moved each way (points).
+pub const MAX_LABEL_SHADOW_OFFSET: f32 = 20.0;
+
+/// A label class's shadow (QGIS's label shadow, without its blur): the text in `color`, moved
+/// `offset` points right and down, under the text and its halo.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LabelShadow {
+    #[serde(default = "label_shadow_color")]
+    pub color: Rgba,
+    #[serde(default = "label_shadow_offset")]
+    pub offset: [f32; 2],
+}
+
+fn label_shadow_color() -> Rgba {
+    Rgba::new(0, 0, 0, 110)
+}
+
+fn label_shadow_offset() -> [f32; 2] {
+    [1.0, 1.0]
+}
+
+impl Default for LabelShadow {
+    fn default() -> Self {
+        LabelShadow { color: label_shadow_color(), offset: label_shadow_offset() }
+    }
+}
+
+impl LabelShadow {
+    /// Its offset within [`MAX_LABEL_SHADOW_OFFSET`] each way.
+    pub fn clamped(mut self) -> LabelShadow {
+        let m = MAX_LABEL_SHADOW_OFFSET;
+        self.offset = self.offset.map(|v| if v.is_finite() { v.clamp(-m, m) } else { 1.0 });
+        self
+    }
+}
+
+/// A label class's shadow; one that doesn't read is none.
+fn de_label_shadow<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<LabelShadow>, D::Error> {
+    Ok(lenient::<D, LabelShadow>(d)?.map(LabelShadow::clamped))
 }
 
 /// A label class's mask; one that doesn't read is none.
@@ -4029,6 +4096,7 @@ impl LabelClass {
             moved: Vec::new(),
             by: Default::default(),
             mask: None,
+            shadow: None,
         }
     }
 

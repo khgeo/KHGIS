@@ -1026,6 +1026,9 @@ struct Ctx<'a> {
     /// The pixels the frame's shapeburst fills have worked on (`gradient_fill::FRAME_BURST_PX`),
     /// shared by a layer's scaled context (a reference scale's) with the frame's.
     bursts: std::rc::Rc<std::cell::Cell<f32>>,
+    /// How the layer being drawn turns its polygon outlines at a corner (its
+    /// [`rustgis_map::effects::DrawExtras::outline_join`]).
+    outline_join: LineJoin,
 }
 
 /// A marker sprite's symbol and quarter-pixel offset.
@@ -1280,7 +1283,7 @@ impl Ctx<'_> {
 
     /// A polygon's outline `w` points wide (round joins); none for no width.
     pub(crate) fn outline(&self, pm: &mut Canvas, path: &tiny_skia::Path, p: &Paint, w: f32) {
-        self.outline_px(pm, path, p, w * self.ppp, LineJoin::Round);
+        self.outline_px(pm, path, p, w * self.ppp, self.outline_join);
     }
 
     /// A polygon's outline `w` device pixels wide, with the given `line_join`; none for no width.
@@ -1304,7 +1307,9 @@ impl Ctx<'_> {
         let px = w * self.ppp;
         let b = path.bounds();
         let small = b.width().max(b.height()) <= SMALL_POLYGON_PX && px <= THIN_OUTLINE_PX;
-        self.outline_px(pm, path, p, px, if small { LineJoin::Miter } else { LineJoin::Round });
+        // (Mitred when small only in place of round joins: a join chosen is kept.)
+        let join = if small && self.outline_join == LineJoin::Round { LineJoin::Miter } else { self.outline_join };
+        self.outline_px(pm, path, p, px, join);
     }
 
     /// A polygon of an inverted layer: cut out of the fill laid over the view, then outlined
@@ -1319,7 +1324,7 @@ impl Ctx<'_> {
             return;
         }
         let dash = d.and_then(|d| self.dash(d, &path)).and_then(|steps| tiny_skia::StrokeDash::new(steps, 0.0));
-        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: LineJoin::Round, dash, ..Stroke::default() };
+        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: self.outline_join, dash, ..Stroke::default() };
         pm.stroke_path(&path, &paint(s.stroke, 1.0), &st, Transform::identity(), None);
     }
 
@@ -1345,7 +1350,7 @@ impl Ctx<'_> {
             return;
         }
         let dash = self.dash(d, &path).and_then(|steps| tiny_skia::StrokeDash::new(steps, 0.0));
-        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: LineJoin::Round, dash, ..Stroke::default() };
+        let st = Stroke { width: w, line_cap: LineCap::Butt, line_join: self.outline_join, dash, ..Stroke::default() };
         pm.stroke_path(&path, &paint(s.stroke, 1.0), &st, Transform::identity(), None);
     }
 
@@ -4959,6 +4964,7 @@ fn render_frame(
         globe,
         sprites: Default::default(),
         bursts: Default::default(),
+        outline_join: LineJoin::Round,
     };
     // The Gpu backend draws flat, effect-free frames; anything else stays on the CPU pixmap.
     let gpu = backend.is_gpu()
@@ -5483,10 +5489,14 @@ fn render_frame(
         // Drawn on its own and composited when it is see-through, masked, blended, shadowed or
         // inverted (its polygons are cut out of its own fill).
         let shadow = layer.shadow;
+        // Offset or glowing (QGIS's symbol offset and Draw Effects › Outer Glow).
+        let (glow, shift) = (layer.draw_extras.glow, layer.draw_extras.offset);
+        let extras = layer.draw_extras.composited();
         let offscreen = opacity < 0.999
             || mask.is_some()
             || layer.blend != rustgis_map::effects::Blend::Normal
             || shadow.is_some()
+            || extras
             || draws_inverted(layer, globe.is_some());
         let ppp = view.pixels_per_point as f32;
         // On the GPU, a picture of its own placed at its opacity (see `GPU_ALONE`); a shadowed or
@@ -5496,8 +5506,10 @@ fn render_frame(
             && mask.is_none()
             && layer.blend == rustgis_map::effects::Blend::Normal
             && shadow.is_none()
+            && !extras
             && !draws_inverted(layer, globe.is_some())
             && gpu_alone < GPU_ALONE;
+        let (sx, sy) = (shift[0] * ppp, shift[1] * ppp);
         let composite = |pm: &mut Canvas, target: &Pixmap| {
             // Its drop shadow first: its shape in the shadow's colour, softened and moved.
             if let Some(sh) = shadow
@@ -5508,7 +5520,20 @@ fn render_frame(
                     0,
                     sp.as_ref(),
                     &PixmapPaint { opacity, blend_mode: blend, ..PixmapPaint::default() },
-                    Transform::from_translate(sh.offset_x * ppp, sh.offset_y * ppp),
+                    Transform::from_translate(sh.offset_x * ppp + sx, sh.offset_y * ppp + sy),
+                    mask,
+                );
+            }
+            // Its outer glow: its shape in the glow's colour, spread round it, not moved.
+            if let Some(g) = glow
+                && let Some(gp) = effects::shadow_of(target, &rustgis_map::effects::DropShadow { offset_x: 0.0, offset_y: 0.0, ..g }, ppp)
+            {
+                pm.draw_pixmap(
+                    0,
+                    0,
+                    gp.as_ref(),
+                    &PixmapPaint { opacity, blend_mode: blend, ..PixmapPaint::default() },
+                    Transform::from_translate(sx, sy),
                     mask,
                 );
             }
@@ -5528,7 +5553,7 @@ fn render_frame(
                 0,
                 target.as_ref(),
                 &PixmapPaint { opacity, blend_mode: blend, ..PixmapPaint::default() },
-                Transform::identity(),
+                Transform::from_translate(sx, sy),
                 mask,
             );
         };
@@ -5749,11 +5774,22 @@ fn render_frame(
         // with the map (built once for all of a streamed layer's batches): its points are wider or narrower in pixels.
         let size_factor = layer.size_factor(scale);
         let scaled_ctx;
-        let ctx = if size_factor == 1.0 {
+        let join = match layer.draw_extras.outline_join {
+            rustgis_map::LineJoin::Round => LineJoin::Round,
+            rustgis_map::LineJoin::Miter => LineJoin::Miter,
+            rustgis_map::LineJoin::Bevel => LineJoin::Bevel,
+        };
+        let ctx = if size_factor == 1.0 && join == LineJoin::Round {
             &ctx
         } else {
             // Its own sprite cache: the sprites are drawn at the scaled size.
-            scaled_ctx = Ctx { ppp: ctx.ppp * size_factor, sprites: Default::default(), bursts: std::rc::Rc::clone(&ctx.bursts), ..ctx };
+            scaled_ctx = Ctx {
+                ppp: ctx.ppp * size_factor,
+                sprites: Default::default(),
+                bursts: std::rc::Rc::clone(&ctx.bursts),
+                outline_join: join,
+                ..ctx
+            };
             &scaled_ctx
         };
         // An extruded layer's diagrams, drawn on a sheet of their own until the spool has drawn its
@@ -5890,6 +5926,9 @@ fn render_frame(
                 && layer.outline_dash.is_none()
                 && !layer.inverted
                 && layer.shadow.is_none()
+                // So are a chosen outline join and per-class outline dashes.
+                && layer.draw_extras.outline_join == rustgis_map::LineJoin::Round
+                && layer.draw_extras.class_dashes.is_empty()
                 // Symbols and classes by expression are styled per feature on the CPU.
                 && layer.symbol_by.is_empty()
                 && !(layer.size_by.is_some() && rustgis_map::symbol_by::SizeBy::applies_to(layer))
@@ -6077,7 +6116,18 @@ fn render_frame(
                     // Polygons with stacked fills (patterns) draw them in place of their single fill.
                     let has_fills = layer.has_fills();
                     // A dashed polygon outline (none in wireframe, which draws plain outlines).
-                    let outline_dash = layer.outline_dash.filter(|_| !ctx.wireframe && !layer.graphics);
+                    let layer_dash = layer.outline_dash.filter(|_| !ctx.wireframe && !layer.graphics);
+                    // A class's own outline dash (QGIS's per-class stroke style), over the layer's.
+                    let class_dashes = &layer.draw_extras.class_dashes;
+                    let dash_classer = (!class_dashes.is_empty() && !ctx.wireframe && !layer.graphics)
+                        .then(|| layer.renderer.classer(ds_ptr, Some(scale)));
+                    let dash_of = |row: usize| {
+                        dash_classer
+                            .as_ref()
+                            .and_then(|c| layer.renderer.class_key_in(ds_ptr, row, c))
+                            .and_then(|k| class_dashes.get(&k).copied())
+                            .or(layer_dash)
+                    };
                     // Inverted: the layer's fill over the whole view, its polygons cut out of it.
                     let inverted = !ctx.wireframe && draws_inverted(layer, globe.is_some());
                     if inverted && let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, dest.width() as f32, dest.height() as f32) {
@@ -6145,6 +6195,7 @@ fn render_frame(
                         // Its symbol, and the layer's stacked strokes or the feature's class's own; a
                         // polygon's stacked fills too (none in wireframe, which draws outlines only),
                         // the feature classed once for all.
+                        let outline_dash = if matches!(g, Geometry::Polygon(_)) { dash_of(row) } else { layer_dash };
                         let (sym, strokes, fills) = if has_fills && !ctx.wireframe && matches!(g, Geometry::Polygon(_)) {
                             styler.style_and_fills(row)
                         } else {
@@ -7490,7 +7541,8 @@ fn render_frame(
         }
         None => (view.width, view.height),
     };
-    let placed = place_labels_with_previews(label_candidates, fixed_labels, lw as f32, lh as f32, lock.is_some(), display.show_unplaced);
+    let mut placed =
+        place_labels_with_previews(label_candidates, fixed_labels, lw as f32, lh as f32, lock.is_some(), display.show_unplaced);
     // Label masks (QGIS's): the layers a placed label's mask cuts are drawn again, cut round it.
     // Only a north-up frame's own labels; the second pass draws the same labels in the same places.
     if matches!(labels_to, Labels::Own) && !knockouts_pending() {
@@ -7499,6 +7551,11 @@ fn render_frame(
             let _pass = KnockoutPass::begin(knock);
             return render_frame(map, view, full_res_rasters, backend, Labels::Own, record, failed_source, env);
         }
+    }
+    // Label shadows (QGIS's): the text again, moved, under every label, as labels with no layer.
+    let shadows = label_shadows(map, &placed);
+    if !shadows.is_empty() {
+        placed.labels.splice(0..0, shadows);
     }
     // Each placed label's map layer, for a recording to keep each layer's labels together: the
     // fixed labels (graphics text) come first, then one for each key.
@@ -7840,6 +7897,50 @@ fn layer_masks(
         out.push((id, m));
     }
     Some(out)
+}
+
+/// The shadows of the placed labels whose classes have one: each the label again in the shadow's
+/// colour, moved, with no halo, background, icon or callout, and nothing to pick it by.
+fn label_shadows(map: &Map, placed: &Placement) -> Vec<PlacedLabel> {
+    let mut classes: std::collections::HashMap<(u32, usize), rustgis_map::LabelShadow> = std::collections::HashMap::new();
+    for l in map.layers.iter().filter(|l| l.labels.enabled) {
+        for (i, c) in l.labels.in_order().enumerate() {
+            if let Some(sh) = c.shadow {
+                classes.insert((l.id, i), sh);
+            }
+        }
+    }
+    if classes.is_empty() {
+        return Vec::new();
+    }
+    let fixed = placed.labels.len().saturating_sub(placed.keys.len());
+    placed
+        .labels
+        .iter()
+        .skip(fixed)
+        .zip(&placed.keys)
+        .filter_map(|(l, (key, _))| {
+            let sh = classes.get(&(key.0, key.2))?;
+            Some(PlacedLabel {
+                x: l.x + sh.offset[0],
+                y: l.y + sh.offset[1],
+                color: sh.color,
+                halo: None,
+                icon: None,
+                framed: false,
+                background: None,
+                collide: rustgis_tiles::Collide {
+                    source: None,
+                    callout: None,
+                    callout_anchor: None,
+                    callout_reach: 0.0,
+                    pinned: false,
+                    ..l.collide
+                },
+                ..l.clone()
+            })
+        })
+        .collect()
 }
 
 /// One layer's cuts by label masks: the letters' boxes (pixels, `[x0, y0, x1, y1]`) each grown by
@@ -12894,6 +12995,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let symbol = Symbol {
             fill: Rgba::rgb(200, 60, 30),
@@ -12951,6 +13053,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         for marker in Marker::ALL {
             let s = Symbol { fill: Rgba::new(200, 60, 30, 200), stroke: Rgba::rgb(20, 20, 20), stroke_width: 1.2, size: 9.0, marker };
@@ -14928,6 +15031,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let ring = vec![Coord::new(0.0, 0.0), Coord::new(0.25, 0.0), Coord::new(0.25, 0.25), Coord::new(0.0, 0.25), Coord::new(0.0, 0.0)];
         let g = Geometry::Polygon(vec![vec![ring]]);
@@ -14956,6 +15060,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let polygon = |x: f64, y: f64, width: f64, height: f64| {
             Geometry::Polygon(vec![vec![vec![
@@ -15101,6 +15206,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         assert!(!crate::canvas::with_canvas(&mut pm, |c| turned_ctx.small_polygon(c, &square.extent(), &square, &sym)));
         let wire = Ctx {
@@ -15111,6 +15217,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         assert!(!crate::canvas::with_canvas(&mut pm, |c| wire.small_polygon(c, &square.extent(), &square, &sym)));
         let invalid = View { camera: Camera { res: -1.0, ..view.camera }, ..view };
@@ -15122,6 +15229,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         assert!(!crate::canvas::with_canvas(&mut pm, |c| invalid_ctx.small_polygon(c, &square.extent(), &square, &sym)));
         let far = View { camera: Camera { center: Coord::new(10_000_000.0, 10_000_000.0), ..view.camera }, ..view };
@@ -15133,6 +15241,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let far_square = polygon(10_000_000.13, 10_000_000.13, 1.5, 1.5);
         let mut actual = Pixmap::new(40, 40).unwrap();
@@ -15150,6 +15259,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let small = polygon(0.13, 0.13, 0.75, 0.75);
         let hidpi_sym = Symbol { stroke_width: 0.7, ..sym };
@@ -15185,6 +15295,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let colors = [Rgba::rgb(49, 130, 72), Rgba::rgb(219, 177, 80), Rgba::rgb(65, 120, 180), Rgba::rgb(200, 90, 55)];
         for (size, gap, stroke_width, thinned, alpha) in [
@@ -15331,6 +15442,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let mut scratch = Pixmap::new(200, 200).unwrap();
         let eligible = drawn
@@ -15366,6 +15478,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         let sym =
             Symbol { fill: Rgba::rgb(200, 120, 0), stroke: Rgba::rgb(30, 30, 30), stroke_width: 0.7, size: 0.0, marker: Marker::Circle };
@@ -15851,6 +15964,45 @@ mod tests {
         let panned = View { camera: Camera { center: Coord::new(camera.center.x, camera.center.y + 3.0 * camera.res), ..camera }, ..view };
         let after = starts(&render(&mut m, &panned).unwrap());
         assert!(after.iter().filter(|y| (71..129).contains(*y)).all(|y| before.contains(&(y - 3))), "{before:?} → {after:?}");
+    }
+
+    /// A layer's offset (QGIS's symbol offset) moves its whole drawing; an outer glow draws round
+    /// it; a label's shadow is a label of no layer under it, moved.
+    #[test]
+    fn offsets_glows_and_label_shadows() {
+        let mut m = Map::new("Map");
+        m.basemap = rustgis_map::Basemap::Blank;
+        let mut d = Dataset::new("Roads", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
+        d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![Value::Text("Main".into())]);
+        let id = m.add_dataset(d);
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
+        let paper = |r: &Rendered| r.pixmap.pixel(100, 20);
+        let r = render(&mut m, &view).unwrap();
+        assert_ne!(r.pixmap.pixel(100, 100), paper(&r), "on its line");
+        m.layer_mut(id).unwrap().draw_extras.offset = [0.0, 20.0];
+        let r = render(&mut m, &view).unwrap();
+        assert_eq!(r.pixmap.pixel(100, 100), paper(&r), "moved off its line");
+        assert_ne!(r.pixmap.pixel(100, 120), paper(&r), "20 points down");
+        m.layer_mut(id).unwrap().draw_extras = rustgis_map::effects::DrawExtras {
+            glow: Some(rustgis_map::effects::DropShadow { color: Rgba::rgb(255, 0, 0), offset_x: 0.0, offset_y: 0.0, blur: 4.0 }),
+            ..Default::default()
+        };
+        let r = render(&mut m, &view).unwrap();
+        let near = r.pixmap.pixel(100, 104).unwrap();
+        assert!(near.red() > near.blue(), "a red glow beside the line: {near:?}");
+        // A shadow: one more label, of no layer, under the label and moved.
+        if let Some(l) = m.layer_mut(id) {
+            l.labels.enabled = true;
+            l.labels.default.field = "name".into();
+        }
+        let plain = render(&mut m, &view).unwrap().labels;
+        m.layer_mut(id).unwrap().labels.default.shadow = Some(rustgis_map::LabelShadow { color: Rgba::rgb(0, 0, 0), offset: [2.0, 3.0] });
+        let shadowed = render(&mut m, &view).unwrap().labels;
+        assert_eq!(shadowed.len(), plain.len() + 1);
+        let (sh, label) = (&shadowed[0], shadowed.iter().find(|l| l.collide.source.is_some()).unwrap());
+        assert_eq!((sh.x - label.x, sh.y - label.y), (2.0, 3.0));
+        assert!(sh.halo.is_none() && sh.collide.source.is_none());
     }
 
     /// A label mask (QGIS's) cuts its own line round a contour's number, and another layer it
@@ -16622,6 +16774,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         // 1,003.5 px of line before the image, not a whole number of the pattern's 7 px rounds.
         let line = [Coord::new(-1053.5, 0.0), Coord::new(60.0, 0.0)];
@@ -16691,6 +16844,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: LineJoin::Round,
         };
         // A 1-pixel period would cut it into 200,000 dashes: drawn solid. A 4-pixel one is fine.
         assert!(ctx.dash(&rustgis_map::symbology::Dash::new(&[0.5, 0.5]).unwrap(), &zigzag).is_none());

@@ -219,6 +219,7 @@ labels.pause on?
 labels.placement layer? class? position? to? side? offset? repeat? lineOffset? otherPositions? fit? abbreviations? showAll? weight? clearance? removeDuplicates? callout? guide?
 labels.resetMoved layer? class? all?
 labels.scaleRange layer? class? min? max? clear?
+labels.shadow layer? class? on? color? offsetX? offsetY?
 labels.style layer? class? size? color? halo? haloColor? haloWidth? spacing? stretch? bold? italic? font? background? wrapChar? wrapLength? lineAlign?
 labels.viewUnplaced on?
 layer.addClass layer? value color?
@@ -236,8 +237,9 @@ layer.addUrl url bytes? format? name? layer? zoom? x? y? wkt? crs? delimiter? pa
 layer.addZarr path url variable? index? cells? bbox? crs? name? time? start? end? ran? summary? anonymous?
 layer.aggregation layer? shape size?
 layer.autoStyle layer? labels? topo? palette? lang?
+layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
-layer.classStyle layer? value? index? other? color? outline? outlineWidth? size? label?
+layer.classStyle layer? value? index? other? color? outline? dash? outlineWidth? size? label?
 layer.classVisible layer? value? index? other? all? visible
 layer.clearDiagram layer?
 layer.color layer? color
@@ -257,6 +259,7 @@ layer.faces layer? culling? lighting?
 layer.fields layer?
 layer.fillLayers layer? value? index? other? fills
 layer.geocode table? layer? address provider? url? name? places?
+layer.glow layer? on? color? spread?
 layer.group layer? group before?
 layer.groupClasses layer? values label?
 layer.indent layer?
@@ -272,9 +275,10 @@ layer.move layer? to
 layer.moveDown layer?
 layer.moveUp layer?
 layer.noFill layer?
+layer.offset layer? x? y?
 layer.orderClasses layer? values? by?
 layer.outdent layer?
-layer.outline layer? color? width? dash?
+layer.outline layer? color? width? dash? join?
 layer.paste map? group? to?
 layer.pasteStyle layer? style
 layer.priority layer? value
@@ -306,6 +310,7 @@ layout.addElement layout? kind frame? of? text? size? color? bold? italic? align
 layout.addFrame layout? shape? points? map? x? y? w? h?
 layout.arrange layout? element to
 layout.arrangement favourite? save? arrangement? remove?
+layout.bivariateLegend layout? layer? x? y? size?
 layout.close
 layout.duplicate name? layout? newName?
 layout.duplicateElement layout? element dx? dy?

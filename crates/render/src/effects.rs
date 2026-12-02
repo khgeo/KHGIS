@@ -795,6 +795,7 @@ mod spool_tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: tiny_skia::LineJoin::Round,
         };
         let geom = Geometry::Polygon(vec![vec![vec![
             rustgis_geom::Coord::new(0.0, -2e38),
@@ -835,6 +836,7 @@ mod spool_tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: tiny_skia::LineJoin::Round,
         };
         let c = rustgis_geom::Coord::new;
         let geom = Geometry::Polygon(vec![vec![vec![c(0.0, 0.0), c(1.0, 0.0), c(1.0, 1.0), c(0.0, 1.0), c(0.0, 0.0)]]]);

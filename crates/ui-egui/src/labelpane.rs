@@ -60,6 +60,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         Topic::Position => position(app, ui, &l, &c),
         Topic::Range => visibility(app, ui, &c),
         Topic::Mask => mask(app, ui, &l, &c),
+        Topic::Shadow => shadow(app, ui, &c),
+        Topic::Callouts => callouts(app, ui, &c),
     }
 }
 
@@ -72,6 +74,8 @@ enum Topic {
     Position,
     Range,
     Mask,
+    Shadow,
+    Callouts,
 }
 
 /// The tab row, and the tab chosen in it. It is the pane's, not a layer's or a class's: choosing
@@ -97,6 +101,18 @@ fn topic(ui: &mut Ui, t: &Tokens) -> Topic {
                 icon: "clip",
                 hover: Some("Cut other layers away round the letters, as QGIS's label mask"),
                 value: Topic::Mask,
+            },
+            crate::widgets::Tab {
+                label: "Shadow",
+                icon: "g_text",
+                hover: Some("A shadow under the text, as QGIS's label shadow"),
+                value: Topic::Shadow,
+            },
+            crate::widgets::Tab {
+                label: "Callouts",
+                icon: "placement",
+                hover: Some("Lines from crowded labels back to their features, as QGIS's callouts"),
+                value: Topic::Callouts,
             },
         ],
     );
@@ -1264,6 +1280,71 @@ fn offset(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, c: &Class) {
             ui.end_row();
         }
     });
+}
+
+/// The Shadow tab, as QGIS's (without its blur): the text again under it, in a colour, moved.
+fn shadow(app: &mut RustGisApp, ui: &mut Ui, c: &Class) {
+    let sh = c.it.shadow;
+    let mut on = sh.is_some();
+    if ui.checkbox(&mut on, tl!("Draw drop shadow")).changed() {
+        run(app, "labels.shadow", c.params(json!({"on": on})));
+    }
+    let Some(sh) = sh else { return };
+    ui.add_space(4.0);
+    grid(ui, "shadow", |ui| {
+        ui.label(tl!("Color"));
+        let mut col = c32(sh.color);
+        let r = crate::widgets::color_button(ui, &mut col);
+        if r.changed() {
+            crate::widgets::one_step_per_press(app, &r);
+            run(app, "labels.shadow", c.params(json!({"color": rgba(col).hex8()})));
+        }
+        ui.end_row();
+        for (label, key, v) in [("Offset X", "offsetX", sh.offset[0]), ("Offset Y", "offsetY", sh.offset[1])] {
+            let input_label = ui.label(tl!(label));
+            let mut x = v;
+            let m = rustgis_engine::map::symbology::MAX_LABEL_SHADOW_OFFSET;
+            let r = ui
+                .add(egui::DragValue::new(&mut x).range(-m..=m).speed(0.05).suffix(" pt").update_while_editing(false))
+                .labelled_by(input_label.id);
+            if crate::widgets::changed(&r) && x != v {
+                crate::widgets::one_step_per_press(app, &r);
+                run(app, "labels.shadow", c.params(json!({key: x})));
+            }
+            ui.end_row();
+        }
+    });
+}
+
+/// The Callouts tab, as QGIS's: a label crowded off its spot moves to a free one nearby, with a
+/// line back to its feature at most so long.
+fn callouts(app: &mut RustGisApp, ui: &mut Ui, c: &Class) {
+    let mut on = c.it.callout.is_some();
+    if ui
+        .checkbox(&mut on, tl!("Draw callouts"))
+        .on_hover_text(tl!(
+            "Move a label crowded off its spot to a free one nearby, with a line back to its feature. Labels along lines stay."
+        ))
+        .changed()
+    {
+        run(app, "labels.placement", c.params(json!({"callout": on})));
+    }
+    let Some(reach) = c.it.callout else { return };
+    ui.add_space(4.0);
+    grid(ui, "callouts", |ui| {
+        let input_label = ui.label(tl!("Longest line"));
+        let mut v = f64::from(reach);
+        let r = ui
+            .add(egui::DragValue::new(&mut v).range(5.0..=500.0).speed(1.0).max_decimals(0).suffix(" pt").update_while_editing(false))
+            .labelled_by(input_label.id);
+        if crate::widgets::changed(&r) && v != f64::from(reach) {
+            crate::widgets::one_step_per_press(app, &r);
+            run(app, "labels.placement", c.params(json!({"callout": v})));
+        }
+        ui.end_row();
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new(tl!("The line is drawn in the label's colour over its halo.")).weak());
 }
 
 /// The Mask tab, as QGIS's: round the letters, the layers it names are cut away (a contour's

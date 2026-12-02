@@ -66782,3 +66782,69 @@ fn label_masks_name_the_layers_they_cut() {
     assert_eq!(s.run("labels.mask", &json!({"layer": "roads", "on": false})).unwrap(), Value::Null);
     assert!(s.map().layer_by_name("roads").unwrap().labels.default.mask.is_none());
 }
+
+#[test]
+fn bivariate_colors_class_two_fields_on_a_colour_grid() {
+    let mut s = Session::new(Project::default());
+    let mut features = Vec::new();
+    for k in 0..12 {
+        let (x, y) = (f64::from(k % 4), f64::from(k / 4));
+        let geom = json!({"type": "Polygon", "coordinates": [[[x, y], [x + 1.0, y], [x + 1.0, y + 1.0], [x, y + 1.0], [x, y]]]});
+        let rain = if k == 11 { Value::Null } else { json!(f64::from(k % 3) * 100.0) };
+        features.push(json!({"type": "Feature", "properties": {"pop": k * 10, "rain": rain}, "geometry": geom}));
+    }
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "districts.geojson", "text": text})).unwrap();
+    let out = s.run("layer.bivariate", &json!({"layer": "districts", "field1": "pop", "field2": "rain", "palette": "redBlue"})).unwrap();
+    assert_eq!(out["classes"], json!(3));
+    assert_eq!(out["colours"].as_array().unwrap().len(), 9);
+    let l = s.map().layer_by_name("districts").unwrap();
+    let rustgis_map::Renderer::Unique { classes, expression: Some(e), .. } = &l.renderer else { panic!("{:?}", l.renderer) };
+    assert_eq!(classes.len(), 9);
+    let b = crate::cmd::bivariate::read(e, classes.len()).expect("Layer Styling reads it back");
+    assert_eq!((b.field1.as_str(), b.field2.as_str(), b.palette.as_str()), ("pop", "rain", "redBlue"));
+    // The lowest pair is the palette's corner; the feature with no rain is No data.
+    let ds = &l.dataset;
+    assert_eq!(l.renderer.symbol_for(ds, 0).fill, crate::cmd::bivariate::colour("redBlue", 0, 0, 3));
+    assert_eq!(l.renderer.symbol_for(ds, 11).fill, rustgis_map::Rgba::rgb(0xCC, 0xCC, 0xCC));
+    assert!(s.run("layer.bivariate", &json!({"layer": "districts", "field1": "pop", "field2": "pop"})).is_err());
+    assert!(s.run("layer.bivariate", &json!({"layer": "districts", "field1": "pop", "field2": "rain", "classes": 9})).is_err());
+    // Its square legend in a layout: nine cells and two names.
+    s.run("layout.new", &json!({"name": "Sheet", "template": "blank"})).unwrap();
+    let legend = s.run("layout.bivariateLegend", &json!({"layer": "districts"})).unwrap();
+    assert_eq!(legend["elements"], json!(11));
+}
+
+#[test]
+fn outline_joins_offsets_glows_and_class_dashes_are_set() {
+    let mut s = Session::new(Project::default());
+    let text = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"kind":"a"},"geometry":{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0]]]}},{"type":"Feature","properties":{"kind":"b"},"geometry":{"type":"Polygon","coordinates":[[[2,0],[3,0],[3,1],[2,0]]]}}]}"#;
+    s.run("layer.addDataText", &json!({"fileName": "parcels.geojson", "text": text})).unwrap();
+    s.run("layer.outline", &json!({"layer": "parcels", "join": "bevel"})).unwrap();
+    s.run("layer.offset", &json!({"layer": "parcels", "x": 1.5, "y": -2})).unwrap();
+    s.run("layer.glow", &json!({"layer": "parcels", "spread": 5})).unwrap();
+    s.run("layer.symbology", &json!({"layer": "parcels", "type": "unique", "field": "kind"})).unwrap();
+    s.run("layer.classStyle", &json!({"layer": "parcels", "value": "a", "dash": [3, 1]})).unwrap();
+    let x = s.map().layer_by_name("parcels").unwrap().draw_extras.clone();
+    assert_eq!(x.outline_join, rustgis_map::LineJoin::Bevel);
+    assert_eq!(x.offset, [1.5, -2.0]);
+    assert_eq!(x.glow.map(|g| g.blur), Some(5.0));
+    assert_eq!(x.class_dashes.get("v:a").map(|d| d.steps().to_vec()), Some(vec![3.0, 1.0]));
+    // Saved and read back.
+    let text = serde_json::to_string(&s.project).unwrap();
+    let back: Project = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.maps[0].layer_by_name("parcels").unwrap().draw_extras, x);
+    // Solid again, no glow, in place.
+    s.run("layer.classStyle", &json!({"layer": "parcels", "value": "a", "dash": null})).unwrap();
+    s.run("layer.glow", &json!({"layer": "parcels", "on": false})).unwrap();
+    s.run("layer.offset", &json!({"layer": "parcels", "x": 0, "y": 0})).unwrap();
+    s.run("layer.outline", &json!({"layer": "parcels", "join": "round"})).unwrap();
+    assert!(s.map().layer_by_name("parcels").unwrap().draw_extras.is_default());
+    assert!(s.run("layer.offset", &json!({"layer": "parcels", "x": 500})).is_err());
+    assert!(s.run("layer.outline", &json!({"layer": "parcels", "join": "wavy"})).is_err());
+    assert!(s.run("layer.classStyle", &json!({"layer": "parcels", "value": "zzz", "dash": [1, 1]})).is_err(), "no such class");
+    // A label shadow.
+    let out = s.run("labels.shadow", &json!({"layer": "parcels", "offsetX": 2})).unwrap();
+    assert_eq!(out["offsetX"], json!(2.0));
+    assert!(s.run("labels.shadow", &json!({"layer": "parcels", "offsetY": 99})).is_err());
+}

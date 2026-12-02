@@ -5069,6 +5069,8 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         Some("heatmap")
     } else if l.inverted && g == GeometryType::Polygon {
         Some("inverted")
+    } else if crate::bivariateui::of(&l).is_some() {
+        Some("bivariate")
     } else if l.renderer.expression().is_some_and(crate::qgisstyle::is_rules) {
         Some("rules")
     } else {
@@ -5128,12 +5130,17 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             "unique" => "Categorized",
             "graduated" => "Graduated",
             "rules" => "Rule-based",
+            "bivariate" => "Bivariate Colors",
             "heatmap" => "Heatmap",
             "inverted" => "Inverted Polygons",
             _ => "Proportional Symbols",
         };
         let mut qgis_kinds: Vec<(&str, &str)> = kinds.clone();
         qgis_kinds.push(("rules", "Rule-based"));
+        // ArcGIS Pro's bivariate colours: two numeric fields on one square of colours.
+        if !l.graphics && l.dataset.fields.iter().filter(|f| f.ty.is_numeric()).count() >= 2 {
+            qgis_kinds.push(("bivariate", "Bivariate Colors"));
+        }
         if g == GeometryType::Point {
             qgis_kinds.push(("heatmap", "Heatmap"));
         }
@@ -5237,6 +5244,10 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
             None
         }
+        Some("bivariate") => {
+            crate::bivariateui::start(app, &l);
+            None
+        }
         Some("rules") => {
             let first = crate::qgisstyle::rules_expression(&[(tl!("All features").to_string(), "1 = 1".to_string())]);
             if let Err(e) = app.run("layer.symbology", json!({"type": "unique", "expression": first})) {
@@ -5248,6 +5259,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         Some(code)
             if special.is_some()
                 && special != Some("rules")
+                && special != Some("bivariate")
                 && current(app, kinds.iter().find(|k| k.0 == code).map_or("", |k| k.1), code) =>
         {
             None
@@ -5294,6 +5306,14 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 }
             }
         }
+    }
+    // Bivariate Colors: its own settings in place of the classes it is kept as.
+    if special == Some("bivariate") && app.ui.qgis_layout && picked.is_none() {
+        ui.add_space(6.0);
+        crate::bivariateui::settings(app, ui, &l, t);
+        ui.add_space(6.0);
+        legend_list(app, ui, &l, t);
+        return;
     }
     ui.add_space(8.0);
     if let Some(mut pending) = app.ui.symbology_pending.clone() {
@@ -6288,8 +6308,9 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     // QGIS's Symbol Settings for one class, beside its colour (a menu on the colour
                     // itself would share the picker's popup).
                     let brush = l.renderer.class_fills(class_ref).ok().and_then(crate::brush::of);
+                    let dash = l.draw_extras.class_dashes.get(&rustgis_engine::map::symbology::class_key(class_ref)).copied();
                     let menu = ui
-                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type(), brush))
+                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type(), brush, dash))
                         .response
                         .on_hover_text(tl!("Symbol settings: outline, stroke style and size"));
                     let response_w = menu.rect.right() - response.rect.left();
@@ -6663,9 +6684,14 @@ pub(crate) fn symbol_rows(
     image
 }
 
-/// One class's symbol settings, as QGIS's Symbol Settings: its outline colour, width and stroke
-/// style (No Line or solid; a polygon layer's dashes are the layer's, set above the classes) and
-/// a point's size. `with` makes the class's `layer.classStyle` parameters.
+/// A symbol drawn with no outline.
+fn none_line(sym: &Symbol) -> bool {
+    sym.stroke_width <= 0.0 || sym.stroke.a() == 0
+}
+
+/// One class's symbol settings, as QGIS's Symbol Settings: its fill style, outline colour, width,
+/// stroke style (No Line or solid) and a polygon class's own dashes, and a point's size. `with`
+/// makes the class's `layer.classStyle` parameters; `brush` and `dash` are the class's own.
 fn class_symbol_menu(
     app: &mut RustGisApp,
     ui: &mut Ui,
@@ -6673,6 +6699,7 @@ fn class_symbol_menu(
     sym: Symbol,
     g: GeometryType,
     brush: Option<usize>,
+    dash: Option<Dash>,
 ) {
     ui.label(egui::RichText::new(tl!("Symbol settings")).strong());
     egui::Grid::new("class_symbol_menu").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
@@ -6725,6 +6752,25 @@ fn class_symbol_menu(
                 }
             });
             ui.end_row();
+            // A polygon class's own dashes, over the layer's outline style.
+            if g == GeometryType::Polygon {
+                ui.label(tl!("Dashes"));
+                ui.horizontal(|ui| {
+                    let scale = sym.stroke_width.max(1.0);
+                    for (label, steps) in DASH_PRESETS {
+                        let on = same_style(dash, steps, scale);
+                        if ui.selectable_label(on, tl!(label)).clicked() && !on {
+                            let pattern = steps.map(|st| st.iter().map(|v| v * scale).collect::<Vec<_>>());
+                            let mut q = with("dash", json!(pattern));
+                            if none_line(&sym) {
+                                q["outlineWidth"] = json!(0.75);
+                            }
+                            run_class_style(app, q);
+                        }
+                    }
+                });
+                ui.end_row();
+            }
         }
         if g == GeometryType::Point {
             let input_label = ui.label(tl!("Size"));
