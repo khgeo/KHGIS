@@ -984,6 +984,8 @@ mod tests {
         assert_eq!(rice_stage("ទុំ"), Some(7));
         assert_eq!(rice_stage("Heading"), Some(5));
         assert_eq!(rice_stage("3"), Some(3));
-        assert_eq!(grow(Plant::Mango, 0.0, 1), grow(Plant::Mango, 0.0, 1), "a seed grows the same tree");
+        let (first, again) = (grow(Plant::Mango, 0.0, 1), grow(Plant::Mango, 0.0, 1));
+        assert!(first == again, "a seed grows the same tree");
+        assert!(grow(Plant::Mango, 0.0, 2) != first, "another seed, another tree");
     }
 }
