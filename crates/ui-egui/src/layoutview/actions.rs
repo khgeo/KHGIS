@@ -92,6 +92,21 @@ pub(super) fn element_menu(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, l
         delete_element(app, li, id);
         ui.close();
     }
+    // The items under where it was opened, each to pick (QGIS's Alt-click, in a menu): the one
+    // selected may be on top of the others.
+    let under = app.layout.menu_at.map(|(x, y)| layout.hits(x, y)).unwrap_or_default();
+    if under.len() > 1 {
+        ui.separator();
+        ui.menu_button(tl!("Select Item Here"), |ui| {
+            for e in under.iter().filter_map(|id| layout.element(*id)) {
+                let name = if e.name.trim().is_empty() { tl!(e.kind.label()).to_string() } else { e.name.clone() };
+                if ui.selectable_label(e.id == id, name).clicked() {
+                    app.layout.selected = Some(e.id);
+                    ui.close();
+                }
+            }
+        });
+    }
     ui.separator();
     for to in Arrange::ALL {
         if menu_row(ui, "", tl!(to.label()), "", can_arrange(layout, id, to)).on_hover_text(tl!(arrange_tip(to))).clicked() {

@@ -444,6 +444,19 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         params["grid"] = grid;
     }
     let out = s.run("layout.publication", &params)?;
+    // A Khmer title in Muol (Khmer OS Muol Light, Khmer OS Muol or Moul) where installed, as
+    // Cambodian maps set their titles.
+    if let (Some(font), Some((li, l))) = (super::poster::khmer_title_font(), s.project.layouts.iter().enumerate().last()) {
+        let khmer_texts: Vec<u32> = l
+            .elements
+            .iter()
+            .filter(|e| matches!(&e.kind, rustgis_map::layout::ElementKind::Text { text, .. } if *text == title && text.chars().any(|c| ('\u{1780}'..='\u{17FF}').contains(&c))))
+            .map(|e| e.id)
+            .collect();
+        for id in khmer_texts {
+            let _ = s.run("layout.update", &json!({"layout": li, "element": id, "font": font, "fallback": "sans"}));
+        }
+    }
     if let Some(p) = preset
         && let Some(name) = s.project.layouts.last().map(|l| l.name.clone())
     {

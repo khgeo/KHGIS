@@ -424,6 +424,22 @@ impl Layout {
         self.elements.iter().rev().find(|e| e.visible && e.contains(x, y)).map(|e| e.id)
     }
 
+    /// Every shown element at a page point (mm), the topmost first: what a click there can pick,
+    /// one under another.
+    pub fn hits(&self, x: f64, y: f64) -> Vec<u32> {
+        self.elements.iter().rev().filter(|e| e.visible && e.contains(x, y)).map(|e| e.id).collect()
+    }
+
+    /// The element under `current` at a page point (the topmost again past the bottom one; the
+    /// topmost when `current` isn't there): the next a repeated pick takes.
+    pub fn hit_below(&self, x: f64, y: f64, current: Option<u32>) -> Option<u32> {
+        let all = self.hits(x, y);
+        match current.and_then(|c| all.iter().position(|id| *id == c)) {
+            Some(i) => all.get(i + 1).or(all.first()).copied(),
+            None => all.first().copied(),
+        }
+    }
+
     /// Where element `id` is drawn among the others, and how many there are: 0 is drawn first,
     /// under the rest, and the last over them.
     pub fn draw_order(&self, id: u32) -> Option<(usize, usize)> {

@@ -1043,6 +1043,15 @@ fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if w < 4.0 || h < 4.0 {
         return;
     }
+    // A layer carried from the Browser: the map outlined while it is over it, added when let go.
+    if egui::DragAndDrop::payload::<crate::qgisbrowser::BrowserItem>(ui.ctx()).is_some()
+        && ui.ctx().pointer_latest_pos().is_some_and(|p| rect.contains(p))
+    {
+        ui.painter().rect_stroke(rect.shrink(2.0), 4.0, Stroke::new(3.0, t.accent), egui::StrokeKind::Inside);
+    }
+    if let Some(item) = resp.dnd_release_payload::<crate::qgisbrowser::BrowserItem>() {
+        crate::qgisbrowser::drop_on_map(app, &item);
+    }
     app.session.view_size = (w, h);
     app.map.view_rect = Some((rect, ui.ctx().cumulative_frame_nr()));
     // The start extent, fitted to the view's real size.
