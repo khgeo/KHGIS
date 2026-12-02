@@ -249,6 +249,82 @@ impl DropShadow {
     }
 }
 
+/// The most classes one layer gives a dash pattern of their own.
+pub const MAX_CLASS_DASHES: usize = 256;
+/// How far a layer's symbols may be offset each way (points).
+pub const MAX_SYMBOL_OFFSET: f32 = 100.0;
+
+/// More of how a layer is drawn, as QGIS's symbol settings and Draw Effects have it: a polygon
+/// outline's join, the whole drawing offset (right and down, points), an outer glow round it
+/// (a shadow not moved, its blur the glow's spread) and a polygon outline dash per class (by
+/// [`crate::symbology::Renderer::class_key`]). The default draws as before.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawExtras {
+    #[serde(skip_serializing_if = "is_round")]
+    pub outline_join: crate::LineJoin,
+    #[serde(skip_serializing_if = "is_zero_offset")]
+    pub offset: [f32; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glow: Option<DropShadow>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub class_dashes: std::collections::BTreeMap<String, crate::symbology::Dash>,
+}
+
+fn is_round(j: &crate::LineJoin) -> bool {
+    *j == crate::LineJoin::Round
+}
+
+fn is_zero_offset(o: &[f32; 2]) -> bool {
+    o[0] == 0.0 && o[1] == 0.0
+}
+
+impl DrawExtras {
+    /// Whether it draws as a layer without it does.
+    pub fn is_default(&self) -> bool {
+        *self == DrawExtras::default()
+    }
+
+    /// Whether it is drawn on its own and composited: offset or glowing.
+    pub fn composited(&self) -> bool {
+        self.glow.is_some() || !is_zero_offset(&self.offset)
+    }
+
+    /// Read leniently from a project file: what doesn't read is left at its default, numbers
+    /// brought into range, at most [`MAX_CLASS_DASHES`] class dashes.
+    pub fn read(v: &serde_json::Value) -> DrawExtras {
+        let mut out = DrawExtras::default();
+        if let Some(j) = v.get("outlineJoin").and_then(|j| serde_json::from_value::<crate::LineJoin>(j.clone()).ok()) {
+            out.outline_join = j;
+        }
+        if let Some([x, y]) = v.get("offset").and_then(|o| serde_json::from_value::<[f64; 2]>(o.clone()).ok()) {
+            let c = |v: f64| if v.is_finite() { (v as f32).clamp(-MAX_SYMBOL_OFFSET, MAX_SYMBOL_OFFSET) } else { 0.0 };
+            out.offset = [c(x), c(y)];
+        }
+        out.glow = v.get("glow").and_then(|g| serde_json::from_value::<DropShadow>(g.clone()).ok()).map(|g| DropShadow {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            ..g.clamped()
+        });
+        if let Some(map) = v.get("classDashes").and_then(serde_json::Value::as_object) {
+            for (k, steps) in map.iter().take(MAX_CLASS_DASHES) {
+                let steps: Vec<f32> =
+                    steps.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as f32).collect()).unwrap_or_default();
+                if let Some(d) = crate::symbology::Dash::new(&steps) {
+                    out.class_dashes.insert(k.clone(), d);
+                }
+            }
+        }
+        out
+    }
+}
+
+impl<'de> Deserialize<'de> for DrawExtras {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(DrawExtras::read(&serde_json::Value::deserialize(d)?))
+    }
+}
+
 #[cfg(test)]
 mod value_mask_tests {
     use super::ValueMask;

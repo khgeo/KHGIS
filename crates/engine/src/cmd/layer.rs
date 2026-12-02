@@ -251,7 +251,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.classStyle", "Class Style", "Style › Drawing", class_style).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
             .params(
-                r##"{"layer"?, "value"?: text|number (a Unique Values class), "index"?: number (a Graduated Colors class, 0 = the lowest), "other"?: true (Unique Values' <all other values>), "color"?: "#RRGGBB" (preserves polygon translucency, minimum alpha 150)|"#RRGGBBAA" (sets alpha exactly), "outline"?: "#RRGGBB"|"#RRGGBBAA", "outlineWidth"?: points (0: no outline, QGIS's No Line; a line class's width), "size"?: points (a point class's marker size), "label"?: text (the legend label; "" goes back to the value or range)}"##,
+                r##"{"layer"?, "value"?: text|number (a Unique Values class), "index"?: number (a Graduated Colors class, 0 = the lowest), "other"?: true (Unique Values' <all other values>), "color"?: "#RRGGBB" (preserves polygon translucency, minimum alpha 150)|"#RRGGBBAA" (sets alpha exactly), "outline"?: "#RRGGBB"|"#RRGGBBAA", "dash"?: [points, …]|null (a polygon class's own outline dash, dash, gap, … in turn; null: the layer's outline style again), "outlineWidth"?: points (0: no outline, QGIS's No Line; a line class's width), "size"?: points (a point class's marker size), "label"?: text (the legend label; "" goes back to the value or range)}"##,
             ),
         C::new("layer.groupClasses", "Group Classes", "Style › Drawing", group_classes).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
@@ -401,14 +401,24 @@ pub fn commands() -> Vec<C> {
             let c = s.get_color(p, "color")?;
             let w = f(p, "width").map(|w| w.clamp(0.0, 20.0) as f32);
             let dash = outline_dash(p)?;
-            if dash.is_some() {
+            let join = match ps(p, "join") {
+                None => None,
+                Some("round") => Some(rustgis_map::LineJoin::Round),
+                Some("miter") => Some(rustgis_map::LineJoin::Miter),
+                Some("bevel") => Some(rustgis_map::LineJoin::Bevel),
+                Some(other) => return Err(format!("join is round, miter or bevel, not '{other}'")),
+            };
+            if dash.is_some() || join.is_some() {
                 let id = s.layer_id(p)?;
                 let l = s.map().layer(id).ok_or("no such layer")?;
                 if l.geometry_type() != GeometryType::Polygon || l.graphics {
-                    return Err("dash is a polygon outline's style; a line layer's dashes are set with layer.lineStrokes".into());
+                    return Err("dash and join are a polygon outline's style; a line layer's are set with layer.lineStrokes".into());
                 }
             }
             with(s, p, |l| {
+                if let Some(j) = join {
+                    l.draw_extras.outline_join = j;
+                }
                 l.renderer.map_symbols(|sym| {
                     if let Some(c) = c {
                         sym.stroke = c;
@@ -423,7 +433,33 @@ pub fn commands() -> Vec<C> {
             })
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_feature_layer)
-        .params(r##"{"layer"?, "color"?: "#RRGGBB"|"#RRGGBBAA", "width"?: number, "dash"?: [points, …]|null (a polygon layer's outline style: dash, gap, … in turn, at most 8; null: solid)}"##),
+        .params(r##"{"layer"?, "color"?: "#RRGGBB"|"#RRGGBBAA", "width"?: number, "dash"?: [points, …]|null (a polygon layer's outline style: dash, gap, … in turn, at most 8; null: solid), "join"?: "round"|"miter"|"bevel" (how a polygon layer's outline turns at its corners)}"##),
+        C::new("layer.offset", "Symbol Offset", "Style › Drawing", |s, p| {
+            let get = |k: &str| -> Result<Option<f32>, String> {
+                match p.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(v) => v
+                        .as_f64()
+                        .filter(|x| x.abs() <= f64::from(rustgis_map::effects::MAX_SYMBOL_OFFSET))
+                        .map(|x| Some(x as f32))
+                        .ok_or_else(|| format!("{k} is points, -{0} to {0}", rustgis_map::effects::MAX_SYMBOL_OFFSET)),
+                }
+            };
+            let (x, y) = (get("x")?, get("y")?);
+            if x.is_none() && y.is_none() {
+                return Err("give x or y: points right and down".into());
+            }
+            with(s, p, |l| {
+                if let Some(x) = x {
+                    l.draw_extras.offset[0] = x;
+                }
+                if let Some(y) = y {
+                    l.draw_extras.offset[1] = y;
+                }
+            })
+        }).roles(&[]).effects(crate::policy::Effects::NONE)
+        .when(need_feature_layer)
+        .params(r##"{"layer"?, "x"?: points right (-100 to 100), "y"?: points down (-100 to 100)} (the layer's whole drawing moved, as QGIS's symbol offset; 0 and 0: in place)"##),
         C::new("layer.lineStrokes", "Line Strokes", "Style › Drawing", line_strokes).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_lines_or_points)
             .params(
@@ -8767,6 +8803,9 @@ fn class_style(s: &mut Session, p: &Value) -> CmdResult {
                 .ok_or_else(|| format!("{k} is a number of points, 0 or more")),
         }
     };
+    // A class's own outline dash (QGIS's per-class stroke style): kept beside its symbol, put on
+    // once the rest is.
+    let dash = outline_dash(p)?;
     let style = ClassStyle {
         color: s.get_color(p, "color")?,
         outline: s.get_color(p, "outline")?,
@@ -8776,11 +8815,21 @@ fn class_style(s: &mut Session, p: &Value) -> CmdResult {
         size: number("size", 200.0)?,
     };
     if style == ClassStyle::default() {
-        return Err("nothing to change: give a color, an outline, an outlineWidth, a size or a label".into());
+        let Some(d) = dash else {
+            return Err("nothing to change: give a color, an outline, an outlineWidth, a size, a dash or a label".into());
+        };
+        let id = s.layer_id(p)?;
+        // The class must be there: its fills are asked for, which a missing class refuses.
+        s.map().layer(id).ok_or("no such layer")?.renderer.class_fills(&class)?;
+        set_class_dash(s, id, &class, d)?;
+        return Ok(json!({"dash": d.map(|d| d.steps().to_vec())}));
     }
     let id = s.layer_id(p)?;
     let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
     let g = l.geometry_type();
+    if dash.is_some() && (g != GeometryType::Polygon || l.graphics) {
+        return Err("dash is a polygon class's outline style; a line class's dashes are set with layer.lineStrokes".into());
+    }
     let e = l.renderer.set_class_style(&class, &style, g)?;
     // A fill colour chosen while No Fill hides the fills is the one Restore Fill shows. The saved
     // opacities are only this class's while they still match the symbols, as Restore Fill needs.
@@ -8790,9 +8839,34 @@ fn class_style(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(a) = at.and_then(|i| l.hidden_fills.as_mut().filter(|h| h.alphas.len() == now)?.alphas.get_mut(i)) {
         *a = e.symbol.fill.a();
     }
+    if let Some(d) = dash {
+        set_class_dash(s, id, &class, d)?;
+    }
     Ok(
         json!({"label": e.label, "color": e.symbol.fill.hex(), "outline": e.symbol.stroke.hex(), "outlineWidth": e.symbol.stroke_width, "size": e.symbol.size}),
     )
+}
+
+/// A polygon class's own outline dash (`None`: the layer's again), by its key.
+fn set_class_dash(s: &mut Session, id: u32, class: &ClassRef, d: Option<rustgis_map::symbology::Dash>) -> Result<(), String> {
+    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Polygon || l.graphics {
+        return Err("dash is a polygon class's outline style; a line class's dashes are set with layer.lineStrokes".into());
+    }
+    let key = rustgis_map::symbology::class_key(class);
+    let dashes = &mut l.draw_extras.class_dashes;
+    match d {
+        Some(d) => {
+            if dashes.len() >= rustgis_map::effects::MAX_CLASS_DASHES && !dashes.contains_key(&key) {
+                return Err(format!("at most {} classes have a dash of their own", rustgis_map::effects::MAX_CLASS_DASHES));
+            }
+            dashes.insert(key, d);
+        }
+        None => {
+            dashes.remove(&key);
+        }
+    }
+    Ok(())
 }
 
 /// `layer.groupClasses`: several Unique Values classes listed as one legend entry (#3308).

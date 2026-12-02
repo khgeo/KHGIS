@@ -137,6 +137,10 @@ pub fn commands() -> Vec<C> {
             .inputs(super::Inputs::single_layer)
         .when(need_feature_layer)
             .params(r#"{"layer"?, "class"?: name (none: the Default class, by whatever name it has), "closest"?: metres|null, "farthest"?: metres|null, "clear"?: bool}"#),
+        C::new("labels.shadow", "Label Shadow", "Labeling › Text Symbol", label_shadow).roles(&[]).effects(crate::policy::Effects::NONE)
+            .inputs(super::Inputs::single_layer)
+        .when(need_feature_layer)
+            .params(r##"{"layer"?, "class"?: name (none: the Default class, by whatever name it has), "on"?: bool (default true; false takes the shadow away), "color"?: "#RRGGBB"|"#RRGGBBAA" (default black at 43%), "offsetX"?: points right (-20 to 20; default 1), "offsetY"?: points down (-20 to 20; default 1)} → the class's shadow, or null"##),
         C::new("labels.mask", "Label Mask", "Labeling › Text Symbol", label_mask).roles(&[]).effects(crate::policy::Effects::NONE)
             .inputs(super::Inputs::single_layer)
         .when(need_feature_layer)
@@ -1368,6 +1372,41 @@ fn label_mask(s: &mut Session, p: &Value) -> CmdResult {
             LabelMask::clamped(m)
         });
         out = c.mask.as_ref().map_or(Value::Null, |m| json!({"size": m.size, "opacity": m.opacity, "layers": m.layers}));
+    })?;
+    Ok(out)
+}
+
+/// `labels.shadow`: a label class's shadow, as QGIS's (without its blur): the text again in
+/// the shadow's colour, moved.
+fn label_shadow(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::symbology::{LabelShadow, MAX_LABEL_SHADOW_OFFSET};
+    let on = b(p, "on").unwrap_or(true);
+    let color = s.get_color(p, "color")?;
+    let offset = |k: &str| -> Result<Option<f32>, String> {
+        match f(p, k) {
+            Some(v) if v.abs() > f64::from(MAX_LABEL_SHADOW_OFFSET) => {
+                Err(format!("{k} is points, -{MAX_LABEL_SHADOW_OFFSET} to {MAX_LABEL_SHADOW_OFFSET}"))
+            }
+            v => Ok(v.map(|v| v as f32)),
+        }
+    };
+    let (x, y) = (offset("offsetX")?, offset("offsetY")?);
+    let mut out = Value::Null;
+    with_class(s, p, |c| {
+        c.shadow = on.then(|| {
+            let mut sh = c.shadow.unwrap_or_default();
+            if let Some(col) = color {
+                sh.color = col;
+            }
+            if let Some(x) = x {
+                sh.offset[0] = x;
+            }
+            if let Some(y) = y {
+                sh.offset[1] = y;
+            }
+            LabelShadow::clamped(sh)
+        });
+        out = c.shadow.map_or(Value::Null, |sh| json!({"color": sh.color.hex8(), "offsetX": sh.offset[0], "offsetY": sh.offset[1]}));
     })?;
     Ok(out)
 }

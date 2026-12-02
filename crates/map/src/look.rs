@@ -71,6 +71,7 @@ fn bare(layer: &Layer) -> Layer {
         outline_dash,
         inverted,
         shadow,
+        draw_extras,
         stroke_levels,
         marker_rotation,
         diagram,
@@ -149,6 +150,7 @@ fn bare(layer: &Layer) -> Layer {
         outline_dash: *outline_dash,
         inverted: *inverted,
         shadow: *shadow,
+        draw_extras: draw_extras.clone(),
         stroke_levels: *stroke_levels,
         marker_rotation: marker_rotation.clone(),
         diagram: diagram.clone(),
@@ -258,6 +260,7 @@ impl LayerLook {
             outline_dash,
             inverted,
             shadow,
+            draw_extras,
             stroke_levels,
             marker_rotation,
             diagram,
@@ -327,6 +330,7 @@ impl LayerLook {
             && *outline_dash == layer.outline_dash
             && *inverted == layer.inverted
             && *shadow == layer.shadow
+            && *draw_extras == layer.draw_extras
             && *stroke_levels == layer.stroke_levels
             && *marker_rotation == layer.marker_rotation
             && *diagram == layer.diagram

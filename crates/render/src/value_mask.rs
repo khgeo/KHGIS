@@ -146,6 +146,7 @@ mod tests {
             globe: None,
             sprites: Default::default(),
             bursts: Default::default(),
+            outline_join: tiny_skia::LineJoin::Round,
         };
         let (flat, scale) = (map.flat(), map.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M);
         crate::layer_masks(map, &ctx, w, 4, &flat, "test", scale, false, &mut None)

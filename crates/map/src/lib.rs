@@ -49,8 +49,8 @@ pub use raster::{RasterDefaults, RasterLayer, RasterRenderer, RasterStyle, Resam
 pub use shapes::Shapes;
 pub use symbology::{
     ClassMethod, Classer, FontName, Glyph, LabelBackground, LabelClass, LabelGuide, LabelKey, LabelMask, LabelMatcher, LabelPlacement,
-    Labeling, LineCap, LineJoin, LineMark, LineMarkers, LineStroke, Marker, MarkerRotation, Picture, Placements, Renderer, SquareSide,
-    SquareTo, Symbol,
+    LabelShadow, Labeling, LineCap, LineJoin, LineMark, LineMarkers, LineStroke, Marker, MarkerRotation, Picture, Placements, Renderer,
+    SquareSide, SquareTo, Symbol,
 };
 pub use tiles::{TileAdjust, TileKind, TileLayer};
 
@@ -269,6 +269,9 @@ pub struct Layer {
     /// A drop shadow under the layer (QGIS's Draw Effects).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_shadow")]
     pub shadow: Option<effects::DropShadow>,
+    /// Its outline join, offset, outer glow and per-class outline dashes ([`effects::DrawExtras`]).
+    #[serde(default, skip_serializing_if = "effects::DrawExtras::is_default")]
+    pub draw_extras: effects::DrawExtras,
     /// How No Fill hides the polygon fills, while it is on: a new symbology, a fill colour or a
     /// fill in the symbol's colour shows them again. A fill colour chosen transparent isn't this.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
@@ -463,6 +466,7 @@ impl Layer {
             outline_dash: _,
             inverted: _,
             shadow: _,
+            draw_extras: _,
             stroke_levels: _,
             marker_rotation: _,
             diagram: _,
@@ -719,6 +723,7 @@ impl Layer {
             outline_dash: None,
             inverted: false,
             shadow: None,
+            draw_extras: Default::default(),
             no_fill: None,
             hidden_fills: None,
             stroke_levels: false,
@@ -4079,6 +4084,8 @@ pub struct LayerStyle {
     /// A drop shadow under the layer (QGIS's Draw Effects).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_shadow")]
     pub shadow: Option<effects::DropShadow>,
+    #[serde(default, skip_serializing_if = "effects::DrawExtras::is_default")]
+    pub draw_extras: effects::DrawExtras,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "de_no_fill")]
     pub no_fill: Option<NoFill>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -4122,6 +4129,7 @@ impl Layer {
             outline_dash: self.outline_dash,
             inverted: self.inverted,
             shadow: self.shadow,
+            draw_extras: self.draw_extras.clone(),
             no_fill: self.no_fill,
             stroke_levels: self.stroke_levels,
             marker_rotation: self.marker_rotation.clone(),
@@ -4157,6 +4165,7 @@ impl Layer {
         self.outline_dash = st.outline_dash;
         self.inverted = st.inverted;
         self.shadow = st.shadow.map(effects::DropShadow::clamped);
+        self.draw_extras = st.draw_extras.clone();
         self.no_fill = st.no_fill;
         self.stroke_levels = st.stroke_levels;
         self.marker_rotation = st.marker_rotation.clone();
@@ -4342,6 +4351,7 @@ impl Layer {
             outline_dash: _,
             inverted: _,
             shadow: _,
+            draw_extras: _,
             no_fill: _,
             hidden_fills: _,
             stroke_levels: _,

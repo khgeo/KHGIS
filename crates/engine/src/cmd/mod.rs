@@ -1,6 +1,7 @@
 //! Every command, grouped by ribbon tab.
 
 pub mod arcgis;
+pub mod bivariate;
 pub(crate) mod block_model;
 pub mod catalogs;
 pub mod clipboard;
@@ -144,6 +145,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(portals::commands());
     v.extend(khgis::commands());
     v.extend(topo::commands());
+    v.extend(bivariate::commands());
     v.extend(library::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());

@@ -20,6 +20,7 @@ mod assistantpane;
 mod assistantpictures;
 mod autosave;
 mod backstage;
+mod bivariateui;
 mod bookmarkpane;
 mod brush;
 mod catalogsui;

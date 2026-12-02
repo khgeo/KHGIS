@@ -2037,3 +2037,30 @@ Enable mask	បើករបាំង
 Cut the layers below away round each label's letters.	កាត់ស្រទាប់នៅខាងក្រោមចេញជុំវិញអក្សរនៃស្លាកនីមួយៗ។
 A mask keeps lines under a label from running through its letters: contour numbers, road names over roads.	របាំងការពារមិនឲ្យបន្ទាត់នៅក្រោមស្លាករត់កាត់អក្សរ៖ លេខខ្សែកម្រិតកម្ពស់ ឈ្មោះផ្លូវលើផ្លូវ។
 Masked layers	ស្រទាប់ដែលត្រូវបាំង
+Bivariate Colors	ពណ៌ពីរអថេរ (Bivariate)
+Field 1 (across)	វាលទី ១ (ផ្ដេក)
+Field 2 (up)	វាលទី ២ (បញ្ឈរ)
+Equal Interval	ចន្លោះស្មើគ្នា
+Quantile	ក្វង់ទីល
+Natural Breaks (Jenks)	ការបែងចែកធម្មជាតិ (Jenks)
+Add Legend to Layout	បន្ថែមសញ្ញាសម្គាល់ទៅប្លង់
+Put this square of colours, with both fields named, on the last layout	ដាក់ការេពណ៌នេះ ព្រមទាំងឈ្មោះវាលទាំងពីរ លើប្លង់ចុងក្រោយ
+Bivariate Map	ផែនទីពីរអថេរ
+Bivariate Colors needs two numeric fields	ពណ៌ពីរអថេរ ត្រូវការវាលលេខពីរ
+Join style	របៀបតភ្ជាប់
+Round	មូល
+Miter	ជ្រុង
+Bevel	កាត់ជ្រុង
+Draw effects: outer glow	បែបផែន៖ ពន្លឺជុំវិញខាងក្រៅ
+Spread	ការរីករាលដាល
+Dashes	បន្ទាត់ដាច់ៗ
+Shadow	ស្រមោល
+Callouts	បន្ទាត់ចង្អុល
+A shadow under the text, as QGIS's label shadow	ស្រមោលនៅក្រោមអក្សរ ដូចស្រមោលស្លាករបស់ QGIS
+Lines from crowded labels back to their features, as QGIS's callouts	បន្ទាត់ពីស្លាកដែលចង្អៀតទៅកាន់លក្ខណៈរបស់វា ដូច callouts របស់ QGIS
+Draw drop shadow	គូរស្រមោល
+Offset X	រំកិល X
+Offset Y	រំកិល Y
+Draw callouts	គូរបន្ទាត់ចង្អុល
+Longest line	បន្ទាត់វែងបំផុត
+The line is drawn in the label's colour over its halo.	បន្ទាត់ត្រូវបានគូរជាពណ៌ស្លាក ពីលើរង្វង់ពន្លឺរបស់វា។

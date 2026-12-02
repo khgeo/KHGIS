@@ -148,6 +148,39 @@ pub fn commands() -> Vec<C> {
         .effects(crate::policy::Effects::NONE)
         .when(need_layer)
         .params(r##"{"layer"?, "on"?: bool (false: no shadow), "color"?: "#RRGGBBAA", "offsetX"?: points, "offsetY"?: points, "blur"?: points}"##),
+        C::new("layer.glow", "Outer Glow", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).is_none() {
+                return Err("no such layer".into());
+            }
+            let on = b(p, "on").unwrap_or(true);
+            let color = s.get_color(p, "color")?;
+            let spread = match p.get("spread") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_f64().filter(|x| (0.0..=30.0).contains(x)).ok_or("spread is points, 0 to 30")? as f32),
+            };
+            let current = s.map().layer(id).and_then(|l| l.draw_extras.glow);
+            let glow = on.then(|| {
+                let mut g = current.unwrap_or(rustgis_map::effects::DropShadow {
+                    color: rustgis_map::Rgba::new(255, 255, 255, 230),
+                    offset_x: 0.0,
+                    offset_y: 0.0,
+                    blur: 3.0,
+                });
+                if let Some(c) = color {
+                    g.color = c;
+                }
+                if let Some(x) = spread {
+                    g.blur = x;
+                }
+                rustgis_map::effects::DropShadow { offset_x: 0.0, offset_y: 0.0, ..g.clamped() }
+            });
+            with(s, p, |l| l.draw_extras.glow = glow)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r##"{"layer"?, "on"?: bool (false: no glow), "color"?: "#RRGGBBAA" (default white), "spread"?: points (0 to 30; default 3)} (QGIS's Draw Effects › Outer Glow: the layer's shape in the colour, spread round it)"##),
         C::new("layer.extrusion", "Layer Extrusion", "Style › Extrusion", extrusion)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
