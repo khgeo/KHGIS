@@ -66971,7 +66971,7 @@ fn floors_and_pitched_roofs_on_extruded_buildings() {
     let x = l.extrusion.clone().unwrap();
     let c = x.columns(&l.dataset);
     assert!((x.metres_at(&l.dataset, 0, c) - 10.5).abs() < 1e-9, "3 floors of 3.5 m");
-    let (shape, _, _) = x.roof_at(&l.dataset, 0, c).unwrap();
+    let shape = x.roof_at(&l.dataset, 0, c).unwrap().shape;
     assert_eq!(shape, rustgis_map::roof::RoofShape::Hip, "from the field");
     assert!(x.roof_at(&l.dataset, 1, c).is_none(), "flat by its field");
     // Drawn flat and tilted, the roofs paint.
@@ -66983,4 +66983,51 @@ fn floors_and_pitched_roofs_on_extruded_buildings() {
     s.run("layer.roof", &json!({"layer": id, "shape": "flat", "field": null})).unwrap();
     assert!(s.map().layer(id).unwrap().extrusion.as_ref().unwrap().roof.is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn buildings_drawn_by_khmer_type() {
+    let mut s = Session::new(Project::default());
+    let mut ds = rustgis_data::Dataset::new(
+        "Buildings",
+        rustgis_data::GeometryType::Polygon,
+        vec![rustgis_data::Field::new("type", rustgis_data::FieldType::Text)],
+    );
+    let sq = |x: f64| {
+        let d = 0.0002;
+        rustgis_data::Geometry::Polygon(vec![vec![vec![
+            rustgis_geom::Coord::new(x, 11.55),
+            rustgis_geom::Coord::new(x + 2.0 * d, 11.55),
+            rustgis_geom::Coord::new(x + 2.0 * d, 11.55 + d),
+            rustgis_geom::Coord::new(x, 11.55 + d),
+            rustgis_geom::Coord::new(x, 11.55),
+        ]]])
+    };
+    for (i, t) in ["ផ្ទះល្វែង", "pagoda", "stilt house", "castle"].iter().enumerate() {
+        ds.push(Some(sq(104.92 + i as f64 * 0.001)), vec![rustgis_data::Value::Text(t.to_string())]);
+    }
+    let id = s.map_mut().add_dataset(ds);
+    let mark = s.notice_mark();
+    let out = s.run("layer.buildingTypes", &json!({"layer": id, "field": "type"})).unwrap();
+    assert_eq!((out["matched"].as_u64(), out["unmatched"].as_u64()), (Some(3), Some(1)));
+    assert!(s.notices_since(mark).iter().any(|n| n.text.contains("1 of 4 buildings")), "said");
+    let l = s.map().layer(id).unwrap();
+    let x = l.extrusion.clone().expect("turned on");
+    let c = x.columns(&l.dataset);
+    assert!((x.metres_at(&l.dataset, 0, c) - 3.0 * 3.6).abs() < 1e-9, "a shophouse: 3 floors");
+    assert!((x.base_metres_at(&l.dataset, 2, c) - 2.5).abs() < 1e-9, "a stilt house on its posts");
+    assert_eq!(x.roof_at(&l.dataset, 1, c).map(|r| r.shape), Some(rustgis_map::roof::RoofShape::Gable));
+    assert!(x.walls_at(&l.dataset, 1, c).is_some());
+    assert!((x.metres_at(&l.dataset, 3, c) - 6.0).abs() < 1e-9, "an unknown type: the layer's height");
+    // Own types, then none.
+    let out = s
+        .run(
+            "layer.buildingTypes",
+            &json!({"layer": id, "field": "type", "types": [{"names": ["castle"], "floors": 5, "roof": "pyramid", "walls": "#888888"}]}),
+        )
+        .unwrap();
+    assert_eq!(out["matched"], json!(1));
+    assert!(s.run("layer.buildingTypes", &json!({"layer": id, "field": "type", "types": [{"floors": 5}]})).is_err(), "names needed");
+    s.run("layer.buildingTypes", &json!({"layer": id, "field": null})).unwrap();
+    assert!(s.map().layer(id).unwrap().extrusion.as_ref().unwrap().types.is_none());
 }

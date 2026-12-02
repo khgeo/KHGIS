@@ -180,7 +180,7 @@ fn box_blur(grid: &mut [f32], w: usize, h: usize, r: usize) {
 
 /// A feature's pitched roof, its height in the units its outline is drawn in (`None`: from the
 /// slope), and its own colour.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoofSpec {
     pub shape: rustgis_map::roof::RoofShape,
     pub height: Option<f64>,
@@ -192,10 +192,9 @@ pub struct RoofSpec {
 impl RoofSpec {
     /// Feature `row`'s roof, its height converted by `per_metre` (units per metre); `None` flat.
     pub fn of(x: &Extrusion, ds: &Dataset, row: usize, c: rustgis_map::effects::ExtrusionColumns, per_metre: f64) -> Option<Self> {
-        let (shape, metres, slope) = x.roof_at(ds, row, c)?;
-        let height = metres.map(|m| m * per_metre).filter(|h| h.is_finite() && *h >= 0.0).map(|h| h.min(1e7));
-        let r = x.roof.as_ref()?;
-        Some(Self { shape, height, slope, across: r.across, color: r.color })
+        let r = x.roof_at(ds, row, c)?;
+        let height = r.metres.map(|m| m * per_metre).filter(|h| h.is_finite() && *h >= 0.0).map(|h| h.min(1e7));
+        Some(Self { shape: r.shape, height, slope: r.slope, across: r.across, color: r.color })
     }
 
     /// The same roof drawn `k` times as large (its height in other units).
@@ -378,7 +377,11 @@ fn shapes(
         // A courtyard keeps a flat roof.
         let holes = polys.iter().any(|p| p.len() > 1);
         let roof = if holes { None } else { RoofSpec::of(x, ds, row, columns, px_per_m) };
-        shapes.push((cy, rings, hp, bp, symbol(row), roof));
+        let mut sym = symbol(row);
+        if let Some(w) = x.walls_at(ds, row, columns) {
+            sym.fill = w.with_alpha(sym.fill.a());
+        }
+        shapes.push((cy, rings, hp, bp, sym, roof));
     }
     // Painted by where they stand on the ground: a part raised over a building behind it may be
     // painted under it; the GPU's depth buffer has no such limit.
@@ -510,7 +513,11 @@ fn paint_shapes(pm: &mut Canvas, ctx: &Ctx, x: &Extrusion, shapes: &[Shape], sha
 // Store float bits as integers so JSON cannot turn a non-finite height or symbol into null.
 // This is a disposable internal payload, not a persisted file format.
 #[cfg(not(target_arch = "wasm32"))]
-type StoredShape = (u32, Vec<Vec<(u32, u32)>>, u32, u32, Rgba, Rgba, u32, u32, rustgis_map::Marker, Option<RoofSpec>);
+type StoredShape = (u32, Vec<Vec<(u32, u32)>>, u32, u32, Rgba, Rgba, u32, u32, rustgis_map::Marker, Option<StoredRoof>);
+
+/// A [`RoofSpec`] as stored: its shape's name, its height's and slope's bits, across, colour.
+#[cfg(not(target_arch = "wasm32"))]
+type StoredRoof = (String, Option<u64>, u64, bool, Option<Rgba>);
 
 #[cfg(not(target_arch = "wasm32"))]
 fn encode_shape(shape: &Shape) -> rustgis_data::Result<Vec<u8>> {
@@ -525,7 +532,7 @@ fn encode_shape(shape: &Shape) -> rustgis_data::Result<Vec<u8>> {
         sym.stroke_width.to_bits(),
         sym.size.to_bits(),
         sym.marker,
-        *roof,
+        roof.map(|r| (r.shape.name().to_string(), r.height.map(f64::to_bits), r.slope.to_bits(), r.across, r.color)),
     );
     serde_json::to_vec(&stored).map_err(|e| rustgis_data::DataError::Format(e.to_string()))
 }
@@ -540,7 +547,15 @@ fn decode_shape(bytes: &[u8]) -> rustgis_data::Result<Shape> {
         f32::from_bits(hp),
         f32::from_bits(bp),
         Symbol { fill, stroke, stroke_width: f32::from_bits(width), size: f32::from_bits(size), marker },
-        roof,
+        roof.and_then(|(shape, height, slope, across, color)| {
+            Some(RoofSpec {
+                shape: rustgis_map::roof::RoofShape::parse(&shape)?,
+                height: height.map(f64::from_bits),
+                slope: f64::from_bits(slope),
+                across,
+                color,
+            })
+        }),
     ))
 }
 
@@ -889,7 +904,8 @@ pub(crate) fn extrude_tilted(
     let (eye_u, eye_v, _) = cam.eye(h);
     for (_, rings, holes, base, up, fogged, row, spec) in &shapes {
         let sym = symbol(*row);
-        let fill = sym.fill.with_alpha(255).lerp(fog, *fogged);
+        let walls = x.walls_at(ds, *row, columns).unwrap_or(sym.fill);
+        let fill = walls.with_alpha(255).lerp(fog, *fogged);
         for wall in tilted_walls(&cam, w, h, rings, holes, *base, *up, x.face_culling, x.lighting) {
             let [fa, fb, tb, ta] = wall.quad.map(px);
             let (top, foot) = (fill.shade(wall.top), fill.shade(wall.foot));

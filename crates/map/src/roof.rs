@@ -138,6 +138,110 @@ impl Roof {
     }
 }
 
+/// A kind of building, as a CityEngine rule makes it: how many floors and how high, what it stands
+/// on, its roof and its colours. Each left out takes the layer's own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BuildingType {
+    /// The values of the type field it matches (any case): its name, and others (Khmer, OSM's
+    /// `building=` tags).
+    pub names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floors: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor_height: Option<f64>,
+    /// Metres it stands above the ground (a stilt house's posts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof: Option<RoofShape>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<crate::Rgba>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof_color: Option<crate::Rgba>,
+}
+
+/// Buildings drawn by their type: a text field's value picks each feature's [`BuildingType`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BuildingTypes {
+    pub field: String,
+    pub types: Vec<BuildingType>,
+}
+
+/// The most building types a layer keeps.
+pub const MAX_BUILDING_TYPES: usize = 100;
+
+impl BuildingTypes {
+    /// The type of feature `row` of `ds`, its type field's column `col` found already.
+    pub fn of(&self, ds: &rustgis_data::Dataset, row: usize, col: Option<usize>) -> Option<&BuildingType> {
+        let v = ds.value(row, col?).to_string();
+        let v = v.trim();
+        if v.is_empty() {
+            return None;
+        }
+        self.types.iter().find(|t| t.names.iter().any(|n| n.trim().eq_ignore_ascii_case(v) || n.trim() == v))
+    }
+}
+
+/// Cambodia's common buildings, as KHGIS draws them by default: names in English, Khmer and
+/// OpenStreetMap's `building=` values.
+pub fn khmer_building_types() -> Vec<BuildingType> {
+    let c = |h: &str| crate::Rgba::from_hex(h);
+    let t =
+        |names: &[&str], floors: f64, fh: f64, base: Option<f64>, roof: RoofShape, pitch: f64, walls: &str, roof_c: &str| BuildingType {
+            names: names.iter().map(|n| n.to_string()).collect(),
+            floors: Some(floors),
+            floor_height: Some(fh),
+            base,
+            roof: Some(roof),
+            pitch: Some(pitch),
+            walls: c(walls),
+            roof_color: c(roof_c),
+        };
+    vec![
+        t(&["shophouse", "ផ្ទះល្វែង", "terrace", "retail"], 3.0, 3.6, None, RoofShape::Gable, 25.0, "#E9DCC0", "#B5533C"),
+        t(&["villa", "វីឡា", "detached"], 2.0, 3.3, None, RoofShape::Hip, 30.0, "#F4F1E8", "#8E3B2E"),
+        t(&["stilt house", "ផ្ទះឈើ", "ផ្ទះខ្មែរ", "ផ្ទះលើសសរ", "hut", "cabin"], 1.0, 3.0, Some(2.5), RoofShape::Gable, 40.0, "#9A6A3C", "#6E3A22"),
+        t(&["house", "ផ្ទះ", "residential", "semidetached_house", "farm"], 1.0, 3.2, None, RoofShape::Gable, 30.0, "#EDE3D1", "#A5482F"),
+        t(
+            &["pagoda", "វត្ត", "វិហារ", "temple", "religious", "monastery", "church", "mosque"],
+            1.0,
+            8.0,
+            Some(1.2),
+            RoofShape::Gable,
+            45.0,
+            "#F3E3A6",
+            "#D9822B",
+        ),
+        t(&["school", "សាលារៀន", "university", "college", "kindergarten"], 2.0, 3.6, None, RoofShape::Hip, 25.0, "#F2E2B6", "#A0452E"),
+        t(
+            &["apartment", "អគារ", "ខុនដូ", "apartments", "condo", "hotel", "office", "commercial"],
+            12.0,
+            3.2,
+            None,
+            RoofShape::Flat,
+            0.0,
+            "#C9CED6",
+            "#9EA4AB",
+        ),
+        t(&["market", "ផ្សារ", "marketplace", "supermarket"], 1.0, 6.0, None, RoofShape::Hip, 18.0, "#D8D2C4", "#8F989E"),
+        t(&["warehouse", "ឃ្លាំង", "industrial", "factory", "រោងចក្រ"], 1.0, 8.0, None, RoofShape::Gable, 12.0, "#C4C8CC", "#7D868C"),
+        t(&["government", "ក្រសួង", "public", "civic", "hospital", "មន្ទីរពេទ្យ"], 3.0, 3.8, None, RoofShape::Hip, 28.0, "#F1EBDD", "#9C3F2B"),
+    ]
+}
+
+/// A feature's roof as drawn: its shape, its height in metres (`None`: from the slope), the
+/// slope's tangent, whether the ridge runs across, and its colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoofAt {
+    pub shape: RoofShape,
+    pub metres: Option<f64>,
+    pub slope: f64,
+    pub across: bool,
+    pub color: Option<crate::Rgba>,
+}
+
 /// A plane `z = a·x + b·y + c` over the footprint.
 pub type Plane = [f64; 3];
 
@@ -525,6 +629,24 @@ mod tests {
         let rot: Vec<(f64, f64)> = rect(20.0, 10.0).iter().map(|&(x, y)| (x * a - y * b, x * b + y * a)).collect();
         let (_, e, hl, hw) = min_rectangle(&rot).unwrap();
         assert!((hl - 10.0).abs() < 1e-9 && (hw - 5.0).abs() < 1e-9 && (e.0.abs() - a).abs() < 1e-9);
+    }
+
+    #[test]
+    fn building_types_match_english_khmer_and_osm_names() {
+        let types = BuildingTypes { field: "type".into(), types: khmer_building_types() };
+        let mut ds = rustgis_data::Dataset::new(
+            "b",
+            rustgis_data::GeometryType::Polygon,
+            vec![rustgis_data::Field::new("type", rustgis_data::FieldType::Text)],
+        );
+        for v in ["Shophouse", "វត្ត", "apartments", "castle"] {
+            ds.push(None, vec![rustgis_data::Value::Text(v.into())]);
+        }
+        let floors = |r: usize| types.of(&ds, r, Some(0)).and_then(|t| t.floors);
+        assert_eq!(floors(0), Some(3.0));
+        assert_eq!(types.of(&ds, 1, Some(0)).and_then(|t| t.roof), Some(RoofShape::Gable));
+        assert_eq!(floors(2), Some(12.0));
+        assert!(types.of(&ds, 3, Some(0)).is_none(), "an unknown type keeps the layer's own");
     }
 
     #[test]

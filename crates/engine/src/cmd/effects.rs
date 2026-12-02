@@ -223,6 +223,11 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE)
             .when(need_polygons)
             .params(r#"{"layer"?, "shape"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard" (flat with no field removes the roof), "field"?: a text field naming each feature's shape (gable, hip… or OSM's roof:shape values gabled, hipped, skillion…; null clears it), "height"?: metres above the walls|null (null: from the pitch), "heightField"?: a numeric field of roof heights in metres|null, "pitch"?: degrees (1 to 75; 30 by default), "across"?: bool (the ridge along the short side), "color"?: #RRGGBB|null (null: the walls' colour)} → the roof"#),
+        C::new("layer.buildingTypes", "Building Types", "Style › Extrusion", building_types)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "field": a text field of each building's type|null (null: no types), "preset"?: "khmer" (the default: shophouse, villa, stilt house, house, pagoda, school, apartment, market, warehouse, government; English, Khmer and OSM building= names), "types"?: [{"names": [text], "floors"?, "floorHeight"?, "base"?: metres, "roof"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard", "pitch"?, "walls"?: #RRGGBB, "roofColor"?: #RRGGBB}] (in place of the preset)} → how many buildings matched a type; extrusion is turned on when off"#),
         C::new("layer.floors", "Floors", "Style › Extrusion", floors)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -491,6 +496,102 @@ fn roof(s: &mut Session, p: &Value) -> CmdResult {
     let roof: Option<Roof> = keep.then_some(r);
     change_extrusion(s, p, |x| x.roof = roof)?;
     Ok(out)
+}
+
+/// `layer.buildingTypes`: buildings drawn by type, as CityEngine rules: each type's floors, base,
+/// roof and colours from a text field's value; types given, or Cambodia's common buildings. A
+/// building whose value matches no type keeps the layer's own height and roof, and says how many.
+fn building_types(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{BuildingType, BuildingTypes, MAX_BUILDING_TYPES, RoofShape, khmer_building_types};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Polygon {
+        return Err("building types raise polygon layers".into());
+    }
+    let field = match field_param(p, "field")? {
+        None => return Err("field is a text field of building types, or null".into()),
+        Some(None) => {
+            change_extrusion(s, p, |x| x.types = None)?;
+            return Ok(json!({"on": false}));
+        }
+        Some(Some(n)) => any_field(&l.dataset, &n)?,
+    };
+    let types = match p.get("types") {
+        None | Some(Value::Null) => match ps(p, "preset").unwrap_or("khmer") {
+            "khmer" | "cambodia" => khmer_building_types(),
+            other => return Err(format!("unknown preset '{other}': khmer")),
+        },
+        Some(Value::Array(list)) => {
+            super::at_most("types", "a layer", list, MAX_BUILDING_TYPES)?;
+            let num = |v: &Value, k: &str, lo: f64, hi: f64| -> Result<Option<f64>, String> {
+                match v.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(x) => x
+                        .as_f64()
+                        .filter(|x| x.is_finite() && (lo..=hi).contains(x))
+                        .map(Some)
+                        .ok_or_else(|| format!("{k} is {lo} to {hi}")),
+                }
+            };
+            let color = |v: &Value, k: &str| -> Result<Option<rustgis_map::Rgba>, String> {
+                match v.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(c)) => rustgis_map::Rgba::from_hex(c).map(Some).ok_or_else(|| format!("{k} must be #RRGGBB")),
+                    Some(_) => Err(format!("{k} is #RRGGBB")),
+                }
+            };
+            let mut out = Vec::with_capacity(list.len());
+            for v in list {
+                let names: Vec<String> = match (v.get("names"), v.get("name")) {
+                    (Some(Value::Array(a)), _) => {
+                        a.iter().filter_map(Value::as_str).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).take(20).collect()
+                    }
+                    (_, Some(Value::String(n))) => vec![n.trim().to_string()],
+                    _ => Vec::new(),
+                };
+                if names.is_empty() {
+                    return Err("each type has names (the field's values it matches)".into());
+                }
+                let roof = match v.get("roof").and_then(Value::as_str) {
+                    None => None,
+                    Some(r) => Some(RoofShape::parse(r).ok_or_else(|| format!("unknown roof shape '{r}'"))?),
+                };
+                out.push(BuildingType {
+                    names,
+                    floors: num(v, "floors", 0.0, 1000.0)?,
+                    floor_height: num(v, "floorHeight", 0.5, 100.0)?,
+                    base: num(v, "base", 0.0, 10_000.0)?,
+                    roof,
+                    pitch: num(v, "pitch", 1.0, 75.0)?,
+                    walls: color(v, "walls")?,
+                    roof_color: color(v, "roofColor")?,
+                });
+            }
+            out
+        }
+        Some(_) => return Err("types is a list of building types".into()),
+    };
+    let bt = BuildingTypes { field: field.clone(), types };
+    let col = l.dataset.field_index(&field);
+    let n = l.dataset.features.len();
+    let matched = (0..n).filter(|&r| bt.of(&l.dataset, r, col).is_some()).count();
+    let count = bt.types.len();
+    let on = l.extrusion.is_some();
+    if !on {
+        s.map_mut().layer_mut(id).ok_or("no such layer")?.extrusion = Some(Extrusion { height: 6.0, ..Extrusion::default() });
+    }
+    change_extrusion(s, p, |x| x.types = Some(bt))?;
+    let unmatched = n - matched;
+    if unmatched > 0 {
+        let name = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
+        s.notify(
+            format!(
+                "{unmatched} of {n} buildings in '{name}' match no building type by '{field}': they keep the layer's own height and roof"
+            ),
+            false,
+        );
+    }
+    Ok(json!({"types": count, "matched": matched, "unmatched": unmatched}))
 }
 
 /// `layer.floors`: walls as high as each feature's floors times a floor's height, where the
