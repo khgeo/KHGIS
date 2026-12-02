@@ -853,14 +853,12 @@ pub(crate) fn object_rows(parts: ObjectParts, object: usize, counts: &mut Counts
         let draws = drawable && geometry.is_some();
         rows.push(Row { family, geometry, object, lod, z_dropped, unconverted: false, draws, mesh: None });
     };
+    let mut mesh = None;
     if !surfaces.is_empty() {
-        let mesh = object_mesh(&surfaces, counts);
+        mesh = object_mesh(&surfaces, counts);
         let (geometry, lod, passed_unusable) = object_footprint(surfaces, counts, budget);
         unusable |= passed_unusable;
         push(Family::Polygon, lod, geometry, false, true);
-        if let Some(r) = rows.last_mut() {
-            r.mesh = mesh;
-        }
     }
     let coords = |p: &[P3]| p.iter().map(|p| Coord::new(p[0], p[1])).collect::<Vec<_>>();
     let lines_lost = lines.lost_unusable();
@@ -886,7 +884,16 @@ pub(crate) fn object_rows(parts: ObjectParts, object: usize, counts: &mut Counts
     counts.no_footprint += usize::from(shapeless);
     counts.unusable_passed += usize::from(unusable);
     counts.unusable_lost += usize::from(lost);
+    // The polygons' row takes the object's 3D shape.
+    if let Some(r) = rows.iter_mut().find(|r| r.family == Family::Polygon) {
+        r.mesh = mesh;
+    }
     ObjectRows { rows, z: heights.z, solid }
+}
+
+/// A row's 3D shape when the file's shapes are kept (`shapes`).
+fn mesh_of(r: &Row, shapes: bool) -> Option<&str> {
+    if shapes { r.mesh.as_deref() } else { None }
 }
 
 /// An object's heights take in its children's: a building whose solids are all in its parts stands
@@ -1092,9 +1099,8 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         let mut schema = crate::io::Schema::default();
         // 3D shapes kept for a file in a projected system, whose numbers are metres to stand by.
         let shapes = !crs.is_geographic() && crs != Crs::LonLat;
-        let mesh_of = |r: &Row| if shapes { r.mesh.as_deref() } else { None };
         for (r, b) in &rows {
-            for (k, v) in &properties(b, r.lod.as_deref(), &renames, mesh_of(r)) {
+            for (k, v) in &properties(b, r.lod.as_deref(), &renames, mesh_of(r, shapes)) {
                 schema.see(k, v);
             }
         }
@@ -1118,7 +1124,7 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         let z_dropped = rows.iter().filter(|(r, _)| r.z_dropped).count();
         for (row, b) in rows {
             let mut attrs = vec![Value::Null; fields.len()];
-            for (k, v) in &properties(b, row.lod.as_deref(), &renames, mesh_of(&row)) {
+            for (k, v) in &properties(b, row.lod.as_deref(), &renames, mesh_of(&row, shapes)) {
                 let i = schema.index(k);
                 if let Some(field) = i.and_then(|i| fields.get(i))
                     && let Some(slot) = i.and_then(|i| at.get(i)).and_then(|&to| attrs.get_mut(to))
