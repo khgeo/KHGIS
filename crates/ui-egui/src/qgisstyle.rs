@@ -425,6 +425,16 @@ pub(crate) fn single_symbol(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, s: Sym
             if crate::panes::symbol_rows(app, ui, s, g, (!l.graphics).then_some(l.outline_dash), hidden) {
                 crate::markerpick::pick(app, crate::MarkerImage::symbol(l.id));
             }
+            // QGIS's Fill style: Solid, No Brush, the hatches and the dense screens.
+            if polygon && !l.graphics {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let input_label = ui.label(tl!("Fill style"));
+                    if let Some(b) = crate::brush::combo(ui, ("qgis_fill_style", l.id), crate::brush::of_layer(l), Some(input_label.id)) {
+                        crate::brush::set_layer(app, l, b);
+                    }
+                });
+            }
         }
         Node::Fill(i) => crate::fill_editor::fill_rows(app, ui, l.id, i, &stack, None, &s, t),
     }

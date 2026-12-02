@@ -137,6 +137,10 @@ pub fn commands() -> Vec<C> {
             .inputs(super::Inputs::single_layer)
         .when(need_feature_layer)
             .params(r#"{"layer"?, "class"?: name (none: the Default class, by whatever name it has), "closest"?: metres|null, "farthest"?: metres|null, "clear"?: bool}"#),
+        C::new("labels.mask", "Label Mask", "Labeling › Text Symbol", label_mask).roles(&[]).effects(crate::policy::Effects::NONE)
+            .inputs(super::Inputs::single_layer)
+        .when(need_feature_layer)
+            .params(r#"{"layer"?, "class"?: name (none: the Default class, by whatever name it has), "on"?: bool (default true; false takes the mask away), "size"?: points beyond the letters (0 to 20; default 1.5), "opacity"?: 0..1 (1 cuts clean through; default 1), "layers"?: [layer names] (the layers it cuts; [] or none: the labels' own layer, as a contour's numbers cut their line)} → the class's mask, or null"#),
         C::new("labels.placement", "Label Placement", "Labeling › Label Placement", |s, p| {
             let pos = match ps(p, "position") {
                 Some(code) => Some(LabelPlacement::from_code(code).ok_or_else(|| format!("unknown placement '{code}'"))?),
@@ -1309,4 +1313,61 @@ fn convert(s: &mut Session, p: &Value) -> CmdResult {
         unread.say(s);
     }
     Ok(json!({"layer": new_id, "annotations": n}))
+}
+
+/// `labels.mask`: a label class's mask, as QGIS's: the layers it names are cut away round its
+/// letters.
+fn label_mask(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::symbology::{LabelMask, MAX_MASK_SIZE, MAX_MASKED_LAYERS};
+    let on = b(p, "on").unwrap_or(true);
+    let size = match f(p, "size") {
+        Some(z) if !(0.0..=f64::from(MAX_MASK_SIZE)).contains(&z) => return Err(format!("size is 0 to {MAX_MASK_SIZE} points")),
+        z => z.map(|z| z as f32),
+    };
+    let opacity = match f(p, "opacity") {
+        Some(o) if !(0.0..=1.0).contains(&o) => return Err("opacity is 0 to 1".into()),
+        o => o.map(|o| o as f32),
+    };
+    let layers = match p.get("layers") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(list)) => {
+            if list.len() > MAX_MASKED_LAYERS {
+                return Err(format!("a mask cuts at most {MAX_MASKED_LAYERS} layers"));
+            }
+            let mut names = Vec::new();
+            for v in list {
+                // A layer by name or id, kept by its name as QGIS keeps it.
+                let l = match v {
+                    Value::String(n) => s.map().layers.iter().find(|l| l.name.eq_ignore_ascii_case(n.trim())),
+                    Value::Number(n) => n.as_u64().and_then(|id| s.map().layer(u32::try_from(id).ok()?)),
+                    _ => None,
+                };
+                let l = l.ok_or_else(|| format!("no layer {v} to mask"))?;
+                if l.is_raster() {
+                    return Err(format!("{} is a raster: a label mask cuts feature layers", l.name));
+                }
+                names.push(l.name.clone());
+            }
+            Some(names)
+        }
+        Some(_) => return Err("layers is a list of layer names".into()),
+    };
+    let mut out = Value::Null;
+    with_class(s, p, |c| {
+        c.mask = on.then(|| {
+            let mut m = c.mask.clone().unwrap_or_default();
+            if let Some(z) = size {
+                m.size = z;
+            }
+            if let Some(o) = opacity {
+                m.opacity = o;
+            }
+            if let Some(names) = layers {
+                m.layers = names;
+            }
+            LabelMask::clamped(m)
+        });
+        out = c.mask.as_ref().map_or(Value::Null, |m| json!({"size": m.size, "opacity": m.opacity, "layers": m.layers}));
+    })?;
+    Ok(out)
 }

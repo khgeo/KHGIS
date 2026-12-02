@@ -59,6 +59,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         Topic::Symbol => text_symbol(app, ui, &l, &c),
         Topic::Position => position(app, ui, &l, &c),
         Topic::Range => visibility(app, ui, &c),
+        Topic::Mask => mask(app, ui, &l, &c),
     }
 }
 
@@ -70,6 +71,7 @@ enum Topic {
     Symbol,
     Position,
     Range,
+    Mask,
 }
 
 /// The tab row, and the tab chosen in it. It is the pane's, not a layer's or a class's: choosing
@@ -90,6 +92,12 @@ fn topic(ui: &mut Ui, t: &Tokens) -> Topic {
             crate::widgets::Tab { label: "Symbol", icon: "g_text", hover: None, value: Topic::Symbol },
             crate::widgets::Tab { label: "Position", icon: "placement", hover: None, value: Topic::Position },
             crate::widgets::Tab { label: "Range", icon: "scale_label", hover: None, value: Topic::Range },
+            crate::widgets::Tab {
+                label: "Mask",
+                icon: "clip",
+                hover: Some("Cut other layers away round the letters, as QGIS's label mask"),
+                value: Topic::Mask,
+            },
         ],
     );
     ui.data_mut(|d| d.insert_temp(key, tab));
@@ -1256,6 +1264,65 @@ fn offset(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, c: &Class) {
             ui.end_row();
         }
     });
+}
+
+/// The Mask tab, as QGIS's: round the letters, the layers it names are cut away (a contour's
+/// number reads clean of its line), `size` beyond them and `opacity` of the way.
+fn mask(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, c: &Class) {
+    let m = c.it.mask.clone();
+    let mut on = m.is_some();
+    if ui.checkbox(&mut on, tl!("Enable mask")).on_hover_text(tl!("Cut the layers below away round each label's letters.")).changed() {
+        run(app, "labels.mask", c.params(json!({"on": on})));
+    }
+    let Some(m) = m else {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(tl!(
+                "A mask keeps lines under a label from running through its letters: contour numbers, road names over roads."
+            ))
+            .weak(),
+        );
+        return;
+    };
+    ui.add_space(4.0);
+    grid(ui, "mask", |ui| {
+        let input_label = ui.label(tl!("Size"));
+        let mut z = m.size;
+        let r = ui
+            .add(egui::DragValue::new(&mut z).range(0.0..=rustgis_engine::map::symbology::MAX_MASK_SIZE).speed(0.05).suffix(" pt"))
+            .labelled_by(input_label.id);
+        if crate::widgets::changed(&r) {
+            crate::widgets::one_step_per_press(app, &r);
+            run(app, "labels.mask", c.params(json!({"size": z})));
+        }
+        ui.end_row();
+        let input_label = ui.label(tl!("Opacity"));
+        let mut op = m.opacity * 100.0;
+        let r = ui
+            .add(egui::Slider::new(&mut op, 0.0..=100.0).update_while_editing(false).suffix(" %").max_decimals(0))
+            .labelled_by(input_label.id);
+        if crate::widgets::changed(&r) {
+            crate::widgets::one_step_per_press(app, &r);
+            run(app, "labels.mask", c.params(json!({"opacity": op / 100.0})));
+        }
+        ui.end_row();
+    });
+    ui.add_space(6.0);
+    ui.label(RichText::new(tl!("Masked layers")).strong());
+    // Its own layer when it names none, as a contour's numbers cut their line.
+    let names: Vec<String> = if m.layers.is_empty() { vec![l.name.clone()] } else { m.layers.clone() };
+    let others: Vec<String> = app.session.map().layers.iter().filter(|o| !o.is_raster()).map(|o| o.name.clone()).collect();
+    for name in others {
+        let mut cut = names.iter().any(|n| n.eq_ignore_ascii_case(&name));
+        if ui.checkbox(&mut cut, &name).changed() {
+            let mut next: Vec<String> = names.iter().filter(|n| !n.eq_ignore_ascii_case(&name)).cloned().collect();
+            if cut {
+                next.push(name.clone());
+            }
+            // None left: the mask stays, on its own layer.
+            run(app, "labels.mask", c.params(json!({"layers": next})));
+        }
+    }
 }
 
 fn visibility(app: &mut RustGisApp, ui: &mut Ui, c: &Class) {

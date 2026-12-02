@@ -1396,6 +1396,36 @@ pub(crate) fn style_layer(s: &mut Session, id: u32, pal: &str, labels: bool, khm
             label = Some(lf);
         }
     }
+    // Contours: the index contours' heights along their lines, each number masking its line
+    // (QGIS's label mask), as a topographic sheet prints them.
+    if labels
+        && role == "contours"
+        && facts.features <= 50_000
+        && let Some((ef, _)) = contour_interval(&facts)
+    {
+        let f2 = ef.clone();
+        super::labels::with_labels(s, &json!({"layer": lid}), |labels| {
+            let c = super::labels::class_in(labels, &json!({}))?;
+            c.field = f2;
+            labels.enabled = true;
+            Ok(())
+        })?;
+        // Index contours alone, where the layer says which.
+        let clause = s.map().layer(lid).and_then(|l| {
+            l.dataset.fields.iter().any(|f| f.name.eq_ignore_ascii_case("index")).then_some(())?;
+            ["\"index\" = true", "\"index\" = 1"].into_iter().find(|w| {
+                let probe = rustgis_map::LabelClass { where_: Some((*w).to_string()), ..l.labels.default.clone() };
+                matches!(probe.query(&l.dataset), Some(Some(_)))
+            })
+        });
+        if let Some(w) = clause {
+            let _ = s.run("labels.class.update", &json!({"layer": lid, "where": w}));
+        }
+        let _ = s.run("labels.style", &json!({"layer": lid, "size": 6.5, "color": c("contour_index"), "halo": false}));
+        let _ = s.run("labels.placement", &json!({"layer": lid, "position": "curved", "repeat": 360}));
+        let _ = s.run("labels.mask", &json!({"layer": lid, "size": 1.2}));
+        label = Some(ef);
+    }
     out["field"] = json!(field);
     out["classes"] = json!(classes);
     out["labels"] = json!(label);

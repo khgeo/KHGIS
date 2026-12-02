@@ -2013,3 +2013,27 @@ Stroke style	របៀបបន្ទាត់គែម
 Stroke width	ទទឹងបន្ទាត់គែម
 Symbol (all classes)	និមិត្តសញ្ញា (គ្រប់ថ្នាក់)
 Symbol settings	ការកំណត់និមិត្តសញ្ញា
+No Brush	គ្មានការបំពេញ
+Horizontal	បន្ទាត់ផ្ដេក
+Vertical	បន្ទាត់បញ្ឈរ
+Cross	ក្រឡាចត្រង្គ
+B Diagonal	បន្ទាត់ទ្រេតថយក្រោយ
+F Diagonal	បន្ទាត់ទ្រេតទៅមុខ
+Diagonal X	ក្រឡាទ្រេត
+Dense 1	ចំណុចក្រាស់ ១
+Dense 2	ចំណុចក្រាស់ ២
+Dense 3	ចំណុចក្រាស់ ៣
+Dense 4	ចំណុចក្រាស់ ៤
+Dense 5	ចំណុចក្រាស់ ៥
+Dense 6	ចំណុចក្រាស់ ៦
+Dense 7	ចំណុចក្រាស់ ៧
+Fill style	របៀបបំពេញ
+Custom (symbol layers)	ផ្ទាល់ខ្លួន (ស្រទាប់និមិត្តសញ្ញា)
+No Pen	គ្មានបន្ទាត់គែម
+No outline	គ្មានបន្ទាត់គែម
+Mask	របាំង
+Cut other layers away round the letters, as QGIS's label mask	កាត់ស្រទាប់ផ្សេងចេញជុំវិញអក្សរ ដូចរបាំងស្លាករបស់ QGIS
+Enable mask	បើករបាំង
+Cut the layers below away round each label's letters.	កាត់ស្រទាប់នៅខាងក្រោមចេញជុំវិញអក្សរនៃស្លាកនីមួយៗ។
+A mask keeps lines under a label from running through its letters: contour numbers, road names over roads.	របាំងការពារមិនឲ្យបន្ទាត់នៅក្រោមស្លាករត់កាត់អក្សរ៖ លេខខ្សែកម្រិតកម្ពស់ ឈ្មោះផ្លូវលើផ្លូវ។
+Masked layers	ស្រទាប់ដែលត្រូវបាំង

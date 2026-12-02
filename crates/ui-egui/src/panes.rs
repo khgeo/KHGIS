@@ -6287,8 +6287,9 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     let (response, picked) = crate::widgets::rgba_button(ui, fill);
                     // QGIS's Symbol Settings for one class, beside its colour (a menu on the colour
                     // itself would share the picker's popup).
+                    let brush = l.renderer.class_fills(class_ref).ok().and_then(crate::brush::of);
                     let menu = ui
-                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type()))
+                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type(), brush))
                         .response
                         .on_hover_text(tl!("Symbol settings: outline, stroke style and size"));
                     let response_w = menu.rect.right() - response.rect.left();
@@ -6591,9 +6592,18 @@ pub(crate) fn symbol_rows(
                 // A polygon's outline style, as symbols beside its colour: a click sets it.
                 if let Some(dash) = outline.filter(|_| g == GeometryType::Polygon) {
                     ui.add_space(6.0);
-                    if let Some(picked) = outline_styles(ui, dash, s.stroke_width) {
+                    // QGIS's No Pen: no outline at all; a style picked after it brings one back.
+                    let none = s.stroke_width <= 0.0;
+                    if ui.selectable_label(none, tl!("No Pen")).on_hover_text(tl!("No outline")).clicked() && !none {
+                        let _ = app.run("layer.outline", json!({"width": 0.0}));
+                    }
+                    if let Some(picked) = outline_styles(ui, dash.filter(|_| !none), s.stroke_width) {
                         let steps = picked.map(|d| d.steps().to_vec());
-                        if let Err(e) = app.run("layer.outline", json!({"dash": steps})) {
+                        let mut q = json!({"dash": steps});
+                        if none {
+                            q["width"] = json!(0.75);
+                        }
+                        if let Err(e) = app.run("layer.outline", q) {
                             app.session.notify(e, true);
                         }
                     }
@@ -6653,9 +6663,29 @@ pub(crate) fn symbol_rows(
 /// One class's symbol settings, as QGIS's Symbol Settings: its outline colour, width and stroke
 /// style (No Line or solid; a polygon layer's dashes are the layer's, set above the classes) and
 /// a point's size. `with` makes the class's `layer.classStyle` parameters.
-fn class_symbol_menu(app: &mut RustGisApp, ui: &mut Ui, with: &dyn Fn(&str, Value) -> Value, sym: Symbol, g: GeometryType) {
+fn class_symbol_menu(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    with: &dyn Fn(&str, Value) -> Value,
+    sym: Symbol,
+    g: GeometryType,
+    brush: Option<usize>,
+) {
     ui.label(egui::RichText::new(tl!("Symbol settings")).strong());
     egui::Grid::new("class_symbol_menu").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
+        if g == GeometryType::Polygon {
+            let input_label = ui.label(tl!("Fill style"));
+            if let Some(b) = crate::brush::combo(ui, "class_fill_style", brush, Some(input_label.id)) {
+                let mut q = with("fills", Value::Null);
+                if let Some(o) = q.as_object_mut() {
+                    o.remove("fills");
+                }
+                if let Err(e) = app.run("layer.fillLayers", crate::brush::class_params(q, b)) {
+                    app.session.notify(e, true);
+                }
+            }
+            ui.end_row();
+        }
         if g != GeometryType::Polyline {
             ui.label(tl!("Stroke color"));
             let mut c = c32(sym.stroke);

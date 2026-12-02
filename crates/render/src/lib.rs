@@ -7488,6 +7488,15 @@ fn render_frame(
         None => (view.width, view.height),
     };
     let placed = place_labels_with_previews(label_candidates, fixed_labels, lw as f32, lh as f32, lock.is_some(), display.show_unplaced);
+    // Label masks (QGIS's): the layers a placed label's mask cuts are drawn again, cut round it.
+    // Only a north-up frame's own labels; the second pass draws the same labels in the same places.
+    if matches!(labels_to, Labels::Own) && !knockouts_pending() {
+        let knock = label_knockouts(map, &placed, view.pixels_per_point as f32);
+        if !knock.is_empty() {
+            let _pass = KnockoutPass::begin(knock);
+            return render_frame(map, view, full_res_rasters, backend, Labels::Own, record, failed_source, env);
+        }
+    }
     // Each placed label's map layer, for a recording to keep each layer's labels together: the
     // fixed labels (graphics text) come first, then one for each key.
     let label_layers: Vec<(u32, String)> = if pm.is_recording() {
@@ -7693,7 +7702,7 @@ fn layer_masks(
         .filter_map(|l| {
             let swipe = map.swipe.filter(|(id, _)| *id == l.id).map(|(_, x)| x.clamp(0.0, 1.0));
             let lensed = xray.is_some_and(|(id, _)| id == l.id);
-            (l.mask.is_some() || l.raster_mask.is_some() || swipe.is_some() || lensed)
+            (l.mask.is_some() || l.raster_mask.is_some() || swipe.is_some() || lensed || knocked(l.id))
                 .then(|| (l.id, l.mask.clone(), l.raster_mask.clone(), swipe))
         })
         .collect();
@@ -7823,9 +7832,108 @@ fn layer_masks(
                 m.intersect_path(&path, FillRule::EvenOdd, true, Transform::identity());
             }
         }
+        // Cut round the labels whose masks name it.
+        knock_out(&mut m, id, w, h);
         out.push((id, m));
     }
     Some(out)
+}
+
+/// One layer's cuts by label masks: the letters' boxes (pixels, `[x0, y0, x1, y1]`) each grown by
+/// `reach` pixels, cut `opacity` of the way.
+pub(crate) struct Knockout {
+    layer: u32,
+    boxes: Vec<[f32; 4]>,
+    reach: f32,
+    opacity: f32,
+}
+
+thread_local! {
+    /// The label masks' cuts of the frame being drawn again ([`KnockoutPass`]).
+    static KNOCKOUTS: std::cell::RefCell<Option<Vec<Knockout>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The cuts of a frame's second pass, on this thread until it ends (also by an early return).
+struct KnockoutPass;
+
+impl KnockoutPass {
+    fn begin(k: Vec<Knockout>) -> KnockoutPass {
+        KNOCKOUTS.with(|c| *c.borrow_mut() = Some(k));
+        KnockoutPass
+    }
+}
+
+impl Drop for KnockoutPass {
+    fn drop(&mut self) {
+        KNOCKOUTS.with(|c| *c.borrow_mut() = None);
+    }
+}
+
+/// Whether this thread is drawing a frame's second pass, cut by its labels' masks.
+fn knockouts_pending() -> bool {
+    KNOCKOUTS.with(|c| c.borrow().is_some())
+}
+
+/// Whether a label mask cuts layer `id` in the frame being drawn again.
+fn knocked(id: u32) -> bool {
+    KNOCKOUTS.with(|c| c.borrow().as_ref().is_some_and(|k| k.iter().any(|k| k.layer == id)))
+}
+
+/// Cuts `m` (`w` × `h`) round the labels whose masks name layer `id`.
+fn knock_out(m: &mut tiny_skia::Mask, id: u32, w: u32, h: u32) {
+    KNOCKOUTS.with(|c| {
+        let c = c.borrow();
+        let Some(all) = c.as_ref() else { return };
+        for k in all.iter().filter(|k| k.layer == id && k.opacity > 0.0) {
+            let Some(mut cut) = tiny_skia::Mask::new(w, h) else { continue };
+            let mut pb = PathBuilder::new();
+            for b in &k.boxes {
+                if let Some(r) = tiny_skia::Rect::from_ltrb(b[0] - k.reach, b[1] - k.reach, b[2] + k.reach, b[3] + k.reach) {
+                    pb.push_rect(r);
+                }
+            }
+            let Some(path) = pb.finish() else { continue };
+            cut.fill_path(&path, FillRule::Winding, true, Transform::identity());
+            let keep = |c: u8| 255 - ((f32::from(c) * k.opacity).round() as u16).min(255);
+            for (a, c) in m.data_mut().iter_mut().zip(cut.data()) {
+                *a = ((u16::from(*a) * keep(*c) + 127) / 255) as u8;
+            }
+        }
+    });
+}
+
+/// The cuts the placed labels' masks make (`ppp` pixels a point), one for each layer a mask
+/// names; none when no label class has a mask.
+fn label_knockouts(map: &Map, placed: &Placement, ppp: f32) -> Vec<Knockout> {
+    let mut classes: std::collections::HashMap<(u32, usize), (&rustgis_map::LabelMask, &str)> = std::collections::HashMap::new();
+    for l in map.layers.iter().filter(|l| l.labels.enabled) {
+        for (i, c) in l.labels.in_order().enumerate() {
+            if let Some(m) = &c.mask {
+                classes.insert((l.id, i), (m, l.name.as_str()));
+            }
+        }
+    }
+    if classes.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<Knockout> = Vec::new();
+    let fixed = placed.labels.len().saturating_sub(placed.keys.len());
+    for (label, (key, _)) in placed.labels.iter().skip(fixed).zip(&placed.keys) {
+        let Some((m, own)) = classes.get(&(key.0, key.2)) else { continue };
+        let plain = PlacedLabel { collide: rustgis_tiles::Collide { text_padding: 0.0, ..label.collide }, ..label.clone() };
+        let boxes: Vec<[f32; 4]> = label_boxes(&plain).0.into_iter().map(|b| b.map(|v| v * ppp)).collect();
+        if boxes.is_empty() {
+            continue;
+        }
+        for target in map.layers.iter().filter(|t| m.cuts(own, &t.name)) {
+            let (reach, opacity) = (m.size * ppp, m.opacity);
+            match out.iter_mut().find(|k| k.layer == target.id && k.reach == reach && k.opacity == opacity) {
+                Some(k) => k.boxes.extend_from_slice(&boxes),
+                None => out.push(Knockout { layer: target.id, boxes: boxes.clone(), reach, opacity }),
+            }
+        }
+    }
+    out
 }
 
 /// The colour of the space around the globe: the dark sky, or the light space of exports.
@@ -15735,6 +15843,47 @@ mod tests {
         let panned = View { camera: Camera { center: Coord::new(camera.center.x, camera.center.y + 3.0 * camera.res), ..camera }, ..view };
         let after = starts(&render(&mut m, &panned).unwrap());
         assert!(after.iter().filter(|y| (71..129).contains(*y)).all(|y| before.contains(&(y - 3))), "{before:?} → {after:?}");
+    }
+
+    /// A label mask (QGIS's) cuts its own line round a contour's number, and another layer it
+    /// names; the label is still drawn, and no mask leaves the line whole.
+    #[test]
+    fn label_masks_cut_the_layers_they_name() {
+        let mut m = Map::new("Map");
+        m.basemap = rustgis_map::Basemap::Blank;
+        let mut d = Dataset::new("Contours", GeometryType::Polyline, vec![Field::new("elev", FieldType::Text)]);
+        d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![Value::Text("100".into())]);
+        let id = m.add_dataset(d);
+        let mut e = Dataset::new("Rivers", GeometryType::Polyline, vec![]);
+        e.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
+        let river = m.add_dataset(e);
+        if let Some(l) = m.layer_mut(id) {
+            l.labels.enabled = true;
+            l.labels.default.field = "elev".into();
+            l.labels.default.size = 14.0;
+        }
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
+        let drawn = |r: &Rendered| (0..200).filter(|x| r.pixmap.pixel(*x, 100).is_some_and(|p| p.alpha() > 0)).count();
+        let whole = render(&mut m, &view).unwrap();
+        assert!(whole.labels.iter().any(|l| l.text == "100"), "the number is placed");
+        let full = drawn(&whole);
+        assert!(full > 150, "the line across: {full}");
+        // Masking the contours alone still shows the rivers along the same line.
+        if let Some(l) = m.layer_mut(id) {
+            l.labels.default.mask = Some(rustgis_map::LabelMask::default());
+        }
+        let cut = render(&mut m, &view).unwrap();
+        assert!(cut.labels.iter().any(|l| l.text == "100"), "the number is still placed");
+        assert_eq!(drawn(&cut), full, "the rivers show through the cut");
+        // Masking both cuts a gap where the number is.
+        if let Some(l) = m.layer_mut(id) {
+            l.labels.default.mask = Some(rustgis_map::LabelMask { layers: vec!["contours".into(), "Rivers".into()], ..Default::default() });
+        }
+        let gap = drawn(&render(&mut m, &view).unwrap());
+        assert!(gap + 10 < full, "a gap round the number: {gap} of {full}");
+        assert!(gap > 50, "the rest of the lines stay: {gap}");
+        let _ = river;
     }
 
     #[test]

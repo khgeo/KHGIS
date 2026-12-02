@@ -255,6 +255,13 @@ fn class(
         let opacity = buffer.and_then(|b| num(b, "bufferOpacity")).unwrap_or(1.0).clamp(0.0, 1.0) as f32;
         c.with_alpha((f32::from(c.a()) * opacity).round() as u8)
     });
+    // Its mask, cutting its own layer (QGIS names the masked symbol layers by layer id, which
+    // a style read alone can't place).
+    let mask = child(text, "text-mask").filter(|m| m.attribute("maskEnabled") == Some("1")).map(|m| {
+        let size = points(num(m, "maskSize").unwrap_or(1.5), m.attribute("maskSizeUnits").unwrap_or("MM"), "label masks", layer, report);
+        crate::symbology::LabelMask { size: size as f32, opacity: num(m, "maskOpacity").unwrap_or(1.0) as f32, layers: Vec::new() }
+            .clamped()
+    });
     let halo_width = buffer.map(|b| {
         let w = points(num(b, "bufferSize").unwrap_or(1.0), b.attribute("bufferSizeUnits").unwrap_or("MM"), "label halos", layer, report);
         w.clamp(*HALO_WIDTH.start(), *HALO_WIDTH.end()) as f32
@@ -331,6 +338,7 @@ fn class(
         stretch: None,
         moved: Vec::new(),
         by,
+        mask,
     })
 }
 
