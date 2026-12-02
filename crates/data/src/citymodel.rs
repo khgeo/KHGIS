@@ -1136,8 +1136,7 @@ fn layers(stem: &str, rows: Vec<Row>, built: &[Built], crs: Crs, counts: &mut Co
         }
         let mut report = ReadReport::default();
         if standing {
-            let meshes = ds.field_index(MESH).is_some();
-            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into(), meshes });
+            report.extrusion = Some(crate::SuggestedExtrusion { height_field: HEIGHT.into(), base_field: BASE_HEIGHT.into() });
         }
         ds.crs = (crs != Crs::LonLat).then_some(crs);
         ds.held_in = crs;
