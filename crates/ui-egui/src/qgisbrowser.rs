@@ -289,7 +289,7 @@ fn drag_item(ui: &Ui, resp: &egui::Response, item: BrowserItem) {
         && let Some(p) = ui.ctx().pointer_latest_pos()
     {
         let t = Tokens::get(ui.ctx());
-        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("browser_drag")));
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("browser_drag")));
         let text = format!("+ {}", item.label());
         let galley = painter.layout_no_wrap(text, regular(12.5), t.text);
         let r = egui::Rect::from_min_size(p + vec2(14.0, 8.0), galley.size() + vec2(12.0, 6.0));

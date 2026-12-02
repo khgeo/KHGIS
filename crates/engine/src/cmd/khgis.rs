@@ -446,7 +446,7 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     let out = s.run("layout.publication", &params)?;
     // A Khmer title in Muol (Khmer OS Muol Light, Khmer OS Muol or Moul) where installed, as
     // Cambodian maps set their titles.
-    if let (Some(font), Some((li, l))) = (super::poster::khmer_title_font(), s.project.layouts.iter().enumerate().last()) {
+    if let (Some(font), Some((li, l))) = (super::poster::khmer_title_font(), s.project.layouts.iter().enumerate().next_back()) {
         let khmer_texts: Vec<u32> = l
             .elements
             .iter()
