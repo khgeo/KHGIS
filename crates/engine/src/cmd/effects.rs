@@ -26,8 +26,21 @@ fn need_polygons(s: &Session) -> Option<&'static str> {
     }
 }
 
+fn need_points(s: &Session) -> Option<&'static str> {
+    match s.active_layer.and_then(|id| s.map().layer(id)) {
+        Some(l) if l.geometry_type() == GeometryType::Point => None,
+        Some(_) => Some("this works on point layers"),
+        None => Some("select a layer in the Layers pane first"),
+    }
+}
+
 pub fn commands() -> Vec<C> {
     vec![
+        C::new("layer.model", "3D Models", "Style › 3D Models", model)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_points)
+            .params(r#"{"layer"?, "model"?: "tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool} → the model"#),
         C::new("layer.blend", "Layer Blend", "Style › Effects", |s, p| {
             let m = ps(p, "mode").ok_or("mode is required")?;
             let mode = Blend::from_code(m).ok_or_else(|| format!("unknown blend mode '{m}'"))?;
@@ -592,6 +605,73 @@ fn building_types(s: &mut Session, p: &Value) -> CmdResult {
         );
     }
     Ok(json!({"types": count, "matched": matched, "unmatched": unmatched}))
+}
+
+/// `layer.model`: a point layer's points stand as 3D models (CityEngine's and ArcGIS Pro's 3D
+/// symbols): trees, sugar palms, conifers, bushes, street lights, power poles, cars and people,
+/// one for all or each from a field, sized, turned and coloured. Each key left out stays.
+fn model(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, ModelKind, PointModel};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Point {
+        return Err("3D models stand on point layers".into());
+    }
+    if matches!(p.get("model"), Some(Value::Null)) {
+        with(s, p, |l| l.model = None)?;
+        return Ok(json!({"on": false}));
+    }
+    let mut m = l.model.clone().unwrap_or_default();
+    if let Some(v) = p.get("model") {
+        let n = v.as_str().ok_or("model is tree, palm, conifer, bush, streetLight, powerPole, car or person")?;
+        m.kind = ModelKind::parse(n)
+            .ok_or_else(|| format!("unknown model '{n}': tree, palm, conifer, bush, streetLight, powerPole, car or person"))?;
+    }
+    if let Some(f) = field_param(p, "field")? {
+        m.kind_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "heightField")? {
+        m.height_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "rotationField")? {
+        m.rotation_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("height") {
+        None => {}
+        Some(Value::Null) => m.height = None,
+        Some(v) => {
+            let h = v
+                .as_f64()
+                .filter(|h| h.is_finite() && *h > 0.0 && *h <= MAX_MODEL_HEIGHT)
+                .ok_or("height is above 0, up to 500 metres, or null")?;
+            m.height = Some(h);
+        }
+    }
+    match p.get("color") {
+        None => {}
+        Some(Value::Null) => m.color = None,
+        Some(Value::String(c)) => m.color = Some(rustgis_map::Rgba::from_hex(c).ok_or("color must be #RRGGBB or #RRGGBBAA")?),
+        Some(_) => return Err("color is #RRGGBB, or null".into()),
+    }
+    if let Some(v) = b(p, "shadows") {
+        m.shadows = v;
+    }
+    // Points whose field names no model stand as nothing: said, with how many.
+    if let Some(i) = m.kind_field.as_deref().and_then(|f| l.dataset.field_index(f)) {
+        let n = l.dataset.features.len();
+        let none = (0..n).filter(|&r| ModelKind::parse(&l.dataset.value(r, i).to_string()).is_none()).count();
+        if none > 0 {
+            let (name, field) = (l.name.clone(), m.kind_field.clone().unwrap_or_default());
+            s.notify(format!("{none} of {n} points in '{name}' name no model in '{field}': they aren't drawn as models"), false);
+        }
+    }
+    let out = json!({
+        "model": m.kind.name(), "field": m.kind_field, "height": m.height, "heightField": m.height_field,
+        "rotationField": m.rotation_field, "color": m.color.map(|c| c.hex()), "shadows": m.shadows,
+    });
+    let keep: PointModel = m;
+    with(s, p, |l| l.model = Some(keep))?;
+    Ok(out)
 }
 
 /// `layer.floors`: walls as high as each feature's floors times a floor's height, where the

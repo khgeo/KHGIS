@@ -324,6 +324,97 @@ fn display(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
         heading(ui, "Extrusion", t);
         extrusion(app, ui, l);
     }
+    if !l.is_raster() && l.geometry_type() == GeometryType::Point && !l.graphics {
+        heading(ui, "3D Models", t);
+        models_rows(app, ui, l);
+    }
+}
+
+/// A point layer's 3D models (`layer.model`): trees, palms, street lights and others standing
+/// on its points, one for all or each from a field, sized, turned and coloured.
+fn models_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
+    use rustgis_engine::map::models::ModelKind;
+    let id = l.id;
+    let m = l.model.clone();
+    let numeric = crate::ribbon::numeric_fields(l);
+    let texts: Vec<String> = l.dataset.fields.iter().filter(|f| !f.ty.is_numeric()).map(|f| f.name.clone()).collect();
+    ui.horizontal(|ui| {
+        let input_label = ui.label(tl!("Model"));
+        let shown = m.as_ref().map_or_else(|| tl!("None (markers)").to_string(), |m| tl!(m.kind.label()).to_string());
+        egui::ComboBox::from_id_salt(("layer_properties_model", l.instance_id()))
+            .selected_text(shown)
+            .width(140.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(m.is_none(), tl!("None (markers)")).clicked() {
+                    run(app, "layer.model", json!({"layer": id, "model": null}));
+                }
+                for k in ModelKind::ALL {
+                    if ui.selectable_label(m.as_ref().is_some_and(|m| m.kind == k), tl!(k.label())).clicked() {
+                        run(app, "layer.model", json!({"layer": id, "model": k.name()}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(input_label.id)
+            .on_hover_text(tl!("Stand a 3D model on each point, as CityEngine's 3D symbols; tilt the map to see them in 3D"));
+    });
+    let Some(m) = m else { return };
+    let pick = |app: &mut RustGisApp, ui: &mut Ui, salt: &str, label: &str, key: &str, now: Option<String>, list: &[String], none: &str| {
+        ui.horizontal(|ui| {
+            let input_label = ui.label(tl!(label));
+            egui::ComboBox::from_id_salt((salt.to_string(), id))
+                .selected_text(now.clone().unwrap_or_else(|| tl!(none).to_string()))
+                .width(140.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(now.is_none(), tl!(none)).clicked() {
+                        run(app, "layer.model", json!({"layer": id, key: null}));
+                    }
+                    for f in list {
+                        if ui.selectable_label(now.as_deref() == Some(f.as_str()), f.as_str()).clicked() {
+                            run(app, "layer.model", json!({"layer": id, key: f}));
+                        }
+                    }
+                })
+                .response
+                .labelled_by(input_label.id);
+        });
+    };
+    pick(app, ui, "model_field", "Model by", "field", m.kind_field.clone(), &texts, "Same for all");
+    pick(app, ui, "model_height_field", "Height by", "heightField", m.height_field.clone(), &numeric, "Same for all");
+    pick(app, ui, "model_rotation_field", "Turn by", "rotationField", m.rotation_field.clone(), &numeric, "None");
+    ui.horizontal(|ui| {
+        let mut fixed = m.height.is_some();
+        if ui
+            .checkbox(&mut fixed, tl!("Height (m)"))
+            .on_hover_text(tl!("A height for every model instead of each one's usual height"))
+            .changed()
+        {
+            run(app, "layer.model", json!({"layer": id, "height": if fixed { json!(m.kind.height()) } else { Value::Null }}));
+        }
+        if let Some(mut h) = m.height
+            && ui.add(egui::DragValue::new(&mut h).range(0.1..=500.0).speed(0.1).max_decimals(1)).changed()
+        {
+            run(app, "layer.model", json!({"layer": id, "height": h}));
+        }
+    });
+    ui.horizontal(|ui| {
+        let mut own = m.color.is_some();
+        if ui.checkbox(&mut own, tl!("Colour")).on_hover_text(tl!("The model's main colour: a crown's, a car's body")).changed() {
+            let c = m.kind.color().hex();
+            run(app, "layer.model", json!({"layer": id, "color": if own { json!(c) } else { Value::Null }}));
+        }
+        if let Some(c) = m.color {
+            let mut rgb = [c.r(), c.g(), c.b()];
+            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                let hex = rustgis_engine::map::Rgba::rgb(rgb[0], rgb[1], rgb[2]).hex();
+                run(app, "layer.model", json!({"layer": id, "color": hex}));
+            }
+        }
+        let mut shadows = m.shadows;
+        if ui.checkbox(&mut shadows, tl!("Cast Shadow")).changed() {
+            run(app, "layer.model", json!({"layer": id, "shadows": shadows}));
+        }
+    });
 }
 
 /// A polygon layer's extrusion, as the ribbon's Style › Extrusion, Faces and Light and Shadow
