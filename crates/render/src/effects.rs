@@ -227,7 +227,6 @@ pub struct RoofPiece {
 /// `culling`), then those turned toward it. `project` puts a point `z` above the walls' top on
 /// screen; `facing` says whether a wall with outward normal `n` at `mid` faces the eye; `light`
 /// is the light's direction (x, y, up), its faces and gables lit by it with `lighting`.
-#[expect(clippy::too_many_arguments, reason = "the projection, facing and light of three views")]
 pub fn roof_pieces(
     rings: &[Vec<(f64, f64)>],
     planes: &[rustgis_map::roof::RoofPlanes],
@@ -260,7 +259,7 @@ pub fn roof_pieces(
             let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % ring.len())) else { continue };
             let (du, dv) = (b.0 - a.0, b.1 - a.1);
             let len = du.hypot(dv);
-            if !(len > 0.0) {
+            if !(len > 0.0 && len.is_finite()) {
                 continue;
             }
             let Some(g) = p.gable(a, b) else { continue };
