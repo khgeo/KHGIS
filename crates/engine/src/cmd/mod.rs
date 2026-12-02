@@ -73,6 +73,7 @@ pub mod stac_area;
 pub mod stac_bands;
 pub mod table_stats;
 pub(crate) mod terrain_blocks;
+pub mod themes;
 pub mod tile_export;
 pub mod tiles;
 pub mod time;
@@ -148,6 +149,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(topo::commands());
     v.extend(bivariate::commands());
     v.extend(bombsoil::commands());
+    v.extend(themes::commands());
     v.extend(library::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());

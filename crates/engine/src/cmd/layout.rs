@@ -467,7 +467,7 @@ pub fn commands() -> Vec<C> {
 }
 
 /// The layout named or numbered by `layout`, else the active one, else the only one.
-fn index(input: &impl super::InputSource, p: &Value) -> Result<usize, String> {
+pub(crate) fn index(input: &impl super::InputSource, p: &Value) -> Result<usize, String> {
     let context = input.input_context();
     let s = &context;
     let ls = &s.project.layouts;

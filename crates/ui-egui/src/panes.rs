@@ -1178,6 +1178,52 @@ fn filter_box(app: &mut RustGisApp, ui: &mut Ui) {
     ui.separator();
 }
 
+/// QGIS's Manage Map Themes: keep the layers shown now under a name, switch to a theme, replace
+/// or remove one. A layout's map frame can follow a theme (its Map theme), so a main map and its
+/// inset show different layers of one map.
+fn map_themes_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    let key = egui::Id::unique("khgis_new_theme_name");
+    let themes: Vec<String> = app.session.map().themes.iter().map(|t| t.name.clone()).collect();
+    let mut name: String = ui.data_mut(|d| d.get_temp(key)).unwrap_or_else(|| format!("{} {}", tl!("Theme"), themes.len() + 1));
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(110.0).hint_text(tl!("Theme name")));
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (ui.button(tl!("Add Theme")).on_hover_text(tl!("Keep the layers shown now as a theme")).clicked() || enter)
+            && !name.trim().is_empty()
+        {
+            if let Err(e) = app.run("map.themeAdd", json!({"name": name.trim()})) {
+                app.session.notify(e, true);
+            }
+            name.clear();
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, name));
+    if themes.is_empty() {
+        ui.weak(tl!("No themes yet: show the layers you want, then Add Theme"));
+        return;
+    }
+    ui.separator();
+    for t in &themes {
+        ui.horizontal(|ui| {
+            if ui.button(t.as_str()).on_hover_text(tl!("Show this theme's layers")).clicked()
+                && let Err(e) = app.run("map.themeApply", json!({"name": t}))
+            {
+                app.session.notify(e, true);
+            }
+            if ui.small_button(tl!("Replace")).on_hover_text(tl!("Keep the layers shown now in this theme")).clicked()
+                && let Err(e) = app.run("map.themeAdd", json!({"name": t}))
+            {
+                app.session.notify(e, true);
+            }
+            if ui.small_button("✕").on_hover_text(tl!("Remove Theme")).clicked()
+                && let Err(e) = app.run("map.themeRemove", json!({"name": t}))
+            {
+                app.session.notify(e, true);
+            }
+        });
+    }
+}
+
 /// The Layers pane's views (#301): each with its button's icon and hover text.
 const LAYERS_VIEWS: [(LayersView, &str, &str); 3] = [
     (LayersView::DrawingOrder, "contents", "List by drawing order"),
@@ -1220,6 +1266,11 @@ fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             app.session.notify(e, true);
         }
         resp.context_menu(|ui| auto_arrange_menu(app, ui));
+        let resp = view_button(ui, "eye", tl!("Manage Map Themes"), false, t);
+        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_min_width(190.0);
+            map_themes_menu(app, ui);
+        });
         ui.add_space(6.0);
         for (icon, tip, on) in [("expand_all", "Expand All", true), ("collapse_all", "Collapse All", false)] {
             if view_button(ui, icon, tl!(tip), false, t).clicked() {

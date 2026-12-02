@@ -316,6 +316,7 @@ layout.close
 layout.duplicate name? layout? newName?
 layout.duplicateElement layout? element dx? dy?
 layout.export layout? path dpi? allPages? georeference? pdf?
+layout.frameLayers layout? element lock? theme?
 layout.frameZoom layout? element? frame? to? layer?
 layout.guides layout? x? y? clear?
 layout.import path? text?
@@ -381,6 +382,9 @@ map.setPitch pitch by
 map.setScale scale
 map.setTiles name? index? id? visible? opacity? blend? resampling? brightness? contrast? saturation? hue? grayscale? invert? move? to? rename? bands? range? dequantize? legend? hiddenLayers? singleImage? tileSize?
 map.terrain layer? tiles? encoding? exaggeration? block? water? off?
+map.themeAdd name
+map.themeApply name
+map.themeRemove name
 map.thumbnail create? image? path? clear?
 map.tiles
 map.topoStyle palette? labels? order? lang?

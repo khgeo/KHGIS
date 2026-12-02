@@ -2082,3 +2082,17 @@ Orientation	ទិស
 {n} items · Alt-click an item to pick the one under it	{n} ធាតុ · Alt-ចុចលើធាតុ ដើម្បីជ្រើសធាតុនៅក្រោមវា
 Double-click or drag onto the map to add it	ចុចពីរដង ឬអូសទៅលើផែនទី ដើម្បីបន្ថែម
 Click to see its layers; drag onto the map to add them	ចុចដើម្បីមើលស្រទាប់របស់វា; អូសទៅលើផែនទី ដើម្បីបន្ថែមវា
+Lock layers	ចាក់សោស្រទាប់
+Keep the layers this frame shows now; the Layers panel no longer changes it	រក្សាស្រទាប់ដែលស៊ុមនេះបង្ហាញឥឡូវ ផ្ទាំងស្រទាប់លែងប្ដូរវាទៀត
+Map theme	ប្រធានបទផែនទី
+(none)	(គ្មាន)
+Follow a map theme (Layers panel › Map Themes); it wins over Lock layers	តាមប្រធានបទផែនទី (ផ្ទាំងស្រទាប់ › ប្រធានបទផែនទី) វាលើសការចាក់សោស្រទាប់
+Manage Map Themes	គ្រប់គ្រងប្រធានបទផែនទី
+Theme name	ឈ្មោះប្រធានបទ
+Add Theme	បន្ថែមប្រធានបទ
+Keep the layers shown now as a theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញជាប្រធានបទមួយ
+No themes yet: show the layers you want, then Add Theme	មិនទាន់មានប្រធានបទ៖ បង្ហាញស្រទាប់ដែលចង់បាន រួចចុច បន្ថែមប្រធានបទ
+Show this theme's layers	បង្ហាញស្រទាប់នៃប្រធានបទនេះ
+Replace	ជំនួស
+Keep the layers shown now in this theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញក្នុងប្រធានបទនេះ
+Remove Theme	លុបប្រធានបទ

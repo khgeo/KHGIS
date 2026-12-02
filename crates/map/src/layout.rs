@@ -319,6 +319,16 @@ impl Guides {
     }
 }
 
+/// A map frame's own choice of layers: locked to a set (QGIS's Lock layers), or following one of
+/// its map's themes, which then wins.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FrameLayers {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<Vec<u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     pub name: String,
@@ -339,6 +349,10 @@ pub struct Layout {
     /// read as it looks on white paper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paper: Option<Rgba>,
+    /// What each map frame (by id) shows of its map's layers, as QGIS's Lock layers and Follow
+    /// map theme: none listed, the layers its map shows now.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub frame_layers: std::collections::BTreeMap<u32, FrameLayers>,
     #[serde(default)]
     next_id: u32,
     /// Process-local identity, kept by undo snapshots but never stored in a project.
@@ -392,6 +406,7 @@ impl Layout {
             guides: Guides::default(),
             decimal_comma: false,
             paper: None,
+            frame_layers: Default::default(),
             next_id: 1,
             instance: Instance::default(),
         }
@@ -417,6 +432,16 @@ impl Layout {
     /// The first map frame.
     pub fn first_frame(&self) -> Option<u32> {
         self.elements.iter().find(|e| matches!(e.kind, ElementKind::MapFrame { .. })).map(|e| e.id)
+    }
+
+    /// The layers (ids) frame `id` shows of `map`: its theme's when it follows one there, else
+    /// those it locked; `None` when it shows what the map shows now.
+    pub fn frame_shown(&self, id: u32, map: &crate::Map) -> Option<Vec<u32>> {
+        let f = self.frame_layers.get(&id)?;
+        if let Some(t) = f.theme.as_deref().and_then(|t| map.theme(t)) {
+            return Some(t.visible.clone());
+        }
+        f.locked.clone()
     }
 
     /// The topmost element at a page point (mm).
