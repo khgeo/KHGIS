@@ -153,7 +153,7 @@ struct ExtrudeIn {
 @vertex
 fn vs_extrude(in: ExtrudeIn) -> VOut {
     var p = in.position;
-    if in.info.y > 1.5 {
+    if in.info.y > 1.5 && in.info.y < 2.5 {
         // A shadow on the ground, away from the light.
         p = vec3f(p.xy + u_ext.light.zw * in.info.w, 0.0);
     }
@@ -169,6 +169,11 @@ fn vs_extrude(in: ExtrudeIn) -> VOut {
             shade = (0.6 + 0.4 * lit) * mix(0.72, 1.0, in.info.x);
         }
         c = vec4f(c.rgb * shade, c.a);
+    }
+    if in.info.y > 2.5 && in.info.z > 0.5 {
+        // A pitched roof's face, brighter turned to the light and darker turned from it.
+        let lit = dot(in.normal, u_ext.light.xy);
+        c = vec4f(c.rgb * clamp(1.0 + 0.45 * lit, 0.55, 1.2), c.a);
     }
     out.color = c;
     out.depth = vec2f(out.clip.w, dot(u_ext.scene_depth, world));

@@ -387,6 +387,121 @@ fn extrusion(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
     if ui.checkbox(&mut shadows, tl!("Cast Shadow")).on_hover_text(tl!("Extruded shapes cast shadows on the map.")).changed() {
         run(app, "layer.lightShadow", json!({"layer": l.id, "shadows": shadows}));
     }
+    ui.separator();
+    floors_and_roof(app, ui, l, x, &fields);
+}
+
+/// Floors and the roof (`layer.floors`, `layer.roof`), as CityEngine's building rules: walls
+/// as high as their floors, and a gable, hip, pyramid, shed or mansard roof over them.
+fn floors_and_roof(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, x: &rustgis_engine::map::effects::Extrusion, numeric: &[String]) {
+    use rustgis_engine::map::roof::RoofShape;
+    let id = l.id;
+    ui.horizontal(|ui| {
+        let input_label = ui.label(tl!("Floors"));
+        let shown = x.floors_field.clone().unwrap_or_else(|| tl!("None").to_string());
+        egui::ComboBox::from_id_salt(("layer_properties_floors", l.instance_id()))
+            .selected_text(shown)
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(x.floors_field.is_none(), tl!("None")).clicked() {
+                    run(app, "layer.floors", json!({"layer": id, "field": null}));
+                }
+                for f in numeric {
+                    if ui.selectable_label(x.floors_field.as_deref() == Some(f.as_str()), f.as_str()).clicked() {
+                        run(app, "layer.floors", json!({"layer": id, "field": f}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(input_label.id)
+            .on_hover_text(tl!(
+                "Each feature's number of floors: its walls are floors × floor height high where the height field gives no number."
+            ));
+        ui.label(tl!("× m"));
+        let mut fh = x.floor_metres();
+        if ui
+            .add(egui::DragValue::new(&mut fh).range(0.5..=100.0).speed(0.1).max_decimals(1))
+            .on_hover_text(tl!("A floor's height in metres"))
+            .changed()
+        {
+            run(app, "layer.floors", json!({"layer": id, "floorHeight": fh}));
+        }
+    });
+    let roof = x.roof.clone();
+    let shape = roof.as_ref().map_or(RoofShape::Flat, |r| r.shape);
+    ui.horizontal(|ui| {
+        let input_label = ui.label(tl!("Roof"));
+        egui::ComboBox::from_id_salt(("layer_properties_roof", l.instance_id()))
+            .selected_text(tl!(shape.label()))
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                for s in RoofShape::ALL {
+                    if ui.selectable_label(s == shape, tl!(s.label())).clicked() {
+                        run(app, "layer.roof", json!({"layer": id, "shape": s.name()}));
+                    }
+                }
+            })
+            .response
+            .labelled_by(input_label.id)
+            .on_hover_text(tl!("A pitched roof over the walls, as CityEngine's: gable, hip, pyramid, shed or mansard"));
+        let texts: Vec<String> = l.dataset.fields.iter().map(|f| f.name.clone()).collect();
+        let by = roof.as_ref().and_then(|r| r.shape_field.clone());
+        egui::ComboBox::from_id_salt(("layer_properties_roof_field", l.instance_id()))
+            .selected_text(by.clone().map_or_else(|| tl!("Same for all").to_string(), |f| crate::i18n::fmt("By {field}", &[("field", &f)])))
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(by.is_none(), tl!("Same for all")).clicked() {
+                    run(app, "layer.roof", json!({"layer": id, "field": null}));
+                }
+                for f in &texts {
+                    if ui.selectable_label(by.as_deref() == Some(f.as_str()), f.as_str()).clicked() {
+                        run(app, "layer.roof", json!({"layer": id, "field": f}));
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tl!(
+                "Each feature's roof from a field: gable, hip, pyramid, shed, mansard or flat (OSM's roof:shape values too)"
+            ));
+    });
+    let Some(r) = roof else { return };
+    ui.horizontal(|ui| {
+        ui.label(tl!("Pitch (°)"));
+        let mut pitch = r.pitch;
+        if ui.add_enabled(r.height.is_none(), egui::DragValue::new(&mut pitch).range(1.0..=75.0).speed(0.5).max_decimals(0)).changed() {
+            run(app, "layer.roof", json!({"layer": id, "pitch": pitch}));
+        }
+        let mut fixed = r.height.is_some();
+        if ui
+            .checkbox(&mut fixed, tl!("Height (m)"))
+            .on_hover_text(tl!("A fixed roof height above the walls instead of the pitch"))
+            .changed()
+        {
+            run(app, "layer.roof", json!({"layer": id, "height": if fixed { json!(3.0) } else { Value::Null }}));
+        }
+        if let Some(mut h) = r.height
+            && ui.add(egui::DragValue::new(&mut h).range(0.0..=10_000.0).speed(0.1).max_decimals(1)).changed()
+        {
+            run(app, "layer.roof", json!({"layer": id, "height": h}));
+        }
+    });
+    ui.horizontal(|ui| {
+        let mut across = r.across;
+        if ui.checkbox(&mut across, tl!("Ridge across")).on_hover_text(tl!("The ridge runs along the short side")).changed() {
+            run(app, "layer.roof", json!({"layer": id, "across": across}));
+        }
+        let mut own = r.color.is_some();
+        if ui.checkbox(&mut own, tl!("Roof colour")).changed() {
+            run(app, "layer.roof", json!({"layer": id, "color": if own { json!("#A0452E") } else { Value::Null }}));
+        }
+        if let Some(c) = r.color {
+            let mut rgb = [c.r(), c.g(), c.b()];
+            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                let hex = rustgis_engine::map::Rgba::rgb(rgb[0], rgb[1], rgb[2]).hex();
+                run(app, "layer.roof", json!({"layer": id, "color": hex}));
+            }
+        }
+    });
 }
 
 /// The constant height of `l`'s extrusion, in metres before the Factor (`layer.extrusion`),

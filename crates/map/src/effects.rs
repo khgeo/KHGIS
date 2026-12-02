@@ -156,6 +156,24 @@ pub struct Extrusion {
     pub base_field: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub base: f64,
+    /// The walls' height from this many floors (a numeric field) times `floor_height`, where the
+    /// height field gives no number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floors_field: Option<String>,
+    /// A floor's height in metres (3 by default).
+    #[serde(default = "three", skip_serializing_if = "is_three")]
+    pub floor_height: f64,
+    /// A pitched roof over the walls; flat without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roof: Option<crate::roof::Roof>,
+}
+
+fn three() -> f64 {
+    3.0
+}
+
+fn is_three(v: &f64) -> bool {
+    *v == 3.0
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -167,11 +185,25 @@ fn is_zero(v: &f64) -> bool {
 pub struct ExtrusionColumns {
     pub height: Option<usize>,
     pub base: Option<usize>,
+    pub floors: Option<usize>,
+    pub roof: crate::roof::RoofColumns,
 }
 
 impl Default for Extrusion {
     fn default() -> Self {
-        Self { field: None, height: 0.0, factor: 1.0, face_culling: true, lighting: true, shadows: false, base_field: None, base: 0.0 }
+        Self {
+            field: None,
+            height: 0.0,
+            factor: 1.0,
+            face_culling: true,
+            lighting: true,
+            shadows: false,
+            base_field: None,
+            base: 0.0,
+            floors_field: None,
+            floor_height: 3.0,
+            roof: None,
+        }
     }
 }
 
@@ -181,13 +213,46 @@ impl Extrusion {
         ExtrusionColumns {
             height: self.field.as_deref().and_then(|f| ds.field_index(f)),
             base: self.base_field.as_deref().and_then(|f| ds.field_index(f)),
+            floors: self.floors_field.as_deref().and_then(|f| ds.field_index(f)),
+            roof: self.roof.as_ref().map(|r| r.columns(ds)).unwrap_or_default(),
         }
     }
 
     /// How high (metres) feature `row` of `ds` is extruded, with its columns `c` found already:
     /// its height field, else `height`, times `factor`.
     pub fn metres_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> f64 {
-        c.height.and_then(|i| ds.value(row, i).as_f64()).filter(|v| v.is_finite()).unwrap_or(self.height) * self.factor
+        c.height
+            .and_then(|i| ds.value(row, i).as_f64())
+            .filter(|v| v.is_finite())
+            .or_else(|| self.floors_at(ds, row, c).map(|n| n * self.floor_metres()))
+            .unwrap_or(self.height)
+            * self.factor
+    }
+
+    /// A floor's height in metres, within 0.5 to 100.
+    pub fn floor_metres(&self) -> f64 {
+        if self.floor_height.is_finite() { self.floor_height.clamp(0.5, 100.0) } else { 3.0 }
+    }
+
+    /// Feature `row`'s number of floors from its floors field (0 to 1,000).
+    pub fn floors_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ExtrusionColumns) -> Option<f64> {
+        c.floors.and_then(|i| ds.value(row, i).as_f64()).filter(|v| v.is_finite() && *v >= 0.0).map(|v| v.min(1000.0))
+    }
+
+    /// Feature `row`'s roof: its shape, its height in metres times `factor` (`None`: from the
+    /// pitch) and the slope; `None` for a flat one.
+    pub fn roof_at(
+        &self,
+        ds: &rustgis_data::Dataset,
+        row: usize,
+        c: ExtrusionColumns,
+    ) -> Option<(crate::roof::RoofShape, Option<f64>, f64)> {
+        let r = self.roof.as_ref()?;
+        let shape = r.shape_at(ds, row, c.roof);
+        if shape == crate::roof::RoofShape::Flat {
+            return None;
+        }
+        Some((shape, r.metres_at(ds, row, c.roof).map(|m| m * self.factor), r.slope()))
     }
 
     /// How high (metres) the walls of feature `row` of `ds` start: its base field, else `base`

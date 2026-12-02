@@ -489,6 +489,37 @@ impl TiltDrape {
                 mesh.add_triangle(k, k + 1, k + 2);
                 mesh.add_triangle(k, k + 2, k + 3);
             }
+            // A pitched roof: its gables and faces, far ones first.
+            if let Some(planes) = s
+                .pitched
+                .map(|spec| spec.scaled(1.0 / cam.res.max(1e-9)))
+                .and_then(|spec| Some((spec, spec.planes(rings, !holes.is_empty())?)))
+            {
+                let (spec, planes) = planes;
+                let top = *foot + *up;
+                let (eu, ev, _) = cam.eye(h);
+                let pieces = render::roof_pieces(
+                    rings,
+                    &planes,
+                    |u, v, z| cam.project_raised(u, v, top + z, w, h).filter(|p| p.0.is_finite() && p.1.is_finite()),
+                    |n, mid| n.0 * (eu - mid.0) + n.1 * (ev - mid.1) > 0.0,
+                    render::EXTRUSION_LIGHT,
+                    s.face_culling,
+                    s.lighting,
+                );
+                let roof_base = spec.color.map_or(base, |c| c.lerp(fog, t * t * (3.0 - 2.0 * t)).with_alpha(s.fill.a()));
+                for piece in pieces {
+                    let colour = c32(if piece.roof { roof_base } else { base }.shade(piece.shade));
+                    let k = mesh.vertices.len() as u32;
+                    for p in &piece.points {
+                        mesh.colored_vertex(pos(*p), colour);
+                    }
+                    for [a, b, c] in piece.triangles {
+                        mesh.add_triangle(k + a as u32, k + b as u32, k + c as u32);
+                    }
+                }
+                continue;
+            }
             // The roof's triangles, each cut where it reaches behind the eye.
             let color = c32(base);
             let roof = *foot + *up;

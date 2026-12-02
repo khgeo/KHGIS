@@ -178,6 +178,143 @@ fn box_blur(grid: &mut [f32], w: usize, h: usize, r: usize) {
     }
 }
 
+/// A feature's pitched roof, its height in the units its outline is drawn in (`None`: from the
+/// slope), and its own colour.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RoofSpec {
+    pub shape: rustgis_map::roof::RoofShape,
+    pub height: Option<f64>,
+    pub slope: f64,
+    pub across: bool,
+    pub color: Option<Rgba>,
+}
+
+impl RoofSpec {
+    /// Feature `row`'s roof, its height converted by `per_metre` (units per metre); `None` flat.
+    pub fn of(x: &Extrusion, ds: &Dataset, row: usize, c: rustgis_map::effects::ExtrusionColumns, per_metre: f64) -> Option<Self> {
+        let (shape, metres, slope) = x.roof_at(ds, row, c)?;
+        let height = metres.map(|m| m * per_metre).filter(|h| h.is_finite() && *h >= 0.0).map(|h| h.min(1e7));
+        let r = x.roof.as_ref()?;
+        Some(Self { shape, height, slope, across: r.across, color: r.color })
+    }
+
+    /// The same roof drawn `k` times as large (its height in other units).
+    pub fn scaled(self, k: f64) -> Self {
+        Self { height: self.height.map(|h| h * k).filter(|h| h.is_finite()), ..self }
+    }
+
+    /// The roofs over `rings` (outer rings, no holes), one per ring; `None` when any can't be
+    /// pitched (a courtyard's, or one with no area), so the feature keeps its flat roof.
+    pub fn planes(&self, rings: &[Vec<(f64, f64)>], holes: bool) -> Option<Vec<rustgis_map::roof::RoofPlanes>> {
+        if holes || rings.is_empty() {
+            return None;
+        }
+        rings.iter().map(|r| rustgis_map::roof::planes(r, self.shape, self.height, self.slope, self.across)).collect()
+    }
+}
+
+/// A piece of a pitched roof drawn: its corners on screen, its triangles (indices into them),
+/// how much its colour is shaded, and whether it is the roof (else a gable's wall).
+#[derive(Clone, Debug)]
+pub struct RoofPiece {
+    pub points: Vec<(f64, f64)>,
+    pub triangles: Vec<[usize; 3]>,
+    pub shade: f64,
+    pub roof: bool,
+}
+
+/// The pieces of the pitched roofs `planes` over `rings` (any planar units, the roofs' heights in
+/// the same), in the order to paint them: the gables and faces turned from the eye (skipped with
+/// `culling`), then those turned toward it. `project` puts a point `z` above the walls' top on
+/// screen; `facing` says whether a wall with outward normal `n` at `mid` faces the eye; `light`
+/// is the light's direction (x, y, up), its faces and gables lit by it with `lighting`.
+#[expect(clippy::too_many_arguments, reason = "the projection, facing and light of three views")]
+pub fn roof_pieces(
+    rings: &[Vec<(f64, f64)>],
+    planes: &[rustgis_map::roof::RoofPlanes],
+    project: impl Fn(f64, f64, f64) -> Option<(f64, f64)>,
+    facing: impl Fn((f64, f64), (f64, f64)) -> bool,
+    light: (f64, f64, f64),
+    culling: bool,
+    lighting: bool,
+) -> Vec<RoofPiece> {
+    let area2 = |r: &[(f64, f64)]| -> f64 {
+        (0..r.len()).filter_map(|i| Some((r.get(i)?, r.get((i + 1) % r.len())?))).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum()
+    };
+    let ll = light.0.hypot(light.1).max(1e-9);
+    let l3 = (light.0 * light.0 + light.1 * light.1 + light.2 * light.2).sqrt().max(1e-9);
+    // (front, piece): back ones first, gables before faces.
+    let mut back_gables = Vec::new();
+    let mut back_faces = Vec::new();
+    let mut front_gables = Vec::new();
+    let mut front_faces = Vec::new();
+    for (r, p) in rings.iter().zip(planes) {
+        let ring: Vec<(f64, f64)> = {
+            let mut v = r.clone();
+            if v.len() > 1 && v.first() == v.last() {
+                v.pop();
+            }
+            v
+        };
+        let ccw = area2(&ring) > 0.0;
+        for i in 0..ring.len() {
+            let (Some(&a), Some(&b)) = (ring.get(i), ring.get((i + 1) % ring.len())) else { continue };
+            let (du, dv) = (b.0 - a.0, b.1 - a.1);
+            let len = du.hypot(dv);
+            if !(len > 0.0) {
+                continue;
+            }
+            let Some(g) = p.gable(a, b) else { continue };
+            let nrm = if ccw { (dv / len, -du / len) } else { (-dv / len, du / len) };
+            let front = facing(nrm, ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0));
+            if culling && !front {
+                continue;
+            }
+            let pts: Option<Vec<(f64, f64)>> = g.iter().map(|q| project(q[0], q[1], q[2])).collect();
+            let Some(points) = pts else { continue };
+            let lit = ((nrm.0 * light.0 + nrm.1 * light.1) / ll).max(0.0);
+            let shade = if lighting { 0.6 + 0.4 * lit } else { 0.8 };
+            let triangles = (1..points.len().saturating_sub(1)).map(|k| [0, k, k + 1]).collect();
+            let piece = RoofPiece { points, triangles, shade, roof: false };
+            if front { front_gables.push(piece) } else { back_gables.push(piece) }
+        }
+        for f in p.faces(&ring) {
+            let pts: Option<Vec<(f64, f64)>> = f.points.iter().map(|q| project(q[0], q[1], q[2])).collect();
+            let Some(points) = pts else { continue };
+            let ground: Vec<(f64, f64)> = f.points.iter().map(|q| (q[0], q[1])).collect();
+            // Seen from above, a face keeps its winding on screen; turned from the eye, it flips.
+            let front = (area2(&ground) > 0.0) == (area2(&points) > 0.0);
+            if culling && !front {
+                continue;
+            }
+            let n = (-f.slope[0], -f.slope[1], 1.0);
+            let nl = (n.0 * n.0 + n.1 * n.1 + 1.0).sqrt();
+            let lit = ((n.0 * light.0 + n.1 * light.1 + n.2 * light.2) / nl / l3).max(0.0);
+            let shade = if lighting { 0.62 + 0.5 * lit } else { 1.0 };
+            let piece = RoofPiece { points, triangles: f.triangles, shade, roof: true };
+            if front { front_faces.push(piece) } else { back_faces.push(piece) }
+        }
+    }
+    back_gables.into_iter().chain(back_faces).chain(front_gables).chain(front_faces).collect()
+}
+
+/// The paths of roof `pieces`, each with its colour: `walls` for gables and `roof` for the roof,
+/// shaded.
+fn roof_paths(pieces: &[RoofPiece], walls: Rgba, roof: Rgba) -> Vec<(tiny_skia::Path, Rgba)> {
+    let mut out = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        let mut pb = PathBuilder::new();
+        for (i, p) in piece.points.iter().enumerate() {
+            if i == 0 { pb.move_to(p.0 as f32, p.1 as f32) } else { pb.line_to(p.0 as f32, p.1 as f32) }
+        }
+        pb.close();
+        let Some(path) = pb.finish() else { continue };
+        let c = if piece.roof { roof } else { walls };
+        out.push((path, c.shade(piece.shade)));
+    }
+    out
+}
+
 /// Polygons extruded upward on screen by their height (`px_per_m` pixels per metre), drawn far
 /// to near, with shadows first, then walls (lit by their facing), then roofs.
 /// Polygons extruded upward on screen from their base by their height (`px_per_m` pixels per
@@ -196,8 +333,9 @@ pub(crate) fn extrude(
     paint_shapes(pm, ctx, x, &shapes, true, true);
 }
 
-/// (base centre y, outer rings in pixels, height in pixels, base in pixels, symbol)
-type Shape = (f32, Vec<Vec<(f32, f32)>>, f32, f32, Symbol);
+/// (base centre y, outer rings in pixels, height in pixels, base in pixels, symbol, the roof with
+/// its height in pixels when pitched)
+type Shape = (f32, Vec<Vec<(f32, f32)>>, f32, f32, Symbol, Option<RoofSpec>);
 
 fn shapes(
     ctx: &Ctx,
@@ -237,7 +375,10 @@ fn shapes(
         } else {
             (rings.iter().flatten().map(|p| f64::from(p.1)).sum::<f64>() / count as f64) as f32
         };
-        shapes.push((cy, rings, hp, bp, symbol(row)));
+        // A courtyard keeps a flat roof.
+        let holes = polys.iter().any(|p| p.len() > 1);
+        let roof = if holes { None } else { RoofSpec::of(x, ds, row, columns, px_per_m) };
+        shapes.push((cy, rings, hp, bp, symbol(row), roof));
     }
     // Painted by where they stand on the ground: a part raised over a building behind it may be
     // painted under it; the GPU's depth buffer has no such limit.
@@ -266,10 +407,18 @@ fn paint_shapes(pm: &mut Canvas, ctx: &Ctx, x: &Extrusion, shapes: &[Shape], sha
         pb.close();
         pb.finish()
     };
+    let wide = |rings: &[Vec<(f32, f32)>]| -> Vec<Vec<(f64, f64)>> {
+        rings.iter().map(|r| r.iter().map(|p| (f64::from(p.0), f64::from(p.1))).collect()).collect()
+    };
+    let roofs: Vec<Option<Vec<rustgis_map::roof::RoofPlanes>>> =
+        shapes.iter().map(|sh| sh.5.as_ref().and_then(|spec| spec.planes(&wide(&sh.1), false))).collect();
     if x.shadows && shadows {
         // Light from the north-west casts shadows to the south-east.
         let shade = paint(Rgba::new(0, 0, 0, 70), 1.0);
-        for (_, rings, hp, bp, _) in shapes {
+        for ((_, rings, hp, bp, _, _), roof) in shapes.iter().zip(&roofs) {
+            // A pitched roof casts as high as its ridge, in part: about half of it.
+            let ridge = roof.as_ref().map_or(0.0, |v| v.iter().map(|p| p.top).fold(0.0, f64::max)) as f32 * 0.5;
+            let hp = &(*hp + ridge);
             // From the shadow of the base to the shadow of the top.
             let (ox, oy) = (bp * 0.7, bp * 0.35);
             let (sx, sy) = ((bp + hp) * 0.7 - ox, (bp + hp) * 0.35 - oy);
@@ -292,7 +441,7 @@ fn paint_shapes(pm: &mut Canvas, ctx: &Ctx, x: &Extrusion, shapes: &[Shape], sha
     if !solids {
         return;
     }
-    for (_, rings, hp, bp, sym) in shapes {
+    for ((_, rings, hp, bp, sym, spec), roof) in shapes.iter().zip(&roofs) {
         let base = sym.fill.with_alpha(255);
         let (foot, up) = (-bp, -(bp + hp));
         // Walls: the back ones first (when drawn), then the ones facing the viewer.
@@ -325,6 +474,25 @@ fn paint_shapes(pm: &mut Canvas, ctx: &Ctx, x: &Extrusion, shapes: &[Shape], sha
                 pm.stroke_path(&p, &paint(sym.stroke.with_alpha(45), 1.0), &edge_stroke, Transform::identity(), None);
             }
         }
+        if let (Some(planes), Some(spec)) = (roof, spec) {
+            // Pitched: gables and faces over the walls, the eye looking north and down.
+            let top = f64::from(up);
+            let pieces = roof_pieces(
+                &wide(rings),
+                planes,
+                |px, py, z| Some((px, py + top - z)),
+                |n, _| n.1 > 0.0,
+                (-0.5, -0.5, 0.707),
+                x.face_culling,
+                x.lighting,
+            );
+            let edge = Stroke { width: sym.stroke_width.max(0.5) * 0.6 * ctx.ppp, ..Stroke::default() };
+            for (p, c) in roof_paths(&pieces, base, spec.color.unwrap_or(base).with_alpha(255)) {
+                pm.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                pm.stroke_path(&p, &paint(sym.stroke.with_alpha(110), 1.0), &edge, Transform::identity(), None);
+            }
+            continue;
+        }
         if let Some(p) = poly_path(rings, 0.0, up) {
             let roof = if x.lighting { base.shade(1.08) } else { base };
             pm.fill_path(&p, &paint(roof, 1.0), FillRule::EvenOdd, Transform::identity(), None);
@@ -342,11 +510,11 @@ fn paint_shapes(pm: &mut Canvas, ctx: &Ctx, x: &Extrusion, shapes: &[Shape], sha
 // Store float bits as integers so JSON cannot turn a non-finite height or symbol into null.
 // This is a disposable internal payload, not a persisted file format.
 #[cfg(not(target_arch = "wasm32"))]
-type StoredShape = (u32, Vec<Vec<(u32, u32)>>, u32, u32, Rgba, Rgba, u32, u32, rustgis_map::Marker);
+type StoredShape = (u32, Vec<Vec<(u32, u32)>>, u32, u32, Rgba, Rgba, u32, u32, rustgis_map::Marker, Option<RoofSpec>);
 
 #[cfg(not(target_arch = "wasm32"))]
 fn encode_shape(shape: &Shape) -> rustgis_data::Result<Vec<u8>> {
-    let (cy, rings, hp, bp, sym) = shape;
+    let (cy, rings, hp, bp, sym, roof) = shape;
     let stored: StoredShape = (
         cy.to_bits(),
         rings.iter().map(|r| r.iter().map(|(x, y)| (x.to_bits(), y.to_bits())).collect()).collect(),
@@ -357,13 +525,14 @@ fn encode_shape(shape: &Shape) -> rustgis_data::Result<Vec<u8>> {
         sym.stroke_width.to_bits(),
         sym.size.to_bits(),
         sym.marker,
+        *roof,
     );
     serde_json::to_vec(&stored).map_err(|e| rustgis_data::DataError::Format(e.to_string()))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn decode_shape(bytes: &[u8]) -> rustgis_data::Result<Shape> {
-    let (cy, rings, hp, bp, fill, stroke, width, size, marker): StoredShape =
+    let (cy, rings, hp, bp, fill, stroke, width, size, marker, roof): StoredShape =
         serde_json::from_slice(bytes).map_err(|e| rustgis_data::DataError::Format(e.to_string()))?;
     Ok((
         f32::from_bits(cy),
@@ -371,6 +540,7 @@ fn decode_shape(bytes: &[u8]) -> rustgis_data::Result<Shape> {
         f32::from_bits(hp),
         f32::from_bits(bp),
         Symbol { fill, stroke, stroke_width: f32::from_bits(width), size: f32::from_bits(size), marker },
+        roof,
     ))
 }
 
@@ -618,7 +788,7 @@ pub(crate) fn extrude_tilted(
     type Rings = Vec<Vec<(f64, f64)>>;
     // (centroid depth along the view, outer rings and holes in ground px, base and height in
     // ground px, fog, row)
-    let mut shapes: Vec<(f64, Rings, Rings, f64, f64, f64, usize)> = Vec::new();
+    let mut shapes: Vec<(f64, Rings, Rings, f64, f64, f64, usize, Option<RoofSpec>)> = Vec::new();
     let columns = x.columns(ds);
     for (row, g) in geoms.iter().enumerate() {
         let Some(Geometry::Polygon(polys)) = g else { continue };
@@ -676,7 +846,8 @@ pub(crate) fn extrude_tilted(
         // Fog on the way to the view's reach, by the middle of the feature.
         let depth = cam.depth_scale(centroid, h).map_or(1.0, |k| 1.0 / k.max(1e-9));
         let t = ((depth - far * 0.5) / (far * 0.5)).clamp(0.0, 1.0);
-        shapes.push((depth_y, rings, holes, base, up, t * t * (3.0 - 2.0 * t), row));
+        let roof = RoofSpec::of(x, ds, row, columns, 1.0 / unit / res);
+        shapes.push((depth_y, rings, holes, base, up, t * t * (3.0 - 2.0 * t), row, roof));
     }
     // Far (up the screen) first.
     shapes.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -696,7 +867,7 @@ pub(crate) fn extrude_tilted(
         // Cast on the ground away from the light: every piece opaque on a layer of its own, laid
         // over the map once, so where pieces (or neighbours' shadows) overlap it is no darker.
         let shade = paint(Rgba::new(0, 0, 0, 255), 1.0);
-        for (_, rings, _, base, up, _, _) in &shapes {
+        for (_, rings, _, base, up, _, _, _) in &shapes {
             for q in tilted_shadow_quads(&cam, w, h, rings, *base, *up) {
                 let q: Vec<_> = q.into_iter().map(px).collect();
                 if let Some(p) = path(&q) {
@@ -715,7 +886,8 @@ pub(crate) fn extrude_tilted(
         let over = PixmapPaint { opacity: 60.0 / 255.0, ..PixmapPaint::default() };
         pm.draw_pixmap(0, 0, shade_layer.as_ref(), &over, Transform::identity(), None);
     }
-    for (_, rings, holes, base, up, fogged, row) in &shapes {
+    let (eye_u, eye_v, _) = cam.eye(h);
+    for (_, rings, holes, base, up, fogged, row, spec) in &shapes {
         let sym = symbol(*row);
         let fill = sym.fill.with_alpha(255).lerp(fog, *fogged);
         for wall in tilted_walls(&cam, w, h, rings, holes, *base, *up, x.face_culling, x.lighting) {
@@ -744,6 +916,31 @@ pub(crate) fn extrude_tilted(
             };
             pm.fill_path(&p, &paint_wall, FillRule::Winding, Transform::identity(), None);
         }
+        if let Some(spec) = spec
+            && let Some(planes) = spec.planes(rings, !holes.is_empty())
+        {
+            let top = *base + *up;
+            let pieces = roof_pieces(
+                rings,
+                &planes,
+                |u, v, z| {
+                    cam.project_raised(u, v, top + z, w, h)
+                        .filter(|p| p.0.is_finite() && p.1.is_finite())
+                        .map(|(x, y)| (x * f64::from(ppp), y * f64::from(ppp)))
+                },
+                |n, mid| n.0 * (eye_u - mid.0) + n.1 * (eye_v - mid.1) > 0.0,
+                LIGHT,
+                x.face_culling,
+                x.lighting,
+            );
+            let roof_fill = spec.color.map_or(fill, |c| c.with_alpha(255).lerp(fog, *fogged));
+            let edge = sym.stroke.lerp(fog, *fogged).with_alpha(90);
+            for (p, c) in roof_paths(&pieces, fill, roof_fill) {
+                pm.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                pm.stroke_path(&p, &paint(edge, 1.0), &Stroke { width: 0.5 * ppp, ..Stroke::default() }, Transform::identity(), None);
+            }
+            continue;
+        }
         // The roof, over its walls, open over its holes.
         let mut pb = PathBuilder::new();
         for r in rings.iter().chain(holes) {
@@ -771,7 +968,7 @@ mod spool_tests {
     #[test]
     fn spool_payload_preserves_all_float_bits_and_large_finite_centres() {
         let symbol = Symbol { stroke_width: f32::NAN, size: f32::INFINITY, ..Symbol::default_for(rustgis_data::GeometryType::Polygon, 1) };
-        let shape = (1.0, vec![vec![(f32::MAX, -0.0)]], f32::NAN, -0.0f32, symbol);
+        let shape = (1.0, vec![vec![(f32::MAX, -0.0)]], f32::NAN, -0.0f32, symbol, None);
         let decoded = decode_shape(&encode_shape(&shape).unwrap()).unwrap();
         assert_eq!(decoded.0.to_bits(), shape.0.to_bits());
         assert_eq!(decoded.1[0][0].0.to_bits(), f32::MAX.to_bits());

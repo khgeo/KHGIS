@@ -213,6 +213,8 @@ impl TileQuad {
 pub const EXTRUDE_ROOF: f32 = 0.0;
 pub const EXTRUDE_WALL: f32 = 1.0;
 pub const EXTRUDE_SHADOW: f32 = 2.0;
+/// A pitched roof's face: its normal is the face's unit normal's level part, lit in the shader.
+pub const EXTRUDE_SLOPE: f32 = 3.0;
 
 /// Vertex of an extruded feature. Position is origin-relative map units, with its height above
 /// the ground (map units) third.
