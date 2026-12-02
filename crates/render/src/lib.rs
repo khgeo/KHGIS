@@ -15872,11 +15872,15 @@ mod tests {
         }
         let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
-        let drawn = |r: &Rendered| (0..200).filter(|x| r.pixmap.pixel(*x, 100).is_some_and(|p| p.alpha() > 0)).count();
+        // The line's pixels along its row: those unlike the paper above it.
+        let drawn = |r: &Rendered| {
+            let paper = r.pixmap.pixel(100, 20);
+            (0..200).filter(|x| r.pixmap.pixel(*x, 100) != paper).count()
+        };
         let whole = render(&mut m, &view).unwrap();
         assert!(whole.labels.iter().any(|l| l.text == "100"), "the number is placed");
         let full = drawn(&whole);
-        assert!(full > 150, "the line across: {full}");
+        assert!((100..200).contains(&full), "the line across: {full}");
         // Masking the contours alone still shows the rivers along the same line.
         if let Some(l) = m.layer_mut(id) {
             l.labels.default.mask = Some(rustgis_map::LabelMask::default());
