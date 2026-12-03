@@ -4154,7 +4154,7 @@ pub fn globe_models(map: &Map) -> Vec<(Coord, Posed)> {
         let geoms: Vec<Option<&Geometry>> = if ds.coord_crs() != rustgis_data::raster::Crs::LonLat {
             layer.lonlat_cache().iter().map(Option::as_ref).collect()
         } else {
-            ds.features.iter().map(|f| f.geometry.as_ref()).collect()
+            (0..ds.features.len()).map(|r| ds.features.geometry(r)).collect()
         };
         if geoms.is_empty() {
             continue;
