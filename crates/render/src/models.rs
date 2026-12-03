@@ -144,10 +144,17 @@ pub struct MeshInstance {
 /// A posed model's pictures: the model (its [`rustgis_data::mesh3d::Skin`]), and for each of
 /// the posed triangles its corners on the pictures (0 to 1) and the shaded colour they are
 /// multiplied by.
+/// A posed triangle's corners on its model's pictures (0 to 1) and its shaded tint.
+pub type Painted = ([[f32; 2]; 3], Rgba);
+
+/// A model posed once for a size and turn: the model, the size and turn (bits), its triangles
+/// and its pictures.
+type PosedAs = (std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed, Option<SkinPose>);
+
 #[derive(Clone)]
 pub struct SkinPose {
     pub mesh: std::sync::Arc<rustgis_data::mesh3d::Mesh3d>,
-    pub uvs: std::sync::Arc<Vec<([[f32; 2]; 3], Rgba)>>,
+    pub uvs: std::sync::Arc<Vec<Painted>>,
 }
 
 impl SkinPose {
@@ -163,8 +170,7 @@ const MESH_LIGHT: [f64; 3] = [-0.35, 0.45, 0.82];
 /// A model's triangles turned `turn` degrees clockwise from north and scaled `k` times, each in its
 /// colour shaded by the way it faces the light (both sides lit, as leaves are); and, for a model
 /// with pictures, each one's corners on them and its tint, shaded the same.
-#[allow(clippy::type_complexity)]
-fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> (Vec<([[f64; 3]; 3], Rgba)>, Option<Vec<([[f32; 2]; 3], Rgba)>>) {
+fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> (Vec<([[f64; 3]; 3], Rgba)>, Option<Vec<Painted>>) {
     let (c, s) = ((-turn).to_radians().cos(), (-turn).to_radians().sin());
     let l = (MESH_LIGHT[0] * MESH_LIGHT[0] + MESH_LIGHT[1] * MESH_LIGHT[1] + MESH_LIGHT[2] * MESH_LIGHT[2]).sqrt();
     let corner = |i: u32| -> Option<[f64; 3]> {
@@ -236,8 +242,7 @@ pub(crate) fn meshes(
     let c = model.columns(ds);
     let mut out = Vec::new();
     // Each model, size and turn posed once, shared by the points that stand so.
-    #[allow(clippy::type_complexity)]
-    let mut posed_as: Vec<(std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed, Option<SkinPose>)> = Vec::new();
+    let mut posed_as: Vec<PosedAs> = Vec::new();
     let (mut drawn, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {
