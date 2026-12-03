@@ -165,10 +165,12 @@ fn milky_way(d: V3) -> (f64, f64) {
     let mut light = (disc * 0.9 + bulge * 1.1) * (0.35 + 1.15 * clouds * clouds) + halo;
     // Dark lanes of dust along the plane (the Great Rift from Cygnus to Sagittarius), ragged.
     let lane = fbm(g, 5.0, 4, 41.9);
-    let centre = 0.6 + (lane - 0.5) * 5.0;
-    let dust = (-((b - centre) / (1.2 + 1.8 * lane)).powi(2)).exp() * (-(l / 85.0).powi(2)).exp();
+    let centre = 0.6 + (lane - 0.5) * 7.0;
+    // Broken into clouds of dust, not one even lane.
+    let broken = (0.25 + 1.1 * fbm(g, 9.0, 3, 5.5)).clamp(0.0, 1.2);
+    let dust = (-((b - centre) / (1.2 + 1.8 * lane)).powi(2)).exp() * (-(l / 85.0).powi(2)).exp() * broken;
     let patches = ((fbm(g, 12.0, 3, 77.2) - 0.45) * 2.5).clamp(0.0, 1.0) * (-(b / 9.0).powi(2)).exp();
-    light *= 1.0 - (0.82 * dust + 0.45 * patches).clamp(0.0, 0.92);
+    light *= 1.0 - (0.85 * dust + 0.5 * patches).clamp(0.0, 0.92);
     (light.max(0.0), (bulge * 1.4 + disc * 0.25).clamp(0.0, 1.0))
 }
 
@@ -220,7 +222,7 @@ pub fn sky(w: u32, h: u32, ppp: f32) -> Option<Pixmap> {
             for gx in 0..gw {
                 let d = cam.inverse(f64::from(gx) * step, f64::from(gy) * step);
                 let (light, warm) = milky_way(d);
-                let a = (light * 0.42).clamp(0.0, 0.62);
+                let a = (light * 0.55).clamp(0.0, 0.75);
                 // Cool white arms, a warm yellow-orange bulge, as long exposures show them.
                 let (r, g, b) = (0.80 + 0.2 * warm, 0.84 + 0.02 * warm, 0.95 - 0.25 * warm);
                 let i = ((gy * gw + gx) * 4) as usize;
@@ -247,7 +249,7 @@ pub fn sky(w: u32, h: u32, ppp: f32) -> Option<Pixmap> {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     };
     let area_pts = f64::from(w) * f64::from(h) / (ppp * ppp);
-    let tries = (area_pts / 45.0).min(400_000.0) as usize;
+    let tries = (area_pts / 30.0).min(400_000.0) as usize;
     let (wu, hu) = (w as usize, h as usize);
     let dot_px = ppp.round().max(1.0) as i64;
     {
