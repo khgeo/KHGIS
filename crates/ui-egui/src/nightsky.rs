@@ -34,7 +34,8 @@ pub(crate) fn paint_sky(painter: &Painter, rect: Rect, g: &Globe, jd: f64) {
         for i in 0..cols {
             let (x, y) = ((i as f32 * GLOW_STEP).min(rect.width()), (j as f32 * GLOW_STEP).min(rect.height()));
             let eq = sky::from_earth(g.sky_ray(f64::from(x), f64::from(y), f), gmst);
-            let c = sky::glow(eq);
+            // Brighter than the table, as a long exposure shows it.
+            let c = sky::glow(eq).map(|v| (f32::from(v) * 1.6).min(255.0) as u8);
             glow.colored_vertex(rect.min + vec2(x, y), Color32::from_rgba_premultiplied(c[0], c[1], c[2], c[3]));
         }
     }
@@ -57,12 +58,12 @@ pub(crate) fn paint_sky(painter: &Painter, rect: Rect, g: &Globe, jd: f64) {
     for s in sky::stars() {
         let Some(p) = g.sky_project(sky::to_earth(s.dir, gmst), f).and_then(on) else { continue };
         let lift = (6.6 - s.mag).max(0.0);
-        let alpha = (0.16 + 0.13 * lift).clamp(0.1, 1.0);
+        let alpha = (0.34 + 0.14 * lift).clamp(0.3, 1.0);
         let colour = Color32::from_rgba_unmultiplied(s.rgb[0], s.rgb[1], s.rgb[2], (alpha * 255.0).round() as u8);
         if s.mag < 2.0 {
             bright.push((p, 0.9 + 0.32 * lift, colour));
         } else {
-            let h = (0.35 + 0.2 * lift).max(0.45);
+            let h = (0.45 + 0.2 * lift).max(0.6);
             dots.add_colored_rect(Rect::from_center_size(p, vec2(2.0 * h, 2.0 * h)), colour);
         }
     }

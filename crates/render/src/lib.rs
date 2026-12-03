@@ -3840,7 +3840,9 @@ pub fn gpu_may_turn(map: &Map, view: &View) -> bool {
             && !(l.size_by.is_some() && rustgis_map::symbol_by::SizeBy::applies_to(l))
             && l.renderer.expression().is_none()
             && (l.extrusion.is_none() || view.camera.pitch != 0.0)
-            && (l.model.is_none() || view.camera.pitch != 0.0)
+            // A point layer's 3D models (trees, crops, models of one's own) are drawn on the CPU,
+            // where their triangles are sorted and shown as the tests check.
+            && l.model.is_none()
             && !(view.camera.pitch != 0.0 && l.renderer.has_char_or_picture_markers() && stands_up(map, l))
     })
 }

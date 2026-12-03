@@ -158,6 +158,16 @@ pub(crate) fn poll(app: &mut RustGisApp) {
 fn new_own_layer(app: &mut RustGisApp, params: Value) {
     match app.run("layer.modelLayer", params) {
         Ok(r) => {
+            // What came in, so a model of the wrong size is seen at once (a Height sets it).
+            let m = &r["model"];
+            if let (Some(h), Some(n)) = (m["height"].as_f64(), m["triangles"].as_u64()) {
+                let name = m["name"].as_str().unwrap_or_default();
+                let text = crate::i18n::fmt(
+                    "{name}: {n} triangles, {h} m tall. Click the map to place it.",
+                    &[("name", name), ("n", &n.to_string()), ("h", &format!("{h:.1}"))],
+                );
+                app.session.notify(text, !(0.2..=300.0).contains(&h));
+            }
             if let Some(id) = r["layer"].as_u64().and_then(|v| u32::try_from(v).ok()) {
                 start(app, id);
             }
@@ -263,10 +273,6 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, "Model");
     let own_target = app.ui.models3d.target.and_then(|id| own_model(app, id).map(|n| (id, n)));
     builtin_models(app, ui, own_target.is_none());
-    if own_target.is_none() {
-        designer(app, ui, t);
-    }
-    rupa_models(app, ui, t, own_target.as_ref().map(|o| o.0));
     // 3. Its size and turn.
     heading(ui, "Size and Turn");
     {
@@ -313,6 +319,14 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if on && let Some(n) = app.ui.models3d.target.and_then(|id| app.session.map().layer(id)).map(|l| l.dataset.features.len()) {
         ui.weak(crate::i18n::fmt("{n} models on this layer. Undo takes the last one back.", &[("n", &n.to_string())]));
     }
+    // 5. A design of one's own, and models from Rupa 3D Studio.
+    heading(ui, "More Models");
+    if own_target.is_none() {
+        designer(app, ui, t);
+    }
+    rupa_models(app, ui, t, own_target.as_ref().map(|o| o.0));
+    // 6. Fields filled with the model.
+    heading(ui, "Fill Fields");
     fill(app, ui, own_target.as_ref().map(|o| o.0));
 }
 
@@ -781,6 +795,22 @@ mod tests {
         assert!(placing(&app), "the design placed by clicking");
         let id = app.ui.models3d.target.unwrap();
         assert!(own_model(&app, id).is_some_and(|n| n.contains("my design")));
+    }
+
+    #[test]
+    fn a_click_on_the_map_adds_the_model() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.models3d.kind = ModelKind::Cashew;
+        let id = builtin_layer(&mut app).unwrap();
+        start(&mut app, id);
+        // As the map view's Add Point click does.
+        let p = crate::mapview::with_template(&app, json!({"geometry": {"type": "Point", "coordinates": [104.92, 11.55]}}));
+        assert_eq!(p["template"], json!(TEMPLATE), "the click carries the template");
+        let r = app.run("edit.addFeature", p);
+        assert!(r.is_ok(), "{r:?}");
+        let l = app.session.map().layer(id).unwrap();
+        assert_eq!(l.dataset.features.len(), 1);
+        assert_eq!(l.dataset.value(0, 0).to_string(), "cashew");
     }
 
     #[test]
