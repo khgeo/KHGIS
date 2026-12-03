@@ -67318,3 +67318,25 @@ fn a_model_layer_takes_clicks_as_models_and_fields_take_a_rupa_model() {
     assert!(m.mesh.is_some() && m.rotation_field.is_none());
     assert!(s.run("analysis.plantingPoints", &json!({"layer": fid, "like": fid})).is_err(), "a layer without models");
 }
+
+#[test]
+fn a_tree_of_ones_own_design_stands_on_its_layer() {
+    let mut s = Session::new(Project::default());
+    let design =
+        json!({"plant": "mango", "seed": 4, "leaves": 1.6, "gnarl": 2.0, "fruit": 0.8, "leafColor": "#2E7D32", "barkColor": "#5D4037"});
+    let out = s.run("layer.modelLayer", &json!({"design": design, "modelName": "Mango design"})).unwrap();
+    let id = out["layer"].as_u64().unwrap() as u32;
+    assert!(out["model"]["triangles"].as_u64().unwrap() > 100);
+    let l = s.map().layer(id).unwrap();
+    assert_eq!(l.name, "3D Mango design");
+    let m = l.model.clone().unwrap();
+    assert!(m.mesh.as_ref().is_some_and(|m| m.name.contains("my design")) && m.kind_field.is_none());
+    // Not a plant, a junk colour: refused, nothing made.
+    let layers = s.map().layers.len();
+    assert!(s.run("layer.modelLayer", &json!({"design": {"plant": "car"}})).is_err());
+    assert!(s.run("layer.modelLayer", &json!({"design": {"plant": "cashew", "leafColor": "green"}})).is_err());
+    assert!(s.run("layer.modelLayer", &json!({"design": {}})).is_err());
+    assert_eq!(s.map().layers.len(), layers);
+    // Rice by its stage's name.
+    assert!(s.run("layer.modelLayer", &json!({"design": {"plant": "rice", "growth": "milk"}})).is_ok());
+}

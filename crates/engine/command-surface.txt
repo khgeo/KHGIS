@@ -279,7 +279,7 @@ layer.markerRotation layer? field counterclockwise?
 layer.mask layer? mask
 layer.model layer? model? field? height? heightField? rotationField? color? shadows? growth? growthField? mesh?
 layer.modelImport layer? path? data? name? height?
-layer.modelLayer name? path? data? modelName?
+layer.modelLayer name? path? data? modelName? design?
 layer.move layer? to
 layer.moveDown layer?
 layer.moveUp layer?

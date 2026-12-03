@@ -7,9 +7,11 @@
 //! Place, which says the model, its growth, height and turn: the template follows the choices here,
 //! so a click is one ordinary Add Point edit that Undo takes back.
 
-use egui::{RichText, Ui};
+use egui::{Color32, RichText, Ui};
 use rustgis_engine::Tool;
+use rustgis_engine::data::mesh3d::Mesh3d;
 use rustgis_engine::map::models::ModelKind;
+use rustgis_engine::map::plants::{Tweak, designable};
 use serde_json::{Value, json};
 
 use crate::theme::{Tokens, semibold};
@@ -42,6 +44,14 @@ pub struct State {
     listing: Option<Slot<Result<Vec<SharedModel>, String>>>,
     /// The model being read from the browser's storage: its name and the read.
     fetching: Option<(String, Slot<Result<Vec<u8>, String>>)>,
+    /// A tree of one's own design: how it differs from its species', and which of its kind.
+    pub tweak: Tweak,
+    pub seed: u32,
+    /// The design grown for the preview, by what it was grown as.
+    preview: Option<(String, std::sync::Arc<Mesh3d>)>,
+    /// The preview's turn and tilt (radians).
+    yaw: f32,
+    pitch: f32,
 }
 
 impl Default for State {
@@ -57,6 +67,11 @@ impl Default for State {
             shared: None,
             listing: None,
             fetching: None,
+            tweak: Tweak::default(),
+            seed: 1,
+            preview: None,
+            yaw: 0.6,
+            pitch: 0.25,
         }
     }
 }
@@ -248,6 +263,9 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     heading(ui, "Model");
     let own_target = app.ui.models3d.target.and_then(|id| own_model(app, id).map(|n| (id, n)));
     builtin_models(app, ui, own_target.is_none());
+    if own_target.is_none() {
+        designer(app, ui, t);
+    }
     rupa_models(app, ui, t, own_target.as_ref().map(|o| o.0));
     // 3. Its size and turn.
     heading(ui, "Size and Turn");
@@ -538,6 +556,200 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<u32>) {
     }
 }
 
+fn rgb32(c: [f64; 3]) -> Color32 {
+    let b = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color32::from_rgb(b(c[0]), b(c[1]), b(c[2]))
+}
+
+fn rgb_of(c: Color32) -> [f64; 3] {
+    [f64::from(c.r()) / 255.0, f64::from(c.g()) / 255.0, f64::from(c.b()) / 255.0]
+}
+
+fn hex(c: [f64; 3]) -> String {
+    let c = rgb32(c);
+    format!("#{:02X}{:02X}{:02X}", c.r(), c.g(), c.b())
+}
+
+/// `layer.modelLayer`'s `"design"` for the pane's choices.
+fn design_params(st: &State) -> Value {
+    let tw = st.tweak.held();
+    let mut d = json!({
+        "plant": st.kind.name(),
+        "growth": st.growth.unwrap_or(st.kind.default_growth()),
+        "seed": st.seed,
+        "branching": tw.branching,
+        "leaves": tw.leaves,
+        "leafSize": tw.leaf_size,
+        "gnarl": tw.gnarl,
+    });
+    if let Some(f) = tw.fruit {
+        d["fruit"] = json!(f);
+    }
+    if let Some(c) = tw.leaf {
+        d["leafColor"] = json!(hex(c));
+    }
+    if let Some(c) = tw.bark {
+        d["barkColor"] = json!(hex(c));
+    }
+    d
+}
+
+/// Rupa 3D Studio's tree panel, in KHGIS: the chosen plant's branching, leaves, gnarliness,
+/// fruit and colours, a preview to turn, and Use This Design (a layer of its own, placed by
+/// clicking).
+fn designer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let Some(plant) = app.ui.models3d.kind.plant() else { return };
+    let mut use_it = false;
+    egui::CollapsingHeader::new(RichText::new(tl!("Design Your Own (as in Rupa 3D)")).font(semibold(12.5)))
+        .id_salt("models3d_design")
+        .default_open(false)
+        .show(ui, |ui| {
+            let st = &mut app.ui.models3d;
+            ui.horizontal(|ui| {
+                let label = ui.label(tl!("Seed"));
+                ui.add(egui::DragValue::new(&mut st.seed).range(0..=99_999)).labelled_by(label.id);
+                if ui.small_button(tl!("Another")).on_hover_text(tl!("Another tree of the same design")).clicked() {
+                    st.seed = st.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345) % 100_000;
+                }
+            });
+            if designable(plant) {
+                let tw = &mut st.tweak;
+                for (label, v, lo, hi) in [
+                    ("Branching", &mut tw.branching, 0.4, 2.0),
+                    ("Leaf density", &mut tw.leaves, 0.0, 2.5),
+                    ("Leaf size", &mut tw.leaf_size, 0.4, 2.5),
+                    ("Gnarliness", &mut tw.gnarl, 0.0, 3.0),
+                ] {
+                    ui.horizontal(|ui| {
+                        let l = ui.label(tl!(label));
+                        ui.add(egui::Slider::new(v, lo..=hi).max_decimals(2)).labelled_by(l.id);
+                    });
+                }
+                if plant != rustgis_engine::map::plants::Plant::Pine {
+                    ui.horizontal(|ui| {
+                        let mut own = tw.fruit.is_some();
+                        if ui.checkbox(&mut own, tl!("Fruit")).changed() {
+                            tw.fruit = own.then_some(0.3);
+                        }
+                        if let Some(f) = tw.fruit.as_mut() {
+                            ui.add(egui::Slider::new(f, 0.0..=1.0).max_decimals(2));
+                        }
+                    });
+                }
+                for (label, c, d) in [("Leaves", &mut tw.leaf, [0.22, 0.42, 0.14]), ("Bark", &mut tw.bark, [0.47, 0.42, 0.36])] {
+                    ui.horizontal(|ui| {
+                        ui.label(tl!(label));
+                        let mut col = rgb32(c.unwrap_or(d));
+                        if crate::widgets::color_button(ui, &mut col).changed() {
+                            *c = Some(rgb_of(col));
+                        }
+                        if c.is_some() && ui.small_button(tl!("Species' own")).clicked() {
+                            *c = None;
+                        }
+                    });
+                }
+                if ui.small_button(tl!("Reset")).clicked() {
+                    *tw = Tweak::default();
+                }
+            } else {
+                ui.weak(tl!("Rice, palms and crops grow as they do: their growth and seed change them."));
+            }
+            // The design grown, once for each change.
+            let growth = st.growth.unwrap_or(st.kind.default_growth());
+            let key = format!("{plant:?} {growth} {} {:?}", st.seed, st.tweak.held());
+            if st.preview.as_ref().is_none_or(|p| p.0 != key) {
+                let mesh = rustgis_engine::map::plants::design(plant, growth, st.seed, st.tweak);
+                st.preview = Some((key, std::sync::Arc::new(mesh)));
+            }
+            let Some((_, mesh)) = st.preview.clone() else { return };
+            preview(ui, st, &mesh, t);
+            let n = mesh.triangles.len();
+            let max = rustgis_engine::data::mesh3d::MAX_TRIANGLES;
+            if n > max {
+                ui.colored_label(
+                    t.red,
+                    crate::i18n::fmt(
+                        "{n} triangles: more than {max} a model may have. Fewer branches or leaves.",
+                        &[("n", &n.to_string()), ("max", &max.to_string())],
+                    ),
+                );
+            } else {
+                let h = format!("{:.1}", mesh.height());
+                ui.weak(crate::i18n::fmt("{n} triangles, {h} m tall. Drag the picture to turn it.", &[("n", &n.to_string()), ("h", &h)]));
+            }
+            use_it = ui
+                .add_enabled(n > 0 && n <= max, egui::Button::new(tl!("Use This Design")))
+                .on_hover_text(tl!("Put this design on a layer of its own and click the map to place it"))
+                .clicked();
+        });
+    if use_it {
+        let st = &app.ui.models3d;
+        let name = crate::i18n::fmt("{plant} design", &[("plant", tl!(st.kind.label()))]);
+        let params = json!({"design": design_params(st), "modelName": name});
+        new_own_layer(app, params);
+    }
+}
+
+/// The design in a box, lit from the upper left, turned by dragging.
+fn preview(ui: &mut Ui, st: &mut State, mesh: &Mesh3d, t: &Tokens) {
+    let w = ui.available_width().max(120.0);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 220.0), egui::Sense::drag());
+    if resp.dragged() {
+        let d = resp.drag_delta();
+        st.yaw += d.x * 0.012;
+        st.pitch = (st.pitch + d.y * 0.01).clamp(-0.1, 1.45);
+    }
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, if t.dark { Color32::from_rgb(0x1E, 0x26, 0x2E) } else { Color32::from_rgb(0xE9, 0xF1, 0xF5) });
+    let height = mesh.height().max(0.05);
+    let reach = mesh.positions.iter().map(|p| p[0].hypot(p[1])).fold(0.0f32, f32::max).max(0.05);
+    let size = height.max(2.0 * reach);
+    let scale = rect.height().min(rect.width()) * 0.82 / size;
+    let (sy, cy) = st.yaw.sin_cos();
+    let (sp, cp) = st.pitch.sin_cos();
+    // x across, depth away from the eye, z up.
+    let view = |p: &[f32; 3]| -> [f32; 3] {
+        let x = p[0] * cy - p[1] * sy;
+        let y = p[0] * sy + p[1] * cy;
+        let z = p[2] - height * 0.5;
+        [x, y * cp - z * sp, y * sp + z * cp]
+    };
+    let centre = rect.center();
+    let at = |v: [f32; 3]| egui::pos2(centre.x + v[0] * scale, centre.y - v[2] * scale);
+    let light = {
+        let l = [-0.45f32, -0.55, 0.7];
+        let n = (l[0] * l[0] + l[1] * l[1] + l[2] * l[2]).sqrt();
+        [l[0] / n, l[1] / n, l[2] / n]
+    };
+    let mut tris: Vec<(f32, [[f32; 3]; 3], [u8; 4])> = mesh
+        .triangles
+        .iter()
+        .zip(&mesh.colors)
+        .filter_map(|(tri, c)| {
+            let p = |i: u32| mesh.positions.get(i as usize).map(view);
+            let (a, b, cc) = (p(tri[0])?, p(tri[1])?, p(tri[2])?);
+            Some(((a[1] + b[1] + cc[1]) / 3.0, [a, b, cc], *c))
+        })
+        .collect();
+    // Far ones first, near ones over them.
+    tris.sort_by(|x, y| y.0.total_cmp(&x.0));
+    let mut m = egui::Mesh::default();
+    for (_, [a, b, c], col) in tris {
+        let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
+        let lit = 0.5 + 0.5 * ((n[0] * light[0] + n[1] * light[1] + n[2] * light[2]) / len).abs();
+        let shade = |ch: u8| (f32::from(ch) * lit).round().clamp(0.0, 255.0) as u8;
+        let colour = Color32::from_rgb(shade(col[0]), shade(col[1]), shade(col[2]));
+        let i = m.vertices.len() as u32;
+        m.colored_vertex(at(a), colour);
+        m.colored_vertex(at(b), colour);
+        m.colored_vertex(at(c), colour);
+        m.add_triangle(i, i + 1, i + 2);
+    }
+    painter.add(egui::Shape::mesh(m));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -550,6 +762,25 @@ mod tests {
         st.height = Some(2.0);
         assert_eq!(defaults(&st, false), json!({"turn": 30.0, "model": "car", "height": 2.0}));
         assert_eq!(defaults(&st, true), json!({"turn": 30.0, "height": 2.0}));
+    }
+
+    #[test]
+    fn a_design_is_asked_for_as_set() {
+        let mut st = State { kind: ModelKind::Cashew, growth: Some(12.0), seed: 9, ..State::default() };
+        st.tweak.leaves = 1.5;
+        st.tweak.leaf = Some([1.0, 0.0, 0.0]);
+        let d = design_params(&st);
+        assert_eq!(d["plant"], json!("cashew"));
+        assert_eq!(d["growth"], json!(12.0));
+        assert_eq!(d["leaves"], json!(1.5));
+        assert_eq!(d["leafColor"], json!("#FF0000"));
+        assert!(d.get("barkColor").is_none() && d.get("fruit").is_none());
+        let mut app = RustGisApp::with_sample();
+        app.ui.models3d = st;
+        new_own_layer(&mut app, json!({"design": d, "modelName": "Cashew design"}));
+        assert!(placing(&app), "the design placed by clicking");
+        let id = app.ui.models3d.target.unwrap();
+        assert!(own_model(&app, id).is_some_and(|n| n.contains("my design")));
     }
 
     #[test]

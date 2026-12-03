@@ -244,7 +244,7 @@ pub fn commands() -> Vec<C> {
         C::new("layer.modelLayer", "New 3D Model Layer", "Edit › 3D Models", model_layer)
             .roles(&[])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
-            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
+            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name), "design"?: {"plant": cashew|mango|tamarind|pine|rice|sugarPalm|coconut|cassava|bokChoy, "growth"?: as layer.model's, "seed"?: number (another tree of the same design), "branching"?: 0.4 to 2 (× the species'), "leaves"?: 0 to 2.5 (×), "leafSize"?: 0.4 to 2.5 (×), "gnarl"?: 0 to 3 (× how crooked the branches grow), "fruit"?: 0 to 1, "leafColor"?: #RRGGBB, "barkColor"?: #RRGGBB} (a plant of one's own design, as Rupa 3D Studio's tree panel shapes it, on every point)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
         C::new("layer.buildings3d", "Buildings in 3D", "Style › Extrusion", buildings3d)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -753,7 +753,12 @@ pub const PLACE_TEMPLATE: &str = "Place";
 fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
     use rustgis_data::{Dataset, Field, FieldType};
     use rustgis_map::models::{ModelKind, PointModel};
-    let imported = ps(p, "path").is_some() || ps(p, "data").is_some();
+    // A plant of one's own design, grown before anything is made.
+    let designed = match p.get("design").filter(|d| !d.is_null()) {
+        Some(d) => Some(design_mesh(d)?),
+        None => None,
+    };
+    let imported = ps(p, "path").is_some() || ps(p, "data").is_some() || designed.is_some();
     let base = ps(p, "modelName").filter(|_| imported).map_or_else(|| "3D Models".to_string(), |n| format!("3D {n}"));
     let name = super::workflows::out_name(p, base)?;
     let fields = vec![
@@ -777,7 +782,12 @@ fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
         l.model = Some(model);
     }
     let mut out = json!({"layer": id, "template": PLACE_TEMPLATE});
-    if imported {
+    if let Some(m) = designed {
+        out["model"] = json!({"name": m.name, "triangles": m.triangles, "height": m.height});
+        if let Some(pm) = s.map_mut().layer_mut(id).and_then(|l| l.model.as_mut()) {
+            pm.mesh = Some(m);
+        }
+    } else if imported {
         let mut mp = json!({"layer": id});
         for k in ["path", "data"] {
             if let Some(v) = ps(p, k) {
@@ -810,6 +820,55 @@ fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
         &json!({"layer": id, "name": PLACE_TEMPLATE, "defaults": defaults, "description": "A 3D model where you click"}),
     )?;
     Ok(out)
+}
+
+/// A plant grown to a design (`layer.modelLayer`'s `"design"`), as a model kept in the project.
+fn design_mesh(d: &Value) -> Result<rustgis_map::models::MeshModel, String> {
+    use rustgis_map::models::{MeshModel, ModelKind};
+    use rustgis_map::plants::{Tweak, design};
+    let name = d.get("plant").and_then(Value::as_str).ok_or("design.plant is required")?;
+    let kind = ModelKind::parse(name).ok_or_else(|| format!("unknown plant '{name}'"))?;
+    let plant = kind.plant().ok_or_else(|| format!("{name} isn't a plant that grows to a design"))?;
+    let num = |k: &str| d.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let growth = match d.get("growth") {
+        Some(Value::String(t)) if kind == ModelKind::Rice => {
+            rustgis_map::plants::rice_stage(t).map(|v| v as f64).ok_or_else(|| format!("unknown rice stage '{t}'"))?
+        }
+        _ => num("growth").unwrap_or(kind.default_growth()),
+    };
+    let colour = |k: &str| -> Result<Option<[f64; 3]>, String> {
+        match d.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(c)) => {
+                let c = rustgis_map::Rgba::from_hex(c).ok_or_else(|| format!("design.{k} must be #RRGGBB"))?;
+                Ok(Some([f64::from(c.r()) / 255.0, f64::from(c.g()) / 255.0, f64::from(c.b()) / 255.0]))
+            }
+            Some(_) => Err(format!("design.{k} must be #RRGGBB")),
+        }
+    };
+    let tweak = Tweak {
+        branching: num("branching").unwrap_or(1.0),
+        leaves: num("leaves").unwrap_or(1.0),
+        leaf_size: num("leafSize").unwrap_or(1.0),
+        gnarl: num("gnarl").unwrap_or(1.0),
+        fruit: num("fruit"),
+        leaf: colour("leafColor")?,
+        bark: colour("barkColor")?,
+    };
+    let seed = num("seed").map_or(0, |v| v.clamp(0.0, f64::from(u32::MAX)) as u32);
+    let mesh = design(plant, growth, seed, tweak);
+    let triangles = mesh.triangles.len();
+    if triangles == 0 {
+        return Err("the design grew nothing".into());
+    }
+    if triangles > rustgis_data::mesh3d::MAX_TRIANGLES {
+        return Err(format!(
+            "the design has {triangles} triangles, more than {} a model may have: fewer branches or leaves",
+            rustgis_data::mesh3d::MAX_TRIANGLES
+        ));
+    }
+    let height = f64::from(mesh.height());
+    Ok(MeshModel { name: format!("{} (my design)", kind.label()), data: mesh.pack(), triangles, height })
 }
 
 fn model_import(s: &mut Session, p: &Value) -> CmdResult {
