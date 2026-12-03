@@ -135,6 +135,66 @@ impl Mesh3d {
         if self.triangles.len() <= max {
             return;
         }
+        // Leaf cards (pictures with clear corners) are thinned out whole, a card's two triangles
+        // together: merging their corners would tear the leaves off their pictures.
+        if let Some(skin) = &self.skin {
+            let card = |i: usize| {
+                skin.uvs
+                    .get(i)
+                    .is_some_and(|uv| uv.iter().any(|q| skin.sample(f32::from(q[0]) / 65535.0, f32::from(q[1]) / 65535.0)[3] < Skin::CUT))
+            };
+            let cards: Vec<usize> = (0..self.triangles.len()).filter(|&i| card(i)).collect();
+            if !cards.is_empty() {
+                let rest: Vec<usize> = (0..self.triangles.len()).filter(|&i| !card(i)).collect();
+                let keep_cards = max.saturating_sub(rest.len()).max(max / 2).min(cards.len());
+                let mut rest = self.part(&rest);
+                rest.cluster(max - keep_cards);
+                let step = cards.len().div_ceil(keep_cards.max(1)).max(1);
+                let thinned: Vec<usize> =
+                    cards.iter().enumerate().filter(|(k, _)| (k / 2) % step == 0).map(|(_, &i)| i).take(keep_cards).collect();
+                let cards = self.part(&thinned);
+                *self = rest;
+                self.append(cards);
+                self.compact();
+                return;
+            }
+        }
+        self.cluster(max);
+    }
+
+    /// The triangles `which` alone (in that order), with their corners.
+    fn part(&self, which: &[usize]) -> Mesh3d {
+        let mut m = Mesh3d {
+            positions: self.positions.clone(),
+            triangles: which.iter().filter_map(|&i| self.triangles.get(i).copied()).collect(),
+            colors: which.iter().filter_map(|&i| self.colors.get(i).copied()).collect(),
+            skin: self.skin.clone(),
+        };
+        if let Some(skin) = &mut m.skin {
+            skin.keep(which);
+        }
+        m.compact();
+        m
+    }
+
+    /// `other`'s triangles added (its pictures the same as these).
+    fn append(&mut self, other: Mesh3d) {
+        let base = self.positions.len() as u32;
+        self.positions.extend(other.positions);
+        self.triangles.extend(other.triangles.iter().map(|t| t.map(|i| i + base)));
+        self.colors.extend(other.colors);
+        if let (Some(a), Some(b)) = (&mut self.skin, other.skin) {
+            a.uvs.extend(b.uvs);
+            a.tints.extend(b.tints);
+        }
+    }
+
+    /// [`Mesh3d::reduce`] by merging corners on a grid.
+    fn cluster(&mut self, max: usize) {
+        let max = max.max(1);
+        if self.triangles.len() <= max {
+            return;
+        }
         let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in self.positions.iter().filter(|p| p.iter().all(|v| v.is_finite())) {
             for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
@@ -1050,6 +1110,32 @@ mod tests {
                 tints: vec![[255; 4]; 2],
             }),
         }
+    }
+
+    #[test]
+    fn a_model_of_many_leaf_cards_is_thinned_card_by_card() {
+        // 40 000 cards (80 000 triangles), each a copy of the one card moved along.
+        let one = leaf_card();
+        let mut m = Mesh3d { positions: Vec::new(), triangles: Vec::new(), colors: Vec::new(), skin: one.skin.clone() };
+        if let Some(sk) = &mut m.skin {
+            sk.uvs.clear();
+            sk.tints.clear();
+        }
+        for k in 0..40_000u32 {
+            let mut c = one.clone();
+            for p in &mut c.positions {
+                p[0] += (k % 200) as f32 * 3.0;
+                p[1] += (k / 200) as f32 * 3.0;
+            }
+            m.append(c);
+        }
+        m.reduce(MAX_TRIANGLES);
+        let sk = m.skin.as_ref().expect("still painted");
+        assert!(m.triangles.len() <= MAX_TRIANGLES && m.triangles.len() >= MAX_TRIANGLES - 2, "{}", m.triangles.len());
+        assert_eq!((sk.uvs.len(), sk.tints.len(), m.colors.len()), (m.triangles.len(), m.triangles.len(), m.triangles.len()));
+        // Whole cards kept: each still four corners, its pictures as they were.
+        assert_eq!(m.positions.len(), m.triangles.len() * 2);
+        assert!(sk.uvs.chunks(2).all(|p| p == &one.skin.as_ref().unwrap().uvs[..]));
     }
 
     #[test]
