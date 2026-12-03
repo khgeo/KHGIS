@@ -1,4 +1,5 @@
-//! KHGIS's radial (pie) menu on the map: right-click opens eight actions round the pointer.
+//! KHGIS's radial (pie) menu on the map: right-click opens eight actions round the pointer, when
+//! turned on (Toggle Radial Menu, `ui.radialMenu`); by default right-click opens the classic menu.
 //! Flick: press the right button, move towards an action and let go, and it runs without the
 //! menu ever needing a second click. A plain right-click leaves the menu open for a click.
 //! Shift + right-click, or the "More…" slice, opens the full classic menu.
@@ -41,8 +42,9 @@ const ACTIONS: [(Action, &str, &str); 8] = [
 
 #[derive(Clone, Debug, Default)]
 pub struct RadialState {
-    /// The radial menu is used for right-clicks (View › Radial Menu, `ui.radialMenu`).
-    pub disabled: bool,
+    /// The radial menu is used for right-clicks in place of the classic one (Toggle Radial Menu,
+    /// `ui.radialMenu`); off by default.
+    pub enabled: bool,
     /// Open at this screen point, for this place; `held` while the right button is still down.
     open: Option<(Pos2, Coord, bool)>,
     /// The classic menu, opened from "More…", at this point for this place.
@@ -50,6 +52,12 @@ pub struct RadialState {
 }
 
 impl RadialState {
+    /// Shuts it.
+    pub fn close(&mut self) {
+        self.open = None;
+        self.classic = None;
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.is_some() || self.classic.is_some()
     }
@@ -71,7 +79,7 @@ fn slice_at(center: Pos2, p: Pos2, flicking: bool) -> Option<usize> {
 /// Starts the menu on a right-press over the map; returns whether it took the press (the classic
 /// context menu then stays shut).
 pub fn press(app: &mut RustGisApp, ui: &Ui, rect: Rect) -> bool {
-    if app.ws.radial.disabled {
+    if !app.ws.radial.enabled {
         return false;
     }
     let (pressed, pos, shift) =
@@ -250,5 +258,15 @@ mod tests {
         // A flick counts from a short distance out, and as far as the pointer goes.
         assert_eq!(slice_at(c, pos2(100.0, 70.0), true), Some(0));
         assert_eq!(slice_at(c, pos2(400.0, 100.0), true), Some(2));
+    }
+
+    #[test]
+    fn right_click_opens_the_classic_menu_unless_the_radial_one_is_on() {
+        let mut app = RustGisApp::with_sample();
+        assert!(!app.ws.radial.enabled, "the classic menu by default");
+        assert!(app.run("ui.radialMenu", serde_json::json!({})).is_ok());
+        assert!(app.ws.radial.enabled, "turned on");
+        assert!(app.run("ui.radialMenu", serde_json::json!({"on": false})).is_ok());
+        assert!(!app.ws.radial.enabled);
     }
 }

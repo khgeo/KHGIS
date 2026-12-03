@@ -3066,7 +3066,8 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         finish_sketch(app);
         return;
     }
-    // KHGIS: right-click opens the radial menu (Shift + right-click, the classic one).
+    // Right-click opens the classic menu; with the radial menu turned on (Toggle Radial Menu), that
+    // one (Shift + right-click, the classic one).
     // Selection-area tools return early below; their right-click must still open the menu.
     // With the Explore tool and nothing selected: the other tools, and a selection (its shapes to
     // convert, its features to act on), keep the classic menu with their own actions.
