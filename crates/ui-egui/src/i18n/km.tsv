@@ -2189,3 +2189,32 @@ Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc t
 Add Area to Map	បន្ថែមតំបន់ទៅផែនទី
 Adds the study area's boundary to the map as an outlined layer, and zooms to it	បន្ថែមព្រំដែនតំបន់សិក្សាទៅផែនទីជាស្រទាប់គូសបន្ទាត់ ហើយពង្រីកទៅវា
 {name} is on the map.	{name} បាននៅលើផែនទីហើយ។
+A finished layout of the map view: pick a style, then Make Layout.	ប្លង់ផែនទីរួចរាល់ពីផែនទីដែលកំពុងបង្ហាញ៖ ជ្រើសរចនាប័ទ្មមួយ រួចចុច បង្កើតប្លង់។
+Accent colour	ពណ៌សំខាន់
+After the 1969 Geological Map of the British Islands: a grey-white sheet with degree ticks.	តាមផែនទីភូគព្ភសាស្ត្រកោះអង់គ្លេស ឆ្នាំ១៩៦៩៖ សន្លឹកពណ៌សប្រផេះ មានសញ្ញាដឺក្រេជុំវិញ។
+After the 1977 Geologic Map of California: a white sheet in dark brown ink.	តាមផែនទីភូគព្ភសាស្ត្ររដ្ឋកាលីហ្វ័រញ៉ា ឆ្នាំ១៩៧៧៖ សន្លឹកពណ៌ស ទឹកខ្មៅពណ៌ត្នោតចាស់។
+An old atlas sheet: cream paper, sepia ink and a graticule with ticks.	សន្លឹកអាត្លាសចាស់៖ ក្រដាសពណ៌ក្រែម ទឹកខ្មៅពណ៌ត្នោតស៊ីពៀ និងក្រឡាចត្រង្គរយៈទទឹងរយៈបណ្តោយ។
+Arrangement	ការរៀបចំ
+Auto Layout	ប្លង់ស្វ័យប្រវត្តិ
+Auto Layout…	ប្លង់ស្វ័យប្រវត្តិ…
+Auto Layout (finished layouts in several styles)	ប្លង់ស្វ័យប្រវត្តិ (ប្លង់រួចរាល់ច្រើនរចនាប័ទ្ម)
+British Sheet	សន្លឹកបែបអង់គ្លេស
+California Sheet	សន្លឹកបែបកាលីហ្វ័រញ៉ា
+Make Layout	បង្កើតប្លង់
+Make a finished map layout of the map view in one of several styles	បង្កើតប្លង់ផែនទីរួចរាល់ពីផែនទីដែលកំពុងបង្ហាញ តាមរចនាប័ទ្មមួយក្នុងចំណោមរចនាប័ទ្មជាច្រើន
+Map layout made: Layout › Export to save it as PDF or an image.	បានបង្កើតប្លង់ផែនទី៖ ប្លង់ › នាំចេញ ដើម្បីរក្សាទុកជា PDF ឬរូបភាព។
+Map prepared with KHGIS	ផែនទីរៀបចំដោយ KHGIS
+Page Size	ទំហំទំព័រ
+Replace the open layout	ជំនួសប្លង់ដែលកំពុងបើក
+Style's own	ពណ៌របស់រចនាប័ទ្ម
+Subtitle	ចំណងជើងរង
+The active layer and the map's area	ស្រទាប់សកម្ម និងតំបន់របស់ផែនទី
+Try styles one after another without piling up layouts; one undo brings the old one back	សាករចនាប័ទ្មម្តងមួយៗ ដោយមិនបង្កើតប្លង់ច្រើនពេក។ ការមិនធ្វើវិញម្តង នឹងនាំប្លង់ចាស់មកវិញ
+Vintage Atlas	អាត្លាសបុរាណ
+Where the locator, north arrow, legend and scale bar sit on the map	ទីតាំងផែនទីទីតាំង ព្រួញទិសខាងជើង តារាងសម្គាល់ និងរបាររង្វាស់ នៅលើផែនទី
+Best for this map	ល្អបំផុតសម្រាប់ផែនទីនេះ
+Locator top left, legend bottom left	ផែនទីទីតាំងនៅខាងលើឆ្វេង តារាងសម្គាល់នៅខាងក្រោមឆ្វេង
+Mirrored: locator top right	បញ្ច្រាស៖ ផែនទីទីតាំងនៅខាងលើស្តាំ
+Legend bottom right	តារាងសម្គាល់នៅខាងក្រោមស្តាំ
+Legend top left	តារាងសម្គាល់នៅខាងលើឆ្វេង
+Fit the map	តាមរាងផែនទី

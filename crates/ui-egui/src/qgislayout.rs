@@ -109,6 +109,10 @@ pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
 fn layout_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(250.0);
     menu_item(ui, app, "new_layout", "New Layout", "layout.new", json!({"template": "blank"}));
+    if menu_row(ui, "auto_layout", tl!("Auto Layout…"), "", true).clicked() {
+        open_auto_layout(app);
+        ui.close();
+    }
     submenu_row(ui, "page_setup", tl!("Page Size"), |ui| {
         let Some(li) = app.session.active_layout else { return };
         let landscape = app.session.project.layouts.get(li).is_some_and(|l| l.width > l.height);
@@ -400,6 +404,12 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                     app.layout.navigate = true;
                 }
                 vsep(ui, &t);
+                // A finished layout in one of several styles, in the right pane's Auto Layout tab.
+                let auto = app.layout.auto.shown && app.ui.right == Some(crate::RightPane::Format);
+                if tbtn(ui, "auto_layout", "Auto Layout (finished layouts in several styles)", true, auto) {
+                    open_auto_layout(app);
+                }
+                vsep(ui, &t);
                 if tbtn(ui, "map", "Add Map", true, false) {
                     add_frame(app, "rectangle");
                 }
@@ -413,6 +423,14 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         });
+}
+
+/// Opens the right pane on its Auto Layout tab.
+fn open_auto_layout(app: &mut RustGisApp) {
+    app.layout.auto.shown = true;
+    if app.ui.right != Some(crate::RightPane::Format) {
+        let _ = app.run_by_user("ui.pane.format", Value::Null);
+    }
 }
 
 /// A separator across the Toolbox.
