@@ -19,6 +19,23 @@ KHGIS is a desktop and web GIS made for Cambodian work, usable without setup: th
 are bundled, and the everyday tasks — load a province, find villages far from a school, print an
 A4 map — are single commands.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/globe.jpg" alt="KHGIS showing the Earth as a 3D globe with Google Hybrid imagery, among stars"><br><sub><b>Globe view.</b> Google Hybrid imagery on a 3D globe in a live night sky.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/3d-trees.jpg" alt="Mango and cashew trees from Rupa 3D standing on Google Satellite imagery in a tilted view"><br><sub><b>3D models.</b> Mango and cashew trees made in Rupa 3D, placed on satellite imagery and seen from the side.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/bivariate.jpg" alt="Cambodia's communes in bivariate colours by total and registered households, with the Layer Styling panel"><br><sub><b>Bivariate colours.</b> Census communes by two fields at once, with the legend made for you.</sub></td>
+    <td><img src="docs/assets/screenshots/geology.jpg" alt="Cambodia's geology in categorized colours with the Browser and Layer Styling panels"><br><sub><b>QGIS-style layout.</b> The Browser, Layers and Layer Styling panels, here with Cambodia's geology.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/print-layout.jpg" alt="A print layout of a geologic map poster of Cambodia, with Khmer and English titles and a legend table"><br><sub><b>Print layout.</b> A Geologic Map of Cambodia poster with Khmer and English titles.</sub></td>
+    <td><img src="docs/assets/screenshots/ribbon.jpg" alt="KHGIS with the ribbon interface on a Google Terrain world map"><br><sub><b>Ribbon interface.</b> Settings › Interface switches between the QGIS layout and the ribbon.</sub></td>
+  </tr>
+</table>
+
 ## What KHGIS adds
 
 - **Khmer interface.** 1,255 translated strings (`crates/ui-egui/src/i18n/km.tsv`). Switch the
@@ -60,6 +77,10 @@ A4 map — are single commands.
   (`lee.ImageCollection("sentinel-2").filterDate(…).median()`, `Map.addLayer`…) run in the app
   — in the browser too, no QGIS, Python or login needed. Cambodia's 2024 provinces, districts and
   1,702 communes, in English and Khmer, are bundled.
+- **3D models.** The **3D Models** pane places trees, crops, street lights, cars and people on
+  the map with a click, all on one layer. Models made in
+  [Rupa 3D Studio](https://khgeo.github.io/rupa-3d/) come in with their textures. Tilt and
+  turn the map, or use Orbit, to see them from any side, on the flat map or the globe.
 - **Cambodia 3D.** **View › Open in Cambodia 3D** opens the middle of the map in
   [Cambodia 3D](https://khgeo.github.io/cambodia-3d/): terrain, imagery, trees, houses and roads.
 - **A Cambodia-aware assistant.** The bundled `cambodia` skill understands province names in

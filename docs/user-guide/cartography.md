@@ -7,6 +7,11 @@
   <figcaption>Graduated colours in the Symbology pane, with a selection synced between map and table.</figcaption>
 </figure>
 
+<figure markdown="span">
+  ![Cambodia's communes in bivariate colours by total and registered households, with the Layer Styling panel](../assets/screenshots/bivariate.jpg)
+  <figcaption>Bivariate Colors: census communes by two fields, with a 3 × 3 legend.</figcaption>
+</figure>
+
 Select a layer in Layers and open **Style › Symbology** (or the Symbology pane):
 
 - **Single Symbol**: one fill, outline and marker for every feature.

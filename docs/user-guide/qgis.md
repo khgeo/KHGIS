@@ -7,6 +7,16 @@ installed QGIS plugin that adds Processing algorithms — on KHGIS's layers.
 
 ## The layout
 
+<figure markdown="span">
+  ![KHGIS in the QGIS layout, with the Browser, Layers and Layer Styling panels and Cambodia's geology](../assets/screenshots/geology.jpg)
+  <figcaption>The QGIS layout: menus, toolbars, Browser and Layer Styling.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![KHGIS with the ribbon interface on a Google Terrain world map](../assets/screenshots/ribbon.jpg)
+  <figcaption>The ribbon, from Settings › Interface.</figcaption>
+</figure>
+
 | QGIS | KHGIS |
 |---|---|
 | Project, Edit, View, Layer, Settings, Plugins, Vector, Raster, Web, Processing, Help menus | the same menus, plus **Cambodia** (load a province or district, one-click workflows, A4 map) |
@@ -43,6 +53,11 @@ Safari can't open local folders): it is listed under Favorites, kept for the nex
 browser asks once per visit to read it again. Right-click a folder to remove it from Favorites.
 
 ## Print layout
+
+<figure markdown="span">
+  ![A print layout of a geologic map poster of Cambodia, with Khmer and English titles and a legend table](../assets/screenshots/print-layout.jpg)
+  <figcaption>A Geologic Map of Cambodia poster in the print layout.</figcaption>
+</figure>
 
 As QGIS's Layout window: the **Layout** toolbar (Save, Save as Template, Print, Export, Undo,
 Redo), **Navigation** (Zoom Full, Zoom In, Zoom Out, Zoom to 100%) and **Actions** (Raise,
