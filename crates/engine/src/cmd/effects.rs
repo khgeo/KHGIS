@@ -240,7 +240,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .when(need_points)
-            .params(r#"{"layer"?, "path"?: "*.glb|*.obj" (an OBJ's .mtl beside it gives its colours), "data"?: base64 of the file, "name"?: text, "height"?: metres (each point's model so tall; left out, the model's own height)} → the model, its triangles and height; every point of the layer stands as it (Rupa 3D Studio's exports, SketchUp's, Blender's)"#),
+            .params(r#"{"layer"?, "path"?: "*.glb|*.obj" (an OBJ's .mtl beside it gives its colours), "data"?: base64 of the file, "design"?: as layer.modelLayer's (a plant of one's own design, in place of a file), "name"?: text, "height"?: metres (each point's model so tall; left out, the model's own height), "add"?: bool (kept beside the layer's other models: the points whose model field holds its name stand as it, the rest as before; a model of the same name is replaced)} → the model, its name, triangles and height; every point of the layer stands as it, or with add those that name it (Rupa 3D Studio's exports, SketchUp's, Blender's). A model of more than 60000 triangles is reduced to fewer, and said"#),
         C::new("layer.modelLayer", "New 3D Model Layer", "Edit › 3D Models", model_layer)
             .roles(&[])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
@@ -727,7 +727,12 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
     // Points whose field names no model stand as nothing: said, with how many.
     if let Some(i) = m.kind_field.as_deref().and_then(|f| l.dataset.field_index(f)) {
         let n = l.dataset.features.len();
-        let none = (0..n).filter(|&r| ModelKind::parse(&l.dataset.value(r, i).to_string()).is_none()).count();
+        let none = (0..n)
+            .filter(|&r| {
+                let v = l.dataset.value(r, i).to_string();
+                ModelKind::parse(&v).is_none() && m.mesh_named(&v).is_none()
+            })
+            .count();
         if none > 0 {
             let (name, field) = (l.name.clone(), m.kind_field.clone().unwrap_or_default());
             s.notify(format!("{none} of {n} points in '{name}' name no model in '{field}': they aren't drawn as models"), false);
@@ -873,65 +878,102 @@ fn design_mesh(d: &Value) -> Result<rustgis_map::models::MeshModel, String> {
 
 fn model_import(s: &mut Session, p: &Value) -> CmdResult {
     use base64::Engine;
-    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel};
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel, ModelKind};
     let id = s.layer_id(p)?;
     let l = s.map().layer(id).ok_or("no such layer")?;
     if l.geometry_type() != GeometryType::Point {
         return Err("3D models stand on point layers".into());
     }
-    let max = rustgis_data::mesh3d::MAX_FILE;
-    let (bytes, mtl, file) = match (ps(p, "data"), ps(p, "path")) {
-        (Some(d), _) => {
-            if d.len() as u64 > max / 3 * 4 {
-                return Err("the model file is too large".into());
-            }
-            (base64::engine::general_purpose::STANDARD.decode(d.trim()).map_err(|_| "data must be base64".to_string())?, None, None)
-        }
-        (None, Some(path)) => {
-            let path = std::path::Path::new(path);
-            let bytes = crate::project::read_file(path, max)?;
-            // An OBJ's materials, in the .mtl beside it.
-            let mtl = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("obj"))
-                .then(|| crate::project::read_file(&path.with_extension("mtl"), 8 << 20).ok())
-                .flatten()
-                .and_then(|b| String::from_utf8(b).ok());
-            let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned());
-            (bytes, mtl, stem)
-        }
-        (None, None) => return Err("path or data is required".into()),
-    };
-    let (mesh, report) = rustgis_data::mesh3d::read(&bytes, mtl.as_deref()).map_err(|e| e.to_string())?;
-    let name = ps(p, "name").map(str::to_string).or(file).unwrap_or_else(|| "Model".into());
+    let add = b(p, "add").unwrap_or(false);
     let height = match p.get("height") {
         None | Some(Value::Null) => None,
         Some(v) => {
             Some(v.as_f64().filter(|h| h.is_finite() && *h > 0.0 && *h <= MAX_MODEL_HEIGHT).ok_or("height is above 0, up to 500 metres")?)
         }
     };
-    if report.textures_averaged > 0 {
-        s.notify(
-            format!(
-                "'{name}': {} textures are drawn as their average colour (KHGIS doesn't drape textures on models)",
-                report.textures_averaged
-            ),
-            false,
-        );
+    let mut m = match p.get("design").filter(|d| !d.is_null()) {
+        Some(d) => design_mesh(d)?,
+        None => {
+            let max = rustgis_data::mesh3d::MAX_FILE;
+            let (bytes, mtl, file) = match (ps(p, "data"), ps(p, "path")) {
+                (Some(d), _) => {
+                    if d.len() as u64 > max / 3 * 4 {
+                        return Err("the model file is too large".into());
+                    }
+                    (base64::engine::general_purpose::STANDARD.decode(d.trim()).map_err(|_| "data must be base64".to_string())?, None, None)
+                }
+                (None, Some(path)) => {
+                    let path = std::path::Path::new(path);
+                    let bytes = crate::project::read_file(path, max)?;
+                    // An OBJ's materials, in the .mtl beside it.
+                    let mtl = path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("obj"))
+                        .then(|| crate::project::read_file(&path.with_extension("mtl"), 8 << 20).ok())
+                        .flatten()
+                        .and_then(|b| String::from_utf8(b).ok());
+                    let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+                    (bytes, mtl, stem)
+                }
+                (None, None) => return Err("path, data or design is required".into()),
+            };
+            let (mesh, report) = rustgis_data::mesh3d::read(&bytes, mtl.as_deref()).map_err(|e| e.to_string())?;
+            let name = ps(p, "name").map(str::to_string).or(file).unwrap_or_else(|| "Model".into());
+            if report.textures_averaged > 0 {
+                s.notify(
+                    format!(
+                        "'{name}': {} textures are drawn as their average colour (KHGIS doesn't drape textures on models)",
+                        report.textures_averaged
+                    ),
+                    false,
+                );
+            }
+            if report.skipped_primitives > 0 {
+                s.notify(
+                    format!("'{name}': {} parts that aren't triangles (points, lines) were left out", report.skipped_primitives),
+                    false,
+                );
+            }
+            if report.reduced_from > 0 {
+                s.notify(
+                    format!(
+                        "'{name}': its {} triangles were reduced to {}, the most a model keeps (reduce its faces in Rupa 3D Studio for finer control)",
+                        report.reduced_from,
+                        mesh.triangles.len()
+                    ),
+                    false,
+                );
+            }
+            let natural = f64::from(mesh.height());
+            MeshModel { name, data: mesh.pack(), triangles: mesh.triangles.len(), height: natural }
+        }
+    };
+    if let Some(n) = ps(p, "name").filter(|n| !n.trim().is_empty()) {
+        m.name = n.trim().to_string();
     }
-    if report.skipped_primitives > 0 {
-        s.notify(format!("'{name}': {} parts that aren't triangles (points, lines) were left out", report.skipped_primitives), false);
-    }
-    let natural = f64::from(mesh.height());
-    let triangles = mesh.triangles.len();
-    let m = MeshModel { name: name.clone(), data: mesh.pack(), triangles, height: natural };
     let l = s.map().layer(id).ok_or("no such layer")?;
     let mut model = l.model.clone().unwrap_or_default();
-    model.mesh = Some(m);
-    model.kind_field = None;
-    model.height = height;
+    if add {
+        // Named apart from the built-in models, so a point naming it isn't read as one of them.
+        if ModelKind::parse(&m.name).is_some() {
+            m.name = format!("{} (own)", m.name);
+        }
+        // Its points name it in the model field (a layer made by New 3D Model Layer has one); a
+        // height is each point's, in the height field.
+        if model.mesh.is_some() || !model.kind_field.as_deref().is_some_and(|f| l.dataset.field_index(f).is_some()) {
+            return Err(format!("'{}' has no model field to name its models by: make one with New 3D Model Layer", l.name));
+        }
+        match model.meshes.iter_mut().find(|x| x.name == m.name) {
+            Some(x) => *x = m.clone(),
+            None => model.meshes.push(m.clone()),
+        }
+    } else {
+        model.mesh = Some(m.clone());
+        model.kind_field = None;
+        model.height = height;
+    }
     with(s, p, |l| l.model = Some(model))?;
-    Ok(json!({"name": name, "triangles": triangles, "height": natural}))
+    Ok(json!({"name": m.name, "triangles": m.triangles, "height": m.height}))
 }
 
 /// `layer.buildings3d`: an OpenStreetMap, Overture or CityJSON buildings layer in 3D in one step,

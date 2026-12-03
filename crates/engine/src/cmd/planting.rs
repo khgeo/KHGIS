@@ -21,7 +21,7 @@ pub(crate) fn commands() -> Vec<C> {
         C::new("analysis.plantingPoints", "Planting Points", "Analyze › Workflows", planting)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "name"?: the new layer's} → the new point layer and how many points"#),
+            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "likeModel"?: the name of one of that layer's own models (layer.modelImport with add), "name"?: the new layer's} → the new point layer and how many points"#),
     ]
 }
 
@@ -90,9 +90,21 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
     let like = match p.get("like").filter(|v| !v.is_null()) {
         Some(v) => {
             let lid = s.layer_id(&json!({"layer": v}))?;
-            let m = s.map().layer(lid).and_then(|l| l.model.clone()).ok_or("like names a layer without 3D models")?;
+            let mut m = s.map().layer(lid).and_then(|l| l.model.clone()).ok_or("like names a layer without 3D models")?;
+            // One of its models of one's own, by name, for every point.
+            if let Some(n) = ps(p, "likeModel") {
+                let own = m.mesh_named(n).cloned().ok_or_else(|| format!("the layer has no model named '{n}'"))?;
+                m.mesh = Some(own);
+            }
             // Its own fields aren't the new layer's: one model, height and growth for every point.
-            Some(rustgis_map::models::PointModel { kind_field: None, height_field: None, rotation_field: None, growth_field: None, ..m })
+            Some(rustgis_map::models::PointModel {
+                kind_field: None,
+                height_field: None,
+                rotation_field: None,
+                growth_field: None,
+                meshes: Vec::new(),
+                ..m
+            })
         }
         None => None,
     };

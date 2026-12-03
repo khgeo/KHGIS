@@ -237,6 +237,10 @@ pub struct PointModel {
     /// place of the built-in ones, for every point.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh: Option<MeshModel>,
+    /// Models of one's own each point names by its name in `kind_field`, beside the built-in
+    /// ones: many models on one layer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<MeshModel>,
 }
 
 /// A model read from a file, kept in the project: its name, its triangles packed
@@ -291,6 +295,7 @@ impl Default for PointModel {
             growth: None,
             growth_field: None,
             mesh: None,
+            meshes: Vec::new(),
         }
     }
 }
@@ -344,14 +349,38 @@ impl PointModel {
         }
     }
 
+    /// The model of one's own named `name` among `meshes`.
+    pub fn mesh_named(&self, name: &str) -> Option<&MeshModel> {
+        let name = name.trim();
+        self.meshes.iter().find(|m| m.name == name)
+    }
+
+    /// Point `row`'s model of one's own: the layer's one for every point, else the one its field
+    /// names; `None` where it stands as a built-in model.
+    pub fn mesh_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns) -> Option<&MeshModel> {
+        if let Some(m) = &self.mesh {
+            return Some(m);
+        }
+        if self.meshes.is_empty() {
+            return None;
+        }
+        self.mesh_named(&ds.value(row, c.kind?).to_string())
+    }
+
+    /// The layer has models of one's own: one for every point, or some its points name.
+    pub fn has_own(&self) -> bool {
+        self.mesh.is_some() || !self.meshes.is_empty()
+    }
+
     /// Point `row`'s model, its height (metres) and turn (degrees clockwise from north); `None`
     /// where its field names no model.
     pub fn at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns) -> Option<(ModelKind, f64, f64)> {
-        let kind = match (c.kind, &self.mesh) {
+        let own = self.mesh_at(ds, row, c);
+        let kind = match (c.kind, own) {
             (Some(i), None) => ModelKind::parse(&ds.value(row, i).to_string())?,
             _ => self.kind,
         };
-        let usual = self.mesh.as_ref().map(|m| m.height).filter(|h| h.is_finite() && *h > 0.0).unwrap_or(kind.height());
+        let usual = own.map(|m| m.height).filter(|h| h.is_finite() && *h > 0.0).unwrap_or(kind.height());
         let h = c
             .height
             .and_then(|i| ds.value(row, i).as_f64())
@@ -490,5 +519,28 @@ mod tests {
         let body = &parts(ModelKind::Car, 1.5, 90.0, None)[0];
         let (w, d) = body.ring.iter().fold((0.0f64, 0.0f64), |(w, d), q| (w.max(q.0.abs()), d.max(q.1.abs())));
         assert!(w > d, "long east–west once turned: {w} × {d}");
+    }
+
+    #[test]
+    fn one_layer_holds_many_models_by_name() {
+        use rustgis_data::{Dataset, Field, FieldType, Geometry, GeometryType, Value};
+        let mut ds = Dataset::new("m", GeometryType::Point, vec![Field::new("model", FieldType::Text)]);
+        for name in ["cashew", "My cashew", "Rupa house", "nothing"] {
+            ds.push(Some(Geometry::Point(rustgis_data::Coord::new(0.0, 0.0))), vec![Value::Text(name.into())]);
+        }
+        let own = |name: &str, height: f64| MeshModel { name: name.into(), data: String::new(), triangles: 1, height };
+        let m = PointModel {
+            kind_field: Some("model".into()),
+            meshes: vec![own("My cashew", 4.5), own("Rupa house", 7.0)],
+            ..PointModel::default()
+        };
+        let c = m.columns(&ds);
+        assert!(m.mesh_at(&ds, 0, c).is_none(), "a built-in name stands as the built-in model");
+        assert_eq!(m.at(&ds, 0, c).map(|a| a.0), Some(ModelKind::Cashew));
+        assert_eq!(m.mesh_at(&ds, 1, c).map(|x| x.name.as_str()), Some("My cashew"));
+        assert_eq!(m.at(&ds, 1, c).map(|a| a.1), Some(4.5), "its own height");
+        assert_eq!(m.at(&ds, 2, c).map(|a| a.1), Some(7.0));
+        assert!(m.at(&ds, 3, c).is_none(), "a name of no model stands as nothing");
+        assert!(m.has_own());
     }
 }

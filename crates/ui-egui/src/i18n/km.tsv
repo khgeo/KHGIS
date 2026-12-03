@@ -2253,7 +2253,7 @@ None yet. In Rupa 3D, use Export › Send to Cambodia 3D and KHGIS, then Refresh
 On the map	នៅលើផែនទី
 Open Rupa 3D ↗	បើក Rupa 3D ↗
 Place 3D models on the map by clicking: Rupa 3D Studio's trees and crops, the built-in ones, or a model of your own.	ដាក់ម៉ូដែល 3D លើផែនទីដោយការចុច៖ ដើមឈើ និងដំណាំរបស់ Rupa 3D Studio ម៉ូដែលស្រាប់ ឬម៉ូដែលផ្ទាល់ខ្លួន។
-Put this model on a layer of its own and click the map to place it	ដាក់ម៉ូដែលនេះក្នុងស្រទាប់ផ្ទាល់ខ្លួន រួចចុចលើផែនទីដើម្បីដាក់វា
+Add this model to the 3D Models layer and click the map to place it	បន្ថែមម៉ូដែលនេះទៅស្រទាប់ ម៉ូដែល 3D រួចចុចលើផែនទីដើម្បីដាក់វា
 Reading the model…	កំពុងអានម៉ូដែល…
 Select a polygon layer (fields, orchards) in the Layers panel first	សូមជ្រើសស្រទាប់ពហុកោណ (ស្រែ ចម្ការ) ក្នុងផ្ទាំងស្រទាប់ជាមុនសិន
 Size and Turn	ទំហំ និងការបង្វិល
@@ -2278,7 +2278,7 @@ Gnarliness	ភាពកោងវៀចនៃមែក
 Leaf density	ដង់ស៊ីតេស្លឹក
 Leaf size	ទំហំស្លឹក
 Leaves	ស្លឹក
-Put this design on a layer of its own and click the map to place it	ដាក់ការរចនានេះក្នុងស្រទាប់ផ្ទាល់ខ្លួន រួចចុចលើផែនទីដើម្បីដាក់វា
+Add this design to the 3D Models layer and click the map to place it	បន្ថែមការរចនានេះទៅស្រទាប់ ម៉ូដែល 3D រួចចុចលើផែនទីដើម្បីដាក់វា
 Rice, palms and crops grow as they do: their growth and seed change them.	ស្រូវ ដើមត្នោត/ដូង និងដំណាំ ដុះតាមធម្មជាតិរបស់វា៖ ការលូតលាស់ និង Seed ផ្លាស់ប្តូរវា។
 Seed	Seed (លេខចៃដន្យ)
 Species' own	ពណ៌របស់ប្រភេទនេះ

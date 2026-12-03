@@ -12,8 +12,11 @@ use crate::{DataError, Result};
 
 /// The field a city model's layer keeps each object's 3D shape in.
 pub const MESH_FIELD: &str = "mesh3d";
-/// The most triangles a model keeps: past it, the file is refused with a way out (reduce faces).
+/// The most triangles a model keeps: a file with more is reduced to it as it is read.
 pub const MAX_TRIANGLES: usize = 60_000;
+/// The most triangles a model file may hold: past it, the file is refused with a way out (reduce
+/// faces first).
+pub const MAX_READ_TRIANGLES: usize = MAX_TRIANGLES * 8;
 /// The most bytes a model file may hold.
 pub const MAX_FILE: u64 = 64 << 20;
 /// How deep a glTF node tree is walked.
@@ -63,6 +66,87 @@ impl Mesh3d {
         self.positions = positions;
         self.triangles = triangles;
         self.colors = colors;
+    }
+
+    /// Reduced to at most `max` triangles by merging the corners that share a cell of a grid
+    /// over it (each to their middle), coarser until few enough are left: a shape keeps its
+    /// outline and colours, its finest detail goes. Triangles merged to a line or a point go.
+    pub fn reduce(&mut self, max: usize) {
+        let max = max.max(1);
+        if self.triangles.len() <= max {
+            return;
+        }
+        let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for p in self.positions.iter().filter(|p| p.iter().all(|v| v.is_finite())) {
+            for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
+                *l = l.min(*v);
+                *h = h.max(*v);
+            }
+        }
+        let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f32, f32::max);
+        if !(size.is_finite() && size > 0.0) {
+            self.triangles.truncate(max);
+            self.colors.truncate(max);
+            self.compact();
+            return;
+        }
+        let original = (self.positions.clone(), self.triangles.clone(), self.colors.clone());
+        // Cells along the longest side: fewer each round.
+        let mut cells = 1024.0f32;
+        while cells >= 1.0 {
+            let cell = size / cells;
+            let key = |p: &[f32; 3]| -> u64 {
+                let q = |k: usize| (((p[k] - lo[k]) / cell).floor().clamp(0.0, 2_000_000.0)) as u64;
+                (q(0) << 42) | (q(1) << 21) | q(2)
+            };
+            let (positions, triangles, colors) = (&original.0, &original.1, &original.2);
+            let mut slot: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
+            let mut sums: Vec<([f64; 3], u32)> = Vec::new();
+            let mut remap = vec![u32::MAX; positions.len()];
+            for (i, p) in positions.iter().enumerate() {
+                if !p.iter().all(|v| v.is_finite()) {
+                    continue;
+                }
+                let s = *slot.entry(key(p)).or_insert_with(|| {
+                    sums.push(([0.0; 3], 0));
+                    (sums.len() - 1) as u32
+                });
+                if let (Some(r), Some(sum)) = (remap.get_mut(i), sums.get_mut(s as usize)) {
+                    *r = s;
+                    for k in 0..3 {
+                        sum.0[k] += f64::from(p[k]);
+                    }
+                    sum.1 += 1;
+                }
+            }
+            let mut tris = Vec::new();
+            let mut cols = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            for (t, c) in triangles.iter().zip(colors) {
+                let m = t.map(|i| remap.get(i as usize).copied().unwrap_or(u32::MAX));
+                if m.contains(&u32::MAX) || m[0] == m[1] || m[1] == m[2] || m[0] == m[2] {
+                    continue;
+                }
+                // The same triangle twice, wound the same way, is drawn once.
+                let first = (0..3).min_by_key(|&j| m[j]).unwrap_or(0);
+                if seen.insert([m[first], m[(first + 1) % 3], m[(first + 2) % 3]]) {
+                    tris.push(m);
+                    cols.push(*c);
+                }
+            }
+            if tris.len() <= max || cells <= 1.0 {
+                self.positions = sums.iter().map(|(s, n)| s.map(|v| (v / f64::from((*n).max(1))) as f32)).collect();
+                self.triangles = tris;
+                self.colors = cols;
+                self.triangles.truncate(max);
+                self.colors.truncate(max);
+                self.compact();
+                return;
+            }
+            // Fewer cells as far as the count asks, at least a fifth fewer.
+            let ratio = (max as f32 / tris.len() as f32).sqrt().clamp(0.3, 0.8);
+            cells = (cells * ratio).max(1.0).floor();
+        }
     }
 
     /// Stands it on z = 0, centred on x = y = 0, keeping only the triangles that name real
@@ -249,7 +333,7 @@ pub fn from_faces<'a>(faces: impl Iterator<Item = (&'a Vec<Vec<[f64; 3]>>, bool)
         corners.extend(pts.iter().copied());
         for t in ear_clip(&flat) {
             if mesh.triangles.len() >= MAX_TRIANGLES {
-                return Err(too_many());
+                return Err(too_many(MAX_TRIANGLES));
             }
             mesh.triangles.push(t.map(|i| base + i as u32));
             mesh.colors.push(colour);
@@ -279,11 +363,14 @@ pub struct MeshReport {
     pub skipped_primitives: usize,
     /// Faces of more than three corners, cut into triangles.
     pub polygons_split: usize,
+    /// The triangles the file held when there were more than [`MAX_TRIANGLES`], so the model was
+    /// reduced to fewer; 0 when it wasn't.
+    pub reduced_from: usize,
 }
 
-fn too_many() -> DataError {
+fn too_many(max: usize) -> DataError {
     DataError::Format(format!(
-        "the model has more than {MAX_TRIANGLES} triangles; reduce its faces first (Rupa 3D Studio: Property › Reduce faces to 20k or 50k)"
+        "the model has more than {max} triangles; reduce its faces first (Rupa 3D Studio: Property › Reduce faces to 20k or 50k)"
     ))
 }
 
@@ -293,12 +380,20 @@ pub fn read(bytes: &[u8], mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(DataError::Format(format!("the model file is larger than {} MB", MAX_FILE >> 20)));
     }
-    if bytes.starts_with(b"glTF") {
-        read_glb(bytes)
+    let (mut mesh, mut report) = if bytes.starts_with(b"glTF") {
+        read_glb(bytes)?
     } else {
         let text = std::str::from_utf8(bytes).map_err(|_| DataError::Format("the model is neither a .glb nor an OBJ text file".into()))?;
-        read_obj(text, mtl)
+        read_obj(text, mtl)?
+    };
+    // A model of many faces (Rupa's exports keep every one) is reduced, not refused.
+    let n = mesh.triangles.len();
+    if n > MAX_TRIANGLES {
+        mesh.reduce(MAX_TRIANGLES);
+        mesh.settle();
+        report.reduced_from = n;
     }
+    Ok((mesh, report))
 }
 
 /// From glTF's axes (y up, z toward the viewer) to the map's (z up, y north).
@@ -392,7 +487,7 @@ impl Glb<'_> {
             "VEC4" => 4,
             _ => return None,
         };
-        if comps < width || count > MAX_TRIANGLES * 3 {
+        if comps < width || count > MAX_READ_TRIANGLES * 3 {
             return None;
         }
         let ct = a.get("componentType")?.as_u64()?;
@@ -569,8 +664,8 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
                 mesh.positions.push(axes(apply(&m, [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]])));
             }
             for t in idx.as_chunks::<3>().0 {
-                if mesh.triangles.len() >= MAX_TRIANGLES {
-                    return Err(too_many());
+                if mesh.triangles.len() >= MAX_READ_TRIANGLES {
+                    return Err(too_many(MAX_READ_TRIANGLES));
                 }
                 let c = match &colors {
                     Some(cs) => {
@@ -621,8 +716,8 @@ pub fn read_obj(text: &str, mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
             Some("v") => {
                 let v: Vec<f32> = w.take(3).filter_map(|x| x.parse().ok()).collect();
                 if let [x, y, z] = v[..] {
-                    if verts.len() >= MAX_TRIANGLES * 3 {
-                        return Err(too_many());
+                    if verts.len() >= MAX_READ_TRIANGLES * 3 {
+                        return Err(too_many(MAX_READ_TRIANGLES));
                     }
                     verts.push(axes([x, y, z]));
                 }
@@ -641,8 +736,8 @@ pub fn read_obj(text: &str, mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
                     report.polygons_split += 1;
                 }
                 for k in 1..idx.len().saturating_sub(1) {
-                    if mesh.triangles.len() >= MAX_TRIANGLES {
-                        return Err(too_many());
+                    if mesh.triangles.len() >= MAX_READ_TRIANGLES {
+                        return Err(too_many(MAX_READ_TRIANGLES));
                     }
                     mesh.triangles.push([idx[0], idx[k], idx[k + 1]]);
                     mesh.colors.push(to_rgba(colour));
@@ -682,6 +777,30 @@ mod tests {
         };
         let back = Mesh3d::unpack(&raw.pack()).expect("read, compacted");
         assert_eq!((back.positions.len(), back.triangles.len()), (3, 1));
+    }
+
+    #[test]
+    fn a_model_of_too_many_faces_is_reduced_not_refused() {
+        // A grid of 200 × 200 squares: 80 000 triangles, standing up.
+        let n = 200u32;
+        let mut obj = String::new();
+        for y in 0..=n {
+            for x in 0..=n {
+                obj.push_str(&format!("v {} {} 0\n", f64::from(x) / 20.0, f64::from(y) / 20.0));
+            }
+        }
+        for y in 0..n {
+            for x in 0..n {
+                let i = y * (n + 1) + x + 1;
+                obj.push_str(&format!("f {} {} {}\nf {} {} {}\n", i, i + 1, i + n + 2, i, i + n + 2, i + n + 1));
+            }
+        }
+        let (m, r) = read(obj.as_bytes(), None).expect("reduced");
+        assert_eq!(r.reduced_from, 80_000);
+        assert!(m.triangles.len() <= MAX_TRIANGLES && m.triangles.len() > 10_000, "{} triangles", m.triangles.len());
+        assert_eq!(m.triangles.len(), m.colors.len());
+        assert!((m.height() - 10.0).abs() < 0.2, "the shape keeps its size: {}", m.height());
+        assert!(Mesh3d::unpack(&m.pack()).is_some());
     }
 
     #[test]

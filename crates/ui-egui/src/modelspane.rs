@@ -3,9 +3,10 @@
 //! built-in ones, a model Rupa sent to this browser, or a model file of one's own), then click the
 //! map to stand it there, or fill the selected fields with it, and tilt the map to see them in 3D.
 //!
-//! Clicks add points to a layer made for it (`layer.modelLayer`) through its feature template,
-//! Place, which says the model, its growth, height and turn: the template follows the choices here,
-//! so a click is one ordinary Add Point edit that Undo takes back.
+//! Clicks add points to one layer made for it (`layer.modelLayer`), 3D Models, through its feature
+//! template, Place, which says the model, its growth, height and turn: the template follows the
+//! choices here, so a click is one ordinary Add Point edit that Undo takes back. Models of one's own
+//! are kept on that same layer (`layer.modelImport` with `add`), each point naming its model.
 
 use egui::{Color32, RichText, Ui};
 use rustgis_engine::Tool;
@@ -35,6 +36,8 @@ pub struct State {
     pub turn: f64,
     /// The layer clicks place models on.
     pub target: Option<u32>,
+    /// The model of one's own clicks place, by its name on the layer; `None` the built-in `kind`.
+    pub own: Option<String>,
     /// Metres between the plants when filling fields.
     pub spacing: f64,
     /// The template last written: the layer and its defaults.
@@ -62,6 +65,7 @@ impl Default for State {
             height: None,
             turn: 0.0,
             target: None,
+            own: None,
             spacing: 6.0,
             written: None,
             shared: None,
@@ -76,8 +80,8 @@ impl Default for State {
     }
 }
 
-/// A layer's model is one of its own (a file's, Rupa's), not the built-in ones by a field.
-fn own_model(app: &RustGisApp, id: u32) -> Option<String> {
+/// A layer's one model for every point (as layers were made before models shared one), by name.
+fn wide_model(app: &RustGisApp, id: u32) -> Option<String> {
     app.session.map().layer(id).and_then(|l| l.model.as_ref()).and_then(|m| m.mesh.as_ref()).map(|m| m.name.clone())
 }
 
@@ -96,10 +100,13 @@ fn placing(app: &RustGisApp) -> bool {
         && st.target.is_some_and(|id| placeable(app, id))
 }
 
-/// The template's values for the choices: the model (when built in), its growth, height and turn.
-fn defaults(st: &State, own: bool) -> Value {
+/// The template's values for the choices: the model (by name: built in, or one's own on the
+/// layer; none when the layer has one `wide` model for every point), its growth, height and turn.
+fn defaults(st: &State, wide: bool) -> Value {
     let mut d = json!({"turn": st.turn.round()});
-    if !own {
+    if let (false, Some(name)) = (wide, &st.own) {
+        d["model"] = json!(name);
+    } else if !wide {
         d["model"] = json!(st.kind.name());
         if st.kind.growth_label().is_some() {
             let g = st.growth.unwrap_or(st.kind.default_growth());
@@ -134,17 +141,30 @@ pub(crate) fn poll(app: &mut RustGisApp) {
                 Ok(bytes) => {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-                    new_own_layer(app, json!({"data": data, "modelName": name}));
+                    add_own(app, json!({"data": data, "name": name}));
                 }
                 Err(e) => app.session.notify(crate::i18n::fmt("{name}: {e}", &[("name", &name), ("e", &e)]), true),
             }
         }
     }
+    // A model of one's own no longer on the layer (Undo, another project): the built-in ones.
+    if let Some(name) = app.ui.models3d.own.clone() {
+        let kept = app
+            .ui
+            .models3d
+            .target
+            .and_then(|id| app.session.map().layer(id))
+            .and_then(|l| l.model.as_ref())
+            .is_some_and(|m| m.mesh_named(&name).is_some() || m.mesh.as_ref().is_some_and(|w| w.name == name));
+        if !kept {
+            app.ui.models3d.own = None;
+        }
+    }
     if placing(app)
         && let Some(id) = app.ui.models3d.target
     {
-        let own = own_model(app, id).is_some();
-        let d = defaults(&app.ui.models3d, own);
+        let wide = wide_model(app, id).is_some();
+        let d = defaults(&app.ui.models3d, wide);
         if app.ui.models3d.written.as_ref() != Some(&(id, d.clone())) {
             app.ui.models3d.written = Some((id, d.clone()));
             if let Err(e) = app.run("edit.template", json!({"layer": id, "name": TEMPLATE, "defaults": d})) {
@@ -154,23 +174,25 @@ pub(crate) fn poll(app: &mut RustGisApp) {
     }
 }
 
-/// Makes a layer for a model of one's own (`params` give its file) and starts placing it.
-fn new_own_layer(app: &mut RustGisApp, params: Value) {
-    match app.run("layer.modelLayer", params) {
-        Ok(r) => {
+/// Adds a model of one's own (`params` give its file, data or design, and its name) to the 3D
+/// Models layer, beside the others placed there, and starts placing it.
+fn add_own(app: &mut RustGisApp, mut params: Value) {
+    let Some(id) = builtin_layer(app) else { return };
+    params["layer"] = json!(id);
+    params["add"] = json!(true);
+    match app.run("layer.modelImport", params) {
+        Ok(m) => {
             // What came in, so a model of the wrong size is seen at once (a Height sets it).
-            let m = &r["model"];
+            let name = m["name"].as_str().unwrap_or_default().to_string();
             if let (Some(h), Some(n)) = (m["height"].as_f64(), m["triangles"].as_u64()) {
-                let name = m["name"].as_str().unwrap_or_default();
                 let text = crate::i18n::fmt(
                     "{name}: {n} triangles, {h} m tall. Click the map to place it.",
-                    &[("name", name), ("n", &n.to_string()), ("h", &format!("{h:.1}"))],
+                    &[("name", &name), ("n", &n.to_string()), ("h", &format!("{h:.1}"))],
                 );
                 app.session.notify(text, !(0.2..=300.0).contains(&h));
             }
-            if let Some(id) = r["layer"].as_u64().and_then(|v| u32::try_from(v).ok()) {
-                start(app, id);
-            }
+            app.ui.models3d.own = Some(name);
+            start(app, id);
         }
         Err(e) => app.session.notify(e, true),
     }
@@ -271,7 +293,9 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     });
     // 2. The model.
     heading(ui, "Model");
-    let own_target = app.ui.models3d.target.and_then(|id| own_model(app, id).map(|n| (id, n)));
+    // A model of one's own chosen: a layer's one for every point, else one on the 3D Models layer.
+    let wide = app.ui.models3d.target.and_then(|id| wide_model(app, id).map(|n| (id, n)));
+    let own_target: Option<(u32, String)> = wide.clone().or_else(|| app.ui.models3d.target.zip(app.ui.models3d.own.clone()));
     builtin_models(app, ui, own_target.is_none());
     // 3. Its size and turn.
     heading(ui, "Size and Turn");
@@ -307,7 +331,7 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         if on {
             stop(app);
         } else {
-            let id = match &own_target {
+            let id = match &wide {
                 Some((id, _)) => Some(*id),
                 None => builtin_layer(app),
             };
@@ -324,10 +348,11 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if own_target.is_none() {
         designer(app, ui, t);
     }
-    rupa_models(app, ui, t, own_target.as_ref().map(|o| o.0));
+    rupa_models(app, ui, t, own_target.clone());
     // 6. Fields filled with the model.
     heading(ui, "Fill Fields");
-    fill(app, ui, own_target.as_ref().map(|o| o.0));
+    let like = own_target.map(|(id, name)| (id, wide.is_none().then_some(name)));
+    fill(app, ui, like);
 }
 
 /// The built-in models: Rupa 3D Studio's plants grown in KHGIS, then the simple models; and the
@@ -350,6 +375,7 @@ fn builtin_models(app: &mut RustGisApp, ui: &mut Ui, chosen: bool) {
             st.growth = None;
         }
         st.kind = k;
+        st.own = None;
         // The built-in models' layer from now on.
         if st.target.is_some_and(|id| app.session.map().layer(id).is_some_and(|l| l.model.as_ref().is_some_and(|m| m.mesh.is_some()))) {
             let on = placing(app);
@@ -416,7 +442,7 @@ fn builtin_models(app: &mut RustGisApp, ui: &mut Ui, chosen: bool) {
 
 /// Models of one's own: those Rupa 3D Studio sent to this browser (the web app), a model file
 /// (the desktop app), and those already on the map.
-fn rupa_models(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, chosen: Option<u32>) {
+fn rupa_models(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, chosen: Option<(u32, String)>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new(tl!("From Rupa 3D Studio")).small());
@@ -448,7 +474,7 @@ fn rupa_models(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, chosen: Option<u32
                         let h = if m.height > 0.0 { format!("{:.1} m", m.height) } else { String::new() };
                         if ui
                             .add_enabled(!busy, egui::Button::new(tl!("Place It")))
-                            .on_hover_text(tl!("Put this model on a layer of its own and click the map to place it"))
+                            .on_hover_text(tl!("Add this model to the 3D Models layer and click the map to place it"))
                             .clicked()
                         {
                             fetch_shared(app, &m);
@@ -481,7 +507,7 @@ fn rupa_models(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, chosen: Option<u32
                 .pick_file()
         {
             let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Model".into());
-            new_own_layer(app, json!({"path": path.display().to_string(), "modelName": name}));
+            add_own(app, json!({"path": path.display().to_string(), "name": name}));
         }
         ui.weak(tl!("In Rupa 3D, Export › GLB, then import the file here."));
     }
@@ -492,15 +518,18 @@ fn rupa_models(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, chosen: Option<u32
         .layers
         .iter()
         .filter(|l| l.design.templates.iter().any(|t| t.name == TEMPLATE))
-        .filter_map(|l| l.model.as_ref().and_then(|m| m.mesh.as_ref()).map(|m| (l.id, m.name.clone())))
+        .filter_map(|l| l.model.as_ref().map(|m| (l.id, m)))
+        .flat_map(|(id, m)| m.mesh.iter().chain(&m.meshes).map(move |x| (id, x.name.clone())))
         .collect();
     if !own.is_empty() {
         ui.label(RichText::new(tl!("On the map")).small());
         ui.horizontal_wrapped(|ui| {
             for (id, name) in own {
-                if ui.add(egui::Button::selectable(chosen == Some(id), name)).clicked() {
+                let picked = chosen.as_ref().is_some_and(|c| c.0 == id && c.1 == name);
+                if ui.add(egui::Button::selectable(picked, &name)).clicked() {
                     let on = placing(app);
                     app.ui.models3d.target = Some(id);
+                    app.ui.models3d.own = Some(name);
                     app.ui.models3d.written = None;
                     if on {
                         start(app, id);
@@ -528,7 +557,8 @@ fn fetch_shared(app: &mut RustGisApp, m: &SharedModel) {
 
 /// Fills the selected polygons (fields, orchards) of the active layer with the model, in rows
 /// (`analysis.plantingPoints`).
-fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<u32>) {
+/// `own` is a layer whose model the plants take: its one for every point, else the one named.
+fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
     use rustgis_engine::data::GeometryType;
     let polygons = app
         .session
@@ -552,7 +582,12 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<u32>) {
         let st = &app.ui.models3d;
         let mut p = json!({"layer": id, "spacing": st.spacing, "stagger": true, "jitter": 0.15});
         match own {
-            Some(m) => p["like"] = json!(m),
+            Some((m, name)) => {
+                p["like"] = json!(m);
+                if let Some(n) = name {
+                    p["likeModel"] = json!(n);
+                }
+            }
             None => {
                 p["model"] = json!(st.kind.name());
                 if st.kind.growth_label().is_some() {
@@ -609,8 +644,8 @@ fn design_params(st: &State) -> Value {
 }
 
 /// Rupa 3D Studio's tree panel, in KHGIS: the chosen plant's branching, leaves, gnarliness,
-/// fruit and colours, a preview to turn, and Use This Design (a layer of its own, placed by
-/// clicking).
+/// fruit and colours, a preview to turn, and Use This Design (added to the 3D Models layer, placed
+/// by clicking).
 fn designer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let Some(plant) = app.ui.models3d.kind.plant() else { return };
     let mut use_it = false;
@@ -693,14 +728,14 @@ fn designer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
             use_it = ui
                 .add_enabled(n > 0 && n <= max, egui::Button::new(tl!("Use This Design")))
-                .on_hover_text(tl!("Put this design on a layer of its own and click the map to place it"))
+                .on_hover_text(tl!("Add this design to the 3D Models layer and click the map to place it"))
                 .clicked();
         });
     if use_it {
         let st = &app.ui.models3d;
         let name = crate::i18n::fmt("{plant} design", &[("plant", tl!(st.kind.label()))]);
-        let params = json!({"design": design_params(st), "modelName": name});
-        new_own_layer(app, params);
+        let params = json!({"design": design_params(st), "name": name});
+        add_own(app, params);
     }
 }
 
@@ -776,6 +811,8 @@ mod tests {
         st.height = Some(2.0);
         assert_eq!(defaults(&st, false), json!({"turn": 30.0, "model": "car", "height": 2.0}));
         assert_eq!(defaults(&st, true), json!({"turn": 30.0, "height": 2.0}));
+        st.own = Some("Cashew 12 yrs".into());
+        assert_eq!(defaults(&st, false), json!({"turn": 30.0, "model": "Cashew 12 yrs", "height": 2.0}));
     }
 
     #[test]
@@ -791,10 +828,39 @@ mod tests {
         assert!(d.get("barkColor").is_none() && d.get("fruit").is_none());
         let mut app = RustGisApp::with_sample();
         app.ui.models3d = st;
-        new_own_layer(&mut app, json!({"design": d, "modelName": "Cashew design"}));
+        add_own(&mut app, json!({"design": d, "name": "Cashew design"}));
         assert!(placing(&app), "the design placed by clicking");
         let id = app.ui.models3d.target.unwrap();
-        assert!(own_model(&app, id).is_some_and(|n| n.contains("my design")));
+        assert_eq!(app.ui.models3d.own.as_deref(), Some("Cashew design"));
+        let m = app.session.map().layer(id).and_then(|l| l.model.clone()).unwrap();
+        assert!(m.mesh.is_none() && m.mesh_named("Cashew design").is_some(), "kept beside the built-in models");
+    }
+
+    #[test]
+    fn every_model_goes_on_one_layer() {
+        let mut app = RustGisApp::with_sample();
+        let id = builtin_layer(&mut app).unwrap();
+        let click = |app: &mut RustGisApp, x: f64| {
+            poll(app);
+            let p = crate::mapview::with_template(app, json!({"geometry": {"type": "Point", "coordinates": [x, 11.55]}}));
+            assert!(app.run("edit.addFeature", p).is_ok());
+        };
+        start(&mut app, id);
+        click(&mut app, 104.90);
+        for (i, plant) in ["mango", "cashew"].iter().enumerate() {
+            add_own(&mut app, json!({"design": {"plant": plant, "growth": 5}, "name": format!("Mine {i}")}));
+            assert_eq!(app.ui.models3d.target, Some(id), "the same layer");
+            click(&mut app, 104.91 + i as f64 / 100.0);
+        }
+        app.ui.models3d.own = None;
+        app.ui.models3d.kind = ModelKind::Car;
+        click(&mut app, 104.95);
+        let l = app.session.map().layer(id).unwrap();
+        let names: Vec<String> = (0..l.dataset.features.len()).map(|r| l.dataset.value(r, 0).to_string()).collect();
+        assert_eq!(names, ["cashew", "Mine 0", "Mine 1", "car"]);
+        assert_eq!(l.model.as_ref().map(|m| m.meshes.len()), Some(2));
+        let n = app.session.map().layers.iter().filter(|l| l.design.templates.iter().any(|t| t.name == TEMPLATE)).count();
+        assert_eq!(n, 1, "one layer for every model");
     }
 
     #[test]
