@@ -1,6 +1,6 @@
 {"width": 1280, "height": 800, "pixelsPerPoint": 1}
 {"cmd": "ui.language", "params": {"code": "en"}}
-{"cmd": "map.viewMode", "params": {"mode": "globe"}}
+{"cmd": "map.viewMode", "params": {"mode": "global"}}
 {"cmd": "layer.modelLayer", "params": {}}
 {"cmd": "layer.modelImport", "params": {"layer": "3D Models", "design": {"plant": "mango", "growth": 8}, "name": "My mango", "add": true}}
 {"cmd": "edit.enable", "params": {"on": true}}
@@ -10,6 +10,7 @@
 {"cmd": "edit.addFeature", "params": {"layer": "3D Models", "geometry": {"type": "Point", "coordinates": [104.92010, 11.54990]}, "attributes": {"model": "My mango"}}}
 {"cmd": "edit.enable", "params": {"on": false}}
 {"cmd": "map.goToXY", "params": {"lon": 104.92, "lat": 11.55, "scale": 500, "pitch": 0}}
+{"cmd": "map.viewMode", "params": {"mode": "global"}}
 {"sleep": 1500}
 {"shot": "/tmp/s1.png"}
 {"cmd": "map.setPitch", "params": {"pitch": 65}}
