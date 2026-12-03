@@ -28,7 +28,51 @@ const MAX_DEPTH: usize = 32;
 pub struct Mesh3d {
     pub positions: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
+    /// Each triangle's colour: where it has a picture ([`Skin`]), the picture's average.
     pub colors: Vec<[u8; 4]>,
+    /// Its pictures (a model's textures), drawn on its triangles; `None` for a model of
+    /// colours alone.
+    pub skin: Option<Skin>,
+}
+
+/// A model's pictures, its textures packed side by side in one, and where each triangle's
+/// corners fall on it: leaves cut out of their cards, bark and fruit as they were painted.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Skin {
+    pub width: u32,
+    pub height: u32,
+    /// Its pixels, RGBA (not premultiplied). Alpha under [`Skin::CUT`] is a hole (a leaf
+    /// card's background); a triangle without a picture points at its white corner.
+    pub rgba: Vec<u8>,
+    /// Each triangle's corners on it, 0 to [`u16::MAX`] across and down.
+    pub uvs: Vec<[[u16; 2]; 3]>,
+    /// Each triangle's colour its picture is multiplied by (the material's and its corners').
+    pub tints: Vec<[u8; 4]>,
+}
+
+impl Skin {
+    /// Alpha below this is a hole.
+    pub const CUT: u8 = 128;
+    /// The most pixels a side of a skin.
+    pub const MAX_SIDE: u32 = 2048;
+
+    /// The colour at `(u, v)` (0 to 1 across and down; outside, its edge's), not premultiplied.
+    pub fn sample(&self, u: f32, v: f32) -> [u8; 4] {
+        let (w, h) = (self.width.max(1), self.height.max(1));
+        let x = ((u * w as f32) as i64).clamp(0, i64::from(w) - 1) as usize;
+        let y = ((v * h as f32) as i64).clamp(0, i64::from(h) - 1) as usize;
+        let i = (y * w as usize + x) * 4;
+        match self.rgba.get(i..i + 4) {
+            Some(p) => [p[0], p[1], p[2], p[3]],
+            None => [255; 4],
+        }
+    }
+
+    /// Kept for the triangles `kept` (their places before), in that order.
+    fn keep(&mut self, kept: &[usize]) {
+        self.uvs = kept.iter().map(|&i| self.uvs.get(i).copied().unwrap_or_default()).collect();
+        self.tints = kept.iter().map(|&i| self.tints.get(i).copied().unwrap_or([255; 4])).collect();
+    }
 }
 
 impl Mesh3d {
@@ -47,10 +91,12 @@ impl Mesh3d {
         let mut positions = Vec::new();
         let mut triangles = Vec::with_capacity(self.triangles.len());
         let mut colors = Vec::with_capacity(self.colors.len());
-        for (t, c) in self.triangles.iter().zip(&self.colors) {
+        let mut kept = Vec::with_capacity(self.triangles.len());
+        for (k, (t, c)) in self.triangles.iter().zip(&self.colors).enumerate() {
             if !t.iter().all(|&i| ok(i)) {
                 continue;
             }
+            kept.push(k);
             let mut out = [0u32; 3];
             for (o, &i) in out.iter_mut().zip(t) {
                 let Some(slot) = remap.get_mut(i as usize) else { continue };
@@ -66,6 +112,19 @@ impl Mesh3d {
         self.positions = positions;
         self.triangles = triangles;
         self.colors = colors;
+        if let Some(skin) = &mut self.skin {
+            skin.keep(&kept);
+        }
+    }
+
+    /// Only the first `max` triangles kept.
+    fn truncate(&mut self, max: usize) {
+        self.triangles.truncate(max);
+        self.colors.truncate(max);
+        if let Some(skin) = &mut self.skin {
+            skin.uvs.truncate(max);
+            skin.tints.truncate(max);
+        }
     }
 
     /// Reduced to at most `max` triangles by merging the corners that share a cell of a grid
@@ -85,8 +144,7 @@ impl Mesh3d {
         }
         let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f32, f32::max);
         if !(size.is_finite() && size > 0.0) {
-            self.triangles.truncate(max);
-            self.colors.truncate(max);
+            self.truncate(max);
             self.compact();
             return;
         }
@@ -121,8 +179,9 @@ impl Mesh3d {
             }
             let mut tris = Vec::new();
             let mut cols = Vec::new();
+            let mut kept = Vec::new();
             let mut seen = std::collections::HashSet::new();
-            for (t, c) in triangles.iter().zip(colors) {
+            for (k, (t, c)) in triangles.iter().zip(colors).enumerate() {
                 let m = t.map(|i| remap.get(i as usize).copied().unwrap_or(u32::MAX));
                 if m.contains(&u32::MAX) || m[0] == m[1] || m[1] == m[2] || m[0] == m[2] {
                     continue;
@@ -132,14 +191,17 @@ impl Mesh3d {
                 if seen.insert([m[first], m[(first + 1) % 3], m[(first + 2) % 3]]) {
                     tris.push(m);
                     cols.push(*c);
+                    kept.push(k);
                 }
             }
             if tris.len() <= max || cells <= 1.0 {
                 self.positions = sums.iter().map(|(s, n)| s.map(|v| (v / f64::from((*n).max(1))) as f32)).collect();
                 self.triangles = tris;
                 self.colors = cols;
-                self.triangles.truncate(max);
-                self.colors.truncate(max);
+                if let Some(skin) = &mut self.skin {
+                    skin.keep(&kept);
+                }
+                self.truncate(max);
                 self.compact();
                 return;
             }
@@ -188,6 +250,26 @@ impl Mesh3d {
         for c in &self.colors {
             b.extend(c);
         }
+        // Its pictures after (projects from before have none): a PNG, and each triangle's
+        // corners on it and tint.
+        if let Some(skin) = &self.skin
+            && let Some(png) = skin_png(skin)
+            && skin.uvs.len() == self.triangles.len()
+            && skin.tints.len() == self.triangles.len()
+        {
+            b.extend(SKIN_MARK);
+            b.extend((png.len() as u32).to_le_bytes());
+            b.extend(&png);
+            for t in &skin.uvs {
+                for c in t {
+                    b.extend(c[0].to_le_bytes());
+                    b.extend(c[1].to_le_bytes());
+                }
+            }
+            for t in &skin.tints {
+                b.extend(t);
+            }
+        }
         base64::engine::general_purpose::STANDARD.encode(b)
     }
 
@@ -199,7 +281,12 @@ impl Mesh3d {
         let (n, m) = (u32_at(0)? as usize, u32_at(4)? as usize);
         // Corners past three a triangle: kept by projects saved before models were compacted on
         // the way in, read and compacted here.
-        if m > MAX_TRIANGLES || n > MAX_TRIANGLES * 48 || b.len() != 8 + n * 12 + m * 16 {
+        let plain = 8 + n * 12 + m * 16;
+        if m > MAX_TRIANGLES
+            || n > MAX_TRIANGLES * 48
+            || b.len() < plain
+            || (b.len() > plain && b.get(plain..plain + 4) != Some(&SKIN_MARK[..]))
+        {
             return None;
         }
         let f = |i: usize| -> Option<f32> { Some(f32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?)) };
@@ -218,6 +305,22 @@ impl Mesh3d {
             let c = b.get(c0 + k * 4..c0 + k * 4 + 4)?;
             mesh.colors.push([c[0], c[1], c[2], c[3]]);
         }
+        if b.len() > plain {
+            // Its pictures: left off (drawn in their colours) when they can't be read.
+            let len = u32_at(plain + 4)? as usize;
+            let png = b.get(plain + 8..(plain + 8).checked_add(len)?)?;
+            let at = plain + 8 + len;
+            let rest = b.get(at..)?;
+            if rest.len() == m * 16 {
+                let u16_at = |i: usize| -> u16 { rest.get(i..i + 2).map_or(0, |x| u16::from_le_bytes([x[0], x[1]])) };
+                let uvs = (0..m).map(|k| [0, 1, 2].map(|c| [u16_at(k * 12 + c * 4), u16_at(k * 12 + c * 4 + 2)])).collect();
+                let tints =
+                    (0..m).map(|k| rest.get(m * 12 + k * 4..m * 12 + k * 4 + 4).map_or([255; 4], |t| [t[0], t[1], t[2], t[3]])).collect();
+                if let Some((width, height, rgba)) = png_rgba(png) {
+                    mesh.skin = Some(Skin { width, height, rgba, uvs, tints });
+                }
+            }
+        }
         if n > MAX_TRIANGLES * 3
             || mesh.positions.iter().flatten().any(|v| !v.is_finite())
             || mesh.triangles.iter().flatten().any(|&i| i as usize >= n)
@@ -226,6 +329,24 @@ impl Mesh3d {
         }
         (!mesh.triangles.is_empty()).then_some(mesh)
     }
+}
+
+/// What marks a packed model's pictures.
+const SKIN_MARK: [u8; 4] = *b"SKN1";
+
+/// A skin's pixels as a PNG.
+fn skin_png(skin: &Skin) -> Option<Vec<u8>> {
+    let img = image::RgbaImage::from_raw(skin.width, skin.height, skin.rgba.clone())?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+/// A PNG's pixels (RGBA) and size, within a skin's.
+fn png_rgba(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    (w > 0 && h > 0 && w <= Skin::MAX_SIDE && h <= Skin::MAX_SIDE).then(|| (w, h, img.into_raw()))
 }
 
 /// The corners of a simple polygon's triangles (ear clipping), as indices into it; a fan past
@@ -363,6 +484,8 @@ pub struct MeshReport {
     pub skipped_primitives: usize,
     /// Faces of more than three corners, cut into triangles.
     pub polygons_split: usize,
+    /// Textures drawn on it (its [`Skin`]).
+    pub textures_drawn: usize,
     /// The triangles the file held when there were more than [`MAX_TRIANGLES`], so the model was
     /// reduced to fewer; 0 when it wasn't.
     pub reduced_from: usize,
@@ -573,6 +696,31 @@ impl Glb<'_> {
         c
     }
 
+    /// A material's base colour factor, and its picture (texture) with whether its clear parts
+    /// are holes (alpha mode MASK or BLEND).
+    fn picture(&self, i: Option<usize>) -> ([f32; 4], Option<(usize, bool)>) {
+        let Some(m) = i.and_then(|i| self.arr("materials").get(i)) else { return ([0.8, 0.8, 0.8, 1.0], None) };
+        let pbr = m.get("pbrMetallicRoughness");
+        let f = floats(pbr.and_then(|p| p.get("baseColorFactor")));
+        let c = if f.len() == 4 { [f[0], f[1], f[2], f[3]] } else { [1.0; 4] };
+        let tex = pbr.and_then(|p| p.get("baseColorTexture")).and_then(|t| t.get("index")).and_then(Json::as_u64).map(|t| t as usize);
+        let cut = m.get("alphaMode").and_then(Json::as_str).is_some_and(|a| a != "OPAQUE");
+        (c, tex.map(|t| (t, cut)))
+    }
+
+    /// A texture's picture, at most `side` pixels a side.
+    fn texture_image(&self, t: usize, side: u32) -> Option<image::RgbaImage> {
+        let src = self.arr("textures").get(t)?.get("source")?.as_u64()? as usize;
+        let img = self.arr("images").get(src)?;
+        let bv = self.arr("bufferViews").get(img.get("bufferView")?.as_u64()? as usize)?;
+        let o = bv.get("byteOffset").and_then(Json::as_u64).unwrap_or(0) as usize;
+        let l = bv.get("byteLength")?.as_u64()? as usize;
+        let bytes = self.bin.get(o..o.checked_add(l)?)?;
+        let im = image::load_from_memory(bytes).ok()?;
+        let im = if im.width() > side || im.height() > side { im.resize(side, side, image::imageops::FilterType::Triangle) } else { im };
+        Some(im.to_rgba8())
+    }
+
     fn texture_average(&self, t: usize) -> Option<[f32; 4]> {
         let src = self.arr("textures").get(t)?.get("source")?.as_u64()? as usize;
         let img = self.arr("images").get(src)?;
@@ -631,6 +779,10 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
         .unwrap_or_else(|| (0..glb.arr("nodes").len()).collect());
     let mut stack: Vec<(usize, Mat4, usize)> = roots.into_iter().map(|n| (n, IDENTITY, 0)).collect();
     let mut visits = 0usize;
+    // The pictures its triangles are painted with (texture, cut out), and each triangle's: its
+    // picture and corners on it, and its tint.
+    let mut pictures: Vec<(usize, bool)> = Vec::new();
+    let mut painted: Vec<Painted> = Vec::new();
     while let Some((ni, parent, depth)) = stack.pop() {
         visits += 1;
         if depth > MAX_DEPTH || visits > 100_000 {
@@ -653,7 +805,18 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
                 continue;
             };
             let colors = attrs.and_then(|a| a.get("COLOR_0")).and_then(Json::as_u64).and_then(|i| glb.accessor(i as usize, 3));
-            let mat = glb.material(prim.get("material").and_then(Json::as_u64).map(|v| v as usize), &mut report, &mut cache);
+            let material = prim.get("material").and_then(Json::as_u64).map(|v| v as usize);
+            let mat = glb.material(material, &mut report, &mut cache);
+            let (factor, picture) = glb.picture(material);
+            let uv = picture
+                .and_then(|_| attrs.and_then(|a| a.get("TEXCOORD_0")).and_then(Json::as_u64).and_then(|i| glb.accessor(i as usize, 2)));
+            let slot = picture.filter(|_| uv.is_some()).map(|p| match pictures.iter().position(|q| *q == p) {
+                Some(i) => i,
+                None => {
+                    pictures.push(p);
+                    pictures.len() - 1
+                }
+            });
             let n = pos.len() / 3;
             let idx = match prim.get("indices").and_then(Json::as_u64) {
                 Some(i) => glb.indices(i as usize).ok_or_else(|| bad("an index accessor can't be read"))?,
@@ -667,13 +830,15 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
                 if mesh.triangles.len() >= MAX_READ_TRIANGLES {
                     return Err(too_many(MAX_READ_TRIANGLES));
                 }
-                let c = match &colors {
-                    Some(cs) => {
-                        let avg = |ch: usize| t.iter().filter_map(|&i| cs.get(i as usize * 3 + ch)).sum::<f32>() / 3.0;
-                        [mat[0] * avg(0), mat[1] * avg(1), mat[2] * avg(2), mat[3]]
-                    }
-                    None => mat,
-                };
+                let corners =
+                    |ch: usize| colors.as_ref().map_or(1.0, |cs| t.iter().filter_map(|&i| cs.get(i as usize * 3 + ch)).sum::<f32>() / 3.0);
+                let c = [mat[0] * corners(0), mat[1] * corners(1), mat[2] * corners(2), mat[3]];
+                let tint = to_rgba([factor[0] * corners(0), factor[1] * corners(1), factor[2] * corners(2), 1.0]);
+                let on = slot.zip(uv.as_ref()).map(|(s, uv)| {
+                    let at = |i: u32| [uv.get(i as usize * 2).copied().unwrap_or(0.0), uv.get(i as usize * 2 + 1).copied().unwrap_or(0.0)];
+                    (s, [at(t[0]), at(t[1]), at(t[2])])
+                });
+                painted.push((on, tint, to_rgba(c)));
                 mesh.triangles.push([base + t[0], base + t[1], base + t[2]]);
                 mesh.colors.push(to_rgba(c));
             }
@@ -682,8 +847,113 @@ pub fn read_glb(bytes: &[u8]) -> Result<(Mesh3d, MeshReport)> {
     if mesh.triangles.is_empty() {
         return Err(bad("it holds no triangles"));
     }
+    if !pictures.is_empty() {
+        mesh.skin = skin_of(&glb, &pictures, &painted);
+        if mesh.skin.is_some() {
+            report.textures_drawn = pictures.len();
+            report.textures_averaged = 0;
+        }
+    }
     mesh.settle();
     Ok((mesh, report))
+}
+
+/// A triangle as read: its picture (one of the model's) and corners on it, its tint, and its
+/// colour without the picture.
+type Painted = (Option<(usize, [[f32; 2]; 3])>, [u8; 4], [u8; 4]);
+
+/// The pixels a picture of a model is kept at, at most, a side.
+const PICTURE_SIDE: u32 = 256;
+
+/// A model's pictures packed side by side into one skin, and each triangle's corners on it
+/// (`painted`: its picture, one of `pictures`, its corners on that, and its tint). A triangle
+/// whose corners spread over more than the picture once (bark repeated along a trunk) is drawn in
+/// its colour, as one without a picture is. `None` when no picture can be read.
+fn skin_of(glb: &Glb, pictures: &[(usize, bool)], painted: &[Painted]) -> Option<Skin> {
+    let mut side = PICTURE_SIDE;
+    loop {
+        let images: Vec<Option<image::RgbaImage>> = pictures
+            .iter()
+            .map(|&(t, cut)| {
+                let mut im = glb.texture_image(t, side)?;
+                if !cut {
+                    im.pixels_mut().for_each(|p| p.0[3] = 255);
+                }
+                Some(im)
+            })
+            .collect();
+        if images.iter().all(Option::is_none) {
+            return None;
+        }
+        // Shelves 1024 wide: a white corner first, then each picture, a pixel apart.
+        const WIDTH: u32 = 1024;
+        let mut places: Vec<Option<(u32, u32, u32, u32)>> = Vec::new();
+        let (mut x, mut y, mut shelf) = (6u32, 0u32, 4u32);
+        for im in &images {
+            let Some(im) = im else {
+                places.push(None);
+                continue;
+            };
+            let (w, h) = im.dimensions();
+            if x + w > WIDTH {
+                x = 0;
+                y += shelf + 2;
+                shelf = 0;
+            }
+            places.push(Some((x, y, w, h)));
+            x += w + 2;
+            shelf = shelf.max(h);
+        }
+        let height = y + shelf;
+        if height > Skin::MAX_SIDE && side > 16 {
+            side /= 2;
+            continue;
+        }
+        let mut atlas = image::RgbaImage::from_pixel(WIDTH, height.max(4), image::Rgba([0, 0, 0, 0]));
+        for yy in 0..4 {
+            for xx in 0..4 {
+                atlas.put_pixel(xx, yy, image::Rgba([255; 4]));
+            }
+        }
+        for (im, place) in images.iter().zip(&places) {
+            if let (Some(im), Some((x, y, _, _))) = (im, place) {
+                image::imageops::replace(&mut atlas, im, i64::from(*x), i64::from(*y));
+            }
+        }
+        let (aw, ah) = (atlas.width() as f32, atlas.height() as f32);
+        let q = |v: f32| (v.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16;
+        let white = [q(2.0 / aw), q(2.0 / ah)];
+        let mut uvs = Vec::with_capacity(painted.len());
+        let mut tints = Vec::with_capacity(painted.len());
+        for (on, tint, colour) in painted {
+            let placed = on.and_then(|(slot, uv)| {
+                let (x, y, w, h) = places.get(slot).copied().flatten()?;
+                // Moved by whole pictures to start on the first; more than one across is repeated.
+                let (u0, v0) = (
+                    uv.iter().map(|c| c[0]).fold(f32::INFINITY, f32::min).floor(),
+                    uv.iter().map(|c| c[1]).fold(f32::INFINITY, f32::min).floor(),
+                );
+                let fits = uv.iter().all(|c| c[0].is_finite() && c[1].is_finite() && c[0] - u0 <= 1.0 && c[1] - v0 <= 1.0);
+                fits.then(|| {
+                    uv.map(|c| {
+                        let (u, v) = (c[0] - u0, c[1] - v0);
+                        [q((x as f32 + 0.5 + u * (w as f32 - 1.0)) / aw), q((y as f32 + 0.5 + v * (h as f32 - 1.0)) / ah)]
+                    })
+                })
+            });
+            match placed {
+                Some(uv) => {
+                    uvs.push(uv);
+                    tints.push(*tint);
+                }
+                None => {
+                    uvs.push([white; 3]);
+                    tints.push(*colour);
+                }
+            }
+        }
+        return Some(Skin { width: atlas.width(), height: atlas.height(), rgba: atlas.into_raw(), uvs, tints });
+    }
 }
 
 /// An OBJ model: its faces (fans of their corners), each in its material's diffuse colour (`Kd`
@@ -758,6 +1028,48 @@ pub fn read_obj(text: &str, mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
 mod tests {
     use super::*;
 
+    /// A leaf card: a square 2 m tall standing up, its picture half clear (a leaf on the left).
+    fn leaf_card() -> Mesh3d {
+        let (w, h) = (8u32, 8u32);
+        let mut rgba = Vec::new();
+        for _y in 0..h {
+            for x in 0..w {
+                rgba.extend(if x < 4 { [40, 160, 60, 255] } else { [0, 0, 0, 0] });
+            }
+        }
+        let q = |v: f32| (v * 65535.0) as u16;
+        Mesh3d {
+            positions: vec![[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 2.0], [-1.0, 0.0, 2.0]],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            colors: vec![[40, 160, 60, 255]; 2],
+            skin: Some(Skin {
+                width: w,
+                height: h,
+                rgba,
+                uvs: vec![[[q(0.0), q(1.0)], [q(1.0), q(1.0)], [q(1.0), q(0.0)]], [[q(0.0), q(1.0)], [q(1.0), q(0.0)], [q(0.0), q(0.0)]]],
+                tints: vec![[255; 4]; 2],
+            }),
+        }
+    }
+
+    #[test]
+    fn a_models_pictures_are_kept_with_it() {
+        let m = leaf_card();
+        let back = Mesh3d::unpack(&m.pack()).expect("unpacked");
+        assert_eq!(back.skin, m.skin, "its pictures and where its triangles fall on them");
+        // A model packed before pictures were kept still reads.
+        let plain = Mesh3d { skin: None, ..m.clone() };
+        assert_eq!(Mesh3d::unpack(&plain.pack()).map(|x| x.skin), Some(None));
+        // Triangles dropped keep their pictures in step.
+        let mut cut = m.clone();
+        cut.triangles[0] = [0, 1, 9];
+        cut.compact();
+        assert_eq!(cut.skin.as_ref().map(|s| s.uvs.clone()), m.skin.as_ref().map(|s| vec![s.uvs[1]]));
+        let sk = m.skin.as_ref().unwrap();
+        assert_eq!(sk.sample(0.1, 0.5)[3], 255);
+        assert_eq!(sk.sample(0.9, 0.5)[3], 0, "the card's clear half");
+    }
+
     #[test]
     fn corners_no_triangle_uses_are_dropped_on_the_way_in_and_out() {
         // A triangle 2 m tall, with a stray corner far off and one that is no number.
@@ -765,6 +1077,7 @@ mod tests {
             positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0], [500.0, 500.0, 900.0], [f32::NAN, 0.0, 0.0]],
             triangles: vec![[0, 1, 2], [0, 1, 4]],
             colors: vec![[200, 0, 0, 255], [0, 200, 0, 255]],
+            skin: None,
         };
         m.settle();
         assert_eq!((m.positions.len(), m.triangles.len()), (3, 1));
@@ -774,6 +1087,7 @@ mod tests {
             positions: (0..(MAX_TRIANGLES * 3 + 10)).map(|i| [i as f32, 0.0, f32::from(u8::try_from(i % 2).unwrap_or(0))]).collect(),
             triangles: vec![[0, 1, 2]],
             colors: vec![[1, 2, 3, 255]],
+            skin: None,
         };
         let back = Mesh3d::unpack(&raw.pack()).expect("read, compacted");
         assert_eq!((back.positions.len(), back.triangles.len()), (3, 1));

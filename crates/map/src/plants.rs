@@ -269,7 +269,7 @@ impl Mb {
                 ]
             })
             .collect();
-        Mesh3d { positions, triangles: self.t, colors }
+        Mesh3d { positions, triangles: self.t, colors, skin: None }
     }
 }
 
