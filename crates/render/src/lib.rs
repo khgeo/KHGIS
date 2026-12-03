@@ -6271,8 +6271,18 @@ fn render_frame(
                 let dest = if direct { &mut pm } else { &mut target };
                 let aggregate = layer.aggregation.filter(|_| layer.geometry_type() == GeometryType::Point);
                 let extrude = layer.extrusion.as_ref().filter(|_| layer.geometry_type() == GeometryType::Polygon && globe.is_none());
-                let model = layer.model.as_ref().filter(|_| layer.geometry_type() == GeometryType::Point && globe.is_none());
-                if let Some(model) = model {
+                let point_model = layer.model.as_ref().filter(|_| layer.geometry_type() == GeometryType::Point);
+                let model = point_model.filter(|_| globe.is_none());
+                if let (Some(model), Some(g)) = (point_model, globe.as_ref()) {
+                    // Standing on the globe, each on its point, far ones first.
+                    if !matches!(labels_to, Labels::Shared) {
+                        let standing = models::local_models(&layer.name, ds_ptr, model, &geoms, &rows);
+                        let radius = rustgis_geom::MERCATOR_R * body;
+                        for (p, c) in models::globe_paths(g, radius, &standing, view.pixels_per_point, (view.width, view.height)) {
+                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
+                        }
+                    }
+                } else if let Some(model) = model {
                     // Stood up in perspective over a tilted view (`render_tilted`); on a flat one,
                     // drawn here leaning as extruded buildings do.
                     if matches!(labels_to, Labels::Tilted(..)) {
@@ -12777,6 +12787,31 @@ mod tests {
         m.basemap = rustgis_map::Basemap::Paper;
         assert_eq!(m.palette(), m.basemap.palette(), "another basemap keeps its own colours");
         assert_ne!(tilt_sky(&m).0, cream);
+    }
+
+    #[test]
+    fn models_stand_on_the_globe_not_as_points() {
+        // A tall tree on a globe seen close: its crown stands above its point, as on the flat map.
+        let mut m = Map::new("Map");
+        m.projection = rustgis_map::Projection::Globe;
+        let at = Coord::new(104.92, 11.55);
+        let mut d = Dataset::new("trees", GeometryType::Point, vec![]);
+        d.push(Some(Geometry::Point(at)), vec![]);
+        let id = m.add_dataset(d);
+        if let Some(l) = m.layer_mut(id) {
+            l.model = Some(rustgis_map::models::PointModel {
+                kind: rustgis_map::models::ModelKind::Tree,
+                height: Some(40.0),
+                ..Default::default()
+            });
+        }
+        let camera = Camera { center: lonlat_to_merc(at), res: 0.25, bearing: 0.0, pitch: 0.0 };
+        let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
+        let r = render(&mut m, &view).expect("a frame");
+        let green = |x: u32, y: u32| r.pixmap.pixel(x, y).is_some_and(|c| c.green() > c.red() + 15 && c.green() > c.blue());
+        // Seen from above: its crown, 28 m across at 4 pixels a metre, not a point's marker.
+        let crown = (0..400).flat_map(|x| (0..400).map(move |y| (x, y))).filter(|&(x, y)| green(x, y)).count();
+        assert!(crown > 3000, "the tree's crown stands on its point ({crown} green pixels)");
     }
 
     #[test]
