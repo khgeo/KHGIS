@@ -141,9 +141,6 @@ pub struct MeshInstance {
     pub skin: Option<SkinPose>,
 }
 
-/// A posed model's pictures: the model (its [`rustgis_data::mesh3d::Skin`]), and for each of
-/// the posed triangles its corners on the pictures (0 to 1) and the shaded colour they are
-/// multiplied by.
 /// A posed triangle's corners on its model's pictures (0 to 1) and its shaded tint.
 pub type Painted = ([[f32; 2]; 3], Rgba);
 
@@ -151,6 +148,9 @@ pub type Painted = ([[f32; 2]; 3], Rgba);
 /// and its pictures.
 type PosedAs = (std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed, Option<SkinPose>);
 
+/// A posed model's pictures: the model (its [`rustgis_data::mesh3d::Skin`]), and for each of
+/// the posed triangles its corners on the pictures (0 to 1) and the shaded colour they are
+/// multiplied by.
 #[derive(Clone)]
 pub struct SkinPose {
     pub mesh: std::sync::Arc<rustgis_data::mesh3d::Mesh3d>,
