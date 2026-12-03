@@ -441,8 +441,9 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
         check_item(ui, app, g, "Grid (Graticule)", "map.graticule", Value::Null);
         menu_item(ui, app, "transparency", "Map Effects", "map.effects", Value::Null);
     });
-    menu_item(ui, app, "globe_view", "3D Map View (Globe)", "map.projection", json!({"projection": "globe"}));
-    menu_item(ui, app, "map", "2D Map View", "map.projection", json!({"projection": "mercator"}));
+    // Flat, globe (global scene) or local scene, and the celestial body the map is on.
+    submenu_row(ui, "globe_view", tl!("Map View: 2D, Globe or Local Scene"), |ui| crate::ribbon::view_mode_menu(ui, app));
+    submenu_row(ui, "planet", tl!("Celestial Body"), |ui| crate::ribbon::body_menu(ui, app));
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);
     ui.separator();
@@ -854,6 +855,16 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "zoom_layer", "Zoom to Layer", "layer.zoomTo", Value::Null, false);
             button(ui, app, "prev_extent", "Zoom Last", "map.prevExtent", Value::Null, false);
             button(ui, app, "next_extent", "Zoom Next", "map.nextExtent", Value::Null, false);
+            // The globe (a global scene) and the local scene, each back to the flat map when on.
+            let projection = app.session.map().projection.clone();
+            let (globe, local) = (projection.is_globe(), projection.code().starts_with("local:"));
+            let to = |on: bool, mode: &str| {
+                if on { ("map.projection", json!({"type": "mercator"})) } else { ("map.viewMode", json!({"mode": mode})) }
+            };
+            let (id, params) = to(globe, "global");
+            button(ui, app, "globe_view", "Globe: Global Scene (again for the flat map)", id, params, globe);
+            let (id, params) = to(local, "local");
+            button(ui, app, "map", "Local Scene: flat, centred on the view (again for the flat map)", id, params, local);
             button(ui, app, "bookmark_new", "New Spatial Bookmark…", "ui.dialog", json!({"name": "bookmark"}), false);
             let b = app.ui.right == Some(RightPane::Bookmarks);
             button(ui, app, "bookmark", "Show Spatial Bookmarks", "ui.pane.bookmarks", Value::Null, b);

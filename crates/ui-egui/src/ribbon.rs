@@ -864,6 +864,35 @@ pub(crate) fn basemap_gallery(ui: &mut Ui, app: &mut RustGisApp) {
 
 /// The celestial body switcher's menu (the Layers pane's planet button): picking a body moves the
 /// map there, with one of its basemaps; the Earth selects USGS Imagery.
+/// How the map shows the Earth: flat (2D), as a globe (a global scene), or as a flat scene
+/// centred on the view (a local scene), the one in use marked.
+pub fn view_mode_menu(ui: &mut Ui, app: &mut RustGisApp) {
+    ui.label(egui::RichText::new(tl!("Map View")).font(semibold(12.0)));
+    let projection = app.session.map().projection.clone();
+    let (globe, local) = (projection.is_globe(), projection.code().starts_with("local:"));
+    let rows: [(&str, &str, bool, &str, Value); 3] = [
+        ("Flat Map (2D)", "The map laid flat (Web Mercator).", !globe && !local, "map.projection", json!({"type": "mercator"})),
+        ("Globe (Global Scene)", "The whole Earth as a 3D globe in space.", globe, "map.viewMode", json!({"mode": "global"})),
+        ("Local Scene", "A flat scene centred on the view (azimuthal equidistant).", local, "map.viewMode", json!({"mode": "local"})),
+    ];
+    for (label, tip, on, id, params) in rows {
+        if ui.add(egui::Button::selectable(on, tl!(label))).on_hover_text(tl!(tip)).clicked() {
+            if let Err(e) = app.run(id, params) {
+                app.session.notify(e, true);
+            }
+            ui.close();
+        }
+    }
+}
+
+/// The map's view ([`view_mode_menu`]) and its celestial body ([`body_menu`]), one under the
+/// other: the Layers panel's planet button.
+pub fn view_and_body_menu(ui: &mut Ui, app: &mut RustGisApp) {
+    view_mode_menu(ui, app);
+    ui.separator();
+    body_menu(ui, app);
+}
+
 pub fn body_menu(ui: &mut Ui, app: &mut RustGisApp) {
     ui.label(egui::RichText::new(tl!("Celestial Body")).font(semibold(12.0)));
     let current = app.session.map().body().id;
@@ -4074,6 +4103,32 @@ fn plugin_tab(app: &mut RustGisApp, ui: &mut Ui, plugin: &str) {
 /// The Settings tab: theme, scale, customization, language, start-up, datum grids, map tiles,
 /// performance and autosave.
 pub(crate) fn settings_tab(app: &mut RustGisApp, ui: &mut Ui) {
+    // Back to the QGIS layout (menus, toolbars and panels) from here, or the ribbon again.
+    group(ui, "Interface", |ui| {
+        let qgis = app.ui.qgis_layout;
+        big(
+            ui,
+            app,
+            "pane",
+            "QGIS\nLayout",
+            "Menus, toolbars and docked panels, as QGIS has them.",
+            "ui.interface",
+            json!({"style": "qgis"}),
+            qgis,
+            false,
+        );
+        big(
+            ui,
+            app,
+            "settings",
+            "Ribbon\nLayout",
+            "Tabs of large buttons (this layout).",
+            "ui.interface",
+            json!({"style": "ribbon"}),
+            !qgis,
+            false,
+        );
+    });
     group(ui, "Theme", |ui| {
         theme_menu(app, ui);
         scale_menu(app, ui);
