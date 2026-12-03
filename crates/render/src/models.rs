@@ -429,33 +429,39 @@ pub(crate) fn local_models(
 }
 
 /// The triangles of `models` (from [`local_models`]) standing on the globe `g` of a body
-/// `radius_m` metres round, as paths in device pixels (`ppp` a logical one), far to near, each
-/// with its colour. Models over the horizon or off screen are left out.
-pub(crate) fn globe_paths(
+/// `radius_m` metres round, in logical pixels of a view `size` across, far to near, each with its
+/// colour. Models over the horizon or off screen are left out; past `budget` triangles, every
+/// so many of each model's are kept (the view moving: drawn whole once it stops).
+pub fn globe_triangles(
     g: &rustgis_map::Globe,
     radius_m: f64,
     models: &[(Coord, Posed)],
-    ppp: f64,
     size: (f64, f64),
-) -> Vec<(tiny_skia::Path, Rgba)> {
-    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::new();
+    budget: usize,
+) -> Vec<([(f32, f32); 3], Rgba)> {
     let r = radius_m.max(1.0);
-    for (at, posed) in models {
-        if !at.is_finite() || g.to_view(*at)[2] <= g.horizon() {
-            continue;
-        }
-        // Off screen, grown by the model's own size.
-        let (x, y) = g.project(g.to_view(*at));
-        let reach = posed.iter().flat_map(|(t, _)| t.iter()).map(|q| q[0].abs().max(q[1].abs()).max(q[2].abs())).fold(0.0, f64::max);
-        let m = g.radius() * reach / r + 2.0;
-        if !(x > -m && y > -m && x < size.0 + m && y < size.1 + m) {
-            continue;
-        }
-        for (t, colour) in posed.iter() {
+    let seen: Vec<&(Coord, Posed)> = models
+        .iter()
+        .filter(|(at, posed)| {
+            if !at.is_finite() || g.to_view(*at)[2] <= g.horizon() {
+                return false;
+            }
+            // Off screen, grown by the model's own size.
+            let (x, y) = g.project(g.to_view(*at));
+            let reach = posed.iter().flat_map(|(t, _)| t.iter()).map(|q| q[0].abs().max(q[1].abs()).max(q[2].abs())).fold(0.0, f64::max);
+            let m = g.radius() * reach / r + 2.0;
+            x > -m && y > -m && x < size.0 + m && y < size.1 + m
+        })
+        .collect();
+    let total: usize = seen.iter().map(|(_, p)| p.len()).sum();
+    let step = total.div_ceil(budget.max(1)).max(1);
+    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::with_capacity(total / step + 1);
+    for (at, posed) in seen {
+        for (t, colour) in posed.iter().step_by(step) {
             let vs = t.map(|q| g.to_view_at(*at, q[0] / r, q[1] / r, q[2] / r));
             let pts = vs.map(|v| {
                 let (x, y) = g.project(v);
-                ((x * ppp) as f32, (y * ppp) as f32)
+                (x as f32, y as f32)
             });
             if pts.iter().any(|p| !(p.0.is_finite() && p.1.is_finite())) {
                 continue;
@@ -467,12 +473,25 @@ pub(crate) fn globe_paths(
     }
     // Far to near.
     tris.sort_by(|a, b| b.0.total_cmp(&a.0));
-    tris.into_iter()
-        .filter_map(|(_, [a, b, c], colour)| {
+    tris.into_iter().map(|(_, t, c)| (t, c)).collect()
+}
+
+/// [`globe_triangles`], all of them, as paths in device pixels (`ppp` a logical one).
+pub(crate) fn globe_paths(
+    g: &rustgis_map::Globe,
+    radius_m: f64,
+    models: &[(Coord, Posed)],
+    ppp: f64,
+    size: (f64, f64),
+) -> Vec<(tiny_skia::Path, Rgba)> {
+    let k = ppp as f32;
+    globe_triangles(g, radius_m, models, size, usize::MAX)
+        .into_iter()
+        .filter_map(|([a, b, c], colour)| {
             let mut pb = tiny_skia::PathBuilder::new();
-            pb.move_to(a.0, a.1);
-            pb.line_to(b.0, b.1);
-            pb.line_to(c.0, c.1);
+            pb.move_to(a.0 * k, a.1 * k);
+            pb.line_to(b.0 * k, b.1 * k);
+            pb.line_to(c.0 * k, c.1 * k);
             pb.close();
             Some((pb.finish()?, colour))
         })
