@@ -273,7 +273,7 @@ pub fn sky(w: u32, h: u32, ppp: f32) -> Option<Pixmap> {
 
     // The bright stars at their real places.
     let body = STARS.get(8..).unwrap_or_default();
-    for s in body.chunks_exact(6) {
+    for s in body.as_chunks::<6>().0 {
         let ra = f64::from(u16::from_le_bytes([s[0], s[1]])) / 65535.0 * 360.0;
         let dec = f64::from(i16::from_le_bytes([s[2], s[3]])) / 32767.0 * 90.0;
         let mag = f64::from(s[4]) / 20.0 - 2.0;
@@ -349,7 +349,7 @@ mod tests {
     fn the_sky_is_the_same_every_time_and_starry() {
         let a = sky(300, 200, 1.0).unwrap();
         assert_eq!(a.data(), sky(300, 200, 1.0).unwrap().data());
-        let lit = a.data().chunks_exact(4).filter(|p| p[3] > 0).count();
+        let lit = a.data().as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count();
         assert!(lit > 300, "{lit} pixels lit");
         assert!(sky(0, 0, f32::NAN).is_some_and(|p| p.width() == 1));
         assert!(sky(u32::MAX, 10, 1.0).is_some_and(|p| p.width() == MAX_SIDE));
