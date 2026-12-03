@@ -428,11 +428,79 @@ fn species(p: Plant) -> Species {
 /// The most branches a tree grows.
 const MAX_BRANCHES: usize = 1200;
 
+/// How a designed tree differs from its species' own, as Rupa 3D Studio's tree panel sets it:
+/// multipliers of its branching, leaves, leaf size and gnarliness, how much fruit (0 to 1), and
+/// its leaves' and bark's colours (red, green, blue from 0 to 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tweak {
+    pub branching: f64,
+    pub leaves: f64,
+    pub leaf_size: f64,
+    pub gnarl: f64,
+    pub fruit: Option<f64>,
+    pub leaf: Option<[f64; 3]>,
+    pub bark: Option<[f64; 3]>,
+}
+
+impl Default for Tweak {
+    fn default() -> Self {
+        Tweak { branching: 1.0, leaves: 1.0, leaf_size: 1.0, gnarl: 1.0, fruit: None, leaf: None, bark: None }
+    }
+}
+
+impl Tweak {
+    /// Its values held to what a tree can grow within its budget.
+    pub fn held(self) -> Tweak {
+        let k = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        let rgb = |c: Option<[f64; 3]>| c.map(|c| c.map(|v| k(v, 0.0, 1.0, 0.5)));
+        Tweak {
+            branching: k(self.branching, 0.4, 2.0, 1.0),
+            leaves: k(self.leaves, 0.0, 2.5, 1.0),
+            leaf_size: k(self.leaf_size, 0.4, 2.5, 1.0),
+            gnarl: k(self.gnarl, 0.0, 3.0, 1.0),
+            fruit: self.fruit.map(|f| k(f, 0.0, 1.0, 0.0)),
+            leaf: rgb(self.leaf),
+            bark: rgb(self.bark),
+        }
+    }
+}
+
+/// The plants a [`Tweak`] shapes (the trees grown branch by branch).
+pub fn designable(p: Plant) -> bool {
+    matches!(p, Plant::Cashew | Plant::Mango | Plant::Tamarind | Plant::Pine)
+}
+
+/// A plant of one's own design: `plant` grown to `growth`, the `variant`th, a tree shaped by
+/// `tweak` (the other plants as they grow).
+pub fn design(plant: Plant, growth: f64, variant: u32, tweak: Tweak) -> Mesh3d {
+    if designable(plant) { tree_with(plant, growth, 7 + variant.wrapping_mul(97), tweak.held()) } else { grow(plant, growth, variant) }
+}
+
 /// A tree of `plant`, `age` years old for a cashew (else grown), from `seed`.
 fn tree(plant: Plant, age: f64, seed: u32) -> Mesh3d {
+    tree_with(plant, age, seed, Tweak::default())
+}
+
+fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
     let mut r = Rng(seed.wrapping_mul(7919).wrapping_add(17));
     let mut s = species(plant);
     let mut mb = Mb::default();
+    if tw != Tweak::default() {
+        for n in s.kids.iter_mut().filter(|n| **n > 0) {
+            *n = ((*n as f64) * tw.branching).round().clamp(1.0, 60.0) as usize;
+        }
+        s.leaf_n = ((s.leaf_n as f64) * tw.leaves).round().clamp(0.0, 30.0) as usize;
+        s.leaf_size *= tw.leaf_size;
+        for g in &mut s.gn {
+            *g *= tw.gnarl;
+        }
+        if let Some(c) = tw.leaf {
+            s.leaf = c;
+        }
+        if let Some(c) = tw.bark {
+            s.bark = c;
+        }
+    }
     // A cashew's size and girth come with its age (Rupa's cashewParams).
     let (k, flush, fruit) = if plant == Plant::Cashew {
         let age = if age.is_finite() { age.clamp(1.0, 40.0) } else { 8.0 };
@@ -446,6 +514,7 @@ fn tree(plant: Plant, age: f64, seed: u32) -> Mesh3d {
     } else {
         (1.0, 0.0, if plant == Plant::Pine { 0.0 } else { 0.2 })
     };
+    let fruit = tw.fruit.unwrap_or(fruit);
     struct Branch {
         p: V,
         d: V,
@@ -948,6 +1017,26 @@ mod tests {
 
     fn height(m: &Mesh3d) -> f32 {
         m.height()
+    }
+
+    #[test]
+    fn a_designed_tree_follows_its_sliders() {
+        let plain = design(Plant::Mango, 0.0, 3, Tweak::default());
+        assert_eq!(plain.triangles.len(), grow(Plant::Mango, 0.0, 3).triangles.len(), "no change, the species' own tree");
+        let leafy = design(Plant::Mango, 0.0, 3, Tweak { leaves: 2.0, ..Tweak::default() });
+        let bare = design(Plant::Mango, 0.0, 3, Tweak { leaves: 0.0, fruit: Some(0.0), ..Tweak::default() });
+        assert!(leafy.triangles.len() > plain.triangles.len() && bare.triangles.len() < plain.triangles.len());
+        let red = design(Plant::Mango, 0.0, 3, Tweak { leaf: Some([0.8, 0.1, 0.1]), ..Tweak::default() });
+        assert!(red.colors.iter().any(|c| c[0] > 150 && c[1] < 60), "red leaves");
+        // Junk is held to a tree's budget.
+        let wild =
+            design(Plant::Cashew, 8.0, 1, Tweak { branching: f64::NAN, leaves: 1e9, leaf_size: -3.0, gnarl: 99.0, ..Tweak::default() });
+        assert!(!wild.triangles.is_empty());
+        // A palm grows as it does.
+        assert_eq!(
+            design(Plant::Coconut, 0.0, 2, Tweak { leaves: 2.0, ..Tweak::default() }).triangles.len(),
+            grow(Plant::Coconut, 0.0, 2).triangles.len()
+        );
     }
 
     #[test]
