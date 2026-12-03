@@ -457,22 +457,16 @@ fn part_triangles(part: &rustgis_map::models::Part, out: &mut Vec<([[f64; 3]; 3]
 /// Every model on the points `geoms` (longitude/latitude: a globe's) of `ds` (the layer `name`)
 /// that `rows` draws: its point and its triangles (metres east, north and up of it) in their
 /// shaded colours, built-in and one's own alike.
-pub(crate) fn local_models(
-    name: &str,
-    ds: &Dataset,
-    model: &PointModel,
-    geoms: &[Option<&Geometry>],
-    rows: &[bool],
-) -> Vec<(Coord, Posed)> {
+pub(crate) fn local_models(name: &str, ds: &Dataset, model: &PointModel, geoms: &[Option<&Geometry>], rows: &[bool]) -> Vec<Standing> {
     // One's own, a metre a unit: their triangles are metres of the point.
-    let mut out: Vec<(Coord, Posed)> = meshes(name, ds, model, geoms, rows, |_| 1.0, None)
+    let mut out: Vec<Standing> = meshes(name, ds, model, geoms, rows, |_| 1.0, None)
         .into_iter()
         .map(|m| {
             if m.lift == 0.0 {
-                (m.at, m.tris)
+                (m.at, m.tris, m.skin)
             } else {
                 let lift = m.lift;
-                (m.at, std::sync::Arc::new(m.tris.iter().map(|(t, c)| (t.map(|q| [q[0], q[1], q[2] + lift]), *c)).collect()))
+                (m.at, std::sync::Arc::new(m.tris.iter().map(|(t, c)| (t.map(|q| [q[0], q[1], q[2] + lift]), *c)).collect()), m.skin)
             }
         })
         .collect();
