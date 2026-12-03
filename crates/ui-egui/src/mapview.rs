@@ -3769,7 +3769,7 @@ fn snapped(app: &mut RustGisApp, c: Coord) -> Coord {
 }
 
 /// Feature creation parameters with the Editing pane's chosen template, if it belongs to the layer.
-fn with_template(app: &RustGisApp, mut p: Value) -> Value {
+pub(crate) fn with_template(app: &RustGisApp, mut p: Value) -> Value {
     let t = &app.forms.template;
     let has = app
         .session

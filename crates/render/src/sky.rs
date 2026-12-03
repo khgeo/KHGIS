@@ -134,7 +134,7 @@ fn rgb8(c: (f64, f64, f64)) -> [u8; 3] {
 }
 
 /// The faint stars made up to fill the sky between the catalogue's.
-const FAINT: usize = 9000;
+const FAINT: usize = 16_000;
 
 /// The stars: the catalogue's to magnitude 6, brightest first, then faint ones (magnitude 6 to
 /// 8.5) made up, more of them along the Milky Way. The same every time.
