@@ -1,13 +1,13 @@
 //! The moving globe. While the globe turns or zooms, the map drawn flat once (in Web Mercator)
 //! is laid over the sphere as a textured mesh, so a frame only moves vertices, as MapLibre's
 //! globe does; the atmosphere and lighting are sprites scaled with the disc. The exact frame is
-//! drawn again once the globe settles. Space around it is starry (`render::starfield`).
+//! drawn again once the globe settles. Space around it is the night sky (`render::sky`).
 
 use egui::epaint::Vertex;
-use egui::{Color32, Mesh, Painter, Rect, Shape, TextureFilter, TextureHandle, TextureOptions, TextureWrapMode, pos2, vec2};
+use egui::{Color32, Mesh, Painter, Rect, Shape, TextureFilter, TextureHandle, TextureOptions, pos2, vec2};
 use rustgis_engine::geom::{Coord, Extent, extent_to_merc, merc_to_lonlat};
 use rustgis_engine::map::{Globe, Map, Rgba};
-use rustgis_engine::render::{self, GLOBE_GLOW, STAR_TILE, View};
+use rustgis_engine::render::{self, GLOBE_GLOW, View};
 
 use crate::theme::c32;
 
@@ -78,8 +78,8 @@ struct Sprites {
 pub(crate) struct GlobeDrape {
     drape: Option<Drape>,
     sprites: Option<Sprites>,
-    /// The starfield tile and the pixels per point it was drawn at.
-    stars: Option<(f32, TextureHandle)>,
+    /// The night sky: the width and height in pixels and the pixels per point it was drawn for.
+    stars: Option<((u32, u32, u32), TextureHandle)>,
 }
 
 impl GlobeDrape {
@@ -158,24 +158,24 @@ impl GlobeDrape {
     }
 
     /// Paints the space around the globe in `rect`, with the stars of the map's view effects
-    /// where the settled frame draws them (laid edge to edge from the top left corner), at `ppp`
+    /// where the settled frame draws them (the night sky, one picture the view's size), at `ppp`
     /// pixels per point.
     pub fn paint_space(&mut self, ctx: &egui::Context, painter: &Painter, rect: Rect, map: &Map, ppp: f32) {
         painter.rect_filled(rect, 0.0, c32(render::globe_space(true)));
         if !map.view.effects.stars {
             return;
         }
-        if self.stars.as_ref().is_none_or(|s| s.0 != ppp)
-            && let Some(pm) = render::starfield(ppp)
+        // The same sky as the settled frame's, pixel for pixel: one picture the view's size.
+        let (pw, ph) = ((rect.width() * ppp).round().max(1.0) as u32, (rect.height() * ppp).round().max(1.0) as u32);
+        let key = (pw, ph, ppp.to_bits());
+        if self.stars.as_ref().is_none_or(|s| s.0 != key)
+            && let Some(pm) = render::sky(pw, ph, ppp)
         {
             let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
-            let options = TextureOptions { wrap_mode: TextureWrapMode::Repeat, ..TextureOptions::NEAREST };
-            self.stars = Some((ppp, ctx.load_texture("globe_stars", img, options)));
+            self.stars = Some((key, ctx.load_texture("globe_stars", img, TextureOptions::LINEAR)));
         }
         if let Some((_, tex)) = &self.stars {
-            // One rectangle, its texture repeated across it.
-            let uv = Rect::from_min_size(pos2(0.0, 0.0), rect.size() / STAR_TILE);
-            painter.image(tex.id(), rect, uv, Color32::WHITE);
+            painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
     }
 

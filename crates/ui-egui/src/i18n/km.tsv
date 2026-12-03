@@ -2218,3 +2218,17 @@ Mirrored: locator top right	បញ្ច្រាស៖ ផែនទីទីត
 Legend bottom right	តារាងសម្គាល់នៅខាងក្រោមស្តាំ
 Legend top left	តារាងសម្គាល់នៅខាងលើឆ្វេង
 Fit the map	តាមរាងផែនទី
+QGIS\nLayout	ប្លង់\nQGIS
+Ribbon\nLayout	ប្លង់\nរីបោន
+Flat Map (2D)	ផែនទីរាបស្មើ (2D)
+Globe (Global Scene)	ពិភពលោក (ទិដ្ឋភាពសកល)
+Local Scene	ទិដ្ឋភាពតំបន់
+The map laid flat (Web Mercator).	ផែនទីលាតរាបស្មើ (Web Mercator)។
+The whole Earth as a 3D globe in space.	ផែនដីទាំងមូលជាពិភពលោក 3D នៅក្នុងលំហ។
+A flat scene centred on the view (azimuthal equidistant).	ទិដ្ឋភាពរាបស្មើ ដែលមានចំណុចកណ្តាលនៅកណ្តាលផែនទីដែលកំពុងមើល (azimuthal equidistant)។
+Menus, toolbars and docked panels, as QGIS has them.	ម៉ឺនុយ របារឧបករណ៍ និងផ្ទាំងភ្ជាប់ ដូច QGIS។
+Tabs of large buttons (this layout).	ផ្ទាំងប៊ូតុងធំៗ (ប្លង់នេះ)។
+Map View: 2D, Globe or Local Scene	ទិដ្ឋភាពផែនទី៖ 2D ពិភពលោក ឬទិដ្ឋភាពតំបន់
+Globe: Global Scene (again for the flat map)	ពិភពលោក៖ ទិដ្ឋភាពសកល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
+Local Scene: flat, centred on the view (again for the flat map)	ទិដ្ឋភាពតំបន់៖ រាបស្មើ នៅកណ្តាលផែនទីដែលកំពុងមើល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
+Map view (flat, globe or local scene) and celestial body: {body}	ទិដ្ឋភាពផែនទី (រាបស្មើ ពិភពលោក ឬទិដ្ឋភាពតំបន់) និងរូបកាយសេឡេស្ទាល៖ {body}

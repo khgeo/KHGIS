@@ -819,11 +819,11 @@ fn contents(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             // The celestial body switcher, lit off the Earth (#223).
             ui.add_space(6.0);
             let body = app.session.map().body();
-            let tip = crate::i18n::fmt("Celestial body: {body}", &[("body", tl_raw!(body.name))]);
+            let tip = crate::i18n::fmt("Map view (flat, globe or local scene) and celestial body: {body}", &[("body", tl_raw!(body.name))]);
             let resp = view_button(ui, "planet", &tip, !body.is_earth(), t);
             egui::Popup::menu(&resp).show(|ui| {
-                ui.set_min_width(150.0);
-                crate::ribbon::body_menu(ui, app);
+                ui.set_min_width(190.0);
+                crate::ribbon::view_and_body_menu(ui, app);
             });
         });
     });
@@ -1305,11 +1305,11 @@ fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
         ui.add_space(4.0);
         let body = app.session.map().body();
-        let tip = crate::i18n::fmt("Celestial body: {body}", &[("body", tl_raw!(body.name))]);
+        let tip = crate::i18n::fmt("Map view (flat, globe or local scene) and celestial body: {body}", &[("body", tl_raw!(body.name))]);
         let resp = view_button(ui, "planet", &tip, !body.is_earth(), t);
         egui::Popup::menu(&resp).show(|ui| {
-            ui.set_min_width(150.0);
-            crate::ribbon::body_menu(ui, app);
+            ui.set_min_width(190.0);
+            crate::ribbon::view_and_body_menu(ui, app);
         });
     });
     // A rule under the toolbar, across the panel.

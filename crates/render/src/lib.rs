@@ -40,6 +40,7 @@ mod raster;
 pub mod raster_export;
 pub mod report;
 mod single_image;
+mod sky;
 mod square_labels;
 mod stroke_paths;
 pub mod svg;
@@ -8301,67 +8302,23 @@ fn space(view: &View, map: &Map) -> Space {
     Space { dark, stars: view.sky && map.view.effects.stars, atmosphere: map.body().is_earth(), paper }
 }
 
-/// Side of the starfield tile in logical points: the stars repeat this far apart.
-pub const STAR_TILE: f32 = 512.0;
-
-/// The stars of the space around the globe: a square `STAR_TILE` points a side at `ppp` pixels
-/// per point, transparent between the stars, to be laid edge to edge from the view's top left
-/// corner. The sky is the same every time, and the stars stay put while the globe turns.
-pub fn starfield(ppp: f32) -> Option<Pixmap> {
-    let ppp = if ppp.is_finite() { ppp.clamp(0.25, 4.0) } else { 1.0 };
-    let side = (STAR_TILE * ppp).round().max(1.0);
-    let mut pm = Pixmap::new(side as u32, side as u32)?;
-    let ppp = side / STAR_TILE;
-    // A small fixed-seed generator (SplitMix64), so every view gets the same sky.
-    let mut seed: u64 = 0x5EED_57A2_F1E1_D000;
-    let mut next = || {
-        seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = seed;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
-    };
-    // Bluish, white and warm stars; most of them faint.
-    let tints = [(0xCF, 0xDD, 0xFF), (0xFF, 0xFF, 0xFF), (0xFF, 0xEA, 0xCC)];
-    for _ in 0..180 {
-        let (x, y) = (2.0 + next() * (STAR_TILE - 4.0), 2.0 + next() * (STAR_TILE - 4.0));
-        let bright = next().powi(3);
-        let tint = tints.get((next() * 3.0) as usize).copied().unwrap_or((0xFF, 0xFF, 0xFF));
-        let (cx, cy) = (x * ppp, y * ppp);
-        let r = (0.3 + 0.8 * bright) * ppp;
-        if bright > 0.6
-            && let Some(path) = PathBuilder::from_circle(cx, cy, r * 2.5)
-        {
-            // A faint halo around the brightest.
-            let halo = paint(Rgba::rgb(tint.0, tint.1, tint.2), 0.12);
-            pm.fill_path(&path, &halo, FillRule::Winding, Transform::identity(), None);
-        }
-        if let Some(path) = PathBuilder::from_circle(cx, cy, r.max(0.35)) {
-            let p = paint(Rgba::rgb(tint.0, tint.1, tint.2), 0.3 + 0.7 * bright);
-            pm.fill_path(&path, &p, FillRule::Winding, Transform::identity(), None);
-        }
-    }
-    Some(pm)
-}
+pub use sky::sky;
 
 thread_local! {
-    /// The starfield tile last drawn, and its pixels per point.
-    static STARS: std::cell::RefCell<Option<(u32, Pixmap)>> = const { std::cell::RefCell::new(None) };
+    /// The night sky last drawn: its width, height and pixels per point, and the sky.
+    static SKY: std::cell::RefCell<Option<((u32, u32, u32), Pixmap)>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Fills `pm` with the starfield, laid edge to edge from its top left corner.
+/// Draws the night sky ([`sky`]) over `pm`, the whole of it.
 fn draw_stars(pm: &mut Pixmap, ppp: f32) {
-    STARS.with(|cell| {
+    SKY.with(|cell| {
         let mut cache = cell.borrow_mut();
-        if cache.as_ref().is_none_or(|c| c.0 != ppp.to_bits()) {
-            *cache = starfield(ppp).map(|t| (ppp.to_bits(), t));
+        let key = (pm.width(), pm.height(), ppp.to_bits());
+        if cache.as_ref().is_none_or(|c| c.0 != key) {
+            *cache = sky(pm.width(), pm.height(), ppp).map(|t| (key, t));
         }
-        let Some((_, tile)) = cache.as_ref() else { return };
-        let shader =
-            tiny_skia::Pattern::new(tile.as_ref(), SpreadMode::Repeat, tiny_skia::FilterQuality::Nearest, 1.0, Transform::identity());
-        let p = Paint { shader, ..Paint::default() };
-        if let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, pm.width() as f32, pm.height() as f32) {
-            pm.fill_rect(r, &p, Transform::identity(), None);
+        if let Some((_, night)) = cache.as_ref() {
+            pm.draw_pixmap(0, 0, night.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         }
     });
 }
@@ -11126,19 +11083,6 @@ mod tests {
         assert_eq!(airless.pixel(107 + 103, 107).map(|c| c.alpha()), Some(0));
         assert_eq!(airless.pixel(107, 107).map(|c| c.alpha()), Some(255));
         assert!(globe_sprites(rustgis_map::Basemap::Paper.palette().0, true, f32::NAN).is_none());
-    }
-
-    #[test]
-    fn the_starfield_is_the_same_sky_every_time() {
-        let a = starfield(2.0).unwrap();
-        assert_eq!((a.width(), a.height()), (1024, 1024));
-        assert_eq!(a.data(), starfield(2.0).unwrap().data());
-        // Stars on a transparent sky.
-        let lit = a.pixels().iter().filter(|p| p.alpha() > 0).count();
-        assert!(lit > 100 && lit < a.pixels().len() / 20, "{lit}");
-        // Junk scales still give a tile.
-        assert!(starfield(f32::NAN).is_some_and(|t| t.width() == 512));
-        assert!(starfield(1e9).is_some_and(|t| t.width() == 2048));
     }
 
     /// A label moved by hand is drawn where it was put, on the flat map: its place is kept as
