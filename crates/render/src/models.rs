@@ -56,6 +56,7 @@ pub(crate) fn scene(
     let c = model.columns(ds);
     // A model of one's own stands in place of every built-in one (see `meshes`).
     let geoms = if model.mesh.is_some() { &[][..] } else { geoms };
+    let named = !model.meshes.is_empty();
     let (mut placed, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {
@@ -66,6 +67,10 @@ pub(crate) fn scene(
             Some(Geometry::MultiPoint(ps)) => ps.clone(),
             _ => continue,
         };
+        // A point naming a model of one's own stands as it (see `meshes`).
+        if named && model.mesh_at(ds, row, c).is_some() {
+            continue;
+        }
         let Some((kind, height, turn)) = model.at(ds, row, c) else { continue };
         let shape = parts(kind, height, turn, model.color);
         for p in points {
@@ -180,15 +185,30 @@ pub(crate) fn meshes(
     m_per_unit: impl Fn(Coord) -> f64,
     cull: Option<Extent>,
 ) -> Vec<MeshInstance> {
-    let imported = model.mesh.as_ref().and_then(|m| m.mesh());
-    if let Some(m) = model.mesh.as_ref().filter(|_| imported.is_none()) {
-        // Never silent: a model kept in the project that can't be read stands nowhere.
+    // Never silent: a model kept in the project that can't be read stands nowhere.
+    let unreadable = |m: &rustgis_map::models::MeshModel| {
         crate::approximations::note(
-            format!("meshes:{name}"),
+            format!("meshes:{name}:{}", m.name),
             format!("'{name}': its model '{}' couldn't be read, so its points stand without it; import the model again", m.name),
         );
+    };
+    let imported = model.mesh.as_ref().and_then(|m| m.mesh());
+    if let Some(m) = model.mesh.as_ref().filter(|_| imported.is_none()) {
+        unreadable(m);
         return Vec::new();
     }
+    // The models points name, each read once.
+    let named: Vec<Option<std::sync::Arc<rustgis_data::mesh3d::Mesh3d>>> = model
+        .meshes
+        .iter()
+        .map(|m| {
+            let got = m.mesh();
+            if got.is_none() {
+                unreadable(m);
+            }
+            got
+        })
+        .collect();
     let c = model.columns(ds);
     let mut out = Vec::new();
     // Each model, size and turn posed once, shared by the points that stand so.
@@ -205,8 +225,20 @@ pub(crate) fn meshes(
         };
         let Some((kind, _, turn)) = model.at(ds, row, c) else { continue };
         // A model of one's own, else a plant grown (one of four of its kind, by its row).
-        let mesh = match (&imported, kind.plant()) {
-            (Some(m), _) => m.clone(),
+        let own = match (&imported, model.mesh_at(ds, row, c)) {
+            (Some(m), _) => Some(m.clone()),
+            (None, Some(m)) => {
+                let i = model.meshes.iter().position(|x| std::ptr::eq(x, m));
+                match i.and_then(|i| named.get(i).cloned().flatten()) {
+                    Some(m) => Some(m),
+                    // Named, but unreadable: said above, and stands as nothing.
+                    None => continue,
+                }
+            }
+            (None, None) => None,
+        };
+        let mesh = match (own, kind.plant()) {
+            (Some(m), _) => m,
             (None, Some(plant)) => {
                 let variant = (row as u32).wrapping_mul(2_654_435_761) >> 30;
                 rustgis_map::plants::grown(plant, model.growth_at(ds, row, c, kind), variant)
