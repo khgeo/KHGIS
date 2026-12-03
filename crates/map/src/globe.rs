@@ -288,6 +288,25 @@ impl Globe {
         [dot(e, self.x), dot(e, self.y), dot(e, self.z)]
     }
 
+    /// A longitude/latitude point raised and moved: `east`, `north` and `up` Earth radii from
+    /// it, as a view-frame vector (a model's corner standing on the globe).
+    pub fn to_view_at(&self, c: Coord, east: f64, north: f64, up: f64) -> V3 {
+        let (lon, lat) = (c.x.to_radians(), c.y.to_radians());
+        let (sl, cl) = lon.sin_cos();
+        let (sp, cp) = lat.sin_cos();
+        let out = [cp * cl, cp * sl, sp];
+        let e = [-sl, cl, 0.0];
+        let n = [-sp * cl, -sp * sl, cp];
+        let w = add(add(scale(out, 1.0 + up), scale(e, east)), scale(n, north));
+        [dot(w, self.x), dot(w, self.y), dot(w, self.z)]
+    }
+
+    /// How far a view-frame vector is from the camera (Earth radii): nearer is smaller.
+    pub fn eye_distance(&self, v: V3) -> f64 {
+        let rel = [v[0], v[1], v[2] - self.dist];
+        dot(rel, rel).sqrt()
+    }
+
     /// Screen position of a view-frame vector (whether or not it is visible).
     pub fn project(&self, v: V3) -> (f64, f64) {
         let rel = [v[0], v[1], v[2] - self.dist];
