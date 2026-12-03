@@ -46,7 +46,8 @@ pub const IMAGERY: Extension = Extension {
     description: "Ortho and reality mapping, georeferencing, image analysis and classification, deep learning, mensuration and hosted imagery, on a tab of its own.",
     tab: Some("Imagery"),
     place: None,
-    default_on: false,
+    // On from the start: LEE RS Lab's classification and change detection run through it.
+    default_on: true,
     commands: &[
         "imagery.workspace",
         "imagery.workspaceOptions",
@@ -248,14 +249,16 @@ mod tests {
 
     #[test]
     fn a_session_of_its_own_has_every_extension_on_and_the_apps_start_at_the_defaults() {
-        const { assert!(!IMAGERY.default_on) };
+        const { assert!(IMAGERY.default_on) };
         assert!(State::default().is_on("imagery"));
         let (apps, said) = State::from_setting(None);
         assert_eq!(said, None);
-        assert!(!apps.is_on("imagery"));
-        assert!(apps.blocks("raster.classify").is_some());
-        let (chosen, _) = State::from_setting(Some(r#"{"imagery": true}"#));
-        assert!(chosen.is_on("imagery"));
+        // On in the apps too: LEE RS Lab classifies through it.
+        assert!(apps.is_on("imagery"));
+        assert_eq!(apps.blocks("raster.classify"), None);
+        let (chosen, _) = State::from_setting(Some(r#"{"imagery": false}"#));
+        assert!(!chosen.is_on("imagery"));
+        assert!(chosen.blocks("raster.classify").is_some());
     }
 
     #[test]
@@ -285,8 +288,9 @@ mod tests {
             assert_eq!(apps.blocks(c), None);
             assert_eq!(registry.iter().find(|s| s.id == c).map(|s| s.location), Some("Analyze › Raster"), "{c}");
         }
+        let (off, _) = State::from_setting(Some(r#"{"imagery": false}"#));
         for c in IMAGERY.commands {
-            assert!(apps.blocks(c).is_some_and(|w| w.starts_with(c)), "{c}");
+            assert!(off.blocks(c).is_some_and(|w| w.starts_with(c)), "{c}");
         }
     }
 
