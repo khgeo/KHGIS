@@ -980,10 +980,17 @@ project's system or that of the map's first layer with one, and Apply draws the 
   <figcaption>The World Atlas on the 3D globe.</figcaption>
 </figure>
 
+<figure markdown="span">
+  ![KHGIS showing the Earth as a 3D globe with Google Hybrid imagery, among stars](../assets/screenshots/globe.jpg)
+  <figcaption>Google Hybrid imagery on the globe, in the live night sky.</figcaption>
+</figure>
+
 **View › Globe** shows the map as a 3D globe seen from space instead of the flat Web Mercator
 map, and back again. Drag to spin the globe, right-drag or Ctrl+drag to turn and tilt it (as
 on the flat map), scroll to zoom, and use **Full Extent** to see the
-whole Earth. Every layer draws on the globe: vectors are clipped at the horizon and follow great
+whole Earth. On a touch screen, or without a right button, the buttons under the zoom buttons
+tilt and turn the view (hold one to keep going), two fingers twisted turn it, and **Orbit** makes
+a drag turn and tilt the view about its middle instead of moving it. Every layer draws on the globe: vectors are clipped at the horizon and follow great
 circles, rasters are draped onto the sphere, and labels, selection, identify, measuring and
 editing work as on the flat map. The scale stays the same when you switch, and the choice is
 saved with each map in the project (`map.projection` from the command line).
@@ -996,6 +1003,14 @@ The globe hangs in dark space, in the light theme too, with stars around it and 
 shooting star passing behind it. **View › Visual Effect › Stars** turns them off. Exported maps
 and layout map frames print the globe in a light space instead, without stars, so a globe inset
 suits a light page (on the Midnight basemap the space stays dark).
+
+3D models (the **3D Models** pane) stand on the globe as on the flat map, with their textures;
+tilt the view to see them from the side.
+
+<figure markdown="span">
+  ![Mango and cashew trees from Rupa 3D standing on Google Satellite imagery in a tilted view](../assets/screenshots/3d-trees.jpg)
+  <figcaption>Trees made in Rupa 3D, placed with the 3D Models pane and seen from the side.</figcaption>
+</figure>
 
 ## View effects
 
