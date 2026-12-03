@@ -297,7 +297,7 @@ pub fn sky(w: u32, h: u32, ppp: f32) -> Option<Pixmap> {
                 GradientStop::new(1.0, colour(0.0)),
             ];
             if let (Some(shader), Some(path)) = (
-                RadialGradient::new(Point::from_xy(x, y), Point::from_xy(x, y), glow_r, stops, SpreadMode::Pad, Transform::identity()),
+                RadialGradient::new(Point::from_xy(x, y), 0.0, Point::from_xy(x, y), glow_r, stops, SpreadMode::Pad, Transform::identity()),
                 PathBuilder::from_circle(x, y, glow_r),
             ) {
                 let p = Paint { shader, anti_alias: true, ..Paint::default() };
