@@ -1761,7 +1761,9 @@ fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let space = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].iter().any(|&(x, y)| (x - gx).hypot((y - gy) / k) > g.disc_radius());
     if globe_view && space && app.session.map().view.effects.stars {
         let wait = app.map.comets.paint(&painter, rect, &g, time);
-        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(wait.clamp(0.0, 60.0)));
+        // The live sky turns with the hours: drawn again once it has turned a pixel's worth.
+        let turn = crate::nightsky::next_turn(rect, app.session.map()).as_secs_f64();
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(wait.clamp(0.0, 60.0).min(turn)));
     } else {
         app.map.comets.clear();
     }
