@@ -181,6 +181,14 @@ pub(crate) fn meshes(
     cull: Option<Extent>,
 ) -> Vec<MeshInstance> {
     let imported = model.mesh.as_ref().and_then(|m| m.mesh());
+    if let Some(m) = model.mesh.as_ref().filter(|_| imported.is_none()) {
+        // Never silent: a model kept in the project that can't be read stands nowhere.
+        crate::approximations::note(
+            format!("meshes:{name}"),
+            format!("'{name}': its model '{}' couldn't be read, so its points stand without it; import the model again", m.name),
+        );
+        return Vec::new();
+    }
     let c = model.columns(ds);
     let mut out = Vec::new();
     // Each model, size and turn posed once, shared by the points that stand so.

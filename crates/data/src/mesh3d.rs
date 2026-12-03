@@ -34,19 +34,41 @@ impl Mesh3d {
         self.positions.iter().map(|p| p[2]).fold(0.0, f32::max)
     }
 
-    /// Stands it on z = 0, centred on x = y = 0, and drops triangles that name no corner.
-    fn settle(&mut self) {
-        let n = self.positions.len() as u32;
-        let mut keep_t = Vec::with_capacity(self.triangles.len());
-        let mut keep_c = Vec::with_capacity(self.colors.len());
+    /// Keeps only the triangles whose corners exist and are numbers, and only the corners they
+    /// use (a model's buffers often hold corners no triangle names, such as those a face
+    /// reduction left, which would stretch its size and outgrow a project's limit).
+    fn compact(&mut self) {
+        let n = self.positions.len();
+        let ok = |i: u32| self.positions.get(i as usize).is_some_and(|p| p.iter().all(|v| v.is_finite()));
+        let mut remap = vec![u32::MAX; n];
+        let mut positions = Vec::new();
+        let mut triangles = Vec::with_capacity(self.triangles.len());
+        let mut colors = Vec::with_capacity(self.colors.len());
         for (t, c) in self.triangles.iter().zip(&self.colors) {
-            if t.iter().all(|&i| i < n) {
-                keep_t.push(*t);
-                keep_c.push(*c);
+            if !t.iter().all(|&i| ok(i)) {
+                continue;
             }
+            let mut out = [0u32; 3];
+            for (o, &i) in out.iter_mut().zip(t) {
+                let Some(slot) = remap.get_mut(i as usize) else { continue };
+                if *slot == u32::MAX {
+                    *slot = positions.len() as u32;
+                    positions.push(self.positions.get(i as usize).copied().unwrap_or_default());
+                }
+                *o = *slot;
+            }
+            triangles.push(out);
+            colors.push(*c);
         }
-        self.triangles = keep_t;
-        self.colors = keep_c;
+        self.positions = positions;
+        self.triangles = triangles;
+        self.colors = colors;
+    }
+
+    /// Stands it on z = 0, centred on x = y = 0, keeping only the triangles that name real
+    /// corners and the corners they use.
+    fn settle(&mut self) {
+        self.compact();
         let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for p in &self.positions {
             for ((l, h), v) in lo.iter_mut().zip(hi.iter_mut()).zip(p) {
@@ -91,7 +113,9 @@ impl Mesh3d {
         let b = base64::engine::general_purpose::STANDARD.decode(s.trim()).ok()?;
         let u32_at = |i: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?)) };
         let (n, m) = (u32_at(0)? as usize, u32_at(4)? as usize);
-        if m > MAX_TRIANGLES || n > MAX_TRIANGLES * 3 || b.len() != 8 + n * 12 + m * 16 {
+        // Corners past three a triangle: kept by projects saved before models were compacted on
+        // the way in, read and compacted here.
+        if m > MAX_TRIANGLES || n > MAX_TRIANGLES * 48 || b.len() != 8 + n * 12 + m * 16 {
             return None;
         }
         let f = |i: usize| -> Option<f32> { Some(f32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?)) };
@@ -110,10 +134,13 @@ impl Mesh3d {
             let c = b.get(c0 + k * 4..c0 + k * 4 + 4)?;
             mesh.colors.push([c[0], c[1], c[2], c[3]]);
         }
-        if mesh.positions.iter().flatten().any(|v| !v.is_finite()) || mesh.triangles.iter().flatten().any(|&i| i as usize >= n) {
-            return None;
+        if n > MAX_TRIANGLES * 3
+            || mesh.positions.iter().flatten().any(|v| !v.is_finite())
+            || mesh.triangles.iter().flatten().any(|&i| i as usize >= n)
+        {
+            mesh.compact();
         }
-        Some(mesh)
+        (!mesh.triangles.is_empty()).then_some(mesh)
     }
 }
 
@@ -635,6 +662,27 @@ pub fn read_obj(text: &str, mtl: Option<&str>) -> Result<(Mesh3d, MeshReport)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corners_no_triangle_uses_are_dropped_on_the_way_in_and_out() {
+        // A triangle 2 m tall, with a stray corner far off and one that is no number.
+        let mut m = Mesh3d {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 2.0], [500.0, 500.0, 900.0], [f32::NAN, 0.0, 0.0]],
+            triangles: vec![[0, 1, 2], [0, 1, 4]],
+            colors: vec![[200, 0, 0, 255], [0, 200, 0, 255]],
+        };
+        m.settle();
+        assert_eq!((m.positions.len(), m.triangles.len()), (3, 1));
+        assert!((m.height() - 2.0).abs() < 1e-6, "the stray corner no longer makes it 900 m tall");
+        // A project from before keeps its stray corners: they are dropped as it is read.
+        let raw = Mesh3d {
+            positions: (0..(MAX_TRIANGLES * 3 + 10)).map(|i| [i as f32, 0.0, f32::from(u8::try_from(i % 2).unwrap_or(0))]).collect(),
+            triangles: vec![[0, 1, 2]],
+            colors: vec![[1, 2, 3, 255]],
+        };
+        let back = Mesh3d::unpack(&raw.pack()).expect("read, compacted");
+        assert_eq!((back.positions.len(), back.triangles.len()), (3, 1));
+    }
 
     #[test]
     fn an_obj_cube_stands_and_packs() {
