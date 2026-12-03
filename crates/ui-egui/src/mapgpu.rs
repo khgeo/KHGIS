@@ -2182,13 +2182,19 @@ mod tests {
             );
             eprintln!("DBG add {r:?}");
         }
-        s.map_mut().projection = rustgis_engine::map::Projection::Globe;
         let merc = rustgis_engine::geom::lonlat_to_merc(rustgis_engine::geom::Coord::new(104.92, 11.55));
-        for (name, res, pitch) in [("g400", 0.1, 0.0), ("g400t", 0.1, 50.0), ("g1500t", 0.4, 50.0)] {
-            let camera = rustgis_engine::map::Camera { center: merc, res, bearing: 0.0, pitch };
+        let near = rustgis_engine::geom::lonlat_to_merc(rustgis_engine::geom::Coord::new(104.9199, 11.55));
+        for (name, globe, center, res, pitch) in
+            [("fc", false, near, 0.02, 70.0), ("gc", true, near, 0.02, 70.0), ("g400t", true, merc, 0.1, 50.0)]
+        {
+            s.map_mut().projection =
+                if globe { rustgis_engine::map::Projection::Globe } else { rustgis_engine::map::Projection::WebMercator };
+            let camera = rustgis_engine::map::Camera { center, res, bearing: 0.0, pitch };
+            let t0 = std::time::Instant::now();
             let view = View { width: 480.0, height: 320.0, pixels_per_point: 1.0, camera, sky: false };
             let mut cm = s.map().clone();
             let cpu = render::render(&mut cm, &view).unwrap();
+            eprintln!("DBG {name} took {:?}", t0.elapsed());
             eprintln!("DBGPNG {name} {}", base64::engine::general_purpose::STANDARD.encode(cpu.pixmap.encode_png().unwrap()));
         }
         panic!("debug output above");
