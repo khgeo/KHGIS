@@ -5192,7 +5192,10 @@ impl RustGisApp {
             }
             "ui.radialMenu" => {
                 let r = &mut self.ws.radial;
-                r.disabled = !p.get("on").and_then(Value::as_bool).unwrap_or(r.disabled);
+                r.enabled = p.get("on").and_then(Value::as_bool).unwrap_or(!r.enabled);
+                if !r.enabled {
+                    r.close();
+                }
             }
             "ui.xray" => {
                 let x = &mut self.ws.xray;
