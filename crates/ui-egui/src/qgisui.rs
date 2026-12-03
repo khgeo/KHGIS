@@ -572,6 +572,7 @@ fn plugins_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(260.0);
     menu_item(ui, app, "plugin", "Manage and Install Plugins…", "ui.plugins", json!({"open": true}));
     menu_item(ui, app, "plugin_add", "Install Plugin From File…", "ui.installPlugin", Value::Null);
+    menu_item(ui, app, "extension", "Extensions…", "ui.extensions", json!({"open": true}));
     ui.separator();
     menu_item(ui, app, "geoprocessing", "QGIS Plugins & Tools…", "ui.qgisBridge", Value::Null);
     menu_item(ui, app, "python", "Python Console (Scripts)", "ui.pane.script", Value::Null);

@@ -231,7 +231,7 @@ mod tests {
         let mut app = app_with_prefs(&prefs);
         load(&mut app);
         // At its default.
-        assert!(!app.session.extensions().is_on("imagery"));
+        assert!(app.session.extensions().is_on("imagery"));
         assert!(app.session.notices.iter().any(|n| n.text.contains("extensions setting isn't a JSON object")));
         // Not written over by a change.
         set(&mut app, "imagery", true);
@@ -245,20 +245,22 @@ mod tests {
     }
 
     #[test]
-    fn the_app_starts_with_imagery_off_until_it_is_turned_on() {
+    fn the_app_starts_with_imagery_on_until_it_is_turned_off() {
         let prefs = Arc::new(Mutex::new(Vec::new()));
         let mut app = app_with_prefs(&prefs);
         load(&mut app);
         let tab = extensions::tab_id("imagery");
-        assert!(!crate::ribbon::tab_exists(&app, &tab));
-        assert!(app.run("raster.classify", json!({})).is_err_and(|e| e.contains("Imagery extension, which is off")));
+        // On from the start: LEE RS Lab classifies through it.
+        assert!(crate::ribbon::tab_exists(&app, &tab));
+        assert!(app.run("raster.classify", json!({})).is_err_and(|e| !e.contains("which is off")));
         // Nothing chosen yet: nothing written.
         persist(&mut app);
         assert!(prefs.lock().unwrap().is_empty());
-        set(&mut app, "imagery", true);
-        assert!(crate::ribbon::tab_exists(&app, &tab));
+        set(&mut app, "imagery", false);
+        assert!(!crate::ribbon::tab_exists(&app, &tab));
+        assert!(app.run("raster.classify", json!({})).is_err_and(|e| e.contains("Imagery extension, which is off")));
         persist(&mut app);
-        assert!(prefs.lock().unwrap().iter().any(|(k, v)| k == SETTING && v.contains("\"imagery\":true")));
+        assert!(prefs.lock().unwrap().iter().any(|(k, v)| k == SETTING && v.contains("\"imagery\":false")));
     }
 
     /// What was said of the AI Assistant, refusals (errors) apart.
