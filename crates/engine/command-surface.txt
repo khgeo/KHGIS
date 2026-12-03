@@ -317,6 +317,7 @@ layer.zoomTo layer?
 layout.activate name layout
 layout.addElement layout? kind frame? of? text? size? color? bold? italic? align? letterSpacing? rotation? wrap? valign? lineSpacing? case? font? fallback? title? subtitle? allClasses? hideOther? showNoData? exclude? layerOrder? columns? textSize? classLabels? sizes? showCounts? showLayerNames? orientation? ticks? tickSide? reverse? fill? width? radius? dash? dir? head? angle? length? image? path? layer? field? label? group? statistic? order? bars? other? stack? values? decimals? barColor? classes? labelAlign? mirror? max? hideLabels? barOutline? rows? fields? header? step? type? crs? short? mgrs? labels? style? tickLength? format? hemisphere? edges? labelOrientation? labelSize? off? name? direction? at? section? band? side? gap? thickness? unit? lineColor? lineWidth? min? guides? outline? units? divisions? subdivisions? divisionsBeforeZero? labelPosition? unitLabel? unitLabelPosition? fit? x? y? w? h? background?
 layout.addFrame layout? shape? points? map? x? y? w? h?
+layout.align layout? elements to
 layout.arrange layout? element to
 layout.arrangement favourite? save? arrangement? remove?
 layout.bivariateLegend layout? layer? x? y? size?
@@ -329,11 +330,13 @@ layout.frameZoom layout? element? frame? to? layer?
 layout.guides layout? x? y? clear?
 layout.import path? text?
 layout.move name? layout? to
+layout.moveElements layout? elements dx? dy?
 layout.new name? page? orientation? width? height? template?
 layout.page layout? page? orientation? width? height? decimal? color?
 layout.publication profile? extent? crs? name? title? subtitle? sources? reference? note? author? headings? locator? decimal? colorbar? veil? contextInLegend? northArrow? grid? scaleBar? legend? legendBox? style? paper? kicker? figures? accent? arrangement? coverage?
 layout.remove name? layout?
 layout.removeElement layout? element
+layout.removeElements layout? elements
 layout.rename name? layout? newName
 layout.save layout? path
 layout.series layout? layer nameField? frame? margin? off?

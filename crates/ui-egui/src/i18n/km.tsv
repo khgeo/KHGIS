@@ -2176,3 +2176,16 @@ Rows run along each field's longest side.	ជួររត់តាមជ្រ�
 Their own 3D shapes (CityGML, CityJSON)	រាង 3D ផ្ទាល់របស់វា (CityGML, CityJSON)
 Each object stands with its walls and roofs as the city model has them, instead of an extruded footprint	វត្ថុនីមួយៗឈរជាមួយជញ្ជាំង និងដំបូលដូចក្នុងគំរូទីក្រុង ជំនួសឲ្យប្លង់ដែលលើកឡើង
 Plant	ដំណាំ
+Align Left	តម្រឹមឆ្វេង
+Align Centre	តម្រឹមកណ្ដាល
+Align Right	តម្រឹមស្ដាំ
+Align Top	តម្រឹមលើ
+Align Middle	តម្រឹមពាក់កណ្ដាល
+Align Bottom	តម្រឹមក្រោម
+Distribute Horizontally	ចែកស្មើតាមទទឹង
+Distribute Vertically	ចែកស្មើតាមបណ្ដោយ
+Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc to stop	អូសស៊ុមផែនទីដើម្បីរំកិលផែនទី កង់កណ្ដុរដើម្បីពង្រីក ធាតុផ្សេងៗនៅនឹង · Esc ដើម្បីឈប់
+{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom	{w} × {h} មម · {zoom}% · អូសដើម្បីផ្លាស់ទី (Alt: មិនស្អិត), Shift ឬ Ctrl ចុចដើម្បីជ្រើសបន្ថែម, អូសលើទំព័រដើម្បីជ្រើសជាប្រអប់, Alt ចុច: ធាតុខាងក្រោម, អូសកណ្ដុរកណ្ដាលដើម្បីរំកិល, កង់ដើម្បីពង្រីក
+Add Area to Map	បន្ថែមតំបន់ទៅផែនទី
+Adds the study area's boundary to the map as an outlined layer, and zooms to it	បន្ថែមព្រំដែនតំបន់សិក្សាទៅផែនទីជាស្រទាប់គូសបន្ទាត់ ហើយពង្រីកទៅវា
+{name} is on the map.	{name} បាននៅលើផែនទីហើយ។

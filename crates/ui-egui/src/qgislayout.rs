@@ -38,8 +38,14 @@ fn on_selected(app: &mut RustGisApp, id: &str, extra: Value) {
         o.extend(e.clone());
     }
     if id == "layout.removeElement" {
-        if app.run_by_user(id, p).is_ok() {
-            app.layout.selected = None;
+        let all = app.layout.chosen();
+        let done = if all.len() > 1 {
+            app.run_by_user("layout.removeElements", json!({"layout": li, "elements": all})).is_ok()
+        } else {
+            app.run_by_user(id, p).is_ok()
+        };
+        if done {
+            app.layout.choose(Vec::new());
         }
     } else {
         let _ = app.run_by_user(id, p);
@@ -147,6 +153,35 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
             on_selected(app, id, extra);
             ui.close();
         }
+    }
+    ui.separator();
+    // Two or more selected (Shift- or Ctrl-click, or a box on the page): lined up or spread out.
+    let many = app.layout.chosen().len() > 1;
+    for (label, to) in [
+        ("Align Left", "left"),
+        ("Align Centre", "center"),
+        ("Align Right", "right"),
+        ("Align Top", "top"),
+        ("Align Middle", "middle"),
+        ("Align Bottom", "bottom"),
+        ("Distribute Horizontally", "distributeH"),
+        ("Distribute Vertically", "distributeV"),
+    ] {
+        if menu_row(ui, "", tl!(label), "", many).clicked() {
+            if let Some(li) = app.session.active_layout {
+                let all = app.layout.chosen();
+                let _ = app.run_by_user("layout.align", json!({"layout": li, "elements": all, "to": to}));
+            }
+            ui.close();
+        }
+    }
+    if menu_row(ui, "", tl!("Select All"), "", true).clicked() {
+        if let Some(li) = app.session.active_layout {
+            let all: Vec<u32> =
+                app.session.project.layouts.get(li).map(|l| l.elements.iter().rev().map(|e| e.id).collect()).unwrap_or_default();
+            app.layout.choose(all);
+        }
+        ui.close();
     }
 }
 

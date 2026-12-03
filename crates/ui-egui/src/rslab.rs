@@ -1312,6 +1312,41 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
     if app.ui.rslab.area_kind != 1 {
         ui.checkbox(&mut app.ui.rslab.clip, tl!("Clip to the area's shape"));
     }
+    // A chosen province, district or commune, or the view's box, as a layer on the map.
+    if app.ui.rslab.area_kind != 2
+        && ui
+            .button(tl!("Add Area to Map"))
+            .on_hover_text(tl!("Adds the study area's boundary to the map as an outlined layer, and zooms to it"))
+            .clicked()
+    {
+        add_area_to_map(app);
+    }
+}
+
+/// Adds the study area as an outlined layer (the boundary of the province, district or commune
+/// chosen, or the map view's box) and zooms to it.
+fn add_area_to_map(app: &mut RustGisApp) {
+    let a = match area(app) {
+        Ok(a) => a,
+        Err(e) => {
+            say(app, false, e);
+            return;
+        }
+    };
+    let feature = a.shape.clone().unwrap_or_else(|| {
+        let [x0, y0, x1, y1] = a.bbox;
+        json!({"type": "Feature", "properties": {"name": "map view"}, "geometry": {"type": "Polygon", "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]}})
+    });
+    let text = json!({"type": "FeatureCollection", "features": [feature]}).to_string();
+    let title = if a.place.is_empty() { tl!("Study area").to_string() } else { a.place.clone() };
+    let name = fresh(app, &title);
+    let Some(v) = now(app, "layer.addDataText", json!({"fileName": "study_area.geojson", "text": text, "name": name})) else { return };
+    let Some(id) = v["layer"].as_u64() else { return };
+    // Outlined, see-through, so the imagery under it shows.
+    let _ = now(app, "layer.color", json!({"layer": id, "color": "#00000000"}));
+    let _ = now(app, "layer.outline", json!({"layer": id, "color": "#E53935", "width": 1.6}));
+    let _ = now(app, "layer.zoomTo", json!({"layer": id}));
+    say(app, true, crate::i18n::fmt("{name} is on the map.", &[("name", &name)]));
 }
 
 pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {

@@ -1016,6 +1016,16 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
             // Select All is the text's while a text field has the focus, and is left alone where
             // there are no features to select: in a layout, in ModelBuilder and in a standalone
             // table's view.
+            // In a layout, it selects every item, as QGIS's Select All does.
+            if b.command == "select.all"
+                && !(typing || text_field || app.mb.shown())
+                && let Some(li) = app.session.active_layout
+            {
+                let all: Vec<u32> =
+                    app.session.project.layouts.get(li).map(|l| l.elements.iter().rev().map(|e| e.id).collect()).unwrap_or_default();
+                app.layout.choose(all);
+                continue;
+            }
             if b.command == "select.all" && select_all_left_alone(app, key_pane, typing || text_field) {
                 continue;
             }
@@ -1211,6 +1221,16 @@ fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pa
         // taps close together, are one step to undo.
         if id == "ui.layoutNudge" {
             let (dx, dy) = (p["dx"].as_f64().unwrap_or(0.0), p["dy"].as_f64().unwrap_or(0.0));
+            let all = app.layout.chosen();
+            if all.len() > 1
+                && let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
+            {
+                // Several selected: nudged together.
+                let key = app.layout.nudge_key(li, el, ctx.input(|i| i.time));
+                app.session.merge_undo(key);
+                let _ = app.run("layout.moveElements", json!({"layout": li, "elements": all, "dx": dx, "dy": dy}));
+                continue;
+            }
             if let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
                 && let Some((x, y)) =
                     app.session.project.layouts.get(li).and_then(|l| l.element(el)).filter(|e| !e.locked).map(|e| (e.x + dx, e.y + dy))
@@ -1297,6 +1317,10 @@ fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pa
                 .is_some_and(|el| app.session.project.layouts.get(li).is_some_and(|l| l.locked_in_removal(el).is_some()));
             if kept {
                 cannot_run(app, tl_raw!("Delete Element"), crate::layoutview::locked_delete());
+            } else if app.layout.chosen().len() > 1 {
+                let all = app.layout.chosen();
+                let _ = app.run("layout.removeElements", json!({"layout": li, "elements": all}));
+                app.layout.choose(Vec::new());
             } else if let Some(el) = app.layout.selected.take() {
                 let _ = app.run("layout.removeElement", json!({"layout": li, "element": el}));
             } else {
