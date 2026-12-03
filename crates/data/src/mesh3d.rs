@@ -149,9 +149,15 @@ impl Mesh3d {
                 let keep_cards = max.saturating_sub(rest.len()).max(max / 2).min(cards.len());
                 let mut rest = self.part(&rest);
                 rest.cluster(max - keep_cards);
-                let step = cards.len().div_ceil(keep_cards.max(1)).max(1);
-                let thinned: Vec<usize> =
-                    cards.iter().enumerate().filter(|(k, _)| (k / 2) % step == 0).map(|(_, &i)| i).take(keep_cards).collect();
+                // Evenly over the cards: pair `j` kept where the count kept so far steps up.
+                let pairs = cards.len().div_ceil(2);
+                let kept_pairs = (keep_cards / 2).max(1);
+                let thinned: Vec<usize> = cards
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| (k / 2 + 1) * kept_pairs / pairs > (k / 2) * kept_pairs / pairs)
+                    .map(|(_, &i)| i)
+                    .collect();
                 let cards = self.part(&thinned);
                 *self = rest;
                 self.append(cards);
