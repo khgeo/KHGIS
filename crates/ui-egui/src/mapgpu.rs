@@ -2156,6 +2156,48 @@ mod tests {
     use rustgis_engine::map::{Map, Marker, Renderer, Rgba, Symbol};
     use rustgis_engine::render::{self, Backend, RenderOutput, View};
 
+    #[test]
+    fn debug_models_gpu() {
+        use base64::Engine;
+        let _serial = one_at_a_time();
+        let mut s = rustgis_engine::Session::new(rustgis_engine::Project::default());
+        let glb = concat!(env!("CARGO_MANIFEST_DIR"), "/../../dbg/user.glb");
+        let bytes = std::fs::read(glb).unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let out = s.run("layer.modelLayer", &serde_json::json!({"data": data, "modelName": "User cashew"}));
+        eprintln!("DBG import: {:?}", out.as_ref().map(|v| v.to_string()));
+        let rid = out.unwrap()["layer"].as_u64().unwrap() as u32;
+        s.run("edit.enable", &serde_json::json!({"on": true})).unwrap();
+        let r = s.run("edit.addFeature", &serde_json::json!({"layer": rid, "geometry": {"type": "Point", "coordinates": [104.92, 11.55]}, "template": "Place"}));
+        eprintln!("DBG add {r:?}");
+        {
+            let l = s.map().layer(rid).unwrap();
+            let m = l.model.clone().unwrap();
+            let mm = m.mesh.clone().unwrap();
+            let unpacked = mm.mesh();
+            eprintln!("DBG mesh {} tris={} h={} unpack={:?} values={:?}", mm.name, mm.triangles, mm.height, unpacked.as_ref().map(|u| (u.positions.len(), u.triangles.len(), u.height())), (0..l.dataset.fields.len()).map(|f| l.dataset.value(0, f).to_string()).collect::<Vec<_>>());
+            eprintln!("DBG model at {:?}", m.at(&l.dataset, 0, m.columns(&l.dataset)));
+        }
+        for (name, scale) in [("s400", 400.0), ("s4000", 4000.0)] {
+            s.run("map.goToXY", &serde_json::json!({"lon": 104.92, "lat": 11.55, "scale": scale, "pitch": 0})).unwrap();
+            let view = View { width: 480.0, height: 320.0, pixels_per_point: 1.0, camera: s.map().camera, sky: false };
+            let mut cm = s.map().clone();
+            let cpu = render::render(&mut cm, &view).unwrap();
+            eprintln!("DBGPNG cpu_{name} {}", base64::engine::general_purpose::STANDARD.encode(cpu.pixmap.encode_png().unwrap()));
+            let mut m2 = s.map().clone();
+            if matches!(render::render_backend(&mut s.map().clone(), &view, Backend::GpuLive), Some(RenderOutput::Gpu(_))) {
+                if let Some(px) = gpu_render_offscreen_on(&mut m2, &view, wgpu::Backends::all()) {
+                    let p = std::env::temp_dir().join(format!("dbg_gpu_{name}.png"));
+                    image::save_buffer(&p, &px, 480, 320, image::ColorType::Rgba8).unwrap();
+                    eprintln!("DBGPNG gpu_{name} {}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(&p).unwrap()));
+                }
+            } else {
+                eprintln!("DBG {name}: cpu frame");
+            }
+        }
+        panic!("debug output above");
+    }
+
     fn world_view() -> View {
         View { width: 640.0, height: 400.0, pixels_per_point: 1.0, camera: Camera::world(), sky: false }
     }
