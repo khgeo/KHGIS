@@ -1325,7 +1325,7 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// Adds the study area as an outlined layer (the boundary of the province, district or commune
 /// chosen, or the map view's box) and zooms to it.
-fn add_area_to_map(app: &mut RustGisApp) {
+pub(crate) fn add_area_to_map(app: &mut RustGisApp) {
     let a = match area(app) {
         Ok(a) => a,
         Err(e) => {

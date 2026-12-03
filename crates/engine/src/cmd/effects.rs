@@ -241,6 +241,10 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .when(need_points)
             .params(r#"{"layer"?, "path"?: "*.glb|*.obj" (an OBJ's .mtl beside it gives its colours), "data"?: base64 of the file, "name"?: text, "height"?: metres (each point's model so tall; left out, the model's own height)} → the model, its triangles and height; every point of the layer stands as it (Rupa 3D Studio's exports, SketchUp's, Blender's)"#),
+        C::new("layer.modelLayer", "New 3D Model Layer", "Edit › 3D Models", model_layer)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
         C::new("layer.buildings3d", "Buildings in 3D", "Style › Extrusion", buildings3d)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
@@ -742,6 +746,72 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
 /// `layer.modelImport`: every point of a point layer stands as a model read from a `.glb` or
 /// `.obj` file (Rupa 3D Studio's exports among them), kept in the project. Textures are drawn as
 /// their average colour, and said.
+/// The fields of a layer made to place 3D models on, and its feature template.
+pub const MODEL_FIELDS: [&str; 4] = ["model", "growth", "height", "turn"];
+pub const PLACE_TEMPLATE: &str = "Place";
+
+fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_data::{Dataset, Field, FieldType};
+    use rustgis_map::models::{ModelKind, PointModel};
+    let imported = ps(p, "path").is_some() || ps(p, "data").is_some();
+    let base = ps(p, "modelName").filter(|_| imported).map_or_else(|| "3D Models".to_string(), |n| format!("3D {n}"));
+    let name = super::workflows::out_name(p, base)?;
+    let fields = vec![
+        Field::new(MODEL_FIELDS[0], FieldType::Text),
+        Field::new(MODEL_FIELDS[1], FieldType::Text),
+        Field::new(MODEL_FIELDS[2], FieldType::Real),
+        Field::new(MODEL_FIELDS[3], FieldType::Real),
+    ];
+    let ds = Dataset::new(name, GeometryType::Point, fields);
+    let before = s.active_layer;
+    let id = super::layer::add_dataset(s, ds);
+    let model = PointModel {
+        kind: ModelKind::Tree,
+        kind_field: (!imported).then(|| MODEL_FIELDS[0].to_string()),
+        height_field: Some(MODEL_FIELDS[2].to_string()),
+        rotation_field: Some(MODEL_FIELDS[3].to_string()),
+        growth_field: Some(MODEL_FIELDS[1].to_string()),
+        ..PointModel::default()
+    };
+    if let Some(l) = s.map_mut().layer_mut(id) {
+        l.model = Some(model);
+    }
+    let mut out = json!({"layer": id, "template": PLACE_TEMPLATE});
+    if imported {
+        let mut mp = json!({"layer": id});
+        for k in ["path", "data"] {
+            if let Some(v) = ps(p, k) {
+                mp[k] = json!(v);
+            }
+        }
+        if let Some(n) = ps(p, "modelName") {
+            mp["name"] = json!(n);
+        }
+        match s.run_part("layer.modelImport", &mp) {
+            Ok(r) => {
+                // The import keeps the fields of height and turn.
+                if let Some(m) = s.map_mut().layer_mut(id).and_then(|l| l.model.as_mut()) {
+                    m.height_field = Some(MODEL_FIELDS[2].to_string());
+                    m.rotation_field = Some(MODEL_FIELDS[3].to_string());
+                }
+                out["model"] = r;
+            }
+            Err(e) => {
+                // Nothing is left behind: the empty layer goes again.
+                let _ = s.run_part("layer.remove", &json!({"layer": id}));
+                s.active_layer = before;
+                return Err(e);
+            }
+        }
+    }
+    let defaults = if imported { json!({"turn": 0}) } else { json!({"model": "tree", "turn": 0}) };
+    s.run_part(
+        "edit.template",
+        &json!({"layer": id, "name": PLACE_TEMPLATE, "defaults": defaults, "description": "A 3D model where you click"}),
+    )?;
+    Ok(out)
+}
+
 fn model_import(s: &mut Session, p: &Value) -> CmdResult {
     use base64::Engine;
     use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel};

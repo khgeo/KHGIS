@@ -1387,6 +1387,16 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 .collect();
             p.line(&orbit, 1.3, amber);
         }
+        // A box and a tree standing on a patch of ground: 3D models placed on the map.
+        "models_3d" => {
+            p.fill(&[(2.0, 18.0), (12.0, 14.0), (22.0, 18.0), (12.0, 22.0)], teal.gamma_multiply(0.3));
+            p.fill(&[(4.0, 10.0), (9.0, 8.0), (9.0, 16.0), (4.0, 18.0)], p.tint(110));
+            p.fill(&[(9.0, 8.0), (14.0, 10.0), (14.0, 18.0), (9.0, 16.0)], p.tint(60));
+            p.closed(&[(4.0, 10.0), (9.0, 8.0), (14.0, 10.0), (14.0, 18.0), (9.0, 16.0), (4.0, 18.0)], 1.1, ink);
+            p.line(&[(9.0, 8.0), (9.0, 16.0)], 1.0, ink);
+            p.line(&[(18.0, 19.0), (18.0, 13.0)], 1.4, ink);
+            p.circle(18.0, 10.0, 3.6, Some(teal), Some((1.0, ink)));
+        }
         // A flat patch of ground seen at a slant, rings round its centre and a pin there: a
         // local scene (azimuthal equidistant about the view's centre).
         "local_scene" => {
@@ -1842,6 +1852,7 @@ pub const ALL: &[&str] = &[
     "new_layout",
     "auto_layout",
     "local_scene",
+    "models_3d",
     "toolbox",
     "tools",
     "geoprocessing",

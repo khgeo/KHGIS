@@ -67263,3 +67263,58 @@ fn several_layout_elements_move_align_and_go_together() {
     assert_eq!((out["deleted"].as_u64(), out["locked"].as_u64()), (Some(2), Some(1)));
     assert!(s.project.layouts[li].element(ids[1]).is_some(), "the locked one stays");
 }
+
+#[test]
+fn a_model_layer_takes_clicks_as_models_and_fields_take_a_rupa_model() {
+    use base64::Engine;
+    let mut s = Session::new(Project::default());
+    let out = s.run("layer.modelLayer", &json!({})).unwrap();
+    let id = out["layer"].as_u64().unwrap() as u32;
+    assert_eq!(out["template"], json!("Place"));
+    let l = s.map().layer(id).unwrap();
+    assert_eq!(l.name, "3D Models");
+    let m = l.model.clone().expect("models on its points");
+    assert_eq!(m.kind_field.as_deref(), Some("model"));
+    assert_eq!(m.rotation_field.as_deref(), Some("turn"));
+    assert_eq!(l.design.templates.len(), 1);
+    // A click with the template, changed to a cashew 12 years old, turned 30°.
+    s.run("edit.template", &json!({"layer": id, "name": "Place", "defaults": {"model": "cashew", "growth": "12", "turn": 30}})).unwrap();
+    s.run("edit.enable", &json!({"on": true})).unwrap();
+    s.run("edit.addFeature", &json!({"layer": id, "geometry": {"type": "Point", "coordinates": [104.92, 11.55]}, "template": "Place"}))
+        .unwrap();
+    let l = s.map().layer(id).unwrap();
+    assert_eq!(l.dataset.features.len(), 1);
+    assert_eq!(l.dataset.value(0, 0).to_string(), "cashew");
+    // A model of one's own (Rupa 3D Studio's export): its own layer, the model on every point.
+    let obj = "v -1 0 -1\nv 1 0 -1\nv 1 0 1\nv -1 0 1\nv 0 4 0\nf 1 2 5\nf 2 3 5\nf 3 4 5\nf 4 1 5\nf 1 2 3 4\n";
+    let data = base64::engine::general_purpose::STANDARD.encode(obj);
+    let out = s.run("layer.modelLayer", &json!({"data": data, "modelName": "Pagoda"})).unwrap();
+    let mid = out["layer"].as_u64().unwrap() as u32;
+    let l = s.map().layer(mid).unwrap();
+    assert_eq!(l.name, "3D Pagoda");
+    let m = l.model.clone().unwrap();
+    assert!(m.mesh.is_some() && m.kind_field.is_none() && m.rotation_field.as_deref() == Some("turn"));
+    // A file that isn't a model leaves no layer behind.
+    let layers = s.map().layers.len();
+    assert!(s.run("layer.modelLayer", &json!({"data": "bm90IGEgbW9kZWw=", "modelName": "Junk"})).is_err());
+    assert_eq!(s.map().layers.len(), layers);
+    // Planted in a field like the Rupa model's layer: the field's points are the pagoda.
+    let mut ds = rustgis_data::Dataset::new("Field", rustgis_data::GeometryType::Polygon, vec![]);
+    let (x0, y0, d) = (104.92, 11.55, 0.0002);
+    ds.push(
+        Some(rustgis_data::Geometry::Polygon(vec![vec![vec![
+            rustgis_geom::Coord::new(x0, y0),
+            rustgis_geom::Coord::new(x0 + d, y0),
+            rustgis_geom::Coord::new(x0 + d, y0 + d),
+            rustgis_geom::Coord::new(x0, y0 + d),
+            rustgis_geom::Coord::new(x0, y0),
+        ]]])),
+        vec![],
+    );
+    let fid = s.map_mut().add_dataset(ds);
+    let out = s.run("analysis.plantingPoints", &json!({"layer": fid, "spacing": 5.0, "like": mid})).unwrap();
+    let pid = out["layer"].as_u64().unwrap() as u32;
+    let m = s.map().layer(pid).unwrap().model.clone().expect("the pagoda");
+    assert!(m.mesh.is_some() && m.rotation_field.is_none());
+    assert!(s.run("analysis.plantingPoints", &json!({"layer": fid, "like": fid})).is_err(), "a layer without models");
+}

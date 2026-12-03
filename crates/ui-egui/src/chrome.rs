@@ -1489,6 +1489,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.pane.directions", "Directions", "Home › Navigate"),
     ("ui.pane.bookmarks", "Bookmarks Pane", "Home › Navigate › Bookmarks"),
     ("ui.pane.rslab", "LEE RS Lab", "Raster › LEE RS Lab"),
+    ("ui.pane.models3d", "3D Models: Place Models on the Map", "Edit › 3D Models"),
     ("ui.cambodia3d", "Open in Cambodia 3D", "View › Open in Cambodia 3D"),
     ("ui.theme", "Toggle Dark Mode", "Settings › Theme"),
     ("ui.themeFile", "Follow the System", "Settings › Theme"),

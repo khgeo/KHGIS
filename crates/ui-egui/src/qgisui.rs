@@ -444,6 +444,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     // Flat, globe (global scene) or local scene, and the celestial body the map is on.
     submenu_row(ui, "globe_view", tl!("Map View: 2D, Globe or Local Scene"), |ui| crate::ribbon::view_mode_menu(ui, app));
     submenu_row(ui, "planet", tl!("Celestial Body"), |ui| crate::ribbon::body_menu(ui, app));
+    menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);
     ui.separator();
@@ -485,6 +486,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::History, "Processing History", "ui.pane.history"),
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
+        (RightPane::Models3d, "3D Models", "ui.pane.models3d"),
         (RightPane::Script, "Python Console (Scripts)", "ui.pane.script"),
         (RightPane::Notebook, "Notebook", "ui.pane.notebook"),
         (RightPane::Sql, "SQL", "ui.pane.sql"),
@@ -906,6 +908,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "cambodia", "Add Cambodia Data", "ui.dialog", json!({"name": "cambodia"}), false);
             let lab = app.ui.right == Some(RightPane::RsLab);
             button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
+            let models = app.ui.right == Some(RightPane::Models3d);
+            button(ui, app, "models_3d", "3D Models: place trees, crops and Rupa 3D models", "ui.pane.models3d", Value::Null, models);
             button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);
         }
         "plugins" => {

@@ -2342,6 +2342,19 @@ fn view_tab(app: &mut RustGisApp, ui: &mut Ui) {
             on,
             false,
         );
+        // Trees, crops and Rupa 3D Studio's models, placed by clicking.
+        let models = app.ui.right == Some(RightPane::Models3d);
+        big(
+            ui,
+            app,
+            "models_3d",
+            "3D\nModels",
+            "Place 3D models on the map by clicking: Rupa 3D Studio's trees and crops, the built-in ones, or a model of your own.",
+            "ui.pane.models3d",
+            Value::Null,
+            models,
+            false,
+        );
         col(ui, |ui| {
             small(
                 ui,
