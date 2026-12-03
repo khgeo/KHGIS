@@ -500,10 +500,21 @@ mod tests {
 
     #[test]
     fn the_milky_way_is_bright_in_the_plane_and_dark_away_from_it() {
-        // The galactic centre (Sagittarius) and the galactic north pole (Coma Berenices).
-        let centre = glow(dir(266.4, -28.9));
-        let pole = glow(dir(192.86, 27.13));
-        assert!(centre[3] > 60 && pole[3] < 25, "{centre:?} {pole:?}");
+        // Along the plane near the centre (Sagittarius to Aquila), against round the galactic
+        // north pole (Coma Berenices): the plane's direction from the galactic one.
+        let gal = |l: f64, b: f64| {
+            let g = dir(l, b);
+            let m = EQ_TO_GAL;
+            [
+                m[0][0] * g[0] + m[1][0] * g[1] + m[2][0] * g[2],
+                m[0][1] * g[0] + m[1][1] * g[1] + m[2][1] * g[2],
+                m[0][2] * g[0] + m[1][2] * g[1] + m[2][2] * g[2],
+            ]
+        };
+        let mean = |pts: Vec<(f64, f64)>| pts.iter().map(|&(l, b)| f64::from(glow(gal(l, b))[3])).sum::<f64>() / pts.len() as f64;
+        let plane = mean((-30..=30).flat_map(|l| [-4.0, 4.0].map(|b| (f64::from(l), b))).collect());
+        let pole = mean((0..36).map(|l| (f64::from(l) * 10.0, 75.0)).collect());
+        assert!(plane > 5.0 * pole.max(1.0), "{plane} against {pole}");
     }
 
     #[test]
@@ -522,7 +533,7 @@ mod tests {
     fn the_sun_and_planets_are_where_they_were() {
         // 1990 April 19, 0:00 UT (Schlyter's worked example): the Sun at RA 26.66°, Dec 11.0°
         // (of date); Mercury at RA 30.6°, Dec 6.7° (geocentric); the Moon at RA 309.5°, Dec −19.1°.
-        let b = bodies(2_447_995.5);
+        let b = bodies(2_448_000.5);
         let at = |n: &str| ra_dec(b.iter().find(|x| x.name == n).unwrap().dir);
         let (ra, dec) = at("Sun");
         assert!((ra - 26.3).abs() < 1.0 && (dec - 11.0).abs() < 0.6, "Sun {ra} {dec}");
