@@ -2182,22 +2182,14 @@ mod tests {
             );
             eprintln!("DBG add {r:?}");
         }
-        for (name, scale) in [("s400", 400.0), ("s1500", 1500.0)] {
-            s.run("map.goToXY", &serde_json::json!({"lon": 104.92, "lat": 11.55, "scale": scale, "pitch": 0})).unwrap();
-            let view = View { width: 480.0, height: 320.0, pixels_per_point: 1.0, camera: s.map().camera, sky: false };
+        s.map_mut().projection = rustgis_engine::map::Projection::Globe;
+        let merc = rustgis_engine::geom::lonlat_to_merc(rustgis_engine::geom::Coord::new(104.92, 11.55));
+        for (name, res, pitch) in [("g400", 0.1, 0.0), ("g400t", 0.1, 50.0), ("g1500t", 0.4, 50.0)] {
+            let camera = rustgis_engine::map::Camera { center: merc, res, bearing: 0.0, pitch };
+            let view = View { width: 480.0, height: 320.0, pixels_per_point: 1.0, camera, sky: false };
             let mut cm = s.map().clone();
             let cpu = render::render(&mut cm, &view).unwrap();
-            eprintln!("DBGPNG cpu_{name} {}", base64::engine::general_purpose::STANDARD.encode(cpu.pixmap.encode_png().unwrap()));
-            let mut m2 = s.map().clone();
-            if matches!(render::render_backend(&mut s.map().clone(), &view, Backend::GpuLive), Some(RenderOutput::Gpu(_))) {
-                if let Some(px) = gpu_render_offscreen_on(&mut m2, &view, wgpu::Backends::all()) {
-                    let p = std::env::temp_dir().join(format!("dbg_gpu_{name}.png"));
-                    image::save_buffer(&p, &px, 480, 320, image::ColorType::Rgba8).unwrap();
-                    eprintln!("DBGPNG gpu_{name} {}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(&p).unwrap()));
-                }
-            } else {
-                eprintln!("DBG {name}: cpu frame");
-            }
+            eprintln!("DBGPNG {name} {}", base64::engine::general_purpose::STANDARD.encode(cpu.pixmap.encode_png().unwrap()));
         }
         panic!("debug output above");
     }
