@@ -759,8 +759,8 @@ fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
     let fields = vec![
         Field::new(MODEL_FIELDS[0], FieldType::Text),
         Field::new(MODEL_FIELDS[1], FieldType::Text),
-        Field::new(MODEL_FIELDS[2], FieldType::Real),
-        Field::new(MODEL_FIELDS[3], FieldType::Real),
+        Field::new(MODEL_FIELDS[2], FieldType::Double),
+        Field::new(MODEL_FIELDS[3], FieldType::Double),
     ];
     let ds = Dataset::new(name, GeometryType::Point, fields);
     let before = s.active_layer;
