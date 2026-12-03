@@ -1,0 +1,22 @@
+name: Debug UI
+on:
+  push:
+    branches: [debug-ui]
+permissions:
+  contents: read
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTFLAGS: -C linker=clang -C link-arg=-fuse-ld=mold
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mold mesa-vulkan-drivers libegl1 libgl1-mesa-dri
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: cargo run -q -p rustgis-ui-egui --release --example ui_shot -- dbg/shot.jsonl 2>&1 | tail -40 || true
+      - run: for f in /tmp/s*.png; do echo "DBGPNG $(basename $f .png) $(base64 -w0 $f)"; done || true
