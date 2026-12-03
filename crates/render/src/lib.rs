@@ -12772,8 +12772,9 @@ mod tests {
         assert_eq!(scene.clear, mesh::premul(cream));
         assert_eq!(tilt_sky(&m), (cream, cream), "no white mixed in");
         // A globe's light space (exports, a publication's locator) is the paper too; the
-        // interactive view keeps its dark sky.
+        // interactive view keeps its dark sky (its colour checked without the night sky over it).
         m.projection = rustgis_map::Projection::Globe;
+        m.view.effects.stars = false;
         let camera = Camera { center: Coord::new(0.0, 0.0), res: 200_000.0, bearing: 0.0, pitch: 0.0 };
         let corner = |m: &mut Map, sky: bool| {
             let pm = render(m, &View { camera, sky, ..view }).unwrap().pixmap;
@@ -18033,6 +18034,8 @@ mod tests {
             m.body = body.into();
             m.graticule = false;
             m.projection = rustgis_map::Projection::Globe;
+            // The glow, or the lack of it, against plain space (the Milky Way's light left out).
+            m.view.effects.stars = false;
             let camera = Camera { center: Coord::new(0.0, 0.0), res: 60_000.0, bearing: 0.0, pitch: 0.0 };
             let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: true };
             let g = Globe::new(&camera, 400.0, 400.0);

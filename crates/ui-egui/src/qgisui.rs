@@ -864,7 +864,7 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             let (id, params) = to(globe, "global");
             button(ui, app, "globe_view", "Globe: Global Scene (again for the flat map)", id, params, globe);
             let (id, params) = to(local, "local");
-            button(ui, app, "map", "Local Scene: flat, centred on the view (again for the flat map)", id, params, local);
+            button(ui, app, "local_scene", "Local Scene: flat, centred on the view (again for the flat map)", id, params, local);
             button(ui, app, "bookmark_new", "New Spatial Bookmark…", "ui.dialog", json!({"name": "bookmark"}), false);
             let b = app.ui.right == Some(RightPane::Bookmarks);
             button(ui, app, "bookmark", "Show Spatial Bookmarks", "ui.pane.bookmarks", Value::Null, b);
