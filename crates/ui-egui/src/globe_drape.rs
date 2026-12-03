@@ -78,8 +78,11 @@ struct Sprites {
 pub(crate) struct GlobeDrape {
     drape: Option<Drape>,
     sprites: Option<Sprites>,
-    /// The 3D models standing on the globe (`render::globe_models`), for the map they were found on.
-    models: Option<(DrapeKey, Vec<(Coord, render::Posed)>)>,
+    /// The 3D models standing on the globe (`render::globe_models`), for the map they were found
+    /// on, and each one's pictures as a texture (`None` for one of colours alone).
+    models: Option<(DrapeKey, Vec<render::Standing>, Vec<Option<egui::TextureId>>)>,
+    /// The models' pictures as textures, by the model they belong to (kept while it is).
+    skins: Vec<(std::sync::Arc<rustgis_engine::data::mesh3d::Mesh3d>, TextureHandle)>,
 }
 
 /// The most model triangles a moving globe draws in a frame: past it, every so many of each
@@ -94,6 +97,7 @@ impl GlobeDrape {
         self.drape = None;
         self.sprites = None;
         self.models = None;
+        self.skins.clear();
     }
 
     /// Makes sure the drape covers the `w × h` view, drawing it again when the view has turned
@@ -149,8 +153,33 @@ impl GlobeDrape {
             self.drape = Some(Drape { key, ppp: drape_ppp, res: detail, cam_res: res, tiles, built: time, patches });
         }
         // The models standing on it, found again when the map changes.
-        if self.models.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.models = Some((key, render::globe_models(map)));
+        if self.models.as_ref().is_none_or(|(k, ..)| *k != key) {
+            let models = render::globe_models(map);
+            // Their pictures, uploaded once a model.
+            let mut old = std::mem::take(&mut self.skins);
+            let mut kept: Vec<(std::sync::Arc<rustgis_engine::data::mesh3d::Mesh3d>, TextureHandle)> = Vec::new();
+            let mut textures = Vec::with_capacity(models.len());
+            for (_, _, skin) in &models {
+                let Some((sp, sk)) = skin.as_ref().and_then(|sp| Some((sp, sp.skin()?))) else {
+                    textures.push(None);
+                    continue;
+                };
+                if let Some((_, t)) = kept.iter().find(|(m, _)| std::sync::Arc::ptr_eq(m, &sp.mesh)) {
+                    textures.push(Some(t.id()));
+                    continue;
+                }
+                let tex = match old.iter().position(|(m, _)| std::sync::Arc::ptr_eq(m, &sp.mesh)) {
+                    Some(i) => old.swap_remove(i).1,
+                    None => {
+                        let img = egui::ColorImage::from_rgba_unmultiplied([sk.width as usize, sk.height as usize], &sk.rgba);
+                        ctx.load_texture("model_skin", img, TextureOptions::LINEAR)
+                    }
+                };
+                textures.push(Some(tex.id()));
+                kept.push((sp.mesh.clone(), tex));
+            }
+            self.skins = kept;
+            self.models = Some((key, models, textures));
         }
         // The atmosphere and lighting, drawn once for the background and the body (no
         // atmosphere off the Earth).
@@ -205,22 +234,33 @@ impl GlobeDrape {
         }
     }
 
-    /// The 3D models standing on the globe `g` in `rect`, far ones first, as coloured meshes.
+    /// The 3D models standing on the globe `g` in `rect`, far ones first, as meshes: their
+    /// pictures painted on them, the rest in their colours.
     fn model_meshes(&self, rect: Rect, g: &Globe, map: &Map) -> Vec<Mesh> {
-        let Some((_, models)) = self.models.as_ref().filter(|(_, m)| !m.is_empty()) else { return Vec::new() };
+        let Some((_, models, textures)) = self.models.as_ref().filter(|(_, m, _)| !m.is_empty()) else { return Vec::new() };
         let radius = rustgis_engine::geom::MERCATOR_R * map.body().ratio();
         let size = (f64::from(rect.width()), f64::from(rect.height()));
         let tris = render::globe_triangles(g, radius, models, size, MOVING_TRIANGLES);
         let mut out = Vec::new();
         let mut mesh = Mesh::default();
-        for (t, c) in tris {
-            if mesh.vertices.len() + 3 > MESH_VERTICES {
-                out.push(std::mem::take(&mut mesh));
+        let c32 = |c: Rgba| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), c.a());
+        for t in tris {
+            let painted = t.painted.and_then(|(mi, uv, tint)| Some((textures.get(mi).copied().flatten()?, uv, tint)));
+            let tex = painted.map_or(egui::TextureId::default(), |p| p.0);
+            // A mesh is one texture: a new one where the texture changes, or it is full.
+            if mesh.texture_id != tex || mesh.vertices.len() + 3 > MESH_VERTICES {
+                if !mesh.indices.is_empty() {
+                    out.push(std::mem::take(&mut mesh));
+                }
+                mesh = Mesh::with_texture(tex);
             }
-            let colour = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), c.a());
             let base = mesh.vertices.len() as u32;
-            for (x, y) in t {
-                mesh.vertices.push(Vertex { pos: pos2(rect.min.x + x, rect.min.y + y), uv: egui::epaint::WHITE_UV, color: colour });
+            for (k, (x, y)) in t.pts.into_iter().enumerate() {
+                let (uv, colour) = match painted {
+                    Some((_, uv, tint)) => (pos2(uv[k][0], uv[k][1]), c32(tint)),
+                    None => (egui::epaint::WHITE_UV, c32(t.colour)),
+                };
+                mesh.vertices.push(Vertex { pos: pos2(rect.min.x + x, rect.min.y + y), uv, color: colour });
             }
             mesh.indices.extend([base, base + 1, base + 2]);
         }

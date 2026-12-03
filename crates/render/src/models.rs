@@ -137,14 +137,34 @@ pub struct MeshInstance {
     pub tris: Posed,
     /// Metres it stands above the ground (a building part on its building).
     pub lift: f64,
+    /// Its pictures, for the drawings that paint them (the rest draw `tris`' colours).
+    pub skin: Option<SkinPose>,
+}
+
+/// A posed model's pictures: the model (its [`rustgis_data::mesh3d::Skin`]), and for each of
+/// the posed triangles its corners on the pictures (0 to 1) and the shaded colour they are
+/// multiplied by.
+#[derive(Clone)]
+pub struct SkinPose {
+    pub mesh: std::sync::Arc<rustgis_data::mesh3d::Mesh3d>,
+    pub uvs: std::sync::Arc<Vec<([[f32; 2]; 3], Rgba)>>,
+}
+
+impl SkinPose {
+    /// The model's pictures.
+    pub fn skin(&self) -> Option<&rustgis_data::mesh3d::Skin> {
+        self.mesh.skin.as_ref()
+    }
 }
 
 /// The light a model's faces are shaded by (east, north, up), from the north-west above.
 const MESH_LIGHT: [f64; 3] = [-0.35, 0.45, 0.82];
 
 /// A model's triangles turned `turn` degrees clockwise from north and scaled `k` times, each in its
-/// colour shaded by the way it faces the light (both sides lit, as leaves are).
-fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> Vec<([[f64; 3]; 3], Rgba)> {
+/// colour shaded by the way it faces the light (both sides lit, as leaves are); and, for a model
+/// with pictures, each one's corners on them and its tint, shaded the same.
+#[allow(clippy::type_complexity)]
+fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> (Vec<([[f64; 3]; 3], Rgba)>, Option<Vec<([[f32; 2]; 3], Rgba)>>) {
     let (c, s) = ((-turn).to_radians().cos(), (-turn).to_radians().sin());
     let l = (MESH_LIGHT[0] * MESH_LIGHT[0] + MESH_LIGHT[1] * MESH_LIGHT[1] + MESH_LIGHT[2] * MESH_LIGHT[2]).sqrt();
     let corner = |i: u32| -> Option<[f64; 3]> {
@@ -152,26 +172,30 @@ fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> Vec<([[f64; 
         let (x, y, z) = (f64::from(p[0]) * k, f64::from(p[1]) * k, f64::from(p[2]) * k);
         Some([x * c - y * s, x * s + y * c, z])
     };
-    mesh.triangles
-        .iter()
-        .zip(&mesh.colors)
-        .filter_map(|(t, col)| {
-            let (a, b, cc) = (corner(t[0])?, corner(t[1])?, corner(t[2])?);
-            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let v = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
-            let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-            let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            if !(len > 0.0 && len.is_finite()) {
-                return None;
-            }
-            if n[2] < 0.0 {
-                n = [-n[0], -n[1], -n[2]];
-            }
-            let lit = ((n[0] * MESH_LIGHT[0] + n[1] * MESH_LIGHT[1] + n[2] * MESH_LIGHT[2]) / len / l).max(0.0);
-            let colour = Rgba::new(col[0], col[1], col[2], 255).shade(0.62 + 0.45 * lit);
-            Some(([a, b, cc], colour))
-        })
-        .collect()
+    let skin = mesh.skin.as_ref().filter(|sk| sk.uvs.len() == mesh.triangles.len() && sk.tints.len() == mesh.triangles.len());
+    let mut tris = Vec::with_capacity(mesh.triangles.len());
+    let mut uvs = skin.map(|_| Vec::with_capacity(mesh.triangles.len()));
+    for (i, (t, col)) in mesh.triangles.iter().zip(&mesh.colors).enumerate() {
+        let (Some(a), Some(b), Some(cc)) = (corner(t[0]), corner(t[1]), corner(t[2])) else { continue };
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]];
+        let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if !(len > 0.0 && len.is_finite()) {
+            continue;
+        }
+        if n[2] < 0.0 {
+            n = [-n[0], -n[1], -n[2]];
+        }
+        let lit = 0.62 + 0.45 * ((n[0] * MESH_LIGHT[0] + n[1] * MESH_LIGHT[1] + n[2] * MESH_LIGHT[2]) / len / l).max(0.0);
+        tris.push(([a, b, cc], Rgba::new(col[0], col[1], col[2], 255).shade(lit)));
+        if let (Some(sk), Some(out)) = (skin, uvs.as_mut()) {
+            let uv = sk.uvs.get(i).copied().unwrap_or_default().map(|q| [f32::from(q[0]) / 65535.0, f32::from(q[1]) / 65535.0]);
+            let tint = sk.tints.get(i).copied().unwrap_or([255; 4]);
+            out.push((uv, Rgba::new(tint[0], tint[1], tint[2], 255).shade(lit)));
+        }
+    }
+    (tris, uvs)
 }
 
 /// The models of one's own of `model` on the points `geoms` of `ds` (the layer `name`) that `rows`
@@ -212,7 +236,8 @@ pub(crate) fn meshes(
     let c = model.columns(ds);
     let mut out = Vec::new();
     // Each model, size and turn posed once, shared by the points that stand so.
-    let mut posed_as: Vec<(std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed)> = Vec::new();
+    #[allow(clippy::type_complexity)]
+    let mut posed_as: Vec<(std::sync::Arc<rustgis_data::mesh3d::Mesh3d>, u64, u64, Posed, Option<SkinPose>)> = Vec::new();
     let (mut drawn, mut skipped) = (0usize, 0usize);
     for (row, g) in geoms.iter().enumerate() {
         if rows.get(row) != Some(&true) {
@@ -261,17 +286,19 @@ pub(crate) fn meshes(
             }
             drawn += mesh.triangles.len();
             let (hb, tb) = (height.to_bits(), turn.to_bits());
-            let tris = match posed_as.iter().find(|(m, h, t, _)| std::sync::Arc::ptr_eq(m, &mesh) && *h == hb && *t == tb) {
-                Some((.., t)) => t.clone(),
+            let (tris, skin) = match posed_as.iter().find(|(m, h, t, ..)| std::sync::Arc::ptr_eq(m, &mesh) && *h == hb && *t == tb) {
+                Some((.., t, sk)) => (t.clone(), sk.clone()),
                 None => {
-                    let t = std::sync::Arc::new(posed(&mesh, height / natural, turn));
+                    let (t, uvs) = posed(&mesh, height / natural, turn);
+                    let t = std::sync::Arc::new(t);
+                    let sk = uvs.map(|uvs| SkinPose { mesh: mesh.clone(), uvs: std::sync::Arc::new(uvs) });
                     if posed_as.len() < 512 {
-                        posed_as.push((mesh.clone(), hb, tb, t.clone()));
+                        posed_as.push((mesh.clone(), hb, tb, t.clone(), sk.clone()));
                     }
-                    t
+                    (t, sk)
                 }
             };
-            out.push(MeshInstance { at: p, m_per_unit: mpu, tris, lift: 0.0 });
+            out.push(MeshInstance { at: p, m_per_unit: mpu, tris, lift: 0.0, skin });
         }
     }
     if skipped > 0 {
@@ -285,43 +312,104 @@ pub(crate) fn meshes(
     out
 }
 
-/// The triangles of `instances` as paths, far to near, each with its colour: each corner put on
-/// screen by `project` (a point of the map, metres up) and each triangle's depth by `depth`
-/// (larger is nearer).
-pub(crate) fn mesh_paths(
+/// Draws the triangles of `instances` on `pm`, far to near: each corner put on screen (device
+/// pixels) by `project` (a point of the map, metres up) and each triangle's depth by `depth`
+/// (larger is nearer). A model's pictures are painted on its triangles, the clear parts of a
+/// leaf's card left out; the rest are filled in their colours.
+pub(crate) fn draw_meshes(
+    pm: &mut tiny_skia::Pixmap,
     instances: &[MeshInstance],
     project: impl Fn(Coord, f64) -> Option<(f32, f32)>,
     depth: impl Fn(Coord) -> f64,
-) -> Vec<(tiny_skia::Path, Rgba)> {
-    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::new();
-    for m in instances {
-        for (t, colour) in m.tris.iter() {
-            let corner = |q: &[f64; 3]| (Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
-            let pts: Option<Vec<(f32, f32)>> = t
-                .iter()
-                .map(|q| {
-                    let (c, z) = corner(q);
-                    project(c, z)
-                })
-                .collect();
-            let Some(pts) = pts else { continue };
-            let (Some(&a), Some(&b), Some(&c)) = (pts.first(), pts.get(1), pts.get(2)) else { continue };
+) {
+    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba, Option<(usize, usize)>)> = Vec::new();
+    for (mi, m) in instances.iter().enumerate() {
+        for (ti, (t, colour)) in m.tris.iter().enumerate() {
+            let corner = |q: &[f64; 3]| project(Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
+            let (Some(a), Some(b), Some(c)) = (corner(&t[0]), corner(&t[1]), corner(&t[2])) else { continue };
             let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
             let d = depth(Coord::new(m.at.x + mid[0] / m.m_per_unit, m.at.y + mid[1] / m.m_per_unit));
-            tris.push((d, [a, b, c], *colour));
+            tris.push((d, [a, b, c], *colour, m.skin.as_ref().map(|_| (mi, ti))));
         }
     }
     tris.sort_by(|a, b| a.0.total_cmp(&b.0));
-    tris.into_iter()
-        .filter_map(|(_, [a, b, c], colour)| {
-            let mut pb = tiny_skia::PathBuilder::new();
-            pb.move_to(a.0, a.1);
-            pb.line_to(b.0, b.1);
-            pb.line_to(c.0, c.1);
-            pb.close();
-            Some((pb.finish()?, colour))
-        })
-        .collect()
+    for (_, pts, colour, skinned) in tris {
+        let painted = skinned.and_then(|(mi, ti)| {
+            let sp = instances.get(mi)?.skin.as_ref()?;
+            Some((sp.skin()?, *sp.uvs.get(ti)?))
+        });
+        match painted {
+            Some((skin, (uv, tint))) => fill_textured(pm, pts, uv, skin, tint),
+            None => fill_triangle(pm, pts, colour),
+        }
+    }
+}
+
+/// A triangle (device pixels) filled in `colour`, its edges smoothed.
+fn fill_triangle(pm: &mut tiny_skia::Pixmap, [a, b, c]: [(f32, f32); 3], colour: Rgba) {
+    let mut pb = tiny_skia::PathBuilder::new();
+    pb.move_to(a.0, a.1);
+    pb.line_to(b.0, b.1);
+    pb.line_to(c.0, c.1);
+    pb.close();
+    if let Some(path) = pb.finish() {
+        pm.fill_path(&path, &crate::paint(colour, 1.0), tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+    }
+}
+
+/// A triangle (device pixels `p`) painted with its part of `skin` (its corners there `uv`, 0 to
+/// 1) multiplied by `tint`; the skin's holes (a leaf card's clear background) left out.
+pub(crate) fn fill_textured(
+    pm: &mut tiny_skia::Pixmap,
+    p: [(f32, f32); 3],
+    uv: [[f32; 2]; 3],
+    skin: &rustgis_data::mesh3d::Skin,
+    tint: Rgba,
+) {
+    let (w, h) = (pm.width() as i64, pm.height() as i64);
+    if p.iter().any(|q| !(q.0.is_finite() && q.1.is_finite())) {
+        return;
+    }
+    let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[2].0 - p[0].0) * (p[1].1 - p[0].1);
+    if area.abs() < 1e-6 {
+        return;
+    }
+    let lo_x = (p.iter().map(|q| q.0).fold(f32::INFINITY, f32::min).floor() as i64).max(0);
+    let hi_x = (p.iter().map(|q| q.0).fold(f32::NEG_INFINITY, f32::max).ceil() as i64).min(w - 1);
+    let lo_y = (p.iter().map(|q| q.1).fold(f32::INFINITY, f32::min).floor() as i64).max(0);
+    let hi_y = (p.iter().map(|q| q.1).fold(f32::NEG_INFINITY, f32::max).ceil() as i64).min(h - 1);
+    if lo_x > hi_x || lo_y > hi_y {
+        return;
+    }
+    let edge = |a: (f32, f32), b: (f32, f32), x: f32, y: f32| (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0);
+    let (tr, tg, tb) = (u32::from(tint.r()), u32::from(tint.g()), u32::from(tint.b()));
+    let stride = w as usize;
+    let data = pm.data_mut();
+    for y in lo_y..=hi_y {
+        let py = y as f32 + 0.5;
+        for x in lo_x..=hi_x {
+            let px = x as f32 + 0.5;
+            let w0 = edge(p[1], p[2], px, py) / area;
+            let w1 = edge(p[2], p[0], px, py) / area;
+            let w2 = 1.0 - w0 - w1;
+            if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                continue;
+            }
+            let u = w0 * uv[0][0] + w1 * uv[1][0] + w2 * uv[2][0];
+            let v = w0 * uv[0][1] + w1 * uv[1][1] + w2 * uv[2][1];
+            let c = skin.sample(u, v);
+            if c[3] < rustgis_data::mesh3d::Skin::CUT {
+                continue;
+            }
+            let i = (y as usize * stride + x as usize) * 4;
+            if let Some(out) = data.get_mut(i..i + 4) {
+                out[0] = (u32::from(c[0]) * tr / 255) as u8;
+                out[1] = (u32::from(c[1]) * tg / 255) as u8;
+                out[2] = (u32::from(c[2]) * tb / 255) as u8;
+                out[3] = 255;
+            }
+        }
+    }
 }
 
 /// One triangle (metres east, north and up) in colour `col`, shaded by the way it faces the light
@@ -422,27 +510,34 @@ pub(crate) fn local_models(
                 break;
             }
             placed += 1;
-            out.push((p, shape.clone()));
+            out.push((p, shape.clone(), None));
         }
     }
     out
 }
 
+/// A model standing on a globe's point (longitude/latitude): its triangles (metres east, north
+/// and up of it) in their shaded colours, and its pictures.
+pub type Standing = (Coord, Posed, Option<SkinPose>);
+
+/// A model's triangle on a globe's view: its corners (logical pixels), its colour, and where it
+/// has a picture, the model's place in the list and the triangle's corners on its skin and tint.
+pub struct GlobeTriangle {
+    pub pts: [(f32, f32); 3],
+    pub colour: Rgba,
+    pub painted: Option<(usize, [[f32; 2]; 3], Rgba)>,
+}
+
 /// The triangles of `models` (from [`local_models`]) standing on the globe `g` of a body
-/// `radius_m` metres round, in logical pixels of a view `size` across, far to near, each with its
-/// colour. Models over the horizon or off screen are left out; past `budget` triangles, every
-/// so many of each model's are kept (the view moving: drawn whole once it stops).
-pub fn globe_triangles(
-    g: &rustgis_map::Globe,
-    radius_m: f64,
-    models: &[(Coord, Posed)],
-    size: (f64, f64),
-    budget: usize,
-) -> Vec<([(f32, f32); 3], Rgba)> {
+/// `radius_m` metres round, in logical pixels of a view `size` across, far to near. Models over
+/// the horizon or off screen are left out; past `budget` triangles, every so many of each model's
+/// are kept (the view moving: drawn whole once it stops).
+pub fn globe_triangles(g: &rustgis_map::Globe, radius_m: f64, models: &[Standing], size: (f64, f64), budget: usize) -> Vec<GlobeTriangle> {
     let r = radius_m.max(1.0);
-    let seen: Vec<&(Coord, Posed)> = models
+    let seen: Vec<(usize, &Standing)> = models
         .iter()
-        .filter(|(at, posed)| {
+        .enumerate()
+        .filter(|(_, (at, posed, _))| {
             if !at.is_finite() || g.to_view(*at)[2] <= g.horizon() {
                 return false;
             }
@@ -453,11 +548,11 @@ pub fn globe_triangles(
             x > -m && y > -m && x < size.0 + m && y < size.1 + m
         })
         .collect();
-    let total: usize = seen.iter().map(|(_, p)| p.len()).sum();
+    let total: usize = seen.iter().map(|(_, (_, p, _))| p.len()).sum();
     let step = total.div_ceil(budget.max(1)).max(1);
-    let mut tris: Vec<(f64, [(f32, f32); 3], Rgba)> = Vec::with_capacity(total / step + 1);
-    for (at, posed) in seen {
-        for (t, colour) in posed.iter().step_by(step) {
+    let mut tris: Vec<(f64, GlobeTriangle)> = Vec::with_capacity(total / step + 1);
+    for (mi, (at, posed, skin)) in seen {
+        for (ti, (t, colour)) in posed.iter().enumerate().step_by(step) {
             let vs = t.map(|q| g.to_view_at(*at, q[0] / r, q[1] / r, q[2] / r));
             let pts = vs.map(|v| {
                 let (x, y) = g.project(v);
@@ -468,34 +563,34 @@ pub fn globe_triangles(
             }
             let mid =
                 [(vs[0][0] + vs[1][0] + vs[2][0]) / 3.0, (vs[0][1] + vs[1][1] + vs[2][1]) / 3.0, (vs[0][2] + vs[1][2] + vs[2][2]) / 3.0];
-            tris.push((g.eye_distance(mid), pts, *colour));
+            let painted = skin.as_ref().and_then(|sk| sk.uvs.get(ti)).map(|(uv, tint)| (mi, *uv, *tint));
+            tris.push((g.eye_distance(mid), GlobeTriangle { pts, colour: *colour, painted }));
         }
     }
     // Far to near.
     tris.sort_by(|a, b| b.0.total_cmp(&a.0));
-    tris.into_iter().map(|(_, t, c)| (t, c)).collect()
+    tris.into_iter().map(|(_, t)| t).collect()
 }
 
-/// [`globe_triangles`], all of them, as paths in device pixels (`ppp` a logical one).
-pub(crate) fn globe_paths(
+/// Draws [`globe_triangles`], all of them, on `pm` (device pixels, `ppp` a logical one), with
+/// their pictures.
+pub(crate) fn draw_globe(
+    pm: &mut tiny_skia::Pixmap,
     g: &rustgis_map::Globe,
     radius_m: f64,
-    models: &[(Coord, Posed)],
+    models: &[Standing],
     ppp: f64,
     size: (f64, f64),
-) -> Vec<(tiny_skia::Path, Rgba)> {
+) {
     let k = ppp as f32;
-    globe_triangles(g, radius_m, models, size, usize::MAX)
-        .into_iter()
-        .filter_map(|([a, b, c], colour)| {
-            let mut pb = tiny_skia::PathBuilder::new();
-            pb.move_to(a.0 * k, a.1 * k);
-            pb.line_to(b.0 * k, b.1 * k);
-            pb.line_to(c.0 * k, c.1 * k);
-            pb.close();
-            Some((pb.finish()?, colour))
-        })
-        .collect()
+    for t in globe_triangles(g, radius_m, models, size, usize::MAX) {
+        let pts = t.pts.map(|(x, y)| (x * k, y * k));
+        let skin = t.painted.and_then(|(mi, uv, tint)| Some((models.get(mi)?.2.as_ref()?.skin()?, uv, tint)));
+        match skin {
+            Some((skin, uv, tint)) => fill_textured(pm, pts, uv, skin, tint),
+            None => fill_triangle(pm, pts, t.colour),
+        }
+    }
 }
 
 /// City objects' own 3D shapes, unpacked and shaded once, by their layer's data, row and the
@@ -536,7 +631,7 @@ pub(crate) fn city_meshes(
             Some(t) => t,
             None => {
                 let Some(mesh) = rustgis_data::mesh3d::Mesh3d::unpack(text) else { continue };
-                let t: Posed = std::sync::Arc::new(posed(&mesh, 1.0, 0.0));
+                let t: Posed = std::sync::Arc::new(posed(&mesh, 1.0, 0.0).0);
                 if let Some(Some(k)) = kept.as_mut().map(|k| k.as_mut()) {
                     if k.len() >= MAX_CITY_KEPT {
                         k.clear();
@@ -565,7 +660,7 @@ pub(crate) fn city_meshes(
             *r = false;
         }
         let lift = x.base_metres_at(ds, row, c);
-        out.push(MeshInstance { at, m_per_unit: mpu, tris, lift: if lift.is_finite() { lift } else { 0.0 } });
+        out.push(MeshInstance { at, m_per_unit: mpu, tris, lift: if lift.is_finite() { lift } else { 0.0 }, skin: None });
     }
     (out, rest)
 }

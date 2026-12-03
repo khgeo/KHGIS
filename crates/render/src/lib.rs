@@ -4132,13 +4132,13 @@ fn extruded_shape(
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
 pub use effects::{RoofPiece, RoofSpec, TiltedWall, base_within, clip_near, roof_pieces, shadow_shift, tilted_shadow_quads, tilted_walls};
-pub use models::{MeshInstance, Posed, globe_triangles};
+pub use models::{GlobeTriangle, MeshInstance, Posed, SkinPose, Standing, globe_triangles};
 
 /// Every visible point layer's 3D models on a globe map, each on its point (longitude/latitude)
 /// with its triangles (metres east, north and up of it): the map view stands them on the globe
 /// with [`globe_triangles`] while it turns, as the settled frame does. Empty off the globe, and
 /// for a layer held in another system whose longitude/latitude copy no frame has made yet.
-pub fn globe_models(map: &Map) -> Vec<(Coord, Posed)> {
+pub fn globe_models(map: &Map) -> Vec<Standing> {
     if !map.projection.is_globe() {
         return Vec::new();
     }
@@ -4671,9 +4671,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
                     let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
                     Some((x as f32 * ppp, y as f32 * ppp))
                 };
-                for (p, c) in models::mesh_paths(&instances, project, |c| cam.ground_px(c).1) {
-                    target.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-                }
+                models::draw_meshes(target, &instances, project, |c| cam.ground_px(c).1);
             };
             if opacity < 1.0 {
                 let mut own = Pixmap::new(pm.width(), pm.height())?;
@@ -4712,9 +4710,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
                 let (x, y) = cam.project_raised(u, v, up, view.width, view.height).filter(|p| p.0.is_finite() && p.1.is_finite())?;
                 Some((x as f32 * ppp, y as f32 * ppp))
             };
-            for (p, c) in models::mesh_paths(&city, project, |c| cam.ground_px(c).1) {
-                target.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-            }
+            models::draw_meshes(target, &city, project, |c| cam.ground_px(c).1);
         };
         // Below 1, on a pixmap of its own laid over the map once, so the layer's back walls don't
         // show through its roofs.
@@ -6308,9 +6304,7 @@ fn render_frame(
                     if !matches!(labels_to, Labels::Shared) {
                         let standing = models::local_models(&layer.name, ds_ptr, model, &geoms, &rows);
                         let radius = rustgis_geom::MERCATOR_R * body;
-                        for (p, c) in models::globe_paths(g, radius, &standing, view.pixels_per_point, (view.width, view.height)) {
-                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-                        }
+                        models::draw_globe(dest.pixels(), g, radius, &standing, view.pixels_per_point, (view.width, view.height));
                     }
                 } else if let Some(model) = model {
                     // Stood up in perspective over a tilted view (`render_tilted`); on a flat one,
@@ -6330,9 +6324,7 @@ fn render_frame(
                             let (x, y) = ctx.px(c);
                             Some((x, y - (z * px_per_m) as f32))
                         };
-                        for (p, c) in models::mesh_paths(&instances, project, |c| f64::from(ctx.px(c).1)) {
-                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-                        }
+                        models::draw_meshes(dest.pixels(), &instances, project, |c| f64::from(ctx.px(c).1));
                     }
                 } else if let Some(a) = aggregate {
                     bins.add((w, h), ctx, &geoms, &rows, a);
@@ -6354,9 +6346,7 @@ fn render_frame(
                             let (x, y) = ctx.px(c);
                             Some((x, y - (z * px_per_m) as f32))
                         };
-                        for (p, c) in models::mesh_paths(&city, project, |c| f64::from(ctx.px(c).1)) {
-                            dest.fill_path(&p, &paint(c, 1.0), FillRule::Winding, Transform::identity(), None);
-                        }
+                        models::draw_meshes(dest.pixels(), &city, project, |c| f64::from(ctx.px(c).1));
                     }
                     // The diagrams go over the extruded polygons (#1596): after the spool draws them
                     // all, or straight after these.
@@ -12835,6 +12825,59 @@ mod tests {
         m.basemap = rustgis_map::Basemap::Paper;
         assert_eq!(m.palette(), m.basemap.palette(), "another basemap keeps its own colours");
         assert_ne!(tilt_sky(&m).0, cream);
+    }
+
+    #[test]
+    fn a_models_pictures_are_painted_and_its_clear_parts_left_out() {
+        // A leaf card 2 m tall, its picture green on the left half and clear on the right.
+        let (w, h) = (8u32, 8u32);
+        let mut rgba = Vec::new();
+        for _ in 0..h {
+            for x in 0..w {
+                rgba.extend(if x < 4 { [40, 200, 60, 255] } else { [0, 0, 0, 0] });
+            }
+        }
+        let q = |v: f32| (v * 65535.0) as u16;
+        let card = rustgis_data::mesh3d::Mesh3d {
+            positions: vec![[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 2.0], [-1.0, 0.0, 2.0]],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            colors: vec![[200, 0, 0, 255]; 2],
+            skin: Some(rustgis_data::mesh3d::Skin {
+                width: w,
+                height: h,
+                rgba,
+                uvs: vec![[[q(0.0), q(1.0)], [q(1.0), q(1.0)], [q(1.0), q(0.0)]], [[q(0.0), q(1.0)], [q(1.0), q(0.0)], [q(0.0), q(0.0)]]],
+                tints: vec![[255; 4]; 2],
+            }),
+        };
+        let mut m = Map::new("Map");
+        let at = Coord::new(104.92, 11.55);
+        let mut d = Dataset::new("card", GeometryType::Point, vec![]);
+        d.push(Some(Geometry::Point(at)), vec![]);
+        let id = m.add_dataset(d);
+        if let Some(l) = m.layer_mut(id) {
+            let mm = rustgis_map::models::MeshModel { name: "card".into(), data: card.pack(), triangles: 2, height: 2.0 };
+            l.model = Some(rustgis_map::models::PointModel { mesh: Some(mm), ..Default::default() });
+        }
+        let camera = Camera { center: lonlat_to_merc(at), res: 0.02, bearing: 0.0, pitch: 60.0 };
+        let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
+        let r = render(&mut m, &view).expect("a frame");
+        let px = |f: &dyn Fn(u8, u8, u8) -> bool| {
+            (0..300)
+                .flat_map(|x| (0..300).map(move |y| (x, y)))
+                .filter(|&(x, y)| r.pixmap.pixel(x, y).is_some_and(|c| f(c.red(), c.green(), c.blue())))
+                .count()
+        };
+        let green = px(&|r, g, b| g > 120 && u16::from(r) + 40 < u16::from(g) && b < 120);
+        let red = px(&|r, g, _| r > 120 && g < 60);
+        assert!(green > 200, "the picture painted ({green} green pixels)");
+        assert_eq!(red, 0, "not its plain colour");
+        // Its clear half is left out: the green stands on the left of the point only.
+        let right = (155..300)
+            .flat_map(|x| (0..300).map(move |y| (x, y)))
+            .filter(|&(x, y)| r.pixmap.pixel(x, y).is_some_and(|c| c.green() > 120 && c.red() < 100))
+            .count();
+        assert!(right < green / 10, "the card's clear half shows the ground ({right} of {green})");
     }
 
     #[test]
