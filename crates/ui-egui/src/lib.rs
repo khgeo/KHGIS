@@ -672,9 +672,6 @@ pub struct Services {
     pub copernicus_sign_in: Option<Box<dyn Fn(String, String, String, Slot<Result<String, String>>)>>,
 }
 
-/// The browser's local folders (`Services::local_folders`): a folder picked once is kept for
-/// later visits; its contents are listed by path (`""` the folder itself, `"a/b"` inside it).
-#[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
 /// A 3D model Rupa 3D Studio sent: its id, name, height in metres and faces.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SharedModel {
@@ -692,6 +689,9 @@ pub struct SharedModels {
     pub glb: Box<dyn Fn(String, Slot<Result<Vec<u8>, String>>)>,
 }
 
+/// The browser's local folders (`Services::local_folders`): a folder picked once is kept for
+/// later visits; its contents are listed by path (`""` the folder itself, `"a/b"` inside it).
+#[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
 pub struct LocalFolders {
     /// The folders connected before: (id, name) each.
     pub known: Box<dyn Fn(Slot<Result<Vec<(u32, String)>, String>>)>,
