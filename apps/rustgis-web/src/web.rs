@@ -1395,6 +1395,13 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
                 forget: Box::new(crate::webfolders::forget),
             }
         }),
+        shared_models: Some({
+            let (c1, c2) = (ctx.clone(), ctx.clone());
+            rustgis_ui_egui::SharedModels {
+                list: Box::new(move |slot| crate::sharedmodels::list(slot, c1.clone())),
+                glb: Box::new(move |id, slot| crate::sharedmodels::glb(id, slot, c2.clone())),
+            }
+        }),
         open_async: Some(Box::new(move |purpose: &str| {
             let inbox = open_inbox.clone();
             let notes = notes.clone();

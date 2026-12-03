@@ -2232,3 +2232,39 @@ Map View: 2D, Globe or Local Scene	ទិដ្ឋភាពផែនទី៖ 2D
 Globe: Global Scene (again for the flat map)	ពិភពលោក៖ ទិដ្ឋភាពសកល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
 Local Scene: flat, centred on the view (again for the flat map)	ទិដ្ឋភាពតំបន់៖ រាបស្មើ នៅកណ្តាលផែនទីដែលកំពុងមើល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
 Map view (flat, globe or local scene) and celestial body: {body}	ទិដ្ឋភាពផែនទី (រាបស្មើ ពិភពលោក ឬទិដ្ឋភាពតំបន់) និងរូបកាយសេឡេស្ទាល៖ {body}
+3D Models (Place Trees, Crops and Rupa 3D Models)	ម៉ូដែល 3D (ដាក់ដើមឈើ ដំណាំ និងម៉ូដែល Rupa 3D)
+3D Models: Place Models on the Map	ម៉ូដែល 3D៖ ដាក់ម៉ូដែលលើផែនទី
+3D Models: place trees, crops and Rupa 3D models	ម៉ូដែល 3D៖ ដាក់ដើមឈើ ដំណាំ និងម៉ូដែល Rupa 3D
+3D\nModels	ម៉ូដែល\n3D
+A .glb or .obj model (Rupa 3D Studio's Export › GLB, SketchUp's, Blender's), placed by clicking	ម៉ូដែល .glb ឬ .obj (នាំចេញ › GLB ពី Rupa 3D Studio, SketchUp, Blender) ដាក់ដោយការចុច
+Choose an area and a model, then click the map to stand the model there. Tilt the map to see them in 3D.	ជ្រើសតំបន់ និងម៉ូដែល រួចចុចលើផែនទី ដើម្បីដាក់ម៉ូដែលនៅទីនោះ។ ផ្អៀងផែនទី ដើម្បីមើលជា 3D។
+Click the Map to Place: {what}	ចុចលើផែនទី ដើម្បីដាក់៖ {what}
+Every model this tall, instead of each one's usual height	ម៉ូដែលទាំងអស់មានកម្ពស់នេះ ជំនួសកម្ពស់ធម្មតារបស់វា
+Fill Fields with the Model	បំពេញក្បាលដីដោយម៉ូដែល
+Fills every polygon of the active layer (none are selected)	បំពេញពហុកោណទាំងអស់នៃស្រទាប់សកម្ម (មិនបានជ្រើសណាមួយ)
+Fills the selected polygons of the active layer	បំពេញពហុកោណដែលបានជ្រើស នៃស្រទាប់សកម្ម
+From Rupa 3D Studio	ពី Rupa 3D Studio
+Go to the Area	ទៅកាន់តំបន់
+Import a Model File…	នាំចូលឯកសារម៉ូដែល…
+In Rupa 3D, Export › GLB, then import the file here.	ក្នុង Rupa 3D ចុច នាំចេញ › GLB រួចនាំចូលឯកសារនៅទីនេះ។
+Looking for models Rupa sent…	កំពុងរកម៉ូដែលដែល Rupa បានផ្ញើ…
+Make trees, rice, crops and objects there, then send or export them here	បង្កើតដើមឈើ ស្រូវ ដំណាំ និងវត្ថុនៅទីនោះ រួចផ្ញើ ឬនាំចេញមកទីនេះ
+None yet. In Rupa 3D, use Export › Send to Cambodia 3D and KHGIS, then Refresh.	មិនទាន់មានទេ។ ក្នុង Rupa 3D ចុច នាំចេញ › ផ្ញើទៅ Cambodia 3D និង KHGIS រួចចុច ផ្ទុកឡើងវិញ។
+On the map	នៅលើផែនទី
+Open Rupa 3D ↗	បើក Rupa 3D ↗
+Place 3D models on the map by clicking: Rupa 3D Studio's trees and crops, the built-in ones, or a model of your own.	ដាក់ម៉ូដែល 3D លើផែនទីដោយការចុច៖ ដើមឈើ និងដំណាំរបស់ Rupa 3D Studio ម៉ូដែលស្រាប់ ឬម៉ូដែលផ្ទាល់ខ្លួន។
+Put this model on a layer of its own and click the map to place it	ដាក់ម៉ូដែលនេះក្នុងស្រទាប់ផ្ទាល់ខ្លួន រួចចុចលើផែនទីដើម្បីដាក់វា
+Reading the model…	កំពុងអានម៉ូដែល…
+Select a polygon layer (fields, orchards) in the Layers panel first	សូមជ្រើសស្រទាប់ពហុកោណ (ស្រែ ចម្ការ) ក្នុងផ្ទាំងស្រទាប់ជាមុនសិន
+Size and Turn	ទំហំ និងការបង្វិល
+Stop Placing	ឈប់ដាក់
+Tilt the map so the models stand up (on the globe, a local scene first)	ផ្អៀងផែនទីឲ្យម៉ូដែលឈរឡើង (លើពិភពលោក ប្តូរជាទិដ្ឋភាពតំបន់ជាមុន)
+Turn	បង្វិល
+View in 3D	មើលជា 3D
+Zoom to the area chosen, its outline on the map	ពង្រីកទៅតំបន់ដែលបានជ្រើស ដោយបង្ហាញព្រំរបស់វាលើផែនទី
+{n} models on this layer. Undo takes the last one back.	មានម៉ូដែល {n} លើស្រទាប់នេះ។ មិនធ្វើវិញ នឹងដកម៉ូដែលចុងក្រោយចេញ។
+{n} models planted.	បានដាំម៉ូដែល {n}។
+Trees and crops (as Rupa 3D grows them)	ដើមឈើ និងដំណាំ (ដូចដែល Rupa 3D ដាំ)
+Simple models	ម៉ូដែលសាមញ្ញ
+Place It	ដាក់វា
+Place on the Map	ដាក់លើផែនទី

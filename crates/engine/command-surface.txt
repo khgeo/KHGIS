@@ -1,7 +1,7 @@
 analysis.interpolate layer field crs? cellSize? power? neighbors? name? ran?
 analysis.lineOfSight layer from to band? observerHeight? targetHeight? name?
 analysis.neighborhood lon lat radius layers? select?
-analysis.plantingPoints layer spacing? rowSpacing? angle? stagger? jitter? seed? model? growth? name?
+analysis.plantingPoints layer spacing? rowSpacing? angle? stagger? jitter? seed? model? growth? like? name?
 analysis.route layer from to costField? snapDistance? name?
 analysis.simulate layer count? seed? field? rate? name?
 analysis.suitability criteria name? ran?
@@ -279,6 +279,7 @@ layer.markerRotation layer? field counterclockwise?
 layer.mask layer? mask
 layer.model layer? model? field? height? heightField? rotationField? color? shadows? growth? growthField? mesh?
 layer.modelImport layer? path? data? name? height?
+layer.modelLayer name? path? data? modelName?
 layer.move layer? to
 layer.moveDown layer?
 layer.moveUp layer?

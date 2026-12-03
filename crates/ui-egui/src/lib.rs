@@ -86,6 +86,7 @@ pub use markerpick::{MarkerImage, marker_file_too_large};
 mod matchcount;
 mod measure_units;
 mod modelbuilder;
+mod modelspane;
 mod navui;
 mod nldiui;
 mod opendataui;
@@ -603,6 +604,9 @@ pub struct Services {
     /// Local folders the browser can read (Chrome, Edge), for the Browser panel; `None` on the
     /// desktop (which reads folders itself) and in browsers without folder access.
     pub local_folders: Option<LocalFolders>,
+    /// The 3D models Rupa 3D Studio sent to this browser (khgeo.github.io shares its storage
+    /// between Rupa, Cambodia 3D and KHGIS), for the 3D Models pane; `None` on the desktop.
+    pub shared_models: Option<SharedModels>,
     /// Opens a file picker for `"data"`, `"project"`, or `"shapefile"`; results land in `inbox`.
     /// Shapefile picks carry [`SHAPEFILE_PICK`] after sidecars are gathered into ZIPs.
     pub open_async: Option<Box<dyn Fn(&str)>>,
@@ -671,6 +675,23 @@ pub struct Services {
 /// The browser's local folders (`Services::local_folders`): a folder picked once is kept for
 /// later visits; its contents are listed by path (`""` the folder itself, `"a/b"` inside it).
 #[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
+/// A 3D model Rupa 3D Studio sent: its id, name, height in metres and faces.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SharedModel {
+    pub id: String,
+    pub name: String,
+    pub height: f64,
+    pub faces: u64,
+}
+
+/// Reads the models Rupa 3D Studio sent to this browser ([`Services::shared_models`]).
+pub struct SharedModels {
+    /// The models sent, newest first.
+    pub list: Box<dyn Fn(Slot<Result<Vec<SharedModel>, String>>)>,
+    /// One model's file (a GLB), by its id.
+    pub glb: Box<dyn Fn(String, Slot<Result<Vec<u8>, String>>)>,
+}
+
 pub struct LocalFolders {
     /// The folders connected before: (id, name) each.
     pub known: Box<dyn Fn(Slot<Result<Vec<(u32, String)>, String>>)>,
@@ -1051,6 +1072,8 @@ pub enum RightPane {
     Plugin,
     /// LEE RS Lab: imagery search, enhancement, classification and change (`rslab`).
     RsLab,
+    /// 3D Models: choose a model (built in, or Rupa 3D Studio's) and place it by clicking (`modelspane`).
+    Models3d,
 }
 
 /// A Unique Values field choice scoped to the layer and renderer that opened it.
@@ -1303,6 +1326,8 @@ pub struct UiState {
     pub khdata: khdata::State,
     /// LEE RS Lab, the built-in remote sensing lab.
     pub rslab: rslab::State,
+    /// The 3D Models pane: the model chosen, where clicks place it, Rupa 3D Studio's models.
+    pub models3d: modelspane::State,
     /// Overture Maps and Source Cooperative: choices, results and the request under way.
     pub catalogs: catalogsui::State,
     /// Search Open Data: the portal, the search under way and the datasets found.
@@ -1506,6 +1531,7 @@ impl Default for UiState {
             portals: Default::default(),
             khdata: Default::default(),
             rslab: Default::default(),
+            models3d: Default::default(),
             catalogs: Default::default(),
             opendata: Default::default(),
             embeddings: Default::default(),
@@ -4566,6 +4592,7 @@ impl RustGisApp {
             "ui.pane.webData" => toggle_right(&mut self.ui, RightPane::WebData),
             "ui.pane.bookmarks" => toggle_right(&mut self.ui, RightPane::Bookmarks),
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),
+            "ui.pane.models3d" => toggle_right(&mut self.ui, RightPane::Models3d),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
             "ui.cambodiaThemes" => {
                 // A province's (or district's) OpenStreetMap themes, downloaded in the background
@@ -7766,6 +7793,7 @@ impl RustGisApp {
         khdata::poll(self, ctx);
         bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
+        modelspane::poll(self);
         leelab::poll(self, ctx);
         rstools::poll(self, ctx);
         worldviewui::poll(self, ctx);
