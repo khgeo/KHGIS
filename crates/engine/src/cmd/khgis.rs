@@ -7,7 +7,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("khgis.autoLayout", "Auto Map Layout", "Publish › Layout", auto_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
+            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's), "arrangement"?: as layout.publication (where the locator, north arrow, legend and scale bar sit), "replace"?: a layout's name (the new layout takes its place and name, in one step, so trying styles one after another leaves one layout)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"|"buildings"] (default all but worship and buildings; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
@@ -425,6 +425,13 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         None => None,
         Some(x) => Some(super::topo::sheet_preset(x).ok_or_else(|| format!("preset is california, british or vintage, not '{x}'"))?),
     };
+    // The layout to take the place of, checked before anything is made.
+    let replace = match text("replace") {
+        Some(old) if !s.project.layouts.iter().any(|l| l.name == old) => {
+            return Err(format!("there is no layout named '{old}' to replace"));
+        }
+        other => other,
+    };
     let mut params = json!({
         "profile": text("profile").unwrap_or_else(|| "a4".into()),
         "style": text("style").or_else(|| preset.map(|p| p.layout_style.to_string())).unwrap_or_else(|| "panel".into()),
@@ -439,6 +446,9 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     });
     if let Some(note) = text("note") {
         params["note"] = json!(note);
+    }
+    if let Some(arrangement) = p.get("arrangement").filter(|a| !a.is_null()) {
+        params["arrangement"] = arrangement.clone();
     }
     if let Some(grid) = preset.and_then(|p| p.grid.map(|(style, color)| json!({"style": style, "color": color}))) {
         params["grid"] = grid;
@@ -475,6 +485,19 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
                 s.run("layout.arrange", &json!({"layout": name, "element": el, "to": "back"}))?;
             }
         }
+    }
+    let mut out = out;
+    if let Some(old) = replace
+        && let Some(i) = s.project.layouts.iter().position(|l| l.name == old)
+        && let Some(mut new) = s.project.layouts.pop()
+    {
+        // The new layout is the last; the old one is before it (the search found it there).
+        new.name = old.clone();
+        if let Some(slot) = s.project.layouts.get_mut(i) {
+            *slot = new;
+        }
+        s.active_layout = Some(i);
+        out["replaced"] = json!(old);
     }
     Ok(out)
 }
@@ -562,5 +585,21 @@ mod tests {
         let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
         assert!(text.contains("ប្រភពទិន្នន័យ"), "Khmer headings");
         assert!(text.contains("geoBoundaries"), "sources found from the layers");
+    }
+
+    #[test]
+    fn auto_layout_replaces_a_layout_in_its_place() {
+        let mut s = Session::new(crate::sample::cambodia_project(true));
+        s.run("khgis.autoLayout", &json!({"style": "classic"})).unwrap();
+        let n = s.project.layouts.len();
+        let i = n - 1;
+        let old = s.project.layouts[i].name.clone();
+        s.run("khgis.autoLayout", &json!({"style": "poster", "arrangement": "mirrored", "replace": old})).unwrap();
+        assert_eq!(s.project.layouts.len(), n, "one layout in place of the other");
+        assert_eq!(s.project.layouts[i].name, old);
+        assert_eq!(s.active_layout, Some(i));
+        let err = s.run("khgis.autoLayout", &json!({"replace": "No Such Layout"})).unwrap_err();
+        assert!(err.contains("No Such Layout"), "{err}");
+        assert_eq!(s.project.layouts.len(), n, "nothing made when the layout to replace is missing");
     }
 }

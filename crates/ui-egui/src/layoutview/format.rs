@@ -146,6 +146,11 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if app.ui.qgis_layout
         && let Some((li, l)) = layout.as_ref()
     {
+        // Its tabs: Items, and Auto Layout's gallery of finished layouts in several styles.
+        if super::auto::tabs(app, ui) {
+            super::auto::panel(app, ui, l, t);
+            return;
+        }
         super::items::items_list(app, ui, l, *li, t);
         ui.add_space(6.0);
         ui.label(egui::RichText::new(tl!("Item Properties")).font(semibold(13.0)));

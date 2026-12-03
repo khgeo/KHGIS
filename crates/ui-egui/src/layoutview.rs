@@ -11,6 +11,7 @@ use rustgis_engine::map::layout::{ElementKind, Layout, PT_PER_MM, frame_camera, 
 use serde_json::{Value, json};
 
 mod actions;
+pub(crate) mod auto;
 mod format;
 mod handles;
 mod interact;
@@ -157,6 +158,8 @@ pub struct LayoutView {
     /// The zoom and pan of the project's other layouts opened so far, by name.
     views: std::collections::HashMap<String, (f32, egui::Vec2)>,
     pub selected: Option<u32>,
+    /// The Auto Layout tab of the QGIS layout's right pane and what it is set to.
+    pub auto: auto::AutoForm,
     /// The other elements selected with it (Shift- or Ctrl-click, a box dragged on the page), for
     /// the `selected` they were added to: once another is selected some other way, they drop.
     pub extra: Vec<u32>,

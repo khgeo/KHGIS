@@ -546,6 +546,17 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.line(&[(6.5, 18.5), (13.0, 18.5)], 1.0, ink);
             p.plus_badge(19.0, 18.5);
         }
+        // A page laid out by itself: its map, title and lines, a four-point spark at its corner.
+        "auto_layout" => {
+            p.page(3.0, 2.0, 15.0, 20.0);
+            p.rect(5.5, 7.0, 10.0, 7.5, Some(p.tint(90)), Some((1.0, ink)), 0.0);
+            p.line(&[(5.5, 4.5), (12.5, 4.5)], 1.4, ink);
+            p.line(&[(5.5, 17.0), (11.0, 17.0)], 1.0, ink);
+            let (cx, cy) = (18.5, 17.5);
+            // Two thin diamonds across each other (each convex, as `fill` takes).
+            p.fill(&[(cx, cy - 5.0), (cx + 1.4, cy), (cx, cy + 5.0), (cx - 1.4, cy)], accent);
+            p.fill(&[(cx - 5.0, cy), (cx, cy - 1.4), (cx + 5.0, cy), (cx, cy + 1.4)], accent);
+        }
         "toolbox" => {
             p.rect(2.0, 8.0, 20.0, 13.0, Some(red), Some((1.3, ink)), 1.5);
             p.line(&[(8.0, 8.0), (8.0, 5.0), (16.0, 5.0), (16.0, 8.0)], 1.5, ink);
@@ -1811,6 +1822,7 @@ pub const ALL: &[&str] = &[
     "new_map",
     "map",
     "new_layout",
+    "auto_layout",
     "toolbox",
     "tools",
     "geoprocessing",
