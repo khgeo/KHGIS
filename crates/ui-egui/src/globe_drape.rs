@@ -78,13 +78,22 @@ struct Sprites {
 pub(crate) struct GlobeDrape {
     drape: Option<Drape>,
     sprites: Option<Sprites>,
+    /// The 3D models standing on the globe (`render::globe_models`), for the map they were found on.
+    models: Option<(DrapeKey, Vec<(Coord, render::Posed)>)>,
 }
+
+/// The most model triangles a moving globe draws in a frame: past it, every so many of each
+/// model's (the settled frame draws them all).
+const MOVING_TRIANGLES: usize = 150_000;
+/// The most vertices of one mesh: within 16-bit indices, which some screens' painters need.
+const MESH_VERTICES: usize = 60_000;
 
 impl GlobeDrape {
     /// Lets go of the textures (the map is no longer a globe).
     pub fn clear(&mut self) {
         self.drape = None;
         self.sprites = None;
+        self.models = None;
     }
 
     /// Makes sure the drape covers the `w × h` view, drawing it again when the view has turned
@@ -139,6 +148,10 @@ impl GlobeDrape {
                 .collect();
             self.drape = Some(Drape { key, ppp: drape_ppp, res: detail, cam_res: res, tiles, built: time, patches });
         }
+        // The models standing on it, found again when the map changes.
+        if self.models.as_ref().is_none_or(|(k, _)| *k != key) {
+            self.models = Some((key, render::globe_models(map)));
+        }
         // The atmosphere and lighting, drawn once for the background and the body (no
         // atmosphere off the Earth).
         let skey = (map.palette().0, map.body().is_earth());
@@ -184,9 +197,37 @@ impl GlobeDrape {
         for mesh in self.meshes(rect, &g) {
             painter.add(Shape::mesh(mesh));
         }
+        for mesh in self.model_meshes(rect, &g, map) {
+            painter.add(Shape::mesh(mesh));
+        }
         if let Some(s) = sprites {
             painter.image(s.over.id(), sprite_rect, full, Color32::WHITE);
         }
+    }
+
+    /// The 3D models standing on the globe `g` in `rect`, far ones first, as coloured meshes.
+    fn model_meshes(&self, rect: Rect, g: &Globe, map: &Map) -> Vec<Mesh> {
+        let Some((_, models)) = self.models.as_ref().filter(|(_, m)| !m.is_empty()) else { return Vec::new() };
+        let radius = rustgis_engine::geom::MERCATOR_R * map.body().ratio();
+        let size = (f64::from(rect.width()), f64::from(rect.height()));
+        let tris = render::globe_triangles(g, radius, models, size, MOVING_TRIANGLES);
+        let mut out = Vec::new();
+        let mut mesh = Mesh::default();
+        for (t, c) in tris {
+            if mesh.vertices.len() + 3 > MESH_VERTICES {
+                out.push(std::mem::take(&mut mesh));
+            }
+            let colour = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), c.a());
+            let base = mesh.vertices.len() as u32;
+            for (x, y) in t {
+                mesh.vertices.push(Vertex { pos: pos2(rect.min.x + x, rect.min.y + y), uv: egui::epaint::WHITE_UV, color: colour });
+            }
+            mesh.indices.extend([base, base + 1, base + 2]);
+        }
+        if !mesh.indices.is_empty() {
+            out.push(mesh);
+        }
+        out
     }
 
     /// The drape's meshes for the globe `g` in `rect`. A picture wholly behind the horizon has

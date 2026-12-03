@@ -247,15 +247,11 @@ fn stop(app: &mut RustGisApp) {
 /// Tilts the map to see the models standing; a globe becomes a local scene first (models stand
 /// on a flat map, not on the whole Earth).
 fn view_3d(app: &mut RustGisApp) {
-    if app.session.map().projection.is_globe()
-        && let Err(e) = app.run("map.viewMode", json!({"mode": "local"}))
-    {
-        app.session.notify(e, true);
-        return;
-    }
     if let Err(e) = app.run("map.setPitch", json!({"pitch": 60})) {
         app.session.notify(e, true);
     }
+    // A drag on the map then turns and tilts it about the models (Orbit, by the zoom buttons).
+    app.map.orbit = true;
 }
 
 fn heading(ui: &mut Ui, text: &str) {
@@ -279,13 +275,14 @@ pub(crate) fn pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let tilted = app.session.map().camera.pitch > 1.0;
         if ui
             .add(egui::Button::selectable(tilted, tl!("View in 3D")))
-            .on_hover_text(tl!("Tilt the map so the models stand up (on the globe, a local scene first)"))
+            .on_hover_text(tl!("Tilt the map so the models stand up, and turn on Orbit: drag the map to see them from any side"))
             .clicked()
         {
             if tilted {
                 if let Err(e) = app.run("map.setPitch", json!({"pitch": 0})) {
                     app.session.notify(e, true);
                 }
+                app.map.orbit = false;
             } else {
                 view_3d(app);
             }

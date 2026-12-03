@@ -349,6 +349,48 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             }
         }
         "zoom_world" => p.globe(12.0, 12.0, 9.0),
+        "tilt_more" | "tilt_less" => {
+            // The ground as a plane: leaning far back (more 3D) or nearly square (flatter), and
+            // a tree standing on it.
+            let plane: &[(f32, f32)] = if name == "tilt_more" {
+                &[(2.0, 21.0), (22.0, 21.0), (17.0, 13.0), (7.0, 13.0)]
+            } else {
+                &[(3.0, 22.0), (21.0, 22.0), (20.0, 11.0), (4.0, 11.0)]
+            };
+            p.fill(plane, p.tint(40));
+            p.closed(plane, 1.3, ink);
+            p.line(&[(12.0, 17.0), (12.0, 9.0)], 1.6, green);
+            p.circle(12.0, 6.5, 3.5, Some(green), None);
+            // Which way it tilts.
+            let (y0, y1) = if name == "tilt_more" { (9.0, 3.0) } else { (3.0, 9.0) };
+            p.line(&[(20.0, y0), (20.0, y1)], 1.5, accent);
+            let tip = if name == "tilt_more" { [(18.0, 5.0), (20.0, 2.5), (22.0, 5.0)] } else { [(18.0, 7.0), (20.0, 9.5), (22.0, 7.0)] };
+            p.line(&tip, 1.5, accent);
+        }
+        "turn_left" | "turn_right" => {
+            // A turning arrow round the view's centre.
+            p.circle(12.0, 12.0, 2.2, Some(ink), None);
+            if name == "turn_left" {
+                p.arc(12.0, 12.0, 8.0, -20.0, 250.0, 1.7, ink);
+                p.fill(&[(19.5, 6.0), (22.5, 10.5), (16.5, 10.5)], accent);
+            } else {
+                p.arc(12.0, 12.0, 8.0, -70.0, 200.0, 1.7, ink);
+                p.fill(&[(4.5, 6.0), (1.5, 10.5), (7.5, 10.5)], accent);
+            }
+        }
+        "orbit" => {
+            // A path round a tree, seen at a slant.
+            let ring: Vec<(f32, f32)> = (0..=32)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / 32.0;
+                    (12.0 + 10.0 * a.cos(), 16.0 + 4.0 * a.sin())
+                })
+                .collect();
+            p.line(&ring, 1.4, ink);
+            p.line(&[(12.0, 17.0), (12.0, 10.0)], 1.6, Color32::from_rgb(0x8B, 0x5A, 0x2B));
+            p.circle(12.0, 7.0, 4.0, Some(green), None);
+            p.circle(21.0, 18.0, 2.2, Some(accent), None);
+        }
         "zoom_in" | "zoom_out" => {
             p.magnifier(10.0, 10.0, 6.5);
             p.line(&[(7.0, 10.0), (13.0, 10.0)], 1.7, ink);
@@ -1755,6 +1797,11 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
 
 /// Every icon name, for the gallery test.
 pub const ALL: &[&str] = &[
+    "tilt_more",
+    "tilt_less",
+    "turn_left",
+    "turn_right",
+    "orbit",
     "select_item",
     "layer_properties",
     "folder",

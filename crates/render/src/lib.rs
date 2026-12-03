@@ -4132,7 +4132,37 @@ fn extruded_shape(
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
 pub use effects::{RoofPiece, RoofSpec, TiltedWall, base_within, clip_near, roof_pieces, shadow_shift, tilted_shadow_quads, tilted_walls};
-pub use models::MeshInstance;
+pub use models::{MeshInstance, Posed, globe_triangles};
+
+/// Every visible point layer's 3D models on a globe map, each on its point (longitude/latitude)
+/// with its triangles (metres east, north and up of it): the map view stands them on the globe
+/// with [`globe_triangles`] while it turns, as the settled frame does. Empty off the globe, and
+/// for a layer held in another system whose longitude/latitude copy no frame has made yet.
+pub fn globe_models(map: &Map) -> Vec<(Coord, Posed)> {
+    if !map.projection.is_globe() {
+        return Vec::new();
+    }
+    let scale = map.ground_res_at(&map.camera) / rustgis_geom::PIXEL_M;
+    let held = map.held_by_group(scale);
+    let mut out = Vec::new();
+    for layer in &map.layers {
+        let Some(model) = layer.model.as_ref().filter(|_| layer.geometry_type() == GeometryType::Point) else { continue };
+        if !layer.visible || !layer.in_scale_range(scale) || held.contains(&layer.id) {
+            continue;
+        }
+        let ds = &layer.dataset;
+        let geoms: Vec<Option<&Geometry>> = if ds.coord_crs() != rustgis_data::raster::Crs::LonLat {
+            layer.lonlat_cache().iter().map(Option::as_ref).collect()
+        } else {
+            ds.features.iter().map(|f| f.geometry.as_ref()).collect()
+        };
+        if geoms.is_empty() {
+            continue;
+        }
+        out.extend(models::local_models(&layer.name, ds, model, &geoms, &layer.drawn_rows(scale)));
+    }
+    out
+}
 
 /// Extruded features as GPU commands, relative to `origin`: the shadows they cast (when any
 /// do), then their roofs and walls, which the depth buffer sorts out. Walls carry their outward
@@ -8509,6 +8539,19 @@ fn render_globe_drape_drawn(map: &mut Map, view: &View, boxes: &[Extent], max_si
     }
     let max_side = f64::from(max_side.clamp(64, 8192));
     let projection = std::mem::replace(&mut map.projection, rustgis_map::Projection::WebMercator);
+    // 3D models stand on the globe over the drape (`globe_models`), not drawn flat into it.
+    let models: Vec<usize> = map
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.visible && l.model.is_some() && l.geometry_type() == GeometryType::Point)
+        .map(|(i, _)| i)
+        .collect();
+    for &i in &models {
+        if let Some(l) = map.layers.get_mut(i) {
+            l.visible = false;
+        }
+    }
     // Edits' and labels' places shown as these patches draw them, through longitude/latitude.
     map.note_shown_system();
     let (display, lock) = (map.label_display, map.label_lock.take());
@@ -8535,6 +8578,11 @@ fn render_globe_drape_drawn(map: &mut Map, view: &View, boxes: &[Extent], max_si
         // one at the Web Mercator limit is still stretched on to the pole (drape_mesh).
         if let Some(r) = render(map, &v) {
             out.push(DrapePatch { pixmap: r.pixmap, merc });
+        }
+    }
+    for &i in &models {
+        if let Some(l) = map.layers.get_mut(i) {
+            l.visible = true;
         }
     }
     map.projection = projection;
@@ -12787,6 +12835,34 @@ mod tests {
         m.basemap = rustgis_map::Basemap::Paper;
         assert_eq!(m.palette(), m.basemap.palette(), "another basemap keeps its own colours");
         assert_ne!(tilt_sky(&m).0, cream);
+    }
+
+    #[test]
+    fn a_moving_globe_stands_its_models_within_a_budget() {
+        let mut m = Map::new("Map");
+        m.projection = rustgis_map::Projection::Globe;
+        let at = Coord::new(104.92, 11.55);
+        let mut d = Dataset::new("trees", GeometryType::Point, vec![]);
+        for i in 0..20 {
+            d.push(Some(Geometry::Point(Coord::new(at.x + f64::from(i) * 1e-4, at.y))), vec![]);
+        }
+        let id = m.add_dataset(d);
+        if let Some(l) = m.layer_mut(id) {
+            l.model = Some(rustgis_map::models::PointModel { kind: rustgis_map::models::ModelKind::Tree, ..Default::default() });
+        }
+        m.camera = Camera { center: lonlat_to_merc(at), res: 0.5, bearing: 30.0, pitch: 60.0 };
+        let models = globe_models(&m);
+        assert_eq!(models.len(), 20, "every tree");
+        let g = Globe::new(&m.camera, 400.0, 300.0);
+        let all = globe_triangles(&g, rustgis_geom::MERCATOR_R, &models, (400.0, 300.0), usize::MAX);
+        assert!(!all.is_empty());
+        let some = globe_triangles(&g, rustgis_geom::MERCATOR_R, &models, (400.0, 300.0), all.len() / 3);
+        assert!(some.len() <= all.len() / 3 + 20 && !some.is_empty(), "{} of {}", some.len(), all.len());
+        // The drape leaves them out: they stand over it.
+        let boxes = g.drape_extents(400.0, 300.0, 0.25);
+        let v = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera: m.camera, sky: true };
+        assert!(!render_globe_drape(&mut m, &v, &boxes, 1024).is_empty());
+        assert!(m.layer(id).is_some_and(|l| l.visible), "shown again after");
     }
 
     #[test]

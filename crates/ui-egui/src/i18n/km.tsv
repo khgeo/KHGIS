@@ -2258,7 +2258,6 @@ Reading the model…	កំពុងអានម៉ូដែល…
 Select a polygon layer (fields, orchards) in the Layers panel first	សូមជ្រើសស្រទាប់ពហុកោណ (ស្រែ ចម្ការ) ក្នុងផ្ទាំងស្រទាប់ជាមុនសិន
 Size and Turn	ទំហំ និងការបង្វិល
 Stop Placing	ឈប់ដាក់
-Tilt the map so the models stand up (on the globe, a local scene first)	ផ្អៀងផែនទីឲ្យម៉ូដែលឈរឡើង (លើពិភពលោក ប្តូរជាទិដ្ឋភាពតំបន់ជាមុន)
 Turn	បង្វិល
 View in 3D	មើលជា 3D
 Zoom to the area chosen, its outline on the map	ពង្រីកទៅតំបន់ដែលបានជ្រើស ដោយបង្ហាញព្រំរបស់វាលើផែនទី
@@ -2299,3 +2298,10 @@ Neptune	ភពណិបទូន
 More Models	ម៉ូដែលផ្សេងទៀត
 Fill Fields	បំពេញក្បាលដី
 {name}: {n} triangles, {h} m tall. Click the map to place it.	{name}៖ ត្រីកោណ {n} កម្ពស់ {h} m។ ចុចលើផែនទីដើម្បីដាក់វា។
+Tilt the map so the models stand up, and turn on Orbit: drag the map to see them from any side	ផ្អៀងផែនទីឲ្យម៉ូដែលឈរឡើង ហើយបើកគោចរ៖ អូសផែនទីដើម្បីមើលវាពីគ្រប់ទិស
+Tilt: more 3D (hold to keep tilting)	ផ្អៀង៖ 3D ច្រើនជាង (សង្កត់ដើម្បីផ្អៀងបន្ត)
+Tilt: flatter (hold to keep tilting)	ផ្អៀង៖ រាបស្មើជាង (សង្កត់ដើម្បីផ្អៀងបន្ត)
+Turn left (hold to keep turning)	បង្វិលទៅឆ្វេង (សង្កត់ដើម្បីបង្វិលបន្ត)
+Turn right (hold to keep turning)	បង្វិលទៅស្តាំ (សង្កត់ដើម្បីបង្វិលបន្ត)
+Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again.	គោចរកំពុងបើក៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល។ ចុចដើម្បីរំកិលផែនទីវិញ។
+Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side	គោចរ៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល ដើម្បីមើលម៉ូដែល 3D ពីគ្រប់ទិស

@@ -368,6 +368,9 @@ pub struct MapView {
     /// Toasts made so far, numbering each for a steady id.
     pub toasts_made: u64,
     camera_moved: bool,
+    /// Orbit: a drag on the map turns and tilts the view about its centre instead of panning it,
+    /// to look at 3D models and buildings from any side (the 3D view buttons' Orbit).
+    pub orbit: bool,
     /// The last snap: its inputs (pointer, camera, undo depth) and where it snapped, if anywhere,
     /// so snapping runs only when one of them changes rather than every frame.
     snap: Option<([f64; 5], Option<Coord>)>,
@@ -514,6 +517,7 @@ impl Default for MapView {
             inline_frames: false,
             filling: false,
             drape_painted: false,
+            orbit: false,
             tilt_fade: None,
             label_map: Vec::new(),
             comets: Default::default(),
@@ -3094,6 +3098,14 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     if hover.is_some() && crate::nldiui::wants_click(app) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
     }
+    // Two fingers twisted turn the view, as on a phone's map.
+    if hover.is_some()
+        && let Some(turn) = ui.input(|i| i.multi_touch()).map(|t| -f64::from(t.rotation_delta).to_degrees()).filter(|t| t.abs() > 0.01)
+    {
+        turn_by(app, turn);
+        app.map.last_interaction = time;
+        app.map.camera_moved = true;
+    }
     // Wheel zoom about the pointer.
     if let Some(p) = hover {
         let scroll = ui.input(|i| i.smooth_scroll_delta.y + i.zoom_delta().ln() * 300.0);
@@ -3249,6 +3261,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             DragKind::CircleEdit
         } else if tool == Tool::EditVertices && crate::vertexedit::drag_start(app, rect, origin) {
             DragKind::Vertex
+        } else if app.map.orbit && !matches!(tool, Tool::Select | Tool::ZoomIn) && drag_shape(tool).is_none() {
+            // Orbit: the drag turns and tilts the view about its centre.
+            DragKind::Turn
         } else {
             match tool {
                 // A plugin's pick waiting for a box draws it.
@@ -4207,6 +4222,96 @@ fn navigation(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, 
             app.map.popup = None;
         }
         y += 38.0;
+    }
+    view_3d_buttons(app, ui, p, rect, t, y + 8.0);
+}
+
+/// Degrees a tap on a 3D view button tilts or turns the view; held, it goes on at
+/// [`VIEW_3D_SPEED`] degrees a second after [`VIEW_3D_HOLD`] seconds.
+const VIEW_3D_STEP: f64 = 15.0;
+const VIEW_3D_SPEED: f64 = 60.0;
+const VIEW_3D_HOLD: f64 = 0.35;
+
+/// The 3D view buttons under the zoom buttons, from `y`: Tilt (more 3D, flatter), Turn (left,
+/// right) and Orbit (a drag turns and tilts the view instead of panning), to look at 3D models
+/// from any side with a finger or a mouse alone.
+fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t: &Tokens, mut y: f32) {
+    let now = ui.input(|i| i.time);
+    let dt = f64::from(ui.input(|i| i.stable_dt)).clamp(0.0, 0.1);
+    let held_for = ui.input(|i| i.pointer.press_start_time()).map_or(0.0, |s| now - s);
+    for (icon, tip, tilt, turn) in [
+        ("tilt_more", "Tilt: more 3D (hold to keep tilting)", 1.0, 0.0),
+        ("tilt_less", "Tilt: flatter (hold to keep tilting)", -1.0, 0.0),
+        ("turn_left", "Turn left (hold to keep turning)", 0.0, -1.0),
+        ("turn_right", "Turn right (hold to keep turning)", 0.0, 1.0),
+    ] {
+        if y + 32.0 > rect.max.y - 60.0 {
+            return;
+        }
+        let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+        let resp = ui.interact(r, egui::Id::unique(("nav3d", icon)), Sense::click());
+        p.rect_filled(r, CornerRadius::same(8), if resp.hovered() { t.hover } else { t.ribbon });
+        p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        icons::paint(p, r.shrink(6.0), icon, t.icon, t.accent);
+        let down = resp.is_pointer_button_down_on();
+        let held = down && held_for > VIEW_3D_HOLD;
+        let step = if held {
+            VIEW_3D_SPEED * dt
+        } else if resp.on_hover_text(tl!(tip)).clicked() && held_for <= VIEW_3D_HOLD {
+            VIEW_3D_STEP
+        } else {
+            0.0
+        };
+        if step > 0.0 {
+            tilt_by(app, tilt * step);
+            turn_by(app, turn * step);
+            app.map.camera_moved = true;
+            app.map.last_interaction = now;
+            app.map.popup = None;
+            ui.ctx().request_repaint();
+        }
+        if down {
+            ui.ctx().request_repaint();
+        }
+        y += 38.0;
+    }
+    if y + 32.0 > rect.max.y - 60.0 {
+        return;
+    }
+    let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+    let resp = ui.interact(r, egui::Id::unique("nav3d_orbit"), Sense::click());
+    let on = app.map.orbit;
+    p.rect_filled(
+        r,
+        CornerRadius::same(8),
+        if on {
+            t.accent.gamma_multiply(0.35)
+        } else if resp.hovered() {
+            t.hover
+        } else {
+            t.ribbon
+        },
+    );
+    p.rect_stroke(
+        r,
+        CornerRadius::same(8),
+        Stroke::new(if on { 1.6 } else { 1.0 }, if on { t.accent } else { t.border_strong }),
+        egui::StrokeKind::Inside,
+    );
+    icons::paint(p, r.shrink(6.0), "orbit", t.icon, t.accent);
+    let tip = if on {
+        "Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again."
+    } else {
+        "Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side"
+    };
+    if resp.on_hover_text(tl!(tip)).clicked() {
+        app.map.orbit = !on;
+        // Seen from the side at once, the first time.
+        if app.map.orbit && app.session.map().camera.pitch < 1.0 {
+            tilt_by(app, 55.0);
+            app.map.camera_moved = true;
+            app.map.last_interaction = now;
+        }
     }
 }
 
