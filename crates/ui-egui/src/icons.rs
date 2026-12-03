@@ -1387,6 +1387,24 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 .collect();
             p.line(&orbit, 1.3, amber);
         }
+        // A flat patch of ground seen at a slant, rings round its centre and a pin there: a
+        // local scene (azimuthal equidistant about the view's centre).
+        "local_scene" => {
+            p.fill(&[(5.0, 9.0), (21.0, 9.0), (23.0, 20.0), (1.0, 20.0)], teal.gamma_multiply(0.35));
+            p.closed(&[(5.0, 9.0), (21.0, 9.0), (23.0, 20.0), (1.0, 20.0)], 1.2, ink);
+            let ring = |rx: f32, ry: f32| -> Vec<(f32, f32)> {
+                (0..=24)
+                    .map(|i| {
+                        let a = (i as f32 * 15.0).to_radians();
+                        (12.0 + rx * a.cos(), 14.5 + ry * a.sin())
+                    })
+                    .collect()
+            };
+            p.line(&ring(7.5, 3.6), 1.0, ink);
+            p.line(&ring(3.8, 1.8), 1.0, ink);
+            p.line(&[(12.0, 14.5), (12.0, 5.5)], 1.4, ink);
+            p.circle(12.0, 4.5, 2.2, Some(amber), None);
+        }
         // A ringed planet: the celestial body switcher.
         "planet" => {
             let ring = |a0: f32, a1: f32| -> Vec<(f32, f32)> {
@@ -1823,6 +1841,7 @@ pub const ALL: &[&str] = &[
     "map",
     "new_layout",
     "auto_layout",
+    "local_scene",
     "toolbox",
     "tools",
     "geoprocessing",
