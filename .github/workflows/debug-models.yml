@@ -1,0 +1,26 @@
+name: Debug models
+on:
+  push:
+    branches: [debug-*]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TERM_COLOR: never
+      RUSTFLAGS: -D warnings -C linker=clang -C link-arg=-fuse-ld=mold
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mold mesa-vulkan-drivers libegl1 libgl1-mesa-dri
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: true
+      - run: cargo test -p rustgis-ui-egui --lib --locked debug_models_gpu -- --nocapture || true
+      - run: gh api repos/khgeo/KHGIS/contributors?per_page=5 || true
+        env:
+          GH_TOKEN: ${{ github.token }}
