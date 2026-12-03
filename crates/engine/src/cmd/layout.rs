@@ -431,6 +431,12 @@ pub fn commands() -> Vec<C> {
             Ok(Value::Null)
         }).inputs(object_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .params(r#"{"layout"?, "element": id}"#),
+        C::new("layout.moveElements", "Move Elements", "Publish › Element", move_elements).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids], "dx"?: mm, "dy"?: mm} → the elements moved together (locked ones stay put, and are said)"#),
+        C::new("layout.removeElements", "Delete Elements", "Publish › Element", remove_elements).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids]} → how many were deleted (locked ones stay, and are said)"#),
+        C::new("layout.align", "Align Elements", "Publish › Element", align).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"layout"?, "elements": [ids] (two or more), "to": "left"|"center"|"right"|"top"|"middle"|"bottom" (their edges or centres in line with the outermost one's, as QGIS's Align Items)|"distributeH"|"distributeV" (evenly spaced across, or down, between the outermost two)}"#),
         C::new("layout.frameZoom", "Zoom Frame", "Publish › Map Frame", frame_zoom).inputs(frame_zoom_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layout"?, "element"?: frame id, "frame"?: (as element), "to"?: "view" (the map view's extent, bearing and pitch; the default)|"full"|"selection"|"layer", "layer"?}"#,
         ),
@@ -499,6 +505,149 @@ fn by_name(p: &Value) -> Value {
 fn active<'a>(s: &'a mut Session, p: &Value) -> Result<&'a mut Layout, String> {
     let i = index(s, p)?;
     s.project.layouts.get_mut(i).ok_or_else(|| "open a layout first".to_string())
+}
+
+/// The most elements one call moves, deletes or aligns.
+const MAX_SELECTED: usize = 10_000;
+
+/// The ids an `elements` list names, each once, in its order.
+fn element_ids(p: &Value) -> Result<Vec<u32>, String> {
+    let list = p.get("elements").and_then(Value::as_array).ok_or("elements is a list of element ids")?;
+    super::at_most("elements", "a call", list, MAX_SELECTED)?;
+    let mut out: Vec<u32> = Vec::with_capacity(list.len());
+    for v in list {
+        let id = v.as_u64().and_then(|v| u32::try_from(v).ok()).ok_or("elements is a list of element ids")?;
+        if !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    if out.is_empty() {
+        return Err("elements names no element".into());
+    }
+    Ok(out)
+}
+
+/// `layout.moveElements`: several elements moved together by the same offset, one undo step (a
+/// drag of a selection on the page). A locked element stays put; an id the layout lacks is refused.
+fn move_elements(s: &mut Session, p: &Value) -> CmdResult {
+    let ids = element_ids(p)?;
+    let (dx, dy) = (f(p, "dx").unwrap_or(0.0), f(p, "dy").unwrap_or(0.0));
+    if !(dx.is_finite() && dy.is_finite()) || dx.abs() > 10_000.0 || dy.abs() > 10_000.0 {
+        return Err("dx and dy are offsets in mm, up to 10,000".into());
+    }
+    let li = index(s, p)?;
+    let l = active(s, p)?;
+    if let Some(id) = ids.iter().find(|id| l.element(**id).is_none()) {
+        return Err(format!("no element {id}"));
+    }
+    let (mut moved, mut kept) = (Vec::new(), 0usize);
+    for id in &ids {
+        let Some(e) = l.element_mut(*id) else { continue };
+        if e.locked {
+            kept += 1;
+            continue;
+        }
+        e.x = (e.x + dx).clamp(-5000.0, 5000.0);
+        e.y = (e.y + dy).clamp(-5000.0, 5000.0);
+        moved.push(*id);
+    }
+    if kept > 0 {
+        s.notify(format!("Move Elements: {kept} locked element(s) stayed put"), false);
+    }
+    // A text moved can take its ink past the page's edge (#2703).
+    for id in &moved {
+        say_text_fit(s, li, *id, false);
+    }
+    Ok(json!({"moved": moved.len(), "locked": kept}))
+}
+
+/// `layout.removeElements`: several elements deleted at once, one undo step, a frame's surrounds
+/// with it as Delete Element does. A locked one stays, and is said.
+fn remove_elements(s: &mut Session, p: &Value) -> CmdResult {
+    let ids = element_ids(p)?;
+    let named = maps_layouts_name(&s.project);
+    let l = active(s, p)?;
+    let (mut gone, mut kept) = (0usize, 0usize);
+    for id in ids {
+        if l.element(id).is_none() {
+            // Already gone with a frame deleted before it.
+            continue;
+        }
+        if l.locked_in_removal(id).is_some() {
+            kept += 1;
+            continue;
+        }
+        if l.remove(id) {
+            gone += 1;
+        }
+    }
+    say_map_texts(s, &named);
+    if kept > 0 {
+        s.notify(format!("Delete Elements: {kept} locked element(s), or frames with locked surrounds, were kept"), false);
+    }
+    Ok(json!({"deleted": gone, "locked": kept}))
+}
+
+/// `layout.align`: elements lined up by an edge or centre with the outermost one, or spread evenly
+/// between the outermost two, as QGIS's Align and Distribute Items. Locked elements stay put.
+fn align(s: &mut Session, p: &Value) -> CmdResult {
+    let ids = element_ids(p)?;
+    if ids.len() < 2 {
+        return Err("align two or more elements".into());
+    }
+    let to = ps(p, "to").ok_or("to is left, center, right, top, middle, bottom, distributeH or distributeV")?.to_string();
+    let li = index(s, p)?;
+    let l = active(s, p)?;
+    let boxes: Vec<(u32, f64, f64, f64, f64)> = ids.iter().filter_map(|id| l.element(*id).map(|e| (*id, e.x, e.y, e.w, e.h))).collect();
+    if boxes.len() < 2 {
+        return Err("align two or more elements of this layout".into());
+    }
+    let min_x = boxes.iter().map(|b| b.1).fold(f64::INFINITY, f64::min);
+    let max_x = boxes.iter().map(|b| b.1 + b.3).fold(f64::NEG_INFINITY, f64::max);
+    let min_y = boxes.iter().map(|b| b.2).fold(f64::INFINITY, f64::min);
+    let max_y = boxes.iter().map(|b| b.2 + b.4).fold(f64::NEG_INFINITY, f64::max);
+    let mut place: Vec<(u32, f64, f64)> = Vec::new();
+    match to.as_str() {
+        "left" => place.extend(boxes.iter().map(|b| (b.0, min_x, b.2))),
+        "right" => place.extend(boxes.iter().map(|b| (b.0, max_x - b.3, b.2))),
+        "center" => place.extend(boxes.iter().map(|b| (b.0, (min_x + max_x) / 2.0 - b.3 / 2.0, b.2))),
+        "top" => place.extend(boxes.iter().map(|b| (b.0, b.1, min_y))),
+        "bottom" => place.extend(boxes.iter().map(|b| (b.0, b.1, max_y - b.4))),
+        "middle" => place.extend(boxes.iter().map(|b| (b.0, b.1, (min_y + max_y) / 2.0 - b.4 / 2.0))),
+        "distributeH" | "distributeV" => {
+            let across = to == "distributeH";
+            let mut sorted = boxes.clone();
+            sorted.sort_by(|a, b| if across { a.1.total_cmp(&b.1) } else { a.2.total_cmp(&b.2) });
+            // Equal gaps between them, the outermost two where they are.
+            let total: f64 = sorted.iter().map(|b| if across { b.3 } else { b.4 }).sum();
+            let span = if across { max_x - min_x } else { max_y - min_y };
+            let gap = (span - total) / (sorted.len() - 1) as f64;
+            let mut at = if across { min_x } else { min_y };
+            for b in &sorted {
+                place.push(if across { (b.0, at, b.2) } else { (b.0, b.1, at) });
+                at += (if across { b.3 } else { b.4 }) + gap;
+            }
+        }
+        other => return Err(format!("unknown alignment '{other}': left, center, right, top, middle, bottom, distributeH or distributeV")),
+    }
+    let mut kept = 0usize;
+    let mut moved = Vec::new();
+    for (id, x, y) in place {
+        let Some(e) = l.element_mut(id) else { continue };
+        if e.locked {
+            kept += 1;
+            continue;
+        }
+        (e.x, e.y) = (x.clamp(-5000.0, 5000.0), y.clamp(-5000.0, 5000.0));
+        moved.push(id);
+    }
+    if kept > 0 {
+        s.notify(format!("Align Elements: {kept} locked element(s) stayed put"), false);
+    }
+    for id in &moved {
+        say_text_fit(s, li, *id, false);
+    }
+    Ok(json!({"moved": moved.len()}))
 }
 
 fn element_id(p: &Value) -> Result<u32, String> {

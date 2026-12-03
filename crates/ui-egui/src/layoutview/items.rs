@@ -39,7 +39,7 @@ pub(super) fn items_list(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                     ui.label(egui::RichText::new(tl!("No items yet: add them from the Toolbox on the left")).small().color(t.text_dim));
                 }
                 for e in layout.elements.iter().rev() {
-                    let on = app.layout.selected == Some(e.id);
+                    let on = app.layout.chosen().contains(&e.id);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         let mut visible = e.visible;
@@ -77,7 +77,12 @@ pub(super) fn items_list(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                         );
                         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &name));
                         if resp.clicked() {
-                            app.layout.selected = Some(e.id);
+                            // Shift- or Ctrl-click adds it to the selection, or takes it out.
+                            if ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl) {
+                                app.layout.toggle(e.id);
+                            } else {
+                                app.layout.choose(vec![e.id]);
+                            }
                         }
                     });
                 }

@@ -157,6 +157,12 @@ pub struct LayoutView {
     /// The zoom and pan of the project's other layouts opened so far, by name.
     views: std::collections::HashMap<String, (f32, egui::Vec2)>,
     pub selected: Option<u32>,
+    /// The other elements selected with it (Shift- or Ctrl-click, a box dragged on the page), for
+    /// the `selected` they were added to: once another is selected some other way, they drop.
+    pub extra: Vec<u32>,
+    extra_with: Option<u32>,
+    /// The selection box being dragged on the page: where it started and where it is (mm).
+    band: Option<((f64, f64), (f64, f64))>,
     /// The selection the Format pane last opened for, by layout and element (ids are per layout):
     /// a new one opens it again, so closing the pane keeps the selection without the pane coming
     /// back by itself.
@@ -356,6 +362,37 @@ impl LayoutView {
         (self.zoom, self.pan) = self.views.remove(name).unwrap_or_default();
     }
 
+    /// Every element selected: the one whose properties show first, then the others.
+    pub fn chosen(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = self.selected.into_iter().collect();
+        if self.selected.is_some() && self.extra_with == self.selected {
+            v.extend(self.extra.iter().copied().filter(|id| Some(*id) != self.selected));
+        }
+        v
+    }
+
+    /// Selects `ids`, the first's properties shown (none selected for an empty list).
+    pub fn choose(&mut self, ids: Vec<u32>) {
+        let mut it = ids.into_iter();
+        self.selected = it.next();
+        self.extra = it.collect();
+        self.extra.dedup();
+        self.extra_with = self.selected;
+    }
+
+    /// Adds `id` to the selection, or takes it out when it is in it (Shift- or Ctrl-click).
+    pub fn toggle(&mut self, id: u32) {
+        let mut now = self.chosen();
+        if let Some(i) = now.iter().position(|x| *x == id) {
+            now.remove(i);
+            self.choose(now);
+        } else {
+            // The one added shows its properties.
+            now.insert(0, id);
+            self.choose(now);
+        }
+    }
+
     /// Stops drawing a polygon or lasso frame, or navigating map frames (Esc).
     pub fn cancel_tool(&mut self) {
         self.navigate = false;
@@ -406,6 +443,11 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     if app.layout.selected.is_some_and(|id| layout.element(id).is_none()) {
         app.layout.selected = None;
+    }
+    // Elements deleted since drop out of the selection.
+    if app.layout.extra.iter().any(|id| layout.element(*id).is_none()) {
+        let keep: Vec<u32> = app.layout.chosen().into_iter().filter(|id| layout.element(*id).is_some()).collect();
+        app.layout.choose(keep);
     }
     // Selecting an element shows its properties in the Format pane (#516). The pane is drawn
     // before the page, so it shows them from the next frame.
@@ -620,6 +662,29 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         let rot = layout.element(dragged).map_or(0.0, |e| e.rotation());
         painter.add(egui::Shape::closed_line(turned_corners(page, s, r, rot).to_vec(), Stroke::new(1.5, accent)));
     }
+    // The others selected: their boxes, without handles, moved with the drag when it moves them.
+    let group_shift = match (app.layout.drag, pointer) {
+        (Some(Drag::Move(id, _)), Some(p)) if app.layout.chosen().len() > 1 && app.layout.chosen().contains(&id) => {
+            drag_landing(&app.layout, ui, &layout, s, to_mm(page, s, p))
+                .and_then(|(_, (x, y, _, _), _, _)| layout.element(id).map(|e| (x - e.x, y - e.y)))
+        }
+        _ => None,
+    };
+    for id in app.layout.chosen().into_iter().skip(1) {
+        let Some(e) = layout.element(id) else { continue };
+        let (dx, dy) = if e.locked { (0.0, 0.0) } else { group_shift.unwrap_or((0.0, 0.0)) };
+        let [lt, rt, rb, lb] = turned_corners(page, s, (e.x + dx, e.y + dy, e.w, e.h), e.rotation());
+        painter.extend(egui::Shape::dashed_line(&[lt, rt, rb, lb, lt], Stroke::new(1.2, accent), 5.0, 3.0));
+        if e.locked {
+            crate::icons::paint(&painter, Rect::from_center_size(rt, vec2(14.0, 14.0)), "lock", accent, accent);
+        }
+    }
+    // The selection box being dragged.
+    if let Some((a, b)) = app.layout.band {
+        let r = Rect::from_two_pos(to_screen(page, s, a), to_screen(page, s, b));
+        painter.rect_filled(r, 0.0, accent.gamma_multiply(0.12));
+        painter.rect_stroke(r, 0.0, Stroke::new(1.0, accent), egui::StrokeKind::Middle);
+    }
     if let Some(e) = app.layout.selected.and_then(|id| layout.element(id)) {
         let r = Rect::from_min_max(to_screen(page, s, (e.x, e.y)), to_screen(page, s, (e.x + e.w, e.y + e.h)));
         // A turned text's box turned with it.
@@ -694,12 +759,14 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let hint = match app.layout.tool {
         Some("polygon") => tl!("Click the frame's corners · double-click to finish · Esc to stop").to_string(),
         Some(_) => tl!("Drag the frame's outline · Esc to stop").to_string(),
-        None if app.layout.navigate => tl!("Drag a map frame to pan its map, wheel to zoom it · Esc to stop").to_string(),
+        None if app.layout.navigate => {
+            tl!("Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc to stop").to_string()
+        }
         None if app.layout.selected.is_some_and(|id| locked(&layout, id)) => {
             tl!("Locked: unlock it in the Format pane to move or change it").to_string()
         }
         None => crate::i18n::fmt(
-            "{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Alt-click: the item below, Shift-drag a map frame to pan it, wheel to zoom",
+            "{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom",
             &[
                 ("w", &format!("{:.0}", layout.width)),
                 ("h", &format!("{:.0}", layout.height)),

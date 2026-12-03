@@ -14,8 +14,10 @@ pub(super) enum Drag {
     Resize(u32, usize, (f64, f64)),
     /// Panning a map frame's map.
     PanFrame(u32, (f64, f64)),
-    /// Panning the page view.
+    /// Panning the page view (the middle button, or Space held).
     Pan,
+    /// Dragging a selection box from a page point (mm).
+    Band((f64, f64)),
     /// Drawing a lasso frame.
     Lasso,
     /// Dragging a new guide out of a ruler: vertical (from the left ruler) or horizontal.
@@ -187,7 +189,7 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
             _ if matches!(app.layout.drag, Some(Drag::PanFrame(..))) => ui.ctx().set_cursor_icon(CursorIcon::Grabbing),
             _ if navigating => ui.ctx().set_cursor_icon(CursorIcon::Grab),
             _ if matches!(app.layout.drag, Some(Drag::Move(..))) => ui.ctx().set_cursor_icon(CursorIcon::Move),
-            _ if app.layout.drag.is_none() && app.layout.tool.is_none() && {
+            _ if app.layout.drag.is_none() && app.layout.tool.is_none() && !app.layout.navigate && {
                 let (x, y) = to_mm(page, s, p);
                 layout.hit(x, y).is_some_and(|id| !locked(layout, id))
             } =>
@@ -211,8 +213,16 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
     {
         // Alt-click (as QGIS's): the element under the one selected there, round to the top again,
         // so boxes drawn over each other can each be picked.
-        let alt = ui.input(|i| i.modifiers.alt);
-        app.layout.selected = if alt { layout.hit_below(p.0, p.1, app.layout.selected) } else { layout.hit(p.0, p.1) };
+        let (alt, more) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl));
+        if more {
+            // Shift- or Ctrl-click (as QGIS's): the item added to the selection, or taken out of it.
+            if let Some(id) = layout.hit(p.0, p.1) {
+                app.layout.toggle(id);
+            }
+        } else {
+            let hit = if alt { layout.hit_below(p.0, p.1, app.layout.selected) } else { layout.hit(p.0, p.1) };
+            app.layout.choose(hit.into_iter().collect());
+        }
         // A click on the element already selected brings back the pane closed over it; one on the
         // bare page opens it on the page's own settings (QGIS's layout properties).
         if app.layout.selected.is_some_and(|id| app.layout.formatted == Some((li, id)))
@@ -259,6 +269,8 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
         let p = to_mm(page, s, origin);
         // Navigating, a map frame pans as Shift-dragging one does; its handles stay put.
         let shift = ui.input(|i| i.modifiers.shift) || app.layout.navigate;
+        // The middle button, or Space held, pans the page wherever it is pressed.
+        let pans_page = ui.input(|i| i.pointer.middle_down() || i.key_down(egui::Key::Space));
         let handle = handle_at(app, layout, page, s, origin);
         let ruler = ruler_at(&app.layout, resp.rect, origin);
         let guide = guide_at(layout, page, s, origin);
@@ -269,6 +281,7 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
             element_angle(layout, id).map(|a| Drag::Rotate(id, a, screen_angle(c, origin)))
         } else {
             match (ruler, handle, guide, layout.hit(p.0, p.1)) {
+                _ if pans_page => Some(Drag::Pan),
                 (Some(vertical), ..) => Some(Drag::NewGuide(vertical)),
                 (None, Some((id, h)), ..) => Some(Drag::Resize(id, h, p)),
                 (None, None, Some((vertical, i)), _) => Some(Drag::Guide(vertical, i)),
@@ -287,17 +300,31 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                     app.layout.selected = Some(id);
                     Some(Drag::PanFrame(id, p))
                 }
-                (None, None, None, Some(id)) => {
-                    app.layout.selected = Some(id);
+                // Moving item content (QGIS's tool): only a map frame's map moves, other items stay.
+                (None, None, None, Some(id)) if app.layout.navigate => {
+                    app.layout.choose(vec![id]);
+                    None
+                }
+                // One of several selected: they move together, as they are.
+                (None, None, None, Some(id)) if app.layout.chosen().len() > 1 && app.layout.chosen().contains(&id) => {
                     Some(Drag::Move(id, p))
                 }
-                (None, None, None, None) => Some(Drag::Pan),
+                (None, None, None, Some(id)) => {
+                    app.layout.choose(vec![id]);
+                    Some(Drag::Move(id, p))
+                }
+                // On the bare page: a box selects what it touches.
+                (None, None, None, None) => Some(Drag::Band(p)),
             }
         };
     }
     if app.layout.drag == Some(Drag::Pan) {
         app.layout.pan += resp.drag_delta();
     }
+    app.layout.band = match (app.layout.drag, pointer_mm.or_else(|| ui.input(|i| i.pointer.latest_pos()).map(|p| to_mm(page, s, p)))) {
+        (Some(Drag::Band(a)), Some(b)) => Some((a, b)),
+        _ => None,
+    };
     if resp.drag_stopped() {
         let end = pointer_mm.or_else(|| ui.input(|i| i.pointer.latest_pos()).map(|p| to_mm(page, s, p)));
         match (app.layout.drag, end) {
@@ -306,7 +333,33 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                 if ((end.0 - start.0).abs() > 0.2 || (end.1 - start.1).abs() > 0.2)
                     && let Some((id, (x, y, _, _), _, _)) = drag_landing(&app.layout, ui, layout, s, end)
                 {
-                    let _ = app.run("layout.update", json!({"layout": li, "element": id, "x": x, "y": y}));
+                    let all = app.layout.chosen();
+                    if all.len() > 1 && all.contains(&id) {
+                        // Several selected: moved together by the dragged one's (snapped) offset.
+                        if let Some(e) = layout.element(id) {
+                            let _ = app.run("layout.moveElements", json!({"layout": li, "elements": all, "dx": x - e.x, "dy": y - e.y}));
+                        }
+                    } else {
+                        let _ = app.run("layout.update", json!({"layout": li, "element": id, "x": x, "y": y}));
+                    }
+                }
+            }
+            (Some(Drag::Band(a)), Some(b)) => {
+                // What the box touches, topmost first; with Shift or Ctrl, added to the selection.
+                let (x0, x1, y0, y1) = (a.0.min(b.0), a.0.max(b.0), a.1.min(b.1), a.1.max(b.1));
+                if (x1 - x0) > 0.5 || (y1 - y0) > 0.5 {
+                    let touched: Vec<u32> = layout
+                        .elements
+                        .iter()
+                        .rev()
+                        .filter(|e| e.visible && e.x < x1 && e.x + e.w > x0 && e.y < y1 && e.y + e.h > y0)
+                        .map(|e| e.id)
+                        .collect();
+                    let more = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
+                    let mut all = if more { app.layout.chosen() } else { Vec::new() };
+                    all.extend(touched.into_iter().filter(|id| !app.layout.chosen().contains(id) || !more));
+                    all.dedup();
+                    app.layout.choose(all);
                 }
             }
             (Some(Drag::Resize(..)), Some(end)) => {

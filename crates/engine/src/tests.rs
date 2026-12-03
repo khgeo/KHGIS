@@ -67235,3 +67235,31 @@ fn a_city_model_stands_in_its_own_3d_shapes() {
     s.run("layer.cityShapes", &json!({"layer": id, "on": true})).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn several_layout_elements_move_align_and_go_together() {
+    let mut s = world();
+    s.run("layout.new", &json!({"page": "a4", "orientation": "landscape"})).unwrap();
+    let li = s.project.layouts.len() - 1;
+    let mut ids = Vec::new();
+    for (x, y) in [(20.0, 20.0), (50.0, 35.0), (90.0, 28.0)] {
+        let v = s.run("layout.addElement", &json!({"layout": li, "kind": "rectangle"})).unwrap();
+        let id = v["element"].as_u64().unwrap() as u32;
+        s.run("layout.update", &json!({"layout": li, "element": id, "x": x, "y": y, "w": 10.0, "h": 10.0})).unwrap();
+        ids.push(id);
+    }
+    let at = |s: &Session, id: u32| s.project.layouts[li].element(id).map(|e| (e.x, e.y)).unwrap();
+    s.run("layout.moveElements", &json!({"layout": li, "elements": ids, "dx": 5.0, "dy": -2.0})).unwrap();
+    assert_eq!((at(&s, ids[0]), at(&s, ids[2])), ((25.0, 18.0), (95.0, 26.0)));
+    s.run("layout.align", &json!({"layout": li, "elements": ids, "to": "top"})).unwrap();
+    assert!(ids.iter().all(|id| (at(&s, *id).1 - 18.0).abs() < 1e-9), "lined up at the top");
+    s.run("layout.align", &json!({"layout": li, "elements": ids, "to": "distributeH"})).unwrap();
+    let xs: Vec<f64> = ids.iter().map(|id| at(&s, *id).0).collect();
+    assert!(((xs[1] - xs[0]) - (xs[2] - xs[1])).abs() < 1e-9, "evenly spread: {xs:?}");
+    assert!(s.run("layout.align", &json!({"layout": li, "elements": [ids[0]], "to": "left"})).is_err());
+    assert!(s.run("layout.moveElements", &json!({"layout": li, "elements": [99999], "dx": 1.0})).is_err());
+    s.run("layout.update", &json!({"layout": li, "element": ids[1], "locked": true})).unwrap();
+    let out = s.run("layout.removeElements", &json!({"layout": li, "elements": ids})).unwrap();
+    assert_eq!((out["deleted"].as_u64(), out["locked"].as_u64()), (Some(2), Some(1)));
+    assert!(s.project.layouts[li].element(ids[1]).is_some(), "the locked one stays");
+}
