@@ -12808,7 +12808,7 @@ mod tests {
         let camera = Camera { center: lonlat_to_merc(at), res: 0.25, bearing: 0.0, pitch: 0.0 };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).expect("a frame");
-        let green = |x: u32, y: u32| r.pixmap.pixel(x, y).is_some_and(|c| c.green() > c.red() + 15 && c.green() > c.blue());
+        let green = |x: u32, y: u32| r.pixmap.pixel(x, y).is_some_and(|c| u16::from(c.green()) > u16::from(c.red()) + 15 && c.green() > c.blue());
         // Seen from above: its crown, 28 m across at 4 pixels a metre, not a point's marker.
         let crown = (0..400).flat_map(|x| (0..400).map(move |y| (x, y))).filter(|&(x, y)| green(x, y)).count();
         assert!(crown > 3000, "the tree's crown stands on its point ({crown} green pixels)");
