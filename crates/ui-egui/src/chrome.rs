@@ -1014,18 +1014,7 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
             let press = crate::inuse::press(app, b.chord.key, Some(b.chord.modifiers()));
             let key_pane = press.map_or(pane, |press| press.pane);
             // Select All is the text's while a text field has the focus, and is left alone where
-            // there are no features to select: in a layout, in ModelBuilder and in a standalone
-            // table's view.
-            // In a layout, it selects every item, as QGIS's Select All does.
-            if b.command == "select.all"
-                && !(typing || text_field || app.mb.shown())
-                && let Some(li) = app.session.active_layout
-            {
-                let all: Vec<u32> =
-                    app.session.project.layouts.get(li).map(|l| l.elements.iter().rev().map(|e| e.id).collect()).unwrap_or_default();
-                app.layout.choose(all);
-                continue;
-            }
+            // there are no features to select: in ModelBuilder and in a standalone table's view.
             if b.command == "select.all" && select_all_left_alone(app, key_pane, typing || text_field) {
                 continue;
             }
@@ -1173,7 +1162,8 @@ fn text_takes(chord: Option<crate::keymap::Chord>, typing: bool, text_field: boo
 /// has the focus (`in_text`: the key selects its text), and where there are no features to select
 /// (a layout, ModelBuilder, a standalone table's view).
 fn select_all_left_alone(app: &RustGisApp, pane: Pane, in_text: bool) -> bool {
-    in_text || app.session.active_layout.is_some() || app.mb.shown() || (pane == Pane::Table && app.session.table_layer.is_none())
+    // In a layout it selects every item (`run_keys`), as QGIS's Select All does.
+    in_text || app.mb.shown() || (pane == Pane::Table && app.session.table_layer.is_none())
 }
 
 /// Whether command `id` acts on what a click picks (the layer, the tab, the features). A frame
@@ -1276,6 +1266,15 @@ fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pa
         // There, Copy, Cut and Paste are for the layers picked too, as the layer menu's Copy
         // Layer and Paste Layer are (#2944).
         if pane == Pane::Layers && layer_clipboard_key(app, id, &p) {
+            continue;
+        }
+        // In a layout, Select All selects every item of it.
+        if id == "select.all"
+            && let Some(li) = app.session.active_layout
+        {
+            let all: Vec<u32> =
+                app.session.project.layouts.get(li).map(|l| l.elements.iter().rev().map(|e| e.id).collect()).unwrap_or_default();
+            app.layout.choose(all);
             continue;
         }
         // In the attribute table, Select All is for the layer it shows, which needn't be the
