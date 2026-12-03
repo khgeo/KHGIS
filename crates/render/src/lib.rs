@@ -40,7 +40,7 @@ mod raster;
 pub mod raster_export;
 pub mod report;
 mod single_image;
-mod sky;
+pub mod sky;
 mod square_labels;
 mod stroke_paths;
 pub mod svg;
@@ -8302,27 +8302,6 @@ fn space(view: &View, map: &Map) -> Space {
     Space { dark, stars: view.sky && map.view.effects.stars, atmosphere: map.body().is_earth(), paper }
 }
 
-pub use sky::sky;
-
-thread_local! {
-    /// The night sky last drawn: its width, height and pixels per point, and the sky.
-    static SKY: std::cell::RefCell<Option<((u32, u32, u32), Pixmap)>> = const { std::cell::RefCell::new(None) };
-}
-
-/// Draws the night sky ([`sky`]) over `pm`, the whole of it.
-fn draw_stars(pm: &mut Pixmap, ppp: f32) {
-    SKY.with(|cell| {
-        let mut cache = cell.borrow_mut();
-        let key = (pm.width(), pm.height(), ppp.to_bits());
-        if cache.as_ref().is_none_or(|c| c.0 != key) {
-            *cache = sky(pm.width(), pm.height(), ppp).map(|t| (key, t));
-        }
-        if let Some((_, night)) = cache.as_ref() {
-            pm.draw_pixmap(0, 0, night.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
-        }
-    });
-}
-
 /// The globe's backdrop and lighting depend only on the view size, zoom, ocean and stars, not on
 /// the rotation, so they are drawn once and reused while the globe turns.
 struct GlobeLayers {
@@ -8379,9 +8358,12 @@ fn globe_shading(pm: &mut Pixmap, g: &Globe, water: Rgba, space: Space, ppp: f32
 /// atmosphere glow, and the ocean disc.
 fn draw_globe_backdrop(pm: &mut Pixmap, g: &Globe, water: Rgba, space: Space, ppp: f32) {
     let bg = space.paper.unwrap_or_else(|| globe_space(space.dark));
-    pm.fill(tiny_skia::Color::from_rgba8(bg.r(), bg.g(), bg.b(), 255));
+    // The interactive view's night sky is the map view's to draw (it turns with the globe and
+    // the hours, `sky`): here space is left clear for it.
     if space.stars {
-        draw_stars(pm, ppp);
+        pm.fill(tiny_skia::Color::TRANSPARENT);
+    } else {
+        pm.fill(tiny_skia::Color::from_rgba8(bg.r(), bg.g(), bg.b(), 255));
     }
     let (cx, cy) = g.center();
     let disc = (cx as f32 * ppp, cy as f32 * ppp, g.disc_radius() as f32 * ppp);

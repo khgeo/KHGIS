@@ -21656,16 +21656,17 @@ fn the_globe_has_stars_that_turn_off() {
         let mut px = Vec::new();
         for y in 0..150 {
             for x in 0..150 {
-                px.push(pm.pixel(x, y).map(|c| (c.red(), c.green(), c.blue())));
+                px.push(pm.pixel(x, y).map(|c| (c.red(), c.green(), c.blue(), c.alpha())));
             }
         }
         px
     };
+    // Space is left clear for the map view's live night sky (it turns with the globe).
     let starry = corner(&mut s);
-    assert!(s.map().view.effects.stars && starry.iter().any(|p| p != &starry[0]), "stars by default");
+    assert!(s.map().view.effects.stars && starry.iter().all(|p| p.is_some_and(|p| p.3 == 0)), "stars by default");
     s.run("map.effects", &json!({"stars": false})).unwrap();
     let plain = corner(&mut s);
-    assert!(plain.iter().all(|p| p == &plain[0]), "plain space");
+    assert!(plain.iter().all(|p| p == &plain[0] && p.is_some_and(|p| p.3 == 255)), "plain space");
     // Saved with the project; a project from before stars has them.
     let p = crate::Project::from_json(&serde_json::to_string(&s.project).unwrap()).unwrap();
     assert!(!p.map().view.effects.stars);

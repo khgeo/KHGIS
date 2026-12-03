@@ -82,6 +82,7 @@ mod mapmenu;
 mod mapview;
 mod markerimages;
 mod markerpick;
+mod nightsky;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod matchcount;
 mod measure_units;

@@ -253,6 +253,29 @@ impl Globe {
         (self.cy - self.focal * (lo + hi) / 2.0, self.focal * (hi - lo) / 2.0)
     }
 
+    /// The focal length (pixels) the sky behind the globe is drawn with: the globe's own, so
+    /// the stars turn with it, held to a wide-angle lens's as the globe is zoomed in (the
+    /// camera here zooms by its lens, which would blow the stars up).
+    pub fn sky_focal(&self) -> f64 {
+        self.focal.min(1.2 * 2.0 * self.cx.max(self.cy)).max(1.0)
+    }
+
+    /// Where an Earth-fixed direction (a star's, at infinity) falls on screen through a lens of
+    /// `focal` pixels, or `None` behind the camera.
+    pub fn sky_project(&self, d: V3, focal: f64) -> Option<(f64, f64)> {
+        let v = [dot(d, self.x), dot(d, self.y), dot(d, self.z)];
+        let ahead = dot(v, self.forward);
+        (ahead > 1e-6).then(|| (self.cx + focal * dot(v, self.right) / ahead, self.cy - focal * dot(v, self.up) / ahead))
+    }
+
+    /// The Earth-fixed direction seen at a screen position through a lens of `focal` pixels
+    /// ([`Globe::sky_project`] undone).
+    pub fn sky_ray(&self, sx: f64, sy: f64, focal: f64) -> V3 {
+        let (a, b) = ((sx - self.cx) / focal, (self.cy - sy) / focal);
+        let d = add(add(scale(self.right, a), scale(self.up, b)), self.forward);
+        normalize(add(add(scale(self.x, d[0]), scale(self.y, d[1])), scale(self.z, d[2])))
+    }
+
     /// Pixels per Earth radius at the centre of view.
     pub fn radius(&self) -> f64 {
         self.radius
@@ -658,6 +681,27 @@ mod tests {
 
     fn turned(lon: f64, lat: f64, bearing: f64, pitch: f64) -> Globe {
         Globe::new(&Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res: 20_000.0, bearing, pitch }, 800.0, 600.0)
+    }
+
+    #[test]
+    fn the_sky_goes_there_and_back_and_turns_with_the_globe() {
+        let cam = Camera::new(Coord::new(0.0, 0.0), 40_000.0);
+        let g = Globe::new(&cam, 1200.0, 800.0);
+        let f = g.sky_focal();
+        for (x, y) in [(600.0, 400.0), (20.0, 30.0), (1180.0, 790.0)] {
+            let d = g.sky_ray(x, y, f);
+            let (bx, by) = g.sky_project(d, f).unwrap();
+            assert!((bx - x).abs() < 1e-6 && (by - y).abs() < 1e-6, "{x},{y} → {bx},{by}");
+        }
+        // Looking down on longitude 0, the sky straight behind the Earth is over longitude 180.
+        let d = g.sky_ray(600.0, 400.0, f);
+        assert!((d[0] + 1.0).abs() < 1e-9, "{d:?}");
+        // Turned east, the same star moves across the screen.
+        let star = normalize([-1.0, 0.1, 0.05]);
+        let a = g.sky_project(star, f).unwrap();
+        let g2 = Globe::new(&Camera::new(lonlat_to_merc(Coord::new(10.0, 0.0)), 40_000.0), 1200.0, 800.0);
+        let b = g2.sky_project(star, g2.sky_focal()).unwrap();
+        assert!((a.0 - b.0).abs() > 50.0, "{a:?} {b:?}");
     }
 
     #[test]

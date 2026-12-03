@@ -1,7 +1,7 @@
 //! The moving globe. While the globe turns or zooms, the map drawn flat once (in Web Mercator)
 //! is laid over the sphere as a textured mesh, so a frame only moves vertices, as MapLibre's
 //! globe does; the atmosphere and lighting are sprites scaled with the disc. The exact frame is
-//! drawn again once the globe settles. Space around it is the night sky (`render::sky`).
+//! drawn again once the globe settles. Space around it is the live night sky (`nightsky`).
 
 use egui::epaint::Vertex;
 use egui::{Color32, Mesh, Painter, Rect, Shape, TextureFilter, TextureHandle, TextureOptions, pos2, vec2};
@@ -78,8 +78,6 @@ struct Sprites {
 pub(crate) struct GlobeDrape {
     drape: Option<Drape>,
     sprites: Option<Sprites>,
-    /// The night sky: the width and height in pixels and the pixels per point it was drawn for.
-    stars: Option<((u32, u32, u32), TextureHandle)>,
 }
 
 impl GlobeDrape {
@@ -87,7 +85,6 @@ impl GlobeDrape {
     pub fn clear(&mut self) {
         self.drape = None;
         self.sprites = None;
-        self.stars = None;
     }
 
     /// Makes sure the drape covers the `w × h` view, drawing it again when the view has turned
@@ -157,26 +154,10 @@ impl GlobeDrape {
         true
     }
 
-    /// Paints the space around the globe in `rect`, with the stars of the map's view effects
-    /// where the settled frame draws them (the night sky, one picture the view's size), at `ppp`
-    /// pixels per point.
-    pub fn paint_space(&mut self, ctx: &egui::Context, painter: &Painter, rect: Rect, map: &Map, ppp: f32) {
-        painter.rect_filled(rect, 0.0, c32(render::globe_space(true)));
-        if !map.view.effects.stars {
-            return;
-        }
-        // The same sky as the settled frame's, pixel for pixel: one picture the view's size.
-        let (pw, ph) = ((rect.width() * ppp).round().max(1.0) as u32, (rect.height() * ppp).round().max(1.0) as u32);
-        let key = (pw, ph, ppp.to_bits());
-        if self.stars.as_ref().is_none_or(|s| s.0 != key)
-            && let Some(pm) = render::sky(pw, ph, ppp)
-        {
-            let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
-            self.stars = Some((key, ctx.load_texture("globe_stars", img, TextureOptions::LINEAR)));
-        }
-        if let Some((_, tex)) = &self.stars {
-            painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        }
+    /// Paints the space around the globe in `rect`: the live night sky, through the globe's
+    /// camera at this moment (`nightsky`).
+    pub fn paint_space(&mut self, _ctx: &egui::Context, painter: &Painter, rect: Rect, map: &Map, _ppp: f32) {
+        crate::nightsky::paint(painter, rect, map);
     }
 
     /// Paints the globe in `rect`: space, the atmosphere and ocean, the draped map and the
