@@ -1099,6 +1099,31 @@ mod tests {
         }
     }
 
+    /// The GeoPackage opens again in KHGIS: its stored project imports, its vector layers read
+    /// from the GeoPackage itself, under the name the file has now.
+    #[test]
+    fn a_saved_geopackage_opens_again_as_its_project() {
+        use serde_json::json;
+        let s = crate::Session::new(crate::sample::world_project());
+        let p = build(s.map(), &[], "World Atlas", "atlas.gpkg", (1200.0, 800.0), "2026-11-26T00:00:00Z").unwrap();
+        let dir = std::env::temp_dir().join(format!("khgis-gpkg-reopen-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("renamed atlas.gpkg");
+        std::fs::write(&path, &p.bytes).unwrap();
+        let text = crate::cmd::qgis::gpkg_project(&p.bytes, Some("renamed atlas.gpkg")).unwrap();
+        assert!(text.contains("./renamed atlas.gpkg|layername=") && !text.contains("./atlas.gpkg"), "{}", &text[..text.len().min(600)]);
+        let mut d = crate::Session::new(crate::Project::default());
+        let r = d.run("project.importQgis", &json!({"path": path.to_string_lossy()})).unwrap();
+        let names: Vec<String> = d.map().layers.iter().map(|l| l.name.clone()).collect();
+        let wanted: Vec<String> = s.map().layers.iter().map(|l| l.name.clone()).collect();
+        assert!(wanted.iter().all(|w| names.contains(w)), "{names:?} from {wanted:?}: {r}");
+        assert!(d.map().layers.iter().all(|l| !l.dataset.features.is_empty()), "{r}");
+        // A GeoPackage with no project says so.
+        let plain = crate::cmd::qgis::gpkg_project(b"SQLite format 3\0", None);
+        assert!(plain.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A map with a raster and a layout: the raster as GeoPackage tiles, the layout in the project.
     #[test]
     fn rasters_and_layouts_travel_to_qgis() {

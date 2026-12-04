@@ -67,7 +67,7 @@ const ESRI_LULC: &[(u32, &str)] = &[
 ];
 
 /// What the data step downloads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Dataset {
     Sentinel2,
     Landsat89,
@@ -182,7 +182,7 @@ impl Dataset {
 
 /// A date (or, for undated datasets, a year or the whole set) the search found: its items over
 /// the area, and how cloudy they are.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Scene {
     pub date: String,
     pub items: Vec<String>,
@@ -191,8 +191,10 @@ pub struct Scene {
     pub scale: f64,
     pub offset: f64,
     /// Each item's footprint (its outer ring, longitude and latitude).
+    #[serde(default)]
     pub footprints: Vec<Vec<[f64; 2]>>,
     /// How much of the study area the date's items cover, in per cent.
+    #[serde(default = "full_cover")]
     pub cover: f64,
 }
 
@@ -424,6 +426,148 @@ impl Default for State {
             log: Vec::new(),
         }
     }
+}
+
+fn full_cover() -> f64 {
+    100.0
+}
+
+/// Where the lab's settings are kept in a project (`Project::tool_settings`).
+pub(crate) const TOOL_KEY: &str = "rslab";
+/// The answers kept to show, by the names they are kept under.
+const RESULT_KEYS: [&str; 9] = ["accuracy", "areas", "clusters", "crossTab", "merge", "pca", "sieve", "signatures", "training"];
+
+/// The lab's settings and what was done, as saved with the project: the study area, the dates
+/// found and picked, the image and maps each step works on, every step's choices, the answers
+/// shown and the LEE script. What is under way (searches, downloads, a script running) isn't.
+pub(crate) fn saved(st: &State) -> Value {
+    let results: serde_json::Map<String, Value> = st.results.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
+    json!({
+        "step": st.step, "areaKind": st.area_kind, "bbox": st.bbox, "areaAdded": st.area_added, "downloaded": st.downloaded,
+        "province": st.province, "district": st.district, "commune": st.commune, "areaLayer": st.area_layer, "clip": st.clip,
+        "dataset": st.dataset, "start": st.start, "end": st.end, "cloud": st.cloud, "cell": st.cell, "mask": st.mask,
+        "composite": st.composite, "slope": st.slope, "scenes": st.scenes, "scenesOf": st.scenes_of, "picked": st.picked,
+        "sheet": st.sheet, "wandTolerance": st.wand_tolerance, "wandClass": st.wand_class, "classList": st.class_list,
+        "scheme": st.scheme, "splitN": st.split_n, "design": st.design, "expected": st.expected, "margin": st.margin,
+        "minPerClass": st.min_per_class, "seasonYear": st.season_year, "seasons": st.seasons, "image": st.image, "rgb": st.rgb,
+        "areaOutline": st.area_outline, "comboGroup": st.combo_group, "expression": st.expression, "filter": st.filter,
+        "filterSize": st.filter_size, "components": st.components, "stackIndices": st.stack_indices,
+        "stackTexture": st.stack_texture, "stackExtra": st.stack_extra, "unsupervised": st.unsupervised, "classes": st.classes,
+        "minClasses": st.min_classes, "classMap": st.class_map, "classLabels": st.class_labels,
+        "trainingFromMap": st.training_from_map, "training": st.training, "classField": st.class_field,
+        "trainingMap": st.training_map, "method": st.method, "option": st.option, "perClass": st.per_class,
+        "majority": st.majority, "sieve": st.sieve, "points": st.points, "reference": st.reference, "refField": st.ref_field,
+        "before": st.before, "after": st.after, "diffMethod": st.diff_method, "title": st.title, "results": results,
+        "lee": {"code": st.lee.code, "example": st.lee.example},
+    })
+}
+
+/// The lab as a project saved it ([`saved`]); a project without it (or a new one) gives the lab
+/// as it starts. Anything missing or of the wrong kind keeps its starting value.
+pub(crate) fn restored(v: Option<&Value>) -> State {
+    let mut st = State::default();
+    let Some(v) = v.filter(|v| v.is_object()) else { return st };
+    let get = |k: &str| v.get(k).filter(|x| !x.is_null());
+    fn read<T: serde::de::DeserializeOwned>(x: Option<&Value>, into: &mut T) {
+        if let Some(t) = x.and_then(|x| serde_json::from_value(x.clone()).ok()) {
+            *into = t;
+        }
+    }
+    fn one_of(x: Option<&Value>, options: &[&'static str], into: &mut &'static str) {
+        if let Some(o) = x.and_then(Value::as_str).and_then(|s| options.iter().find(|o| **o == s)) {
+            *into = o;
+        }
+    }
+    read(get("step"), &mut st.step);
+    st.step = st.step.min(5);
+    read(get("areaKind"), &mut st.area_kind);
+    read(get("bbox"), &mut st.bbox);
+    read(get("areaAdded"), &mut st.area_added);
+    read(get("downloaded"), &mut st.downloaded);
+    read(get("province"), &mut st.province);
+    read(get("district"), &mut st.district);
+    read(get("commune"), &mut st.commune);
+    read(get("areaLayer"), &mut st.area_layer);
+    read(get("clip"), &mut st.clip);
+    read(get("dataset"), &mut st.dataset);
+    read(get("start"), &mut st.start);
+    read(get("end"), &mut st.end);
+    read(get("cloud"), &mut st.cloud);
+    read(get("cell"), &mut st.cell);
+    read(get("mask"), &mut st.mask);
+    read(get("composite"), &mut st.composite);
+    read(get("slope"), &mut st.slope);
+    read(get("scenes"), &mut st.scenes);
+    read(get("scenesOf"), &mut st.scenes_of);
+    read(get("picked"), &mut st.picked);
+    st.picked = st.picked.filter(|i| *i < st.scenes.len());
+    one_of(get("sheet"), &["", "california", "british", "vintage"], &mut st.sheet);
+    read(get("wandTolerance"), &mut st.wand_tolerance);
+    read(get("wandClass"), &mut st.wand_class);
+    read(get("classList"), &mut st.class_list);
+    read(get("scheme"), &mut st.scheme);
+    read(get("splitN"), &mut st.split_n);
+    one_of(get("design"), &["proportional", "equal", "fixed"], &mut st.design);
+    read(get("expected"), &mut st.expected);
+    read(get("margin"), &mut st.margin);
+    read(get("minPerClass"), &mut st.min_per_class);
+    read(get("seasonYear"), &mut st.season_year);
+    read(get("seasons"), &mut st.seasons);
+    read(get("image"), &mut st.image);
+    read(get("rgb"), &mut st.rgb);
+    read(get("areaOutline"), &mut st.area_outline);
+    read(get("comboGroup"), &mut st.combo_group);
+    read(get("expression"), &mut st.expression);
+    one_of(get("filter"), &["mean", "median", "gaussian", "sharpen", "sobel", "laplacian", "emboss", "min", "max"], &mut st.filter);
+    read(get("filterSize"), &mut st.filter_size);
+    read(get("components"), &mut st.components);
+    read(get("stackIndices"), &mut st.stack_indices);
+    read(get("stackTexture"), &mut st.stack_texture);
+    read(get("stackExtra"), &mut st.stack_extra);
+    one_of(get("unsupervised"), &["kmeans", "isodata"], &mut st.unsupervised);
+    read(get("classes"), &mut st.classes);
+    read(get("minClasses"), &mut st.min_classes);
+    read(get("classMap"), &mut st.class_map);
+    read(get("classLabels"), &mut st.class_labels);
+    read(get("trainingFromMap"), &mut st.training_from_map);
+    read(get("training"), &mut st.training);
+    read(get("classField"), &mut st.class_field);
+    read(get("trainingMap"), &mut st.training_map);
+    let methods: Vec<&'static str> = CLASSIFIERS.iter().map(|c| c.0).collect();
+    one_of(get("method"), &methods, &mut st.method);
+    read(get("option"), &mut st.option);
+    read(get("perClass"), &mut st.per_class);
+    read(get("majority"), &mut st.majority);
+    read(get("sieve"), &mut st.sieve);
+    read(get("points"), &mut st.points);
+    read(get("reference"), &mut st.reference);
+    read(get("refField"), &mut st.ref_field);
+    read(get("before"), &mut st.before);
+    read(get("after"), &mut st.after);
+    one_of(get("diffMethod"), &["difference", "ratio", "percent"], &mut st.diff_method);
+    read(get("title"), &mut st.title);
+    if let Some(r) = get("results").and_then(Value::as_object) {
+        st.results = RESULT_KEYS.iter().filter_map(|k| r.get(*k).map(|x| (*k, x.clone()))).collect();
+    }
+    if let Some(l) = get("lee") {
+        read(l.get("code"), &mut st.lee.code);
+        read(l.get("example"), &mut st.lee.example);
+    }
+    st
+}
+
+/// Puts the lab's settings into the project, ready for a save.
+pub(crate) fn keep_in_project(app: &mut RustGisApp) {
+    let v = saved(&app.ui.rslab);
+    let settings = &mut app.session.project.tool_settings;
+    if settings.get(TOOL_KEY) != Some(&v) {
+        settings.insert(TOOL_KEY.to_string(), v);
+    }
+}
+
+/// The lab as the project now open left it (as it starts, for a new project).
+pub(crate) fn follow_project(app: &mut RustGisApp) {
+    app.ui.rslab = restored(app.session.project.tool_settings.get(TOOL_KEY));
 }
 
 /// The STAC search for `dataset` over `bbox`: by date and cloud for imagery.
@@ -3228,6 +3372,54 @@ mod tests {
         let names: Vec<String> = app.session.map().layers.iter().map(|l| l.name.clone()).collect();
         let at = |n: &str| names.iter().position(|x| x == n).unwrap();
         assert!(at("Study area") < at("image") && at("image") < at("AOI_x"), "{names:?}");
+    }
+
+    /// The lab's settings go into the project when it is saved, come back when it opens, and a
+    /// new project starts the lab afresh.
+    #[test]
+    fn lab_settings_travel_with_the_project() {
+        use rustgis_engine::{Project, Session};
+        let mut app = RustGisApp::new(Session::new(Project::default()));
+        let st = &mut app.ui.rslab;
+        st.province = "Kampong Cham".into();
+        st.district = "Batheay".into();
+        st.start = "2026-01-01".into();
+        st.end = "2026-05-30".into();
+        st.image = "S2_2026-03-15_Batheay".into();
+        st.method = "sam";
+        st.step = 2;
+        st.scenes = vec![Scene {
+            date: "2026-03-15".into(),
+            items: vec!["a".into()],
+            cloud: 0.0,
+            scale: 1.0,
+            offset: 0.0,
+            footprints: vec![vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]],
+            cover: 100.0,
+        }];
+        st.picked = Some(0);
+        st.results = vec![("crossTab", json!({"changedHectares": 3.5}))];
+        let before = saved(&app.ui.rslab);
+        let back = restored(Some(&before));
+        assert_eq!(saved(&back), before, "what is saved comes back as it was");
+        assert_eq!((back.method, back.step, back.picked), ("sam", 2, Some(0)));
+
+        let dir = std::env::temp_dir().join(format!("khgis-lab-project-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lab.kgis");
+        app.run("project.saveAs", json!({"path": path.to_string_lossy()})).unwrap();
+        assert!(app.session.project.tool_settings.contains_key(TOOL_KEY));
+        app.run("project.new", json!({})).unwrap();
+        assert!(app.ui.rslab.province.is_empty() && app.ui.rslab.image.is_empty() && app.ui.rslab.step == 0, "a new project starts afresh");
+        app.run("project.open", json!({"path": path.to_string_lossy()})).unwrap();
+        assert_eq!(app.ui.rslab.province, "Kampong Cham");
+        assert_eq!(app.ui.rslab.image, "S2_2026-03-15_Batheay");
+        assert_eq!(app.ui.rslab.scenes.len(), 1);
+        assert_eq!(result(&app, "crossTab").and_then(|v| v["changedHectares"].as_f64()), Some(3.5));
+        // Junk in the file keeps the starting values.
+        let odd = restored(Some(&json!({"method": "nonsense", "step": 99, "picked": 5, "cloud": "x"})));
+        assert_eq!((odd.method, odd.step, odd.picked, odd.cloud), ("randomForest", 5, None, 30.0));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The Sankey of a real change matrix draws (thin classes, many small flows) without a

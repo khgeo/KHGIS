@@ -56,11 +56,14 @@ pub fn opens_as_project(name: &str) -> bool {
 }
 
 /// The command that opens a file given by its path, as the desktop app's command line and a file
-/// dropped on its window do: native projects replace it, GeoLibre projects import a map, and
-/// other files are added as data.
+/// dropped on its window do: native projects replace it, GeoLibre and QGIS projects import a
+/// map, and other files are added as data.
 pub fn open_command(path: &str) -> &'static str {
+    let lower = path.to_ascii_lowercase();
     if rustgis_map::geolibre::is_project_file(path) {
         "project.importGeolibre"
+    } else if lower.ends_with(".qgs") || lower.ends_with(".qgz") {
+        "project.importQgis"
     } else if opens_as_project(path) {
         "project.open"
     } else {
@@ -546,6 +549,12 @@ pub struct Project {
     /// gives it its system ([`Project::coordinate_system`]). Off by default.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub crs_from_first_layer: bool,
+    /// The app's tools' settings kept with the project, by tool (LEE RS Lab's study area, dates,
+    /// image and steps under `rslab`), so a project opens where its work was left. Each tool
+    /// reads only its own entry, and a reader that doesn't know a tool keeps its entry as it is.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "std::collections::BTreeMap<String, crate::schema::Open>"))]
+    pub tool_settings: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 /// The layers a project taking its system from the first layer added has looked at, by instance
@@ -1374,6 +1383,7 @@ impl Project {
             data_stores: Vec::new(),
             coordinate_system: None,
             crs_from_first_layer: false,
+            tool_settings: std::collections::BTreeMap::new(),
         }
     }
 
@@ -2941,6 +2951,7 @@ impl Durable for Project {
             data_stores: _,
             coordinate_system: _,
             crs_from_first_layer: _,
+            tool_settings: _,
         } = self;
         for (i, v) in maps.iter().enumerate() {
             p.child(Owner::Map(i), v);

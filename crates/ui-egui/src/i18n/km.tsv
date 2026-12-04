@@ -2361,3 +2361,4 @@ Script: an example or your own	ស្គ្រីប៖ ឧទាហរណ៍ �
 {date}, {n} tile(s), covers {p}%	{date}, {n} ផ្ទាំង, គ្របដណ្ដប់ {p}%
 Only part of the study area: the next clearest dates fill the rest when you download (or set Dates in the composite above 1 for a median)	គ្របដណ្ដប់តែផ្នែកខ្លះនៃតំបន់សិក្សា៖ ពេលទាញយក កាលបរិច្ឆេទច្បាស់បន្ទាប់នឹងបំពេញផ្នែកដែលនៅសល់ (ឬកំណត់ចំនួនកាលបរិច្ឆេទក្នុងរូបផ្សំលើសពី 1 ដើម្បីគណនាមធ្យមភាគ median)
 {date} covers {p}% of the area: {others} fill the rest.	{date} គ្របដណ្ដប់ {p}% នៃតំបន់៖ {others} បំពេញផ្នែកដែលនៅសល់។
+Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data	គម្រោង (KHGIS, QGIS, GeoPackage, GeoLibre) និងទិន្នន័យ JSON

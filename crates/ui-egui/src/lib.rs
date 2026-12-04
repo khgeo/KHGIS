@@ -271,7 +271,17 @@ pub const MARKER_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "svg"];
 
 /// Extensions offered when opening a project, shared between desktop (`ui.open`) and browser
 /// (`purpose == "project"`).
-pub const PROJECT_EXTS: &[&str] = &["kgis", "rgis", "rgisx", "rgispkg", "rgisfield", "qgs", "qgz", "geolibre", "json"];
+pub const PROJECT_EXTS: &[&str] = &["kgis", "rgis", "rgisx", "rgispkg", "rgisfield", "qgs", "qgz", "gpkg", "geolibre", "json"];
+
+/// Whether the GeoPackage at `path` holds a QGIS project (a `qgis_projects` table, declared in the
+/// schema at the file's start, which is read for it).
+#[cfg(not(target_arch = "wasm32"))]
+fn gpkg_has_project(path: &str) -> bool {
+    use std::io::Read as _;
+    let mut head = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(4 << 20).read_to_end(&mut head)).is_ok()
+        && head.windows(13).any(|w| w == b"qgis_projects")
+}
 
 /// Extensions offered by the GeoLibre project import, on the desktop (`ui.openItem`) and in the
 /// browser (`purpose == "geolibre"`).
@@ -3828,6 +3838,8 @@ impl RustGisApp {
     /// Clears UI state bound to the previous project after either ordinary or peer replacement.
     fn reset_replaced_project(&mut self) {
         self.ui.web_file = None;
+        // LEE RS Lab as this project left it (as it starts, for a new one).
+        rslab::follow_project(self);
         // A deletion asked for in the old project never reaches a namesake in the new one.
         self.map.deleting = None;
         self.map.cancel_sketch();
@@ -3879,6 +3891,10 @@ impl RustGisApp {
     pub fn run(&mut self, id: &str, mut params: Value) -> Result<Value, String> {
         // Names and values made from interface text are data from here on.
         i18n::unmark_params(&mut params);
+        // A save keeps LEE RS Lab's settings with the project.
+        if matches!(id, "project.save" | "project.saveAs" | "project.package" | "project.saveTemplate" | "ui.save" | "ui.saveAs") {
+            rslab::keep_in_project(self);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);
         #[cfg(not(target_arch = "wasm32"))]
@@ -5566,10 +5582,17 @@ impl RustGisApp {
                     }
                     open("project");
                     self.ui.backstage = false;
-                } else if let Some(path) = dialogs::pick_open(PROJECT_EXTS, tl!("Projects and JSON data (KHGIS, QGIS, GeoLibre)")) {
-                    // A QGIS project opens as a new map of this one.
+                } else if let Some(path) =
+                    dialogs::pick_open(PROJECT_EXTS, tl!("Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data"))
+                {
+                    // A QGIS project opens as a new map of this one, as does one stored in a
+                    // GeoPackage (a GeoPackage without one has its layers added).
                     let lower = path.to_ascii_lowercase();
-                    let cmd = if lower.ends_with(".qgs") || lower.ends_with(".qgz") {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let stored = lower.ends_with(".gpkg") && gpkg_has_project(&path);
+                    #[cfg(target_arch = "wasm32")]
+                    let stored = false;
+                    let cmd = if lower.ends_with(".qgs") || lower.ends_with(".qgz") || stored {
                         "project.importQgis"
                     } else {
                         rustgis_engine::project::open_command(&path)

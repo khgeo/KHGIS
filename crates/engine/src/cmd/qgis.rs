@@ -14,7 +14,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("project.importQgis", "Import QGIS Project", "Project › Import", import_project).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Reserved).with(crate::policy::Effect::Files).with(crate::policy::Effect::Network)).params(
-            r#"{"path"?: "*.qgs|*.qgz", "text"?: "a .qgs file's text", "data"?: "a .qgs or .qgz file, base64", "dir"?: "the folder its relative paths start from (default: the file's)"} → the layers added and notes on what wasn't carried over"#,
+            r#"{"path"?: "*.qgs|*.qgz|*.gpkg (a GeoPackage with a QGIS project stored in it)", "text"?: "a .qgs file's text", "data"?: "a .qgs, .qgz or .gpkg file, base64", "dir"?: "the folder its relative paths start from (default: the file's)"} → the layers added and notes on what wasn't carried over"#,
         ),
         C::new("style.importQgis", "Import QGIS Style", "Style › Styles", import_style).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).when(need_layer).params(
             r#"{"layer"?, "path"?: "*.qml", "text"?: "a .qml file's text", "data"?: "a .qml file, base64"} → notes on what wasn't carried over"#,
@@ -38,6 +38,12 @@ fn qgis_text(p: &Value) -> Result<String, String> {
         (None, None, Some(path)) => read_file(path)?,
         _ => return Err("path, text or data is required".into()),
     };
+    // A GeoPackage with a QGIS project stored inside (QGIS's Project › Save To › GeoPackage, or
+    // KHGIS's Save as GeoPackage for QGIS): that project, its layers read from the GeoPackage.
+    if bytes.starts_with(b"SQLite format 3\0") {
+        let file = ps(p, "path").and_then(|f| std::path::Path::new(f).file_name()).map(|f| f.to_string_lossy().into_owned());
+        return gpkg_project(&bytes, file.as_deref());
+    }
     if bytes.starts_with(b"PK") {
         let entries = rustgis_data::zip::read_matching_within(&bytes, |n| n.to_ascii_lowercase().ends_with(".qgs"), MAX_XML)?;
         let (_, qgs) = entries.into_iter().next().ok_or("the .qgz holds no .qgs project")?;
@@ -47,6 +53,75 @@ fn qgis_text(p: &Value) -> Result<String, String> {
         return Err("too large for a QGIS project or style".into());
     }
     String::from_utf8(bytes).map_err(|_| "not a QGIS file (it isn't text)".to_string())
+}
+
+/// The QGIS project a GeoPackage holds (its `qgis_projects` table: the first project, a `.qgz`
+/// stored as hex text or as bytes), its layers' `./name.gpkg` sources pointing at `file`, the
+/// GeoPackage's name now (it may have been renamed since the project was stored).
+pub(crate) fn gpkg_project(bytes: &[u8], file: Option<&str>) -> Result<String, String> {
+    use rustgis_data::sqlite::{Db, Val};
+    let none = || "this GeoPackage holds no QGIS project: add its layers with Add Data".to_string();
+    let db = Db::open(bytes)?;
+    let table = db.table("qgis_projects").map_err(|_| none())?;
+    let at = table.columns.iter().position(|c| c.name.eq_ignore_ascii_case("content")).ok_or_else(none)?;
+    let mut content = None;
+    db.rows(&table, |_, row| {
+        content = row.get(at).cloned();
+        std::ops::ControlFlow::Break(())
+    })?;
+    let unhex = |t: &[u8]| -> Option<Vec<u8>> {
+        let t: Vec<u8> = t.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
+        (t.len() % 2 == 0)
+            .then(|| t.chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect::<Option<Vec<u8>>>())
+            .flatten()
+    };
+    let qgz = match content.ok_or_else(none)? {
+        Val::Text(t) => unhex(t.as_bytes()),
+        Val::BadText(b) => unhex(&b),
+        Val::Blob(b) if b.starts_with(b"PK") || b.starts_with(b"<") => Some(b),
+        Val::Blob(b) => unhex(&b),
+        _ => None,
+    }
+    .ok_or("the GeoPackage's QGIS project can't be read")?;
+    let text = if qgz.starts_with(b"PK") {
+        let entries = rustgis_data::zip::read_matching_within(&qgz, |n| n.to_ascii_lowercase().ends_with(".qgs"), MAX_XML)?;
+        let (_, qgs) = entries.into_iter().next().ok_or("the GeoPackage's project holds no .qgs")?;
+        String::from_utf8(qgs).map_err(|_| "the GeoPackage's project isn't text".to_string())?
+    } else {
+        String::from_utf8(qgz).map_err(|_| "the GeoPackage's project isn't text".to_string())?
+    };
+    Ok(match file {
+        Some(file) => point_at_file(&text, file),
+        None => text,
+    })
+}
+
+/// `text` with each relative `./other.gpkg` it names (the GeoPackage under the name it had when
+/// its project was stored) naming `./file` instead.
+fn point_at_file(text: &str, file: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find("./") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 2..];
+        let end = after.find(|c: char| matches!(c, '|' | '<' | '"' | '\'' | ':' | '/' | '\\' | '\n')).unwrap_or(after.len());
+        let name = &after[..end];
+        if name.to_ascii_lowercase().ends_with(".gpkg") && !name.is_empty() {
+            out.push_str("./");
+            out.push_str(&quick_xml_escape(file));
+        } else {
+            out.push_str("./");
+            out.push_str(name);
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `s` as XML text.
+fn quick_xml_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
 /// The folder a project's relative paths start from: `dir` (a blank one is none, so they don't

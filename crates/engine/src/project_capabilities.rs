@@ -1530,6 +1530,7 @@ fn project_needs_wkt(project: &Project) -> bool {
         data_stores: _,
         coordinate_system,
         crs_from_first_layer: _,
+        tool_settings: _,
     } = project;
     let super::GpEnvironment { extent: _, cell_size: _, projected } = gp_env;
     coordinate_system.is_some_and(rustgis_data::raster::Crs::needs_wkt)

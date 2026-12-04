@@ -12,7 +12,7 @@ use crate::RustGisApp;
 use crate::rslab::{fresh, keep_result, now, result, say};
 
 /// A class: its id (the value in the map), name and colour.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ClassDef {
     pub id: u32,
     pub name: String,
