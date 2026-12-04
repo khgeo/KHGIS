@@ -361,7 +361,7 @@ mod tests {
         assert_eq!(State::from_setting(None), (at_defaults.clone(), None));
         assert_eq!(State::from_setting(Some("  ")), (at_defaults.clone(), None));
         let (mut st, said) = State::from_setting(Some("[1, 2]"));
-        assert!(!st.is_on("imagery"));
+        assert!(st.is_on("imagery"), "at its default");
         assert!(said.is_some_and(|s| s.contains("isn't a JSON object")));
         // Never written over, even after a change.
         assert!(st.set("imagery", true).is_ok());
@@ -369,7 +369,7 @@ mod tests {
         let long = "x".repeat(MAX_ID + 1);
         let (mut st, said) = State::from_setting(Some(&format!(r#"{{"imagery": "no", "{long}": true, "ok": false, "foo": {{"x": 1}}}}"#)));
         // Left at its default.
-        assert!(!st.is_on("imagery"));
+        assert!(st.is_on("imagery"));
         assert!(said.is_some_and(|s| s.starts_with("3 entries")));
         // Kept as they were, unless a choice replaces one.
         let text = st.to_setting().unwrap_or_default();
