@@ -190,6 +190,10 @@ pub struct Scene {
     /// Stored number × scale + offset is reflectance.
     pub scale: f64,
     pub offset: f64,
+    /// Each item's footprint (its outer ring, longitude and latitude).
+    pub footprints: Vec<Vec<[f64; 2]>>,
+    /// How much of the study area the date's items cover, in per cent.
+    pub cover: f64,
 }
 
 /// One step of a run: a command, and the layer it makes (waited for before the next).
@@ -214,6 +218,8 @@ pub(crate) fn makes(command: &str, params: Value, layer: &str) -> Step {
 
 /// Steps run one after another (see the module's doc).
 pub(crate) struct Chain {
+    /// An image to put above the other imagery and filled areas when the run ends.
+    place: Option<String>,
     title: String,
     steps: std::collections::VecDeque<Step>,
     waiting: Option<(Step, u32)>,
@@ -293,6 +299,8 @@ pub struct State {
     /// The image the later steps work on.
     pub image: String,
     pub rgb: [u32; 3],
+    /// The study area's outline layer on the map (kept above new imagery).
+    pub area_outline: String,
     /// The season whose bands the band-combination presets use (a multi-season stack).
     pub combo_group: String,
     pub expression: String,
@@ -382,6 +390,7 @@ impl Default for State {
             season_found: Vec::new(),
             image: String::new(),
             rgb: [3, 2, 1],
+            area_outline: String::new(),
             combo_group: String::new(),
             expression: "(b4 - b3) / (b4 + b3)".into(),
             filter: "median",
@@ -467,6 +476,7 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
             "—".into()
         };
         let cloud = p["eo:cloud_cover"].as_f64().unwrap_or(0.0);
+        let footprint: Vec<Vec<[f64; 2]>> = polygons(&f["geometry"]).into_iter().filter_map(|rings| rings.into_iter().next()).collect();
         let (scale, offset) = match dataset {
             // From processing baseline 04.00 (2022) the stored numbers have 1000 added.
             Dataset::Sentinel2 => {
@@ -481,10 +491,13 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
                 if !s.items.iter().any(|i| i == id) {
                     s.items.push(id.to_string());
                     s.cloud += cloud;
+                    s.footprints.extend(footprint);
                     *n += 1;
                 }
             }
-            None => out.push((Scene { date: key, items: vec![id.to_string()], cloud, scale, offset }, 1)),
+            None => {
+                out.push((Scene { date: key, items: vec![id.to_string()], cloud, scale, offset, footprints: footprint, cover: 100.0 }, 1))
+            }
         }
     }
     let mut out: Vec<Scene> = out
@@ -500,6 +513,90 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
         out.sort_by(|a, b| b.date.cmp(&a.date));
     }
     Ok(out)
+}
+
+/// The polygons of a GeoJSON geometry (Polygon or MultiPolygon): each its rings, outer first.
+pub(crate) fn polygons(g: &Value) -> Vec<Vec<Vec<[f64; 2]>>> {
+    let ring = |r: &Value| -> Vec<[f64; 2]> {
+        r.as_array().map(|a| a.iter().filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?])).collect()).unwrap_or_default()
+    };
+    let polygon = |p: &Value| -> Vec<Vec<[f64; 2]>> { p.as_array().map(|a| a.iter().map(ring).collect()).unwrap_or_default() };
+    match g["type"].as_str() {
+        Some("Polygon") => vec![polygon(&g["coordinates"])],
+        Some("MultiPolygon") => g["coordinates"].as_array().map(|a| a.iter().map(polygon).collect()).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `p` is inside `ring` (even-odd rule).
+fn in_ring(p: [f64; 2], ring: &[[f64; 2]]) -> bool {
+    let mut inside = false;
+    let n = ring.len();
+    for i in 0..n {
+        let (a, b) = (ring[i], ring[(i + n - 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// How much of the study area (its shape, or its box) `footprints` cover, in per cent: the share
+/// of a 32 × 32 grid of points over the area that fall in one of them. With no footprints known,
+/// 100.
+pub(crate) fn coverage(bbox: [f64; 4], shape: Option<&Value>, footprints: &[&[[f64; 2]]]) -> f64 {
+    if footprints.is_empty() {
+        return 100.0;
+    }
+    let shape = shape.map(|f| polygons(&f["geometry"])).unwrap_or_default();
+    let in_area = |p: [f64; 2]| shape.is_empty() || shape.iter().any(|poly| poly.iter().filter(|r| in_ring(p, r)).count() % 2 == 1);
+    const N: usize = 32;
+    let (mut total, mut covered) = (0usize, 0usize);
+    for i in 0..N {
+        for j in 0..N {
+            let p =
+                [bbox[0] + (bbox[2] - bbox[0]) * (i as f64 + 0.5) / N as f64, bbox[1] + (bbox[3] - bbox[1]) * (j as f64 + 0.5) / N as f64];
+            if in_area(p) {
+                total += 1;
+                if footprints.iter().any(|f| in_ring(p, f)) {
+                    covered += 1;
+                }
+            }
+        }
+    }
+    if total == 0 { 100.0 } else { 100.0 * covered as f64 / total as f64 }
+}
+
+/// Whether a date's images cover (nearly) all of the study area.
+pub(crate) const FULL_COVER: f64 = 98.0;
+
+/// Each scene's cover of the study area, and the scenes ordered: those that cover all of it
+/// first, then the clearest (or the newest, for radar).
+pub(crate) fn rank_by_cover(scenes: &mut [Scene], a: &Area, optical: bool) {
+    for s in scenes.iter_mut() {
+        let fps: Vec<&[[f64; 2]]> = s.footprints.iter().map(Vec::as_slice).collect();
+        s.cover = coverage(a.bbox, a.shape.as_ref(), &fps);
+    }
+    scenes.sort_by(|x, y| {
+        let full = (y.cover >= FULL_COVER).cmp(&(x.cover >= FULL_COVER));
+        if optical { full.then(x.cloud.total_cmp(&y.cloud)).then(y.date.cmp(&x.date)) } else { full.then(y.date.cmp(&x.date)) }
+    });
+}
+
+/// Puts a new image above the other imagery and the filled areas, keeping the points, lines and
+/// the study area's outline that sit at the top above it.
+pub(crate) fn place_image(app: &mut RustGisApp, image: &str) {
+    use rustgis_engine::data::GeometryType;
+    let outline = app.ui.rslab.area_outline.clone();
+    let to = app
+        .session
+        .map()
+        .layers
+        .iter()
+        .filter(|l| l.name != image)
+        .take_while(|l| l.name == outline || (!l.is_raster() && matches!(l.geometry_type(), GeometryType::Point | GeometryType::Polyline)))
+        .count();
+    let _ = app.run("layer.move", json!({"layer": image, "to": to}));
 }
 
 /// The image's size over `bbox` with cells of about `cell` metres: its columns and rows, and
@@ -658,7 +755,7 @@ pub(crate) fn start_chain(app: &mut RustGisApp, title: String, steps: Vec<Step>,
         return say(app, false, tl!("Another step is still running: wait for it, or cancel it.").to_string());
     }
     let total = steps.len();
-    app.ui.rslab.chain = Some(Chain { title, steps: steps.into(), waiting: None, done: 0, total, finished });
+    app.ui.rslab.chain = Some(Chain { place: None, title, steps: steps.into(), waiting: None, done: 0, total, finished });
 }
 
 pub(crate) fn layer_ready(app: &RustGisApp, name: &str) -> bool {
@@ -716,6 +813,9 @@ pub(crate) fn drive(app: &mut RustGisApp) {
         }
         chain.done += 1;
     }
+    if let Some(image) = chain.place.take() {
+        place_image(app, &image);
+    }
     app.map.invalidate();
     let finished = std::mem::take(&mut chain.finished);
     if !finished.is_empty() {
@@ -751,9 +851,33 @@ pub(crate) fn download(app: &mut RustGisApp) {
     // The picked date, then the clearest others, for a composite.
     let mut chosen = vec![first.clone()];
     chosen.extend(st.scenes.iter().filter(|s| s.date != first.date).take(composite - 1).cloned());
+    // A date that covers only part of a large area: the next clearest dates fill the rest (the
+    // picked date first wherever it has pixels), as a mosaic rather than a median.
+    let mut filled = false;
+    if composite == 1 && ds.dated() && first.cover < FULL_COVER {
+        let mut fps: Vec<&[[f64; 2]]> = first.footprints.iter().map(Vec::as_slice).collect();
+        let mut cover = first.cover;
+        for s in st.scenes.iter().filter(|s| s.date != first.date) {
+            if cover >= FULL_COVER || chosen.len() >= 8 {
+                break;
+            }
+            let mut with = fps.clone();
+            with.extend(s.footprints.iter().map(Vec::as_slice));
+            let c = coverage(a.bbox, a.shape.as_ref(), &with);
+            if c > cover + 0.5 {
+                fps = with;
+                cover = c;
+                chosen.push(s.clone());
+            }
+        }
+        filled = chosen.len() > 1;
+    }
+    let median = chosen.len() > 1 && !filled;
     let mask = st.mask && ds.optical();
     let (w, h, cell) = grid(a.bbox, st.cell);
-    let date = if chosen.len() > 1 {
+    let date = if filled {
+        format!("{}_filled", first.date)
+    } else if chosen.len() > 1 {
         let mut d: Vec<&str> = chosen.iter().map(|s| s.date.as_str()).collect();
         d.sort_unstable();
         format!("{}_to_{}_median", d.first().unwrap_or(&""), d.last().unwrap_or(&""))
@@ -785,7 +909,18 @@ pub(crate) fn download(app: &mut RustGisApp) {
             ),
         );
     }
-    let mut steps = image_steps(app, ds, &items, &a, &image, (w, h), mask, chosen.len() > 1, clip.then_some(area_layer.as_str()));
+    if filled {
+        let others: Vec<&str> = chosen.iter().skip(1).map(|s| s.date.as_str()).collect();
+        say(
+            app,
+            true,
+            crate::i18n::fmt(
+                "{date} covers {p}% of the area: {others} fill the rest.",
+                &[("date", &first.date), ("p", &format!("{:.0}", first.cover)), ("others", &others.join(", "))],
+            ),
+        );
+    }
+    let mut steps = image_steps(app, ds, &items, &a, &image, (w, h), mask, median, clip.then_some(area_layer.as_str()));
     if ds.optical() {
         steps.push(step("raster.bands", json!({"layer": image, "red": 3, "green": 2, "blue": 1})));
         steps.push(step("raster.stretch", json!({"layer": image, "type": "percentClip", "low": 2, "high": 2})));
@@ -824,6 +959,9 @@ pub(crate) fn download(app: &mut RustGisApp) {
     }
     st.title = title;
     start_chain(app, tl!("Downloading imagery").to_string(), steps, finished);
+    if let Some(c) = app.ui.rslab.chain.as_mut() {
+        c.place = Some(image);
+    }
 }
 
 /// The steps that download `items` (id, scale, offset) of `ds` over the area on a `w` × `h` grid,
@@ -896,6 +1034,10 @@ pub(crate) fn image_steps(
                         "layer.addDataText",
                         json!({"fileName": format!("{layer}.geojson"), "text": fc.to_string(), "name": layer}),
                     ));
+                    // Only the clip's shape: an outline, hidden, so it never covers the image.
+                    steps.push(step("layer.color", json!({"layer": layer, "color": "#00000000"})));
+                    steps.push(step("layer.outline", json!({"layer": layer, "color": "#7E57C2", "width": 1.2})));
+                    steps.push(step("layer.visibility", json!({"layer": layer, "visible": false})));
                 }
                 layer
             }
@@ -951,7 +1093,10 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             Some(r) => {
                 app.ui.rslab.search = None;
                 match r.and_then(|b| scenes(ds, &b)) {
-                    Ok(found) => {
+                    Ok(mut found) => {
+                        if let Ok(a) = area(app) {
+                            rank_by_cover(&mut found, &a, ds.optical());
+                        }
                         let text = crate::i18n::fmt("{n} date(s) found.", &[("n", &found.len().to_string())]);
                         app.ui.rslab.picked = (!found.is_empty()).then_some(0);
                         app.ui.rslab.scenes = found;
@@ -1473,6 +1618,7 @@ pub(crate) fn add_area_to_map(app: &mut RustGisApp) {
     let _ = now(app, "layer.outline", json!({"layer": id, "color": "#E53935", "width": 1.6}));
     let _ = now(app, "layer.zoomTo", json!({"layer": id}));
     app.ui.rslab.area_added = area_key(&a);
+    app.ui.rslab.area_outline.clone_from(&name);
     say(app, true, crate::i18n::fmt("{name} is on the map.", &[("name", &name)]));
 }
 
@@ -1601,15 +1747,26 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
             let optical = st.scenes_of.optical();
             egui::ScrollArea::vertical().id_salt("rslab_scenes").max_height(170.0).show(ui, |ui| {
                 for (i, s) in st.scenes.iter().enumerate() {
+                    let (n, p) = (s.items.len().to_string(), format!("{:.0}", s.cover));
                     let text = if optical {
                         crate::i18n::fmt(
-                            "{date} · cloud {c}% · {n} tile(s)",
-                            &[("date", &s.date), ("c", &format!("{:.1}", s.cloud)), ("n", &s.items.len().to_string())],
+                            "{date}, cloud {c}%, {n} tile(s), covers {p}%",
+                            &[("date", &s.date), ("c", &format!("{:.1}", s.cloud)), ("n", &n), ("p", &p)],
                         )
                     } else {
-                        crate::i18n::fmt("{date} · {n} tile(s)", &[("date", &s.date), ("n", &s.items.len().to_string())])
+                        crate::i18n::fmt("{date}, {n} tile(s), covers {p}%", &[("date", &s.date), ("n", &n), ("p", &p)])
                     };
-                    if ui.selectable_label(st.picked == Some(i), text).clicked() {
+                    let part = s.cover < FULL_COVER;
+                    let text = if part { egui::RichText::new(text).color(t.text_dim) } else { egui::RichText::new(text) };
+                    let r = ui.selectable_label(st.picked == Some(i), text);
+                    let r = if part {
+                        r.on_hover_text(tl!(
+                            "Only part of the study area: the next clearest dates fill the rest when you download (or set Dates in the composite above 1 for a median)"
+                        ))
+                    } else {
+                        r
+                    };
+                    if r.clicked() {
                         st.picked = Some(i);
                     }
                 }
@@ -3031,6 +3188,47 @@ pub(crate) fn composite_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A date whose tiles cover only half the area is ranked after one that covers it all, and
+    /// a new image goes above filled polygons but below the study area's outline.
+    #[test]
+    fn dates_are_ranked_by_cover_and_images_placed_under_the_outline() {
+        let sq = |x0: f64, x1: f64| vec![[x0, 0.0], [x1, 0.0], [x1, 1.0], [x0, 1.0], [x0, 0.0]];
+        let scene = |date: &str, cloud: f64, fps: Vec<Vec<[f64; 2]>>| Scene {
+            date: date.into(),
+            items: vec![date.into()],
+            cloud,
+            scale: 1.0,
+            offset: 0.0,
+            footprints: fps,
+            cover: 100.0,
+        };
+        let a = Area { bbox: [0.0, 0.0, 1.0, 1.0], short: "x".into(), place: String::new(), shape: None };
+        let mut s = vec![scene("2026-03-15", 0.0, vec![sq(-1.0, 0.5)]), scene("2026-03-30", 2.3, vec![sq(-1.0, 0.5), sq(0.5, 2.0)])];
+        rank_by_cover(&mut s, &a, true);
+        assert_eq!(s[0].date, "2026-03-30", "the date that covers all of it first");
+        assert!((s[1].cover - 50.0).abs() < 1.0, "{}", s[1].cover);
+        // Inside a shape (a triangle over the left half), half-covered dates count only that shape.
+        let tri =
+            json!({"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [[[0.0, 0.0], [0.5, 0.0], [0.0, 1.0], [0.0, 0.0]]]}});
+        let fp = sq(-1.0, 0.5);
+        assert!(coverage(a.bbox, Some(&tri), &[fp.as_slice()]) > 99.0);
+
+        use rustgis_engine::{Project, Session};
+        let mut app = RustGisApp::new(Session::new(Project::default()));
+        let add = |app: &mut RustGisApp, name: &str| {
+            let fc = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [[[104.0, 11.0], [105.0, 11.0], [105.0, 12.0], [104.0, 11.0]]]}}]});
+            app.run("layer.addDataText", json!({"fileName": format!("{name}.geojson"), "text": fc.to_string(), "name": name})).unwrap();
+        };
+        add(&mut app, "image");
+        add(&mut app, "AOI_x");
+        add(&mut app, "Study area");
+        app.ui.rslab.area_outline = "Study area".into();
+        place_image(&mut app, "image");
+        let names: Vec<String> = app.session.map().layers.iter().map(|l| l.name.clone()).collect();
+        let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+        assert!(at("Study area") < at("image") && at("image") < at("AOI_x"), "{names:?}");
+    }
 
     /// The Sankey of a real change matrix draws (thin classes, many small flows) without a
     /// panic, and band presets are found by band name, also in a multi-season stack.
