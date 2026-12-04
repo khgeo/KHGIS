@@ -1,0 +1,20 @@
+name: Debug GPKG
+on:
+  push:
+    branches: [debug-gpkg]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends gdal-bin qgis python3-qgis mold
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: KHGIS_GPKG_CLASSES="/tmp/LULC Cheteal.gpkg" cargo test -q -p rustgis-engine --lib a_class_map_keeps 2>&1 | tail -20
+      - run: gdalinfo -stats "/tmp/LULC Cheteal.gpkg" 2>&1 | head -60 || true
+      - run: ogrinfo "/tmp/LULC Cheteal.gpkg" 2>&1 | head || true
+      - run: cd /tmp && QT_QPA_PLATFORM=offscreen python3 $GITHUB_WORKSPACE/dbg/check.py "/tmp/LULC Cheteal.gpkg" 2>&1 | grep -v "^Warning\|QStandardPaths" | head -40 || true

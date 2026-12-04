@@ -1157,6 +1157,9 @@ mod tests {
         assert_eq!((band, classes.len()), (0, 3));
         let p = save(&s, "LULC Cheteal.gpkg").unwrap();
         assert!(!p.notices.iter().any(|n| n.contains("picture")), "{:?}", p.notices);
+        if let Some(out) = std::env::var_os("KHGIS_GPKG_CLASSES") {
+            std::fs::write(out, &p.bytes).unwrap();
+        }
         let text = String::from_utf8_lossy(&p.bytes);
         assert!(text.contains("2d-gridded-coverage") && text.contains("gpkg_2d_gridded_coverage_ancillary"));
         // Its tiles hold the values: a 16-bit grey PNG decodes to them.
