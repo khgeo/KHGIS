@@ -1,0 +1,6 @@
+# Builds the bridge's image from the repository root: gcloud builds submit --config packaging/gee-bridge/cloudbuild.yaml .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "asia-southeast1-docker.pkg.dev/$PROJECT_ID/khgis/gee-bridge", "-f", "packaging/gee-bridge/Dockerfile", "."]
+images:
+  - asia-southeast1-docker.pkg.dev/$PROJECT_ID/khgis/gee-bridge

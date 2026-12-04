@@ -294,6 +294,37 @@ Commands the lab uses, which scripts can use too: `raster.process` (`stack`, and
 and `sqrt`, `abs`, `log`, `ln`, `log10`, `exp`, `min`, `max`.
 
 
+## GEE LULC Toolkit
+
+The GEE LULC Toolkit QGIS plugin, built in: **Raster › GEE LULC Toolkit (Google Earth Engine)**,
+the globe button on the data toolbar, or `ui.pane.geeLulc` (with `{"step": n}` to open a tab).
+Its tabs are numbered step cards like LEE RS Lab's; the next step has the accent border, a done
+step a green ✓. The study area is LEE RS Lab's, so a commune chosen in one is the area in both.
+
+The work runs on Google Earth Engine through the **KHGIS GEE bridge** (`packaging/gee-bridge`), a
+small Python service that runs the plugin's own `gee_utils` and `auto_lulc` code unchanged, under
+one Earth Engine service account. Students only need its address (and token, if it has one).
+
+| Tab | What it does |
+|---|---|
+| Setup | The bridge's address and token, **Connect** (checks `/health`), and the study area. |
+| 1 Data | Sentinel-2, Landsat 8/9, Sentinel-1, S2 + S1 fusion or Google Satellite Embedding; dates, cloud cover, median/mean/min/max; vegetation, water, built-up, tasseled cap and red-edge indices, radar ratios, dry/wet percentiles, temporal std, NDVI over time, LST and NASADEM terrain. **Build Stack** adds the stack and a true-colour image. |
+| 2 Samples | Cochran's sample size from the expected accuracy and margin, a minimum per class, stratified by ESA WorldCover (proportional or equal) or simple random, split into training and validation. |
+| 3 Label | A point at a time, zoomed and flashed on the Esri imagery basemap: click its class (the toolkit's eight, or LEE RS Lab's list). The WorldCover hint can be hidden for blind labelling. |
+| 4 Classify | Random Forest, Gradient Tree Boost, CART or SVM (or all four compared), or K-Means, X-Means, Cascade K-Means or LVQ clusters; a 3×3 majority filter, a minimum mapping unit, hole filling and smoothing. The report: overall accuracy and kappa, the error matrix, Olofsson's area-adjusted accuracy and areas with 95 % intervals, band importance and the validation points that disagree. |
+| 5 Signatures | Class means in every band (a spectral chart) and Jeffries-Matusita separability (under 1.9 in red or plain: worth a look). |
+| 6 Map | The A4 layout of the class map with the accuracy note, in Khmer or English. |
+| Auto LULC | The toolkit's automated hierarchical Random Forest trained on WorldCover 2020/2021: one year, or change between two with the main from → to flows. Its accuracy is agreement with WorldCover, not field-checked. |
+
+### Running the bridge
+
+On this computer: `pip install -r packaging/gee-bridge/requirements.txt`, `earthengine
+authenticate`, then `python packaging/gee-bridge/khgis_gee_bridge.py --project <project>` and
+**Use this computer's bridge**. For the web app and a class, deploy it to Cloud Run with a service
+account registered for Earth Engine; see `packaging/gee-bridge/README.md`. GeoTIFFs come back as
+Earth Engine download links read through the bridge's `/proxy`, so large areas are downloaded at
+a coarser scale (the panel says so).
+
 ## Cambodia 3D
 
 **View › Open in Cambodia 3D** (also in the Cambodia menu and the LEE RS Lab's Map step) opens

@@ -489,6 +489,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::History, "Processing History", "ui.pane.history"),
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
+        (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
         (RightPane::Models3d, "3D Models", "ui.pane.models3d"),
         (RightPane::Script, "Python Console (Scripts)", "ui.pane.script"),
         (RightPane::Notebook, "Notebook", "ui.pane.notebook"),
@@ -637,6 +638,7 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
     }
     if raster {
         menu_item(ui, app, "satellite", "LEE RS Lab…", "ui.pane.rslab", Value::Null);
+        menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)…", "ui.pane.geeLulc", Value::Null);
         ui.separator();
     }
     tree(app, ui, &own);
@@ -711,6 +713,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "cambodia", "Load a Province or District…", "ui.dialog", json!({"name": "cambodia"}));
     menu_item(ui, app, "new_layout", "A4 Map Layout (Khmer or English)", "khgis.autoLayout", json!({"lang": lang()}));
     menu_item(ui, app, "satellite", "LEE RS Lab (Satellite Imagery)", "ui.pane.rslab", Value::Null);
+    menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}));
     ui.separator();
     submenu_row(ui, "symbology", tl!("Topographic Map Style"), |ui| {
@@ -912,6 +915,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "cambodia", "Add Cambodia Data", "ui.dialog", json!({"name": "cambodia"}), false);
             let lab = app.ui.right == Some(RightPane::RsLab);
             button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
+            let gee = app.ui.right == Some(RightPane::GeeLulc);
+            button(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null, gee);
             let models = app.ui.right == Some(RightPane::Models3d);
             button(ui, app, "models_3d", "3D Models: place trees, crops and Rupa 3D models", "ui.pane.models3d", Value::Null, models);
             button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);

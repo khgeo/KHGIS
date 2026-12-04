@@ -91,6 +91,16 @@ A4 map — are single commands.
   — in the browser too, no QGIS, Python or login needed. Cambodia's 2024 provinces, districts and
   1,702 communes, in English and Khmer, are bundled. See the
   [LEE RS Lab guide](docs/user-guide/qgis.md#lee-rs-lab).
+- **GEE LULC Toolkit, built in.** The GEE LULC Toolkit QGIS plugin as a panel in
+  **Raster › GEE LULC Toolkit**, in the same numbered step cards as LEE RS Lab, its work done on
+  Google Earth Engine through the KHGIS GEE bridge (`packaging/gee-bridge`, which runs the
+  plugin's own Earth Engine code, on Cloud Run or this computer): Sentinel-2, Landsat 8/9,
+  Sentinel-1, fusion or Google Satellite Embedding stacks with 27 indices, LST and terrain;
+  WorldCover-stratified sample points sized by Cochran's formula; a point-by-point labeller;
+  Random Forest, Gradient Tree Boost, CART or SVM (or four compared), cleaning, the error matrix
+  and Olofsson's area-adjusted estimates; class signatures with Jeffries-Matusita separability;
+  automated hierarchical LULC and change from WorldCover; and the A4 map. Students need no Earth
+  Engine account. See the [guide](docs/user-guide/qgis.md#gee-lulc-toolkit).
 - **3D models.** The **3D Models** pane places trees, crops, street lights, cars and people on
   the map with a click, all on one layer. Models made in
   [Rupa 3D Studio](https://khgeo.github.io/rupa-3d/) come in with their textures. Tilt and

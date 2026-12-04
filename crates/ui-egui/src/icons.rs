@@ -1310,6 +1310,16 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.dashed_rect(9.0, 9.0, 12.5, 10.0, ink);
             p.cursor(4.0, 3.0, 1.15);
         }
+        // GEE LULC Toolkit: a globe whose land is a classified map (forest, crop, water, built).
+        "gee_lulc" => {
+            p.circle(12.0, 12.0, 9.5, Some(Color32::from_rgb(0x2B, 0x7C, 0xB5)), None);
+            p.fill(&[(5.0, 8.0), (11.0, 4.0), (12.5, 11.0), (6.5, 13.5)], Color32::from_rgb(0x1A, 0x74, 0x31));
+            p.fill(&[(12.5, 11.0), (11.0, 4.0), (17.5, 5.5), (19.0, 12.0)], Color32::from_rgb(0xF2, 0xD4, 0x3D));
+            p.fill(&[(6.5, 13.5), (12.5, 11.0), (14.0, 18.5), (8.5, 19.0)], Color32::from_rgb(0xA3, 0xD9, 0x77));
+            p.fill(&[(12.5, 11.0), (19.0, 12.0), (17.0, 17.0), (14.0, 18.5)], Color32::from_rgb(0xD7, 0x19, 0x1C));
+            p.circle(12.0, 12.0, 9.5, None, Some((1.4, ink)));
+            p.line(&[(2.5, 12.0), (21.5, 12.0)], 0.8, Color32::WHITE.gamma_multiply(0.7));
+        }
         // Layer Properties: stacked layers and a gear.
         "layer_properties" => {
             p.layers(1.0, 3.0, 0.8);
@@ -1797,6 +1807,7 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
 
 /// Every icon name, for the gallery test.
 pub const ALL: &[&str] = &[
+    "gee_lulc",
     "tilt_more",
     "tilt_less",
     "turn_left",

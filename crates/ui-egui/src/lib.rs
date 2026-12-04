@@ -100,6 +100,7 @@ mod popupmedia;
 mod portalsui;
 mod problemreport;
 mod publicationwizard;
+mod geelulc;
 mod qgisbrowser;
 mod qgisdock;
 mod qgislayout;
@@ -1085,6 +1086,8 @@ pub enum RightPane {
     RsLab,
     /// 3D Models: choose a model (built in, or Rupa 3D Studio's) and place it by clicking (`modelspane`).
     Models3d,
+    /// GEE LULC Toolkit: land cover on Google Earth Engine through the GEE bridge (`geelulc`).
+    GeeLulc,
 }
 
 /// A Unique Values field choice scoped to the layer and renderer that opened it.
@@ -1337,6 +1340,8 @@ pub struct UiState {
     pub khdata: khdata::State,
     /// LEE RS Lab, the built-in remote sensing lab.
     pub rslab: rslab::State,
+    /// The GEE LULC Toolkit panel: its choices, results and the request to the GEE bridge.
+    pub gee: geelulc::State,
     /// The 3D Models pane: the model chosen, where clicks place it, Rupa 3D Studio's models.
     pub models3d: modelspane::State,
     /// Overture Maps and Source Cooperative: choices, results and the request under way.
@@ -1542,6 +1547,7 @@ impl Default for UiState {
             portals: Default::default(),
             khdata: Default::default(),
             rslab: Default::default(),
+            gee: Default::default(),
             models3d: Default::default(),
             catalogs: Default::default(),
             opendata: Default::default(),
@@ -3840,6 +3846,7 @@ impl RustGisApp {
         self.ui.web_file = None;
         // LEE RS Lab as this project left it (as it starts, for a new one).
         rslab::follow_project(self);
+        geelulc::follow_project(self);
         // A deletion asked for in the old project never reaches a namesake in the new one.
         self.map.deleting = None;
         self.map.cancel_sketch();
@@ -3891,9 +3898,10 @@ impl RustGisApp {
     pub fn run(&mut self, id: &str, mut params: Value) -> Result<Value, String> {
         // Names and values made from interface text are data from here on.
         i18n::unmark_params(&mut params);
-        // A save keeps LEE RS Lab's settings with the project.
+        // A save keeps LEE RS Lab's and GEE LULC's settings with the project.
         if matches!(id, "project.save" | "project.saveAs" | "project.package" | "project.saveTemplate" | "ui.save" | "ui.saveAs") {
             rslab::keep_in_project(self);
+            geelulc::keep_in_project(self);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);
@@ -4615,6 +4623,12 @@ impl RustGisApp {
             }
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),
             "ui.pane.models3d" => toggle_right(&mut self.ui, RightPane::Models3d),
+            // With "step" (0 Setup, 1 Data … 6 Map, 7 Auto LULC), the panel opened on that tab.
+            "ui.pane.geeLulc" if p.get("step").is_some() => {
+                self.ui.gee.step = p["step"].as_u64().unwrap_or(0).min(7) as usize;
+                self.ui.open_right(RightPane::GeeLulc);
+            }
+            "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
             "ui.cambodiaThemes" => {
                 // A province's (or district's) OpenStreetMap themes, downloaded in the background
@@ -7825,6 +7839,7 @@ impl RustGisApp {
         khdata::poll(self, ctx);
         bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
+        geelulc::poll(self, ctx);
         modelspane::poll(self);
         leelab::poll(self, ctx);
         rstools::poll(self, ctx);

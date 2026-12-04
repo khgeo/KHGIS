@@ -1,0 +1,38 @@
+"""Tests of the bridge's own arithmetic (no Earth Engine needed): python -m unittest test_bridge"""
+import math
+import unittest
+
+import khgis_gee_bridge as b
+
+
+class Arithmetic(unittest.TestCase):
+    def test_allocation_sums_and_floors(self):
+        pts, note = b.allocate(100, [70, 20, 10], 0)
+        self.assertEqual(sum(pts), 100)
+        pts, note = b.allocate(100, [97, 2, 1], 15)
+        self.assertEqual(pts[1:], [15, 15])
+        self.assertIn("raised", note)
+        self.assertEqual(b.allocate(10, [5, 5, 5], 0, equal=True)[0], [4, 3, 3])
+
+    def test_cochran(self):
+        self.assertEqual(b.cochran(0.85, 0.05), 196)
+
+    def test_jeffries_matusita(self):
+        s = [[1.0, 0.0], [0.0, 1.0]]
+        self.assertAlmostEqual(b.jeffries_matusita([0, 0], s, [0, 0], s), 0.0)
+        far = b.jeffries_matusita([0, 0], s, [100, 100], s)
+        self.assertAlmostEqual(far, 2.0, places=6)
+        # B = (1/8) d'S^-1 d for equal covariances: d = (2, 0) gives B = 0.5
+        self.assertAlmostEqual(b.jeffries_matusita([0, 0], s, [2, 0], s), 2 * (1 - math.exp(-0.5)))
+
+    def test_olofsson(self):
+        # Rows reference, columns map; class 0 unused.
+        m = [[0, 0, 0], [0, 40, 10], [0, 0, 50]]
+        r = b.olofsson(m, [{"class_code": 1, "sum": 100.0}, {"class_code": 2, "sum": 300.0}])
+        self.assertAlmostEqual(r["oa"], 0.25 * 1.0 + 0.75 * 50 / 60)
+        self.assertAlmostEqual(sum(row["areaHa"] for row in r["rows"]), 400.0)
+        self.assertIn("skipped", b.olofsson([[0, 0, 0], [0, 1, 0], [0, 0, 5]], [{"class_code": 1, "sum": 1.0}, {"class_code": 2, "sum": 1.0}]))
+
+
+if __name__ == "__main__":
+    unittest.main()

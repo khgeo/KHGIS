@@ -2362,3 +2362,139 @@ Script: an example or your own	ស្គ្រីប៖ ឧទាហរណ៍ �
 Only part of the study area: the next clearest dates fill the rest when you download (or set Dates in the composite above 1 for a median)	គ្របដណ្ដប់តែផ្នែកខ្លះនៃតំបន់សិក្សា៖ ពេលទាញយក កាលបរិច្ឆេទច្បាស់បន្ទាប់នឹងបំពេញផ្នែកដែលនៅសល់ (ឬកំណត់ចំនួនកាលបរិច្ឆេទក្នុងរូបផ្សំលើសពី 1 ដើម្បីគណនាមធ្យមភាគ median)
 {date} covers {p}% of the area: {others} fill the rest.	{date} គ្របដណ្ដប់ {p}% នៃតំបន់៖ {others} បំពេញផ្នែកដែលនៅសល់។
 Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data	គម្រោង (KHGIS, QGIS, GeoPackage, GeoLibre) និងទិន្នន័យ JSON
+2 Samples	2 គំរូ
+3 Label	3 ដាក់ស្លាក
+3×3 majority filter	តម្រងភាគច្រើន 3×3
+4 Classify	4 ចាត់ថ្នាក់
+5 Signatures	5 ហត្ថលេខាវិសាលគម
+Address	អាសយដ្ឋាន
+Adjusted (ha)	កែតម្រូវ (ហិកតា)
+Agreement with WorldCover {oa}, kappa {kappa}, macro F1 {f1} ({n} held-out pixels)	ភាពស៊ីគ្នាជាមួយ WorldCover {oa}, kappa {kappa}, macro F1 {f1} ({n} ភីកសែលទុកសម្រាប់ផ្ទៀងផ្ទាត់)
+Algorithm	ក្បួនដោះស្រាយ
+Area-adjusted (Olofsson et al. 2014): overall accuracy {oa}	កែតម្រូវតាមផ្ទៃ (Olofsson et al. 2014)៖ ភាពត្រឹមត្រូវរួម {oa}
+Area-adjusted accuracy skipped	រំលងភាពត្រឹមត្រូវកែតម្រូវតាមផ្ទៃ
+Auto LULC	LULC ស្វ័យប្រវត្តិ
+Automated LULC (no labelling)	LULC ស្វ័យប្រវត្តិ (មិនបាច់ដាក់ស្លាក)
+Automated LULC is in.	LULC ស្វ័យប្រវត្តិបានបញ្ចូលហើយ។
+Band importance	សារៈសំខាន់នៃប៊ែន
+Barren	ដីទំនេរ
+Boundary smoothing passes	ចំនួនជុំធ្វើព្រំដែនឱ្យរលោង
+Build Stack	បង្កើតស្តាក
+Build the stack first (1 Data).	បង្កើតស្តាកជាមុនសិន (1 ទិន្នន័យ)។
+Build the stack on Earth Engine	បង្កើតស្តាកនៅលើ Earth Engine
+Built-up, bare and burnt	សំណង់ ដីទទេ និងតំបន់ឆេះ
+CART	CART
+Cascade K-Means	Cascade K-Means
+Change between two years	បម្រែបម្រួលរវាងពីរឆ្នាំ
+Changed: {ha} ha of {total} ha ({pct}%)	បានប្រែប្រួល៖ {ha} ហិកតា ក្នុងចំណោម {total} ហិកតា ({pct}%)
+Classified: overall accuracy {oa}%, kappa {kappa}.	បានចាត់ថ្នាក់៖ ភាពត្រឹមត្រូវរួម {oa}%, kappa {kappa}។
+Classifiers compared	ប្រៀបធៀបវិធីចាត់ថ្នាក់
+Classify first (4 Classify or Auto LULC): the map is made of the class map.	ចាត់ថ្នាក់ជាមុនសិន (4 ចាត់ថ្នាក់ ឬ LULC ស្វ័យប្រវត្តិ)៖ ផែនទីធ្វើពីផែនទីថ្នាក់។
+Classify on Earth Engine	ចាត់ថ្នាក់នៅលើ Earth Engine
+Cleaning	សម្អាត
+Cloud (%)	ពពក (%)
+Clusters	ចង្កោម
+Compare the four classifiers	ប្រៀបធៀបវិធីចាត់ថ្នាក់ទាំងបួន
+Composite	រូបភាពផ្សំ
+Compute Signatures	គណនាហត្ថលេខាវិសាលគម
+Computed on Google Earth Engine: Copernicus Sentinel-1/2 (ESA), Landsat (USGS/NASA), ESA WorldCover, NASADEM, Google Satellite Embedding. After the GEE LULC Toolkit plugin by YAM Sarath, Geoinformatics and Research Lab, RUPP.	គណនានៅលើ Google Earth Engine៖ Copernicus Sentinel-1/2 (ESA), Landsat (USGS/NASA), ESA WorldCover, NASADEM, Google Satellite Embedding។ ផ្អែកលើកម្មវិធីជំនួយ GEE LULC Toolkit របស់ យាំ សារដ្ឋ ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ សភូមិន្ទភ្នំពេញ។
+Connect the GEE bridge	ភ្ជាប់ស្ពាន GEE
+Connected: Earth Engine {ee}, project {project}	បានភ្ជាប់៖ Earth Engine {ee}, គម្រោង {project}
+Create Sample Points	បង្កើតចំណុចគំរូ
+Create the points	បង្កើតចំណុច
+Create the sample points first (2 Samples).	បង្កើតចំណុចគំរូជាមុនសិន (2 គំរូ)។
+Dry/wet percentiles (P20, P80)	ភាគរយរដូវប្រាំង/វស្សា (P20, P80)
+Each class's mean value in every band at its points, and how well each pair of classes is told apart (Jeffries-Matusita: 0 none, 2 fully; under 1.9 is worth a look).	តម្លៃមធ្យមនៃថ្នាក់នីមួយៗក្នុងប៊ែននីមួយៗ នៅចំណុចរបស់វា និងកម្រិតដែលថ្នាក់មួយគូៗអាចបែងចែកពីគ្នាបាន (Jeffries-Matusita៖ 0 មិនបានសោះ, 2 បានពេញលេញ; ក្រោម 1.9 គួរពិនិត្យ)។
+Earth Engine is still working on the last step: wait for it.	Earth Engine នៅកំពុងធ្វើជំហានមុន៖ សូមរង់ចាំ។
+Earth Engine is working: {tool}…	Earth Engine កំពុងដំណើរការ៖ {tool}…
+Earth Engine makes the composite and its bands over the study area; it comes back as a layer (and a true-colour image).	Earth Engine បង្កើតរូបភាពផ្សំ និងប៊ែនរបស់វាលើតំបន់សិក្សា រួចផ្ញើត្រឡប់មកជាស្រទាប់ (និងរូបភាពពណ៌ពិត)។
+Elevation and slope (NASADEM)	រយៈកម្ពស់ និងជម្រាល (NASADEM)
+Enter the GEE bridge's address first (Setup).	បញ្ចូលអាសយដ្ឋានស្ពាន GEE ជាមុនសិន (រៀបចំ)។
+Equal per class	ស្មើគ្នាក្នុងមួយថ្នាក់
+Error matrix (rows: reference, columns: map)	ម៉ាទ្រីសកំហុស (ជួរដេក៖ ឯកសារយោង, ជួរឈរ៖ ផែនទី)
+Esri imagery basemap	ផែនទីមូលដ្ឋានរូបភាព Esri
+Expected accuracy	ភាពត្រឹមត្រូវរំពឹងទុក
+Fill single-pixel holes	បំពេញរន្ធមួយភីកសែល
+From year	ពីឆ្នាំ
+GEE LULC	GEE LULC
+GEE LULC Toolkit	GEE LULC Toolkit
+GEE LULC Toolkit (Google Earth Engine)	GEE LULC Toolkit (Google Earth Engine)
+GEE LULC Toolkit (Google Earth Engine)…	GEE LULC Toolkit (Google Earth Engine)…
+Google Satellite Embedding (yearly, 64 bands)	Google Satellite Embedding (ប្រចាំឆ្នាំ, 64 ប៊ែន)
+Gradient Tree Boost	Gradient Tree Boost
+Grassland	វាលស្មៅ
+High-resolution imagery under the points, to see what each one is	រូបភាពគុណភាពខ្ពស់នៅក្រោមចំណុច ដើម្បីមើលថាចំណុចនីមួយៗជាអ្វី
+In proportion to area	តាមសមាមាត្រផ្ទៃ
+Jeffries-Matusita separability	ភាពអាចបែងចែកបាន Jeffries-Matusita
+K-Means (wekaKMeans)	K-Means (wekaKMeans)
+LEE RS Lab's class list	បញ្ជីថ្នាក់របស់ LEE RS Lab
+LVQ (wekaLVQ)	LVQ (wekaLVQ)
+Labels come from ESA WorldCover: a hierarchical Random Forest (water, non-water, vegetation) is trained on the reference year and applied to the year you map. Its accuracy is agreement with WorldCover on held-out blocks, not field-checked accuracy.	ស្លាកមកពី ESA WorldCover៖ Random Forest តាមឋានានុក្រម (ទឹក មិនមែនទឹក រុក្ខជាតិ) ត្រូវបានបណ្ដុះបណ្ដាលលើឆ្នាំយោង ហើយអនុវត្តលើឆ្នាំដែលអ្នកធ្វើផែនទី។ ភាពត្រឹមត្រូវរបស់វាគឺភាពស៊ីគ្នាជាមួយ WorldCover លើប្លុកដែលទុកដាច់ដោយឡែក មិនមែនភាពត្រឹមត្រូវដែលបានផ្ទៀងផ្ទាត់នៅទីវាលទេ។
+Land surface temperature (Landsat)	សីតុណ្ហភាពផ្ទៃដី (Landsat)
+Landsat 8 (30 m)	Landsat 8 (30 ម៉ែត្រ)
+Landsat 8 + 9 (30 m)	Landsat 8 + 9 (30 ម៉ែត្រ)
+Landsat 9 (30 m)	Landsat 9 (30 ម៉ែត្រ)
+Make the Map Layout	ធ្វើប្លង់ផែនទី
+Margin of error	កម្រិតលម្អៀង
+Median	មធ្យមភាគ
+Minimum mapping unit (ha)	ឯកតាផែនទីតូចបំផុត (ហិកតា)
+Minimum per class	អប្បបរមាក្នុងមួយថ្នាក់
+NDVI over time (rice)	NDVI តាមពេលវេលា (ស្រូវ)
+Of {map}: title, legend, scale bar, north arrow, a locator inset and the accuracy, in Khmer or English.	នៃ {map}៖ ចំណងជើង តារាងសម្គាល់ របារមាត្រដ្ឋាន ព្រួញទិសខាងជើង ផែនទីទីតាំង និងភាពត្រឹមត្រូវ ជាភាសាខ្មែរ ឬអង់គ្លេស។
+One year	មួយឆ្នាំ
+Only the important bands	តែប៊ែនសំខាន់ៗ
+Other	ផ្សេងៗ
+Overall accuracy {oa}%, kappa {kappa} ({clf}, Google Earth Engine)	ភាពត្រឹមត្រូវរួម {oa}%, kappa {kappa} ({clf}, Google Earth Engine)
+Point {i} ({use})	ចំណុច {i} ({use})
+Producer's	ត្រឹមត្រូវ (អ្នកផលិត)
+Radar	រ៉ាដា
+Red edge (Sentinel-2)	Red edge (Sentinel-2)
+Reference year (WorldCover)	ឆ្នាំយោង (WorldCover)
+Run Automated LULC	ដំណើរការ LULC ស្វ័យប្រវត្តិ
+Run on Earth Engine	ដំណើរការនៅលើ Earth Engine
+SVM (RBF)	SVM (RBF)
+Sample size (Cochran)	ទំហំគំរូ (Cochran)
+Scale (m)	មាត្រដ្ឋាន (ម៉ែត្រ)
+Sensor	ឧបករណ៍ចាប់សញ្ញា
+Sensor and dates	ឧបករណ៍ចាប់សញ្ញា និងកាលបរិច្ឆេទ
+Sentinel-1 radar (10 m)	រ៉ាដា Sentinel-1 (10 ម៉ែត្រ)
+Sentinel-2 + Sentinel-1 fusion	ការរួមបញ្ចូល Sentinel-2 + Sentinel-1
+Setup	រៀបចំ
+Shared with LEE RS Lab: a province, district or commune, the map view, a polygon layer or a box.	ប្រើរួមជាមួយ LEE RS Lab៖ ខេត្ត ស្រុក ឬឃុំ ទិដ្ឋភាពផែនទី ស្រទាប់ពហុកោណ ឬប្រអប់។
+Show the WorldCover hint (off for blind labelling)	បង្ហាញការណែនាំ WorldCover (បិទសម្រាប់ការដាក់ស្លាកដោយមិនមើល)
+Shrubland	ព្រៃគុម្ពោត
+Signatures and separability	ហត្ថលេខាវិសាលគម និងភាពអាចបែងចែកបាន
+Simple random	ចៃដន្យធម្មតា
+Spectral indices and extra bands	សន្ទស្សន៍វិសាលគម និងប៊ែនបន្ថែម
+Strata	ស្រទាប់គំរូ
+Stratified by ESA WorldCover (Olofsson 2014)	តាមស្រទាប់ ESA WorldCover (Olofsson 2014)
+Supervised (labelled points)	មានការត្រួតពិនិត្យ (ចំណុចមានស្លាក)
+Tasseled cap	Tasseled cap
+Temporal std	គម្លាតស្តង់ដារតាមពេលវេលា
+The bridge answered {status}, not KHGIS's GEE bridge: check its address	ស្ពានឆ្លើយ {status} មិនមែនស្ពាន GEE របស់ KHGIS ទេ៖ សូមពិនិត្យអាសយដ្ឋាន
+The bridge's address is https://…, or http:// on this computer or network	អាសយដ្ឋានស្ពានគឺ https://… ឬ http:// នៅលើកុំព្យូទ័រ ឬបណ្ដាញនេះ
+The bridge's answer has no result	ចម្លើយរបស់ស្ពានគ្មានលទ្ធផល
+The classes set in LEE RS Lab › 3 Classify	ថ្នាក់ដែលកំណត់ក្នុង LEE RS Lab › 3 ចាត់ថ្នាក់
+The map layout is open.	ប្លង់ផែនទីបានបើកហើយ។
+The stack is in: {n} bands, from Earth Engine.	ស្តាកបានបញ្ចូលហើយ៖ {n} ប៊ែន ពី Earth Engine។
+The toolkit runs on Google Earth Engine through the KHGIS GEE bridge: a small service on Cloud Run (for the web app and every student) or on this computer. Its address and token come from whoever runs it.	ឧបករណ៍នេះដំណើរការលើ Google Earth Engine តាមរយៈស្ពាន GEE របស់ KHGIS៖ សេវាតូចមួយនៅលើ Cloud Run (សម្រាប់កម្មវិធីវេប និងនិស្សិតទាំងអស់) ឬនៅលើកុំព្យូទ័រនេះ។ អាសយដ្ឋាន និង token របស់វាបានមកពីអ្នកដែលដំណើរការវា។
+To year	ដល់ឆ្នាំ
+Token	Token
+Toolkit LULC (8 classes)	LULC របស់ Toolkit (8 ថ្នាក់)
+Training share	ចំណែកបណ្ដុះបណ្ដាល
+Trees	ចំនួនដើមឈើ
+Unsupervised (clusters)	គ្មានការត្រួតពិនិត្យ (ចង្កោម)
+Use this computer's bridge	ប្រើស្ពាននៃកុំព្យូទ័រនេះ
+User's	ត្រឹមត្រូវ (អ្នកប្រើ)
+Water and moisture	ទឹក និងសំណើម
+X-Means (wekaXMeans)	X-Means (wekaXMeans)
+http://localhost:8765: python khgis_gee_bridge.py --project <your project>	http://localhost:8765: python khgis_gee_bridge.py --project <គម្រោងរបស់អ្នក>
+if the bridge has one	ប្រសិនបើស្ពានមាន
+short	ខ្វះ
+{clf}: overall accuracy {oa}, kappa {kappa} ({train} training, {valid} validation points)	{clf}៖ ភាពត្រឹមត្រូវរួម {oa}, kappa {kappa} ({train} ចំណុចបណ្ដុះបណ្ដាល, {valid} ចំណុចផ្ទៀងផ្ទាត់)
+{done} of {n} labelled	បានដាក់ស្លាក {done} ក្នុងចំណោម {n}
+{n} clusters: name them in LEE RS Lab › 3 Classify, or label points and classify.	{n} ចង្កោម៖ ដាក់ឈ្មោះក្នុង LEE RS Lab › 3 ចាត់ថ្នាក់ ឬដាក់ស្លាកចំណុច ហើយចាត់ថ្នាក់។
+{n} points labelled: label at least 20, across your classes (3 Label).	បានដាក់ស្លាក {n} ចំណុច៖ ដាក់ស្លាកយ៉ាងហោចណាស់ 20 លើថ្នាក់ទាំងអស់ (3 ដាក់ស្លាក)។
+{n} validation points disagree with the map: check their labels (3 Label).	ចំណុចផ្ទៀងផ្ទាត់ {n} មិនស៊ីនឹងផែនទី៖ ពិនិត្យស្លាករបស់វា (3 ដាក់ស្លាក)។
+{train} training and {valid} validation points: label them next.	{train} ចំណុចបណ្ដុះបណ្ដាល និង {valid} ចំណុចផ្ទៀងផ្ទាត់៖ បន្ទាប់មកដាក់ស្លាកវា។
+± 95% (ha)	± 95% (ហិកតា)
