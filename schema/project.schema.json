@@ -1357,6 +1357,13 @@
         "null"
       ]
     },
+    "tool_settings": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Open"
+      },
+      "description": "The app's tools' settings kept with the project, by tool (LEE RS Lab's study area, dates,\nimage and steps under `rslab`), so a project opens where its work was left. Each tool\nreads only its own entry, and a reader that doesn't know a tool keeps its entry as it is.",
+      "type": "object"
+    },
     "workspaces": {
       "default": [],
       "description": "Ortho and reality mapping workspaces.",
