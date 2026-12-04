@@ -4551,7 +4551,7 @@ impl RustGisApp {
             "ui.qgisToolbar" => return qgisui::toggle_toolbar(self, p),
             "ui.qgisOptions" => self.ui.qgis.options = !self.ui.qgis.options,
             "ui.qgisBridge" => self.ui.qgis.bridge.open = !self.ui.qgis.bridge.open,
-            "ui.saveGpkgQgis" => return qgisui::save_gpkg(self),
+            "ui.saveGpkgQgis" => return qgisui::save_gpkg(self, p),
             "ui.pane.sources" => self.ui.left = if self.ui.left == Some(LeftPane::Sources) { None } else { Some(LeftPane::Sources) },
             "ui.pane.geoprocessing" => toggle_right(&mut self.ui, RightPane::Geoprocessing),
             // Opens with no layer picked, as QGIS's Layer Styling does: it offers the map's layers.

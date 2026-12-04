@@ -121,9 +121,13 @@ keeps working with — on the desktop and in the browser (where it downloads):
 - each layer's style (single symbol, categories, graduated classes, proportional symbols, labels,
   transparency, scale range) as the table's default style, so the style comes with a layer
   however it is added in QGIS;
-- every raster layer (a downloaded image, an index, a class map) as GeoPackage tiles, drawn as
-  KHGIS shows it, so a false-colour composite or a class map looks the same in QGIS; its values
-  stay in KHGIS (export a GeoTIFF with **Layer › Save As** for analysis in QGIS);
+- a class map (a classification, a labelled map, WorldCover: a colour per class value) with its
+  class values, as a GeoPackage gridded coverage that QGIS reads as one band, drawn by QGIS's
+  Paletted/Unique values renderer with each class's colour and name, so its legend, areas and
+  reclassification work in QGIS;
+- every other raster layer (a downloaded image, an index) as GeoPackage tiles, drawn as KHGIS
+  shows it, so a false-colour composite looks the same in QGIS; its values stay in KHGIS (export a
+  GeoTIFF with **Layer › Save As** for analysis in QGIS);
 - the print layouts, as QGIS print layouts (**Project › Layout Manager** in QGIS): map frames
   with their extent, grid and extent indicator, text, legend, scale bar, north arrow, pictures,
   rectangles, ellipses and lines, where they were on the page; tables, charts and colourbars are
@@ -133,10 +137,12 @@ keeps working with — on the desktop and in the browser (where it downloads):
 
 In QGIS: **Project › Open From › GeoPackage**, or drag the file into QGIS and open the project
 listed under it in the Browser. QGIS can edit the layers and save the project back into the same
-file. Keep the file's name: the project refers to it. In the browser each save gets a name of its
-own with the date and time (a second download of the same name would become `name (1).gpkg`,
-which the project couldn't find). If the file was renamed, QGIS shows **Handle Unavailable
-Layers**: press **Auto-Find**, then **Apply Changes**. What isn't saved is listed in the messages.
+file. The project finds its layers by the file's name, so name the file as you save it: the
+desktop asks where to save, and the browser asks for the name before it downloads (an untitled
+project is offered a name with the date and time). Don't rename the file afterwards; if the
+browser saved it as `name (1).gpkg`, rename it back. If QGIS shows **Handle Unavailable
+Layers**, the file was renamed: press **Auto-Find**, then **Apply Changes**. What isn't saved is
+listed in the messages.
 
 KHGIS projects themselves save as `.kgis` (older `.rgis` projects still open).
 

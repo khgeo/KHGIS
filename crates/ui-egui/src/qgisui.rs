@@ -76,6 +76,8 @@ pub struct State {
     pub form: crate::featureform::State,
     /// The Browser panel's folders and listings (see `qgisbrowser`).
     pub browse: crate::qgisbrowser::State,
+    /// Save As GeoPackage for QGIS's file name being typed (the browser has no save dialog).
+    pub gpkg_name: Option<String>,
 }
 
 impl Default for State {
@@ -98,6 +100,7 @@ impl Default for State {
             dragging: None,
             form: Default::default(),
             browse: Default::default(),
+            gpkg_name: None,
         }
     }
 }
@@ -1574,10 +1577,12 @@ pub fn swap_staged(app: &mut RustGisApp) {
     std::mem::swap(&mut l.reference_scale, &mut k.reference_scale);
 }
 
-/// `ui.saveGpkgQgis`: Project › Save As GeoPackage for QGIS — the map's vector layers, their
-/// styles and a QGIS project in one GeoPackage (`rustgis_engine::qgispkg`). The desktop asks
-/// where; the browser downloads it.
-pub fn save_gpkg(app: &mut RustGisApp) -> Result<Value, String> {
+/// `ui.saveGpkgQgis` (`{"file"?: text}`): Project › Save As GeoPackage for QGIS — the map's
+/// layers, their styles and a QGIS project in one GeoPackage (`rustgis_engine::qgispkg`). The
+/// desktop asks where; the browser asks for the file's name (the project inside refers to the
+/// layers by it, so it is the name the file keeps), then downloads it; given `file`, it saves
+/// under that name at once.
+pub fn save_gpkg(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
     let stem = rustgis_engine::qgispkg::title_file(&app.session.project.name);
     #[cfg(not(target_arch = "wasm32"))]
     let suggested = format!("{stem}.gpkg");
@@ -1587,14 +1592,18 @@ pub fn save_gpkg(app: &mut RustGisApp) -> Result<Value, String> {
         let file = std::path::Path::new(&path).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(suggested.clone());
         (path, file)
     };
-    // The browser names a second download of the same name "name (1).gpkg", which the project
-    // inside wouldn't find: each save gets a name of its own, with the date and time.
+    // The browser has no save dialog: the name is asked for first (`gpkg_name_window`), as the
+    // project inside refers to the layers by it.
     #[cfg(target_arch = "wasm32")]
-    let file = {
-        let now = rustgis_engine::qgispkg::now_iso();
-        let stamp: String = now.chars().filter(|c| c.is_ascii_digit()).take(12).collect();
-        format!("{stem}_{}-{}.gpkg", &stamp[..8.min(stamp.len())], stamp.get(8..).unwrap_or_default())
+    let file = match p.get("file").and_then(Value::as_str).map(rustgis_engine::qgispkg::title_file_keep_spaces) {
+        Some(f) if !f.trim().is_empty() => format!("{}.gpkg", f.trim().trim_end_matches(".gpkg")),
+        _ => {
+            app.ui.qgis.gpkg_name = Some(default_gpkg_name(&stem));
+            return Ok(json!({"asking": "file name"}));
+        }
     };
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = p;
     let pkg = rustgis_engine::qgispkg::save(&app.session, &file)?;
     #[cfg(not(target_arch = "wasm32"))]
     std::fs::write(&path, &pkg.bytes).map_err(|e| format!("{path}: {e}"))?;
@@ -1608,7 +1617,7 @@ pub fn save_gpkg(app: &mut RustGisApp) -> Result<Value, String> {
     }
     app.session.notify(
         crate::i18n::fmt(
-            "Saved {file} for QGIS: its layers (images too), styles and print layouts. In QGIS open it with Project › Open From › GeoPackage (or drag it into QGIS). Keep the file's name, as the project refers to it; if it was renamed, press Auto-Find in QGIS's Handle Unavailable Layers.",
+            "Saved {file} for QGIS: its layers (class maps with their class values), styles and print layouts. In QGIS open it with Project › Open From › GeoPackage (or drag it into QGIS). Keep this name: the project inside finds its layers by it. If your browser saved it as \"name (1).gpkg\", or it was renamed, rename it back, or press Auto-Find in QGIS's Handle Unavailable Layers.",
             &[("file", &file)],
         ),
         false,
@@ -1616,8 +1625,58 @@ pub fn save_gpkg(app: &mut RustGisApp) -> Result<Value, String> {
     Ok(json!({"file": file}))
 }
 
+/// The name the browser offers for a GeoPackage for QGIS: the project's, or, for an untitled
+/// one, with the date and time, so a second save doesn't download as "name (1).gpkg".
+fn default_gpkg_name(stem: &str) -> String {
+    if stem.eq_ignore_ascii_case("untitled") || stem == "project" {
+        let now = rustgis_engine::qgispkg::now_iso();
+        let stamp: String = now.chars().filter(|c| c.is_ascii_digit()).take(12).collect();
+        format!("{stem}_{}-{}", &stamp[..8.min(stamp.len())], stamp.get(8..).unwrap_or_default())
+    } else {
+        stem.to_string()
+    }
+}
+
+/// Save As GeoPackage for QGIS's file name, asked for in the browser before it saves.
+fn gpkg_name_window(app: &mut RustGisApp, ctx: &egui::Context) {
+    let Some(mut name) = app.ui.qgis.gpkg_name.take() else { return };
+    let mut open = true;
+    let mut save = false;
+    egui::Window::new(tl!("Save As GeoPackage for QGIS"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .show(ctx, |ui| {
+            ui.label(tl!("File name. The QGIS project inside finds its layers by this name, so keep it after downloading."));
+            ui.horizontal(|ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(320.0));
+                ui.label(".gpkg");
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    save = true;
+                }
+                r.request_focus();
+            });
+            ui.horizontal(|ui| {
+                save |= ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save"))).clicked();
+                if ui.button(tl!("Cancel")).clicked() {
+                    open = false;
+                }
+            });
+        });
+    if save && !name.trim().is_empty() {
+        if let Err(e) = app.run("ui.saveGpkgQgis", json!({"file": name})) {
+            app.session.notify(e, true);
+        }
+    } else if open {
+        app.ui.qgis.gpkg_name = Some(name);
+    }
+}
+
 /// The windows the layout opens: Settings › Options… and Plugins › QGIS Plugins & Tools.
 pub fn windows(app: &mut RustGisApp, ctx: &egui::Context) {
+    gpkg_name_window(app, ctx);
     if app.ui.qgis.options {
         let mut open = true;
         egui::Window::new(tl!("Options"))

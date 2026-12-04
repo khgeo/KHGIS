@@ -291,6 +291,109 @@ pub fn tiles(
     Ok(out)
 }
 
+/// The value a value tile gives a cell with no data.
+pub const VALUE_NODATA: u16 = u16::MAX;
+
+/// Band `band` of the raster as Web Mercator tiles of its values `(zoom, column, row from the
+/// top, png)`: 16-bit grey PNGs holding each cell's whole-number value (nearest cell), and
+/// [`VALUE_NODATA`] where it has none (outside it, no data, or masked), for a GeoPackage's gridded
+/// coverage, which GDAL and QGIS read as the class values. From `min_zoom` to `max_zoom`; at most
+/// `max_tiles` tiles and `max_bytes` of them. Values that aren't whole numbers from 0 to 65 534
+/// are refused (a class map's are).
+pub fn value_tiles(
+    layer: &RasterLayer,
+    band: usize,
+    min_zoom: u8,
+    max_zoom: u8,
+    max_tiles: u64,
+    max_bytes: usize,
+) -> Result<Vec<(u8, u32, u32, Vec<u8>)>, String> {
+    if min_zoom > max_zoom || max_zoom > 16 {
+        return Err("zoom range must satisfy 0 <= minZoom <= maxZoom <= 16".into());
+    }
+    if layer.reads_in_place() {
+        return Err("it is read in place from its file: its pixels aren't all here to save".into());
+    }
+    let r = layer.data.as_deref().ok_or("the raster's pixels are not loaded")?;
+    r.require_coordinates()?;
+    if band >= r.bands.len() {
+        return Err("it has no such band".into());
+    }
+    let e = r.extent();
+    if e.is_empty() || ![e.min_x, e.min_y, e.max_x, e.max_y].iter().all(|x| x.is_finite()) || e.max_y < -MAX_LAT || e.min_y > MAX_LAT {
+        return Err("the raster must have bounds within one Web Mercator world".into());
+    }
+    let e = rustgis_geom::Extent::new(e.min_x.max(-180.0), e.min_y.max(-MAX_LAT), e.max_x.min(180.0), e.max_y.min(MAX_LAT));
+    let m = extent_to_merc(&e);
+    let half = std::f64::consts::PI * MERCATOR_R;
+    let value = |col: i64, row: i64| -> Option<Result<u16, String>> {
+        let v = r.value(band, col, row)?;
+        if !v.is_finite() || r.nodata.is_some_and(|n| f64::from(v) == n) || layer.style.mask.hides(v) {
+            return None;
+        }
+        if v.fract() != 0.0 || v < 0.0 || v >= f32::from(VALUE_NODATA) {
+            return Some(Err(format!("its value {v} isn't a whole number from 0 to 65534")));
+        }
+        Some(Ok(v as u16))
+    };
+    let mut out = Vec::new();
+    let mut count = 0u64;
+    let mut bytes = 0usize;
+    for z in min_zoom..=max_zoom {
+        let n = 1u32 << z;
+        let (x0, x1) = tile_range((m.min_x + half) / (2.0 * half), (m.max_x + half) / (2.0 * half), n);
+        let (y0, y1) = tile_range((half - m.max_y) / (2.0 * half), (half - m.min_y) / (2.0 * half), n);
+        count = count.saturating_add(u64::from(x1 - x0 + 1) * u64::from(y1 - y0 + 1));
+        if count > max_tiles {
+            return Err(format!("raster export exceeds {max_tiles} tiles; reduce the zoom range or raster extent"));
+        }
+        let size = 2.0 * half / f64::from(n);
+        let cell = size / f64::from(TILE_SIZE);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                if crate::cancel::requested() {
+                    return Err(rustgis_data::DataError::Cancelled.to_string());
+                }
+                let mut pixels = vec![VALUE_NODATA; (TILE_SIZE * TILE_SIZE) as usize];
+                let mut any = false;
+                for (i, px) in pixels.iter_mut().enumerate() {
+                    let (c, rr) = ((i as u32 % TILE_SIZE) as f64, (i as u32 / TILE_SIZE) as f64);
+                    let at = Coord::new(-half + f64::from(x) * size + (c + 0.5) * cell, half - f64::from(y) * size - (rr + 0.5) * cell);
+                    let Some((col, row)) = r.pixel_at(rustgis_geom::merc_to_lonlat(at)) else { continue };
+                    match value(col, row) {
+                        Some(Ok(v)) => {
+                            *px = v;
+                            any = true;
+                        }
+                        Some(Err(e)) => return Err(e),
+                        None => {}
+                    }
+                }
+                if !any {
+                    continue;
+                }
+                let img = image::ImageBuffer::<image::Luma<u16>, Vec<u16>>::from_raw(TILE_SIZE, TILE_SIZE, pixels)
+                    .ok_or("couldn't make a value tile")?;
+                let mut png = std::io::Cursor::new(Vec::new());
+                img.write_to(&mut png, image::ImageFormat::Png).map_err(|e| format!("couldn't encode a value tile: {e}"))?;
+                let png = png.into_inner();
+                bytes = bytes.checked_add(png.len()).ok_or("raster tile data is too large")?;
+                if bytes > max_bytes {
+                    return Err(format!(
+                        "raster export exceeds {} MiB of tile data; reduce the zoom range or raster extent",
+                        max_bytes >> 20
+                    ));
+                }
+                out.push((z, x, y, png));
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("the raster has no visible pixels in the requested tiles".into());
+    }
+    Ok(out)
+}
+
 #[expect(clippy::disallowed_methods, reason = "a thread the system refuses fails the test, as it should")]
 #[cfg(test)]
 mod tests {
