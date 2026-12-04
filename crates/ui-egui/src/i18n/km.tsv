@@ -2307,3 +2307,29 @@ Orbit is on: drag the map to turn and tilt it about its centre. Click to pan aga
 Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side	គោចរ៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល ដើម្បីមើលម៉ូដែល 3D ពីគ្រប់ទិស
 Extensions…	ផ្នែកបន្ថែម…
 File name. The QGIS project inside finds its layers by this name, so keep it after downloading.	ឈ្មោះឯកសារ។ គម្រោង QGIS ខាងក្នុងរកស្រទាប់របស់វាតាមឈ្មោះនេះ ដូច្នេះសូមរក្សាឈ្មោះនេះបន្ទាប់ពីទាញយក។
+Whole Cambodia	កម្ពុជាទាំងមូល
+Map extent	វិសាលភាពផែនទី
+Draw a box	គូរប្រអប់
+One of Cambodia's 2024 provinces, districts or communes, bundled	ខេត្ត ស្រុក ឬឃុំណាមួយរបស់កម្ពុជាឆ្នាំ២០២៤ (មានស្រាប់)
+The national boundary, the Tonle Sap inside it	ព្រំដែនជាតិ រួមទាំងបឹងទន្លេសាប
+What the map shows now	អ្វីដែលផែនទីកំពុងបង្ហាញ
+Drag a box on the map, or type its corners	អូសប្រអប់លើផែនទី ឬវាយកូអរដោនេជ្រុងរបស់វា
+A polygon layer of your own: its outline	ស្រទាប់ពហុកោណរបស់អ្នក៖ វណ្ឌវង្ករបស់វា
+Pan and zoom the map to the area; the images cover what it shows.	រំកិល និងពង្រីកផែនទីទៅតំបន់ ហើយរូបភាពនឹងគ្របដណ្ដប់អ្វីដែលវាបង្ហាញ។
+Drag a box on the map…	អូសប្រអប់លើផែនទី…
+Draw on the Map	គូរលើផែនទី
+Then drag a box on the map; Esc cancels	បន្ទាប់មកអូសប្រអប់លើផែនទី ចុច Esc ដើម្បីបោះបង់
+Use the Map Extent	ប្រើវិសាលភាពផែនទី
+Cut the images to the boundary, not just its box	កាត់រូបភាពតាមព្រំដែន មិនមែនត្រឹមប្រអប់របស់វាទេ
+Draw a box on the map, or type its west, south, east and north.	គូរប្រអប់លើផែនទី ឬវាយខាងលិច ខាងត្បូង ខាងកើត និងខាងជើងរបស់វា។
+{w}°, {s}° to {e}°, {n}°	{w}°, {s}° ដល់ {e}°, {n}°
+Zoom to Area	ពង្រីកទៅតំបន់
+Imagery and dates	រូបភាព និងកាលបរិច្ឆេទ
+Search and pick a date	ស្វែងរក ហើយជ្រើសកាលបរិច្ឆេទ
+Finds the dates with images of the study area, clearest first	រកកាលបរិច្ឆេទដែលមានរូបភាពនៃតំបន់សិក្សា ច្បាស់បំផុតមុន
+Searching…	កំពុងស្វែងរក…
+Click a date to pick it (the clearest are first).	ចុចកាលបរិច្ឆេទមួយដើម្បីជ្រើសវា (ច្បាស់បំផុតនៅខាងលើ)។
+Pick a date above first.	សូមជ្រើសកាលបរិច្ឆេទខាងលើជាមុនសិន។
+Next: 2 Enhance to look at the image, or 3 Classify.	បន្ទាប់៖ ២ ធ្វើឲ្យប្រសើរ ដើម្បីមើលរូបភាព ឬ ៣ ចាត់ថ្នាក់។
+Or: a multi-season stack	ឬ៖ រូបភាពច្រើនរដូវ
+Drag a box on the map for LEE RS Lab's study area · Esc cancels	អូសប្រអប់លើផែនទីសម្រាប់តំបន់សិក្សារបស់ LEE RS Lab · Esc ដើម្បីបោះបង់

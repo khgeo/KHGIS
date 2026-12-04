@@ -2761,6 +2761,7 @@ fn selection_interact(app: &mut RustGisApp, ui: &Ui, resp: &egui::Response, rect
     // While a shortcut is being captured, Escape cancels the capture, not the sketch.
     if !app.ui.shortcut_editor.capturing() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
         app.map.cancel_sketch();
+        app.ui.rslab.drawing = false;
         return;
     }
     if tool == Tool::SelectPolygon {
@@ -3262,6 +3263,9 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             DragKind::CircleEdit
         } else if tool == Tool::EditVertices && crate::vertexedit::drag_start(app, rect, origin) {
             DragKind::Vertex
+        } else if app.ui.rslab.drawing {
+            // LEE RS Lab's study area, drawn as a box.
+            DragKind::Box
         } else if app.map.orbit && !matches!(tool, Tool::Select | Tool::ZoomIn) && drag_shape(tool).is_none() {
             // Orbit: the drag turns and tilts the view about its centre.
             DragKind::Turn
@@ -3478,6 +3482,8 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 .flatten();
             if e.is_empty() {
                 // Nothing on the globe.
+            } else if app.ui.rslab.drawing && (start - end).length() > 6.0 {
+                crate::rslab::box_drawn(app, &e);
             } else if (start - end).length() > 6.0 && crate::pluginpanel::box_picked(app, &grid, n + 1, pole) {
                 // A plugin's pick took it.
             } else if tool == Tool::Select {
@@ -4129,6 +4135,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
     // Hint for the active tool.
     let hint = match app.session.tool {
+        _ if app.ui.rslab.drawing => Some("Drag a box on the map for LEE RS Lab's study area · Esc cancels"),
         Tool::Measure => Some("Click to add points · double-click to finish · Esc to stop"),
         Tool::MeasureArea => Some("Click the corners of the area · double-click to finish"),
         Tool::CreatePoint => Some("Click the map to add a point"),
