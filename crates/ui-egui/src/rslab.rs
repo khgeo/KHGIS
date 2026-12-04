@@ -225,8 +225,17 @@ pub(crate) struct Chain {
 /// The lab's choices, results and the work under way.
 pub struct State {
     pub step: usize,
-    /// The study area: 0 a province/district/commune, 1 the map view, 2 a polygon layer.
+    /// The study area: 0 a province/district/commune, 1 the map view, 2 a polygon layer, 3 a box
+    /// (drawn on the map or typed), 4 the whole of Cambodia.
     pub area_kind: usize,
+    /// The box of a study area by box: west, south, east, north (degrees).
+    pub bbox: [f64; 4],
+    /// A box is being drawn on the map for the study area.
+    pub drawing: bool,
+    /// The study area last added to the map, and the date last downloaded: what was done, so
+    /// the next step is the one shown.
+    pub(crate) area_added: String,
+    pub(crate) downloaded: String,
     pub province: String,
     pub district: String,
     pub commune: String,
@@ -322,6 +331,10 @@ impl Default for State {
         State {
             step: 0,
             area_kind: 0,
+            bbox: [104.7, 11.4, 105.1, 11.7],
+            drawing: false,
+            area_added: String::new(),
+            downloaded: String::new(),
             province: String::new(),
             district: String::new(),
             commune: String::new(),
@@ -544,6 +557,25 @@ pub(crate) fn area(app: &RustGisApp) -> Result<Area, String> {
                 short: "view".into(),
                 place: String::new(),
                 shape: None,
+            })
+        }
+        3 => {
+            let [w, s, e, n] = st.bbox;
+            if !(w < e && s < n && [w, s, e, n].iter().all(|v| v.is_finite()) && w >= -180.0 && e <= 180.0 && s >= -90.0 && n <= 90.0) {
+                return Err(tl!("Draw a box on the map, or type its west, south, east and north.").to_string());
+            }
+            Ok(Area { bbox: st.bbox, short: "box".into(), place: String::new(), shape: None })
+        }
+        4 => {
+            // The national boundary (ADM0), the Tonle Sap lake inside it.
+            let country: Value = serde_json::from_str(rustgis_engine::sample::CAMBODIA_COUNTRY).map_err(|e| e.to_string())?;
+            let feature = country["features"].get(0).cloned().unwrap_or(country);
+            let bbox = crate::khdata::bbox(&feature).ok_or_else(need)?;
+            Ok(Area {
+                bbox,
+                short: "Cambodia".into(),
+                place: if km { "ព្រះរាជាណាចក្រកម្ពុជា".into() } else { "Cambodia".into() },
+                shape: Some(feature),
             })
         }
         2 => {
@@ -1229,13 +1261,25 @@ pub(crate) fn now(app: &mut RustGisApp, command: &str, p: Value) -> Option<Value
     }
 }
 
+/// The ways to choose a study area, in the order shown: (kind, label, what it is).
+const AREA_KINDS: &[(usize, &str, &str)] = &[
+    (0, "Province / district / commune", "One of Cambodia's 2024 provinces, districts or communes, bundled"),
+    (4, "Whole Cambodia", "The national boundary, the Tonle Sap inside it"),
+    (1, "Map extent", "What the map shows now"),
+    (3, "Draw a box", "Drag a box on the map, or type its corners"),
+    (2, "Polygon layer", "A polygon layer of your own: its outline"),
+];
+
 pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
-    heading(ui, "Study area");
     ui.horizontal_wrapped(|ui| {
-        for (k, label) in ["Province / district / commune", "Map view", "Polygon layer"].into_iter().enumerate() {
-            ui.radio_value(&mut app.ui.rslab.area_kind, k, tl!(label));
+        for &(k, label, tip) in AREA_KINDS {
+            if ui.add(egui::Button::selectable(app.ui.rslab.area_kind == k, tl!(label))).on_hover_text(tl!(tip)).clicked() {
+                app.ui.rslab.area_kind = k;
+                app.ui.rslab.drawing = k == 3 && app.ui.rslab.drawing;
+            }
         }
     });
+    ui.add_space(2.0);
     match app.ui.rslab.area_kind {
         0 => {
             let provs = crate::khdata::provinces();
@@ -1307,20 +1351,97 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
                 pick(ui, "rslab_area_layer", "Layer", &mut app.ui.rslab.area_layer, &polys);
             }
         }
+        1 => {
+            ui.label(egui::RichText::new(tl!("Pan and zoom the map to the area; the images cover what it shows.")).weak());
+        }
+        3 => {
+            let drawing = app.ui.rslab.drawing;
+            ui.horizontal_wrapped(|ui| {
+                let label = if drawing { tl!("Drag a box on the map…") } else { tl!("Draw on the Map") };
+                if ui.add(egui::Button::selectable(drawing, label)).on_hover_text(tl!("Then drag a box on the map; Esc cancels")).clicked()
+                {
+                    app.ui.rslab.drawing = !drawing;
+                }
+                if ui.button(tl!("Use the Map Extent")).clicked() {
+                    let e = rustgis_engine::cmd::workspace::view_extent(&app.session);
+                    if !e.is_empty() {
+                        app.ui.rslab.bbox = [e.min_x.max(-180.0), e.min_y.max(-90.0), e.max_x.min(180.0), e.max_y.min(90.0)];
+                    }
+                }
+            });
+            egui::Grid::new("rslab_bbox").num_columns(4).show(ui, |ui| {
+                let b = &mut app.ui.rslab.bbox;
+                for (i, (label, lo, hi)) in
+                    [("West", -180.0, 180.0), ("South", -90.0, 90.0), ("East", -180.0, 180.0), ("North", -90.0, 90.0)]
+                        .into_iter()
+                        .enumerate()
+                {
+                    ui.label(tl!(label));
+                    ui.add(egui::DragValue::new(&mut b[i]).range(lo..=hi).speed(0.001).fixed_decimals(4).suffix("°"));
+                    if i % 2 == 1 {
+                        ui.end_row();
+                    }
+                }
+            });
+        }
         _ => {}
     }
-    if app.ui.rslab.area_kind != 1 {
-        ui.checkbox(&mut app.ui.rslab.clip, tl!("Clip to the area's shape"));
+    if matches!(app.ui.rslab.area_kind, 0 | 2 | 4) {
+        ui.checkbox(&mut app.ui.rslab.clip, tl!("Clip to the area's shape"))
+            .on_hover_text(tl!("Cut the images to the boundary, not just its box"));
     }
-    // A chosen province, district or commune, or the view's box, as a layer on the map.
-    if app.ui.rslab.area_kind != 2
-        && ui
-            .button(tl!("Add Area to Map"))
-            .on_hover_text(tl!("Adds the study area's boundary to the map as an outlined layer, and zooms to it"))
-            .clicked()
-    {
-        add_area_to_map(app);
+}
+
+/// The study area's key: what it is, so a change since it was added to the map shows.
+fn area_key(a: &Area) -> String {
+    format!("{}|{:.5},{:.5},{:.5},{:.5}", a.place, a.bbox[0], a.bbox[1], a.bbox[2], a.bbox[3])
+}
+
+/// A study area drawn as a box on the map (`mapview`): kept, and the drawing stops.
+pub(crate) fn box_drawn(app: &mut RustGisApp, e: &rustgis_engine::geom::Extent) {
+    let st = &mut app.ui.rslab;
+    st.bbox = [e.min_x.max(-180.0), e.min_y.max(-90.0), e.max_x.min(180.0), e.max_y.min(90.0)];
+    st.area_kind = 3;
+    st.drawing = false;
+    st.scenes.clear();
+    st.picked = None;
+}
+
+/// A section of a step: a numbered card, its border in the accent colour when it is the next
+/// thing to do, a tick when it is done.
+fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &str, next: bool, done: bool, add: impl FnOnce(&mut Ui)) {
+    let stroke = if next { egui::Stroke::new(1.6, t.accent) } else { egui::Stroke::new(1.0, t.border) };
+    egui::Frame::new().stroke(stroke).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+            let fill = if done {
+                t.green
+            } else if next {
+                t.accent
+            } else {
+                t.border
+            };
+            ui.painter().circle_filled(r.center(), 10.0, fill);
+            let mark = if done { "✓".to_string() } else { n.to_string() };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, mark, egui::FontId::proportional(12.0), t.on_accent);
+            ui.label(egui::RichText::new(tl!(title)).strong().size(14.5));
+        });
+        ui.add_space(4.0);
+        add(ui);
+    });
+    ui.add_space(6.0);
+}
+
+/// A step's button: filled in the accent colour, with an arrow, when it is the next thing to do.
+fn action(ui: &mut Ui, t: &crate::theme::Tokens, label: &str, next: bool, enabled: bool) -> egui::Response {
+    let text = if next { format!("{}  →", tl!(label)) } else { tl!(label).to_string() };
+    let mut b = egui::Button::new(egui::RichText::new(text).strong().color(if next && enabled { t.on_accent } else { t.text }))
+        .min_size(egui::vec2(120.0, 30.0));
+    if next && enabled {
+        b = b.fill(t.accent);
     }
+    ui.add_enabled(enabled, b)
 }
 
 /// Adds the study area as an outlined layer (the boundary of the province, district or commune
@@ -1346,99 +1467,189 @@ pub(crate) fn add_area_to_map(app: &mut RustGisApp) {
     let _ = now(app, "layer.color", json!({"layer": id, "color": "#00000000"}));
     let _ = now(app, "layer.outline", json!({"layer": id, "color": "#E53935", "width": 1.6}));
     let _ = now(app, "layer.zoomTo", json!({"layer": id}));
+    app.ui.rslab.area_added = area_key(&a);
     say(app, true, crate::i18n::fmt("{name} is on the map.", &[("name", &name)]));
 }
 
 pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
-    area_choice(app, ui);
-    ui.add_space(4.0);
-    let st = &mut app.ui.rslab;
-    egui::ComboBox::from_label(tl!("Dataset")).selected_text(tl!(st.dataset.label())).width(230.0).truncate().show_ui(ui, |ui| {
-        for d in Dataset::ALL {
-            if ui.selectable_label(st.dataset == d, tl!(d.label())).clicked() && st.dataset != d {
-                st.dataset = d;
-                st.cell = d.cell();
-                st.scenes.clear();
-                st.picked = None;
-            }
-        }
-    });
-    let ds = st.dataset;
-    egui::Grid::new("rslab_dates").num_columns(2).show(ui, |ui| {
-        if ds.dated() {
-            ui.label(tl!("From"));
-            ui.add(egui::TextEdit::singleline(&mut st.start).desired_width(110.0).hint_text("YYYY-MM-DD"));
-            ui.end_row();
-            ui.label(tl!("To"));
-            ui.add(egui::TextEdit::singleline(&mut st.end).desired_width(110.0).hint_text("YYYY-MM-DD"));
-            ui.end_row();
-        }
-        if ds.optical() {
-            ui.label(tl!("Max scene cloud cover"));
-            ui.add(egui::Slider::new(&mut st.cloud, 0.0..=100.0).suffix(" %").integer());
-            ui.end_row();
-        }
-        if ds.dated() {
-            ui.label(tl!("Dates in the composite"));
-            ui.add(egui::DragValue::new(&mut st.composite).range(1.0..=8.0).speed(0.05).fixed_decimals(0))
-                .on_hover_text(tl!("1: the date picked. More: the median of the picked and the next clearest dates, which fills clouds"));
-            ui.end_row();
-        }
-        ui.label(tl!("Pixel size"));
-        ui.add(egui::DragValue::new(&mut st.cell).range(10.0..=1000.0).speed(1.0).suffix(" m"));
-        ui.end_row();
-    });
-    if ds.optical() {
-        ui.checkbox(&mut st.mask, tl!("Mask clouds and shadows (SCL / QA_PIXEL)"));
-    }
-    if ds == Dataset::Dem {
-        ui.checkbox(&mut st.slope, tl!("Add slope"));
-    }
-    let searching = st.search.is_some();
-    ui.horizontal(|ui| {
-        if ui.add_enabled(!searching, egui::Button::new(egui::RichText::new(tl!("Search")).strong())).clicked() {
-            search(app);
-        }
-        if searching {
-            ui.spinner();
-        }
-    });
-    if !app.ui.rslab.scenes.is_empty() {
-        let st = &mut app.ui.rslab;
-        let optical = st.scenes_of.optical();
-        egui::ScrollArea::vertical().id_salt("rslab_scenes").max_height(150.0).show(ui, |ui| {
-            for (i, s) in st.scenes.iter().enumerate() {
-                let text = if optical {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    // What is done, so the next step stands out.
+    let area = area(app);
+    let area_ok = area.is_ok();
+    let area_added = area.as_ref().is_ok_and(|a| app.ui.rslab.area_added == area_key(a));
+    let has_scenes = !app.ui.rslab.scenes.is_empty();
+    let picked = app.ui.rslab.picked;
+    let picked_date = picked.and_then(|i| app.ui.rslab.scenes.get(i)).map(|s| s.date.clone());
+    let downloaded = picked_date.as_ref().is_some_and(|d| *d == app.ui.rslab.downloaded);
+    let searching = app.ui.rslab.search.is_some();
+    let busy = app.ui.rslab.chain.is_some();
+
+    // 1 Study area.
+    section(ui, &t, 1, "Study area", !area_ok || !area_added, area_ok && area_added, |ui| {
+        area_choice(app, ui);
+        ui.add_space(4.0);
+        match &area {
+            Ok(a) => {
+                let place = if a.place.is_empty() {
                     crate::i18n::fmt(
-                        "{date} · cloud {c}% · {n} tile(s)",
-                        &[("date", &s.date), ("c", &format!("{:.1}", s.cloud)), ("n", &s.items.len().to_string())],
+                        "{w}°, {s}° to {e}°, {n}°",
+                        &[
+                            ("w", &format!("{:.3}", a.bbox[0])),
+                            ("s", &format!("{:.3}", a.bbox[1])),
+                            ("e", &format!("{:.3}", a.bbox[2])),
+                            ("n", &format!("{:.3}", a.bbox[3])),
+                        ],
                     )
                 } else {
-                    crate::i18n::fmt("{date} · {n} tile(s)", &[("date", &s.date), ("n", &s.items.len().to_string())])
+                    a.place.clone()
                 };
-                if ui.selectable_label(st.picked == Some(i), text).clicked() {
-                    st.picked = Some(i);
+                ui.label(egui::RichText::new(format!("✓ {place}")).color(t.text_dim));
+            }
+            Err(e) => {
+                ui.label(egui::RichText::new(e).color(t.text_dim));
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
+            if action(ui, &t, "Add Area to Map", area_ok && !area_added, area_ok)
+                .on_hover_text(tl!("Adds the study area's boundary to the map as an outlined layer, and zooms to it"))
+                .clicked()
+            {
+                add_area_to_map(app);
+            }
+            if area_added
+                && ui.button(tl!("Zoom to Area")).clicked()
+                && let Ok(a) = &area
+            {
+                let [w, s, e, n] = a.bbox;
+                app.session.zoom_to(&rustgis_engine::geom::Extent::new(w, s, e, n));
+                app.map.camera_moved = true;
+            }
+        });
+    });
+
+    // 2 Imagery and dates.
+    section(ui, &t, 2, "Imagery and dates", false, has_scenes, |ui| {
+        let st = &mut app.ui.rslab;
+        egui::ComboBox::from_label(tl!("Dataset")).selected_text(tl!(st.dataset.label())).width(230.0).truncate().show_ui(ui, |ui| {
+            for d in Dataset::ALL {
+                if ui.selectable_label(st.dataset == d, tl!(d.label())).clicked() && st.dataset != d {
+                    st.dataset = d;
+                    st.cell = d.cell();
+                    st.scenes.clear();
+                    st.picked = None;
                 }
             }
         });
-        let busy = app.ui.rslab.chain.is_some();
-        ui.add_enabled_ui(!busy && app.ui.rslab.picked.is_some(), |ui| {
-            if ui
-                .button(egui::RichText::new(tl!("Download")).strong())
+        let ds = st.dataset;
+        egui::Grid::new("rslab_dates").num_columns(2).show(ui, |ui| {
+            if ds.dated() {
+                ui.label(tl!("From"));
+                ui.add(egui::TextEdit::singleline(&mut st.start).desired_width(110.0).hint_text("YYYY-MM-DD"));
+                ui.end_row();
+                ui.label(tl!("To"));
+                ui.add(egui::TextEdit::singleline(&mut st.end).desired_width(110.0).hint_text("YYYY-MM-DD"));
+                ui.end_row();
+            }
+            if ds.optical() {
+                ui.label(tl!("Max scene cloud cover"));
+                ui.add(egui::Slider::new(&mut st.cloud, 0.0..=100.0).suffix(" %").integer());
+                ui.end_row();
+            }
+            if ds.dated() {
+                ui.label(tl!("Dates in the composite"));
+                ui.add(egui::DragValue::new(&mut st.composite).range(1.0..=8.0).speed(0.05).fixed_decimals(0)).on_hover_text(tl!(
+                    "1: the date picked. More: the median of the picked and the next clearest dates, which fills clouds"
+                ));
+                ui.end_row();
+            }
+            ui.label(tl!("Pixel size"));
+            ui.add(egui::DragValue::new(&mut st.cell).range(10.0..=1000.0).speed(1.0).suffix(" m"));
+            ui.end_row();
+        });
+        if ds.optical() {
+            ui.checkbox(&mut st.mask, tl!("Mask clouds and shadows (SCL / QA_PIXEL)"));
+        }
+        if ds == Dataset::Dem {
+            ui.checkbox(&mut st.slope, tl!("Add slope"));
+        }
+    });
+
+    // 3 Search and pick a date.
+    let search_next = area_ok && !has_scenes;
+    let pick_next = has_scenes && picked.is_none();
+    section(ui, &t, 3, "Search and pick a date", search_next || pick_next, picked.is_some(), |ui| {
+        ui.horizontal(|ui| {
+            if action(ui, &t, "Search", search_next && !searching, area_ok && !searching)
+                .on_hover_text(tl!("Finds the dates with images of the study area, clearest first"))
+                .clicked()
+            {
+                search(app);
+            }
+            if searching {
+                ui.spinner();
+                ui.label(egui::RichText::new(tl!("Searching…")).color(t.text_dim));
+            }
+        });
+        if has_scenes {
+            if pick_next {
+                ui.label(egui::RichText::new(tl!("Click a date to pick it (the clearest are first).")).color(t.accent_text));
+            }
+            let st = &mut app.ui.rslab;
+            let optical = st.scenes_of.optical();
+            egui::ScrollArea::vertical().id_salt("rslab_scenes").max_height(170.0).show(ui, |ui| {
+                for (i, s) in st.scenes.iter().enumerate() {
+                    let text = if optical {
+                        crate::i18n::fmt(
+                            "{date} · cloud {c}% · {n} tile(s)",
+                            &[("date", &s.date), ("c", &format!("{:.1}", s.cloud)), ("n", &s.items.len().to_string())],
+                        )
+                    } else {
+                        crate::i18n::fmt("{date} · {n} tile(s)", &[("date", &s.date), ("n", &s.items.len().to_string())])
+                    };
+                    if ui.selectable_label(st.picked == Some(i), text).clicked() {
+                        st.picked = Some(i);
+                    }
+                }
+            });
+        }
+    });
+
+    // 4 Download.
+    let download_next = picked.is_some() && !downloaded;
+    section(ui, &t, 4, "Download", download_next, downloaded, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if action(ui, &t, "Download", download_next && !busy, !busy && picked.is_some())
                 .on_hover_text(tl!("Clipped to the study area and merged into one image"))
                 .clicked()
             {
                 download(app);
+                if let Some(d) = &picked_date {
+                    app.ui.rslab.downloaded.clone_from(d);
+                }
+            }
+            if let Some(d) = &picked_date {
+                ui.label(egui::RichText::new(d).color(t.text_dim));
+            } else {
+                ui.label(egui::RichText::new(tl!("Pick a date above first.")).color(t.text_dim));
             }
         });
+        if let Some(m) = result(app, "merge").and_then(|v| v["maskedPercent"].as_f64()) {
+            ui.label(
+                egui::RichText::new(crate::i18n::fmt("Clouds and shadows masked: {p}% of the pixels read.", &[("p", &format!("{m:.1}"))]))
+                    .color(t.text_dim),
+            );
+        }
+        if downloaded {
+            ui.label(egui::RichText::new(tl!("Next: 2 Enhance to look at the image, or 3 Classify.")).color(t.accent_text));
+        }
+    });
+
+    // Or: a multi-season stack (optical imagery).
+    if matches!(app.ui.rslab.dataset, Dataset::Sentinel2 | Dataset::Landsat89 | Dataset::Landsat47) {
+        section(ui, &t, 5, "Or: a multi-season stack", false, false, |ui| {
+            crate::rstools::seasons_ui(app, ui);
+        });
     }
-    if let Some(m) = result(app, "merge").and_then(|v| v["maskedPercent"].as_f64()) {
-        ui.label(
-            egui::RichText::new(crate::i18n::fmt("Clouds and shadows masked: {p}% of the pixels read.", &[("p", &format!("{m:.1}"))]))
-                .weak(),
-        );
-    }
-    crate::rstools::seasons_ui(app, ui);
 }
 
 /// An index: its name, what it shows, and its formula over bands 1–6 (Blue … SWIR2).
