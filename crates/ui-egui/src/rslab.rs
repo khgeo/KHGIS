@@ -545,7 +545,7 @@ pub(crate) struct Area {
 pub(crate) fn area(app: &RustGisApp) -> Result<Area, String> {
     let st = &app.ui.rslab;
     let km = crate::khdata::khmer();
-    let need = || tl!("Choose a province (or the map view) first.").to_string();
+    let need = || tl!("Choose a province, or another kind of area above.").to_string();
     match st.area_kind {
         1 => {
             let e = rustgis_engine::cmd::workspace::view_extent(&app.session);
