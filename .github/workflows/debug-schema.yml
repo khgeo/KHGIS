@@ -1,0 +1,14 @@
+name: debug-schema
+on:
+  push:
+    branches: [debug-schema]
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run -q -p xtask -- schema
+      - run: git diff --stat; echo "DBGPATCH $(git diff schema/ | base64 -w0)"
