@@ -293,6 +293,8 @@ pub struct State {
     /// The image the later steps work on.
     pub image: String,
     pub rgb: [u32; 3],
+    /// The season whose bands the band-combination presets use (a multi-season stack).
+    pub combo_group: String,
     pub expression: String,
     pub filter: &'static str,
     pub filter_size: f64,
@@ -380,6 +382,7 @@ impl Default for State {
             season_found: Vec::new(),
             image: String::new(),
             rgb: [3, 2, 1],
+            combo_group: String::new(),
             expression: "(b4 - b3) / (b4 + b3)".into(),
             filter: "median",
             filter_size: 3.0,
@@ -1409,7 +1412,7 @@ pub(crate) fn box_drawn(app: &mut RustGisApp, e: &rustgis_engine::geom::Extent) 
 
 /// A section of a step: a numbered card, its border in the accent colour when it is the next
 /// thing to do, a tick when it is done.
-fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &str, next: bool, done: bool, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &str, next: bool, done: bool, add: impl FnOnce(&mut Ui)) {
     let stroke = if next { egui::Stroke::new(1.6, t.accent) } else { egui::Stroke::new(1.0, t.border) };
     egui::Frame::new().stroke(stroke).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1434,7 +1437,7 @@ fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &str, next: b
 }
 
 /// A step's button: filled in the accent colour, with an arrow, when it is the next thing to do.
-fn action(ui: &mut Ui, t: &crate::theme::Tokens, label: &str, next: bool, enabled: bool) -> egui::Response {
+pub(crate) fn action(ui: &mut Ui, t: &crate::theme::Tokens, label: &str, next: bool, enabled: bool) -> egui::Response {
     let text = if next { format!("{}  →", tl!(label)) } else { tl!(label).to_string() };
     let mut b = egui::Button::new(egui::RichText::new(text).strong().color(if next && enabled { t.on_accent } else { t.text }))
         .min_size(egui::vec2(120.0, 30.0));
@@ -1664,74 +1667,187 @@ const INDICES: &[(&str, &str, &str)] = &[
     ("NBR", "Burned areas", "(b4 - b6) / (b4 + b6)"),
 ];
 
-pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
-    let rs = rasters(app);
-    pick(ui, "rslab_img", "Image", &mut app.ui.rslab.image, &rs);
-    let image = app.ui.rslab.image.clone();
-    let count = band_count(app, &image);
-    let six = count >= 6;
-    ui.add_enabled_ui(!image.is_empty(), |ui| {
-        heading(ui, "Band combination");
-        if six {
-            ui.horizontal_wrapped(|ui| {
-                for (label, rgb) in [
-                    ("Natural color (3-2-1)", [3, 2, 1]),
-                    ("Color infrared (4-3-2)", [4, 3, 2]),
-                    ("Agriculture (5-4-1)", [5, 4, 1]),
-                    ("Urban (6-5-3)", [6, 5, 3]),
-                    ("Land/water (4-5-3)", [4, 5, 3]),
-                    ("Vegetation (5-4-3)", [5, 4, 3]),
-                ] {
-                    if ui.button(tl!(label)).clicked() {
-                        app.ui.rslab.rgb = rgb;
-                        now(app, "raster.bands", json!({"layer": image, "red": rgb[0], "green": rgb[1], "blue": rgb[2]}));
+/// Band combinations by band name: (label, red, green, blue).
+const COMBOS: [(&str, [&str; 3]); 6] = [
+    ("Natural colour", ["Red", "Green", "Blue"]),
+    ("Colour infrared", ["NIR", "Red", "Green"]),
+    ("Agriculture", ["SWIR1", "NIR", "Blue"]),
+    ("Urban", ["SWIR2", "SWIR1", "Red"]),
+    ("Land/water", ["NIR", "SWIR1", "Red"]),
+    ("Vegetation", ["SWIR1", "NIR", "Red"]),
+];
+
+/// The groups of an image's bands: "" for plain Blue … SWIR2, or a prefix such as `dry1` for
+/// a multi-season stack's `dry1_Blue` … `dry1_SWIR2`.
+fn band_groups(names: &[String]) -> Vec<String> {
+    let mut groups: Vec<String> = Vec::new();
+    for n in names {
+        for b in BANDS {
+            let g = if n.eq_ignore_ascii_case(b) {
+                Some(String::new())
+            } else if n.len() > b.len() + 1 && n.to_ascii_lowercase().ends_with(&format!("_{}", b.to_ascii_lowercase())) {
+                Some(n[..n.len() - b.len() - 1].to_string())
+            } else {
+                None
+            };
+            if let Some(g) = g
+                && !groups.contains(&g)
+            {
+                groups.push(g);
+            }
+        }
+    }
+    groups
+}
+
+/// The 1-based number of band `base` (Blue … SWIR2) of `group`; an image with unnamed bands
+/// and six or more of them is taken as Blue … SWIR2 in that order.
+fn band_number(names: &[String], group: &str, base: &str) -> Option<u32> {
+    let want = if group.is_empty() { base.to_ascii_lowercase() } else { format!("{group}_{base}").to_ascii_lowercase() };
+    if let Some(i) = names.iter().position(|n| n.to_ascii_lowercase() == want) {
+        return Some(i as u32 + 1);
+    }
+    let unnamed = band_groups(names).is_empty() && names.len() >= 6;
+    if unnamed && group.is_empty() { BANDS.iter().position(|b| *b == base).map(|i| i as u32 + 1) } else { None }
+}
+
+/// "Band combination": presets by band name (and the season, for a multi-season stack), and
+/// red, green and blue picked by name, applied as soon as they change. Used in 2 Enhance and in
+/// 3 Classify, so the image can be looked at in another light without leaving the step.
+pub(crate) fn band_combo_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, salt: &str) {
+    let names = layer_band_names(app, image);
+    let count = names.len();
+    if image.is_empty() {
+        return;
+    }
+    if count < 3 {
+        ui.label(
+            egui::RichText::new(tl!("A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling."))
+                .weak(),
+        );
+        return;
+    }
+    let groups = band_groups(&names);
+    if !groups.contains(&app.ui.rslab.combo_group) {
+        app.ui.rslab.combo_group = groups.first().cloned().unwrap_or_default();
+    }
+    let mut apply: Option<[u32; 3]> = None;
+    if groups.len() > 1 {
+        ui.horizontal(|ui| {
+            ui.label(tl!("Season"));
+            let st = &mut app.ui.rslab;
+            let before = st.combo_group.clone();
+            egui::ComboBox::from_id_salt(format!("{salt}_combo_group")).selected_text(st.combo_group.as_str()).width(120.0).show_ui(
+                ui,
+                |ui| {
+                    for g in &groups {
+                        ui.selectable_value(&mut st.combo_group, g.clone(), g.as_str());
+                    }
+                },
+            );
+            // The same combination in the other season.
+            if st.combo_group != before {
+                let base_of = |n: u32| {
+                    let name = names.get(n as usize - 1)?;
+                    BANDS.iter().find(|b| name.to_ascii_lowercase().ends_with(&b.to_ascii_lowercase())).copied()
+                };
+                let moved: Option<Vec<u32>> =
+                    st.rgb.iter().map(|&n| base_of(n).and_then(|b| band_number(&names, &st.combo_group, b))).collect();
+                if let Some(m) = moved {
+                    apply = Some([m[0], m[1], m[2]]);
+                }
+            }
+        });
+    }
+    let group = app.ui.rslab.combo_group.clone();
+    let presets: Vec<(&str, Option<[u32; 3]>, String)> = COMBOS
+        .iter()
+        .map(|(label, bands)| {
+            let n: Option<Vec<u32>> = bands.iter().map(|b| band_number(&names, &group, b)).collect();
+            (*label, n.map(|v| [v[0], v[1], v[2]]), format!("R {}  G {}  B {}", bands[0], bands[1], bands[2]))
+        })
+        .collect();
+    if presets.iter().any(|p| p.1.is_some()) {
+        ui.horizontal_wrapped(|ui| {
+            for (label, rgb, tip) in &presets {
+                let Some(rgb) = rgb else { continue };
+                let on = app.ui.rslab.rgb == *rgb;
+                if ui.selectable_label(on, tl!(label)).on_hover_text(tip.as_str()).clicked() {
+                    apply = Some(*rgb);
+                }
+            }
+        });
+    }
+    ui.horizontal_wrapped(|ui| {
+        let st = &mut app.ui.rslab;
+        for (i, c) in ["R", "G", "B"].iter().enumerate() {
+            st.rgb[i] = st.rgb[i].clamp(1, count as u32);
+            let colour = [
+                egui::Color32::from_rgb(0xE0, 0x40, 0x40),
+                egui::Color32::from_rgb(0x30, 0xB0, 0x50),
+                egui::Color32::from_rgb(0x40, 0x80, 0xE0),
+            ][i];
+            ui.label(egui::RichText::new(*c).strong().color(colour));
+            let current = names.get(st.rgb[i] as usize - 1).cloned().unwrap_or_default();
+            egui::ComboBox::from_id_salt(format!("{salt}_combo_{c}")).selected_text(current).width(100.0).truncate().show_ui(ui, |ui| {
+                for (k, n) in names.iter().enumerate() {
+                    if ui.selectable_label(st.rgb[i] as usize == k + 1, format!("{} {n}", k + 1)).clicked() {
+                        let mut rgb = st.rgb;
+                        rgb[i] = k as u32 + 1;
+                        apply = Some(rgb);
                     }
                 }
             });
         }
-        if count < 3 {
-            ui.label(
-                egui::RichText::new(tl!("A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling."))
-                    .weak(),
-            );
+    });
+    if let Some(rgb) = apply {
+        app.ui.rslab.rgb = rgb;
+        now(app, "raster.bands", json!({"layer": image, "red": rgb[0], "green": rgb[1], "blue": rgb[2]}));
+    }
+}
+
+pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let rs = rasters(app);
+    let has = !app.ui.rslab.image.is_empty();
+    section(ui, &t, 1, "Image and band combination", !has, has, |ui| {
+        pick(ui, "rslab_img", "Image", &mut app.ui.rslab.image, &rs);
+        if rs.is_empty() {
+            ui.label(egui::RichText::new(tl!("No image yet: download one in 1 Data.")).weak());
         }
-        ui.add_enabled_ui(count >= 3, |ui| {
-            ui.horizontal(|ui| {
-                let n = count.max(1) as u32;
-                let st = &mut app.ui.rslab;
-                for (i, c) in ["R", "G", "B"].iter().enumerate() {
-                    ui.label(*c);
-                    ui.add(egui::DragValue::new(&mut st.rgb[i]).range(1..=n));
+        let image = app.ui.rslab.image.clone();
+        band_combo_ui(app, ui, &image, "enh");
+    });
+    let image = app.ui.rslab.image.clone();
+    let has = !image.is_empty() && app.session.map().layer_by_name(&image).is_some();
+    let count = band_count(app, &image);
+    let six = count >= 6;
+    section(ui, &t, 2, "Contrast stretch", false, false, |ui| {
+        ui.add_enabled_ui(has, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (label, p) in [
+                    ("Min–max", json!({"type": "minMax"})),
+                    ("Percent clip (2%)", json!({"type": "percentClip", "low": 2, "high": 2})),
+                    ("Standard deviation (2)", json!({"type": "standardDeviation", "n": 2})),
+                    ("Histogram equalization", json!({"type": "histogramEqualize"})),
+                ] {
+                    if ui.button(tl!(label)).clicked() {
+                        let mut p = p;
+                        p["layer"] = json!(image);
+                        now(app, "raster.stretch", p);
+                    }
                 }
-                if ui.button(tl!("Apply")).clicked() {
-                    let rgb = app.ui.rslab.rgb;
-                    now(app, "raster.bands", json!({"layer": image, "red": rgb[0], "green": rgb[1], "blue": rgb[2]}));
-                }
-            })
+            });
         });
-        heading(ui, "Contrast stretch");
-        ui.horizontal_wrapped(|ui| {
-            for (label, p) in [
-                ("Min–max", json!({"type": "minMax"})),
-                ("Percent clip (2%)", json!({"type": "percentClip", "low": 2, "high": 2})),
-                ("Standard deviation (2)", json!({"type": "standardDeviation", "n": 2})),
-                ("Histogram equalization", json!({"type": "histogramEqualize"})),
-            ] {
-                if ui.button(tl!(label)).clicked() {
-                    let mut p = p;
-                    p["layer"] = json!(image);
-                    now(app, "raster.stretch", p);
-                }
-            }
-        });
-        heading(ui, "Spectral indices");
+    });
+    section(ui, &t, 3, "Spectral indices and band math", false, false, |ui| {
         if !six {
             ui.label(egui::RichText::new(tl!("Indices need a six-band image (Blue, Green, Red, NIR, SWIR1, SWIR2) from 1 Data.")).weak());
         }
-        ui.add_enabled_ui(six, |ui| {
+        ui.add_enabled_ui(six && has, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (idx, tip, expr) in INDICES {
-                    if ui.button(*idx).on_hover_text(format!("{} · {expr}", tl!(tip))).clicked() {
+                    if ui.button(*idx).on_hover_text(format!("{}: {expr}", tl!(tip))).clicked() {
                         let out = format!("{image}_{idx}");
                         run_one(
                             app,
@@ -1746,62 +1862,70 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
             });
         });
         heading(ui, "Band math (your own formula)");
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut app.ui.rslab.expression).desired_width(200.0).hint_text("(b4 - b3) / (b4 + b3)"));
-            if ui.button(tl!("Run")).clicked() {
-                let expr = app.ui.rslab.expression.clone();
-                let out = format!("{image}_math");
-                run_one(
-                    app,
-                    "Band math",
-                    "raster.function",
-                    json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}),
-                    &out,
-                    None,
-                );
-            }
+        ui.add_enabled_ui(has, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut app.ui.rslab.expression).desired_width(200.0).hint_text("(b4 - b3) / (b4 + b3)"));
+                if ui.button(tl!("Run")).clicked() {
+                    let expr = app.ui.rslab.expression.clone();
+                    let out = format!("{image}_math");
+                    run_one(
+                        app,
+                        "Band math",
+                        "raster.function",
+                        json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}),
+                        &out,
+                        None,
+                    );
+                }
+            });
         });
-        heading(ui, "Spatial filter");
-        ui.horizontal_wrapped(|ui| {
-            let st = &mut app.ui.rslab;
-            egui::ComboBox::from_id_salt("rslab_filter").selected_text(tl!(filter_label(st.filter))).width(170.0).truncate().show_ui(
-                ui,
-                |ui| {
-                    for f in ["mean", "median", "gaussian", "sharpen", "sobel", "laplacian", "emboss", "min", "max"] {
-                        ui.selectable_value(&mut st.filter, f, tl!(filter_label(f)));
-                    }
-                },
-            );
-            ui.label(tl!("window"));
-            ui.add(egui::DragValue::new(&mut st.filter_size).range(3.0..=15.0).speed(0.1).fixed_decimals(0));
-            if ui.button(tl!("Apply filter")).clicked() {
-                let (f, size) = (st.filter, (st.filter_size.round() as u64) | 1);
-                let out = format!("{image}_{f}");
-                run_one(app, "Filtering", "raster.filter", json!({"layer": image, "filter": f, "size": size, "name": out}), &out, None);
-            }
-        });
-        heading(ui, "Principal Component Analysis");
-        ui.horizontal(|ui| {
-            ui.label(tl!("Components"));
-            ui.add(egui::DragValue::new(&mut app.ui.rslab.components).range(1.0..=count.max(1) as f64).speed(0.05).fixed_decimals(0));
-            if ui.add_enabled(count >= 2, egui::Button::new(tl!("Run PCA"))).clicked() {
-                let k = app.ui.rslab.components.round() as u64;
-                let out = format!("{image}_pca");
-                run_one(
-                    app,
-                    "Principal Component Analysis",
-                    "raster.pca",
-                    json!({"layer": image, "components": k, "name": out}),
-                    &out,
-                    Some("pca"),
+    });
+    section(ui, &t, 4, "Filters and PCA", false, false, |ui| {
+        ui.add_enabled_ui(has, |ui| {
+            heading(ui, "Spatial filter");
+            ui.horizontal_wrapped(|ui| {
+                let st = &mut app.ui.rslab;
+                egui::ComboBox::from_id_salt("rslab_filter").selected_text(tl!(filter_label(st.filter))).width(170.0).truncate().show_ui(
+                    ui,
+                    |ui| {
+                        for f in ["mean", "median", "gaussian", "sharpen", "sobel", "laplacian", "emboss", "min", "max"] {
+                            ui.selectable_value(&mut st.filter, f, tl!(filter_label(f)));
+                        }
+                    },
                 );
-            }
+                ui.label(tl!("window"));
+                ui.add(egui::DragValue::new(&mut st.filter_size).range(3.0..=15.0).speed(0.1).fixed_decimals(0));
+                if ui.button(tl!("Apply filter")).clicked() {
+                    let (f, size) = (st.filter, (st.filter_size.round() as u64) | 1);
+                    let out = format!("{image}_{f}");
+                    run_one(app, "Filtering", "raster.filter", json!({"layer": image, "filter": f, "size": size, "name": out}), &out, None);
+                }
+            });
+            heading(ui, "Principal Component Analysis");
+            ui.horizontal(|ui| {
+                ui.label(tl!("Components"));
+                ui.add(egui::DragValue::new(&mut app.ui.rslab.components).range(1.0..=count.max(1) as f64).speed(0.05).fixed_decimals(0));
+                if ui.add_enabled(count >= 2, egui::Button::new(tl!("Run PCA"))).clicked() {
+                    let k = app.ui.rslab.components.round() as u64;
+                    let out = format!("{image}_pca");
+                    run_one(
+                        app,
+                        "Principal Component Analysis",
+                        "raster.pca",
+                        json!({"layer": image, "components": k, "name": out}),
+                        &out,
+                        Some("pca"),
+                    );
+                }
+            });
         });
         if let Some(v) = result(app, "pca").cloned() {
             pca_table(ui, &v);
         }
-        heading(ui, "Feature stack for classification");
-        ui.label(egui::RichText::new(tl!("Adds layers to the image's bands, ready to classify.")).weak());
+    });
+    let stacked = image.ends_with("_features");
+    section(ui, &t, 5, "Feature stack for classification", has && !stacked, stacked, |ui| {
+        ui.label(egui::RichText::new(tl!("Adds layers to the image's bands, ready to classify in 3 Classify.")).weak());
         let others: Vec<String> = rs.iter().filter(|n| **n != image).cloned().collect();
         let st = &mut app.ui.rslab;
         ui.add_enabled(six, egui::Checkbox::new(&mut st.stack_indices, tl!("Indices (NDVI, NDWI, NDBI)")));
@@ -1821,14 +1945,15 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
                 .response
                 .on_hover_text(tl!("Another date, Sentinel-1 radar or elevation (put on the image's grid)"));
         });
-        if ui.button(egui::RichText::new(tl!("Build feature stack")).strong()).clicked() {
+        if action(ui, &t, "Build feature stack", has && !stacked, has).clicked() {
             feature_stack(app, &image, six, count);
         }
     });
-    heading(ui, "Look at the image");
-    crate::rstools::profile_ui(app, ui);
-    ui.add_space(4.0);
-    crate::rstools::plots_ui(app, ui);
+    section(ui, &t, 6, "Look at the image", false, false, |ui| {
+        crate::rstools::profile_ui(app, ui);
+        ui.add_space(4.0);
+        crate::rstools::plots_ui(app, ui);
+    });
 }
 
 pub(crate) fn filter_label(f: &str) -> &'static str {
@@ -1936,144 +2061,147 @@ const CLASSIFIERS: &[(&str, &str, Option4)] = &[
 ];
 
 pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
     let rs = rasters(app);
-    pick(ui, "rslab_cimg", "Image", &mut app.ui.rslab.image, &rs);
+    let has = !app.ui.rslab.image.is_empty();
+    section(ui, &t, 1, "Image and classes", !has, has, |ui| {
+        pick(ui, "rslab_cimg", "Image", &mut app.ui.rslab.image, &rs);
+        let image = app.ui.rslab.image.clone();
+        // The band combination here too, to see what a place is without going back to 2 Enhance.
+        egui::CollapsingHeader::new(egui::RichText::new(tl!("Band combination (how the image looks)")).strong())
+            .id_salt("rslab_cls_combo")
+            .default_open(false)
+            .show(ui, |ui| band_combo_ui(app, ui, &image, "cls"));
+        crate::rsclasses::classes_ui(app, ui);
+    });
     let image = app.ui.rslab.image.clone();
     let bands: Vec<usize> = (1..=band_count(app, &image)).collect();
-    crate::rsclasses::classes_ui(app, ui);
-    heading(ui, "Unsupervised (K-means, ISODATA)");
-    ui.horizontal_wrapped(|ui| {
-        let st = &mut app.ui.rslab;
-        ui.radio_value(&mut st.unsupervised, "kmeans", "K-means");
-        ui.radio_value(&mut st.unsupervised, "isodata", "ISODATA");
-        if st.unsupervised == "isodata" {
-            ui.label(tl!("min"));
-            ui.add(egui::DragValue::new(&mut st.min_classes).range(2.0..=20.0).speed(0.05).fixed_decimals(0));
-            ui.label(tl!("max"));
-        } else {
-            ui.label(tl!("Classes"));
-        }
-        ui.add(egui::DragValue::new(&mut st.classes).range(2.0..=30.0).speed(0.05).fixed_decimals(0));
-        if ui.add_enabled(!image.is_empty(), egui::Button::new(tl!("Run clustering"))).clicked() {
-            let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
-            let out = fresh(app, &format!("{image}_{method}{k}"));
-            app.ui.rslab.class_map = out.clone();
-            app.ui.rslab.clusters = None;
-            let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
-            // Then each cluster's area, spectrum and hint, for labelling them.
-            let steps = vec![makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, &image)];
-            let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
-            start_chain(app, tl!("Clustering").to_string(), steps, done);
-        }
+    let class_map = app.ui.rslab.class_map.clone();
+    let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    section(ui, &t, 2, "Unsupervised: K-means or ISODATA", false, false, |ui| {
+        ui.label(egui::RichText::new(tl!("The computer groups the pixels; then you name each group.")).weak());
+        ui.horizontal_wrapped(|ui| {
+            let st = &mut app.ui.rslab;
+            ui.radio_value(&mut st.unsupervised, "kmeans", "K-means");
+            ui.radio_value(&mut st.unsupervised, "isodata", "ISODATA");
+            if st.unsupervised == "isodata" {
+                ui.label(tl!("min"));
+                ui.add(egui::DragValue::new(&mut st.min_classes).range(2.0..=20.0).speed(0.05).fixed_decimals(0));
+                ui.label(tl!("max"));
+            } else {
+                ui.label(tl!("Classes"));
+            }
+            ui.add(egui::DragValue::new(&mut st.classes).range(2.0..=30.0).speed(0.05).fixed_decimals(0));
+            if action(ui, &t, "Run clustering", false, !image.is_empty()).clicked() {
+                let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
+                let out = fresh(app, &format!("{image}_{method}{k}"));
+                app.ui.rslab.class_map = out.clone();
+                app.ui.rslab.clusters = None;
+                let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
+                // Then each cluster's area, spectrum and hint, for labelling them.
+                let steps = vec![makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, &image)];
+                let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
+                start_chain(app, tl!("Clustering").to_string(), steps, done);
+            }
+        });
+        crate::rsclasses::clusters_ui(app, ui);
     });
-    crate::rsclasses::clusters_ui(app, ui);
-    heading(ui, "Supervised — classes & training");
-    {
-        let st = &mut app.ui.rslab;
-        ui.horizontal(|ui| {
-            ui.radio_value(&mut st.training_from_map, false, tl!("Training polygons"));
-            ui.radio_value(&mut st.training_from_map, true, tl!("From a land cover map"));
-        });
-    }
-    if app.ui.rslab.training_from_map {
-        let maps: Vec<String> = rs.iter().filter(|n| **n != image).cloned().collect();
-        pick(ui, "rslab_tmap", "Land cover", &mut app.ui.rslab.training_map, &maps);
-        ui.label(
-            egui::RichText::new(tl!("Download ESA WorldCover or Esri land cover in 1 Data: its classes teach the classifier.")).weak(),
-        );
-    } else {
-        if ui
-            .button(tl!("Create training layer (polygons)"))
-            .on_hover_text(tl!("Then draw a polygon round each training area: when it's closed, type its class in the form"))
-            .clicked()
-        {
-            if app.session.map().layer_by_name("training").is_none() {
-                now(app, "layer.template", json!({"template": "polygons", "name": "training"}));
-            }
-            app.ui.rslab.training = "training".into();
-            app.ui.rslab.class_field = "name".into();
-            now(app, "edit.enable", json!({"on": true}));
-            // Ready to draw: the training layer active and Add Polygon Feature in hand.
-            let _ = app.run("layer.select", json!({"layer": "training"}));
-            let _ = app.run("tool.set", json!({"tool": "createPolygon"}));
-        }
-        let polys = vectors(app, true);
-        if !polys.is_empty() {
-            pick(ui, "rslab_train", "Training layer", &mut app.ui.rslab.training, &polys);
-            let fs = fields(app, &app.ui.rslab.training.clone());
-            pick(ui, "rslab_field", "Class field", &mut app.ui.rslab.class_field, &fs);
-            crate::rsclasses::signatures_ui(app, ui, &image);
-        }
-    }
-    heading(ui, "Supervised — classify");
-    {
-        let st = &mut app.ui.rslab;
-        let current = CLASSIFIERS.iter().find(|c| c.0 == st.method).map_or("", |c| c.1);
-        egui::ComboBox::from_label(tl!("Classifier")).selected_text(tl!(current)).width(200.0).truncate().show_ui(ui, |ui| {
-            for (id, label, opt) in CLASSIFIERS {
-                if ui.selectable_label(st.method == *id, tl!(label)).clicked() {
-                    st.method = id;
-                    if let Some((_, d, ..)) = opt {
-                        st.option = *d;
-                    }
-                }
-            }
-        });
-        if let Some((_, _, Some((label, _, lo, hi)))) = CLASSIFIERS.iter().find(|c| c.0 == st.method) {
-            ui.horizontal(|ui| {
-                ui.label(tl!(label));
-                let decimals = if st.method == "parallelepiped" { 1 } else { 0 };
-                ui.add(egui::DragValue::new(&mut st.option).range(*lo..=*hi).speed(0.1).fixed_decimals(decimals));
-            });
-        }
-        ui.horizontal(|ui| {
-            ui.label(tl!("Training pixels per class (most)"));
-            ui.add(egui::DragValue::new(&mut st.per_class).range(50.0..=20_000.0).speed(10.0).fixed_decimals(0));
-        });
-    }
-    if !app.ui.rslab.training_from_map {
-        crate::rstools::wand_ui(app, ui);
-    }
     let st = &app.ui.rslab;
     let ready = !image.is_empty()
         && if st.training_from_map { !st.training_map.is_empty() } else { !st.training.is_empty() && !st.class_field.is_empty() };
-    if ui.add_enabled(ready, egui::Button::new(egui::RichText::new(tl!("Classify")).strong())).clicked() {
-        let st = &app.ui.rslab;
-        let out = fresh(app, &format!("{image}_{}", st.method));
-        let mut p = json!({"layer": image, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
-        if st.training_from_map {
-            p["trainingRaster"] = json!(st.training_map);
+    section(ui, &t, 3, "Supervised: training data", has && !ready, ready, |ui| {
+        {
+            let st = &mut app.ui.rslab;
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut st.training_from_map, false, tl!("Training polygons"));
+                ui.radio_value(&mut st.training_from_map, true, tl!("From a land cover map"));
+            });
+        }
+        if app.ui.rslab.training_from_map {
+            let maps: Vec<String> = rs.iter().filter(|n| **n != image).cloned().collect();
+            pick(ui, "rslab_tmap", "Land cover", &mut app.ui.rslab.training_map, &maps);
+            ui.label(
+                egui::RichText::new(tl!("Download ESA WorldCover or Esri land cover in 1 Data: its classes teach the classifier.")).weak(),
+            );
         } else {
-            p["training"] = json!(st.training);
-            p["classField"] = json!(st.class_field);
+            if ui
+                .button(tl!("Create training layer (polygons)"))
+                .on_hover_text(tl!("Then draw a polygon round each training area: when it's closed, type its class in the form"))
+                .clicked()
+            {
+                if app.session.map().layer_by_name("training").is_none() {
+                    now(app, "layer.template", json!({"template": "polygons", "name": "training"}));
+                }
+                app.ui.rslab.training = "training".into();
+                app.ui.rslab.class_field = "name".into();
+                now(app, "edit.enable", json!({"on": true}));
+                // Ready to draw: the training layer active and Add Polygon Feature in hand.
+                let _ = app.run("layer.select", json!({"layer": "training"}));
+                let _ = app.run("tool.set", json!({"tool": "createPolygon"}));
+            }
+            let polys = vectors(app, true);
+            if !polys.is_empty() {
+                pick(ui, "rslab_train", "Training layer", &mut app.ui.rslab.training, &polys);
+                let fs = fields(app, &app.ui.rslab.training.clone());
+                pick(ui, "rslab_field", "Class field", &mut app.ui.rslab.class_field, &fs);
+                crate::rsclasses::signatures_ui(app, ui, &image);
+            }
         }
-        app.ui.rslab.class_map = out.clone();
-        // Then the classes drawn in the class list's colours (by name).
-        let by_name: serde_json::Map<String, Value> =
-            app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
-        let mut first = makes("raster.classifySupervised", p, &out);
-        first.keep = Some("training");
-        let steps = vec![first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))];
-        let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
-        start_chain(app, tl!("Classifying").to_string(), steps, done);
-    }
-    if let Some(v) = result(app, "training").cloned() {
-        training_result(ui, &v);
-    }
-    accuracy_section(app, ui, &rs);
-    let class_map = app.ui.rslab.class_map.clone();
-    if !class_map.is_empty()
-        && app.session.map().layer_by_name(&class_map).is_some()
-        && ui
-            .button(tl!("Class map to polygons"))
-            .on_hover_text(tl!("Each patch of one class becomes a polygon with its class and hectares"))
-            .clicked()
-    {
-        let out = fresh(app, &format!("{class_map}_polygons"));
-        if let Some(v) = now(app, "raster.toPolygons", json!({"layer": class_map, "minPixels": 4, "name": out})) {
-            say(app, true, crate::i18n::fmt("{n} polygons made.", &[("n", &v["polygons"].to_string())]));
+    });
+    section(ui, &t, 4, "Supervised: classify", ready && !classified, classified, |ui| {
+        {
+            let st = &mut app.ui.rslab;
+            let current = CLASSIFIERS.iter().find(|c| c.0 == st.method).map_or("", |c| c.1);
+            egui::ComboBox::from_label(tl!("Classifier")).selected_text(tl!(current)).width(200.0).truncate().show_ui(ui, |ui| {
+                for (id, label, opt) in CLASSIFIERS {
+                    if ui.selectable_label(st.method == *id, tl!(label)).clicked() {
+                        st.method = id;
+                        if let Some((_, d, ..)) = opt {
+                            st.option = *d;
+                        }
+                    }
+                }
+            });
+            if let Some((_, _, Some((label, _, lo, hi)))) = CLASSIFIERS.iter().find(|c| c.0 == st.method) {
+                ui.horizontal(|ui| {
+                    ui.label(tl!(label));
+                    let decimals = if st.method == "parallelepiped" { 1 } else { 0 };
+                    ui.add(egui::DragValue::new(&mut st.option).range(*lo..=*hi).speed(0.1).fixed_decimals(decimals));
+                });
+            }
+            ui.horizontal(|ui| {
+                ui.label(tl!("Training pixels per class (most)"));
+                ui.add(egui::DragValue::new(&mut st.per_class).range(50.0..=20_000.0).speed(10.0).fixed_decimals(0));
+            });
         }
-    }
+        if !app.ui.rslab.training_from_map {
+            crate::rstools::wand_ui(app, ui);
+        }
+        if action(ui, &t, "Classify", ready && !classified, ready).clicked() {
+            let st = &app.ui.rslab;
+            let out = fresh(app, &format!("{image}_{}", st.method));
+            let mut p = json!({"layer": image, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
+            if st.training_from_map {
+                p["trainingRaster"] = json!(st.training_map);
+            } else {
+                p["training"] = json!(st.training);
+                p["classField"] = json!(st.class_field);
+            }
+            app.ui.rslab.class_map = out.clone();
+            // Then the classes drawn in the class list's colours (by name).
+            let by_name: serde_json::Map<String, Value> =
+                app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
+            let mut first = makes("raster.classifySupervised", p, &out);
+            first.keep = Some("training");
+            let steps = vec![first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))];
+            let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
+            start_chain(app, tl!("Classifying").to_string(), steps, done);
+        }
+        if let Some(v) = result(app, "training").cloned() {
+            training_result(ui, &v);
+        }
+    });
+    accuracy_section(app, ui, &rs, &t);
 }
 
 pub(crate) fn training_result(ui: &mut Ui, v: &Value) {
@@ -2104,152 +2232,172 @@ pub(crate) fn training_result(ui: &mut Ui, v: &Value) {
     }
 }
 
-pub(crate) fn accuracy_section(app: &mut RustGisApp, ui: &mut Ui, rs: &[String]) {
-    heading(ui, "Classified map");
-    pick(ui, "rslab_cmap", "Map", &mut app.ui.rslab.class_map, rs);
+pub(crate) fn accuracy_section(app: &mut RustGisApp, ui: &mut Ui, rs: &[String], t: &crate::theme::Tokens) {
+    let t = *t;
+    section(ui, &t, 5, "Classified map: areas and names", false, false, |ui| {
+        pick(ui, "rslab_cmap", "Map", &mut app.ui.rslab.class_map, rs);
+        let map = app.ui.rslab.class_map.clone();
+        if map.is_empty() {
+            return;
+        }
+        if ui.button(tl!("Class area (ha)")).on_hover_text(tl!("Each class's area; name the classes (clusters) here")).clicked()
+            && let Some(v) = now(app, "raster.classAreas", json!({"layer": map}))
+        {
+            app.ui.rslab.class_labels = v["classes"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|c| Some((c["value"].as_f64()? as f32, c["class"].as_str()?.to_string()))).collect())
+                .unwrap_or_default();
+            keep_result(app, "areas", v);
+        }
+        if let Some(v) = result(app, "areas").cloned() {
+            egui::Grid::new("rslab_areas").striped(true).show(ui, |ui| {
+                for h in ["Value", "Class", "Area (ha)"] {
+                    ui.label(egui::RichText::new(tl!(h)).strong());
+                }
+                ui.end_row();
+                let rows = v["classes"].as_array().cloned().unwrap_or_default();
+                for (i, c) in rows.iter().enumerate() {
+                    ui.label(c["value"].as_f64().map_or_else(|| c["value"].to_string(), |v| format!("{v}")));
+                    if let Some(l) = app.ui.rslab.class_labels.get_mut(i) {
+                        ui.add_sized([130.0, 18.0], egui::TextEdit::singleline(&mut l.1));
+                    } else {
+                        ui.label(c["class"].as_str().unwrap_or(""));
+                    }
+                    ui.label(format!("{:.1}", c["hectares"].as_f64().unwrap_or(0.0)));
+                    ui.end_row();
+                }
+            });
+            let rows = v["classes"].as_array().cloned().unwrap_or_default();
+            crate::rsclasses::area_bars(app, ui, &map, &rows);
+            if ui
+                .button(tl!("Apply class colours"))
+                .on_hover_text(tl!("Draws each class in its colour from the class list (matched by name, else by id)"))
+                .clicked()
+            {
+                crate::rsclasses::apply_colours(app, &map);
+            }
+            if ui.button(tl!("Save class names")).clicked() {
+                let names: serde_json::Map<String, Value> =
+                    app.ui.rslab.class_labels.iter().map(|(v, n)| (format!("{v}"), json!(n))).collect();
+                if now(app, "raster.classNames", json!({"layer": map, "names": names})).is_some() {
+                    say(app, true, tl!("Class names saved.").to_string());
+                }
+            }
+        }
+        if app.session.map().layer_by_name(&map).is_some()
+            && ui
+                .button(tl!("Class map to polygons"))
+                .on_hover_text(tl!("Each patch of one class becomes a polygon with its class and hectares"))
+                .clicked()
+        {
+            let out = fresh(app, &format!("{map}_polygons"));
+            if let Some(v) = now(app, "raster.toPolygons", json!({"layer": map, "minPixels": 4, "name": out})) {
+                say(app, true, crate::i18n::fmt("{n} polygons made.", &[("n", &v["polygons"].to_string())]));
+            }
+        }
+    });
     let map = app.ui.rslab.class_map.clone();
     if map.is_empty() {
         return;
     }
-    if ui.button(tl!("Class area (ha)")).on_hover_text(tl!("Each class's area; name the classes (clusters) here")).clicked()
-        && let Some(v) = now(app, "raster.classAreas", json!({"layer": map}))
-    {
-        app.ui.rslab.class_labels = v["classes"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|c| Some((c["value"].as_f64()? as f32, c["class"].as_str()?.to_string()))).collect())
-            .unwrap_or_default();
-        keep_result(app, "areas", v);
-    }
-    if let Some(v) = result(app, "areas").cloned() {
-        egui::Grid::new("rslab_areas").striped(true).show(ui, |ui| {
-            for h in ["Value", "Class", "Area (ha)"] {
-                ui.label(egui::RichText::new(tl!(h)).strong());
-            }
-            ui.end_row();
-            let rows = v["classes"].as_array().cloned().unwrap_or_default();
-            for (i, c) in rows.iter().enumerate() {
-                ui.label(c["value"].as_f64().map_or_else(|| c["value"].to_string(), |v| format!("{v}")));
-                if let Some(l) = app.ui.rslab.class_labels.get_mut(i) {
-                    ui.add_sized([130.0, 18.0], egui::TextEdit::singleline(&mut l.1));
-                } else {
-                    ui.label(c["class"].as_str().unwrap_or(""));
-                }
-                ui.label(format!("{:.1}", c["hectares"].as_f64().unwrap_or(0.0)));
-                ui.end_row();
+    let checked = result(app, "accuracy").is_some();
+    section(ui, &t, 6, "Accuracy and clean-up", false, checked, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let st = &mut app.ui.rslab;
+            ui.label(tl!("Majority filter (0 = off)"));
+            ui.add(egui::DragValue::new(&mut st.majority).range(0.0..=7.0).speed(0.05).fixed_decimals(0));
+            ui.label(tl!("Minimum mapping unit"));
+            ui.add(egui::DragValue::new(&mut st.sieve).range(1.0..=1000.0).speed(0.5).fixed_decimals(0).suffix(" px"));
+            if ui.button(tl!("Clean up")).clicked() {
+                let maj = match st.majority.round() as u64 {
+                    0 => 0,
+                    1..=4 => 3,
+                    5..=6 => 5,
+                    _ => 7,
+                };
+                let out = format!("{map}_clean");
+                let p = json!({"layer": map, "minPixels": st.sieve.round() as u64, "majority": maj, "name": out});
+                run_one(app, "Cleaning up", "raster.sieve", p, &out, Some("sieve"));
             }
         });
-        let rows = v["classes"].as_array().cloned().unwrap_or_default();
-        crate::rsclasses::area_bars(app, ui, &map, &rows);
+        if let Some(n) = result(app, "sieve").and_then(|v| v["changed"].as_u64()) {
+            ui.label(egui::RichText::new(crate::i18n::fmt("Sieve: {n} pixels changed.", &[("n", &n.to_string())])).weak());
+        }
+        {
+            const DESIGNS: [(&str, &str); 3] = [
+                ("proportional", "Cochran total, proportional to class area (recommended)"),
+                ("equal", "Cochran total, equal per class"),
+                ("fixed", "Fixed number per class"),
+            ];
+            let st = &mut app.ui.rslab;
+            let current = DESIGNS.iter().find(|d| d.0 == st.design).map_or("", |d| d.1);
+            egui::ComboBox::from_label(tl!("Sample design")).selected_text(tl!(current)).width(260.0).truncate().show_ui(ui, |ui| {
+                for (id, label) in DESIGNS {
+                    ui.selectable_value(&mut st.design, id, tl!(label));
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if st.design == "fixed" {
+                    ui.label(tl!("Points per class"));
+                    ui.add(egui::DragValue::new(&mut st.points).range(5.0..=500.0).speed(0.5).fixed_decimals(0));
+                } else {
+                    ui.label(tl!("Expected accuracy / margin"));
+                    ui.add(egui::DragValue::new(&mut st.expected).range(0.5..=0.99).speed(0.005).fixed_decimals(2))
+                        .on_hover_text(tl!("Expected overall accuracy p"));
+                    ui.add(egui::DragValue::new(&mut st.margin).range(0.01..=0.2).speed(0.001).fixed_decimals(3))
+                        .on_hover_text(tl!("Margin of error e (± of the accuracy estimate)"));
+                    if st.design == "proportional" {
+                        ui.label(tl!("Min. per class"));
+                        ui.add(egui::DragValue::new(&mut st.min_per_class).range(0.0..=500.0).speed(0.5).fixed_decimals(0))
+                            .on_hover_text(tl!("Minimum points per class (Olofsson et al. 2014 suggest 50–100 for validation)"));
+                    }
+                }
+            });
+            if st.design != "fixed" {
+                let n = rustgis_engine::analysis::rslab::cochran_n(st.expected, st.margin);
+                ui.label(
+                    egui::RichText::new(crate::i18n::fmt("Cochran n = z²·p·(1−p)/e² + 10% = {n} points", &[("n", &n.to_string())]))
+                        .small()
+                        .weak(),
+                );
+            }
+        }
         if ui
-            .button(tl!("Apply class colours"))
-            .on_hover_text(tl!("Draws each class in its colour from the class list (matched by name, else by id)"))
+            .button(tl!("Generate validation points"))
+            .on_hover_text(tl!("Stratified random points: label each one below (Label the points), then compute accuracy"))
             .clicked()
         {
-            crate::rsclasses::apply_colours(app, &map);
-        }
-        if ui.button(tl!("Save class names")).clicked() {
-            let names: serde_json::Map<String, Value> = app.ui.rslab.class_labels.iter().map(|(v, n)| (format!("{v}"), json!(n))).collect();
-            if now(app, "raster.classNames", json!({"layer": map, "names": names})).is_some() {
-                say(app, true, tl!("Class names saved.").to_string());
+            let st = &app.ui.rslab;
+            let p = json!({"layer": map, "design": st.design, "perClass": st.points.round() as u64, "expectedAccuracy": st.expected,
+                "margin": st.margin, "minPerClass": st.min_per_class.round() as u64, "name": format!("{map}_validation")});
+            let name = format!("{map}_validation");
+            if let Some(v) = now(app, "raster.samplePoints", p) {
+                app.ui.rslab.reference = name;
+                app.ui.rslab.ref_field = "ref_class".into();
+                app.ui.rslab.lb_row = None;
+                say(app, true, crate::i18n::fmt("{n} validation points: label them below.", &[("n", &v["points"].to_string())]));
             }
         }
-    }
-    heading(ui, "Accuracy / clean-up");
-    ui.horizontal_wrapped(|ui| {
-        let st = &mut app.ui.rslab;
-        ui.label(tl!("Majority filter (0 = off)"));
-        ui.add(egui::DragValue::new(&mut st.majority).range(0.0..=7.0).speed(0.05).fixed_decimals(0));
-        ui.label(tl!("Minimum mapping unit"));
-        ui.add(egui::DragValue::new(&mut st.sieve).range(1.0..=1000.0).speed(0.5).fixed_decimals(0).suffix(" px"));
-        if ui.button(tl!("Clean up")).clicked() {
-            let maj = match st.majority.round() as u64 {
-                0 => 0,
-                1..=4 => 3,
-                5..=6 => 5,
-                _ => 7,
-            };
-            let out = format!("{map}_clean");
-            let p = json!({"layer": map, "minPixels": st.sieve.round() as u64, "majority": maj, "name": out});
-            run_one(app, "Cleaning up", "raster.sieve", p, &out, Some("sieve"));
-        }
-    });
-    if let Some(n) = result(app, "sieve").and_then(|v| v["changed"].as_u64()) {
-        ui.label(egui::RichText::new(crate::i18n::fmt("Sieve: {n} pixels changed.", &[("n", &n.to_string())])).weak());
-    }
-    {
-        const DESIGNS: [(&str, &str); 3] = [
-            ("proportional", "Cochran total, proportional to class area (recommended)"),
-            ("equal", "Cochran total, equal per class"),
-            ("fixed", "Fixed number per class"),
-        ];
-        let st = &mut app.ui.rslab;
-        let current = DESIGNS.iter().find(|d| d.0 == st.design).map_or("", |d| d.1);
-        egui::ComboBox::from_label(tl!("Sample design")).selected_text(tl!(current)).width(260.0).truncate().show_ui(ui, |ui| {
-            for (id, label) in DESIGNS {
-                ui.selectable_value(&mut st.design, id, tl!(label));
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            if st.design == "fixed" {
-                ui.label(tl!("Points per class"));
-                ui.add(egui::DragValue::new(&mut st.points).range(5.0..=500.0).speed(0.5).fixed_decimals(0));
-            } else {
-                ui.label(tl!("Expected accuracy / margin"));
-                ui.add(egui::DragValue::new(&mut st.expected).range(0.5..=0.99).speed(0.005).fixed_decimals(2))
-                    .on_hover_text(tl!("Expected overall accuracy p"));
-                ui.add(egui::DragValue::new(&mut st.margin).range(0.01..=0.2).speed(0.001).fixed_decimals(3))
-                    .on_hover_text(tl!("Margin of error e (± of the accuracy estimate)"));
-                if st.design == "proportional" {
-                    ui.label(tl!("Min. per class"));
-                    ui.add(egui::DragValue::new(&mut st.min_per_class).range(0.0..=500.0).speed(0.5).fixed_decimals(0))
-                        .on_hover_text(tl!("Minimum points per class (Olofsson et al. 2014 suggest 50–100 for validation)"));
+        let refs = vectors(app, false);
+        if !refs.is_empty() {
+            pick(ui, "rslab_ref", "Reference layer", &mut app.ui.rslab.reference, &refs);
+            let fs = fields(app, &app.ui.rslab.reference.clone());
+            pick(ui, "rslab_reff", "Reference class field", &mut app.ui.rslab.ref_field, &fs);
+            crate::rsclasses::label_points_ui(app, ui, &map);
+            if ui.button(egui::RichText::new(tl!("Compute accuracy")).strong()).clicked() {
+                let (r, f) = (app.ui.rslab.reference.clone(), app.ui.rslab.ref_field.clone());
+                if let Some(v) = now(app, "raster.accuracy", json!({"layer": map, "reference": r, "classField": f})) {
+                    keep_result(app, "accuracy", v);
                 }
             }
-        });
-        if st.design != "fixed" {
-            let n = rustgis_engine::analysis::rslab::cochran_n(st.expected, st.margin);
-            ui.label(
-                egui::RichText::new(crate::i18n::fmt("Cochran n = z²·p·(1−p)/e² + 10% = {n} points", &[("n", &n.to_string())]))
-                    .small()
-                    .weak(),
-            );
         }
-    }
-    if ui
-        .button(tl!("Generate validation points"))
-        .on_hover_text(tl!("Stratified random points: label each one below (Label the points), then compute accuracy"))
-        .clicked()
-    {
-        let st = &app.ui.rslab;
-        let p = json!({"layer": map, "design": st.design, "perClass": st.points.round() as u64, "expectedAccuracy": st.expected,
-            "margin": st.margin, "minPerClass": st.min_per_class.round() as u64, "name": format!("{map}_validation")});
-        let name = format!("{map}_validation");
-        if let Some(v) = now(app, "raster.samplePoints", p) {
-            app.ui.rslab.reference = name;
-            app.ui.rslab.ref_field = "ref_class".into();
-            app.ui.rslab.lb_row = None;
-            say(app, true, crate::i18n::fmt("{n} validation points: label them below.", &[("n", &v["points"].to_string())]));
-        }
-    }
-    let refs = vectors(app, false);
-    if !refs.is_empty() {
-        pick(ui, "rslab_ref", "Reference layer", &mut app.ui.rslab.reference, &refs);
-        let fs = fields(app, &app.ui.rslab.reference.clone());
-        pick(ui, "rslab_reff", "Reference class field", &mut app.ui.rslab.ref_field, &fs);
-        crate::rsclasses::label_points_ui(app, ui, &map);
-        if ui.button(egui::RichText::new(tl!("Compute accuracy")).strong()).clicked() {
-            let (r, f) = (app.ui.rslab.reference.clone(), app.ui.rslab.ref_field.clone());
-            if let Some(v) = now(app, "raster.accuracy", json!({"layer": map, "reference": r, "classField": f})) {
-                keep_result(app, "accuracy", v);
+        if let Some(v) = result(app, "accuracy").cloned() {
+            accuracy_tables(ui, &v);
+            if ui.button(tl!("Export CSV")).on_hover_text(tl!("The error matrix and the accuracy figures, as a table")).clicked() {
+                crate::rsclasses::export_accuracy(app);
             }
         }
-    }
-    if let Some(v) = result(app, "accuracy").cloned() {
-        accuracy_tables(ui, &v);
-        if ui.button(tl!("Export CSV")).on_hover_text(tl!("The error matrix and the accuracy figures, as a table")).clicked() {
-            crate::rsclasses::export_accuracy(app);
-        }
-    }
+    });
 }
 
 pub(crate) fn accuracy_tables(ui: &mut Ui, v: &Value) {
@@ -2326,127 +2474,277 @@ pub(crate) fn class_color(i: usize) -> egui::Color32 {
     egui::Color32::from_rgb(r, g, b)
 }
 
+/// A land-cover class's usual colour, found from its name (water blue, trees green and so on),
+/// or the `i`th of the class palette when the name says nothing.
+fn cover_colour(name: &str, i: usize) -> egui::Color32 {
+    let n = name.to_ascii_lowercase();
+    let has = |k: &[&str]| k.iter().any(|w| n.contains(w));
+    let (r, g, b) = if has(&["flooded", "wetland", "marsh"]) {
+        (0x7A, 0x87, 0xC6)
+    } else if has(&["mangrove"]) {
+        (0x00, 0xA0, 0x6E)
+    } else if has(&["water", "river", "lake"]) {
+        (0x41, 0x9B, 0xDF)
+    } else if has(&["tree", "forest", "wood"]) {
+        (0x39, 0x7D, 0x49)
+    } else if has(&["crop", "rice", "agri", "farm", "paddy"]) {
+        (0xE4, 0x96, 0x35)
+    } else if has(&["built", "urban", "settle", "city"]) {
+        (0xC4, 0x28, 0x1B)
+    } else if has(&["bare", "sand", "soil"]) {
+        (0xA5, 0x9B, 0x8F)
+    } else if has(&["range", "grass", "shrub", "herb"]) {
+        (0xC8, 0xB4, 0x6E)
+    } else if has(&["cloud"]) {
+        (0xB0, 0xB0, 0xB8)
+    } else if has(&["snow", "ice"]) {
+        (0xA8, 0xEB, 0xFF)
+    } else {
+        return class_color(i);
+    };
+    egui::Color32::from_rgb(r, g, b)
+}
+
 /// The Sankey diagram of a from → to matrix: date 1's classes on the left, date 2's on the right,
-/// bands as wide as the area that went from one to the other.
+/// bands as wide as the area that went from one to the other. Both sides list the classes in the
+/// same order and each node's bands are stacked in the order of the other side, so few cross;
+/// labels carry each class's share and are pushed apart (with a leader line) when nodes are thin.
 pub(crate) fn sankey(ui: &mut Ui, rows: &[(String, String, f64)]) {
-    let mut left: Vec<(String, f64)> = Vec::new();
-    let mut right: Vec<(String, f64)> = Vec::new();
-    for (a, b, ha) in rows {
-        match left.iter_mut().find(|x| x.0 == *a) {
-            Some(x) => x.1 += ha,
-            None => left.push((a.clone(), *ha)),
-        }
-        match right.iter_mut().find(|x| x.0 == *b) {
-            Some(x) => x.1 += ha,
-            None => right.push((b.clone(), *ha)),
+    // One class order for both sides: first seen on the left, then on the right.
+    let mut names: Vec<String> = Vec::new();
+    for (a, _, _) in rows {
+        if !names.contains(a) {
+            names.push(a.clone());
         }
     }
-    let total: f64 = left.iter().map(|x| x.1).sum();
+    for (_, b, _) in rows {
+        if !names.contains(b) {
+            names.push(b.clone());
+        }
+    }
+    let n = names.len();
+    let idx = |s: &str| names.iter().position(|x| x == s).unwrap_or(0);
+    let mut left = vec![0.0f64; n];
+    let mut right = vec![0.0f64; n];
+    let mut flows: Vec<(usize, usize, f64)> = Vec::new();
+    for (a, b, ha) in rows {
+        if *ha > 0.0 {
+            let (i, j) = (idx(a), idx(b));
+            left[i] += ha;
+            right[j] += ha;
+            flows.push((i, j, *ha));
+        }
+    }
+    let total: f64 = left.iter().sum();
     if total <= 0.0 {
         return;
     }
-    let width = ui.available_width().clamp(260.0, 420.0);
-    let height = 260.0;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    let p = ui.painter_at(rect);
-    let gap = 4.0;
-    let usable = |n: usize| height - gap * n.saturating_sub(1) as f32;
-    let (scale_l, scale_r) = (usable(left.len()) / total as f32, usable(right.len()) / total as f32);
-    let (lx, rx, bar) = (rect.left() + 100.0, rect.right() - 100.0, 10.0);
-    // Labels shortened to fit their side.
-    let short = |s: &str| -> String {
-        if s.chars().count() > 15 { format!("{}…", s.chars().take(14).collect::<String>()) } else { s.to_string() }
-    };
-    let mut names: Vec<&str> = left.iter().map(|x| x.0.as_str()).collect();
-    for r in &right {
-        if !names.contains(&r.0.as_str()) {
-            names.push(&r.0);
-        }
-    }
-    let colour_of = |name: &str| class_color(names.iter().position(|x| *x == name).unwrap_or(0));
+    let colour = |i: usize| cover_colour(&names[i], i);
     let font = egui::FontId::proportional(11.0);
     let text = ui.visuals().text_color();
-    let mut ly: Vec<f32> = Vec::new();
-    let mut y = rect.top();
-    for (name, ha) in &left {
-        let h = (*ha as f32 * scale_l).max(1.0);
-        p.rect_filled(egui::Rect::from_min_size(egui::pos2(lx - bar, y), egui::vec2(bar, h)), 1.0, colour_of(name));
-        p.text(egui::pos2(lx - bar - 4.0, y + h / 2.0), egui::Align2::RIGHT_CENTER, short(name), font.clone(), text);
-        ly.push(y);
-        y += h + gap;
+    let dim = ui.visuals().weak_text_color();
+    let label = |i: usize, ha: f64| format!("{} {:.0}%", tl!(&names[i]), 100.0 * ha / total);
+    let shown_l: Vec<usize> = (0..n).filter(|&i| left[i] > 0.0).collect();
+    let shown_r: Vec<usize> = (0..n).filter(|&i| right[i] > 0.0).collect();
+    let line_h = 14.0;
+    let pad = 8.0;
+    let gap = 6.0;
+    let most = shown_l.len().max(shown_r.len()) as f32;
+    let height = (most * (line_h + 4.0) + 2.0 * pad).clamp(240.0, 420.0);
+    let width = ui.available_width().clamp(300.0, 560.0);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    // Label columns as wide as the widest label (up to a third of the width each).
+    let widest = |side: &[usize], v: &[f64]| {
+        side.iter().map(|&i| p.layout_no_wrap(label(i, v[i]), font.clone(), text).size().x).fold(0.0f32, f32::max).min(width * 0.33)
+    };
+    let (wl, wr) = (widest(&shown_l, &left), widest(&shown_r, &right));
+    let bar = 10.0;
+    let lx = rect.left() + wl + 14.0 + bar;
+    let rx = rect.right() - wr - 14.0 - bar;
+    let (top, bottom) = (rect.top() + pad, rect.bottom() - pad);
+    let span = bottom - top;
+    let scale = |count: usize| (span - gap * count.saturating_sub(1) as f32) / total as f32;
+    let (sl, sr) = (scale(shown_l.len()), scale(shown_r.len()));
+    // Node tops.
+    let place = |side: &[usize], v: &[f64], s: f32| -> Vec<(usize, f32, f32)> {
+        let mut y = top;
+        side.iter()
+            .map(|&i| {
+                let h = (v[i] as f32 * s).max(1.5);
+                let at = (i, y, h);
+                y += h + gap;
+                at
+            })
+            .collect()
+    };
+    let nodes_l = place(&shown_l, &left, sl);
+    let nodes_r = place(&shown_r, &right, sr);
+    let node_top = |nodes: &[(usize, f32, f32)], i: usize| nodes.iter().find(|x| x.0 == i).map_or(top, |x| x.1);
+    // Each flow's place in its two nodes: on the left in the order of its destination, on the
+    // right in the order of its source.
+    let mut by_dest = flows.clone();
+    by_dest.sort_by_key(|f| (f.0, f.1));
+    let mut start_l: Vec<f32> = (0..n).map(|i| node_top(&nodes_l, i)).collect();
+    let mut y0 = std::collections::HashMap::new();
+    for &(i, j, ha) in &by_dest {
+        y0.insert((i, j), start_l[i]);
+        start_l[i] += ha as f32 * sl;
     }
-    let mut ry: Vec<f32> = Vec::new();
-    let mut y = rect.top();
-    for (name, ha) in &right {
-        let h = (*ha as f32 * scale_r).max(1.0);
-        p.rect_filled(egui::Rect::from_min_size(egui::pos2(rx, y), egui::vec2(bar, h)), 1.0, colour_of(name));
-        p.text(egui::pos2(rx + bar + 4.0, y + h / 2.0), egui::Align2::LEFT_CENTER, short(name), font.clone(), text);
-        ry.push(y);
-        y += h + gap;
+    let mut by_src = flows.clone();
+    by_src.sort_by_key(|f| (f.1, f.0));
+    let mut start_r: Vec<f32> = (0..n).map(|i| node_top(&nodes_r, i)).collect();
+    let mut y1 = std::collections::HashMap::new();
+    for &(i, j, ha) in &by_src {
+        y1.insert((i, j), start_r[j]);
+        start_r[j] += ha as f32 * sr;
     }
-    for (a, b, ha) in rows {
-        let (Some(i), Some(j)) = (left.iter().position(|x| x.0 == *a), right.iter().position(|x| x.0 == *b)) else { continue };
-        let (hl, hr) = (*ha as f32 * scale_l, *ha as f32 * scale_r);
-        let (y0, y1) = (ly[i], ry[j]);
-        ly[i] += hl;
-        ry[j] += hr;
-        let c = colour_of(a).gamma_multiply(if a == b { 0.25 } else { 0.55 });
-        // The band in vertical strips (each a convex quad) along a smooth S.
-        const N: usize = 24;
-        let at = |t: f32, from: f32, to: f32| {
-            let s = t * t * (3.0 - 2.0 * t);
-            egui::pos2(lx + (rx - lx) * t, from + (to - from) * s)
+    // Unchanged bands first and faint, then the changes, the smallest on top.
+    let mut order = flows.clone();
+    order.sort_by(|a, b| (a.0 != a.1).cmp(&(b.0 != b.1)).then(b.2.total_cmp(&a.2)));
+    let at = |t: f32, from: f32, to: f32| {
+        let s = t * t * (3.0 - 2.0 * t);
+        egui::pos2(lx + (rx - lx) * t, from + (to - from) * s)
+    };
+    let pointer = resp.hover_pos();
+    let mut hovered: Option<(usize, usize, f64)> = None;
+    for &(i, j, ha) in &order {
+        let (a, b) = (y0[&(i, j)], y1[&(i, j)]);
+        let (hl, hr) = ((ha as f32 * sl).max(0.6), (ha as f32 * sr).max(0.6));
+        let tiny = ha / total < 0.002;
+        let alpha = if i == j {
+            0.22
+        } else if tiny {
+            0.18
+        } else {
+            0.5
         };
+        let mut c = colour(i).gamma_multiply(alpha);
+        if let Some(q) = pointer
+            && q.x > lx
+            && q.x < rx
+        {
+            let t = (q.x - lx) / (rx - lx);
+            let (u, d) = (at(t, a, b).y, at(t, a + hl, b + hr).y);
+            if q.y >= u - 1.0 && q.y <= d + 1.0 {
+                hovered = Some((i, j, ha));
+                c = colour(i).gamma_multiply(0.85);
+            }
+        }
+        const N: usize = 24;
         for k in 0..N {
             let (t0, t1) = (k as f32 / N as f32, (k + 1) as f32 / N as f32);
-            let quad = vec![at(t0, y0, y1), at(t1, y0, y1), at(t1, y0 + hl, y1 + hr), at(t0, y0 + hl, y1 + hr)];
+            let quad = vec![at(t0, a, b), at(t1, a, b), at(t1, a + hl, b + hr), at(t0, a + hl, b + hr)];
             p.add(egui::Shape::convex_polygon(quad, c, egui::Stroke::NONE));
         }
+    }
+    // Labels at their nodes' middles, pushed apart so none overlap and kept inside the box.
+    let spread = |nodes: &[(usize, f32, f32)]| -> Vec<f32> {
+        let mut y: Vec<f32> = nodes.iter().map(|x| x.1 + x.2 / 2.0).collect();
+        for _ in 0..4 {
+            for k in 1..y.len() {
+                y[k] = y[k].max(y[k - 1] + line_h);
+            }
+            if let Some(last) = y.last_mut() {
+                *last = last.min(rect.bottom() - line_h / 2.0);
+            }
+            for k in (0..y.len().saturating_sub(1)).rev() {
+                y[k] = y[k].min(y[k + 1] - line_h);
+            }
+            if let Some(first) = y.first_mut() {
+                *first = first.max(rect.top() + line_h / 2.0);
+            }
+        }
+        y
+    };
+    for (side, nodes, v) in [(0, &nodes_l, &left), (1, &nodes_r, &right)] {
+        let ys = spread(nodes);
+        for (&(i, y, h), &ty) in nodes.iter().zip(&ys) {
+            let x = if side == 0 { lx - bar } else { rx };
+            p.rect_filled(egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(bar, h)), 1.0, colour(i));
+            let mid = y + h / 2.0;
+            let (anchor, tx) = if side == 0 { (egui::Align2::RIGHT_CENTER, x - 8.0) } else { (egui::Align2::LEFT_CENTER, x + bar + 8.0) };
+            if (ty - mid).abs() > 2.0 {
+                let from = if side == 0 { egui::pos2(x, mid) } else { egui::pos2(x + bar, mid) };
+                let to = egui::pos2(if side == 0 { tx + 3.0 } else { tx - 3.0 }, ty);
+                p.line_segment([from, to], egui::Stroke::new(0.7, dim));
+            }
+            let g = p.layout_no_wrap(label(i, v[i]), font.clone(), text);
+            let w = if side == 0 { wl } else { wr };
+            let r = anchor.anchor_size(egui::pos2(tx, ty), egui::vec2(g.size().x.min(w), g.size().y));
+            p.with_clip_rect(r.intersect(rect)).galley(r.min, g, text);
+        }
+    }
+    if let Some((i, j, ha)) = hovered {
+        let line = if i == j {
+            crate::i18n::fmt("{a}: unchanged, {ha} ha", &[("a", tl!(&names[i])), ("ha", &format!("{ha:.1}"))])
+        } else {
+            crate::i18n::fmt("{a} → {b}: {ha} ha", &[("a", tl!(&names[i])), ("b", tl!(&names[j])), ("ha", &format!("{ha:.1}"))])
+        };
+        resp.on_hover_text_at_pointer(line);
     }
 }
 
 pub(crate) fn change_step(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
     let rs = rasters(app);
-    heading(ui, "From → to: compare two classified maps");
     // Two different maps to start with: the one below the top, and the top one.
     if app.ui.rslab.before.is_empty() && app.ui.rslab.after.is_empty() && rs.len() >= 2 {
         app.ui.rslab.before.clone_from(&rs[1]);
         app.ui.rslab.after.clone_from(&rs[0]);
     }
-    pick(ui, "rslab_before", "Date 1 (before)", &mut app.ui.rslab.before, &rs);
-    pick(ui, "rslab_after", "Date 2 (after)", &mut app.ui.rslab.after, &rs);
-    let (before, after) = (app.ui.rslab.before.clone(), app.ui.rslab.after.clone());
-    let ok = !before.is_empty() && !after.is_empty() && before != after;
-    if ui.add_enabled(ok, egui::Button::new(egui::RichText::new(tl!("Detect change")).strong())).clicked() {
-        let out = format!("{before}_to_{after}");
-        run_one(app, "Land-cover change", "raster.crossTab", json!({"from": before, "to": after, "name": out}), &out, Some("crossTab"));
-    }
-    if let Some(v) = result(app, "crossTab").cloned() {
-        change_result(ui, &v);
-        if ui.button(tl!("Export CSV")).on_hover_text(tl!("Each from → to change and its area, as a table")).clicked() {
-            crate::rsclasses::export_change(app, &v);
-        }
-    }
-    heading(ui, "Image differencing (index or band)");
-    let st = &mut app.ui.rslab;
-    ui.horizontal(|ui| {
-        ui.label(tl!("Method"));
-        for (m, label) in [("difference", "Difference"), ("ratio", "Ratio"), ("percent", "Percent")] {
-            ui.radio_value(&mut st.diff_method, m, tl!(label));
+    let picked = |app: &RustGisApp| {
+        let (b, a) = (&app.ui.rslab.before, &app.ui.rslab.after);
+        !b.is_empty() && !a.is_empty() && b != a
+    };
+    let ok = picked(app);
+    section(ui, &t, 1, "Two maps: before and after", !ok, ok, |ui| {
+        ui.label(egui::RichText::new(tl!("Two classified maps of the same place (or two images, for differencing).")).weak());
+        pick(ui, "rslab_before", "Date 1 (before)", &mut app.ui.rslab.before, &rs);
+        pick(ui, "rslab_after", "Date 2 (after)", &mut app.ui.rslab.after, &rs);
+        if rs.len() < 2 {
+            ui.label(
+                egui::RichText::new(tl!("Needs two layers: classify two dates in 3 Classify, or download two land cover maps in 1 Data."))
+                    .weak(),
+            );
         }
     });
-    let method = st.diff_method;
-    if ui.add_enabled(ok, egui::Button::new(tl!("Run"))).clicked() {
-        let out = format!("change_{method}");
-        run_one(
-            app,
-            "Change detection",
-            "raster.change",
-            json!({"before": before, "after": after, "method": method, "name": out}),
-            &out,
-            None,
-        );
-    }
+    let ok = picked(app);
+    let (before, after) = (app.ui.rslab.before.clone(), app.ui.rslab.after.clone());
+    let found = result(app, "crossTab").is_some();
+    section(ui, &t, 2, "From → to: what became what", ok && !found, found, |ui| {
+        if action(ui, &t, "Detect change", ok && !found, ok).clicked() {
+            let out = format!("{before}_to_{after}");
+            run_one(app, "Land-cover change", "raster.crossTab", json!({"from": before, "to": after, "name": out}), &out, Some("crossTab"));
+        }
+        if let Some(v) = result(app, "crossTab").cloned() {
+            change_result(ui, &v);
+            if ui.button(tl!("Export CSV")).on_hover_text(tl!("Each from → to change and its area, as a table")).clicked() {
+                crate::rsclasses::export_change(app, &v);
+            }
+        }
+    });
+    section(ui, &t, 3, "Image differencing (index or band)", false, false, |ui| {
+        let st = &mut app.ui.rslab;
+        ui.horizontal(|ui| {
+            ui.label(tl!("Method"));
+            for (m, label) in [("difference", "Difference"), ("ratio", "Ratio"), ("percent", "Percent")] {
+                ui.radio_value(&mut st.diff_method, m, tl!(label));
+            }
+        });
+        let method = st.diff_method;
+        if ui.add_enabled(ok, egui::Button::new(tl!("Run"))).clicked() {
+            let out = format!("change_{method}");
+            run_one(
+                app,
+                "Change detection",
+                "raster.change",
+                json!({"before": before, "after": after, "method": method, "name": out}),
+                &out,
+                None,
+            );
+        }
+    });
 }
 
 pub(crate) fn change_result(ui: &mut Ui, v: &Value) {
@@ -2500,124 +2798,127 @@ pub(crate) fn change_result(ui: &mut Ui, v: &Value) {
 }
 
 pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
-    heading(ui, "Map layout (print)");
-    let km = crate::khdata::khmer();
-    if app.ui.rslab.title.is_empty() {
-        let place = area(app).map(|a| a.place).unwrap_or_default();
-        app.ui.rslab.title = auto_title(&place, "", false, km);
-    }
-    ui.horizontal(|ui| {
-        ui.label(tl!("Title"));
-        ui.add(egui::TextEdit::singleline(&mut app.ui.rslab.title).desired_width(250.0));
-    });
-    ui.horizontal(|ui| {
-        let place = area(app).map(|a| a.place).unwrap_or_default();
-        let year: String = app.ui.rslab.image.split('_').nth(1).map(|d| d.chars().take(4).collect()).unwrap_or_default();
-        if ui.button(tl!("Image title")).clicked() {
-            app.ui.rslab.title = auto_title(&place, &year, false, km);
+    let t = crate::theme::Tokens::get(ui.ctx());
+    section(ui, &t, 1, "Map layout (print)", false, false, |ui| {
+        let km = crate::khdata::khmer();
+        if app.ui.rslab.title.is_empty() {
+            let place = area(app).map(|a| a.place).unwrap_or_default();
+            app.ui.rslab.title = auto_title(&place, "", false, km);
         }
-        if ui.button(tl!("Land cover title")).clicked() {
-            app.ui.rslab.title = auto_title(&place, &year, true, km);
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label(tl!("Sheet style"));
-        let label = |k: &str| match k {
-            "california" => tl!("California 1977 (white sheet)"),
-            "british" => tl!("British 1969 (grey sheet, degree ticks)"),
-            "vintage" => tl!("Vintage Atlas (cream paper, sepia)"),
-            _ => tl!("KHGIS (panel)"),
-        };
-        egui::ComboBox::from_id_salt("rslab_sheet").selected_text(label(app.ui.rslab.sheet)).show_ui(ui, |ui| {
-            for k in ["", "california", "british", "vintage"] {
-                ui.selectable_value(&mut app.ui.rslab.sheet, k, label(k));
+        ui.horizontal(|ui| {
+            ui.label(tl!("Title"));
+            ui.add(egui::TextEdit::singleline(&mut app.ui.rslab.title).desired_width(250.0));
+        });
+        ui.horizontal(|ui| {
+            let place = area(app).map(|a| a.place).unwrap_or_default();
+            let year: String = app.ui.rslab.image.split('_').nth(1).map(|d| d.chars().take(4).collect()).unwrap_or_default();
+            if ui.button(tl!("Image title")).clicked() {
+                app.ui.rslab.title = auto_title(&place, &year, false, km);
+            }
+            if ui.button(tl!("Land cover title")).clicked() {
+                app.ui.rslab.title = auto_title(&place, &year, true, km);
             }
         });
+        ui.horizontal(|ui| {
+            ui.label(tl!("Sheet style"));
+            let label = |k: &str| match k {
+                "california" => tl!("California 1977 (white sheet)"),
+                "british" => tl!("British 1969 (grey sheet, degree ticks)"),
+                "vintage" => tl!("Vintage Atlas (cream paper, sepia)"),
+                _ => tl!("KHGIS (panel)"),
+            };
+            egui::ComboBox::from_id_salt("rslab_sheet").selected_text(label(app.ui.rslab.sheet)).show_ui(ui, |ui| {
+                for k in ["", "california", "british", "vintage"] {
+                    ui.selectable_value(&mut app.ui.rslab.sheet, k, label(k));
+                }
+            });
+        });
+        if action(ui, &t, "Create map layout", true, true)
+            .on_hover_text(tl!("An A4 map of the view: title, legend, scale bar, north arrow, inset and sources"))
+            .clicked()
+        {
+            let title = app.ui.rslab.title.clone();
+            let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP"});
+            if !app.ui.rslab.sheet.is_empty() {
+                q["preset"] = json!(app.ui.rslab.sheet);
+            }
+            match app.run("khgis.autoLayout", q) {
+                Ok(_) => say(app, true, tl!("Map layout made: Publish › Export to save it as PDF.").to_string()),
+                Err(e) => say(app, false, e),
+            }
+        }
+        if ui
+            .button(egui::RichText::new(tl!("PDF report")).strong())
+            .on_hover_text(tl!("An A4 report: the map, legend, class areas (table and chart), accuracy and change, saved as PDF"))
+            .clicked()
+        {
+            crate::rstools::report(app);
+        }
     });
-    if ui
-        .button(egui::RichText::new(tl!("Create map layout")).strong())
-        .on_hover_text(tl!("An A4 map of the view: title, legend, scale bar, north arrow, inset and sources"))
-        .clicked()
-    {
-        let title = app.ui.rslab.title.clone();
-        let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP"});
-        if !app.ui.rslab.sheet.is_empty() {
-            q["preset"] = json!(app.ui.rslab.sheet);
+    section(ui, &t, 2, "Topographic map (Sat2Topo)", false, false, |ui| {
+        let busy = app.ui.rslab.topo.is_some() || app.ui.rslab.chain.is_some();
+        if ui
+            .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
+            .on_hover_text(tl!(
+                "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and Overture's building footprints for a district: Google, Microsoft and OpenStreetMap), all styled as one topographic map"
+            ))
+            .clicked()
+        {
+            sat_to_topo(app);
         }
-        match app.run("khgis.autoLayout", q) {
-            Ok(_) => say(app, true, tl!("Map layout made: Publish › Export to save it as PDF.").to_string()),
-            Err(e) => say(app, false, e),
-        }
-    }
-    if ui
-        .button(egui::RichText::new(tl!("PDF report")).strong())
-        .on_hover_text(tl!("An A4 report: the map, legend, class areas (table and chart), accuracy and change, saved as PDF"))
-        .clicked()
-    {
-        crate::rstools::report(app);
-    }
-    heading(ui, "Topographic map (Sat2Topo)");
-    let busy = app.ui.rslab.topo.is_some() || app.ui.rslab.chain.is_some();
-    if ui
-        .add_enabled(!busy, egui::Button::new(egui::RichText::new(tl!("Topographic map from the latest image")).strong()))
-        .on_hover_text(tl!(
-            "As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and Overture's building footprints for a district: Google, Microsoft and OpenStreetMap), all styled as one topographic map"
-        ))
-        .clicked()
-    {
-        sat_to_topo(app);
-    }
-    // The model library learnt place by place.
-    ui.horizontal_wrapped(|ui| {
-        if ui.button(tl!("Model library")).on_hover_text(tl!("The places the land cover model learnt from: each topographic map adds its place's training pixels, and the model is trained on every place's")).clicked() {
-            match app.run("raster.modelLibrary", json!({})) {
+        // The model library learnt place by place.
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tl!("Model library")).on_hover_text(tl!("The places the land cover model learnt from: each topographic map adds its place's training pixels, and the model is trained on every place's")).clicked() {
+                match app.run("raster.modelLibrary", json!({})) {
+                    Ok(v) => {
+                        let places = v["places"].as_array().cloned().unwrap_or_default();
+                        let list: Vec<String> = places.iter().map(|p| format!("{} ({})", p["place"].as_str().unwrap_or(""), p["learnt"].as_str().unwrap_or(""))).collect();
+                        let line = crate::i18n::fmt("Model library: {n} place(s): {list}. Kept {at}.", &[("n", &places.len().to_string()), ("list", &list.join(", ")), ("at", v["keptAt"].as_str().unwrap_or(""))]);
+                        say(app, true, line);
+                    }
+                    Err(e) => say(app, false, e),
+                }
+            }
+            let place = area(app).map(|a| a.place).unwrap_or_default();
+            if !place.is_empty() && ui.button(tl!("Forget this place")).clicked() {
+                match app.run("raster.modelLibrary", json!({"action": "forget", "place": place})) {
+                    Ok(_) => say(app, true, crate::i18n::fmt("The model library forgot {place}.", &[("place", &place)])),
+                    Err(e) => say(app, false, e),
+                }
+            }
+            if ui.button(tl!("Reset library")).clicked() {
+                match app.run("raster.modelLibrary", json!({"action": "reset"})) {
+                    Ok(_) => say(app, true, tl!("The model library is empty.").to_string()),
+                    Err(e) => say(app, false, e),
+                }
+            }
+        });
+        // Roads traced from the image itself (best on sharp imagery).
+        let image = app.ui.rslab.image.clone();
+        if ui
+            .add_enabled(!image.is_empty() && app.session.map().layer_by_name(&image).is_some(), egui::Button::new(tl!("Detect roads in the image")))
+            .on_hover_text(tl!("Roads no map has yet, traced from the image: long narrow strips brighter or darker than both their sides. Best on sharp imagery (0.5 to 3 m: Google, Esri, drone); a 10 m image misses most"))
+            .clicked()
+        {
+            match app.run("raster.detectRoads", json!({"layer": image})) {
                 Ok(v) => {
-                    let places = v["places"].as_array().cloned().unwrap_or_default();
-                    let list: Vec<String> = places.iter().map(|p| format!("{} ({})", p["place"].as_str().unwrap_or(""), p["learnt"].as_str().unwrap_or(""))).collect();
-                    let line = crate::i18n::fmt("Model library: {n} place(s): {list}. Kept {at}.", &[("n", &places.len().to_string()), ("list", &list.join(", ")), ("at", v["keptAt"].as_str().unwrap_or(""))]);
-                    say(app, true, line);
+                    let _ = app.run("map.topoStyle", json!({"lang": crate::khdata::lang(), "order": false}));
+                    say(app, true, crate::i18n::fmt("{n} road line(s) traced.", &[("n", &v["roads"].to_string())]));
                 }
                 Err(e) => say(app, false, e),
             }
         }
-        let place = area(app).map(|a| a.place).unwrap_or_default();
-        if !place.is_empty() && ui.button(tl!("Forget this place")).clicked() {
-            match app.run("raster.modelLibrary", json!({"action": "forget", "place": place})) {
-                Ok(_) => say(app, true, crate::i18n::fmt("The model library forgot {place}.", &[("place", &place)])),
-                Err(e) => say(app, false, e),
-            }
-        }
-        if ui.button(tl!("Reset library")).clicked() {
-            match app.run("raster.modelLibrary", json!({"action": "reset"})) {
-                Ok(_) => say(app, true, tl!("The model library is empty.").to_string()),
-                Err(e) => say(app, false, e),
-            }
+    });
+    section(ui, &t, 3, "3D", false, false, |ui| {
+        if ui
+            .button(tl!("Open in Cambodia 3D"))
+            .on_hover_text(tl!("The middle of the map view as a 3D landscape with trees and houses (up to 4 × 4 km)"))
+            .clicked()
+            && let Err(e) = app.run("ui.cambodia3d", json!({}))
+        {
+            say(app, false, e);
         }
     });
-    // Roads traced from the image itself (best on sharp imagery).
-    let image = app.ui.rslab.image.clone();
-    if ui
-        .add_enabled(!image.is_empty() && app.session.map().layer_by_name(&image).is_some(), egui::Button::new(tl!("Detect roads in the image")))
-        .on_hover_text(tl!("Roads no map has yet, traced from the image: long narrow strips brighter or darker than both their sides. Best on sharp imagery (0.5 to 3 m: Google, Esri, drone); a 10 m image misses most"))
-        .clicked()
-    {
-        match app.run("raster.detectRoads", json!({"layer": image})) {
-            Ok(v) => {
-                let _ = app.run("map.topoStyle", json!({"lang": crate::khdata::lang(), "order": false}));
-                say(app, true, crate::i18n::fmt("{n} road line(s) traced.", &[("n", &v["roads"].to_string())]));
-            }
-            Err(e) => say(app, false, e),
-        }
-    }
-    heading(ui, "3D");
-    if ui
-        .button(tl!("Open in Cambodia 3D"))
-        .on_hover_text(tl!("The middle of the map view as a 3D landscape with trees and houses (up to 4 × 4 km)"))
-        .clicked()
-        && let Err(e) = app.run("ui.cambodia3d", json!({}))
-    {
-        say(app, false, e);
-    }
 }
 
 /// The lab's panel.
