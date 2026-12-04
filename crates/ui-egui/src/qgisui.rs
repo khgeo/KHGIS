@@ -1642,6 +1642,7 @@ fn gpkg_name_window(app: &mut RustGisApp, ctx: &egui::Context) {
     let Some(mut name) = app.ui.qgis.gpkg_name.take() else { return };
     let mut open = true;
     let mut save = false;
+    let mut cancel = false;
     egui::Window::new(tl!("Save As GeoPackage for QGIS"))
         .open(&mut open)
         .collapsible(false)
@@ -1660,16 +1661,14 @@ fn gpkg_name_window(app: &mut RustGisApp, ctx: &egui::Context) {
             });
             ui.horizontal(|ui| {
                 save |= ui.add_enabled(!name.trim().is_empty(), egui::Button::new(tl!("Save"))).clicked();
-                if ui.button(tl!("Cancel")).clicked() {
-                    open = false;
-                }
+                cancel = ui.button(tl!("Cancel")).clicked();
             });
         });
     if save && !name.trim().is_empty() {
         if let Err(e) = app.run("ui.saveGpkgQgis", json!({"file": name})) {
             app.session.notify(e, true);
         }
-    } else if open {
+    } else if open && !cancel {
         app.ui.qgis.gpkg_name = Some(name);
     }
 }
