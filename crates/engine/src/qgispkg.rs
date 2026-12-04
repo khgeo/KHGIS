@@ -9,10 +9,14 @@
 //! refers to the layers by the GeoPackage's file name (`./name.gpkg|layername=…`), as QGIS's own
 //! projects stored in a GeoPackage do: keep the file's name, or QGIS asks where the layers went.
 //!
-//! Raster layers travel as they look: a pyramid of Web Mercator PNG tiles (the GeoPackage tiles
-//! QGIS and GDAL read), drawn with the layer's style as the map draws it, so a class map or a
-//! false-colour composite shows the same in QGIS (its values stay in KHGIS: export a GeoTIFF for
-//! analysis). The project also keeps KHGIS's print layouts as QGIS layouts (`qgislayouts`).
+//! Raster layers travel as a pyramid of Web Mercator tiles. A class map (a colour per class value,
+//! or the file's colour table) keeps its values: 16-bit tiles of a gridded coverage (the
+//! GeoPackage extension GDAL reads as a band of class values), drawn in QGIS by a paletted
+//! renderer with each class's colour and name, so it can be counted, reclassified and given a
+//! legend there. Other rasters travel as they look: PNG tiles drawn with the layer's style as the
+//! map draws it, so a false-colour composite shows the same in QGIS (its values stay in KHGIS:
+//! export a GeoTIFF for analysis). The project also keeps KHGIS's print layouts as QGIS layouts
+//! (`qgislayouts`).
 //!
 //! What doesn't travel is said, never dropped silently: the features of a streamed layer not yet
 //! read, a raster too large to tile, layout items QGIS has no match for, and styles QGIS draws
@@ -319,8 +323,11 @@ fn qml(renderer: &str, labeling: &str, labels_on: bool, opacity: f32) -> String 
 // ---------------------------------------------------------------------------------------------
 
 struct Saved {
-    /// A raster's tiles (table): drawn as a picture of red, green, blue and alpha bands.
+    /// A raster's tiles (table): drawn as a picture of red, green, blue and alpha bands, or as
+    /// `classes` when it keeps its class values.
     raster: bool,
+    /// A class map's classes: value, colour and name, drawn by QGIS's paletted renderer.
+    classes: Option<Vec<(f64, Rgba, String)>>,
     id: String,
     name: String,
     table: String,
@@ -404,16 +411,42 @@ fn project_xml(map: &Map, title: &str, file: &str, saved: &[Saved], view: (f64, 
                 "<{c}ContrastEnhancement><minValue>0</minValue><maxValue>255</maxValue><algorithm>NoEnhancement</algorithm></{c}ContrastEnhancement>"
             )
         };
+        let renderer = match &s.classes {
+            // Class values, each drawn in its colour with its name (nearest neighbour: classes
+            // aren't blended).
+            Some(classes) => {
+                let mut entries = String::new();
+                for (v, c, label) in classes {
+                    let _ = write!(
+                        entries,
+                        r##"<paletteEntry value="{}" color="#{:02x}{:02x}{:02x}" alpha="{}" label="{}"/>"##,
+                        v,
+                        c.r(),
+                        c.g(),
+                        c.b(),
+                        c.a(),
+                        esc(label)
+                    );
+                }
+                format!(
+                    r#"<rasterrenderer type="paletted" opacity="{}" alphaBand="-1" band="1" nodataColor=""><rasterTransparency/><minMaxOrigin><limits>None</limits><extent>WholeRaster</extent><statAccuracy>Estimated</statAccuracy><cumulativeCutLower>0.02</cumulativeCutLower><cumulativeCutUpper>0.98</cumulativeCutUpper><stdDevFactor>2</stdDevFactor></minMaxOrigin><colorPalette>{entries}</colorPalette></rasterrenderer><brightnesscontrast brightness="0" contrast="0" gamma="1"/><huesaturation saturation="0" grayscaleMode="0" colorizeOn="0"/><rasterresampler maxOversampling="2"/>"#,
+                    s.opacity
+                )
+            }
+            None => format!(
+                r#"<rasterrenderer type="multibandcolor" opacity="{}" alphaBand="4" redBand="1" greenBand="2" blueBand="3" nodataColor=""><rasterTransparency/>{}{}{}</rasterrenderer><brightnesscontrast brightness="0" contrast="0" gamma="1"/><huesaturation saturation="0" grayscaleMode="0" colorizeOn="0"/><rasterresampler maxOversampling="2" zoomedInResampler="bilinear" zoomedOutResampler="bilinear"/>"#,
+                s.opacity,
+                enh("red"),
+                enh("green"),
+                enh("blue")
+            ),
+        };
         let _ = writeln!(
             x,
-            r#"<maplayer type="raster"><id>{}</id><datasource>{}</datasource><layername>{}</layername><provider>gdal</provider><srs><spatialrefsys><proj4>+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs</proj4><srsid>3857</srsid><srid>3857</srid><authid>EPSG:3857</authid></spatialrefsys></srs><pipe><rasterrenderer type="multibandcolor" opacity="{}" alphaBand="4" redBand="1" greenBand="2" blueBand="3" nodataColor=""><rasterTransparency/>{}{}{}</rasterrenderer><brightnesscontrast brightness="0" contrast="0" gamma="1"/><huesaturation saturation="0" grayscaleMode="0" colorizeOn="0"/><rasterresampler maxOversampling="2" zoomedInResampler="bilinear" zoomedOutResampler="bilinear"/></pipe><layerOpacity>{}</layerOpacity></maplayer>"#,
+            r#"<maplayer type="raster"><id>{}</id><datasource>{}</datasource><layername>{}</layername><provider>gdal</provider><srs><spatialrefsys><proj4>+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs</proj4><srsid>3857</srsid><srid>3857</srid><authid>EPSG:3857</authid></spatialrefsys></srs><pipe>{renderer}</pipe><layerOpacity>{}</layerOpacity></maplayer>"#,
             esc(&s.id),
             esc(&source(s, file)),
             esc(&s.name),
-            s.opacity,
-            enh("red"),
-            enh("green"),
-            enh("blue"),
             s.opacity
         );
     }
@@ -491,13 +524,77 @@ pub fn build(
     let mut saved: Vec<Saved> = Vec::new();
     let mut set_rows: Vec<(i64, Vec<Sql>)> = Vec::new();
     let mut tile_bytes = 0usize;
+    // Gridded coverages (class maps kept as values): their ancillary rows and extensions.
+    let mut coverage_rows: Vec<(i64, Vec<Sql>)> = Vec::new();
+    let mut tile_ancillary_rows: Vec<(i64, Vec<Sql>)> = Vec::new();
+    let mut extension_rows: Vec<(i64, Vec<Sql>)> = Vec::new();
     for l in &map.layers {
         if l.is_raster() {
             let opacity = (1.0 - l.transparency / 100.0).clamp(0.0, 1.0);
-            match raster_tiles(l, MAX_TILE_BYTES.saturating_sub(tile_bytes), &mut notices) {
+            let classes = l.raster.as_ref().and_then(raster_classes);
+            let room = MAX_TILE_BYTES.saturating_sub(tile_bytes);
+            // A class map keeps its values; else (or where they can't be kept) it goes as a picture.
+            let kept = match &classes {
+                Some((band, _)) => match value_tiles(l, *band, room, &mut notices) {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        notices.push(format!("{}: saved as a picture of its classes, not their values ({e})", l.name));
+                        None
+                    }
+                },
+                None => None,
+            };
+            let coverage = kept.is_some();
+            let tiles = match kept {
+                Some(t) => Ok(t),
+                None => raster_tiles(l, room, &mut notices),
+            };
+            match tiles {
                 Ok(Some((tiles, zooms, bounds))) => {
                     let table = table_name(&l.name, &mut taken);
                     tile_bytes += tiles.iter().map(|t| t.3.len()).sum::<usize>();
+                    if coverage {
+                        for i in 0..tiles.len() {
+                            tile_ancillary_rows.push((
+                                tile_ancillary_rows.len() as i64 + 1,
+                                vec![
+                                    Sql::Text(table.clone()),
+                                    Sql::Int(i as i64 + 1),
+                                    Sql::Real(1.0),
+                                    Sql::Real(0.0),
+                                    Sql::Null,
+                                    Sql::Null,
+                                    Sql::Null,
+                                    Sql::Null,
+                                ],
+                            ));
+                        }
+                        coverage_rows.push((
+                            coverage_rows.len() as i64 + 1,
+                            vec![
+                                Sql::Text(table.clone()),
+                                Sql::Text("integer".into()),
+                                Sql::Real(1.0),
+                                Sql::Real(0.0),
+                                Sql::Real(1.0),
+                                Sql::Real(f64::from(rustgis_render::raster_export::VALUE_NODATA)),
+                                Sql::Text("grid-value-is-area".into()),
+                                Sql::Null,
+                                Sql::Text("Class".into()),
+                                Sql::Text("Class".into()),
+                            ],
+                        ));
+                        extension_rows.push((
+                            extension_rows.len() as i64 + 1,
+                            vec![
+                                Sql::Text(table.clone()),
+                                Sql::Text("tile_data".into()),
+                                Sql::Text(COVERAGE_EXTENSION.into()),
+                                Sql::Text(COVERAGE_DEFINITION.into()),
+                                Sql::Text("read-write".into()),
+                            ],
+                        ));
+                    }
                     let rows = tiles
                         .into_iter()
                         .map(|(z, x, y, png)| {
@@ -516,7 +613,7 @@ pub fn build(
                         contents_rows.len() as i64 + 1,
                         vec![
                             Sql::Text(table.clone()),
-                            Sql::Text("tiles".into()),
+                            Sql::Text(if coverage { "2d-gridded-coverage" } else { "tiles" }.into()),
                             Sql::Text(table.clone()),
                             Sql::Text(String::new()),
                             Sql::Text(now.into()),
@@ -558,6 +655,7 @@ pub fn build(
                     }
                     saved.push(Saved {
                         raster: true,
+                        classes: classes.filter(|_| coverage).map(|c| c.1),
                         id: format!("{table}_{:08x}_0000_4000_8000_{:012x}", l.id, saved.len() + 1),
                         name: l.name.clone(),
                         table,
@@ -711,6 +809,7 @@ pub fn build(
         }
         saved.push(Saved {
             raster: false,
+            classes: None,
             // QGIS keeps a layer's id only in its own form, the name and a UUID.
             id: format!("{table}_{:08x}_0000_4000_8000_{:012x}", l.id, saved.len() + 1),
             name: l.name.clone(),
@@ -806,6 +905,38 @@ pub fn build(
             unique: vec![vec![0, 1]],
         });
     }
+    if !coverage_rows.is_empty() {
+        for t in ["gpkg_2d_gridded_coverage_ancillary", "gpkg_2d_gridded_tile_ancillary"] {
+            extension_rows.push((
+                extension_rows.len() as i64 + 1,
+                vec![
+                    Sql::Text(t.into()),
+                    Sql::Null,
+                    Sql::Text(COVERAGE_EXTENSION.into()),
+                    Sql::Text(COVERAGE_DEFINITION.into()),
+                    Sql::Text("read-write".into()),
+                ],
+            ));
+        }
+        all.push(Table {
+            name: "gpkg_extensions".into(),
+            sql: "CREATE TABLE gpkg_extensions (table_name TEXT, column_name TEXT, extension_name TEXT NOT NULL, definition TEXT NOT NULL, scope TEXT NOT NULL, CONSTRAINT ge_tce UNIQUE (table_name, column_name, extension_name))".into(),
+            rows: extension_rows,
+            unique: vec![vec![0, 1, 2]],
+        });
+        all.push(Table {
+            name: "gpkg_2d_gridded_coverage_ancillary".into(),
+            sql: "CREATE TABLE gpkg_2d_gridded_coverage_ancillary (id INTEGER PRIMARY KEY, tile_matrix_set_name TEXT NOT NULL UNIQUE, datatype TEXT NOT NULL DEFAULT 'integer', scale REAL NOT NULL DEFAULT 1.0, offset REAL NOT NULL DEFAULT 0.0, precision REAL DEFAULT 1.0, data_null REAL, grid_cell_encoding TEXT DEFAULT 'grid-value-is-center', uom TEXT, field_name TEXT DEFAULT 'Height', quantity_definition TEXT DEFAULT 'Height', CONSTRAINT fk_g2dgtct_name FOREIGN KEY(tile_matrix_set_name) REFERENCES gpkg_tile_matrix_set(table_name), CHECK (datatype in ('integer','float')))".into(),
+            rows: coverage_rows,
+            unique: vec![vec![1]],
+        });
+        all.push(Table {
+            name: "gpkg_2d_gridded_tile_ancillary".into(),
+            sql: "CREATE TABLE gpkg_2d_gridded_tile_ancillary (id INTEGER PRIMARY KEY, tpudt_name TEXT NOT NULL, tpudt_id INTEGER NOT NULL, scale REAL NOT NULL DEFAULT 1.0, offset REAL NOT NULL DEFAULT 0.0, min REAL DEFAULT NULL, max REAL DEFAULT NULL, mean REAL DEFAULT NULL, std_dev REAL DEFAULT NULL, CONSTRAINT fk_g2dgtat_name FOREIGN KEY (tpudt_name) REFERENCES gpkg_contents(table_name), UNIQUE (tpudt_name, tpudt_id))".into(),
+            rows: tile_ancillary_rows,
+            unique: vec![vec![1, 2]],
+        });
+    }
     all.extend(tables);
     all.push(Table {
         name: "layer_styles".into(),
@@ -882,6 +1013,69 @@ fn raster_tiles(
     }
 }
 
+/// The GeoPackage extension for tiles of values, and where it is defined.
+const COVERAGE_EXTENSION: &str = "gpkg_2d_gridded_coverage";
+const COVERAGE_DEFINITION: &str = "http://docs.opengeospatial.org/is/17-066r1/17-066r1.html";
+
+/// A class map's band and classes (value, colour, name): a colour per class value, or the file's
+/// colour table; `None` for a raster drawn otherwise (a ramp, a composite, relief).
+fn raster_classes(rl: &rustgis_map::raster::RasterLayer) -> Option<(usize, Vec<(f64, Rgba, String)>)> {
+    use rustgis_map::raster::RasterRenderer;
+    let r = rl.data.as_deref()?;
+    let name = |b: usize, v: f64| r.bands.get(b).and_then(|x| x.class_name(v)).map_or_else(|| format!("{v}"), str::to_owned);
+    let whole = |v: f64| v >= 0.0 && v.fract() == 0.0 && v < f64::from(rustgis_render::raster_export::VALUE_NODATA);
+    let classes: Vec<(f64, Rgba, String)> = match &rl.style.renderer {
+        RasterRenderer::UniqueValues { band, values, .. } => {
+            let out = values.iter().filter(|(v, _)| !rl.style.mask.hides(*v as f32)).map(|(v, c)| (*v, *c, name(*band, *v))).collect();
+            return Some((*band, out)).filter(|(_, c): &(usize, Vec<_>)| !c.is_empty() && c.iter().all(|(v, ..)| whole(*v)));
+        }
+        RasterRenderer::Colormap => {
+            let rustgis_data::raster::ColorHint::Palette(p) = &r.color else { return None };
+            let cats = r.bands.first().and_then(|b| b.stats.categories.clone()).unwrap_or_default();
+            cats.iter()
+                .filter(|v| whole(**v) && !rl.style.mask.hides(**v as f32))
+                .filter_map(|v| p.get(*v as usize).filter(|c| c[3] > 0).map(|c| (*v, Rgba(*c), name(0, *v))))
+                .collect()
+        }
+        _ => return None,
+    };
+    (!classes.is_empty()).then_some((0, classes))
+}
+
+/// A class map's band as tiles of its values, from its own pixels' zoom down (see
+/// [`raster_tiles`]), a level coarser at a time while too many.
+#[expect(clippy::type_complexity, reason = "the tuple is read where it is built")]
+fn value_tiles(
+    l: &Layer,
+    band: usize,
+    room: usize,
+    notices: &mut Vec<String>,
+) -> Result<Option<(Vec<(u8, u32, u32, Vec<u8>)>, (u8, u8), [f64; 4])>, String> {
+    let Some(rl) = l.raster.as_ref() else { return Ok(None) };
+    let Some(r) = rl.data.as_deref() else { return Err("its pixels aren't loaded".into()) };
+    let m = rustgis_geom::extent_to_merc(&r.extent());
+    let (min, max) = rustgis_render::raster_export::zooms(rl)?;
+    let mut top = max;
+    loop {
+        match rustgis_render::raster_export::value_tiles(rl, band, min.min(top), top, MAX_TILES, room) {
+            Ok(t) => {
+                if top < max {
+                    notices.push(format!("{}: saved {} level(s) coarser than its own pixels, to fit the GeoPackage", l.name, max - top));
+                }
+                return Ok(Some((t, (min.min(top), top), [m.min_x, m.min_y, m.max_x, m.max_y])));
+            }
+            Err(e) if e.contains("exceeds") && top > min => top -= 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// A file name typed by hand made safe: spaces and letters of any script kept, the characters
+/// file systems refuse (`/ \\ : * ? " < > |` and control characters) made `_`.
+pub fn title_file_keep_spaces(name: &str) -> String {
+    name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).take(120).collect()
+}
+
 /// A file-name-safe version of the project's title.
 pub fn title_file(title: &str) -> String {
     let s: String = title.chars().map(|c| if keep(c) || c == '-' { c } else { '_' }).take(80).collect();
@@ -940,6 +1134,55 @@ mod tests {
             &crate::qgislayouts::layouts_xml(s.map(), &s.project.layouts, &[], &mut Vec::new()),
         );
         assert!(q.contains(r#"<Layout name="Report""#), "{q}");
+    }
+
+    /// A class map keeps its class values in QGIS: a gridded coverage of 16-bit tiles, drawn by a
+    /// paletted renderer with each class's colour and name.
+    #[test]
+    fn a_class_map_keeps_its_values_and_classes() {
+        use serde_json::json;
+        let dir = std::env::temp_dir().join(format!("khgis-qgispkg-classes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = crate::Session::new(crate::Project::default());
+        let rows: String = (0..40).map(|r| (0..40).map(|c| (1 + (r + c) % 3).to_string()).collect::<Vec<_>>().join(" ") + "\n").collect();
+        let path = dir.join("lulc.asc");
+        std::fs::write(&path, format!("ncols 40\nnrows 40\nxllcorner 103.1\nyllcorner 12.9\ncellsize 0.0001\nNODATA_value -9999\n{rows}"))
+            .unwrap();
+        s.run("layer.addData", &json!({"path": path})).unwrap();
+        s.run("raster.uniqueValues", &json!({"values": [[1, "#2e7d32"], [2, "#f2d24b"], [3, "#d32f2f"]]})).unwrap();
+        let rl = s.map().layers.first().and_then(|l| l.raster.clone()).unwrap();
+        let (band, classes) = raster_classes(&rl).expect("a class map");
+        assert_eq!((band, classes.len()), (0, 3));
+        let p = save(&s, "LULC Cheteal.gpkg").unwrap();
+        assert!(!p.notices.iter().any(|n| n.contains("picture")), "{:?}", p.notices);
+        let text = String::from_utf8_lossy(&p.bytes);
+        assert!(text.contains("2d-gridded-coverage") && text.contains("gpkg_2d_gridded_coverage_ancillary"));
+        // Its tiles hold the values: a 16-bit grey PNG decodes to them.
+        let tiles = rustgis_render::raster_export::value_tiles(&rl, 0, 15, 15, 100, 1 << 20).unwrap();
+        let img = image::load_from_memory(&tiles[0].3).unwrap().to_luma16();
+        let values: std::collections::BTreeSet<u16> = img.pixels().map(|p| p.0[0]).collect();
+        assert!(values.iter().all(|v| [1, 2, 3, rustgis_render::raster_export::VALUE_NODATA].contains(v)), "{values:?}");
+        assert!(values.contains(&1) && values.contains(&3));
+        // The project draws it by class, and names the file it is in.
+        let saved = Saved {
+            raster: true,
+            classes: Some(classes),
+            id: "lulc_1".into(),
+            name: "LULC".into(),
+            table: "lulc".into(),
+            geometry: "",
+            renderer: String::new(),
+            labeling: String::new(),
+            labels_on: false,
+            opacity: 1.0,
+            visible: true,
+            min_scale: None,
+            max_scale: None,
+        };
+        let q = project_xml(s.map(), "t", "LULC Cheteal.gpkg", &[saved], (800.0, 600.0), "");
+        assert!(q.contains(r#"type="paletted""#) && q.contains(r##"<paletteEntry value="1" color="#2e7d32""##), "{q}");
+        assert!(q.contains("GPKG:./LULC Cheteal.gpkg:lulc"), "{q}");
+        assert_eq!(title_file_keep_spaces("LULC: Cheteal?"), "LULC_ Cheteal_");
     }
 
     #[test]

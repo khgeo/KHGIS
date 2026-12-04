@@ -1476,7 +1476,7 @@ On: the map shows each change at once. Off: change the style, then press Apply.	
 A raster's style always shows at once	រចនាប័ទ្មរ៉ាស្ទ័របង្ហាញភ្លាមៗជានិច្ច
 Save As GeoPackage for QGIS…	រក្សាទុកជា GeoPackage សម្រាប់ QGIS…
 GeoPackage for QGIS	GeoPackage សម្រាប់ QGIS
-Saved {file} for QGIS: its layers (images too), styles and print layouts. In QGIS open it with Project › Open From › GeoPackage (or drag it into QGIS). Keep the file's name, as the project refers to it; if it was renamed, press Auto-Find in QGIS's Handle Unavailable Layers.	បានរក្សាទុក {file} សម្រាប់ QGIS៖ ស្រទាប់ (រួមទាំងរូបភាព) រចនាប័ទ្ម និងប្លង់បោះពុម្ព។ នៅក្នុង QGIS បើកវាតាម Project › Open From › GeoPackage (ឬអូសវាចូល QGIS)។ សូមរក្សាឈ្មោះឯកសារ ព្រោះគម្រោងយោងទៅវា។ បើបានប្តូរឈ្មោះ សូមចុច Auto-Find ក្នុងផ្ទាំង Handle Unavailable Layers របស់ QGIS។
+Saved {file} for QGIS: its layers (class maps with their class values), styles and print layouts. In QGIS open it with Project › Open From › GeoPackage (or drag it into QGIS). Keep this name: the project inside finds its layers by it. If your browser saved it as "name (1).gpkg", or it was renamed, rename it back, or press Auto-Find in QGIS's Handle Unavailable Layers.	បានរក្សាទុក {file} សម្រាប់ QGIS៖ ស្រទាប់ (ផែនទីថ្នាក់ជាមួយតម្លៃថ្នាក់) រចនាប័ទ្ម និងប្លង់បោះពុម្ព។ នៅក្នុង QGIS បើកវាតាម Project › Open From › GeoPackage (ឬអូសវាចូល QGIS)។ សូមរក្សាឈ្មោះនេះ៖ គម្រោងខាងក្នុងរកស្រទាប់តាមឈ្មោះនេះ។ បើកម្មវិធីរុករកបានរក្សាទុកជា "name (1).gpkg" ឬវាត្រូវបានប្ដូរឈ្មោះ សូមប្ដូរឈ្មោះវាវិញ ឬចុច Auto-Find ក្នុង Handle Unavailable Layers របស់ QGIS។
 Renderer	កម្មវិធីគូរ
 1 Data	1 ទិន្នន័យ
 2 Enhance	2 កែលម្អ
@@ -2306,3 +2306,4 @@ Turn right (hold to keep turning)	បង្វិលទៅស្តាំ (ស�
 Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again.	គោចរកំពុងបើក៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល។ ចុចដើម្បីរំកិលផែនទីវិញ។
 Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side	គោចរ៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល ដើម្បីមើលម៉ូដែល 3D ពីគ្រប់ទិស
 Extensions…	ផ្នែកបន្ថែម…
+File name. The QGIS project inside finds its layers by this name, so keep it after downloading.	ឈ្មោះឯកសារ។ គម្រោង QGIS ខាងក្នុងរកស្រទាប់របស់វាតាមឈ្មោះនេះ ដូច្នេះសូមរក្សាឈ្មោះនេះបន្ទាប់ពីទាញយក។
