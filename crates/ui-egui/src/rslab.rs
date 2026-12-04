@@ -1220,7 +1220,9 @@ pub(crate) fn pick(ui: &mut Ui, id: &str, label: &str, value: &mut String, optio
     }
     ui.horizontal(|ui| {
         ui.label(tl!(label));
-        egui::ComboBox::from_id_salt(id).selected_text(value.as_str()).width(190.0).truncate().show_ui(ui, |ui| {
+        // As wide as the row has room for (at most 190), so it never runs past the panel.
+        let w = (ui.available_width() - 24.0).clamp(80.0, 190.0);
+        egui::ComboBox::from_id_salt(id).selected_text(value.as_str()).width(w).truncate().show_ui(ui, |ui| {
             for o in options {
                 ui.selectable_value(value, o.clone(), o.as_str());
             }
@@ -2068,7 +2070,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         pick(ui, "rslab_cimg", "Image", &mut app.ui.rslab.image, &rs);
         let image = app.ui.rslab.image.clone();
         // The band combination here too, to see what a place is without going back to 2 Enhance.
-        egui::CollapsingHeader::new(egui::RichText::new(tl!("Band combination (how the image looks)")).strong())
+        egui::CollapsingHeader::new(egui::RichText::new(tl!("Band combination")).strong())
             .id_salt("rslab_cls_combo")
             .default_open(false)
             .show(ui, |ui| band_combo_ui(app, ui, &image, "cls"));
@@ -2112,7 +2114,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     section(ui, &t, 3, "Supervised: training data", has && !ready, ready, |ui| {
         {
             let st = &mut app.ui.rslab;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.radio_value(&mut st.training_from_map, false, tl!("Training polygons"));
                 ui.radio_value(&mut st.training_from_map, true, tl!("From a land cover map"));
             });
@@ -2152,15 +2154,19 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         {
             let st = &mut app.ui.rslab;
             let current = CLASSIFIERS.iter().find(|c| c.0 == st.method).map_or("", |c| c.1);
-            egui::ComboBox::from_label(tl!("Classifier")).selected_text(tl!(current)).width(200.0).truncate().show_ui(ui, |ui| {
-                for (id, label, opt) in CLASSIFIERS {
-                    if ui.selectable_label(st.method == *id, tl!(label)).clicked() {
-                        st.method = id;
-                        if let Some((_, d, ..)) = opt {
-                            st.option = *d;
+            ui.horizontal(|ui| {
+                ui.label(tl!("Classifier"));
+                let w = (ui.available_width() - 24.0).clamp(100.0, 200.0);
+                egui::ComboBox::from_id_salt("rslab_classifier").selected_text(tl!(current)).width(w).truncate().show_ui(ui, |ui| {
+                    for (id, label, opt) in CLASSIFIERS {
+                        if ui.selectable_label(st.method == *id, tl!(label)).clicked() {
+                            st.method = id;
+                            if let Some((_, d, ..)) = opt {
+                                st.option = *d;
+                            }
                         }
                     }
-                }
+                });
             });
             if let Some((_, _, Some((label, _, lo, hi)))) = CLASSIFIERS.iter().find(|c| c.0 == st.method) {
                 ui.horizontal(|ui| {
@@ -3025,6 +3031,32 @@ pub(crate) fn composite_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Sankey of a real change matrix draws (thin classes, many small flows) without a
+    /// panic, and band presets are found by band name, also in a multi-season stack.
+    #[test]
+    fn sankey_draws_and_presets_find_bands_by_name() {
+        let c = ["Water", "Trees", "Flooded vegetation", "Crops", "Built area", "Bare ground", "Rangeland"];
+        let mut rows = Vec::new();
+        for (i, a) in c.iter().enumerate() {
+            for (j, b) in c.iter().enumerate() {
+                let ha = if i == j { 500.0 * (i + 1) as f64 } else { ((i * 7 + j * 3) % 5) as f64 * 0.4 };
+                rows.push((a.to_string(), b.to_string(), ha));
+            }
+        }
+        let mut out = egui::Context::default().run_ui(Default::default(), |ui| sankey(ui, &rows));
+        out.textures_delta.clear();
+        assert_eq!(cover_colour("Flooded vegetation", 0), cover_colour("Herbaceous wetland", 5));
+        assert_ne!(cover_colour("Water", 0), cover_colour("Trees", 0));
+        let names: Vec<String> = BANDS.iter().map(|b| (*b).to_string()).collect();
+        assert_eq!(band_number(&names, "", "NIR"), Some(4));
+        let stack: Vec<String> =
+            ["dry1", "wet"].iter().flat_map(|g| BANDS.iter().map(move |b| format!("{g}_{b}"))).chain(["wet_NDVI".to_string()]).collect();
+        assert_eq!(band_groups(&stack), vec!["dry1".to_string(), "wet".to_string()]);
+        assert_eq!(band_number(&stack, "wet", "Red"), Some(9));
+        let unnamed: Vec<String> = (1..=7).map(|i| format!("img_{i}")).collect();
+        assert_eq!(band_number(&unnamed, "", "SWIR1"), Some(5));
+    }
 
     #[test]
     fn search_asks_for_clear_scenes_of_the_area() {
