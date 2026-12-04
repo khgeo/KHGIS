@@ -2346,7 +2346,6 @@ Spectral indices and band math	សន្ទស្សន៍វិសាលគម 
 Filters and PCA	តម្រង និង PCA
 Adds layers to the image's bands, ready to classify in 3 Classify.	បន្ថែមស្រទាប់ទៅលើប៊ែនរបស់រូបភាព ត្រៀមសម្រាប់ចាត់ថ្នាក់នៅ 3 ចាត់ថ្នាក់។
 Image and classes	រូបភាព និងថ្នាក់
-Band combination (how the image looks)	បន្សំប៊ែន (រូបភាពមើលទៅយ៉ាងណា)
 The computer groups the pixels; then you name each group.	កុំព្យូទ័របែងចែកភីកសែលជាក្រុម បន្ទាប់មកអ្នកដាក់ឈ្មោះក្រុមនីមួយៗ។
 Unsupervised: K-means or ISODATA	មិនណែនាំ៖ K-means ឬ ISODATA
 Supervised: training data	មានណែនាំ៖ ទិន្នន័យហ្វឹកហាត់
