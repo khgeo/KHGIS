@@ -15,6 +15,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: KHGIS_GPKG_CLASSES="/tmp/LULC Cheteal.gpkg" cargo test -q -p rustgis-engine --lib a_class_map_keeps 2>&1 | tail -20
-      - run: gdalinfo -stats "/tmp/LULC Cheteal.gpkg" 2>&1 | head -60 || true
+      - run: gdalinfo --debug on -stats "/tmp/LULC Cheteal.gpkg" 2>&1 | head -60 || true
+      - run: python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); [print(r) for r in c.execute('select type,name,sql from sqlite_master')]; [print('C',r) for r in c.execute('select * from gpkg_contents')]; [print('M',r) for r in c.execute('select * from gpkg_tile_matrix')]; [print('S',r) for r in c.execute('select * from gpkg_tile_matrix_set')]; [print('E',r) for r in c.execute('select * from gpkg_extensions')]; print(c.execute('pragma integrity_check').fetchall()); print(c.execute('pragma application_id').fetchall(), c.execute('pragma user_version').fetchall()); print([r[0] for r in c.execute('select name from qgis_projects')])" "/tmp/LULC Cheteal.gpkg" 2>&1 | head -60
       - run: ogrinfo "/tmp/LULC Cheteal.gpkg" 2>&1 | head || true
-      - run: cd /tmp && QT_QPA_PLATFORM=offscreen python3 $GITHUB_WORKSPACE/dbg/check.py "/tmp/LULC Cheteal.gpkg" 2>&1 | grep -v "^Warning\|QStandardPaths" | head -40 || true
+      - run: cd /tmp && QT_QPA_PLATFORM=offscreen python3 $GITHUB_WORKSPACE/dbg/check.py "/tmp/LULC Cheteal.gpkg" Untitled 2>&1 | grep -v "^Warning\|QStandardPaths" | head -40 || true

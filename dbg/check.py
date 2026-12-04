@@ -3,7 +3,9 @@ from qgis.core import QgsApplication, QgsProject
 app = QgsApplication([], False); app.initQgis()
 path = sys.argv[1]
 p = QgsProject.instance()
-ok = p.read(f"geopackage:{path}?projectName=t")
+import sqlite3
+name = sqlite3.connect(path).execute("select name from qgis_projects").fetchone()[0]
+ok = p.read(f"geopackage:{path}?projectName={name}")
 print("DBG read", ok)
 for l in p.mapLayers().values():
     r = l.renderer() if hasattr(l, "renderer") else None
