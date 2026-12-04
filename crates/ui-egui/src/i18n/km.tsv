@@ -2333,3 +2333,30 @@ Pick a date above first.	សូមជ្រើសកាលបរិច្ឆេ�
 Next: 2 Enhance to look at the image, or 3 Classify.	បន្ទាប់៖ ២ ធ្វើឲ្យប្រសើរ ដើម្បីមើលរូបភាព ឬ ៣ ចាត់ថ្នាក់។
 Or: a multi-season stack	ឬ៖ រូបភាពច្រើនរដូវ
 Drag a box on the map for LEE RS Lab's study area · Esc cancels	អូសប្រអប់លើផែនទីសម្រាប់តំបន់សិក្សារបស់ LEE RS Lab · Esc ដើម្បីបោះបង់
+Natural colour	ពណ៌ធម្មជាតិ
+Colour infrared	អ៊ីនហ្វ្រារ៉េដពណ៌
+Agriculture	កសិកម្ម
+Urban	ទីក្រុង
+Land/water	ដី/ទឹក
+Season	រដូវ
+3D	3D
+Image and band combination	រូបភាព និងបន្សំប៊ែន
+No image yet: download one in 1 Data.	មិនទាន់មានរូបភាពទេ៖ ទាញយកមួយនៅ 1 ទិន្នន័យ។
+Spectral indices and band math	សន្ទស្សន៍វិសាលគម និងគណិតប៊ែន
+Filters and PCA	តម្រង និង PCA
+Adds layers to the image's bands, ready to classify in 3 Classify.	បន្ថែមស្រទាប់ទៅលើប៊ែនរបស់រូបភាព ត្រៀមសម្រាប់ចាត់ថ្នាក់នៅ 3 ចាត់ថ្នាក់។
+Image and classes	រូបភាព និងថ្នាក់
+Band combination (how the image looks)	បន្សំប៊ែន (រូបភាពមើលទៅយ៉ាងណា)
+The computer groups the pixels; then you name each group.	កុំព្យូទ័របែងចែកភីកសែលជាក្រុម បន្ទាប់មកអ្នកដាក់ឈ្មោះក្រុមនីមួយៗ។
+Unsupervised: K-means or ISODATA	មិនណែនាំ៖ K-means ឬ ISODATA
+Supervised: training data	មានណែនាំ៖ ទិន្នន័យហ្វឹកហាត់
+Supervised: classify	មានណែនាំ៖ ចាត់ថ្នាក់
+Classified map: areas and names	ផែនទីចាត់ថ្នាក់៖ ផ្ទៃក្រឡា និងឈ្មោះ
+Accuracy and clean-up	ភាពត្រឹមត្រូវ និងការសម្អាត
+Two maps: before and after	ផែនទីពីរ៖ មុន និងក្រោយ
+Two classified maps of the same place (or two images, for differencing).	ផែនទីចាត់ថ្នាក់ពីរនៃទីតាំងតែមួយ (ឬរូបភាពពីរ សម្រាប់ការដករូបភាព)។
+Needs two layers: classify two dates in 3 Classify, or download two land cover maps in 1 Data.	ត្រូវការស្រទាប់ពីរ៖ ចាត់ថ្នាក់កាលបរិច្ឆេទពីរនៅ 3 ចាត់ថ្នាក់ ឬទាញយកផែនទីគម្របដីពីរនៅ 1 ទិន្នន័យ។
+From → to: what became what	ពី → ទៅ៖ អ្វីប្រែជាអ្វី
+{a}: unchanged, {ha} ha	{a}៖ មិនប្រែប្រួល {ha} ហិកតា
+{a} → {b}: {ha} ha	{a} → {b}៖ {ha} ហិកតា
+Script: an example or your own	ស្គ្រីប៖ ឧទាហរណ៍ ឬរបស់អ្នកផ្ទាល់

@@ -825,7 +825,7 @@ fn eval(app: &mut RustGisApp, e: &E, env: &mut HashMap<String, V>) -> R<V> {
         }
         E::Attr(o, name) => {
             let o = eval(app, o, env)?;
-            attr(o, name)?
+            attr(o, name, cell(app))?
         }
         E::Index(o, k) => {
             let (o, k) = (eval(app, o, env)?, eval(app, k, env)?);
@@ -964,11 +964,11 @@ fn percent_format(fmt: &str, args: &V) -> String {
     out
 }
 
-fn attr(o: V, name: &str) -> R<V> {
+fn attr(o: V, name: &str, cell: f64) -> R<V> {
     Ok(match (&o, name) {
         (V::Builtin(b), _) if b == "lee" && name == "Image" => V::Builtin("lee.Image".into()),
-        (V::Img(_), "grid") => V::Grid(0.0),
-        (V::Grid(_), "scale") => V::Builtin("grid.scale".into()),
+        (V::Img(_), "grid") => V::Grid(cell),
+        (V::Grid(s), "scale") => V::Num(*s),
         _ => V::Method(Box::new(o), name.to_string()),
     })
 }
@@ -1677,70 +1677,76 @@ pub fn pane(app: &mut RustGisApp, ui: &mut egui::Ui) {
     ui.label(
         egui::RichText::new(tl!("Earth-Engine-style scripts (Python), run on your computer: the study area of tab 1 is `aoi`.")).weak(),
     );
+    ui.add_space(4.0);
     if app.ui.rslab.lee.code.is_empty() {
         app.ui.rslab.lee.code = EXAMPLES[0].1.to_string();
     }
-    let lee = &mut app.ui.rslab.lee;
-    let mut load = None;
-    ui.horizontal(|ui| {
-        ui.label(tl!("Example"));
-        egui::ComboBox::from_id_salt("lee_example")
-            .selected_text(tl!(EXAMPLES[lee.example.min(EXAMPLES.len() - 1)].0))
-            .width((ui.available_width() - 8.0).max(120.0))
-            .truncate()
-            .show_ui(ui, |ui| {
-                for (i, (title, _)) in EXAMPLES.iter().enumerate() {
-                    if ui.selectable_label(lee.example == i, tl!(title)).clicked() {
-                        load = Some(i);
+    let ran = !app.ui.rslab.lee.out.is_empty();
+    crate::rslab::section(ui, &t, 1, "Script: an example or your own", false, false, |ui| {
+        let lee = &mut app.ui.rslab.lee;
+        let mut load = None;
+        ui.horizontal(|ui| {
+            ui.label(tl!("Example"));
+            egui::ComboBox::from_id_salt("lee_example")
+                .selected_text(tl!(EXAMPLES[lee.example.min(EXAMPLES.len() - 1)].0))
+                .width((ui.available_width() - 8.0).max(120.0))
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for (i, (title, _)) in EXAMPLES.iter().enumerate() {
+                        if ui.selectable_label(lee.example == i, tl!(title)).clicked() {
+                            load = Some(i);
+                        }
                     }
-                }
-            });
+                });
+        });
+        if let Some(i) = load {
+            lee.example = i;
+            lee.code = EXAMPLES[i].1.to_string();
+        }
+        egui::ScrollArea::vertical().id_salt("lee_code").max_height(300.0).show(ui, |ui| {
+            ui.add(
+                egui::TextEdit::multiline(&mut lee.code)
+                    .code_editor()
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(14)
+                    .font(egui::TextStyle::Monospace),
+            );
+        });
+        ui.horizontal(|ui| {
+            if ui.small_button(tl!("Save…")).on_hover_text(tl!("Save the script as a .py file")).clicked() {
+                crate::rsclasses::save_script(app);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if ui.small_button(tl!("Open…")).on_hover_text(tl!("Open a .py script")).clicked() {
+                crate::rsclasses::open_script(app);
+            }
+        });
+        egui::CollapsingHeader::new(tl!("API: what scripts can use")).id_salt("lee_api").show(ui, |ui| {
+            for (group, items) in API {
+                ui.label(egui::RichText::new(*group).strong());
+                ui.label(egui::RichText::new(*items).monospace().small());
+            }
+        });
     });
-    if let Some(i) = load {
-        lee.example = i;
-        lee.code = EXAMPLES[i].1.to_string();
-    }
-    egui::ScrollArea::vertical().id_salt("lee_code").max_height(300.0).show(ui, |ui| {
-        ui.add(
-            egui::TextEdit::multiline(&mut lee.code)
-                .code_editor()
-                .desired_width(f32::INFINITY)
-                .desired_rows(14)
-                .font(egui::TextStyle::Monospace),
-        );
-    });
-    let running = lee.running;
+    let running = app.ui.rslab.lee.running;
     let mut go = false;
     let mut halt = false;
-    ui.horizontal(|ui| {
-        if running {
-            ui.spinner();
-            halt = ui.button(tl!("Stop")).clicked();
-        } else {
-            go = ui.button(egui::RichText::new(tl!("▶ Run script")).strong()).clicked();
-        }
-        if ui.small_button(tl!("Clear output")).clicked() {
-            app.ui.rslab.lee.out.clear();
-        }
-        if ui.small_button(tl!("Forget made images")).on_hover_text(tl!("Run everything again from the downloads")).clicked() {
-            app.ui.rslab.lee.made.clear();
-            app.ui.rslab.lee.searches.clear();
-        }
-    });
-    ui.horizontal(|ui| {
-        if ui.small_button(tl!("Save…")).on_hover_text(tl!("Save the script as a .py file")).clicked() {
-            crate::rsclasses::save_script(app);
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        if ui.small_button(tl!("Open…")).on_hover_text(tl!("Open a .py script")).clicked() {
-            crate::rsclasses::open_script(app);
-        }
-    });
-    egui::CollapsingHeader::new(tl!("API: what scripts can use")).id_salt("lee_api").show(ui, |ui| {
-        for (group, items) in API {
-            ui.label(egui::RichText::new(*group).strong());
-            ui.label(egui::RichText::new(*items).monospace().small());
-        }
+    crate::rslab::section(ui, &t, 2, "Run", !running && !ran, ran && !running, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if running {
+                ui.spinner();
+                halt = ui.button(tl!("Stop")).clicked();
+            } else {
+                go = crate::rslab::action(ui, &t, "▶ Run script", !ran, true).clicked();
+            }
+            if ui.small_button(tl!("Clear output")).clicked() {
+                app.ui.rslab.lee.out.clear();
+            }
+            if ui.small_button(tl!("Forget made images")).on_hover_text(tl!("Run everything again from the downloads")).clicked() {
+                app.ui.rslab.lee.made.clear();
+                app.ui.rslab.lee.searches.clear();
+            }
+        });
     });
     if go {
         start(app);
@@ -1752,18 +1758,20 @@ pub fn pane(app: &mut RustGisApp, ui: &mut egui::Ui) {
     if out.is_empty() {
         return;
     }
-    ui.separator();
-    for o in &out {
-        match o {
-            Out::Text(s) => {
-                ui.label(egui::RichText::new(s).monospace());
+    let failed = out.iter().any(|o| matches!(o, Out::Error(_)));
+    crate::rslab::section(ui, &t, 3, "Output", false, !failed && !running, |ui| {
+        for o in &out {
+            match o {
+                Out::Text(s) => {
+                    ui.label(egui::RichText::new(s).monospace());
+                }
+                Out::Error(e) => {
+                    ui.label(egui::RichText::new(format!("✗ {e}")).monospace().color(t.red));
+                }
+                Out::Bars(title, bars) => bars_chart(ui, title, bars),
             }
-            Out::Error(e) => {
-                ui.label(egui::RichText::new(format!("✗ {e}")).monospace().color(t.red));
-            }
-            Out::Bars(title, bars) => bars_chart(ui, title, bars),
         }
-    }
+    });
 }
 
 fn bars_chart(ui: &mut egui::Ui, title: &str, bars: &[(String, f64)]) {
@@ -1998,6 +2006,7 @@ nd = img.normalizedDifference("nir", "red").rename("ND")
 print("mean", round(nd.reduceRegion("mean")["ND"], 3))
 veg = nd.gt(0.3).rename("veg")
 print("veg pixels", veg.reduceRegion("sum"))
+print("cell area", img.grid.scale ** 2)
 Map.addLayer(nd, {"min": 0, "max": 1, "palette": "RdYlGn"}, "ND")
 for k, v in {"a": 1, "b": 2}.items():
     print("%s=%d" % (k, v))
@@ -2022,6 +2031,7 @@ print(m)
         assert!(text.contains("mean 0.345"), "{text}");
         assert!(text.contains("veg pixels {'veg': 50}"), "{text}");
         assert!(text.contains("{'x': 2}"), "{text}");
+        assert!(text.contains("cell area 100"), "img.grid.scale is the cell size: {text}");
         assert!(text.contains("a=1") && text.contains("b=2") && text.contains("Done"), "{text}");
         assert_eq!(text.matches("mean").count(), 1, "printed once: {text}");
         assert!(app.session.map().layer_by_name("ND").is_some(), "{text}");
