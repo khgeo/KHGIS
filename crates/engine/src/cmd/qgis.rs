@@ -71,7 +71,8 @@ pub(crate) fn gpkg_project(bytes: &[u8], file: Option<&str>) -> Result<String, S
     })?;
     let unhex = |t: &[u8]| -> Option<Vec<u8>> {
         let t: Vec<u8> = t.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
-        (t.len() % 2 == 0)
+        t.len()
+            .is_multiple_of(2)
             .then(|| t.chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect::<Option<Vec<u8>>>())
             .flatten()
     };
@@ -104,7 +105,7 @@ fn point_at_file(text: &str, file: &str) -> String {
     while let Some(i) = rest.find("./") {
         out.push_str(&rest[..i]);
         let after = &rest[i + 2..];
-        let end = after.find(|c: char| matches!(c, '|' | '<' | '"' | '\'' | ':' | '/' | '\\' | '\n')).unwrap_or(after.len());
+        let end = after.find(['|', '<', '"', '\'', ':', '/', '\\', '\n']).unwrap_or(after.len());
         let name = &after[..end];
         if name.to_ascii_lowercase().ends_with(".gpkg") && !name.is_empty() {
             out.push_str("./");

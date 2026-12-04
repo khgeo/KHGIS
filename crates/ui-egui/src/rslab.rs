@@ -442,24 +442,75 @@ const RESULT_KEYS: [&str; 9] = ["accuracy", "areas", "clusters", "crossTab", "me
 /// shown and the LEE script. What is under way (searches, downloads, a script running) isn't.
 pub(crate) fn saved(st: &State) -> Value {
     let results: serde_json::Map<String, Value> = st.results.iter().map(|(k, v)| ((*k).to_string(), v.clone())).collect();
-    json!({
-        "step": st.step, "areaKind": st.area_kind, "bbox": st.bbox, "areaAdded": st.area_added, "downloaded": st.downloaded,
-        "province": st.province, "district": st.district, "commune": st.commune, "areaLayer": st.area_layer, "clip": st.clip,
-        "dataset": st.dataset, "start": st.start, "end": st.end, "cloud": st.cloud, "cell": st.cell, "mask": st.mask,
-        "composite": st.composite, "slope": st.slope, "scenes": st.scenes, "scenesOf": st.scenes_of, "picked": st.picked,
-        "sheet": st.sheet, "wandTolerance": st.wand_tolerance, "wandClass": st.wand_class, "classList": st.class_list,
-        "scheme": st.scheme, "splitN": st.split_n, "design": st.design, "expected": st.expected, "margin": st.margin,
-        "minPerClass": st.min_per_class, "seasonYear": st.season_year, "seasons": st.seasons, "image": st.image, "rgb": st.rgb,
-        "areaOutline": st.area_outline, "comboGroup": st.combo_group, "expression": st.expression, "filter": st.filter,
-        "filterSize": st.filter_size, "components": st.components, "stackIndices": st.stack_indices,
-        "stackTexture": st.stack_texture, "stackExtra": st.stack_extra, "unsupervised": st.unsupervised, "classes": st.classes,
-        "minClasses": st.min_classes, "classMap": st.class_map, "classLabels": st.class_labels,
-        "trainingFromMap": st.training_from_map, "training": st.training, "classField": st.class_field,
-        "trainingMap": st.training_map, "method": st.method, "option": st.option, "perClass": st.per_class,
-        "majority": st.majority, "sieve": st.sieve, "points": st.points, "reference": st.reference, "refField": st.ref_field,
-        "before": st.before, "after": st.after, "diffMethod": st.diff_method, "title": st.title, "results": results,
-        "lee": {"code": st.lee.code, "example": st.lee.example},
-    })
+    let mut m = serde_json::Map::new();
+    m.insert("step".into(), json!(st.step));
+    m.insert("areaKind".into(), json!(st.area_kind));
+    m.insert("bbox".into(), json!(st.bbox));
+    m.insert("areaAdded".into(), json!(st.area_added));
+    m.insert("downloaded".into(), json!(st.downloaded));
+    m.insert("province".into(), json!(st.province));
+    m.insert("district".into(), json!(st.district));
+    m.insert("commune".into(), json!(st.commune));
+    m.insert("areaLayer".into(), json!(st.area_layer));
+    m.insert("clip".into(), json!(st.clip));
+    m.insert("dataset".into(), json!(st.dataset));
+    m.insert("start".into(), json!(st.start));
+    m.insert("end".into(), json!(st.end));
+    m.insert("cloud".into(), json!(st.cloud));
+    m.insert("cell".into(), json!(st.cell));
+    m.insert("mask".into(), json!(st.mask));
+    m.insert("composite".into(), json!(st.composite));
+    m.insert("slope".into(), json!(st.slope));
+    m.insert("scenes".into(), json!(st.scenes));
+    m.insert("scenesOf".into(), json!(st.scenes_of));
+    m.insert("picked".into(), json!(st.picked));
+    m.insert("sheet".into(), json!(st.sheet));
+    m.insert("wandTolerance".into(), json!(st.wand_tolerance));
+    m.insert("wandClass".into(), json!(st.wand_class));
+    m.insert("classList".into(), json!(st.class_list));
+    m.insert("scheme".into(), json!(st.scheme));
+    m.insert("splitN".into(), json!(st.split_n));
+    m.insert("design".into(), json!(st.design));
+    m.insert("expected".into(), json!(st.expected));
+    m.insert("margin".into(), json!(st.margin));
+    m.insert("minPerClass".into(), json!(st.min_per_class));
+    m.insert("seasonYear".into(), json!(st.season_year));
+    m.insert("seasons".into(), json!(st.seasons));
+    m.insert("image".into(), json!(st.image));
+    m.insert("rgb".into(), json!(st.rgb));
+    m.insert("areaOutline".into(), json!(st.area_outline));
+    m.insert("comboGroup".into(), json!(st.combo_group));
+    m.insert("expression".into(), json!(st.expression));
+    m.insert("filter".into(), json!(st.filter));
+    m.insert("filterSize".into(), json!(st.filter_size));
+    m.insert("components".into(), json!(st.components));
+    m.insert("stackIndices".into(), json!(st.stack_indices));
+    m.insert("stackTexture".into(), json!(st.stack_texture));
+    m.insert("stackExtra".into(), json!(st.stack_extra));
+    m.insert("unsupervised".into(), json!(st.unsupervised));
+    m.insert("classes".into(), json!(st.classes));
+    m.insert("minClasses".into(), json!(st.min_classes));
+    m.insert("classMap".into(), json!(st.class_map));
+    m.insert("classLabels".into(), json!(st.class_labels));
+    m.insert("trainingFromMap".into(), json!(st.training_from_map));
+    m.insert("training".into(), json!(st.training));
+    m.insert("classField".into(), json!(st.class_field));
+    m.insert("trainingMap".into(), json!(st.training_map));
+    m.insert("method".into(), json!(st.method));
+    m.insert("option".into(), json!(st.option));
+    m.insert("perClass".into(), json!(st.per_class));
+    m.insert("majority".into(), json!(st.majority));
+    m.insert("sieve".into(), json!(st.sieve));
+    m.insert("points".into(), json!(st.points));
+    m.insert("reference".into(), json!(st.reference));
+    m.insert("refField".into(), json!(st.ref_field));
+    m.insert("before".into(), json!(st.before));
+    m.insert("after".into(), json!(st.after));
+    m.insert("diffMethod".into(), json!(st.diff_method));
+    m.insert("title".into(), json!(st.title));
+    m.insert("results".into(), json!(results));
+    m.insert("lee".into(), json!({"code": st.lee.code, "example": st.lee.example}));
+    Value::Object(m)
 }
 
 /// The lab as a project saved it ([`saved`]); a project without it (or a new one) gives the lab
