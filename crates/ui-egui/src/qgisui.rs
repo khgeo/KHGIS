@@ -1627,6 +1627,7 @@ pub fn save_gpkg(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
 
 /// The name the browser offers for a GeoPackage for QGIS: the project's, or, for an untitled
 /// one, with the date and time, so a second save doesn't download as "name (1).gpkg".
+#[cfg(target_arch = "wasm32")]
 fn default_gpkg_name(stem: &str) -> String {
     if stem.eq_ignore_ascii_case("untitled") || stem == "project" {
         let now = rustgis_engine::qgispkg::now_iso();
