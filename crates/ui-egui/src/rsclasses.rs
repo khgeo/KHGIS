@@ -652,6 +652,7 @@ fn split(app: &mut RustGisApp, i: usize) {
             let _ = app.run("layer.visibility", json!({"layer": c.map, "visible": false}));
         }
         app.ui.rslab.class_map = out;
+        app.ui.rslab.class_map_from = "clusters".into();
         say(
             app,
             true,
@@ -682,6 +683,7 @@ pub fn labelled_map(app: &mut RustGisApp) {
     let out = fresh(app, &format!("{}_labelled", c.image));
     if now(app, "raster.recode", json!({"layer": c.map, "map": map, "names": names, "colors": colors, "name": out})).is_some() {
         app.ui.rslab.class_map = out.clone();
+        app.ui.rslab.class_map_from = "clusters".into();
         let _ = app.run("layer.visibility", json!({"layer": c.map, "visible": false}));
         if let Some(v) = now(app, "raster.classAreas", json!({"layer": out})) {
             app.ui.rslab.class_labels = v["classes"]

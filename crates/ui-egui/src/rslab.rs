@@ -316,6 +316,9 @@ pub struct State {
     pub classes: f64,
     pub min_classes: f64,
     pub class_map: String,
+    /// What made the class map: "clusters" (K-means or ISODATA, then labelled), "supervised",
+    /// or "" (a land cover map downloaded or chosen), for each method's step to show done.
+    pub class_map_from: String,
     pub class_labels: Vec<(f32, String)>,
     pub training_from_map: bool,
     pub training: String,
@@ -405,6 +408,7 @@ impl Default for State {
             classes: 6.0,
             min_classes: 4.0,
             class_map: String::new(),
+            class_map_from: String::new(),
             class_labels: Vec::new(),
             training_from_map: false,
             training: String::new(),
@@ -491,6 +495,7 @@ pub(crate) fn saved(st: &State) -> Value {
     m.insert("classes".into(), json!(st.classes));
     m.insert("minClasses".into(), json!(st.min_classes));
     m.insert("classMap".into(), json!(st.class_map));
+    m.insert("classMapFrom".into(), json!(st.class_map_from));
     m.insert("classLabels".into(), json!(st.class_labels));
     m.insert("trainingFromMap".into(), json!(st.training_from_map));
     m.insert("training".into(), json!(st.training));
@@ -579,6 +584,19 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
     read(get("classes"), &mut st.classes);
     read(get("minClasses"), &mut st.min_classes);
     read(get("classMap"), &mut st.class_map);
+    if get("classMapFrom").is_some() {
+        read(get("classMapFrom"), &mut st.class_map_from);
+    } else if !st.class_map.is_empty() {
+        // Projects saved before this was kept: told by the name the step gave the map.
+        let n = st.class_map.as_str();
+        st.class_map_from = if ["_kmeans", "_isodata", "_labelled", "_split"].iter().any(|k| n.contains(k)) {
+            "clusters".into()
+        } else if CLASSIFIERS.iter().any(|c| n.contains(&format!("_{}", c.0))) || n.ends_with("_landcover") {
+            "supervised".into()
+        } else {
+            String::new()
+        };
+    }
     read(get("classLabels"), &mut st.class_labels);
     read(get("trainingFromMap"), &mut st.training_from_map);
     read(get("training"), &mut st.training);
@@ -1147,6 +1165,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
         st.image = image.clone();
     } else {
         st.class_map = image.clone();
+        st.class_map_from.clear();
         st.training_map = image.clone();
     }
     if ds.optical() {
@@ -1474,6 +1493,7 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
     });
     app.ui.rslab.image = image.clone();
     app.ui.rslab.class_map = clean;
+    app.ui.rslab.class_map_from = "supervised".into();
     let place = a.place.clone();
     let year: String = image_scene.date.chars().take(4).collect();
     app.ui.rslab.title = topo_title(&place, &year, crate::khdata::khmer());
@@ -2432,7 +2452,10 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     let bands: Vec<usize> = (1..=band_count(app, &image)).collect();
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
-    section(ui, &t, 2, "Unsupervised: K-means or ISODATA", false, false, |ui| {
+    // Each method's steps show done only when that method made the class map.
+    let clustered = classified && app.ui.rslab.class_map_from == "clusters";
+    let supervised = classified && app.ui.rslab.class_map_from == "supervised";
+    section(ui, &t, 2, "Unsupervised: K-means or ISODATA", false, clustered, |ui| {
         ui.label(egui::RichText::new(tl!("The computer groups the pixels; then you name each group.")).weak());
         ui.horizontal_wrapped(|ui| {
             let st = &mut app.ui.rslab;
@@ -2450,6 +2473,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
                 let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
                 let out = fresh(app, &format!("{image}_{method}{k}"));
                 app.ui.rslab.class_map = out.clone();
+                app.ui.rslab.class_map_from = "clusters".into();
                 app.ui.rslab.clusters = None;
                 let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
                 // Then each cluster's area, spectrum and hint, for labelling them.
@@ -2463,7 +2487,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     let st = &app.ui.rslab;
     let ready = !image.is_empty()
         && if st.training_from_map { !st.training_map.is_empty() } else { !st.training.is_empty() && !st.class_field.is_empty() };
-    section(ui, &t, 3, "Supervised: training data", has && !ready, ready, |ui| {
+    section(ui, &t, 3, "Supervised: training data", has && !ready && !classified, supervised, |ui| {
         {
             let st = &mut app.ui.rslab;
             ui.horizontal_wrapped(|ui| {
@@ -2502,7 +2526,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             }
         }
     });
-    section(ui, &t, 4, "Supervised: classify", ready && !classified, classified, |ui| {
+    section(ui, &t, 4, "Supervised: classify", ready && !classified, supervised, |ui| {
         {
             let st = &mut app.ui.rslab;
             let current = CLASSIFIERS.iter().find(|c| c.0 == st.method).map_or("", |c| c.1);
@@ -2546,6 +2570,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
                 p["classField"] = json!(st.class_field);
             }
             app.ui.rslab.class_map = out.clone();
+            app.ui.rslab.class_map_from = "supervised".into();
             // Then the classes drawn in the class list's colours (by name).
             let by_name: serde_json::Map<String, Value> =
                 app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
@@ -3383,6 +3408,20 @@ pub(crate) fn composite_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What made the class map is kept with the project, and an older project's is told from
+    /// the map's name, so K-means shows its own step done and not the supervised ones.
+    #[test]
+    fn the_method_that_made_the_class_map_is_kept() {
+        let st = State { class_map: "S2_kmeans6".into(), class_map_from: "clusters".into(), ..State::default() };
+        assert_eq!(restored(Some(&saved(&st))).class_map_from, "clusters");
+        for (name, from) in [("S2_isodata8_labelled", "clusters"), ("S2_randomForest", "supervised"), ("S2_landcover", "supervised"), ("WorldCover", "")] {
+            let mut v = saved(&State::default());
+            v["classMap"] = serde_json::json!(name);
+            v.as_object_mut().map(|m| m.remove("classMapFrom"));
+            assert_eq!(restored(Some(&v)).class_map_from, from, "{name}");
+        }
+    }
 
     /// A date whose tiles cover only half the area is ranked after one that covers it all, and
     /// a new image goes above filled polygons but below the study area's outline.
