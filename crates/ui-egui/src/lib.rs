@@ -4592,6 +4592,11 @@ impl RustGisApp {
             "ui.pane.directions" => toggle_right(&mut self.ui, RightPane::Directions),
             "ui.pane.webData" => toggle_right(&mut self.ui, RightPane::WebData),
             "ui.pane.bookmarks" => toggle_right(&mut self.ui, RightPane::Bookmarks),
+            // With "step" (0 Data … 5 Map), the lab opened on that tab.
+            "ui.pane.rslab" if p.get("step").is_some() => {
+                self.ui.rslab.step = p["step"].as_u64().unwrap_or(0).min(5) as usize;
+                self.ui.open_right(RightPane::RsLab);
+            }
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),
             "ui.pane.models3d" => toggle_right(&mut self.ui, RightPane::Models3d),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
