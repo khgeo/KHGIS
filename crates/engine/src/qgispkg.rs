@@ -558,6 +558,7 @@ pub fn build(
                             tile_ancillary_rows.push((
                                 tile_ancillary_rows.len() as i64 + 1,
                                 vec![
+                                    Sql::Null,
                                     Sql::Text(table.clone()),
                                     Sql::Int(i as i64 + 1),
                                     Sql::Real(1.0),
@@ -572,6 +573,7 @@ pub fn build(
                         coverage_rows.push((
                             coverage_rows.len() as i64 + 1,
                             vec![
+                                Sql::Null,
                                 Sql::Text(table.clone()),
                                 Sql::Text("integer".into()),
                                 Sql::Real(1.0),
