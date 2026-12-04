@@ -1520,9 +1520,7 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
                 && ui.button(tl!("Zoom to Area")).clicked()
                 && let Ok(a) = &area
             {
-                let [w, s, e, n] = a.bbox;
-                app.session.zoom_to(&rustgis_engine::geom::Extent::new(w, s, e, n));
-                app.map.camera_moved = true;
+                let _ = app.run("map.zoomToExtent", json!({"extent": a.bbox}));
             }
         });
     });
