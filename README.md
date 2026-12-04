@@ -36,6 +36,19 @@ A4 map — are single commands.
   </tr>
 </table>
 
+### LEE RS Lab: land cover of a commune, from imagery to map
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/lee-enhance.jpg" alt="A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with a histogram and a feature space plot"><br><sub><b>1–2 Data and Enhance.</b> A multi-season Sentinel-2 stack of Chheu Teal commune, Battambang, downloaded with no account, with a histogram and a feature space plot.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/lee-classify.jpg" alt="A K-means classification of Chheu Teal commune labelled as forest, agriculture, built-up and water"><br><sub><b>3 Classify.</b> K-means clusters labelled into classes, then Random Forest trained with the magic wand.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/lee-accuracy.jpg" alt="A land cover map with validation points, an error matrix and area-adjusted estimates"><br><sub><b>Accuracy.</b> Validation points, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</sub></td>
+    <td><img src="docs/assets/screenshots/lee-map.jpg" alt="An A4 print layout titled LULC of Chheu Teal commune, 2026"><br><sub><b>6 Map.</b> The A4 layout, ready to print or save as PDF.</sub></td>
+  </tr>
+</table>
+
 ## What KHGIS adds
 
 - **Khmer interface.** 1,255 translated strings (`crates/ui-egui/src/i18n/km.tsv`). Switch the
@@ -76,7 +89,8 @@ A4 map — are single commands.
   title and a PDF report; and **LEE scripts**, Earth-Engine-style Python
   (`lee.ImageCollection("sentinel-2").filterDate(…).median()`, `Map.addLayer`…) run in the app
   — in the browser too, no QGIS, Python or login needed. Cambodia's 2024 provinces, districts and
-  1,702 communes, in English and Khmer, are bundled.
+  1,702 communes, in English and Khmer, are bundled. See the
+  [LEE RS Lab guide](docs/user-guide/qgis.md#lee-rs-lab).
 - **3D models.** The **3D Models** pane places trees, crops, street lights, cars and people on
   the map with a click, all on one layer. Models made in
   [Rupa 3D Studio](https://khgeo.github.io/rupa-3d/) come in with their textures. Tilt and

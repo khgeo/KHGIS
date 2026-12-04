@@ -180,6 +180,12 @@ radar or elevation).
 value in every band to a line chart, up to six), a histogram of any band and a **feature space**
 plot (the density of two bands' values against each other).
 
+
+<figure markdown="span">
+  ![A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with the LEE RS Lab's histogram and feature space plot](../assets/screenshots/lee-enhance.jpg)
+  <figcaption>2 Enhance: a multi-season Sentinel-2 stack of Chheu Teal commune (Battambang) in colour infrared, with a histogram and a feature space plot.</figcaption>
+</figure>
+
 **3 Classify**
 
 - **Classes (legend)**: one class list (id, name, colour) for the whole tab — cluster labelling,
@@ -214,6 +220,17 @@ plot (the density of two bands' values against each other).
   kappa, user's and producer's accuracy, and area-adjusted estimates with 95 % confidence
   intervals (Olofsson et al. 2014). Polygons of known classes work as reference too. **Export CSV**
   saves the error matrix and the figures.
+
+
+<figure markdown="span">
+  ![A K-means classification of Chheu Teal commune labelled as forest, agriculture, built-up and water, with the supervised classification settings](../assets/screenshots/lee-classify.jpg)
+  <figcaption>3 Classify: K-means clusters labelled into classes, and the Random Forest settings with the magic wand's class buttons.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![A Random Forest land cover map of Chheu Teal commune with validation points, an error matrix and area-adjusted estimates](../assets/screenshots/lee-accuracy.jpg)
+  <figcaption>Accuracy: validation points from Cochran's sample design, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</figcaption>
+</figure>
 
 **4 Change**: two class maps compared from → to: the change map, a Sankey diagram, gains and
 losses per class and the largest changes. Maps numbered differently (WorldCover and a
@@ -255,6 +272,11 @@ runs again from the top, with what it already made, printed or drew kept). **Sav
 page with the map, north arrow, scale bar and legend, the class areas as a table and a bar
 chart, the accuracy and the largest changes, and the data credits, then saved as PDF), and
 Cambodia 3D.
+
+<figure markdown="span">
+  ![An A4 print layout titled LULC of Chheu Teal commune, 2026, with the land cover map, an overview map, a legend and data sources](../assets/screenshots/lee-map.jpg)
+  <figcaption>6 Map: the A4 layout of the land cover map, with an overview, legend, scale bar, graticule and data sources.</figcaption>
+</figure>
 
 Commands the lab uses, which scripts can use too: `raster.process` (`stack`, and `merge` with
 `maskBand`/`maskValues`/`maskBits`, `combine: "median"`, `nodata`, `scale`, `offset`,
