@@ -327,17 +327,22 @@ pub(crate) fn draw_meshes(
     project: impl Fn(Coord, f64) -> Option<(f32, f32)>,
     depth: impl Fn(Coord) -> f64,
 ) {
+    let (w, h) = (pm.width() as f32, pm.height() as f32);
     let mut tris: Vec<(f64, [(f32, f32); 3], Rgba, Option<(usize, usize)>)> = Vec::new();
     for (mi, m) in instances.iter().enumerate() {
         for (ti, (t, colour)) in m.tris.iter().enumerate() {
             let corner = |q: &[f64; 3]| project(Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
             let (Some(a), Some(b), Some(c)) = (corner(&t[0]), corner(&t[1]), corner(&t[2])) else { continue };
+            if too_big([a, b, c], w, h) {
+                continue;
+            }
             let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
             let d = depth(Coord::new(m.at.x + mid[0] / m.m_per_unit, m.at.y + mid[1] / m.m_per_unit));
             tris.push((d, [a, b, c], *colour, m.skin.as_ref().map(|_| (mi, ti))));
         }
     }
     tris.sort_by(|a, b| a.0.total_cmp(&b.0));
+    nearest_within(&mut tris, |t| t.1, w * h);
     for (_, pts, colour, skinned) in tris {
         let painted = skinned.and_then(|(mi, ti)| {
             let sp = instances.get(mi)?.skin.as_ref()?;
@@ -348,6 +353,39 @@ pub(crate) fn draw_meshes(
             None => fill_triangle(pm, pts, colour),
         }
     }
+}
+
+/// How many times over the triangles drawn may cover the view: past it (the camera among a
+/// tree's leaves), the farthest are left out, hidden behind the nearer ones anyway, so a frame
+/// stays quick.
+const MOST_COVER: f32 = 12.0;
+
+/// Leaves out the farthest of `tris` (far to near; `corners` gives each one's on screen) where
+/// together they would cover a view of `area` pixels more than [`MOST_COVER`] times.
+fn nearest_within<T>(tris: &mut Vec<T>, corners: impl Fn(&T) -> [(f32, f32); 3], area: f32) {
+    let budget = MOST_COVER * area.max(1.0);
+    let mut covered = 0.0f32;
+    let mut cut = 0;
+    for (i, t) in tris.iter().enumerate().rev() {
+        let [a, b, c] = corners(t);
+        covered += (((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0).min(area);
+        if covered > budget {
+            cut = i + 1;
+            break;
+        }
+    }
+    tris.drain(..cut);
+}
+
+/// A triangle (pixels) far larger than the view `w` × `h`: one whose corners are at the camera
+/// (zoomed into a tree), which would cover the view many times over and hide the rest.
+fn too_big(p: [(f32, f32); 3], w: f32, h: f32) -> bool {
+    let span = |f: fn(&(f32, f32)) -> f32| {
+        let (lo, hi) = p.iter().map(f).fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        hi - lo
+    };
+    let most = 3.0 * w.max(h).max(1.0);
+    span(|q| q.0) > most || span(|q| q.1) > most
 }
 
 /// A triangle (device pixels) filled in `colour`, its edges smoothed.
@@ -392,7 +430,25 @@ pub(crate) fn fill_textured(
     let data = pm.data_mut();
     for y in lo_y..=hi_y {
         let py = y as f32 + 0.5;
-        for x in lo_x..=hi_x {
+        // Only the pixels of this row inside the triangle: where the row crosses its edges.
+        let (mut l, mut r) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[0])] {
+            if (a.1 <= py && py <= b.1) || (b.1 <= py && py <= a.1) {
+                if (b.1 - a.1).abs() < 1e-6 {
+                    l = l.min(a.0.min(b.0));
+                    r = r.max(a.0.max(b.0));
+                } else {
+                    let x = a.0 + (py - a.1) / (b.1 - a.1) * (b.0 - a.0);
+                    l = l.min(x);
+                    r = r.max(x);
+                }
+            }
+        }
+        if l > r {
+            continue;
+        }
+        let (row_lo, row_hi) = (((l - 0.5).floor() as i64).max(lo_x), ((r + 0.5).ceil() as i64).min(hi_x));
+        for x in row_lo..=row_hi {
             let px = x as f32 + 0.5;
             let w0 = edge(p[1], p[2], px, py) / area;
             let w1 = edge(p[2], p[0], px, py) / area;
@@ -553,11 +609,15 @@ pub fn globe_triangles(g: &rustgis_map::Globe, radius_m: f64, models: &[Standing
     for (mi, (at, posed, skin)) in seen {
         for (ti, (t, colour)) in posed.iter().enumerate().step_by(step) {
             let vs = t.map(|q| g.to_view_at(*at, q[0] / r, q[1] / r, q[2] / r));
+            // A corner behind the camera (looking out from inside a tree) has no place on screen.
+            if vs.iter().any(|v| g.ahead(*v) <= 0.0) {
+                continue;
+            }
             let pts = vs.map(|v| {
                 let (x, y) = g.project(v);
                 (x as f32, y as f32)
             });
-            if pts.iter().any(|p| !(p.0.is_finite() && p.1.is_finite())) {
+            if pts.iter().any(|p| !(p.0.is_finite() && p.1.is_finite())) || too_big(pts, size.0 as f32, size.1 as f32) {
                 continue;
             }
             let mid =
@@ -568,6 +628,7 @@ pub fn globe_triangles(g: &rustgis_map::Globe, radius_m: f64, models: &[Standing
     }
     // Far to near.
     tris.sort_by(|a, b| b.0.total_cmp(&a.0));
+    nearest_within(&mut tris, |t| t.1.pts, (size.0 * size.1) as f32);
     tris.into_iter().map(|(_, t)| t).collect()
 }
 
@@ -662,4 +723,22 @@ pub(crate) fn city_meshes(
         out.push(MeshInstance { at, m_per_unit: mpu, tris, lift: if lift.is_finite() { lift } else { 0.0 }, skin: None });
     }
     (out, rest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn among_the_leaves_a_frame_draws_only_the_nearest_and_skips_what_is_at_the_camera() {
+        // 10 000 triangles, each covering half of a 100 × 100 view: far too many to draw.
+        let half = [(0.0, 0.0), (100.0, 0.0), (0.0, 100.0)];
+        let mut tris: Vec<(usize, [(f32, f32); 3])> = (0..10_000).map(|i| (i, half)).collect();
+        nearest_within(&mut tris, |t| t.1, 100.0 * 100.0);
+        assert_eq!(tris.len(), (MOST_COVER * 2.0) as usize, "a dozen views' worth, the nearest");
+        assert_eq!(tris.last().map(|t| t.0), Some(9_999), "the nearest kept");
+        // A triangle with a corner at the camera spans the screen many times over.
+        assert!(too_big([(0.0, 0.0), (5000.0, 0.0), (0.0, 10.0)], 800.0, 600.0));
+        assert!(!too_big([(0.0, 0.0), (800.0, 0.0), (0.0, 600.0)], 800.0, 600.0));
+    }
 }

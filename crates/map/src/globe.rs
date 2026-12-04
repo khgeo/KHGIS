@@ -301,6 +301,12 @@ impl Globe {
         [dot(w, self.x), dot(w, self.y), dot(w, self.z)]
     }
 
+    /// How far ahead of the camera a view-frame vector is, along its line of sight (Earth radii):
+    /// zero or less behind it, where [`Globe::project`] has no meaning.
+    pub fn ahead(&self, v: V3) -> f64 {
+        dot([v[0], v[1], v[2] - self.dist], self.forward)
+    }
+
     /// How far a view-frame vector is from the camera (Earth radii): nearer is smaller.
     pub fn eye_distance(&self, v: V3) -> f64 {
         let rel = [v[0], v[1], v[2] - self.dist];
