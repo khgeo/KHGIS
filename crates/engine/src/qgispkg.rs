@@ -1118,6 +1118,14 @@ mod tests {
         let wanted: Vec<String> = s.map().layers.iter().map(|l| l.name.clone()).collect();
         assert!(wanted.iter().all(|w| names.contains(w)), "{names:?} from {wanted:?}: {r}");
         assert!(d.map().layers.iter().all(|l| !l.dataset.features.is_empty()), "{r}");
+        // Given as bytes (the browser's Open Project, with no folder): its layers are read from
+        // those bytes, none skipped as relative to a folder it wasn't given.
+        use base64::Engine;
+        let mut w = crate::Session::new(crate::Project::default());
+        let r = w.run("project.importQgis", &json!({"data": base64::engine::general_purpose::STANDARD.encode(&p.bytes)})).unwrap();
+        let names: Vec<String> = w.map().layers.iter().map(|l| l.name.clone()).collect();
+        assert!(wanted.iter().all(|n| names.contains(n)), "{names:?} from {wanted:?}: {r}");
+        assert!(w.map().layers.iter().all(|l| !l.dataset.features.is_empty()), "{r}");
         // A GeoPackage with no project says so.
         let plain = crate::cmd::qgis::gpkg_project(b"SQLite format 3\0", None);
         assert!(plain.is_err());

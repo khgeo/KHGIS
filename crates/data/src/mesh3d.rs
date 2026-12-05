@@ -237,8 +237,8 @@ impl Mesh3d {
                 });
                 if let (Some(r), Some(sum)) = (remap.get_mut(i), sums.get_mut(s as usize)) {
                     *r = s;
-                    for k in 0..3 {
-                        sum.0[k] += f64::from(p[k]);
+                    for (acc, v) in sum.0.iter_mut().zip(p.iter()) {
+                        *acc += f64::from(*v);
                     }
                     sum.1 += 1;
                 }

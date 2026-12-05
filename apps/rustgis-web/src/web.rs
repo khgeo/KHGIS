@@ -1429,6 +1429,7 @@ fn services(
                 format!("{}{id}:", rustgis_ui_egui::MARKER_PICK)
             } else {
                 match (purpose, tool_exts) {
+                    ("project", _) => rustgis_ui_egui::PROJECT_PICK,
                     ("shortcuts", _) => rustgis_ui_egui::SHORTCUT_PICK,
                     ("script", _) => rustgis_ui_egui::SCRIPT_PICK,
                     ("text", _) => rustgis_ui_egui::DELIMITED_PICK,
@@ -1450,7 +1451,7 @@ fn services(
                 rfd::AsyncFileDialog::new().add_filter("Shapefile", &["shp", "dbf", "shx", "prj", "cpg", "cst", "zip"])
             } else if let Some(exts) = crate::picker::filter_extensions(purpose) {
                 let label = if purpose == "project" {
-                    rustgis_ui_egui::tl!("Projects and JSON data (KHGIS, QGIS, GeoLibre)")
+                    rustgis_ui_egui::tl!("Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data")
                 } else if purpose == "geolibre" {
                     rustgis_ui_egui::tl!("GeoLibre project")
                 } else {

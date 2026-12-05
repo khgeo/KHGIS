@@ -359,6 +359,11 @@ pub struct State {
     pub after: String,
     pub diff_method: &'static str,
     pub title: String,
+    /// 3D Relief (6 Map): the layer draped, the DEM, the area cut to, the exaggeration (0: automatic).
+    pub relief_layer: String,
+    pub relief_dem: String,
+    pub relief_area: String,
+    pub relief_ex: f64,
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
@@ -449,6 +454,10 @@ impl Default for State {
             after: String::new(),
             diff_method: "difference",
             title: String::new(),
+            relief_layer: String::new(),
+            relief_dem: String::new(),
+            relief_area: String::new(),
+            relief_ex: 0.0,
             results: Vec::new(),
             log: Vec::new(),
         }
@@ -3518,6 +3527,8 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     section(ui, &t, 3, "3D", false, false, |ui| {
+        relief_ui(app, ui, &t);
+        ui.separator();
         if ui
             .button(tl!("Open in Cambodia 3D"))
             .on_hover_text(tl!("The middle of the map view as a 3D landscape with trees and houses (up to 4 × 4 km)"))
@@ -3527,6 +3538,66 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
             say(app, false, e);
         }
     });
+}
+
+/// 3D Relief: the land cover (or image) draped over a DEM, lit by it, as a block cut to the area.
+fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let rs = rasters(app);
+    let st = &mut app.ui.rslab;
+    let dem_like = |n: &String| {
+        let n = n.to_lowercase();
+        ["dem", "srtm", "elev", "height", "dtm"].iter().any(|k| n.contains(k))
+    };
+    if st.relief_dem.is_empty() || !rs.contains(&st.relief_dem) {
+        st.relief_dem = rs.iter().find(|n| dem_like(n)).cloned().unwrap_or_default();
+    }
+    if st.relief_layer.is_empty() || !rs.contains(&st.relief_layer) || st.relief_layer == st.relief_dem {
+        let classified = [&st.class_map, &st.image].into_iter().find(|n| !n.is_empty() && rs.contains(n) && **n != st.relief_dem).cloned();
+        st.relief_layer = classified.or_else(|| rs.iter().find(|n| **n != st.relief_dem).cloned()).unwrap_or_default();
+    }
+    let polys = vectors(app, true);
+    let st = &mut app.ui.rslab;
+    if st.relief_area.is_empty() && !st.area_added.is_empty() && polys.contains(&st.area_added) {
+        st.relief_area = st.area_added.clone();
+    }
+    ui.label(egui::RichText::new(tl!("3D relief map: land cover on the DEM, lit, as a block cut to the area")).color(t.text_dim));
+    pick(ui, "rslab_rlayer", "Map", &mut st.relief_layer, &rs);
+    pick(ui, "rslab_rdem", "DEM", &mut st.relief_dem, &rs);
+    let mut areas = vec![String::new()];
+    areas.extend(polys);
+    pick(ui, "rslab_rarea", "Area", &mut st.relief_area, &areas);
+    ui.horizontal(|ui| {
+        ui.label(tl!("Exaggeration"));
+        ui.add(
+            egui::Slider::new(&mut st.relief_ex, 0.0..=20.0)
+                .step_by(0.5)
+                .custom_formatter(|v, _| if v < 1.0 { tl!("auto").to_string() } else { format!("{v}×") }),
+        );
+    });
+    let ok = !st.relief_dem.is_empty() && st.relief_dem != st.relief_layer;
+    if st.relief_dem.is_empty() {
+        ui.label(egui::RichText::new(tl!("No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.")).color(t.text_dim));
+    }
+    if action(ui, t, "3D relief map", ok, ok)
+        .on_hover_text(tl!("The DEM shaded grey and multiplied over the map, the ground raised and exaggerated, brown walls round the area, and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it"))
+        .clicked()
+    {
+        let st = &app.ui.rslab;
+        let mut q = json!({"dem": st.relief_dem});
+        if !st.relief_layer.is_empty() {
+            q["layer"] = json!(st.relief_layer);
+        }
+        if !st.relief_area.is_empty() {
+            q["area"] = json!(st.relief_area);
+        }
+        if st.relief_ex >= 1.0 {
+            q["exaggeration"] = json!(st.relief_ex);
+        }
+        match app.run("map.relief3d", q) {
+            Ok(v) => say(app, true, crate::i18n::fmt("3D relief: exaggerated {x}×. Drag with Orbit to turn it.", &[("x", &v["exaggeration"].to_string())])),
+            Err(e) => say(app, false, e),
+        }
+    }
 }
 
 /// The lab's panel.

@@ -54,7 +54,39 @@ pub struct WebFile {
 
 /// The files the web app opens in place in the Browser: those it reads layers from in memory.
 fn web_holds_layers(name: &str) -> bool {
-    matches!(ext(name).as_str(), "zip" | "kmz" | "kml" | "gpx")
+    matches!(ext(name).as_str(), "zip" | "kmz" | "kml" | "gpx" | "gpkg")
+}
+
+/// The member of a GeoPackage listed for the QGIS project stored in it (not a layer's name: a
+/// table name can't start with this character).
+const STORED_PROJECT: &str = "\u{1}qgis_project";
+
+/// A GeoPackage's contents from its bytes (the browser's: no file to give `info.fileLayers`): its
+/// layers and tables as `gpkg_contents` lists them, the QGIS project stored in it first.
+fn gpkg_members(bytes: &[u8]) -> Result<Vec<(String, &'static str)>, String> {
+    use rustgis_engine::data::sqlite::Db;
+    let db = Db::open(bytes)?;
+    let mut out = Vec::new();
+    if db.table("qgis_projects").is_ok() {
+        out.push((STORED_PROJECT.to_string(), "logo"));
+    }
+    let contents = db.table("gpkg_contents").map_err(|_| "not a GeoPackage: it has no gpkg_contents table".to_string())?;
+    let col = |n: &str| contents.columns.iter().position(|c| c.name.eq_ignore_ascii_case(n));
+    let (Some(name), kind) = (col("table_name"), col("data_type")) else {
+        return Err("the GeoPackage's gpkg_contents has no table_name".into());
+    };
+    db.rows(&contents, |_, row| {
+        if let Some(n) = row.get(name).and_then(|v| v.text()) {
+            let icon = match kind.and_then(|k| row.get(k)).and_then(|v| v.text()).as_deref() {
+                Some("tiles" | "2d-gridded-coverage") => "raster_layer",
+                Some("attributes") => "table",
+                _ => "polygon_layer",
+            };
+            out.push((n.into_owned(), icon));
+        }
+        std::ops::ControlFlow::Continue(())
+    })?;
+    Ok(out)
 }
 
 /// The files listed: vector and raster data, tables, databases and KHGIS files. A Shapefile is
@@ -895,6 +927,7 @@ fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name
                     return;
                 }
                 Some(Err(e)) => file.layers = Some(Err(e)),
+                Some(Ok(bytes)) if ext(name) == "gpkg" => file.layers = Some(gpkg_members(&bytes)),
                 Some(Ok(bytes)) => {
                     file.layers = Some(
                         rustgis_engine::data::io::read_layers(name, &bytes)
@@ -931,6 +964,21 @@ fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name
             }
             Some(Ok(layers)) => {
                 for (layer, icon) in layers.into_iter().take(500) {
+                    if layer == STORED_PROJECT {
+                        let resp = leaf(ui, icon, tl!("QGIS project"), t)
+                            .on_hover_text(tl!("The QGIS project saved in this GeoPackage: double-click to open it as a new map, its layers read from the GeoPackage"));
+                        let mut open = resp.double_clicked();
+                        resp.context_menu(|ui| {
+                            if ui.button(tl!("Open Project")).clicked() {
+                                open = true;
+                                ui.close();
+                            }
+                        });
+                        if open {
+                            web_open_project(app, &key);
+                        }
+                        continue;
+                    }
                     let resp = leaf(ui, icon, &layer, t).on_hover_text(tl!("Double-click or drag onto the map to add it"));
                     drag_item(ui, &resp, BrowserItem::Web { key: key.clone(), name: name.to_string(), layer: Some(layer.clone()) });
                     let mut add = resp.double_clicked();
@@ -960,6 +1008,21 @@ fn web_file_node(app: &mut RustGisApp, ui: &mut Ui, folder: u32, dir: &str, name
         }
     });
     resp
+}
+
+/// Opens the QGIS project stored in a web folder's GeoPackage, read into memory.
+fn web_open_project(app: &mut RustGisApp, key: &(u32, String)) {
+    use base64::Engine;
+    let bytes = app.ui.qgis.browse.web_files.get(key).and_then(|f| f.bytes.lock().unwrap_or_else(|e| e.into_inner()).clone());
+    let Some(Ok(bytes)) = bytes else {
+        app.session.notify(tl!("The file is still being read").to_string(), false);
+        return;
+    };
+    let p = json!({"data": base64::engine::general_purpose::STANDARD.encode(&bytes)});
+    if let Err(e) = app.run_by_user("project.importQgis", p) {
+        app.session.notify(e, true);
+    }
+    app.map.invalidate();
 }
 
 /// Adds a web folder's file read into memory: one layer of it, or all.

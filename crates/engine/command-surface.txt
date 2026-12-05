@@ -378,6 +378,7 @@ map.popupMode mode
 map.prevExtent
 map.projection type? lon_0? lat_1? lat_2?
 map.projections
+map.relief3d dem? layer? area? exaggeration? walls? shade? pitch? bearing? hideArea?
 map.reloadTiles name index id
 map.reloadWebLayers
 map.remove name

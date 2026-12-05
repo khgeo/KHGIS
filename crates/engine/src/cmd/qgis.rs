@@ -289,6 +289,9 @@ fn import_project(s: &mut Session, p: &Value) -> CmdResult {
         return land_import(s, ahead);
     }
     let dir = project_dir(p);
+    // A GeoPackage given as bytes (base64 of `SQLite format 3\0` starts so): its own layers are
+    // read from them.
+    let own = ps(p, "data").filter(|d| d.trim_start().starts_with("U1FMaXRlIGZvcm1hdCAz"));
     // Read and parsed already on the copy's way ([`scan`]), or here.
     #[cfg(not(target_arch = "wasm32"))]
     let parsed = super::reads::take::<Parsed>(s, PARSED);
@@ -369,7 +372,7 @@ fn import_project(s: &mut Session, p: &Value) -> CmdResult {
                 add_annotations(s, layer, crs, canvas.as_ref(), dir.as_deref(), &mut pictures, &mut report)
                     .map(|(name, d)| Some((name, Some(d))))
             } else {
-                add_layer(s, layer, dir.is_some(), view, &mut landed_on, &mut connections, &mut report)
+                add_layer(s, layer, dir.is_some(), view, &mut landed_on, &mut connections, own, &mut report)
                     .map(|name| name.map(|name| (name, None)))
             }
         });
@@ -572,11 +575,16 @@ fn add_layer(
     view: Option<Extent>,
     tile: &mut Option<(String, rustgis_map::tiles::TileKind)>,
     connections: &mut usize,
+    own: Option<&str>,
     report: &mut Report,
 ) -> Result<Option<String>, String> {
     let name = layer.name.as_str();
+    // A layer of the GeoPackage the project was stored in, the import given that GeoPackage's
+    // bytes (`data`, as the browser opens it, with no folder to read `./file.gpkg` from): read
+    // from those bytes.
+    let inside = |path: &str| own.is_some() && qgis::is_relative(path) && path.to_ascii_lowercase().ends_with(".gpkg");
     if let Source::File { path, .. } | Source::Csv { path, .. } | Source::Archive { path, .. } = &layer.source {
-        if !has_dir && qgis::is_relative(path) {
+        if !has_dir && qgis::is_relative(path) && !(matches!(layer.source, Source::File { .. }) && inside(path)) {
             report.lost(
                 name,
                 NoteKind::Skipped,
@@ -606,11 +614,19 @@ fn add_layer(
                 let why = if table.is_some() { "not read" } else { "not read: a file with several layers adds them all" };
                 report.approximated(name, format!("its source options {} ({why})", ignored.join(", ")));
             }
-            let mut q = json!({"path": path, "name": name});
+            let read_inside = inside(path);
+            let mut q = match own.filter(|_| read_inside) {
+                Some(data) => {
+                    let file =
+                        std::path::Path::new(path).file_name().map_or_else(|| "project.gpkg".into(), |f| f.to_string_lossy().into_owned());
+                    json!({"fileName": file, "data": data, "name": name})
+                }
+                None => json!({"path": path, "name": name}),
+            };
             if let Some(t) = table {
                 q["layer"] = json!(t);
             }
-            s.run_part("layer.addData", &q)?;
+            s.run_part(if read_inside { "layer.addDataBytes" } else { "layer.addData" }, &q)?;
         }
         Source::Csv { path, x, y, wkt, crs } => {
             let mut q = json!({"path": path, "name": name});

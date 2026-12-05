@@ -144,6 +144,12 @@ browser saved it as `name (1).gpkg`, rename it back. If QGIS shows **Handle Unav
 Layers**, the file was renamed: press **Auto-Find**, then **Apply Changes**. What isn't saved is
 listed in the messages.
 
+Back in KHGIS, **Project › Open** opens such a GeoPackage as its project (a GeoPackage without one
+has its layers added), on the desktop and in the browser. In the browser's **Browser** panel a
+GeoPackage in a connected folder opens to list its layers and tables, and **QGIS project** at
+the top when one is stored in it: double-click it to open the project, its layers read from the
+GeoPackage.
+
 KHGIS projects themselves save as `.kgis` (older `.rgis` projects still open).
 
 ## LEE RS Lab
@@ -285,8 +291,8 @@ runs again from the top, with what it already made, printed or drew kept). **Sav
 **6 Map**: the A4 layout with a title made from the area and the date (in Khmer, e.g.
 *ផែនទីការប្រើប្រាស់ដី និងគម្របដី ស្រុក/ខណ្ឌ … ខេត្ត… ឆ្នាំ២០២៥*), the **PDF report** (an A4
 page with the map, north arrow, scale bar and legend, the class areas as a table and a bar
-chart, the accuracy and the largest changes, and the data credits, then saved as PDF), and
-Cambodia 3D.
+chart, the accuracy and the largest changes, and the data credits, then saved as PDF), the
+**3D relief map** and Cambodia 3D.
 
 <figure markdown="span">
   ![An A4 print layout titled LULC of Chheu Teal commune, 2026, with the land cover map, an overview map, a legend and data sources](../assets/screenshots/lee-map.jpg)
@@ -336,6 +342,24 @@ a coarser scale (the panel says so). Each result is also shown at once as Earth 
 tiles, as the toolkit shows it in QGIS: the stack in true colour, clusters and classes in their
 colours, at full resolution however large the area. Those tiles last some hours (Earth Engine's
 map links expire), so the downloaded file is the copy a project keeps.
+
+## 3D relief map
+
+**3D relief map** in the LEE RS Lab's **6 Map** step (or `map.relief3d`) shows a land cover map
+as a printed 3D poster does: the map draped over a DEM, the DEM's grey shaded relief multiplied
+over it so slopes and valleys read through the colours, the ground raised and exaggerated (about
+4% of the area's width by default, or 1 to 20 times), brown walls round the area and the view
+tilted onto it. Pick the map, the DEM (the Copernicus DEM from **1 Data**, or your own, such as
+an SRTM 30 m GeoTIFF) and the area (the study area or any polygon layer; none cuts a box). Then
+drag with **Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF)
+to save it. On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns
+the view and tilts it either way.
+
+![Kong Pisei's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
+
+```
+map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Kong Pisei", "exaggeration": 6}
+```
 
 ## Cambodia 3D
 

@@ -55,6 +55,7 @@ pub mod publish;
 pub mod qgis;
 pub mod raster;
 pub mod reads;
+pub mod relief3d;
 pub mod repair;
 pub mod report;
 pub mod roads;
@@ -131,6 +132,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(rslab::commands());
     v.extend(deeplearning::commands());
     v.extend(view::commands());
+    v.extend(relief3d::commands());
     v.extend(workspace::commands());
     v.extend(gp::commands());
     v.extend(history::commands());

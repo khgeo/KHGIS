@@ -2506,3 +2506,14 @@ Another bridge	ស្ពានផ្សេង
 The dates found cover {p}% of the area: search a longer period, or allow more cloud, for the rest.	កាលបរិច្ឆេទដែលរកឃើញគ្របដណ្ដប់ {p}% នៃតំបន់៖ សូមស្វែងរករយៈពេលវែងជាងនេះ ឬអនុញ្ញាតពពកច្រើនជាងនេះ សម្រាប់ផ្នែកដែលនៅសល់។
 Hide this step	លាក់ជំហាននេះ
 Show this step	បង្ហាញជំហាននេះ
+QGIS project	គម្រោង QGIS
+The QGIS project saved in this GeoPackage: double-click to open it as a new map, its layers read from the GeoPackage	គម្រោង QGIS ដែលរក្សាទុកក្នុង GeoPackage នេះ៖ ចុចពីរដងដើម្បីបើកវាជាផែនទីថ្មី ដោយអានស្រទាប់ពី GeoPackage
+Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data	គម្រោង (KHGIS, QGIS, GeoPackage, GeoLibre) និងទិន្នន័យ JSON
+3D relief map: land cover on the DEM, lit, as a block cut to the area	ផែនទីរលិករូប 3D៖ គម្របដីលើ DEM មានពន្លឺស្រមោល ជាប្លុកកាត់តាមតំបន់
+DEM	DEM
+Exaggeration	ការពង្រីកកម្ពស់
+auto	ស្វ័យប្រវត្តិ
+No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.	មិនទាន់មាន DEM៖ ទាញយកនៅ 1 ទិន្នន័យ (Copernicus DEM) ឬបន្ថែម DEM ផ្ទាល់ខ្លួន។
+3D relief map	ផែនទីរលិករូប 3D
+The DEM shaded grey and multiplied over the map, the ground raised and exaggerated, brown walls round the area, and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it	DEM ជាស្រមោលពណ៌ប្រផេះគុណលើផែនទី ដីលើកឡើងនិងពង្រីកកម្ពស់ ជញ្ជាំងពណ៌ត្នោតជុំវិញតំបន់ និងទិដ្ឋភាពផ្អៀងមើល។ ប្រើ Orbit ដើម្បីបង្វិល ឬ Export Orbit / Export Block ដើម្បីរក្សាទុក
+3D relief: exaggerated {x}×. Drag with Orbit to turn it.	រលិករូប 3D៖ ពង្រីកកម្ពស់ {x}×។ អូសដោយ Orbit ដើម្បីបង្វិល។

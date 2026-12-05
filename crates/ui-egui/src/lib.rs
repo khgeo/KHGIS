@@ -244,6 +244,18 @@ pub const TOOL_FILE_PURPOSE: &str = "toolfile:";
 /// Marks a returned shortcut picker file; cancellation leaves no pending routing state.
 pub const SHORTCUT_PICK: &str = "\u{1}shortcuts:";
 
+/// Starts the name of a file the shell's `"project"` picker (Open Project) put in the inbox: a
+/// GeoPackage with a QGIS project stored in it opens as that project, as on the desktop; any
+/// other file opens as it would without the mark.
+pub const PROJECT_PICK: &str = "\u{1}project:";
+
+/// Whether GeoPackage bytes hold a QGIS project (a `qgis_projects` table, which the schema at the
+/// file's start declares).
+pub fn gpkg_bytes_have_project(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"SQLite format 3\0")
+        && bytes.get(..bytes.len().min(4 << 20)).is_some_and(|h| h.windows(13).any(|w| w == b"qgis_projects"))
+}
+
 /// Starts the name of a script file the shell's `"script"` picker put in the inbox, for the
 /// Script pane's Load….
 pub const SCRIPT_PICK: &str = "\u{1}script:";
@@ -2915,6 +2927,18 @@ impl RustGisApp {
     /// carry [`SCRIPT_PICK`] and open in the Script pane; marker picks carry [`MARKER_PICK`] and
     /// become the waiting marker's image; DXF picks carry [`DXF_PICK`] and open Import DXF.
     pub fn open_picked(&mut self, name: &str, bytes: &[u8]) -> Result<Value, String> {
+        if let Some(name) = name.strip_prefix(PROJECT_PICK) {
+            if name.is_empty() {
+                return Ok(Value::Null);
+            }
+            if name.to_ascii_lowercase().ends_with(".gpkg") && gpkg_bytes_have_project(bytes) && !self.embedded {
+                use base64::Engine;
+                let r = self.run_by_user("project.importQgis", json!({"data": base64::engine::general_purpose::STANDARD.encode(bytes)}));
+                self.map.invalidate();
+                return r;
+            }
+            return self.open_bytes(name, bytes);
+        }
         if name.starts_with(SHORTCUT_PICK) {
             return shortcutfile::picked(self, bytes);
         }

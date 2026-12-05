@@ -4240,19 +4240,16 @@ const VIEW_3D_STEP: f64 = 15.0;
 const VIEW_3D_SPEED: f64 = 60.0;
 const VIEW_3D_HOLD: f64 = 0.35;
 
-/// The 3D view buttons under the zoom buttons, from `y`: Tilt (more 3D, flatter), Turn (left,
-/// right) and Orbit (a drag turns and tilts the view instead of panning), to look at 3D models
-/// from any side with a finger or a mouse alone.
+/// The 3D view buttons under the zoom buttons, from `y`: Tilt (more 3D) and Orbit (a drag turns
+/// and tilts the view instead of panning, flatter too), to look at 3D models from any side with a
+/// finger or a mouse alone.
 fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t: &Tokens, mut y: f32) {
     let now = ui.input(|i| i.time);
     let dt = f64::from(ui.input(|i| i.stable_dt)).clamp(0.0, 0.1);
     let held_for = ui.input(|i| i.pointer.press_start_time()).map_or(0.0, |s| now - s);
-    for (icon, tip, tilt, turn) in [
-        ("tilt_more", "Tilt: more 3D (hold to keep tilting)", 1.0, 0.0),
-        ("tilt_less", "Tilt: flatter (hold to keep tilting)", -1.0, 0.0),
-        ("turn_left", "Turn left (hold to keep turning)", 0.0, -1.0),
-        ("turn_right", "Turn right (hold to keep turning)", 0.0, 1.0),
-    ] {
+    // Tilt and Orbit only: Orbit's drag turns the view and tilts it either way, flatter included.
+    {
+        let (icon, tip) = ("tilt_more", "Tilt: more 3D (hold to keep tilting)");
         if y + 32.0 > rect.max.y - 60.0 {
             return;
         }
@@ -4271,8 +4268,7 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
             0.0
         };
         if step > 0.0 {
-            tilt_by(app, tilt * step);
-            turn_by(app, turn * step);
+            tilt_by(app, step);
             app.map.camera_moved = true;
             app.map.last_interaction = now;
             app.map.popup = None;
