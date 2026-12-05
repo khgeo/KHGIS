@@ -310,4 +310,3 @@ impl RecoveryStore for WebStore {
         self.inner.borrow_mut().wake = Some(Rc::from(wake as Box<dyn Fn()>));
     }
 }
-

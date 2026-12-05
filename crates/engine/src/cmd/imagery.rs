@@ -1995,8 +1995,18 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                     // One empty band: only its grid is used.
                     let empty = vec![vec![NODATA; (w * h) as usize]];
                     Some(
-                        Raster::unmeasured("grid", w as u32, h as u32, empty, gt, r.crs, Some(f64::from(NODATA)), ColorHint::Gray, "Float32")
-                            .map_err(|e| e.to_string())?,
+                        Raster::unmeasured(
+                            "grid",
+                            w as u32,
+                            h as u32,
+                            empty,
+                            gt,
+                            r.crs,
+                            Some(f64::from(NODATA)),
+                            ColorHint::Gray,
+                            "Float32",
+                        )
+                        .map_err(|e| e.to_string())?,
                     )
                 }
             };

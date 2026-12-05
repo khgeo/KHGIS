@@ -750,7 +750,11 @@ fn setup_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &crate:
             egui::Grid::new("gee_bridge_grid").num_columns(2).show(ui, |ui| {
                 let l = ui.label(tl!("Address"));
                 *changed |= ui
-                    .add(egui::TextEdit::singleline(&mut app.ui.gee.url).hint_text("https://khgis-gee-bridge-….run.app").desired_width(260.0))
+                    .add(
+                        egui::TextEdit::singleline(&mut app.ui.gee.url)
+                            .hint_text("https://khgis-gee-bridge-….run.app")
+                            .desired_width(260.0),
+                    )
                     .labelled_by(l.id)
                     .changed();
                 ui.end_row();
@@ -775,12 +779,15 @@ fn setup_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &crate:
             fields(ui, &mut changed);
         } else {
             ui.label(
-                egui::RichText::new(tl!("Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect."))
-                    .color(t.text_dim),
+                egui::RichText::new(tl!(
+                    "Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect."
+                ))
+                .color(t.text_dim),
             );
-            egui::CollapsingHeader::new(tl!("Another bridge")).id_salt("gee_other_bridge").default_open(own_open).show(ui, |ui| {
-                fields(ui, &mut changed)
-            });
+            egui::CollapsingHeader::new(tl!("Another bridge"))
+                .id_salt("gee_other_bridge")
+                .default_open(own_open)
+                .show(ui, |ui| fields(ui, &mut changed));
         }
         if changed {
             store(app);
@@ -1011,7 +1018,7 @@ fn sample_rows(app: &RustGisApp) -> Vec<(usize, f64, f64, i64, String, String)> 
     let (Some(ci), ui_, hi) = (ds.field_index("class_code"), ds.field_index("use"), ds.field_index("wc_hint")) else { return Vec::new() };
     (0..ds.features.len())
         .filter_map(|r| {
-            let c = match ds.features.get(r)?.geometry.as_ref()? {
+            let c = match ds.features.geometry(r)? {
                 rustgis_engine::data::Geometry::Point(c) => *c,
                 _ => return None,
             };

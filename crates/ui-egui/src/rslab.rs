@@ -910,12 +910,7 @@ pub(crate) fn pieces((b, w, h): ([f64; 4], u32, u32)) -> Vec<([f64; 4], u32, u32
         let (r0, r1) = (cut(h, j, ny), cut(h, j + 1, ny));
         for i in 0..nx {
             let (c0, c1) = (cut(w, i, nx), cut(w, i + 1, nx));
-            let bx = [
-                b[0] + f64::from(c0) * dx,
-                b[3] - f64::from(r1) * dy,
-                b[0] + f64::from(c1) * dx,
-                b[3] - f64::from(r0) * dy,
-            ];
+            let bx = [b[0] + f64::from(c0) * dx, b[3] - f64::from(r1) * dy, b[0] + f64::from(c1) * dx, b[3] - f64::from(r0) * dy];
             out.push((bx, c1 - c0, r1 - r0));
         }
     }
@@ -1066,7 +1061,8 @@ pub(crate) fn start_chain(app: &mut RustGisApp, title: String, steps: Vec<Step>,
         return say(app, false, tl!("Another step is still running: wait for it, or cancel it.").to_string());
     }
     let total = steps.len();
-    app.ui.rslab.chain = Some(Chain { place: None, title, steps: steps.into(), waiting: None, done: 0, total, finished, retried: Vec::new() });
+    app.ui.rslab.chain =
+        Some(Chain { place: None, title, steps: steps.into(), waiting: None, done: 0, total, finished, retried: Vec::new() });
 }
 
 pub(crate) fn layer_ready(app: &RustGisApp, name: &str) -> bool {
@@ -1241,7 +1237,10 @@ pub(crate) fn download(app: &mut RustGisApp) {
         say(
             app,
             false,
-            crate::i18n::fmt("{n} items cover the area; the first {k} are read.", &[("n", &items.len().to_string()), ("k", &read.to_string())]),
+            crate::i18n::fmt(
+                "{n} items cover the area; the first {k} are read.",
+                &[("n", &items.len().to_string()), ("k", &read.to_string())],
+            ),
         );
     }
     if filled {
@@ -3620,7 +3619,9 @@ mod tests {
     fn the_method_that_made_the_class_map_is_kept() {
         let st = State { class_map: "S2_kmeans6".into(), class_map_from: "clusters".into(), ..State::default() };
         assert_eq!(restored(Some(&saved(&st))).class_map_from, "clusters");
-        for (name, from) in [("S2_isodata8_labelled", "clusters"), ("S2_randomForest", "supervised"), ("S2_landcover", "supervised"), ("WorldCover", "")] {
+        for (name, from) in
+            [("S2_isodata8_labelled", "clusters"), ("S2_randomForest", "supervised"), ("S2_landcover", "supervised"), ("WorldCover", "")]
+        {
             let mut v = saved(&State::default());
             v["classMap"] = serde_json::json!(name);
             v.as_object_mut().map(|m| m.remove("classMapFrom"));
