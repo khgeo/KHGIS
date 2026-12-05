@@ -253,6 +253,46 @@ fn copied(r: &Raster) -> Result<Vec<Vec<f32>>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Where a merge's piece lands on the result's grid.
+enum Window {
+    /// All of it (a piece in other coordinates).
+    Whole,
+    /// The cells from this column and row, with an empty raster on them to resample it onto.
+    Part(usize, usize, Box<Raster>),
+    /// None of it.
+    Off,
+}
+
+/// The cells of `grid` a merge's piece covers, snapped to them.
+fn piece_window(src: &Raster, grid: &Raster) -> Result<Window, String> {
+    let (s, g) = (&src.transform, &grid.transform);
+    if src.crs != grid.crs || s.pixel_height >= 0.0 || g.pixel_height >= 0.0 || s.pixel_width <= 0.0 || g.pixel_width <= 0.0 {
+        return Ok(Window::Whole);
+    }
+    // Snapped to the grid's cells, a hair inside so a piece on the cells takes no extra one.
+    let col = |x: f64| (x - g.origin_x) / g.pixel_width;
+    let row = |y: f64| (y - g.origin_y) / g.pixel_height;
+    let (gw, gh) = (f64::from(grid.width), f64::from(grid.height));
+    let c0 = (col(s.origin_x) + 1e-6).floor().clamp(0.0, gw);
+    let c1 = (col(s.origin_x + f64::from(src.width) * s.pixel_width) - 1e-6).ceil().clamp(0.0, gw);
+    let r0 = (row(s.origin_y) + 1e-6).floor().clamp(0.0, gh);
+    let r1 = (row(s.origin_y + f64::from(src.height) * s.pixel_height) - 1e-6).ceil().clamp(0.0, gh);
+    let (w, h) = ((c1 - c0).max(0.0) as u32, (r1 - r0).max(0.0) as u32);
+    let gt = GeoTransform {
+        origin_x: g.origin_x + c0 * g.pixel_width,
+        origin_y: g.origin_y + r0 * g.pixel_height,
+        pixel_width: g.pixel_width,
+        pixel_height: g.pixel_height,
+    };
+    if w == 0 || h == 0 {
+        return Ok(Window::Off);
+    }
+    let empty = vec![vec![NODATA; w as usize * h as usize]];
+    let on = Raster::unmeasured("window", w, h, empty, gt, grid.crs, Some(f64::from(NODATA)), ColorHint::Gray, "Float32")
+        .map_err(|e| e.to_string())?;
+    Ok(Window::Part(c0 as usize, r0 as usize, Box::new(on)))
+}
+
 fn rebuild(r: &Raster, transform: GeoTransform, crs: Crs, bands: Vec<Vec<f32>>) -> Result<Raster, String> {
     let mut out = Raster::new(r.name.clone(), r.width, r.height, bands, transform, crs, r.nodata, r.color.clone(), r.data_type.clone())
         .map_err(|e| e.to_string())?;
@@ -1986,20 +2026,36 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                 let mut labels = Vec::with_capacity(total);
                 let mut masked_share: Option<f64> = None;
                 if merge {
-                    // Each piece's flagged pixels, on the result's grid.
+                    // Each piece on the part of the grid it covers (a tile read over its part of
+                    // the area), so what is held is what was read; the whole grid for a piece in
+                    // other coordinates.
+                    let windows: Vec<Window> = inputs.iter().map(|src| piece_window(src, grid)).collect::<Result<_, _>>()?;
+                    let place = |k: usize| match &windows[k] {
+                        Window::Whole => Some((0, 0, grid)),
+                        Window::Part(c, r, on) => Some((*c, *r, on.as_ref())),
+                        Window::Off => None,
+                    };
+                    // Each piece's flagged pixels, on its window.
                     let mut flags: Vec<Vec<bool>> = Vec::new();
                     if let Some(mb) = mask_band {
-                        for src in &inputs {
-                            stop()?;
-                            flags.push(rasterops::resample_to(src, mb, grid)?.into_iter().map(&masked).collect());
-                        }
-                    }
-                    let (mut dropped, mut total_px) = (0usize, 0usize);
-                    for b in (0..r.bands.len()).filter(|b| Some(*b) != mask_band) {
-                        let mut pieces: Vec<Vec<f32>> = Vec::new();
                         for (k, src) in inputs.iter().enumerate() {
                             stop()?;
-                            let mut got: Vec<f32> = rasterops::resample_to(src, b, grid)?.into_iter().map(value).collect();
+                            let on = place(k).map(|p| p.2);
+                            flags.push(match on {
+                                Some(on) => rasterops::resample_to(src, mb, on)?.into_iter().map(&masked).collect(),
+                                None => Vec::new(),
+                            });
+                        }
+                    }
+                    let (gw, gh) = (grid.width as usize, grid.height as usize);
+                    let (mut dropped, mut total_px) = (0usize, 0usize);
+                    for b in (0..r.bands.len()).filter(|b| Some(*b) != mask_band) {
+                        // (first column, first row, columns, values) of each piece.
+                        let mut pieces: Vec<(usize, usize, usize, Vec<f32>)> = Vec::new();
+                        for (k, src) in inputs.iter().enumerate() {
+                            stop()?;
+                            let Some((c0, r0, on)) = place(k) else { continue };
+                            let mut got: Vec<f32> = rasterops::resample_to(src, b, on)?.into_iter().map(value).collect();
                             if let Some(f) = flags.get(k) {
                                 for (g, m) in got.iter_mut().zip(f) {
                                     if *m && *g != NODATA {
@@ -2013,22 +2069,38 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                             if b == 0 {
                                 total_px += got.len();
                             }
-                            pieces.push(got);
+                            pieces.push((c0, r0, on.width as usize, got));
                         }
-                        let n = pieces.first().map_or(0, Vec::len);
-                        let mut acc = vec![NODATA; n];
-                        let mut vals = Vec::with_capacity(pieces.len());
-                        for (i, a) in acc.iter_mut().enumerate() {
-                            vals.clear();
-                            vals.extend(pieces.iter().filter_map(|pc| pc.get(i).copied().filter(|v| *v != NODATA)));
-                            if median {
+                        let mut acc = vec![NODATA; gw * gh];
+                        if median {
+                            let mut vals = Vec::with_capacity(pieces.len());
+                            for (i, a) in acc.iter_mut().enumerate() {
+                                let (col, row) = (i % gw, i / gw);
+                                vals.clear();
+                                for (c0, r0, w, d) in &pieces {
+                                    if col >= *c0
+                                        && row >= *r0
+                                        && col - c0 < *w
+                                        && let Some(v) = d.get((row - r0) * w + (col - c0)).filter(|v| **v != NODATA)
+                                    {
+                                        vals.push(*v);
+                                    }
+                                }
                                 vals.sort_by(f32::total_cmp);
                                 if !vals.is_empty() {
                                     let m = vals.len() / 2;
                                     *a = if vals.len() % 2 == 1 { vals[m] } else { (vals[m - 1] + vals[m]) / 2.0 };
                                 }
-                            } else if let Some(v) = vals.first() {
-                                *a = *v;
+                            }
+                        } else {
+                            // The first piece with a value, in order.
+                            for (c0, r0, w, d) in &pieces {
+                                for (j, v) in d.iter().enumerate().filter(|(_, v)| **v != NODATA) {
+                                    let at = (r0 + j / w) * gw + c0 + j % w;
+                                    if let Some(a) = acc.get_mut(at).filter(|a| **a == NODATA) {
+                                        *a = *v;
+                                    }
+                                }
                             }
                         }
                         bands.push(acc);

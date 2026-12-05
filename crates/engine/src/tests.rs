@@ -66362,7 +66362,9 @@ fn merge_puts_pieces_on_the_whole_grid() {
     let mut s = Session::new(Project::default());
     let mut names = Vec::new();
     // Two pieces of a 4 × 2 grid from 104.000: the west half and the east half.
-    for (file, x0, values) in [("w.asc", "104.000", "1 2\n5 6"), ("e.asc", "104.002", "3 4\n7 8")] {
+    for (file, x0, values) in
+        [("w.asc", "104.000", "1 2\n5 6"), ("e.asc", "104.002", "3 4\n7 8"), ("m.asc", "104.001", "10 10\n10 10"), ("off.asc", "105", "9 9\n9 9")]
+    {
         let path = dir.join(file);
         std::fs::write(&path, format!("ncols 2\nnrows 2\nxllcorner {x0}\nyllcorner 11\ncellsize 0.001\n{values}")).unwrap();
         let id = s.run("layer.addData", &json!({"path": path})).unwrap()["layer"].as_u64().unwrap();
@@ -66372,6 +66374,16 @@ fn merge_puts_pieces_on_the_whole_grid() {
     s.run("raster.process", &json!({"layer": names[0], "operation": "merge", "layers": [names[1]], "grid": grid, "name": "whole"})).unwrap();
     let m = s.map().layer_by_name("whole").and_then(|l| l.raster.as_ref()?.data.clone()).unwrap();
     assert_eq!((m.width, m.height), (4, 2));
+    assert_eq!(m.bands[0].data, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
+    // Overlapping pieces (two dates) as their median, each held on its own cells; a piece off the
+    // grid adds nothing.
+    let layers = [&names[1], &names[2], &names[3]];
+    s.run("raster.process", &json!({"layer": names[0], "operation": "merge", "layers": layers, "grid": grid, "combine": "median", "name": "med"}))
+        .unwrap();
+    let m = s.map().layer_by_name("med").and_then(|l| l.raster.as_ref()?.data.clone()).unwrap();
+    assert_eq!(m.bands[0].data, vec![1.0, 6.0, 6.5, 4.0, 5.0, 8.0, 8.5, 8.0]);
+    s.run("raster.process", &json!({"layer": names[0], "operation": "merge", "layers": layers, "grid": grid, "name": "first"})).unwrap();
+    let m = s.map().layer_by_name("first").and_then(|l| l.raster.as_ref()?.data.clone()).unwrap();
     assert_eq!(m.bands[0].data, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
     let e = s.run("raster.process", &json!({"layer": names[0], "operation": "stack", "layers": [names[1]], "grid": grid})).unwrap_err();
     assert!(e.contains("grid goes with merge"), "{e}");

@@ -875,6 +875,32 @@ pub(crate) fn window(bbox: [f64; 4], (w, h): (u32, u32), item: Option<[f64; 4]>)
     Some((b, (c1 - c0) as u32, (r1 - r0) as u32))
 }
 
+/// The longest side of one download, in cells: an image of seven bands is at most some 15 MB.
+pub(crate) const PIECE_SIDE: u32 = 1024;
+
+/// A window of the grid (its box and columns and rows) in pieces of at most [`PIECE_SIDE`] cells
+/// a side, as even as can be, on the same cells.
+pub(crate) fn pieces((b, w, h): ([f64; 4], u32, u32)) -> Vec<([f64; 4], u32, u32)> {
+    let (nx, ny) = (w.div_ceil(PIECE_SIDE).max(1), h.div_ceil(PIECE_SIDE).max(1));
+    let (dx, dy) = ((b[2] - b[0]) / f64::from(w), (b[3] - b[1]) / f64::from(h));
+    let cut = |n: u32, k: u32, of: u32| n * k / of;
+    let mut out = Vec::new();
+    for j in 0..ny {
+        let (r0, r1) = (cut(h, j, ny), cut(h, j + 1, ny));
+        for i in 0..nx {
+            let (c0, c1) = (cut(w, i, nx), cut(w, i + 1, nx));
+            let bx = [
+                b[0] + f64::from(c0) * dx,
+                b[3] - f64::from(r1) * dy,
+                b[0] + f64::from(c1) * dx,
+                b[3] - f64::from(r0) * dy,
+            ];
+            out.push((bx, c1 - c0, r1 - r0));
+        }
+    }
+    out
+}
+
 /// One item's image over `bbox`: its assets, clipped and stacked by the data API.
 pub(crate) fn image_url(dataset: Dataset, item: &str, bbox: [f64; 4], w: u32, h: u32, mask: bool) -> String {
     let assets: String = dataset.assets(mask).iter().map(|a| format!("&assets={a}")).collect();
@@ -1271,20 +1297,23 @@ pub(crate) fn image_steps(
     let (scale, offset) = items.first().map_or((1.0, 0.0), |i| (i.1, i.2));
     let mut steps = Vec::new();
     let mut parts = Vec::new();
-    for (k, (item, _, _, item_box)) in items.iter().take(MAX_ITEMS).enumerate() {
-        let part = format!("{image}_part{}", k + 1);
-        // Only the item's part of the area, on the area's grid: a tile at the corner of a
-        // province is a corner's download, not the province's.
-        let Some((window, ww, wh)) = window(a.bbox, (w, h), *item_box) else { continue };
-        let url = image_url(ds, item, window, ww, wh, mask);
-        steps.push(Step {
-            command: "ui.addUrl".into(),
-            params: json!({"url": url, "name": part, "whole": true}),
-            makes: Some(part.clone()),
-            background: false,
-            keep: None,
-        });
-        parts.push(part);
+    for (item, _, _, item_box) in items.iter().take(MAX_ITEMS) {
+        // Only the item's part of the area, on the area's grid (a tile at the corner of a
+        // province is a corner's download, not the province's), in pieces of at most
+        // PIECE_SIDE cells a side: each a download a slow connection carries through.
+        let Some(window) = window(a.bbox, (w, h), *item_box) else { continue };
+        for (piece, pw, ph) in pieces(window) {
+            let part = format!("{image}_part{}", parts.len() + 1);
+            let url = image_url(ds, item, piece, pw, ph, mask);
+            steps.push(Step {
+                command: "ui.addUrl".into(),
+                params: json!({"url": url, "name": part, "whole": true}),
+                makes: Some(part.clone()),
+                background: false,
+                keep: None,
+            });
+            parts.push(part);
+        }
     }
     let merged = if clip { full.clone() } else { image.to_string() };
     let (first_part, rest) = parts.split_first().map(|(f, r)| (f.clone(), r.to_vec())).unwrap_or_default();
@@ -3527,6 +3556,13 @@ mod tests {
         assert_eq!((b, w, h), ([102.0, 10.0, 103.0, 11.0], 1, 1));
         assert!(window(bbox, (4, 2), Some([90.0, 0.0, 95.0, 5.0])).is_none());
         assert_eq!(window(bbox, (4, 2), None), Some((bbox, 4, 2)));
+        // A window over PIECE_SIDE is read in even pieces that tile it exactly.
+        let p = pieces(([100.0, 10.0, 103.0, 12.0], 3000, 2000));
+        assert_eq!(p.len(), 6);
+        assert!(p.iter().all(|(_, w, h)| *w <= PIECE_SIDE && *h <= PIECE_SIDE));
+        assert_eq!(p.iter().map(|(_, w, h)| u64::from(*w) * u64::from(*h)).sum::<u64>(), 6_000_000);
+        assert_eq!((p[0].0, p[0].1, p[0].2), ([100.0, 11.0, 101.0, 12.0], 1000, 1000));
+        assert_eq!(pieces(([0.0, 0.0, 1.0, 1.0], 500, 300)).len(), 1);
     }
 
     /// What made the class map is kept with the project, and an older project's is told from
