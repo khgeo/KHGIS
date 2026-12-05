@@ -21,26 +21,34 @@ In KHGIS, the GEE LULC panel's **Setup** tab: bridge address `http://localhost:8
 
 ## Cloud Run (for the web app and every student)
 
-```sh
-# once: a registry and the service account
-gcloud artifacts repositories create khgis --repository-format docker --location asia-southeast1 --project gee-geotech
-gcloud iam service-accounts create khgis-gee --project gee-geotech
-gcloud projects add-iam-policy-binding gee-geotech \
-  --member serviceAccount:khgis-gee@gee-geotech.iam.gserviceaccount.com --role roles/earthengine.writer
-gcloud projects add-iam-policy-binding gee-geotech \
-  --member serviceAccount:khgis-gee@gee-geotech.iam.gserviceaccount.com --role roles/serviceusage.serviceUsageConsumer
+Once, in Google Cloud Shell (https://shell.cloud.google.com, signed in with the account that owns
+the project; nothing to install), about ten minutes:
 
-# from the repository root, each time the bridge changes
-gcloud builds submit --project gee-geotech --config packaging/gee-bridge/cloudbuild.yaml .
-gcloud run deploy khgis-gee-bridge --image asia-southeast1-docker.pkg.dev/gee-geotech/khgis/gee-bridge \
-  --project gee-geotech --region asia-southeast1 --memory 1Gi --cpu 1 --timeout 900 --allow-unauthenticated \
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/khgeo/KHGIS && cd KHGIS
+git sparse-checkout set packaging/gee-bridge
+gcloud config set project gee-geotech
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com earthengine.googleapis.com
+gcloud iam service-accounts create khgis-gee --display-name "KHGIS GEE bridge"
+for role in roles/earthengine.writer roles/serviceusage.serviceUsageConsumer; do
+  gcloud projects add-iam-policy-binding gee-geotech --condition=None \
+    --member serviceAccount:khgis-gee@gee-geotech.iam.gserviceaccount.com --role $role
+done
+gcloud run deploy khgis-gee-bridge --source packaging/gee-bridge \
+  --region asia-southeast1 --memory 1Gi --cpu 1 --timeout 900 --allow-unauthenticated \
   --service-account khgis-gee@gee-geotech.iam.gserviceaccount.com \
   --set-env-vars EE_PROJECT=gee-geotech,KHGIS_BRIDGE_ORIGINS=https://khgeo.github.io
 ```
 
-The service account needs the **Earth Engine Resource Writer** (or Viewer) role on the project and
-the project must be registered for Earth Engine. Enter the service's URL in the panel's
-**Setup** tab.
+(If it asks to create an Artifact Registry repository, answer yes.) The last line prints the
+service's URL. Built into KHGIS as `DEFAULT_BRIDGE` in `crates/ui-egui/src/geelulc.rs`, Setup is
+just **Connect** for everyone; otherwise enter it in the panel's **Setup** tab. Run the last command
+again whenever the bridge changes.
+
+The project must be registered for Earth Engine (noncommercial use is free); the service account
+has the Earth Engine Resource Writer role. Everyone who reaches the bridge computes on this
+project's Earth Engine quota: `KHGIS_BRIDGE_ORIGINS` keeps other websites' pages from using it,
+and `KHGIS_BRIDGE_TOKEN` (given to your students) keeps everyone else out.
 
 ## Settings (environment)
 

@@ -2500,3 +2500,6 @@ short	ខ្វះ
 ± 95% (ha)	± 95% (ហិកតា)
 {why} (tried twice): try again, or a smaller area.	{why} (បានព្យាយាមពីរដង)៖ សូមព្យាយាមម្ដងទៀត ឬជ្រើសតំបន់តូចជាង។
 A download was cut off: trying it again.	ការទាញយកមួយត្រូវបានកាត់ផ្ដាច់៖ កំពុងព្យាយាមម្ដងទៀត។
+KHGIS has no Python, so the toolkit's Earth Engine work runs in the KHGIS GEE bridge, which signs in to Earth Engine for everyone. No bridge is built into this KHGIS yet: enter the address of one that is running (on Cloud Run, or this computer).	KHGIS គ្មាន Python ទេ ដូច្នេះការងារ Earth Engine របស់ឧបករណ៍នេះដំណើរការក្នុងស្ពាន GEE របស់ KHGIS ដែលចូលគណនី Earth Engine ជំនួសអ្នកទាំងអស់គ្នា។ KHGIS នេះមិនទាន់មានស្ពានភ្ជាប់មកជាមួយនៅឡើយទេ៖ សូមបញ្ចូលអាសយដ្ឋានស្ពានមួយដែលកំពុងដំណើរការ (នៅលើ Cloud Run ឬកុំព្យូទ័រនេះ)។
+Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect.	Earth Engine តាមរយៈស្ពានរបស់ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ៖ មិនចាំបាច់មានគណនី Google ឬចូលគណនីទេ។ ចុច ភ្ជាប់។
+Another bridge	ស្ពានផ្សេង

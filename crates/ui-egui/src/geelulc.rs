@@ -22,6 +22,10 @@ use crate::rsclasses::ClassDef;
 use crate::rslab::{action, area, section};
 use crate::{RustGisApp, Slot};
 
+/// The Geoinformatics and Research Lab's bridge on Cloud Run, used when no other address is
+/// given: with it set, Setup is just Connect. Empty until the lab's bridge is deployed.
+const DEFAULT_BRIDGE: &str = "";
+
 /// The pref the bridge's address and token are kept in.
 const PREF: &str = "gee_lulc_bridge";
 
@@ -393,7 +397,8 @@ fn store(app: &RustGisApp) {
 }
 
 fn base(app: &RustGisApp) -> String {
-    app.ui.gee.url.trim().trim_end_matches('/').to_string()
+    let own = app.ui.gee.url.trim();
+    if own.is_empty() { DEFAULT_BRIDGE } else { own }.trim_end_matches('/').to_string()
 }
 
 /// A request to the bridge: `GET path`, or `POST path` with a JSON body.
@@ -721,30 +726,44 @@ fn busy(app: &RustGisApp) -> bool {
 fn setup_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &crate::theme::Tokens) {
     let ok = matches!(app.ui.gee.connected, Some(Ok(_)));
     section(ui, t, 1, "Connect the GEE bridge", !ok, ok, |ui| {
-        ui.label(
-            egui::RichText::new(tl!("The toolkit runs on Google Earth Engine through the KHGIS GEE bridge: a small service on Cloud Run (for the web app and every student) or on this computer. Its address and token come from whoever runs it."))
-                .color(t.text_dim),
-        );
         let mut changed = false;
-        egui::Grid::new("gee_bridge_grid").num_columns(2).show(ui, |ui| {
-            let l = ui.label(tl!("Address"));
-            changed |= ui
-                .add(egui::TextEdit::singleline(&mut app.ui.gee.url).hint_text("https://khgis-gee-bridge-….run.app").desired_width(260.0))
-                .labelled_by(l.id)
-                .changed();
-            ui.end_row();
-            let l = ui.label(tl!("Token"));
-            changed |= ui
-                .add(
-                    egui::TextEdit::singleline(&mut app.ui.gee.token)
-                        .password(true)
-                        .hint_text(tl!("if the bridge has one"))
-                        .desired_width(260.0),
-                )
-                .labelled_by(l.id)
-                .changed();
-            ui.end_row();
-        });
+        let own_open = !app.ui.gee.url.trim().is_empty();
+        let mut fields = |ui: &mut Ui, changed: &mut bool| {
+            egui::Grid::new("gee_bridge_grid").num_columns(2).show(ui, |ui| {
+                let l = ui.label(tl!("Address"));
+                *changed |= ui
+                    .add(egui::TextEdit::singleline(&mut app.ui.gee.url).hint_text("https://khgis-gee-bridge-….run.app").desired_width(260.0))
+                    .labelled_by(l.id)
+                    .changed();
+                ui.end_row();
+                let l = ui.label(tl!("Token"));
+                *changed |= ui
+                    .add(
+                        egui::TextEdit::singleline(&mut app.ui.gee.token)
+                            .password(true)
+                            .hint_text(tl!("if the bridge has one"))
+                            .desired_width(260.0),
+                    )
+                    .labelled_by(l.id)
+                    .changed();
+                ui.end_row();
+            });
+        };
+        if DEFAULT_BRIDGE.is_empty() {
+            ui.label(
+                egui::RichText::new(tl!("KHGIS has no Python, so the toolkit's Earth Engine work runs in the KHGIS GEE bridge, which signs in to Earth Engine for everyone. No bridge is built into this KHGIS yet: enter the address of one that is running (on Cloud Run, or this computer)."))
+                    .color(t.text_dim),
+            );
+            fields(ui, &mut changed);
+        } else {
+            ui.label(
+                egui::RichText::new(tl!("Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect."))
+                    .color(t.text_dim),
+            );
+            egui::CollapsingHeader::new(tl!("Another bridge")).id_salt("gee_other_bridge").default_open(own_open).show(ui, |ui| {
+                fields(ui, &mut changed)
+            });
+        }
         if changed {
             store(app);
             app.ui.gee.connected = None;
