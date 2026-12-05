@@ -47,7 +47,7 @@ impl Plane {
     fn back(&self, p: [f64; 2]) -> Coord {
         Coord::new(self.o.x + p[0] / self.kx, self.o.y + p[1] / self.ky)
     }
-    fn poly(&self, p: &Poly) -> Vec<Vec<Coord>> {
+    fn poly(&self, p: &[siteplan::Ring]) -> Vec<Vec<Coord>> {
         p.iter()
             .map(|r| {
                 let mut ring: Vec<Coord> = r.iter().map(|q| self.back(*q)).collect();
@@ -205,7 +205,7 @@ fn plan(s: &mut Session, p: &Value) -> CmdResult {
     let sites: Vec<Vec<Poly>> =
         parts.iter().map(|poly| vec![poly.iter().map(|r| r.iter().map(|c| plane.to(*c)).collect()).collect()]).collect();
     let cap = if parking { MAX_PARKING_AREA } else { MAX_LOTS_AREA };
-    if let Some(big) = sites.iter().map(|s| area(s)).find(|a| *a > cap) {
+    if let Some(big) = sites.iter().map(Vec::as_slice).map(area).find(|a| *a > cap) {
         return Err(format!(
             "a parcel of {:.0} ha is more than the {:.0} ha planned at once as {}: draw a smaller site, or split it into parcels",
             big / 10_000.0,
@@ -260,7 +260,7 @@ fn plan(s: &mut Session, p: &Value) -> CmdResult {
                 let built = day(1 + (k / step) as i64);
                 by_kind[st.kind as usize] += 1;
                 stalls.push(
-                    Some(Geometry::Polygon(vec![plane.poly(&vec![st.ring.clone()])])),
+                    Some(Geometry::Polygon(vec![plane.poly(std::slice::from_ref(&st.ring))])),
                     vec![Attr::Int(parcel), Attr::Int(k as i64 + 1), Attr::Text(st.kind.name().into()), Attr::Float(st.heading), built],
                 );
                 if st.kind == siteplan::StallKind::Standard && rng.next() < cars_share {
@@ -345,7 +345,7 @@ fn plan(s: &mut Session, p: &Value) -> CmdResult {
             for h in &pl.houses {
                 let block = pl.lots.get(h.lot).map_or(0, |l| l.block as i64);
                 houses.push(
-                    Some(Geometry::Polygon(vec![plane.poly(&vec![h.ring.clone()])])),
+                    Some(Geometry::Polygon(vec![plane.poly(std::slice::from_ref(&h.ring))])),
                     vec![
                         Attr::Int(parcel),
                         Attr::Int(first + h.lot as i64 + 1),

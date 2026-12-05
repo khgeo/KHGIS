@@ -517,7 +517,7 @@ fn stalls_at(usable: &[Poly], inner: &[Poly], p: &ParkParams, orientation: f64, 
             let into = if front > back { 1.0 } else { -1.0 };
             let mut u = u0 - lean.abs() - pitch;
             while u < u1 + pitch {
-                let ring = vec![[u, front], [u + pitch, front], [u + pitch + lean, back], [u + lean, back]];
+                let ring = [[u, front], [u + pitch, front], [u + pitch + lean, back], [u + lean, back]];
                 let reach = [u + pitch / 2.0, front + into * p.aisle / 2.0];
                 if ring.iter().all(|q| inside(&inner_f, *q)) && inside(&usable_f, reach) {
                     let center = [u + pitch / 2.0 + lean / 2.0, (front + back) / 2.0];
