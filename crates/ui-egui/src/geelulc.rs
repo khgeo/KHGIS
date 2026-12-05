@@ -23,8 +23,8 @@ use crate::rslab::{action, area, section};
 use crate::{RustGisApp, Slot};
 
 /// The Geoinformatics and Research Lab's bridge on Cloud Run, used when no other address is
-/// given: with it set, Setup is just Connect. Empty until the lab's bridge is deployed.
-const DEFAULT_BRIDGE: &str = "";
+/// given: with it set, Setup is just Connect (gee-geotech, asia-southeast1).
+const DEFAULT_BRIDGE: &str = "https://khgis-gee-bridge-425364258325.asia-southeast1.run.app";
 
 /// The pref the bridge's address and token are kept in.
 const PREF: &str = "gee_lulc_bridge";
