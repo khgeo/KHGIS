@@ -38,6 +38,8 @@ mod shppick;
 mod web;
 #[cfg(target_arch = "wasm32")]
 mod webfolders;
+#[cfg(target_arch = "wasm32")]
+mod webrecovery;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {

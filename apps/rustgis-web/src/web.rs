@@ -118,6 +118,9 @@ pub fn start() {
         // Inside another page (`?embed`) the page holds the work, so leaving it doesn't ask.
         let embedded = flag(&query(), "embed");
         let preview = shared_preview();
+        // Autosave's copies, listed (and the newest read) before the app starts, as its
+        // recovery offer asks for them at once. Not inside another page, nor for a shared preview.
+        let mut recovery = if embedded || preview { None } else { crate::webrecovery::open().await };
         if !embedded && let Err(e) = guard_unload(dirty.clone()) {
             log::error!("no unsaved-changes guard: {e}");
         }
@@ -149,6 +152,7 @@ pub fn start() {
                         cc.egui_ctx.clone(),
                         embedded,
                         preview,
+                        recovery.take(),
                     ));
                     app.embedded = embedded;
                     // Settings › Start-up, unless `?blank`, `?projection=EPSG:3010` (a preset id,
@@ -1269,7 +1273,15 @@ fn clipboard() -> Option<web_sys::Clipboard> {
 /// `?embed` and a pull request preview never touch browser storage: embedded, preferences aren't
 /// kept (the page that embeds the app holds the work) and plugin settings last for the visit; in a
 /// preview, both last for the visit.
-fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, embedded: bool, preview: bool) -> Services {
+fn services(
+    inbox: Inbox,
+    font_inbox: Inbox,
+    notes: Notes,
+    ctx: egui::Context,
+    embedded: bool,
+    preview: bool,
+    recovery: Option<crate::webrecovery::WebStore>,
+) -> Services {
     // Map tiles come through the browser's fetch (the app repaints when they arrive).
     rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_fetcher_with_origin(|url, ceiling, done, omit| {
         wasm_bindgen_futures::spawn_local(crate::request::handoff(
@@ -1362,8 +1374,8 @@ fn services(inbox: Inbox, font_inbox: Inbox, notes: Notes, ctx: egui::Context, e
         save_pref: Some(save_pref),
         // No keychain in the browser: script on the page could read anything stored (#754).
         secrets: None,
-        // No autosave in the browser yet: localStorage is too small for a project (#873).
-        recovery: None,
+        // Autosave: copies in the page's IndexedDB, one per tab (`webrecovery`).
+        recovery: recovery.map(|r| Box::new(r) as Box<dyn rustgis_ui_egui::RecoveryStore>),
         fetch_font: Some(Box::new(move |url: &str| {
             let (url, inbox, ctx) = (url.to_string(), font_sink.clone(), font_ctx.clone());
             let request = url.clone();

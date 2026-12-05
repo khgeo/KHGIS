@@ -94,6 +94,13 @@ does. It is kept in the `recovery` folder of the app's
 [data folder](../installation.md#settings-data-and-cache-folders), not beside your project.
 Saving, opening or starting another project, and choosing **Don't Save** when you quit remove it.
 
+The web app keeps one too, in the browser's own storage for the site (IndexedDB), one copy for
+each open tab, at the same interval. A copy is offered when KHGIS next opens after its tab was
+closed, reloaded or crashed with the work unsaved; the copy of a tab still open elsewhere is not.
+It stays in that browser on that computer only, so a project worth keeping is still saved (or a
+layer exported) to a file. It isn't kept inside another page (`?embed`) or in a shared preview,
+nor where the browser allows a site no storage (some private windows).
+
 If KHGIS crashes, is closed by the system or loses power, the next launch asks **Recover unsaved
 work?** and says how old the copy is.
 
