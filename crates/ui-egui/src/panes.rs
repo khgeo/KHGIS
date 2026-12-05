@@ -194,7 +194,7 @@ fn right_name(app: &RustGisApp, pane: RightPane) -> String {
 }
 
 /// Every right pane, for the QGIS layout's saved dock arrangement.
-pub(crate) const RIGHT_PANES: [RightPane; 31] = [
+pub(crate) const RIGHT_PANES: [RightPane; 32] = [
     RightPane::Geoprocessing,
     RightPane::Symbology,
     RightPane::History,
