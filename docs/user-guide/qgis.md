@@ -152,7 +152,8 @@ The **LEE RS Lab** panel (a tab beside Layer Styling; also **Raster › LEE RS L
 Cambodia menu) brings the LEE RS Lab QGIS plugin's lessons into KHGIS, so a class can do them in
 the browser with no QGIS installed. Slow steps run in the background on the desktop, with their
 progress and Cancel at the top of the lab; a run of steps (download, merge, clip…) goes one after
-another by itself.
+another by itself. Each step is a card: click its title (or the arrow before its number) to fold it to
+its title and back, so a long card, such as the clusters' list, stays out of the way.
 
 **1 Data**
 
@@ -191,6 +192,8 @@ plot (the density of two bands' values against each other).
   ![A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with the LEE RS Lab's histogram and feature space plot](../assets/screenshots/lee-enhance.jpg)
   <figcaption>2 Enhance: a multi-season Sentinel-2 stack of Chheu Teal commune (Battambang) in colour infrared, with a histogram and a feature space plot.</figcaption>
 </figure>
+
+![K-means clusters of Kong Pisei district named and merged into classes](../assets/screenshots/lee-classify.jpg)
 
 **3 Classify**
 
@@ -243,6 +246,10 @@ losses per class and the largest changes. Maps numbered differently (WorldCover 
 classification trained on it) are matched by class name. Image differencing (difference, ratio,
 percent) compares two images or indices.
 
+![Validation points, the error matrix and area-adjusted estimates](../assets/screenshots/lee-accuracy.jpg)
+
+![Five indices made by a script in 5 LEE](../assets/screenshots/lee-scripts.jpg)
+
 **5 LEE**: Earth-Engine-style scripts, as in LEE RS Lab, run here with no Python installed and
 no account. Ten examples (true colour and NDVI, water with MNDWI and Otsu, terrain, WorldCover
 statistics, land-cover change, burn severity dNBR, Sentinel-1 floods, K-means, surface water, an
@@ -272,6 +279,8 @@ formula), `select`, `rename`, `+ - * / **`, `add`, `subtract`, `multiply`, `divi
 Images are made only when needed (downloads and steps run in the background, then the script
 runs again from the top, with what it already made, printed or drew kept). **Save…** and **Open…** keep scripts as `.py` files; **API** lists what scripts can use. Not yet: `lambda`,
 `map` over a collection, `if`, `def` and `import`.
+
+![The A4 layout of Kong Pisei district's land cover](../assets/screenshots/lee-map.jpg)
 
 **6 Map**: the A4 layout with a title made from the area and the date (in Khmer, e.g.
 *ផែនទីការប្រើប្រាស់ដី និងគម្របដី ស្រុក/ខណ្ឌ … ខេត្ត… ឆ្នាំ២០២៥*), the **PDF report** (an A4

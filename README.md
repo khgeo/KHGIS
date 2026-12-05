@@ -36,16 +36,20 @@ A4 map — are single commands.
   </tr>
 </table>
 
-### LEE RS Lab: land cover of a commune, from imagery to map
+### LEE RS Lab: land cover, from imagery to map
 
 <table>
   <tr>
     <td width="50%"><img src="docs/assets/screenshots/lee-enhance.jpg" alt="A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with a histogram and a feature space plot"><br><sub><b>1–2 Data and Enhance.</b> A multi-season Sentinel-2 stack of Chheu Teal commune, Battambang, downloaded with no account, with a histogram and a feature space plot.</sub></td>
-    <td width="50%"><img src="docs/assets/screenshots/lee-classify.jpg" alt="A K-means classification of Chheu Teal commune labelled as forest, agriculture, built-up and water"><br><sub><b>3 Classify.</b> K-means clusters labelled into classes, then Random Forest trained with the magic wand.</sub></td>
+    <td width="50%"><img src="docs/assets/screenshots/lee-classify.jpg" alt="K-means clusters of Kong Pisei district labelled as forest, rice and cropland, built-up and water, over Esri World Imagery"><br><sub><b>3 Classify: clusters.</b> K-means clusters of Kong Pisei district, Kampong Speu, each with its seasonal profile and a hint, named and merged into classes.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/lee-accuracy.jpg" alt="A land cover map with validation points, an error matrix and area-adjusted estimates"><br><sub><b>Accuracy.</b> Validation points, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</sub></td>
-    <td><img src="docs/assets/screenshots/lee-map.jpg" alt="An A4 print layout titled LULC of Chheu Teal commune, 2026"><br><sub><b>6 Map.</b> The A4 layout, ready to print or save as PDF.</sub></td>
+    <td><img src="docs/assets/screenshots/lee-supervised.jpg" alt="A Random Forest land cover map of Kong Pisei district, with training classes drawn with the magic wand and the most important bands"><br><sub><b>3 Classify: Random Forest.</b> Training areas grown with the magic wand, the map, and the bands that mattered most (dry-season NDVI first).</sub></td>
+    <td><img src="docs/assets/screenshots/lee-accuracy.jpg" alt="Validation points over the land cover map, with an error matrix, kappa and area-adjusted estimates"><br><sub><b>Accuracy.</b> 250 validation points labelled one by one, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/lee-scripts.jpg" alt="EVI, SAVI, NDMI, NDBI and BSI layers made by an Earth-Engine-style script in the 5 LEE tab"><br><sub><b>5 LEE.</b> Earth-Engine-style scripts run with no Python installed: here five indices from one dry-season composite.</sub></td>
+    <td><img src="docs/assets/screenshots/lee-map.jpg" alt="An A4 print layout titled LULC map of Kong Pisei district, with a locator inset, legend, scale bar and sources"><br><sub><b>6 Map.</b> The A4 layout, with a locator inset, legend, scale bar and sources, ready to print or save as PDF.</sub></td>
   </tr>
 </table>
 

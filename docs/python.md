@@ -188,7 +188,7 @@ Engine actions are commands with an id and JSON parameters: the same ids the rib
 [command line](cli.md) and the [AI Assistant](user-guide/assistant.md) use.
 `Session.run(id, ...)` runs them, with parameters as keyword arguments, a positional dict, or
 both (keyword arguments win). It returns the decoded command result and raises
-`rustgis.RustGISError` when the command fails. UI-only commands (`ui.*`) need
+`rustgis.KHGISError` (also reachable as `rustgis.RustGISError`, its earlier name) when the command fails. UI-only commands (`ui.*`) need
 `Map.run_in_app`, as in the notebook example above.
 
 A command runs to its end before `run` returns, but not holding Python's interpreter lock (the

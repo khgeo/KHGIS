@@ -2504,3 +2504,5 @@ KHGIS has no Python, so the toolkit's Earth Engine work runs in the KHGIS GEE br
 Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect.	Earth Engine តាមរយៈស្ពានរបស់ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ៖ មិនចាំបាច់មានគណនី Google ឬចូលគណនីទេ។ ចុច ភ្ជាប់។
 Another bridge	ស្ពានផ្សេង
 The dates found cover {p}% of the area: search a longer period, or allow more cloud, for the rest.	កាលបរិច្ឆេទដែលរកឃើញគ្របដណ្ដប់ {p}% នៃតំបន់៖ សូមស្វែងរករយៈពេលវែងជាងនេះ ឬអនុញ្ញាតពពកច្រើនជាងនេះ សម្រាប់ផ្នែកដែលនៅសល់។
+Hide this step	លាក់ជំហាននេះ
+Show this step	បង្ហាញជំហាននេះ

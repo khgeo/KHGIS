@@ -6047,6 +6047,12 @@ fn attribution_inset_steps_round_the_labels_in_its_way() {
     let (b4, r4) = attribution_inset((200.0, 20.0), 180.0, &low);
     assert_eq!(b4, 0.0);
     assert!((crate::attribution_center(200.0, 180.0, r4) - 90.0).abs() < 1e-3, "{r4}");
+    // A credit wider than its map (a layout's locator inset) is drawn smaller to fit, not cut at
+    // both edges; never smaller than the least size.
+    assert_eq!(crate::attribution_fit(300.0, 200.0), crate::ATTRIBUTION_SIZE);
+    let fit = crate::attribution_fit(150.0, 284.0);
+    assert!(fit < crate::ATTRIBUTION_SIZE && 284.0 * fit / crate::ATTRIBUTION_SIZE <= 142.0 + 1e-3, "{fit}");
+    assert_eq!(crate::attribution_fit(20.0, 400.0), crate::ATTRIBUTION_MIN);
     // Wider than the frame: never left (it can't fit), above the label when there is room.
     let (b5, r5) = attribution_inset(size, 300.0, &side);
     assert_eq!((b5, r5), (b3, 0.0));

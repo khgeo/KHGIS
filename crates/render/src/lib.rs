@@ -10078,6 +10078,19 @@ pub(crate) fn attribution_text(attribution: &[String]) -> Option<(String, f32)> 
     Some((text, tw))
 }
 
+/// The smallest size a credit shrinks to on a narrow map.
+pub(crate) const ATTRIBUTION_MIN: f32 = 4.0;
+
+/// The size a credit `tw` points wide (at [`ATTRIBUTION_SIZE`]) is drawn at on a map `w` points
+/// wide: its own when it fits (with 8 points to spare), smaller to fit, down to
+/// [`ATTRIBUTION_MIN`].
+pub(crate) fn attribution_fit(w: f32, tw: f32) -> f32 {
+    if tw <= 0.0 || tw <= w - 8.0 {
+        return ATTRIBUTION_SIZE;
+    }
+    (ATTRIBUTION_SIZE * (w - 8.0).max(0.0) / tw).clamp(ATTRIBUTION_MIN.min(ATTRIBUTION_SIZE), ATTRIBUTION_SIZE)
+}
+
 /// Where [`draw_attribution`] centres a credit `tw` points wide across a canvas `w` points wide,
 /// `right` points further in from its right edge: one wider than the canvas is centred as if it
 /// were the canvas's width, so it runs past both edges.
@@ -10090,7 +10103,10 @@ pub(crate) fn attribution_center(w: f32, tw: f32, right: f32) -> f32 {
 pub(crate) fn draw_attribution(pm: &mut Canvas, attribution: &[String], ppp: f32, (bottom, right): (f32, f32)) {
     let (w, h) = (pm.width() as f32 / ppp, pm.height() as f32 / ppp);
     let Some((text, tw)) = attribution_text(attribution) else { return };
-    let size = ATTRIBUTION_SIZE;
+    // Smaller on a map too narrow for it (a layout's locator inset), so it reads whole rather than
+    // cut at both edges; never below ATTRIBUTION_MIN.
+    let size = attribution_fit(w - right, tw);
+    let tw = tw * size / ATTRIBUTION_SIZE;
     let label = PlacedLabel {
         text,
         x: attribution_center(w, tw, right),

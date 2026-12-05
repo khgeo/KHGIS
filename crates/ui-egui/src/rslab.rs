@@ -1972,10 +1972,24 @@ pub(crate) fn box_drawn(app: &mut RustGisApp, e: &rustgis_engine::geom::Extent) 
 /// A section of a step: a numbered card, its border in the accent colour when it is the next
 /// thing to do, a tick when it is done.
 pub(crate) fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &str, next: bool, done: bool, add: impl FnOnce(&mut Ui)) {
+    // Whether the card is open: kept per card title in this panel, open to begin with.
+    let id = egui::Id::unique(("lee_card", title));
+    let mut opened: bool = ui.data_mut(|d| d.get_persisted(id)).unwrap_or(true);
+    let open = &mut opened;
     let stroke = if next { egui::Stroke::new(1.6, t.accent) } else { egui::Stroke::new(1.0, t.border) };
     egui::Frame::new().stroke(stroke).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
+            let (r, arrow) = ui.allocate_exact_size(egui::vec2(12.0, 16.0), egui::Sense::click());
+            let c = r.center();
+            let col = if arrow.hovered() { t.text } else { t.text_dim };
+            let tri = if *open {
+                vec![c + egui::vec2(-4.0, -2.0), c + egui::vec2(4.0, -2.0), c + egui::vec2(0.0, 2.8)]
+            } else {
+                vec![c + egui::vec2(-1.8, -4.0), c + egui::vec2(-1.8, 4.0), c + egui::vec2(2.8, 0.0)]
+            };
+            ui.painter().add(egui::Shape::convex_polygon(tri, col, egui::Stroke::NONE));
+            let arrow = arrow.on_hover_text(if *open { tl!("Hide this step") } else { tl!("Show this step") });
             // A small badge: the step's number, or a check drawn as a line (sharper than a glyph).
             let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
             let fill = if done {
@@ -1993,12 +2007,20 @@ pub(crate) fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &s
             } else {
                 ui.painter().text(c, egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::proportional(10.0), t.on_accent);
             }
-            ui.label(egui::RichText::new(tl!(title)).strong().size(14.5));
+            // The title (and the arrow before the step's number) folds the card to its title and
+            // opens it again: a long card, such as the clusters' list, out of the way of those below.
+            let title_hit = ui.add(egui::Label::new(egui::RichText::new(tl!(title)).strong().size(14.5)).sense(egui::Sense::click()));
+            if title_hit.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() || arrow.clicked() {
+                *open = !*open;
+            }
         });
-        ui.add_space(4.0);
-        add(ui);
+        if *open {
+            ui.add_space(4.0);
+            add(ui);
+        }
     });
     ui.add_space(6.0);
+    ui.data_mut(|d| d.insert_persisted(id, opened));
 }
 
 /// A step's button: filled in the accent colour, with an arrow, when it is the next thing to do.

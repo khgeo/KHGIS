@@ -24,7 +24,10 @@ import warnings
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 from ._rustgis import Engine as _Engine
-from ._rustgis import RustGISError, __version__
+from ._rustgis import KHGISError, __version__
+
+# The name before KHGIS: kept, so code written for it still catches the same errors.
+RustGISError = KHGISError
 from ._rustgis import load_plugins as _load_plugins
 
 __all__ = [
@@ -33,6 +36,7 @@ __all__ = [
     "ChangedWarning",
     "DataLossWarning",
     "DroppedWarning",
+    "KHGISError",
     "Layer",
     "Map",
     "RustGISError",

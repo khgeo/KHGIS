@@ -80,7 +80,9 @@ pub(super) fn finish_frame(
     kept_clear.extend(draw_sections(&mut pm, sections, ppp));
     pm.layer(None);
     let (w, h) = (pm.width() as f32 / ppp as f32, pm.height() as f32 / ppp as f32);
-    let inset = crate::attribution_text(&attribution).map_or((0.0, 0.0), |(_, tw)| attribution_inset((w, h), tw, &kept_clear));
+    // The credit's width as drawn: smaller on a frame too narrow for it (a locator inset).
+    let inset = crate::attribution_text(&attribution)
+        .map_or((0.0, 0.0), |(_, tw)| attribution_inset((w, h), tw * crate::attribution_fit(w, tw) / crate::ATTRIBUTION_SIZE, &kept_clear));
     crate::draw_attribution(&mut pm, &attribution, ppp as f32, inset);
     pm
 }
