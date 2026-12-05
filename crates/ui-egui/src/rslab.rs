@@ -893,6 +893,9 @@ pub(crate) fn items_read(items: &[Item], bbox: [f64; 4], (w, h): (u32, u32)) -> 
     items.len()
 }
 
+/// The most dates put together to cover an area no one date covers.
+const MAX_FILL_DATES: usize = 24;
+
 /// The longest side of one download, in cells: an image of seven bands is at most some 15 MB.
 pub(crate) const PIECE_SIDE: u32 = 1024;
 
@@ -1182,11 +1185,14 @@ pub(crate) fn download(app: &mut RustGisApp) {
     // A date that covers only part of a large area: the next clearest dates fill the rest (the
     // picked date first wherever it has pixels), as a mosaic rather than a median.
     let mut filled = false;
+    let mut short_of: Option<f64> = None;
     if composite == 1 && ds.dated() && first.cover < FULL_COVER {
         let mut fps: Vec<&[[f64; 2]]> = first.footprints.iter().map(Vec::as_slice).collect();
         let mut cover = first.cover;
         for s in st.scenes.iter().filter(|s| s.date != first.date) {
-            if cover >= FULL_COVER || chosen.len() >= 8 {
+            // A country from Landsat is a dozen scenes, one or two a date: room for them all (the
+            // download's own budget still holds).
+            if cover >= FULL_COVER || chosen.len() >= MAX_FILL_DATES {
                 break;
             }
             let mut with = fps.clone();
@@ -1197,6 +1203,9 @@ pub(crate) fn download(app: &mut RustGisApp) {
                 cover = c;
                 chosen.push(s.clone());
             }
+        }
+        if cover < FULL_COVER {
+            short_of = Some(cover);
         }
         filled = chosen.len() > 1;
     }
@@ -1243,6 +1252,16 @@ pub(crate) fn download(app: &mut RustGisApp) {
             crate::i18n::fmt(
                 "{date} covers {p}% of the area: {others} fill the rest.",
                 &[("date", &first.date), ("p", &format!("{:.0}", first.cover)), ("others", &others.join(", "))],
+            ),
+        );
+    }
+    if let Some(p) = short_of {
+        say(
+            app,
+            false,
+            crate::i18n::fmt(
+                "The dates found cover {p}% of the area: search a longer period, or allow more cloud, for the rest.",
+                &[("p", &format!("{p:.0}"))],
             ),
         );
     }
@@ -1899,7 +1918,8 @@ pub(crate) fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &s
     egui::Frame::new().stroke(stroke).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
+            // A small badge: the step's number, or a check drawn as a line (sharper than a glyph).
+            let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
             let fill = if done {
                 t.green
             } else if next {
@@ -1907,9 +1927,14 @@ pub(crate) fn section(ui: &mut Ui, t: &crate::theme::Tokens, n: usize, title: &s
             } else {
                 t.border
             };
-            ui.painter().circle_filled(r.center(), 10.0, fill);
-            let mark = if done { "✓".to_string() } else { n.to_string() };
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, mark, egui::FontId::proportional(12.0), t.on_accent);
+            let c = r.center();
+            ui.painter().circle_filled(c, 7.5, fill);
+            if done {
+                let tick = [c + egui::vec2(-3.4, 0.2), c + egui::vec2(-1.0, 2.6), c + egui::vec2(3.6, -2.4)];
+                ui.painter().add(egui::Shape::line(tick.to_vec(), egui::Stroke::new(1.6, t.on_accent)));
+            } else {
+                ui.painter().text(c, egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::proportional(10.0), t.on_accent);
+            }
             ui.label(egui::RichText::new(tl!(title)).strong().size(14.5));
         });
         ui.add_space(4.0);
