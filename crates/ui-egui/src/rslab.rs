@@ -202,6 +202,10 @@ pub struct Scene {
     /// over its part of the study area only. Empty for a search made before they were kept.
     #[serde(default)]
     pub boxes: Vec<[f64; 4]>,
+    /// Which item each of `footprints` is (its index in `items`), for a mosaic that takes the
+    /// items that add ground one by one. Empty for a search made before it was kept.
+    #[serde(default)]
+    pub owners: Vec<usize>,
 }
 
 /// An item to download: its id, the scale and offset that make its numbers reflectance, and its
@@ -739,13 +743,17 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
                     s.items.push(id.to_string());
                     s.boxes.push(item_box);
                     s.cloud += cloud;
+                    s.owners.extend(std::iter::repeat_n(s.items.len() - 1, footprint.len()));
                     s.footprints.extend(footprint);
                     *n += 1;
                 }
             }
             None => {
                 let items = vec![id.to_string()];
-                out.push((Scene { date: key, items, cloud, scale, offset, footprints: footprint, cover: 100.0, boxes: vec![item_box] }, 1))
+                let owners = vec![0; footprint.len()];
+                let scene =
+                    Scene { date: key, items, cloud, scale, offset, footprints: footprint, cover: 100.0, boxes: vec![item_box], owners };
+                out.push((scene, 1))
             }
         }
     }
@@ -814,6 +822,68 @@ pub(crate) fn coverage(bbox: [f64; 4], shape: Option<&Value>, footprints: &[&[[f
         }
     }
     if total == 0 { 100.0 } else { 100.0 * covered as f64 / total as f64 }
+}
+
+/// An `n` × `n` grid of points over the area's box, those in its shape (all, with none): what a
+/// mosaic counts the ground it covers on.
+pub(crate) fn area_points(bbox: [f64; 4], shape: Option<&Value>, n: usize) -> Vec<[f64; 2]> {
+    let shape = shape.map(|f| polygons(&f["geometry"])).unwrap_or_default();
+    let mut out = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let p =
+                [bbox[0] + (bbox[2] - bbox[0]) * (i as f64 + 0.5) / n as f64, bbox[1] + (bbox[3] - bbox[1]) * (j as f64 + 0.5) / n as f64];
+            if shape.is_empty() || shape.iter().any(|poly| poly.iter().filter(|r| in_ring(p, r)).count() % 2 == 1) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// A mosaic of `scenes` over the area's `points`, the first scene first: every item of the first,
+/// then, item by item through the rest in order, each that covers ground not yet covered (a
+/// five-hundredth of the points, 0.2%, or more). Then the items it passed over, to fill what
+/// clouds leave (as many as the download's budget takes). Returns the items in that order, how
+/// many of them are for new ground (the rest only fill), the dates used for new ground, and the
+/// share of the points covered, in per cent.
+pub(crate) fn fill_items(scenes: &[&Scene], points: &[[f64; 2]]) -> (Vec<Item>, usize, Vec<String>, f64) {
+    let mut covered = vec![false; points.len()];
+    let (mut items, mut extra, mut dates) = (Vec::new(), Vec::new(), Vec::new());
+    let need = (points.len() / 500).max(1);
+    for (n, s) in scenes.iter().enumerate() {
+        let parts = s.parts();
+        // Searches made before each footprint's item was kept: the date's footprints as one.
+        let owned = s.owners.len() == s.footprints.len() && !s.owners.is_empty();
+        let mut used = false;
+        for (k, item) in parts.into_iter().enumerate() {
+            let rings: Vec<&[[f64; 2]]> = s
+                .footprints
+                .iter()
+                .enumerate()
+                .filter(|(r, _)| if owned { s.owners.get(*r) == Some(&k) } else { k == 0 })
+                .map(|(_, f)| f.as_slice())
+                .collect();
+            let new: Vec<usize> = (0..points.len()).filter(|i| !covered[*i] && rings.iter().any(|f| in_ring(points[*i], f))).collect();
+            if n == 0 || new.len() >= need {
+                new.into_iter().for_each(|i| covered[i] = true);
+                items.push(item);
+                used = true;
+            } else {
+                extra.push(item);
+            }
+        }
+        if used {
+            dates.push(s.date.clone());
+        }
+        if covered.iter().all(|c| *c) {
+            break;
+        }
+    }
+    let share = if points.is_empty() { 100.0 } else { 100.0 * covered.iter().filter(|c| **c).count() as f64 / points.len() as f64 };
+    let core = items.len();
+    items.extend(extra);
+    (items, core, dates, share)
 }
 
 /// Whether a date's images cover (nearly) all of the study area.
@@ -892,9 +962,6 @@ pub(crate) fn items_read(items: &[Item], bbox: [f64; 4], (w, h): (u32, u32)) -> 
     }
     items.len()
 }
-
-/// The most dates put together to cover an area no one date covers.
-const MAX_FILL_DATES: usize = 24;
 
 /// The longest side of one download, in cells: an image of seven bands is at most some 15 MB.
 pub(crate) const PIECE_SIDE: u32 = 1024;
@@ -1179,31 +1246,23 @@ pub(crate) fn download(app: &mut RustGisApp) {
     let mut chosen = vec![first.clone()];
     chosen.extend(st.scenes.iter().filter(|s| s.date != first.date).take(composite - 1).cloned());
     // A date that covers only part of a large area: the next clearest dates fill the rest (the
-    // picked date first wherever it has pixels), as a mosaic rather than a median.
+    // picked date first wherever it has pixels), tile by tile, as a mosaic rather than a median.
     let mut filled = false;
     let mut short_of: Option<f64> = None;
+    let mut fill: Option<Vec<Item>> = None;
+    // The items that must be read: all, but for a mosaic only those that cover new ground.
+    let mut needed: Option<usize> = None;
     if composite == 1 && ds.dated() && first.cover < FULL_COVER {
-        let mut fps: Vec<&[[f64; 2]]> = first.footprints.iter().map(Vec::as_slice).collect();
-        let mut cover = first.cover;
-        for s in st.scenes.iter().filter(|s| s.date != first.date) {
-            // A country from Landsat is a dozen scenes, one or two a date: room for them all (the
-            // download's own budget still holds).
-            if cover >= FULL_COVER || chosen.len() >= MAX_FILL_DATES {
-                break;
-            }
-            let mut with = fps.clone();
-            with.extend(s.footprints.iter().map(Vec::as_slice));
-            let c = coverage(a.bbox, a.shape.as_ref(), &with);
-            if c > cover + 0.5 {
-                fps = with;
-                cover = c;
-                chosen.push(s.clone());
-            }
-        }
+        let points = area_points(a.bbox, a.shape.as_ref(), 64);
+        let order: Vec<&Scene> = std::iter::once(&first).chain(st.scenes.iter().filter(|s| s.date != first.date)).collect();
+        let (items, core, dates, cover) = fill_items(&order, &points);
+        needed = Some(core);
         if cover < FULL_COVER {
             short_of = Some(cover);
         }
+        chosen = order.iter().filter(|s| dates.contains(&s.date)).map(|s| (*s).clone()).collect();
         filled = chosen.len() > 1;
+        fill = Some(items);
     }
     let median = chosen.len() > 1 && !filled;
     let mask = st.mask && ds.optical();
@@ -1218,7 +1277,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
         first.date.replace('—', "all")
     };
     let image = fresh(app, &format!("{}_{}_{}", ds.short(), date, a.short));
-    let items: Vec<Item> = chosen.iter().flat_map(Scene::parts).collect();
+    let items: Vec<Item> = fill.unwrap_or_else(|| chosen.iter().flat_map(Scene::parts).collect());
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
     let area_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let slope = st.slope;
@@ -1233,7 +1292,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
         );
     }
     let read = items_read(&items, a.bbox, (w, h));
-    if read < items.len() {
+    if read < needed.unwrap_or(items.len()) {
         say(
             app,
             false,
@@ -3584,6 +3643,39 @@ mod tests {
         assert!(app.ui.rslab.log.last().is_some_and(|l| !l.0 && l.1.contains("network error")), "{:?}", app.ui.rslab.log);
     }
 
+    /// A mosaic takes, item by item, those that cover new ground (a date's other tiles over
+    /// ground already covered wait as fill for clouds), until the area is covered.
+    #[test]
+    fn a_mosaic_takes_the_tiles_that_add_ground() {
+        let sq = |x0: f64, x1: f64| vec![[x0, 0.0], [x1, 0.0], [x1, 1.0], [x0, 1.0], [x0, 0.0]];
+        let scene = |date: &str, ids: &[&str], fps: Vec<Vec<[f64; 2]>>, owners: Vec<usize>| Scene {
+            date: date.into(),
+            items: ids.iter().map(|s| s.to_string()).collect(),
+            cloud: 0.0,
+            scale: 1.0,
+            offset: 0.0,
+            footprints: fps,
+            cover: 0.0,
+            boxes: Vec::new(),
+            owners,
+        };
+        // Four quarters of the box: the first date has the west one, the next the same again and the
+        // second quarter, the last the third and fourth.
+        let a = scene("d1", &["a"], vec![sq(0.0, 0.25)], vec![0]);
+        let b = scene("d2", &["b1", "b2"], vec![sq(0.0, 0.25), sq(0.25, 0.5)], vec![0, 1]);
+        let c = scene("d3", &["c1", "c2"], vec![sq(0.5, 0.75), sq(0.75, 1.0)], vec![0, 1]);
+        let points = area_points([0.0, 0.0, 1.0, 1.0], None, 16);
+        let (items, core, dates, cover) = fill_items(&[&a, &b, &c], &points);
+        assert_eq!(core, 4);
+        let ids: Vec<&str> = items.iter().map(|i| i.0.as_str()).collect();
+        assert_eq!(ids, ["a", "b2", "c1", "c2", "b1"]);
+        assert_eq!(dates, ["d1", "d2", "d3"]);
+        assert!(cover > 99.9, "{cover}");
+        // Short of the whole area: said by its share.
+        let (_, _, _, part) = fill_items(&[&a, &b], &points);
+        assert!((part - 50.0).abs() < 0.1, "{part}");
+    }
+
     /// Each item is read over its part of the area only, snapped to the area's grid; one that
     /// misses it is not read, and one with no box known covers it all.
     #[test]
@@ -3643,6 +3735,7 @@ mod tests {
             footprints: fps,
             cover: 100.0,
             boxes: Vec::new(),
+            owners: Vec::new(),
         };
         let a = Area { bbox: [0.0, 0.0, 1.0, 1.0], short: "x".into(), place: String::new(), shape: None };
         let mut s = vec![scene("2026-03-15", 0.0, vec![sq(-1.0, 0.5)]), scene("2026-03-30", 2.3, vec![sq(-1.0, 0.5), sq(0.5, 2.0)])];
@@ -3694,6 +3787,7 @@ mod tests {
             footprints: vec![vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]],
             cover: 100.0,
             boxes: Vec::new(),
+            owners: Vec::new(),
         }];
         st.picked = Some(0);
         st.results = vec![("crossTab", json!({"changedHectares": 3.5}))];
