@@ -1,0 +1,18 @@
+{"width": 1500, "height": 1000, "pixelsPerPoint": 1}
+{"cmd": "ui.language", "params": {"code": "en"}}
+{"cmd": "layer.addDataText", "params": {"fileName": "site.geojson", "text": "{\"type\": \"FeatureCollection\", \"features\": [{\"type\": \"Feature\", \"properties\": {\"name\": \"Site\"}, \"geometry\": {\"type\": \"Polygon\", \"coordinates\": [[[104.9, 11.55], [104.903, 11.55], [104.9032, 11.553], [104.9018, 11.5531], [104.9008, 11.554], [104.8998, 11.554], [104.9, 11.55]]]}}]}", "name": "Site"}}
+{"cmd": "ui.pane.sitePlanner", "params": {}}
+{"cmd": "site.plan", "params": {"layer": "Site"}}
+{"cmd": "layer.zoomTo", "params": {"layer": "Site"}}
+{"sleep": 1200}
+{"shot": "/tmp/s1.png"}
+{"cmd": "map.setPitch", "params": {"pitch": 55}}
+{"sleep": 1500}
+{"shot": "/tmp/s2.png"}
+{"cmd": "map.setPitch", "params": {"pitch": 0}}
+{"cmd": "site.plan", "params": {"layer": "Site", "mode": "parking"}}
+{"sleep": 1200}
+{"shot": "/tmp/s3.png"}
+{"cmd": "map.setPitch", "params": {"pitch": 55}}
+{"sleep": 1500}
+{"shot": "/tmp/s4.png"}
