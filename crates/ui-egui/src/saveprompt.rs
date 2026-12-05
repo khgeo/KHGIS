@@ -5,8 +5,9 @@
 //! Commands never ask: `project.new` and the rest run as before for the CLI, scripts, the AI
 //! Assistant and attached agents. What the user does in the interface goes through
 //! [`RustGisApp::run_by_user`], which asks first. The desktop app asks, and so does a phone's
-//! shell before a project is replaced; the browser warns before its page is left instead, and
-//! saves by downloading, so it doesn't.
+//! shell before a project is replaced. The browser asks before a project is replaced too, and its
+//! Save downloads the project, then goes on (the browser can't say whether the file was kept);
+//! leaving the page is warned about by the page itself.
 
 use egui::vec2;
 use serde_json::Value;
@@ -87,7 +88,13 @@ fn document(app: &RustGisApp) -> Option<(String, bool)> {
 /// Whether running command `id` from the interface asks first: it replaces the project, which
 /// has unsaved changes, in the desktop app or in a shell that can confirm a save.
 pub(crate) fn asks(app: &RustGisApp, id: &str) -> bool {
-    REPLACES.contains(&id) && app.session.dirty() && (app.opens_files() || app.services.save_project.is_some())
+    REPLACES.contains(&id) && app.session.dirty() && (app.opens_files() || app.services.save_project.is_some() || downloads(app))
+}
+
+/// Whether Save here is a download (the browser): it never makes the project saved, so the
+/// prompt goes on once the download is offered.
+fn downloads(app: &RustGisApp) -> bool {
+    !app.opens_files() && app.services.save_project.is_none() && app.services.download.is_some()
 }
 
 /// Sends the same portable project text as the download path: written back to the project's
@@ -322,6 +329,20 @@ enum Answer {
 
 /// The desktop returns from Save after writing. A phone's pending save keeps the continuation.
 fn save_then(app: &mut RustGisApp, what: Discard) {
+    if downloads(app) {
+        // Under the name it was downloaded or opened as, else the project's: no name to ask for
+        // while a replacement waits.
+        let name = app.ui.web_file.clone().unwrap_or_else(|| {
+            let n = app.session.project.name.trim().replace(['/', '\\'], "-");
+            let n = if n.is_empty() { tl_raw!("Untitled").to_string() } else { n };
+            format!("{n}.{}", rustgis_engine::project::EXTENSION)
+        });
+        match app.save_download(&name) {
+            Ok(()) => proceed(app, what),
+            Err(e) => app.session.notify(e, true),
+        }
+        return;
+    }
     if let Err(error) = app.run("ui.save", Value::Null) {
         // A phone's native save can fail before any picker shows, and nothing else says so; the
         // desktop's save reports its own failures.
@@ -482,6 +503,33 @@ mod tests {
                 _ => h.state_mut().project_save_refused("busy".into()),
             }
             assert_eq!(said(&h, mark), expected, "{finish}: {:?}", h.state().session.notices_since(mark));
+        }
+    }
+
+    /// The browser asks too (#906's dialog, which it skipped): Save downloads the project, then
+    /// New Project goes on; Don't Save goes on with no download.
+    #[test]
+    fn the_browser_asks_and_its_save_downloads_then_goes_on() {
+        use std::sync::{Arc, Mutex};
+        for save in [true, false] {
+            let mut h = launch();
+            let got = Arc::new(Mutex::new(Vec::<String>::new()));
+            let seen = got.clone();
+            let app = h.state_mut();
+            app.services.download = Some(Box::new(move |name, _| {
+                seen.lock().unwrap().push(name.to_string());
+                Ok(())
+            }));
+            // The browser's shell opens files through the page.
+            app.services.open_async = Some(Box::new(|_| {}));
+            edit(&mut h, "Landsat");
+            h.state_mut().run_by_user("project.new", Value::Null).unwrap();
+            frames(&mut h, 3);
+            assert!(asking(&h));
+            click(&mut h, if save { "Save" } else { "Don't Save" });
+            assert!(!asking(&h));
+            assert_eq!(got.lock().unwrap().len(), usize::from(save), "{:?}", got.lock().unwrap());
+            assert!(h.state().session.map().layers.is_empty(), "the new project opened");
         }
     }
 

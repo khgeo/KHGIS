@@ -353,6 +353,8 @@ mod tests {
         let mut app = RustGisApp::with_sample();
         app.run("edit.enable", json!({"on": true})).unwrap();
         app.run("select.all", json!({"layer": "Cities"})).unwrap();
+        // Which thing Delete removes, not the question asked first (`removeprompt`'s tests).
+        app.ui.confirm_remove_layer = false;
         let mut h = window(app);
         let (before, all) = (layer_names(&h), cities(&h));
         assert!(all.0 > 0 && all.0 == all.1, "every city is selected: {all:?}");

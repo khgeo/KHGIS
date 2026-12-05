@@ -4670,6 +4670,13 @@ fn web_save_asks_for_the_file_name() {
     // An opened file names the project, and Save keeps its name.
     let bytes = got.lock().unwrap()[0].1.clone();
     h.state_mut().open_picked("test.rgis", &bytes).unwrap();
+    // The project in its place has unsaved changes (a download doesn't save): the browser asks.
+    h.step();
+    h.step();
+    assert!(h.query_by_label_contains("Save changes to").is_some(), "the browser asks before replacing it");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Don't Save").click();
+    h.step();
+    h.step();
     assert_eq!(h.state().session.project.name, "test");
     assert!(!h.state().session.dirty());
     h.state_mut().run("ui.save", json!(null)).unwrap();

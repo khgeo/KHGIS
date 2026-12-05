@@ -64,10 +64,18 @@ World Atlas sample, a template or a project dropped on the window would replace 
 
 Commands don't ask: `project.new`, `project.open` and the rest replace the project as they always
 have when a script, a task, the AI Assistant, the command line or an attached agent runs them.
-The browser app doesn't ask yet; it warns before you leave a page with unsaved changes. On macOS,
+The browser app asks too when New, Open, the sample or a template would replace the project; its
+**Save** downloads the project (under the name you last saved or opened it as) and then goes on,
+and leaving the page warns about unsaved changes. On macOS,
 **Quit KHGIS** (⌘Q) and the Dock's **Quit** don't ask yet either. With autosave on (the
 default), KHGIS keeps your changes as a [recovery copy](#autosave-and-recovery) and offers them
 back the next time it starts; with autosave off, they are lost, so save before you quit.
+
+Removing layers from the interface (**Layer › Remove Layer**, the Layers panel's Remove button,
+its right-click **Remove**, or Delete in the layer list) asks **Remove the layer …?** first.
+Removing takes the layer out of the project, not its file, and Undo brings it back. Tick
+**Don't ask again** to remove at once from then on, and **Settings › Ask Before Removing Layers**
+to be asked again (`ui.confirmRemoveLayer {"ask": true}`). Scripts and tools never ask.
 
 Saving removes recognized credentials from supported layer and video addresses and from
 recognized task, model, notebook and history parameters. Notices count detected removals and

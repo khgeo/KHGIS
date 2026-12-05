@@ -1294,7 +1294,7 @@ fn layers_toolbar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let tip = if picked.is_empty() { tl!("Remove Layer (pick a layer first)").to_string() } else { tl!("Remove Layer").to_string() };
         let resp = ui.add_enabled_ui(!picked.is_empty(), |ui| view_button(ui, "remove_layer", &tip, false, t)).inner;
         if resp.clicked()
-            && let Err(e) = app.run("layer.remove", json!({"layer": picked}))
+            && let Err(e) = crate::removeprompt::remove_layers(app, json!({"layer": picked}))
         {
             app.session.notify(e, true);
         }
@@ -2763,7 +2763,8 @@ fn layers_menu(app: &mut RustGisApp, ui: &mut Ui, picked: &[u32], reorder: bool)
     }
     ui.separator();
     if ui.button(tl!("Remove")).clicked() {
-        act(app, ui, "layer.remove", Value::Null);
+        let _ = crate::removeprompt::remove_layers(app, json!({"layer": ids.clone()}));
+        ui.close();
     }
 }
 
@@ -2966,7 +2967,7 @@ fn layer_menu(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, reorder: bool) {
     }
     ui.separator();
     if ui.button(tl!("Remove")).clicked() {
-        let _ = app.run("layer.remove", json!({"layer": l.id}));
+        let _ = crate::removeprompt::remove_layers(app, json!({"layer": l.id}));
         ui.close();
     }
     // Last, as in other desktop GIS (#1803).

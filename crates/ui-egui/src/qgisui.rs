@@ -567,6 +567,8 @@ fn settings_menu(app: &mut RustGisApp, ui: &mut Ui) {
         crate::featureform::set_suppress(app, !suppress);
         ui.close();
     }
+    let ask = app.ui.confirm_remove_layer;
+    check_item(ui, app, ask, "Ask Before Removing Layers", "ui.confirmRemoveLayer", json!({"ask": !ask}));
     menu_item(ui, app, "command", "Keyboard Shortcuts…", "ui.customizeShortcuts", Value::Null);
     ui.separator();
     menu_item(ui, app, "settings", "Options…", "ui.qgisOptions", Value::Null);

@@ -130,6 +130,7 @@ mod circleedit;
 mod relayshot;
 #[cfg(not(target_arch = "wasm32"))]
 mod reloaddata;
+mod removeprompt;
 mod repairsource;
 mod reportpane;
 mod ribbon;
@@ -1213,6 +1214,8 @@ pub struct UiState {
     pub qgis: qgisui::State,
     /// The ribbon shows only its tabs; clicking a tab opens it until the next click elsewhere.
     pub ribbon_minimized: bool,
+    /// Ask before the interface removes layers (Settings › Ask Before Removing Layers).
+    pub confirm_remove_layer: bool,
     /// A minimized ribbon temporarily opened from its tab strip.
     pub ribbon_peek: bool,
     pub command_search: Option<String>,
@@ -1505,6 +1508,7 @@ impl Default for UiState {
             qgis_layout: false,
             qgis: qgisui::State::default(),
             ribbon_minimized: false,
+            confirm_remove_layer: true,
             ribbon_peek: false,
             command_search: None,
             command_search_composing: false,
@@ -1817,6 +1821,8 @@ pub struct RustGisApp {
     pub(crate) autosave: autosave::AutosaveState,
     /// The question asked before unsaved changes are discarded, and a quit the user agreed to.
     pub(crate) save_prompt: saveprompt::SavePromptState,
+    /// The question asked before the interface removes layers.
+    pub(crate) remove_prompt: removeprompt::RemovePromptState,
     /// The MCP relay for `rustgis-cli mcp --attach`: a loopback listener on the session this app
     /// already has open, started by the `ui.mcpRelay` command and off until then.
     #[cfg(not(target_arch = "wasm32"))]
@@ -2202,6 +2208,7 @@ impl RustGisApp {
             seen_project: None,
             autosave: Default::default(),
             save_prompt: Default::default(),
+            remove_prompt: Default::default(),
         }
     }
 
@@ -2370,6 +2377,9 @@ impl RustGisApp {
         // The GPU map backend: RUSTGIS_GPU forces it on, else the saved preference.
         self.map.gpu_enabled = std::env::var_os("RUSTGIS_GPU").is_some()
             || self.services.load_pref.as_ref().and_then(|load| load("ui.map.gpu")).as_deref() == Some("1");
+        if let Some(m) = self.services.load_pref.as_ref().and_then(|load| load(removeprompt::PREF)) {
+            self.ui.confirm_remove_layer = m != "false";
+        }
         if let Some(m) = self.services.load_pref.as_ref().and_then(|load| load("ribbon_minimized")) {
             self.ui.ribbon_minimized = m == "true";
         }
@@ -3791,6 +3801,9 @@ impl RustGisApp {
     /// asked for without parameters (`null` or `{}`), opens it. Scripts, the AI Assistant and attached agents run
     /// commands without asking ([`Self::run`]).
     pub fn run_by_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        if id == "layer.remove" {
+            return removeprompt::remove_layers(self, params);
+        }
         if saveprompt::asks(self, id) {
             // The dialog already asks about another replacement: this one isn't queued behind
             // it, and says so rather than going nowhere.
@@ -5004,6 +5017,11 @@ impl RustGisApp {
                     "projection": if self.ui.start_projection.is_empty() { "mercator" } else { self.ui.start_projection.as_str() },
                     "extent": self.ui.start_extent,
                 }));
+            }
+            // Ask before the interface removes layers, or not ("ask": bool; without it, toggles).
+            "ui.confirmRemoveLayer" => {
+                let on = p.get("ask").and_then(Value::as_bool).unwrap_or(!self.ui.confirm_remove_layer);
+                removeprompt::set_confirm(self, on);
             }
             "ui.ribbon" => {
                 self.ui.ribbon_minimized = p.get("minimized").and_then(Value::as_bool).unwrap_or(!self.ui.ribbon_minimized);
@@ -8270,6 +8288,7 @@ impl RustGisApp {
         mapview::confirm_delete(self, &ctx);
         autosave::offer(self, &ctx);
         saveprompt::show(self, &ctx);
+        removeprompt::show(self, &ctx);
         #[cfg(not(target_arch = "wasm32"))]
         if self.watch_files {
             diskwatch::show(self, &ctx);

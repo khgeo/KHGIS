@@ -2517,3 +2517,9 @@ No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.	មិន�
 3D relief map	ផែនទីរលិករូប 3D
 The DEM shaded grey and multiplied over the map, the ground raised and exaggerated, brown walls round the area, and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it	DEM ជាស្រមោលពណ៌ប្រផេះគុណលើផែនទី ដីលើកឡើងនិងពង្រីកកម្ពស់ ជញ្ជាំងពណ៌ត្នោតជុំវិញតំបន់ និងទិដ្ឋភាពផ្អៀងមើល។ ប្រើ Orbit ដើម្បីបង្វិល ឬ Export Orbit / Export Block ដើម្បីរក្សាទុក
 3D relief: exaggerated {x}×. Drag with Orbit to turn it.	រលិករូប 3D៖ ពង្រីកកម្ពស់ {x}×។ អូសដោយ Orbit ដើម្បីបង្វិល។
+Remove the layer {name}?	លុបស្រទាប់ {name} ចេញ?
+Remove {n} layers?	លុបស្រទាប់ {n} ចេញ?
+It leaves the project, not its file on disk. Undo brings it back.	វាចេញពីគម្រោង មិនមែនលុបឯកសារលើថាសទេ។ Undo អាចយកវាមកវិញ។
+Don't ask again	កុំសួរម្ដងទៀត
+Turn the question back on in Settings › Ask Before Removing Layers	បើកសំណួរនេះវិញនៅ Settings › សួរមុនលុបស្រទាប់
+Ask Before Removing Layers	សួរមុនលុបស្រទាប់

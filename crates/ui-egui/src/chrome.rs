@@ -1378,7 +1378,7 @@ fn remove_picked_layers(app: &mut RustGisApp) {
     } else if let Some(why) = why_disabled(app, "layer.remove") {
         cannot_run(app, tl_raw!("Remove"), tl_raw!(why));
     } else {
-        let _ = app.run("layer.remove", Value::Null);
+        let _ = crate::removeprompt::remove_layers(app, Value::Null);
     }
 }
 
