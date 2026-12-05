@@ -196,6 +196,21 @@ pub struct Scene {
     /// How much of the study area the date's items cover, in per cent.
     #[serde(default = "full_cover")]
     pub cover: f64,
+    /// Each item's box (west, south, east, north), in the order of `items`: each is downloaded
+    /// over its part of the study area only. Empty for a search made before they were kept.
+    #[serde(default)]
+    pub boxes: Vec<[f64; 4]>,
+}
+
+/// An item to download: its id, the scale and offset that make its numbers reflectance, and its
+/// box when known.
+pub(crate) type Item = (String, f64, f64, Option<[f64; 4]>);
+
+impl Scene {
+    /// The date's items, to download.
+    pub(crate) fn parts(&self) -> Vec<Item> {
+        self.items.iter().enumerate().map(|(k, i)| (i.clone(), self.scale, self.offset, self.boxes.get(k).copied())).collect()
+    }
 }
 
 /// One step of a run: a command, and the layer it makes (waited for before the next).
@@ -228,6 +243,8 @@ pub(crate) struct Chain {
     done: usize,
     total: usize,
     finished: String,
+    /// The downloads tried again after a dropped connection (each is, once).
+    retried: Vec<String>,
 }
 
 /// The lab's choices, results and the work under way.
@@ -690,6 +707,21 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
         };
         let cloud = p["eo:cloud_cover"].as_f64().unwrap_or(0.0);
         let footprint: Vec<Vec<[f64; 2]>> = polygons(&f["geometry"]).into_iter().filter_map(|rings| rings.into_iter().next()).collect();
+        // The item's box: its own, or its footprint's (the whole world when neither is given).
+        let item_box = f["bbox"]
+            .as_array()
+            .map(|b| b.iter().filter_map(Value::as_f64).collect::<Vec<f64>>())
+            .filter(|b| b.len() == 4 && b[2] > b[0] && b[3] > b[1])
+            .map(|b| [b[0], b[1], b[2], b[3]])
+            .or_else(|| {
+                let pts = footprint.iter().flatten();
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for p in pts {
+                    (x0, y0, x1, y1) = (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1]));
+                }
+                (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+            })
+            .unwrap_or([-180.0, -90.0, 180.0, 90.0]);
         let (scale, offset) = match dataset {
             // From processing baseline 04.00 (2022) the stored numbers have 1000 added.
             Dataset::Sentinel2 => {
@@ -703,13 +735,15 @@ pub(crate) fn scenes(dataset: Dataset, bytes: &[u8]) -> Result<Vec<Scene>, Strin
             Some((s, n)) => {
                 if !s.items.iter().any(|i| i == id) {
                     s.items.push(id.to_string());
+                    s.boxes.push(item_box);
                     s.cloud += cloud;
                     s.footprints.extend(footprint);
                     *n += 1;
                 }
             }
             None => {
-                out.push((Scene { date: key, items: vec![id.to_string()], cloud, scale, offset, footprints: footprint, cover: 100.0 }, 1))
+                let items = vec![id.to_string()];
+                out.push((Scene { date: key, items, cloud, scale, offset, footprints: footprint, cover: 100.0, boxes: vec![item_box] }, 1))
             }
         }
     }
@@ -822,6 +856,23 @@ pub(crate) fn grid(bbox: [f64; 4], cell: f64) -> (u32, u32, f64) {
     let cell = if longest > f64::from(MAX_SIDE) { w_m.max(h_m) / f64::from(MAX_SIDE) } else { cell };
     let side = |m: f64| ((m / cell).round() as u32).clamp(1, MAX_SIDE);
     (side(w_m), side(h_m), cell)
+}
+
+/// The part of the area's grid (`bbox`, `w` × `h` cells) that an item's box covers, snapped to
+/// the grid's cells: its box and its columns and rows. None when they don't meet; the whole
+/// grid when the item's box isn't known.
+pub(crate) fn window(bbox: [f64; 4], (w, h): (u32, u32), item: Option<[f64; 4]>) -> Option<([f64; 4], u32, u32)> {
+    let Some(ib) = item else { return Some((bbox, w, h)) };
+    let (dx, dy) = ((bbox[2] - bbox[0]) / f64::from(w), (bbox[3] - bbox[1]) / f64::from(h));
+    let col = |x: f64| ((x - bbox[0]) / dx).clamp(0.0, f64::from(w));
+    let row = |y: f64| ((bbox[3] - y) / dy).clamp(0.0, f64::from(h));
+    let (c0, c1) = (col(ib[0]).floor(), col(ib[2]).ceil());
+    let (r0, r1) = (row(ib[3]).floor(), row(ib[1]).ceil());
+    if c1 <= c0 || r1 <= r0 {
+        return None;
+    }
+    let b = [bbox[0] + c0 * dx, bbox[3] - r1 * dy, bbox[0] + c1 * dx, bbox[3] - r0 * dy];
+    Some((b, (c1 - c0) as u32, (r1 - r0) as u32))
 }
 
 /// One item's image over `bbox`: its assets, clipped and stacked by the data API.
@@ -968,7 +1019,7 @@ pub(crate) fn start_chain(app: &mut RustGisApp, title: String, steps: Vec<Step>,
         return say(app, false, tl!("Another step is still running: wait for it, or cancel it.").to_string());
     }
     let total = steps.len();
-    app.ui.rslab.chain = Some(Chain { place: None, title, steps: steps.into(), waiting: None, done: 0, total, finished });
+    app.ui.rslab.chain = Some(Chain { place: None, title, steps: steps.into(), waiting: None, done: 0, total, finished, retried: Vec::new() });
 }
 
 pub(crate) fn layer_ready(app: &RustGisApp, name: &str) -> bool {
@@ -987,6 +1038,22 @@ pub(crate) fn drive(app: &mut RustGisApp) {
             }
             chain.done += 1;
         } else {
+            // A download that failed: tried again once (a connection dropped on the way, a busy
+            // server), then the run stops, saying why.
+            let failed = s.makes.as_deref().and_then(|n| {
+                let i = app.ui.failed_adds.iter().position(|(f, _)| f == n)?;
+                Some(app.ui.failed_adds.remove(i))
+            });
+            if let Some((name, why)) = failed {
+                if chain.retried.contains(&name) {
+                    return say(app, false, crate::i18n::fmt("{why} (tried twice): try again, or a smaller area.", &[("why", &why)]));
+                }
+                chain.retried.push(name);
+                say(app, true, tl!("A download was cut off: trying it again.").to_string());
+                chain.steps.push_front(s);
+                app.ui.rslab.chain = Some(chain);
+                return drive(app);
+            }
             // A background step that stopped without its layer failed (its error was said).
             let running = crate::analysispane::background_job(app).is_some();
             if let Some(e) = app.workflow.error.take() {
@@ -1004,6 +1071,10 @@ pub(crate) fn drive(app: &mut RustGisApp) {
     while let Some(s) = chain.steps.pop_front() {
         app.workflow.error = None;
         app.workflow.result = None;
+        // A failure noted for an earlier run's layer of the same name isn't this one's.
+        if let Some(n) = &s.makes {
+            app.ui.failed_adds.retain(|(f, _)| f != n);
+        }
         if s.background {
             crate::analysispane::run_quietly(app, &s.command, s.params.clone());
         } else {
@@ -1098,7 +1169,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
         first.date.replace('—', "all")
     };
     let image = fresh(app, &format!("{}_{}_{}", ds.short(), date, a.short));
-    let items: Vec<(String, f64, f64)> = chosen.iter().flat_map(|s| s.items.iter().map(move |i| (i.clone(), s.scale, s.offset))).collect();
+    let items: Vec<Item> = chosen.iter().flat_map(Scene::parts).collect();
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
     let area_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let slope = st.slope;
@@ -1185,7 +1256,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
 pub(crate) fn image_steps(
     app: &RustGisApp,
     ds: Dataset,
-    items: &[(String, f64, f64)],
+    items: &[Item],
     a: &Area,
     image: &str,
     (w, h): (u32, u32),
@@ -1200,9 +1271,12 @@ pub(crate) fn image_steps(
     let (scale, offset) = items.first().map_or((1.0, 0.0), |i| (i.1, i.2));
     let mut steps = Vec::new();
     let mut parts = Vec::new();
-    for (k, (item, ..)) in items.iter().take(MAX_ITEMS).enumerate() {
+    for (k, (item, _, _, item_box)) in items.iter().take(MAX_ITEMS).enumerate() {
         let part = format!("{image}_part{}", k + 1);
-        let url = image_url(ds, item, a.bbox, w, h, mask);
+        // Only the item's part of the area, on the area's grid: a tile at the corner of a
+        // province is a corner's download, not the province's.
+        let Some((window, ww, wh)) = window(a.bbox, (w, h), *item_box) else { continue };
+        let url = image_url(ds, item, window, ww, wh, mask);
         steps.push(Step {
             command: "ui.addUrl".into(),
             params: json!({"url": url, "name": part, "whole": true}),
@@ -1217,6 +1291,7 @@ pub(crate) fn image_steps(
     let mut merge = json!({
         "layer": first_part, "operation": "merge", "layers": rest, "scale": scale, "offset": offset,
         "bandNames": ds.band_names(), "combine": if chosen_many { "median" } else { "first" }, "name": merged,
+        "grid": {"extent": a.bbox, "width": w, "height": h},
     });
     if let Some(n) = ds.nodata() {
         merge["nodata"] = json!(n);
@@ -1423,7 +1498,7 @@ fn topo_chain(app: &mut RustGisApp, a: &Area, image_scene: &Scene, cover_scene: 
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
     let area_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let clip_to = clip.then_some(area_layer.as_str());
-    let items = |s: &Scene| -> Vec<(String, f64, f64)> { s.items.iter().map(|i| (i.clone(), s.scale, s.offset)).collect() };
+    let items = Scene::parts;
     let (w, h, _) = grid(a.bbox, 10.0);
     let image = fresh(app, &format!("S2_{}_{}", image_scene.date, a.short));
     let cover = fresh(app, &format!("WorldCover_{}", a.short));
@@ -3390,7 +3465,7 @@ pub(crate) fn composite_steps(
     let a = area(app)?;
     let st = &app.ui.rslab;
     let (w, h, _) = grid(a.bbox, cell.max(ds.cell()));
-    let items: Vec<(String, f64, f64)> = chosen.iter().flat_map(|s| s.items.iter().map(move |i| (i.clone(), s.scale, s.offset))).collect();
+    let items: Vec<Item> = chosen.iter().flat_map(Scene::parts).collect();
     let image = fresh(app, &format!("lee_{}", ds.short().replace('-', "")));
     let clip_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
@@ -3408,6 +3483,51 @@ pub(crate) fn composite_steps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A download that failed is tried once more; failing again, the run stops and says why
+    /// (it never waits on for a layer that won't come).
+    #[test]
+    fn a_failed_download_is_tried_again_once_then_the_run_stops() {
+        let mut app = RustGisApp::with_sample();
+        let point = json!({"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [104.9, 11.5]}});
+        let text = json!({"type": "FeatureCollection", "features": [point]}).to_string();
+        let add = makes("layer.addDataText", json!({"fileName": "x.geojson", "text": text, "name": "piece"}), "piece");
+        let chain = |retried: Vec<String>| Chain {
+            place: None,
+            title: "t".into(),
+            steps: Default::default(),
+            waiting: Some((add.clone(), 0)),
+            done: 0,
+            total: 1,
+            finished: "done".into(),
+            retried,
+        };
+        app.ui.rslab.chain = Some(chain(Vec::new()));
+        app.ui.failed_adds.push(("piece".into(), "network error".into()));
+        drive(&mut app);
+        assert!(app.ui.rslab.log.iter().any(|l| l.1.contains("trying it again")), "{:?}", app.ui.rslab.log);
+        assert!(app.session.map().layer_by_name("piece").is_some(), "the step ran again");
+        app.run("layer.remove", json!({"layer": ["piece"]})).unwrap();
+        app.ui.rslab.chain = Some(chain(vec!["piece".into()]));
+        app.ui.failed_adds.push(("piece".into(), "network error".into()));
+        drive(&mut app);
+        assert!(app.ui.rslab.chain.is_none());
+        assert!(app.ui.rslab.log.last().is_some_and(|l| !l.0 && l.1.contains("network error")), "{:?}", app.ui.rslab.log);
+    }
+
+    /// Each item is read over its part of the area only, snapped to the area's grid; one that
+    /// misses it is not read, and one with no box known covers it all.
+    #[test]
+    fn items_are_read_over_their_part_of_the_area() {
+        let bbox = [100.0, 10.0, 104.0, 12.0];
+        // 4 × 2 cells of 1°: an item over the east half and a little more.
+        let (b, w, h) = window(bbox, (4, 2), Some([101.5, 9.0, 105.0, 11.2])).unwrap();
+        assert_eq!((b, w, h), ([101.0, 10.0, 104.0, 12.0], 3, 2));
+        let (b, w, h) = window(bbox, (4, 2), Some([102.2, 10.2, 102.8, 10.8])).unwrap();
+        assert_eq!((b, w, h), ([102.0, 10.0, 103.0, 11.0], 1, 1));
+        assert!(window(bbox, (4, 2), Some([90.0, 0.0, 95.0, 5.0])).is_none());
+        assert_eq!(window(bbox, (4, 2), None), Some((bbox, 4, 2)));
+    }
 
     /// What made the class map is kept with the project, and an older project's is told from
     /// the map's name, so K-means shows its own step done and not the supervised ones.
@@ -3436,6 +3556,7 @@ mod tests {
             offset: 0.0,
             footprints: fps,
             cover: 100.0,
+            boxes: Vec::new(),
         };
         let a = Area { bbox: [0.0, 0.0, 1.0, 1.0], short: "x".into(), place: String::new(), shape: None };
         let mut s = vec![scene("2026-03-15", 0.0, vec![sq(-1.0, 0.5)]), scene("2026-03-30", 2.3, vec![sq(-1.0, 0.5), sq(0.5, 2.0)])];
@@ -3486,6 +3607,7 @@ mod tests {
             offset: 0.0,
             footprints: vec![vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]],
             cover: 100.0,
+            boxes: Vec::new(),
         }];
         st.picked = Some(0);
         st.results = vec![("crossTab", json!({"changedHectares": 3.5}))];

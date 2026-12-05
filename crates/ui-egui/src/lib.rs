@@ -1272,6 +1272,9 @@ pub struct UiState {
     pub dxf_waiting: std::collections::VecDeque<dialogs::DxfFile>,
     /// Data downloading from web addresses (Home › Add › Add Data › From URL).
     pub downloads: Vec<Download>,
+    /// The layers whose download from an address failed, by the name asked for, and why: for a
+    /// run of steps waiting on one (LEE RS Lab's) to retry it or stop. The latest few.
+    pub failed_adds: Vec<(String, String)>,
     /// A project downloading from its web address (`ui.openUrl`, a `?project=` link): the
     /// session's download id, the address and where the download lands, with the reach it was
     /// read at. A later one replaces it; opening another project meanwhile drops it.
@@ -1519,6 +1522,7 @@ impl Default for UiState {
             pending_shapefile: None,
             dxf_waiting: std::collections::VecDeque::new(),
             downloads: Vec::new(),
+            failed_adds: Vec::new(),
             project_download: None,
             sql: Default::default(),
             cog_probes: Vec::new(),
@@ -7167,6 +7171,13 @@ impl RustGisApp {
         self.session.download_failed(id);
         rustgis_engine::cmd::geolibre::discard_pending(&mut self.session, p);
         let why = rustgis_engine::sources::message_with_address(url, &e);
+        if let Some(name) = p.get("name").and_then(Value::as_str) {
+            self.ui.failed_adds.retain(|(n, _)| n != name);
+            self.ui.failed_adds.push((name.to_string(), why.clone()));
+            if self.ui.failed_adds.len() > 32 {
+                self.ui.failed_adds.remove(0);
+            }
+        }
         self.landed_in_dialog(p, Err(&why));
         self.session.notify(why, true);
     }

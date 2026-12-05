@@ -66353,6 +66353,32 @@ fn headless_session_run_emits_cjk_scan_notice_only_when_lossy() {
     }
 }
 
+/// Merge onto a grid of its own: an image read tile by tile, each piece covering only its part
+/// of the area, put together on the whole area's grid (and a grid only goes with merge).
+#[test]
+fn merge_puts_pieces_on_the_whole_grid() {
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-mergegrid-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(Project::default());
+    let mut names = Vec::new();
+    // Two pieces of a 4 × 2 grid from 104.000: the west half and the east half.
+    for (file, x0, values) in [("w.asc", "104.000", "1 2\n5 6"), ("e.asc", "104.002", "3 4\n7 8")] {
+        let path = dir.join(file);
+        std::fs::write(&path, format!("ncols 2\nnrows 2\nxllcorner {x0}\nyllcorner 11\ncellsize 0.001\n{values}")).unwrap();
+        let id = s.run("layer.addData", &json!({"path": path})).unwrap()["layer"].as_u64().unwrap();
+        names.push(s.map().layer(id as u32).unwrap().name.clone());
+    }
+    let grid = json!({"extent": [104.0, 11.0, 104.004, 11.002], "width": 4, "height": 2});
+    s.run("raster.process", &json!({"layer": names[0], "operation": "merge", "layers": [names[1]], "grid": grid, "name": "whole"})).unwrap();
+    let m = s.map().layer_by_name("whole").and_then(|l| l.raster.as_ref()?.data.clone()).unwrap();
+    assert_eq!((m.width, m.height), (4, 2));
+    assert_eq!(m.bands[0].data, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
+    let e = s.run("raster.process", &json!({"layer": names[0], "operation": "stack", "layers": [names[1]], "grid": grid})).unwrap_err();
+    assert!(e.contains("grid goes with merge"), "{e}");
+    assert!(s.run("raster.process", &json!({"layer": names[0], "operation": "merge", "grid": {"extent": [1, 1, 0, 0], "width": 4, "height": 2}})).is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// `raster.process` stacks rasters' bands into one, and merges pieces of one image (a scene's
 /// tiles on one grid), taking a stored value as none and scaling to reflectance.
 #[test]

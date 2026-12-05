@@ -533,7 +533,7 @@ raster.measurements clear?
 raster.modelLibrary action? place?
 raster.mosaic inputs name? path? ran?
 raster.pca layer bands? components? name? ran?
-raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? extent? polygon? selectedOnly? factor? name? ran?
+raster.process layer operation bands? layers? bandNames? maskBand? maskValues? maskBits? combine? nodata? scale? offset? decibels? grid? extent? polygon? selectedOnly? factor? name? ran?
 raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path?
 raster.rasterize layer field? value? nodata? crs? cellSize? origin? extent? grid? name? path? ran?
 raster.recode layer map names? colors? name?

@@ -2498,3 +2498,5 @@ short	ខ្វះ
 {n} validation points disagree with the map: check their labels (3 Label).	ចំណុចផ្ទៀងផ្ទាត់ {n} មិនស៊ីនឹងផែនទី៖ ពិនិត្យស្លាករបស់វា (3 ដាក់ស្លាក)។
 {train} training and {valid} validation points: label them next.	{train} ចំណុចបណ្ដុះបណ្ដាល និង {valid} ចំណុចផ្ទៀងផ្ទាត់៖ បន្ទាប់មកដាក់ស្លាកវា។
 ± 95% (ha)	± 95% (ហិកតា)
+{why} (tried twice): try again, or a smaller area.	{why} (បានព្យាយាមពីរដង)៖ សូមព្យាយាមម្ដងទៀត ឬជ្រើសតំបន់តូចជាង។
+A download was cut off: trying it again.	ការទាញយកមួយត្រូវបានកាត់ផ្ដាច់៖ កំពុងព្យាយាមម្ដងទៀត។

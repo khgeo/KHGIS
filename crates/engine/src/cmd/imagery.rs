@@ -74,7 +74,7 @@ pub fn commands() -> Vec<C> {
             r#"{"layer": raster, "index": "ndvi"|"ndwi"|"savi"|"nbr"|"ndbi"|"evi", "red"?, "green"?, "blue"?, "nir"?, "swir"?: band numbers, "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
         C::new("raster.process", "Process", "Analyze › Raster", process).inputs(process_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster, "operation": "clip"|"resample"|"stack"|"merge"|"select", "bands"?: [1-based band numbers] (select: the bands kept, in that order), "layers"?: [raster names] (stack: the rasters whose bands follow layer's; merge: other pieces of the same image, filling where layer has no value; both resampled onto layer's grid), "bandNames"?: [names], "maskBand"?: 1-based (merge: a quality band; pixels whose value is in maskValues, or has a bit of maskBits set, are no value; the band is left out), "maskValues"?: [n], "maskBits"?: [bit numbers], "combine"?: "first" (default)|"median" (merge: the median of the pieces' values, e.g. a composite of several dates), "nodata"?: n (stack, merge: this stored value is no value), "scale"?: n, "offset"?: n (stack, merge: value × scale + offset, e.g. reflectance), "decibels"?: bool (stack, merge: then 10·log10, e.g. radar backscatter), "extent"?: [minLon, minLat, maxLon, maxLat] (clip; the view when omitted), "polygon"?: polygon layer (clip to its selected or all polygons; cells outside become no-data), "selectedOnly"?: bool (clip to selected polygons when true, all when false), "factor"?: n (resample: n×n pixels become one), "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#),
+            .params(r#"{"layer": raster, "operation": "clip"|"resample"|"stack"|"merge"|"select", "bands"?: [1-based band numbers] (select: the bands kept, in that order), "layers"?: [raster names] (stack: the rasters whose bands follow layer's; merge: other pieces of the same image, filling where layer has no value; both resampled onto layer's grid), "bandNames"?: [names], "maskBand"?: 1-based (merge: a quality band; pixels whose value is in maskValues, or has a bit of maskBits set, are no value; the band is left out), "maskValues"?: [n], "maskBits"?: [bit numbers], "combine"?: "first" (default)|"median" (merge: the median of the pieces' values, e.g. a composite of several dates), "nodata"?: n (stack, merge: this stored value is no value), "scale"?: n, "offset"?: n (stack, merge: value × scale + offset, e.g. reflectance), "decibels"?: bool (stack, merge: then 10·log10, e.g. radar backscatter), "grid"?: {"extent": [minX, minY, maxX, maxY], "width": n, "height": n} (merge: the result's grid, in layer's coordinates, when the pieces each cover part of it; layer's own grid when omitted), "extent"?: [minLon, minLat, maxLon, maxLat] (clip; the view when omitted), "polygon"?: polygon layer (clip to its selected or all polygons; cells outside become no-data), "selectedOnly"?: bool (clip to selected polygons when true, all when false), "factor"?: n (resample: n×n pixels become one), "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#),
         C::new("raster.mosaic", "Mosaic Rasters", "Analyze › Raster", raster_mosaic).inputs(mosaic_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).params(
             r#"{"inputs": [raster layer or file path, …] (two or more, in one coordinate system and cell size; where they overlap the first wins), "name"?: output, "path"?: GeoTIFF to write the mosaic to, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
@@ -1934,6 +1934,32 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                 Some("median") => true,
                 Some(o) => return Err(format!("combine is first or median, not '{o}'")),
             };
+            // Merge: the result's grid when the pieces each cover part of the area (an image read
+            // tile by tile); the first piece's grid otherwise.
+            let target: Option<Raster> = match p.get("grid") {
+                None | Some(Value::Null) => None,
+                Some(_) if !merge => return Err("grid goes with merge".into()),
+                Some(g) => {
+                    let e: Vec<f64> = g["extent"].as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()).unwrap_or_default();
+                    let (w, h) = (g["width"].as_u64().unwrap_or(0), g["height"].as_u64().unwrap_or(0));
+                    let ok = e.len() == 4 && e.iter().all(|x| x.is_finite()) && e[2] > e[0] && e[3] > e[1];
+                    if !ok || w == 0 || h == 0 || w * h > 100_000_000 {
+                        return Err("merge: grid is {extent: [minX, minY, maxX, maxY], width, height}, at most 100 million cells".into());
+                    }
+                    let gt = GeoTransform {
+                        origin_x: e[0],
+                        origin_y: e[3],
+                        pixel_width: (e[2] - e[0]) / w as f64,
+                        pixel_height: -(e[3] - e[1]) / h as f64,
+                    };
+                    // One empty band: only its grid is used.
+                    let empty = vec![vec![NODATA; (w * h) as usize]];
+                    Some(
+                        Raster::unmeasured("grid", w as u32, h as u32, empty, gt, r.crs, Some(f64::from(NODATA)), ColorHint::Gray, "Float32")
+                            .map_err(|e| e.to_string())?,
+                    )
+                }
+            };
             let masked = move |v: f32| -> bool {
                 if !v.is_finite() || v == NODATA {
                     return false;
@@ -1946,6 +1972,7 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                 let stop = || -> Result<(), String> {
                     if rustgis_analysis::control::stop_requested() { Err(rustgis_analysis::control::CANCELLED.to_string()) } else { Ok(()) }
                 };
+                let grid = target.as_ref().unwrap_or(&r);
                 // A value read, as the result holds it: none stays none.
                 let value = |v: f32| {
                     if v == NODATA || !v.is_finite() || Some(v) == none {
@@ -1964,7 +1991,7 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                     if let Some(mb) = mask_band {
                         for src in &inputs {
                             stop()?;
-                            flags.push(rasterops::resample_to(src, mb, &r)?.into_iter().map(&masked).collect());
+                            flags.push(rasterops::resample_to(src, mb, grid)?.into_iter().map(&masked).collect());
                         }
                     }
                     let (mut dropped, mut total_px) = (0usize, 0usize);
@@ -1972,7 +1999,7 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                         let mut pieces: Vec<Vec<f32>> = Vec::new();
                         for (k, src) in inputs.iter().enumerate() {
                             stop()?;
-                            let mut got: Vec<f32> = rasterops::resample_to(src, b, &r)?.into_iter().map(value).collect();
+                            let mut got: Vec<f32> = rasterops::resample_to(src, b, grid)?.into_iter().map(value).collect();
                             if let Some(f) = flags.get(k) {
                                 for (g, m) in got.iter_mut().zip(f) {
                                     if *m && *g != NODATA {
@@ -2024,7 +2051,7 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
                         }
                     }
                 }
-                let mut made = rasterops::derive(&r, &out, bands)?;
+                let mut made = rasterops::derive(grid, &out, bands)?;
                 for (band, label) in made.bands.iter_mut().zip(labels) {
                     if !label.is_empty() {
                         band.name = label;
