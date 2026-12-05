@@ -470,13 +470,31 @@ fn run_tool(app: &mut RustGisApp, ctx: &egui::Context, tool: &str, params: Value
 fn aoi(app: &RustGisApp) -> Result<(Value, String), String> {
     let a = area(app)?;
     let g = match a.shape.as_ref().and_then(|f| f.get("geometry")).cloned() {
-        Some(g) => g,
+        // x and y only: Earth Engine refuses a boundary whose points carry a height.
+        Some(mut g) => {
+            flatten(&mut g["coordinates"]);
+            for part in g["geometries"].as_array_mut().into_iter().flatten() {
+                flatten(&mut part["coordinates"]);
+            }
+            g
+        }
         None => {
             let [x0, y0, x1, y1] = a.bbox;
             json!({"type": "Polygon", "coordinates": [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]})
         }
     };
     Ok((g, if a.place.is_empty() { a.short } else { a.place }))
+}
+
+/// Coordinates with x and y only: a position's third and fourth values (a height, a measure)
+/// dropped, at any depth.
+fn flatten(c: &mut Value) {
+    let Some(a) = c.as_array_mut() else { return };
+    if a.first().is_some_and(Value::is_number) {
+        a.truncate(2);
+    } else {
+        a.iter_mut().for_each(flatten);
+    }
 }
 
 /// The stack's parameters as chosen in 1 Data.
@@ -1554,6 +1572,14 @@ mod tests {
         follow_project(&mut app);
         assert_eq!((app.ui.gee.trees, app.ui.gee.url.as_str()), (300, "https://bridge.example"));
         assert!(app.ui.gee.result.is_none());
+    }
+
+    /// A boundary's heights are dropped before it goes to Earth Engine, which refuses them.
+    #[test]
+    fn heights_are_dropped_from_the_area() {
+        let mut g = json!({"type": "MultiPolygon", "coordinates": [[[[104.8, 11.5, 0.0], [104.9, 11.5, 3.5, 1.0], [104.8, 11.6]]]]});
+        flatten(&mut g["coordinates"]);
+        assert_eq!(g["coordinates"], json!([[[[104.8, 11.5], [104.9, 11.5], [104.8, 11.6]]]]));
     }
 
     #[test]

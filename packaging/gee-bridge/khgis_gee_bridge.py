@@ -91,13 +91,27 @@ class Refused(Exception):
 
 
 # --------------------------------------------------------------- parameters
+def flat(g):
+    """A GeoJSON geometry with x and y only: Earth Engine refuses coordinates that carry a
+    height or measure (boundary files often do)."""
+    def xy(c):
+        if isinstance(c, (list, tuple)) and c and all(isinstance(v, (int, float)) for v in c):
+            return [c[0], c[1]] if len(c) >= 2 else c
+        if isinstance(c, (list, tuple)):
+            return [xy(v) for v in c]
+        return c
+    if g.get("type") == "GeometryCollection":
+        return {"type": "GeometryCollection", "geometries": [flat(x) for x in g.get("geometries") or [] if isinstance(x, dict)]}
+    return {"type": g.get("type"), "coordinates": xy(g.get("coordinates"))}
+
+
 def _aoi(p):
     g = p.get("aoi")
     if isinstance(g, dict) and g.get("type") == "Feature":
         g = g.get("geometry")
     if not isinstance(g, dict) or "type" not in g:
         raise Refused("aoi is the study area: a GeoJSON geometry in degrees")
-    return ee().Geometry(g, "EPSG:4326", False)
+    return ee().Geometry(flat(g), "EPSG:4326", False)
 
 
 def _num(p, key, default, lo, hi):

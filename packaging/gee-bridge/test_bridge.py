@@ -6,6 +6,12 @@ import khgis_gee_bridge as b
 
 
 class Arithmetic(unittest.TestCase):
+    def test_heights_are_dropped_from_the_area(self):
+        g = {"type": "MultiPolygon", "coordinates": [[[[104.8, 11.5, 0], [104.9, 11.5, 3.5], [104.9, 11.6, 0, 1], [104.8, 11.5, 0]]]]}
+        self.assertEqual(b.flat(g)["coordinates"], [[[[104.8, 11.5], [104.9, 11.5], [104.9, 11.6], [104.8, 11.5]]]])
+        gc = {"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": [1, 2, 3]}]}
+        self.assertEqual(b.flat(gc)["geometries"][0]["coordinates"], [1, 2])
+
     def test_allocation_sums_and_floors(self):
         pts, note = b.allocate(100, [70, 20, 10], 0)
         self.assertEqual(sum(pts), 100)
