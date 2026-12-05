@@ -241,7 +241,15 @@ pub struct PointModel {
     /// ones: many models on one layer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub meshes: Vec<MeshModel>,
+    /// How many different trees of a built-in plant stand on the layer (each grown its own way,
+    /// turned and sized a little differently), 1 to [`MAX_VARIETY`]; none: four, as they always
+    /// were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variety: Option<u32>,
 }
+
+/// The most different trees of a kind one layer grows.
+pub const MAX_VARIETY: u32 = 64;
 
 /// A model read from a file, kept in the project: its name, its triangles packed
 /// ([`rustgis_data::mesh3d::Mesh3d::pack`]), how many, and how tall it stands (metres).
@@ -296,6 +304,7 @@ impl Default for PointModel {
             growth_field: None,
             mesh: None,
             meshes: Vec::new(),
+            variety: None,
         }
     }
 }
@@ -313,6 +322,24 @@ pub struct ModelColumns {
 pub const MAX_MODEL_HEIGHT: f64 = 500.0;
 
 impl PointModel {
+    /// Which of the layer's different plants row `row` grows as, the turn it adds (degrees) and
+    /// the share of its height it stands at. Without a variety: one of four, as drawn before,
+    /// unturned and at full height.
+    pub fn variant(&self, row: usize) -> (u32, f64, f64) {
+        let h = (row as u32).wrapping_mul(2_654_435_761);
+        match self.variety {
+            None => (h >> 30, 0.0, 1.0),
+            Some(n) => {
+                let n = n.clamp(1, MAX_VARIETY);
+                let v = (h >> 8) % n;
+                // A golden-angle turn and a height of 85 to 115%, each the variant's own, so the
+                // drawn poses stay as many as the variants.
+                let turn = f64::from(v) * 137.507_764;
+                let scale = 0.85 + 0.3 * f64::from((v.wrapping_mul(40_503) >> 3) % 101) / 100.0;
+                (v, turn.rem_euclid(360.0), if n == 1 { 1.0 } else { scale })
+            }
+        }
+    }
     pub fn columns(&self, ds: &rustgis_data::Dataset) -> ModelColumns {
         let f = |n: &Option<String>| n.as_deref().and_then(|n| ds.field_index(n));
         ModelColumns {

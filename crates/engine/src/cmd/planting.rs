@@ -21,7 +21,7 @@ pub(crate) fn commands() -> Vec<C> {
         C::new("analysis.plantingPoints", "Planting Points", "Analyze › Workflows", planting)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "likeModel"?: the name of one of that layer's own models (layer.modelImport with add), "name"?: the new layer's} → the new point layer and how many points"#),
+            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "density"?: plants per hectare (in place of the spacings: 100 a hectare is 10 m by 10 m), "countField"?: a numeric field of how many plants each polygon holds (a farm of 1 ha and 40 trees: 40; its spacing from its area), "densityField"?: a numeric field of each polygon's plants per hectare, "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "growthRange"?: [lowest, highest] growth, each plant its own at random (cashews 3 to 10 years old; kept in a growth field), "variety"?: 1 to 64 different trees of the model, each grown, turned and sized its own way (layer.model's variety), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "likeModel"?: the name of one of that layer's own models (layer.modelImport with add), "name"?: the new layer's} → the new point layer and how many points"#),
     ]
 }
 
@@ -66,6 +66,16 @@ fn longest_side(rings: &[Vec<(f64, f64)>]) -> f64 {
         .max_by(|p, q| p.0.hypot(p.1).total_cmp(&q.0.hypot(q.1)));
     // A row runs both ways: from 0 up to 180.
     best.map_or(90.0, |(dx, dy)| dx.atan2(dy).to_degrees().rem_euclid(180.0))
+}
+
+/// The area of `rings` (the first the outside, the rest holes), in the plane's square units.
+fn ring_area(rings: &[Vec<(f64, f64)>]) -> f64 {
+    let a = |r: &Vec<(f64, f64)>| {
+        let n = r.len();
+        (0..n).filter_map(|i| Some((*r.get(i)?, *r.get((i + 1) % n)?))).map(|(p, q)| p.0 * q.1 - q.0 * p.1).sum::<f64>().abs() / 2.0
+    };
+    let mut it = rings.iter();
+    it.next().map_or(0.0, a) - it.map(a).sum::<f64>()
 }
 
 /// Mulberry32, so a seed plants the same jitter.
@@ -119,8 +129,47 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
             Some(v) => v.as_f64().filter(|x| x.is_finite() && (lo..=hi).contains(x)).ok_or_else(|| format!("{k} is {lo} to {hi}")),
         }
     };
-    let spacing = num("spacing", 0.1, 1000.0, 0.25)?;
-    let row_spacing = num("rowSpacing", 0.1, 1000.0, spacing)?;
+    let density = match p.get("density") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(num("density", 0.01, 1_000_000.0, 100.0)?),
+    };
+    let by_density = density.map(|d| 100.0 / d.sqrt());
+    let spacing = match by_density {
+        Some(s) => s,
+        None => num("spacing", 0.1, 1000.0, 0.25)?,
+    };
+    let row_spacing = match by_density {
+        Some(s) => s,
+        None => num("rowSpacing", 0.1, 1000.0, spacing)?,
+    };
+    // Each polygon's own count or density, from a field.
+    let count_field = match ps(p, "countField") {
+        Some(n) => Some((l.dataset.field_index(n).ok_or_else(|| format!("no field named '{n}'"))?, false)),
+        None => match ps(p, "densityField") {
+            Some(n) => Some((l.dataset.field_index(n).ok_or_else(|| format!("no field named '{n}'"))?, true)),
+            None => None,
+        },
+    };
+    let growth_range = match p.get("growthRange") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let r = v.as_array().filter(|a| a.len() == 2).and_then(|a| Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
+            match r {
+                Some((a, b)) if a.is_finite() && b.is_finite() && (0.0..=200.0).contains(&a) && (0.0..=200.0).contains(&b) => {
+                    Some((a.min(b), a.max(b)))
+                }
+                _ => return Err("growthRange is [lowest, highest], 0 to 200".into()),
+            }
+        }
+    };
+    let variety = match p.get("variety") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_u64()
+                .filter(|n| (1..=u64::from(rustgis_map::models::MAX_VARIETY)).contains(n))
+                .ok_or("variety is 1 to 64 different trees")?,
+        ),
+    };
     let jitter = num("jitter", 0.0, 0.5, 0.0)?;
     let auto = matches!(p.get("angle"), Some(Value::String(a)) if a.eq_ignore_ascii_case("auto"));
     let angle = if auto { 0.0 } else { num("angle", -360.0, 360.0, 90.0)? };
@@ -135,11 +184,13 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
     let system = (l.dataset.coord_crs(), l.dataset.crs);
     let own = rustgis_analysis::works_in(system.0);
     let polygons = if own { std::borrow::Cow::Borrowed(&l.dataset) } else { l.dataset.in_lonlat_leaving_out()?.0 };
-    let mut ds = Dataset::new(
-        name,
-        GeometryType::Point,
-        vec![Field::new("polygon", FieldType::Integer), Field::new("row", FieldType::Integer), Field::new("plant", FieldType::Integer)],
-    );
+    let mut fields =
+        vec![Field::new("polygon", FieldType::Integer), Field::new("row", FieldType::Integer), Field::new("plant", FieldType::Integer)];
+    if growth_range.is_some() {
+        fields.push(Field::new("growth", FieldType::Double));
+    }
+    let mut ds = Dataset::new(name, GeometryType::Point, fields);
+    let mut no_count = 0usize;
     let mut rng = Rng(seed);
     let mut unusable = 0usize;
     for &r in &rows {
@@ -163,6 +214,25 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
                 Plane { o: mid, kx: k * mid.y.to_radians().cos().max(1e-6), ky: k }
             };
             let rings: Vec<Vec<(f64, f64)>> = poly.iter().map(|ring| ring.iter().map(|c| plane.to(*c)).collect()).collect();
+            // This polygon's spacing: from its own count or density, else the run's.
+            let (spacing, row_spacing) = match count_field {
+                None => (spacing, row_spacing),
+                Some((fi, per_ha)) => {
+                    let n = l.dataset.value(r, fi).as_f64().filter(|v| v.is_finite() && *v > 0.0);
+                    let area = ring_area(&rings);
+                    match n {
+                        Some(n) if area > 0.0 => {
+                            let s = if per_ha { 100.0 / n.sqrt() } else { (area / n).sqrt() };
+                            let s = s.clamp(0.1, 1000.0);
+                            (s, s)
+                        }
+                        _ => {
+                            no_count += 1;
+                            continue;
+                        }
+                    }
+                }
+            };
             // In the rows' frame: u along a row, v across the rows.
             let a = if auto { longest_side(&rings) } else { angle }.to_radians();
             let (eu, ev) = ((a.sin(), a.cos()), (a.cos(), -a.sin()));
@@ -205,7 +275,11 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
                             rustgis_data::progress::check().map_err(|e| e.to_string())?;
                         }
                         let (x, y) = (pu * eu.0 + pv * ev.0, pu * eu.1 + pv * ev.1);
-                        ds.push(Some(Geometry::Point(plane.back(x, y))), vec![Attr::Int(r as i64), Attr::Int(row), Attr::Int(k)]);
+                        let mut attrs = vec![Attr::Int(r as i64), Attr::Int(row), Attr::Int(k)];
+                        if let Some((a, b)) = growth_range {
+                            attrs.push(Attr::Float(((a + (b - a) * rng.next()) * 10.0).round() / 10.0));
+                        }
+                        ds.push(Some(Geometry::Point(plane.back(x, y))), attrs);
                     }
                     k += 1;
                     u += spacing;
@@ -222,6 +296,13 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
     } else {
         super::workflows::hold_as(s, &mut ds, system)?;
     }
+    if no_count > 0 {
+        let source = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
+        s.say(rustgis_data::loss::Note::loss(
+            rustgis_data::loss::LossCode::DroppedFeature,
+            format!("{}: {no_count} polygon(s) of {source} have no count of plants (or no area), so nothing is planted in them", ds.name),
+        ));
+    }
     if unusable > 0 {
         let source = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
         s.say(rustgis_data::loss::Note::loss(
@@ -236,6 +317,12 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(g) = p.get("growth").filter(|g| !g.is_null()) {
             mp["growth"] = g.clone();
         }
+        if growth_range.is_some() {
+            mp["growthField"] = json!("growth");
+        }
+        if let Some(v) = variety {
+            mp["variety"] = json!(v);
+        }
         s.run("layer.model", &mp)?;
     }
     if let Some(m) = like
@@ -249,6 +336,46 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Farms of different sizes, each with its own count of trees: a hectare of 40 cashews
+    /// grows about 40, of ten different builds, each of its own age.
+    #[test]
+    fn farms_fill_with_their_own_counts_of_different_trees() {
+        let mut s = Session::new(crate::Project::default());
+        let farm = |x: f64, w: f64, n: i64| {
+            let (dx, dy) = (w / (111_320.0 * 11.55_f64.to_radians().cos()), w / 111_320.0);
+            json!({"type": "Feature", "properties": {"trees": n}, "geometry": {"type": "Polygon", "coordinates": [[[104.9 + x, 11.55], [104.9 + x + dx, 11.55], [104.9 + x + dx, 11.55 + dy], [104.9 + x, 11.55 + dy], [104.9 + x, 11.55]]]}})
+        };
+        let fc = json!({"type": "FeatureCollection", "features": [farm(0.0, 100.0, 40), farm(0.01, 200.0, 400), farm(0.02, 50.0, 0)]});
+        s.run("layer.addDataText", &json!({"fileName": "farms.geojson", "text": fc.to_string(), "name": "Farms"})).unwrap();
+        let mark = s.notice_mark();
+        let out = s
+            .run(
+                "analysis.plantingPoints",
+                &json!({"layer": "Farms", "countField": "trees", "model": "cashew", "growthRange": [3, 10], "variety": 10}),
+            )
+            .unwrap();
+        let id = out["layer"].as_u64().unwrap() as u32;
+        let l = s.map().layer(id).unwrap();
+        let per = |farm: i64| (0..l.dataset.features.len()).filter(|&r| l.dataset.value(r, 0).as_f64() == Some(farm as f64)).count();
+        let (a, b) = (per(0), per(1));
+        assert!((30..=50).contains(&a), "about 40 on the hectare: {a}");
+        assert!((340..=440).contains(&b), "about 400 on 4 ha: {b}");
+        assert_eq!(per(2), 0, "a farm of no trees");
+        assert!(s.notices_since(mark).iter().any(|n| n.text.contains("no count of plants")), "and it says so");
+        let gi = l.dataset.field_index("growth").unwrap();
+        assert!((0..l.dataset.features.len()).all(|r| l.dataset.value(r, gi).as_f64().is_some_and(|g| (3.0..=10.0).contains(&g))));
+        let m = l.model.as_ref().unwrap();
+        assert_eq!((m.variety, m.growth_field.as_deref()), (Some(10), Some("growth")));
+        let kinds: std::collections::BTreeSet<u32> = (0..200).map(|r| m.variant(r).0).collect();
+        assert_eq!(kinds.len(), 10, "ten different trees");
+        // A density in place of a spacing: 100 a hectare.
+        let out = s.run("analysis.plantingPoints", &json!({"layer": "Farms", "density": 100})).unwrap();
+        let n = out["points"].as_u64().unwrap();
+        assert!((450..=560).contains(&n), "about 525 on 5.25 ha: {n}");
+        assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "variety": 99})).is_err());
+        assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "growthRange": [5]})).is_err());
+    }
 
     #[test]
     fn inside_keeps_out_of_holes() {

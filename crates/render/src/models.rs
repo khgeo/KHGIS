@@ -254,6 +254,7 @@ pub(crate) fn meshes(
             _ => continue,
         };
         let Some((kind, _, turn)) = model.at(ds, row, c) else { continue };
+        let (variant, turned, sized) = model.variant(row);
         // A model of one's own, else a plant grown (one of four of its kind, by its row).
         let own = match (&imported, model.mesh_at(ds, row, c)) {
             (Some(m), _) => Some(m.clone()),
@@ -269,14 +270,13 @@ pub(crate) fn meshes(
         };
         let mesh = match (own, kind.plant()) {
             (Some(m), _) => m,
-            (None, Some(plant)) => {
-                let variant = (row as u32).wrapping_mul(2_654_435_761) >> 30;
-                rustgis_map::plants::grown(plant, model.growth_at(ds, row, c, kind), variant)
-            }
+            (None, Some(plant)) => rustgis_map::plants::grown(plant, model.growth_at(ds, row, c, kind), variant),
             (None, None) => continue,
         };
         let natural = f64::from(mesh.height()).max(1e-6);
-        let height = model.height_at(ds, row, c).unwrap_or(natural);
+        // A layer of many different plants turns and sizes each its variant's way.
+        let (turn, sized) = if kind.plant().is_some() && model.variety.is_some() { (turn + turned, sized) } else { (turn, 1.0) };
+        let height = model.height_at(ds, row, c).unwrap_or(natural) * sized;
         for p in points {
             let mpu = m_per_unit(p);
             if !p.is_finite() || !(mpu.is_finite() && mpu > 0.0) {

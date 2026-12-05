@@ -40,6 +40,17 @@ pub struct State {
     pub own: Option<String>,
     /// Metres between the plants when filling fields.
     pub spacing: f64,
+    /// How fields are filled: by spacing, plants per hectare, or each polygon's own count field.
+    pub fill_by: FillBy,
+    /// Plants per hectare.
+    pub density: f64,
+    /// The polygons' field of how many plants each holds.
+    pub count_field: String,
+    /// How many different trees the filled plants grow as (1: all alike).
+    pub variety: f64,
+    /// Ages (or growth) from and to, each plant its own at random; off: one for all.
+    pub mixed_ages: bool,
+    pub ages: (f64, f64),
     /// The template last written: the layer and its defaults.
     written: Option<(u32, Value)>,
     /// The models Rupa sent to this browser, once listed.
@@ -67,6 +78,12 @@ impl Default for State {
             target: None,
             own: None,
             spacing: 6.0,
+            fill_by: FillBy::Density,
+            density: 100.0,
+            count_field: String::new(),
+            variety: 10.0,
+            mixed_ages: false,
+            ages: (3.0, 10.0),
             written: None,
             shared: None,
             listing: None,
@@ -552,6 +569,14 @@ fn fetch_shared(app: &mut RustGisApp, m: &SharedModel) {
     app.ui.models3d.fetching = Some((name, slot));
 }
 
+/// How a field is filled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillBy {
+    Spacing,
+    Density,
+    Count,
+}
+
 /// Fills the selected polygons (fields, orchards) of the active layer with the model, in rows
 /// (`analysis.plantingPoints`).
 /// `own` is a layer whose model the plants take: its one for every point, else the one named.
@@ -564,10 +589,67 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
         .filter(|l| !l.is_raster() && l.geometry_type() == GeometryType::Polygon)
         .map(|l| (l.id, l.selection.len()));
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        let label = ui.label(tl!("Spacing (m)"));
-        ui.add(egui::DragValue::new(&mut app.ui.models3d.spacing).range(0.1..=1000.0).speed(0.1).max_decimals(2)).labelled_by(label.id);
+    let numeric: Vec<String> = polygons
+        .and_then(|(id, _)| app.session.map().layer(id))
+        .map(|l| l.dataset.fields.iter().filter(|f| f.field_type.is_numeric()).map(|f| f.name.clone()).collect())
+        .unwrap_or_default();
+    let st = &mut app.ui.models3d;
+    ui.horizontal_wrapped(|ui| {
+        ui.selectable_value(&mut st.fill_by, FillBy::Density, tl!("Per hectare"));
+        ui.selectable_value(&mut st.fill_by, FillBy::Spacing, tl!("Spacing"));
+        ui.add_enabled_ui(!numeric.is_empty(), |ui| {
+            ui.selectable_value(&mut st.fill_by, FillBy::Count, tl!("Count in each field"))
+                .on_hover_text(tl!("A field of the polygons says how many plants each holds (a 1 ha farm of 40 cashews: 40)"));
+        });
     });
+    match st.fill_by {
+        FillBy::Spacing => {
+            ui.horizontal(|ui| {
+                let label = ui.label(tl!("Spacing (m)"));
+                ui.add(egui::DragValue::new(&mut st.spacing).range(0.1..=1000.0).speed(0.1).max_decimals(2)).labelled_by(label.id);
+            });
+        }
+        FillBy::Density => {
+            ui.horizontal(|ui| {
+                let label = ui.label(tl!("Plants per hectare"));
+                ui.add(egui::DragValue::new(&mut st.density).range(0.01..=1_000_000.0).speed(1.0).max_decimals(1)).labelled_by(label.id);
+                ui.label(
+                    egui::RichText::new(crate::i18n::fmt("{m} m apart", &[("m", &format!("{:.1}", 100.0 / st.density.max(0.01).sqrt()))]))
+                        .weak(),
+                );
+            });
+        }
+        FillBy::Count => {
+            if !numeric.contains(&st.count_field) {
+                st.count_field = numeric.first().cloned().unwrap_or_default();
+            }
+            ui.horizontal(|ui| {
+                ui.label(tl!("Plants in each field from"));
+                egui::ComboBox::from_id_salt("models_count_field").selected_text(st.count_field.as_str()).show_ui(ui, |ui| {
+                    for f in &numeric {
+                        ui.selectable_value(&mut st.count_field, f.clone(), f.as_str());
+                    }
+                });
+            });
+        }
+    }
+    if own.is_none() && st.kind.plant().is_some() {
+        ui.horizontal(|ui| {
+            let label = ui.label(tl!("Different trees"));
+            ui.add(egui::Slider::new(&mut st.variety, 1.0..=64.0).step_by(1.0))
+                .labelled_by(label.id)
+                .on_hover_text(tl!("How many different trees the field grows: each grown, turned and sized its own way (1: all alike)"));
+        });
+        if let Some(g) = st.kind.growth_label() {
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut st.mixed_ages, tl!("Mixed"));
+                ui.label(tl!(g));
+                ui.add_enabled(st.mixed_ages, egui::DragValue::new(&mut st.ages.0).range(0.0..=200.0).speed(0.1));
+                ui.label("–");
+                ui.add_enabled(st.mixed_ages, egui::DragValue::new(&mut st.ages.1).range(0.0..=200.0).speed(0.1));
+            });
+        }
+    }
     let tip = match polygons {
         Some((_, 0)) => tl!("Fills every polygon of the active layer (none are selected)"),
         Some(_) => tl!("Fills the selected polygons of the active layer"),
@@ -577,7 +659,12 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
         && let Some((id, _)) = polygons
     {
         let st = &app.ui.models3d;
-        let mut p = json!({"layer": id, "spacing": st.spacing, "stagger": true, "jitter": 0.15});
+        let mut p = json!({"layer": id, "stagger": true, "jitter": 0.15});
+        match st.fill_by {
+            FillBy::Spacing => p["spacing"] = json!(st.spacing),
+            FillBy::Density => p["density"] = json!(st.density),
+            FillBy::Count => p["countField"] = json!(st.count_field),
+        }
         match own {
             Some((m, name)) => {
                 p["like"] = json!(m);
@@ -588,7 +675,14 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
             None => {
                 p["model"] = json!(st.kind.name());
                 if st.kind.growth_label().is_some() {
-                    p["growth"] = json!(st.growth.unwrap_or(st.kind.default_growth()));
+                    if st.mixed_ages {
+                        p["growthRange"] = json!([st.ages.0, st.ages.1]);
+                    } else {
+                        p["growth"] = json!(st.growth.unwrap_or(st.kind.default_growth()));
+                    }
+                }
+                if st.kind.plant().is_some() {
+                    p["variety"] = json!(st.variety.round().clamp(1.0, 64.0) as u64);
                 }
             }
         }

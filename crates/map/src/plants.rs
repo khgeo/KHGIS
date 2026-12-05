@@ -981,11 +981,30 @@ pub fn grow(plant: Plant, growth: f64, variant: u32) -> Mesh3d {
     let seed = 7 + variant.wrapping_mul(97);
     match plant {
         Plant::Rice => rice(if growth.is_finite() { growth.clamp(0.0, 8.0).round() as usize } else { 7 }, seed),
+        // The first four as they always were; from the fifth, each its own build too (more or
+        // fewer branches and leaves, a gnarlier or straighter limb), so a layer of 10 or 40
+        // different trees looks it.
+        Plant::Cashew | Plant::Mango | Plant::Tamarind | Plant::Pine if variant >= 4 => {
+            tree_with(plant, growth, seed, variant_tweak(variant))
+        }
         Plant::Cashew | Plant::Mango | Plant::Tamarind | Plant::Pine => tree(plant, growth, seed),
         Plant::SugarPalm => palm(false, seed),
         Plant::Coconut => palm(true, seed),
         Plant::Cassava => cassava(growth, seed),
         Plant::BokChoy => bokchoy(growth, seed),
+    }
+}
+
+/// The build of tree `variant` (from the fifth): its own share of branches, leaves, leaf size and
+/// gnarl, each within about a fifth of the species'.
+fn variant_tweak(variant: u32) -> Tweak {
+    let u = |k: u32| f64::from((variant.wrapping_mul(2_654_435_761).wrapping_add(k.wrapping_mul(40_503)) >> 16) & 0xFFFF) / 65_535.0;
+    Tweak {
+        branching: 0.8 + 0.4 * u(1),
+        leaves: 0.8 + 0.45 * u(2),
+        leaf_size: 0.85 + 0.3 * u(3),
+        gnarl: 0.7 + 0.7 * u(4),
+        ..Tweak::default()
     }
 }
 
@@ -1003,7 +1022,7 @@ pub fn grown(plant: Plant, growth: f64, variant: u32) -> std::sync::Arc<Mesh3d> 
     }
     let m = std::sync::Arc::new(grow(plant, growth, variant));
     if let Ok(mut v) = GROWN.lock() {
-        if v.len() >= 96 {
+        if v.len() >= 256 {
             v.remove(0);
         }
         v.push((plant, key, variant, m.clone()));
@@ -1017,6 +1036,18 @@ mod tests {
 
     fn height(m: &Mesh3d) -> f32 {
         m.height()
+    }
+
+    /// From the fifth, each variant is a build of its own, not only a reshuffle of the four.
+    #[test]
+    fn many_variants_grow_different_trees() {
+        let sizes: std::collections::BTreeSet<usize> = (4..14).map(|v| grow(Plant::Cashew, 6.0, v).triangles.len()).collect();
+        assert!(sizes.len() >= 4, "{sizes:?}");
+        assert_eq!(
+            grow(Plant::Cashew, 6.0, 2).triangles.len(),
+            tree(Plant::Cashew, 6.0, 7 + 2 * 97).triangles.len(),
+            "the first four as before"
+        );
     }
 
     #[test]
