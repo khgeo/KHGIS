@@ -19,6 +19,12 @@ class Arithmetic(unittest.TestCase):
         self.assertLessEqual(110732320 * (20 / again) ** 2, 50331648)
         self.assertIsNone(b.scale_after_refusal("User memory limit exceeded.", 20))
 
+    def test_class_maps_are_coloured_by_code(self):
+        v = b.class_vis({"1": "#1a7431", "3": "#b08a5a", "5": "#2b7cb5"})
+        self.assertEqual((v["min"], v["max"]), (1, 5))
+        self.assertEqual(v["palette"], ["1a7431", "9e9e9e", "b08a5a", "9e9e9e", "2b7cb5"])
+        self.assertEqual(b.stack_vis("sar")["bands"], ["VV", "VH", "VV"])
+
     def test_heights_are_dropped_from_the_area(self):
         g = {"type": "MultiPolygon", "coordinates": [[[[104.8, 11.5, 0], [104.9, 11.5, 3.5], [104.9, 11.6, 0, 1], [104.8, 11.5, 0]]]]}
         self.assertEqual(b.flat(g)["coordinates"], [[[[104.8, 11.5], [104.9, 11.5], [104.9, 11.6], [104.8, 11.5]]]])

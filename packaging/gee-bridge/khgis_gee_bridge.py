@@ -238,15 +238,59 @@ def _download(image, aoi, scale, n_bands, name, byte=False):
     return out
 
 
+def _tiles(image, vis, name):
+    """The image as a map tile layer, as the toolkit adds it to QGIS (gee_utils.add_ee_image_layer):
+    Earth Engine draws each tile asked for, at the map's scale, so a district shows at full
+    resolution with no download limit. Its address lasts some hours; the downloaded file is the
+    copy kept."""
+    m = gu._retry(lambda: image.getMapId(vis))
+    return {"name": name, "url": m["tile_fetcher"].url_format}
+
+
+def stack_vis(kind):
+    """The toolkit's look for a stack (loader_dialog): true colour, radar VV/VH, or the
+    embedding's A01/A16/A09."""
+    if kind == "sar":
+        return {"bands": ["VV", "VH", "VV"], "min": -25, "max": 0}
+    if kind == "embedding":
+        return {"bands": ["A01", "A16", "A09"], "min": -0.3, "max": 0.3}
+    return {"bands": ["red", "green", "blue"], "min": 0.02, "max": 0.35, "gamma": 1.4}
+
+
+def class_vis(colors):
+    """A class map's look: each code its colour (`colors`, {code: "#rrggbb"}), codes between
+    them grey."""
+    codes = sorted(int(c) for c in colors)
+    lo, hi = codes[0], codes[-1]
+    pal = [str(colors.get(str(c), colors.get(c, "#9e9e9e"))).lstrip("#") for c in range(lo, hi + 1)]
+    return {"min": lo, "max": hi, "palette": pal}
+
+
+CLUSTER_PALETTE = ["e6194b", "3cb44b", "ffe119", "4363d8", "f58231", "911eb4", "46f0f0", "f032e6", "bcf60c", "fabebe",
+                   "008080", "e6beff", "9a6324", "fffac8", "800000", "aaffc3", "808000", "ffd8b1", "000075", "808080"]
+
+
+def _file(image, aoi, scale, n_bands, name, notes, byte=False):
+    """[_download], or nothing and why in `notes`: the tile layer shows the result anyway."""
+    try:
+        return [_download(image, aoi, scale, n_bands, name, byte=byte)]
+    except Refused as e:
+        notes.append(str(e))
+    except Exception as e:  # noqa: BLE001 - Earth Engine's refusal, said
+        notes.append("{}: no file to download ({}); its map layer shows it".format(name, explain(e)))
+    return []
+
+
 # --------------------------------------------------------------- the tools
 def tool_stack(p):
     stack, aoi, scale, kind = build_stack(p)
     bands = stack.bandNames().getInfo()
-    files = [_download(stack, aoi, scale, len(bands), p.get("name") or "GEE stack")]
-    if kind in ("optical", "fusion") and p.get("trueColor", True):
-        tc = stack.select(["red", "green", "blue"]).multiply(255 / 0.3).clamp(0, 255).toByte()
-        files.append(_download(tc, aoi, scale, 3, (p.get("name") or "GEE stack") + " true colour", byte=True))
-    return {"bands": bands, "scale": scale, "kind": kind, "files": files, "areaHa": aoi.area(1).getInfo() / 1e4}
+    name = p.get("name") or "GEE stack"
+    notes = []
+    tiles = [_tiles(stack.clip(aoi), stack_vis(kind), name)]
+    files = _file(stack, aoi, scale, len(bands), name, notes)
+    return {"bands": bands, "scale": scale, "kind": kind, "files": files, "tiles": tiles, "notes": notes,
+            "areaHa": aoi.area(1).getInfo() / 1e4}
 
 
 def allocate(n_target, weights, min_per_class, equal=False):
@@ -409,7 +453,9 @@ def tool_classify(p):
         k = int(_num(p, "clusters", 8, 2, 30))
         algo = p.get("algorithm") or "K-Means (wekaKMeans)"
         img = gu.unsupervised_classify(stack, aoi, n_clusters=k, scale=scale, algorithm=algo)
-        return {"files": [_download(img, aoi, scale, 1, name)], "clusters": k, "algorithm": algo}
+        notes = []
+        tiles = [_tiles(img, {"min": 0, "max": k - 1, "palette": CLUSTER_PALETTE[:k]}, name)]
+        return {"files": _file(img, aoi, scale, 1, name, notes, byte=True), "tiles": tiles, "notes": notes, "clusters": k, "algorithm": algo}
     _all, train, valid, labelled = _labelled(p)
     if labelled < 20:
         raise Refused("only {} labelled points: label at least about 20, across your classes, then classify".format(labelled))
@@ -449,7 +495,11 @@ def tool_classify(p):
     except Exception:  # noqa: BLE001 - the list of mistakes is extra
         mm = []
     groups = (r.get("areas") or {}).get("groups", [])
-    return {"files": [_download(classified, aoi, scale, 1, name)], "classifier": clf_name, "train": n_train, "valid": n_valid,
+    notes = []
+    colors = p.get("colors") if isinstance(p.get("colors"), dict) and p.get("colors") else {str(c): h for c, _n, h in gu.LULC_CLASSES}
+    tiles = [_tiles(classified, class_vis(colors), name)]
+    files = _file(classified, aoi, scale, 1, name, notes, byte=True)
+    return {"files": files, "tiles": tiles, "notes": notes, "classifier": clf_name, "train": n_train, "valid": n_valid,
             "matrix": r.get("matrix"), "oa": r.get("oa"), "kappa": r.get("kappa"), "pa": r.get("pa"), "ua": r.get("ua"),
             "areas": {str(int(g["class_code"])): g["sum"] for g in groups}, "importance": r.get("importance"),
             "olofsson": olofsson(r.get("matrix") or [], groups), "comparison": comparison, "post": notes, "mismatches": mm}
@@ -551,24 +601,27 @@ def tool_auto(p):
     trees = int(_num(p, "trees", 80, 10, 500))
     ref = int(_num(p, "refYear", 2021, 2020, 2021))
     classes = [{"code": c, "name": n, "color": h} for c, n, h in al.AUTO_CLASSES]
+    vis = {"min": 0, "max": 6, "palette": al.AUTO_PALETTE}
     if p.get("change"):
         ya, yb = int(_num(p, "yearA", 2019, 2017, 2100)), int(_num(p, "yearB", 2024, 2017, 2100))
         r = al.run_change_pipeline(aoi, ya, yb, cloud=cloud, scale=scale, trees=trees, ref_year=ref)
-        files = [_download(r["map_a"], aoi, scale, 1, "LULC {}".format(ya)), _download(r["map_b"], aoi, scale, 1, "LULC {}".format(yb)),
-                 _download(r["change_to"], aoi, scale, 1, "LULC change {}-{}".format(ya, yb))]
-        if p.get("trueColor", True):
-            for y in (ya, yb):
-                files.append(_download(al.truecolor_image(aoi, y, cloud).multiply(255 / 0.3).clamp(0, 255).toByte(), aoi, scale, 3,
-                                       "Sentinel-2 {} true colour".format(y), byte=True))
-        return {"files": files, "classes": classes, "report": r["report"], "matrix": r["matrix"], "summary": r["summary"],
-                "yearA": ya, "yearB": yb, "scale": scale}
+        notes = []
+        tiles = [_tiles(r["map_a"], vis, "LULC {}".format(ya)), _tiles(r["map_b"], vis, "LULC {}".format(yb))]
+        files = (_file(r["map_a"], aoi, scale, 1, "LULC {}".format(ya), notes, byte=True)
+                 + _file(r["map_b"], aoi, scale, 1, "LULC {}".format(yb), notes, byte=True)
+                 + _file(r["change_to"], aoi, scale, 1, "LULC change {}-{}".format(ya, yb), notes, byte=True))
+        return {"files": files, "tiles": tiles, "notes": notes, "classes": classes, "report": r["report"], "matrix": r["matrix"],
+                "summary": r["summary"], "yearA": ya, "yearB": yb, "scale": scale}
     year = int(_num(p, "year", 2024, 2017, 2100))
     r = al.run_pipeline(aoi, ref, year, cloud=cloud, scale=scale, trees=trees)
-    files = [_download(r["target_map"], aoi, scale, 1, "LULC {}".format(year))]
+    notes = []
+    tiles = [_tiles(r["target_map"], vis, "LULC {}".format(year))]
     if p.get("trueColor", True):
-        files.append(_download(al.truecolor_image(aoi, year, cloud).multiply(255 / 0.3).clamp(0, 255).toByte(), aoi, scale, 3,
-                               "Sentinel-2 {} true colour".format(year), byte=True))
-    return {"files": files, "classes": classes, "report": r["report"], "year": year, "refYear": ref, "scale": scale}
+        tc = al.truecolor_image(aoi, year, cloud)
+        tiles.insert(0, _tiles(tc, al.TRUECOLOR_VIS, "Sentinel-2 {} true colour".format(year)))
+    files = _file(r["target_map"], aoi, scale, 1, "LULC {}".format(year), notes, byte=True)
+    return {"files": files, "tiles": tiles, "notes": notes, "classes": classes, "report": r["report"], "year": year, "refYear": ref,
+            "scale": scale}
 
 
 TOOLS = {"stack": tool_stack, "samples": tool_samples, "classify": tool_classify, "signatures": tool_signatures, "auto": tool_auto}

@@ -64,6 +64,18 @@ const LULC: [(u32, &str, &str); 8] = [
     (8, "Other", "#9e9e9e"),
 ];
 
+/// How a layer from the bridge is drawn once its file is in.
+#[derive(Clone, Debug)]
+pub(crate) enum Look {
+    /// A class map: its classes' names and colours.
+    Classes(Vec<ClassDef>),
+    /// A stack: these bands (1-based) as red, green and blue, stretched.
+    Rgb([usize; 3]),
+}
+
+/// How long a layer's styling waits for its file to come in.
+const STYLE_WAIT: std::time::Duration = std::time::Duration::from_secs(900);
+
 /// A request under way: its tool and the bridge's answer.
 type Answer = Slot<Result<HttpResponse, rustgis_assistant::Error>>;
 
@@ -133,7 +145,7 @@ pub struct State {
     pub(crate) auto: Option<Value>,
     // The request under way, and the layers to style once they are in.
     pub(crate) pending: Option<(String, Answer)>,
-    pub(crate) to_style: Vec<(String, Vec<ClassDef>)>,
+    pub(crate) to_style: Vec<(String, Look, web_time::Instant)>,
     pub(crate) log: Vec<(bool, String)>,
 }
 
@@ -539,13 +551,24 @@ fn urlencode(s: &str) -> String {
 
 /// Lands what the bridge answered, and styles the class maps once they are in.
 pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
-    let waiting: Vec<(String, Vec<ClassDef>)> = std::mem::take(&mut app.ui.gee.to_style);
-    for (layer, classes) in waiting {
+    // Each downloaded layer styled once it is in: waited for while its download runs (it isn't
+    // on the map until then), given up when it failed or after STYLE_WAIT.
+    let waiting = std::mem::take(&mut app.ui.gee.to_style);
+    for (layer, look, since) in waiting {
         if crate::rslab::layer_ready(app, &layer) {
-            style_classes(app, &layer, &classes);
-        } else if app.session.map().layer_by_name(&layer).is_some() {
-            app.ui.gee.to_style.push((layer, classes));
+            match &look {
+                Look::Classes(classes) => style_classes(app, &layer, classes),
+                Look::Rgb([r, g, b]) => {
+                    let _ = app.run("raster.bands", json!({"layer": layer, "red": r, "green": g, "blue": b}));
+                    let _ = app.run("raster.stretch", json!({"layer": layer, "type": "percentClip", "low": 2, "high": 2}));
+                }
+            }
+        } else if since.elapsed() < STYLE_WAIT && !app.ui.failed_adds.iter().any(|(n, _)| *n == layer) {
+            app.ui.gee.to_style.push((layer, look, since));
         }
+    }
+    if !app.ui.gee.to_style.is_empty() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
     }
     let health = app.ui.gee.health.as_ref().and_then(|slot| slot.lock().unwrap_or_else(|e| e.into_inner()).take());
     if let Some(r) = health {
@@ -576,11 +599,35 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
 
 fn landed(app: &mut RustGisApp, tool: &str, v: Value) {
     let files: Vec<Value> = v["files"].as_array().cloned().unwrap_or_default();
+    // The results as Earth Engine's own map tiles first, as the toolkit shows them in QGIS: at
+    // full resolution, however large the area; the files follow, for keeping and the layout.
+    let bounds = area(app).ok().map(|a| a.bbox);
+    for t in v["tiles"].as_array().into_iter().flatten() {
+        let (Some(url), Some(name)) = (t["url"].as_str(), t["name"].as_str()) else { continue };
+        let mut q = json!({"url": url, "name": format!("{name} (Earth Engine)"), "overlay": true, "kind": "raster"});
+        if let Some(b) = bounds {
+            q["bounds"] = json!(b);
+        }
+        if let Err(e) = app.run("map.addTiles", q) {
+            say(app, false, e);
+        }
+    }
+    for n in v["notes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        say(app, false, n.to_string());
+    }
     match tool {
         "stack" => {
             let names: Vec<String> = files.iter().filter_map(|f| add_file(app, f)).collect();
             app.ui.gee.stack_layer = names.into_iter().next().unwrap_or_default();
             app.ui.gee.bands = v["bands"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).collect();
+            // The file drawn as the tiles are: red, green and blue, stretched.
+            let at = |n: &str| app.ui.gee.bands.iter().position(|b| b == n).map(|i| i + 1);
+            if let (Some(r), Some(g), Some(b)) = (at("red"), at("green"), at("blue"))
+                && !app.ui.gee.stack_layer.is_empty()
+            {
+                let layer = app.ui.gee.stack_layer.clone();
+                app.ui.gee.to_style.push((layer, Look::Rgb([r, g, b]), web_time::Instant::now()));
+            }
             let n = app.ui.gee.bands.len();
             say(app, true, crate::i18n::fmt("The stack is in: {n} bands, from Earth Engine.", &[("n", &n.to_string())]));
             app.ui.gee.step = app.ui.gee.step.max(1);
@@ -622,7 +669,7 @@ fn landed(app: &mut RustGisApp, tool: &str, v: Value) {
             let classes =
                 if unsupervised { cluster_classes(v["clusters"].as_u64().unwrap_or(8) as u32) } else { app.ui.gee.classes.clone() };
             if let Some(name) = files.first().and_then(|f| add_file(app, f)) {
-                app.ui.gee.to_style.push((name.clone(), classes));
+                app.ui.gee.to_style.push((name.clone(), Look::Classes(classes), web_time::Instant::now()));
                 app.ui.gee.classified = name;
             }
             if !unsupervised {
@@ -658,7 +705,7 @@ fn landed(app: &mut RustGisApp, tool: &str, v: Value) {
                 if let Some(name) = add_file(app, f)
                     && !true_colour
                 {
-                    app.ui.gee.to_style.push((name.clone(), classes.clone()));
+                    app.ui.gee.to_style.push((name.clone(), Look::Classes(classes.clone()), web_time::Instant::now()));
                     app.ui.gee.classified = name;
                 }
             }
@@ -1220,6 +1267,10 @@ fn classify_step(app: &mut RustGisApp, ui: &mut Ui, ctx: &egui::Context, t: &cra
                 p["trees"] = json!(st.trees);
                 p["compare"] = json!(st.compare);
                 p["post"] = json!({"majority": st.majority, "mmuHa": st.mmu, "fill": st.fill, "smooth": st.smooth});
+                // The classes' colours, for Earth Engine's map tiles.
+                let colors: serde_json::Map<String, Value> =
+                    st.classes.iter().map(|c| (c.id.to_string(), json!(crate::rsclasses::hex(c.color)))).collect();
+                p["colors"] = json!(colors);
                 p["points"] = points_geojson(app);
             } else {
                 p["mode"] = json!("unsupervised");
@@ -1630,6 +1681,19 @@ mod tests {
             "olofsson": {"oa": 0.88, "rows": [{"class": 1, "pa": 0.9, "ua": 0.8, "areaHa": 10.0, "ciHa": 1.0, "mappedHa": 9.0}]}});
         landed(&mut app, "classify", v);
         assert!(app.ui.gee.result.is_some());
+        // A stack's Earth Engine tiles go on the map at once, its notes are said, and its file
+        // waits to be drawn red, green and blue.
+        let tiles = json!([{"name": "S2", "url": "https://earthengine.googleapis.com/v1/projects/p/maps/m/tiles/{z}/{x}/{y}"}]);
+        let files = json!([{"name": "S2 file", "url": "https://earthengine.googleapis.com/x"}]);
+        landed(
+            &mut app,
+            "stack",
+            json!({"bands": ["blue", "green", "red", "nir"], "tiles": tiles, "notes": ["S2: a note"], "files": files}),
+        );
+        let listed = app.run("map.tiles", json!({})).unwrap().to_string();
+        assert!(listed.contains("S2 (Earth Engine)"), "{listed}");
+        assert!(app.ui.gee.log.iter().any(|l| l.1 == "S2: a note"));
+        assert!(app.ui.gee.to_style.iter().any(|(_, look, _)| matches!(look, Look::Rgb([3, 2, 1]))));
         assert!(app.ui.gee.log.iter().any(|l| l.1.contains("90.0")), "{:?}", app.ui.gee.log);
     }
 }

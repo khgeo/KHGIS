@@ -323,7 +323,10 @@ authenticate`, then `python packaging/gee-bridge/khgis_gee_bridge.py --project <
 **Use this computer's bridge**. For the web app and a class, deploy it to Cloud Run with a service
 account registered for Earth Engine; see `packaging/gee-bridge/README.md`. GeoTIFFs come back as
 Earth Engine download links read through the bridge's `/proxy`, so large areas are downloaded at
-a coarser scale (the panel says so).
+a coarser scale (the panel says so). Each result is also shown at once as Earth Engine's own map
+tiles, as the toolkit shows it in QGIS: the stack in true colour, clusters and classes in their
+colours, at full resolution however large the area. Those tiles last some hours (Earth Engine's
+map links expire), so the downloaded file is the copy a project keeps.
 
 ## Cambodia 3D
 
