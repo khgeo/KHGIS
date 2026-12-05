@@ -112,6 +112,7 @@ mod readjob;
 mod rsclasses;
 mod rslab;
 mod rstools;
+mod siteplan;
 #[cfg(not(target_arch = "wasm32"))]
 mod syncmark;
 mod xray;
@@ -1101,6 +1102,8 @@ pub enum RightPane {
     Models3d,
     /// GEE LULC Toolkit: land cover on Google Earth Engine through the GEE bridge (`geelulc`).
     GeeLulc,
+    /// Site Planner: a site laid out as land lots or a car park (`siteplan`).
+    SitePlanner,
 }
 
 /// A Unique Values field choice scoped to the layer and renderer that opened it.
@@ -1358,6 +1361,8 @@ pub struct UiState {
     pub khdata: khdata::State,
     /// LEE RS Lab, the built-in remote sensing lab.
     pub rslab: rslab::State,
+    /// The Site Planner panel: its settings and last plan.
+    pub siteplan: siteplan::State,
     /// The GEE LULC Toolkit panel: its choices, results and the request to the GEE bridge.
     pub gee: geelulc::State,
     /// The 3D Models pane: the model chosen, where clicks place it, Rupa 3D Studio's models.
@@ -1567,6 +1572,7 @@ impl Default for UiState {
             portals: Default::default(),
             khdata: Default::default(),
             rslab: Default::default(),
+            siteplan: Default::default(),
             gee: Default::default(),
             models3d: Default::default(),
             catalogs: Default::default(),
@@ -3887,6 +3893,7 @@ impl RustGisApp {
         self.ui.web_file = None;
         // LEE RS Lab as this project left it (as it starts, for a new one).
         rslab::follow_project(self);
+        self.ui.siteplan = siteplan::State::default();
         geelulc::follow_project(self);
         // A deletion asked for in the old project never reaches a namesake in the new one.
         self.map.deleting = None;
@@ -4670,6 +4677,7 @@ impl RustGisApp {
                 self.ui.open_right(RightPane::GeeLulc);
             }
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
+            "ui.pane.sitePlanner" => toggle_right(&mut self.ui, RightPane::SitePlanner),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
             "ui.cambodiaThemes" => {
                 // A province's (or district's) OpenStreetMap themes, downloaded in the background
@@ -9368,6 +9376,8 @@ const MAX_STEP_BYTES: usize = 4 << 20;
 /// `record_tests::every_optional_layer_is_classified` fails until it is placed here or there.
 const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "edit.addPoint",
+    // The raster it drapes is the selected one when it isn't the DEM.
+    "map.relief3d",
     "select.byAttributes",
     "stac.search",
     "select.rows",

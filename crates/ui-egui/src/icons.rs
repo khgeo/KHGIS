@@ -1310,6 +1310,16 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.dashed_rect(9.0, 9.0, 12.5, 10.0, ink);
             p.cursor(4.0, 3.0, 1.15);
         }
+        // Site Planner: a grey street cross between four green lots, a white house on each.
+        "site_planner" => {
+            let road = Color32::from_rgb(0x5B, 0x60, 0x68);
+            let lot = Color32::from_rgb(0x5E, 0x8E, 0x4C);
+            p.rect(2.5, 2.5, 19.0, 19.0, Some(road), Some((1.2, ink)), 2.0);
+            for (x, y) in [(4.0, 4.0), (13.5, 4.0), (4.0, 13.5), (13.5, 13.5)] {
+                p.rect(x, y, 6.5, 6.5, Some(lot), None, 1.0);
+                p.rect(x + 1.8, y + 1.8, 3.0, 3.0, Some(Color32::WHITE), None, 0.5);
+            }
+        }
         // GEE LULC Toolkit: a globe whose land is a classified map (forest, crop, water, built).
         "gee_lulc" => {
             p.circle(12.0, 12.0, 9.5, Some(Color32::from_rgb(0x2B, 0x7C, 0xB5)), None);
@@ -1807,6 +1817,7 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
 
 /// Every icon name, for the gallery test.
 pub const ALL: &[&str] = &[
+    "site_planner",
     "gee_lulc",
     "tilt_more",
     "tilt_less",

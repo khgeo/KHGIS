@@ -32,6 +32,7 @@ pub mod rasterops;
 mod repair;
 pub mod rslab;
 pub mod selection;
+pub mod siteplan;
 pub mod sketch_edit;
 mod stats;
 pub mod texture;

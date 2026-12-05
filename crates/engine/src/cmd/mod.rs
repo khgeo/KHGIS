@@ -68,6 +68,7 @@ pub mod service_added;
 pub mod share;
 pub mod sharing;
 mod similar;
+pub mod siteplan;
 pub mod sources;
 pub mod sql;
 pub mod stac;
@@ -154,6 +155,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(bombsoil::commands());
     v.extend(themes::commands());
     v.extend(planting::commands());
+    v.extend(siteplan::commands());
     v.extend(library::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());
