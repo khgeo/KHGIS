@@ -34,8 +34,10 @@ const STAC: &str = "https://planetarycomputer.microsoft.com/api/stac/v1/search";
 const DATA: &str = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox";
 /// The longest side of an image downloaded, in cells: past it the cells are made larger.
 pub(crate) const MAX_SIDE: u32 = 2500;
-/// The most items downloaded for one image (tiles × dates).
-const MAX_ITEMS: usize = 12;
+/// The most cells downloaded for one image (each tile over its part of the area, every date):
+/// at most this many times the area's grid, and at most [`MAX_CELLS`].
+const MAX_GRIDS: u64 = 3;
+const MAX_CELLS: u64 = 12_000_000;
 /// The bands of an optical image, in order (1 to 6), as both satellites name them.
 pub(crate) const BANDS: [&str; 6] = ["Blue", "Green", "Red", "NIR", "SWIR1", "SWIR2"];
 
@@ -875,6 +877,22 @@ pub(crate) fn window(bbox: [f64; 4], (w, h): (u32, u32), item: Option<[f64; 4]>)
     Some((b, (c1 - c0) as u32, (r1 - r0) as u32))
 }
 
+/// How many of `items`, in order, are downloaded for the area's grid (`bbox`, `w` × `h`): as
+/// many as fit the download's budget ([`MAX_GRIDS`], [`MAX_CELLS`]); those that miss the area
+/// cost nothing.
+pub(crate) fn items_read(items: &[Item], bbox: [f64; 4], (w, h): (u32, u32)) -> usize {
+    let budget = (u64::from(w) * u64::from(h) * MAX_GRIDS).min(MAX_CELLS).max(u64::from(w) * u64::from(h));
+    let mut used = 0u64;
+    for (k, it) in items.iter().enumerate() {
+        let cells = window(bbox, (w, h), it.3).map_or(0, |(_, ww, wh)| u64::from(ww) * u64::from(wh));
+        if used + cells > budget {
+            return k;
+        }
+        used += cells;
+    }
+    items.len()
+}
+
 /// The longest side of one download, in cells: an image of seven bands is at most some 15 MB.
 pub(crate) const PIECE_SIDE: u32 = 1024;
 
@@ -1209,14 +1227,12 @@ pub(crate) fn download(app: &mut RustGisApp) {
             ),
         );
     }
-    if items.len() > MAX_ITEMS {
+    let read = items_read(&items, a.bbox, (w, h));
+    if read < items.len() {
         say(
             app,
             false,
-            crate::i18n::fmt(
-                "{n} items cover the area; the first {k} are read.",
-                &[("n", &items.len().to_string()), ("k", &MAX_ITEMS.to_string())],
-            ),
+            crate::i18n::fmt("{n} items cover the area; the first {k} are read.", &[("n", &items.len().to_string()), ("k", &read.to_string())]),
         );
     }
     if filled {
@@ -1297,7 +1313,7 @@ pub(crate) fn image_steps(
     let (scale, offset) = items.first().map_or((1.0, 0.0), |i| (i.1, i.2));
     let mut steps = Vec::new();
     let mut parts = Vec::new();
-    for (item, _, _, item_box) in items.iter().take(MAX_ITEMS) {
+    for (item, _, _, item_box) in items.iter().take(items_read(items, a.bbox, (w, h))) {
         // Only the item's part of the area, on the area's grid (a tile at the corner of a
         // province is a corner's download, not the province's), in pieces of at most
         // PIECE_SIDE cells a side: each a download a slow connection carries through.
@@ -3563,6 +3579,14 @@ mod tests {
         assert_eq!(p.iter().map(|(_, w, h)| u64::from(*w) * u64::from(*h)).sum::<u64>(), 6_000_000);
         assert_eq!((p[0].0, p[0].1, p[0].2), ([100.0, 11.0, 101.0, 12.0], 1000, 1000));
         assert_eq!(pieces(([0.0, 0.0, 1.0, 1.0], 500, 300)).len(), 1);
+        // As many items are read as fit three grids' cells: thirteen one-cell tiles all do, and
+        // an item off the area costs nothing; a fourth whole grid doesn't.
+        let it = |b: Option<[f64; 4]>| (String::new(), 1.0, 0.0, b);
+        let cell = it(Some([100.0, 10.0, 101.0, 11.0]));
+        let mut items = vec![cell.clone(); 13];
+        items.insert(3, it(Some([90.0, 0.0, 95.0, 5.0])));
+        assert_eq!(items_read(&items, bbox, (4, 2)), 14);
+        assert_eq!(items_read(&[it(None), it(None), it(None), it(None)], bbox, (4, 2)), 3);
     }
 
     /// What made the class map is kept with the project, and an older project's is told from
