@@ -1819,6 +1819,9 @@ pub enum RasterRenderer {
     /// with a Gaussian of that size, so small landforms fade and large ones stay. The colour ramp
     /// keeps each cell's own height, and so does flat ground's detail (on the smoothed slope); cast
     /// shadows and the sky read the heights as they are. 0, the default, lights as before.
+    /// `neutral`, without a ramp, draws the light for an Overlay blend over another layer: flat
+    /// ground mid grey (#808080, which Overlay leaves as it is), slopes turned from the sun darker
+    /// and slopes facing it lighter, lit as `balanced` is; off, the default, draws it on white.
     ShadedRelief {
         band: usize,
         ramp: Option<Ramp>,
@@ -1847,6 +1850,8 @@ pub enum RasterRenderer {
         flats: Option<Flats>,
         #[serde(default, skip_serializing_if = "is_no_light")]
         generalize: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        neutral: bool,
     },
 }
 
@@ -2532,9 +2537,14 @@ impl<'a> Colorizer<'a> {
                 }
                 *self.palette.get(i as usize)?
             }
-            RasterRenderer::ShadedRelief { ramp, rock: steep, altitude, ambient: setting, balanced, aerial, .. } => {
+            RasterRenderer::ShadedRelief { ramp, rock: steep, altitude, ambient: setting, balanced, aerial, neutral, .. } => {
                 let h = hillshade.unwrap_or(180) as f64 / 255.0;
-                let base = if ramp.is_some() { *self.ramp_lut.get(self.byte(0, v0) as usize)? } else { [255, 255, 255, 255] };
+                // Neutral: mid grey lit as balanced, so flat ground stays #808080 and the light
+                // above it keeps its highlights (up to 1.3 times) for an Overlay blend.
+                let neutral = *neutral && ramp.is_none();
+                let balanced = &(*balanced || neutral);
+                let white = if neutral { 128 } else { 255 };
+                let base = if ramp.is_some() { *self.ramp_lut.get(self.byte(0, v0) as usize)? } else { [white, white, white, 255] };
                 // Steep ground first takes on the rock colour; the light then shades either.
                 let base = match (steep, rock) {
                     (Some(steep), Some(share)) if share > 0 => Rgba(base).lerp(steep.color.with_alpha(255), f64::from(share) / 255.0).0,
@@ -2951,6 +2961,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         }
     }
 
@@ -3562,6 +3573,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         };
         let (mut rocky, mut plain) = (RasterStyle::default_for(&r), RasterStyle::default_for(&r));
         (rocky.renderer, plain.renderer) = (relief(Some(rock)), relief(None));
@@ -3622,6 +3634,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         };
         let relief = |altitude, ambient, balanced| tinted_relief(None, altitude, ambient, balanced);
         // Grey relief: white shaded, so a channel is 255 times the light.
@@ -3713,6 +3726,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         }
     }
 

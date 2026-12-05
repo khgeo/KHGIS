@@ -3579,7 +3579,7 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         ui.label(egui::RichText::new(tl!("No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.")).color(t.text_dim));
     }
     if action(ui, t, "3D relief map", ok, ok)
-        .on_hover_text(tl!("The DEM shaded grey and multiplied over the map, the ground raised and exaggerated, brown walls round the area, and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it"))
+        .on_hover_text(tl!("The DEM's light and shade laid over the map (its colours kept on flat ground, darker in shade, brighter on sunlit slopes), the ground raised and exaggerated, thin dark walls round the area on plain paper, the other layers hidden and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it"))
         .clicked()
     {
         let st = &app.ui.rslab;

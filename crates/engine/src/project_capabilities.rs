@@ -200,6 +200,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("shaded-relief-aerial", command_sets_aerial),
     ("shaded-relief-terrain-type", command_sets_terrain_type),
     ("shaded-relief-flats", command_sets_flats),
+    ("shaded-relief-neutral", command_sets_neutral),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -215,6 +216,19 @@ fn command_sets_flats(id: &str, params: &Value) -> bool {
                 && params.get("flats").is_some_and(|v| matches!(crate::cmd::raster::relief_flats(v, None), Ok(Some(_))))
         }
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_flats)),
+        _ => false,
+    }
+}
+
+/// A saved `raster.symbology` that draws a Shaded Relief's light on mid grey for an Overlay
+/// blend (3D Relief): an older reader would draw it on white, washing out the map under it.
+fn command_sets_neutral(id: &str, params: &Value) -> bool {
+    match id {
+        "raster.symbology" => {
+            crate::cmd::raster::symbology_is_relief(params) && params.get("neutral").and_then(Value::as_bool) == Some(true)
+        }
+        "map.relief3d" => true,
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_neutral)),
         _ => false,
     }
 }
@@ -1276,6 +1290,12 @@ fn sets_flats(layer: &Layer) -> bool {
     layer.raster.as_ref().is_some_and(|r| matches!(&r.style.renderer, RasterRenderer::ShadedRelief { flats: Some(_), .. }))
 }
 
+/// Whether a layer draws its Shaded Relief's light on mid grey (3D Relief's Overlay): an older
+/// reader would draw it on white and save the layer again without the setting.
+fn sets_neutral(layer: &Layer) -> bool {
+    layer.raster.as_ref().is_some_and(|r| matches!(&r.style.renderer, RasterRenderer::ShadedRelief { neutral: true, .. }))
+}
+
 /// Whether a layer generalises its Shaded Relief (#3145): an older reader would light every
 /// landform and save the layer again without the setting.
 fn sets_generalize(layer: &Layer) -> bool {
@@ -1359,6 +1379,7 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         (sets_terrain_type(layer), "shaded-relief-terrain-type"),
         (sets_flats(layer), "shaded-relief-flats"),
         (sets_generalize(layer), "shaded-relief-generalize"),
+        (sets_neutral(layer), "shaded-relief-neutral"),
         (layer.size_by.is_some(), super::SIZE_BY_CAPABILITY),
         (layer.has_picture_markers(), "picture-markers"),
         (layer.any_picture(svg_picture), "svg-markers"),
@@ -1400,6 +1421,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (false, false, false, false, false, false, false);
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
+    let mut neutral = false;
     for map in maps {
         offline_area_id |= map.offline_area_id.is_some();
         // A blank basemap's paper colour (#2532), which an older reader would draw and save white.
@@ -1441,6 +1463,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         terrain_type |= map.layers.iter().any(sets_terrain_type);
         flats |= map.layers.iter().any(sets_flats);
         generalize |= map.layers.iter().any(sets_generalize);
+        neutral |= map.layers.iter().any(sets_neutral);
         sized |= map.layers.iter().any(|layer| layer.size_by.is_some());
         pictures |= map.layers.iter().any(Layer::has_picture_markers);
         svg |= map.layers.iter().any(|layer| layer.any_picture(svg_picture));
@@ -1469,6 +1492,7 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (terrain_type, "shaded-relief-terrain-type"),
         (flats, "shaded-relief-flats"),
         (generalize, "shaded-relief-generalize"),
+        (neutral, "shaded-relief-neutral"),
         (legends, "normalized-legend-urls"),
         (sized, super::SIZE_BY_CAPABILITY),
         (pictures, "picture-markers"),
@@ -2033,6 +2057,8 @@ mod tests {
             (&["shaded-relief-flats"], "raster.symbology", json!({"type": "shadedRelief", "flats": {}})),
             (&["shaded-relief-flats"], "raster.symbology", json!({"type": "hillshade", "flats": {"amount": "0.5"}})),
             (&[], "raster.symbology", json!({"type": "shadedRelief", "flats": {"amount": 0}})),
+            (&["shaded-relief-neutral"], "raster.symbology", json!({"type": "shadedRelief", "grey": true, "neutral": true})),
+            (&[], "raster.symbology", json!({"type": "shadedRelief", "neutral": false})),
             (&[], "raster.symbology", json!({"type": "shadedRelief", "flats": {"amount": "0"}})),
             (&[], "raster.symbology", json!({"type": "shadedRelief", "flats": false})),
             (&[], "raster.symbology", json!({"type": "shadedRelief", "flats": null})),

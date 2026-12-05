@@ -920,6 +920,7 @@ fn raster_renderers_read_as_rustgis_raster_styles() {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         }
     );
     assert!(r.saturation == -30.0 && r.invert, "{r:?}");

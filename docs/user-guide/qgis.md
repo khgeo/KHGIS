@@ -346,19 +346,23 @@ map links expire), so the downloaded file is the copy a project keeps.
 ## 3D relief map
 
 **3D relief map** in the LEE RS Lab's **6 Map** step (or `map.relief3d`) shows a land cover map
-as a printed 3D poster does: the map draped over a DEM, the DEM's grey shaded relief multiplied
-over it so slopes and valleys read through the colours, the ground raised and exaggerated (about
-4% of the area's width by default, or 1 to 20 times), brown walls round the area and the view
-tilted onto it. Pick the map, the DEM (the Copernicus DEM from **1 Data**, or your own, such as
-an SRTM 30 m GeoTIFF) and the area (the study area or any polygon layer; none cuts a box). Then
-drag with **Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF)
-to save it. On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns
-the view and tilts it either way.
+as a printed 3D poster does: the map draped over a DEM and lit by it. The DEM's light and shade
+are laid over the map with an Overlay blend (flat ground mid grey, which keeps the land cover's
+own colours; slopes turned from the sun darker, slopes facing it brighter, with cast shadows and
+the sky's light), so mountains and valleys read through the colours. The ground is raised and
+exaggerated (the relief about 8% of the area's width by default, at most 8 times, or 1 to 20
+times as you set it), with thin dark walls round the area on plain paper, the other layers that
+would draw over the map hidden (the message names them) and the view tilted onto it from the
+south. Pick the map, the DEM (the Copernicus DEM from **1 Data**, or your own, such as an SRTM
+30 m GeoTIFF) and the area (the study area or any polygon layer; none cuts a box). Then drag with
+**Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF) to save it.
+On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns the view and
+tilts it either way. Undo puts the map back as it was.
 
-![Kong Pisei's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
+![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
 
 ```
-map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Kong Pisei", "exaggeration": 6}
+map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Aoral"}
 ```
 
 ## Cambodia 3D

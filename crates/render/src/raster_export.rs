@@ -500,6 +500,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         };
         let e = export(&layer, 2, 2, 1.0).err().unwrap_or_else(|| panic!("an archive without its shadows"));
         assert!(e.contains("cast shadows") && e.contains("read in place"), "{e}");
@@ -539,6 +540,7 @@ mod tests {
             terrain_type: 0.0,
             flats: None,
             generalize: 0.0,
+            neutral: false,
         };
         let _cancelled = rustgis_data::progress::install(Some(std::sync::Arc::new(Cancelled)));
         let e = export(&layer, 0, 0, 1.0).err().unwrap_or_else(|| panic!("an archive without its shadows"));

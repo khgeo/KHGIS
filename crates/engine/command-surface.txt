@@ -378,7 +378,7 @@ map.popupMode mode
 map.prevExtent
 map.projection type? lon_0? lat_1? lat_2?
 map.projections
-map.relief3d dem? layer? area? exaggeration? walls? shade? pitch? bearing? hideArea?
+map.relief3d dem? layer? area? exaggeration? walls? depth? shade? paper? hideOthers? pitch? bearing? hideArea?
 map.reloadTiles name index id
 map.reloadWebLayers
 map.remove name
@@ -548,7 +548,7 @@ raster.spectral layer lon? lat? points? zone?
 raster.splitCluster layer image value classes? bands? name?
 raster.spotHeights layer radius? rise? most? name?
 raster.stretch layer? type low? high? n? min? max? like?
-raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey?
+raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey? neutral?
 raster.texture layer band? window? measures? name? ran?
 raster.toPolygons layer minPixels? name?
 raster.uniqueValues layer? values

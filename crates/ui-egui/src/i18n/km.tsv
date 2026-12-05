@@ -2515,7 +2515,7 @@ Exaggeration	ការពង្រីកកម្ពស់
 auto	ស្វ័យប្រវត្តិ
 No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.	មិនទាន់មាន DEM៖ ទាញយកនៅ 1 ទិន្នន័យ (Copernicus DEM) ឬបន្ថែម DEM ផ្ទាល់ខ្លួន។
 3D relief map	ផែនទីរលិករូប 3D
-The DEM shaded grey and multiplied over the map, the ground raised and exaggerated, brown walls round the area, and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it	DEM ជាស្រមោលពណ៌ប្រផេះគុណលើផែនទី ដីលើកឡើងនិងពង្រីកកម្ពស់ ជញ្ជាំងពណ៌ត្នោតជុំវិញតំបន់ និងទិដ្ឋភាពផ្អៀងមើល។ ប្រើ Orbit ដើម្បីបង្វិល ឬ Export Orbit / Export Block ដើម្បីរក្សាទុក
+The DEM's light and shade laid over the map (its colours kept on flat ground, darker in shade, brighter on sunlit slopes), the ground raised and exaggerated, thin dark walls round the area on plain paper, the other layers hidden and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it	ពន្លឺនិងស្រមោលរបស់ DEM ដាក់លើផែនទី (ពណ៌ដើមនៅលើដីរាប ងងឹតនៅម្លប់ ភ្លឺនៅជម្រាលត្រូវពន្លឺ) ដីលើកឡើងនិងពង្រីកកម្ពស់ ជញ្ជាំងស្តើងពណ៌ងងឹតជុំវិញតំបន់លើផ្ទៃក្រដាសស្អាត លាក់ស្រទាប់ផ្សេង និងទិដ្ឋភាពផ្អៀងមើល។ ប្រើ Orbit ដើម្បីបង្វិល ឬ Export Orbit / Export Block ដើម្បីរក្សាទុក
 3D relief: exaggerated {x}×. Drag with Orbit to turn it.	រលិករូប 3D៖ ពង្រីកកម្ពស់ {x}×។ អូសដោយ Orbit ដើម្បីបង្វិល។
 Remove the layer {name}?	លុបស្រទាប់ {name} ចេញ?
 Remove {n} layers?	លុបស្រទាប់ {n} ចេញ?

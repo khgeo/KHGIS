@@ -1,7 +1,10 @@
 //! 3D Relief (`map.relief3d`): a land cover map (or any raster or map) draped over a DEM as a
-//! lit block cut to an area, like a printed 3D land cover poster, in one step: the DEM lit as
-//! grey shaded relief and multiplied over the layer below it, the terrain raised from the DEM and
-//! exaggerated to suit the area, its walls drawn, and the view tilted onto it.
+//! lit block cut to an area, like a printed 3D land cover poster, in one step: the DEM's light
+//! drawn as neutral grey shaded relief (flat ground mid grey, shade darker, sunlit slopes lighter,
+//! with cast shadows and the sky's light) and laid over the map with Overlay, so the map keeps
+//! its colours on flat ground, darkens in shade and brightens on sunlit slopes; the terrain
+//! raised and exaggerated to suit the area; thin dark walls; the paper behind it plain; the
+//! other layers that would draw over the map hidden; and the view tilted onto it.
 
 use serde_json::{Value, json};
 
@@ -10,11 +13,11 @@ use crate::{CmdResult, CommandSpec as C, Session};
 
 /// How tall the relief stands against the area's width once exaggerated, when no exaggeration is
 /// given: about the share the sample 3D land cover posters show.
-const RELIEF_SHARE: f64 = 0.04;
+const RELIEF_SHARE: f64 = 0.08;
 
 pub fn commands() -> Vec<C> {
     vec![C::new("map.relief3d", "3D Relief", "View › Scene", relief3d).roles(&[]).effects(crate::policy::Effects::NONE).params(
-        r##"{"dem"?: a DEM raster layer (heights in metres; default: the raster layer named like a DEM, SRTM, elevation or height), "layer"?: the raster layer to drape (default: the selected raster layer when it isn't the DEM, else the topmost other shown raster), "area"?: a polygon layer the block is cut to (default: the DEM's whole extent, a box), "exaggeration"?: 1..20 (default: the relief made about 4% of the area's width), "walls"?: "#RRGGBB" (default #8B6B4A, soil brown), "shade"?: 0..1 (how dark the slopes turned from the sun are, default 0.45), "pitch"?: 20..80 degrees (default 55), "bearing"?: degrees (default -15), "hideArea"?: bool (hide the area's own polygon layer, default true)}"##,
+        r##"{"dem"?: a DEM raster layer (heights in metres; default: the raster layer named like a DEM, SRTM, elevation or height), "layer"?: the raster layer to drape (default: the selected raster layer when it isn't the DEM, else the topmost other shown raster), "area"?: a polygon layer the block is cut to (default: the DEM's whole extent, a box), "exaggeration"?: 1..20 (default: the relief made about 8% of the area's width, at most 8), "walls"?: "#RRGGBB" (default #4A3B2E, dark soil), "depth"?: metres of wall below the lowest ground (default an eighth of the relief, at least 20), "shade"?: 0..1 (how dark the slopes turned from the sun are, default 0.72), "paper"?: "#RRGGBB" | false (the plain background round the block, a blank basemap of that colour with any web tile basemap kept; default #F4F2EE; false leaves the basemap), "hideOthers"?: bool (hide the other shown layers, which would draw over the map, default true), "pitch"?: 20..80 degrees (default 50), "bearing"?: degrees (default 0, north up), "hideArea"?: bool (hide the area's own polygon layer, default true)}"##,
     )]
 }
 
@@ -116,29 +119,37 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
         return Err("the area has no extent".into());
     }
 
+    let lat = ((ext.min_y + ext.max_y) / 2.0).to_radians().cos();
+    let width = (ext.max_x - ext.min_x).max(ext.max_y - ext.min_y) * 111_320.0 * lat.max(0.1);
+    let range = relief_range(&data, &ext);
     let exaggeration = match f(p, "exaggeration") {
         Some(e) if (1.0..=20.0).contains(&e) => e,
         Some(_) => return Err("exaggeration is from 1 to 20".into()),
-        None => {
-            let lat = ((ext.min_y + ext.max_y) / 2.0).to_radians().cos();
-            let width = (ext.max_x - ext.min_x).max(ext.max_y - ext.min_y) * 111_320.0 * lat.max(0.1);
-            relief_range(&data, &ext).map_or(3.0, |r| auto_exaggeration(width, r).clamp(1.0, 20.0))
-        }
+        None => range.map_or(3.0, |r| auto_exaggeration(width, r).clamp(1.0, 8.0)),
     };
-    let shade = f(p, "shade").unwrap_or(0.45).clamp(0.0, 1.0);
-    let walls = ps(p, "walls").unwrap_or("#8B6B4A");
-    let pitch = f(p, "pitch").unwrap_or(55.0).clamp(20.0, 80.0);
-    let bearing = f(p, "bearing").unwrap_or(-15.0);
+    let shade = f(p, "shade").unwrap_or(0.72).clamp(0.0, 1.0);
+    let walls = ps(p, "walls").unwrap_or("#4A3B2E");
+    let depth = match f(p, "depth") {
+        Some(d) if d > 0.0 => d.min(10_000.0),
+        Some(_) => return Err("depth is metres, more than 0".into()),
+        None => (range.unwrap_or(100.0) / 8.0).max(20.0),
+    };
+    let pitch = f(p, "pitch").unwrap_or(50.0).clamp(20.0, 80.0);
+    let bearing = f(p, "bearing").unwrap_or(0.0);
 
-    // The DEM lit grey and multiplied over what's below it: the slopes darken the land cover's
-    // own colours, as a printed relief map's do.
+    // The DEM's light on mid grey, laid over what's below it with Overlay: flat ground keeps the
+    // land cover's own colours, the shade darkens them and sunlit slopes brighten them, as a
+    // printed 3D land cover map's are.
     s.run(
         "raster.symbology",
-        &json!({"layer": dem_name, "type": "shadedRelief", "grey": true, "zFactor": (exaggeration / 2.0).clamp(1.0, 5.0),
-                "shadow": shade, "sky": 0.5, "ambient": 1.0 - shade}),
+        &json!({"layer": dem_name, "type": "shadedRelief", "grey": true, "neutral": true,
+                "zFactor": exaggeration.clamp(3.0, 5.0), "terrain": 0.2, "ambient": 1.0 - shade,
+                "shadow": shade, "shadowSoftness": 3, "sky": 0.6, "fill": 0.2,
+                "flats": {"amount": 1, "size": 6}}),
     )?;
-    s.run("layer.blend", &json!({"layer": dem_name, "mode": "multiply"}))?;
+    s.run("layer.blend", &json!({"layer": dem_name, "mode": "overlay"}))?;
     s.run("layer.visibility", &json!({"layer": dem_name, "visible": true}))?;
+    let drape_name = drape.and_then(|d| s.map().layer(d).map(|l| l.name.clone()));
     if let Some(d) = drape {
         // Just above the draped layer, so nothing between them is lit and nothing above is.
         let m = s.map();
@@ -148,23 +159,66 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
             let to = if i < j { j - 1 } else { j };
             s.run("layer.move", &json!({"layer": dem_name, "to": to}))?;
         }
-        let dn = s.map().layer(d).map(|l| l.name.clone()).unwrap_or_default();
-        s.run("layer.visibility", &json!({"layer": dn, "visible": true}))?;
+        s.run("layer.visibility", &json!({"layer": drape_name, "visible": true}))?;
+    }
+    // The other shown layers would draw over the map on the block (rivers, places, boundaries):
+    // hidden, and said, so the poster shows the map alone; Undo or the Layers pane shows them.
+    let mut hidden = Vec::new();
+    if p.get("hideOthers").and_then(Value::as_bool).unwrap_or(true) {
+        let keep = [Some(dem), drape];
+        let others: Vec<String> = s
+            .map()
+            .layers
+            .iter()
+            .filter(|l| l.visible && !keep.contains(&Some(l.id)) && area.as_ref().is_none_or(|a| a.0 != l.id))
+            .map(|l| l.name.clone())
+            .collect();
+        for n in others {
+            s.run("layer.visibility", &json!({"layer": n, "visible": false}))?;
+            hidden.push(n);
+        }
     }
     let block = match &area {
-        Some((_, n, _)) => json!({"shape": {"layer": n}, "walls": walls}),
-        None => json!({"walls": walls}),
+        Some((_, n, _)) => json!({"shape": {"layer": n}, "walls": walls, "depth": depth}),
+        None => json!({"walls": walls, "depth": depth}),
     };
     s.run("map.terrain", &json!({"layer": dem_name, "exaggeration": exaggeration, "block": block}))?;
     let hide = p.get("hideArea").and_then(Value::as_bool).unwrap_or(true);
     if let (Some((_, n, _)), true) = (&area, hide) {
         s.run("layer.visibility", &json!({"layer": n, "visible": false}))?;
     }
-    // Framed on the area, then tilted and turned a little: the camera keeps its centre.
-    s.zoom_to(&ext);
+    match p.get("paper") {
+        Some(Value::Bool(false)) => {}
+        v => {
+            let color = v.and_then(Value::as_str).unwrap_or("#F4F2EE");
+            s.run("map.basemap", &json!({"name": "blank", "color": color, "keepTiles": true}))?;
+        }
+    }
+    if !hidden.is_empty() {
+        s.notify(
+            format!(
+                "3D Relief hid {} other layer{} drawn over the map ({}): show them in the Layers pane.",
+                hidden.len(),
+                if hidden.len() == 1 { "" } else { "s" },
+                hidden.iter().take(5).cloned().collect::<Vec<_>>().join(", ") + if hidden.len() > 5 { ", …" } else { "" }
+            ),
+            false,
+        );
+    }
+    // Framed on the area a little closer than its whole box (tilted, the far side shrinks), then
+    // tilted and turned: the camera keeps its centre.
+    let (cx, cy) = ((ext.min_x + ext.max_x) / 2.0, (ext.min_y + ext.max_y) / 2.0);
+    let k = 0.42;
+    let near = rustgis_geom::Extent::new(
+        cx - (ext.max_x - ext.min_x) * k,
+        cy - (ext.max_y - ext.min_y) * k,
+        cx + (ext.max_x - ext.min_x) * k,
+        cy + (ext.max_y - ext.min_y) * k,
+    );
+    s.zoom_to(&near);
     s.run("map.setPitch", &json!({"pitch": pitch}))?;
     s.run("map.setBearing", &json!({"bearing": bearing}))?;
-    Ok(json!({"dem": dem_name, "exaggeration": exaggeration, "area": area.map(|a| a.1)}))
+    Ok(json!({"dem": dem_name, "exaggeration": exaggeration, "area": area.map(|a| a.1), "hidden": hidden}))
 }
 
 #[cfg(test)]
@@ -173,8 +227,8 @@ mod tests {
 
     #[test]
     fn exaggeration_makes_the_relief_a_share_of_the_width() {
-        // A 40 km district with 300 m of relief: about 5×; flat ground stays within 20.
-        assert!((auto_exaggeration(40_000.0, 300.0) - 5.5).abs() < 0.01);
+        // A 40 km district with 300 m of relief: about 10×; flat ground stays within 20.
+        assert!((auto_exaggeration(40_000.0, 300.0) - 10.5).abs() < 0.01);
         assert!((auto_exaggeration(10_000.0, 2.0).clamp(1.0, 20.0) - 20.0).abs() < 0.01);
         assert!((auto_exaggeration(0.0, 100.0) - 2.0).abs() < 0.01);
         assert!(is_dem_name("Cambodia_SRTM_DEM_30m") && !is_dem_name("LULC 2023"));
