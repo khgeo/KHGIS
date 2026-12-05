@@ -1,0 +1,2943 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/cartography/">
+      
+      
+      
+      
+        <link rel="prev" href="../maps/">
+      
+      
+        <link rel="next" href="../editing/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.5">
+    
+    
+      
+        <title>Cartography - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Cartography
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#symbology" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Symbology
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Symbology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#symbols-by-expression" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Symbols by expression
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edit-a-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Edit a class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#line-strokes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Line strokes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fills" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fills
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reference-scale" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reference scale
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#custom-color-ramps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Custom color ramps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#color-ramps-from-other-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Color ramps from other tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagrams" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Diagrams
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#labeling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Labeling
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-effects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer effects
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graphics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Graphics
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#symbology" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Symbology
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Symbology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#symbols-by-expression" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Symbols by expression
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#edit-a-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Edit a class
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#line-strokes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Line strokes
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fills" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Fills
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reference-scale" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reference scale
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#custom-color-ramps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Custom color ramps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#color-ramps-from-other-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Color ramps from other tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagrams" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Diagrams
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#labeling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Labeling
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-effects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer effects
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graphics" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Graphics
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="cartography">Cartography<a class="headerlink" href="#cartography" title="Permanent link">&para;</a></h1>
+<h2 id="symbology">Symbology<a class="headerlink" href="#symbology" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="The Style tab and the Symbology pane with graduated colours; the larger African countries are selected on the map and in the attribute table" src="https://assets.rustgis.app/images/symbology-table.webp" />
+<br />
+<figcaption>Graduated colours in the Symbology pane, with a selection synced between map and table.</figcaption>
+</figure>
+<figure>
+  <img alt="Cambodia's communes in bivariate colours by total and registered households, with the Layer Styling panel" src="../../assets/screenshots/bivariate.jpg" />
+<br />
+<figcaption>Bivariate Colors: census communes by two fields, with a 3 × 3 legend.</figcaption>
+</figure>
+<p>Select a layer in Layers and open <strong>Style › Symbology</strong> (or the Symbology pane):</p>
+<ul>
+<li><strong>Single Symbol</strong>: one fill, outline and marker for every feature.</li>
+<li><strong>Unique Values</strong>: one colour per distinct value of a field. If no field is chosen, the current
+  renderer's field is kept when available; otherwise the first available field is used, including
+  text fields. There are up to 64 classes: the first values in numeric order when every value is
+  a number (9, 10, 100, as on a numeric field or a text field of codes), otherwise in text order
+  (by character, so <code>B</code> before <code>a</code>). Features with a value past them draw as
+  <code>&lt;all other values&gt;</code>, and a notice says how many and in which order the classes were taken. The
+  legend lists the classes by number when every class is a number, a class renamed by hand in its
+  value's place, and otherwise by label without regard to case. Classes that share their label,
+  symbol, stacked strokes and stacked fills are one legend entry, in the place of the first of them
+  listed, with the features of all of them counted. The Layers pane and layout
+  legends list only the classes that drawn features use (after the definition query and display filters);
+  <code>&lt;all other values&gt;</code> appears only when a drawn feature falls outside the classes and its symbol
+  is not fully transparent. A layout legend can leave it out with <strong>Hide other values</strong> (see
+  <a href="../layouts/">Layouts</a>). Instead of a field, Unique Values can class by an
+  <a href="../expressions/">expression</a> typed in the <strong>Expression</strong> box under the field: one colour per
+  distinct value it gives (<code>CASE WHEN pop_max &gt; 1e7 THEN 'large' ELSE 'small' END</code>, <code>upper(kind)</code>),
+  a feature where it gives null in <code>&lt;all other values&gt;</code>. The classes are the values it gives
+  without a map; it can read <code>@map_scale</code>, so a feature can move between those classes as the map
+  zooms (a value it gives only at some scales draws as <code>&lt;all other values&gt;</code>), and the Layers pane
+  and layout legends list the classes drawn at the map's scale (on a layer too large to class
+  every feature for a legend, past 2,000,000 features × classes, all its classes). Clearing the
+  box goes back to a field. A layer classed by expression is drawn on the CPU, and a web style
+  shared from it draws every feature with one symbol, which a notice says
+  (<code>layer.symbology={"type": "unique", "expression": "…"}</code>).</li>
+<li><strong>Graduated Colors</strong>: 1 to 12 classes of a numeric field by natural breaks (Jenks), equal
+  interval, quantile, geometric interval, standard deviation, arithmetic progression or head/tail
+  breaks (the Method list is in alphabetical order). Quantile sorts the values and places each
+  class's upper bound at an <strong>observed value</strong>, without interpolation between values. It aims for
+  similar record counts per class; ties can give unequal counts or fewer distinct classes.
+  Geometric interval makes class
+  widths grow by one ratio, for values piled up at the low end; for a field that reaches zero or
+  below, the minimum is taken as if it sat at a hundredth of the range, so the widths grow by
+  101^(1/classes). Standard deviation makes classes one deviation wide about the mean, and leaves
+  out a class no value falls in, so a skewed field can get fewer classes than asked. Arithmetic
+  progression makes class widths grow by one step (1, 2, 3… units), for more detail among the low
+  values. Head/tail breaks splits at the mean, then at the mean of the values above it, and so on
+  while those stay under 40% of the values they were taken from: for a few very large values among
+  many small ones (city sizes, incomes). It sets its own number of classes, at most the number
+  asked. Manual keeps the bounds you type: each class's upper bound is a number to edit or take out, <strong>Split the widest
+  class</strong> adds one, and the field's largest value closes the last class. On a layer read in
+  place, whose values aren't all at hand, a GeoParquet file's column statistics give the field's
+  smallest and largest values, which close the classes (the whole file's, even when a definition
+  query keeps fewer rows); without them the range is unknown: the
+  first class takes every value up to its bound, and one more class takes every value past the
+  last bound, shown as "up to 4" and "more than 25" in the legend. The other methods and Unique
+  Values on a layer read in place class the features of the view read so far, and the status bar
+  says so. If no field is
+  chosen, the current renderer's field is kept when it is numeric; otherwise the first numeric
+  field is used. If the layer has no numeric field, or the
+  switch fails for another reason, the pane shows why and keeps the current renderer. When numeric
+  fields exist, a field picker lets you try another one; the error stays visible if a retry fails.
+  A problem no field can fix, such as a definition query that keeps no features, needs fixing
+  first. Closing the pane or selecting another layer drops the retry.</li>
+<li><strong>Proportional Symbols</strong>: point size grows with a numeric field, chosen as for Graduated Colors.</li>
+</ul>
+<p>A point layer of Unique Values or Graduated Colors can also be sized by a number field, its classes
+keeping their colours: <strong>Size by</strong>, under <strong>Rotation</strong>, picks the field. Choose <strong>Use field range</strong>
+to apply its detected bounds, or enter the <strong>Values</strong> drawn smallest and largest and click
+<strong>Apply</strong>. Explicit bounds work even when the field is constant or has no values yet. Set the
+<strong>Sizes</strong> they take (points), and the
+<strong>Scaling</strong>: <strong>By area</strong>, as Proportional Symbols grow, or <strong>By radius</strong>, the size in a straight
+line with the value, as GeoLibre and MapLibre size circles. Values past either end take that end's
+size; a feature whose value is empty or not a number keeps its class's size. A final size of zero
+draws no marker. A web style or web layer shared from it draws the classes' sizes, and says so;
+while its points are aggregated into bins, the bins are drawn instead, and that is said too.
+The legend lists the
+classes, then the smallest, middle and largest size. Switching to another renderer keeps the
+setting unused, for when you switch back; a <strong>Size</strong> by expression, if set, wins over it. By
+command:</p>
+<div class="highlight"><pre><span></span><code>layer.sizeBy={"layer":"Earthquakes","field":"mag","min":2.5,"max":7.5,"minSize":4,"maxSize":36,"scaling":"radius"}
+layer.sizeBy={"layer":"Earthquakes","field":null}
+</code></pre></div>
+<p>A project, map or layer file containing this setting declares format 2 and the
+<code>classified-point-size</code> capability. Readers that cannot keep it refuse the file. Files without
+the setting don't list it; removing the last mapping removes the requirement.</p>
+<p>A point's <strong>Shape</strong> is a circle, square, triangle, diamond or star, or a <strong>Character</strong>: any
+character of an installed font, picked under <strong>Font</strong>, as map signs often are (a symbol font's
+church, tree or mine). Its <strong>Size</strong> is the font's size, and the character sits as QGIS draws a
+font marker: centred across the point, its baseline half the font's ascent below it. A font the
+machine lacks draws the character in the label font, and a character no font here has
+draws a circle, so the point still shows. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.marker={"layer":"Peaks","char":"▲","font":"DejaVu Sans","size":12}
+</code></pre></div>
+<p>A marker can also be an <strong>image</strong>: a PNG, JPEG or SVG file picked with <strong>Image…</strong> at the end of
+<strong>Shape</strong> (choose it again for another image), or given by command as base64 (at most
+2 MiB of base64 text, an image of about 1.5 MiB). A PNG or JPEG may have at most 2048 × 2048
+pixels (by area: a 4096 × 1024 strip is taken). Other formats, such as GIF, aren't taken: a file
+in another format, one too large, or one that doesn't decode is said in a notice, with why, and
+leaves the marker as it was. An SVG is drawn once into an image of its proportions, 256 pixels on
+its longer side, or as many as it says up to 700, and kept as a PNG is. Its shapes, gradients,
+patterns, clip paths and masks are drawn. One with filters (a blur, a shadow), text, images or
+links to other files (a <code>&lt;use&gt;</code>, a paint or a style sheet from elsewhere) isn't taken, as they
+aren't drawn; nor is a file read. What an SVG costs to draw is what it paints, not its size: a few
+kilobytes of dashes finer than a pixel, or of see-through shapes piled up, can take minutes. So an
+SVG with more to draw than a 2048 × 2048 image isn't taken either, nor one past 10,000 elements or
+200,000 points of its shapes once each <code>&lt;use&gt;</code> is counted where it repeats, nor one with a marker on
+a shape inside another marker (drawn on each of its vertices wherever it is), nor one whose style
+sheets and <code>style</code> attributes, or whose elements' attributes, take more than some twenty
+milliseconds to read (a sheet of some 900 short rules, or 4,000 attributes on one element; a <code>style</code>
+a <code>&lt;use&gt;</code> repeats counts each time) or that declares an entity holding a tag. An arc is counted as
+the curves it is drawn with, more the larger its radius: one of more than 200 curves isn't taken,
+nor is a circle, an ellipse or a rounded corner whose radius is in em or ex, which may come to any
+size. A radius in % is counted as that share of the largest size the SVG gives itself; such a radius
+isn't taken either when the SVG's own width or height is in em or ex and it has no <code>viewBox</code>, or
+when the width or height of a <code>&lt;symbol&gt;</code> or <code>&lt;use&gt;</code> inside it, or of an <code>&lt;svg&gt;</code> inside it with no
+<code>viewBox</code>, is in em or ex or past 100%. An <code>&lt;svg&gt;</code> with a <code>viewBox</code> takes the % from it whatever its
+own size. Each image is decoded once until KHGIS restarts, and kept decoded, at most 700 pixels a
+side: in all at most 256 megapixels of different marker images and 128 MiB once decoded (as many
+images as it keeps, at 177 × 177 each), so that a crafted file can't hold it for minutes; past it a
+new image is refused, or drawn as a circle, with a notice saying so, until KHGIS is restarted. A
+vector export keeps a compressed copy of each image it draws, at most about as much again (some 256
+MiB in all), which counts too and leaves less for new images.</p>
+<p>An image marker's size is its width, and it is as tall as its proportions make it, as QGIS draws a
+raster image or SVG marker; the symbol's fill and outline don't show. It turns with <strong>Rotation</strong>, is ringed
+when selected, and is kept in the project file. A project that has one opens only in a KHGIS that
+draws them. An image that doesn't decode draws a circle, so the point still shows; opening a
+project, map file or layer file, or adding styles, says which layers and styles have such an image,
+or one too large to keep. A PDF or SVG export keeps the image once, however many points and lines
+draw it (in an SVG each place is a <code>&lt;use&gt;</code> of it, a clone in a vector editor), and a PDF of several
+pages keeps it once for all of them. The <strong>Layers</strong> pane, its legend and the editors' previews (the
+symbol's, the strokes' and the fills') show the image too, whole within their patch and not turned.
+By command:</p>
+<div class="highlight"><pre><span></span><code>layer.marker={"layer":"Schools","image":"iVBORw0KGgo…","size":16}
+</code></pre></div>
+<p><strong>Rotation</strong> turns each point's marker by the angle in a number field, in degrees clockwise
+(<strong>Counterclockwise</strong> for angles as mathematics counts them), as wind arrows or the signs of a
+topographic map turn. <strong>Marks</strong> stack several markers at a point, bottom first, in place of the
+symbol's: a white disc under a sign, say, so it reads on any background. Each mark has its own
+colour, outline, shape, size and angle, and is shifted right (<strong>Offset right</strong>) and down
+(<strong>Offset down</strong>); its offset turns with its angle, as QGIS turns it. <strong>With the field</strong> turns a
+mark by the rotation field too, or keeps it still. A layer with classes can have marks for one
+class of its own, as line strokes can. A mark can be an image too, with <strong>Image…</strong> under its
+<strong>Shape</strong> or by command, as along a line (below). By command, <code>layer.markerRotation</code> and the
+point layer's strokes of markers:</p>
+<div class="highlight"><pre><span></span><code>layer.markerRotation={"layer":"Signs","field":"angle","counterclockwise":true}
+layer.lineStrokes={"layer":"Signs","strokes":[{"color":"#FFFFFF","markers":{"mark":"circle","size":14}},{"color":"#000000","markers":{"mark":"character","char":"▲","size":10,"offsetAlong":0}}]}
+</code></pre></div>
+<h3 id="symbols-by-expression">Symbols by expression<a class="headerlink" href="#symbols-by-expression" title="Permanent link">&para;</a></h3>
+<p><strong>By Expression</strong>, under the symbol in the Symbology pane, sets parts of the symbol per feature
+from an <a href="../expressions/">expression</a>: a point's <strong>Size</strong> (points), the <strong>Fill</strong> and <strong>Outline</strong>
+colours (a line's <strong>Color</strong>), the <strong>Outline width</strong> (a line's <strong>Width</strong>, in points) and a point's
+<strong>Angle</strong> (degrees clockwise, in place of the <strong>Rotation</strong> field; where it gives null, the field's). A colour is text: <code>'#d7301f'</code>,
+a CSS colour name such as <code>'navy'</code>, or <code>'r,g,b[,a]'</code> as <code>color_rgb()</code> and <code>color_rgba()</code> give it.
+A point with <strong>Marks</strong> scales them all with its <strong>Size</strong>, their sizes and offsets in proportion to
+the symbol's own size (each mark keeps its colours); a size of 0 or less draws nothing. Where an
+expression gives null (or, for a colour, text that isn't one), the feature takes the symbol's own, so a <code>CASE</code> without <code>ELSE</code> changes only the features it names. <code>@map_scale</code> is the
+scale the map is drawn at, so a width can change with the zoom (in a shared web map, whose
+reader zooms freely, it is null). They apply on top of the
+renderer: a Unique Values class's colour, then the expression's. An expression applies when its
+box loses focus; one that doesn't read shows why and isn't applied. A layer styled by expression
+is drawn on the CPU; points drawn as counted bins (aggregation) keep the bins' own symbol, and
+a line's stacked strokes keep the colour and width each sets. A shared web map draws each
+feature's colours, outline width and size as styled (points as circles, without their angle or
+marks); a layer's MapLibre style (a web layer's, or one exported alone) carries the renderer's
+symbol, without the expressions. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.symbolBy={"layer":"Cities","size":"scale_linear(pop_max, 0, 2e7, 4, 24)","fill":"CASE WHEN pop_max &gt; 1e7 THEN '#d7301f' END"}
+layer.symbolBy={"layer":"Rivers","strokeWidth":"if(@map_scale &lt; 5e6, 2, 0.5)"}
+layer.symbolBy={"layer":"Cities","fill":null}
+</code></pre></div>
+<p>Pick a colour scheme from the pane's swatches, listed in groups: <strong>Perceptually Uniform</strong> (Viridis,
+Plasma, Inferno, Magma, Cividis, Batlow and Aurora: even steps in lightness, so they read in
+greyscale and for colour-blind viewers), <strong>Sequential</strong>, <strong>Diverging</strong> (Red–Blue, Vik, Roma,
+Balance), <strong>Topographic and Bathymetric</strong> (Terrain, Oleron, Topo and Deep; Oleron and Topo change
+colour sharply at the middle of the range, sea level for data centred on 0), <strong>Qualitative</strong>,
+<strong>Matplotlib</strong> (the whole matplotlib colour map library as GeoLibre lists it, cmocean's maps
+included, by name from Accent to YlOrRd) and the project's own <strong>Custom</strong> ramps. Commands take a
+scheme by name; matplotlib's names are case-sensitive where they meet ours (<code>terrain</code> is
+matplotlib's, <code>Terrain</code> ours). A project's own ramp named like a built-in one (an older
+project's <code>jet</code>, say) is renamed with <code>(custom)</code> when the project opens; layers drawn with it
+keep their colours, as each holds its own copy. Click a group's name to show or hide it. The Style tab sets the fill <strong>Color</strong>, the
+<strong>Outline</strong> width, <strong>Transparency</strong> and a <strong>Visibility Range</strong> (the scales between which the layer
+draws; a large file read in place is not read at all outside them); points can be circles, squares,
+triangles, diamonds or stars. <strong>Data › Definition Query</strong> (the Query tab of the
+<a href="#layer-properties">Layer Properties pane</a>) draws only the features matching a SQL
+clause; Unique Values, Graduated Colors and Proportional Symbols take their values, classes and
+sizes from those features when you apply them (apply the symbology again after changing the query),
+and <strong>Full Extent</strong> zooms to them. A layer with <a href="../editing/#data-design">subtypes</a> can be symbolized
+by them. <strong>Style › Styles</strong> saves symbology as styles to reuse on other layers and in other
+projects.</p>
+<p>For polygons, <strong>No Fill</strong> in the Symbology pane or <strong>Style › Drawing</strong> draws only the outlines.
+It keeps each symbol's outline colour and width, including in Unique Values and Graduated Colors,
+without changing the classes. Change the outline with <strong>Outline color</strong>, its style (the symbols
+beside the colour: solid, dashed, dotted, dash-dot and long dash, in proportion to the outline's
+width) and <strong>Outline width</strong> in the Single Symbol editor (Layer Styling's <strong>Simple Fill</strong>, whose
+<strong>Fill color</strong> is the inside), or <code>layer.outline</code> for all classes. Undo restores the previous fills;
+the button also changes to <strong>Restore Fill</strong>, which puts the fills back as they were: their
+colours and opacities, the layer's own fill layers and each class's. A fill that was transparent
+before No Fill stays transparent, and a class colour, outline or label changed while No Fill is on
+is kept. Fills shown while No Fill is on (a class's fill layers, or a class colour with an
+opacity) show until No Fill is chosen again, which hides them too and keeps them for Restore Fill
+in place of what it kept for those classes. A new symbology, colour scheme or fill colour (<code>layer.symbology</code>, <code>layer.ramp</code>,
+<code>layer.color</code>), a saved style applied (<code>style.apply</code>), a QGIS style with symbols (<code>style.importQgis</code>), subtypes that symbolize the layer
+(<code>data.subtypes</code>), or fill layers in the symbol's colour for the whole layer (<code>layer.fillLayers</code>),
+turn No Fill off and draw the fills themselves, so Restore Fill is then no longer offered, and a
+notice counts the hidden fills that were dropped. On a mixed or streamed layer, where No Fill lays
+a transparent fill over the symbols, fill layers for the whole layer of any colour turn it off
+too, as they replace that fill. A project saved with No Fill on by an earlier KHGIS doesn't record the fills, so Restore Fill says what it couldn't put back.
+On a polygon layer the symbols' fills show at the default opacity; on a mixed or streamed layer the symbols keep their own opacity, and fill layers the layer or its classes had don't come back. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.noFill={"layer":"Countries"}
+layer.outline={"layer":"Countries","dash":[4,2]}
+layer.outline={"layer":"Countries","dash":null}
+layer.restoreFill={"layer":"Countries"}
+</code></pre></div>
+<p>A dashed outline's <code>dash</code> lists dash and gap lengths in points, in turn (at most 8); <code>null</code> makes
+it solid again. A line layer's dashes are set on its strokes (<code>layer.lineStrokes</code>).</p>
+<p>A GeoJSON with mixed geometry keeps its points, lines and polygons in one layer, classified by its
+most common geometry family. <strong>No Fill</strong> and the <strong>Fills</strong> editor are also available when that
+layer contains polygons. No Fill leaves point and line symbols unchanged; use the Fills editor
+to change the polygon fill's colour or remove its transparent fill to restore the symbol's fill.
+For layers read in place, these controls recognise polygon features in the currently loaded view
+as well as the layer's declared geometry family.</p>
+<p>The ribbon's <strong>Color</strong> control changes Unique Values or Graduated Colors back to Single Symbol.
+To keep the classification, edit a class's colour in the Symbology pane instead. A polygon's
+fill and outline are independent: changing its fill leaves its outline intact.
+For raster renderers and band stretches, see <a href="../data/#rasters">Rasters</a>.</p>
+<h3 id="edit-a-class">Edit a class<a class="headerlink" href="#edit-a-class" title="Permanent link">&para;</a></h3>
+<p>With Unique Values or Graduated Colors, each class in the Symbology pane's list has a colour button
+and a legend label. Pick a colour and opacity to give that class its own. Type a label to show in the Layers
+pane and in layout legends instead of the value or range (for example <code>High income</code> for
+<code>1. High income: OECD</code>); clear it to show the value again. <code>&lt;all other values&gt;</code> can be edited the
+same way. The list shows up to 200 classes. A style imported with more says below the list how many
+it leaves out: the list's limit doesn't change how they're drawn, and <code>layer.classStyle</code> edits them,
+a Unique Values class by its <code>value</code> (a value listed twice is drawn, and edited, as its first class)
+and a Graduated Colors class by its <code>index</code>. Applying the symbology again on the same field keeps
+the colours, outlines and labels you set by hand on the classes that are still there (the others
+take the scheme's colours again); picking another colour scheme recolours every class but keeps the
+labels. A Graduated Colors class keeps its colour and label while its range stays the same. By
+command:</p>
+<div class="highlight"><pre><span></span><code>layer.classStyle={"layer":"Countries","value":"1. High income: OECD","color":"#2E6B4F","label":"High income"}
+layer.classStyle={"layer":"Countries","index":0,"label":"Under 1 million"}
+layer.classStyle={"layer":"Countries","index":0,"color":"#2E6B4FFF"}
+layer.classStyle={"layer":"Countries","other":true,"label":"No data"}
+</code></pre></div>
+<p>To list several Unique Values classes as one legend entry, tick two or more of them in the list,
+type the entry's label (their values joined, to start with) and press <strong>Group</strong>. They take the
+symbol (colour, outline, size and marker), strokes and fills of the first of the ticked classes in
+the list's order, and the group's label in place of their own. Notices say how many had another
+symbol, a legend label, or strokes or fills of their own that were replaced, and how much of a
+label longer than 200 characters was cut. Each value stays
+its own class, so changing one's colour or label afterwards lists it apart again; to rename a
+group, tick its classes and group them with the new label. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.groupClasses={"layer":"Countries","values":["1. High income: OECD","2. High income: nonOECD"],"label":"High income"}
+</code></pre></div>
+<p>Unique Values classes are listed by value when the values are numbers, otherwise by name. Classes
+that are ordinal words (High, Medium, Low) can keep the order you give them instead. In the class
+list, <strong>Order</strong> switches between <strong>By name</strong> and <strong>As listed</strong>; as listed, ▲ and ▼ move a class one
+place, each move one undo step. By command, the values named come first, in that order, and the
+other classes follow. Values with no class are named in a notice and skipped; when none of them is a
+class, nothing changes. Classifying the same field again keeps the classes that remain in their
+places and adds the new values at the end; classifying another field sorts the classes by name or
+number again, as does <strong>By name</strong> (<code>"by": "name"</code>). A new colour scheme colours the classes by their
+place by value, as classifying does. A style sets the same order with <code>"keep_order": true</code> next to
+its <code>classes</code>. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.orderClasses={"layer":"Hazard","values":["High","Medium","Low"]}
+layer.orderClasses={"layer":"Hazard","by":"name"}
+</code></pre></div>
+<p><code>value</code> names a Unique Values class, <code>index</code> a Graduated Colors class (0 is the lowest) and
+<code>other</code> the <code>&lt;all other values&gt;</code> class; <code>outline</code> sets a class's outline colour.
+<code>#RRGGBBAA</code> sets the fill opacity exactly for every geometry type: <code>FF</code> is fully opaque for
+print choropleths, <code>00</code> fully transparent, and intermediate values partly transparent. The class
+colour picker includes opacity and sends all eight digits, including <code>FF</code>. Changing opacity
+keeps the class's RGB colour, even when making a fully transparent class visible again.
+For fully transparent fills, the numeric controls temporarily use linear 0–1 values so you can
+edit the hidden RGB colour without losing it. Other colour pickers keep their numeric settings.</p>
+<p>For polygons, six-digit <code>#RRGGBB</code> retains the existing translucency, with the legacy minimum
+alpha of 150; new polygon layers still default to 170. Colour schemes preserve a polygon's
+fill opacity when classes are first created or recoloured with <code>layer.ramp</code>. Reapplying the
+same field, ranges and scheme also preserves opacity, including edits that change only alpha.
+As with other class colour edits, changing the field or graduated ranges starts fresh; choosing
+a different scheme through <code>layer.symbology</code> resets polygon opacity to its default.
+Layer/group transparency still applies on top of the symbol's opacity in maps and exports.</p>
+<p><strong>Invert Color Ramp</strong> (Symbology pane, or <code>layer.invertRamp</code>) reverses the colours of a Graduated
+Colors or Unique Values layer's classes along the legend's order, so the highest class takes the
+lowest class's colour. Colours edited by hand travel with the reversal, but a polygon fill's
+opacity stays with its position in the legend, as it does when a colour scheme is applied: a
+semi-transparent fill picked for the first class is still the first class's opacity afterwards.
+Applying it twice gives the original back. The <code>&lt;all other values&gt;</code> swatch is no colour of the
+scheme and stays as it is. With fewer than two classes showing the scheme there is nothing to
+reverse, and the command says so instead of succeeding.</p>
+<p>A class whose own stack hides its symbol keeps it, and the others reverse among themselves; a
+notice says how many classes with a stack of their own were left as they are. A stack hides the
+symbol when it is drawn (stacked fills on a polygon layer, stacked strokes on a line or point
+layer; a polygon's stacked strokes and a line's stacked fills are not drawn) and every layer of it
+sets a colour of its own. A layer of a stack left on "follow the class" shows the class's colour,
+so that class reverses with the rest: a road's black casing over a core that follows the class.
+When the layer's own stack (the one classes without a stack of their own are drawn from) sets a
+colour in every layer, the classes show those colours and little of the colour scheme: the colours
+are reversed all the same, and a notice says so. On a layer that holds several kinds of geometry,
+the reversal treats every class as the layer's main kind, as choosing a colour scheme does.
+A fill or stroke colour from <strong>Symbol by Expression</strong> is drawn over the classes' colours wherever
+the expression gives one, so the reversal shows only where it gives none, and a notice says so.</p>
+<p>Choosing a colour scheme again starts from the scheme's own order, but classing the layer again
+on the same field, ranges and scheme keeps the reversed colours, as it keeps other colours edited
+by hand. On a Stretch raster the command switches the existing "Invert color scheme" option. A
+graphics layer draws each feature in its own style, so it has no colour scheme to invert and the
+command says so.</p>
+<h3 id="line-strokes">Line strokes<a class="headerlink" href="#line-strokes" title="Permanent link">&para;</a></h3>
+<p>A line layer draws one stroke by default. The <strong>Strokes</strong> section of the Symbology pane stacks
+up to 16 in one symbol, for road casings, parallel lines and offsets: <strong>Add Stroke</strong> puts one on
+top, and each stroke has its own <strong>Color</strong>, <strong>Width</strong>, <strong>Offset</strong>, <strong>Cap</strong> (round, flat or square)
+and <strong>Join</strong> (round, miter or bevel), with buttons to move it up or down or remove it. The list
+shows the top stroke first, and the preview above it shows the symbol along a line drawn left to
+right. A colour or width set to <strong>From symbol</strong> follows the renderer, so the strokes take each
+Unique Values or Graduated Colors class's colour. <strong>Use a Single Stroke</strong> goes back to one.</p>
+<p>Widths and offsets are in points: they keep their size on screen at every scale, and the features
+keep their coordinates. A positive offset shifts the stroke to the right of the line's direction
+(the order of its vertices) and a negative one to the left, so two copies of an edge drawn in
+opposite directions land on opposite sides of it. Strokes are saved with the project and drawn in
+exports, in a layout legend's swatch, and in the patches of the Layers and Symbology panes (along
+a straight line). By command, bottom stroke first (<code>[]</code> goes back to the single stroke):</p>
+<div class="highlight"><pre><span></span><code>layer.lineStrokes={"layer":"Rivers","strokes":[{"color":"#000000","width":11.5,"offset":8.5},{"color":"#FF8C00","width":7,"offset":8.5,"cap":"round","join":"round"}]}
+</code></pre></div>
+<p>A stroke without <code>color</code> or <code>width</code> takes the renderer's.</p>
+<p>A Unique Values or Graduated Colors class can stack strokes of its own, so a motorway gets a
+casing and a centre line while a path stays a single thin line on the same layer. Pick the class
+under <strong>Strokes for</strong> at the top of the Strokes section (<strong>All classes</strong> edits the layer's
+strokes); a class with strokes of its own is marked with •. A class without its own is drawn with
+the layer's strokes, and changing them while it is picked gives it its own copy. <strong>Use the
+Layer's Strokes</strong> gives the class back to the layer's. A class keeps its strokes when the same
+symbology is applied again on the same field (a Graduated Colors class, while its range stays the
+same). By command, name the class as <code>layer.classStyle</code> does, with <code>value</code>, <code>index</code> or
+<code>"other": true</code>:</p>
+<div class="highlight"><pre><span></span><code>layer.lineStrokes={"layer":"Roads","value":"Motorway","strokes":[{"color":"#5A3A1E","width":7},{"color":"#F28C28","width":5},{"color":"#FFFFFF","width":0.6}]}
+</code></pre></div>
+<p>A stroke can be dashed: <strong>Dash</strong> takes the lengths in points, dash and gap in turn (<code>4 2</code>, or
+<code>4 2 1 2</code> for dash-dot; an odd list is repeated, as in SVG), and its menu offers dashed,
+dotted, dash-dot and long-dash patterns sized to the stroke's width. Empty is a solid line. With
+flat caps the dashes are as long as given; round and square caps add half the width at each end.
+Where one round of the pattern is shorter than a pixel, or a line would be cut into more than
+100,000 dashes, the line is drawn solid in the map and in PNG and PDF exports, and a notice
+names the layer and how many lines. By command, <code>"dash"</code> on a stroke (<code>null</code> for solid):</p>
+<div class="highlight"><pre><span></span><code>layer.lineStrokes={"layer":"Paths","strokes":[{"color":"#000000","width":1.2,"cap":"flat","dash":[6,3]}]}
+</code></pre></div>
+<p>By default, each feature draws its whole stack in turn, so where two roads meet, the second one's
+casing cuts across the first one's core. <strong>Draw strokes in levels</strong> (symbol levels) draws all
+stacked strokes at a lower level before those at a higher one, so the casings join underneath
+and the cores run through. A stroke's level is its place in the stack (the bottom one 0) unless
+it is given one: a <strong>Level</strong> row shows on each stroke while levels are on; turn off <strong>Auto</strong> to
+set it from 0 to 255. Strokes of different classes that share a level go down together, such as
+the casings of all road classes before any core. A layer read in place from its file draws
+its levels a batch of features at a time. By command (<code>"level"</code> on a stroke, <code>null</code> for its
+place in the stack):</p>
+<div class="highlight"><pre><span></span><code>layer.lineStrokes={"layer":"Roads","value":"Motorway","strokes":[{"color":"#5A3A1E","width":7,"level":0},{"color":"#F28C28","width":5,"level":1}]}
+layer.strokeLevels={"layer":"Roads","on":true}
+</code></pre></div>
+<p>A stroke can draw markers or hash marks along the line instead of a line, as railways, boundaries
+and directions of flow are drawn: its <strong>Draw</strong> menu picks <strong>Line</strong>, <strong>Markers</strong> or <strong>Hash marks</strong>.
+Markers take a <strong>Shape</strong> (a character of a font too, as for points) and a <strong>Size</strong>; hash marks a
+<strong>Length</strong>, crossing the line square at an <strong>Angle</strong> of 0°. <strong>Place</strong> puts them at intervals along
+the line (<strong>Interval</strong> apart, counted from its start), at its vertices or its inner ones, at either
+end or both, or in its middle. <strong>With the line</strong> turns each mark with the line's direction; the
+<strong>Angle</strong> turns it further, clockwise. Marks take the stroke's colour, its width as a hash mark's
+line (or a marker's outline, by command), and its offset to either side. Stack them with line
+strokes: a casing, a core and ticks across it. A marker can also be an image, with <strong>Image…</strong> under
+<strong>Shape</strong> or by command (<code>"image"</code>, a PNG, JPEG or SVG as base64 of at most 2 MiB; a PNG or JPEG of
+at most 2048 × 2048 pixels, an SVG with no more to draw than such an image): as wide as its <strong>Size</strong>
+and as tall as its proportions make it, turned with the line, the stroke's colour and outline left
+out; selected, each is framed. An image a file gave that can't be drawn (too large to keep, one that
+doesn't decode, that has too many pixels or that is an SVG KHGIS can't draw) shows as a circle;
+changing the strokes in the pane makes it the circle, and says so. One past what KHGIS decodes
+until it restarts shows as a circle and is kept as it is. By command, <code>"markers"</code> on a stroke:</p>
+<div class="highlight"><pre><span></span><code>layer.lineStrokes={"layer":"Railways","strokes":[{"color":"#333333","width":1.5},{"color":"#333333","width":1,"markers":{"mark":"hash","size":6,"interval":10}}]}
+layer.lineStrokes={"layer":"Rivers","strokes":[{"width":1},{"markers":{"mark":"triangle","size":7,"at":"middle"}}]}
+layer.lineStrokes={"layer":"Trails","strokes":[{"markers":{"mark":"character","char":"»","font":"DejaVu Sans","size":8,"interval":16}}]}
+layer.lineStrokes={"layer":"Pipelines","strokes":[{"width":1},{"markers":{"image":"iVBORw0KGgo…","size":12,"at":"middle"}}]}
+</code></pre></div>
+<p><code>"at"</code> takes <code>"interval"</code>, <code>"vertices"</code>, <code>"innerVertices"</code>, <code>"first"</code>, <code>"last"</code>, <code>"middle"</code> and
+<code>"segmentMiddles"</code>, or a list of them; <code>"offsetAlong"</code> moves the marks along the line (from its
+start, back from its end, on from its middle), <code>"averageAngle"</code> turns a mark at an interval with
+the line over that stretch of it (smoother on a line of many short bends), <code>"rotate": false</code>
+keeps marks upright, and <code>"outline"</code> gives markers an outline as wide as the stroke.</p>
+<h3 id="fills">Fills<a class="headerlink" href="#fills" title="Permanent link">&para;</a></h3>
+<p>A polygon layer fills with one colour by default. The <strong>Fills</strong> section of the Symbology pane
+stacks fills inside the outline, as a wetland gets a pale green under blue hatch lines: <strong>Add
+Fill</strong> puts one on top (the first is the symbol's colour, the next hatch lines over it), the
+arrows move one up or down and the cross removes it; the top fill is listed first. <strong>Draw</strong> picks
+<strong>Solid</strong>, <strong>Hatch lines</strong> (parallel lines at an <strong>Angle</strong>, anticlockwise from east, <strong>Spacing</strong>
+apart, of a <strong>Line width</strong>, shifted across by an <strong>Offset</strong>), <strong>Markers</strong> (a <strong>Marker</strong> shape
+of a <strong>Size</strong> on a grid <strong>Spacing across</strong> and <strong>Spacing down</strong> apart, <strong>Rows shifted</strong> to
+stagger them; the marker can be an image, with <strong>Image…</strong> under <strong>Marker</strong> or by command,
+<code>"image"</code>, as along a line), <strong>Gradient</strong> or <strong>Shapeburst</strong>. A gradient shades each feature from
+its colour to a <strong>Second color</strong>: by default top to bottom, of a <strong>Type</strong> that runs <strong>Linear</strong>
+(straight across), <strong>Radial</strong> (in rings from its first point) or <strong>Conical</strong> (round its first point),
+turned by an <strong>Angle</strong> (anticlockwise), and past its points a <strong>Spread</strong> of <strong>Pad</strong> (its end
+colours), <strong>Reflect</strong> or <strong>Repeat</strong>. A shapeburst shades from its colour at the polygon's edge to
+the second colour inside, a <strong>Distance</strong> in, or over the <strong>Whole shape</strong> to the point deepest
+inside; <strong>Blur</strong> softens it and <strong>Ignore holes</strong> shades from the outer edge alone. Each part of a multi-part
+feature is shaded on its own, in its own box (an island its own gradient). Zoomed far into a
+polygon shaded over the whole shape, its deepest point is found on a coarser picture of it. A colour set to <strong>From symbol</strong> follows the renderer, so the fills take each
+class's colour. The polygon's outline is drawn over the fills. Patterns are fixed to the map, so
+neighbouring polygons' hatch lines meet, and keep their size in points as the map zooms. A Unique
+Values or Graduated Colors class can stack fills of its own, picked under <strong>Fills for</strong> as for
+strokes. By command, <code>layer.fillLayers</code>:</p>
+<div class="highlight"><pre><span></span><code>layer.fillLayers={"layer":"Wetlands","fills":[{"color":"#DDEEDD"},{"color":"#3366CC","pattern":"hatch","angle":0,"spacing":6,"width":0.8}]}
+layer.fillLayers={"layer":"Orchards","fills":[{"color":"#F2F5E6"},{"color":"#4E7A2E","pattern":"dots","marker":"circle","size":3,"spacing":[8,8],"displacement":[4,0]}]}
+layer.fillLayers={"layer":"Land use","value":"Forest","fills":[{"color":null},{"color":"#2D5A27","pattern":"hatch","angle":45}]}
+layer.fillLayers={"layer":"Lakes","fills":[{"color":"#1F5FA8","pattern":"shapeburst","color2":"#CFE3F7","distance":12,"blur":4}]}
+layer.fillLayers={"layer":"Countries","fills":[{"color":"#FFFFFF","pattern":"gradient","shape":"radial","from":"centroid","to":[1,0.5],"color2":"#88AA66"}]}
+</code></pre></div>
+<p>A gradient's <code>from</code> and <code>to</code> are places in the feature's box (<code>[across, down]</code>, 0 to 1) or
+<code>"centroid"</code>, or in the map view's box with <code>"inView": true</code>; <code>stops</code> adds colours between the two
+(<code>[[0.5, "#RRGGBB"], …]</code>), held rather than blended with <code>"discrete": true</code>.</p>
+<p><code>[]</code> goes back to the single fill (for a class, to the layer's fills). Fills draw on the CPU (on the
+globe, patterns keep to the screen rather than the map as it turns). A layout legend draws
+them in the polygon's swatch, and the Layers and Symbology panes in its patch.</p>
+<p><strong>Hatch only flagged polygons.</strong> Use an overlay to hatch unreliable estimates while keeping
+the choropleth's colours visible.</p>
+<ol>
+<li>On the choropleth layer, use <strong>Select By Attributes</strong> with <code>FLAG = 1</code>, then <strong>Data ›
+   Selection › Make Layer From Selected Features</strong>. Clear the selection on the original layer.</li>
+<li>Keep the new layer above the choropleth and rename it <strong>Unreliable estimates (hatched)</strong>.
+   In its <strong>Symbology › Fills</strong>, add one fill and set <strong>Draw</strong> to <strong>Hatch lines</strong>. Set the line
+   colour and spacing so the choropleth shows through. Set <strong>Outline width</strong> to 0 if the
+   choropleth already draws the boundaries.</li>
+<li>Include both layers in the <a href="../layouts/#layouts">layout legend</a>. The overlay's swatch
+   shows its hatch lines, as does its patch in the Layers pane.</li>
+</ol>
+<p>The new layer contains a copy of the selected features. Recreate it if the flag values change.</p>
+<h3 id="reference-scale">Reference scale<a class="headerlink" href="#reference-scale" title="Permanent link">&para;</a></h3>
+<p>Symbol and label sizes are set in points, and normally keep that size on screen at every scale.
+A layer with a <strong>Reference scale</strong> (Symbology pane, under <strong>Layer</strong>) has its sizes set for that scale
+instead, as on a printed map: zoomed in to half of it, its lines, markers and labels are drawn
+twice as large; zoomed out to twice it, half as large (within 1/100 and 32 times). Pick a scale,
+<strong>Current scale</strong> to keep the sizes as they are now, or <strong>None</strong>. A topographic map designed for
+1:25,000 then keeps its proportions as you zoom. By command (a scale, <code>"current"</code> or <code>null</code>):</p>
+<div class="highlight"><pre><span></span><code>layer.referenceScale={"layer":"Roads","scale":25000}
+</code></pre></div>
+<p>Scales in KHGIS take a screen pixel to be 0.28 mm (the OGC standard pixel). Programs that take
+96 pixels to the inch (0.2646 mm) call the same view a larger scale; to match their sizes,
+multiply their reference scale by 0.2646 / 0.28 (about 0.945).</p>
+<h3 id="custom-color-ramps">Custom color ramps<a class="headerlink" href="#custom-color-ramps" title="Permanent link">&para;</a></h3>
+<p>Besides the built-in color schemes, a project can hold your own color ramps: an organization's
+palette, a published scheme such as a ColorBrewer or cmocean ramp not built in, or one designed in a
+tool like <a href="https://www.joshuastevens.net/phosphor/">Phosphor</a>. Add them from a color ramp file
+with <strong>Style › Styles › Add Color Ramp File</strong> (or <strong>Add Color Ramp File</strong> under the swatches in
+the Symbology pane). They appear under <strong>Custom</strong> in the Symbology pane, for feature layers and
+rasters (Stretch, Classify, Unique Values and Shaded Relief) alike, and under <strong>Color Ramps</strong> in
+the Browser, where right-click deletes one. <strong>Publish › Save As › Color Ramps</strong> saves the
+project's custom ramps to a file.</p>
+<p>A color ramp file (<code>.rgisramp</code>) is JSON: a list of ramps (or one ramp on its own), each with a
+<code>name</code>, a <code>kind</code> (<code>sequential</code>, the default, <code>diverging</code> or <code>qualitative</code>) and its <code>stops</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="p">[{</span>
+<span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Phosphor Frostfire"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"diverging"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"stops"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"#eff6ff"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#abc5e8"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#87a0d7"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#7b5ca6"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#ca7482"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#f5b88e"</span><span class="p">,</span><span class="w"> </span><span class="s2">"#fff5da"</span><span class="p">]</span>
+<span class="p">}]</span>
+</code></pre></div>
+<p>Stops are <code>#RRGGBB</code> or <code>#RRGGBBAA</code> colors, evenly spaced from the first to the last. For uneven
+spacing, give a stop as <code>{"pos": 0.25, "color": "#87a0d7"}</code>, with <code>pos</code> from 0 to 1; plain
+stops between two positioned ones are spaced evenly between them. A ramp has 2 to 256 stops (a
+qualitative one can have 1), and can't take the name of a built-in scheme; adding a ramp with
+the name of one already in the project replaces it. Scripts, the CLI and the AI Assistant add
+ramps with the <code>ramp.add</code> command (<code>{"path": "ramps.rgisramp"}</code>, or the JSON itself as
+<code>{"text": …}</code>), and then name them like built-in schemes, for example
+<code>layer.ramp={"ramp":"Phosphor Frostfire"}</code>.</p>
+<h3 id="color-ramps-from-other-tools">Color ramps from other tools<a class="headerlink" href="#color-ramps-from-other-tools" title="Permanent link">&para;</a></h3>
+<p><strong>Add Color Ramp File</strong> also reads the color ramp files other tools write, so a palette from
+QGIS, GDAL, GMT or a tool like Phosphor can be added without converting it first:</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Extension</th>
+<th>What KHGIS reads</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>QGIS style</td>
+<td><code>.xml</code></td>
+<td>Every gradient ramp (discrete ones as steps) and preset ramp (as a qualitative ramp) in a Style Manager export, with its name. ColorBrewer, cpt-city and random ramps hold no colors and are skipped.</td>
+</tr>
+<tr>
+<td>QGIS layer style</td>
+<td><code>.qml</code></td>
+<td>The layer's color ramp, or a raster's color map.</td>
+</tr>
+<tr>
+<td>GDAL color-relief text</td>
+<td><code>.txt</code></td>
+<td><code>value R G B [A]</code> lines (as <code>gdaldem color-relief</code> takes them), separated by spaces, tabs, commas or colons; values may be percentages and colors may be names; <code>nv</code> lines are skipped. A QGIS color map export reads the same way.</td>
+</tr>
+<tr>
+<td>GMT palette</td>
+<td><code>.cpt</code></td>
+<td><code>z0 color0 z1 color1</code> lines, with colors as <code>r/g/b</code>, <code>r g b</code>, <code>#RRGGBB</code>, grey levels, names or HSV; <code>B</code>, <code>F</code> and <code>N</code> lines are skipped.</td>
+</tr>
+</tbody>
+</table>
+<p>These formats tie colors to data values; the ramp keeps their spacing, from the lowest value
+to the highest, and a sharp change between two colors stays sharp. A ramp from a GDAL or GMT
+file is named after the file and is sequential; the <code>ramp.add</code> command takes a <code>name</code> and a
+<code>kind</code> to change that (<code>{"path": "relief.cpt", "kind": "diverging"}</code>), and a <code>format</code>
+(<code>rgisramp</code>, <code>qgis</code>, <code>gdal</code> or <code>cpt</code>) for text without a file name. A file with more than 256
+colors is resampled to 256 evenly spaced stops.</p>
+<p>Sequential and diverging ramps blend between their stops; when there are as many classes as
+stops, each class takes a stop's color exactly, so a stepped palette keeps its colors. A
+qualitative ramp gives each class the next stop, starting again after the last. A layer keeps
+its own copy of the ramp it uses, so layer files, map files and packages keep their colors in
+projects that don't have the ramp, and deleting a ramp from the project leaves layers that use
+it unchanged.</p>
+<h2 id="diagrams">Diagrams<a class="headerlink" href="#diagrams" title="Permanent link">&para;</a></h2>
+<p>A diagram draws a small chart on each feature from <strong>several numeric fields</strong>, over the renderer's
+own symbol, as ArcGIS Pro's Chart symbology and QGIS's Diagrams draw: a polygon layer of
+administrative units can keep a Graduated Colors fill underneath while a pie on each feature shows
+its split of, say, male and female population. The categories take colours in turn from the palette
+new layers take; a feature where every category is null or zero draws nothing. A pie's slice
+angles are each category's share of the total; a bar chart's bars rise from a baseline, one per
+category. The size is a fixed radius or height in points, the same for every feature, or one grown
+with the categories' sum: from the smallest size to the largest, by the square root of the total's
+share of the range, as Proportional Symbols grow. By command:</p>
+<div class="highlight"><pre><span></span><code>layer.diagram={"layer":"Regions","kind":"pie","fields":["pop_male","pop_female"]}
+layer.diagram={"kind":"bar","fields":[{"field":"under18","color":"#4A90D9"},{"field":"over65","color":"#E07B39"}],"size":{"from":6,"to":40},"labels":"both","background":"#FFFFFFCC","outline":{"color":"#4D4D4D","width":0.75}}
+layer.diagramInfo={"layer":"Regions"}
+layer.clearDiagram={"layer":"Regions"}
+</code></pre></div>
+<p>Each slice or bar can say something beside it (<code>"labels"</code>): <code>"none"</code> (the default), <code>"value"</code> (the
+feature's number, in the legend's number format — 52K, 1.2M), <code>"percent"</code> (its share of the
+feature's total, a whole percent or one decimal below ten), or <code>"both"</code> (<code>52K (52%)</code>). The label
+draws just past a pie's crust on the slice's mid-angle, or above a bar's top, in a small haloed
+dark text; culling makes room for it, so labelled charts stay visible to their last letter.</p>
+<p>The categories list under the layer's classes in layout legends — the printed map's legend lists
+them the same way. Clearing the diagram leaves the renderer as it is.</p>
+<p>Charts lie flat on the map. On extruded polygons they draw over the extrusion while a flat map is
+untilted, but not while it is tilted; the globe draws extruded polygons flat, charts and all. On a
+point layer in a tilted view the markers stay on the ground under their charts rather than standing
+up, and aggregated points draw their bins, not the charts. Setting a diagram, aggregation or
+extrusion that can hide the charts says so.</p>
+<h2 id="labeling">Labeling<a class="headerlink" href="#labeling" title="Permanent link">&para;</a></h2>
+<p>The <strong>Labeling pane</strong> brings together the label classes and the chosen class's field, SQL
+clause, text symbol, placement and visibility limits. Under its header (the layer, labels on or
+off, and the class chosen), a tab per topic shows one part at a time: <strong>Content</strong> (the label field,
+with a search in its list, the class's expressions under <strong>By Expression</strong>, and the SQL query), <strong>Symbol</strong>, <strong>Position</strong> and
+<strong>Range</strong>. Open it for a feature layer with Layers › right-click › <strong>Labeling Properties…</strong>,
+<strong>View › Windows › Labeling</strong>, or <strong>Labeling › Labels › Properties</strong>. It runs the same commands as
+the ribbon, so each setting change undoes on its own (a dragged size or a colour pick is one step).
+Label classes are described below.</p>
+<p>Turn labels on per layer (Labeling › Labels › <strong>Label</strong>), then:</p>
+<ul>
+<li><strong>Label field and text</strong>: the field the labels show
+  (<code>labels.field={"layer": "Cities", "field": "name"}</code>), and the text symbol's size (4–72 points),
+  colour, halo, bold and italic (<code>labels.style={"layer": "Cities", "size": 12, "color": "#5A1E0A", "halo": true}</code>).</li>
+<li><strong>By expression</strong>: a class's <strong>Text</strong>, <strong>Size</strong>, <strong>Color</strong> and <strong>Angle</strong> per feature from an
+  <a href="../expressions/">expression</a> (Labeling pane › Content › <strong>By Expression</strong>). The text replaces
+  the field's, as in <code>"name" || ' (' || round(pop_max / 1e6, 1) || ' M)'</code>, so a class with a
+  text expression needs no field; a feature whose text is null or blank isn't labelled (in the
+  example, one with no name). The size is in points (kept within 4–72), the colour is text as
+  for <a href="#symbols-by-expression">symbols</a> (<code>'#d7301f'</code>, <code>'navy'</code>, <code>'r,g,b[,a]'</code>), and the angle
+  turns a point's or polygon's label about its centre, in degrees clockwise, kept upright (one
+  past 90° reads from its other end, as labels along lines do; those keep the line's angle). Where an expression gives null, or text that isn't a colour,
+  the class's own setting is used; <code>@map_scale</code> is the scale the map is drawn at. An expression
+  applies when its box loses focus; one that doesn't read shows why and isn't applied, and one
+  that stops reading (a field removed) is drawn as if it weren't set. <strong>Convert</strong> keeps each
+  label's text, and its size, colour and angle by expression (at the map's scale) in <code>SIZE</code>,
+  <code>COLOR</code> and <code>ANGLE</code> fields the annotation's classes draw by. A Web Style or Web Layer export labels with the
+  field, size and colour of the Default class, without its expressions (and says so). By command
+  (a key left out keeps its expression, <code>null</code> or <code>""</code> removes it; <code>class</code> as for the other label
+  commands):</li>
+</ul>
+<div class="highlight"><pre><span></span><code>labels.by={"layer":"Cities","text":"upper(name)","size":"scale_linear(pop_max, 0, 2e7, 8, 20)"}
+labels.by={"layer":"Cities","color":"CASE WHEN pop_max &gt; 1e7 THEN '#d7301f' END","angle":"15"}
+labels.by={"layer":"Cities","text":null}
+</code></pre></div>
+<ul>
+<li><strong>Halo and letter spacing</strong>: a halo is white behind dark text and dark behind light, and thin,
+  unless it is given a colour and a width of its own (Labeling pane › Symbol › <strong>Halo color</strong>,
+  <strong>Halo width</strong>: how far it reaches beyond the letters, 0–10 points). The letters can be set
+  apart, or closer with a negative spacing (<strong>Letter spacing</strong>, −5 to 50 points), along lines
+  too. The width and the spacing grow with the labels at a reference scale
+  (<code>labels.style={"layer": "Rivers", "haloColor": "#FFFFFF", "haloWidth": 1.4, "spacing": 0.5}</code>;
+  <code>"haloColor": ""</code> and <code>"haloWidth": null</code> go back to the automatic colour and the thin halo).</li>
+<li><strong>Background</strong>: a rectangle behind the text (Labeling pane › Symbol › <strong>Background</strong>), white
+  with a thin dark outline when turned on: its <strong>Fill</strong> and <strong>Outline</strong> (each can be none), the
+  outline's width, its padding across and up and down (how far it reaches past the text, 0–50
+  points) and its <strong>Corner radius</strong>. Other labels keep off it as they keep off a halo, and it
+  turns with a label along a line; a label curved along a line, character by character, has
+  none. Its sizes grow with the labels at a reference scale
+  (<code>labels.style={"layer": "Roads", "background": {"fill": "#FFFFFF", "stroke": "#262626", "strokeWidth": 0.3, "padding": [1.2, 0.3], "radius": 0.7}}</code>;
+  <code>"background": true</code> turns on the default one, <code>false</code> takes it away, and what an object leaves
+  out is kept).</li>
+<li><strong>Offset</strong>: a label moved from where its position puts it, right and down in points
+  (Labeling pane › Position › <strong>Offset right</strong>, <strong>Offset down</strong>, −200 to 200; negative moves it
+  left or up), growing with the labels at a reference scale. A label along a line isn't moved
+  (<code>labels.placement={"layer": "Cities", "position": "aboveRight", "offset": [5.7, -2.8]}</code>; an
+  offset can be given without a position).</li>
+<li><strong>Wrapping</strong>: a label's text broken into lines (Labeling pane › Symbol): <strong>Wrap at</strong> a
+  character (or a few, up to 8), a line break wherever it occurs, left out (a space puts each
+  word on its own line, <code>/</code> breaks <code>Zürich/Winterthur</code>), and <strong>Wrap length</strong>, the longest line in characters, broken
+  between words (a longer word keeps a line of its own). <strong>Line alignment</strong> lines the lines up
+  left (as labels always have), centred or right. A label curved along a line, character by
+  character, isn't wrapped
+  (<code>labels.style={"layer": "Cities", "wrapChar": " ", "wrapLength": 12, "lineAlign": "center"}</code>;
+  <code>""</code> and <code>0</code> wrap none).</li>
+<li><strong>Repeat along lines</strong>: a label placed along a line (Parallel or Curved) repeated every so many
+  points (Labeling pane › Position › <strong>Repeat</strong>, 10 to 10,000): the one at the line's middle where
+  it always is, and more either side of it, nearest first, at most 32 a line. Each is a label of
+  its own: it collides like any other (one that doesn't fit is left out, the others stay), and
+  Lock keeps the ones placed. The distance grows with the labels at a reference scale
+  (<code>labels.placement={"layer": "Rivers", "position": "curved", "repeat": 144}</code>; <code>null</code> or <code>0</code> is
+  the one at the middle).</li>
+<li><strong>Distance from the line</strong>: a label placed along a line (Parallel or Curved) set off it, so it
+  doesn't sit over the line it names (Labeling pane › Position › <strong>Distance</strong>, 0 to 200 points, with
+  <strong>Above</strong> or <strong>Below</strong>). The distance runs from the line to the text's nearest edge, and above and
+  below are as the text reads, not north and south: over a level road the label is higher on the
+  screen, beside a road read downward it is to its right. Curved, each character moves off with its
+  own part of the line, so the text keeps following it; where the line bends so tightly that the
+  characters on the inside of the bend would run into one another, the place is left out, as one
+  too sharp to curve is. Repeats and other places along the line sit off it the same way, Lock keeps
+  them where they were found along the line, and the distance grows with the labels at a reference
+  scale (<code>labels.placement={"layer": "Rivers", "lineOffset": 4}</code>; negative is below, <code>0</code> or <code>null</code>
+  on the line).</li>
+<li><strong>Show all labels</strong> (Labeling pane › Position): the view's first 20,000 label candidates, by
+  weight, then priority, are drawn, over the others where they crowd, rather than some left out
+  (<code>labels.placement={"layer": "Cities", "showAll": true}</code>).</li>
+<li><strong>Weight</strong> (Labeling pane › Position): where labels compete for a place, the heavier class's
+  label wins, whatever its layer's place in the list, as QGIS's label priority (0 to 10, 5 to
+  start with). Between equal weights the layer above wins, then the class listed first, then the
+  bigger polygon; labels moved by hand still come before all of them. So the rivers' names can
+  win over the towns' without moving the river layer above them, which would change what draws
+  on top (<code>labels.placement={"layer": "Rivers", "weight": 8}</code>; a fraction is rounded and a number
+  past 0 or 10 brought to it, with a notice; <code>null</code> is 5).</li>
+<li><strong>Clearance</strong> (Labeling pane › Position): the room, in points, a class's labels keep free of
+  other labels (0 to 100, 2 to start with, the room every label kept before). Two labels keep
+  both their clearances apart: a river's name with 10 keeps a town's with 2 at least 12 points
+  away, so some labels that fitted before are left out or try their other places. 0 lets the
+  class's labels come as close as their halos and backgrounds allow. It counts round the text
+  only, not an icon; vector tile labels keep their style's own padding
+  (<code>labels.placement={"layer": "Rivers", "clearance": 10}</code>; a number past 0 or 100 is brought to
+  it, with a notice; <code>null</code> is 2).</li>
+<li><strong>Remove duplicates</strong> (Labeling pane › Position): one label of a text where features of a class
+  with the same text lie closer than a distance, in points (1 to 2000, 200 when ticked). A street
+  split into many features gets one name in that distance rather than one per piece. The label
+  placed first stays (the heavier class's, then the layer above); the others take no room, so
+  other labels can use it, and View Unplaced doesn't show them. Only labels of the same layer and
+  class are compared, by their text as drawn (case counts); a line's repeated labels aren't
+  duplicates, and a label moved by hand always shows. With labels locked, the locked labels all
+  show again, also where zooming out brings two of them closer (<code>labels.placement={"layer": "Streets",
+  "removeDuplicates": 300}</code>; a number past 1 or 2000 is brought to it, with a notice; <code>false</code> or
+  <code>null</code> turns it off).</li>
+<li><strong>Callouts</strong> (Labeling pane › Position): a label crowded off its spot moves to the nearest free
+  spot nearby, and a line is drawn from its feature to the text, as QGIS's callouts. <strong>at most</strong>
+  sets how long the line may be (5 to 500 points, 40 to start with): a label with no free spot
+  that close is left out, or drawn over the others with Show all labels. The line takes the
+  label's colour, over its halo. Labels along lines and labels with an icon aren't moved
+  (<code>labels.placement={"layer": "Cities", "callout": 60}</code>; <code>true</code> keeps the length, <code>false</code> turns
+  them off).</li>
+<li><strong>Move Label</strong> (Labeling tab › Label Placement): drag a label to where it should be, as with
+  QGIS's Move Label tool. It stays there as the map moves (kept by its feature, in longitude and
+  latitude, and saved with the project), is drawn whatever is under it, and the other labels keep
+  off it; with Callouts on, its line follows it back to its feature, however far it went.
+  Shift-click a moved label to put it back, or <strong>Reset Moved</strong> for all of the layer's. Dragging
+  anything else pans the map; Esc leaves the tool
+  (<code>labels.move={"layer": "Cities", "feature": 12, "to": [2.5, 49.1]}</code>; <code>"to": null</code> puts it back;
+  <code>labels.resetMoved={"layer": "Cities", "all": true}</code>).
+  The command names the feature by its id (<code>_id</code> in the assistant's <code>read_features</code>) or by its
+  row (<code>"row": 230</code>, the <code>_row</code> it gives), not both, and answers with the id and the label's text
+  (<code>{"feature": 231, "label": "Bogota"}</code>), so a wrong feature shows at once; a feature the
+  definition query or the class's <code>where</code> leaves out is said to have a label that won't show.
+  Deleting a feature removes its saved move; Undo restores it. Service refresh and Repair Data Source reset saved
+  moves and old label locks because replacement data can reuse feature ids, with a counted notice
+  and undo restoration. Opening a project, importing a map or styles, or adding a layer file
+  reports invalid, duplicate or excess moved-label entries that were ignored, callout lengths that
+  were adjusted, label weights that were not a whole number from 0 to 10, label clearances that
+  were not a number from 0 to 100 points, label duplicate distances that were not a number from 1
+  to 2000 points, and Show all labels settings that were not true or
+  false. A callout length given
+  to <code>labels.placement</code> outside 5 to 500 points is brought within range with a notice. Clean
+  settings give no such notice.</li>
+<li><strong>Font</strong>: the labels' font family, any installed on the computer (Labeling pane › Symbol
+  › <strong>Font</strong>; type part of a name to find it), or the label font the interface uses. Bold and
+  italic take the family's own bold and italic faces where it has them. The family is saved by
+  its name, so a project keeps it on a computer that lacks it, drawing its labels in the label
+  font there (the pane shows it as not installed), and in the browser, which reads no installed
+  fonts (<code>labels.style={"layer": "Rivers", "font": "Liberation Serif"}</code>; <code>labels.fonts</code> lists the
+  installed families, <code>{"font": ""}</code> goes back to the label font).</li>
+<li><strong>SQL</strong>: label only the features that match a SQL clause (the language of definition
+  queries), such as <code>pop_max &gt; 5000000</code>. In the Labeling pane, Class › <strong>SQL</strong> › <strong>New
+  expression</strong>: write the clause (the field and operator buttons, and the <strong>Functions</strong> and
+  <strong>Variables</strong> menus, add to it), <strong>Check</strong> says
+  whether it reads and how many of the features the layer draws at the map's scale match
+  (after its definition query, display filters and time window), and <strong>Apply</strong> sets it in one
+  undo step; <strong>Clear</strong> removes the chosen class's clause, leaving other classes unchanged
+  (<code>labels.class.update={"layer": "Cities", "where": "pop_max &gt; 5000000"}</code>).</li>
+<li><strong>Visibility Range</strong>: draw labels only between two scales (Out Beyond / In Beyond), or between
+  two viewing distances (Closest / Farthest). Clear Limits removes all four.</li>
+<li><strong>Placement</strong>: automatic (above points, centred on lines and polygons), centred, or one of
+  eight positions around the feature (<code>labels.placement={"layer": "Cities", "position":
+  "aboveRight"}</code>). Lines can be labelled <strong>along</strong> them (Position › Along lines): <strong>Parallel</strong>
+  sets the text straight, turned to the line's direction across it; <strong>Curved</strong> turns each
+  character with the line where it bends. Both sit at the middle of the line's longest stretch
+  in view, centred on the line and kept upright, and may run past its ends by about a letter; a
+  line too short for its text, or (curved) one bending more than 25° from one character to the
+  next, is left unlabelled. A text over 200 characters long is set straight rather than
+  curved. Points with these placements, and polygons placed parallel, are labelled as automatic
+  (<code>labels.placement={"layer": "Rivers", "position": "curved"}</code>). A polygon placed <strong>Curved</strong>
+  has its label on one line along its centre line, the longest path down the middle of its part
+  in view, as a lake's or a valley's name follows its shape: from its middle, else as near it as
+  the text fits, with the polygon at least half the text's height either side and the centre
+  line trimmed short of its tips. A polygon too short, narrow or sharply bent for its text is
+  labelled as automatic (<code>labels.placement={"layer": "Lakes", "position": "curved"}</code>).</li>
+<li><strong>Guide lines</strong>: a point's or a polygon's label can be curved along a line of another layer,
+  as a range's name follows its ridge (ridge and valley lines from GeoLibre's
+  <code>ridge_and_valley_vectors</code>, or lines drawn by hand; the guide layer needn't be shown). Each
+  label follows the guide line with the same value in the given field as its feature has: a
+  polygon's wherever that line runs in view, a point's only when it is within the text's width.
+  With no field, or no such line the text fits along, a polygon's goes on the longest guide line
+  in view whose stretch under the text is inside it, and a point's on the nearest guide line
+  within the text's width.
+  A feature with no guide line its text fits along is labelled as without a guide
+  (<code>labels.placement={"layer": "Serras", "guide": {"layer": "Cumeadas", "field": "nome"}}</code>;
+  <code>"guide": null</code> removes it).</li>
+<li><strong>Square to a line</strong>: a point's label can start at the point and run square to the nearest line
+  of another layer, as the name of a bridge or a gauge reads across its river (Labeling pane ›
+  Position › Square to a line › <strong>Perpendicular</strong>, then the <strong>Line layer</strong>, a line or polygon
+  layer; the button starts on the map's first). <code>to</code> names the layer and <code>within</code> how near its
+  line must be, 1 to 500 points (20 by default); <code>side</code> runs the text <code>"away"</code> from the line, to
+  the side the point isn't on (the default), or to its <code>"left"</code> or <code>"right"</code> as the line runs. A
+  point with no line that near is labelled as automatic, and so is every point while the layer is
+  missing (<code>labels.placement={"layer": "Gauges", "position": "perpendicular", "to": {"layer":
+  "Rivers", "within": 30}, "side": "left"}</code>; another position takes it off).</li>
+<li><strong>Other places round points</strong>: a point's label whose place another label takes tries the
+  other places round the point, corners first (above right, above left, below right, below left,
+  right, left, above, below, leaving out its own), and goes to the first where
+  all of it shows; where none does, it stays at its own place and shows what fits there (an icon
+  without its text, say), or is left out if nothing fits (Labeling pane › Position ›
+  <strong>Try other places round the point</strong>, for point layers). Off by default: a label that moves can
+  take the place a less important one had. The class's offset applies to every place, and Lock
+  keeps the place each label took
+  (<code>labels.placement={"layer": "Cities", "otherPositions": true}</code>).</li>
+<li><strong>Other places inside polygons</strong>: a polygon's label goes where its shape fits best inside the
+  polygon, as seen on the screen (the point with the most room round it for something as wide and
+  tall as the text), so a name sits in the body of a lake or bay rather than against a shore. Where
+  another label takes that place, it goes where it goes without this setting, and is left out if
+  that is taken too (Labeling pane › Position › <strong>Try other places inside the polygon</strong>, for polygon
+  layers). With that point out of view, the label stays where it goes without this. With both out of
+  view, the label goes where its shape fits best inside the part of the polygon in view, the view's
+  edges counting as the polygon's own: it follows that part as the map moves (Lock holds it), and is
+  left out if another label takes its place. On a multipolygon this is the part its label is for;
+  other parts in view don't take it. On the globe only the part on this side of the horizon counts:
+  the shape is fitted to it, and what is behind the horizon is out of view. On a polygon more than
+  64 times longer than wide on screen, once narrowed to the text's shape, only its first 64 widths
+  are searched. Curved labels and labels along a guide don't use it: the box is hidden for them,
+  the command refuses to turn it on, and a setting already on has no effect. Off by default,
+  as round points; the class's position and offset apply from each of the two places (Above sets the
+  name above that point), and Lock keeps the place each label took
+  (<code>labels.placement={"layer": "Lakes", "otherPositions": true}</code>).</li>
+<li><strong>Other places along lines</strong>: a Parallel or Curved label whose place at the middle is taken, or
+  (curved) where the line bends too sharply, tries up to seven others along the same stretch,
+  nearest the middle first, and goes to the first that will do (Labeling pane › Position › Along
+  lines › <strong>Try other places along the line</strong>). Set off the line (<strong>Distance from the line</strong>), it
+  tries each of the four places nearest the middle on its own side first and then on the other,
+  before moving on, so a name kept above a river goes below it where above is taken or (curved)
+  inside a bend too tight. If none will, it is left out, as with this off. A
+  line with a repeat keeps its repeats where they are, so the box is hidden while Repeat is on, and
+  the setting does nothing there or at a position off the line. Off by default, for the same reason
+  as round points, and Lock keeps the place each label took
+  (<code>labels.placement={"layer": "Rivers", "position": "curved", "otherPositions": true}</code>).</li>
+<li><strong>Names that fit their line</strong>: a Curved label with <code>"fit": "auto"</code> is fitted to the room its
+  line gives, as hand-lettered maps name streams. A name that can't follow the line anywhere it is
+  tried is abbreviated (whole words: Córrego → Cór., Ribeirão → Rib., Rio → R., Creek → Cr.,
+  River → R., Arroyo → Ao., from a built-in English, Portuguese and Spanish list, or the class's
+  own <code>"abbreviations"</code>, which go first) and tried again; still too long, it is left out. A name
+  that takes more than a third of the line goes on its straightest stretch rather than at the
+  middle: the stretch whose ends are farthest apart for its length. With other places along the
+  line on, the next straightest stretches are its other places. On a line with room to spare
+  (more than three times the name), the letters are spread, more as the room grows, toward
+  <code>"stretch"</code> of the line (<code>labels.style</code>, 0.1 to 1; 0.6 by default), which they reach on a line
+  six times the name or longer (a <code>"stretch"</code> under a sixth spreads only once the line is more
+  than 1/<code>"stretch"</code> times the name). They are never more than three letters' widths apart, so on
+  a much longer line the name covers less. A spread name is tried at the middle first, then
+  farther along; where it can't follow the line, it is set close. A spread name follows a
+  smoother course, so it can also go where the close-set name was too bent to follow. With a
+  <code>repeat</code>, a line more than two spread names long gets the spread name at its middle and the
+  close-set name at the repeats clear of it, as a river is named along its valley and again
+  toward its ends; a shorter line keeps its repeats close-set.
+  Text size by a stream's importance (a Strahler order or a class field) comes from label classes
+  or <code>labels.by</code> <code>"size"</code> (<code>labels.placement={"layer": "Rivers", "position": "curved", "fit":
+  "auto", "abbreviations": {"Creek": "Ck"}}</code>).</li>
+<li><strong>Stretched names</strong>: <code>"stretch"</code> on <code>labels.style</code> (0.1 to 1) letter-spaces any other Curved
+  label, along a line, a polygon's centre line or a guide line, so it covers that share of the
+  line it follows, as a range's name is spread over its ridge: 0.7 covers 70 % of it. The spacing
+  stays within <code>spacing</code>'s range (−5 to 50 points), so a short name on a long line covers less.
+  A repeated line label covers that share of the room between its repeats. Where the stretched
+  name can't follow its line (too bent for its wider letters, or outside its polygon), it is set
+  at the class's spacing, as without <code>stretch</code>; with none set, spacing is as before
+  (<code>labels.style={"layer": "Serras", "italic": true, "stretch": 0.7}</code>).</li>
+<li><strong>Lock</strong> keeps the labelled features fixed while you pan and zoom; <strong>Pause</strong> stops drawing
+  labels for faster navigation; <strong>View Unplaced</strong> draws the labels that didn't fit in red. They
+  apply to the whole map, so they are on the ribbon (Labeling › Map Labeling), not in the pane.</li>
+<li><strong>Convert</strong> (Labeling › Map Labeling, or Layers › right-click › <strong>Convert To Annotation</strong>) turns a
+  layer's labels into an annotation layer: one point per label, carrying its
+  text in a <code>TEXT</code> field, which you can then edit, move or delete like any other features.
+  The annotation layer is held in the labelled layer's system; for a layer in
+  longitude/latitude, Web Mercator or another system in degrees, in the project's coordinate
+  system when it has one (not a geocentric one). In a projected system a label's point is found in its own coordinates, where a map in that system draws it; a moved label that
+  can't be placed there stays at its feature's label point, and the conversion says how many. In
+  longitude/latitude, a feature with a place that can't be given there, which the map doesn't draw
+  either, gets no annotation, and the conversion says how many.
+  A label along a line becomes an upright point at its line's middle vertex (the end of a line
+  of two), which can be some way from where the label was drawn: its angle, curve, repeats and
+  distance from the line are left out, and the conversion says how many, and how many of them
+  belong to a class that repeats along lines (each becomes one point).</li>
+<li><strong>Label classes</strong> label different features differently, such as large cities in larger text.
+  Each class has a SQL clause choosing its features, and its own field, text symbol, placement
+  and visibility range. Each class labels every feature its clause matches, the <strong>Default</strong>
+  class too (with no clause, every feature). A feature matched by two classes produces a label
+  candidate for each; collision rules still determine which labels fit. To avoid duplicate
+  labels, use clauses that do not overlap: <code>pop_max &gt; 5000000</code> for Large cities and
+  <code>pop_max &lt;= 5000000</code> for Default. Classes are placed in list order, Default last; a hidden
+  class or one outside its visibility range labels nothing without excluding features from
+  other classes. There can be up to 64 classes besides Default. In the Labeling pane, the
+  <strong>Class</strong> list at the top, in a card with the class's actions, chooses the class every tab
+  shows and edits, and <strong>Visible</strong> under it hides or shows that class. The row under the list has <strong>New</strong>, which adds a class
+  with the chosen class's field, text symbol, placement and range, listed before Default;
+  <strong>Rename</strong> and <strong>Move Up</strong> / <strong>Move Down</strong> (the arrows) for the chosen class; and, at its far
+  end, <strong>Remove</strong> (Default can be renamed or hidden, not moved or removed). The ribbon's label groups edit the
+  same chosen class, and <strong>Labeling › Label Class › Class</strong> chooses it as the pane's list does. By
+  command, make them with
+  <code>labels.class.add</code> (a new class copies Default's field, text symbol, placement and range, or
+  those of the class named by <code>from</code>), then <code>labels.class.rename</code>, <code>labels.class.update</code> (<code>where</code> or <code>visible</code>),
+  <code>labels.class.move</code> (<code>to</code>: 0 first), <code>labels.class.remove</code> and <code>labels.class.clear</code> (removes
+  every class but Default, even when it has been renamed; no error when there are none).
+  Field, text symbol, placement and range commands take a <code>class</code>; without one they change
+  Default, whatever its name. For example:</li>
+</ul>
+<div class="highlight"><pre><span></span><code>labels.class.add={"layer":"Cities","name":"Large cities","where":"pop_max &gt; 5000000"}
+labels.class.update={"layer":"Cities","where":"pop_max &lt;= 5000000"}
+labels.style={"layer":"Cities","class":"Large cities","size":14,"bold":true}
+</code></pre></div>
+<p>Convert keeps the classes, with a point for each matching class and a <code>CLASS</code> field identifying
+  it. Web Style and Web Layer exports (<strong>Publish › Share As</strong>) use Default only, and have no labels
+  when Default is hidden.</p>
+<figure>
+  <img alt="Europe with the Countries and Cities labelled; the city names sit above and to the right of their points" src="https://assets.rustgis.app/images/labels.webp" />
+<br />
+<figcaption>City labels placed above and to the right of their points, beside the country labels.</figcaption>
+</figure>
+<h2 id="layer-properties">Layer properties<a class="headerlink" href="#layer-properties" title="Permanent link">&para;</a></h2>
+<p>The <strong>Layer Properties pane</strong> brings together a layer's settings that are otherwise spread over the
+ribbon and the layer's right-click menu. A tab per topic shows one part at a time:</p>
+<ul>
+<li><strong>General</strong>: the layer's name (renamed when you leave the box or press Enter; Escape keeps the
+  old one; up to 200 characters: a longer paste is cut to fit, and a note under the full box says
+  so),
+  <strong>Visible</strong>, for a feature layer <strong>Selectable</strong> (whether the Select tool picks its
+  features on the map), and <strong>Show legend in Layers</strong>. Symbology and labels keep their own panes.</li>
+<li><strong>Source</strong>: what the layer is read from (geometry, feature and field counts, source, coordinate
+  system, extent and fields; for a raster, its size, bands, statistics and coordinate system), with
+  the actions on the source that the layer's menu has, where they apply: <strong>Load All Features</strong>,
+  <strong>Repair Data Source…</strong>, <strong>Reload Data</strong> (desktop) and <strong>Define Projection…</strong>.</li>
+<li><strong>Display</strong>: the visibility range (<strong>Out Beyond</strong>, <strong>In Beyond</strong>, <strong>Clear Limits</strong>),
+  <strong>Transparency</strong>, <strong>Masking</strong>, a raster's <strong>Layer Blend</strong> or a feature layer's <strong>Reference
+  scale</strong>, and the <strong>Depth priority</strong> that View › Scene › Raise and Lower Priority change (a
+  higher one draws on top, whatever the layer order). A polygon layer also has its
+  <strong>Extrusion</strong>, as Style › Extrusion, Faces and Light and Shadow set it: the <strong>Type</strong> (None,
+  Constant height or By a numeric field) and, once extruded, the <strong>Height (m)</strong> of a constant
+  height (the ribbon sets 50 km), <strong>Factor</strong>, <strong>Base</strong> with <strong>Base (m)</strong>, <strong>Face Culling</strong>,
+  <strong>Lighting</strong> and <strong>Cast Shadow</strong>. Each change undoes on its own.</li>
+<li><strong>Query</strong>, for a feature layer: its definition query, the SQL clause the features must match to
+  draw (the grammar is in <a href="../expressions/">Expressions</a>). Buttons add a field or an operator, and
+  the <strong>Functions</strong> and <strong>Variables</strong> menus add a function (left open for its arguments, with what
+  it gives on hover) or a variable such as <code>$area</code>; a red
+  line says what is wrong with a clause as you type it, <strong>Apply</strong> (or Ctrl+Enter) sets it and
+  <strong>Clear</strong> draws every feature again. A clause being typed is kept while you look at another tab;
+  choosing another layer or Escape in the box drops it.</li>
+<li><strong>Time</strong>, for a feature layer: <strong>Bound to the time slider</strong>, and the <strong>Date field</strong> it is bound
+  by (the list shows the fields whose values read as dates, with the share that does). Only the
+  features whose date falls in the slider's window draw; the slider's span, step and playback are
+  on <a href="../workspace/">View › Time</a>. Each change undoes on its own.</li>
+</ul>
+<p>Open it with Layers › right-click › <strong>Properties…</strong> or <strong>View › Windows › Layer Properties</strong>;
+<strong>Data › Definition Query</strong> opens it on the Query tab, and <strong>View › Windows › Details</strong> (for a
+raster also <strong>Data › Raster Information</strong>) on the Source tab, which they show and hide as they did
+the Details pane it replaces. It follows the selected layer, as the Symbology and Labeling panes do:
+its header shows the layer's type and name, and lights up for a moment when another layer is
+selected, and the pane's tab names the layer too. A name being typed is kept when you click away,
+even on another layer, as Enter keeps it; Escape drops it. It runs the same commands as the ribbon,
+so each change undoes on its own, except <strong>Show legend in Layers</strong>: like the arrow beside a layer in
+the Layers pane, it changes what that pane shows, not the layer, so it isn't a step to undo.</p>
+<h2 id="layer-effects">Layer effects<a class="headerlink" href="#layer-effects" title="Permanent link">&para;</a></h2>
+<p>On the <strong>Style</strong> tab, <strong>Masking</strong> shows a layer only inside another layer's polygons;
+<strong>Display Filters</strong> show different features at different scales (a SQL condition per scale
+range); <strong>Aggregation</strong> draws points as hexagon or square bins coloured by count.
+<strong>Extrusion</strong> raises polygons by a constant height or numeric field (in metres), multiplied by
+<strong>Factor</strong>, with <strong>Face Culling</strong>, <strong>Lighting</strong> and <strong>Cast Shadow</strong> controls. It draws in an
+oblique view on an untilted flat map and in perspective on a tilted map; the globe draws the
+polygons flat. See <a href="../maps/#navigating">Rotating and tilting the map</a>.</p>
+<p>An extrusion can stand on a <strong>base</strong>: its walls rise from the base to the base plus the height,
+so a balcony or a bridge floats above the ground. The base is a numeric field's value (such as the
+<code>base_height</code> the CityGML and CityJSON readers give each part), else a constant in metres, both
+multiplied by the same <strong>Factor</strong> as the height. A value that is no number takes the constant,
+and a negative base is the ground. Shadows fall from the base, roof labels sit at the top, and a
+web scene (<strong>Publish › Share As › Web Scene</strong>) raises the parts too. Once a layer is extruded,
+<strong>Style › Extrusion › Base</strong> chooses <strong>Ground</strong> (which also sets <strong>Base (m)</strong> to 0), a field
+(<strong>By base_height</strong>), or the constant <strong>Base (m)</strong> sets, listed once it is above 0; neither changes
+the height or the factor. The <code>layer.extrusionBase</code> command does the same (<code>field</code>, <code>base</code>;
+<code>"field": null</code> clears the field). Turning extrusion off drops the base with it. Without a tilt,
+and on a tilted map drawn without the graphics card, extrusions are painted in the order they
+stand on the ground, so a part raised over a building behind it may be painted under it.</p>
+<p>A city model (CityJSON or CityGML) comes in standing: when it is added, the polygon layers of its
+volumes are extruded by <code>height</code> on <code>base_height</code>, and its surfaces stay flat (see
+<a href="../data-formats/">Data formats</a>, CityJSON). <strong>Style › Extrusion › Type › None</strong> turns one off, and undo
+takes the layers away with their extrusion. Other data with the same fields comes in flat.</p>
+<p>Layers that go together, such as a city model's layers, are raised at once: pick them in the
+Layers pane, right-click one of them and choose <strong>Extrusion › None</strong> or <strong>By</strong> a numeric field
+every one of them has (<strong>By height</strong>) and, once all are extruded, <strong>Extrusion Base › Ground</strong> or
+<strong>By</strong> a field (<strong>By base_height</strong>).
+It acts on their polygon layers and says so when the others are left out, sets every one alike in
+one step to undo, and leaves each one's height, factor and base as they were where the choice
+doesn't set them. <code>layer.extrusion</code> and <code>layer.extrusionBase</code> take a list of layers in <code>layer</code>
+for the same. A layer that isn't polygons, a field that one of them lacks, or (for the base) one
+that isn't extruded yet refuses the whole list and changes none; the message names those layers
+(a list whose first layer isn't polygons is refused as that one layer would be).</p>
+<p>For a raster layer, the <strong>Style</strong> tab also has <strong>Layer Blend</strong> (multiply, screen, overlay,
+darken, lighten, difference), <strong>Swipe</strong> (the layer shows only left of a divider you slide, to
+compare it with what's beneath), <strong>Masking</strong> and <strong>Rotation</strong>.</p>
+<p><strong>Masking</strong> can also show a layer only where a raster's values are in a range, such as a rock
+texture on slopes above 25° or a shading on the plains below 300 m. Pick the <strong>Raster</strong> (a slope
+or height raster made by a tool, or any other), a <strong>Min</strong> and a <strong>Max</strong> (leave either blank for an
+open end) and a <strong>Feather</strong> in the raster's units: past an end the layer fades out over that width
+instead of being cut, so a feather of 5 on a minimum of 25° fades it in from 20°. <strong>Show it outside
+the range</strong> turns it round. Where the raster has no value, the layer is hidden. The raster is read
+as the map draws it, and it may be hidden itself. The Layer Properties pane's Display tab has the
+same choices (<code>layer.mask</code> with <code>{"raster", "min", "max", "inside", "feather"}</code>).</p>
+<h2 id="graphics">Graphics<a class="headerlink" href="#graphics" title="Permanent link">&para;</a></h2>
+<p><strong>Edit › Graphics</strong> draws shapes in a graphics layer (<strong>Home › Add › Add Data › Graphics Layer</strong>, or
+one is made with the first graphic). Click once for a Point. Line, Curve and Polygon are clicked
+vertex by vertex (double-click to finish); Freehand, Lasso, Rectangle, Circle and Ellipse are
+dragged. A dragged Rectangle, Circle or Ellipse is built in the map's own coordinates as the view
+faces, so the graphic is the outline the drag previews on any map: on a map in UTM or Swiss LV95,
+or turned, a rectangle keeps the view's square corners and a circle is round there; on a map that
+shows a pole, a graphic clicked or dragged past 85° stays there (a Web Mercator map, which can't
+show a pole, keeps it at 85° and says so). A shape reaching past what the map's projection shows is refused,
+not drawn folded. A Curve is smoothed in the
+same plane. A picture's rectangle stays a box of longitudes and latitudes, drawn upright. A
+<code>graphics.add</code> command builds them in Web Mercator facing north, as before, unless it gives
+<code>"frame": "view"</code>. <strong>Edit › Graphics and Text › Text</strong> places a text where you click, as a layout's text
+is placed: it says "Text", is selected, and opens in the <strong>Format</strong> pane (beside the other
+right-hand panes) with its text selected, so you type over
+it. Shift+Enter starts a new line, and Enter ends the text. Dynamic Text is a menu of values that
+update as the map changes (map name, scale, date, time, coordinate system, number of layers, map
+centre): pick one, then click the map, and the text starts with its token (<code>{map}</code>, <code>{scale}</code>,
+<code>{date}</code>, <code>{time}</code>, <code>{crs}</code>, <code>{layers}</code> or <code>{center}</code>); the pane's <strong>Insert Dynamic Text</strong> menu adds
+more. Picture: drag a rectangle, then pick a PNG or JPEG image to stretch over it. Tools return
+to Explore after each graphic unless Keep Tool is on. Each graphic keeps its own fill, outline,
+width, text size, bold, italic, alignment and letter spacing in the layer's attributes, so you can
+edit them in the attribute table or with <code>graphics.style</code>. To change a text later, click anywhere
+on it (with Explore or Select): selected alone, it opens in the Format pane, with the same form a
+layout's text has there: text, size, colour, bold, <strong>Italic</strong> (slanted), <strong>Alignment</strong> (how the
+lines of a text of several lines line up; the text stays centred on its point) and <strong>Letter
+spacing</strong> in points (spaced-out names such as O C E A N O, or a negative value to tighten). A text
+looks the same on the map and in an exported map. Each change is one undo step on that text only
+(<code>graphics.edit</code> does the same by layer and row, with <code>text</code>, <code>fontSize</code>, <code>fill</code> for the colour,
+<code>bold</code>, <code>italic</code>, <code>align</code> and <code>letterSpacing</code>). Once a text is selected, drag it by
+its text to move it, as one undo step (<code>points</code> on <code>graphics.edit</code>); a drag anywhere else, or on a
+text that isn't selected, pans the map as usual. A graphics layer that isn't <strong>Selectable</strong> keeps
+its texts from being picked, moved or edited. Closing the
+pane keeps the text selected; double-clicking it or right-clicking it › <strong>Edit Text…</strong> opens the
+pane again. Text sizes go from 2 to 400 points, on the map as on a layout page.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../maps/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Maps and Basemaps">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Maps and Basemaps
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../editing/" class="md-footer__link md-footer__link--next" aria-label="Next: Editing">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Editing
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+    
+  </body>
+</html>

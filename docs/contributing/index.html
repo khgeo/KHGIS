@@ -1,0 +1,2456 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/contributing/">
+      
+      
+      
+      
+        <link rel="prev" href="../architecture/">
+      
+      
+        <link rel="next" href="../maintaining/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.5">
+    
+    
+      
+        <title>Contributing - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Contributing
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../user-guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#developer-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Developer checks
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Developer checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#saved-file-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Saved-file compatibility
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#faster-local-builds-and-test-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Faster local builds and test runs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ribbon-guidelines" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ribbon guidelines
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Ribbon guidelines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#start-with-the-task-and-the-tabs-purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Start with the task and the tab's purpose
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keep-useful-shortcuts-not-duplicate-destinations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Keep useful shortcuts, not duplicate destinations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-controls-for-the-workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Choose controls for the workflow
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-workflows-before-shipping" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check workflows before shipping
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test data
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Test data">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tests-that-need-gdal-or-duckdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tests that need GDAL or DuckDB
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#performance-regressions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Performance regressions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#property-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Property tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Documentation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Releases
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#developer-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Developer checks
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Developer checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#saved-file-compatibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Saved-file compatibility
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#faster-local-builds-and-test-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Faster local builds and test runs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ribbon-guidelines" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Ribbon guidelines
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Ribbon guidelines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#start-with-the-task-and-the-tabs-purpose" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Start with the task and the tab's purpose
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#keep-useful-shortcuts-not-duplicate-destinations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Keep useful shortcuts, not duplicate destinations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-controls-for-the-workflow" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Choose controls for the workflow
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#check-workflows-before-shipping" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check workflows before shipping
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test data
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Test data">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tests-that-need-gdal-or-duckdb" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tests that need GDAL or DuckDB
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#performance-regressions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Performance regressions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#property-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Property tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#documentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Documentation
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Releases
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="contributing">Contributing<a class="headerlink" href="#contributing" title="Permanent link">&para;</a></h1>
+<p>Contributions are welcome. See <a href="https://github.com/khgeo/KHGIS/blob/main/AGENTS.md">AGENTS.md</a>
+for the conventions.</p>
+<ol>
+<li>Fork the repository and create a branch.</li>
+<li>Make your change with tests. Engine behaviour is a command in <code>crates/engine/src/cmd/</code>;
+   UI-only commands (<code>ui.*</code>) live in <code>crates/ui-egui/src/lib.rs</code>.</li>
+<li>Run <code>cargo xtask ci</code> and <code>pre-commit run --all-files</code>.</li>
+<li>Open a pull request. Rust CI runs on Linux by default. A maintainer can label it <code>ci:windows</code>,
+   <code>ci:macos</code> or <code>ci:full</code> to test those platforms before merging (<code>ci:windows</code> tests Windows x64
+   and ARM64); pushes to <code>main</code> test them all. <code>ci:full</code> also builds the release apps. The nightly
+   workflow tests and release-builds them all when there are new commits, and opens an issue on
+   failure.</li>
+<li>The docs workflow builds a site and web-app preview. A fork's preview needs a maintainer to
+   add <code>preview</code> or re-run the workflow, for each new commit. Previews share one origin, so the
+   preview app keeps its settings, including AI provider keys, only until the page closes.</li>
+</ol>
+<p>Pull requests merge through a merge queue: the queue tests each one merged with <code>main</code> and the
+pull requests ahead of it, and squash-merges it only if that passes, so two changes that pass apart
+but break together never reach <code>main</code>. The queue runs CI's Linux jobs; the Python package, Docker
+images and the phone apps are tested by the push to <code>main</code> after the merge. A maintainer's <code>automerge</code> label approves a pull request and
+adds it to the queue after its required checks pass. Pushing again removes the label and disables auto-merge; removing the label also
+disables it.</p>
+<p>A maintainer's <code>claude-autofix</code> label has Claude bring a pull request up to date: it merges the base
+branch and resolves any conflicts, then fixes the open review comments it agrees with, replies to
+each and resolves the ones it fixed or found already fixed, and pushes the commits to the branch (a
+fork's too, when edits by maintainers are allowed). The label comes off when it's done; add it again
+for another round.</p>
+<p>Not every review comment has to be settled before a pull request merges. A quality point (style,
+naming, wording, a refactor, an extra test for code that works) can be left for the <strong>release
+quality pass</strong>: before each release, maintainers gather these from the merged pull requests and fix
+them together. Reply on the comment that it's left for the release quality pass (agents end the
+reply with <code>&lt;!-- quality-sweep --&gt;</code>), so it can be found. Bugs, crashes, silent data loss and
+breaks of the rules in AGENTS.md are fixed in the pull request, even when the problem predates it,
+the input that triggers it is rare, the fix needs a wider change or earlier code does the same. A
+defect too large for the pull request gets an issue, filed and linked from the reply, instead of
+the marker.</p>
+<p>The Claude review ends each inline comment with its category (<code>Category: bug</code>, security,
+performance, quality or agents-md). CI's <strong>Review deferrals</strong> check, which runs on each push and again in the
+merge queue, fails when a reply leaves a bug, security or AGENTS.md finding for the release quality
+pass. A maintainer can override it for one finding by ending a reply in its thread with
+<code>&lt;!-- deferral-approved --&gt;</code> and running the check again. The override isn't a reason: it records
+that a maintainer accepts the finding for the release quality pass, or judges it misclassified. A maintainer here is the repository's owner, a member of its organization or a
+collaborator, and the pull request's author may be that maintainer. Comments from
+other reviewers carry no category, so the check lets them through: those reviewers answer the
+reply themselves.</p>
+<p>The limits in <code>xtask/row-uses.txt</code> and <code>xtask/memory-limits.txt</code> only go down. CI's <strong>Limits only go
+down</strong> check, which runs on each push and again in the merge queue, fails when a pull request raises
+or removes one against the base commit; a new memory scenario is fine. A maintainer
+approves a deliberate raise (or a removed scenario) by commenting on the pull request, or reviewing
+it, with the line the failure prints for it on a line of its own, such as
+<code>&lt;!-- ratchet-raise-approved: xtask/row-uses.txt count=790 --&gt;</code> (a maintainer as for the deferral
+override above), and the check is run again. The line names the limit and its value, so a later
+push that raises it further needs a new approval.</p>
+<p>Changes to saved or generated output must classify each new owning field: address, executable
+parameters, generated text or user data. Use the shared durable-output transaction and keep
+credential removal separate from execution and approval identity. Review every writer that
+consumes the owner, including packages and peer exchange. Reuse a focused regression that checks
+the written output, restoration of live fields on failure, counted notices and clean-input
+silence. Opaque data needs an explicit preservation policy; recursive removal by key name can
+destroy user data.</p>
+<h2 id="developer-checks">Developer checks<a class="headerlink" href="#developer-checks" title="Permanent link">&para;</a></h2>
+<p><code>cargo xtask ci</code> runs <code>cargo fmt --all --check</code>,
+<code>cargo clippy --workspace --all-targets -- -D warnings</code>, <code>cargo test --workspace -q</code>,
+<code>cargo xtask layers</code>, <code>cargo xtask test-hygiene</code>, <code>cargo xtask attribution</code>, <code>cargo xtask rows</code>
+and <code>cargo xtask schema --check</code>. The pre-commit hooks also check TOML, YAML, JSON, whitespace and large files.
+CI separately builds <code>rustgis-web</code> for <code>wasm32-unknown-unknown</code> and runs
+<code>cargo deny --locked check licenses sources</code> against <code>deny.toml</code>, including development
+dependencies. The fuzz workflow applies the same source policy using <code>fuzz/deny.toml</code>, which
+also permits NCSA for libFuzzer. Sources are limited to crates.io; an intentional git source needs an explicit
+allowlist entry and a pinned revision. CI also runs <code>python3 .github/scripts/check-cargo-sources.py</code>
+to reject repository Cargo configuration with <code>source</code>, <code>paths</code> or <code>patch</code> overrides, including
+case variants of <code>.cargo/config</code> and <code>.cargo/config.toml</code> used on case-insensitive filesystems.
+Tracked <code>.cargo</code> directories must be real directories.
+Config <code>include</code> directives are also rejected so those checks cannot be bypassed by loading
+another file; put intentional dependency patches in <code>Cargo.toml</code> for review.
+User-level Cargo mirrors are outside this repository check.</p>
+<p>CI runs the workspace's tests with <a href="https://nexte.st">cargo-nextest</a>, and <code>cargo test --doc</code> for the
+doctests it doesn't run (<code>.config/nextest.toml</code>, profile <code>ci</code>). Nextest runs a test that fails
+again, up to twice, and a test that passes on a retry is flaky: it is listed in the job summary,
+and on a push to <code>main</code> it gets an issue titled <code>Flaky test: &lt;binary&gt; &lt;test&gt;</code>. A flaky test is a
+bug to fix, not a retry to rely on; the retries are a stopgap for tests that wait on timers
+(<code>cargo xtask test-hygiene</code>) and go back to zero once those are gone. <code>cargo xtask ci</code> still runs
+<code>cargo test</code> locally.</p>
+<p>A pull request's CI runs the tests of the packages it changes and those that depend on them, as
+<code>cargo xtask changed --list</code> finds them. The whole workspace is tested for a push to <code>main</code>, a
+<code>ci:</code> label, a manual run on every platform, a change to <code>Cargo.lock</code>, <code>rust-toolchain*</code>, <code>.github/</code>
+or <code>.config/</code>, and a file outside every package that nothing includes. Lint and the wasm build
+always run whole; the licence and schema checks run on pull requests and merge groups only when
+their watched files change. The <code>Tests pass</code> job fails when any other job
+does; it is the check to require before merging.</p>
+<p>Workflow actions are pinned to full commit SHAs with the previous version or branch in a comment.
+Dependabot's existing GitHub Actions updates keep these pins current. When changing an action,
+resolve the commit in that action's own repository and keep the version comment in step.</p>
+<p>Other workspace tasks:</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cargo xtask changed [--list] [base]</code></td>
+<td>Run the <code>cargo xtask ci</code> checks on only the packages your branch changes and those that depend on them: a quicker check while you work. A file outside every package that no package includes, such as <code>Cargo.lock</code>, checks the whole workspace. <code>--list</code> prints the packages without checking them</td>
+</tr>
+<tr>
+<td><code>cargo xtask layers</code></td>
+<td>Check crate dependency direction (target-specific dependencies included) and keep UI dependencies out of lower layers; a new crate under <code>crates/</code> needs a layer in <code>LAYERS</code></td>
+</tr>
+<tr>
+<td><code>cargo xtask test-hygiene</code></td>
+<td>Check tests for documented timer waits (<code>// test-wait:</code>), <code>#[ignore = "..."]</code> reasons and tautological assertions</td>
+</tr>
+<tr>
+<td><code>cargo xtask attribution</code></td>
+<td>Check that every image and font file has a row in <code>ATTRIBUTION.md</code> (its path, a directory above it or a pattern in backticks; a bare name covers a file at the repository root)</td>
+</tr>
+<tr>
+<td><code>cargo xtask rows [--update]</code></td>
+<td>Check that direct <code>Feature</code> row accesses outside <code>rustgis-data</code> stay within <code>xtask/row-uses.txt</code>; <code>--update</code> writes a lower count</td>
+</tr>
+<tr>
+<td><code>cargo xtask memory</code></td>
+<td>Measure peak memory of representative CLI workflows against <code>xtask/memory-limits.txt</code> (Linux)</td>
+</tr>
+<tr>
+<td><code>cargo xtask commands</code></td>
+<td>Refresh <code>crates/engine/command-surface.txt</code> after adding, removing or renaming a registered command or parameter</td>
+</tr>
+<tr>
+<td><code>cargo xtask schema [--check]</code></td>
+<td>Regenerate <code>schema/project.schema.json</code> from the saved project types, or verify it is up to date (<code>--check</code>)</td>
+</tr>
+<tr>
+<td><code>cargo xtask notices</code></td>
+<td>Regenerate the shipped <code>THIRD-PARTY-LICENSES.txt</code> files after changing dependencies, or after adding code or data from another project to <code>INCLUDED</code> in <code>xtask/src/notices.rs</code> (with its licence text in <code>third-party/</code>); requires <code>cargo-about</code></td>
+</tr>
+<tr>
+<td><code>cargo xtask notices --check</code></td>
+<td>Check the notices without writing them; stale notices warn in CI but block releases</td>
+</tr>
+<tr>
+<td><code>cargo xtask web-pwa &lt;dir&gt;</code></td>
+<td>Generate the service worker in a Trunk build output directory, such as <code>dist/web</code></td>
+</tr>
+</tbody>
+</table>
+<p>Interface strings must be translatable: use <code>tl!("…")</code> for literals and
+<code>i18n::fmt("… {name} …", &amp;[("name", value)])</code> for messages with values. New strings can fall back
+to English until the catalogs are updated; see <a href="../i18n/">Languages</a>.</p>
+<h3 id="saved-file-compatibility">Saved-file compatibility<a class="headerlink" href="#saved-file-compatibility" title="Permanent link">&para;</a></h3>
+<p><code>crates/engine/src/project.rs::FORMAT</code> is the saved-document compatibility version that
+KHGIS writes, separate from the application release version; <code>READ_FORMAT</code> is the newest it
+reads. Project, map, layer and style imports check a top-level <code>format</code>, and a top-level
+<code>requires</code> (the capabilities a document needs, <code>CAPABILITIES</code> listing those this KHGIS knows),
+before interpreting their payloads. Missing metadata remains supported legacy content;
+style files currently remain arrays. Current companion writers keep their existing output.
+Every project serialization, including templates and packages, writes the current <code>FORMAT</code>,
+even when the project was loaded from an older supported file.
+These reader checks prepare for future writers; they do not protect already released readers
+or detect new information in files that omit the required version.</p>
+<p>When a future change would cause an older reader to misinterpret or lose meaningful saved
+information on resaving, name it in the document's <code>requires</code> and add the name to <code>CAPABILITIES</code>
+where it is read; a format beyond <code>READ_FORMAT</code> is for a change a capability can't describe. This
+includes additive fields that parse successfully but disappear when an older writer saves. Task,
+presentation and notebook documents, and models inside a task's steps, don't check <code>requires</code> yet:
+a change to them that an older reader would lose needs that check first (see
+<a href="../maintaining/#saved-files-and-settings">maintaining</a>). For a style file that needs metadata,
+the future writer must use an object rather than the legacy array; readers with this guard refuse
+its newer format before interpreting it.
+A payload or wrapper for such a new format belongs in that future change. Keep existing legacy
+readers and test that unsupported versions fail before typed deserialization, normalization or
+source reopening, including alternate import and package paths.</p>
+<h3 id="faster-local-builds-and-test-runs">Faster local builds and test runs<a class="headerlink" href="#faster-local-builds-and-test-runs" title="Permanent link">&para;</a></h3>
+<p>All of this is optional and on your side: the repository's profiles stay as they are, and
+<code>cargo xtask ci</code> is still the check before each commit and pull request.</p>
+<p><strong>Less debug information.</strong> Much of a debug build's size and link time is debug information,
+most of it the dependencies'. In your user-level <code>~/.cargo/config.toml</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[profile.dev]</span>
+<span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"line-tables-only"</span><span class="w">   </span><span class="c1"># backtraces keep file:line</span>
+
+<span class="k">[profile.dev.package.</span><span class="s2">"*"</span><span class="k">]</span>
+<span class="n">debug</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div>
+<p>On Linux, <code>split-debuginfo = "unpacked"</code> under <code>[profile.dev]</code> also keeps the linker from copying
+what is left of it, and <a href="https://github.com/rui314/mold">mold</a> links faster still than the
+<code>rust-lld</code> Rust already uses on x86-64 Linux. Install mold first (the link fails without it), then:</p>
+<div class="highlight"><pre><span></span><code><span class="k">[target.x86_64-unknown-linux-gnu]</span>
+<span class="n">rustflags</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"-C"</span><span class="p">,</span><span class="w"> </span><span class="s2">"link-arg=-fuse-ld=mold"</span><span class="p">]</span>
+</code></pre></div>
+<p>The settings change every build's fingerprint, so the next build is a full one.</p>
+<p><strong>Build only what you're testing.</strong> <code>cargo test --workspace</code> builds every crate's library, test
+binaries and examples; a change in <code>ui-egui</code> alone means its library twice (plain and for its unit
+tests), its integration test binaries and the examples. While you work, name what you need:
+<code>cargo test -p rustgis-ui-egui --lib</code>, <code>cargo test -p rustgis-engine --test integration project_save::</code>, or
+<code>cargo clippy -p rustgis-ui-egui --all-targets</code> to check without linking.</p>
+<p><strong>cargo-nextest.</strong> <a href="https://nexte.st">cargo-nextest</a> (<code>cargo install cargo-nextest --locked</code>, or
+<code>brew install cargo-nextest</code> for a pre-built one) runs the test binaries side by side, each test in
+its own process, and filters tests by expression:</p>
+<div class="highlight"><pre><span></span><code>cargo<span class="w"> </span>nextest<span class="w"> </span>run<span class="w"> </span>--workspace<span class="w"> </span>--no-fail-fast<span class="w"> </span>-E<span class="w"> </span><span class="s1">'not (package(rustgis-engine) and test(hostile_params_never_panic))'</span>
+cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--workspace<span class="w"> </span>--doc<span class="w">   </span><span class="c1"># nextest doesn't run doctests</span>
+</code></pre></div>
+<p>The engine's <code>hostile_params_never_panic</code>, which runs every command with junk parameters, is by far
+its slowest test; leaving it out while you iterate keeps a run short. Run it before you push, with
+<code>cargo nextest run -p rustgis-engine -E 'test(hostile_params_never_panic)'</code> or <code>cargo xtask ci</code>.
+A test that fails now and then can be retried with <code>--retries 1</code>.</p>
+<p><strong>Dev optimization levels.</strong> In <code>Cargo.toml</code>, <code>[profile.dev]</code> defaults to <code>opt-level = 0</code> so UI,
+engine, CLI and test binaries compile quickly, while third-party crates and <code>rustgis-render</code> build
+at <code>opt-level = 2</code> and <code>rustgis-geom</code>, <code>rustgis-data</code>, <code>rustgis-analysis</code> and <code>rustgis-plugins</code>
+build at <code>opt-level = 1</code> so geometry, raster, analysis and plugin tests stay fast and reliable.</p>
+<p><strong>rust-analyzer in its own folder.</strong> An editor's rust-analyzer and the terminal share <code>target/</code>:
+each waits for the other's lock ("Blocking waiting for file lock"), and as they build with
+different settings, each undoes the other's work. With <code>rust-analyzer.cargo.targetDir</code> set to
+<code>true</code> it builds in <code>target/rust-analyzer</code> instead, at the cost of the disk space.</p>
+<p><strong>On macOS.</strong> No linker setting is needed: mold doesn't run there, Apple's own linker (Xcode 15
+and later) is already fast, and <code>split-debuginfo = "unpacked"</code> is already the default for debug
+builds.</p>
+<ul>
+<li>Leave <code>target/</code> out of backups and search, which otherwise go through every file a build
+  changes: <code>tmutil addexclusion target</code> once it exists, and add the folder to Spotlight's privacy
+  list in System Settings.</li>
+<li>macOS checks a program the first time it runs, and each build makes new test binaries. If even
+  the simplest tests take more than 0.2 seconds under nextest, run
+  <code>sudo spctl developer-mode enable-terminal</code>, turn your terminal on under System Settings ›
+  Privacy &amp; Security › Developer Tools, and restart it. From then on, nothing that terminal starts
+  gets the first-run check, programs you download included, so do it only for a terminal you
+  trust; turning its switch off there undoes it. Working inside tmux or zellij, add the
+  multiplexer too, since its shells aren't the terminal's children, and add it again after each
+  update of a Homebrew build (signed ad hoc, it gets a new identity each time). Measure before
+  and after: on some machines it makes no difference (an M1 Max with macOS 15.7, for one).</li>
+</ul>
+<p><strong><code>cargo clean</code> now and then.</strong> <code>target/</code> keeps the artifacts of every branch and setting you have
+built, and can grow past a hundred gigabytes.</p>
+<h2 id="ribbon-guidelines">Ribbon guidelines<a class="headerlink" href="#ribbon-guidelines" title="Permanent link">&para;</a></h2>
+<p>These guidelines decide where a ribbon control goes and what kind of control it is. They guide
+new features and small, tab-by-tab improvements; they are not a claim that the current ribbon
+already follows every rule. Decisions about particular controls live in their issues.</p>
+<h3 id="start-with-the-task-and-the-tabs-purpose">Start with the task and the tab's purpose<a class="headerlink" href="#start-with-the-task-and-the-tabs-purpose" title="Permanent link">&para;</a></h3>
+<p>Use the tab's purpose to decide where a feature belongs, rather than putting it wherever there
+is space. Agree on that purpose before reorganising a tab.</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Home</td>
+<td>The basics of working with a map: starting a map or layout, adding data, moving around, and selecting and inspecting features.</td>
+</tr>
+<tr>
+<td>Data</td>
+<td>Working with the content and structure of data: looking at records, changing fields and values, connecting tables, and bringing data in and out. Exports here produce data, such as features and rasters.</td>
+</tr>
+<tr>
+<td>Style</td>
+<td>Deciding how a layer looks on the map: how its features are drawn and shown at different scales.</td>
+</tr>
+<tr>
+<td>Labeling</td>
+<td>How the map is labelled: what gets a label, with which text, where, and at which scales, plus the label settings for the whole map.</td>
+</tr>
+<tr>
+<td>Edit</td>
+<td>Creating and changing features and graphics on the map, and managing those edits.</td>
+</tr>
+<tr>
+<td>Analyze</td>
+<td>Turning existing data into new results, from single tools to repeatable workflows, scripts and automation.</td>
+</tr>
+<tr>
+<td>View</td>
+<td>How the map and workspace are displayed: map appearance and view configuration, and which panes and windows are open. Basic navigation stays on Home.</td>
+</tr>
+<tr>
+<td>Publish</td>
+<td>Getting work out to others: printing, exporting or sharing products such as maps, layouts, reports and packages, including on the web.</td>
+</tr>
+<tr>
+<td>Plugins</td>
+<td>Finding, installing and using plugins that extend KHGIS.</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td>Preferences that apply to every project, such as language, appearance and start-up.</td>
+</tr>
+<tr>
+<td>Help</td>
+<td>Learning KHGIS, finding commands and shortcuts, and getting information about the app.</td>
+</tr>
+</tbody>
+</table>
+<p>Keep Data, Style and Labeling fixed, rather than making the tab strip change with the selected
+layer. Their target should be explicit: a layer chooser at the left of each layer-dependent tab
+(for example, “Styling: Countries ▾”) is planned, with a useful hint when no suitable layer is
+selected. Where a class chooser is needed, the layer comes first, then the class.</p>
+<p>If a control seems to fit two tabs, or none, clarify its task and destination before placing
+it. Home is not a catch-all for anything described as “frequently used”. Data exports data;
+Publish exports products. A control kept on a tab its purpose doesn't cover, until another tab
+is reorganised, is an interim exception: record it in the issue that tracks the move.</p>
+<h3 id="keep-useful-shortcuts-not-duplicate-destinations">Keep useful shortcuts, not duplicate destinations<a class="headerlink" href="#keep-useful-shortcuts-not-duplicate-destinations" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>One button per destination, not per pane.</strong> Buttons that open the same pane at different
+  sections are useful task shortcuts. Merge controls that land in the same place with the same
+  context.</li>
+<li><strong>Keep View › Windows complete.</strong> Every pane must be reachable there. Working tabs may repeat
+  the panes their tasks need; do not replace those shortcuts with a generic Panes dropdown just
+  to reduce the button count.</li>
+<li><strong>Keep modes with their tools.</strong> Measurement units belong with Measure because they are chosen
+  while measuring. Application-wide preferences such as Dark Mode belong in Settings.</li>
+<li><strong>One name and icon per thing.</strong> Use the same label and icon for the same command wherever it
+  appears: ribbon, panes and Command Search. Do not give one tool different names, or expose
+  one setting as two differently named toggles.</li>
+<li><strong>Labels say what happens.</strong> Name a control for what it does, not for a similar feature
+  elsewhere. A coordinates-only action should say “By Coordinates”; the “Locate” menu covers
+  both coordinates and place/address search. End a label with “…” when it opens a dialog or
+  file picker that asks for input.</li>
+<li><strong>Keep a route to every feature.</strong> Removing a ribbon control must not remove access to its
+  action. Name and check the remaining route, including for UI-only actions.</li>
+</ul>
+<h3 id="choose-controls-for-the-workflow">Choose controls for the workflow<a class="headerlink" href="#choose-controls-for-the-workflow" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Put everyday actions and quick adjustments on the ribbon; keep deeper, less frequent options
+  in a pane. A pane holds the full set of settings; its ribbon controls are shortcuts to the
+  same settings and selected layer or class, not separate state.</li>
+<li>Use a split button only when there is a clear everyday default. The main action stays fixed;
+  choosing an alternative never changes it to “last used”. The arrow opens related alternatives.
+  Without an obvious default, use a plain dropdown. For example, Select's main action is click
+  or box selection; Polygon, Lasso and Radius are in its arrow menu.</li>
+</ul>
+<p>For split-button implementation and enabled-state handling, see
+<a href="../architecture/#everything-is-a-command">Architecture</a>.</p>
+<h3 id="check-workflows-before-shipping">Check workflows before shipping<a class="headerlink" href="#check-workflows-before-shipping" title="Permanent link">&para;</a></h3>
+<p>Improve the ribbon in small pull requests, tab by tab, rather than replacing the whole layout
+at once. Clear naming and duplicate-destination fixes can land independently of a larger
+reorganisation.</p>
+<p>Check everyday workflows such as adding data, selecting by location, buffering, symbolising
+and exporting a map. When moving, removing or regrouping controls, record clicks and tab
+switches for these before and after; fewer controls is not an improvement if those tasks become
+harder. Check the tab at 1366 px wide with the <a href="#documentation"><code>ui_shot</code> example</a> and look at
+the image. Keep everyday controls reachable without horizontal scrolling; move deeper options to
+their pane rather than packing more controls into the strip.</p>
+<p>A pull request that adds a ribbon control should state:</p>
+<ul>
+<li>the task it serves, its tab and group, and how it fits the tab's purpose;</li>
+<li>whether it runs immediately, selects a tool, opens a dialog or opens a pane, including the
+  pane section and layer/class context;</li>
+<li>the fixed default and alternatives if it uses a split button;</li>
+<li>a screenshot of the tab at 1366 px wide.</li>
+</ul>
+<p>A pull request that moves, removes or regroups controls should also state:</p>
+<ul>
+<li>where each removed control's action remains reachable, and any Command Search location or
+  label updates;</li>
+<li>why any repeated destination is useful in its workflow;</li>
+<li>the workflows checked, with their click and tab-switch counts before and after.</li>
+</ul>
+<p>Changing ribbon placement does not require changing command ids or parameters: keep CLI,
+shortcuts and scripts working.</p>
+<h2 id="test-data">Test data<a class="headerlink" href="#test-data" title="Permanent link">&para;</a></h2>
+<p>Generate small datasets during tests instead of committing fixture files. The shared generator
+in <code>tests/support/ogc.rs</code> builds OGC landing pages, collection lists and GeoJSON in memory;
+<code>tests/support/ogc_server.rs</code> serves them locally for engine and UI tests. The sorting smoke
+test similarly generates its KML, KMZ, CSV and GeoJSON inputs. These run automatically with
+<code>cargo test --workspace --locked</code> and <code>cargo xtask ci</code>, without a separate setup step or a
+public service. Extend these generators when adding cases.</p>
+<p><code>crates/engine/tests/integration/workflows.rs</code> runs everyday jobs from start to finish: join, overlay,
+summarise, map, save, reopen and export, and the same saved job twice. Its real-data case,
+Shelby County's census tracts checked against the areas the Census Bureau publishes, is
+<code>#[ignore]</code>d: the nightly build downloads the public-domain files, pinned by checksum, and runs it
+with <code>RUSTGIS_WORKFLOW_DATA</code> naming their folder (the list of files is in <code>nightly.yml</code>). To run
+it locally, download the files listed there into one folder, check them with <code>sha256sum</code> against
+the checksums beside them, and run
+<code>RUSTGIS_WORKFLOW_DATA=&lt;folder&gt; cargo test -p rustgis-engine --test integration workflows:: -- --ignored</code>.</p>
+<h3 id="tests-that-need-gdal-or-duckdb">Tests that need GDAL or DuckDB<a class="headerlink" href="#tests-that-need-gdal-or-duckdb" title="Permanent link">&para;</a></h3>
+<p>A test that runs GDAL or DuckDB is skipped where the program isn't installed. It starts with
+<code>if !gdal::test_runs().unwrap() { return; }</code> (or <code>duckdb::test_runs()</code>, or <code>raster::gdal::test_runs()</code>
+for GDAL's raster programs), not with <code>available()</code> or <code>usable()</code>. CI's <code>GDAL and DuckDB</code> job
+installs both and sets <code>RUSTGIS_REQUIRE_GDAL</code> and <code>RUSTGIS_REQUIRE_DUCKDB</code>, so there a missing
+program fails the test instead of skipping it. The usual test jobs install neither, so they keep
+covering what a user without them sees. To run them the same way locally:
+<code>RUSTGIS_REQUIRE_GDAL=1 RUSTGIS_REQUIRE_DUCKDB=1 cargo test -p rustgis-data -p rustgis-engine</code>.</p>
+<h3 id="performance-regressions">Performance regressions<a class="headerlink" href="#performance-regressions" title="Permanent link">&para;</a></h3>
+<p>When changing a large-data path, add a work budget to an ordinary test. Count what the operation
+does, such as bytes fetched, tiles requested, features decoded or passes over a raster. Use a
+small fixture, check the result as well as the count, and explain the budget beside the assertion.
+Count at the read or processing boundary so repeated work counts too. For example, the
+<a href="../../crates/tiles/src/cog/raster.rs">GeoTIFF window test</a> counts response bytes for a view that
+crosses one source tile boundary. Use timed benchmarks to measure processing speed.</p>
+<h3 id="property-tests">Property tests<a class="headerlink" href="#property-tests" title="Permanent link">&para;</a></h3>
+<p>A property test checks a rule over generated inputs instead of a few written ones: an export
+comes back the same or says what changed (<code>crates/engine/tests/integration/never_silent_roundtrip.rs</code>). They
+use <a href="https://docs.rs/proptest">proptest</a> (a dev-dependency) and follow one pattern, so CI runs
+them all the same way:</p>
+<ul>
+<li>An integration test (<code>crates/&lt;crate&gt;/tests/</code>) seeds its runner from <code>PROPERTY_SEED</code> (1 if
+  unset) and runs <code>PROPERTY_CASES</code> cases, with a default that takes a few seconds, and no
+  failure file. A value set that isn't a whole number fails rather than running the defaults.
+  A failure panics with <code>PROPERTY_SEED=&lt;seed&gt;</code> and the smallest input found.</li>
+<li>Pull requests run the fixed seed with <code>cargo test</code>. The nightly runs each property test on a
+  new seed with more cases; add a new one to its step in <code>nightly.yml</code>.</li>
+<li>What the rule allows (a format's limits, a tolerance) is a list in the test, each entry with
+  its reason. A rule about notices is tested both ways: lossy input gives the notice of that
+  kind, clean input gives none.</li>
+</ul>
+<p>To run a failing seed again, or deeper:
+<code>PROPERTY_SEED=7 PROPERTY_CASES=2000 cargo test -p rustgis-engine --test integration never_silent_roundtrip::</code>.</p>
+<h2 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Permanent link">&para;</a></h2>
+<p>The site is built with <a href="https://zensical.org">Zensical</a>:</p>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements_docs.txt
+zensical<span class="w"> </span>serve<span class="w">        </span><span class="c1"># http://localhost:8000</span>
+</code></pre></div>
+<p>Images live in <a href="https://github.com/opengeos/rustgis-assets">rustgis-assets</a> and are linked by
+URL; don't commit images to this repository.</p>
+<p>For PR screenshots, GitHub web attachments are fine. The optional
+<a href="https://github.com/drogers0/gh-image"><code>gh image</code> extension</a> can automate uploads and return
+image links; <code>gh</code> itself has no native standalone attachment-upload command.</p>
+<p>The screenshots are rendered by the app itself. From the repository root, run
+<code>crates/ui-egui/examples/shots/render.sh</code>; it needs ImageMagick (<code>magick</code>) and network access for
+tiles, plugins and the sample DEM. It runs the <code>ui_shot</code> scripts beside it and writes WebP files
+to <code>target/shots/</code>; copy them to <code>images/</code> in rustgis-assets. The <code>assistant</code> shot asks a real
+model, so set <code>RUSTGIS_ASSISTANT_PROVIDER</code> and the provider's key first, or it shows an empty
+pane (see <a href="../user-guide/assistant/#choosing-a-model">AI Assistant</a>).</p>
+<h2 id="releases">Releases<a class="headerlink" href="#releases" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Handle the review points left for the release quality pass since the last pass, in a few pull
+   requests.</li>
+<li>Bump <code>version</code> in the workspace <code>Cargo.toml</code> and merge it.</li>
+<li>Refresh third-party notices if dependencies changed (<code>cargo xtask notices</code>).</li>
+<li>Run the <strong>Release dry run</strong> workflow, which checks the version and builds the desktop/CLI
+   packages without publishing anything:
+   <code>gh workflow run release-dry-run.yml -R opengeos/RustGIS --ref main -f version=&lt;version&gt;</code></li>
+<li>When it passes, publish a GitHub release tagged <code>v&lt;version&gt;</code> (the tag must match <code>Cargo.toml</code>).</li>
+</ol>
+<p>The <strong>Release</strong> workflow then builds and attaches the Windows installers, zip and MSIX, the
+macOS DMGs, the Linux tarballs, <code>.deb</code> and <code>.rpm</code> packages and AppImages, and <code>SHA256SUMS</code>. To try the packaging locally:</p>
+<div class="highlight"><pre><span></span><code>cargo<span class="w"> </span>build<span class="w"> </span>--release<span class="w"> </span>--locked<span class="w"> </span>-p<span class="w"> </span>rustgis<span class="w"> </span>-p<span class="w"> </span>rustgis-cli
+packaging/package.sh<span class="w"> </span>&lt;version&gt;<span class="w">  </span><span class="c1"># writes dist/ for the host platform</span>
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../architecture/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Architecture">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Architecture
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../maintaining/" class="md-footer__link md-footer__link--next" aria-label="Next: Maintaining">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Maintaining
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+    
+  </body>
+</html>
