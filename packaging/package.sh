@@ -4,7 +4,7 @@
 #   packaging/package.sh <version> [rust-target]
 #
 # Linux: a .tar.gz, a .deb, an .rpm (when rpmbuild is installed) and an AppImage.
-# macOS: a .dmg holding RustGIS.app, plus a .tar.gz of the CLI
+# macOS: a .dmg holding KHGIS.app, plus a .tar.gz of the CLI
 # (signed and notarized when the MACOS_SIGN_IDENTITY / APPLE_API_* variables are set).
 # Windows (Git Bash): a portable .zip, an NSIS setup.exe (per user), a WiX .msi (all users) and
 # an .msix for the Microsoft Store. The installers need makensis and the wix .NET tool with the
@@ -196,7 +196,8 @@ SPEC
     ;;
 
   macos)
-    app="$work/RustGIS.app"
+    app="$work/KHGIS.app"
+    dmg="$dist/${name/RustGIS/KHGIS}.dmg"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     cp "$bin/rustgis" "$app/Contents/MacOS/rustgis"
     # Bundle versions must be dot-separated numbers: drop a pre-release suffix (0.2.0-rc.1).
@@ -242,8 +243,8 @@ SPEC
     # reaches Apple's servers at first launch (#89). Stapling adds a file outside the signed
     # contents, so the signature stays valid.
     if [ -n "$identity" ] && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
-      ditto -c -k --keepParent "$app" "$work/RustGIS.app.zip"
-      notarize "$work/RustGIS.app.zip"
+      ditto -c -k --keepParent "$app" "$work/KHGIS.app.zip"
+      notarize "$work/KHGIS.app.zip"
       staple "$app"
     fi
 
@@ -255,11 +256,11 @@ SPEC
     # copying the app): size the image from the folder, with room to spare. UDZO compresses the
     # free space away.
     size_mb=$(($(du -sm "$stage" | cut -f1) + 64))
-    hdiutil create -volname "RustGIS $version" -srcfolder "$stage" -size "${size_mb}m" -ov -format UDZO "$dist/$name.dmg"
+    hdiutil create -volname "KHGIS $version" -srcfolder "$stage" -size "${size_mb}m" -ov -format UDZO "$dmg"
     if [ -n "$identity" ]; then
-      sign "$dist/$name.dmg"
-      if notarize "$dist/$name.dmg" && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
-        staple "$dist/$name.dmg"
+      sign "$dmg"
+      if notarize "$dmg" && [ -n "${APPLE_API_KEY_PATH:-}" ]; then
+        staple "$dmg"
       fi
     fi
 
