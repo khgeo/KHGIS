@@ -490,6 +490,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
         (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
+        (RightPane::SitePlanner, "Site Planner", "ui.pane.sitePlanner"),
         (RightPane::Models3d, "3D Models", "ui.pane.models3d"),
         (RightPane::Script, "Python Console (Scripts)", "ui.pane.script"),
         (RightPane::Notebook, "Notebook", "ui.pane.notebook"),
@@ -642,6 +643,9 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
         menu_item(ui, app, "satellite", "LEE RS Lab…", "ui.pane.rslab", Value::Null);
         menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)…", "ui.pane.geeLulc", Value::Null);
         ui.separator();
+    } else {
+        menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks…", "ui.pane.sitePlanner", Value::Null);
+        ui.separator();
     }
     tree(app, ui, &own);
     if !qgis.is_empty() {
@@ -716,6 +720,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "new_layout", "A4 Map Layout (Khmer or English)", "khgis.autoLayout", json!({"lang": lang()}));
     menu_item(ui, app, "satellite", "LEE RS Lab (Satellite Imagery)", "ui.pane.rslab", Value::Null);
     menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null);
+    menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks", "ui.pane.sitePlanner", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}));
     ui.separator();
     submenu_row(ui, "symbology", tl!("Topographic Map Style"), |ui| {

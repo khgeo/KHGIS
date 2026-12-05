@@ -2508,7 +2508,6 @@ Hide this step	លាក់ជំហាននេះ
 Show this step	បង្ហាញជំហាននេះ
 QGIS project	គម្រោង QGIS
 The QGIS project saved in this GeoPackage: double-click to open it as a new map, its layers read from the GeoPackage	គម្រោង QGIS ដែលរក្សាទុកក្នុង GeoPackage នេះ៖ ចុចពីរដងដើម្បីបើកវាជាផែនទីថ្មី ដោយអានស្រទាប់ពី GeoPackage
-Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data	គម្រោង (KHGIS, QGIS, GeoPackage, GeoLibre) និងទិន្នន័យ JSON
 3D relief map: land cover on the DEM, lit, as a block cut to the area	ផែនទីរលិករូប 3D៖ គម្របដីលើ DEM មានពន្លឺស្រមោល ជាប្លុកកាត់តាមតំបន់
 DEM	DEM
 Exaggeration	ការពង្រីកកម្ពស់
@@ -2523,3 +2522,54 @@ It leaves the project, not its file on disk. Undo brings it back.	វាចេ�
 Don't ask again	កុំសួរម្ដងទៀត
 Turn the question back on in Settings › Ask Before Removing Layers	បើកសំណួរនេះវិញនៅ Settings › សួរមុនលុបស្រទាប់
 Ask Before Removing Layers	សួរមុនលុបស្រទាប់
+Site Planner	អ្នករៀបចំប្លង់ដី (Site Planner)
+Site Planner: Land Lots and Car Parks	អ្នករៀបចំប្លង់ដី៖ ឡូតិ៍ដី និងចំណតរថយន្ត
+Site Planner: Land Lots and Car Parks…	អ្នករៀបចំប្លង់ដី៖ ឡូតិ៍ដី និងចំណតរថយន្ត…
+Draw a site or pick a parcel: KHGIS lays out roads, lots and houses, or a car park, and lays them out again as you change the site.	គូរទីតាំង ឬជ្រើសក្បាលដី៖ KHGIS រៀបចំផ្លូវ ឡូតិ៍ដី និងផ្ទះ ឬចំណតរថយន្ត ហើយរៀបចំឡើងវិញពេលអ្នកកែទីតាំង។
+Site	ទីតាំង
+Site layer	ស្រទាប់ទីតាំង
+Draw a Site	គូរទីតាំង
+Click the site's corners on the map, double-click to close it, then name it in the form	ចុចលើជ្រុងនៃទីតាំងលើផែនទី ចុចពីរដងដើម្បីបិទ រួចដាក់ឈ្មោះក្នុងទម្រង់
+Each polygon is a parcel. Select some to plan only those; move a corner to plan again.	ពហុកោណនីមួយៗជាក្បាលដីមួយ។ ជ្រើសខ្លះដើម្បីរៀបចំតែវា ផ្លាស់ទីជ្រុងដើម្បីរៀបចំឡើងវិញ។
+What to plan	អ្វីដែលត្រូវរៀបចំ
+Land lots	ឡូតិ៍ដី
+Car park	ចំណតរថយន្ត
+Stall width	ទទឹងកន្លែងចត
+Stall length	បណ្ដោយកន្លែងចត
+Parking angle	មុំចត
+Aisle width	ទទឹងផ្លូវបើកបរ
+Planting along the edge	ដើមឈើតាមគែម
+Aisles turned to hold the most	បង្វិលផ្លូវឱ្យចតបានច្រើនបំផុត
+EV charging	សាកថាមពលរថយន្តអគ្គិសនី
+Parked cars	រថយន្តដែលចត
+Road width	ទទឹងផ្លូវ
+Lot width	ទទឹងឡូតិ៍
+Lot depth	ជម្រៅឡូតិ៍
+Lots along a block	ចំនួនឡូតិ៍ក្នុងមួយប្លុក
+A road round the edge	ផ្លូវជុំវិញគែម
+Streets along the longest side	ផ្លូវតាមជ្រុងវែងបំផុត
+House set back	ចម្ងាយផ្ទះពីផ្លូវ
+Houses	ផ្ទះ
+ floors	 ជាន់
+A tree by each house	ដើមឈើមួយក្បែរផ្ទះនីមួយៗ
+Plan	រៀបចំ
+Plan the Site	រៀបចំទីតាំង
+Plan again as I edit	រៀបចំឡើងវិញពេលខ្ញុំកែ
+Show it	បង្ហាញ
+Play the Build-up	ចាក់ការសាងសង់
+Roads first, then lots, houses and trees, on the time slider	ផ្លូវមុន បន្ទាប់មកឡូតិ៍ ផ្ទះ និងដើមឈើ លើរបារពេលវេលា
+Tilt to 3D	ផ្អៀងជា 3D
+The time slider's Export makes a video of the build-up.	ប៊ូតុងនាំចេញនៃរបារពេលវេលាបង្កើតវីដេអូនៃការសាងសង់។
+Stalls	កន្លែងចត
+Lots	ឡូតិ៍
+parcel {n}	ក្បាលដី {n}
+Total {n}	សរុប {n}
+Standard	ធម្មតា
+Accessible	សម្រាប់ជនពិការ
+{m} m² of site a stall	ដី {m} m² ក្នុងមួយកន្លែងចត
+Lots {l}%, roads {r}%, green {g}%; a lot is {a} m² on average; {h} houses	ឡូតិ៍ {l}% ផ្លូវ {r}% បៃតង {g}% ឡូតិ៍មធ្យម {a} m² ផ្ទះ {h}
+Site {ha} ha	ទីតាំង {ha} ហិកតា
+villa	វីឡា
+house	ផ្ទះ
+shophouse	ផ្ទះល្វែង
+stilt house	ផ្ទះឈើខ្ពស់

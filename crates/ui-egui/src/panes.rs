@@ -174,6 +174,7 @@ fn right_title(pane: RightPane) -> (&'static str, &'static str) {
         RightPane::RsLab => ("LEE RS Lab", "ui.pane.rslab"),
         RightPane::Models3d => ("3D Models", "ui.pane.models3d"),
         RightPane::GeeLulc => ("GEE LULC", "ui.pane.geeLulc"),
+        RightPane::SitePlanner => ("Site Planner", "ui.pane.sitePlanner"),
     }
 }
 
@@ -225,6 +226,7 @@ pub(crate) const RIGHT_PANES: [RightPane; 31] = [
     RightPane::RsLab,
     RightPane::Models3d,
     RightPane::GeeLulc,
+    RightPane::SitePlanner,
 ];
 
 /// A right pane's command id (`ui.pane.…`), which names it in saved arrangements.
@@ -301,6 +303,7 @@ fn right_contents(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Token
             RightPane::WebData => web_data(app, ui),
             RightPane::RsLab => crate::rslab::pane(app, ui),
             RightPane::GeeLulc => crate::geelulc::pane(app, ui),
+            RightPane::SitePlanner => crate::siteplan::pane(app, ui),
             RightPane::Models3d => crate::modelspane::pane(app, ui, t),
         });
     });
