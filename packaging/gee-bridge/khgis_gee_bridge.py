@@ -188,14 +188,53 @@ def build_stack(p):
     return stack.clip(aoi).toFloat(), aoi, int(p.get("scale") or scale), kind
 
 
-def _download(image, aoi, scale, n_bands, name):
+# Earth Engine's limit for one download, and the share of it aimed at.
+EE_DOWNLOAD_LIMIT = 50331648
+AIM = 0.8
+
+
+def download_scale(box_m2, n_bands, bytes_per_cell, native):
+    """The finest scale (m), no finer than `native`, at which `n_bands` bands of
+    `bytes_per_cell` bytes over a box of `box_m2` square metres fit the download limit."""
+    needed = math.sqrt(max(box_m2, 1.0) * n_bands * bytes_per_cell / (EE_DOWNLOAD_LIMIT * AIM))
+    return max(int(native), int(math.ceil(needed)))
+
+
+def scale_after_refusal(message, scale):
+    """The scale to try after Earth Engine refused a download as too large ("Total request size
+    (N bytes) must be less than or equal to M bytes"), from the sizes it said; None for any
+    other refusal."""
+    import re
+    m = re.search(r"Total request size \((\d+) bytes\).*?(\d+) bytes", message)
+    if not m:
+        return None
+    size, limit = int(m.group(1)), int(m.group(2))
+    return int(math.ceil(scale * math.sqrt(size / (limit * AIM))))
+
+
+def _download(image, aoi, scale, n_bands, name, byte=False):
     """A GeoTIFF of `image` over the area: its Earth Engine link and the scale it was made at
-    (coarser than asked when the file would be over Earth Engine's download limit)."""
-    fit = gu.fit_download_scale(aoi, n_bands, scale)
-    url = gu._retry(lambda: image.getDownloadURL({"region": aoi, "scale": fit, "format": "GEO_TIFF", "filePerBand": False}))
+    (coarser than asked when the file would be over Earth Engine's download limit). The file is
+    the area's box, so the box sizes it; bands go as 32-bit floats (indices are 64-bit otherwise)."""
+    if not byte:
+        image = image.toFloat()
+    box = aoi.bounds(1).area(1).getInfo()
+    fit = download_scale(box, n_bands, 1 if byte else 4, scale)
+    url = None
+    for _ in range(4):
+        try:
+            url = gu._retry(lambda: image.getDownloadURL({"region": aoi, "scale": fit, "format": "GEO_TIFF", "filePerBand": False}))
+            break
+        except Exception as e:  # Earth Engine's own refusal, its sizes said
+            again = scale_after_refusal(str(e), fit)
+            if again is None or again <= fit:
+                raise
+            fit = again
+    if url is None:
+        raise Refused("{}: too large to download even at {} m: choose a smaller area".format(name, fit))
     out = {"name": name, "url": url, "scale": fit}
     if fit > scale:
-        out["note"] = "{}: downloaded at {} m, not {} m, to stay under Earth Engine's download limit".format(name, fit, scale)
+        out["note"] = "{}: downloaded at {} m, not {} m, to stay under Earth Engine's download limit (the classification itself runs at {} m)".format(name, fit, scale, scale)
     return out
 
 
@@ -206,7 +245,7 @@ def tool_stack(p):
     files = [_download(stack, aoi, scale, len(bands), p.get("name") or "GEE stack")]
     if kind in ("optical", "fusion") and p.get("trueColor", True):
         tc = stack.select(["red", "green", "blue"]).multiply(255 / 0.3).clamp(0, 255).toByte()
-        files.append(_download(tc, aoi, scale, 3, (p.get("name") or "GEE stack") + " true colour"))
+        files.append(_download(tc, aoi, scale, 3, (p.get("name") or "GEE stack") + " true colour", byte=True))
     return {"bands": bands, "scale": scale, "kind": kind, "files": files, "areaHa": aoi.area(1).getInfo() / 1e4}
 
 
@@ -520,7 +559,7 @@ def tool_auto(p):
         if p.get("trueColor", True):
             for y in (ya, yb):
                 files.append(_download(al.truecolor_image(aoi, y, cloud).multiply(255 / 0.3).clamp(0, 255).toByte(), aoi, scale, 3,
-                                       "Sentinel-2 {} true colour".format(y)))
+                                       "Sentinel-2 {} true colour".format(y), byte=True))
         return {"files": files, "classes": classes, "report": r["report"], "matrix": r["matrix"], "summary": r["summary"],
                 "yearA": ya, "yearB": yb, "scale": scale}
     year = int(_num(p, "year", 2024, 2017, 2100))
@@ -528,7 +567,7 @@ def tool_auto(p):
     files = [_download(r["target_map"], aoi, scale, 1, "LULC {}".format(year))]
     if p.get("trueColor", True):
         files.append(_download(al.truecolor_image(aoi, year, cloud).multiply(255 / 0.3).clamp(0, 255).toByte(), aoi, scale, 3,
-                               "Sentinel-2 {} true colour".format(year)))
+                               "Sentinel-2 {} true colour".format(year), byte=True))
     return {"files": files, "classes": classes, "report": r["report"], "year": year, "refYear": ref, "scale": scale}
 
 
