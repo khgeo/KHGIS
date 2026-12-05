@@ -385,6 +385,8 @@ fn plan(s: &mut Session, p: &Value) -> CmdResult {
             s.run("layer.remove", &json!({"layer": name}))?;
         }
     }
+    // The site an outline over its plan.
+    let _ = s.run("layer.noFill", &json!({"layer": id}));
     let mut layers = Vec::new();
     for mut ds in made {
         if own {
@@ -413,19 +415,19 @@ fn style(s: &mut Session, id: u32, name: &str, prefix: &str) -> Result<(), Strin
     let l = json!(id);
     match what {
         "roads" | "drive" => {
-            s.run("layer.color", &json!({"layer": l, "color": if what == "roads" { "#4B5058" } else { "#5B6068" }}))?;
+            s.run("layer.color", &json!({"layer": l, "color": if what == "roads" { "#4B5058FF" } else { "#5B6068FF" }}))?;
             s.run("layer.outline", &json!({"layer": l, "color": "#C9D6C0", "width": 0.6}))?;
         }
         "green" | "planting" => {
-            s.run("layer.color", &json!({"layer": l, "color": "#8FBF75"}))?;
+            s.run("layer.color", &json!({"layer": l, "color": "#8FBF75FF"}))?;
             s.run("layer.outline", &json!({"layer": l, "color": "#D9EBCB", "width": 0.6}))?;
         }
         "lots" => {
-            s.run("layer.color", &json!({"layer": l, "color": "#5E8E4C"}))?;
+            s.run("layer.color", &json!({"layer": l, "color": "#5E8E4CFF"}))?;
             s.run("layer.outline", &json!({"layer": l, "color": "#D9EBCB", "width": 0.9}))?;
         }
         "houses" => {
-            s.run("layer.color", &json!({"layer": l, "color": "#F4F1EA"}))?;
+            s.run("layer.color", &json!({"layer": l, "color": "#F4F1EAFF"}))?;
             s.run("layer.outline", &json!({"layer": l, "color": "#8C8C8C", "width": 0.4}))?;
             s.run("layer.buildingTypes", &json!({"layer": l, "field": "type"}))?;
             s.run("layer.floors", &json!({"layer": l, "field": "floors", "floorHeight": 3.2}))?;
