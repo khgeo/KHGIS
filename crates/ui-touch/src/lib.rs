@@ -2158,7 +2158,9 @@ mod tests {
             frame(&mut app, &ctx, shown);
             assert_eq!(sheet(&ctx), shown);
         }
-        // No layers: the sheet says so instead of listing.
+        // No layers: the sheet says so instead of listing. (Removed without the question the
+        // interface asks first.)
+        app.ui.confirm_remove_layer = false;
         let ids: Vec<u32> = app.session.map().layers.iter().map(|l| l.id).collect();
         for id in ids {
             run(&mut app, "layer.remove", json!({"layer": id}));
@@ -2583,6 +2585,8 @@ mod tests {
     fn a_point_is_captured_where_the_map_is_centred_with_what_the_form_holds() {
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
+        // Layers removed below go without the question the interface asks first.
+        app.ui.confirm_remove_layer = false;
         // The sample's Cities are points.
         let cities = target(&mut app, GeometryType::Point);
         assert_eq!(cities.name, "Cities");

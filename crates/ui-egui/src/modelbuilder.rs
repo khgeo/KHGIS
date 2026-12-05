@@ -2144,6 +2144,8 @@ mod tests {
     fn delete_is_the_layer_lists_while_it_is_in_use() {
         use egui_kittest::kittest::Queryable;
         let mut app = RustGisApp::with_sample();
+        // Delete removes at once, without the question it asks first by default.
+        app.ui.confirm_remove_layer = false;
         app.ui.right_open.clear();
         app.ui.right = None;
         app.run("ui.modelBuilder", Value::Null).unwrap();
