@@ -591,7 +591,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
     ui.add_space(4.0);
     let numeric: Vec<String> = polygons
         .and_then(|(id, _)| app.session.map().layer(id))
-        .map(|l| l.dataset.fields.iter().filter(|f| f.field_type.is_numeric()).map(|f| f.name.clone()).collect())
+        .map(|l| l.dataset.fields.iter().filter(|f| f.ty.is_numeric()).map(|f| f.name.clone()).collect())
         .unwrap_or_default();
     let st = &mut app.ui.models3d;
     ui.horizontal_wrapped(|ui| {
