@@ -1200,7 +1200,9 @@ fn set_pitch(s: &mut Session, p: &Value) -> CmdResult {
 fn isometric(s: &mut Session, p: &Value) -> CmdResult {
     let only_turn = p.get("turn").is_some_and(|t| !t.is_null()) && p.get("corner").is_none_or(Value::is_null);
     let on = match p.get("on") {
-        // A turn alone keeps the view as it is; nothing given switches it.
+        // A corner means isometric from it; a turn alone keeps the view as it is; nothing given
+        // switches it.
+        None | Some(Value::Null) if p.get("corner").is_some_and(|c| !c.is_null()) => true,
         None | Some(Value::Null) if only_turn => s.map().camera.isometric,
         None | Some(Value::Null) => !s.map().camera.isometric,
         Some(Value::Bool(b)) => *b,
