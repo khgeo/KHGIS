@@ -69,6 +69,16 @@ Select a layer in Layers and open **Style › Symbology** (or the Symbology pane
   A problem no field can fix, such as a definition query that keeps no features, needs fixing
   first. Closing the pane or selecting another layer drops the retry.
 - **Proportional Symbols**: point size grows with a numeric field, chosen as for Graduated Colors.
+- **Graduated Circles** (points): classes of a count, population or amount drawn as hollow
+  circles, one size a class, each a step wider than the last (`layer.circles`). The classes step by about
+  three times (1 – 30, 30 – 100, 100 – 300 … more than 10,000), or by the bounds you type, and
+  the Layers panel draws the legend as nested circles on one base, each led to its range, as a
+  printed proportional-circle map's. A layout's legend draws them so with **Sizes: Nested on one
+  base**. The class list below sets each class's size, colour and label.
+
+```
+layer.circles {"layer": "Villages", "field": "population", "minSize": 4, "maxSize": 36}
+```
 
 A point layer of Unique Values or Graduated Colors can also be sized by a number field, its classes
 keeping their colours: **Size by**, under **Rotation**, picks the field. Choose **Use field range**

@@ -243,6 +243,7 @@ layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
 layer.buildingTypes layer? field preset? types?
 layer.buildings3d layer?
+layer.circles layer? field breaks? minSize? maxSize? fill? outline? outlineWidth?
 layer.cityShapes layer? on field?
 layer.classStyle layer? value? index? other? color? outline? dash? outlineWidth? size? label?
 layer.classVisible layer? value? index? other? all? visible

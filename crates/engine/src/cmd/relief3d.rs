@@ -64,6 +64,84 @@ fn relief_range(r: &rustgis_data::raster::Raster, e: &rustgis_geom::Extent) -> O
     Some(at(0.98) - at(0.02))
 }
 
+/// Most cells across a DEM cut for 3D Relief: finer than a screen shows a province, few enough
+/// to light and raise at once.
+const CUT_SIDE: u32 = 3000;
+
+/// `r` cut to `e` (longitude/latitude) with a 3% margin, at most [`CUT_SIDE`] cells across (each
+/// cell then the mean of the cells it covers, sampled), when that's much smaller than `r`;
+/// `None` when `r` is near that already, or doesn't reach `e`.
+fn cut_to(r: &rustgis_data::raster::Raster, e: &rustgis_geom::Extent) -> Option<rustgis_data::raster::Raster> {
+    let (mx, my) = ((e.max_x - e.min_x) * 0.03, (e.max_y - e.min_y) * 0.03);
+    // The area's box in the DEM's cells, from points round its edge (a projected DEM's cells
+    // aren't square to longitude/latitude).
+    let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+    for k in 0..=32 {
+        let t = f64::from(k) / 32.0;
+        let (lx, ly) = (e.min_x - mx + t * (e.max_x - e.min_x + 2.0 * mx), e.min_y - my + t * (e.max_y - e.min_y + 2.0 * my));
+        for (x, y) in [(lx, e.min_y - my), (lx, e.max_y + my), (e.min_x - mx, ly), (e.max_x + mx, ly)] {
+            let n = r.transformer().from_lonlat(rustgis_geom::Coord { x, y })?;
+            let (px, py) = r.transform.to_pixel(n);
+            x0 = x0.min(px.floor() as i64);
+            y0 = y0.min(py.floor() as i64);
+            x1 = x1.max(px.ceil() as i64);
+            y1 = y1.max(py.ceil() as i64);
+        }
+    }
+    let (w, h) = (i64::from(r.width), i64::from(r.height));
+    let (x0, y0, x1, y1) = (x0.clamp(0, w), y0.clamp(0, h), x1.clamp(0, w), y1.clamp(0, h));
+    let (cw, ch) = (x1 - x0, y1 - y0);
+    if cw < 2 || ch < 2 {
+        return None;
+    }
+    let step = (cw.max(ch) as f64 / f64::from(CUT_SIDE)).ceil().max(1.0) as i64;
+    // Near the whole DEM already, at a size the screen can use: kept as it is.
+    if step == 1 && cw * ch * 10 >= w * h * 7 {
+        return None;
+    }
+    let (ow, oh) = ((cw + step - 1) / step, (ch + step - 1) / step);
+    let nodata = r.nodata.unwrap_or(-32768.0);
+    // Up to 3 × 3 samples a cell: the mean of a block of up to hundreds of cells without reading
+    // each (a country's DEM for a province).
+    let k = step.min(3);
+    let mut out = Vec::with_capacity((ow * oh) as usize);
+    for j in 0..oh {
+        for i in 0..ow {
+            let (mut sum, mut n) = (0.0_f64, 0_u32);
+            for b in 0..k {
+                for a in 0..k {
+                    let px = x0 + i * step + (a * step + step / 2) / k;
+                    let py = y0 + j * step + (b * step + step / 2) / k;
+                    if let Some(v) = r.value(0, px.min(x1 - 1), py.min(y1 - 1)) {
+                        sum += f64::from(v);
+                        n += 1;
+                    }
+                }
+            }
+            out.push(if n == 0 { nodata as f32 } else { (sum / f64::from(n)) as f32 });
+        }
+    }
+    let t = &r.transform;
+    let transform = rustgis_data::raster::GeoTransform {
+        origin_x: t.origin_x + x0 as f64 * t.pixel_width,
+        origin_y: t.origin_y + y0 as f64 * t.pixel_height,
+        pixel_width: t.pixel_width * step as f64,
+        pixel_height: t.pixel_height * step as f64,
+    };
+    rustgis_data::raster::Raster::new(
+        format!("{} (3D relief)", r.name),
+        u32::try_from(ow).ok()?,
+        u32::try_from(oh).ok()?,
+        vec![out],
+        transform,
+        r.crs,
+        Some(nodata),
+        r.color.clone(),
+        "Float32",
+    )
+    .ok()
+}
+
 /// The exaggeration that makes relief `range` metres tall about [`RELIEF_SHARE`] of an area
 /// `width` metres wide, to the half, from 1 to 20.
 pub(crate) fn auto_exaggeration(width: f64, range: f64) -> f64 {
@@ -95,7 +173,7 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
         None => s
             .active_layer
             .filter(|a| *a != dem && names.iter().any(|(id, _, r, _)| id == a && *r))
-            .or_else(|| names.iter().find(|(id, _, r, v)| *id != dem && *r && *v).map(|(id, ..)| *id)),
+            .or_else(|| names.iter().find(|(id, n, r, v)| *id != dem && *r && *v && !is_dem_name(n)).map(|(id, ..)| *id)),
     };
     let area = match ps(p, "area") {
         Some(n) => {
@@ -108,16 +186,45 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
         None => None,
     };
     let dem_layer = s.map().layer(dem).ok_or("no DEM")?;
-    let dem_name = dem_layer.name.clone();
-    let data = dem_layer
+    let mut dem_name = dem_layer.name.clone();
+    let mut data = dem_layer
         .raster
         .as_ref()
         .and_then(|r| r.data.clone())
         .ok_or_else(|| format!("'{dem_name}' isn't read yet: try again in a moment"))?;
-    let ext = area.as_ref().map_or_else(|| data.extent(), |a| a.2);
+    // The area, else the draped map's extent (a land cover map of a province over a country's
+    // DEM), else the DEM's.
+    let drape_ext = drape.and_then(|d| s.map().layer(d)).map(|l| l.extent()).filter(|e| !e.is_empty());
+    let ext = area.as_ref().map(|a| a.2).or(drape_ext).unwrap_or_else(|| data.extent());
     if ext.is_empty() {
         return Err("the area has no extent".into());
     }
+    // A DEM much larger than the area (a country's for a province), or finer than the screen can
+    // show, is lit and raised from a copy cut to the area: the light, the shadows and the 3D mesh
+    // then work on a few million cells, not hundreds of millions.
+    if let Some(cut) = cut_to(&data, &ext) {
+        let name = format!("{dem_name} (3D relief)");
+        if s.map().layer_by_name(&name).is_some() {
+            s.run("layer.remove", &json!({"layer": name}))?;
+        }
+        let (cells, step) = (u64::from(cut.width) * u64::from(cut.height), cut.transform.pixel_width / data.transform.pixel_width);
+        let tif = rustgis_data::raster::geotiff::write_all(&cut).map_err(|e| e.to_string())?;
+        let file: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+        let layer = rustgis_map::raster::RasterLayer::from_written(cut, format!("{file}.tif"), tif);
+        super::raster::add_raster_after(s, &name, layer, Some(false))?;
+        s.run("layer.visibility", &json!({"layer": dem_name, "visible": false}))?;
+        s.notify(
+            format!(
+                "3D Relief used {name}: {dem_name} cut to the area ({cells} cells{}), the whole DEM hidden.",
+                if step > 1.01 { format!(", every {:.0} cells averaged into one", step.round()) } else { String::new() }
+            ),
+            false,
+        );
+        let l = s.map().layer_by_name(&name).ok_or("the cut DEM didn't land")?;
+        data = l.raster.as_ref().and_then(|r| r.data.clone()).ok_or("the cut DEM didn't land")?;
+        dem_name = name;
+    }
+    let dem = s.map().layer_by_name(&dem_name).map_or(dem, |l| l.id);
 
     let lat = ((ext.min_y + ext.max_y) / 2.0).to_radians().cos();
     let width = (ext.max_x - ext.min_x).max(ext.max_y - ext.min_y) * 111_320.0 * lat.max(0.1);

@@ -1543,6 +1543,9 @@ pub(crate) enum TopoRun {
     Image(Answer),
     Cover(Answer, Scene),
     Dem(Answer, Scene, Scene),
+    /// 3D Relief with no DEM: the Copernicus DEM's tiles over the area searched, then
+    /// downloaded and the 3D map made from it (`map.relief3d`'s parameters).
+    Relief(Answer, Area, Value),
 }
 
 /// Sat2Topo, as Sarath's plugin makes a topographic map from an image, here from the latest
@@ -1566,7 +1569,9 @@ pub(crate) fn sat_to_topo(app: &mut RustGisApp) {
 
 fn topo_poll(app: &mut RustGisApp, ctx: &egui::Context) {
     let landed = match &app.ui.rslab.topo {
-        Some(TopoRun::Image(a) | TopoRun::Cover(a, _) | TopoRun::Dem(a, _, _)) => a.lock().unwrap_or_else(|e| e.into_inner()).take(),
+        Some(TopoRun::Image(a) | TopoRun::Cover(a, _) | TopoRun::Dem(a, _, _) | TopoRun::Relief(a, _, _)) => {
+            a.lock().unwrap_or_else(|e| e.into_inner()).take()
+        }
         None => return,
     };
     let Some(r) = landed else {
@@ -1574,6 +1579,11 @@ fn topo_poll(app: &mut RustGisApp, ctx: &egui::Context) {
         return;
     };
     let Some(run) = app.ui.rslab.topo.take() else { return };
+    // 3D Relief's DEM is for its own area, not the study area's.
+    let run = match run {
+        TopoRun::Relief(_, a, q) => return relief_chain(app, r, &a, q),
+        run => run,
+    };
     let a = match area(app) {
         Ok(a) => a,
         Err(e) => return say(app, false, e),
@@ -1609,6 +1619,7 @@ fn topo_poll(app: &mut RustGisApp, ctx: &egui::Context) {
             }
             Err(e) => say(app, false, e),
         },
+        TopoRun::Relief(..) => {}
         TopoRun::Dem(_, image, cover) => {
             // Without an elevation model, the map has no contours or relief (said).
             let dem = r.and_then(|b| scenes(Dataset::Dem, &b)).ok().and_then(|f| f.into_iter().next());
@@ -3549,7 +3560,9 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         ["dem", "srtm", "elev", "height", "dtm"].iter().any(|k| n.contains(k))
     };
     if st.relief_dem.is_empty() || !rs.contains(&st.relief_dem) {
-        st.relief_dem = rs.iter().find(|n| dem_like(n)).cloned().unwrap_or_default();
+        // A DEM of the user's own before a copy 3D Relief cut from one.
+        let own = rs.iter().find(|n| dem_like(n) && !n.ends_with("(3D relief)"));
+        st.relief_dem = own.or_else(|| rs.iter().find(|n| dem_like(n))).cloned().unwrap_or_default();
     }
     if st.relief_layer.is_empty() || !rs.contains(&st.relief_layer) || st.relief_layer == st.relief_dem {
         let classified = [&st.class_map, &st.image].into_iter().find(|n| !n.is_empty() && rs.contains(n) && **n != st.relief_dem).cloned();
@@ -3557,8 +3570,20 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     }
     let polys = vectors(app, true);
     let st = &mut app.ui.rslab;
-    if st.relief_area.is_empty() && !st.area_added.is_empty() && polys.contains(&st.area_added) {
-        st.relief_area = st.area_added.clone();
+    if !st.relief_area.is_empty() && !polys.contains(&st.relief_area) {
+        st.relief_area.clear();
+    }
+    if st.relief_area.is_empty() {
+        // The study area's outline, an AOI layer, or the province or district by its name: a
+        // block without one is cut to the map's box.
+        let named = [st.district.as_str(), st.province.as_str()];
+        st.relief_area = [&st.area_added, &st.area_layer]
+            .into_iter()
+            .find(|n| !n.is_empty() && polys.contains(n))
+            .cloned()
+            .or_else(|| polys.iter().find(|n| n.to_lowercase().starts_with("aoi")).cloned())
+            .or_else(|| polys.iter().find(|n| named.iter().any(|p| !p.is_empty() && n.as_str() == *p)).cloned())
+            .unwrap_or_default();
     }
     ui.label(egui::RichText::new(tl!("3D relief map: land cover on the DEM, lit, as a block cut to the area")).color(t.text_dim));
     pick(ui, "rslab_rlayer", "Map", &mut st.relief_layer, &rs);
@@ -3574,16 +3599,25 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                 .custom_formatter(|v, _| if v < 1.0 { tl!("auto").to_string() } else { format!("{v}×") }),
         );
     });
-    let ok = !st.relief_dem.is_empty() && st.relief_dem != st.relief_layer;
-    if st.relief_dem.is_empty() {
-        ui.label(egui::RichText::new(tl!("No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.")).color(t.text_dim));
+    let ok = st.relief_dem != st.relief_layer && !st.relief_layer.is_empty();
+    let fetch_dem = st.relief_dem.is_empty();
+    if fetch_dem {
+        ui.label(
+            egui::RichText::new(tl!(
+                "No DEM on the map: the Copernicus DEM (30 m) of the area is downloaded first. Or add your own (SRTM 30 m, a finer one)."
+            ))
+            .color(t.text_dim),
+        );
     }
     if action(ui, t, "3D relief map", ok, ok)
         .on_hover_text(tl!("The DEM's light and shade laid over the map (its colours kept on flat ground, darker in shade, brighter on sunlit slopes), the ground raised and exaggerated, thin dark walls round the area on plain paper, the other layers hidden and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it"))
         .clicked()
     {
         let st = &app.ui.rslab;
-        let mut q = json!({"dem": st.relief_dem});
+        let mut q = json!({});
+        if !st.relief_dem.is_empty() {
+            q["dem"] = json!(st.relief_dem);
+        }
         if !st.relief_layer.is_empty() {
             q["layer"] = json!(st.relief_layer);
         }
@@ -3593,11 +3627,66 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         if st.relief_ex >= 1.0 {
             q["exaggeration"] = json!(st.relief_ex);
         }
+        if fetch_dem {
+            return relief_dem(app, q);
+        }
         match app.run("map.relief3d", q) {
             Ok(v) => say(app, true, crate::i18n::fmt("3D relief: exaggerated {x}×. Drag with Orbit to turn it.", &[("x", &v["exaggeration"].to_string())])),
             Err(e) => say(app, false, e),
         }
     }
+}
+
+/// 3D Relief with no DEM on the map: the Copernicus DEM (GLO-30, 30 m) over the area is looked
+/// for, then downloaded (`relief_chain`) and the 3D map made from it.
+fn relief_dem(app: &mut RustGisApp, q: Value) {
+    if app.ui.rslab.topo.is_some() || app.ui.rslab.chain.is_some() {
+        return say(app, false, tl!("Another step is still running: wait for it, or cancel it.").to_string());
+    }
+    // The area's layer, else the study area, else the map draped.
+    let of_layer = |app: &RustGisApp, n: &str| {
+        app.session.map().layer_by_name(n).map(|l| (l.extent(), l.name.clone())).filter(|(e, _)| !e.is_empty()).map(|(e, n)| Area {
+            bbox: [e.min_x, e.min_y, e.max_x, e.max_y],
+            short: n.replace(' ', "_"),
+            place: n,
+            shape: None,
+        })
+    };
+    let a = q["area"]
+        .as_str()
+        .and_then(|n| of_layer(app, n))
+        .or_else(|| area(app).ok())
+        .or_else(|| q["layer"].as_str().and_then(|n| of_layer(app, n)));
+    let Some(a) = a else {
+        return say(app, false, tl!("Choose the area (or a study area in 1 Data) so the DEM can be downloaded for it.").to_string());
+    };
+    let url = search_url(Dataset::Dem, a.bbox, "", "", 100.0);
+    app.ui.rslab.topo = Some(TopoRun::Relief(fetch(&url), a, q));
+    say(app, true, tl!("3D relief: looking for the Copernicus DEM (30 m) of the area…").to_string());
+}
+
+/// The Copernicus DEM's tiles found: downloaded over the area at 30 m (coarser over a large
+/// area, as every LEE download), then the 3D map made from it.
+fn relief_chain(app: &mut RustGisApp, r: Result<Vec<u8>, String>, a: &Area, mut q: Value) {
+    let found = match r.and_then(|b| scenes(Dataset::Dem, &b)) {
+        Ok(f) => f,
+        Err(e) => return say(app, false, e),
+    };
+    let Some(d) = found.into_iter().next() else {
+        return say(app, false, tl!("The Copernicus DEM has no tile over the area: add a DEM of your own.").to_string());
+    };
+    let dem = fresh(app, &format!("Copernicus_DEM_{}", a.short));
+    let (dw, dh, _) = grid(a.bbox, 30.0);
+    let mut steps = image_steps(app, Dataset::Dem, &d.parts(), a, &dem, (dw, dh), false, false, None);
+    q["dem"] = json!(dem);
+    steps.push(step("map.relief3d", q));
+    app.ui.rslab.relief_dem = dem;
+    start_chain(
+        app,
+        tl!("Making the 3D relief map").to_string(),
+        steps,
+        tl!("3D relief map is ready, on the Copernicus DEM (30 m). Drag with Orbit to turn it.").to_string(),
+    );
 }
 
 /// The lab's panel.

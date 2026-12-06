@@ -353,8 +353,14 @@ the sky's light), so mountains and valleys read through the colours. The ground 
 exaggerated (the relief about 8% of the area's width by default, at most 8 times, or 1 to 20
 times as you set it), with thin dark walls round the area on plain paper, the other layers that
 would draw over the map hidden (the message names them) and the view tilted onto it from the
-south. Pick the map, the DEM (the Copernicus DEM from **1 Data**, or your own, such as an SRTM
-30 m GeoTIFF) and the area (the study area or any polygon layer; none cuts a box). Then drag with
+south. Pick the map, the DEM and the area: the study area's outline, an AOI layer, or the province or
+district is picked for you; with none, the block is cut to the map's box. With no DEM on the map,
+the button downloads the Copernicus DEM (GLO-30, 30 m) of the area first, then makes the 3D map;
+your own DEM (an SRTM 30 m GeoTIFF, or a finer one) is used when it's there. A DEM much larger
+than the area (all of Cambodia for a province) is cut to the area first, at most 3,000 cells
+across, as a layer named "… (3D relief)", the whole DEM hidden: lighting and turning the 3D view
+then stay quick. Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
+walls show its 3D shape. Then drag with
 **Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF) to save it.
 On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns the view and
 tilts it either way. Undo puts the map back as it was.

@@ -2585,6 +2585,11 @@ fn layer_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, scale: f64, reorder: 
             ui.add_space(74.0);
             ui.label(egui::RichText::new(field).size(11.0).color(t.text_dim));
         });
+        // Graduated Circles: the classes' circles nested on one base, each led to its range.
+        if nested_circles(l) {
+            nested_legend(ui, &vector_legend, t);
+            return Rect::from_min_max(r.min, pos2(r.max.x, ui.min_rect().max.y.max(r.max.y)));
+        }
         // At most 40 classes, then the size rows the legend ends with.
         let sizes = l.with_size_legend(Vec::new()).len().min(vector_legend.len());
         let (classes, sized) = vector_legend.split_at(vector_legend.len() - sizes);
@@ -2598,6 +2603,65 @@ fn layer_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, scale: f64, reorder: 
         }
     }
     Rect::from_min_max(r.min, pos2(r.max.x, ui.min_rect().max.y.max(r.max.y)))
+}
+
+/// Whether a point layer is drawn as Graduated Circles (`layer.circles`): Graduated classes, every
+/// one a circle of the same colours, each larger than the last, not sized by a field. Told from
+/// the style itself, so a style set by hand the same way shows the same legend.
+pub(crate) fn nested_circles(l: &Layer) -> bool {
+    let Renderer::Graduated { symbols, .. } = &l.renderer else { return false };
+    l.geometry_type() == GeometryType::Point
+        && !l.graphics
+        && l.size_by.is_none()
+        && symbols.len() >= 2
+        && symbols.iter().all(|y| y.marker == rustgis_engine::map::symbology::Marker::Circle)
+        && symbols.windows(2).all(|w| w[0].fill == w[1].fill && w[0].stroke == w[1].stroke && w[0].size < w[1].size)
+}
+
+/// A Graduated Circles legend in the Layers pane: the circles one inside another on a common
+/// base, the largest at the back, each led from its top to its label, the labels kept a line
+/// apart (the largest at the top, as a printed proportional-circle legend has them).
+fn nested_legend(ui: &mut Ui, rows: &[LegendEntry], t: &Tokens) {
+    if rows.is_empty() {
+        return;
+    }
+    // Sizes are points; the largest kept to the pane's room.
+    let largest = rows.iter().map(|e| e.symbol.size).fold(0.0_f32, f32::max).max(1.0);
+    let k = (72.0 / largest).min(1.6);
+    let gap = 14.0;
+    let d = |e: &LegendEntry| (e.symbol.size * k).max(3.0);
+    // Largest first: its label at the top.
+    let mut order: Vec<&LegendEntry> = rows.iter().collect();
+    order.sort_by(|a, b| b.symbol.size.total_cmp(&a.symbol.size));
+    let top = d(order[0]);
+    // Each label at its circle's top, pushed down a line past the one above.
+    let mut ys: Vec<f32> = Vec::with_capacity(order.len());
+    for e in &order {
+        let y = (top - d(e)).max(ys.last().map_or(f32::MIN, |p| p + gap));
+        ys.push(y);
+    }
+    let height = top.max(ys.last().copied().unwrap_or(0.0) + gap / 2.0) + 8.0;
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let names: Vec<&str> = order.iter().map(|e| e.label.as_str()).collect();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, names.join(", ")));
+    let p = ui.painter();
+    let (cx, base) = (r.min.x + 76.0 + top / 2.0, r.min.y + 4.0 + top);
+    let lx = cx + top / 2.0 + 18.0;
+    for (e, y) in order.iter().zip(&ys) {
+        let dia = d(e);
+        let c = pos2(cx, base - dia / 2.0);
+        let [fr, fg, fb, fa] = e.symbol.fill.0;
+        if fa > 0 {
+            p.circle_filled(c, dia / 2.0, egui::Color32::from_rgba_unmultiplied(fr, fg, fb, fa));
+        }
+        let [sr, sg, sb, sa] = e.symbol.stroke.0;
+        let ink = if sa > 0 && e.symbol.stroke_width > 0.0 { egui::Color32::from_rgb(sr, sg, sb) } else { t.text };
+        p.circle_stroke(c, dia / 2.0, Stroke::new(1.0, ink));
+        // The leader: from the circle's top across to the label.
+        let ly = r.min.y + 4.0 + y + 0.5;
+        p.line_segment([pos2(cx, base - dia), pos2(lx - 4.0, ly)], Stroke::new(0.8, t.text_dim));
+        p.text(pos2(lx, ly), Align2::LEFT_CENTER, &e.label, regular(11.5), t.text);
+    }
 }
 
 /// Makes a group of layers from a menu, then asks for its name, as the default one says nothing.
@@ -5116,13 +5180,23 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ("unique", "Unique Values"),
             ("graduated", "Graduated Colors"),
             ("proportional", "Proportional Symbols"),
+            ("circles", "Graduated Circles"),
         ]
     } else {
         vec![("single", "Single Symbol"), ("unique", "Unique Values"), ("graduated", "Graduated Colors")]
     };
     let cur_kind = l.renderer.kind_label();
-    let current =
-        |app: &RustGisApp, label: &str, code: &str| if app.ui.symbology_pending.is_some() { code == "unique" } else { cur_kind == label };
+    // Graduated Circles are Graduated classes drawn as nested circles: shown as their own kind.
+    let circles = nested_circles(&l);
+    let current = |app: &RustGisApp, label: &str, code: &str| {
+        if app.ui.symbology_pending.is_some() {
+            code == "unique"
+        } else if code == "circles" {
+            circles
+        } else {
+            !(circles && code == "graduated") && cur_kind == label
+        }
+    };
     let mut picked: Option<&'static str> = None;
     // QGIS's renderers drawn over another (the Layer Styling list only): a heatmap of points,
     // inverted polygons, rule-based classes (Unique Values by a CASE of the rules).
@@ -5194,6 +5268,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             "bivariate" => "Bivariate Colors",
             "heatmap" => "Heatmap",
             "inverted" => "Inverted Polygons",
+            "circles" => "Graduated Circles",
             _ => "Proportional Symbols",
         };
         let mut qgis_kinds: Vec<(&str, &str)> = kinds.clone();
@@ -5270,7 +5345,7 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     t.icon,
                     t.accent,
                 );
-                let short = tl!(label).split(' ').next().unwrap_or(label);
+                let short = if *code == "circles" { tl!("Circles") } else { tl!(label).split(' ').next().unwrap_or(label) };
                 ui.painter().text(pos2(r.center().x, r.max.y - 11.0), Align2::CENTER_CENTER, short, regular(11.0), t.text);
                 if resp.on_hover_text(tl!(*label)).clicked() && !sel {
                     picked = Some(*code);
@@ -5307,6 +5382,27 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
         Some("bivariate") => {
             crate::bivariateui::start(app, &l);
+            None
+        }
+        Some("circles") => {
+            // By the classes' field when it is a number, else the first numeric field.
+            let numeric = |n: &str| l.dataset.field_index(n).and_then(|i| l.dataset.fields.get(i)).is_some_and(|f| f.ty.is_numeric());
+            let field = l
+                .renderer
+                .field()
+                .filter(|f| numeric(f))
+                .map(str::to_string)
+                .or_else(|| l.dataset.fields.iter().find(|f| f.ty.is_numeric()).map(|f| f.name.clone()));
+            match field {
+                Some(f) => {
+                    if let Err(e) = app.run("layer.circles", json!({"layer": l.id, "field": f})) {
+                        app.session.notify(e, true);
+                    }
+                }
+                None => {
+                    app.session.notify(tl!("Graduated Circles needs a numeric field (a count, population or amount).").to_string(), true)
+                }
+            }
             None
         }
         Some("rules") => {
@@ -11309,6 +11405,36 @@ pub(crate) mod tests {
         );
         h.run_steps(2);
         assert_eq!(h.query_all_by_role(Role::TextInput).count(), classes_len + 1);
+    }
+
+    /// Graduated Circles (`layer.circles`) is its own kind in Layer Styling, and the Layers pane
+    /// draws its legend as nested circles, one block naming every class.
+    #[test]
+    fn graduated_circles_show_as_nested_circles() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+
+        let mut app = RustGisApp::with_sample();
+        app.run("layer.circles", json!({"layer": "Cities", "field": "pop_max"})).unwrap();
+        let id = layer(&app, "Cities");
+        let l = app.session.map().layer(id).unwrap().clone();
+        assert!(nested_circles(&l));
+        // Graduated Colors again: not circles.
+        let mut colors = app.session.map().layer(id).unwrap().clone();
+        if let Renderer::Graduated { symbols, .. } = &mut colors.renderer {
+            symbols[0].fill = rustgis_engine::map::Rgba([255, 0, 0, 255]);
+        }
+        assert!(!nested_circles(&colors));
+        let rows = interface_legend(&l.renderer, l.renderer.legend());
+        let labels: Vec<String> = rows.iter().map(|e| e.label.clone()).collect();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(400.0, 300.0)).with_max_steps(4).build_ui(move |ui| {
+            nested_legend(ui, &rows, &Tokens::light());
+        });
+        h.run_steps(2);
+        let joined = labels.join(", ");
+        let reversed = labels.iter().rev().cloned().collect::<Vec<_>>().join(", ");
+        assert!(h.query_by_label_contains(&reversed).is_some(), "one block naming {joined}, the largest first");
+        assert_eq!(h.query_all_by_role(Role::Label).count(), 1);
     }
 
     /// Two classes ticked in the Symbology pane's list can be grouped there: one command, one undo

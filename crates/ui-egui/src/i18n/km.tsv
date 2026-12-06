@@ -2583,3 +2583,12 @@ Plants in each field from	ចំនួនដើមក្នុងចម្កា
 Different trees	ដើមឈើខុសៗគ្នា
 How many different trees the field grows: each grown, turned and sized its own way (1: all alike)	ចំនួនដើមឈើខុសៗគ្នាក្នុងចម្ការ៖ ដើមនីមួយៗមានរាង ទិស និងទំហំខុសគ្នា (1៖ ដូចគ្នាទាំងអស់)
 Mixed	ចម្រុះ
+Graduated Circles	រង្វង់តាមថ្នាក់
+Circles	រង្វង់
+Graduated Circles needs a numeric field (a count, population or amount).	រង្វង់តាមថ្នាក់ត្រូវការវាលលេខ (ចំនួន ប្រជាជន ឬបរិមាណ)។
+No DEM on the map: the Copernicus DEM (30 m) of the area is downloaded first. Or add your own (SRTM 30 m, a finer one).	មិនមាន DEM លើផែនទី៖ Copernicus DEM (30 ម) នៃតំបន់នឹងត្រូវទាញយកមុន។ ឬបន្ថែម DEM ផ្ទាល់ខ្លួន (SRTM 30 ម ឬល្អិតជាងនេះ)។
+Choose the area (or a study area in 1 Data) so the DEM can be downloaded for it.	ជ្រើសតំបន់ (ឬតំបន់សិក្សានៅ 1 ទិន្នន័យ) ដើម្បីទាញយក DEM សម្រាប់វា។
+3D relief: looking for the Copernicus DEM (30 m) of the area…	រលិករូប 3D៖ កំពុងស្វែងរក Copernicus DEM (30 ម) នៃតំបន់…
+The Copernicus DEM has no tile over the area: add a DEM of your own.	Copernicus DEM គ្មានផ្ទាំងលើតំបន់នេះ៖ សូមបន្ថែម DEM ផ្ទាល់ខ្លួន។
+Making the 3D relief map	កំពុងបង្កើតផែនទីរលិករូប 3D
+3D relief map is ready, on the Copernicus DEM (30 m). Drag with Orbit to turn it.	ផែនទីរលិករូប 3D រួចរាល់ លើ Copernicus DEM (30 ម)។ អូសដោយ Orbit ដើម្បីបង្វិល។
