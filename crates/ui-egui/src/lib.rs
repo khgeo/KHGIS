@@ -9400,6 +9400,8 @@ const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "map.relief3d",
     // Graduated Circles of the selected point or polygon layer.
     "layer.circles",
+    // The signatures of the selected raster.
+    "raster.signatureLibrary",
     "select.byAttributes",
     "stac.search",
     "select.rows",
