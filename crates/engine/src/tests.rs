@@ -66701,6 +66701,43 @@ fn signature_library_reads_radar_and_maps_both_levels() {
 }
 
 #[test]
+fn a_3d_relief_takes_softer_shading() {
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-relief-shade-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(Project::default());
+    let grid = |f: &dyn Fn(usize, usize) -> f64| {
+        let mut out = String::from("ncols 30\nnrows 30\nxllcorner 104\nyllcorner 11\ncellsize 0.001\n");
+        for r in 0..30 {
+            out += &((0..30).map(|c| format!("{}", f(r, c))).collect::<Vec<_>>().join(" ") + "\n");
+        }
+        out
+    };
+    let dem = dir.join("dem.asc");
+    std::fs::write(&dem, grid(&|r, c| 100.0 + 20.0 * ((r as f64 / 4.0).sin() + (c as f64 / 5.0).cos()))).unwrap();
+    let lc = dir.join("lc.asc");
+    std::fs::write(&lc, grid(&|_, c| if c < 15 { 10.0 } else { 40.0 })).unwrap();
+    s.run("layer.addData", &json!({"path": dem, "name": "DEM"})).unwrap();
+    s.run("layer.addData", &json!({"path": lc, "name": "LULC"})).unwrap();
+    s.run("raster.symbology", &json!({"layer": "LULC", "type": "unique"})).unwrap();
+    s.run("map.relief3d", &json!({"dem": "DEM", "layer": "LULC", "shade": 0.5, "strength": 0.8, "paper": false})).unwrap();
+    let relief = s.map().layers.iter().find(|l| crate::cmd::relief3d::is_relief(l)).unwrap();
+    assert!((relief.transparency - 20.0).abs() < 0.01, "{}", relief.transparency);
+    let v = s.run("map.relief3dShade", &json!({"shade": 0.3, "shadows": false, "strength": 0.5})).unwrap();
+    assert_eq!((v["shade"].as_f64(), v["shadows"].as_bool(), v["strength"].as_f64()), (Some(0.3), Some(false), Some(0.5)), "{v}");
+    let relief = s.map().layers.iter().find(|l| crate::cmd::relief3d::is_relief(l)).unwrap();
+    match &relief.raster.as_ref().unwrap().style.renderer {
+        rustgis_map::raster::RasterRenderer::ShadedRelief { shadow, ambient, .. } => {
+            assert!(*shadow == 0.0 && ambient.is_some_and(|a| (a - 0.7).abs() < 1e-9), "{shadow} {ambient:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // Only the shade given changes; the shadows stay off.
+    let v = s.run("map.relief3dShade", &json!({"shade": 0.8})).unwrap();
+    assert_eq!(v["shadows"], false, "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn remote_sensing_lab_commands_run_end_to_end() {
     let dir = std::env::temp_dir().join(format!("rustgis-engine-rslab-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -66821,6 +66858,17 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     match &s.map().layer_by_name("lc").unwrap().raster.as_ref().unwrap().style.renderer {
         rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => {
             assert!(values.iter().any(|(v, c)| *v == 1.0 && *c == rustgis_map::Rgba::rgb(0, 0, 0x80)))
+        }
+        other => panic!("{other:?}"),
+    }
+    // A class the map has no pixel of stays out of its legend (a product's eleven classes where
+    // a commune has two).
+    s.run("raster.classNames", &json!({"layer": "lc", "names": {"7": "Snow and ice"}, "colors": {"7": "#F0F0F0", "2": "#00AA00"}}))
+        .unwrap();
+    match &s.map().layer_by_name("lc").unwrap().raster.as_ref().unwrap().style.renderer {
+        rustgis_map::raster::RasterRenderer::UniqueValues { values, .. } => {
+            assert!(values.iter().all(|(v, _)| *v != 7.0), "{values:?}");
+            assert!(values.iter().any(|(v, c)| *v == 2.0 && *c == rustgis_map::Rgba::rgb(0, 0xAA, 0)), "{values:?}");
         }
         other => panic!("{other:?}"),
     }

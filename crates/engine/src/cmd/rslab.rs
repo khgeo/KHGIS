@@ -545,7 +545,9 @@ fn hex_color(t: &str) -> Option<rustgis_map::Rgba> {
 }
 
 /// Draws a class raster's classes in the colours given ({"value": "#rrggbb"}); the others keep
-/// theirs (a ramp's, for a class with none yet).
+/// theirs (a ramp's, for a class with none yet). A class the raster has no pixel of isn't added:
+/// the legend lists the classes the map shows (a product's eleven classes, say, where a commune
+/// has six).
 pub(crate) fn set_class_colors(s: &mut Session, layer: &str, colors: &serde_json::Map<String, Value>) -> Result<(), String> {
     let mut given: Vec<(f64, rustgis_map::Rgba)> = Vec::new();
     for (k, v) in colors {
@@ -564,10 +566,14 @@ pub(crate) fn set_class_colors(s: &mut Session, layer: &str, colors: &serde_json
             _ => Vec::new(),
         },
     };
+    // The values the band has, where its statistics list them (a band of too many values keeps
+    // every class given).
+    let present: Option<Vec<f64>> = data.bands.first().and_then(|b| b.stats.categories.clone());
     for (v, c) in given {
         match values.iter_mut().find(|x| x.0 == v) {
             Some(x) => x.1 = c,
-            None => values.push((v, c)),
+            None if present.as_ref().is_none_or(|p| p.contains(&v)) => values.push((v, c)),
+            None => {}
         }
     }
     values.sort_by(|a, b| a.0.total_cmp(&b.0));

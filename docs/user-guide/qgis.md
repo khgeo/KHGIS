@@ -434,11 +434,19 @@ most 3,000 cells across (in the browser at most 500,000 cells, the most it light
 shadows and sky light), as a layer named "… (3D relief)", the whole DEM hidden: lighting and
 turning the 3D view then stay quick. A land cover map (classes) is never taken as the DEM: given
 the wrong way round, the two are swapped and the message says so. Land cover downloaded in
-**1 Data** (ESA WorldCover, Esri land cover) keeps its product's own colours. Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
+**1 Data** (ESA WorldCover, Esri land cover) keeps its product's own colours, and its legend
+lists only the classes the area has (no snow and ice or mangroves inland). Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
 walls show its 3D shape. Then drag with
 **Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF) to save it.
 On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns the view and
 tilts it either way. Undo puts the map back as it was.
+
+Too dark? Three settings soften it, before the map is made or on one already made (they change
+at once, without lighting the DEM again): **Shade** (how dark the slopes turned from the sun are;
+60% by default, lower for softer valleys), **Strength** (how strongly the light and shade show over
+the map: lower keeps the land cover's own colours, softer and greyer) and **Cast shadows** (the
+shadows the hills throw on the land behind them; off for an even, lighter relief). The command is
+`map.relief3dShade {"shade": 0.4, "strength": 0.7, "shadows": false}`.
 
 ![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
 
