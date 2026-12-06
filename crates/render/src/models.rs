@@ -362,7 +362,8 @@ pub(crate) fn draw_meshes(
         for (ti, (t, colour)) in m.tris.iter().enumerate() {
             let corner = |q: &[f64; 3]| project(Coord::new(m.at.x + q[0] / m.m_per_unit, m.at.y + q[1] / m.m_per_unit), q[2] + m.lift);
             let (Some(a), Some(b), Some(c)) = (corner(&t[0]), corner(&t[1]), corner(&t[2])) else { continue };
-            if too_big([a, b, c], w, h) {
+            // Off the view (a tree behind the camera's edge): neither drawn nor counted.
+            if too_big([a, b, c], w, h) || off_view([a, b, c], w, h) {
                 continue;
             }
             let mid = [(t[0][0] + t[1][0] + t[2][0]) / 3.0, (t[0][1] + t[1][1] + t[2][1]) / 3.0];
@@ -371,7 +372,7 @@ pub(crate) fn draw_meshes(
         }
     }
     tris.sort_by(|a, b| a.0.total_cmp(&b.0));
-    nearest_within(&mut tris, |t| t.1, w * h);
+    nearest_within(&mut tris, |t| (t.1, if t.3.is_some() { PAINTED_COVER } else { 1.0 }), w * h);
     for (_, pts, colour, skinned) in tris {
         let painted = skinned.and_then(|(mi, ti)| {
             let sp = instances.get(mi)?.skin.as_ref()?;
@@ -389,21 +390,31 @@ pub(crate) fn draw_meshes(
 /// stays quick.
 const MOST_COVER: f32 = 12.0;
 
-/// Leaves out the farthest of `tris` (far to near; `corners` gives each one's on screen) where
-/// together they would cover a view of `area` pixels more than [`MOST_COVER`] times.
-fn nearest_within<T>(tris: &mut Vec<T>, corners: impl Fn(&T) -> [(f32, f32); 3], area: f32) {
+/// The share of a painted triangle that covers what is behind it: a leaf card is mostly the clear
+/// background its twig was cut out of.
+const PAINTED_COVER: f32 = 0.35;
+
+/// Leaves out the farthest of `tris` (far to near; `corners` gives each one's on screen and the
+/// share of it that hides what is behind) where together they would cover a view of `area`
+/// pixels more than [`MOST_COVER`] times.
+fn nearest_within<T>(tris: &mut Vec<T>, corners: impl Fn(&T) -> ([(f32, f32); 3], f32), area: f32) {
     let budget = MOST_COVER * area.max(1.0);
     let mut covered = 0.0f32;
     let mut cut = 0;
     for (i, t) in tris.iter().enumerate().rev() {
-        let [a, b, c] = corners(t);
-        covered += (((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0).min(area);
+        let ([a, b, c], share) = corners(t);
+        covered += (((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0).min(area) * share;
         if covered > budget {
             cut = i + 1;
             break;
         }
     }
     tris.drain(..cut);
+}
+
+/// A triangle (pixels) wholly beside, above or below a view `w` × `h`.
+fn off_view(p: [(f32, f32); 3], w: f32, h: f32) -> bool {
+    p.iter().all(|q| q.0 < 0.0) || p.iter().all(|q| q.0 > w) || p.iter().all(|q| q.1 < 0.0) || p.iter().all(|q| q.1 > h)
 }
 
 /// A triangle (pixels) far larger than the view `w` × `h`: one whose corners are at the camera
@@ -653,7 +664,10 @@ pub fn globe_triangles(g: &rustgis_map::Globe, radius_m: f64, models: &[Standing
                 let (x, y) = g.project(v);
                 (x as f32, y as f32)
             });
-            if pts.iter().any(|p| !(p.0.is_finite() && p.1.is_finite())) || too_big(pts, size.0 as f32, size.1 as f32) {
+            if pts.iter().any(|p| !(p.0.is_finite() && p.1.is_finite()))
+                || too_big(pts, size.0 as f32, size.1 as f32)
+                || off_view(pts, size.0 as f32, size.1 as f32)
+            {
                 continue;
             }
             let mid =
@@ -664,7 +678,7 @@ pub fn globe_triangles(g: &rustgis_map::Globe, radius_m: f64, models: &[Standing
     }
     // Far to near.
     tris.sort_by(|a, b| b.0.total_cmp(&a.0));
-    nearest_within(&mut tris, |t| t.1.pts, (size.0 * size.1) as f32);
+    nearest_within(&mut tris, |t| (t.1.pts, if t.1.painted.is_some() { PAINTED_COVER } else { 1.0 }), (size.0 * size.1) as f32);
     tris.into_iter().map(|(_, t)| t).collect()
 }
 
@@ -791,11 +805,14 @@ mod tests {
         // 10 000 triangles, each covering half of a 100 × 100 view: far too many to draw.
         let half = [(0.0, 0.0), (100.0, 0.0), (0.0, 100.0)];
         let mut tris: Vec<(usize, [(f32, f32); 3])> = (0..10_000).map(|i| (i, half)).collect();
-        nearest_within(&mut tris, |t| t.1, 100.0 * 100.0);
+        nearest_within(&mut tris, |t| (t.1, 1.0), 100.0 * 100.0);
         assert_eq!(tris.len(), (MOST_COVER * 2.0) as usize, "a dozen views' worth, the nearest");
         assert_eq!(tris.last().map(|t| t.0), Some(9_999), "the nearest kept");
         // A triangle with a corner at the camera spans the screen many times over.
         assert!(too_big([(0.0, 0.0), (5000.0, 0.0), (0.0, 10.0)], 800.0, 600.0));
         assert!(!too_big([(0.0, 0.0), (800.0, 0.0), (0.0, 600.0)], 800.0, 600.0));
+        // Below the view: not drawn, so not counted against the ones in it.
+        assert!(off_view([(10.0, 700.0), (20.0, 650.0), (30.0, 900.0)], 800.0, 600.0));
+        assert!(!off_view([(10.0, 500.0), (20.0, 650.0), (30.0, 900.0)], 800.0, 600.0));
     }
 }

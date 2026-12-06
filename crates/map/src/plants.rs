@@ -733,8 +733,9 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
         }
         if b.lv == s.levels || (b.lv + 1 == s.levels && s.leaf_also) {
             let size = s.leaf_size * if plant == Plant::Cashew { k.max(0.5) } else { 1.0 };
-            // A twig card holds several leaves: fewer, larger cards than single leaves.
-            let n = if dr.twig.is_some() { (s.leaf_n * 2).div_ceil(3).max(2) } else { s.leaf_n };
+            // A twig card holds several leaves: a third as many cards as single leaves, larger, so
+            // a photographed tree has fewer triangles than a coloured one.
+            let n = if dr.twig.is_some() { s.leaf_n.div_ceil(3).max(2) } else { s.leaf_n };
             for _ in 0..n {
                 let (ap, ad, _) = at(s.leaf_start + (1.0 - s.leaf_start) * r.next());
                 let axis = rotate(perp(ad), ad, r.next() * std::f64::consts::TAU);
@@ -744,7 +745,7 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
                 match dr.twig {
                     Some(twig) => {
                         let aspect = f64::from(twig[2] - twig[0]) / f64::from((twig[3] - twig[1]).max(1));
-                        let l = size * 1.7;
+                        let l = size * 2.2;
                         mb.card(ap, ld, side, l, l * aspect, mul(s.leaf, j), rect_uv(twig), (0.8 + 0.2 * j) as f32);
                     }
                     None => mb.leaf(ap, ld, side, size, size * 0.55, mul(s.leaf, j)),
