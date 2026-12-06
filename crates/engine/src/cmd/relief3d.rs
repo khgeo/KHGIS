@@ -26,6 +26,14 @@ fn is_dem_name(n: &str) -> bool {
     ["dem", "srtm", "elev", "height", "dtm", "dsm", "alos", "copernicus glo", "relief", "terrain"].iter().any(|k| n.contains(k))
 }
 
+/// Whether a raster layer is drawn as classes (land cover: unique values or its own colour map),
+/// not as a surface of heights.
+fn classed(s: &Session, id: u32) -> bool {
+    s.map().layer(id).and_then(|l| l.raster.as_ref()).is_some_and(|r| {
+        matches!(r.style.renderer, rustgis_map::raster::RasterRenderer::UniqueValues { .. } | rustgis_map::raster::RasterRenderer::Colormap)
+    })
+}
+
 fn raster_layer(s: &Session, name: &str) -> Result<u32, String> {
     let l = s.map().layer_by_name(name).ok_or_else(|| format!("no layer '{name}'"))?;
     if l.raster.is_none() {
@@ -68,6 +76,12 @@ fn relief_range(r: &rustgis_data::raster::Raster, e: &rustgis_geom::Extent) -> O
 /// to light and raise at once.
 const CUT_SIDE: u32 = 3000;
 
+/// Most cells in a DEM cut for 3D Relief: on the desktop a [`CUT_SIDE`] square; in the browser
+/// as many as it works cast shadows and the sky's light out for, so they are drawn there too.
+fn cut_cells() -> u64 {
+    if cfg!(target_arch = "wasm32") { rustgis_map::shadow::MAX_BROWSER_CELLS as u64 } else { u64::from(CUT_SIDE) * u64::from(CUT_SIDE) }
+}
+
 /// `r` cut to `e` (longitude/latitude) with a 3% margin, at most [`CUT_SIDE`] cells across (each
 /// cell then the mean of the cells it covers, sampled), when that's much smaller than `r`;
 /// `None` when `r` is near that already, or doesn't reach `e`.
@@ -94,7 +108,10 @@ fn cut_to(r: &rustgis_data::raster::Raster, e: &rustgis_geom::Extent) -> Option<
     if cw < 2 || ch < 2 {
         return None;
     }
-    let step = (cw.max(ch) as f64 / f64::from(CUT_SIDE)).ceil().max(1.0) as i64;
+    // At most CUT_SIDE across and cut_cells() in all.
+    let by_side = (cw.max(ch) as f64 / f64::from(CUT_SIDE)).ceil();
+    let by_cells = ((cw * ch) as f64 / cut_cells() as f64).sqrt().ceil();
+    let step = by_side.max(by_cells).max(1.0) as i64;
     // Near the whole DEM already, at a size the screen can use: kept as it is.
     if step == 1 && cw * ch * 10 >= w * h * 7 {
         return None;
@@ -158,7 +175,7 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
         Some(n) => raster_layer(s, n)?,
         None => names
             .iter()
-            .find(|(_, n, r, _)| *r && is_dem_name(n))
+            .find(|(id, n, r, _)| *r && is_dem_name(n) && !classed(s, *id))
             .map(|(id, ..)| *id)
             .ok_or("give dem: a raster layer of heights in metres (no layer is named like a DEM)")?,
     };
@@ -170,10 +187,36 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
             }
             Some(id)
         }
-        None => s
-            .active_layer
+        // A land cover map (classes) first: it's what 3D Relief is for.
+        None => names
+            .iter()
+            .find(|(id, _, r, v)| *id != dem && *r && *v && classed(s, *id))
+            .map(|(id, ..)| *id)
+            .or(s.active_layer)
             .filter(|a| *a != dem && names.iter().any(|(id, _, r, _)| id == a && *r))
             .or_else(|| names.iter().find(|(id, n, r, v)| *id != dem && *r && *v && !is_dem_name(n)).map(|(id, ..)| *id)),
+    };
+    // Given the other way round (the land cover as the DEM, the DEM as the map): swapped, and
+    // said, rather than the classes lit as heights.
+    let (dem, drape) = match drape {
+        Some(d) if classed(s, dem) && !classed(s, d) => {
+            let name = |id: u32| s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
+            s.notify(
+                format!(
+                    "3D Relief: '{}' is a map of classes, so it took '{}' as the DEM and draped '{}' over it.",
+                    name(dem),
+                    name(d),
+                    name(dem)
+                ),
+                false,
+            );
+            (d, Some(dem))
+        }
+        _ if classed(s, dem) => {
+            let n = s.map().layer(dem).map(|l| l.name.clone()).unwrap_or_default();
+            return Err(format!("'{n}' is a map of classes (land cover), not heights: give dem, a DEM"));
+        }
+        other => (dem, other),
     };
     let area = match ps(p, "area") {
         Some(n) => {

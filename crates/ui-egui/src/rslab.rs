@@ -68,6 +68,47 @@ const ESRI_LULC: &[(u32, &str)] = &[
     (11, "Rangeland"),
 ];
 
+/// The official colours of a land cover product's classes (ESA WorldCover 2021's legend; Esri |
+/// Impact Observatory's 10 m annual land cover's), by class value.
+fn official_colour(classes: &[(u32, &str)], v: u32) -> Option<&'static str> {
+    let wc = std::ptr::eq(classes, WORLDCOVER);
+    Some(match (wc, v) {
+        (true, 10) => "#006400",
+        (true, 20) => "#FFBB22",
+        (true, 30) => "#FFFF4C",
+        (true, 40) => "#F096FF",
+        (true, 50) => "#FA0000",
+        (true, 60) => "#B4B4B4",
+        (true, 70) => "#F0F0F0",
+        (true, 80) => "#0064C8",
+        (true, 90) => "#0096A0",
+        (true, 95) => "#00CF75",
+        (true, 100) => "#FAE6A0",
+        (false, 1) => "#419BDF",
+        (false, 2) => "#397D49",
+        (false, 4) => "#7A87C6",
+        (false, 5) => "#E49635",
+        (false, 7) => "#C4281B",
+        (false, 8) => "#A59B8F",
+        (false, 9) => "#A8EBFF",
+        (false, 10) => "#616161",
+        (false, 11) => "#E3E2C3",
+        _ => return None,
+    })
+}
+
+/// A land cover download's classes: each value its name and its product's own colour.
+fn class_steps(image: &str, classes: &[(u32, &str)]) -> Vec<Step> {
+    let names: serde_json::Map<String, Value> = classes.iter().map(|(v, n)| (v.to_string(), json!(n))).collect();
+    let colors: serde_json::Map<String, Value> =
+        classes.iter().filter_map(|(v, _)| official_colour(classes, *v).map(|c| (v.to_string(), json!(c)))).collect();
+    // Unique values first: set after, the names and colours would be replaced by its own.
+    vec![
+        step("raster.symbology", json!({"layer": image, "type": "unique"})),
+        step("raster.classNames", json!({"layer": image, "names": names, "colors": colors})),
+    ]
+}
+
 /// What the data step downloads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Dataset {
@@ -1342,9 +1383,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
     }
     let classes = ds.classes();
     if !classes.is_empty() {
-        let names: serde_json::Map<String, Value> = classes.iter().map(|(v, n)| (v.to_string(), json!(n))).collect();
-        steps.push(step("raster.classNames", json!({"layer": image, "names": names})));
-        steps.push(step("raster.symbology", json!({"layer": image, "type": "unique"})));
+        steps.extend(class_steps(&image, classes));
     }
     if ds == Dataset::Dem && slope {
         let s = format!("{image}_slope");
@@ -3554,19 +3593,43 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
 /// 3D Relief: the land cover (or image) draped over a DEM, lit by it, as a block cut to the area.
 fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let rs = rasters(app);
+    // Land cover (classes) is the map, never the DEM.
+    let classes: Vec<String> = rs
+        .iter()
+        .filter(|n| {
+            app.session.map().layer_by_name(n).and_then(|l| l.raster.as_ref()).is_some_and(|r| {
+                matches!(
+                    r.style.renderer,
+                    rustgis_engine::map::raster::RasterRenderer::UniqueValues { .. }
+                        | rustgis_engine::map::raster::RasterRenderer::Colormap
+                )
+            })
+        })
+        .cloned()
+        .collect();
     let st = &mut app.ui.rslab;
     let dem_like = |n: &String| {
         let n = n.to_lowercase();
         ["dem", "srtm", "elev", "height", "dtm"].iter().any(|k| n.contains(k))
     };
-    if st.relief_dem.is_empty() || !rs.contains(&st.relief_dem) {
+    if st.relief_dem.is_empty() || !rs.contains(&st.relief_dem) || classes.contains(&st.relief_dem) {
         // A DEM of the user's own before a copy 3D Relief cut from one.
-        let own = rs.iter().find(|n| dem_like(n) && !n.ends_with("(3D relief)"));
-        st.relief_dem = own.or_else(|| rs.iter().find(|n| dem_like(n))).cloned().unwrap_or_default();
+        let heights = |n: &&String| dem_like(n) && !classes.contains(n);
+        let own = rs.iter().filter(heights).find(|n| !n.ends_with("(3D relief)"));
+        st.relief_dem = own.or_else(|| rs.iter().find(heights)).cloned().unwrap_or_default();
     }
-    if st.relief_layer.is_empty() || !rs.contains(&st.relief_layer) || st.relief_layer == st.relief_dem {
-        let classified = [&st.class_map, &st.image].into_iter().find(|n| !n.is_empty() && rs.contains(n) && **n != st.relief_dem).cloned();
-        st.relief_layer = classified.or_else(|| rs.iter().find(|n| **n != st.relief_dem).cloned()).unwrap_or_default();
+    let dem_named = |n: &String| dem_like(n) && !classes.contains(n);
+    if st.relief_layer.is_empty()
+        || !rs.contains(&st.relief_layer)
+        || st.relief_layer == st.relief_dem
+        || (dem_named(&st.relief_layer) && !classes.is_empty())
+    {
+        // A land cover map first: the classified one, the downloaded one, any.
+        let classified = [&st.class_map, &st.image].into_iter().find(|n| classes.contains(n) && **n != st.relief_dem).cloned();
+        st.relief_layer = classified
+            .or_else(|| classes.iter().find(|n| **n != st.relief_dem).cloned())
+            .or_else(|| rs.iter().find(|n| **n != st.relief_dem && !dem_named(n)).cloned())
+            .unwrap_or_default();
     }
     let polys = vectors(app, true);
     let st = &mut app.ui.rslab;
@@ -3783,9 +3846,7 @@ pub(crate) fn composite_steps(
         image_steps(app, ds, &items, &a, &image, (w, h), ds.optical(), median && chosen.len() > 1, clip.then_some(clip_layer.as_str()));
     let classes = ds.classes();
     if !classes.is_empty() {
-        let names: serde_json::Map<String, Value> = classes.iter().map(|(v, n)| (v.to_string(), json!(n))).collect();
-        steps.push(step("raster.classNames", json!({"layer": image, "names": names})));
-        steps.push(step("raster.symbology", json!({"layer": image, "type": "unique"})));
+        steps.extend(class_steps(&image, classes));
     }
     Ok((image, steps))
 }
@@ -3905,6 +3966,36 @@ mod tests {
 
     /// A date whose tiles cover only half the area is ranked after one that covers it all, and
     /// a new image goes above filled polygons but below the study area's outline.
+    /// A land cover download keeps its product's own colours (ESA's Tree cover dark green,
+    /// Cropland pink; Esri's Crops orange), set after Unique Values, which would replace them.
+    #[test]
+    fn land_cover_downloads_take_their_official_colours() {
+        let wc = class_steps("WC", WORLDCOVER);
+        assert_eq!((wc[0].command.as_str(), wc[1].command.as_str()), ("raster.symbology", "raster.classNames"));
+        assert_eq!(wc[1].params["colors"]["10"], "#006400");
+        assert_eq!(wc[1].params["colors"]["40"], "#F096FF");
+        assert_eq!(wc[1].params["colors"].as_object().map(|m| m.len()), Some(WORLDCOVER.len()));
+        let esri = class_steps("LC", ESRI_LULC);
+        assert_eq!(esri[1].params["colors"]["5"], "#E49635");
+        assert_eq!(esri[1].params["colors"]["2"], "#397D49");
+        // Applied: the layer draws them.
+        let mut app = RustGisApp::with_sample();
+        use rustgis_engine::data::raster::{ColorHint, Crs, GeoTransform, Raster};
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 1.0, pixel_width: 0.5, pixel_height: -0.5 };
+        let r = Raster::new("wc", 2, 1, vec![vec![10.0, 40.0]], gt, Crs::LonLat, None, ColorHint::Gray, "UInt8").unwrap();
+        app.session.map_mut().add_raster("WC", rustgis_engine::map::RasterLayer::from_path(r, "wc.tif"));
+        for st in &wc {
+            app.run(&st.command, st.params.clone()).unwrap();
+        }
+        let l = app.session.map().layer_by_name("WC").unwrap();
+        let classes = l.raster.as_ref().unwrap().legend_classes(false).unwrap();
+        assert_eq!(classes.len(), 2, "{classes:?}");
+        let rustgis_engine::map::raster::RasterRenderer::UniqueValues { values, .. } = &l.raster.as_ref().unwrap().style.renderer else {
+            panic!("unique values")
+        };
+        assert!(values.iter().any(|(v, c)| *v == 10.0 && c.0[..3] == [0x00, 0x64, 0x00]), "{values:?}");
+    }
+
     #[test]
     fn dates_are_ranked_by_cover_and_images_placed_under_the_outline() {
         let sq = |x0: f64, x1: f64| vec![[x0, 0.0], [x1, 0.0], [x1, 1.0], [x0, 1.0], [x0, 0.0]];

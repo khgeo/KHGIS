@@ -357,9 +357,12 @@ south. Pick the map, the DEM and the area: the study area's outline, an AOI laye
 district is picked for you; with none, the block is cut to the map's box. With no DEM on the map,
 the button downloads the Copernicus DEM (GLO-30, 30 m) of the area first, then makes the 3D map;
 your own DEM (an SRTM 30 m GeoTIFF, or a finer one) is used when it's there. A DEM much larger
-than the area (all of Cambodia for a province) is cut to the area first, at most 3,000 cells
-across, as a layer named "… (3D relief)", the whole DEM hidden: lighting and turning the 3D view
-then stay quick. Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
+than the area (all of Cambodia for a province) or finer than needed is cut to the area first, at
+most 3,000 cells across (in the browser at most 500,000 cells, the most it lights with cast
+shadows and sky light), as a layer named "… (3D relief)", the whole DEM hidden: lighting and
+turning the 3D view then stay quick. A land cover map (classes) is never taken as the DEM: given
+the wrong way round, the two are swapped and the message says so. Land cover downloaded in
+**1 Data** (ESA WorldCover, Esri land cover) keeps its product's own colours. Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
 walls show its 3D shape. Then drag with
 **Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF) to save it.
 On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns the view and
