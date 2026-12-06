@@ -1108,7 +1108,7 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
     (
         "silver",
         "Silver",
-        r##"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFFFFF","shadow":"#8C97A2","strength":0.55}}"##,
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"ambient":0.3,"zFactor":1.5},"tint":{"light":"#FFFFFF","shadow":"#7D8996","strength":0.6}}"##,
     ),
     (
         "yellow-black",
@@ -1144,7 +1144,7 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
     (
         "snow",
         "Snow",
-        r##"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.75,"aerial":0.5},"tint":{"light":"#FFFFFF","shadow":"#A6B4C9","strength":0.6}}"##,
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"ambient":0.4,"zFactor":1.3,"aerial":0.25},"tint":{"light":"#FFFFFF","shadow":"#93A6C2","strength":0.7}}"##,
     ),
     (
         "earth-contours",
