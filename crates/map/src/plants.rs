@@ -733,9 +733,10 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
         }
         if b.lv == s.levels || (b.lv + 1 == s.levels && s.leaf_also) {
             let size = s.leaf_size * if plant == Plant::Cashew { k.max(0.5) } else { 1.0 };
-            // A twig card holds several leaves: a third as many cards as single leaves, larger, so
-            // a photographed tree has fewer triangles than a coloured one.
-            let n = if dr.twig.is_some() { s.leaf_n.div_ceil(3).max(2) } else { s.leaf_n };
+            // A twig card is a twig's size (about 0.6 m, as the photographed twigs are): larger,
+            // the leaves on it read as a giant's. As many cards as single leaves keep the crown
+            // about as full, at the triangles of a coloured tree.
+            let n = s.leaf_n;
             for _ in 0..n {
                 let (ap, ad, _) = at(s.leaf_start + (1.0 - s.leaf_start) * r.next());
                 let axis = rotate(perp(ad), ad, r.next() * std::f64::consts::TAU);
@@ -745,7 +746,7 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
                 match dr.twig {
                     Some(twig) => {
                         let aspect = f64::from(twig[2] - twig[0]) / f64::from((twig[3] - twig[1]).max(1));
-                        let l = size * 2.2;
+                        let l = size * 1.2;
                         mb.card(ap, ld, side, l, l * aspect, mul(s.leaf, j), rect_uv(twig), (0.8 + 0.2 * j) as f32);
                     }
                     None => mb.leaf(ap, ld, side, size, size * 0.55, mul(s.leaf, j)),
@@ -759,7 +760,7 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
                         Some(fl) => {
                             let axis = perp(td);
                             let aspect = f64::from(fl[2] - fl[0]) / f64::from((fl[3] - fl[1]).max(1));
-                            let l = size * 1.3;
+                            let l = size * 0.8;
                             mb.card(tp, td, unit(cross(td, axis)), l, l * aspect, [0.62, 0.24, 0.16], rect_uv(fl), 1.0);
                         }
                         None => {
@@ -1266,6 +1267,39 @@ mod tests {
         assert!(grow(Plant::Rice, 5.0, 0).skin.is_none());
         let red = design(Plant::Cashew, 6.0, 1, Tweak { leaf: Some([0.8, 0.1, 0.1]), bark: Some([0.3, 0.2, 0.1]), ..Tweak::default() });
         assert!(red.skin.is_none());
+    }
+
+    /// The twigs cut from a white background keep none of it: no light, colourless pixel drawn
+    /// on a mango's or a tamarind's twig, and the clear pixels round every leaf carry leaf colour
+    /// (a smoothed edge blends into green, not white).
+    #[test]
+    fn photographed_leaves_have_no_white_rim() {
+        let Some(&(w, _, ref px)) = pictures::get() else { panic!("the pictures decode") };
+        let at = |x: u32, y: u32| {
+            let i = ((y * w + x) * 4) as usize;
+            [px[i], px[i + 1], px[i + 2], px[i + 3]]
+        };
+        for r in [pictures::MANGO_TWIG, pictures::TAMARIND_TWIG] {
+            for y in r[1]..r[3] {
+                for x in r[0]..r[2] {
+                    let [cr, cg, cb, ca] = at(x, y);
+                    let (mx, mn) = (cr.max(cg).max(cb), cr.min(cg).min(cb));
+                    assert!(!(ca >= rustgis_data::mesh3d::Skin::CUT && mx > 170 && mx - mn < 24), "white at {x},{y}");
+                }
+            }
+        }
+        for r in [pictures::CASHEW_TWIG, pictures::MANGO_TWIG, pictures::TAMARIND_TWIG, pictures::CASHEW_FLUSH] {
+            let mut clear_white = 0;
+            for y in r[1]..r[3] {
+                for x in r[0]..r[2] {
+                    let [cr, cg, cb, ca] = at(x, y);
+                    if ca < 128 && cr.min(cg).min(cb) > 230 {
+                        clear_white += 1;
+                    }
+                }
+            }
+            assert_eq!(clear_white, 0, "clear pixels of {r:?} keep white under them");
+        }
     }
 
     #[test]

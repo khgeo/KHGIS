@@ -8417,6 +8417,57 @@ fn stretch_about(cy: f32, k: f32) -> Transform {
     Transform::from_row(1.0, 0.0, 0.0, k, 0.0, cy * (1.0 - k))
 }
 
+/// The outline of a disc of radius `r` at (`cx`, `cy`) for drawing on `pm` stretched `k` times up
+/// and down about `cy`: the circle itself while it's near the picture's size; past that (a globe
+/// seen from a few metres: millions of pixels across, which the rasteriser can't fill and panics
+/// on) the part of it over the picture, exactly: the circle's arc inside a box a little larger
+/// than the picture, and the box's corners inside the circle. `None` when none of it is there.
+fn disc_path(pm: &Pixmap, cx: f32, cy: f32, r: f32, k: f32) -> Option<tiny_skia::Path> {
+    let (w, h) = (pm.width() as f64, pm.height() as f64);
+    let (cx, cy, r) = (f64::from(cx), f64::from(cy), f64::from(r));
+    if r <= 4.0 * w.max(h) {
+        return PathBuilder::from_circle(cx as f32, cy as f32, r as f32);
+    }
+    // The picture's box in the disc's own (unstretched) space, with a margin.
+    let k = f64::from(k).abs().max(1e-6);
+    let m = 0.1 * w.max(h);
+    let (x0, x1) = (-m, w + m);
+    let (ya, yb) = (cy + (-m - cy) / k, cy + (h + m - cy) / k);
+    let (y0, y1) = (ya.min(yb), ya.max(yb));
+    let inside = |x: f64, y: f64| (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
+    let in_box = |x: f64, y: f64| x >= x0 - 1e-6 && x <= x1 + 1e-6 && y >= y0 - 1e-6 && y <= y1 + 1e-6;
+    let mut pts: Vec<(f64, f64)> = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].into_iter().filter(|&(x, y)| inside(x, y)).collect();
+    if pts.len() < 4 {
+        // The arc over the box: the angles from the centre to the box's corners bound it.
+        let angles: Vec<f64> = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].iter().map(|&(x, y)| (y - cy).atan2(x - cx)).collect();
+        let a0 = angles[0];
+        let rel: Vec<f64> =
+            angles.iter().map(|a| (a - a0 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI).collect();
+        let (lo, hi) = rel.iter().fold((0.0_f64, 0.0_f64), |(l, u), &a| (l.min(a), u.max(a)));
+        const STEPS: usize = 512;
+        for i in 0..=STEPS {
+            let a = a0 + lo + (hi - lo) * i as f64 / STEPS as f64;
+            let (x, y) = (cx + r * a.cos(), cy + r * a.sin());
+            if in_box(x, y) {
+                pts.push((x, y));
+            }
+        }
+    }
+    if pts.len() < 3 {
+        return None;
+    }
+    // A convex shape: its corners in order round their middle.
+    let (mx, my) = (pts.iter().map(|p| p.0).sum::<f64>() / pts.len() as f64, pts.iter().map(|p| p.1).sum::<f64>() / pts.len() as f64);
+    pts.sort_by(|a, b| (a.1 - my).atan2(a.0 - mx).total_cmp(&(b.1 - my).atan2(b.0 - mx)));
+    let mut pb = PathBuilder::new();
+    pb.move_to(pts[0].0 as f32, pts[0].1 as f32);
+    for p in &pts[1..] {
+        pb.line_to(p.0 as f32, p.1 as f32);
+    }
+    pb.close();
+    pb.finish()
+}
+
 /// The atmosphere glow (with `atmosphere`) and the ocean disc, for a disc of radius `r` pixels
 /// at (`cx`, `cy`), stretched `k` times up and down (a tilted globe's ellipse).
 fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water: Rgba, dark: bool, atmosphere: bool) {
@@ -8442,12 +8493,12 @@ fn draw_globe_disc(pm: &mut Pixmap, (cx, cy, r): (f32, f32, f32), k: f32, water:
             SpreadMode::Pad,
             Transform::identity(),
         )
-        && let Some(path) = PathBuilder::from_circle(cx, cy, glow_r)
+        && let Some(path) = disc_path(pm, cx, cy, glow_r, k)
     {
         let p = Paint { shader, anti_alias: true, ..Paint::default() };
         pm.fill_path(&path, &p, FillRule::Winding, t, None);
     }
-    if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
+    if let Some(path) = disc_path(pm, cx, cy, r, k) {
         pm.fill_path(&path, &paint(water, 1.0), FillRule::Winding, t, None);
     }
 }
@@ -8478,7 +8529,7 @@ fn draw_globe_light(pm: &mut Pixmap, cx: f32, cy: f32, r: f32, k: f32) {
         ],
         SpreadMode::Pad,
         Transform::identity(),
-    ) && let Some(path) = PathBuilder::from_circle(cx, cy, r)
+    ) && let Some(path) = disc_path(pm, cx, cy, r, k)
     {
         let p = Paint { shader, anti_alias: true, ..Paint::default() };
         pm.fill_path(&path, &p, FillRule::Winding, t, None);
@@ -18307,3 +18358,32 @@ mod line_positions_tests;
 
 #[cfg(test)]
 mod polygon_labels_tests;
+
+#[cfg(test)]
+mod huge_disc_tests {
+    use super::*;
+
+    /// A globe seen from a few metres is a disc millions of pixels across, which the rasteriser
+    /// panics filling as a circle: drawn as its part over the picture, it fills exactly the
+    /// ground (the view froze at 1:6 when every frame panicked).
+    #[test]
+    fn a_globe_seen_from_metres_fills_its_part_of_the_view() {
+        let water = Rgba([10, 20, 200, 255]);
+        let mut pm = Pixmap::new(200, 100).unwrap();
+        // The horizon across the middle: the centre far below, its top edge at y = 50.
+        let r = 5.0e6_f32;
+        draw_globe_disc(&mut pm, (100.0, 50.0 + r, r), 1.0, water, false, true);
+        draw_globe_light(&mut pm, 100.0, 50.0 + r, r, 1.0);
+        let at = |pm: &Pixmap, x: u32, y: u32| pm.pixel(x, y).unwrap().blue();
+        assert!(at(&pm, 100, 90) > 150, "the ground is water-coloured");
+        assert!(at(&pm, 100, 10) < 120, "above the horizon is not");
+        // Covering the whole view, stretched as a tilted globe is: all of it.
+        let mut all = Pixmap::new(200, 100).unwrap();
+        draw_globe_disc(&mut all, (100.0, 50.0, 1.0e7), 0.3, water, false, false);
+        assert!(at(&all, 0, 0) > 150 && at(&all, 199, 99) > 150);
+        // Far off the view: nothing, and no panic.
+        let mut none = Pixmap::new(200, 100).unwrap();
+        draw_globe_disc(&mut none, (1.0e8, 1.0e8, 1.0e6), 1.0, water, false, true);
+        assert_eq!(none.pixel(100, 50).unwrap().alpha(), 0);
+    }
+}
