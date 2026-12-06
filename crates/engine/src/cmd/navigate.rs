@@ -62,7 +62,7 @@ pub fn commands() -> Vec<C> {
             .params(r#"{"pitch": degrees of tilt from looking straight down (0 to 85) | "by": degrees to tilt it further}"#),
         C::new("map.isometric", "Isometric View", "Home › Navigate", isometric).roles(&[]).effects(crate::policy::Effects::NONE)
             .view()
-            .params(r#"{"on"?: true for a parallel view without perspective, so heights and symbols compare across the whole map (as an isometric drawing), false for perspective again; leave out to switch it, "corner"?: the corner the view looks from: "ne", "se", "sw", "nw" (the classic isometric bearing and tilt, the view looking down at 35.26°; leave out to keep the nearest corner), "turn"?: quarter turns of the view clockwise (1) or back (-1), to see behind tall things}"#),
+            .params(r#"{"on"?: true for a parallel view without perspective, so heights and symbols compare across the whole map (as an isometric drawing), false for perspective again; leave out to switch it, "corner"?: the corner the view looks from: "ne", "se", "sw", "nw" (the classic isometric bearing and tilt, the view looking down at 35.26°; leave out to keep the nearest corner), "turn"?: quarter turns of the view clockwise (1) or back (-1), to see behind tall things (alone, it keeps the view isometric or not)}"#),
         C::new("map.resetNorth", "Reset North", "Home › Navigate", |s, _| {
             let m = s.map_mut();
             m.camera.isometric = false;
@@ -1198,7 +1198,10 @@ fn set_pitch(s: &mut Session, p: &Value) -> CmdResult {
 /// isometric tilt and the bearing of the nearest corner (or the one asked for); `turn` turns it a
 /// quarter at a time. Off, the view keeps its tilt and bearing, in perspective again.
 fn isometric(s: &mut Session, p: &Value) -> CmdResult {
+    let only_turn = p.get("turn").is_some_and(|t| !t.is_null()) && p.get("corner").is_none_or(Value::is_null);
     let on = match p.get("on") {
+        // A turn alone keeps the view as it is; nothing given switches it.
+        None | Some(Value::Null) if only_turn => s.map().camera.isometric,
         None | Some(Value::Null) => !s.map().camera.isometric,
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err("on must be true or false".into()),
@@ -1222,8 +1225,12 @@ fn isometric(s: &mut Session, p: &Value) -> CmdResult {
     if m.projection.is_globe() && on {
         return Err("an isometric view is of a flat map, not the globe: switch the view to local first".into());
     }
+    let was = m.camera.isometric;
     m.camera.isometric = on;
-    if on {
+    if on && was && only_turn {
+        let b = m.camera.bearing;
+        m.camera.set_bearing(b + 90.0 * turn);
+    } else if on {
         let b = corner.unwrap_or_else(|| rustgis_map::camera::iso_bearing(m.camera.bearing));
         m.camera.set_bearing(b + 90.0 * turn);
         m.camera.set_pitch(rustgis_map::camera::ISO_PITCH);

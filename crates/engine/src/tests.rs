@@ -42206,6 +42206,44 @@ fn the_map_turns_to_a_bearing() {
     assert!(turned.width() > north.width() * 1.1, "{turned:?} vs {north:?}");
 }
 
+/// The isometric view: on at the classic tilt from the nearest corner or the one asked, turned a
+/// quarter at a time, off back to perspective, kept in the project, refused on the globe; the
+/// Isometric Map style boxes the labels and turns the outlines on.
+#[test]
+fn the_isometric_view_and_style() {
+    let mut s = Session::new(sample::world_project());
+    s.run("map.setBearing", &json!({"bearing": 100})).unwrap();
+    let out = s.run("map.isometric", &json!({})).unwrap();
+    assert_eq!(out["isometric"], true);
+    assert!((out["bearing"].as_f64().unwrap() - 135.0).abs() < 1e-9, "{out}");
+    assert!((out["pitch"].as_f64().unwrap() - rustgis_map::camera::ISO_PITCH).abs() < 1e-9);
+    let out = s.run("map.isometric", &json!({"turn": 1})).unwrap();
+    assert_eq!((out["isometric"].as_bool(), out["bearing"].as_f64()), (Some(true), Some(225.0)), "a turn alone keeps it on");
+    let out = s.run("map.isometric", &json!({"corner": "ne"})).unwrap();
+    assert_eq!(out["bearing"].as_f64(), Some(225.0));
+    let saved: crate::Project = serde_json::from_str(&serde_json::to_string(&s.project).unwrap()).unwrap();
+    assert!(saved.maps[saved.active_map].camera.isometric);
+    assert!(s.run("map.isometric", &json!({"corner": "up"})).is_err());
+    assert!(s.run("map.isometric", &json!({"turn": 9})).is_err());
+    assert!(s.run("map.isometric", &json!({"on": "yes"})).is_err());
+    let out = s.run("map.isometric", &json!({"on": false})).unwrap();
+    assert_eq!(out["isometric"], false);
+    assert!(out["pitch"].as_f64().unwrap() > 50.0, "perspective at the same tilt");
+    s.run("map.isometric", &json!({"on": true})).unwrap();
+    s.run("map.resetNorth", &json!({})).unwrap();
+    assert!(!s.map().camera.isometric);
+    // The style: isometric, outlines, labels in boxes.
+    let labelled: Vec<u32> = s.map().layers.iter().filter(|l| l.visible && l.labels.enabled).map(|l| l.id).collect();
+    let out = s.run("map.isometricStyle", &json!({})).unwrap();
+    assert_eq!(out["labelledLayers"].as_u64(), Some(labelled.len() as u64));
+    assert!(s.map().camera.isometric && s.map().view.effects.edges);
+    for id in labelled {
+        assert!(s.map().layer(id).unwrap().labels.classes.iter().any(|c| c.background.is_some()));
+    }
+    s.run("map.viewMode", &json!({"mode": "global"})).unwrap();
+    assert!(s.run("map.isometric", &json!({"on": true})).is_err());
+}
+
 /// The map tilts (#395 phase 2): set, tilted further, kept within 0 to 85, reset with the
 /// bearing, kept by bookmarks and their files, in Previous Extent and in project info; a tilted
 /// map exports.
