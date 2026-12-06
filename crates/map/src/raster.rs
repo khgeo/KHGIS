@@ -2008,10 +2008,10 @@ pub struct ReliefTint {
 impl ReliefTint {
     /// The named styles: Imhof's Swiss style, Gyger's greens, a sunrise and a dusk.
     pub const PRESETS: [(&'static str, ReliefTint); 4] = [
-        ("swiss", ReliefTint { light: Rgba::rgb(255, 238, 160), shadow: Rgba::rgb(92, 112, 150), strength: 0.55 }),
-        ("gyger", ReliefTint { light: Rgba::rgb(214, 232, 140), shadow: Rgba::rgb(38, 84, 54), strength: 0.6 }),
-        ("sunrise", ReliefTint { light: Rgba::rgb(255, 190, 160), shadow: Rgba::rgb(80, 64, 118), strength: 0.6 }),
-        ("dusk", ReliefTint { light: Rgba::rgb(240, 170, 120), shadow: Rgba::rgb(40, 46, 82), strength: 0.7 }),
+        ("swiss", ReliefTint { light: Rgba::rgb(255, 238, 160), shadow: Rgba::rgb(92, 112, 150), strength: 0.7 }),
+        ("gyger", ReliefTint { light: Rgba::rgb(214, 232, 140), shadow: Rgba::rgb(38, 84, 54), strength: 0.75 }),
+        ("sunrise", ReliefTint { light: Rgba::rgb(255, 190, 160), shadow: Rgba::rgb(80, 64, 118), strength: 0.7 }),
+        ("dusk", ReliefTint { light: Rgba::rgb(240, 170, 120), shadow: Rgba::rgb(40, 46, 82), strength: 0.8 }),
     ];
 
     /// The named style `name` (any case).
