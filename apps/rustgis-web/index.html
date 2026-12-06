@@ -114,7 +114,18 @@
             if (!worker || !navigator.serviceWorker.controller) return;
             note.querySelector(".reload").onclick = function () {
               updating = true;
-              worker.postMessage({ type: "rustgis-update" });
+              // KHGIS's worker takes over as soon as it installs (sw.js), so by the time the notice
+              // is pressed the new version usually controls the page already: reload it now. A
+              // worker still waiting is asked to take over, and the page reloads when it has
+              // (controllerchange), or after a few seconds whatever happens, so Reload always
+              // reloads.
+              if (worker.state === "activating" || worker.state === "activated" || worker.state === "redundant" ||
+                  navigator.serviceWorker.controller === worker) {
+                location.reload();
+                return;
+              }
+              try { worker.postMessage({ type: "rustgis-update" }); } catch (e) {}
+              setTimeout(function () { location.reload(); }, 3000);
             };
             note.querySelector(".dismiss").onclick = function () { note.hidden = true; };
             note.hidden = false;
