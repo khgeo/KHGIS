@@ -41,6 +41,9 @@ pub fn commands() -> Vec<C> {
         C::new("raster.symbology", "Symbology", "Style › Rendering", symbology).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layer"?, "type": "stretch"|"rgb"|"classify"|"unique"|"colormap"|"shadedRelief", "band"?: 1.., "ramp"?, "invert"?: bool, "classes"?: 1..32, "method"?, "azimuth"?, "altitude"?, "zFactor"?, "shadow"?: 0..1 (shadedRelief: how dark the shadows the terrain casts are; left out, kept; 0 casts none), "sky"?: 0..1 (shadedRelief: how much the share of the sky each cell sees dims its ambient light; left out, kept; 0 leaves it whole), "fill"?: 0..1 (shadedRelief: a fill light from the side opposite the sun that lightens the slopes turned toward it; left out, kept; 0 has none), "ambient"?: 0..1|null (shadedRelief: the share of the colour a slope turned fully from the sun keeps; left out, kept; null, the default: 0.25, or 0.5 balanced), "balanced"?: bool (shadedRelief: flat ground keeps the ramp's colour and slopes facing the sun brighten, up to 1.3; left out, kept; false, the default, lights as before), "shadowSoftness"?: 0.5..15|null (shadedRelief: how soft the edges of its cast shadows are, as half the sun's apparent size in degrees; left out, kept; outside 0.5 to 15, refused; null, the default: 5), "aerial"?: 0..1|null (shadedRelief: aerial perspective, low ground on the layer's stretch lit with less contrast and hazed toward #ECECEC, the more the lower; left out, kept; outside 0 to 1, refused; null or 0, the default: none), "terrain"?: -1..1|null (shadedRelief: terrain type, each cell's gradient g reshaped for the sun's light only as tan 30° × (g / tan 30°)^(1 − 0.5 × terrain), steepened at most 8 times: above 0 gentle relief shows, below 0 steep ground stands out; cast shadows, sky, fill light and rock keep the ground's slope; left out, kept; outside -1 to 1, refused; null or 0, the default: lit as before), "flats"?: {"amount"?: 0..1, "size"?: 1..32} | false (shadedRelief: flat ground's detail, each cell's direct light moved by its height above the mean within size cells around it, 40 per unit of height (a metre on most DEMs) within 80, times amount, fading out by 4° of slope; best on a terrain model, as a surface model's trees and roads show too; left out, kept; an object's missing keys keep the current one's, or 1 and 6; amount 0, false or null: none, the default; outside, refused), "rock"?: {"from"?: 0..90, "to"?: 0..90, "color"?: #RRGGBB} | false (shadedRelief: steep slopes tinted toward a rock colour before the light, from the ground's own slope in degrees, without the Z factor: the ramp below from, the colour above to, blended between; left out, kept; an object's missing keys keep the current rock's, or 25, 40 and #B2ACA4; false or null removes it), "grey"?: bool (shadedRelief without its colour ramp), "neutral"?: bool (shadedRelief grey: flat ground mid grey, slopes from the sun darker and toward it lighter, lit as balanced, for an Overlay blend over another layer, as 3D Relief uses it; left out, kept; false, the default: on white)}"#,
         ),
+        C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.55), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none)}"#,
+        ),
         C::new("raster.stretch", "Stretch Type", "Style › Rendering", stretch).inputs(stretch_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_raster)
         .params(r#"{"layer"?, "type": "none"|"minMax"|"custom"|"percentClip"|"standardDeviation"|"histogramEqualize", "low"?: %, "high"?: %, "n"?: deviations, "min"?, "max"?: custom bounds in the data's units, a number for every band or [red, green, blue] on an RGB layer, null for a band's own (a missing one is the range now drawn; the layer's own on one band), "like"?: raster layer (instead of type: that layer's stretch as fixed bounds, so tiles match at their joins)}"#),
@@ -1012,6 +1015,111 @@ pub(crate) fn add_named_bytes_read(
         }
     }
     super::layer::add_data_text_after(s, &q, zoom)
+}
+
+/// A raster's relief style: a Shaded Relief's light and shade in colour (a preset or the colours
+/// given) and illuminated contours over a one-band style. Each part left out is kept.
+fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
+    let (id, r) = get(s, p)?;
+    let preset = ps(p, "preset").map(str::trim).map(str::to_ascii_lowercase);
+    let tint = match preset.as_deref() {
+        None => None,
+        Some("none") => Some(None),
+        Some(n) => Some(Some(
+            rustgis_map::raster::ReliefTint::preset(n)
+                .ok_or_else(|| format!("unknown preset '{n}' (swiss, gyger, sunrise, dusk or none)"))?,
+        )),
+    };
+    let (light, shadow) = (s.get_color(p, "light")?, s.get_color(p, "shadow")?);
+    let strength = match p.get("strength") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(f(p, "strength").filter(|v| (0.0..=1.0).contains(v)).ok_or("strength is 0 to 1")?),
+    };
+    let current = s.map().layer(id).and_then(|l| l.raster.as_ref()).map(|rl| rl.style.clone()).ok_or("no such layer")?;
+    // The colours: the preset's, then those given over it (onto the current ones, or the Swiss).
+    let tint = match tint {
+        Some(None) => Some(None),
+        _ if light.is_none() && shadow.is_none() && strength.is_none() => tint,
+        t => {
+            let base = t.flatten().or(current.relief_tint).unwrap_or(rustgis_map::raster::ReliefTint::PRESETS[0].1);
+            Some(Some(rustgis_map::raster::ReliefTint {
+                light: light.unwrap_or(base.light),
+                shadow: shadow.unwrap_or(base.shadow),
+                strength: strength.unwrap_or(base.strength),
+            }))
+        }
+    };
+    let contours = match p.get("contours") {
+        None => None,
+        Some(Value::Null | Value::Bool(false)) => Some(None),
+        Some(v) => {
+            let band = current.renderer.bands();
+            if band.len() != 1 {
+                return Err(
+                    "illuminated contours are drawn over a one-band style (a stretch, classes or a Shaded Relief), not this one".into()
+                );
+            }
+            let stats = band.first().and_then(|b| r.bands.get(*b)).map(|b| (b.stats.min, b.stats.max));
+            let auto = stats.map_or(10.0, |(lo, hi)| rustgis_map::raster::IlluminatedContours::nice_interval(hi - lo, 25.0));
+            let base = current.contours.unwrap_or(rustgis_map::raster::IlluminatedContours {
+                interval: auto,
+                width: 1.6,
+                light: rustgis_map::Rgba::rgb(255, 255, 255),
+                shadow: rustgis_map::Rgba::rgb(0, 0, 0),
+            });
+            Some(Some(match v {
+                Value::String(n) => {
+                    let (_, light, shadow, width) = rustgis_map::raster::IlluminatedContours::PRESETS
+                        .iter()
+                        .find(|(k, ..)| k.eq_ignore_ascii_case(n.trim()))
+                        .ok_or_else(|| format!("unknown contours '{n}' (tanaka, soft, an object or false)"))?;
+                    rustgis_map::raster::IlluminatedContours { light: *light, shadow: *shadow, width: *width, ..base }
+                }
+                Value::Object(_) => {
+                    let interval = match v.get("interval") {
+                        None | Some(Value::Null) => base.interval,
+                        Some(_) => {
+                            f(v, "interval").filter(|x| x.is_finite() && *x > 0.0).ok_or("contours' interval is a number above 0")?
+                        }
+                    };
+                    let width = match v.get("width") {
+                        None | Some(Value::Null) => base.width,
+                        Some(_) => f(v, "width")
+                            .filter(|x| (0.1..=rustgis_map::raster::IlluminatedContours::MAX_WIDTH).contains(x))
+                            .ok_or("contours' width is 0.1 to 8 points")?,
+                    };
+                    rustgis_map::raster::IlluminatedContours {
+                        interval,
+                        width,
+                        light: s.get_color(v, "light")?.unwrap_or(base.light),
+                        shadow: s.get_color(v, "shadow")?.unwrap_or(base.shadow),
+                    }
+                }
+                _ => return Err("contours is \"tanaka\", \"soft\", an object or false".into()),
+            }))
+        }
+    };
+    if tint.is_none() && contours.is_none() {
+        return Err("give a preset, light, shadow, strength or contours".into());
+    }
+    // Light and shade in colour belong to a Shaded Relief: another style becomes one.
+    if matches!(tint, Some(Some(_))) && !matches!(current.renderer, RasterRenderer::ShadedRelief { .. }) {
+        s.run("raster.symbology", &json!({"layer": id, "type": "shadedRelief"}))?;
+    }
+    with(s, &json!({"layer": id}), |rl, _| {
+        if let Some(t) = tint {
+            rl.style.relief_tint = t;
+        }
+        if let Some(c) = contours {
+            rl.style.contours = c;
+        }
+        Ok(())
+    })?;
+    let st = s.map().layer(id).and_then(|l| l.raster.as_ref()).map(|rl| rl.style.clone()).ok_or("no such layer")?;
+    Ok(json!({
+        "tint": st.relief_tint.map(|t| json!({"light": t.light.hex(), "shadow": t.shadow.hex(), "strength": t.strength})),
+        "contours": st.contours.map(|c| json!({"interval": c.interval, "width": c.width, "light": c.light.hex(), "shadow": c.shadow.hex()})),
+    }))
 }
 
 fn symbology(s: &mut Session, p: &Value) -> CmdResult {

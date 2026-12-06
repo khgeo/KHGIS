@@ -543,6 +543,7 @@ raster.process layer operation bands? layers? bandNames? maskBand? maskValues? m
 raster.project layer crs? cellSize? origin? extent? grid? resampling? name? path?
 raster.rasterize layer field? value? nodata? crs? cellSize? origin? extent? grid? name? path? ran?
 raster.recode layer map names? colors? name?
+raster.reliefStyle layer? preset? light? shadow? strength? contours?
 raster.resampling layer? type
 raster.rotation layer? angle
 raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
