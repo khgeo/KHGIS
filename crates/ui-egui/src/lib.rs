@@ -8053,7 +8053,7 @@ impl RustGisApp {
         // A face came (one of the computer's fonts, read when first drawn): the layout page is
         // drawn again in it, as the map's frames are (their key holds the generation).
         let generation = rustgis_engine::render::fonts::font_generation();
-        let seen_id = egui::Id::new("font-generation-seen");
+        let seen_id = egui::Id::unique("font-generation-seen");
         let seen = ctx.data(|d| d.get_temp::<u32>(seen_id));
         if seen != Some(generation) {
             ctx.data_mut(|d| d.insert_temp(seen_id, generation));
