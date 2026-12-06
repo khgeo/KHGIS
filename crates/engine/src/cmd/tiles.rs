@@ -90,7 +90,7 @@ fn body(s: &mut Session, p: &Value) -> CmdResult {
     // stay). The default basemap below replaces the remaining web basemaps, keeping overlays.
     m.tiles.retain(|t| t.overlay || planets::basemap(&t.id).is_none_or(|b| keep && b.body == body.id));
     if let Some(b) = basemap {
-        let tile = json!({"url": b.url, "kind": "raster", "name": format!("{} · {}", body.name, b.name), "attribution": b.attribution,
+        let tile = json!({"url": b.address(), "kind": "raster", "name": format!("{} · {}", body.name, b.name), "attribution": b.attribution,
             "maxZoom": b.max_zoom, "tms": b.tms, "id": b.id, "replace": true});
         add(s, &tile)?;
     }

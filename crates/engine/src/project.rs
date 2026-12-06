@@ -1748,6 +1748,12 @@ impl Project {
             // The time slider's window and dated tile addresses, before the addresses are checked.
             m.apply_time();
             for t in &mut m.tiles {
+                // A planetary basemap saved at the tile service address USGS now refuses: the
+                // same layer, read from USGS itself.
+                if let Some(url) = rustgis_map::planets::moved_address(&t.id, &t.url) {
+                    t.url = url;
+                    t.tms = false;
+                }
                 if let Some(f) = t.archive_file().filter(|f| rustgis_map::paths::is_project_relative(f)) {
                     t.error = Some(rustgis_map::paths::unknown_folder(f));
                 }
