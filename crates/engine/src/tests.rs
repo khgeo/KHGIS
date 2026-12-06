@@ -66535,7 +66535,8 @@ fn signature_library_classifies_without_training() {
     .unwrap();
     let v = s.run("raster.classifyLibrary", &json!({"layer": "img", "classes": ["Water", "Forest", "Built-up"], "name": "lib"})).unwrap();
     assert_eq!(v["scale"], 1e-4, "{v}");
-    assert_eq!(v["bands"], json!(["Green", "Red", "NIR", "SWIR1"]), "{v}");
+    assert_eq!(v["features"], json!(["Green", "Red", "NIR", "SWIR1"]), "{v}");
+    assert_eq!(v["method"], "sam");
     let pct: Vec<(String, f64)> = v["classes"]
         .as_array()
         .unwrap()
@@ -66571,6 +66572,58 @@ fn signature_library_classifies_without_training() {
     // An image whose bands say nothing of what they measure is refused, with what to do.
     let e = s.run("raster.classifyLibrary", &json!({"layer": names[0]})).unwrap_err();
     assert!(e.contains("name its bands"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn signature_library_tells_crops_by_their_year() {
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-speclib-year-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(Project::default());
+    // A year of monthly NDVI: wet-season rice on the left, evergreen forest on the right.
+    let rice = [0.31, 0.26, 0.21, 0.2, 0.23, 0.21, 0.27, 0.47, 0.66, 0.74, 0.58, 0.4];
+    let forest = [0.79, 0.77, 0.75, 0.74, 0.78, 0.81, 0.81, 0.84, 0.82, 0.83, 0.81, 0.8];
+    let mut names = Vec::new();
+    for m in 0..12 {
+        let mut text = String::from("ncols 10\nnrows 10\nxllcorner 104\nyllcorner 11\ncellsize 0.001\n");
+        for _ in 0..10 {
+            let row: Vec<String> = (0..10).map(|c| format!("{}", if c < 5 { rice[m] } else { forest[m] })).collect();
+            text += &(row.join(" ") + "\n");
+        }
+        let path = dir.join(format!("m{m}.asc"));
+        std::fs::write(&path, text).unwrap();
+        let id = s.run("layer.addData", &json!({"path": path})).unwrap()["layer"].as_u64().unwrap();
+        names.push(s.map().layer(id as u32).unwrap().name.clone());
+    }
+    let bands: Vec<String> = (1..=12).map(|m| format!("NDVI_2025-{m:02}-15")).collect();
+    s.run("raster.process", &json!({"layer": names[0], "operation": "stack", "layers": names[1..], "bandNames": bands, "name": "year"}))
+        .unwrap();
+    let f = s.run("raster.signatureLibrary", &json!({"action": "features", "layer": "year"})).unwrap();
+    assert_eq!(f["periods"].as_array().unwrap().len(), 15, "{f}");
+    assert_eq!(f["default"], json!(["indices", "metrics"]), "{f}");
+    let v = s
+        .run(
+            "raster.classifyLibrary",
+            &json!({"layer": "year", "classes": ["Wet-season rice", "Forest", "Dry-season rice", "Water"], "name": "crops"}),
+        )
+        .unwrap();
+    assert_eq!(v["method"], "minDistance", "{v}");
+    let pct: Vec<(String, f64)> = v["classes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["class"].as_str().unwrap().to_string(), c["percent"].as_f64().unwrap()))
+        .collect();
+    assert!(pct.contains(&("Wet-season rice".into(), 50.0)) && pct.contains(&("Forest".into(), 50.0)), "{v}");
+    assert!(v["features"].as_array().unwrap().iter().any(|x| x == "NDVI amplitude (months)"), "{v}");
+    // The metrics alone tell them apart too.
+    let v = s
+        .run("raster.classifyLibrary", &json!({"layer": "year", "classes": ["Wet-season rice", "Forest"], "features": ["metrics"]}))
+        .unwrap();
+    assert_eq!(v["classes"][0]["percent"], 50.0, "{v}");
+    // A one-date image's bands share nothing with a year of NDVI: the year's signatures are left out.
+    let v = s.run("raster.classifyLibrary", &json!({"layer": "year", "features": ["bands"]})).unwrap_err();
+    assert!(v.contains("fewer than 2 signatures"), "{v}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

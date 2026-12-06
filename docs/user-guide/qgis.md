@@ -232,9 +232,30 @@ plot (the density of two bands' values against each other).
   4. **Classify with library**: the class map is named and coloured by the signatures, with each
      class's share of the image.
 
-  The library starts with ten **starter** signatures (water, turbid water, forest, green rice,
+  **Time series, indices and temporal metrics.** Many covers look alike on one date and differ
+  through the year: rice is flooded in July, green in September and harvested in November;
+  evergreen forest stays green; deciduous forest browns in the dry season; dry-season rice is
+  green in February. A signature can hold, for each date or season, the **bands**' reflectance,
+  spectral **indices** (NDVI, NDWI, MNDWI, NDBI, NBR, SAVI, EVI, worked out from the bands where
+  a period has them) and each index's **temporal metrics** through the year (maximum, minimum,
+  mean, amplitude and standard deviation). Under **Compare**, tick what to compare: bands for
+  one date (the default there), indices and temporal metrics for a time series of three periods
+  or more (the default there). The card says what the image gives (its periods and how many
+  band, index and metric features). A time series is read from its band names: RS Lab's
+  **multi-season stack** (1 Data: `dry1_Red`, `wet_NDVI`, … for Dec–Feb, Mar–May and Jun–Oct)
+  works as it is; so does a stack of dates or months named like `2026-03-15_B04`,
+  `NDVI_2026-03`, `NDVI_Mar` or `September_EVI`. Any date in a month counts as that month, of any
+  year, so a signature saved one year fits the next, and monthly values give the seasons too.
+  **Automatic** compares bands by spectral angle and indices or metrics by minimum distance
+  (the root mean square difference). The chart shows the ticked signatures' **Spectrum** or
+  an index **Through the year**.
+
+  The library starts with **starter** signatures (water, turbid water, forest, green rice,
   flooded paddy, shrub/grassland, bare soil, built-up, sand, cloud): typical reflectance of
-  Cambodia's lowlands in six bands, meant to get you going. Signatures from your own image fit it
+  Cambodia's lowlands in six bands, and a year of monthly NDVI for the covers that differ by
+  season (water, forest, shrub/grassland, built-up, deciduous forest, tree plantation (rubber,
+  cashew), wet-season, dry-season and double-crop rice, upland crop (cassava), seasonally
+  flooded), meant to get you going. Signatures from your own image fit it
   far better — season, haze and sensor all shift a spectrum — so under **Add signatures from your
   image**: **Save training classes** saves each class of the training polygons (step 4) with its
   mean spectrum; **Save profile points** saves the mean of the spectral profile's points on the
