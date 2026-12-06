@@ -9398,6 +9398,8 @@ const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "edit.addPoint",
     // The raster it drapes is the selected one when it isn't the DEM.
     "map.relief3d",
+    // 3D Relief's shading of the selected layer, as 3D Relief.
+    "map.relief3dShade",
     // Graduated Circles of the selected point or polygon layer.
     "layer.circles",
     // The signatures of the selected raster.
