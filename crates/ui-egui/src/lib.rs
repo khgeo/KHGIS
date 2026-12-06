@@ -28,6 +28,7 @@ mod catalogsui;
 mod chrome;
 mod comets;
 mod completion;
+pub mod computerfonts;
 mod conflictsui;
 mod connectiontree;
 mod connectionui;
@@ -8042,6 +8043,13 @@ impl RustGisApp {
         // Labels and layout texts in a named family draw in the label font, or the text's
         // fallback, until the installed fonts are indexed (`families::warm_up`); then the map and
         // the layout page are drawn again in theirs.
+        // The computer's fonts the browser listed (or why not): said, and the map and the page
+        // drawn again in the fonts they name.
+        if let Some((said, problem)) = computerfonts::take_report() {
+            self.session.notify(said, problem);
+            self.map.invalidate();
+            self.layout.redraw();
+        }
         if !self.label_fonts_indexed {
             if rustgis_engine::render::families::installed_now().is_some() {
                 self.label_fonts_indexed = true;

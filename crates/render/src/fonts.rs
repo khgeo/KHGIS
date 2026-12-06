@@ -1315,6 +1315,12 @@ pub fn font_generation() -> u32 {
     FONT_GENERATION.load(std::sync::atomic::Ordering::Acquire)
 }
 
+/// Text is drawn in other faces from now on (the browser's listed fonts, a face's bytes come):
+/// cached widths and frames are measured and drawn again.
+pub(crate) fn bump_font_generation() {
+    FONT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Release);
+}
+
 /// Whether `bytes` hold a font with face `index` that the font parser accepts. Fonts handed to the
 /// UI are checked first: a corrupt file or an out-of-range face index must never reach it.
 pub fn valid_font(bytes: &[u8], index: u32) -> bool {

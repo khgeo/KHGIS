@@ -1282,6 +1282,8 @@ fn services(
     preview: bool,
     recovery: Option<crate::webrecovery::WebStore>,
 ) -> Services {
+    // The computer's fonts, where the browser can list them (`localfonts`).
+    crate::localfonts::start(&ctx);
     // Map tiles come through the browser's fetch (the app repaints when they arrive).
     rustgis_ui_egui::rustgis_engine::render::rustgis_tiles::cache::set_fetcher_with_origin(|url, ceiling, done, omit| {
         wasm_bindgen_futures::spawn_local(crate::request::handoff(

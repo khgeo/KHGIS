@@ -416,6 +416,8 @@ pub fn show(
                     }
                     let Some(installed) = installed else { return };
                     ui.separator();
+                    // In the browser, before the computer's fonts are listed.
+                    crate::computerfonts::button(ui);
                     // A family named as a generic one ("Serif") is the generic one: not listed again.
                     let mut matching = installed.iter().filter(|f| {
                         f.listed

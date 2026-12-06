@@ -2,8 +2,14 @@
 //! QGIS's text formats name theirs). The system's font folders are indexed once, from each
 //! file's `name` and `OS/2` tables, read piecemeal so indexing never loads a whole file; a face
 //! is read when it is first drawn, and kept. Nothing is installed or bundled: a family a machine
-//! lacks is drawn in the label font. In the browser, and with `RUSTGIS_BUILTIN_FONTS` set (so
-//! tests draw alike on every machine), there are none.
+//! lacks is drawn in the label font. With `RUSTGIS_BUILTIN_FONTS` set (so tests draw alike on every
+//! machine), there are none.
+//!
+//! In the browser a page can't walk the font folders: the computer's fonts are listed through the
+//! Local Font Access API (`queryLocalFonts`, Chrome and Edge) once the user allows it, and handed
+//! here with [`set_local`]. A face's bytes are asked for when it is first drawn (through the
+//! fetcher set with [`set_local_fetcher`]) and arrive a moment later ([`local_loaded`]), when the
+//! text is drawn again in it. Until then there are none, as before.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
@@ -67,12 +73,19 @@ static WARMING: AtomicBool = AtomicBool::new(false);
 /// The installed families, indexed once, by name (in any case). The first call walks the font
 /// folders; the UI starts that early with [`warm_up`] and reads [`installed_now`].
 pub fn installed() -> &'static [Family] {
+    // The browser's are listed later, when the user allows it (`set_local`); none until then.
+    if cfg!(target_arch = "wasm32") {
+        return FAMILIES.get().map_or(&[], Vec::as_slice);
+    }
     FAMILIES.get_or_init(|| if std::env::var_os("RUSTGIS_BUILTIN_FONTS").is_some() { Vec::new() } else { index(&font_dirs()) })
 }
 
 /// The installed families if they are indexed, without waiting: `None` while [`warm_up`]'s
 /// indexing runs (a machine can have tens of thousands of font files).
 pub fn installed_now() -> Option<&'static [Family]> {
+    if cfg!(target_arch = "wasm32") {
+        return Some(installed());
+    }
     FAMILIES.get().map(Vec::as_slice)
 }
 
@@ -152,6 +165,9 @@ pub fn pick(family: &Family, bold: bool, italic: bool) -> Option<(&InstalledFace
 /// collection's file is kept by its path and each face checked on its own, so one damaged face
 /// doesn't hide its siblings.
 pub fn bytes(face: &InstalledFace) -> Option<&'static [u8]> {
+    if let Some(name) = local_name(face) {
+        return local_bytes(name);
+    }
     static LOADED: OnceLock<Mutex<(HashMap<PathBuf, Option<&'static [u8]>>, usize)>> = OnceLock::new();
     let parses = |b: &[u8], index: u32| ab_glyph::FontRef::try_from_slice_and_index(b, index).is_ok();
     let lock = LOADED.get_or_init(|| Mutex::new((HashMap::new(), 0)));
@@ -216,6 +232,230 @@ fn font_dirs() -> Vec<PathBuf> {
         dirs.extend(home.iter().map(|h| h.join(".fonts")));
     }
     dirs
+}
+
+/// A face of the computer's fonts as the browser lists it (`queryLocalFonts`'s `FontData`): its
+/// family, its style ("Bold Italic", "SemiBold") and its PostScript name, which asks for its bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalFace {
+    pub family: String,
+    pub style: String,
+    pub postscript: String,
+}
+
+/// The path a browser face is kept by: its PostScript name behind [`LOCAL_PREFIX`].
+pub const LOCAL_PREFIX: &str = "local-font:";
+/// Most browser faces listed (a computer with every Office and Adobe font has a few thousand).
+const MAX_LOCAL_FACES: usize = 20_000;
+
+/// The computer's fonts the browser listed, as families (once: later lists are refused). The
+/// fonts are drawn from then on; the count of families is returned, or `None` when they were
+/// listed already.
+pub fn set_local(faces: Vec<LocalFace>) -> Option<usize> {
+    if FAMILIES.get().is_some() {
+        return None;
+    }
+    let families = local_families(faces);
+    let n = families.iter().filter(|f| f.listed).count();
+    FAMILIES.set(families).ok()?;
+    crate::fonts::bump_font_generation();
+    Some(n)
+}
+
+/// The families of browser faces, sorted by name, one face per weight and slope: a face's weight
+/// and slope read from its style, its serif from its family's name.
+fn local_families(faces: Vec<LocalFace>) -> Vec<Family> {
+    let mut by_name: HashMap<String, Family> = HashMap::new();
+    for f in faces.into_iter().take(MAX_LOCAL_FACES) {
+        let family: String = f.family.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
+        let (family, ps) = (family.trim().to_string(), f.postscript.trim());
+        if family.is_empty() || ps.is_empty() || ps.len() > MAX_NAME {
+            continue;
+        }
+        let (weight, italic) = style_of(&f.style);
+        let face = InstalledFace { path: PathBuf::from(format!("{LOCAL_PREFIX}{ps}")), index: 0, weight, italic };
+        let lower = family.to_lowercase();
+        let fam = by_name.entry(lower.clone()).or_insert_with(|| Family {
+            name: family.clone(),
+            listed: true,
+            faces: Vec::new(),
+            serif: (lower.contains("serif") && !lower.contains("sans")) || SERIFS.iter().any(|s| lower.starts_with(s)),
+        });
+        if !fam.faces.iter().any(|g| g.weight == weight && g.italic == italic) {
+            fam.faces.push(face);
+        }
+    }
+    let mut families: Vec<Family> = by_name.into_values().collect();
+    families.sort_by(|a, b| cmp_names(&a.name, &b.name));
+    families
+}
+
+/// Serif families a browser lists without "Serif" in their names (it gives no `OS/2` class).
+const SERIFS: [&str; 16] = [
+    "times",
+    "georgia",
+    "garamond",
+    "cambria",
+    "book antiqua",
+    "palatino",
+    "baskerville",
+    "bodoni",
+    "century",
+    "constantia",
+    "didot",
+    "minion",
+    "rockwell",
+    "khmer os muol",
+    "khmer os siemreap",
+    "sitka",
+];
+
+/// A style name's weight (100–900) and slope: "Bold Italic" is 700 and italic, "Light" 300.
+fn style_of(style: &str) -> (u16, bool) {
+    let s = style.to_lowercase().replace(['-', '_', ' '], "");
+    let italic = s.contains("italic") || s.contains("oblique");
+    let weight = [
+        ("thin", 100),
+        ("hairline", 100),
+        ("extralight", 200),
+        ("ultralight", 200),
+        ("semilight", 350),
+        ("light", 300),
+        ("medium", 500),
+        ("semibold", 600),
+        ("demibold", 600),
+        ("extrabold", 800),
+        ("ultrabold", 800),
+        ("bold", 700),
+        ("black", 900),
+        ("heavy", 900),
+    ]
+    .iter()
+    .find(|(k, _)| s.contains(k))
+    .map_or(400, |(_, w)| *w);
+    (weight, italic)
+}
+
+/// The PostScript name of a browser face (`None` for a file's).
+fn local_name(face: &InstalledFace) -> Option<&str> {
+    face.path.to_str()?.strip_prefix(LOCAL_PREFIX)
+}
+
+/// Browser faces' bytes by PostScript name (`None`: asked for, not here yet, or unreadable), and
+/// how many bytes are kept.
+type LocalBytes = (HashMap<String, Option<&'static [u8]>>, usize);
+static LOCAL: OnceLock<Mutex<LocalBytes>> = OnceLock::new();
+static LOCAL_FETCH: OnceLock<fn(&str)> = OnceLock::new();
+/// Browser faces asked for whose bytes haven't come (or couldn't be read: then not asked again).
+static LOCAL_FAILED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+/// Sets what asks the browser for a face's bytes by its PostScript name; they come back through
+/// [`local_loaded`].
+pub fn set_local_fetcher(fetch: fn(&str)) {
+    let _ = LOCAL_FETCH.set(fetch);
+}
+
+/// A browser face's bytes when they are here; else asks for them (once) and gives `None`.
+fn local_bytes(name: &str) -> Option<&'static [u8]> {
+    let lock = LOCAL.get_or_init(|| Mutex::new((HashMap::new(), 0)));
+    let Ok(mut loaded) = lock.lock() else { return None };
+    if let Some(b) = loaded.0.get(name) {
+        return *b;
+    }
+    loaded.0.insert(name.to_string(), None);
+    drop(loaded);
+    if let Some(fetch) = LOCAL_FETCH.get() {
+        fetch(name);
+    }
+    None
+}
+
+/// Whether `face` is a browser face whose bytes were asked for and are still on their way: text
+/// in it draws in the label font for now, and again in it when they come.
+pub fn loading(face: &InstalledFace) -> bool {
+    let Some(name) = local_name(face) else { return false };
+    let failed = LOCAL_FAILED.get().and_then(|f| f.lock().ok()).is_some_and(|f| f.contains(name));
+    !failed && LOCAL.get().and_then(|l| l.lock().ok()).is_some_and(|l| matches!(l.0.get(name), Some(None)))
+}
+
+/// The bytes of the browser face `name` came (`None`: it couldn't be read). A face from a
+/// collection (`.ttc`) is cut out of it as a font of its own, so it is face 0 as listed. Text is
+/// drawn again in it; `false` when it isn't a font, or there's no room left for it.
+pub fn local_loaded(name: &str, bytes: Option<Vec<u8>>) -> bool {
+    let font = bytes.and_then(|b| standalone(b, name)).filter(|b| b.len() as u64 <= MAX_FONT);
+    let lock = LOCAL.get_or_init(|| Mutex::new((HashMap::new(), 0)));
+    let Ok(mut loaded) = lock.lock() else { return false };
+    let kept = font.filter(|b| loaded.1 + b.len() <= MAX_LOADED).map(|b| {
+        loaded.1 += b.len();
+        &*Box::leak(b.into_boxed_slice())
+    });
+    loaded.0.insert(name.to_string(), kept);
+    drop(loaded);
+    if kept.is_none() {
+        if let Some(mut f) = LOCAL_FAILED.get_or_init(|| Mutex::new(HashSet::new())).lock().ok() {
+            f.insert(name.to_string());
+        }
+        return false;
+    }
+    crate::fonts::bump_font_generation();
+    true
+}
+
+/// `bytes` as a font file holding the one face named `postscript`: as it is when it is one face;
+/// from a collection, the face whose PostScript name it is (else its first), its tables copied
+/// into a file of their own. `None` when it isn't a font the parser accepts.
+fn standalone(bytes: Vec<u8>, postscript: &str) -> Option<Vec<u8>> {
+    if bytes.get(0..4) != Some(b"ttcf") {
+        return ab_glyph::FontRef::try_from_slice(&bytes).is_ok().then_some(bytes);
+    }
+    let n = u32_at(&bytes, 8)?.min(MAX_COLLECTION);
+    let starts: Vec<u32> = (0..n).filter_map(|i| u32_at(&bytes, 12 + i as usize * 4)).collect();
+    let named = |start: u32| -> Option<String> {
+        let mut r = std::io::Cursor::new(&bytes);
+        let dir = read_at(&mut r, start, 12)?;
+        let k = u16_at(&dir, 4)?.min(MAX_TABLES);
+        let records = read_at(&mut r, start.checked_add(12)?, u32::from(k) * 16)?;
+        let (at, len) = records
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .find(|t| t.get(0..4) == Some(b"name"))
+            .and_then(|t| Some((u32_at(t, 8)?, u32_at(t, 12)?)))?;
+        name(&read_at(&mut r, at, len.min(MAX_NAME_TABLE))?, 6)
+    };
+    let start = starts.iter().copied().find(|s| named(*s).as_deref() == Some(postscript)).or_else(|| starts.first().copied())?;
+    let font = cut_face(&bytes, start)?;
+    ab_glyph::FontRef::try_from_slice(&font).is_ok().then_some(font)
+}
+
+/// The face whose table directory starts at `start` in a collection, as a font file of its own:
+/// its directory, then each of its tables (4-byte aligned) at their new offsets.
+fn cut_face(bytes: &[u8], start: u32) -> Option<Vec<u8>> {
+    let start = start as usize;
+    let dir = bytes.get(start..start + 12)?;
+    let k = usize::from(u16_at(dir, 4)?.min(MAX_TABLES));
+    let records = bytes.get(start + 12..start + 12 + k * 16)?;
+    let mut out = Vec::with_capacity(bytes.len().min(MAX_FONT as usize));
+    out.extend_from_slice(dir);
+    out.resize(12 + k * 16, 0);
+    let mut tables = Vec::with_capacity(k);
+    for (i, rec) in records.as_chunks::<16>().0.iter().enumerate() {
+        let (at, len) = (u32_at(rec, 8)? as usize, u32_at(rec, 12)? as usize);
+        let data = bytes.get(at..at.checked_add(len)?)?;
+        let offset = u32::try_from(out.len().next_multiple_of(4)).ok()?;
+        out.resize(offset as usize, 0);
+        out.extend_from_slice(data);
+        tables.push((i, *rec, offset));
+    }
+    for (i, rec, offset) in tables {
+        let at = 12 + i * 16;
+        let slot = out.get_mut(at..at + 16)?;
+        slot.copy_from_slice(&rec);
+        slot.get_mut(8..12)?.copy_from_slice(&offset.to_be_bytes());
+    }
+    let end = out.len().next_multiple_of(4);
+    out.resize(end, 0);
+    Some(out)
 }
 
 /// The families of the font files under `dirs`, sorted by name.
@@ -403,6 +643,76 @@ fn u32_at(b: &[u8], i: usize) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The browser's faces: grouped into families by name, weight and slope read from the style.
+    #[test]
+    fn the_browsers_faces_make_families() {
+        let face = |family: &str, style: &str, ps: &str| LocalFace { family: family.into(), style: style.into(), postscript: ps.into() };
+        let fams = local_families(vec![
+            face("Times New Roman", "Regular", "TimesNewRomanPSMT"),
+            face("Times New Roman", "Bold Italic", "TimesNewRomanPS-BoldItalicMT"),
+            face("Segoe UI", "Semibold", "SegoeUI-Semibold"),
+            face("Segoe UI", "Light", "SegoeUI-Light"),
+            face("Khmer OS Muol Light", "Regular", "KhmerOSmuollight"),
+            face("", "Regular", "Nameless"),
+            face("No Name", "Regular", ""),
+        ]);
+        let names: Vec<&str> = fams.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["Khmer OS Muol Light", "Segoe UI", "Times New Roman"]);
+        let times = &fams[2];
+        assert!(times.serif && times.listed && !fams[1].serif);
+        assert!(times.faces.iter().any(|f| f.weight == 700 && f.italic));
+        let ui: Vec<u16> = fams[1].faces.iter().map(|f| f.weight).collect();
+        assert_eq!(ui, [600, 300]);
+        assert_eq!(local_name(&times.faces[0]), Some("TimesNewRomanPSMT"));
+        assert_eq!(style_of("ExtraBold Oblique"), (800, true));
+        assert_eq!(style_of("Book"), (400, false));
+        // A bold picks the bold face of a family the browser listed.
+        assert_eq!(pick(times, true, true).map(|(f, _)| f.weight), Some(700));
+    }
+
+    /// A browser face's bytes are asked for when it is first drawn, and kept when they come; a
+    /// collection's face is cut out as a font of its own.
+    #[test]
+    fn a_browser_face_is_read_when_first_drawn() {
+        set_local_fetcher(|_| {});
+        let face =
+            InstalledFace { path: PathBuf::from(format!("{LOCAL_PREFIX}TestFallback-Regular")), index: 0, weight: 400, italic: false };
+        assert!(bytes(&face).is_none() && loading(&face), "asked for, on its way");
+        let font = include_bytes!("../testdata/test-fallback.otf").to_vec();
+        let generation = crate::fonts::font_generation();
+        assert!(local_loaded("TestFallback-Regular", Some(font.clone())));
+        assert!(crate::fonts::font_generation() > generation, "text is drawn again");
+        assert_eq!(bytes(&face), Some(font.as_slice()));
+        assert!(!loading(&face));
+        // Not a font: none, and not asked for again.
+        let junk = InstalledFace { path: PathBuf::from(format!("{LOCAL_PREFIX}Junk")), ..face.clone() };
+        assert!(bytes(&junk).is_none());
+        assert!(!local_loaded("Junk", Some(b"not a font".to_vec())));
+        assert!(bytes(&junk).is_none() && !loading(&junk));
+        // A face's tables copied out as a file of their own still parse.
+        let cut = cut_face(&font, 0).unwrap();
+        assert!(ab_glyph::FontRef::try_from_slice(&cut).is_ok());
+        // A collection of two faces: the one named is cut out.
+        let mut ttc = b"ttcf\x00\x01\x00\x00\x00\x00\x00\x02".to_vec();
+        let base = 12 + 8;
+        let shifted = |at: usize| -> Vec<u8> {
+            let k = usize::from(u16_at(&font, 4).unwrap());
+            let mut dir = font[..12 + k * 16].to_vec();
+            for i in 0..k {
+                let r = 12 + i * 16 + 8;
+                let off = u32_at(&dir, r).unwrap() as usize + at;
+                dir[r..r + 4].copy_from_slice(&(off as u32).to_be_bytes());
+            }
+            dir
+        };
+        ttc.extend_from_slice(&(base as u32).to_be_bytes());
+        ttc.extend_from_slice(&(base as u32).to_be_bytes());
+        ttc.extend_from_slice(&shifted(base));
+        ttc.extend_from_slice(&font[(ttc.len() - base)..]);
+        let one = standalone(ttc, "Whatever").unwrap();
+        assert!(ab_glyph::FontRef::try_from_slice(&one).is_ok());
+    }
 
     #[test]
     fn the_installed_families_are_read_without_waiting_once_indexed() {
