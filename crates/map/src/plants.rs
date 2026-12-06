@@ -800,120 +800,273 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
 fn palm(coco: bool, seed: u32) -> Mesh3d {
     let mut r = Rng(seed.wrapping_mul(104_729).wrapping_add(3));
     let mut mb = Mb::default();
-    let h = if coco { 12.0 } else { 15.0 } * (0.85 + 0.3 * r.next());
-    let az = r.next() * std::f64::consts::TAU;
-    let dl = [az.cos(), 0.0, az.sin()];
-    let lean = if coco { 0.28 + r.next() * 0.18 } else { 0.03 };
-    let ns = 10;
-    let pos = |t: f64| add([0.0, t * h, 0.0], mul(dl, lean * h * if coco { t * t * 0.85 + t * 0.2 } else { t * t * 0.3 }));
-    let rad = |t: f64| {
-        if coco {
-            0.16 * (1.0 - 0.3 * t) + 0.12 * (-t * 14.0).exp()
-        } else {
-            0.3 * (1.0 - 0.28 * t) + 0.05 * (t * 3.0).sin() + 0.14 * (-t * 16.0).exp()
-        }
-    };
-    let pts: Vec<V> = (0..=ns).map(|i| pos(i as f64 / ns as f64)).collect();
-    let rads: Vec<f64> = (0..=ns).map(|i| rad(i as f64 / ns as f64)).collect();
-    let trunk = if coco { [0.55, 0.5, 0.42] } else { [0.33, 0.3, 0.27] };
-    mb.sweep(&pts, &rads, 7, &vec![trunk; pts.len()]);
-    let top = pts[ns];
-    let n_f = if coco { 14 } else { 18 };
-    for f in 0..n_f {
-        let fa = f as f64 * 2.39996 + r.next() * 0.3;
-        let el = if coco { 0.95 } else { 1.1 } - if coco { 1.15 } else { 1.75 } * (f as f64 / n_f as f64) + (r.next() - 0.5) * 0.25;
-        let d = unit([el.cos() * fa.cos(), el.sin(), el.cos() * fa.sin()]);
-        let old = el < -0.25;
-        let lc = if old {
-            [0.55, 0.45, 0.25]
-        } else if coco {
-            [0.38, 0.56, 0.2]
-        } else {
-            [0.3, 0.46, 0.2]
-        };
-        let mut s = cross(d, UP);
-        if len(s) < 1e-4 {
-            s = [1.0, 0.0, 0.0];
-        }
-        let s = unit(s);
-        let nn = unit(cross(s, d));
-        if coco {
-            // A long arching frond: its rib, and leaflets either side.
-            let l = 4.3 * (0.85 + 0.3 * r.next());
-            let m = 6;
-            let mut mid = vec![top];
-            let (mut c, mut dd) = (top, d);
-            for _ in 0..m {
-                c = add(c, mul(dd, l / m as f64));
-                mid.push(c);
-                dd[1] -= 0.16;
-                dd = unit(dd);
-            }
-            let rr: Vec<f64> = (0..=m).map(|i| 0.035 * (1.0 - i as f64 / m as f64 * 0.8)).collect();
-            mb.sweep(&mid, &rr, 4, &vec![[0.62, 0.6, 0.3]; mid.len()]);
-            for sgn in [-1.0, 1.0] {
-                let mut prev: Option<(u32, u32)> = None;
-                for (i, p) in mid.iter().enumerate() {
-                    let t = i as f64 / m as f64;
-                    let tt = if i < m { unit(sub(mid[i + 1], *p)) } else { unit(sub(*p, mid[i - 1])) };
-                    let mut sd = cross(tt, UP);
-                    if len(sd) < 1e-6 {
-                        sd = s;
-                    }
-                    let sd = mul(unit(sd), sgn);
-                    let w = 0.85 * (std::f64::consts::PI * (t * 1.1 + 0.05).min(1.0)).sin() * (1.0 - 0.3 * t);
-                    let a = mb.v(*p, lc);
-                    let b = mb.v(add(add(*p, mul(sd, w)), [0.0, -w * 0.45, 0.0]), mul(lc, 1.1));
-                    if let Some((pa, pb)) = prev {
-                        mb.tri(pa, a, pb);
-                        mb.tri(pb, a, b);
-                    }
-                    prev = Some((a, b));
-                }
-            }
-        } else {
-            // A sugar palm's fan on its stalk.
-            let pe = add(top, mul(d, 1.5));
-            mb.tube(top, pe, 0.06, 0.03, 4, [0.55, 0.55, 0.3], [0.5, 0.55, 0.28]);
-            let rf = 1.55 * (0.9 + 0.2 * r.next());
-            let (jj, ii, al) = (12usize, 3usize, 1.9);
-            let s0 = mb.n();
-            for i in 0..=ii {
-                for j in 0..=jj {
-                    let th = -al + 2.0 * al * j as f64 / jj as f64;
-                    let rho = rf * i as f64 / ii as f64;
-                    let e = add(mul(d, th.cos()), mul(s, th.sin()));
-                    let fold = if j % 2 == 1 { 1.0 } else { -1.0 } * 0.035 * i as f64 / ii as f64;
-                    let droop = -(i as f64 / ii as f64).powi(2) * 0.32 * if old { 2.0 } else { 1.0 };
-                    let q = add(add(add(pe, mul(e, rho)), mul(nn, fold)), [0.0, droop, 0.0]);
-                    mb.v(q, mul(lc, if j % 2 == 1 { 1.08 } else { 0.92 }));
-                }
-            }
-            let w1 = jj as u32 + 1;
-            for i in 0..ii as u32 {
-                for j in 0..jj as u32 {
-                    let a = s0 + i * w1 + j;
-                    let b = a + w1;
-                    mb.tri(a, b, a + 1);
-                    mb.tri(a + 1, b, b + 1);
-                }
-            }
-        }
-    }
-    // Coconuts, or the sugar palm's dark fruit.
-    let n = if coco { 8 + (r.next() * 6.0) as usize } else { 10 };
-    for _ in 0..n {
-        let a = r.next() * std::f64::consts::TAU;
-        let rr = if coco { 0.3 } else { 0.4 };
-        let c = add(top, [a.cos() * rr, -(0.25 + r.next() * 0.3), a.sin() * rr]);
-        let (rad, col) = if coco {
-            ([0.12, 0.14, 0.12], if r.next() < 0.6 { [0.45, 0.58, 0.18] } else { [0.75, 0.6, 0.2] })
-        } else {
-            ([0.08, 0.08, 0.08], [0.14, 0.09, 0.08])
-        };
-        mb.ell(c, rad, col, 5, 3);
+    if coco {
+        coconut(&mut mb, &mut r);
+    } else {
+        sugar_palm(&mut mb, &mut r);
     }
     mb.done()
+}
+
+/// Each channel of `a` times `b`'s.
+fn tint(a: V, b: V) -> V {
+    [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
+}
+
+/// A smooth step from 0 at `a` to 1 at `b`.
+fn smooth_step(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// One narrow leaflet folded in a V (three points across), from `p` out along `dir` `l` long,
+/// `w0` wide at most, sagging `g` of its length, its colour going from `c0` to `tip` (by `tt`)
+/// toward its end: a palm's fan or frond is made of these, as Rupa 3D grows it.
+fn leaflet(mb: &mut Mb, p: V, dir: V, nrm: V, l: f64, w0: f64, c0: V, tip: V, tt: f64, g: f64, segs: usize) {
+    let side = unit(cross(dir, nrm));
+    let up = unit(cross(side, dir));
+    let s0 = mb.n();
+    for i in 0..=segs {
+        let t = i as f64 / segs as f64;
+        let w = w0 * (0.4 + 3.0 * t).min(1.0) * (1.0 - t).powf(0.5) + 0.0005;
+        let q = add(add(p, mul(dir, l * t)), [0.0, -g * l * t * t, 0.0]);
+        let c = lerp(c0, tip, tt * smooth_step(0.4, 1.0, t));
+        mb.v(add(q, mul(side, -w)), c);
+        mb.v(add(q, mul(up, w * 0.4)), mul(c, 1.08));
+        mb.v(add(q, mul(side, w)), c);
+    }
+    for i in 0..segs as u32 {
+        let a = s0 + i * 3;
+        let b = a + 3;
+        mb.tri(a, b, a + 1);
+        mb.tri(a + 1, b, b + 1);
+        mb.tri(a + 1, b + 1, a + 2);
+        mb.tri(a + 2, b + 1, b + 2);
+    }
+}
+
+/// A sugar palm (Borassus flabellifer) as Rupa 3D grows a grown one, after photographs: a tall,
+/// straight, dark grey trunk flared and tan at the foot; a round crown of stiff pleated fans on
+/// long pale stalks, the youngest upright, the older spread out and hanging, their split tips
+/// yellowing; a skirt of dead brown fans hanging under the crown; black fruit with orange caps.
+fn sugar_palm(mb: &mut Mb, r: &mut Rng) {
+    let ht = 15.0 * (0.85 + 0.3 * r.next());
+    let az = r.next() * std::f64::consts::TAU;
+    let (dl, dp) = ([az.cos(), 0.0, az.sin()], [-az.sin(), 0.0, az.cos()]);
+    let lean = if r.next() < 0.4 { 0.04 + r.next() * 0.06 } else { 0.005 + r.next() * 0.02 };
+    let wig = (r.next() - 0.5) * 0.03;
+    let pos = |t: f64| add(add([0.0, t * ht, 0.0], mul(dl, lean * ht * t * t)), mul(dp, wig * ht * (t * std::f64::consts::PI).sin()));
+    let rad = |t: f64| 0.19 + 0.09 * (-t * 14.0).exp() + 0.012 * (t * 7.0 + az).sin();
+    // Pale grey with lichen above, tan at the foot.
+    let bark = |t: f64| {
+        let b = (t / 0.12).min(1.0);
+        lerp([0.46, 0.38, 0.3], [0.36, 0.35, 0.33], b)
+    };
+    let ns = 10;
+    let pts: Vec<V> = (0..=ns).map(|i| pos(i as f64 / ns as f64)).collect();
+    let rads: Vec<f64> = (0..=ns).map(|i| rad(i as f64 / ns as f64)).collect();
+    let cols: Vec<V> = (0..=ns).map(|i| bark(i as f64 / ns as f64)).collect();
+    mb.sweep(&pts, &rads, 8, &cols);
+    let top = pts[ns];
+    // A short dark collar of forked leaf bases under the crown.
+    let boot = 0.6;
+    let nb = 4;
+    for b in 0..nb {
+        let y = top[1] - boot + (b as f64 + 0.5) * boot / nb as f64;
+        let th = b as f64 * 2.39996;
+        let e = [th.cos(), 0.0, th.sin()];
+        let c = [top[0], y, top[2]];
+        let (l, w) = (0.25, 0.12);
+        let col = [0.5 + r.next() * 0.1, 0.44 + r.next() * 0.08, 0.36];
+        let sd = [-e[2], 0.0, e[0]];
+        let b0 = add(c, mul(e, rad(1.0) * 0.8));
+        let tipp = add(add(b0, mul(e, l * 0.55)), mul(UP, l * 0.85));
+        for sgn in [-1.0, 1.0] {
+            let t1 = add(tipp, mul(sd, sgn * w * 0.9));
+            let a = mb.v(add(b0, mul(sd, -w * 0.5)), col);
+            let bb = mb.v(add(b0, mul(sd, w * 0.5)), col);
+            let cc = mb.v(t1, col);
+            let dd = mb.v(add(tipp, mul(e, -0.03)), col);
+            mb.tri(a, bb, dd);
+            mb.tri(a, dd, cc);
+        }
+    }
+    // The fans' greens: the photographed fan's grey-green, lighter on young fans; tips yellow-brown.
+    let leaf = [0.34, 0.45, 0.22];
+    let fan = |mb: &mut Mb, r: &mut Rng, pe: V, fd: V, fs: V, fneg: V, rf: f64, al: f64, j_n: usize, lc: V, tip: V, ta: f64, grav: f64| {
+        let w0 = rf * 0.045;
+        for j in 0..j_n {
+            let th = -al + 2.0 * al * (j as f64 + 0.5) / j_n as f64 + (r.next() - 0.5) * al / j_n as f64;
+            let dir = unit(add(add(mul(fd, th.cos()), mul(fs, th.sin())), mul(fneg, (r.next() - 0.35) * 0.22)));
+            let l = rf * (0.78 + 0.3 * r.next()) * (1.0 - 0.3 * (th.abs() / al).powi(3));
+            let g = grav * (0.5 + r.next());
+            let tt = ta * (0.6 + 0.8 * r.next());
+            leaflet(mb, pe, dir, fneg, l, w0, lc, tip, tt, g, 3);
+        }
+    };
+    let hub = add(top, [0.0, 0.35, 0.0]);
+    let n_f = 22;
+    for f in 0..n_f {
+        let q = f as f64 / (n_f - 1) as f64;
+        let fa = f as f64 * 2.39996 + r.next() * 0.4;
+        let el = 1.45 - 2.75 * q.powf(0.85) + (r.next() - 0.5) * 0.18;
+        let d = unit([el.cos() * fa.cos(), el.sin(), el.cos() * fa.sin()]);
+        // The stalk: long and pale, the older ones bending down.
+        let lp = 2.1 + 0.8 * r.next() - 1.1 * q;
+        let m = 3;
+        let dr = 0.03 + 0.22 * q * q;
+        let mut pp = vec![hub];
+        let (mut c, mut dd) = (hub, d);
+        for _ in 0..m {
+            c = add(c, mul(dd, lp / m as f64));
+            pp.push(c);
+            dd[1] -= dr;
+            dd = unit(dd);
+        }
+        let rr: Vec<f64> = (0..=m).map(|i| 0.045 - 0.025 * i as f64 / m as f64).collect();
+        mb.sweep(&pp, &rr, 4, &vec![[0.62, 0.62, 0.4]; pp.len()]);
+        let fs = [-fa.sin(), 0.0, fa.cos()];
+        let fd = unit(add(dd, [0.0, 0.45 - 0.6 * q * q, 0.0]));
+        let fneg = unit(cross(fs, fd));
+        let lc = tint(leaf, lerp([1.22, 1.24, 0.92], [0.86, 0.96, 0.82], q));
+        let tip = tint(leaf, [1.5, 1.12, 0.3]);
+        let ta = smooth_step(0.25, 0.8, q);
+        let (rf, al) = (1.2 + 0.3 * r.next(), 2.25 + 0.2 * r.next());
+        fan(mb, r, pp[m], fd, fs, fneg, rf, al, 20, lc, tip, ta, 0.06 + 0.22 * q);
+    }
+    // The skirt: dead fans hanging down round the top of the trunk, folded into brown brushes.
+    for _ in 0..28 {
+        let fa = r.next() * std::f64::consts::TAU;
+        let e = [fa.cos(), 0.0, fa.sin()];
+        let y0 = hub[1] - (0.2 + r.next() * 0.9);
+        let base = add([hub[0], y0, hub[2]], mul(e, rad(1.0) * 1.1));
+        let d = unit(add(mul(e, 0.2 + r.next() * 0.3), [0.0, -1.0, 0.0]));
+        let pe = add(base, mul(d, 0.25));
+        let fs = [-e[2], 0.0, e[0]];
+        let fneg = unit(cross(fs, d));
+        let cc = mul([0.62, 0.46, 0.3], 0.85 + r.next() * 0.25);
+        let dead = tint(cc, [0.8, 0.8, 0.8]);
+        mb.tube(base, pe, 0.03, 0.02, 4, [0.5, 0.4, 0.28], [0.5, 0.4, 0.28]);
+        let (rf, al) = (2.2 + r.next(), 0.22 + 0.12 * r.next());
+        fan(mb, r, pe, d, fs, fneg, rf, al, 8, dead, dead, 0.0, 0.03);
+    }
+    // Fruit: bunches on thick stalks between the leaf bases, black-purple with orange-yellow caps.
+    for b in 0..3 {
+        let a = b as f64 * 2.39996 + r.next();
+        let e = [a.cos(), 0.0, a.sin()];
+        let st = add(add(hub, [0.0, -(0.05 + r.next() * 0.25), 0.0]), mul(e, 0.3));
+        let en = add(add(st, mul(e, 0.45)), [0.0, -0.35, 0.0]);
+        mb.tube(st, en, 0.035, 0.025, 5, [0.66, 0.62, 0.3], [0.6, 0.56, 0.28]);
+        for _ in 0..7 {
+            let t = 0.25 + 0.75 * r.next();
+            let ph = r.next() * std::f64::consts::TAU;
+            let rr = 0.065 + 0.012 * r.next();
+            let c = add(lerp(st, en, t), [ph.cos() * 0.12, -0.05 - r.next() * 0.12, ph.sin() * 0.12]);
+            mb.ell(c, [rr, rr * 0.95, rr], [0.11, 0.08, 0.1], 7, 5);
+            mb.ell(add(c, [0.0, rr * 0.82, 0.0]), [rr * 0.55, rr * 0.22, rr * 0.55], [0.92, 0.6, 0.18], 5, 3);
+        }
+    }
+}
+
+/// A coconut palm as Rupa 3D grows a grown one, after reference renders: a tall, slender,
+/// curving, ringed trunk; about sixteen arched feather fronds, the youngest upright and the older
+/// arching out and hanging, each with sixty narrow leaflets held forward and down in a V, tips
+/// yellowing on old fronds; a dark fibrous crown with bunches of coconuts under the fronds.
+fn coconut(mb: &mut Mb, r: &mut Rng) {
+    let ht = 1.0 + 21.0 * (1.0 - (-25.0_f64 / 28.0).exp());
+    let ht = ht * (0.85 + 0.3 * r.next());
+    let az = r.next() * std::f64::consts::TAU;
+    let (dl, dp) = ([az.cos(), 0.0, az.sin()], [-az.sin(), 0.0, az.cos()]);
+    let lean = 0.04 + r.next() * 0.12;
+    let wig = (r.next() - 0.5) * 0.05;
+    let pos = |t: f64| add(add([0.0, t * ht, 0.0], mul(dl, lean * ht * (t * t * 0.7 + t * 0.3))), mul(dp, wig * ht * (t * 4.5).sin()));
+    let rad = |t: f64| 0.15 * (1.0 - 0.25 * t) + 0.1 * (-t * 16.0).exp();
+    let ns = 10;
+    let pts: Vec<V> = (0..=ns).map(|i| pos(i as f64 / ns as f64)).collect();
+    let rads: Vec<f64> = (0..=ns).map(|i| rad(i as f64 / ns as f64)).collect();
+    // Grey-brown, ringed: every other section a little darker.
+    let cols: Vec<V> = (0..=ns)
+        .map(|i| {
+            let b = (i as f64 / ns as f64 / 0.08).min(1.0);
+            mul(lerp([0.5, 0.44, 0.36], [0.56, 0.52, 0.46], b), if i % 2 == 0 { 1.0 } else { 0.9 })
+        })
+        .collect();
+    mb.sweep(&pts, &rads, 7, &cols);
+    let top = pts[ns];
+    let hub = add(top, [0.0, 0.2, 0.0]);
+    // The fibrous crown: a dark brown husk ball with old leaf sheaths.
+    mb.ell(add(hub, [0.0, -0.15, 0.0]), [0.3, 0.38, 0.3], [0.32, 0.22, 0.13], 7, 5);
+    for s in 0..5 {
+        let a = s as f64 * 2.39996;
+        let e = [a.cos(), 0.0, a.sin()];
+        let b0 = add(add(hub, [0.0, -0.45, 0.0]), mul(e, 0.15));
+        mb.tube(b0, add(add(b0, mul(e, 0.25)), [0.0, 0.35, 0.0]), 0.05, 0.03, 4, [0.38, 0.27, 0.16], [0.45, 0.33, 0.2]);
+    }
+    let leaf = [0.36, 0.5, 0.18];
+    let n_f = 16;
+    let nl = 30;
+    for f in 0..n_f {
+        let q = f as f64 / (n_f - 1) as f64;
+        let fa = f as f64 * 2.39996 + r.next() * 0.35;
+        let el = 1.35 - 1.9 * q + (r.next() - 0.5) * 0.2;
+        let d = unit([el.cos() * fa.cos(), el.sin(), el.cos() * fa.sin()]);
+        // The rib: an arch, bending down more on old fronds.
+        let l = 3.6 + 1.2 * r.next();
+        let m = 7;
+        let dr = (0.02 + 0.13 * q + 0.05 * r.next()) * (14.0 / m as f64);
+        let mut mid = vec![hub];
+        let (mut c, mut dd) = (hub, d);
+        for _ in 0..m {
+            c = add(c, mul(dd, l / m as f64));
+            mid.push(c);
+            dd[1] -= dr;
+            dd = unit(dd);
+        }
+        let rr: Vec<f64> = (0..=m).map(|i| 0.045 - 0.035 * i as f64 / m as f64).collect();
+        mb.sweep(&mid, &rr, 4, &vec![[0.66, 0.6, 0.31]; mid.len()]);
+        let fs = [-fa.sin(), 0.0, fa.cos()];
+        let lc = tint(leaf, lerp([1.15, 1.2, 0.9], [0.88, 0.95, 0.78], q));
+        let tip = tint(leaf, [1.5, 1.15, 0.3]);
+        let ta = smooth_step(0.2, 0.9, q);
+        for n in 0..nl {
+            let t = 0.07 + 0.91 * n as f64 / (nl - 1) as f64;
+            let fi = t * m as f64;
+            let i = (fi.floor() as usize).min(m - 1);
+            let p = lerp(mid[i], mid[i + 1], fi - i as f64);
+            let tt = unit(sub(mid[i + 1], mid[i]));
+            let nrm = unit(cross(fs, tt));
+            for sgn in [-1.0, 1.0] {
+                let sd = mul(fs, sgn);
+                let dir = unit(add(add(mul(tt, 0.55 + 0.15 * r.next()), mul(sd, 0.85)), mul(nrm, -0.4 - 0.15 * r.next())));
+                let lf = (0.25 + 0.85 * (std::f64::consts::PI * (t * 1.12).min(1.0)).sin())
+                    * (0.85 + 0.3 * r.next())
+                    * if t > 0.9 { 1.0 - (t - 0.9) * 5.0 } else { 1.0 };
+                leaflet(mb, p, dir, nrm, lf, 0.045, lc, tip, ta * (0.5 + r.next()), 0.12 + 0.25 * q + 0.1 * r.next(), 2);
+            }
+        }
+    }
+    // Coconuts: bunches under the fronds, green to yellow, a few brown.
+    for b in 0..3 {
+        let a = b as f64 * 2.39996 + r.next();
+        let e = [a.cos(), 0.0, a.sin()];
+        let st = add(add(hub, [0.0, -0.2, 0.0]), mul(e, 0.2));
+        let en = add(add(st, mul(e, 0.35)), [0.0, -0.3, 0.0]);
+        let cc = if r.next() < 0.55 {
+            [0.5, 0.62, 0.2]
+        } else if r.next() < 0.75 {
+            [0.85, 0.74, 0.28]
+        } else {
+            [0.5, 0.34, 0.18]
+        };
+        mb.tube(st, en, 0.03, 0.02, 4, [0.6, 0.55, 0.3], [0.6, 0.55, 0.3]);
+        for _ in 0..5 {
+            let t = 0.3 + 0.7 * r.next();
+            let ph = r.next() * std::f64::consts::TAU;
+            let rr = 0.11;
+            let cpos = add(lerp(st, en, t), [ph.cos() * 0.13, -0.05 - r.next() * 0.1, ph.sin() * 0.13]);
+            mb.ell(cpos, [rr, rr * 1.18, rr], mul(cc, 0.9 + r.next() * 0.2), 7, 5);
+        }
+    }
 }
 
 /// One rice hill (a clump of tillers) at `stage` (0 germination to 8 stubble), after Rupa's
