@@ -11,8 +11,8 @@ use rustgis_geom::{Coord, Extent, extent_to_merc, lonlat_to_merc};
 use rustgis_map::Globe;
 use rustgis_map::projection::Flat;
 use rustgis_map::raster::{
-    Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, hillshade,
-    relief_hillshade, slope,
+    Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, Screen, ScreenKind,
+    hillshade, relief_hillshade, slope,
 };
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
@@ -676,6 +676,16 @@ fn draw_with(
         let width = c.width.clamp(0.1, IlluminatedContours::MAX_WIDTH) * view.pixels_per_point / k.max(1e-6);
         illuminate_contours(&mut lay, vals, nb, bw, &c, width, azimuth, threads);
     }
+    if let Some(sc) = style.screen {
+        // The cells keep to the map: their phase is the map's position, in this picture's pixels.
+        let per = view.pixels_per_point / k.max(1e-6);
+        let res = view.camera.res.max(1e-12);
+        let phase = (
+            (view.camera.center.x / res - view.width / 2.0) * per + x0 as f64,
+            (-view.camera.center.y / res - view.height / 2.0) * per + y0 as f64,
+        );
+        print_screen(&mut lay, &sc, sc.size.clamp(Screen::SIZES.0, Screen::SIZES.1) * per, phase, threads);
+    }
     // Drawn at its own size and fully opaque: a plain copy over, much cheaper than the
     // rasteriser's general image drawing.
     if k == 1.0 && opacity >= 1.0 {
@@ -771,18 +781,133 @@ fn illuminate_contours(
             if g < 1e-12 {
                 continue;
             }
-            // How far (pixels) the nearest contour is.
-            let level = (e / interval).round() * interval;
-            let dist = (e - level).abs() / g;
+            // How far (pixels) the nearest contour is, and whether it is an index contour.
+            let n = (e / interval).round();
+            let dist = (e - n * interval).abs() / g;
+            let index = c.index > 0 && (n as i64).rem_euclid(i64::from(c.index)) == 0;
+            let half = if index { half * 2.0 } else { half };
             if dist > half + 1.0 {
                 continue;
             }
             // The way the slope faces is downhill: lit where that is toward the sun.
             let facing = (-gx * sun_x - gy * sun_y) / g;
-            let w = half * (IlluminatedContours::ALONG_THE_LIGHT + (1.0 - IlluminatedContours::ALONG_THE_LIGHT) * facing.abs());
+            let w = if c.uniform {
+                half
+            } else {
+                half * (IlluminatedContours::ALONG_THE_LIGHT + (1.0 - IlluminatedContours::ALONG_THE_LIGHT) * facing.abs())
+            };
             let cover = (w + 0.5 - dist).clamp(0.0, 1.0);
             if cover > 0.0 {
-                mix_premultiplied(px, if facing >= 0.0 { c.light.0 } else { c.shadow.0 }, cover);
+                mix_premultiplied(px, if c.uniform || facing >= 0.0 { c.light.0 } else { c.shadow.0 }, cover);
+            }
+        }
+    });
+}
+
+/// How dark a premultiplied pixel is, 0 (white) to 1 (black), over white where it is see-through.
+fn darkness(px: [u8; 4]) -> f64 {
+    let a = f64::from(px[3]) / 255.0;
+    // Over white: the colour plus white where it lets the paper through.
+    let over = |c: u8| f64::from(c) / 255.0 + (1.0 - a);
+    1.0 - (0.2126 * over(px[0]) + 0.7152 * over(px[1]) + 0.0722 * over(px[2])).clamp(0.0, 1.0)
+}
+
+/// Prints `lay` (premultiplied) through screen `sc`, its cells `cell` pixels wide, at `phase` (the
+/// picture's first pixel's place in the map's pixel grid, so the cells keep to the map). Each cell
+/// takes the picture at its centre: a halftone's dot or a hatch line's width grows with how dark it
+/// is there; a hexagon takes its colour, drawn as a cube. Pixels the picture leaves see-through stay
+/// so; edges are smoothed over a pixel.
+fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), threads: usize) {
+    let (w, h) = (lay.width() as usize, lay.height() as usize);
+    if w == 0 || h == 0 || !(cell.is_finite() && cell >= 1.0) {
+        return;
+    }
+    let src = lay.data().to_vec();
+    let at = |x: f64, y: f64| -> [u8; 4] {
+        let (xi, yi) = ((x.floor().max(0.0) as usize).min(w - 1), (y.floor().max(0.0) as usize).min(h - 1));
+        let i = (yi * w + xi) * 4;
+        src.get(i..i + 4).and_then(|p| <[u8; 4]>::try_from(p).ok()).unwrap_or([0; 4])
+    };
+    let (sin, cos) = sc.angle.to_radians().sin_cos();
+    let (ink, paper) = (sc.ink.0, sc.paper.0);
+    let rows = h.div_ceil(threads.max(1)).max(1);
+    each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * w * 4).enumerate(), |(ci, out)| {
+        for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (j % w, ci * rows + j / w);
+            if px[3] == 0 {
+                continue;
+            }
+            // The pixel's centre in the map's pixel grid, turned into the screen's.
+            let (mx, my) = (x as f64 + 0.5 + phase.0, y as f64 + 0.5 + phase.1);
+            let (u, v) = (mx * cos + my * sin, -mx * sin + my * cos);
+            // Back from the screen's grid to this picture's pixels.
+            let back = |u: f64, v: f64| (u * cos - v * sin - phase.0, u * sin + v * cos - phase.1);
+            let alpha = px[3];
+            let put = |px: &mut [u8; 4], c: [u8; 4], t: f64, base: [u8; 4]| {
+                let a = f64::from(alpha) / 255.0;
+                for k in 0..3 {
+                    let mixed = f64::from(base[k]) + (f64::from(c[k]) - f64::from(base[k])) * t;
+                    px[k] = (mixed * a).round().clamp(0.0, 255.0) as u8;
+                }
+            };
+            match sc.kind {
+                ScreenKind::Halftone => {
+                    let (cu, cv) = ((u / cell).floor() * cell + cell / 2.0, (v / cell).floor() * cell + cell / 2.0);
+                    let (sx, sy) = back(cu, cv);
+                    // A dot covering the cell's share of dark: its area grows with it.
+                    let r = cell * 0.5 * (darkness(at(sx, sy)) * 4.0 / std::f64::consts::PI).sqrt();
+                    let cover = (r + 0.5 - (u - cu).hypot(v - cv)).clamp(0.0, 1.0);
+                    put(px, ink, cover, paper);
+                }
+                ScreenKind::Hatch => {
+                    let cv = (v / cell).floor() * cell + cell / 2.0;
+                    let (sx, sy) = back(u, cv);
+                    let half = cell * 0.5 * darkness(at(sx, sy));
+                    let cover = (half + 0.5 - (v - cv).abs()).clamp(0.0, 1.0);
+                    put(px, ink, cover, paper);
+                }
+                ScreenKind::Hexagons => {
+                    // Pointy-top hexagons `cell` across: axial coordinates, rounded to the nearest.
+                    let size = cell / 3f64.sqrt();
+                    let q = (3f64.sqrt() / 3.0 * u - v / 3.0) / size;
+                    let r = (2.0 / 3.0 * v) / size;
+                    let (mut rq, mut rr, rs) = (q.round(), r.round(), (-q - r).round());
+                    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs + q + r).abs());
+                    if dq > dr && dq > ds {
+                        rq = -rr - rs;
+                    } else if dr > ds {
+                        rr = -rq - rs;
+                    }
+                    let (cu, cv) = (size * 3f64.sqrt() * (rq + rr / 2.0), size * 1.5 * rr);
+                    let (sx, sy) = back(cu, cv);
+                    let c = at(sx, sy);
+                    if c[3] == 0 {
+                        continue;
+                    }
+                    let a = f64::from(c[3]) / 255.0;
+                    let straight = [f64::from(c[0]) / a, f64::from(c[1]) / a, f64::from(c[2]) / a];
+                    // The cube's faces meet at the centre: the top above the two lines from it to the
+                    // upper corners, then the left and right faces below.
+                    let (du, dv) = (u - cu, v - cv);
+                    let face = if dv < -du.abs() / 3f64.sqrt() {
+                        1.0
+                    } else if du < 0.0 {
+                        0.82
+                    } else {
+                        0.62
+                    };
+                    for k in 0..3 {
+                        px[k] = (straight[k].min(255.0) * face * f64::from(alpha) / 255.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                    // A thin edge between hexagons.
+                    let edge = (size * 3f64.sqrt() / 2.0 - du.abs()).min((size - du.abs() / 3f64.sqrt() - dv.abs()) * 3f64.sqrt() / 2.0);
+                    if edge < 0.8 {
+                        let t = (1.0 - edge.max(0.0) / 0.8) * 0.35;
+                        for k in 0..3 {
+                            px[k] = (f64::from(px[k]) * (1.0 - t)).round() as u8;
+                        }
+                    }
+                }
             }
         }
     });
