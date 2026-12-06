@@ -1,5 +1,6 @@
 # km interface catalog: English<TAB>translation (Khmer). Untranslated strings show in English.
 (0: classify every pixel)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល)
+(0: classify every pixel; 3 is usual)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល; 3 ជាតម្លៃធម្មតា)
 (expression)	(កន្សោម)
 (filtered)	(បានត្រង)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
@@ -7,8 +8,10 @@ A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
 A CSV with a name column and a column a band (Blue, Green, Red, NIR, SWIR1, SWIR2 or B02, B03…)	CSV ដែលមានជួរឈរឈ្មោះ និងជួរឈរមួយសម្រាប់បណ្ដុំរលកនីមួយៗ (Blue, Green, Red, NIR, SWIR1, SWIR2 ឬ B02, B03…)
+A CSV with a name column, an optional group (Level 1) column, and a column a feature (Blue, Red, NIR, SWIR1, VV, VH, wet_NDVI, m03:ndvi, …)	CSV ដែលមានជួរឈរឈ្មោះ ជួរឈរក្រុម (កម្រិត ១) ជាជម្រើស និងជួរឈរមួយក្នុងមួយលក្ខណៈ (Blue, Red, NIR, SWIR1, VV, VH, wet_NDVI, m03:ndvi, …)
 A globe scene.	ទិដ្ឋភាពលើពិភពលោកជាផែនដីមូល។
 A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទាំងស្គ្រីប
+A spectral signature is how a surface (water, forest, rice, soil…) looks in each band, to radar and through the year. Tick the classes to look for: each pixel takes the one it is most like.	ហត្ថលេខាវិសាលគម គឺរបៀបដែលផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) មើលឃើញក្នុងបណ្ដុំរលកនីមួយៗ ចំពោះរ៉ាដា និងពេញមួយឆ្នាំ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវាដូចជាងគេ។
 A spectral signature is how bright a surface (water, forest, rice, soil…) is in each band. Tick the classes to look for: each pixel takes the one its spectrum is most like.	ហត្ថលេខាវិសាលគម គឺកម្រិតភ្លឺនៃផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) ក្នុងបណ្ដុំរលកនីមួយៗ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវិសាលគមរបស់វាដូចជាងគេ។
 A2 landscape sheet	ក្រដាស A2 ផ្ដេក
 A2 portrait sheet	ក្រដាស A2 បញ្ឈរ
@@ -111,10 +114,12 @@ Back to the map	ត្រឡប់ទៅផែនទី
 Back to tools	ត្រឡប់ទៅឧបករណ៍
 Backdrop	ផ្ទៃខាងក្រោយ
 Background	ផ្ទៃខាងក្រោយ
+Backscatter in dB: C-band VV, VH (Sentinel-1), L-band HH, HV (ALOS-2 PALSAR, NISAR)	ការឆ្លុះត្រឡប់ជា dB៖ C-band VV, VH (Sentinel-1), L-band HH, HV (ALOS-2 PALSAR, NISAR)
 Band	ប៉ុង
 Band Combination	បន្សំប៉ុង
 Band {n}	ប៉ុង {n}
 Bands	ប៉ុង
+Bands are read by name: Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar for a time series	បណ្ដុំរលកអានតាមឈ្មោះ៖ Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar សម្រាប់ស៊េរីពេលវេលា
 Banner	បដា
 Bar	របារ
 Bar Chart	គំនូសតាងរបារ
@@ -133,6 +138,7 @@ Bold	ដិត
 Bold label text.	អក្សរស្លាកដិត។
 Bookmarks	ចំណាំ
 Bookmarks Pane	ផ្ទាំងចំណាំ
+Both	ទាំងពីរ
 Boundaries…	ព្រំដែន…
 Bounding\nGeometry	ធរណីមាត្រ\nព័ទ្ធជុំវិញ
 Brightness	ពន្លឺ
@@ -240,6 +246,7 @@ Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
 Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
 Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
 Completed	បានបញ្ចប់
+Confidence layer	ស្រទាប់ភាពជឿជាក់
 Confirm uninstall	បញ្ជាក់ការលុបចេញ
 Connections	ការតភ្ជាប់
 Connections you add are listed here	ការតភ្ជាប់ដែលអ្នកបន្ថែមត្រូវបានរាយនៅទីនេះ
@@ -301,6 +308,7 @@ Dec–Feb	ធ្នូ–កុម្ភៈ
 Deep Learning	ការរៀនស៊ីជម្រៅ
 Deep Learning\nTools	ឧបករណ៍\nរៀនស៊ីជម្រៅ
 Default	លំនាំដើម
+Defaults	លំនាំដើម
 Define Projection…	កំណត់ចំណោល…
 Definition\nQuery	សំណួរ\nកំណត់
 Definition Query	សំណួរកំណត់
@@ -353,8 +361,12 @@ Duplicate	ចម្លងស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
 Dynamic Picture	រូបភាពថាមវន្ត
 e.g. 0, 255, -9999	ឧ. 0, 255, -9999
+Each class of the training polygons (Supervised: training data) is saved with its mean and spread in every feature; its Level 1 class is read from its name	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល ត្រូវបានរក្សាទុកជាមួយមធ្យម និងការប្រែប្រួលក្នុងគ្រប់លក្ខណៈ ថ្នាក់កម្រិត ១ អានពីឈ្មោះ
 Each class of the training polygons (Supervised: training data) is saved with its mean spectrum	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល (មានការត្រួតពិនិត្យ៖ ទិន្នន័យបណ្ដុះបណ្ដាល) ត្រូវបានរក្សាទុកជាមួយវិសាលគមមធ្យម
+Each feature's difference counted in its spread within a class (from the training pixels, else typical): reflectance, dB and indices weigh alike	ភាពខុសគ្នានៃលក្ខណៈនីមួយៗ គិតជាការប្រែប្រួលក្នុងថ្នាក់ (ពីភីកសែលបណ្ដុះបណ្ដាល បើគ្មានទេ តម្លៃធម្មតា)៖ ការឆ្លុះ dB និងសន្ទស្សន៍ មានទម្ងន់ស្មើគ្នា
+Each index's and radar band's maximum, minimum, mean, amplitude, standard deviation and 20th and 80th percentiles through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល គម្លាតស្តង់ដារ និងភាគរយទី ២០ និង ៨០ នៃសន្ទស្សន៍ និងបណ្ដុំរលករ៉ាដានីមួយៗ ពេញមួយឆ្នាំ
 Each index's maximum, minimum, mean, amplitude and standard deviation through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល និងគម្លាតស្តង់ដារ នៃសន្ទស្សន៍នីមួយៗ ពេញមួយឆ្នាំ
+Each signature a class	ហត្ថលេខានីមួយៗជាថ្នាក់មួយ
 East	កើត
 Edges	គែម
 Edit	កែសម្រួល
@@ -371,6 +383,7 @@ Edits the project	កែគម្រោង
 Edit…	កែ…
 Effects	បែបផែន
 Elevation	រយៈកម្ពស់
+Elevation, slope, land surface temperature, Satellite Embedding axes	រយៈកម្ពស់ ជម្រាល សីតុណ្ហភាពផ្ទៃដី អ័ក្ស Satellite Embedding
 Ellipse	រាងពងក្រពើ
 Empty	ទទេ
 Enable Lighting	បើកពន្លឺ
@@ -450,6 +463,7 @@ Freehand	គូរដោយដៃ
 From	ពី
 From Service…	ពីសេវាកម្ម…
 From symbol	ពីនិមិត្តសញ្ញា
+from the name	តាមឈ្មោះ
 From URL…	ពី URL…
 Full Extent	វិសាលភាពពេញ
 Full size	ទំហំពេញ
@@ -471,6 +485,7 @@ Graduated Colors	ពណ៌តាមកម្រិត
 Graphics	ក្រាហ្វិក
 Graphics and Text	ក្រាហ្វិក និងអត្ថបទ
 Graphics Layer	ស្រទាប់ក្រាហ្វិក
+Grassland / shrubland	វាលស្មៅ / ព្រៃគុម្ពោត
 Graticule	ក្រឡាចត្រង្គរយៈទទឹង-បណ្ដោយ
 Green	បៃតង
 Grid	ក្រឡាចត្រង្គ
@@ -502,6 +517,7 @@ Home › Inspect › Measure	ទំព័រដើម › ត្រួតពិ�
 Home › Navigate	ទំព័រដើម › រុករក
 Home › Navigate › Bookmarks	ទំព័រដើម › រុករក › ចំណាំ
 Homepage	គេហទំព័រ
+How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
 Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
@@ -534,6 +550,7 @@ In KHGIS, it can:	ក្នុងកម្មវិធីនេះ វាអា�
 In the middle	នៅកណ្ដាល
 Indent	ចូលបន្ទាត់
 Indices	សន្ទស្សន៍
+Indices ({n} ticked)	សន្ទស្សន៍ (ធីក {n})
 Infographics	ព័ត៌មានក្រាហ្វិក
 Information	ព័ត៌មាន
 Insert	បញ្ចូល
@@ -602,11 +619,15 @@ Learn	រៀន
 Learning\nResources	ធនធាន\nសិក្សា
 Leave unclassified beyond	ទុកមិនចាត់ថ្នាក់ ហួសពី
 Left out (too few bands in common): {names}	ទុកចោល (បណ្ដុំរលករួមតិចពេក)៖ {names}
+Left out (too few features in common): {names}	ទុកចោល (លក្ខណៈរួមតិចពេក)៖ {names}
 Legend	តារាងសម្គាល់
 Length	ប្រវែង
 Let the assistant hand tasks to agents on this computer	អនុញ្ញាតឲ្យជំនួយការប្រគល់កិច្ចការទៅភ្នាក់ងារនៅលើកុំព្យូទ័រនេះ
 Let your Agents Control KHGIS	អនុញ្ញាតឲ្យភ្នាក់ងាររបស់អ្នកគ្រប់គ្រង KHGIS
 Level	កម្រិត
+Level 1	កម្រិត ១
+Level 1 class: tick or clear all of its signatures	ថ្នាក់កម្រិត ១៖ ធីក ឬដកធីកហត្ថលេខាទាំងអស់របស់វា
+Level 2	កម្រិត ២
 Library	បណ្ណាល័យ
 Light and Shadow	ពន្លឺ និងស្រមោល
 Lighting	ពន្លឺ
@@ -757,6 +778,7 @@ None	គ្មាន
 North	ជើង
 North\nArrow	ព្រួញ\nទិសខាងជើង
 Not loaded	មិនបានផ្ទុក
+Not recognised	មិនស្គាល់
 Not sandboxed	មិនស្ថិតក្នុងប្រអប់សុវត្ថិភាព
 Not saved yet	មិនទាន់រក្សាទុក
 Not Selectable	មិនអាចជ្រើសបាន
@@ -783,6 +805,8 @@ Open in Tool	បើកក្នុងឧបករណ៍
 Open project	បើកគម្រោង
 Open the task's steps	បើកជំហាននៃកិច្ចការ
 Open…	បើក…
+Optical	អុបទិក
+Optical bands	បណ្ដុំរលកអុបទិក
 Options	ជម្រើស
 Or	ឬ
 Or run, for Claude Code or Codex:	ឬដំណើរការ សម្រាប់ Claude Code ឬ Codex៖
@@ -901,6 +925,8 @@ Red	ក្រហម
 Redo	ធ្វើវិញ
 Redo {action}	ធ្វើវិញ {action}
 Reference scale	មាត្រដ្ឋានយោង
+Refine with a random forest	កែលម្អដោយ Random Forest
+refined by a random forest ({p}% on its training pixels)	កែលម្អដោយ Random Forest ({p}% លើភីកសែលបណ្ដុះបណ្ដាល)
 Reflectance in each band (and each period of a time series)	ការឆ្លុះក្នុងបណ្ដុំរលកនីមួយៗ (និងរយៈពេលនីមួយៗនៃស៊េរីពេលវេលា)
 Refresh	ផ្ទុកឡើងវិញ
 Refresh every connection's lists	ផ្ទុកបញ្ជីនៃការតភ្ជាប់ទាំងអស់ឡើងវិញ
@@ -1045,6 +1071,7 @@ Spectral Analysis	ការវិភាគវិសាលគម
 spectral angle	មុំវិសាលគម
 Spectral angle (SAM)	មុំវិសាលគម (SAM)
 Spectral angle for bands alone, minimum distance when indices or metrics are compared	មុំវិសាលគម សម្រាប់តែបណ្ដុំរលក ចម្ងាយអប្បបរមា ពេលប្រៀបធៀបសន្ទស្សន៍ ឬរង្វាស់
+Spectral angle for optical bands alone, standardized distance when radar, indices or metrics are compared	មុំវិសាលគម សម្រាប់តែបណ្ដុំរលកអុបទិក ចម្ងាយស្តង់ដារ ពេលប្រៀបធៀបរ៉ាដា សន្ទស្សន៍ ឬរង្វាស់
 Spectral indices	សន្ទស្សន៍វិសាលគម
 Spectral library (no training)	បណ្ណាល័យវិសាលគម (គ្មានបណ្ដុះបណ្ដាល)
 Speed Display	បង្ហាញល្បឿន
@@ -1057,6 +1084,8 @@ STAC Search…	ស្វែងរក STAC…
 Stack another marker on top	ដាក់សញ្ញាមួយទៀតពីលើ
 Stack another stroke on top	ដាក់ខ្សែមួយទៀតពីលើ
 Standalone Tables	តារាងឯករាជ្យ
+Standardized distance	ចម្ងាយស្តង់ដារ
+standardized distance	ចម្ងាយស្តង់ដារ
 Stars	ផ្កាយ
 Start	ចាប់ផ្ដើម
 Start angle	មុំចាប់ផ្ដើម
@@ -1112,19 +1141,24 @@ Test	សាកល្បង
 Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
+The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
+The most certain pixels of each class train a random forest on every feature compared, which classifies the image again: usually more accurate	ភីកសែលដែលប្រាកដជាងគេនៃថ្នាក់នីមួយៗ បណ្ដុះបណ្ដាល Random Forest លើគ្រប់លក្ខណៈដែលប្រៀបធៀប ហើយចាត់ថ្នាក់រូបភាពម្ដងទៀត៖ ជាធម្មតាត្រឹមត្រូវជាង
 The reply stopped before completion; no actions were run.	ចម្លើយបានឈប់មុនពេលបញ្ចប់ គ្មានសកម្មភាពណាត្រូវបានដំណើរការទេ។
 The saved sign-in changed. Select your account again.	ការចូលគណនីដែលបានរក្សាទុកបានផ្លាស់ប្ដូរ។ សូមជ្រើសគណនីរបស់អ្នកម្ដងទៀត។
 The sign-in expired or was revoked. Sign in again.	ការចូលគណនីបានផុតកំណត់ ឬត្រូវបានដកហូត។ សូមចូលម្ដងទៀត។
+The signatures' Level 1 classes: Forest, Agriculture, Water…	ថ្នាក់កម្រិត ១ នៃហត្ថលេខា៖ ព្រៃឈើ កសិកម្ម ទឹក…
 The start-up project {path} didn't open: {error}	គម្រោងចាប់ផ្ដើម {path} មិនអាចបើកបាន៖ {error}
 The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
+The starters are typical values. Signatures from your own image fit it far better (and keep how much each class varies), and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន (ហើយរក្សាកម្រិតប្រែប្រួលនៃថ្នាក់នីមួយៗ) ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 Theme	ស្បែក
 Thermal	កម្ដៅ
 Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
 this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ
 This image: {when} · {b} band, {i} index and {m} metric features	រូបភាពនេះ៖ {when} · លក្ខណៈ​បណ្ដុំរលក {b} សន្ទស្សន៍ {i} និងរង្វាស់ពេលវេលា {m}
+This image: {when} · {b} optical, {r} radar, {i} index, {m} metric and {o} other features	រូបភាពនេះ៖ {when} · លក្ខណៈ​អុបទិក {b} រ៉ាដា {r} សន្ទស្សន៍ {i} រង្វាស់ពេលវេលា {m} និងផ្សេងៗ {o}
 This map has no layers yet.	ផែនទីនេះមិនទាន់មានស្រទាប់ទេ។
 This plugin can:	កម្មវិធីបន្ថែមនេះអាច៖
 This request uses an unsupported capability. Check the parameter and change the request.	សំណើនេះប្រើសមត្ថភាពដែលមិនគាំទ្រ។ សូមពិនិត្យប៉ារ៉ាម៉ែត្រ ហើយកែសំណើ។
@@ -1220,6 +1254,7 @@ Weekly usage	ការប្រើប្រាស់ប្រចាំសប្�
 Weights	ទម្ងន់
 Welcome to KHGIS	សូមស្វាគមន៍មកកាន់ KHGIS
 West	លិច
+Wetland	ដីសើម
 What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	អ្វីដែល KHGIS បើកនៅពេលចាប់ផ្ដើម៖ គំរូអាត្លាសពិភពលោក ផែនទីទទេ គម្រោងដែលអ្នកជ្រើស ឬគម្រោងចុងក្រោយដែលបានបើក ឬរក្សាទុក។
 Whitebox and GeoLibre tools	ឧបករណ៍ Whitebox និង GeoLibre
 Width	ទទឹង

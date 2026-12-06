@@ -66600,7 +66600,7 @@ fn signature_library_tells_crops_by_their_year() {
         .unwrap();
     let f = s.run("raster.signatureLibrary", &json!({"action": "features", "layer": "year"})).unwrap();
     assert_eq!(f["periods"].as_array().unwrap().len(), 15, "{f}");
-    assert_eq!(f["default"], json!(["indices", "metrics"]), "{f}");
+    assert_eq!(f["default"], json!(["radar", "indices", "metrics"]), "{f}");
     let v = s
         .run(
             "raster.classifyLibrary",
@@ -66624,6 +66624,79 @@ fn signature_library_tells_crops_by_their_year() {
     // A one-date image's bands share nothing with a year of NDVI: the year's signatures are left out.
     let v = s.run("raster.classifyLibrary", &json!({"layer": "year", "features": ["bands"]})).unwrap_err();
     assert!(v.contains("fewer than 2 signatures"), "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn signature_library_reads_radar_and_maps_both_levels() {
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-speclib-sar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(Project::default());
+    // Thirds: water, forest, built-up; Sentinel-2 reflectance and Sentinel-1 backscatter, VV as
+    // linear power (read as dB), VH in dB.
+    let thirds = |w: f64, f: f64, b: f64, wobble: f64| {
+        let mut out = String::new();
+        for r in 0..12 {
+            let row: Vec<String> = (0..12)
+                .map(|c| format!("{:.5}", [w, f, b][c / 4] * (1.0 + wobble * (((r * 7 + c * 3) % 5) as f64 - 2.0) / 20.0)))
+                .collect();
+            out += &(row.join(" ") + "\n");
+        }
+        out
+    };
+    let lin = |db: f64| 10f64.powf(db / 10.0);
+    let bands = [
+        ("blue", thirds(0.06, 0.025, 0.12, 1.0)),
+        ("green", thirds(0.06, 0.05, 0.13, 1.0)),
+        ("red", thirds(0.04, 0.028, 0.14, 1.0)),
+        ("nir", thirds(0.025, 0.30, 0.20, 1.0)),
+        ("swir1", thirds(0.012, 0.14, 0.22, 1.0)),
+        ("swir2", thirds(0.008, 0.06, 0.19, 1.0)),
+        ("vv", thirds(lin(-20.0), lin(-7.0), lin(-3.0), 1.0)),
+        ("vh", thirds(-27.0, -12.5, -11.0, 0.2)),
+    ];
+    let mut names = Vec::new();
+    for (b, text) in &bands {
+        let path = dir.join(format!("{b}.asc"));
+        std::fs::write(&path, format!("ncols 12\nnrows 12\nxllcorner 104\nyllcorner 11\ncellsize 0.001\n{text}")).unwrap();
+        let id = s.run("layer.addData", &json!({"path": path})).unwrap()["layer"].as_u64().unwrap();
+        names.push(s.map().layer(id as u32).unwrap().name.clone());
+    }
+    s.run(
+        "raster.process",
+        &json!({"layer": names[0], "operation": "stack", "layers": names[1..], "bandNames": ["Blue", "Green", "Red", "NIR", "SWIR1", "SWIR2", "VV", "VH dB"], "name": "fused"}),
+    )
+    .unwrap();
+    let f = s.run("raster.signatureLibrary", &json!({"action": "features", "layer": "fused"})).unwrap();
+    assert_eq!((f["bands"].as_u64(), f["radar"].as_u64()), (Some(6), Some(2)), "{f}");
+    let mark = s.notice_mark();
+    let classes = ["Water", "Forest", "Built-up", "Deciduous forest", "Bare soil"];
+    let v = s
+        .run(
+            "raster.classifyLibrary",
+            &json!({"layer": "fused", "classes": classes, "features": ["bands", "radar", "indices"], "level": "both", "confidence": true, "refine": true, "name": "fused_lc"}),
+        )
+        .unwrap();
+    assert_eq!(v["method"], "minDistance", "{v}");
+    assert!(v["features"].as_array().unwrap().iter().any(|x| x == "VH/VV"), "{v}");
+    let notices: Vec<String> = s.notices_since(mark).iter().map(|n| n.text.clone()).collect();
+    assert!(notices.iter().any(|n| n.contains("VV read as linear power")), "{notices:?}");
+    let share = |list: &Value, name: &str| {
+        list.as_array().unwrap().iter().find(|c| c["class"] == name).map_or(0.0, |c| c["percent"].as_f64().unwrap())
+    };
+    for class in ["Water", "Forest", "Built-up"] {
+        assert!((share(&v["classes"], class) - 33.3).abs() < 0.2, "{class}: {v}");
+    }
+    assert!((share(&v["level1"], "Forest") - 33.3).abs() < 0.2, "{v}");
+    assert_eq!(v["refined"], true, "{v}");
+    assert!(s.map().layer_by_name("fused_lc_level1").is_some());
+    assert!(s.map().layer_by_name("fused_lc_confidence").is_some());
+    // Saved from the image's own pixels, a class keeps its spread.
+    let saved = s.run("raster.signatureLibrary", &json!({"action": "save", "layer": "fused", "points": [[104.0015, 11.0015], [104.0025, 11.0025], [104.0035, 11.0105], [104.0005, 11.0075], [104.0015, 11.0045]], "name": "Speclib test reservoir", "group": "Water"})).unwrap();
+    let res = saved["signatures"].as_array().unwrap().iter().find(|x| x["name"] == "Speclib test reservoir").unwrap().clone();
+    assert_eq!(res["group"], "Water", "{res}");
+    assert!(res["spread"]["vh"].as_f64().is_some(), "{res}");
+    s.run("raster.signatureLibrary", &json!({"action": "delete", "name": "Speclib test reservoir"})).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
