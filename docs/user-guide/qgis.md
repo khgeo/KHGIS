@@ -423,7 +423,7 @@ are laid over the map with an Overlay blend (flat ground mid grey, which keeps t
 own colours; slopes turned from the sun darker, slopes facing it brighter, with cast shadows and
 the sky's light), so mountains and valleys read through the colours. The ground is raised and
 exaggerated (the relief about 8% of the area's width by default, at most 8 times, or 1 to 20
-times as you set it), with thin dark walls round the area on plain paper, the other layers that
+times as you set it), with soft brown walls round the area on plain paper, the other layers that
 would draw over the map hidden (the message names them) and the view tilted onto it from the
 south. Pick the map, the DEM and the area: the study area's outline, an AOI layer, or the province or
 district is picked for you; with none, the block is cut to the map's box. With no DEM on the map,
@@ -445,8 +445,11 @@ Too dark? Three settings soften it, before the map is made or on one already mad
 at once, without lighting the DEM again): **Shade** (how dark the slopes turned from the sun are;
 60% by default, lower for softer valleys), **Strength** (how strongly the light and shade show over
 the map: lower keeps the land cover's own colours, softer and greyer) and **Cast shadows** (the
-shadows the hills throw on the land behind them; off for an even, lighter relief). The command is
-`map.relief3dShade {"shade": 0.4, "strength": 0.7, "shadows": false}`.
+shadows the hills throw on the land behind them; off for an even, lighter relief). **Walls** sets
+the colour of the block's sides under the map (a soft soil brown by default; lighter for a softer
+block, the paper's colour to hide them): they belong to the 3D view, not to a layer, so they stay
+when layers are hidden; turn the 3D view off with the terrain button to remove them. The command
+is `map.relief3dShade {"shade": 0.4, "strength": 0.7, "shadows": false, "walls": "#D9D2C5"}`.
 
 ![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
 

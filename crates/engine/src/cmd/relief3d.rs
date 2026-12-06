@@ -17,10 +17,10 @@ const RELIEF_SHARE: f64 = 0.08;
 
 pub fn commands() -> Vec<C> {
     vec![C::new("map.relief3d", "3D Relief", "View › Scene", relief3d).roles(&[]).effects(crate::policy::Effects::NONE).params(
-        r##"{"dem"?: a DEM raster layer (heights in metres; default: the raster layer named like a DEM, SRTM, elevation or height), "layer"?: the raster layer to drape (default: the selected raster layer when it isn't the DEM, else the topmost other shown raster), "area"?: a polygon layer the block is cut to (default: the DEM's whole extent, a box), "exaggeration"?: 1..20 (default: the relief made about 8% of the area's width, at most 8), "walls"?: "#RRGGBB" (default #4A3B2E, dark soil), "depth"?: metres of wall below the lowest ground (default an eighth of the relief, at least 20), "shade"?: 0..1 (how dark the slopes turned from the sun are, default 0.6), "shadows"?: bool (shadows cast by the hills, default true), "strength"?: 0..1 (how strongly the light and shade show on the map: lower is softer and greyer, default 1), "paper"?: "#RRGGBB" | false (the plain background round the block, a blank basemap of that colour with any web tile basemap kept; default #F4F2EE; false leaves the basemap), "hideOthers"?: bool (hide the other shown layers, which would draw over the map, default true), "pitch"?: 20..80 degrees (default 50), "bearing"?: degrees (default 0, north up), "hideArea"?: bool (hide the area's own polygon layer, default true)}"##,
+        r##"{"dem"?: a DEM raster layer (heights in metres; default: the raster layer named like a DEM, SRTM, elevation or height), "layer"?: the raster layer to drape (default: the selected raster layer when it isn't the DEM, else the topmost other shown raster), "area"?: a polygon layer the block is cut to (default: the DEM's whole extent, a box), "exaggeration"?: 1..20 (default: the relief made about 8% of the area's width, at most 8), "walls"?: "#RRGGBB" (default #8C7B66, a soft soil brown), "depth"?: metres of wall below the lowest ground (default an eighth of the relief, at least 20), "shade"?: 0..1 (how dark the slopes turned from the sun are, default 0.6), "shadows"?: bool (shadows cast by the hills, default true), "strength"?: 0..1 (how strongly the light and shade show on the map: lower is softer and greyer, default 1), "paper"?: "#RRGGBB" | false (the plain background round the block, a blank basemap of that colour with any web tile basemap kept; default #F4F2EE; false leaves the basemap), "hideOthers"?: bool (hide the other shown layers, which would draw over the map, default true), "pitch"?: 20..80 degrees (default 50), "bearing"?: degrees (default 0, north up), "hideArea"?: bool (hide the area's own polygon layer, default true)}"##,
     ),
     C::new("map.relief3dShade", "3D Relief Shading", "View › Scene", relief_shade).roles(&[]).effects(crate::policy::Effects::NONE).params(
-        r#"{"layer"?: the 3D relief's lit DEM layer (default: the topmost one, drawn as neutral shaded relief), "shade"?: 0..1 (how dark the slopes turned from the sun are), "shadows"?: bool (shadows cast by the hills), "strength"?: 0..1 (how strongly the light and shade show on the map: lower is softer and greyer)} → the shading now: shade, shadows, strength"#,
+        r##"{"layer"?: the 3D relief's lit DEM layer (default: the topmost one, drawn as neutral shaded relief), "walls"?: "#RRGGBB" (the block's walls), "shade"?: 0..1 (how dark the slopes turned from the sun are), "shadows"?: bool (shadows cast by the hills), "strength"?: 0..1 (how strongly the light and shade show on the map: lower is softer and greyer)} → the shading now: shade, shadows, strength, walls"##,
     )]
 }
 
@@ -283,7 +283,7 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
     let shade = f(p, "shade").unwrap_or(0.6).clamp(0.0, 1.0);
     let shadows = p.get("shadows").and_then(Value::as_bool).unwrap_or(true);
     let strength = f(p, "strength").unwrap_or(1.0).clamp(0.0, 1.0);
-    let walls = ps(p, "walls").unwrap_or("#4A3B2E");
+    let walls = ps(p, "walls").unwrap_or(WALLS);
     let depth = match f(p, "depth") {
         Some(d) if d > 0.0 => d.min(10_000.0),
         Some(_) => return Err("depth is metres, more than 0".into()),
@@ -377,6 +377,10 @@ fn relief3d(s: &mut Session, p: &Value) -> CmdResult {
     Ok(json!({"dem": dem_name, "exaggeration": exaggeration, "area": area.map(|a| a.1), "hidden": hidden}))
 }
 
+/// The block's walls when none is given: a soft soil brown, light enough not to read as a black
+/// band under the map.
+const WALLS: &str = "#8C7B66";
+
 /// Whether a layer is a 3D relief's lit DEM: drawn as neutral shaded relief.
 pub fn is_relief(l: &rustgis_map::Layer) -> bool {
     l.raster.as_ref().is_some_and(|r| matches!(r.style.renderer, rustgis_map::raster::RasterRenderer::ShadedRelief { neutral: true, .. }))
@@ -385,6 +389,24 @@ pub fn is_relief(l: &rustgis_map::Layer) -> bool {
 /// A 3D relief's shading, changed without cutting and lighting it again: how dark the shade is,
 /// whether the hills cast shadows, and how strongly it shows (its transparency over the map).
 fn relief_shade(s: &mut Session, p: &Value) -> CmdResult {
+    // The walls first: they belong to the 3D view's block, not to a layer.
+    if let Some(w) = ps(p, "walls") {
+        let c = rustgis_map::Rgba::from_hex(w).ok_or_else(|| format!("walls is a colour like #8C7B66, not '{w}'"))?;
+        let block = s
+            .map_mut()
+            .view
+            .terrain
+            .as_mut()
+            .and_then(|t| t.block.as_mut())
+            .ok_or("the map has no 3D block: make one with map.relief3d")?;
+        block.walls = c;
+    }
+    let walls = s.map().view.terrain.as_ref().and_then(|t| t.block.as_ref()).map(|b| b.walls.hex());
+    let shading = ["layer", "shade", "shadows", "strength"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null()));
+    let relief = s.map().layers.iter().rev().find(|l| is_relief(l)).map(|l| l.id);
+    if !shading && relief.is_none() {
+        return Ok(json!({"walls": walls}));
+    }
     let id = match ps(p, "layer") {
         Some(n) => s.map().layer_by_name(n).map(|l| l.id).ok_or_else(|| format!("no layer '{n}'"))?,
         None => {
@@ -408,7 +430,7 @@ fn relief_shade(s: &mut Session, p: &Value) -> CmdResult {
         s.run("layer.transparency", &json!({"layer": name, "value": ((1.0 - st) * 100.0).round()}))?;
     }
     let strength = s.map().layer(id).map_or(1.0, |l| 1.0 - f64::from(l.transparency) / 100.0);
-    Ok(json!({"layer": name, "shade": shade, "shadows": shadows, "strength": strength}))
+    Ok(json!({"layer": name, "shade": shade, "shadows": shadows, "strength": strength, "walls": walls}))
 }
 
 #[cfg(test)]

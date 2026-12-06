@@ -1147,6 +1147,7 @@ Test	សាកល្បង
 Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
+The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
@@ -1242,6 +1243,7 @@ Visible	មើលឃើញ
 Visual Effect	បែបផែនរូបភាព
 Volume	មាឌ
 Waiting for your answer	កំពុងរង់ចាំចម្លើយរបស់អ្នក
+Walls	ជញ្ជាំង
 Want more basemaps?	ចង់បានផែនទីមូលដ្ឋានច្រើនទៀតទេ?
 Weather	អាកាសធាតុ
 Web\nData	ទិន្នន័យ\nវេប

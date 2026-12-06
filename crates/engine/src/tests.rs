@@ -66830,6 +66830,11 @@ fn a_3d_relief_takes_softer_shading() {
     // Only the shade given changes; the shadows stay off.
     let v = s.run("map.relief3dShade", &json!({"shade": 0.8})).unwrap();
     assert_eq!(v["shadows"], false, "{v}");
+    // The block's walls: soft brown by default, any colour after.
+    assert_eq!(v["walls"], "#8C7B66", "{v}");
+    let v = s.run("map.relief3dShade", &json!({"walls": "#D9D2C5"})).unwrap();
+    assert_eq!(v["walls"], "#D9D2C5", "{v}");
+    assert!(s.run("map.relief3dShade", &json!({"walls": "black-ish"})).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
