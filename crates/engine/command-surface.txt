@@ -1,7 +1,7 @@
 analysis.interpolate layer field crs? cellSize? power? neighbors? name? ran?
 analysis.lineOfSight layer from to band? observerHeight? targetHeight? name?
 analysis.neighborhood lon lat radius layers? select?
-analysis.plantingPoints layer spacing? rowSpacing? density? countField? densityField? angle? stagger? jitter? seed? model? growth? growthRange? variety? like? likeModel? name?
+analysis.plantingPoints layer spacing? rowSpacing? density? countField? densityField? angle? stagger? jitter? seed? model? growth? growthRange? variety? planted? like? likeModel? name?
 analysis.route layer from to costField? snapDistance? name?
 analysis.simulate layer count? seed? field? rate? name?
 analysis.suitability criteria name? ran?
@@ -278,7 +278,7 @@ layer.loadAll layer?
 layer.marker layer? shape? char? font? image? size?
 layer.markerRotation layer? field counterclockwise?
 layer.mask layer? mask
-layer.model layer? model? field? height? heightField? rotationField? color? shadows? growth? growthField? variety? mesh?
+layer.model layer? model? field? height? heightField? rotationField? color? shadows? growth? growthField? variety? plantedField? mesh?
 layer.modelImport layer? path? data? design? name? height? add?
 layer.modelLayer name? path? data? modelName? design?
 layer.move layer? to

@@ -2592,3 +2592,7 @@ Choose the area (or a study area in 1 Data) so the DEM can be downloaded for it.
 The Copernicus DEM has no tile over the area: add a DEM of your own.	Copernicus DEM គ្មានផ្ទាំងលើតំបន់នេះ៖ សូមបន្ថែម DEM ផ្ទាល់ខ្លួន។
 Making the 3D relief map	កំពុងបង្កើតផែនទីរលិករូប 3D
 3D relief map is ready, on the Copernicus DEM (30 m). Drag with Orbit to turn it.	ផែនទីរលិករូប 3D រួចរាល់ លើ Copernicus DEM (30 ម)។ អូសដោយ Orbit ដើម្បីបង្វិល។
+Planted in	ដាំនៅឆ្នាំ
+Each plant goes in on its own day in these years; on the time slider the trees then grow year by year	ដើមនីមួយៗដាំនៅថ្ងៃរៀងៗខ្លួនក្នុងឆ្នាំទាំងនេះ។ នៅលើរបាររំកិលពេលវេលា ដើមឈើនឹងលូតលាស់ពីមួយឆ្នាំទៅមួយឆ្នាំ
+Watch Them Grow	មើលវាលូតលាស់
+Plays the time slider year by year from the first planting to 15 years after the last	ចាក់របាររំកិលពេលវេលាពីមួយឆ្នាំទៅមួយឆ្នាំ ចាប់ពីការដាំដំបូង រហូតដល់ 15 ឆ្នាំក្រោយការដាំចុងក្រោយ

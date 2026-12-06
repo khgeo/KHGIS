@@ -3966,6 +3966,7 @@ pub fn extruded_shapes(map: &mut Map, view: &View) -> Vec<ExtrudedShape> {
 
 /// The tilted view's extrusions with their page-dependent styling and filters.
 fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedShape> {
+    let clock = models::clock(map);
     let scale = map.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M;
     // Layers a hidden or out-of-scale group holds aren't drawn, as in `render_frame`.
     let held = map.held_by_group(scale);
@@ -3999,7 +4000,7 @@ fn extruded_shapes_with(map: &mut Map, view: &View, env: &Env) -> Vec<ExtrudedSh
             let layer: &rustgis_map::Layer = layer;
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
             out.extend(
-                models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull))
+                models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, |c| flat.ground_per_unit(c) * body, Some(cull), clock)
                     .into_iter()
                     .map(|m| mesh_shape(m, alpha)),
             );
@@ -4142,6 +4143,7 @@ pub fn globe_models(map: &Map) -> Vec<Standing> {
     if !map.projection.is_globe() {
         return Vec::new();
     }
+    let clock = models::clock(map);
     let scale = map.ground_res_at(&map.camera) / rustgis_geom::PIXEL_M;
     let held = map.held_by_group(scale);
     let mut out = Vec::new();
@@ -4159,7 +4161,7 @@ pub fn globe_models(map: &Map) -> Vec<Standing> {
         if geoms.is_empty() {
             continue;
         }
-        out.extend(models::local_models(&layer.name, ds, model, &geoms, &layer.drawn_rows(scale)));
+        out.extend(models::local_models(&layer.name, ds, model, &geoms, &layer.drawn_rows(scale), clock));
     }
     out
 }
@@ -4625,6 +4627,7 @@ fn markers_tilted(map: &mut Map, view: &View, pm: &mut Canvas, env: &Env) {
 /// first (a drape of the moving view shows them flat). `None` when a see-through layer's own
 /// pixmap can't be allocated, as the flat map's offscreen layers fail the render.
 fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> Option<()> {
+    let clock = models::clock(map);
     let scale = map.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M;
     // Layers a hidden or out-of-scale group holds aren't drawn, as in `render_frame`.
     let held = map.held_by_group(scale);
@@ -4654,7 +4657,7 @@ fn extrusions_tilted(map: &mut Map, view: &View, pm: &mut Pixmap, env: &Env) -> 
             let geoms: Vec<Option<&Geometry>> = layer.projected_cache().iter().collect();
             let cull = view.camera.extent(view.width, view.height).padded(0.3, 0.0);
             let mpu = |c: Coord| flat.ground_per_unit(c) * body;
-            let instances = models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull));
+            let instances = models::meshes(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull), clock);
             let scene = Some(models::scene(&layer.name, &layer.dataset, &model, &geoms, &rows, mpu, Some(cull)));
             let base = layer.symbol(0);
             let cam = view.camera;
@@ -5148,6 +5151,7 @@ fn render_frame(
     env: &Env,
 ) -> Option<RenderOutput> {
     *failed_source = None;
+    let clock = models::clock(map);
     let (w, h) = view.pixel_size();
     // Who draws a layer's cast shadows: this map and the layer, by their live identities (a
     // layer's id repeats from map to map: a locator's and its main map's, say).
@@ -6302,7 +6306,7 @@ fn render_frame(
                 if let (Some(model), Some(g)) = (point_model, globe.as_ref()) {
                     // Standing on the globe, each on its point, far ones first.
                     if !matches!(labels_to, Labels::Shared) {
-                        let standing = models::local_models(&layer.name, ds_ptr, model, &geoms, &rows);
+                        let standing = models::local_models(&layer.name, ds_ptr, model, &geoms, &rows, clock);
                         let radius = rustgis_geom::MERCATOR_R * body;
                         models::draw_globe(dest.pixels(), g, radius, &standing, view.pixels_per_point, (view.width, view.height));
                     }
@@ -6319,7 +6323,7 @@ fn render_frame(
                         let all = vec![true; parts.len()];
                         let base = styler.symbol(0);
                         effects::extrude(dest, ctx, &scene.ds, &parts, &all, &scene.x, px_per_m, |r| scene.symbol(&base, r));
-                        let instances = models::meshes(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None);
+                        let instances = models::meshes(&layer.name, ds_ptr, model, &geoms, &rows, mpu, None, clock);
                         let project = |c: Coord, z: f64| {
                             let (x, y) = ctx.px(c);
                             Some((x, y - (z * px_per_m) as f32))
@@ -12861,7 +12865,7 @@ mod tests {
             skin: Some(rustgis_data::mesh3d::Skin {
                 width: w,
                 height: h,
-                rgba,
+                rgba: rgba.into(),
                 uvs: vec![[[q(0.0), q(1.0)], [q(1.0), q(1.0)], [q(1.0), q(0.0)]], [[q(0.0), q(1.0)], [q(1.0), q(0.0)], [q(0.0), q(0.0)]]],
                 tints: vec![[255; 4]; 2],
             }),

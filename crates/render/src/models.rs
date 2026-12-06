@@ -204,6 +204,16 @@ fn posed(mesh: &rustgis_data::mesh3d::Mesh3d, k: f64, turn: f64) -> (Vec<([[f64;
     (tris, uvs)
 }
 
+/// The moment plants planted on a date are grown to: the time slider's, else now (milliseconds
+/// since 1970).
+pub(crate) fn clock(map: &rustgis_map::Map) -> f64 {
+    map.time
+        .as_ref()
+        .map(|t| t.current)
+        .filter(|t| t.is_finite())
+        .unwrap_or_else(|| web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0))
+}
+
 /// The models of one's own of `model` on the points `geoms` of `ds` (the layer `name`) that `rows`
 /// draws and that stand within `cull` (when given); empty when the model has none.
 pub(crate) fn meshes(
@@ -214,6 +224,7 @@ pub(crate) fn meshes(
     rows: &[bool],
     m_per_unit: impl Fn(Coord) -> f64,
     cull: Option<Extent>,
+    clock: f64,
 ) -> Vec<MeshInstance> {
     // Never silent: a model kept in the project that can't be read stands nowhere.
     let unreadable = |m: &rustgis_map::models::MeshModel| {
@@ -255,6 +266,11 @@ pub(crate) fn meshes(
         };
         let Some((kind, _, turn)) = model.at(ds, row, c) else { continue };
         let (variant, turned, sized) = model.variant(row);
+        // Planted on a date: grown to its age at the clock; not planted yet, nowhere.
+        let age = model.age_at(ds, row, c, clock);
+        if age.is_some_and(|a| a < 0.0) {
+            continue;
+        }
         // A model of one's own, else a plant grown (one of four of its kind, by its row).
         let own = match (&imported, model.mesh_at(ds, row, c)) {
             (Some(m), _) => Some(m.clone()),
@@ -270,12 +286,25 @@ pub(crate) fn meshes(
         };
         let mesh = match (own, kind.plant()) {
             (Some(m), _) => m,
-            (None, Some(plant)) => rustgis_map::plants::grown(plant, model.growth_at(ds, row, c, kind), variant),
+            (None, Some(plant)) => {
+                let growth = match age {
+                    Some(a) => rustgis_map::plants::growth_at_age(plant, a),
+                    None => model.growth_at(ds, row, c, kind),
+                };
+                rustgis_map::plants::grown(plant, growth, variant)
+            }
             (None, None) => continue,
         };
         let natural = f64::from(mesh.height()).max(1e-6);
         // A layer of many different plants turns and sizes each its variant's way.
-        let (turn, sized) = if kind.plant().is_some() && model.variety.is_some() { (turn + turned, sized) } else { (turn, 1.0) };
+        let (turn, mut sized) = if kind.plant().is_some() && model.variety.is_some() { (turn + turned, sized) } else { (turn, 1.0) };
+        // A plant that doesn't grow by its own age (a mango, a palm, a model of one's own) grows
+        // in size with it.
+        if let Some(a) = age
+            && !kind.plant().is_some_and(rustgis_map::plants::grows_by_age)
+        {
+            sized *= rustgis_map::plants::size_at_age(a);
+        }
         let height = model.height_at(ds, row, c).unwrap_or(natural) * sized;
         for p in points {
             let mpu = m_per_unit(p);
@@ -518,9 +547,16 @@ fn part_triangles(part: &rustgis_map::models::Part, out: &mut Vec<([[f64; 3]; 3]
 /// Every model on the points `geoms` (longitude/latitude: a globe's) of `ds` (the layer `name`)
 /// that `rows` draws: its point and its triangles (metres east, north and up of it) in their
 /// shaded colours, built-in and one's own alike.
-pub(crate) fn local_models(name: &str, ds: &Dataset, model: &PointModel, geoms: &[Option<&Geometry>], rows: &[bool]) -> Vec<Standing> {
+pub(crate) fn local_models(
+    name: &str,
+    ds: &Dataset,
+    model: &PointModel,
+    geoms: &[Option<&Geometry>],
+    rows: &[bool],
+    clock: f64,
+) -> Vec<Standing> {
     // One's own, a metre a unit: their triangles are metres of the point.
-    let mut out: Vec<Standing> = meshes(name, ds, model, geoms, rows, |_| 1.0, None)
+    let mut out: Vec<Standing> = meshes(name, ds, model, geoms, rows, |_| 1.0, None, clock)
         .into_iter()
         .map(|m| {
             if m.lift == 0.0 {
@@ -728,6 +764,27 @@ pub(crate) fn city_meshes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Trees planted on a date grow with the clock: none before, small and young after, grown
+    /// years later; a mango grows in size, a cashew to its age.
+    #[test]
+    fn planted_trees_grow_with_the_clock() {
+        let mut ds = Dataset::new("t", GeometryType::Point, vec![Field::new("planted", FieldType::Date)]);
+        let d = rustgis_data::Date::from_ymd(2015, 6, 1).unwrap();
+        ds.push(Some(Geometry::Point(Coord::new(0.0, 0.0))), vec![Value::Date(d)]);
+        let geoms: Vec<Option<&Geometry>> = (0..ds.features.len()).map(|r| ds.features.geometry(r)).collect();
+        let year = |y: i64| f64::from(rustgis_data::Date::from_ymd(y, 1, 1).unwrap().days()) * 86_400_000.0;
+        let tall = |kind: rustgis_map::models::ModelKind, y: i64| {
+            let m = PointModel { kind, planted_field: Some("planted".into()), ..PointModel::default() };
+            let got = meshes("t", &ds, &m, &geoms, &[true], |_| 1.0, None, year(y));
+            got.first().map(|i| i.tris.iter().flat_map(|(t, _)| t.iter().map(|q| q[2])).fold(0.0f64, f64::max))
+        };
+        for kind in [rustgis_map::models::ModelKind::Cashew, rustgis_map::models::ModelKind::Mango] {
+            assert_eq!(tall(kind, 2014), None, "not planted yet");
+            let (young, old) = (tall(kind, 2017).unwrap(), tall(kind, 2030).unwrap());
+            assert!(young > 0.0 && old > young * 1.5, "{kind:?}: {young} then {old}");
+        }
+    }
 
     #[test]
     fn among_the_leaves_a_frame_draws_only_the_nearest_and_skips_what_is_at_the_camera() {

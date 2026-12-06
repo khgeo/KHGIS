@@ -51,6 +51,9 @@ pub struct State {
     /// Ages (or growth) from and to, each plant its own at random; off: one for all.
     pub mixed_ages: bool,
     pub ages: (f64, f64),
+    /// Planted over these years, each plant in its own (the trees then grow with the time slider).
+    pub planted: bool,
+    pub planted_years: (f64, f64),
     /// The template last written: the layer and its defaults.
     written: Option<(u32, Value)>,
     /// The models Rupa sent to this browser, once listed.
@@ -84,6 +87,8 @@ impl Default for State {
             variety: 10.0,
             mixed_ages: false,
             ages: (3.0, 10.0),
+            planted: false,
+            planted_years: (2015.0, 2020.0),
             written: None,
             shared: None,
             listing: None,
@@ -650,6 +655,16 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
             });
         }
     }
+    if own.is_none() {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut st.planted, tl!("Planted in")).on_hover_text(tl!(
+                "Each plant goes in on its own day in these years; on the time slider the trees then grow year by year"
+            ));
+            ui.add_enabled(st.planted, egui::DragValue::new(&mut st.planted_years.0).range(1900.0..=2100.0).speed(0.2).max_decimals(0));
+            ui.label("–");
+            ui.add_enabled(st.planted, egui::DragValue::new(&mut st.planted_years.1).range(1900.0..=2100.0).speed(0.2).max_decimals(0));
+        });
+    }
     let tip = match polygons {
         Some((_, 0)) => tl!("Fills every polygon of the active layer (none are selected)"),
         Some(_) => tl!("Fills the selected polygons of the active layer"),
@@ -684,6 +699,9 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
                 if st.kind.plant().is_some() {
                     p["variety"] = json!(st.variety.round().clamp(1.0, 64.0) as u64);
                 }
+                if st.planted {
+                    p["planted"] = json!(years(st.planted_years));
+                }
             }
         }
         match app.run("analysis.plantingPoints", p) {
@@ -694,6 +712,29 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
             Err(e) => app.session.notify(e, true),
         }
     }
+    let st = &app.ui.models3d;
+    if own.is_none()
+        && st.planted
+        && ui
+            .button(tl!("Watch Them Grow"))
+            .on_hover_text(tl!("Plays the time slider year by year from the first planting to 15 years after the last"))
+            .clicked()
+    {
+        let [a, b] = years(st.planted_years);
+        let r = app
+            .run("time.set", json!({"start": a.to_string(), "end": (b + 15).to_string(), "unit": "year"}))
+            .and_then(|_| app.run("time.goTo", json!({"step": 0})))
+            .and_then(|_| crate::timebar::play(app));
+        if let Err(e) = r {
+            app.session.notify(e, true);
+        }
+    }
+}
+
+/// The first and last planting year, in order.
+fn years(y: (f64, f64)) -> [i64; 2] {
+    let (a, b) = (y.0.round() as i64, y.1.round() as i64);
+    [a.min(b), a.max(b)]
 }
 
 fn rgb32(c: [f64; 3]) -> Color32 {

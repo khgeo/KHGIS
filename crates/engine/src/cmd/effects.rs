@@ -40,7 +40,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .when(need_points)
-            .params(r#"{"layer"?, "model"?: "rice"|"cashew"|"mango"|"tamarind"|"sugarPalm"|"coconut"|"pine"|"cassava"|"bokChoy"|"tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "growth"?: number|text|null (a grown plant's growth: rice's stage, germ, leaf, tiller, elong, boot, flower, milk, mature or stubble, or 0 to 8; a cashew's age in years; cassava's or bok choy's growth, 0 to 1 or a percentage), "growthField"?: a field of each point's growth|null, "variety"?: 1 to 64 different trees of a built-in plant on the layer, each grown, turned and sized its own way|null (null: four), "mesh"?: null (drops an imported model: the built-in ones again)} → the model. Rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava and bokChoy are grown as Rupa 3D Studio grows them"#),
+            .params(r#"{"layer"?, "model"?: "rice"|"cashew"|"mango"|"tamarind"|"sugarPalm"|"coconut"|"pine"|"cassava"|"bokChoy"|"tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "growth"?: number|text|null (a grown plant's growth: rice's stage, germ, leaf, tiller, elong, boot, flower, milk, mature or stubble, or 0 to 8; a cashew's age in years; cassava's or bok choy's growth, 0 to 1 or a percentage), "growthField"?: a field of each point's growth|null, "variety"?: 1 to 64 different trees of a built-in plant on the layer, each grown, turned and sized its own way|null (null: four), "plantedField"?: a date or year field of when each point was planted|null (the plants then grow with the map's time slider: a cashew to its age, a crop to its days, other trees in size; not yet planted: not drawn), "mesh"?: null (drops an imported model: the built-in ones again)} → the model. Rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava and bokChoy are grown as Rupa 3D Studio grows them"#),
         C::new("layer.blend", "Layer Blend", "Style › Effects", |s, p| {
             let m = ps(p, "mode").ok_or("mode is required")?;
             let mode = Blend::from_code(m).ok_or_else(|| format!("unknown blend mode '{m}'"))?;
@@ -731,6 +731,9 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
             );
         }
     }
+    if let Some(f) = field_param(p, "plantedField")? {
+        m.planted_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
     match p.get("mesh") {
         None => {}
         Some(Value::Null) => m.mesh = None,
@@ -754,6 +757,7 @@ fn model(s: &mut Session, p: &Value) -> CmdResult {
         "model": m.kind.name(), "field": m.kind_field, "height": m.height, "heightField": m.height_field,
         "rotationField": m.rotation_field, "color": m.color.map(|c| c.hex()), "shadows": m.shadows,
         "growth": m.growth, "growthField": m.growth_field, "variety": m.variety,
+        "plantedField": m.planted_field,
     });
     let keep: PointModel = m;
     with(s, p, |l| l.model = Some(keep))?;

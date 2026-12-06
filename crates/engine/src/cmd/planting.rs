@@ -21,7 +21,7 @@ pub(crate) fn commands() -> Vec<C> {
         C::new("analysis.plantingPoints", "Planting Points", "Analyze › Workflows", planting)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "density"?: plants per hectare (in place of the spacings: 100 a hectare is 10 m by 10 m), "countField"?: a numeric field of how many plants each polygon holds (a farm of 1 ha and 40 trees: 40; its spacing from its area), "densityField"?: a numeric field of each polygon's plants per hectare, "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "growthRange"?: [lowest, highest] growth, each plant its own at random (cashews 3 to 10 years old; kept in a growth field), "variety"?: 1 to 64 different trees of the model, each grown, turned and sized its own way (layer.model's variety), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "likeModel"?: the name of one of that layer's own models (layer.modelImport with add), "name"?: the new layer's} → the new point layer and how many points"#),
+            .params(r#"{"layer": polygons (fields, orchards, plantations), "spacing"?: metres between plants in a row (0.1 to 1,000; 0.25 by default, a rice hill's), "rowSpacing"?: metres between rows (the spacing by default), "density"?: plants per hectare (in place of the spacings: 100 a hectare is 10 m by 10 m), "countField"?: a numeric field of how many plants each polygon holds (a farm of 1 ha and 40 trees: 40; its spacing from its area), "densityField"?: a numeric field of each polygon's plants per hectare, "angle"?: degrees the rows run, clockwise from north (90 by default: east–west; "auto": along each polygon's longest side), "stagger"?: bool (every other row shifted half a spacing, as triangular planting), "jitter"?: 0 to 0.5 of a spacing at random, "seed"?: number, "model"?: a model for the new layer (rice, cashew, mango, sugarPalm, coconut, cassava, bokChoy…), "growth"?: its growth (a rice stage, a cashew's age…), "growthRange"?: [lowest, highest] growth, each plant its own at random (cashews 3 to 10 years old; kept in a growth field), "variety"?: 1 to 64 different trees of the model, each grown, turned and sized its own way (layer.model's variety), "planted"?: when the plants went in, a date or year (2018, "2018-06-01"), or [from, to] each plant its own at random (kept in a planted date field; the trees then grow with the map's time slider, layer.model's plantedField), "like"?: a point layer whose 3D model the new points take (an imported one too: Rupa 3D Studio's), "likeModel"?: the name of one of that layer's own models (layer.modelImport with add), "name"?: the new layer's} → the new point layer and how many points"#),
     ]
 }
 
@@ -170,6 +170,7 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
                 .ok_or("variety is 1 to 64 different trees")?,
         ),
     };
+    let planted = planted_range(p.get("planted"))?;
     let jitter = num("jitter", 0.0, 0.5, 0.0)?;
     let auto = matches!(p.get("angle"), Some(Value::String(a)) if a.eq_ignore_ascii_case("auto"));
     let angle = if auto { 0.0 } else { num("angle", -360.0, 360.0, 90.0)? };
@@ -188,6 +189,9 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
         vec![Field::new("polygon", FieldType::Integer), Field::new("row", FieldType::Integer), Field::new("plant", FieldType::Integer)];
     if growth_range.is_some() {
         fields.push(Field::new("growth", FieldType::Double));
+    }
+    if planted.is_some() {
+        fields.push(Field::new("planted", FieldType::Date));
     }
     let mut ds = Dataset::new(name, GeometryType::Point, fields);
     let mut no_count = 0usize;
@@ -279,6 +283,10 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
                         if let Some((a, b)) = growth_range {
                             attrs.push(Attr::Float(((a + (b - a) * rng.next()) * 10.0).round() / 10.0));
                         }
+                        if let Some((a, b)) = planted {
+                            let d = a + ((b - a + 1) as f64 * rng.next()).floor() as i64;
+                            attrs.push(rustgis_data::Date::from_days(d.min(b)).map_or(Attr::Null, Attr::Date));
+                        }
                         ds.push(Some(Geometry::Point(plane.back(x, y))), attrs);
                     }
                     k += 1;
@@ -323,6 +331,9 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(v) = variety {
             mp["variety"] = json!(v);
         }
+        if planted.is_some() {
+            mp["plantedField"] = json!("planted");
+        }
         s.run("layer.model", &mp)?;
     }
     if let Some(m) = like
@@ -333,14 +344,48 @@ fn planting(s: &mut Session, p: &Value) -> CmdResult {
     Ok(json!({"layer": nid, "points": n, "model": model}))
 }
 
+/// The first and last day (days from 1970) of a planting: one date, a year (its whole year) or a
+/// [from, to] of either.
+fn planted_range(v: Option<&Value>) -> Result<Option<(i64, i64)>, String> {
+    const BAD: &str = "planted is a date or year (2018, \"2018-06-01\"), or [from, to] of them";
+    let one = |v: &Value| -> Option<(i64, i64)> {
+        let year = |y: i64| {
+            let a = rustgis_data::Date::from_ymd(y, 1, 1)?;
+            let b = rustgis_data::Date::from_ymd(y, 12, 31)?;
+            Some((i64::from(a.days()), i64::from(b.days())))
+        };
+        match v {
+            Value::Number(n) => n.as_i64().filter(|y| (1000..=3000).contains(y)).and_then(year),
+            Value::String(t) => {
+                let t = t.trim();
+                match t.parse::<i64>() {
+                    Ok(y) if (1000..=3000).contains(&y) => year(y),
+                    Ok(_) => None,
+                    Err(_) => rustgis_data::Date::parse(t).map(|d| (i64::from(d.days()), i64::from(d.days()))),
+                }
+            }
+            _ => None,
+        }
+    };
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(a)) => match a.as_slice() {
+            [x, y] => {
+                let (a, b) = (one(x).ok_or(BAD)?, one(y).ok_or(BAD)?);
+                Ok(Some((a.0.min(b.0), a.1.max(b.1))))
+            }
+            _ => Err(BAD.into()),
+        },
+        Some(v) => one(v).map(Some).ok_or_else(|| BAD.into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Farms of different sizes, each with its own count of trees: a hectare of 40 cashews
-    /// grows about 40, of ten different builds, each of its own age.
-    #[test]
-    fn farms_fill_with_their_own_counts_of_different_trees() {
+    /// Three farms: a hectare of 40 trees, 4 ha of 400 and a small one of none.
+    fn farms() -> Session {
         let mut s = Session::new(crate::Project::default());
         let farm = |x: f64, w: f64, n: i64| {
             let (dx, dy) = (w / (111_320.0 * 11.55_f64.to_radians().cos()), w / 111_320.0);
@@ -348,6 +393,14 @@ mod tests {
         };
         let fc = json!({"type": "FeatureCollection", "features": [farm(0.0, 100.0, 40), farm(0.01, 200.0, 400), farm(0.02, 50.0, 0)]});
         s.run("layer.addDataText", &json!({"fileName": "farms.geojson", "text": fc.to_string(), "name": "Farms"})).unwrap();
+        s
+    }
+
+    /// Farms of different sizes, each with its own count of trees: a hectare of 40 cashews
+    /// grows about 40, of ten different builds, each of its own age.
+    #[test]
+    fn farms_fill_with_their_own_counts_of_different_trees() {
+        let mut s = farms();
         let mark = s.notice_mark();
         let out = s
             .run(
@@ -375,6 +428,32 @@ mod tests {
         assert!((450..=560).contains(&n), "about 525 on 5.25 ha: {n}");
         assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "variety": 99})).is_err());
         assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "growthRange": [5]})).is_err());
+    }
+
+    #[test]
+    fn farms_planted_over_years_grow_with_the_slider() {
+        let mut s = farms();
+        let out = s
+            .run("analysis.plantingPoints", &json!({"layer": "Farms", "countField": "trees", "model": "cashew", "planted": [2015, 2020]}))
+            .unwrap();
+        let id = out["layer"].as_u64().unwrap() as u32;
+        let l = s.map().layer(id).unwrap();
+        let pi = l.dataset.field_index("planted").unwrap();
+        let (lo, hi) = (rustgis_data::Date::from_ymd(2015, 1, 1).unwrap(), rustgis_data::Date::from_ymd(2020, 12, 31).unwrap());
+        let mut years = std::collections::BTreeSet::new();
+        for r in 0..l.dataset.features.len() {
+            match l.dataset.value(r, pi) {
+                Attr::Date(d) => {
+                    assert!(d.days() >= lo.days() && d.days() <= hi.days());
+                    years.insert(d.ymd().0);
+                }
+                v => panic!("{v:?}"),
+            }
+        }
+        assert!(years.len() > 3, "{years:?}");
+        assert_eq!(l.model.as_ref().unwrap().planted_field.as_deref(), Some("planted"));
+        assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "planted": "soon"})).is_err());
+        assert!(s.run("analysis.plantingPoints", &json!({"layer": "Farms", "planted": [2015]})).is_err());
     }
 
     #[test]

@@ -6,6 +6,12 @@
 //!
 //! Every model is built y up in metres as Rupa builds it, then turned to the map's axes (x east,
 //! y north, z up), standing on the ground at its point.
+//!
+//! Cashew, mango and tamarind trees wear Rupa's photographs, as Rupa's own trees do: their leaves
+//! are cards of a photographed twig (cut out of its white background), a cashew's new red leaves a
+//! photographed flush, and their trunks and limbs photographed bark. The pictures are packed in
+//! one image (`assets/plants.png`, photos by YAM Sarath from Rupa 3D Studio), decoded once and
+//! shared by every tree grown.
 
 use rustgis_data::mesh3d::Mesh3d;
 
@@ -100,12 +106,73 @@ impl Rng {
     }
 }
 
-/// Corners with their colours, and triangles.
+/// The trees' pictures, packed in one: a part of it by its pixels (left, top, right, bottom).
+mod pictures {
+    use std::sync::{Arc, OnceLock};
+
+    static PNG: &[u8] = include_bytes!("../assets/plants.png");
+
+    pub(super) type Rect = [u32; 4];
+    pub(super) const CASHEW_TWIG: Rect = [4, 0, 380, 315];
+    pub(super) const CASHEW_FLUSH: Rect = [384, 24, 768, 315];
+    pub(super) const MANGO_TWIG: Rect = [0, 338, 300, 615];
+    pub(super) const TAMARIND_TWIG: Rect = [304, 315, 596, 615];
+    pub(super) const CASHEW_BARK: Rect = [600, 320, 684, 470];
+    pub(super) const MANGO_BARK: Rect = [684, 320, 768, 470];
+    /// A white square: what a triangle of colour alone points at.
+    pub(super) const WHITE: [u32; 2] = [752, 608];
+
+    /// The pictures, decoded once: width, height and pixels.
+    pub(super) fn get() -> Option<&'static (u32, u32, Arc<[u8]>)> {
+        static P: OnceLock<Option<(u32, u32, Arc<[u8]>)>> = OnceLock::new();
+        P.get_or_init(|| {
+            let img = image::load_from_memory_with_format(PNG, image::ImageFormat::Png).ok()?.to_rgba8();
+            Some((img.width(), img.height(), img.into_raw().into()))
+        })
+        .as_ref()
+    }
+}
+
+/// A part of the pictures as 0 to 1 across and down: (left, top, right, bottom).
+fn rect_uv(r: pictures::Rect) -> [f32; 4] {
+    match pictures::get() {
+        Some(&(w, h, _)) => [r[0] as f32 / w as f32, r[1] as f32 / h as f32, r[2] as f32 / w as f32, r[3] as f32 / h as f32],
+        None => [0.0; 4],
+    }
+}
+
+/// What a tree wears: its twig card, its new leaves' card and its bark (each `None` for colour).
+#[derive(Clone, Copy, Default)]
+struct Dress {
+    twig: Option<pictures::Rect>,
+    flush: Option<pictures::Rect>,
+    bark: Option<pictures::Rect>,
+}
+
+fn dress(p: Plant) -> Dress {
+    if pictures::get().is_none() {
+        return Dress::default();
+    }
+    match p {
+        Plant::Cashew => {
+            Dress { twig: Some(pictures::CASHEW_TWIG), flush: Some(pictures::CASHEW_FLUSH), bark: Some(pictures::CASHEW_BARK) }
+        }
+        Plant::Mango => Dress { twig: Some(pictures::MANGO_TWIG), flush: None, bark: Some(pictures::MANGO_BARK) },
+        Plant::Tamarind => Dress { twig: Some(pictures::TAMARIND_TWIG), flush: None, bark: Some(pictures::MANGO_BARK) },
+        _ => Dress::default(),
+    }
+}
+
+/// Corners with their colours, and triangles, each with its corners on the pictures (and how
+/// light it is) when it wears one.
 #[derive(Default)]
 struct Mb {
     p: Vec<V>,
     c: Vec<V>,
     t: Vec<[u32; 3]>,
+    tuv: Vec<Option<([[f32; 2]; 3], f32)>>,
+    /// The bark the next tubes wear: its part of the pictures.
+    bark: Option<[f32; 4]>,
 }
 
 impl Mb {
@@ -119,6 +186,28 @@ impl Mb {
     }
     fn tri(&mut self, a: u32, b: u32, c: u32) {
         self.t.push([a, b, c]);
+        self.tuv.push(None);
+    }
+    fn tri_uv(&mut self, a: u32, b: u32, c: u32, uv: [[f32; 2]; 3], light: f32) {
+        self.t.push([a, b, c]);
+        self.tuv.push(Some((uv, light)));
+    }
+
+    /// A card of picture part `r` (0 to 1): its bottom middle (the twig's stem) at `p`, reaching
+    /// `l` along `d`, `w` wide across `side`; and a second across it, so it shows from every side.
+    fn card(&mut self, p: V, d: V, side: V, l: f64, w: f64, col: V, r: [f32; 4], light: f32) {
+        let normal = unit(cross(d, side));
+        for across in [side, normal] {
+            let tip = add(p, mul(d, l));
+            let (a, b) = (mul(across, w / 2.0), mul(across, -w / 2.0));
+            let i0 = self.v(add(p, b), col);
+            let i1 = self.v(add(p, a), col);
+            let i2 = self.v(add(tip, a), col);
+            let i3 = self.v(add(tip, b), col);
+            let (u0, v0, u1, v1) = (r[0], r[1], r[2], r[3]);
+            self.tri_uv(i0, i1, i2, [[u0, v1], [u1, v1], [u1, v0]], light);
+            self.tri_uv(i0, i2, i3, [[u0, v1], [u1, v0], [u0, v0]], light);
+        }
     }
 
     /// A tube from `a` to `b`, `r0` to `r1` round, `seg` sides.
@@ -172,12 +261,36 @@ impl Mb {
             }
         }
         let seg32 = seg as u32;
+        // Bark: around the tube once across its picture, along it a picture's height for each
+        // two rounds (each band starting where the last ended, back at the top past the bottom).
+        let mut pos = 0.0f64;
         for i in 0..n as u32 - 1 {
+            let (iu, iv) = (i as usize, i as usize + 1);
+            let r = (rad.get(iu).copied().unwrap_or(0.01) + rad.get(iv).copied().unwrap_or(0.01)).max(1e-4) / 2.0;
+            let step = len(sub(pts[iv], pts[iu])) / (2.0 * std::f64::consts::TAU * r);
+            let step = step.min(1.0);
+            let (mut a0, mut a1) = (pos, pos + step);
+            if a1 > 1.0 {
+                (a0, a1) = (0.0, step);
+            }
+            pos = a1;
             for j in 0..seg32 {
                 let j2 = (j + 1) % seg32;
                 let (a, b, c, d) = (base + i * seg32 + j, base + (i + 1) * seg32 + j, base + i * seg32 + j2, base + (i + 1) * seg32 + j2);
-                self.tri(a, c, b);
-                self.tri(c, d, b);
+                match self.bark {
+                    Some(bk) => {
+                        let u = |k: u32| bk[0] + (bk[2] - bk[0]) * k as f32 / seg as f32;
+                        let v = |t: f64| bk[1] + (bk[3] - bk[1]) * t as f32;
+                        let (ua, ub) = (u(j), u(j + 1));
+                        let (va, vb) = (v(a0), v(a1));
+                        self.tri_uv(a, c, b, [[ua, va], [ub, va], [ua, vb]], 1.0);
+                        self.tri_uv(c, d, b, [[ub, va], [ub, vb], [ua, vb]], 1.0);
+                    }
+                    None => {
+                        self.tri(a, c, b);
+                        self.tri(c, d, b);
+                    }
+                }
             }
         }
     }
@@ -256,7 +369,7 @@ impl Mb {
     /// The model: turned to the map's axes, each triangle in its corners' mean colour.
     fn done(self) -> Mesh3d {
         let positions = self.p.iter().map(|p| [p[0] as f32, -p[2] as f32, p[1].max(0.0) as f32]).collect();
-        let colors = self
+        let colors: Vec<[u8; 4]> = self
             .t
             .iter()
             .map(|t| {
@@ -269,7 +382,30 @@ impl Mb {
                 ]
             })
             .collect();
-        Mesh3d { positions, triangles: self.t, colors, skin: None }
+        let skin = match pictures::get() {
+            Some((w, h, rgba)) if self.tuv.iter().any(Option::is_some) => {
+                let q = |x: f32| (x.clamp(0.0, 1.0) * 65535.0).round() as u16;
+                let white = [q(pictures::WHITE[0] as f32 / *w as f32), q(pictures::WHITE[1] as f32 / *h as f32)];
+                let mut uvs = Vec::with_capacity(self.t.len());
+                let mut tints = Vec::with_capacity(self.t.len());
+                for (i, t) in self.tuv.iter().enumerate() {
+                    match t {
+                        Some((uv, light)) => {
+                            uvs.push(uv.map(|c| [q(c[0]), q(c[1])]));
+                            let l = (light * 255.0).clamp(0.0, 255.0) as u8;
+                            tints.push([l, l, l, 255]);
+                        }
+                        None => {
+                            uvs.push([white; 3]);
+                            tints.push(colors.get(i).copied().unwrap_or([255; 4]));
+                        }
+                    }
+                }
+                Some(rustgis_data::mesh3d::Skin { width: *w, height: *h, rgba: rgba.clone(), uvs, tints })
+            }
+            _ => None,
+        };
+        Mesh3d { positions, triangles: self.t, colors, skin }
     }
 }
 
@@ -485,6 +621,15 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
     let mut r = Rng(seed.wrapping_mul(7919).wrapping_add(17));
     let mut s = species(plant);
     let mut mb = Mb::default();
+    // Rupa's photographs, unless the design gives the leaves or bark a colour of its own.
+    let mut dr = dress(plant);
+    if tw.leaf.is_some() {
+        (dr.twig, dr.flush) = (None, None);
+    }
+    if tw.bark.is_some() {
+        dr.bark = None;
+    }
+    mb.bark = dr.bark.map(rect_uv);
     if tw != Tweak::default() {
         for n in s.kids.iter_mut().filter(|n| **n > 0) {
             *n = ((*n as f64) * tw.branching).round().clamp(1.0, 60.0) as usize;
@@ -587,24 +732,42 @@ fn tree_with(plant: Plant, age: f64, seed: u32, tw: Tweak) -> Mesh3d {
             }
         }
         if b.lv == s.levels || (b.lv + 1 == s.levels && s.leaf_also) {
-            let n = s.leaf_n;
             let size = s.leaf_size * if plant == Plant::Cashew { k.max(0.5) } else { 1.0 };
+            // A twig card holds several leaves: fewer, larger cards than single leaves.
+            let n = if dr.twig.is_some() { (s.leaf_n * 2).div_ceil(3).max(2) } else { s.leaf_n };
             for _ in 0..n {
                 let (ap, ad, _) = at(s.leaf_start + (1.0 - s.leaf_start) * r.next());
                 let axis = rotate(perp(ad), ad, r.next() * std::f64::consts::TAU);
                 let ld = unit(rotate(ad, axis, s.leaf_ang * (0.6 + 0.6 * r.next())));
                 let side = unit(cross(ld, axis));
                 let j = 0.85 + 0.3 * r.next();
-                mb.leaf(ap, ld, side, size, size * 0.55, mul(s.leaf, j));
+                match dr.twig {
+                    Some(twig) => {
+                        let aspect = f64::from(twig[2] - twig[0]) / f64::from((twig[3] - twig[1]).max(1));
+                        let l = size * 1.7;
+                        mb.card(ap, ld, side, l, l * aspect, mul(s.leaf, j), rect_uv(twig), (0.8 + 0.2 * j) as f32);
+                    }
+                    None => mb.leaf(ap, ld, side, size, size * 0.55, mul(s.leaf, j)),
+                }
             }
             if b.lv == s.levels {
                 let (tp, td, _) = at(1.0);
                 // A cashew's new leaves come in red at its twigs' tips.
                 if r.next() < flush {
-                    for q in 0..4 {
-                        let axis = rotate(perp(td), td, q as f64 * 1.57);
-                        let ld = unit(rotate(td, axis, 0.6));
-                        mb.leaf(tp, ld, unit(cross(ld, axis)), size * 0.8, size * 0.45, [0.62, 0.24, 0.16]);
+                    match dr.flush {
+                        Some(fl) => {
+                            let axis = perp(td);
+                            let aspect = f64::from(fl[2] - fl[0]) / f64::from((fl[3] - fl[1]).max(1));
+                            let l = size * 1.3;
+                            mb.card(tp, td, unit(cross(td, axis)), l, l * aspect, [0.62, 0.24, 0.16], rect_uv(fl), 1.0);
+                        }
+                        None => {
+                            for q in 0..4 {
+                                let axis = rotate(perp(td), td, q as f64 * 1.57);
+                                let ld = unit(rotate(td, axis, 0.6));
+                                mb.leaf(tp, ld, unit(cross(ld, axis)), size * 0.8, size * 0.45, [0.62, 0.24, 0.16]);
+                            }
+                        }
                     }
                 }
                 tips.push((tp, td));
@@ -995,6 +1158,38 @@ pub fn grow(plant: Plant, growth: f64, variant: u32) -> Mesh3d {
     }
 }
 
+/// Whether `plant` grows by its age (a cashew's years, a crop's days from sowing); others grow in
+/// size with it ([`size_at_age`]).
+pub fn grows_by_age(plant: Plant) -> bool {
+    matches!(plant, Plant::Cashew | Plant::Rice | Plant::Cassava | Plant::BokChoy)
+}
+
+/// The growth of `plant` `age` years after planting: a cashew's age (in steps, so a farm of many
+/// ages grows a few trees, not one each), rice's stage (a stage a fortnight, stubble after four
+/// months), cassava's share of its ten months and bok choy's of its six weeks.
+pub fn growth_at_age(plant: Plant, age: f64) -> f64 {
+    let a = if age.is_finite() { age.max(0.0) } else { 0.0 };
+    let days = a * 365.2425;
+    match plant {
+        Plant::Cashew => {
+            const STEPS: [f64; 17] = [1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 40.0];
+            STEPS.iter().rev().find(|s| a >= **s).copied().unwrap_or(1.0)
+        }
+        Plant::Rice => (days / 15.0).floor().clamp(0.0, 8.0),
+        Plant::Cassava => ((days / 300.0).clamp(0.05, 1.0) * 10.0).round() / 10.0,
+        Plant::BokChoy => ((days / 45.0).clamp(0.05, 1.0) * 10.0).round() / 10.0,
+        _ => 8.0,
+    }
+}
+
+/// The share of its grown height a tree or palm stands at `age` years after planting (from a
+/// tenth to all of it by about fifteen years), in steps of a twentieth.
+pub fn size_at_age(age: f64) -> f64 {
+    let a = if age.is_finite() { age.max(0.0) } else { 15.0 };
+    let k = (1.0 - (-(a + 0.3) / 5.0).exp()).clamp(0.08, 1.0);
+    (k * 20.0).round().max(1.0) / 20.0
+}
+
 /// The build of tree `variant` (from the fifth): its own share of branches, leaves, leaf size and
 /// gnarl, each within about a fifth of the species'.
 fn variant_tweak(variant: u32) -> Tweak {
@@ -1048,6 +1243,40 @@ mod tests {
             tree(Plant::Cashew, 6.0, 7 + 2 * 97).triangles.len(),
             "the first four as before"
         );
+    }
+
+    /// Cashews, mangoes and tamarinds wear Rupa's photographs, every tree the same one picture.
+    #[test]
+    fn photographed_trees_share_one_picture() {
+        let a = grow(Plant::Cashew, 6.0, 1);
+        let b = grow(Plant::Mango, 0.0, 9);
+        let (sa, sb) = (a.skin.as_ref().expect("a cashew's skin"), b.skin.as_ref().expect("a mango's skin"));
+        assert!(std::sync::Arc::ptr_eq(&sa.rgba, &sb.rgba), "one picture, held once");
+        assert_eq!((sa.uvs.len(), sa.tints.len()), (a.triangles.len(), a.triangles.len()));
+        assert_eq!(sa.rgba.len(), (sa.width * sa.height * 4) as usize);
+        // Cut out: the twig's corner is a hole, its middle has leaves.
+        let t = rect_uv(pictures::CASHEW_TWIG);
+        assert!(sa.sample(t[0] + 0.002, t[1] + 0.002)[3] < rustgis_data::mesh3d::Skin::CUT);
+        assert!(sa.uvs.iter().any(|u| u[0] != u[1]), "photographed triangles");
+        // A rice field and a design of its own leaf colour stay colours alone.
+        assert!(grow(Plant::Rice, 5.0, 0).skin.is_none());
+        let red = design(Plant::Cashew, 6.0, 1, Tweak { leaf: Some([0.8, 0.1, 0.1]), bark: Some([0.3, 0.2, 0.1]), ..Tweak::default() });
+        assert!(red.skin.is_none());
+    }
+
+    #[test]
+    fn age_grows_in_steps() {
+        assert_eq!(growth_at_age(Plant::Cashew, 0.2), 1.0);
+        assert_eq!(growth_at_age(Plant::Cashew, 6.4), 6.0);
+        assert_eq!(growth_at_age(Plant::Cashew, 99.0), 40.0);
+        assert_eq!(growth_at_age(Plant::Rice, 0.0), 0.0);
+        assert_eq!(growth_at_age(Plant::Rice, 50.0 / 365.2425), 3.0);
+        assert_eq!(growth_at_age(Plant::Rice, 2.0), 8.0, "stubble");
+        assert_eq!(growth_at_age(Plant::BokChoy, 1.0), 1.0);
+        assert!(size_at_age(0.0) < 0.2 && size_at_age(5.0) > 0.5 && size_at_age(30.0) == 1.0);
+        let sizes: std::collections::BTreeSet<u64> = (0..400).map(|d| (size_at_age(f64::from(d) / 10.0) * 20.0) as u64).collect();
+        assert!(sizes.len() <= 20, "few sizes, few meshes");
+        assert!(size_at_age(f64::NAN) == 1.0 && growth_at_age(Plant::Cashew, f64::NAN) == 1.0);
     }
 
     #[test]

@@ -42,8 +42,9 @@ pub struct Skin {
     pub width: u32,
     pub height: u32,
     /// Its pixels, RGBA (not premultiplied). Alpha under [`Skin::CUT`] is a hole (a leaf
-    /// card's background); a triangle without a picture points at its white corner.
-    pub rgba: Vec<u8>,
+    /// card's background); a triangle without a picture points at its white corner. Shared:
+    /// the many trees grown from one set of pictures hold it once.
+    pub rgba: std::sync::Arc<[u8]>,
     /// Each triangle's corners on it, 0 to [`u16::MAX`] across and down.
     pub uvs: Vec<[[u16; 2]; 3]>,
     /// Each triangle's colour its picture is multiplied by (the material's and its corners').
@@ -383,7 +384,7 @@ impl Mesh3d {
                 let tints =
                     (0..m).map(|k| rest.get(m * 12 + k * 4..m * 12 + k * 4 + 4).map_or([255; 4], |t| [t[0], t[1], t[2], t[3]])).collect();
                 if let Some((width, height, rgba)) = png_rgba(png) {
-                    mesh.skin = Some(Skin { width, height, rgba, uvs, tints });
+                    mesh.skin = Some(Skin { width, height, rgba: rgba.into(), uvs, tints });
                 }
             }
         }
@@ -402,7 +403,7 @@ const SKIN_MARK: [u8; 4] = *b"SKN1";
 
 /// A skin's pixels as a PNG.
 fn skin_png(skin: &Skin) -> Option<Vec<u8>> {
-    let img = image::RgbaImage::from_raw(skin.width, skin.height, skin.rgba.clone())?;
+    let img = image::RgbaImage::from_raw(skin.width, skin.height, skin.rgba.to_vec())?;
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())
@@ -1018,7 +1019,7 @@ fn skin_of(glb: &Glb, pictures: &[(usize, bool)], painted: &[Painted]) -> Option
                 }
             }
         }
-        return Some(Skin { width: atlas.width(), height: atlas.height(), rgba: atlas.into_raw(), uvs, tints });
+        return Some(Skin { width: atlas.width(), height: atlas.height(), rgba: atlas.into_raw().into(), uvs, tints });
     }
 }
 
@@ -1111,7 +1112,7 @@ mod tests {
             skin: Some(Skin {
                 width: w,
                 height: h,
-                rgba,
+                rgba: rgba.into(),
                 uvs: vec![[[q(0.0), q(1.0)], [q(1.0), q(1.0)], [q(1.0), q(0.0)]], [[q(0.0), q(1.0)], [q(1.0), q(0.0)], [q(0.0), q(0.0)]]],
                 tints: vec![[255; 4]; 2],
             }),

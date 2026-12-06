@@ -246,6 +246,11 @@ pub struct PointModel {
     /// were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variety: Option<u32>,
+    /// A field of when each plant was planted (a date or a year): each grows to its age at the
+    /// time slider's moment (today without one), so a cashew planted in 2020 stands a year old in
+    /// 2021 and six in 2026; one not planted yet stands nowhere. Overrides the growth field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planted_field: Option<String>,
 }
 
 /// The most different trees of a kind one layer grows.
@@ -305,6 +310,7 @@ impl Default for PointModel {
             mesh: None,
             meshes: Vec::new(),
             variety: None,
+            planted_field: None,
         }
     }
 }
@@ -316,6 +322,32 @@ pub struct ModelColumns {
     pub height: Option<usize>,
     pub rotation: Option<usize>,
     pub growth: Option<usize>,
+    pub planted: Option<usize>,
+}
+
+/// Milliseconds in an average year.
+const YEAR_MS: f64 = 365.2425 * 86_400_000.0;
+
+/// The moment `v` (a date, a date and time, a year or a date's text), milliseconds since 1970.
+pub fn moment(v: &rustgis_data::Value) -> Option<f64> {
+    use rustgis_data::Value as V;
+    let day = |d: rustgis_data::Date| f64::from(d.days()) * 86_400_000.0;
+    match v {
+        V::Date(d) => Some(day(*d)),
+        V::DateTime(t) => Some(t.micros() as f64 / 1000.0),
+        V::Int(y) if (1000..=3000).contains(y) => rustgis_data::Date::from_ymd(*y, 1, 1).map(day),
+        V::Float(y) if (1000.0..=3000.0).contains(y) => {
+            rustgis_data::Date::from_ymd(y.floor() as i64, 1, 1).map(|d| day(d) + y.fract() * YEAR_MS)
+        }
+        V::Text(t) => {
+            let t = t.trim();
+            if let Ok(y) = t.parse::<i64>() {
+                return (1000..=3000).contains(&y).then(|| rustgis_data::Date::from_ymd(y, 1, 1).map(day)).flatten();
+            }
+            rustgis_data::Date::parse(t).map(day).or_else(|| rustgis_data::DateTime::parse(t).map(|d| d.micros() as f64 / 1000.0))
+        }
+        _ => None,
+    }
 }
 
 /// The most metres a model stands.
@@ -347,7 +379,15 @@ impl PointModel {
             height: f(&self.height_field),
             rotation: f(&self.rotation_field),
             growth: f(&self.growth_field),
+            planted: f(&self.planted_field),
         }
+    }
+
+    /// Point `row`'s age in years at `clock` (milliseconds since 1970) when the layer has a
+    /// planted field: negative before it was planted; `None` without one or a date it can read.
+    pub fn age_at(&self, ds: &rustgis_data::Dataset, row: usize, c: ModelColumns, clock: f64) -> Option<f64> {
+        let at = moment(ds.value(row, c.planted?))?;
+        Some((clock - at) / YEAR_MS)
     }
 
     /// Point `row`'s height (metres) when the layer or its field sets one.
@@ -521,6 +561,20 @@ pub fn parts(kind: ModelKind, height: f64, turn: f64, color: Option<Rgba>) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn planting_moments_read_from_dates_years_and_text() {
+        use rustgis_data::{Date, Value as V};
+        let jan = |y| f64::from(Date::from_ymd(y, 1, 1).unwrap().days()) * 86_400_000.0;
+        assert_eq!(moment(&V::Int(2018)), Some(jan(2018)));
+        assert_eq!(moment(&V::Text("2018".into())), Some(jan(2018)));
+        assert_eq!(moment(&V::Date(Date::from_ymd(2018, 1, 1).unwrap())), Some(jan(2018)));
+        assert_eq!(moment(&V::Text(" 2018-01-01 ".into())), Some(jan(2018)));
+        assert!(moment(&V::Float(2018.5)).is_some_and(|m| m > jan(2018) && m < jan(2019)));
+        assert_eq!(moment(&V::Int(7)), None, "a count, not a year");
+        assert_eq!(moment(&V::Text("soon".into())), None);
+        assert_eq!(moment(&V::Null), None);
+    }
 
     #[test]
     fn models_stand_as_high_as_asked() {
