@@ -71,7 +71,9 @@ const ESRI_LULC: &[(u32, &str)] = &[
 /// The official colours of a land cover product's classes (ESA WorldCover 2021's legend; Esri |
 /// Impact Observatory's 10 m annual land cover's), by class value.
 fn official_colour(classes: &[(u32, &str)], v: u32) -> Option<&'static str> {
-    let wc = std::ptr::eq(classes, WORLDCOVER);
+    // By what the table holds: a `const` is copied where it is used, so two uses needn't share an
+    // address, and comparing pointers took ESA's classes for Esri's.
+    let wc = classes == WORLDCOVER;
     Some(match (wc, v) {
         (true, 10) => "#006400",
         (true, 20) => "#FFBB22",
