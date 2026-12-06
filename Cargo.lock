@@ -5419,6 +5419,7 @@ name = "rustgis-map"
 version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
+ "image",
  "roxmltree",
  "rustgis-data",
  "rustgis-geom",
