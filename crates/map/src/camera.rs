@@ -36,7 +36,8 @@ pub const ISO_PITCH: f64 = 54.735_610_317_245_35;
 /// The isometric bearing nearest `bearing`: one of the four corners (45°, 135°, 225°, 315°).
 pub fn iso_bearing(bearing: f64) -> f64 {
     let b = if bearing.is_finite() { bearing } else { 0.0 };
-    normalize_bearing(((b - 45.0) / 90.0).round() * 90.0 + 45.0)
+    // Halfway between two corners (north up) takes the clockwise one: from the south-west.
+    normalize_bearing(((b - 45.0) / 90.0 + 0.5).floor() * 90.0 + 45.0)
 }
 /// How far a tilted view reaches, as a multiple of the camera's distance from the centre: past
 /// it (a sixteenth of the centre's scale) is sky.
