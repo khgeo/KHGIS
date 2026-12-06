@@ -512,6 +512,7 @@ raster.change before after band? method? name? ran?
 raster.classAreas layer band?
 raster.classNames layer names colors? colorsByName?
 raster.classify layer classes? method? minClasses? iterations? bands? name? ran?
+raster.classifyLibrary layer classes? method? maxAngle? maxDistance? name?
 raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? library? place? name? ran?
 raster.clusterStats layer image bands? examples?
 raster.contours layer interval? band? index? name?
@@ -544,6 +545,7 @@ raster.rotation layer? angle
 raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
 raster.setDefaultStyle fromLayer? layer? ramp? invert? stretch? low? high? n? resampling? reset?
 raster.sieve layer minPixels? majority? name? ran?
+raster.signatureLibrary action? signatures? layer? training? classField? points? name? source? csv?
 raster.signatures layer training classField bands?
 raster.spectral layer lon? lat? points? zone?
 raster.splitCluster layer image value classes? bands? name?

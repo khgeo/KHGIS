@@ -410,6 +410,8 @@ pub struct State {
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
+    /// The spectral signature library's card (Classify).
+    pub speclib: crate::speclibui::LibState,
 }
 
 impl Default for State {
@@ -503,6 +505,7 @@ impl Default for State {
             relief_ex: 0.0,
             results: Vec::new(),
             log: Vec::new(),
+            speclib: Default::default(),
         }
     }
 }
@@ -2770,10 +2773,11 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         });
         crate::rsclasses::clusters_ui(app, ui);
     });
+    crate::speclibui::library_section(app, ui, 3, &image, classified);
     let st = &app.ui.rslab;
     let ready = !image.is_empty()
         && if st.training_from_map { !st.training_map.is_empty() } else { !st.training.is_empty() && !st.class_field.is_empty() };
-    section(ui, &t, 3, "Supervised: training data", has && !ready && !classified, supervised, |ui| {
+    section(ui, &t, 4, "Supervised: training data", has && !ready && !classified, supervised, |ui| {
         {
             let st = &mut app.ui.rslab;
             ui.horizontal_wrapped(|ui| {
@@ -2812,7 +2816,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             }
         }
     });
-    section(ui, &t, 4, "Supervised: classify", ready && !classified, supervised, |ui| {
+    section(ui, &t, 5, "Supervised: classify", ready && !classified, supervised, |ui| {
         {
             let st = &mut app.ui.rslab;
             let current = CLASSIFIERS.iter().find(|c| c.0 == st.method).map_or("", |c| c.1);
@@ -2903,7 +2907,7 @@ pub(crate) fn training_result(ui: &mut Ui, v: &Value) {
 
 pub(crate) fn accuracy_section(app: &mut RustGisApp, ui: &mut Ui, rs: &[String], t: &crate::theme::Tokens) {
     let t = *t;
-    section(ui, &t, 5, "Classified map: areas and names", false, false, |ui| {
+    section(ui, &t, 6, "Classified map: areas and names", false, false, |ui| {
         pick(ui, "rslab_cmap", "Map", &mut app.ui.rslab.class_map, rs);
         let map = app.ui.rslab.class_map.clone();
         if map.is_empty() {

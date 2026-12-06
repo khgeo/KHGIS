@@ -66453,6 +66453,73 @@ fn process_stacks_and_merges_bands() {
 /// The lab's classifiers, filters, components, texture, sieve, change matrix, class areas,
 /// accuracy points and assessment run end to end on a small two-class scene.
 #[test]
+fn signature_library_classifies_without_training() {
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-speclib-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(Project::default());
+    // Left half water, right half forest, as Sentinel-2 L2A stores them (reflectance × 10,000).
+    let band = |water: u32, forest: u32| {
+        let mut out = String::new();
+        for _ in 0..10 {
+            let row: Vec<String> = (0..10).map(|c| if c < 5 { water + c } else { forest + c }.to_string()).collect();
+            out += &(row.join(" ") + "\n");
+        }
+        out
+    };
+    let mut names = Vec::new();
+    for (file, values) in [("g.asc", band(600, 500)), ("r.asc", band(400, 280)), ("n.asc", band(250, 3000)), ("s.asc", band(120, 1400))] {
+        let path = dir.join(file);
+        std::fs::write(&path, format!("ncols 10\nnrows 10\nxllcorner 104\nyllcorner 11\ncellsize 0.001\n{values}")).unwrap();
+        let id = s.run("layer.addData", &json!({"path": path})).unwrap()["layer"].as_u64().unwrap();
+        names.push(s.map().layer(id as u32).unwrap().name.clone());
+    }
+    s.run(
+        "raster.process",
+        &json!({"layer": names[0], "operation": "stack", "layers": [names[1], names[2], names[3]], "bandNames": ["B03", "Red", "nir08", "SWIR1"], "name": "img"}),
+    )
+    .unwrap();
+    let v = s.run("raster.classifyLibrary", &json!({"layer": "img", "classes": ["Water", "Forest", "Built-up"], "name": "lib"})).unwrap();
+    assert_eq!(v["scale"], 1e-4, "{v}");
+    assert_eq!(v["bands"], json!(["Green", "Red", "NIR", "SWIR1"]), "{v}");
+    let pct: Vec<(String, f64)> = v["classes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| (c["class"].as_str().unwrap().to_string(), c["percent"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(pct, vec![("Water".into(), 50.0), ("Forest".into(), 50.0), ("Built-up".into(), 0.0)], "{v}");
+    let areas = s.run("raster.classAreas", &json!({"layer": "lib"})).unwrap();
+    let classes: Vec<&str> = areas["classes"].as_array().unwrap().iter().filter_map(|c| c["class"].as_str()).collect();
+    assert!(classes.contains(&"Water") && classes.contains(&"Forest"), "{areas}");
+    // A tight angle leaves pixels like no signature unclassified.
+    let v = s
+        .run("raster.classifyLibrary", &json!({"layer": "img", "classes": ["Bare soil", "Built-up"], "maxAngle": 2, "name": "tight"}))
+        .unwrap();
+    assert_eq!(v["unclassified"]["percent"], 100.0, "{v}");
+    // Signatures saved from the image's own pixels, then used, exported and deleted.
+    let saved = s
+        .run(
+            "raster.signatureLibrary",
+            &json!({"action": "save", "layer": "img", "points": [[104.0015, 11.0055]], "name": "Speclib test pond"}),
+        )
+        .unwrap();
+    let pond = saved["signatures"].as_array().unwrap().iter().find(|x| x["name"] == "Speclib test pond").unwrap().clone();
+    assert!((pond["values"]["nir"].as_f64().unwrap() - 0.0251).abs() < 1e-6, "{pond}");
+    let v = s
+        .run("raster.classifyLibrary", &json!({"layer": "img", "classes": ["Speclib test pond", "Forest"], "method": "minDistance"}))
+        .unwrap();
+    assert_eq!(v["classes"][0]["percent"], 50.0, "{v}");
+    let csv = s.run("raster.signatureLibrary", &json!({"action": "export"})).unwrap();
+    assert!(csv["csv"].as_str().unwrap().contains("Speclib test pond,"), "{csv}");
+    s.run("raster.signatureLibrary", &json!({"action": "delete", "name": "Speclib test pond"})).unwrap();
+    assert!(s.run("raster.signatureLibrary", &json!({"action": "delete", "name": "Water"})).is_err());
+    // An image whose bands say nothing of what they measure is refused, with what to do.
+    let e = s.run("raster.classifyLibrary", &json!({"layer": names[0]})).unwrap_err();
+    assert!(e.contains("name its bands"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn remote_sensing_lab_commands_run_end_to_end() {
     let dir = std::env::temp_dir().join(format!("rustgis-engine-rslab-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

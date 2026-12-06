@@ -214,6 +214,36 @@ plot (the density of two bands' values against each other).
   **Suggest classes from hints** fills the empty boxes; **Split selected cluster into** 2–6
   re-clusters a mixed one; **Plot cluster spectra** draws their mean spectra; **Create labelled
   map** merges the clusters into their classes, named and coloured from the list.
+- **Spectral library (no training).** A spectral signature is how bright a kind of
+  surface is in each band, from blue to shortwave infrared: water is dark everywhere, plants are
+  dark in red and bright in near infrared, soil and built-up areas grow brighter towards the
+  shortwave infrared. The library keeps signatures by name and colour, and classifies an image
+  with them without drawing anything:
+  1. Pick the image in step 1 (a Sentinel-2 or Landsat download from 1 Data works as it is; the
+     bands are matched by name or wavelength — Blue, Red, NIR, SWIR1, B04, B8A, nir08… — and
+     values stored as reflectance × 10,000 are read as reflectance).
+  2. Tick the classes to look for. The chart shows their spectra: classes whose lines lie close
+     together will be mixed up.
+  3. Choose **Spectral angle (SAM)**, which compares the shape of the spectra so shade and
+     brightness don't matter (best to start with), or **Minimum distance**, which compares the
+     reflectance itself (tells dark water from bright sand, but shadows matter). With SAM,
+     **Leave unclassified beyond** an angle (8–15° is usual) leaves pixels like no signature
+     black, to show what the library is missing.
+  4. **Classify with library**: the class map is named and coloured by the signatures, with each
+     class's share of the image.
+
+  The library starts with ten **starter** signatures (water, turbid water, forest, green rice,
+  flooded paddy, shrub/grassland, bare soil, built-up, sand, cloud): typical reflectance of
+  Cambodia's lowlands in six bands, meant to get you going. Signatures from your own image fit it
+  far better — season, haze and sensor all shift a spectrum — so under **Add signatures from your
+  image**: **Save training classes** saves each class of the training polygons (step 4) with its
+  mean spectrum; **Save profile points** saves the mean of the spectral profile's points on the
+  image (Identify a pixel to add one) under the class name typed. A saved signature with a
+  starter's name takes its place. **Export CSV…** saves the library (name, colour, source and a
+  column a band) to keep or share, and **Import CSV…** reads one back, or a table of your own
+  (band columns named Blue, Green, Red, NIR, SWIR1, SWIR2 or B02, B03…). On the desktop the
+  library is kept in KHGIS's data folder for every project; in the browser it lasts until the
+  page closes, so export it. Commands: `raster.signatureLibrary` and `raster.classifyLibrary`.
 - Supervised, trained from polygons you draw (**Create training layer**, then Toggle Editing and
   Add Polygon Feature; when the polygon is finished, type its class in the form's name box) or **from a land cover map** (WorldCover or Esri
   downloaded in 1 Data): Random Forest (with each band's importance), k-Nearest Neighbours,

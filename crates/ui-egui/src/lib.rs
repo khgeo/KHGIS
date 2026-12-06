@@ -113,6 +113,7 @@ mod rsclasses;
 mod rslab;
 mod rstools;
 mod siteplan;
+mod speclibui;
 #[cfg(not(target_arch = "wasm32"))]
 mod syncmark;
 mod xray;

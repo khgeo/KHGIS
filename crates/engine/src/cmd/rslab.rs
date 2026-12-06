@@ -546,7 +546,7 @@ fn hex_color(t: &str) -> Option<rustgis_map::Rgba> {
 
 /// Draws a class raster's classes in the colours given ({"value": "#rrggbb"}); the others keep
 /// theirs (a ramp's, for a class with none yet).
-fn set_class_colors(s: &mut Session, layer: &str, colors: &serde_json::Map<String, Value>) -> Result<(), String> {
+pub(crate) fn set_class_colors(s: &mut Session, layer: &str, colors: &serde_json::Map<String, Value>) -> Result<(), String> {
     let mut given: Vec<(f64, rustgis_map::Rgba)> = Vec::new();
     for (k, v) in colors {
         let value = k.trim().parse::<f64>().map_err(|_| format!("'{k}' isn't a class value"))?;

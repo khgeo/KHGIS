@@ -1,12 +1,15 @@
 # km interface catalog: English<TAB>translation (Khmer). Untranslated strings show in English.
+(0: classify every pixel)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល)
 (expression)	(កន្សោម)
 (filtered)	(បានត្រង)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
+A CSV with a name column and a column a band (Blue, Green, Red, NIR, SWIR1, SWIR2 or B02, B03…)	CSV ដែលមានជួរឈរឈ្មោះ និងជួរឈរមួយសម្រាប់បណ្ដុំរលកនីមួយៗ (Blue, Green, Red, NIR, SWIR1, SWIR2 ឬ B02, B03…)
 A globe scene.	ទិដ្ឋភាពលើពិភពលោកជាផែនដីមូល។
 A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទាំងស្គ្រីប
+A spectral signature is how bright a surface (water, forest, rice, soil…) is in each band. Tick the classes to look for: each pixel takes the one its spectrum is most like.	ហត្ថលេខាវិសាលគម គឺកម្រិតភ្លឺនៃផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) ក្នុងបណ្ដុំរលកនីមួយៗ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវិសាលគមរបស់វាដូចជាងគេ។
 A2 landscape sheet	ក្រដាស A2 ផ្ដេក
 A2 portrait sheet	ក្រដាស A2 បញ្ឈរ
 A3 landscape sheet	ក្រដាស A3 ផ្ដេក
@@ -18,6 +21,7 @@ About plugins	អំពីកម្មវិធីបន្ថែម
 About KHGIS	អំពី KHGIS
 About KHGIS.	អំពី KHGIS។
 Add	បន្ថែម
+Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add\nData	បន្ថែម\nទិន្នន័យ
 Add ({n})	បន្ថែម ({n})
 Add a circle.	បន្ថែមរង្វង់។
@@ -188,12 +192,14 @@ Circle	រង្វង់
 Cities	ទីក្រុង
 Class	ថ្នាក់
 Class color	ពណ៌ថ្នាក់
+Class name	ឈ្មោះថ្នាក់
 Class {n} up to	ថ្នាក់ {n} រហូតដល់
 Classes	ថ្នាក់
 Classic	បុរាណ
 Classification\nTools	ឧបករណ៍\nចំណាត់ថ្នាក់
 Classification\nWizard	អ្នកជំនួយ\nចំណាត់ថ្នាក់
 Classify	ចាត់ថ្នាក់
+Classify with library	ចាត់ថ្នាក់ជាមួយបណ្ណាល័យ
 Clear	សម្អាត
 Clear\nLimits	សម្អាត\nដែនកំណត់
 Clear Filters	សម្អាតតម្រង
@@ -228,6 +234,9 @@ Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
 Command Search	ស្វែងរកពាក្យបញ្ជា
 Common scales	មាត្រដ្ឋានទូទៅ
 Compare	ប្រៀបធៀប
+Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
+Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
+Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
 Completed	បានបញ្ចប់
 Confirm uninstall	បញ្ជាក់ការលុបចេញ
 Connections	ការតភ្ជាប់
@@ -296,7 +305,9 @@ Definition Query…	សំណួរកំណត់…
 degrees, minutes and seconds	ដឺក្រេ នាទី និងវិនាទី
 Delete	លុប
 Delete Element	លុបធាតុ
+Delete every saved signature: only the starters stay	លុបហត្ថលេខាដែលបានរក្សាទុកទាំងអស់៖ នៅសល់តែតម្លៃចាប់ផ្ដើម
 Delete selected rows	លុបជួរដែលបានជ្រើស
+Delete this signature	លុបហត្ថលេខានេះ
 Delimited Text…	អត្ថបទមានសញ្ញាបំបែក…
 Desktop and command line only	សម្រាប់កុំព្យូទ័រ និងបន្ទាត់ពាក្យបញ្ជាតែប៉ុណ្ណោះ
 Details	ព័ត៌មានលម្អិត
@@ -338,6 +349,7 @@ Duplicate	ចម្លងស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
 Dynamic Picture	រូបភាពថាមវន្ត
 e.g. 0, 255, -9999	ឧ. 0, 255, -9999
+Each class of the training polygons (Supervised: training data) is saved with its mean spectrum	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល (មានការត្រួតពិនិត្យ៖ ទិន្នន័យបណ្ដុះបណ្ដាល) ត្រូវបានរក្សាទុកជាមួយវិសាលគមមធ្យម
 East	កើត
 Edges	គែម
 Edit	កែសម្រួល
@@ -367,6 +379,7 @@ Every {n} min	រៀងរាល់ {n} នាទី
 Existing Template	គំរូដែលមានស្រាប់
 Explode	បំបែកជាផ្នែក
 Export	នាំចេញ
+Export CSV…	នាំចេញ CSV…
 Export\nFeatures	នាំចេញ\nធាតុ
 Export\nLayout	នាំចេញ\nប្លង់
 Export\nMap	នាំចេញ\nផែនទី
@@ -497,6 +510,7 @@ Image…	រូបភាព…
 Imperial	ខ្នាតអង់គ្លេស
 Import	នាំចូល
 Import Bookmarks…	នាំចូលចំណាំ…
+Import CSV…	នាំចូល CSV…
 Import Keyboard Shortcuts…	នាំចូលផ្លូវកាត់ក្ដារចុច…
 Import Layout…	នាំចូលប្លង់…
 Import Presentation	នាំចូលបទបង្ហាញ
@@ -542,6 +556,7 @@ Item Pop-ups	ផ្ទាំងលេចព័ត៌មាន
 Jobs	ការងារ
 Join	ភ្ជាប់
 Keep Tool	រក្សាឧបករណ៍
+Kept: {where}	រក្សាទុកនៅ៖ {where}
 Keyboard\nShortcuts	ផ្លូវកាត់\nក្ដារចុច
 Keyboard Shortcuts	ផ្លូវកាត់ក្ដារចុច
 Keyboard shortcuts.	ផ្លូវកាត់ក្ដារចុច។
@@ -575,6 +590,8 @@ Layout name	ឈ្មោះប្លង់
 Layouts	ប្លង់
 Learn	រៀន
 Learning\nResources	ធនធាន\nសិក្សា
+Leave unclassified beyond	ទុកមិនចាត់ថ្នាក់ ហួសពី
+Left out (too few bands in common): {names}	ទុកចោល (បណ្ដុំរលករួមតិចពេក)៖ {names}
 Legend	តារាងសម្គាល់
 Length	ប្រវែង
 Let the assistant hand tasks to agents on this computer	អនុញ្ញាតឲ្យជំនួយការប្រគល់កិច្ចការទៅភ្នាក់ងារនៅលើកុំព្យូទ័រនេះ
@@ -612,6 +629,7 @@ Log In to {name}…	ចូលទៅ {name}…
 Log In…	ចូល…
 Log Out	ចាកចេញ
 Long dash	ដាច់វែង
+Look for this class	រកថ្នាក់នេះ
 Lower Priority	បន្ថយអាទិភាព
 Magnifier	កែវពង្រីក
 Major Lakes	បឹងធំៗ
@@ -655,6 +673,7 @@ Miles	ម៉ាយល៍
 Min	អប្បបរមា
 Min %	អប្បបរមា %
 Min must be less than Max	អប្បបរមាត្រូវតូចជាងអតិបរមា
+Minimum distance	ចម្ងាយអប្បបរមា
 Mobile Map	ផែនទីទូរស័ព្ទ
 Model	ម៉ូដែល
 Model\nBuilder	អ្នកបង្កើត\nម៉ូដែល
@@ -849,6 +868,7 @@ Raster Layer	ស្រទាប់រ៉ាស្ទ័រ
 Raster layer	ស្រទាប់រ៉ាស្ទ័រ
 Read	អាន
 Read and write files on this computer	អាន និងសរសេរឯកសារនៅលើកុំព្យូទ័រនេះ
+read as reflectance × 10,000	អានជាការឆ្លុះ × 10,000
 Read the map's layers and features	អានស្រទាប់ និងធាតុរបស់ផែនទី
 Reading in place…	កំពុងអាននៅនឹងកន្លែង…
 Reading the file's layers…	កំពុងអានស្រទាប់របស់ឯកសារ…
@@ -912,10 +932,13 @@ Save as Default	រក្សាទុកជាលំនាំដើម
 Save as Python Script…	រក្សាទុកជាស្គ្រីប Python…
 Save as {name}	រក្សាទុកជា {name}
 Save changes to {name}?	រក្សាទុកការផ្លាស់ប្ដូរទៅ {name}?
+Save every signature as a CSV file, to keep or share	រក្សាទុកហត្ថលេខាទាំងអស់ជាឯកសារ CSV ដើម្បីរក្សាទុក ឬចែករំលែក
 Save Layout File	រក្សាទុកឯកសារប្លង់
+Save profile points	រក្សាទុកចំណុចប្រវត្តិរូប
 Save project	រក្សាទុកគម្រោង
 Save to GeoPackage…	រក្សាទុកទៅ GeoPackage…
 Save to PostGIS…	រក្សាទុកទៅ PostGIS…
+Save training classes	រក្សាទុកថ្នាក់បណ្ដុះបណ្ដាល
 Saved keys	សោដែលបានរក្សាទុក
 Saved keys unavailable	សោដែលបានរក្សាទុកមិនអាចប្រើបាន
 Saved password	ពាក្យសម្ងាត់ដែលបានរក្សាទុក
@@ -998,7 +1021,9 @@ Source	ប្រភព
 Source coordinate system	ប្រព័ន្ធកូអរដោនេប្រភព
 South	ត្បូង
 Spectral Analysis	ការវិភាគវិសាលគម
+Spectral angle (SAM)	មុំវិសាលគម (SAM)
 Spectral indices	សន្ទស្សន៍វិសាលគម
+Spectral library (no training)	បណ្ណាល័យវិសាលគម (គ្មានបណ្ដុះបណ្ដាល)
 Speed Display	បង្ហាញល្បឿន
 Split the widest class	បំបែកថ្នាក់ធំបំផុត
 SQL	SQL
@@ -1014,6 +1039,7 @@ Start	ចាប់ផ្ដើម
 Start angle	មុំចាប់ផ្ដើម
 Start With	ចាប់ផ្ដើមជាមួយ
 Start-up	ការចាប់ផ្ដើម
+Starter (typical values)	តម្លៃចាប់ផ្ដើម (តម្លៃធម្មតា)
 Statistics	ស្ថិតិ
 Status	ស្ថានភាព
 Std. Dev.	គម្លាតស្តង់ដារ
@@ -1063,18 +1089,22 @@ Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
 The layer's strokes	ខ្សែរបស់ស្រទាប់
+The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
 The reply stopped before completion; no actions were run.	ចម្លើយបានឈប់មុនពេលបញ្ចប់ គ្មានសកម្មភាពណាត្រូវបានដំណើរការទេ។
 The saved sign-in changed. Select your account again.	ការចូលគណនីដែលបានរក្សាទុកបានផ្លាស់ប្ដូរ។ សូមជ្រើសគណនីរបស់អ្នកម្ដងទៀត។
 The sign-in expired or was revoked. Sign in again.	ការចូលគណនីបានផុតកំណត់ ឬត្រូវបានដកហូត។ សូមចូលម្ដងទៀត។
 The start-up project {path} didn't open: {error}	គម្រោងចាប់ផ្ដើម {path} មិនអាចបើកបាន៖ {error}
 The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
+The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 Theme	ស្បែក
+Thermal	កម្ដៅ
 Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
 this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ
 This map has no layers yet.	ផែនទីនេះមិនទាន់មានស្រទាប់ទេ។
 This plugin can:	កម្មវិធីបន្ថែមនេះអាច៖
 This request uses an unsupported capability. Check the parameter and change the request.	សំណើនេះប្រើសមត្ថភាពដែលមិនគាំទ្រ។ សូមពិនិត្យប៉ារ៉ាម៉ែត្រ ហើយកែសំណើ។
 Thumbnail	រូបតូច
+Tick two classes or more.	ធីកថ្នាក់ពីរ ឬច្រើនជាងនេះ។
 Tile layer has changed; search again	ស្រទាប់ក្រឡាបានផ្លាស់ប្ដូរ សូមស្វែងរកម្ដងទៀត
 Tile Layer Properties	លក្ខណសម្បត្តិស្រទាប់ក្រឡា
 Tiles	ក្រឡា
@@ -1110,6 +1140,7 @@ Type	ប្រភេទ
 Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
 Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
 Unbind From Time Slider	ផ្ដាច់ពីអូសពេលវេលា
+Unclassified	មិនបានចាត់ថ្នាក់
 Undo	មិនធ្វើវិញ
 Undo {action}	មិនធ្វើវិញ {action}
 Ungroup	បំបែកក្រុម

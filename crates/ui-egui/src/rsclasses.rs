@@ -218,7 +218,7 @@ pub fn read_classes_csv(text: &str) -> Result<Vec<ClassDef>, String> {
 }
 
 /// Saves text where the user picks (on the desktop), or downloads it (in the browser).
-fn save_text(app: &mut RustGisApp, name: &str, text: String) {
+pub(crate) fn save_text(app: &mut RustGisApp, name: &str, text: String) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let ext = name.rsplit('.').next().unwrap_or("csv");

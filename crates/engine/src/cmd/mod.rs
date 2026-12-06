@@ -71,6 +71,7 @@ pub mod sharing;
 mod similar;
 pub mod siteplan;
 pub mod sources;
+pub mod speclib;
 pub mod sql;
 pub mod stac;
 pub mod stac_area;
@@ -159,6 +160,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(planting::commands());
     v.extend(siteplan::commands());
     v.extend(library::commands());
+    v.extend(speclib::commands());
     v.extend(roads::commands());
     v.extend(catalogs::commands());
     v.extend(webdata::commands());
