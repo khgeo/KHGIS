@@ -8755,10 +8755,10 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                 .height(420.0)
                 .show_ui(ui, |ui| {
                     for (id, name, _) in rustgis_engine::cmd::raster::RELIEF_LOOKS {
-                        if ui.selectable_label(current.as_deref() == Some(name), tl!(name)).clicked() {
-                            if let Err(e) = app.run("raster.reliefLook", json!({"layer": l.id, "look": id})) {
-                                app.session.notify(e, true);
-                            }
+                        if ui.selectable_label(current.as_deref() == Some(name), tl!(name)).clicked()
+                            && let Err(e) = app.run("raster.reliefLook", json!({"layer": l.id, "look": id}))
+                        {
+                            app.session.notify(e, true);
                         }
                     }
                     ui.separator();
