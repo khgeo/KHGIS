@@ -42242,7 +42242,8 @@ fn the_isometric_view_and_style() {
     assert_eq!(out["labelledLayers"].as_u64(), Some(labelled.len() as u64));
     assert!(s.map().camera.isometric && s.map().view.effects.edges);
     for id in labelled {
-        assert!(s.map().layer(id).unwrap().labels.classes.iter().any(|c| c.background.is_some()));
+        let labels = &s.map().layer(id).unwrap().labels;
+        assert!(labels.default.background.is_some() && labels.classes.iter().all(|c| c.background.is_some()));
     }
     s.run("map.viewMode", &json!({"mode": "global"})).unwrap();
     assert!(s.run("map.isometric", &json!({"on": true})).is_err());

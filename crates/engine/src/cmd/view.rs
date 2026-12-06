@@ -127,13 +127,22 @@ fn isometric_style(s: &mut Session, p: &Value) -> CmdResult {
     }
     let mut boxed = 0usize;
     if labels {
-        let ids: Vec<u32> = s.map().layers.iter().filter(|l| l.visible && l.labels.enabled).map(|l| l.id).collect();
-        for id in ids {
-            s.run(
-                "labels.style",
-                &json!({"layer": id, "color": "#FFFFFF", "halo": false, "bold": true,
-                    "background": {"fill": "#4A5A63F0", "stroke": "#2E3A40", "strokeWidth": 0.5, "padding": [3, 1.5], "radius": 1.5}}),
-            )?;
+        // Each labelled layer's default class and its other classes, by name.
+        let layers: Vec<(u32, Vec<String>)> = s
+            .map()
+            .layers
+            .iter()
+            .filter(|l| l.visible && l.labels.enabled)
+            .map(|l| (l.id, l.labels.classes.iter().map(|c| c.name.clone()).collect()))
+            .collect();
+        for (id, classes) in layers {
+            for class in std::iter::once(None).chain(classes.into_iter().map(Some)) {
+                s.run(
+                    "labels.style",
+                    &json!({"layer": id, "class": class, "color": "#FFFFFF", "halo": false, "bold": true,
+                        "background": {"fill": "#4A5A63F0", "stroke": "#2E3A40", "strokeWidth": 0.5, "padding": [3, 1.5], "radius": 1.5}}),
+                )?;
+            }
             boxed += 1;
         }
     }
