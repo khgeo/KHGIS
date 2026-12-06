@@ -382,7 +382,7 @@ map.prevExtent
 map.projection type? lon_0? lat_1? lat_2?
 map.projections
 map.relief3d dem? layer? area? exaggeration? walls? depth? shade? shadows? strength? paper? hideOthers? pitch? bearing? hideArea?
-map.relief3dShade layer? shade? shadows? strength?
+map.relief3dShade layer? walls? shade? shadows? strength?
 map.reloadTiles name index id
 map.reloadWebLayers
 map.remove name

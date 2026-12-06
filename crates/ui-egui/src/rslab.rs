@@ -412,6 +412,8 @@ pub struct State {
     pub relief_shade: f64,
     pub relief_shadows: bool,
     pub relief_strength: f64,
+    /// The 3D block's walls.
+    pub relief_walls: [u8; 3],
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
@@ -511,6 +513,7 @@ impl Default for State {
             relief_shade: 0.6,
             relief_shadows: true,
             relief_strength: 1.0,
+            relief_walls: [0x8C, 0x7B, 0x66],
             results: Vec::new(),
             log: Vec::new(),
             speclib: Default::default(),
@@ -3696,6 +3699,21 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             .on_hover_text(tl!("Shadows cast by the hills on the land behind them"))
             .changed();
     });
+    let mut walls_changed = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("Walls"));
+        walls_changed = ui
+            .color_edit_button_srgb(&mut st.relief_walls)
+            .on_hover_text(tl!(
+                "The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them"
+            ))
+            .changed();
+        if ui.small_button(tl!("Default")).clicked() {
+            st.relief_walls = [0x8C, 0x7B, 0x66];
+            walls_changed = true;
+        }
+    });
+    let walls_hex = format!("#{:02X}{:02X}{:02X}", st.relief_walls[0], st.relief_walls[1], st.relief_walls[2]);
     let shading = (st.relief_shade, st.relief_shadows, st.relief_strength);
     let ok = st.relief_dem != st.relief_layer && !st.relief_layer.is_empty();
     let fetch_dem = st.relief_dem.is_empty();
@@ -3706,6 +3724,14 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             say(app, false, e);
         }
     }
+    let has_block = app.session.map().view.terrain.as_ref().is_some_and(|t| t.block.is_some());
+    if walls_changed
+        && has_block
+        && let Err(e) = app.run("map.relief3dShade", json!({"walls": walls_hex}))
+    {
+        say(app, false, e);
+    }
+
     if fetch_dem {
         ui.label(
             egui::RichText::new(tl!(
@@ -3735,6 +3761,7 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         q["shade"] = json!(st.relief_shade);
         q["shadows"] = json!(st.relief_shadows);
         q["strength"] = json!(st.relief_strength);
+        q["walls"] = json!(format!("#{:02X}{:02X}{:02X}", st.relief_walls[0], st.relief_walls[1], st.relief_walls[2]));
         if fetch_dem {
             return relief_dem(app, q);
         }
