@@ -514,7 +514,7 @@ raster.change before after band? method? name? ran?
 raster.classAreas layer band?
 raster.classNames layer names colors? colorsByName?
 raster.classify layer classes? method? minClasses? iterations? bands? name? ran?
-raster.classifyLibrary layer classes? method? maxAngle? maxDistance? name?
+raster.classifyLibrary layer classes? features? method? maxAngle? maxDistance? name?
 raster.classifySupervised layer training? classField? trainingRaster? method? option? perClass? bands? library? place? name? ran?
 raster.clusterStats layer image bands? examples?
 raster.contours layer interval? band? index? name?

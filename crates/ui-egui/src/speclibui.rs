@@ -15,16 +15,38 @@ use crate::rslab::{action, fresh, keep_step, now, result, say, section, start_ch
 pub struct LibState {
     pub list: Option<Value>,
     pub off: Vec<String>,
+    /// "auto" (spectral angle for bands alone, else minimum distance), "sam" or "minDistance".
     pub method: &'static str,
     pub max_angle: f64,
     pub point_name: String,
+    /// What is compared: bands, indices, temporal metrics; empty for the image's default.
+    pub kinds: Vec<&'static str>,
+    /// The image's features (`raster.signatureLibrary` "features"), for the image named.
+    pub image: Option<(String, Value)>,
+    /// The chart: "spectrum" (reflectance by band) or "year" (an index by month or season).
+    pub chart: &'static str,
+    pub index: &'static str,
 }
 
 impl Default for LibState {
     fn default() -> Self {
-        LibState { list: None, off: vec!["Cloud".into(), "Sand".into()], method: "sam", max_angle: 0.0, point_name: String::new() }
+        LibState {
+            list: None,
+            off: vec!["Cloud".into(), "Sand".into()],
+            method: "auto",
+            max_angle: 0.0,
+            point_name: String::new(),
+            kinds: Vec::new(),
+            image: None,
+            chart: "spectrum",
+            index: "ndvi",
+        }
     }
 }
+
+/// The indices a chart of the year can show.
+const INDEX_CHOICES: [(&str, &str); 7] =
+    [("ndvi", "NDVI"), ("ndwi", "NDWI"), ("mndwi", "MNDWI"), ("ndbi", "NDBI"), ("nbr", "NBR"), ("savi", "SAVI"), ("evi", "EVI")];
 
 fn colour(hex: &str) -> Color32 {
     crate::rsclasses::parse_hex(hex).map_or(Color32::GRAY, |c| Color32::from_rgb(c[0], c[1], c[2]))
@@ -108,27 +130,64 @@ fn list_ui(app: &mut RustGisApp, ui: &mut Ui, v: &Value, sigs: &[(String, String
     if let Some(name) = delete {
         library(app, json!({"action": "delete", "name": name}));
     }
-    // The signatures ticked, plotted over the bands they share.
-    let keys: Vec<(String, String)> = v["bands"]
+    chart_ui(app, ui, v, t);
+}
+
+/// The signatures ticked, charted: their reflectance by band, or an index through the year
+/// (months, else RS Lab's seasons).
+fn chart_ui(app: &mut RustGisApp, ui: &mut Ui, v: &Value, t: &crate::theme::Tokens) {
+    {
+        let st = &mut app.ui.rslab.speclib;
+        ui.horizontal_wrapped(|ui| {
+            ui.radio_value(&mut st.chart, "spectrum", tl!("Spectrum"));
+            ui.radio_value(&mut st.chart, "year", tl!("Through the year"));
+            if st.chart == "year" {
+                let current = INDEX_CHOICES.iter().find(|c| c.0 == st.index).map_or("NDVI", |c| c.1);
+                egui::ComboBox::from_id_salt("speclib_index").selected_text(current).width(80.0).show_ui(ui, |ui| {
+                    for (k, label) in INDEX_CHOICES {
+                        ui.selectable_value(&mut st.index, k, label);
+                    }
+                });
+            }
+        });
+    }
+    let st = &app.ui.rslab.speclib;
+    let shown: Vec<&Value> = v["signatures"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|b| Some((b["key"].as_str()?.to_string(), b["label"].as_str()?.to_string())))
+        .filter(|s| !st.off.iter().any(|o| Some(o.as_str()) == s["name"].as_str()))
         .collect();
-    let off = &app.ui.rslab.speclib.off;
-    let shown: Vec<&Value> =
-        v["signatures"].as_array().into_iter().flatten().filter(|s| !off.iter().any(|o| Some(o.as_str()) == s["name"].as_str())).collect();
-    let keys: Vec<&(String, String)> = keys.iter().filter(|(k, _)| shown.iter().all(|s| s["values"][k.as_str()].is_number())).collect();
-    if keys.len() >= 3 && !shown.is_empty() {
-        let bands: Vec<String> = keys.iter().map(|(_, l)| tl!(l.as_str()).to_string()).collect();
-        let series: Vec<(String, Color32, Vec<f64>)> = shown
-            .iter()
-            .map(|s| {
-                let vals = keys.iter().map(|(k, _)| s["values"][k.as_str()].as_f64().unwrap_or(0.0)).collect();
-                (s["name"].as_str().unwrap_or("").to_string(), colour(s["color"].as_str().unwrap_or("")), vals)
-            })
-            .collect();
-        crate::rsclasses::spectra_chart(ui, &bands, &series, t);
+    let (keys, labels): (Vec<String>, Vec<String>) = if st.chart == "year" {
+        let months: Vec<String> = (1..=12).map(|m| format!("m{m:02}:{}", st.index)).collect();
+        let has = |ks: &[String]| shown.iter().any(|s| ks.iter().all(|k| s["features"][k.as_str()].is_number()));
+        if has(&months) {
+            let names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            (months, names.iter().map(|n| tl!(n).to_string()).collect())
+        } else {
+            let seasons: Vec<String> = ["dry1", "dry2", "wet"].iter().map(|p| format!("{p}:{}", st.index)).collect();
+            (seasons, vec![tl!("Dec–Feb").to_string(), tl!("Mar–May").to_string(), tl!("Jun–Oct").to_string()])
+        }
+    } else {
+        let bands = ["coastal", "blue", "green", "red", "rededge1", "rededge2", "rededge3", "nir", "swir1", "swir2"];
+        let ks: Vec<String> =
+            bands.iter().filter(|b| shown.iter().any(|s| s["features"][**b].is_number())).map(|b| b.to_string()).collect();
+        let ls = ks.iter().map(|k| v["labels"][k.as_str()].as_str().unwrap_or(k).to_string()).collect();
+        (ks, ls)
+    };
+    // A line for each signature with every point.
+    let series: Vec<(String, Color32, Vec<f64>)> = shown
+        .iter()
+        .filter(|s| keys.iter().all(|k| s["features"][k.as_str()].is_number()))
+        .map(|s| {
+            let vals = keys.iter().map(|k| s["features"][k.as_str()].as_f64().unwrap_or(0.0)).collect();
+            (s["name"].as_str().unwrap_or("").to_string(), colour(s["color"].as_str().unwrap_or("")), vals)
+        })
+        .collect();
+    if keys.len() >= 3 && !series.is_empty() {
+        crate::rsclasses::spectra_chart(ui, &labels, &series, t);
+    } else {
+        ui.label(egui::RichText::new(tl!("No ticked signature has these values.")).small().weak());
     }
 }
 
@@ -198,9 +257,51 @@ fn add_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
 }
 
 fn classify_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, sigs: &[(String, String, String, bool)], t: &crate::theme::Tokens) {
+    // What the image gives, read again when the image changes.
+    if !image.is_empty() && app.ui.rslab.speclib.image.as_ref().is_none_or(|(n, _)| n != image) {
+        let v = app.run("raster.signatureLibrary", json!({"action": "features", "layer": image})).unwrap_or(Value::Null);
+        let st = &mut app.ui.rslab.speclib;
+        st.kinds = v["default"].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(kind_word).collect();
+        st.image = Some((image.to_string(), v));
+    }
+    if let Some((_, f)) = app.ui.rslab.speclib.image.as_ref().filter(|(_, f)| f.is_object()) {
+        let periods: Vec<&str> = f["periods"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let when = if periods.is_empty() {
+            tl!("one date").to_string()
+        } else {
+            crate::i18n::fmt(
+                "{n} periods ({list})",
+                &[("n", &periods.len().to_string()), ("list", &periods.iter().take(6).copied().collect::<Vec<_>>().join(", "))],
+            )
+        };
+        let line = crate::i18n::fmt(
+            "This image: {when} · {b} band, {i} index and {m} metric features",
+            &[("when", &when), ("b", &f["bands"].to_string()), ("i", &f["indices"].to_string()), ("m", &f["metrics"].to_string())],
+        );
+        ui.label(egui::RichText::new(line).small().color(t.text_dim));
+    }
     {
         let st = &mut app.ui.rslab.speclib;
         ui.horizontal_wrapped(|ui| {
+            ui.label(tl!("Compare"));
+            for (word, label, tip) in [
+                ("bands", "Bands", "Reflectance in each band (and each period of a time series)"),
+                ("indices", "Indices", "NDVI, NDWI, MNDWI, NDBI, NBR, SAVI and EVI, of each period"),
+                ("metrics", "Temporal metrics", "Each index's maximum, minimum, mean, amplitude and standard deviation through the year"),
+            ] {
+                let mut on = st.kinds.contains(&word);
+                if ui.checkbox(&mut on, tl!(label)).on_hover_text(tl!(tip)).changed() {
+                    if on {
+                        st.kinds.push(word);
+                    } else {
+                        st.kinds.retain(|k| *k != word);
+                    }
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.radio_value(&mut st.method, "auto", tl!("Automatic"))
+                .on_hover_text(tl!("Spectral angle for bands alone, minimum distance when indices or metrics are compared"));
             ui.radio_value(&mut st.method, "sam", tl!("Spectral angle (SAM)"))
                 .on_hover_text(tl!("Compares the shape of the spectra: shade and brightness don't matter. Best to start with."));
             ui.radio_value(&mut st.method, "minDistance", tl!("Minimum distance"))
@@ -215,11 +316,14 @@ fn classify_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, sigs: &[(String, 
         }
     }
     let chosen: Vec<String> = sigs.iter().map(|s| s.0.clone()).filter(|n| !app.ui.rslab.speclib.off.contains(n)).collect();
-    let can = !image.is_empty() && chosen.len() >= 2;
+    let can = !image.is_empty() && chosen.len() >= 2 && !app.ui.rslab.speclib.kinds.is_empty();
     if action(ui, t, "Classify with library", false, can).clicked() {
         let st = &app.ui.rslab.speclib;
         let out = fresh(app, &format!("{image}_library"));
-        let mut p = json!({"layer": image, "classes": chosen, "method": st.method, "name": out});
+        let mut p = json!({"layer": image, "classes": chosen, "features": st.kinds, "name": out});
+        if st.method != "auto" {
+            p["method"] = json!(st.method);
+        }
         if st.method == "sam" && st.max_angle > 0.0 {
             p["maxAngle"] = json!(st.max_angle);
         }
@@ -230,7 +334,7 @@ fn classify_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, sigs: &[(String, 
         start_chain(app, tl!("Classifying").to_string(), steps, done);
     }
     if !can && !image.is_empty() {
-        ui.label(egui::RichText::new(tl!("Tick two classes or more.")).small().weak());
+        ui.label(egui::RichText::new(tl!("Tick two classes or more, and what to compare.")).small().weak());
     }
     if let Some(v) = result(app, "library").cloned() {
         library_result(ui, &v, t);
@@ -239,12 +343,13 @@ fn classify_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, sigs: &[(String, 
 
 /// Each class's share of the image, and the bands compared.
 fn library_result(ui: &mut Ui, v: &Value, t: &crate::theme::Tokens) {
-    let bands: Vec<&str> = v["bands"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    let mut note = crate::i18n::fmt("Compared in {bands}", &[("bands", &bands.join(", "))]);
+    let feats: Vec<&str> = v["features"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let method = if v["method"] == "sam" { tl!("spectral angle") } else { tl!("minimum distance") };
+    let mut note = crate::i18n::fmt("{n} features compared by {method}", &[("n", &feats.len().to_string()), ("method", method)]);
     if v["scale"].as_f64().is_some_and(|s| s < 1.0) {
         note.push_str(&format!(" · {}", tl!("read as reflectance × 10,000")));
     }
-    ui.label(egui::RichText::new(note).small().color(t.text_dim));
+    ui.label(egui::RichText::new(note).small().color(t.text_dim)).on_hover_text(feats.join(", "));
     let mut rows: Vec<(String, Color32, f64)> = v["classes"]
         .as_array()
         .into_iter()
@@ -273,4 +378,8 @@ fn library_result(ui: &mut Ui, v: &Value, t: &crate::theme::Tokens) {
                 .color(t.text_dim),
         );
     }
+}
+
+fn kind_word(w: &str) -> Option<&'static str> {
+    ["bands", "indices", "metrics"].into_iter().find(|k| *k == w)
 }
