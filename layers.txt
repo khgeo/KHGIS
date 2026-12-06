@@ -1,0 +1,13 @@
+/maps/mercury/mercury_simp_cyl.map MESSENGER_Color
+/maps/mercury/mercury_simp_cyl.map MESSENGER
+/maps/venus/venus_simp_cyl.map MAGELLAN
+/maps/venus/venus_simp_cyl.map MAGELLAN_color
+/maps/jupiter/io_simp_cyl.map SSI_color
+/maps/jupiter/europa_simp_cyl.map GALILEO_VOYAGER
+/maps/jupiter/ganymede_simp_cyl.map GALILEO_VOYAGER
+/maps/jupiter/callisto_simp_cyl.map GALILEO_VOYAGER
+/maps/saturn/titan_simp_cyl.map Titan_ISS_Controlled_Mosaic
+/maps/saturn/titan_simp_cyl.map Titan_HiSAR_Mosaic
+/maps/pluto/pluto_simp_cyl.map NEWHORIZONS_PLUTO_MOSAIC
+/maps/pluto/pluto_simp_cyl.map NEWHORIZONS_PLUTO_ClrSHADE
+/maps/pluto/charon_simp_cyl.map NEWHORIZONS_CHARON_MOSAIC

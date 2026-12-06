@@ -1,0 +1,745 @@
+use super::*;
+use crate::source::{Batch, Request, SourceInfo, open_path};
+use crate::{Coord, Field, FieldType, Geometry, GeometryType, Value};
+use std::path::PathBuf;
+
+/// A new, empty folder for one test's files.
+fn folder(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("rustgis-export-tests-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// Squares over Europe with every kind of attribute, and a row without geometry.
+fn squares() -> Dataset {
+    let fields = vec![
+        Field::new("name", FieldType::Text),
+        Field::new("count", FieldType::Integer),
+        Field::new("share", FieldType::Double),
+        Field::new("open", FieldType::Boolean),
+    ];
+    let mut ds = Dataset::new("squares", GeometryType::Polygon, fields);
+    for i in 0..300 {
+        let (x, y) = (-10.0 + (i % 30) as f64, 40.0 + (i / 30) as f64);
+        let ring = vec![Coord::new(x, y), Coord::new(x + 0.5, y), Coord::new(x + 0.5, y + 0.5), Coord::new(x, y + 0.5), Coord::new(x, y)];
+        let name = if i % 7 == 0 { Value::Null } else { Value::Text(format!("square {i}")) };
+        let attrs = vec![name, Value::Int(i), Value::Float(i as f64 / 3.0), Value::Bool(i % 2 == 0)];
+        ds.push_next(Some(Geometry::Polygon(vec![vec![ring]])), attrs);
+    }
+    ds.push_next(None, vec![Value::Text("no geometry".into()), Value::Int(-1), Value::Null, Value::Null]);
+    ds
+}
+
+/// What a file holds, read back whole.
+fn read_back(path: &Path) -> Dataset {
+    crate::io::read_path(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).0
+}
+
+/// A layer's features handed over `per` at a time, whatever the byte budget: for exports whose
+/// later features contradict what the first ones suggest.
+struct Runs {
+    info: SourceInfo,
+    features: Vec<Feature>,
+    per: usize,
+    /// Fails the traversal on its run numbered `fail_after` (counted from 0), on the traversal
+    /// numbered `fail_pass` if set, or on every traversal.
+    fail_after: Option<usize>,
+    fail_pass: Option<usize>,
+    passes: std::sync::atomic::AtomicUsize,
+    /// Whether it can be read a chunk at a time.
+    chunks: bool,
+    /// Rows it reports as unreadable, as a GeoPackage's bad rows are.
+    unreadable: usize,
+    /// The system it gives its features in.
+    held: Crs,
+}
+
+impl Runs {
+    /// A source of `ds`'s features, `per` a run, that can be read a chunk at a time.
+    fn new(ds: &Dataset, per: usize) -> Self {
+        let info = SourceInfo {
+            name: ds.name.clone(),
+            format: "test",
+            geometry_type: ds.geometry_type,
+            fields: ds.fields.clone(),
+            extent: ds.extent(),
+            count: Some(ds.features.len() as u64),
+            crs: "EPSG:4326".into(),
+            indexed: false,
+            notes: Default::default(),
+            zm_dropped: false,
+        };
+        Runs {
+            info,
+            features: ds.features.to_vec(),
+            per,
+            fail_after: None,
+            fail_pass: None,
+            passes: Default::default(),
+            chunks: true,
+            unreadable: 0,
+            held: Crs::LonLat,
+        }
+    }
+}
+
+impl FeatureSource for Runs {
+    fn info(&self) -> &SourceInfo {
+        &self.info
+    }
+    fn coord_crs(&self) -> Crs {
+        self.held
+    }
+    fn read(&self, _: &Request) -> Result<Batch> {
+        Ok(Batch {
+            features: self.features.clone(),
+            matched: self.features.len() as u64,
+            complete: true,
+            skipped: 0,
+            unread_dates: Vec::new(),
+            rounded_dates: Vec::new(),
+            null_text: Vec::new(),
+            notes: Default::default(),
+            not_utf8: Vec::new(),
+        })
+    }
+    fn visits_chunks(&self) -> bool {
+        self.chunks
+    }
+    fn visit_chunks(&self, _: Option<rustgis_geom::Extent>, _: usize, visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>) -> Result<Batch> {
+        let pass = self.passes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        for (n, run) in self.features.chunks(self.per).enumerate() {
+            if self.fail_after == Some(n) && self.fail_pass.is_none_or(|p| p == pass) {
+                return Err(DataError::Format("the source failed".into()));
+            }
+            visit(run.to_vec())?;
+        }
+        Ok(Batch { complete: true, matched: self.features.len() as u64, skipped: self.unreadable, ..Batch::default() })
+    }
+}
+
+/// An explicit mixed-case format selects its text writer even when the path says otherwise.
+#[test]
+fn an_explicit_export_format_ignores_case_and_the_filename() {
+    let d = folder("explicit-format");
+    let mut ds = Dataset::new("places", GeometryType::Point, vec![Field::new("name", FieldType::Text)]);
+    ds.push_next(Some(Geometry::Point(Coord::new(1.0, 2.0))), vec![Value::Text("place".into())]);
+    let src = Runs::new(&ds, 1);
+    for format in ["CSV", "GeOjSoN"] {
+        let path = d.join(format!("{format}.bin"));
+        assert_eq!(write_source_as_in(&src, &ds, &path, Crs::LonLat, format).unwrap().written, 1);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("place"), "{format}: {text}");
+        if format == "GeOjSoN" {
+            assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["features"].as_array().unwrap().len(), 1);
+        } else {
+            assert_eq!(text, crate::io::to_csv(&ds).unwrap());
+        }
+    }
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+#[test]
+fn a_streamed_csv_counts_guarded_values_across_chunks() {
+    let d = folder("csv-guarded");
+    let mut ds = Dataset::new("places", GeometryType::None, vec![Field::new("value", FieldType::Text)]);
+    for value in ["-007", "-093.1445780", "=SUM(A1)"] {
+        ds.push_next(None, vec![Value::Text(value.into())]);
+    }
+    let path = d.join("places.csv");
+    let exported = write_chunks_in(&Runs::new(&ds, 1), &ds, &path, Crs::LonLat, 1).unwrap();
+    assert_eq!(exported.csv.guarded, [2]);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "value\n'-007\n-093.1445780\n'=SUM(A1)\n");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// An export in Web Mercator written a chunk at a time counts the vertices beyond 85.05° it
+/// writes at 85.05°, as it writes them: from a source that declares no extent, whose features
+/// beyond aren't in its first chunk. In longitude/latitude, or within 85.05°, it counts none.
+#[test]
+fn a_streamed_web_mercator_export_counts_what_it_writes_at_85_degrees() {
+    let d = folder("merc");
+    let mut ds = Dataset::new("polar", GeometryType::Point, vec![]);
+    for (x, y) in [(0.0, 0.0), (1.0, 10.0), (2.0, 89.0), (3.0, -90.0), (4.0, 60.0), (5.0, 86.0)] {
+        ds.push_next(Some(Geometry::Point(Coord::new(x, y))), vec![]);
+    }
+    ds.push_next(None, vec![]);
+    let mut src = Runs::new(&ds, 2);
+    src.info.extent = rustgis_geom::Extent::EMPTY;
+    for ext in ["gpkg", "fgb"] {
+        for (crs, n) in [(Crs::WebMercator, 3), (Crs::LonLat, 0)] {
+            let path = d.join(format!("polar-{}.{ext}", crs.epsg()));
+            let e = write_chunks_in(&src, &ds, &path, crs, 1).unwrap();
+            assert_eq!(e.beyond_web_mercator, n, ".{ext} in {}", crs.label());
+            // As many as the file holds at 85.05°.
+            let mut at_edge = 0;
+            let back = read_back(&path);
+            for g in back.in_lonlat().unwrap().features.iter().filter_map(|f| f.geometry.as_ref()) {
+                g.for_each_coord(|c| at_edge += usize::from((c.y.abs() - rustgis_geom::MAX_LAT).abs() < 1e-6));
+            }
+            assert_eq!(at_edge, n, ".{ext} in {}", crs.label());
+        }
+    }
+    assert_eq!(
+        crate::web_mercator_moved_note("polar.gpkg", "polar", 3),
+        Some(crate::loss::Note::loss(
+            crate::loss::LossCode::ChangedPosition,
+            "polar.gpkg: 3 vertices of polar are beyond 85.05° north or south, and written at 85.05°, where Web Mercator ends"
+        ))
+    );
+    assert_eq!(crate::web_mercator_moved_note("polar.gpkg", "polar", 0), None);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Every streamed format, from a source read in place a few features a chunk, holds what the
+/// same export of the whole layer holds, in longitude/latitude and in a projected system.
+#[test]
+fn a_streamed_export_writes_what_a_whole_export_writes() {
+    let d = folder("parity");
+    let ds = squares();
+    let mut sources: Vec<Box<dyn FeatureSource>> = Vec::new();
+    for ext in ["gpkg", "fgb", "parquet", "shp"] {
+        let p = d.join(format!("source.{ext}"));
+        crate::io::write_path(&ds, &p).unwrap();
+        sources.push(open_path(&p, None).unwrap());
+    }
+    for src in &sources {
+        let (whole, _) = crate::source::materialize(src.as_ref()).unwrap();
+        let mut layer = Dataset::new(whole.name.clone(), whole.geometry_type, whole.fields.clone());
+        layer.crs = whole.crs;
+        let format = src.info().format;
+        for ext in STREAMED {
+            let systems: &[Crs] = if crate::io::holds_a_system(ext) { &[Crs::LonLat, Crs::WebMercator] } else { &[Crs::LonLat] };
+            for &crs in systems {
+                let (a, b) =
+                    (d.join(format!("{format}-streamed-{}.{ext}", crs.epsg())), d.join(format!("{format}-whole-{}.{ext}", crs.epsg())));
+                let streamed = write_chunks_in(src.as_ref(), &layer, &a, crs, 2048).unwrap();
+                let left_out = crate::io::write_path_in(&whole, &b, crs).unwrap();
+                let what = format!("{format} to .{ext} in {}", crs.label());
+                let unfit = streamed.unfit.clone();
+                assert!(unfit.iter().all(|n| *n == 0), "{what}: {unfit:?}");
+                let utc_dates = streamed.utc_dates.clone();
+                assert!(utc_dates.iter().all(|n| *n == 0), "{what}: {utc_dates:?}");
+                let expected = Exported {
+                    written: whole.features.len() - left_out,
+                    left_out,
+                    query: Default::default(),
+                    skipped: 0,
+                    null_numbers: 0,
+                    unfit,
+                    beyond_web_mercator: 0,
+                    unplaced: 0,
+                    // Counted over the chunks as the whole layer counts it.
+                    csv: if ext == "csv" {
+                        crate::io::CsvLosses::of(&whole.features, whole.geometry_type, &whole.fields).unwrap()
+                    } else {
+                        Default::default()
+                    },
+                    text: if ext == "csv" {
+                        crate::io::TextLosses::of(&whole.features, &whole.fields, whole.geometry_type, ext, None)
+                    } else {
+                        Default::default()
+                    },
+                    unread_dates: Vec::new(),
+                    rounded_dates: Vec::new(),
+                    null_text: Vec::new(),
+                    not_utf8: Vec::new(),
+                    not_utf8_in: src.text_encoding(),
+                    utc_dates,
+                    fine_dates: if ext == "gpkg" { crate::io::fine_dates(whole.features.iter(), &whole.fields) } else { Vec::new() },
+                    written_values: if ext == "fgb" { crate::io::written_values(whole.features.iter(), &whole.fields) } else { Vec::new() },
+                    date_messages: Vec::new(),
+                    read_notes: Default::default(),
+                };
+                assert_eq!(streamed, expected, "{what}");
+                let (a, b) = (read_back(&a), read_back(&b));
+                assert_eq!((&a.fields, a.geometry_type, a.crs), (&b.fields, b.geometry_type, b.crs), "{what}");
+                assert_eq!(a.features, b.features, "{what}");
+                assert!(!a.features.is_empty(), "{what}");
+            }
+        }
+    }
+}
+
+/// Row positions span chunks, even when an entire chunk is filtered out.
+#[test]
+fn streamed_export_counts_query_omissions_across_chunks() {
+    let d = folder("query");
+    let ds = squares();
+    let src = Runs::new(&ds, 3);
+    let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+    let query = Query::compile(Some("@row_number BETWEEN 5 AND 7"), &layer).unwrap();
+    let path = d.join("export.geojson");
+    let (exported, _) = write_chunks_to(&src, &layer, &path, Crs::LonLat, &GpkgTable::default(), CHUNK_BYTES, Some(&query)).unwrap();
+    assert_eq!((exported.written, exported.query.filtered, exported.left_out), (3, ds.features.len() - 3, 0));
+    let written = read_back(&path);
+    let count_field = written.field_index("count").unwrap();
+    let counts = (0..written.features.len()).map(|row| written.value(row, count_field).clone()).collect::<Vec<_>>();
+    assert_eq!(counts, [Value::Int(4), Value::Int(5), Value::Int(6)]);
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Every chunk contributes to the loss count; a finite export remains quiet.
+#[test]
+fn nonfinite_numbers_are_counted_across_export_chunks() {
+    let d = folder("nonfinite");
+    for ext in ["geojson", "gpkg"] {
+        for lossy in [false, true] {
+            let mut ds = squares();
+            if lossy {
+                ds.features[0].attrs[2] = Value::Float(f64::NAN);
+                ds.features[1].attrs[2] = Value::Float(f64::INFINITY);
+            }
+            let src = Runs::new(&ds, 1);
+            let out = d.join(format!("numbers-{lossy}.{ext}"));
+            let exported = write_chunks_in(&src, &ds, &out, Crs::LonLat, 2048).unwrap();
+            assert_eq!(exported.null_numbers, if lossy { 2 } else { 0 });
+            let read = read_back(&out);
+            let share = read.field_index("share").unwrap();
+            if lossy {
+                assert_eq!(read.features[0].attrs[share], Value::Null);
+                assert_eq!(read.features[1].attrs[share], Value::Null);
+            } else {
+                assert_eq!(read.features[0].attrs[share], ds.features[0].attrs[2]);
+            }
+        }
+    }
+}
+
+/// A GeoPackage export decides its table from the features so far and starts again when a later
+/// one contradicts it, giving the file a whole export gives.
+#[test]
+fn a_streamed_geopackage_starts_again_when_later_features_need_another_table() {
+    let d = folder("redo");
+    let fields = vec![Field::new("n", FieldType::Integer)];
+    // Points, then a multipoint: a MULTIPOINT table.
+    let mut points = Dataset::new("points", GeometryType::Point, fields.clone());
+    for i in 0..20 {
+        let c = Coord::new(i as f64, 1.0);
+        let g = if i == 15 { Geometry::MultiPoint(vec![c, Coord::new(i as f64, 2.0)]) } else { Geometry::Point(c) };
+        points.push_next(Some(g), vec![Value::Int(i)]);
+    }
+    // An id used twice: SQLite numbers every row, as for the whole layer.
+    let mut repeated = Dataset::new("repeated", GeometryType::Point, fields);
+    for i in 0..20 {
+        repeated.push_next(Some(Geometry::Point(Coord::new(i as f64, 1.0))), vec![Value::Int(i)]);
+    }
+    let first = repeated.features.first().map(|f| f.id).unwrap();
+    if let Some(f) = repeated.features.get_mut(12) {
+        f.id = first;
+    }
+    // Both: a multipoint, then a repeated id, so the export is written three times.
+    let mut both = points.clone();
+    both.name = "both".into();
+    let first = both.features.first().map(|f| f.id).unwrap();
+    if let Some(f) = both.features.get_mut(18) {
+        f.id = first;
+    }
+    for ds in [points, repeated, both] {
+        let (a, b) = (d.join(format!("{}-streamed.gpkg", ds.name)), d.join(format!("{}-whole.gpkg", ds.name)));
+        let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+        write_chunks_in(&Runs::new(&ds, 4), &layer, &a, Crs::LonLat, 1).unwrap();
+        crate::io::write_path(&ds, &b).unwrap();
+        let types = |p: &Path| {
+            let c = rusqlite::Connection::open(p).unwrap();
+            c.query_row("SELECT geometry_type_name FROM gpkg_geometry_columns", [], |r| r.get::<_, String>(0)).unwrap()
+        };
+        assert_eq!(types(&a), types(&b), "{}", ds.name);
+        assert_eq!(read_back(&a).features, read_back(&b).features, "{}", ds.name);
+    }
+}
+
+/// A GeoPackage export whose source fails as it starts again leaves no file behind, from either
+/// pass.
+#[test]
+fn a_geopackage_export_failing_as_it_starts_again_leaves_nothing_behind() {
+    let d = folder("redo-failed");
+    let mut points = Dataset::new("points", GeometryType::Point, vec![]);
+    for i in 0..20 {
+        let c = Coord::new(i as f64, 1.0);
+        points.push_next(Some(if i == 15 { Geometry::MultiPoint(vec![c]) } else { Geometry::Point(c) }), vec![]);
+    }
+    let layer = Dataset::new("points", GeometryType::Point, vec![]);
+    let mut src = Runs::new(&points, 4);
+    (src.fail_after, src.fail_pass) = (Some(2), Some(1));
+    assert!(write_chunks_in(&src, &layer, &d.join("points.gpkg"), Crs::LonLat, 1).is_err());
+    assert_eq!(src.passes.load(std::sync::atomic::Ordering::Relaxed), 2, "the multipoint starts the export again, which then fails");
+    assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+}
+
+/// A layer that declares no geometry type is written with its first geometry's, as a whole read
+/// gives it: a point layer's CSV has coordinate columns.
+#[test]
+fn a_layer_without_a_declared_type_takes_its_first_geometrys() {
+    let d = folder("untyped");
+    let mut points = Dataset::new("points", GeometryType::Point, vec![Field::new("n", FieldType::Integer)]);
+    points.push_next(None, vec![Value::Int(0)]);
+    for i in 1..5 {
+        points.push_next(Some(Geometry::Point(Coord::new(i as f64, 2.0))), vec![Value::Int(i)]);
+    }
+    let layer = Dataset::new("points", GeometryType::None, points.fields.clone());
+    let e = write_chunks_in(&Runs::new(&points, 2), &layer, &d.join("points.csv"), Crs::LonLat, 1).unwrap();
+    let text = std::fs::read_to_string(d.join("points.csv")).unwrap();
+    assert!(text.starts_with("longitude,latitude,n"), "{text}");
+    // The export says so, for the notice of the system its columns are in (`share.exportLayer`).
+    assert!(e.csv.points);
+}
+
+/// Rows a source couldn't read are counted, so an export can say how many it left out; a clean
+/// source counts none.
+#[test]
+fn rows_a_source_couldnt_read_are_counted() {
+    let d = folder("unreadable");
+    let ds = squares();
+    let layer = Dataset::new("squares", ds.geometry_type, ds.fields.clone());
+    let mut src = Runs::new(&ds, 40);
+    let clean = write_chunks_in(&src, &layer, &d.join("clean.csv"), Crs::LonLat, 2048).unwrap();
+    assert_eq!(clean.skipped, 0);
+    src.unreadable = 3;
+    let lossy = write_chunks_in(&src, &layer, &d.join("lossy.csv"), Crs::LonLat, 2048).unwrap();
+    assert_eq!(lossy.skipped, 3);
+    assert_eq!(lossy.written, clean.written);
+}
+
+/// A failed export leaves no file, and no temporary one, behind; a file it would have replaced
+/// stays as it was.
+#[test]
+fn a_failed_streamed_export_leaves_nothing_behind() {
+    let d = folder("failed");
+    let ds = squares();
+    let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+    let mut src = Runs::new(&ds, 10);
+    src.fail_after = Some(3);
+    std::fs::write(d.join("kept.geojson"), "{}").unwrap();
+    for name in ["new.gpkg", "new.fgb", "new.parquet", "new.csv", "kept.geojson"] {
+        let path = d.join(name);
+        assert!(write_chunks_in(&src, &layer, &path, Crs::LonLat, 1).is_err(), "{name}");
+    }
+    let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(left, vec!["kept.geojson".to_string()]);
+    assert_eq!(std::fs::read_to_string(d.join("kept.geojson")).unwrap(), "{}");
+}
+
+/// Formats written from a whole layer, systems a format can't say, and sources that can't be
+/// read a chunk at a time are refused before anything is written.
+#[test]
+fn streamed_exports_refuse_what_they_cant_write() {
+    let d = folder("refused");
+    let ds = squares();
+    let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+    let src = Runs::new(&ds, 10);
+    // GeoParquet says a system by its EPSG code only: one without is refused.
+    let gnomonic = Crs::parse("+proj=gnom +lat_0=51 +lon_0=9 +datum=WGS84 +units=m +no_defs").unwrap();
+    for (name, crs) in [
+        ("out.shp", Crs::LonLat),
+        ("out.kml", Crs::LonLat),
+        ("out.geojson", Crs::WebMercator),
+        ("out.kml", Crs::WebMercator),
+        ("out.parquet", gnomonic),
+    ] {
+        assert!(write_source_in(&src, &layer, &d.join(name), crs).is_err(), "{name}");
+    }
+    let whole_only = Runs { chunks: false, ..Runs::new(&ds, 10) };
+    assert!(write_source_in(&whole_only, &layer, &d.join("out.csv"), Crs::LonLat).is_err());
+    assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+}
+
+/// A writer that panics leaves no temporary file behind either.
+#[test]
+fn a_panicking_writer_leaves_nothing_behind() {
+    let d = folder("panic");
+    let path = d.join("out.csv");
+    let r = std::panic::catch_unwind(|| crate::io::write_atomic_with(&path, |_| -> Result<()> { panic!("the writer failed") }));
+    assert!(r.is_err());
+    assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+}
+
+/// Streamed into an existing GeoPackage, an export that starts again (a multipoint, then a
+/// repeated id) rolls back what it wrote and writes the table once, as a whole export would; one
+/// whose source fails leaves the file's bytes as they were.
+#[test]
+fn a_streamed_export_into_an_existing_geopackage_starts_again_inside_its_transaction() {
+    let d = folder("redo-existing");
+    let county = d.join("county.gpkg");
+    let mut parcels = Dataset::new("parcels", GeometryType::Point, vec![]);
+    parcels.push_next(Some(Geometry::Point(Coord::new(5.0, 5.0))), vec![]);
+    crate::io::write_path(&parcels, &county).unwrap();
+    let fields = vec![Field::new("n", FieldType::Integer)];
+    let mut both = Dataset::new("both", GeometryType::Point, fields.clone());
+    for i in 0..20 {
+        let c = Coord::new(i as f64, 1.0);
+        let g = if i == 15 { Geometry::MultiPoint(vec![c, Coord::new(i as f64, 2.0)]) } else { Geometry::Point(c) };
+        both.push_next(Some(g), vec![Value::Int(i)]);
+    }
+    let first = both.features.first().map(|f| f.id).unwrap();
+    if let Some(f) = both.features.get_mut(18) {
+        f.id = first;
+    }
+    let layer = Dataset::new("both", GeometryType::Point, fields);
+    let add = GpkgTable { mode: crate::io::GpkgMode::AddTable, name: None };
+    let src = Runs::new(&both, 4);
+    let (e, table) = write_chunks_to(&src, &layer, &county, Crs::LonLat, &add, 1, None).unwrap();
+    assert_eq!(src.passes.load(std::sync::atomic::Ordering::Relaxed), 3, "written three times");
+    assert_eq!((e.written, table), (20, Some(GpkgWritten { table: "both".into(), replaced: false, dependents: vec![] })));
+    let whole = d.join("whole.gpkg");
+    crate::io::write_path(&both, &whole).unwrap();
+    let read = |p: &Path, t: &str| {
+        crate::source::open_path(p, Some(t)).unwrap().read(&Request { extent: None, limit: 100, own: None }).unwrap().features
+    };
+    assert_eq!(read(&county, "both"), read(&whole, "both"));
+    assert_eq!(read(&county, "parcels").len(), 1);
+    let c = rusqlite::Connection::open(&county).unwrap();
+    let kind: String =
+        c.query_row("SELECT geometry_type_name FROM gpkg_geometry_columns WHERE table_name = 'both'", [], |r| r.get(0)).unwrap();
+    assert_eq!(kind, "MULTIPOINT");
+    drop(c);
+    // A source failing on the second pass: nothing of the table is left.
+    let before = std::fs::read(&county).unwrap();
+    let mut layer2 = layer.clone();
+    layer2.name = "again".into();
+    let mut failing = Runs::new(&both, 4);
+    (failing.fail_after, failing.fail_pass) = (Some(2), Some(1));
+    assert!(write_chunks_to(&failing, &layer2, &county, Crs::LonLat, &add, 1, None).is_err());
+    assert_eq!(std::fs::read(&county).unwrap(), before);
+}
+
+/// A GeoParquet export writes a value its column's type can't hold as null and counts it per
+/// field, streamed or whole, and one notice names the fields; clean values give none.
+#[test]
+fn geoparquet_counts_values_written_as_null() {
+    let d = folder("parquet-unfit");
+    let mut ds = squares();
+    // Two values the Integer column can't hold, one the Boolean column can't, one text cell
+    // (always kept) and a null (not a loss).
+    ds.features[1].attrs[1] = Value::Float(2.5);
+    ds.features[2].attrs[1] = Value::Text("many".into());
+    ds.features[3].attrs[3] = Value::Text("yes".into());
+    ds.features[4].attrs[0] = Value::Int(4);
+    ds.features[5].attrs[1] = Value::Null;
+    ds.features[6].attrs[2] = Value::Float(f64::NAN);
+    let layer = Dataset::new("squares", ds.geometry_type, ds.fields.clone());
+    let streamed = write_chunks_in(&Runs::new(&ds, 40), &layer, &d.join("lossy.parquet"), Crs::LonLat, 2048).unwrap();
+    assert_eq!(streamed.unfit, vec![0, 2, 1, 1]);
+    let note = crate::source::parquet::unfit_note(&layer.fields, &streamed.unfit, "lossy.parquet").unwrap();
+    assert_eq!(
+        note.as_str(),
+        "lossy.parquet: 4 values couldn't be written as their columns' types and were written as null, in 'count', 'share', 'open'"
+    );
+    assert_eq!(note.loss, Some(crate::loss::LossCode::DroppedValue));
+    assert_eq!(crate::source::parquet::values_note(&ds, "lossy.parquet").as_ref().map(crate::loss::Note::as_str), Some(note.as_str()));
+    let back = read_back(&d.join("lossy.parquet"));
+    assert_eq!((&back.features[1].attrs[1], &back.features[3].attrs[3]), (&Value::Null, &Value::Null));
+
+    let clean = squares();
+    let streamed = write_chunks_in(&Runs::new(&clean, 40), &layer, &d.join("clean.parquet"), Crs::LonLat, 2048).unwrap();
+    assert_eq!(streamed.unfit, vec![0; 4]);
+    assert_eq!(crate::source::parquet::unfit_note(&layer.fields, &streamed.unfit, "clean.parquet"), None);
+    assert_eq!(crate::source::parquet::values_note(&clean, "clean.parquet"), None);
+    // Other formats count nothing.
+    let csv = write_chunks_in(&Runs::new(&ds, 40), &layer, &d.join("lossy.csv"), Crs::LonLat, 2048).unwrap();
+    assert!(csv.unfit.is_empty());
+    // Names and the target are flattened and bounded, so the notice stays one line in order.
+    let fields = vec![Field::new("a\u{202E}b\nc", FieldType::Integer), Field::new("x".repeat(60), FieldType::Integer)];
+    let note = crate::source::parquet::unfit_note(&fields, &[1, 1], "out\u{2028}.parquet").unwrap();
+    let want = "out .parquet: 2 values couldn't be written as their columns' types and were written as null, in 'a b c'";
+    assert_eq!(note.as_str(), format!("{want}, '{}…'", "x".repeat(40)));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// A streamed GeoPackage export of a layer holding another kind of geometry than its own writes
+/// every feature in a GEOMETRY column, as the export of the whole layer does, even when the
+/// other kind comes only in a late chunk (the export starts again for it): squares with points
+/// among them, a few features a chunk, give the same table.
+#[test]
+fn a_streamed_geopackage_of_a_mixed_layer_keeps_every_kind() {
+    let d = folder("mixed-kinds");
+    let mut mixed = squares();
+    mixed.name = "mixed".into();
+    for i in [0usize, 5, 6, 299] {
+        if let Some(f) = mixed.features.get_mut(i) {
+            f.geometry = Some(Geometry::Point(Coord::new(i as f64, 1.0)));
+        }
+    }
+    let layer = Dataset::new(mixed.name.clone(), mixed.geometry_type, mixed.fields.clone());
+    let (a, b) = (d.join("streamed.gpkg"), d.join("whole.gpkg"));
+    let streamed = write_chunks_in(&Runs::new(&mixed, 4), &layer, &a, Crs::LonLat, 1).unwrap();
+    assert_eq!((streamed.left_out, streamed.written), (0, 301));
+    assert_eq!(crate::io::write_path(&mixed, &b).unwrap(), 0);
+    let table = |p: &Path| {
+        let c = rusqlite::Connection::open(p).unwrap();
+        let kind = c.query_row("SELECT geometry_type_name FROM gpkg_geometry_columns", [], |r| r.get::<_, String>(0)).unwrap();
+        let blobs = c
+            .query_row("SELECT count(*) FROM mixed WHERE geom IS NOT NULL AND substr(hex(geom), 1, 4) = '4750'", [], |r| r.get::<_, i64>(0))
+            .unwrap();
+        (kind, blobs)
+    };
+    // Every geometry row is a GeoPackage blob: the 296 squares and the 4 points.
+    assert_eq!(table(&a), ("GEOMETRY".to_string(), 300));
+    assert_eq!(table(&b), ("GEOMETRY".to_string(), 300));
+    assert_eq!(read_back(&a).features, read_back(&b).features);
+    let points = read_back(&a).features.iter().filter(|f| matches!(f.geometry, Some(Geometry::Point(_)))).count();
+    assert_eq!(points, 4);
+    // A multipoint among them comes back a multipoint, with its members, streamed and whole.
+    let pair = Geometry::MultiPoint(vec![Coord::new(1.5, 2.5), Coord::new(3.5, 4.5)]);
+    if let Some(f) = mixed.features.get_mut(10) {
+        f.geometry = Some(pair.clone());
+    }
+    let (c, e) = (d.join("streamed-multi.gpkg"), d.join("whole-multi.gpkg"));
+    write_chunks_in(&Runs::new(&mixed, 4), &layer, &c, Crs::LonLat, 1).unwrap();
+    crate::io::write_path(&mixed, &e).unwrap();
+    for p in [&c, &e] {
+        let back = read_back(p);
+        let multis: Vec<_> =
+            back.features.iter().filter_map(|f| f.geometry.as_ref()).filter(|g| matches!(g, Geometry::MultiPoint(_))).collect();
+        assert_eq!(multis, [&pair], "{}", p.display());
+    }
+}
+
+/// A layer that declares no geometry type but carries geometry exports to the same GeoPackage
+/// streamed as whole: a table of its geometry's kind when it holds one, a GEOMETRY table when it
+/// holds several, nothing left out either way.
+#[test]
+fn a_typeless_layer_exports_the_same_geopackage_streamed_or_whole() {
+    let d = folder("typeless");
+    let mut ds = squares();
+    ds.name = "typeless".into();
+    ds.geometry_type = GeometryType::None;
+    let kind = |p: &Path| {
+        let c = rusqlite::Connection::open(p).unwrap();
+        c.query_row("SELECT geometry_type_name FROM gpkg_geometry_columns", [], |r| r.get::<_, String>(0)).unwrap()
+    };
+    let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+    for (with_point, want) in [(false, "MULTIPOLYGON"), (true, "GEOMETRY")] {
+        if with_point && let Some(f) = ds.features.get_mut(3) {
+            f.geometry = Some(Geometry::Point(Coord::new(3.0, 1.0)));
+        }
+        let (a, b) = (d.join(format!("streamed-{with_point}.gpkg")), d.join(format!("whole-{with_point}.gpkg")));
+        assert_eq!(write_chunks_in(&Runs::new(&ds, 4), &layer, &a, Crs::LonLat, 1).unwrap().left_out, 0);
+        assert_eq!(crate::io::write_path(&ds, &b).unwrap(), 0);
+        assert_eq!((kind(&a), kind(&b)), (want.to_string(), want.to_string()));
+        assert_eq!(read_back(&a).features, read_back(&b).features);
+        // Every square and the feature without geometry, which a GeoPackage keeps.
+        assert_eq!(read_back(&a).features.len(), 301);
+    }
+}
+
+/// A projected streamed GeoPackage export of a mixed layer writes every feature, projected, in a
+/// GEOMETRY column, as the whole export does.
+#[test]
+fn a_projected_streamed_geopackage_of_a_mixed_layer_keeps_every_kind() {
+    let d = folder("mixed-projected");
+    let mut mixed = squares();
+    mixed.name = "mixed".into();
+    for i in [2usize, 7] {
+        if let Some(f) = mixed.features.get_mut(i) {
+            f.geometry = Some(Geometry::Point(Coord::new(3.0, 1.0)));
+        }
+    }
+    let utm = Crs::from_epsg(32631).unwrap();
+    let layer = Dataset::new(mixed.name.clone(), mixed.geometry_type, mixed.fields.clone());
+    let (a, b) = (d.join("streamed.gpkg"), d.join("whole.gpkg"));
+    let streamed = write_chunks_in(&Runs::new(&mixed, 4), &layer, &a, utm, 1).unwrap();
+    assert_eq!((streamed.left_out, streamed.written), (0, 301));
+    assert_eq!(crate::io::write_path_in(&mixed, &b, utm).unwrap(), 0);
+    assert_eq!(read_back(&a).features, read_back(&b).features);
+    // Every feature, the one without geometry included.
+    assert_eq!(read_back(&a).features.len(), 301);
+}
+
+/// A mixed layer added as a table to an existing GeoPackage, streamed or whole, gets a GEOMETRY
+/// column holding every feature, the file's other table left as it was.
+#[test]
+fn a_mixed_layer_added_to_a_geopackage_keeps_every_kind() {
+    let d = folder("mixed-added");
+    let mut mixed = squares();
+    mixed.name = "mixed".into();
+    for i in [1usize, 298] {
+        if let Some(f) = mixed.features.get_mut(i) {
+            f.geometry = Some(Geometry::Point(Coord::new(i as f64, 1.0)));
+        }
+    }
+    let layer = Dataset::new(mixed.name.clone(), mixed.geometry_type, mixed.fields.clone());
+    let add = GpkgTable { mode: crate::io::GpkgMode::AddTable, name: None };
+    let mut other = squares();
+    other.name = "other".into();
+    other.features.truncate(3);
+    for (i, streamed) in [false, true].into_iter().enumerate() {
+        let path = d.join(format!("county-{i}.gpkg"));
+        crate::io::write_path(&other, &path).unwrap();
+        if streamed {
+            let (e, _) = write_chunks_to(&Runs::new(&mixed, 4), &layer, &path, Crs::LonLat, &add, 1, None).unwrap();
+            assert_eq!((e.left_out, e.written), (0, 301));
+        } else {
+            assert_eq!(crate::io::write_path_to(&mixed, &path, Crs::LonLat, &add).unwrap().0, 0);
+        }
+        let c = rusqlite::Connection::open(&path).unwrap();
+        let kind = |t: &str| {
+            c.query_row("SELECT geometry_type_name FROM gpkg_geometry_columns WHERE table_name = ?1", [t], |r| r.get::<_, String>(0))
+                .unwrap()
+        };
+        assert_eq!((kind("mixed"), kind("other")), ("GEOMETRY".to_string(), "MULTIPOLYGON".to_string()));
+        let rows: i64 = c.query_row("SELECT count(*) FROM mixed WHERE geom IS NOT NULL", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 300);
+    }
+}
+
+/// A source that gives its features in its own system (UTM 32N here; every source gives
+/// longitude/latitude until #2032 C2) is exported a chunk at a time from it: a GeoJSON in
+/// longitude/latitude, a GeoPackage in its own system and one in Web Mercator, which counts places
+/// past where Web Mercator ends by their latitude (a square's 5 vertices at 86° N), not by the
+/// source's northings.
+#[test]
+fn a_streamed_export_is_written_from_the_system_its_source_gives() {
+    let d = folder("held");
+    let mut lonlat = squares();
+    let ring = vec![Coord::new(9.0, 86.0), Coord::new(9.5, 86.0), Coord::new(9.5, 86.5), Coord::new(9.0, 86.5), Coord::new(9.0, 86.0)];
+    lonlat.push_next(Some(Geometry::Polygon(vec![vec![ring]])), vec![Value::Null, Value::Int(-2), Value::Null, Value::Null]);
+    let utm = Crs::Epsg(32632);
+    let ds = crate::io::project(&lonlat, utm).unwrap();
+    let layer = Dataset::new(ds.name.clone(), ds.geometry_type, ds.fields.clone());
+    let src = Runs { held: utm, ..Runs::new(&ds, 10) };
+    let first = |ds: &Dataset| match &ds.features[0].geometry {
+        Some(Geometry::Polygon(p)) => p[0][0][0],
+        g => panic!("{g:?}"),
+    };
+    let want = first(&lonlat);
+    for (name, crs, beyond) in [("out.geojson", Crs::LonLat, 0), ("own.gpkg", utm, 0), ("merc.gpkg", Crs::WebMercator, 5)] {
+        let e = write_source_in(&src, &layer, &d.join(name), crs).unwrap();
+        assert_eq!(e.written, 302, "{name}");
+        // Northings in the millions: only the square at 86° N is past 85.05°.
+        assert_eq!(e.beyond_web_mercator, beyond, "{name}");
+        let p = first(&read_back(&d.join(name)).in_lonlat().unwrap());
+        assert!((p.x - want.x).abs() < 1e-7 && (p.y - want.y).abs() < 1e-7, "{name}: {p:?} {want:?}");
+    }
+}
+
+/// A source read a chunk at a time, written to a system it holds a place that can't be given in:
+/// the feature is written without its geometry and counted, rather than failing the export; one
+/// whose places all convert counts none (#2032 C2f-4b).
+#[test]
+fn a_streamed_export_writes_a_feature_it_cant_place_without_its_geometry_and_counts_it() {
+    let d = folder("unplaced");
+    let utm = Crs::from_epsg(32631).unwrap();
+    let line = |a: (f64, f64), b: (f64, f64)| Some(Geometry::Line(vec![vec![Coord::new(a.0, a.1), Coord::new(b.0, b.1)]]));
+    for (far, want) in [(false, 0), (true, 1)] {
+        let mut ds = Dataset::new("lines", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
+        ds.push_next(line((451_000.0, 5_411_000.0), (452_000.0, 5_412_000.0)), vec![Value::Text("paris".into())]);
+        if far {
+            ds.push_next(line((451_500.0, 5_411_500.0), (1e9, 5_411_500.0)), vec![Value::Text("far east".into())]);
+        }
+        ds.held_in = utm;
+        let mut src = Runs::new(&ds, 1);
+        src.held = utm;
+        let path = d.join(format!("lines-{far}.geojson"));
+        let e = write_source_in(&src, &ds, &path, Crs::LonLat).unwrap();
+        assert_eq!((e.written, e.unplaced), (ds.features.len(), want));
+        let (back, _) = crate::io::read_path(&path).unwrap();
+        assert_eq!(back.features.iter().filter(|f| f.geometry.is_none()).count(), want);
+        // In its own system nothing is converted, and nothing is counted.
+        let e = write_source_in(&src, &ds, &d.join(format!("lines-{far}.fgb")), utm).unwrap();
+        assert_eq!((e.left_out, e.unplaced), (0, 0));
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

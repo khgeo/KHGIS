@@ -1,0 +1,1113 @@
+//! A layout as SVG: the page in millimetres, each element in a group of its own, named after it.
+//! Text, rectangles, ellipses and lines are SVG text and shapes, placed and styled as
+//! [`crate::layout::render`] draws them. Map frames and the surrounds are recorded as the PDF
+//! records them ([`crate::layout::render_drawing`]) and written as SVG ([`vectors`]): paths,
+//! glyph outlines, gradients and groups, with what is pixels by nature (rasters, tiles, a tilted
+//! or globe frame) as pictures in them. A frame whose vectors would pass the budget is a picture
+//! of that element alone, in its place.
+
+mod vectors;
+
+use std::fmt::Write as _;
+
+use rustgis_data::capped::Limit;
+use rustgis_map::Map;
+use rustgis_map::layout::{ElementKind, FontFamily, Layout, LineHead, PT_PER_MM, TextAlign, frame_camera};
+
+use crate::layout::{MAX_PIXELS, PageInfo, expand, page_geometry, record_element, render_element};
+
+/// Writes `layout` as an SVG document, pictures drawn at `dpi`, and the elements (id and name)
+/// drawn as pictures because their vectors would pass the budget. Refuses a source changed during drawing.
+pub fn layout_svg(layout: &Layout, maps: &mut [Map], dpi: f64, info: &PageInfo) -> Result<(String, Vec<(u32, String)>), String> {
+    layout_svg_within(layout, maps, dpi, info, &Limit::none())
+}
+
+/// [`layout_svg`] for a document held to `limit`, such as a download: what is made of it is held
+/// to that as it is made, element by element, and it is stopped as it passes it, which the limit
+/// then says ([`Limit::passed`]).
+pub fn layout_svg_within(
+    layout: &Layout,
+    maps: &mut [Map],
+    dpi: f64,
+    info: &PageInfo,
+    limit: &Limit,
+) -> Result<(String, Vec<(u32, String)>), String> {
+    let _budget = crate::layout::legend_budget();
+    let revisions = crate::layout::archive_revisions(layout, maps);
+    let mut source_error = None;
+    let result = layout_svg_inner(layout, maps, dpi, info, limit, &mut source_error);
+    crate::layout::finish_legends()?;
+    // A document stopped by its limit fails for that, not for being a page that couldn't be drawn.
+    if limit.passed() {
+        return Err(format!("the file passes the {} bytes it may come to", limit.most()));
+    }
+    revisions.finish_revision(
+        crate::layout::archive_revisions(layout, maps),
+        result,
+        source_error.as_deref().unwrap_or("could not draw the page; check its map sources and export size"),
+    )
+}
+
+fn layout_svg_inner(
+    layout: &Layout,
+    maps: &mut [Map],
+    dpi: f64,
+    info: &PageInfo,
+    limit: &Limit,
+    source_error: &mut Option<String>,
+) -> Option<(String, Vec<(u32, String)>)> {
+    let mut defs = vectors::Defs::default();
+    defs.limit = Some(limit);
+    let mut pictured = Vec::new();
+    let mut body = elements(layout, maps, dpi, info, &mut defs, &mut pictured, source_error)?;
+    let (pw, ph) = (layout.width, layout.height);
+    // The head (with the defs the body refers to) goes in front of the body in place: a large
+    // export's pictures are never held twice.
+    let mut s = String::new();
+    let _ = write!(
+        s,
+        concat!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+            "\n",
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" "#,
+            r#"xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" "#,
+            r#"width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">"#,
+            "\n",
+        ),
+        w = num(pw),
+        h = num(ph)
+    );
+    if !defs.text.is_empty() {
+        let _ = write!(s, "<defs>\n{}</defs>\n", defs.text);
+    }
+    // The page's colour (#2855), white unless given; its channels alone, opaque as the PNG's.
+    let paper = layout.paper.map_or_else(|| "#ffffff".to_string(), |c| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b()));
+    let _ = writeln!(s, r##"<rect width="{}" height="{}" fill="{paper}"/>"##, num(pw), num(ph));
+    let end = "</svg>\n";
+    limit.fits(s.len().saturating_add(body.len()).saturating_add(end.len())).ok()?;
+    body.insert_str(0, &s);
+    body.push_str(end);
+    Some((body, pictured))
+}
+
+/// Each visible element of `layout` as an SVG group (see the module), what they refer to added to
+/// `defs`; `None` when one can't be drawn.
+fn elements(
+    layout: &Layout,
+    maps: &mut [Map],
+    dpi: f64,
+    info: &PageInfo,
+    defs: &mut vectors::Defs,
+    pictured: &mut Vec<(u32, String)>,
+    source_error: &mut Option<String>,
+) -> Option<String> {
+    let ppp = page_geometry(layout, dpi).2 / PT_PER_MM;
+    let env = crate::layout::series_env(layout, maps);
+    let mut s = String::new();
+    // The elements drawn as pictures (past the budget): their places, filled in at the end at
+    // the resolution they share.
+    let mut as_pictures: Vec<u32> = Vec::new();
+    // What the elements kept as vectors come to: held to one page's budget, as a PDF page is.
+    let mut written = 0usize;
+    for e in layout.elements.iter().filter(|e| e.visible) {
+        // Stopped here, before the next element is drawn, once the document has passed its limit.
+        defs.fits(s.len())?;
+        let _ = writeln!(s, r#"<g id="element-{}" inkscape:label="{}" inkscape:groupmode="layer">"#, e.id, esc(&e.name));
+        // Its background first, as a shape of its own (#2257): the content drawn as a picture
+        // below leaves it out (`draw_page` draws backgrounds only on the whole page).
+        background(&mut s, e);
+        let (x, y, w, h) = (e.x, e.y, e.w, e.h);
+        match &e.kind {
+            ElementKind::Text {
+                text: t,
+                size,
+                color,
+                bold,
+                italic,
+                align,
+                letter_spacing,
+                font,
+                font_name,
+                rotation,
+                wrap,
+                valign,
+                line_spacing,
+                case,
+            } => {
+                let first = layout.first_frame().and_then(|id| layout.element(id)).and_then(|f| match &f.kind {
+                    ElementKind::MapFrame { map, center, scale, bearing, pitch, .. } => {
+                        let m = maps.iter().find(|m| m.name.eq_ignore_ascii_case(map))?;
+                        Some((m, frame_camera(m, *center, *scale, *bearing, *pitch)))
+                    }
+                    _ => None,
+                });
+                let style = crate::layout::text_style(*bold, *italic, *font, font_name.as_deref(), *align, *letter_spacing)
+                    .with_block(*valign, *line_spacing);
+                // Its tokens filled in, then its case, then, wrapped, the lines the page breaks it
+                // into (#2346), each its own line ([`crate::layout::drawn_text`]).
+                let text = crate::layout::drawn_text(expand(t, layout, info, first), *case, *wrap, w, *size, style);
+                // As the page draws it: the size in points, the block at the top, middle or bottom
+                // of the box (from the top when taller than it), lines 1.25 em times the line
+                // spacing apart, the first baseline 0.6 of the size below the block's top, lines
+                // past the frame left out.
+                let em = size.clamp(2.0, 400.0) * 1.33 / PT_PER_MM;
+                let ls = f64::from(style.line_spacing);
+                let top = y + crate::layout::text_shift(style.valign, h, em, &text, ls);
+                let (anchor, tx) = match align {
+                    TextAlign::Left => ("start", x),
+                    TextAlign::Center => ("middle", x + w / 2.0),
+                    TextAlign::Right => ("end", x + w),
+                };
+                let lines: Vec<(f64, &str)> = text
+                    .lines()
+                    .take(200)
+                    .enumerate()
+                    .map(|(i, l)| (top + em * (0.6 + 1.25 * ls * i as f64), l))
+                    .take_while(|(ly, _)| *ly <= y + h + em)
+                    .collect();
+                // A named family first (#762), quoted as CSS has it (its own backslashes and
+                // quotes escaped), then the generic one, for a viewer without it.
+                let generic = if *font == FontFamily::Serif { "serif" } else { "sans-serif" };
+                let family = match font_name {
+                    Some(n) => format!("'{}', {generic}", n.replace('\\', "\\\\").replace('\'', "\\'")),
+                    None => generic.to_string(),
+                };
+                let _ = write!(
+                    s,
+                    r#"<text x="{}" y="{}" font-family="{}" font-size="{}" font-weight="{}" font-style="{}" text-anchor="{anchor}" letter-spacing="{}"{} xml:space="preserve""#,
+                    num(tx),
+                    num(lines.first().map_or(top + em * 0.6, |l| l.0)),
+                    esc(&family),
+                    num(em),
+                    if *bold { "bold" } else { "normal" },
+                    if *italic { "italic" } else { "normal" },
+                    num(*letter_spacing * 1.33 / PT_PER_MM),
+                    paint("fill", *color),
+                );
+                // Turned about the box's centre: clockwise, as SVG's `rotate` turns on a page whose
+                // y runs down.
+                if *rotation != 0.0 {
+                    let _ = write!(s, r#" transform="rotate({} {} {})""#, num(*rotation), num(x + w / 2.0), num(y + h / 2.0));
+                }
+                s.push('>');
+                match lines.as_slice() {
+                    [(_, only)] => s.push_str(&esc(only)),
+                    many => {
+                        for (ly, l) in many {
+                            let _ = write!(s, r#"<tspan x="{}" y="{}">{}</tspan>"#, num(tx), num(*ly), esc(l));
+                        }
+                    }
+                }
+                s.push_str("</text>\n");
+            }
+            ElementKind::Rectangle { fill, outline, width, radius, dash } => {
+                let rx = radius.clamp(0.0, w.min(h) / 2.0);
+                let _ = writeln!(
+                    s,
+                    r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}"{}{}/>"#,
+                    num(x),
+                    num(y),
+                    num(w),
+                    num(h),
+                    num(rx),
+                    paint("fill", *fill),
+                    stroke(*outline, *width, dash.as_ref())
+                );
+            }
+            ElementKind::Ellipse { fill, outline, width, dash } => {
+                let _ = writeln!(
+                    s,
+                    r#"<ellipse cx="{}" cy="{}" rx="{}" ry="{}"{}{}/>"#,
+                    num(x + w / 2.0),
+                    num(y + h / 2.0),
+                    num(w / 2.0),
+                    num(h / 2.0),
+                    paint("fill", *fill),
+                    stroke(*outline, *width, dash.as_ref())
+                );
+            }
+            ElementKind::Line { color, width, dir, head, dash } => {
+                line(&mut s, dir.ends((x, y, w, h)), (*color, *width, dash.as_ref()), *head, ppp)
+            }
+            _ => {
+                // Recorded at the export's dpi and written as vectors, placed by its pixel
+                // bounds; past the budget (its own, or the page's with the elements before it), a
+                // picture of it at the pictures' resolution.
+                let mut frames = Vec::new();
+                if let Some((drawing, [ix, iy, ..], k)) = record_element(layout, e.id, maps, dpi, (info, &env), &mut frames, source_error)?
+                {
+                    let total = written.saturating_add(drawing.cost());
+                    if !drawing.overflowed() && total <= crate::vector::max_cost() {
+                        written = total;
+                        pictured.append(&mut frames);
+                        let _ =
+                            writeln!(s, r#"<g transform="translate({} {}) scale({})">"#, num(ix), num(iy), vectors::fine((1.0 / k) as f32));
+                        let (_, _, items) = drawing.finish();
+                        vectors::items(&mut s, defs, &items)?;
+                        s.push_str("</g>\n");
+                        s.push_str("</g>\n");
+                        continue;
+                    }
+                    pictured.push((e.id, e.name.clone()));
+                }
+                let place = picture_place(e.id);
+                defs.places += place.len();
+                s.push_str(&place);
+                as_pictures.push(e.id);
+            }
+        }
+        s.push_str("</g>\n");
+    }
+    defs.fits(s.len())?;
+    // The pictures, at the resolution only they share (the elements kept as vectors take none).
+    let picture_dpi = picture_dpi(layout, dpi, |e| as_pictures.contains(&e.id));
+    for id in as_pictures {
+        let mut image_tag = String::new();
+        if let Some((image, [ix, iy, iw, ih])) = render_element(layout, id, maps, picture_dpi, (info, &env), source_error)? {
+            let png = defs.picture_base64(&image, s.len())?;
+            let _ = writeln!(
+                image_tag,
+                r#"<image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" xlink:href="data:image/png;base64,{}"/>"#,
+                num(ix),
+                num(iy),
+                num(iw),
+                num(ih),
+                png
+            );
+        }
+        let place = picture_place(id);
+        if let Some(at) = s.find(&place) {
+            s.replace_range(at..at + place.len(), &image_tag);
+            defs.places = defs.places.saturating_sub(place.len());
+        }
+        defs.fits(s.len())?;
+    }
+    Some(s)
+}
+
+/// Where element `id`'s picture goes until it is drawn: a mark no SVG text holds (text is
+/// escaped, which drops control characters).
+fn picture_place(id: u32) -> String {
+    format!("\u{0}picture-{id}\u{0}")
+}
+
+/// Whether an element is drawn as an SVG element of its own (text and shapes), not recorded.
+#[cfg(test)]
+fn written_as_svg(e: &rustgis_map::layout::Element) -> bool {
+    matches!(e.kind, ElementKind::Text { .. } | ElementKind::Rectangle { .. } | ElementKind::Ellipse { .. } | ElementKind::Line { .. })
+}
+
+/// The resolution the pictures of the elements `drawn` (as pictures) are drawn at: `dpi`, unless
+/// together they would take more than twice the pixels of the page (surrounds usually sit on a map
+/// frame), in which case all of them are drawn at the resolution that fits, so many large frames
+/// don't grow the SVG without bound.
+fn picture_dpi(layout: &Layout, dpi: f64, drawn: impl Fn(&rustgis_map::layout::Element) -> bool) -> f64 {
+    let on_page = |start: f64, len: f64, page: f64| ((start + len).min(page) - start.max(0.0)).max(0.0);
+    let area: f64 = layout
+        .elements
+        .iter()
+        .filter(|e| e.visible && drawn(e))
+        .map(|e| on_page(e.x, e.w, layout.width) * on_page(e.y, e.h, layout.height))
+        .sum();
+    let k = page_geometry(layout, dpi).2;
+    let fit = (2.0 * MAX_PIXELS / (area * k * k)).sqrt();
+    if fit < 1.0 { k * fit / PT_PER_MM * 96.0 } else { dpi }
+}
+
+/// A line element as the page draws it: a shaft and a filled triangle for each head, in millimetres.
+fn line(
+    s: &mut String,
+    [(x0, y0), (x1, y1)]: [(f64, f64); 2],
+    (color, width, dash): (rustgis_map::Rgba, f64, Option<&rustgis_map::symbology::Dash>),
+    head: LineHead,
+    ppp: f64,
+) {
+    let w = (width / PT_PER_MM).max(0.5 / (ppp * PT_PER_MM));
+    let (at_start, at_end) = (matches!(head, LineHead::Start | LineHead::Both), matches!(head, LineHead::End | LineHead::Both));
+    let len = (x1 - x0).hypot(y1 - y0);
+    let heads = f64::from(u8::from(at_start) + u8::from(at_end));
+    let head_len = if heads == 0.0 || len <= 0.0 { 0.0 } else { ((6.0 + 2.5 * width) / PT_PER_MM).min(len * 0.4 / heads) };
+    let (ux, uy) = if len > 0.0 { ((x1 - x0) / len, (y1 - y0) / len) } else { (1.0, 0.0) };
+    let inset = head_len * 0.8;
+    let (sx, sy) = if at_start { (x0 + ux * inset, y0 + uy * inset) } else { (x0, y0) };
+    let (ex, ey) = if at_end { (x1 - ux * inset, y1 - uy * inset) } else { (x1, y1) };
+    let _ =
+        writeln!(s, r#"<path d="M{} {}L{} {}" fill="none"{}/>"#, num(sx), num(sy), num(ex), num(ey), stroke(color, w * PT_PER_MM, dash));
+    let half = (head_len * 0.45).max(w);
+    for ((tx, ty), (dx, dy)) in
+        [(at_start, (x0, y0), (-ux, -uy)), (at_end, (x1, y1), (ux, uy))].into_iter().filter(|h| h.0).map(|h| (h.1, h.2))
+    {
+        let (bx, by) = (tx - dx * head_len, ty - dy * head_len);
+        let _ = writeln!(
+            s,
+            r#"<path d="M{} {}L{} {}L{} {}Z"{}/>"#,
+            num(tx),
+            num(ty),
+            num(bx - dy * half),
+            num(by + dx * half),
+            num(bx + dy * half),
+            num(by - dx * half),
+            paint("fill", color)
+        );
+    }
+}
+
+/// ` stroke="…" stroke-width="…"` for an outline `width` points wide, with its
+/// `stroke-dasharray` when `dash` gives one, or `stroke="none"`.
+fn stroke(color: rustgis_map::Rgba, width: f64, dash: Option<&rustgis_map::symbology::Dash>) -> String {
+    if width > 0.0 {
+        let mut out = format!(r#"{} stroke-width="{}""#, paint("stroke", color), num(width / PT_PER_MM));
+        // The pattern in points, as the page's millimetres; SVG repeats an odd one as the page does.
+        if let Some(d) = dash {
+            let steps: Vec<String> = d.steps().iter().map(|v| num(f64::from(*v) / PT_PER_MM)).collect();
+            let _ = write!(out, r#" stroke-dasharray="{}""#, steps.join(" "));
+        }
+        out
+    } else {
+        r#" stroke="none""#.into()
+    }
+}
+
+/// An element's background (#2257) as a `<rect>`: its box grown by the padding, its corners
+/// rounded as the page rounds them (at most half the shorter side), turned with a turned text.
+fn background(s: &mut String, e: &rustgis_map::layout::Element) {
+    let Some(b) = e.background else { return };
+    let (x, y, w, h) = e.background_box();
+    let _ = write!(
+        s,
+        r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}"{}{}"#,
+        num(x),
+        num(y),
+        num(w),
+        num(h),
+        num(b.radius.min(w.min(h) / 2.0).max(0.0)),
+        paint("fill", b.fill),
+        stroke(b.outline, b.width, None)
+    );
+    if e.rotation() != 0.0 {
+        let _ = write!(s, r#" transform="rotate({} {} {})""#, num(e.rotation()), num(e.x + e.w / 2.0), num(e.y + e.h / 2.0));
+    }
+    s.push_str("/>\n");
+}
+
+/// ` fill="#rrggbb"` (or stroke), with its opacity when it isn't opaque.
+fn paint(attr: &str, c: rustgis_map::Rgba) -> String {
+    let [r, g, b, a] = c.0;
+    let mut out = format!(r##" {attr}="#{r:02x}{g:02x}{b:02x}""##);
+    if a < 255 {
+        let _ = write!(out, r#" {attr}-opacity="{}""#, num(f64::from(a) / 255.0));
+    }
+    out
+}
+
+/// A number with at most three decimals and no trailing zeros.
+fn num(v: f64) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let t = format!("{v:.3}");
+    let t = t.trim_end_matches('0').trim_end_matches('.');
+    if t == "-0" { "0".into() } else { t.into() }
+}
+
+/// Text escaped for SVG content and attributes.
+fn esc(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    for ch in t.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            // Keep text and attributes valid in XML 1.0, including hostile layout names.
+            c if (c.is_control() && c != '\t') || matches!(c, '\u{fffe}' | '\u{ffff}') => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A small page with a frame whose context is also used by surrounds.
+    fn page() -> (Layout, Vec<Map>, u32) {
+        let mut layout = Layout::new("SVG", 100.0, 80.0);
+        let kind = serde_json::from_value(serde_json::json!({"MapFrame": {
+            "map": "Map", "center": {"x": 0, "y": 0}, "scale": 100000000
+        }}))
+        .unwrap();
+        let frame = layout.add("Map", (0.0, 0.0, 100.0, 80.0), kind);
+        (layout, vec![Map::new("Map")], frame)
+    }
+
+    /// An A0 page with `n` map frames, each covering the whole page.
+    fn stacked_frames(n: usize) -> Layout {
+        let mut layout = Layout::new("A0", 841.0, 1189.0);
+        for i in 0..n {
+            let kind = serde_json::from_value(serde_json::json!({"MapFrame": {
+                "map": "Map", "center": {"x": 0, "y": 0}, "scale": 100000000
+            }}))
+            .unwrap();
+            layout.add(format!("Map {i}"), (0.0, 0.0, 841.0, 1189.0), kind);
+        }
+        layout
+    }
+
+    /// A dashed line, rectangle and ellipse are written with `stroke-dasharray`, in the page's
+    /// millimetres; solid ones without it (#1763).
+    #[test]
+    fn dashes_are_written_as_a_dasharray() {
+        use rustgis_map::layout::LineDir;
+        use rustgis_map::symbology::Dash;
+        let black = rustgis_map::Rgba::rgb(0, 0, 0);
+        let svg = |dash: Option<Dash>| {
+            let mut layout = Layout::new("SVG", 100.0, 80.0);
+            layout.add(
+                "Line",
+                (10.0, 10.0, 60.0, 6.0),
+                ElementKind::Line { color: black, width: 1.0, dir: LineDir::Horizontal, head: LineHead::End, dash },
+            );
+            layout.add(
+                "Box",
+                (10.0, 30.0, 60.0, 30.0),
+                ElementKind::Rectangle { fill: black, outline: black, width: 1.0, radius: 0.0, dash },
+            );
+            layout.add("Oval", (10.0, 65.0, 20.0, 10.0), ElementKind::Ellipse { fill: black, outline: black, width: 1.0, dash });
+            layout_svg(&layout, &mut [], 96.0, &PageInfo::default()).unwrap().0
+        };
+        assert!(!svg(None).contains("stroke-dasharray"));
+        // 4 and 2 points are 1.058 and 0.529 mm, as the width is ([`PT_PER_MM`]).
+        let dashed = svg(Dash::new(&[4.0, 2.0]));
+        assert_eq!(dashed.matches(r#"stroke-dasharray="1.058 0.529""#).count(), 3, "{dashed}");
+        // The arrowhead is filled, not stroked: no dashes on it.
+        assert!(dashed.lines().filter(|l| l.contains("Z\"")).all(|l| !l.contains("dasharray")));
+    }
+
+    /// A turned text is written with SVG's `rotate` about its box's centre (#1763); an upright one
+    /// without it, as before.
+    #[test]
+    fn a_turned_text_is_written_rotated() {
+        let svg = |turn: f64| {
+            let mut layout = Layout::new("SVG", 100.0, 80.0);
+            let mut kind = ElementKind::text("Fonte: IBGE", 10.0, rustgis_map::Rgba::rgb(0, 0, 0), false);
+            if let ElementKind::Text { rotation, .. } = &mut kind {
+                *rotation = turn;
+            }
+            layout.add("Source", (10.0, 30.0, 60.0, 10.0), kind);
+            layout_svg(&layout, &mut [], 96.0, &PageInfo::default()).unwrap().0
+        };
+        assert!(!svg(0.0).contains("rotate("));
+        assert!(svg(-90.0).contains(r#"transform="rotate(-90 40 35)">Fonte: IBGE</text>"#), "{}", svg(-90.0));
+    }
+
+    #[test]
+    fn surrounds_on_a_frame_keep_the_picture_resolution() {
+        let (mut layout, _, frame) = page();
+        layout.add(
+            "Legend",
+            (10.0, 10.0, 40.0, 30.0),
+            ElementKind::Legend {
+                frame,
+                title: "Map legend".into(),
+                all_classes: true,
+                hide_other: false,
+                show_no_data: false,
+                exclude: vec![],
+                layer_order: Default::default(),
+                columns: 1,
+                labels: Default::default(),
+                color: None,
+                text_size: rustgis_map::layout::LEGEND_TEXT_PT,
+                fit: rustgis_map::layout::LegendFit::Manual,
+                show_layer_names: rustgis_map::layout::LayerNames::Shown,
+                class_labels: Default::default(),
+                show_counts: Default::default(),
+                subtitle: Default::default(),
+                sizes: Default::default(),
+            },
+        );
+        assert_eq!(picture_dpi(&layout, 600.0, |e| !written_as_svg(e)), 600.0);
+        // A frame and an inset filling an A0 page that is already drawn at its pixel limit.
+        let layout = stacked_frames(2);
+        assert_eq!(picture_dpi(&layout, 600.0, |e| !written_as_svg(e)), 600.0);
+    }
+
+    #[test]
+    fn stacked_frames_share_the_picture_budget() {
+        let layout = stacked_frames(8);
+        let dpi = picture_dpi(&layout, 600.0, |e| !written_as_svg(e));
+        assert!(dpi < 600.0);
+        let k = page_geometry(&layout, dpi).2;
+        let pixels = 8.0 * 841.0 * 1189.0 * k * k;
+        assert!(pixels <= 2.0 * MAX_PIXELS * (1.0 + 1e-9), "{pixels} pixels");
+        assert!(pixels >= 1.99 * MAX_PIXELS, "the pictures use the budget they have: {pixels} pixels");
+        // Pictures off the page take nothing from it.
+        let mut layout = stacked_frames(8);
+        for e in layout.elements.iter_mut().skip(1) {
+            e.x = 900.0;
+        }
+        assert_eq!(picture_dpi(&layout, 600.0, |e| !written_as_svg(e)), 600.0);
+    }
+
+    #[test]
+    fn frames_and_surrounds_are_vectors_and_a_surrounds_picture_keeps_its_page_context() {
+        let (mut layout, mut maps, frame) = page();
+        let legend = layout.add(
+            "Legend",
+            (10.0, 10.0, 40.0, 30.0),
+            ElementKind::Legend {
+                frame,
+                title: "Map legend".into(),
+                all_classes: true,
+                hide_other: false,
+                show_no_data: false,
+                exclude: vec![],
+                layer_order: Default::default(),
+                columns: 1,
+                labels: Default::default(),
+                color: None,
+                text_size: rustgis_map::layout::LEGEND_TEXT_PT,
+                fit: rustgis_map::layout::LegendFit::Manual,
+                show_layer_names: rustgis_map::layout::LayerNames::Shown,
+                class_labels: Default::default(),
+                show_counts: Default::default(),
+                subtitle: Default::default(),
+                sizes: Default::default(),
+            },
+        );
+        let info = PageInfo::default();
+        let (svg, pictured) = layout_svg(&layout, &mut maps, 72.0, &info).unwrap();
+        assert!(pictured.is_empty());
+        // The frame: its land as paths, cut to the frame; the legend: its title as glyphs, no picture.
+        let element =
+            |id: u32| svg.split(&format!("<g id=\"element-{id}\"")).nth(1).unwrap().split("<g id=\"element-").next().unwrap().to_string();
+        let (map, key) = (element(frame), element(legend));
+        assert!(map.contains("clip-path=\"url(#clip") && map.matches("<path ").count() > 50, "{}", &map[..400.min(map.len())]);
+        assert!(!map.contains("data:image") && !key.contains("data:image"));
+        assert!(key.contains(r#"aria-label="Map legend""#) && key.contains("<use xlink:href=\"#glyph"));
+        assert!(svg.contains("<defs>") && svg.find("<defs>") < svg.find("<g id=\"element-"));
+        // A surround drawn as a picture (past the budget) keeps its page context and transparency.
+        let (pm, _) = render_element(&layout, legend, &mut maps, 72.0, (&info, &Default::default()), &mut None).unwrap().unwrap();
+        assert!(pm.pixels().iter().any(|p| p.alpha() == 0), "no opaque page behind the legend");
+        assert!(pm.pixels().iter().any(|p| p.alpha() > 0), "the title still uses the frame context");
+        let (mut base, mut maps, _) = page();
+        let mut expected = crate::layout::render(&base, &mut maps, 72.0, &info).unwrap();
+        assert!(pm.width() < expected.width() / 2 && pm.height() < expected.height() / 2, "only the surround's bounds are allocated");
+        let (image, [x, y, ..]) =
+            render_element(&layout, legend, &mut maps, 72.0, (&info, &Default::default()), &mut None).unwrap().unwrap();
+        let k = PT_PER_MM * 72.0 / 96.0;
+        expected.draw_pixmap(
+            (x * k).round() as i32,
+            (y * k).round() as i32,
+            image.as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            tiny_skia::Transform::identity(),
+            None,
+        );
+        base.elements.push(layout.element(legend).unwrap().clone());
+        let actual = crate::layout::render(&base, &mut maps, 72.0, &info).unwrap();
+        // Drawing onto transparency and compositing rounds the antialias coverage twice.
+        let difference = actual.data().iter().zip(expected.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        assert!(difference <= 2, "composited SVG pictures match the page within antialias rounding: {difference}");
+    }
+
+    #[test]
+    fn an_element_too_large_for_vectors_is_a_picture_and_named() {
+        use crate::vector::TEST_MAX_COST;
+        let (layout, mut maps, frame) = page();
+        TEST_MAX_COST.with(|l| l.set(Some(20_000)));
+        let result = layout_svg(&layout, &mut maps, 72.0, &PageInfo::default());
+        TEST_MAX_COST.with(|l| l.set(None));
+        let (svg, pictured) = result.unwrap();
+        assert_eq!(pictured, [(frame, "Map".to_string())]);
+        let group = svg.split(&format!("<g id=\"element-{frame}\"")).nth(1).unwrap();
+        assert!(group.contains("data:image/png;base64,"), "the frame as a picture");
+    }
+
+    #[test]
+    fn cropped_images_use_their_actual_pixel_bounds() {
+        let (mut layout, mut maps, _) = page();
+        let id = layout.add("Picture", (-5.3, 70.2, 20.7, 20.0), ElementKind::Picture { image: String::new(), source: None });
+        let info = PageInfo::default();
+        let (pm, bounds) = render_element(&layout, id, &mut maps, 36.0, (&info, &Default::default()), &mut None).unwrap().unwrap();
+        let [x, y, w, h] = bounds;
+        let k = PT_PER_MM * 36.0 / 96.0;
+        assert_eq!(x, 0.0);
+        assert!((y * k - (70.2 * k).floor()).abs() < 1e-9);
+        assert!((w * k - f64::from(pm.width())).abs() < 1e-9);
+        assert!((h * k - f64::from(pm.height())).abs() < 1e-9);
+        let (svg, _) = layout_svg(&layout, &mut maps, 36.0, &info).unwrap();
+        // Placed at its pixel bounds, as its picture would be.
+        assert!(svg.contains(&format!(r#"<g transform="translate({} {}) scale("#, num(x), num(y))), "{svg}");
+        layout.element_mut(id).unwrap().x = 110.0;
+        assert!(render_element(&layout, id, &mut maps, 36.0, (&info, &Default::default()), &mut None).unwrap().is_none());
+        assert!(layout_svg(&layout, &mut maps, 36.0, &info).is_ok(), "an off-page image is harmless");
+    }
+
+    #[test]
+    fn failed_required_map_render_fails_the_svg_export() {
+        use rustgis_data::{Dataset, GeometryType};
+        let (layout, mut maps, _) = page();
+        maps[0].add_dataset(Dataset::new("Missing", GeometryType::Point, vec![]));
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = rustgis_map::source::SourceLayer::default();
+        source.path = Some(dir.path().join("missing.shp").display().to_string());
+        maps[0].layers[0].source = Some(source);
+        assert!(layout_svg(&layout, &mut maps, 72.0, &PageInfo::default()).is_err());
+    }
+
+    /// A document held to a limit is stopped as it passes it, before what follows is drawn: here
+    /// a frame that can't be drawn, which an export that gets to it fails at.
+    #[test]
+    fn an_svg_past_its_limit_is_stopped_before_the_rest_is_drawn() {
+        use rustgis_data::{Dataset, GeometryType};
+        let (mut layout, mut maps, frame) = page();
+        let words =
+            serde_json::from_value(serde_json::json!({"Text": {"text": "word ".repeat(400), "size": 12.0, "color": [0, 0, 0, 255]}}))
+                .unwrap();
+        layout.add("Words", (0.0, 0.0, 100.0, 20.0), words);
+        // The text goes first, then the frame.
+        let at = layout.elements.iter().position(|e| e.id == frame).unwrap();
+        let moved = layout.elements.remove(at);
+        layout.elements.push(moved);
+        maps[0].add_dataset(Dataset::new("Missing", GeometryType::Point, vec![]));
+        let dir = tempfile::tempdir().unwrap();
+        let mut source = rustgis_map::source::SourceLayer::default();
+        source.path = Some(dir.path().join("missing.shp").display().to_string());
+        maps[0].layers[0].source = Some(source);
+        let info = PageInfo::default();
+        let limit = Limit::new(1000);
+        let refused = layout_svg_within(&layout, &mut maps, 72.0, &info, &limit);
+        assert!(refused.is_err() && limit.passed(), "{refused:?}");
+        let limit = Limit::new(1 << 20);
+        assert!(layout_svg_within(&layout, &mut maps, 72.0, &info, &limit).is_err() && !limit.passed());
+    }
+
+    /// The places kept for pictures until they are drawn aren't the document's: elements off the
+    /// page, which leave nothing there, don't count against its limit.
+    #[test]
+    fn an_svgs_places_for_pictures_dont_count_against_its_limit() {
+        let (mut layout, mut maps, frame) = page();
+        for _ in 0..1000 {
+            let bar = serde_json::from_value(serde_json::json!({"ScaleBar": {"frame": frame}})).unwrap();
+            layout.add("Off", (-500.0, -500.0, 60.0, 10.0), bar);
+        }
+        // After them, vectors on the page, checked against the limit item by item.
+        let bar = serde_json::from_value(serde_json::json!({"ScaleBar": {"frame": frame}})).unwrap();
+        layout.add("On", (5.0, 60.0, 60.0, 10.0), bar);
+        let info = PageInfo::default();
+        let whole = layout_svg(&layout, &mut maps, 72.0, &info).unwrap();
+        assert_eq!(layout_svg_within(&layout, &mut maps, 72.0, &info, &Limit::new(whole.0.len())).unwrap(), whole);
+    }
+
+    /// A document held to a limit fits one of its own size and no less: text, a recorded
+    /// element's vectors, and a frame drawn as a picture.
+    #[test]
+    fn an_svg_is_held_to_its_limit() {
+        use crate::vector::TEST_MAX_COST;
+        for cost in [None, Some(20_000)] {
+            let (mut layout, mut maps, frame) = page();
+            let words =
+                serde_json::from_value(serde_json::json!({"Text": {"text": "Words", "size": 12.0, "color": [0, 0, 0, 255]}})).unwrap();
+            layout.add("Words", (0.0, 0.0, 100.0, 20.0), words);
+            let bar = serde_json::from_value(serde_json::json!({"ScaleBar": {"frame": frame}})).unwrap();
+            layout.add("Scale", (5.0, 60.0, 60.0, 10.0), bar);
+            let info = PageInfo::default();
+            TEST_MAX_COST.with(|l| l.set(cost));
+            let mut within = |limit: &Limit| layout_svg_within(&layout, &mut maps, 72.0, &info, limit);
+            let whole = within(&Limit::new(1 << 24)).unwrap();
+            let fits = within(&Limit::new(whole.0.len()));
+            let limit = Limit::new(whole.0.len() - 1);
+            let over = within(&limit);
+            TEST_MAX_COST.with(|l| l.set(None));
+            assert!(cost.is_none() || whole.0.contains("data:image/png;base64,"), "a frame as a picture");
+            assert_eq!(fits.unwrap(), whole, "{cost:?}");
+            assert!(over.is_err() && limit.passed(), "{cost:?}");
+        }
+    }
+
+    #[test]
+    fn line_heads_remain_vector_paths() {
+        let mut layout = Layout::new("Arrows", 100.0, 80.0);
+        layout.add(
+            "Arrow",
+            (10.0, 10.0, 30.0, 20.0),
+            serde_json::from_value(serde_json::json!({"Line": {
+                "color": [20, 40, 60, 255], "width": 2.0, "head": "Both"
+            }}))
+            .unwrap(),
+        );
+        let (svg, _) = layout_svg(&layout, &mut [], 72.0, &PageInfo::default()).unwrap();
+        assert_eq!(svg.matches("<path ").count(), 3, "shaft and two arrowheads");
+        assert!(!svg.contains("<image"));
+    }
+
+    #[test]
+    fn thin_lines_use_the_page_renderers_device_pixel_minimum() {
+        let mut layout = Layout::new("Thin lines", 100.0, 80.0);
+        layout.add(
+            "Line",
+            (10.0, 10.0, 30.0, 20.0),
+            serde_json::from_value(serde_json::json!({"Line": {
+                "color": [20, 40, 60, 255], "width": 0.1, "head": "Both"
+            }}))
+            .unwrap(),
+        );
+        for (dpi, stroke_width) in [(36.0, "0.353"), (600.0, "0.026")] {
+            let (svg, _) = layout_svg(&layout, &mut [], dpi, &PageInfo::default()).unwrap();
+            assert!(svg.contains(&format!(r#"stroke-width="{stroke_width}""#)), "{dpi} DPI: {svg}");
+        }
+    }
+
+    #[test]
+    fn numbers_and_text_are_written_plainly() {
+        assert_eq!((num(297.0), num(0.1234), num(-0.0001), num(f64::NAN)), ("297".into(), "0.123".into(), "0".into(), "0".into()));
+        assert_eq!(esc("a & <b> \"c\" 'd'\u{1}"), "a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;");
+        assert_eq!(esc("valid\u{fffe}\u{ffff}\t🙂"), "valid\t🙂");
+        assert_eq!(paint("fill", rustgis_map::Rgba::new(255, 0, 16, 128)), r##" fill="#ff0010" fill-opacity="0.502""##);
+        assert_eq!(stroke(rustgis_map::Rgba::rgb(0, 0, 0), 0.0, None), r#" stroke="none""#);
+    }
+
+    /// A wrapped text (#2346) is written in the lines the page draws it in, one `<tspan>` each,
+    /// placed as the page places them; unwrapped, it is written on its own line breaks.
+    #[test]
+    fn a_wrapped_text_is_written_in_its_drawn_lines() {
+        use rustgis_map::layout::{ElementKind, TextAlign};
+        let note = "Population counts from the 2020 census; boundaries simplified for print";
+        let svg = |wrap: bool| {
+            let mut layout = Layout::new("L", 100.0, 100.0);
+            let mut kind = ElementKind::text(note, 12.0, rustgis_map::Rgba::rgb(0, 0, 0), false);
+            if let ElementKind::Text { wrap: w, .. } = &mut kind {
+                *w = wrap;
+            }
+            layout.add("Note", (10.0, 10.0, 40.0, 60.0), kind);
+            layout_svg(&layout, &mut [], 96.0, &PageInfo::default()).unwrap().0
+        };
+        let plain = svg(false);
+        assert!(!plain.contains("<tspan") && plain.contains(note), "one line: {plain}");
+        let style = crate::layout::TextStyle {
+            face: crate::text::Face::default(),
+            align: TextAlign::Left,
+            spacing: 0.0,
+            valign: rustgis_map::layout::TextVAlign::Top,
+            line_spacing: 1.0,
+        };
+        let lines = crate::layout::wrapped(note, 40.0, 12.0, style);
+        let wrapped = svg(true);
+        assert!(lines.lines().count() > 3, "{lines}");
+        assert_eq!(wrapped.matches("<tspan").count(), lines.lines().count(), "{wrapped}");
+        for line in lines.lines() {
+            assert!(wrapped.contains(&format!(">{}</tspan>", esc(line))), "{line}: {wrapped}");
+        }
+    }
+
+    /// A text's block in SVG sits, is spaced and is cased as the page draws it, turned about the
+    /// same centre, its cased words escaped; a block taller than its box keeps its first lines, as
+    /// on the page; and a setting that is not a value writes the plain text, nothing not a number.
+    #[test]
+    fn a_text_block_is_written_where_the_page_draws_it() {
+        use rustgis_map::layout::{TextCase, TextVAlign};
+        let turned = |text: &str, h: f64, v: TextVAlign, ls: f64, c: TextCase, turn: f64| {
+            let mut l = Layout::new("SVG", 100.0, 80.0);
+            let mut kind = ElementKind::text(text, 10.0, rustgis_map::Rgba::rgb(0, 0, 0), false);
+            if let ElementKind::Text { valign, line_spacing, case, rotation, .. } = &mut kind {
+                (*valign, *line_spacing, *case, *rotation) = (v, ls, c, turn);
+            }
+            l.add("Text", (30.0, 10.0, 30.0, h), kind);
+            layout_svg(&l, &mut [], 72.0, &PageInfo::default()).unwrap().0
+        };
+        let page = |text: &str, h: f64, v: TextVAlign, ls: f64, c: TextCase| turned(text, h, v, ls, c, 0.0);
+        let spans = |svg: &str| -> Vec<(f64, String)> {
+            svg.split("<tspan ")
+                .skip(1)
+                .filter_map(|t| {
+                    let y = t.split("y=\"").nth(1)?.split('"').next()?.parse().ok()?;
+                    Some((y, t.split('>').nth(1)?.split('<').next()?.to_string()))
+                })
+                .collect()
+        };
+        let got = spans(&page("one\ntwo\nthree", 60.0, TextVAlign::Bottom, 1.5, TextCase::Upper));
+        assert_eq!(got.iter().map(|s| s.1.as_str()).collect::<Vec<_>>(), ["ONE", "TWO", "THREE"]);
+        let em = 10.0 * 1.33 / PT_PER_MM;
+        assert!(((got[1].0 - got[0].0) - em * 1.25 * 1.5).abs() < 0.01, "{got:?}");
+        assert!((got[2].0 - (70.0 - em * 1.25 + em * 0.6)).abs() < 0.01, "the last on the bottom: {got:?}");
+        let tall = "one\ntwo\nthree\nfour\nfive";
+        let from_top = spans(&page(tall, 9.0, TextVAlign::Top, 1.0, TextCase::None));
+        assert!(!from_top.is_empty(), "two lines fit");
+        assert_eq!(spans(&page(tall, 9.0, TextVAlign::Bottom, 1.0, TextCase::None)), from_top, "taller than its box: from the top");
+        // Middle: half the free height above the block, the first line 0.6 em below its top.
+        let middle = spans(&page("one\ntwo\nthree", 60.0, TextVAlign::Middle, 1.5, TextCase::None));
+        let block = em * 1.25 * (1.0 + 2.0 * 1.5);
+        assert!((middle[0].0 - (10.0 + (60.0 - block) / 2.0 + em * 0.6)).abs() < 0.01, "{middle:?}");
+        // Turned, the block moves down its box as upright, the turn about the box's centre.
+        let bottom = page("one\ntwo\nthree", 60.0, TextVAlign::Bottom, 1.5, TextCase::None);
+        let turned_top = turned("one\ntwo\nthree", 60.0, TextVAlign::Top, 1.5, TextCase::None, 90.0);
+        let turned_bottom = turned("one\ntwo\nthree", 60.0, TextVAlign::Bottom, 1.5, TextCase::None, 90.0);
+        for svg in [&turned_top, &turned_bottom] {
+            assert!(svg.contains(r#"transform="rotate(90 45 40)""#), "{svg}");
+        }
+        assert_eq!(spans(&turned_bottom), spans(&bottom), "the same lines as upright");
+        let (top_first, bottom_first) = (spans(&turned_top)[0].0, spans(&turned_bottom)[0].0);
+        assert!((bottom_first - top_first - (60.0 - block)).abs() < 0.01, "down by the free height: {top_first} {bottom_first}");
+        // Its cased words are escaped as any text's.
+        let amp = page("a & b < c", 60.0, TextVAlign::Top, 1.0, TextCase::Upper);
+        assert!(amp.contains(">A &amp; B &lt; C</text>"), "{amp}");
+        // Not a value: the plain text, with nothing not a number written.
+        let plain = page("one\ntwo\nthree", 60.0, TextVAlign::Top, 1.0, TextCase::None);
+        for odd in [
+            page("one\ntwo\nthree", 60.0, TextVAlign::Invalid, f64::NAN, TextCase::Invalid),
+            page("one\ntwo\nthree", 60.0, TextVAlign::Top, f64::INFINITY, TextCase::None),
+        ] {
+            assert_eq!(odd, plain);
+            assert!(!odd.contains("NaN") && !odd.contains("inf"), "{odd}");
+        }
+    }
+
+    /// The vector PDF records the block as the page draws it: a block's PDF differs from the plain
+    /// text's, an upper-case text's is the same as one typed in capitals, and the plain one is still
+    /// main's (`plain_texts_export_as_before`).
+    #[test]
+    fn a_text_block_reaches_the_pdf() {
+        use rustgis_map::layout::{TextCase, TextVAlign};
+        let pdf_of = |text: &str, v: TextVAlign, ls: f64, c: TextCase| {
+            let mut l = Layout::new("PDF", 100.0, 80.0);
+            let mut kind = ElementKind::text(text, 10.0, rustgis_map::Rgba::rgb(0, 0, 0), false);
+            if let ElementKind::Text { valign, line_spacing, case, .. } = &mut kind {
+                (*valign, *line_spacing, *case) = (v, ls, c);
+            }
+            l.add("Text", (30.0, 10.0, 30.0, 60.0), kind);
+            let (drawing, _) = crate::layout::render_drawing(&l, &mut [], 150.0, &PageInfo::default()).unwrap();
+            crate::pdf::write(&[crate::pdf::Page::drawing(drawing, l.width, l.height)], "Block")
+        };
+        let pdf = |v: TextVAlign, ls: f64, c: TextCase| pdf_of("one\ntwo\nthree", v, ls, c);
+        let plain = pdf(TextVAlign::Top, 1.0, TextCase::None);
+        let block = pdf(TextVAlign::Bottom, 1.5, TextCase::Upper);
+        assert!(plain.starts_with(b"%PDF") && block.starts_with(b"%PDF"), "both write");
+        assert_ne!(plain, block, "the block's case, shift and spacing reach the PDF");
+        // Each setting alone changes what is recorded.
+        for (v, ls, c) in
+            [(TextVAlign::Bottom, 1.0, TextCase::None), (TextVAlign::Top, 1.5, TextCase::None), (TextVAlign::Top, 1.0, TextCase::Upper)]
+        {
+            assert_ne!(pdf(v, ls, c), plain, "{v:?} {ls} {c:?}");
+        }
+        let typed = pdf_of("ONE\nTWO\nTHREE", TextVAlign::Top, 1.0, TextCase::None);
+        assert!(pdf(TextVAlign::Top, 1.0, TextCase::Upper) == typed, "upper case records the capitals as typed");
+    }
+
+    /// An element's background (#2257) is a `<rect>` of its own under the element, its box grown
+    /// by the padding, turned with a turned text; an element with none has none.
+    #[test]
+    fn a_background_is_its_own_rect_under_the_element() {
+        use rustgis_map::layout::{Background, ElementKind};
+        let svg = |turn: f64, background: Option<Background>| {
+            let mut layout = Layout::new("L", 100.0, 100.0);
+            let mut kind = ElementKind::text("Fonte", 12.0, rustgis_map::Rgba::rgb(0, 0, 0), false);
+            if let ElementKind::Text { rotation, .. } = &mut kind {
+                *rotation = turn;
+            }
+            let id = layout.add("T", (40.0, 40.0, 20.0, 10.0), kind);
+            layout.element_mut(id).unwrap().background = background;
+            layout_svg(&layout, &mut [], 96.0, &PageInfo::default()).unwrap().0
+        };
+        // The page's own paper is a rect too: the background is one more, and none by default.
+        let plain = svg(0.0, None).matches("<rect").count();
+        let b = Background {
+            outline: rustgis_map::Rgba::rgb(0, 0, 0),
+            width: 1.0,
+            radius: 2.0,
+            padding: 1.5,
+            ..Background::filled(rustgis_map::Rgba::new(255, 255, 255, 204))
+        };
+        let s = svg(0.0, Some(b));
+        let rect = r##"<rect x="38.5" y="38.5" width="23" height="13" rx="2" fill="#ffffff" fill-opacity="0.8""##;
+        assert_eq!(s.matches("<rect").count(), plain + 1, "{s}");
+        assert!(s.find(rect).is_some_and(|at| at < s.find("<text").unwrap_or(0)), "under the text: {s}");
+        let turned = svg(90.0, Some(b));
+        assert!(turned.contains(r#"stroke-width="0.265" transform="rotate(90 50 45)"/>"#), "turned about the box's centre: {turned}");
+    }
+
+    /// 64-bit FNV-1a over a byte slice.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn fnv(b: &[u8]) -> u64 {
+        b.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+    }
+
+    /// How [`plain_texts_export_as_before`]'s pages were written as SVG and as a vector PDF before
+    /// texts had a block alignment, line spacing or case; in the built-in face.
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_TEXT_SVG: u64 = 0xf2dd_eccc_ab7b_44bc;
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_TEXT_PDF: u64 = 0x863d_0959_7cf5_a4c7;
+
+    /// The SVG and the vector PDF of a text with none of the block settings are byte for byte main's:
+    /// in a process of its own, told to use the built-in face before any text.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn plain_texts_export_as_before() {
+        if std::env::var_os("RUSTGIS_TEXT_EXPORT_PIN_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "svg::tests::plain_texts_export_as_before", "--nocapture"])
+                .env("RUSTGIS_TEXT_EXPORT_PIN_CHILD", "1")
+                .env("RUSTGIS_BUILTIN_FONTS", "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "the test didn't run in the child process");
+            return;
+        }
+        let info = PageInfo { page: 2, pages: 3, page_name: String::new() };
+        let (mut svg, mut pdf) = (Vec::new(), Vec::new());
+        for l in crate::layout::plain_text_pages() {
+            svg.extend(layout_svg(&l, &mut [], 72.0, &info).unwrap().0.into_bytes());
+            let (drawing, _) = crate::layout::render_drawing(&l, &mut [], 150.0, &info).unwrap();
+            pdf.extend(crate::pdf::write(&[crate::pdf::Page::drawing(drawing, l.width, l.height)], "Plain"));
+        }
+        let (s, p) = (fnv(&svg), fnv(&pdf));
+        assert_eq!((s, p), (PINNED_TEXT_SVG, PINNED_TEXT_PDF), "{s:#x} {p:#x}");
+    }
+
+    /// How [`legends_export_as_before`]'s pages were written as SVG and as a vector PDF before
+    /// legends had a fit, layer names to leave off or more than three columns, in the built-in
+    /// face: each page of [`crate::layout::legend_pin_pages`] in turn.
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_LEGEND_SVG: [u64; 18] = [
+        0xdde9_9bbd_fcfa_7b03, // 1: one column, roomy
+        0x434f_548a_b50a_d07f, // 2: two columns, roomy
+        0x71c1_fa20_bd53_8683, // 3: three columns, roomy
+        0x81df_80de_1501_6f46, // 4: one column, short
+        0xc8f1_9adc_aefe_782f, // 5: two columns, short
+        0x7f24_8684_f29d_4892, // 6: three columns, short
+        0xdde9_9bbd_fcfa_7b03, // 7: one column, narrow
+        0xaa01_df65_0173_015e, // 8: two columns, narrow
+        0x23a2_a454_7d20_f432, // 9: three columns, narrow
+        0xdbab_b441_685c_fbc4, // 10: 14 pt, two columns
+        0x621c_672e_2968_bf38, // 11: 5 pt, three columns, short
+        0xd2c2_978b_14ce_f64c, // 12: no title, what the frame draws, other left out
+        0x8546_8a86_082b_7af2, // 13: labelled, excluded, ink
+        0x878e_7b18_1718_8c95, // 14: no-data rows, two columns
+        0xaae8_b8f8_936e_ecff, // 15: across the right edge
+        0x4546_c89f_1cf7_5dff, // 16: shorter than its title
+        0x4546_c89f_1cf7_5dff, // 17: nothing to list
+        0xa10a_680a_ac4d_2b58, // 18: what the frame draws, no-data asked
+    ];
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_LEGEND_PDF: [u64; 18] = [
+        0x59a7_22b5_f92f_200c, // 1: one column, roomy
+        0xf9de_ca96_2deb_8e4b, // 2: two columns, roomy
+        0xc565_a07f_aade_fd40, // 3: three columns, roomy
+        0x0e68_42d7_6823_6bfd, // 4: one column, short
+        0x1b21_349f_2f53_fe5f, // 5: two columns, short
+        0x771b_30d4_013a_a48b, // 6: three columns, short
+        0x59a7_22b5_f92f_200c, // 7: one column, narrow
+        0xd4f8_eefa_8e24_4099, // 8: two columns, narrow
+        0xdf75_8747_af6c_6319, // 9: three columns, narrow
+        0x668c_0c65_15d2_0e3b, // 10: 14 pt, two columns
+        0x2c12_ba16_ac43_e81e, // 11: 5 pt, three columns, short
+        0x9cca_8aea_0a5e_e4f2, // 12: no title, what the frame draws, other left out
+        0xda63_cb11_5f7b_576f, // 13: labelled, excluded, ink
+        0xdcca_9318_c48c_1f54, // 14: no-data rows, two columns
+        0x9f2b_a983_c8db_774f, // 15: across the right edge
+        0x1a1d_7def_8ec7_6af6, // 16: shorter than its title
+        0x1a1d_7def_8ec7_6af6, // 17: nothing to list
+        0x73b5_c4cd_d3f7_b3e0, // 18: what the frame draws, no-data asked
+    ];
+
+    /// The SVG and the vector PDF of a legend with none of the fitting settings are byte for byte
+    /// main's, page by page: in a process of its own, told to use the built-in face before any
+    /// text.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn legends_export_as_before() {
+        if std::env::var_os("RUSTGIS_LEGEND_EXPORT_PIN_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "svg::tests::legends_export_as_before", "--nocapture"])
+                .env("RUSTGIS_LEGEND_EXPORT_PIN_CHILD", "1")
+                .env("RUSTGIS_BUILTIN_FONTS", "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "the test didn't run in the child process");
+            return;
+        }
+        let info = PageInfo::default();
+        let (mut svg, mut pdf) = (Vec::new(), Vec::new());
+        for (i, (l, mut maps)) in crate::layout::legend_pin_pages().into_iter().enumerate() {
+            let page = format!("page {}", i + 1);
+            let written = layout_svg(&l, &mut maps, 72.0, &info).unwrap().0.into_bytes();
+            svg.push((page.clone(), fnv(&written)));
+            let (drawing, _) = crate::layout::render_drawing(&l, &mut maps, 150.0, &info).unwrap();
+            let bytes = crate::pdf::write(&[crate::pdf::Page::drawing(drawing, l.width, l.height)], "Legends");
+            pdf.push((page, fnv(&bytes)));
+        }
+        let mut wrong = crate::layout::pin_mismatches("SVG", &svg, &PINNED_LEGEND_SVG);
+        wrong.extend(crate::layout::pin_mismatches("PDF", &pdf, &PINNED_LEGEND_PDF));
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// How [`pictures_export_as_before`]'s pages were written as SVG and as a vector PDF before
+    /// pictures remembered their file, in the built-in face: each page of
+    /// [`crate::layout::picture_pin_pages`] in turn.
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_PICTURE_SVG: [u64; 11] = [
+        0x4942_1842_02a6_e13c, // 1: the PNG in a wider box
+        0xa7c0_17e7_a596_aa3d, // 2: the PNG in a taller box
+        0x41f7_fd60_cf87_2ee9, // 3: the JPEG
+        0xfc56_9f71_2ee2_878b, // 4: an empty image, a grey box with its word
+        0xfc56_9f71_2ee2_878b, // 5: not an image (page 4's: the same grey box in the same box)
+        0xfc56_9f71_2ee2_878b, // 6: declared too large (page 4's, as page 5)
+        0x472a_6b1c_6e32_0e7e, // 7: an empty image in a box smaller than its word
+        0xc1f2_7486_0200_c97e, // 8: the PNG on a background
+        0x067f_181a_d41a_c8ad, // 9: a hidden empty picture beside the PNG
+        0xf235_0cfd_309c_1f51, // 10: the PNG across the page's right edge
+        0x104a_db18_31a6_159a, // 11: the PNG in a box about two pixels by one
+    ];
+    #[cfg(not(target_arch = "wasm32"))]
+    const PINNED_PICTURE_PDF: [u64; 11] = [
+        0xa597_4c5a_8d70_58ce, // 1: the PNG in a wider box
+        0x4e7a_deb7_25e6_4e2e, // 2: the PNG in a taller box
+        0xc383_90c6_93be_ac3e, // 3: the JPEG
+        0xe4fd_dca7_b9ca_9baf, // 4: an empty image, a grey box with its word
+        0xe4fd_dca7_b9ca_9baf, // 5: not an image (page 4's: the same grey box in the same box)
+        0xe4fd_dca7_b9ca_9baf, // 6: declared too large (page 4's, as page 5)
+        0xde7f_c407_313c_e4db, // 7: an empty image in a box smaller than its word
+        0xfada_fcb8_e1b0_38bd, // 8: the PNG on a background
+        0x54c8_f5d3_9a59_2193, // 9: a hidden empty picture beside the PNG
+        0x1188_c984_a773_50ce, // 10: the PNG across the page's right edge
+        0x8732_9c95_041d_4f8b, // 11: the PNG in a box about two pixels by one
+    ];
+
+    /// A picture's SVG (at 72 dpi, its pictures drawn at that resolution) and vector PDF (at 150
+    /// dpi) are byte for byte main's, page by page: eleven pages each. In a process of its own,
+    /// told to use the built-in face before any text.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn pictures_export_as_before() {
+        if std::env::var_os("RUSTGIS_PICTURE_EXPORT_PIN_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "svg::tests::pictures_export_as_before", "--nocapture"])
+                .env("RUSTGIS_PICTURE_EXPORT_PIN_CHILD", "1")
+                .env("RUSTGIS_BUILTIN_FONTS", "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "the test didn't run in the child process");
+            return;
+        }
+        let info = PageInfo::default();
+        let (mut svg, mut pdf) = (Vec::new(), Vec::new());
+        for (i, (l, mut maps)) in crate::layout::picture_pin_pages().into_iter().enumerate() {
+            let page = format!("page {}", i + 1);
+            let written = layout_svg(&l, &mut maps, 72.0, &info).unwrap().0.into_bytes();
+            svg.push((page.clone(), fnv(&written)));
+            let (drawing, _) = crate::layout::render_drawing(&l, &mut maps, 150.0, &info).unwrap();
+            let bytes = crate::pdf::write(&[crate::pdf::Page::drawing(drawing, l.width, l.height)], "Pictures");
+            pdf.push((page, fnv(&bytes)));
+        }
+        let mut wrong = crate::layout::pin_mismatches("SVG", &svg, &PINNED_PICTURE_SVG);
+        wrong.extend(crate::layout::pin_mismatches("PDF", &pdf, &PINNED_PICTURE_PDF));
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}

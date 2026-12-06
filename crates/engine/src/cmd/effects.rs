@@ -1,0 +1,1135 @@
+//! Style tab effects: blending, masking, swipe, raster rotation, display
+//! filters, point aggregation, and extrusion with face culling, lighting and shadows.
+
+use rustgis_data::GeometryType;
+use rustgis_map::effects::{Aggregation, Blend, DisplayFilter, Extrusion, ValueMask};
+use serde_json::{Value, json};
+
+use super::layer::with;
+use super::{b, f, need_feature_layer, need_layer, ps};
+use crate::{CmdResult, CommandSpec as C, Session};
+
+/// A raster layer is active.
+fn need_raster(s: &Session) -> Option<&'static str> {
+    match s.active_layer.and_then(|id| s.map().layer(id)) {
+        Some(l) if l.is_raster() => None,
+        Some(_) => Some("this works on raster layers"),
+        None => Some("select a layer in the Layers pane first"),
+    }
+}
+
+fn need_polygons(s: &Session) -> Option<&'static str> {
+    match s.active_layer.and_then(|id| s.map().layer(id)) {
+        Some(l) if l.geometry_type() == GeometryType::Polygon => None,
+        Some(_) => Some("this works on polygon layers"),
+        None => Some("select a layer in the Layers pane first"),
+    }
+}
+
+fn need_points(s: &Session) -> Option<&'static str> {
+    match s.active_layer.and_then(|id| s.map().layer(id)) {
+        Some(l) if l.geometry_type() == GeometryType::Point => None,
+        Some(_) => Some("this works on point layers"),
+        None => Some("select a layer in the Layers pane first"),
+    }
+}
+
+pub fn commands() -> Vec<C> {
+    vec![
+        C::new("layer.model", "3D Models", "Style › 3D Models", model)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_points)
+            .params(r#"{"layer"?, "model"?: "rice"|"cashew"|"mango"|"tamarind"|"sugarPalm"|"coconut"|"pine"|"cassava"|"bokChoy"|"tree"|"palm"|"conifer"|"bush"|"streetLight"|"powerPole"|"car"|"person"|null (null: the points as markers again), "field"?: a text field naming each point's model (tree, palm, street_lamp… in English, Khmer or OSM tags; null clears it), "height"?: metres|null (null: the model's usual height), "heightField"?: a numeric field of heights in metres|null, "rotationField"?: a numeric field of turns (degrees clockwise from north)|null, "color"?: #RRGGBB|null (the main colour: a crown's, a car's body), "shadows"?: bool, "growth"?: number|text|null (a grown plant's growth: rice's stage, germ, leaf, tiller, elong, boot, flower, milk, mature or stubble, or 0 to 8; a cashew's age in years; cassava's or bok choy's growth, 0 to 1 or a percentage), "growthField"?: a field of each point's growth|null, "variety"?: 1 to 64 different trees of a built-in plant on the layer, each grown, turned and sized its own way|null (null: four), "plantedField"?: a date or year field of when each point was planted|null (the plants then grow with the map's time slider: a cashew to its age, a crop to its days, other trees in size; not yet planted: not drawn), "mesh"?: null (drops an imported model: the built-in ones again)} → the model. Rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava and bokChoy are grown as Rupa 3D Studio grows them"#),
+        C::new("layer.blend", "Layer Blend", "Style › Effects", |s, p| {
+            let m = ps(p, "mode").ok_or("mode is required")?;
+            let mode = Blend::from_code(m).ok_or_else(|| format!("unknown blend mode '{m}'"))?;
+            with(s, p, |l| l.blend = mode)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r#"{"layer"?, "mode": "normal"|"multiply"|"screen"|"overlay"|"darken"|"lighten"|"difference"}"#),
+        C::new("layer.mask", "Masking", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            let (mask, values) = mask_of(s, p, id)?;
+            with(s, p, |l| {
+                l.mask = mask;
+                l.raster_mask = values;
+            })
+        })
+        .inputs(mask_inputs)
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r#"{"layer"?, "mask": polygon layer|{"raster", "min"?, "max"?, "inside"?: bool, "feather"?: raster units}|null}"#),
+        C::new("layer.swipe", "Swipe", "Style › Compare", |s, p| {
+            let id = s.layer_id(p)?;
+            let pos = match p.get("position") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_f64().filter(|x| x.is_finite()).ok_or("position is 0 to 1 across the view")?),
+            };
+            s.map_mut().swipe = match (pos, b(p, "off")) {
+                (_, Some(true)) => None,
+                (Some(x), _) => Some((id, x.clamp(0.0, 1.0))),
+                (None, _) => Some((id, 0.5)),
+            };
+            Ok(json!({"swipe": s.map().swipe.map(|(l, x)| json!({"layer": l, "position": x}))}))
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r#"{"layer"?, "position"?: 0..1, "off"?: bool}"#),
+        C::new("raster.rotation", "Rotation Type", "Style › Rotation", |s, p| {
+            let a = f(p, "angle").ok_or("angle is required (degrees clockwise)")?;
+            let id = s.layer_id(p)?;
+            let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+            let rl = l.raster.as_mut().ok_or("this works on raster layers")?;
+            rl.style.rotation = a.rem_euclid(360.0);
+            Ok(json!({"angle": rl.style.rotation}))
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_raster)
+        .params(r#"{"layer"?, "angle": degrees clockwise}"#),
+        C::new("layer.displayFilters", "Display Filters", "Style › Drawing", display_filters)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_feature_layer)
+            .params(r#"{"layer"?, "filters": [{"name", "minScale"?, "maxScale"?, "where"}] (empty to clear)}"#),
+        C::new("layer.aggregation", "Aggregation", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).map(|l| l.geometry_type()) != Some(GeometryType::Point) {
+                return Err("aggregation bins point layers".into());
+            }
+            let agg = match ps(p, "shape") {
+                None | Some("none") => None,
+                Some(sh @ ("hexagon" | "square")) => {
+                    Some(Aggregation { hexagons: sh == "hexagon", size: f(p, "size").unwrap_or(24.0).clamp(4.0, 400.0), heatmap: false })
+                }
+                Some("heatmap") => Some(Aggregation { hexagons: false, size: f(p, "size").unwrap_or(20.0).clamp(4.0, 400.0), heatmap: true }),
+                Some(o) => return Err(format!("unknown bin shape '{o}'")),
+            };
+            let r = with(s, p, |l| l.aggregation = agg)?;
+            super::diagram::hidden_notice(s, id);
+            super::layer::size_hidden_notice(s, id);
+            Ok(r)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_feature_layer)
+        .params(r#"{"layer"?, "shape": "hexagon"|"square"|"heatmap"|"none", "size"?: points (a heatmap's radius)}"#),
+        C::new("layer.inverted", "Inverted Polygons", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).map(|l| l.geometry_type()) != Some(GeometryType::Polygon) {
+                return Err("inverted drawing is for polygon layers".into());
+            }
+            let on = b(p, "on").ok_or("on is required (true or false)")?;
+            with(s, p, |l| l.inverted = on)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_polygons)
+        .params(r#"{"layer"?, "on": bool (true: the fill covers everything outside the polygons)}"#),
+        C::new("layer.shadow", "Drop Shadow", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).is_none() {
+                return Err("no such layer".into());
+            }
+            let on = b(p, "on").unwrap_or(true);
+            let color = s.get_color(p, "color")?;
+            let current = s.map().layer(id).and_then(|l| l.shadow);
+            let shadow = on.then(|| {
+                let mut sh = current.unwrap_or_else(rustgis_map::effects::DropShadow::standard);
+                if let Some(c) = color {
+                    sh.color = c;
+                }
+                if let Some(v) = f(p, "offsetX") {
+                    sh.offset_x = v as f32;
+                }
+                if let Some(v) = f(p, "offsetY") {
+                    sh.offset_y = v as f32;
+                }
+                if let Some(v) = f(p, "blur") {
+                    sh.blur = v as f32;
+                }
+                sh.clamped()
+            });
+            with(s, p, |l| l.shadow = shadow)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r##"{"layer"?, "on"?: bool (false: no shadow), "color"?: "#RRGGBBAA", "offsetX"?: points, "offsetY"?: points, "blur"?: points}"##),
+        C::new("layer.glow", "Outer Glow", "Style › Drawing", |s, p| {
+            let id = s.layer_id(p)?;
+            if s.map().layer(id).is_none() {
+                return Err("no such layer".into());
+            }
+            let on = b(p, "on").unwrap_or(true);
+            let color = s.get_color(p, "color")?;
+            let spread = match p.get("spread") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_f64().filter(|x| (0.0..=30.0).contains(x)).ok_or("spread is points, 0 to 30")? as f32),
+            };
+            let current = s.map().layer(id).and_then(|l| l.draw_extras.glow);
+            let glow = on.then(|| {
+                let mut g = current.unwrap_or(rustgis_map::effects::DropShadow {
+                    color: rustgis_map::Rgba::new(255, 255, 255, 230),
+                    offset_x: 0.0,
+                    offset_y: 0.0,
+                    blur: 3.0,
+                });
+                if let Some(c) = color {
+                    g.color = c;
+                }
+                if let Some(x) = spread {
+                    g.blur = x;
+                }
+                rustgis_map::effects::DropShadow { offset_x: 0.0, offset_y: 0.0, ..g.clamped() }
+            });
+            with(s, p, |l| l.draw_extras.glow = glow)
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_layer)
+        .params(r##"{"layer"?, "on"?: bool (false: no glow), "color"?: "#RRGGBBAA" (default white), "spread"?: points (0 to 30; default 3)} (QGIS's Draw Effects › Outer Glow: the layer's shape in the colour, spread round it)"##),
+        C::new("layer.extrusion", "Layer Extrusion", "Style › Extrusion", extrusion)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(
+                r#"{"layer"?: name|id | [name|id] (default: the active layer; a list is set alike in one step, or refused whole), "type": "none"|"height"|"field", "field"?: a numeric field's name (its values are metres), "height"?: metres, "factor"?: number}"#,
+            ),
+        C::new("layer.faces", "Faces", "Style › Faces", |s, p| {
+            let (cull, light) = (b(p, "culling"), b(p, "lighting"));
+            change_extrusion(s, p, |x| {
+                if let Some(v) = cull {
+                    x.face_culling = v;
+                }
+                if let Some(v) = light {
+                    x.lighting = v;
+                }
+            })
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_polygons)
+        .params(r#"{"layer"?, "culling"?: bool, "lighting"?: bool}"#),
+        C::new("layer.lightShadow", "Light and Shadow", "Style › Light and Shadow", |s, p| {
+            let (light, shadow) = (b(p, "lighting"), b(p, "shadows"));
+            change_extrusion(s, p, |x| {
+                if let Some(v) = light {
+                    x.lighting = v;
+                }
+                if let Some(v) = shadow {
+                    x.shadows = v;
+                }
+            })
+        })
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .when(need_polygons)
+        .params(r#"{"layer"?, "lighting"?: bool, "shadows"?: bool}"#),
+        C::new("layer.roof", "Roof", "Style › Extrusion", roof)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "shape"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard" (flat with no field removes the roof), "field"?: a text field naming each feature's shape (gable, hip… or OSM's roof:shape values gabled, hipped, skillion…; null clears it), "height"?: metres above the walls|null (null: from the pitch), "heightField"?: a numeric field of roof heights in metres|null, "pitch"?: degrees (1 to 75; 30 by default), "across"?: bool (the ridge along the short side), "color"?: #RRGGBB|null (null: the walls' colour)} → the roof"#),
+        C::new("layer.modelImport", "Import 3D Model", "Style › 3D Models", model_import)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .when(need_points)
+            .params(r#"{"layer"?, "path"?: "*.glb|*.obj" (an OBJ's .mtl beside it gives its colours), "data"?: base64 of the file, "design"?: as layer.modelLayer's (a plant of one's own design, in place of a file), "name"?: text, "height"?: metres (each point's model so tall; left out, the model's own height), "add"?: bool (kept beside the layer's other models: the points whose model field holds its name stand as it, the rest as before; a model of the same name is replaced)} → the model, its name, triangles and height; every point of the layer stands as it, or with add those that name it (Rupa 3D Studio's exports, SketchUp's, Blender's). A model of more than 60000 triangles is reduced to fewer, and said"#),
+        C::new("layer.modelLayer", "New 3D Model Layer", "Edit › 3D Models", model_layer)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .params(r#"{"name"?: the new layer's, "path"?: "*.glb|*.obj" (a model of one's own: Rupa 3D Studio's, SketchUp's, Blender's), "data"?: base64 of such a file, "modelName"?: text (the imported model's name), "design"?: {"plant": cashew|mango|tamarind|pine|rice|sugarPalm|coconut|cassava|bokChoy, "growth"?: as layer.model's, "seed"?: number (another tree of the same design), "branching"?: 0.4 to 2 (× the species'), "leaves"?: 0 to 2.5 (×), "leafSize"?: 0.4 to 2.5 (×), "gnarl"?: 0 to 3 (× how crooked the branches grow), "fruit"?: 0 to 1, "leafColor"?: #RRGGBB, "barkColor"?: #RRGGBB} (a plant of one's own design, as Rupa 3D Studio's tree panel shapes it, on every point)} → an empty point layer to place 3D models on by clicking: fields model, growth, height and turn, each point's model from its model field (tree, rice, cashew, car…; growth a rice stage or a tree's age, height in metres, turn in degrees clockwise from north), or every point the imported model; with a feature template, Place, that edit.template changes"#),
+        C::new("layer.buildings3d", "Buildings in 3D", "Style › Extrusion", buildings3d)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?} → the fields found: buildings raised by their own height, floors, base, roof shape and roof height, and drawn by type (Khmer preset), from OpenStreetMap's tags (height, building:levels, min_height, roof:shape, roof:height, building) or Overture's and CityJSON's fields (height, num_floors, min_height, roof_shape, roof_height, class)"#),
+        C::new("layer.cityShapes", "City Model 3D Shapes", "Style › Extrusion", city_shapes)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "on": bool (a city model's objects stand as their own 3D shapes, from their mesh3d field; off: as extruded footprints), "field"?: the field of shapes (mesh3d by default)} → whether they do"#),
+        C::new("layer.buildingTypes", "Building Types", "Style › Extrusion", building_types)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "field": a text field of each building's type|null (null: no types), "preset"?: "khmer" (the default: shophouse, villa, stilt house, house, pagoda, school, apartment, market, warehouse, government; English, Khmer and OSM building= names), "types"?: [{"names": [text], "floors"?, "floorHeight"?, "base"?: metres, "roof"?: "flat"|"gable"|"hip"|"pyramid"|"shed"|"mansard", "pitch"?, "walls"?: #RRGGBB, "roofColor"?: #RRGGBB}] (in place of the preset)} → how many buildings matched a type; extrusion is turned on when off"#),
+        C::new("layer.floors", "Floors", "Style › Extrusion", floors)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?, "field"?: a numeric field of each feature's floors|null (null clears it), "floorHeight"?: metres a floor (0.5 to 100; 3 by default)} → the walls stand floors × floor height high where the height field gives no number"#),
+        C::new("layer.extrusionBase", "Extrusion Base", "Style › Extrusion", extrusion_base)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .when(need_polygons)
+            .params(r#"{"layer"?: name|id | [name|id] (as layer.extrusion), "field"?: a numeric field's name (its values are metres; null or "" clears it), "base"?: metres (0 to 10,000,000)}"#),
+    ]
+}
+
+fn display_filters(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let ds = &s.map().layer(id).ok_or("no such layer")?.dataset;
+    let list = p.get("filters").and_then(Value::as_array).ok_or("filters is required (an empty list clears them)")?;
+    let mut filters = Vec::new();
+    super::at_most("filters", "a layer", list, 50)?;
+    for v in list {
+        let w = v.get("where").and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty()).ok_or("each filter has a where clause")?;
+        rustgis_data::query::parse(w, ds)?;
+        let scale = |k: &str| v.get(k).and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
+        filters.push(DisplayFilter {
+            name: super::within("name", "a display filter's name", v.get("name").and_then(Value::as_str).unwrap_or("Filter"), 100)?,
+            min_scale: scale("minScale"),
+            max_scale: scale("maxScale"),
+            where_: w.to_string(),
+        });
+    }
+    let n = filters.len();
+    with(s, p, |l| l.display_filters = filters)?;
+    Ok(json!({"filters": n}))
+}
+
+/// The layers an extrusion command changes, and whether they were given as a list: `"layer"` as a
+/// list of names or ids (each once), else the one layer it names, or the active layer.
+fn targets(s: &Session, p: &Value) -> Result<(Vec<u32>, bool), String> {
+    if p.get("layer").is_some_and(Value::is_array) { Ok((super::layer::layer_ids(s, p)?, true)) } else { Ok((vec![s.layer_id(p)?], false)) }
+}
+
+/// The names of the layers among `ids` that `bad` picks, quoted and joined ("'A', 'B'"; past five,
+/// the first five and "and 3 more"), or `None` when it picks none.
+fn named_where(s: &Session, ids: &[u32], bad: impl Fn(&rustgis_map::Layer) -> bool) -> Option<String> {
+    let names: Vec<String> = ids
+        .iter()
+        .filter_map(|id| s.map().layer(*id))
+        .filter(|l| bad(l))
+        .map(|l| format!("'{}'", crate::project::short_name(&l.name)))
+        .collect();
+    match names.len() {
+        0 => None,
+        n if n > 5 => Some(format!("{} and {} more", names[..5].join(", "), n - 5)),
+        _ => Some(names.join(", ")),
+    }
+}
+
+/// A list of layers is checked whole before any changes, so a refusal leaves every one as it was:
+/// each must be a polygon layer.
+fn all_polygons(s: &Session, ids: &[u32]) -> Result<(), String> {
+    match named_where(s, ids, |l| l.geometry_type() != GeometryType::Polygon) {
+        Some(names) => Err(format!("extrusion raises polygon layers, and these aren't: {names}; no layer changed")),
+        None => Ok(()),
+    }
+}
+
+/// A list of layers must all have the numeric field `n`, or none changes.
+fn all_have(s: &Session, ids: &[u32], n: &str) -> Result<(), String> {
+    match named_where(s, ids, |l| numeric_field(&l.dataset, n).is_err()) {
+        Some(names) => Err(format!("no numeric field '{n}' in {names}; no layer changed")),
+        None => Ok(()),
+    }
+}
+
+/// `layer.extrusion`: one layer, or a list of them set alike in one undo step. Each keeps its own
+/// height and factor when they are left out, as one layer does.
+fn extrusion(s: &mut Session, p: &Value) -> CmdResult {
+    let (ids, listed) = targets(s, p)?;
+    let t = ps(p, "type").ok_or("type is required")?;
+    let field = match t {
+        "none" | "height" => None,
+        "field" => Some(ps(p, "field").ok_or("field is required")?),
+        t => return Err(format!("unknown extrusion type '{t}'")),
+    };
+    if listed {
+        all_polygons(s, &ids)?;
+        if let Some(n) = field {
+            all_have(s, &ids, n)?;
+        }
+    }
+    let mut next = Vec::with_capacity(ids.len());
+    for &id in &ids {
+        let l = s.map().layer(id).ok_or("no such layer")?;
+        let x = if t == "none" {
+            None
+        } else {
+            let own = field.map(|n| numeric_field(&l.dataset, n)).transpose()?;
+            // A new extrusion starts at 1,000 m, so it shows; an extruded layer keeps its own height
+            // (the fallback where the field holds no number), as it keeps its factor. A constant
+            // height of 0 shows nothing, so one kept at 0 (a city model's fallback) starts at
+            // 1,000 m too.
+            let height = l.extrusion.as_ref().map(|x| x.height).filter(|h| h.is_finite() && (t != "height" || *h > 0.0)).unwrap_or(1000.0);
+            let keep = l.extrusion.clone().unwrap_or_default();
+            Some(Extrusion {
+                field: own,
+                height: f(p, "height").unwrap_or(height).clamp(0.0, 1e7),
+                factor: f(p, "factor").unwrap_or(keep.factor).clamp(0.0, 1e6),
+                ..keep
+            })
+        };
+        next.push((id, x));
+    }
+    for (id, x) in &mut next {
+        if let Some(l) = s.map_mut().layer_mut(*id) {
+            l.extrusion = x.take();
+        }
+    }
+    // Diagrams the extrusion hides: one notice, as for one layer, with how many more it holds for.
+    let hidden: Vec<String> = next.iter().filter_map(|(id, _)| s.map().layer(*id).and_then(super::diagram::hidden_text)).collect();
+    match hidden.as_slice() {
+        [] => {}
+        [one] => s.notify(one.clone(), false),
+        [first, rest @ ..] => {
+            let more = if rest.len() == 1 { "1 more layer".to_string() } else { format!("{} more layers", rest.len()) };
+            s.notify(format!("{first} (and {more} like it)"), false)
+        }
+    }
+    // The globe draws polygons flat; extrusion shows on flat maps.
+    Ok(if s.map().projection.is_globe() {
+        json!({"note": "extrusion shows on flat maps; the globe draws the polygons flat"})
+    } else {
+        Value::Null
+    })
+}
+
+/// The name of the numeric field `n` (matched as `field_index` matches), or why there is none.
+pub(crate) fn numeric_field(ds: &rustgis_data::Dataset, n: &str) -> Result<String, String> {
+    ds.field_index(n)
+        .and_then(|i| ds.fields.get(i))
+        .filter(|f| f.ty.is_numeric())
+        .map(|f| f.name.clone())
+        .ok_or_else(|| format!("no numeric field '{n}'"))
+}
+
+/// `layer.extrusionBase`: what an extruded layer's walls stand on, a numeric field (`field`) else
+/// a constant (`base`), in metres times the extrusion's factor. Each left out stays as it is, so
+/// the height, its field and the factor never change here; null or an empty name clears the
+/// field, and a base that is no number, or is outside 0 to 1e7 metres (the height's limit), is
+/// refused rather than changed. A list of layers is set alike in one undo step, and only when every
+/// one is an extruded polygon layer with the field given.
+fn extrusion_base(s: &mut Session, p: &Value) -> CmdResult {
+    let (ids, listed) = targets(s, p)?;
+    if listed {
+        all_polygons(s, &ids)?;
+        if let Some(names) = named_where(s, &ids, |l| l.extrusion.is_none()) {
+            return Err(format!("turn extrusion on first (Layer Extrusion) in {names}; no layer changed"));
+        }
+    } else if ids.first().and_then(|id| s.map().layer(*id)).ok_or("no such layer")?.extrusion.is_none() {
+        return Err("turn extrusion on first (Layer Extrusion)".into());
+    }
+    let name = match p.get("field") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => match v.as_str().ok_or("field is a field name, or null to clear it")? {
+            "" => Some(None),
+            n => Some(Some(n)),
+        },
+    };
+    if listed && let Some(Some(n)) = name {
+        all_have(s, &ids, n)?;
+    }
+    // Each layer's own spelling of the field, as `field_index` matches it.
+    let mut fields = Vec::with_capacity(ids.len());
+    for &id in &ids {
+        let l = s.map().layer(id).ok_or("no such layer")?;
+        fields.push(match name {
+            Some(Some(n)) => Some(Some(numeric_field(&l.dataset, n)?)),
+            Some(None) => Some(None),
+            None => None,
+        });
+    }
+    let base = match p.get("base") {
+        None => None,
+        Some(_) => {
+            let b = f(p, "base").ok_or("base is a number of metres")?;
+            if !(0.0..=1e7).contains(&b) {
+                return Err("base is between 0 and 10,000,000 metres".into());
+            }
+            Some(b)
+        }
+    };
+    for (id, field) in ids.into_iter().zip(fields) {
+        if let Some(x) = s.map_mut().layer_mut(id).and_then(|l| l.extrusion.as_mut()) {
+            if let Some(v) = field {
+                x.base_field = v;
+            }
+            if let Some(v) = base {
+                x.base = v;
+            }
+        }
+    }
+    Ok(Value::Null)
+}
+
+/// A field of `ds` named `n` (its own spelling), any type.
+fn any_field(ds: &rustgis_data::Dataset, n: &str) -> Result<String, String> {
+    ds.field_index(n).and_then(|i| ds.fields.get(i)).map(|f| f.name.clone()).ok_or_else(|| format!("no field '{n}'"))
+}
+
+/// A field name to set (`Some(Some)`), clear (`Some(None)`: null or "") or leave (`None`).
+fn field_param(p: &Value, k: &str) -> Result<Option<Option<String>>, String> {
+    match p.get(k) {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(Value::String(n)) if n.trim().is_empty() => Ok(Some(None)),
+        Some(Value::String(n)) => Ok(Some(Some(n.trim().to_string()))),
+        Some(_) => Err(format!("{k} is a field name, or null to clear it")),
+    }
+}
+
+/// `layer.roof`: the extruded layer's pitched roof (CityEngine's and ArcGIS Pro's procedural
+/// roofs): one shape for every feature or each from a field, its height or pitch, which way the
+/// ridge runs and its colour. Each key left out stays as it is.
+fn roof(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{Roof, RoofShape};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let x = l.extrusion.as_ref().ok_or("turn extrusion on first (Layer Extrusion)")?;
+    let mut r = x.roof.clone().unwrap_or_default();
+    if let Some(v) = p.get("shape") {
+        let name = v.as_str().ok_or("shape is flat, gable, hip, pyramid, shed or mansard")?;
+        r.shape =
+            RoofShape::parse(name).ok_or_else(|| format!("unknown roof shape '{name}': flat, gable, hip, pyramid, shed or mansard"))?;
+    }
+    if let Some(f) = field_param(p, "field")? {
+        r.shape_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "heightField")? {
+        r.height_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("height") {
+        None => {}
+        Some(Value::Null) => r.height = None,
+        Some(v) => {
+            let h = v.as_f64().filter(|h| h.is_finite() && (0.0..=10_000.0).contains(h)).ok_or("height is 0 to 10,000 metres, or null")?;
+            r.height = Some(h);
+        }
+    }
+    if let Some(v) = p.get("pitch") {
+        r.pitch = v.as_f64().filter(|d| d.is_finite() && (1.0..=75.0).contains(d)).ok_or("pitch is 1 to 75 degrees")?;
+    }
+    if let Some(v) = b(p, "across") {
+        r.across = v;
+    }
+    match p.get("color") {
+        None => {}
+        Some(Value::Null) => r.color = None,
+        Some(Value::String(c)) => r.color = Some(rustgis_map::Rgba::from_hex(c).ok_or("color must be #RRGGBB or #RRGGBBAA")?),
+        Some(_) => return Err("color is #RRGGBB, or null".into()),
+    }
+    let keep = r.shape != RoofShape::Flat || r.shape_field.is_some();
+    let out = json!({
+        "shape": r.shape.name(), "field": r.shape_field, "height": r.height, "heightField": r.height_field,
+        "pitch": r.pitch, "across": r.across, "color": r.color.map(|c| c.hex()), "on": keep,
+    });
+    let roof: Option<Roof> = keep.then_some(r);
+    change_extrusion(s, p, |x| x.roof = roof)?;
+    Ok(out)
+}
+
+/// `layer.cityShapes`: a CityGML or CityJSON layer's objects stand as their own 3D shapes (walls,
+/// roofs and all, as the file has them) or as extruded footprints.
+fn city_shapes(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let on = b(p, "on").ok_or("on is true or false")?;
+    let field = if on {
+        let name = ps(p, "field").unwrap_or("mesh3d");
+        Some(
+            any_field(&l.dataset, name)
+                .map_err(|_| format!("no field '{name}' of 3D shapes: a CityGML or CityJSON file in a projected system brings one"))?,
+        )
+    } else {
+        None
+    };
+    if l.extrusion.is_none() {
+        return Err("turn extrusion on first (Layer Extrusion)".into());
+    }
+    let out = json!({"on": field.is_some(), "field": field});
+    change_extrusion(s, p, |x| x.mesh_field = field)?;
+    Ok(out)
+}
+
+/// `layer.buildingTypes`: buildings drawn by type, as CityEngine rules: each type's floors, base,
+/// roof and colours from a text field's value; types given, or Cambodia's common buildings. A
+/// building whose value matches no type keeps the layer's own height and roof, and says how many.
+fn building_types(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{BuildingType, BuildingTypes, MAX_BUILDING_TYPES, RoofShape, khmer_building_types};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Polygon {
+        return Err("building types raise polygon layers".into());
+    }
+    let field = match field_param(p, "field")? {
+        None => return Err("field is a text field of building types, or null".into()),
+        Some(None) => {
+            change_extrusion(s, p, |x| x.types = None)?;
+            return Ok(json!({"on": false}));
+        }
+        Some(Some(n)) => any_field(&l.dataset, &n)?,
+    };
+    let types = match p.get("types") {
+        None | Some(Value::Null) => match ps(p, "preset").unwrap_or("khmer") {
+            "khmer" | "cambodia" => khmer_building_types(),
+            other => return Err(format!("unknown preset '{other}': khmer")),
+        },
+        Some(Value::Array(list)) => {
+            super::at_most("types", "a layer", list, MAX_BUILDING_TYPES)?;
+            let num = |v: &Value, k: &str, lo: f64, hi: f64| -> Result<Option<f64>, String> {
+                match v.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(x) => x
+                        .as_f64()
+                        .filter(|x| x.is_finite() && (lo..=hi).contains(x))
+                        .map(Some)
+                        .ok_or_else(|| format!("{k} is {lo} to {hi}")),
+                }
+            };
+            let color = |v: &Value, k: &str| -> Result<Option<rustgis_map::Rgba>, String> {
+                match v.get(k) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(c)) => rustgis_map::Rgba::from_hex(c).map(Some).ok_or_else(|| format!("{k} must be #RRGGBB")),
+                    Some(_) => Err(format!("{k} is #RRGGBB")),
+                }
+            };
+            let mut out = Vec::with_capacity(list.len());
+            for v in list {
+                let names: Vec<String> = match (v.get("names"), v.get("name")) {
+                    (Some(Value::Array(a)), _) => {
+                        a.iter().filter_map(Value::as_str).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).take(20).collect()
+                    }
+                    (_, Some(Value::String(n))) => vec![n.trim().to_string()],
+                    _ => Vec::new(),
+                };
+                if names.is_empty() {
+                    return Err("each type has names (the field's values it matches)".into());
+                }
+                let roof = match v.get("roof").and_then(Value::as_str) {
+                    None => None,
+                    Some(r) => Some(RoofShape::parse(r).ok_or_else(|| format!("unknown roof shape '{r}'"))?),
+                };
+                out.push(BuildingType {
+                    names,
+                    floors: num(v, "floors", 0.0, 1000.0)?,
+                    floor_height: num(v, "floorHeight", 0.5, 100.0)?,
+                    base: num(v, "base", 0.0, 10_000.0)?,
+                    roof,
+                    pitch: num(v, "pitch", 1.0, 75.0)?,
+                    walls: color(v, "walls")?,
+                    roof_color: color(v, "roofColor")?,
+                });
+            }
+            out
+        }
+        Some(_) => return Err("types is a list of building types".into()),
+    };
+    let bt = BuildingTypes { field: field.clone(), types };
+    let col = l.dataset.field_index(&field);
+    let n = l.dataset.features.len();
+    let matched = (0..n).filter(|&r| bt.of(&l.dataset, r, col).is_some()).count();
+    let count = bt.types.len();
+    let on = l.extrusion.is_some();
+    if !on {
+        s.map_mut().layer_mut(id).ok_or("no such layer")?.extrusion = Some(Extrusion { height: 6.0, ..Extrusion::default() });
+    }
+    change_extrusion(s, p, |x| x.types = Some(bt))?;
+    let unmatched = n - matched;
+    if unmatched > 0 {
+        let name = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
+        s.notify(
+            format!(
+                "{unmatched} of {n} buildings in '{name}' match no building type by '{field}': they keep the layer's own height and roof"
+            ),
+            false,
+        );
+    }
+    Ok(json!({"types": count, "matched": matched, "unmatched": unmatched}))
+}
+
+/// `layer.model`: a point layer's points stand as 3D models (CityEngine's and ArcGIS Pro's 3D
+/// symbols): trees, sugar palms, conifers, bushes, street lights, power poles, cars and people,
+/// one for all or each from a field, sized, turned and coloured. Each key left out stays.
+fn model(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, ModelKind, PointModel};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Point {
+        return Err("3D models stand on point layers".into());
+    }
+    if matches!(p.get("model"), Some(Value::Null)) {
+        with(s, p, |l| l.model = None)?;
+        return Ok(json!({"on": false}));
+    }
+    let mut m = l.model.clone().unwrap_or_default();
+    if let Some(v) = p.get("model") {
+        let all = "rice, cashew, mango, tamarind, sugarPalm, coconut, pine, cassava, bokChoy, tree, palm, conifer, bush, streetLight, powerPole, car or person";
+        let n = v.as_str().ok_or_else(|| format!("model is {all}"))?;
+        m.kind = ModelKind::parse(n).ok_or_else(|| format!("unknown model '{n}': {all}"))?;
+    }
+    if let Some(f) = field_param(p, "field")? {
+        m.kind_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "heightField")? {
+        m.height_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(f) = field_param(p, "rotationField")? {
+        m.rotation_field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("height") {
+        None => {}
+        Some(Value::Null) => m.height = None,
+        Some(v) => {
+            let h = v
+                .as_f64()
+                .filter(|h| h.is_finite() && *h > 0.0 && *h <= MAX_MODEL_HEIGHT)
+                .ok_or("height is above 0, up to 500 metres, or null")?;
+            m.height = Some(h);
+        }
+    }
+    match p.get("color") {
+        None => {}
+        Some(Value::Null) => m.color = None,
+        Some(Value::String(c)) => m.color = Some(rustgis_map::Rgba::from_hex(c).ok_or("color must be #RRGGBB or #RRGGBBAA")?),
+        Some(_) => return Err("color is #RRGGBB, or null".into()),
+    }
+    if let Some(v) = b(p, "shadows") {
+        m.shadows = v;
+    }
+    match p.get("growth") {
+        None => {}
+        Some(Value::Null) => m.growth = None,
+        Some(Value::String(t)) => {
+            let g = if m.kind == ModelKind::Rice {
+                rustgis_map::plants::rice_stage(t).map(|v| v as f64)
+            } else {
+                t.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|v| v.is_finite())
+            };
+            m.growth =
+                Some(g.ok_or_else(|| format!("unknown growth '{t}': a rice stage (germ … stubble, or 0 to 8), an age or a growth"))?);
+        }
+        Some(v) => {
+            m.growth = Some(
+                v.as_f64().filter(|g| g.is_finite() && (0.0..=200.0).contains(g)).ok_or("growth is 0 to 200, a stage's name, or null")?,
+            );
+        }
+    }
+    if let Some(f) = field_param(p, "growthField")? {
+        m.growth_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("variety") {
+        None => {}
+        Some(Value::Null) => m.variety = None,
+        Some(v) => {
+            let max = rustgis_map::models::MAX_VARIETY;
+            m.variety = Some(
+                v.as_u64()
+                    .filter(|n| (1..=u64::from(max)).contains(n))
+                    .ok_or_else(|| format!("variety is 1 to {max} different trees, or null"))? as u32,
+            );
+        }
+    }
+    if let Some(f) = field_param(p, "plantedField")? {
+        m.planted_field = f.map(|n| any_field(&l.dataset, &n)).transpose()?;
+    }
+    match p.get("mesh") {
+        None => {}
+        Some(Value::Null) => m.mesh = None,
+        Some(_) => return Err("mesh is null, to drop an imported model (Import 3D Model brings one)".into()),
+    }
+    // Points whose field names no model stand as nothing: said, with how many.
+    if let Some(i) = m.kind_field.as_deref().and_then(|f| l.dataset.field_index(f)) {
+        let n = l.dataset.features.len();
+        let none = (0..n)
+            .filter(|&r| {
+                let v = l.dataset.value(r, i).to_string();
+                ModelKind::parse(&v).is_none() && m.mesh_named(&v).is_none()
+            })
+            .count();
+        if none > 0 {
+            let (name, field) = (l.name.clone(), m.kind_field.clone().unwrap_or_default());
+            s.notify(format!("{none} of {n} points in '{name}' name no model in '{field}': they aren't drawn as models"), false);
+        }
+    }
+    let out = json!({
+        "model": m.kind.name(), "field": m.kind_field, "height": m.height, "heightField": m.height_field,
+        "rotationField": m.rotation_field, "color": m.color.map(|c| c.hex()), "shadows": m.shadows,
+        "growth": m.growth, "growthField": m.growth_field, "variety": m.variety,
+        "plantedField": m.planted_field,
+    });
+    let keep: PointModel = m;
+    with(s, p, |l| l.model = Some(keep))?;
+    Ok(out)
+}
+
+/// `layer.modelImport`: every point of a point layer stands as a model read from a `.glb` or
+/// `.obj` file (Rupa 3D Studio's exports among them), kept in the project. Textures are drawn as
+/// their average colour, and said.
+/// The fields of a layer made to place 3D models on, and its feature template.
+pub const MODEL_FIELDS: [&str; 4] = ["model", "growth", "height", "turn"];
+pub const PLACE_TEMPLATE: &str = "Place";
+
+fn model_layer(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_data::{Dataset, Field, FieldType};
+    use rustgis_map::models::{ModelKind, PointModel};
+    // A plant of one's own design, grown before anything is made.
+    let designed = match p.get("design").filter(|d| !d.is_null()) {
+        Some(d) => Some(design_mesh(d)?),
+        None => None,
+    };
+    let imported = ps(p, "path").is_some() || ps(p, "data").is_some() || designed.is_some();
+    let base = ps(p, "modelName").filter(|_| imported).map_or_else(|| "3D Models".to_string(), |n| format!("3D {n}"));
+    let name = super::workflows::out_name(p, base)?;
+    let fields = vec![
+        Field::new(MODEL_FIELDS[0], FieldType::Text),
+        Field::new(MODEL_FIELDS[1], FieldType::Text),
+        Field::new(MODEL_FIELDS[2], FieldType::Double),
+        Field::new(MODEL_FIELDS[3], FieldType::Double),
+    ];
+    let ds = Dataset::new(name, GeometryType::Point, fields);
+    let before = s.active_layer;
+    let id = super::layer::add_dataset(s, ds);
+    let model = PointModel {
+        kind: ModelKind::Tree,
+        kind_field: (!imported).then(|| MODEL_FIELDS[0].to_string()),
+        height_field: Some(MODEL_FIELDS[2].to_string()),
+        rotation_field: Some(MODEL_FIELDS[3].to_string()),
+        growth_field: Some(MODEL_FIELDS[1].to_string()),
+        ..PointModel::default()
+    };
+    if let Some(l) = s.map_mut().layer_mut(id) {
+        l.model = Some(model);
+    }
+    let mut out = json!({"layer": id, "template": PLACE_TEMPLATE});
+    if let Some(m) = designed {
+        out["model"] = json!({"name": m.name, "triangles": m.triangles, "height": m.height});
+        if let Some(pm) = s.map_mut().layer_mut(id).and_then(|l| l.model.as_mut()) {
+            pm.mesh = Some(m);
+        }
+    } else if imported {
+        let mut mp = json!({"layer": id});
+        for k in ["path", "data"] {
+            if let Some(v) = ps(p, k) {
+                mp[k] = json!(v);
+            }
+        }
+        if let Some(n) = ps(p, "modelName") {
+            mp["name"] = json!(n);
+        }
+        match s.run_part("layer.modelImport", &mp) {
+            Ok(r) => {
+                // The import keeps the fields of height and turn.
+                if let Some(m) = s.map_mut().layer_mut(id).and_then(|l| l.model.as_mut()) {
+                    m.height_field = Some(MODEL_FIELDS[2].to_string());
+                    m.rotation_field = Some(MODEL_FIELDS[3].to_string());
+                }
+                out["model"] = r;
+            }
+            Err(e) => {
+                // Nothing is left behind: the empty layer goes again.
+                let _ = s.run_part("layer.remove", &json!({"layer": id}));
+                s.active_layer = before;
+                return Err(e);
+            }
+        }
+    }
+    let defaults = if imported { json!({"turn": 0}) } else { json!({"model": "tree", "turn": 0}) };
+    s.run_part(
+        "edit.template",
+        &json!({"layer": id, "name": PLACE_TEMPLATE, "defaults": defaults, "description": "A 3D model where you click"}),
+    )?;
+    Ok(out)
+}
+
+/// A plant grown to a design (`layer.modelLayer`'s `"design"`), as a model kept in the project.
+fn design_mesh(d: &Value) -> Result<rustgis_map::models::MeshModel, String> {
+    use rustgis_map::models::{MeshModel, ModelKind};
+    use rustgis_map::plants::{Tweak, design};
+    let name = d.get("plant").and_then(Value::as_str).ok_or("design.plant is required")?;
+    let kind = ModelKind::parse(name).ok_or_else(|| format!("unknown plant '{name}'"))?;
+    let plant = kind.plant().ok_or_else(|| format!("{name} isn't a plant that grows to a design"))?;
+    let num = |k: &str| d.get(k).and_then(Value::as_f64).filter(|v| v.is_finite());
+    let growth = match d.get("growth") {
+        Some(Value::String(t)) if kind == ModelKind::Rice => {
+            rustgis_map::plants::rice_stage(t).map(|v| v as f64).ok_or_else(|| format!("unknown rice stage '{t}'"))?
+        }
+        _ => num("growth").unwrap_or(kind.default_growth()),
+    };
+    let colour = |k: &str| -> Result<Option<[f64; 3]>, String> {
+        match d.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(c)) => {
+                let c = rustgis_map::Rgba::from_hex(c).ok_or_else(|| format!("design.{k} must be #RRGGBB"))?;
+                Ok(Some([f64::from(c.r()) / 255.0, f64::from(c.g()) / 255.0, f64::from(c.b()) / 255.0]))
+            }
+            Some(_) => Err(format!("design.{k} must be #RRGGBB")),
+        }
+    };
+    let tweak = Tweak {
+        branching: num("branching").unwrap_or(1.0),
+        leaves: num("leaves").unwrap_or(1.0),
+        leaf_size: num("leafSize").unwrap_or(1.0),
+        gnarl: num("gnarl").unwrap_or(1.0),
+        fruit: num("fruit"),
+        leaf: colour("leafColor")?,
+        bark: colour("barkColor")?,
+    };
+    let seed = num("seed").map_or(0, |v| v.clamp(0.0, f64::from(u32::MAX)) as u32);
+    let mesh = design(plant, growth, seed, tweak);
+    let triangles = mesh.triangles.len();
+    if triangles == 0 {
+        return Err("the design grew nothing".into());
+    }
+    if triangles > rustgis_data::mesh3d::MAX_TRIANGLES {
+        return Err(format!(
+            "the design has {triangles} triangles, more than {} a model may have: fewer branches or leaves",
+            rustgis_data::mesh3d::MAX_TRIANGLES
+        ));
+    }
+    let height = f64::from(mesh.height());
+    Ok(MeshModel { name: format!("{} (my design)", kind.label()), data: mesh.pack(), triangles, height })
+}
+
+fn model_import(s: &mut Session, p: &Value) -> CmdResult {
+    use base64::Engine;
+    use rustgis_map::models::{MAX_MODEL_HEIGHT, MeshModel, ModelKind};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Point {
+        return Err("3D models stand on point layers".into());
+    }
+    let add = b(p, "add").unwrap_or(false);
+    let height = match p.get("height") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            Some(v.as_f64().filter(|h| h.is_finite() && *h > 0.0 && *h <= MAX_MODEL_HEIGHT).ok_or("height is above 0, up to 500 metres")?)
+        }
+    };
+    let mut m = match p.get("design").filter(|d| !d.is_null()) {
+        Some(d) => design_mesh(d)?,
+        None => {
+            let max = rustgis_data::mesh3d::MAX_FILE;
+            let (bytes, mtl, file) = match (ps(p, "data"), ps(p, "path")) {
+                (Some(d), _) => {
+                    if d.len() as u64 > max / 3 * 4 {
+                        return Err("the model file is too large".into());
+                    }
+                    (base64::engine::general_purpose::STANDARD.decode(d.trim()).map_err(|_| "data must be base64".to_string())?, None, None)
+                }
+                (None, Some(path)) => {
+                    let path = std::path::Path::new(path);
+                    let bytes = crate::project::read_file(path, max)?;
+                    // An OBJ's materials, in the .mtl beside it.
+                    let mtl = path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("obj"))
+                        .then(|| crate::project::read_file(&path.with_extension("mtl"), 8 << 20).ok())
+                        .flatten()
+                        .and_then(|b| String::from_utf8(b).ok());
+                    let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned());
+                    (bytes, mtl, stem)
+                }
+                (None, None) => return Err("path, data or design is required".into()),
+            };
+            let (mesh, report) = rustgis_data::mesh3d::read(&bytes, mtl.as_deref()).map_err(|e| e.to_string())?;
+            let name = ps(p, "name").map(str::to_string).or(file).unwrap_or_else(|| "Model".into());
+            if report.textures_averaged > 0 {
+                s.notify(
+                    format!(
+                        "'{name}': {} textures are drawn as their average colour (KHGIS doesn't drape textures on models)",
+                        report.textures_averaged
+                    ),
+                    false,
+                );
+            }
+            if report.skipped_primitives > 0 {
+                s.notify(
+                    format!("'{name}': {} parts that aren't triangles (points, lines) were left out", report.skipped_primitives),
+                    false,
+                );
+            }
+            if report.reduced_from > 0 {
+                s.notify(
+                    format!(
+                        "'{name}': its {} triangles were reduced to {}, the most a model keeps (reduce its faces in Rupa 3D Studio for finer control)",
+                        report.reduced_from,
+                        mesh.triangles.len()
+                    ),
+                    false,
+                );
+            }
+            let natural = f64::from(mesh.height());
+            MeshModel { name, data: mesh.pack(), triangles: mesh.triangles.len(), height: natural }
+        }
+    };
+    if let Some(n) = ps(p, "name").filter(|n| !n.trim().is_empty()) {
+        m.name = n.trim().to_string();
+    }
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let mut model = l.model.clone().unwrap_or_default();
+    if add {
+        // Named apart from the built-in models, so a point naming it isn't read as one of them.
+        if ModelKind::parse(&m.name).is_some() {
+            m.name = format!("{} (own)", m.name);
+        }
+        // Its points name it in the model field (a layer made by New 3D Model Layer has one); a
+        // height is each point's, in the height field.
+        if model.mesh.is_some() || !model.kind_field.as_deref().is_some_and(|f| l.dataset.field_index(f).is_some()) {
+            return Err(format!("'{}' has no model field to name its models by: make one with New 3D Model Layer", l.name));
+        }
+        match model.meshes.iter_mut().find(|x| x.name == m.name) {
+            Some(x) => *x = m.clone(),
+            None => model.meshes.push(m.clone()),
+        }
+    } else {
+        model.mesh = Some(m.clone());
+        model.kind_field = None;
+        model.height = height;
+    }
+    with(s, p, |l| l.model = Some(model))?;
+    Ok(json!({"name": m.name, "triangles": m.triangles, "height": m.height}))
+}
+
+/// `layer.buildings3d`: an OpenStreetMap, Overture or CityJSON buildings layer in 3D in one step,
+/// its own fields read: height, floors, base, roof shape and height, and its type by the Khmer
+/// preset. A field it doesn't have is left out; the rest of the extrusion is kept.
+fn buildings3d(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_map::roof::{BuildingTypes, Roof, RoofShape, khmer_building_types};
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    if l.geometry_type() != GeometryType::Polygon {
+        return Err("buildings in 3D raise polygon layers".into());
+    }
+    let ds = &l.dataset;
+    let find = |names: &[&str]| names.iter().find_map(|n| ds.field_index(n).and_then(|i| ds.fields.get(i)).map(|f| f.name.clone()));
+    let height = find(&["height", "building:height", "measuredHeight", "Height", "HEIGHT"]);
+    let floors = find(&["building:levels", "num_floors", "levels", "storeysAboveGround", "floors"]);
+    let base = find(&["min_height", "building:min_height", "min_floor"]);
+    let shape = find(&["roof:shape", "roof_shape", "roofType", "roof"]);
+    let roof_h = find(&["roof:height", "roof_height"]);
+    let kind = find(&["building", "class", "subtype", "type", "function"]);
+    let mut x = l.extrusion.clone().unwrap_or(rustgis_map::effects::Extrusion { height: 6.0, ..Default::default() });
+    x.field = height.clone();
+    x.floors_field = floors.clone();
+    x.base_field = base.clone();
+    if shape.is_some() || roof_h.is_some() {
+        let mut r = x.roof.clone().unwrap_or(Roof { shape: RoofShape::Flat, ..Roof::default() });
+        r.shape_field = shape.clone();
+        r.height_field = roof_h.clone();
+        x.roof = Some(r);
+    }
+    if let Some(k) = &kind {
+        x.types = Some(BuildingTypes { field: k.clone(), types: khmer_building_types() });
+    }
+    with(s, p, |l| l.extrusion = Some(x))?;
+    Ok(json!({"height": height, "floors": floors, "base": base, "roofShape": shape, "roofHeight": roof_h, "type": kind}))
+}
+
+/// `layer.floors`: walls as high as each feature's floors times a floor's height, where the
+/// height field gives no number (as CityEngine's building rules count floors).
+fn floors(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map().layer(id).ok_or("no such layer")?;
+    let x = l.extrusion.as_ref().ok_or("turn extrusion on first (Layer Extrusion)")?;
+    let mut field = x.floors_field.clone();
+    let mut height = x.floor_height;
+    if let Some(f) = field_param(p, "field")? {
+        field = f.map(|n| numeric_field(&l.dataset, &n)).transpose()?;
+    }
+    if let Some(v) = p.get("floorHeight") {
+        height = v.as_f64().filter(|h| h.is_finite() && (0.5..=100.0).contains(h)).ok_or("floorHeight is 0.5 to 100 metres")?;
+    }
+    let out = json!({"field": field, "floorHeight": height});
+    change_extrusion(s, p, |x| {
+        x.floors_field = field;
+        x.floor_height = height;
+    })?;
+    Ok(out)
+}
+
+fn change_extrusion(s: &mut Session, p: &Value, f: impl FnOnce(&mut Extrusion)) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
+    let x = l.extrusion.as_mut().ok_or("turn extrusion on first (Layer Extrusion)")?;
+    f(x);
+    Ok(Value::Null)
+}
+
+/// Binds the primary target and literal mask, retaining names resolved by earlier planned steps.
+fn mask_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    let mut inputs = super::Inputs::single_layer(input, p)?;
+    if let Some((name, values)) = mask_name(p)? {
+        // Preserve known live validation, binding the polygon or raster found; future names are
+        // bound by the planner and checked against the actual mask and target when the handler runs.
+        let map = input.map();
+        if map.layer_by_name(name).is_some() {
+            let mask = mask_layer(map, name, values.is_some(), input.layer_id(p).ok())?;
+            inputs.extend(super::Inputs::layers([(map, mask)]));
+        } else {
+            inputs.extend(super::Inputs::named(map, [name])?);
+        }
+    }
+    Ok(inputs)
+}
+
+/// Parses the optional literal mask exactly as the mask handler consumes it: the layer it names,
+/// and for a raster's values (#3147) the range they show the layer in.
+fn mask_name(p: &Value) -> Result<Option<(&str, Option<ValueMask>)>, String> {
+    match p.get("mask") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(n)) if n.trim().is_empty() => Ok(None),
+        Some(Value::String(n)) => Ok(Some((n, None))),
+        Some(m @ Value::Object(_)) => {
+            let name = ps(m, "raster").ok_or(r#"a raster mask names its raster: {"raster": layer, "min"?, "max"?}"#)?;
+            // A number, or a numeric string as forms send it; left out or null, an open end.
+            let number = |k: &str, what: &str| match m.get(k) {
+                None | Some(Value::Null) => Ok(None),
+                Some(_) => f(m, k).map(Some).ok_or_else(|| format!("{k} is {what}")),
+            };
+            let inside = match m.get("inside") {
+                None | Some(Value::Null) => true,
+                Some(v) => super::bool_value(v).ok_or("inside is true or false")?,
+            };
+            let values = ValueMask {
+                raster: name.to_string(),
+                min: number("min", "a number, or null for an open end")?,
+                max: number("max", "a number, or null for an open end")?,
+                inside,
+                feather: number("feather", "0 or more, in the raster's units")?.unwrap_or(0.0),
+            };
+            values.check()?;
+            Ok(Some((name, Some(values))))
+        }
+        Some(_) => Err(r#"mask is a polygon layer's name, {"raster": layer, …} or null"#.into()),
+    }
+}
+
+/// Validates a live polygon (or with `values`, raster) mask, including the self-mask refusal: the
+/// first layer of that name and kind, past any other named so, as the renderer finds it, which
+/// also passes over the layer itself for a raster mask.
+fn mask_layer<'a>(map: &'a rustgis_map::Map, name: &str, values: bool, id: Option<u32>) -> Result<&'a rustgis_map::Layer, String> {
+    let kind = |l: &&rustgis_map::Layer| if values { l.is_raster() } else { l.geometry_type() == GeometryType::Polygon };
+    let mut named = map.layers.iter().filter(|l| l.name.eq_ignore_ascii_case(name)).filter(kind);
+    let first = named.next().ok_or_else(|| format!("no {} layer '{name}'", if values { "raster" } else { "polygon" }))?;
+    if Some(first.id) != id {
+        return Ok(first);
+    }
+    match named.next() {
+        Some(other) if values => Ok(other),
+        _ => Err("a layer can't mask itself".into()),
+    }
+}
+
+/// Resolves and validates the literal mask against the actual execution map: a polygon layer's
+/// name, or a raster's values, under the layer's own name.
+fn mask_of(input: &impl super::InputSource, p: &Value, id: u32) -> Result<(Option<String>, Option<ValueMask>), String> {
+    let context = input.input_context();
+    let Some((name, values)) = mask_name(p)? else { return Ok((None, None)) };
+    let name = mask_layer(context.map(), name, values.is_some(), Some(id))?.name.clone();
+    Ok(match values {
+        Some(values) => (None, Some(ValueMask { raster: name, ..values })),
+        None => (Some(name), None),
+    })
+}

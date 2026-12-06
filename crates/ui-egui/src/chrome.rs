@@ -1,0 +1,2970 @@
+//! Window chrome: the header (logo, Quick Access Toolbar, title, command search), the status bar,
+//! keyboard shortcuts, the command search palette, About and notifications.
+
+use egui::{Align2, CornerRadius, Key, KeyboardShortcut, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
+use serde_json::{Value, json};
+
+use crate::inuse::{Late, Pane};
+use crate::mapview::Toast;
+use crate::theme::{Tokens, regular, semibold};
+use crate::widgets::{row_button, selectable_menu_row, small, text_w, why_disabled};
+use crate::{RustGisApp, icons};
+
+/// The native title bar the header is drawn into (macOS: a transparent title bar over a
+/// full-size content view). The app reads it from the window system; `None` means the system
+/// draws its own title bar above the header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TitlebarMetrics {
+    /// Width the window buttons (close, minimise, zoom) take from the left edge, in points.
+    pub left_inset: f32,
+    /// Height of the native title bar, in points; the window buttons are centred in it.
+    pub height: f32,
+    /// What double-clicking the title bar does, per the system setting.
+    pub double_click: DoubleClick,
+}
+
+/// The system's "double-click a window's title bar to…" setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DoubleClick {
+    Zoom,
+    Minimize,
+    Nothing,
+}
+
+impl TitlebarMetrics {
+    /// What to assume before the window system has answered: the usual strip of window buttons.
+    pub const FALLBACK: TitlebarMetrics = TitlebarMetrics { left_inset: 80.0, height: HEADER_HEIGHT, double_click: DoubleClick::Zoom };
+}
+
+/// The window command for a double-click on the header; `maximized` is the window's current state.
+pub fn double_click_command(action: DoubleClick, maximized: bool) -> Option<egui::ViewportCommand> {
+    match action {
+        DoubleClick::Zoom => Some(egui::ViewportCommand::Maximized(!maximized)),
+        DoubleClick::Minimize => Some(egui::ViewportCommand::Minimized(true)),
+        DoubleClick::Nothing => None,
+    }
+}
+
+/// Size and left padding of the header.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeaderLayout {
+    pub height: f32,
+    pub left_pad: f32,
+    /// Space kept free at the bottom so the content centres on the window buttons when the native
+    /// title bar is shorter than the header.
+    pub bottom_pad: f32,
+}
+
+/// The usual header height, and the least a unified one gets; the title bar size is
+/// `TitlebarMetrics::height`, which the app falls back to this for.
+pub const HEADER_HEIGHT: f32 = 34.0;
+const HEADER_PAD: f32 = 10.0;
+/// How long the status bar names the MCP relay agent's last call beside the client count.
+#[cfg(not(target_arch = "wasm32"))]
+const RELAY_ACTION_SHOWN: std::time::Duration = std::time::Duration::from_secs(10);
+/// Most a native title bar can add, and the widest strip of window buttons, in points.
+const MAX_TITLEBAR_HEIGHT: f32 = 80.0;
+const MAX_LEFT_INSET: f32 = 120.0;
+
+pub fn header_layout(titlebar: Option<TitlebarMetrics>) -> HeaderLayout {
+    // Whatever the window system reports is clamped; NaN falls back to the plain header.
+    let clamp = |v: f32, lo: f32, hi: f32| if v.is_nan() { lo } else { v.clamp(lo, hi) };
+    match titlebar {
+        None => HeaderLayout { height: HEADER_HEIGHT, left_pad: HEADER_PAD, bottom_pad: 0.0 },
+        Some(m) => {
+            let native = clamp(m.height, 0.0, MAX_TITLEBAR_HEIGHT);
+            let height = native.max(HEADER_HEIGHT);
+            HeaderLayout { height, left_pad: clamp(m.left_inset, HEADER_PAD, MAX_LEFT_INSET), bottom_pad: height - native }
+        }
+    }
+}
+
+/// Draws the project controls and command search, giving the toolbar priority when the window narrows.
+pub fn header(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    let layout = header_layout(app.ui.titlebar);
+    egui::Panel::top("header")
+        .exact_size(layout.height)
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(t.header).inner_margin(egui::Margin {
+            left: layout.left_pad.round() as i8,
+            right: HEADER_PAD as i8,
+            top: 0,
+            bottom: layout.bottom_pad.round() as i8,
+        }))
+        .show(ui, |ui| {
+            let full = ui.max_rect();
+            // In a unified title bar the header is the window's title bar: drag it to move the
+            // window, double-click to zoom. Registered first so the buttons above it win clicks.
+            if app.ui.titlebar.is_some() {
+                let bar = Rect::from_min_max(
+                    pos2(full.min.x - layout.left_pad, full.min.y),
+                    pos2(full.max.x + HEADER_PAD, full.max.y + layout.bottom_pad),
+                );
+                let drag = ui.interact(bar, egui::Id::unique("header_drag"), Sense::click_and_drag());
+                if drag.double_clicked() {
+                    let maximized = ui.ctx().input(|i| i.viewport().maximized).unwrap_or(false);
+                    let action = app.ui.titlebar.map_or(DoubleClick::Zoom, |m| m.double_click);
+                    if let Some(cmd) = double_click_command(action, maximized) {
+                        ui.ctx().send_viewport_cmd(cmd);
+                    }
+                } else if drag.drag_started() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
+            }
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                let separate_search =
+                    full.max.x - ui.cursor().min.x >= COMPACT_SEARCH_WIDTH + TOOLBAR_GAP + crate::widgets::SMALL_ICON_BUTTON_WIDTH;
+                header_branding(ui, app, full.max.x, &t);
+                quick_access(ui, app, full.max.x, separate_search);
+                if !separate_search {
+                    return;
+                }
+                // Everything right of the Quick Access Toolbar is laid out by measuring, so on a
+                // narrow window the search box shrinks to an icon and the title shortens or hides
+                // instead of overlapping other controls.
+                let qat_end = ui.cursor().min.x + TOOLBAR_GAP;
+                // Command search on the right: full width when there is room, a round icon button
+                // otherwise. It never reaches into the toolbar.
+                let label = tl!("Command Search");
+                // As egui reads the keys: ⌘ on a Mac, the browser's too (from its user agent).
+                let hint = if ui.ctx().os().is_mac() { "⌘K" } else { "Ctrl+K" };
+                let right = full.max.x;
+                let room = right - qat_end;
+                let full_w = (text_w(ui, label, regular(12.0)) + text_w(ui, hint, regular(11.0)) + 70.0).clamp(200.0, 260.0);
+                // Room kept for the title next to the search box.
+                let reserve = (text_w(ui, &app.session.project.name, semibold(12.5)) + 16.0).min(160.0);
+                let sw = if room >= full_w + reserve + 24.0 {
+                    full_w
+                } else if room >= 150.0 + reserve {
+                    (room - reserve).clamp(150.0, full_w)
+                } else {
+                    COMPACT_SEARCH_WIDTH
+                };
+                let sr = Rect::from_min_max(pos2(right - sw, full.center().y - 12.0), pos2(right, full.center().y + 12.0));
+                let resp = ui.interact(sr, egui::Id::unique("command_search_box"), Sense::click());
+                ui.painter().rect_filled(sr, CornerRadius::same(12), if resp.hovered() { t.hover } else { t.input });
+                ui.painter().rect_stroke(sr, CornerRadius::same(12), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                let compact = sw < 100.0;
+                let icon_x = if compact { sr.center().x } else { sr.min.x + 16.0 };
+                icons::paint(
+                    ui.painter(),
+                    Rect::from_center_size(pos2(icon_x, sr.center().y), vec2(14.0, 14.0)),
+                    "search",
+                    t.text_dim,
+                    t.accent,
+                );
+                if !compact {
+                    let show_hint = sw >= full_w - 1.0;
+                    let text_room = sr.width() - 40.0 - if show_hint { text_w(ui, hint, regular(11.0)) + 12.0 } else { 0.0 };
+                    if text_w(ui, label, regular(12.0)) <= text_room {
+                        ui.painter().text(pos2(sr.min.x + 30.0, sr.center().y), Align2::LEFT_CENTER, label, regular(12.0), t.text_dim);
+                    }
+                    if show_hint {
+                        ui.painter().text(pos2(sr.max.x - 12.0, sr.center().y), Align2::RIGHT_CENTER, hint, regular(11.0), t.text_disabled);
+                    }
+                }
+                let resp = if compact { resp.on_hover_text(format!("{label} ({hint})")) } else { resp };
+                if resp.clicked() {
+                    app.ui.command_search = Some(String::new());
+                }
+                // Title: centred when it fits, otherwise in the free gap; the map name and then the
+                // project name drop out when there is no room.
+                let title = format!("{}{}", app.session.project.name, if app.session.dirty() { " •" } else { "" });
+                let sub = format!("  —  {}", app.session.map().name);
+                let (title_w, sub_w) = (text_w(ui, &title, semibold(12.5)), text_w(ui, &sub, regular(12.0)));
+                let (a, b) = (qat_end + 8.0, sr.min.x - 16.0);
+                if b > a {
+                    let with_sub = title_w + sub_w <= b - a;
+                    let tw = if with_sub { title_w + sub_w } else { title_w };
+                    if tw <= b - a {
+                        let cx = (full.center().x - tw / 2.0).min(b - tw).max(a);
+                        ui.painter().text(pos2(cx, full.center().y), Align2::LEFT_CENTER, &title, semibold(12.5), t.text);
+                        if with_sub {
+                            ui.painter().text(pos2(cx + title_w, full.center().y), Align2::LEFT_CENTER, &sub, regular(12.0), t.text_dim);
+                        }
+                    }
+                }
+            });
+        });
+}
+
+/// The pointer's position on the map: kept after the pointer leaves the map (dimmed then, to tell
+/// it from a live one); a click changes how it is written. Layer coordinates name their system,
+/// the active layer's, which the map's beside them isn't.
+fn pointer_readout(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let format = app.map.coord_format;
+    let earth = app.session.map().body().is_earth();
+    let kept = app.map.kept_pointer_lonlat(app.session.map().instance_id(), app.session.opened);
+    let live = app.map.pointer_lonlat.is_some();
+    let system = format.system(app.session.map(), app.session.active_layer);
+    let mut text = format.readout(kept, earth, system.as_ref());
+    // Named only beside a position: with none yet, the dash stands alone.
+    if let Some(s) = system.as_ref().filter(|_| format == crate::CoordReadout::Layer && kept.is_some()) {
+        text = format!("{text}  {}", s.name());
+    }
+    // Dimmed, not disabled: in its frame, disabled text would look like a button that is off.
+    let color = if live { t.text } else { t.text_dim };
+    let resp = ui.add(egui::Button::new(egui::RichText::new(text).monospace().size(11.5).color(color)).small());
+    if resp.on_hover_text(format.hover()).clicked() {
+        let _ = app.run("ui.coordinateFormat", Value::Null);
+    }
+}
+
+const HISTORY: &str = "ui.undoHistory";
+const COMPACT_SEARCH_WIDTH: f32 = 26.0;
+const TOOLBAR_GAP: f32 = 8.0;
+const HISTORY_MENU_WIDTH: f32 = 260.0;
+
+/// Gives the overflow and search buttons priority over branding on a narrow canvas.
+fn header_branding(ui: &mut Ui, app: &mut RustGisApp, right: f32, tokens: &Tokens) {
+    let spacing = ui.spacing().item_spacing.x;
+    let controls = COMPACT_SEARCH_WIDTH + TOOLBAR_GAP + crate::widgets::SMALL_ICON_BUTTON_WIDTH + spacing;
+    let room = right - ui.cursor().min.x - controls;
+    let logo = 24.0;
+    let gutter = 10.0;
+    if room < logo + gutter + spacing {
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(vec2(logo, logo), Sense::hover());
+    app.paint_logo(ui, rect);
+    let name = crate::APP_NAME;
+    let font = semibold(13.0);
+    let name_gap = 6.0;
+    if right - ui.cursor().min.x - controls >= gutter + name_gap + text_w(ui, name, font.clone()) + spacing {
+        ui.add_space(name_gap);
+        ui.label(egui::RichText::new(name).font(font).color(tokens.accent_text));
+    }
+    ui.add_space(gutter);
+}
+
+/// Fits as many toolbar items as the header has room for. At the narrowest width, search joins the overflow.
+fn quick_access(ui: &mut Ui, app: &mut RustGisApp, right: f32, separate_search: bool) {
+    // A pinned command of an extension that is off stays pinned, and isn't shown (#1752).
+    let mut pinned = app.ui.quick_access.clone();
+    pinned.retain(|id| !crate::extensionsui::hidden(app, id));
+    let mut items = vec![
+        ("project.new", "new", "New project"),
+        ("ui.open", "open", "Open project"),
+        ("ui.save", "save", "Save project"),
+        ("edit.undo", "undo", "Undo"),
+        ("edit.redo", "redo", "Redo"),
+        (HISTORY, "history", "Undo History"),
+    ];
+    items.extend(pinned.iter().map(|id| {
+        let label = crate::ribbon::QUICK.iter().find(|q| q.0 == id).map_or(id.as_str(), |q| q.1);
+        (id.as_str(), crate::ribbon::quick_icon(id), label)
+    }));
+    if !separate_search && !pinned.iter().any(|id| id == "ui.commandSearch") {
+        items.push(("ui.commandSearch", "search", "Command Search"));
+    }
+    let spacing = ui.spacing().item_spacing.x;
+    let width = crate::widgets::SMALL_ICON_BUTTON_WIDTH + spacing;
+    // The spacing between toolbar buttons does not need another slot after the last button.
+    let search_space = if separate_search { COMPACT_SEARCH_WIDTH + TOOLBAR_GAP } else { 0.0 };
+    let slots = ((right - search_space - ui.cursor().min.x + spacing) / width).max(0.0) as usize;
+    let direct = if items.len() <= slots { items.len() } else { slots.saturating_sub(1) };
+    let (visible, overflow) = items.split_at(direct);
+    for &(id, icon, label) in visible {
+        if id == HISTORY {
+            let button = small(ui, app, icon, "", label, "ui.menu", Value::Null, false);
+            history_popup(&button).show(|ui| undo_history_rows(ui, app, button.clicked()));
+        } else {
+            let tooltip = match id {
+                "edit.undo" => app.session.undo_label().map(|action| crate::i18n::fmt("Undo {action}", &[("action", tl_raw!(action))])),
+                "edit.redo" => app.session.redo_label().map(|action| crate::i18n::fmt("Redo {action}", &[("action", tl_raw!(action))])),
+                _ => None,
+            };
+            small(ui, app, icon, "", tooltip.as_deref().unwrap_or(label), id, Value::Null, false);
+        }
+    }
+    if slots > 0 && !overflow.is_empty() {
+        let button = small(ui, app, "chevron_down", "", "More Quick Access commands", "ui.menu", Value::Null, false);
+        use egui::containers::menu::MenuConfig;
+        let close = egui::PopupCloseBehavior::CloseOnClickOutside;
+        let info = egui::UiStackInfo::new(egui::UiKind::Menu)
+            .with_tag_value(MenuConfig::MENU_CONFIG_TAG, MenuConfig::default().close_behavior(close));
+        egui::Popup::menu(&button).close_behavior(close).info(info).show(|ui| {
+            for &(id, icon, label) in overflow {
+                if id == HISTORY {
+                    crate::widgets::submenu_row(ui, icon, tl!(label), |ui| undo_history_rows(ui, app, false));
+                } else if crate::widgets::menu_row(ui, icon, tl!(label), "", crate::widgets::enabled(app, id)).clicked() {
+                    let _ = app.run_by_user(id, Value::Null);
+                    ui.close();
+                }
+            }
+        });
+    }
+}
+
+/// Creates a popup where clicks on the scrollbar keep the history list open.
+fn history_popup(button: &egui::Response) -> egui::Popup<'_> {
+    egui::Popup::menu(button).width(HISTORY_MENU_WIDTH).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+}
+
+/// Shows all retained states. Activating a row queues the steps that lead to that state.
+fn undo_history_rows(ui: &mut Ui, app: &mut RustGisApp, opening: bool) {
+    ui.set_width(HISTORY_MENU_WIDTH);
+    ui.strong(tl!("Undo History"));
+    if !app.session.can_undo() && !app.session.can_redo() {
+        ui.label(tl!("No project changes to undo or redo."));
+        return;
+    }
+    let current = app.session.undo_depth();
+    let position = app.session.history_position();
+    // A step labels the state reached by applying it. The oldest state precedes all the
+    // retained steps, including when the stack has reached its limit.
+    let changes = app.session.undo_labels().chain(app.session.redo_labels());
+    let states: Vec<_> = std::iter::once(None).chain(changes.map(Some)).collect();
+    // Invalidate pointer gestures when commands change the history or its current position.
+    ui.push_id(position, |ui| {
+        egui::ScrollArea::vertical().max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+            for (index, action) in states.into_iter().enumerate().rev() {
+                let (icon, command) = match index.cmp(&current) {
+                    std::cmp::Ordering::Less => ("undo", Some("edit.undo")),
+                    std::cmp::Ordering::Equal => ("history", None),
+                    std::cmp::Ordering::Greater => ("redo", Some("edit.redo")),
+                };
+                let selected = command.is_none();
+                let label = if selected {
+                    let action = action.map_or_else(|| tl_raw!("Earliest available state"), crate::i18n::t_raw);
+                    crate::i18n::fmt("Current: {action}", &[("action", action)])
+                } else {
+                    action.map_or_else(|| tl!("Earliest available state"), crate::i18n::t).into()
+                };
+                let row = selectable_menu_row(ui, icon, &label, selected);
+                if selected && opening {
+                    row.scroll_to_me(Some(egui::Align::Center));
+                }
+                if row.clicked()
+                    && let Some(command) = command
+                {
+                    let total = index.abs_diff(current);
+                    app.ui.history_jump = Some(HistoryJump { command, position, total, done: 0, cancel_pressed: false });
+                    ui.ctx().request_repaint();
+                    ui.close();
+                }
+            }
+        });
+    });
+}
+
+/// The remaining steps and the project history they were selected from.
+pub(crate) struct HistoryJump {
+    command: &'static str,
+    position: (u64, u64),
+    total: usize,
+    done: usize,
+    cancel_pressed: bool,
+}
+
+impl HistoryJump {
+    /// `total` Undo steps from the history position `position`, as the Messages pane's Undo to
+    /// before this asks: a long jump has the same progress and Cancel as Undo History's.
+    pub(crate) fn undo(position: (u64, u64), total: usize) -> Self {
+        Self { command: "edit.undo", position, total, done: 0, cancel_pressed: false }
+    }
+}
+
+/// Advances a jump within the frame budget. Each step uses the UI's normal undo/redo cleanup.
+/// A step already in progress finishes before yielding. Project changes invalidate the rest.
+pub(crate) fn advance_history_jump(app: &mut RustGisApp, ctx: &egui::Context) {
+    if app.ui.backstage
+        || crate::saveprompt::waiting(app)
+        || app.save_prompt.closing
+        || app.dialogs.open.is_some()
+        || ctx.memory(|memory| memory.top_modal_layer()).is_some()
+        || ctx.current_pass_index() != 0
+    {
+        return;
+    }
+    let Some(mut jump) = app.ui.history_jump.take() else { return };
+    if jump.cancel_pressed {
+        app.ui.history_jump = Some(jump);
+        return;
+    }
+    if app.session.history_position() != jump.position {
+        app.session.notify(tl!("The history jump stopped because the project changed."), false);
+        return;
+    }
+    ctx.request_repaint();
+    let start = web_time::Instant::now();
+    while jump.done < jump.total {
+        if app.run_by_user(jump.command, Value::Null).is_err() {
+            return;
+        }
+        jump.done += 1;
+        if jump.done < jump.total && start.elapsed() >= std::time::Duration::from_millis(8) {
+            jump.position = app.session.history_position();
+            app.ui.history_jump = Some(jump);
+            return;
+        }
+    }
+}
+
+/// Shows map readouts and progress controls for work the user can cancel.
+pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    egui::Panel::bottom("status")
+        .exact_size(26.0)
+        .show_separator_line(false)
+        .frame(egui::Frame::NONE.fill(t.status_bar).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 }))
+        .show(ui, |ui| {
+            let r = ui.max_rect();
+            ui.painter().line_segment([pos2(r.min.x - 10.0, r.min.y), pos2(r.max.x + 10.0, r.min.y)], Stroke::new(1.0, t.border));
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing = vec2(10.0, 0.0);
+                if let Some(jump) = &mut app.ui.history_jump {
+                    let action = if jump.command == "edit.undo" { tl_raw!("Undo") } else { tl_raw!("Redo") };
+                    ui.label(crate::i18n::fmt(
+                        "{action} {done} of {total}",
+                        &[("action", action), ("done", &jump.done.to_string()), ("total", &jump.total.to_string())],
+                    ));
+                    let cancel = ui.small_button(tl!("Cancel")).on_hover_text(tl!("Stop at the state reached so far"));
+                    // A press and its release may arrive in different frames.
+                    jump.cancel_pressed = cancel.is_pointer_button_down_on();
+                    if cancel.clicked() {
+                        app.ui.history_jump = None;
+                    }
+                    sep(ui, &t);
+                }
+                // The QGIS layout reads as QGIS's status bar: Coordinate, Scale, Rotation, then the
+                // coordinate system's code.
+                let qgis = app.ui.qgis_layout;
+                if qgis {
+                    ui.label(egui::RichText::new(tl!("Coordinate")).size(11.5).color(t.text_dim));
+                    pointer_readout(app, ui, &t);
+                    ui.label(egui::RichText::new(tl!("Scale")).size(11.5).color(t.text_dim));
+                }
+                // Scale: typed (1:12,345, 12345, 25k, …) and set with Enter, or picked from the
+                // list. Esc, or clicking away, leaves the map's scale as it was.
+                let scale = app.session.scale();
+                let shown = rustgis_engine::map::graphics::scale_ratio(scale);
+                let mut text = app.ui.scale_text.take().unwrap_or_else(|| shown.clone());
+                let mut edit = egui::TextEdit::singleline(&mut text).id_salt("status_scale").desired_width(96.0).show(ui);
+                // Clicking in selects the scale, so typing replaces it.
+                if edit.response.gained_focus() {
+                    let end = edit.galley.text().chars().count();
+                    edit.state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(end))));
+                    edit.state.store(ui.ctx(), edit.response.id);
+                }
+                let r = edit.response.response.on_hover_text(tl!("Type a scale, such as 1:12,345, 12345 or 25k, and press Enter"));
+                // The box's own focus, not the window's: switching windows keeps a half-typed scale.
+                if ui.ctx().memory(|m| m.has_focus(r.id)) {
+                    app.ui.scale_text = Some(text);
+                } else if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && text != shown {
+                    match parse_scale(&text) {
+                        Some(s) => {
+                            let _ = app.run("map.setScale", json!({"scale": s}));
+                        }
+                        None => app.session.notify(crate::i18n::fmt("'{text}' isn't a scale: type one such as 1:12,345", &[("text", &text)]), true),
+                    }
+                }
+                let presets = ui.add(egui::Button::new("▾").small().frame(false)).on_hover_text(tl!("Common scales"));
+                egui::Popup::menu(&presets).show(|ui| {
+                    for s in [
+                        5_000.0,
+                        25_000.0,
+                        100_000.0,
+                        500_000.0,
+                        1_000_000.0,
+                        5_000_000.0,
+                        10_000_000.0,
+                        25_000_000.0,
+                        50_000_000.0,
+                        100_000_000.0,
+                    ] {
+                        if ui.selectable_label(false, format!("1:{}", crate::ribbon::fmt_thousands(s))).clicked() {
+                            let _ = app.run("map.setScale", json!({"scale": s}));
+                            ui.close();
+                        }
+                    }
+                });
+                if qgis {
+                    // Rotation, as QGIS's box: degrees clockwise, typed or dragged.
+                    ui.label(egui::RichText::new(tl!("Rotation")).size(11.5).color(t.text_dim));
+                    let mut b = app.session.map().camera.bearing;
+                    let r = ui.add(egui::DragValue::new(&mut b).range(-180.0..=180.0).speed(1.0).fixed_decimals(1).suffix(" °"));
+                    if r.changed() {
+                        let _ = app.run("map.setBearing", json!({"bearing": b}));
+                    }
+                    r.on_hover_text(tl!("Map rotation: the direction the top of the map faces, clockwise from north"));
+                }
+                // The map's zoom level, bearing and pitch; clicking them on a turned or tilted map
+                // faces north and looks straight down again.
+                let cam = app.session.map().camera;
+                let zoom = app.session.zoom().map_or_else(|| "—".to_string(), |z| format!("{z:.1}"));
+                let text = crate::i18n::fmt(
+                    "Zoom {z} · Bearing {b}° · Pitch {p}°",
+                    // Rounded first, then + 0.0: a bearing just below zero reads 0, not -0.
+                    &[
+                        ("z", &zoom),
+                        ("b", &format!("{:.0}", cam.bearing.round() + 0.0)),
+                        ("p", &format!("{:.0}", cam.pitch.round() + 0.0)),
+                    ],
+                );
+                let level = cam.bearing.round() == 0.0 && cam.pitch.round() == 0.0;
+                // The pointer's coordinates and the map's coordinate system change on a click, so
+                // they are buttons, framed to look it. The two buttons' padding takes what the three
+                // narrower gaps give up, so the bar, full in a narrow window, stays about as wide.
+                let (gap, padding) = (ui.spacing().item_spacing.x, ui.spacing().button_padding.x);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.spacing_mut().button_padding.x = 3.0;
+                if !qgis {
+                let resp = ui.add(
+                    egui::Label::new(egui::RichText::new(text).monospace().size(11.5).color(if level { t.text_dim } else { t.accent_text }))
+                        .sense(Sense::click()),
+                );
+                let resp = resp.on_hover_text(tl!(
+                    "Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top of the map faces, clockwise from north. Pitch: the tilt from looking straight down. Click to reset bearing and pitch."
+                ));
+                if resp.clicked() && !level {
+                    let _ = app.run("map.resetNorth", json!({}));
+                }
+                sep(ui, &t);
+                pointer_readout(app, ui, &t);
+                }
+                let projection = match &app.session.map().projection {
+                    rustgis_engine::map::Projection::WebMercator if qgis => "EPSG:3857".to_string(),
+                    rustgis_engine::map::Projection::Globe => tl!("WGS 84 / Globe").to_string(),
+                    rustgis_engine::map::Projection::WebMercator => tl!("WGS 84 / Web Mercator").to_string(),
+                    p => tl!(p.label().as_str()).to_string(),
+                };
+                if qgis {
+                    sep(ui, &t);
+                }
+                let resp = ui.add(egui::Button::new(egui::RichText::new(projection).size(11.0)).small());
+                if resp.on_hover_text(tl!("Change the map's coordinate system")).clicked() {
+                    let _ = app.run("ui.dialog", json!({"name": "coordinateSystem"}));
+                }
+                ui.spacing_mut().item_spacing.x = gap;
+                ui.spacing_mut().button_padding.x = padding;
+                sep(ui, &t);
+                let n = app.session.map().selection_count();
+                ui.label(
+                    egui::RichText::new(crate::i18n::fmt("Selected Features: {n}", &[("n", &n.to_string())])).size(11.5).color(if n > 0 {
+                        t.accent_text
+                    } else {
+                        t.text_dim
+                    }),
+                );
+                if n > 0 {
+                    let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                    icons::paint(ui.painter(), r, "clear_sel", t.icon, t.accent);
+                    if resp.on_hover_text(tl!("Clear selection")).clicked() {
+                        let _ = app.run("select.clear", Value::Null);
+                    }
+                }
+                // An export writing its file: its progress and Cancel.
+                #[cfg(not(target_arch = "wasm32"))]
+                if app.export_job.is_some() {
+                    sep(ui, &t);
+                    crate::exportjob::status(app, ui, &t);
+                }
+                // A file read for Add Data, or a layer's features for Load All.
+                #[cfg(not(target_arch = "wasm32"))]
+                if crate::readjob::showing(app) {
+                    sep(ui, &t);
+                    crate::readjob::status(app, ui, &t);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                source_open_status(app, ui, &t);
+                // Data cubes' summaries plugin commands left to read off the frame (#3183).
+                #[cfg(not(target_arch = "wasm32"))]
+                summaries_status(app, ui, &t);
+                crate::geocodeui::status(app, ui);
+                // Downloads and windows being read off the frame, each with its Cancel.
+                if !app.ui.downloads.is_empty() || window_reads_under_way(app) {
+                    sep(ui, &t);
+                    downloads_status(app, ui, &t);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // The CPU/GPU backend toggle, then the frame rate (live while the map moves,
+                    // "— fps" when idle), then the last render's cost.
+                    let gpu = app.map.gpu_enabled;
+                    let resp = ui.add(
+                        egui::Label::new(egui::RichText::new(if gpu { "GPU" } else { "CPU" }).size(11.0).monospace().color(if gpu {
+                            t.accent_text
+                        } else {
+                            t.text_dim
+                        }))
+                        .sense(Sense::click()),
+                    );
+                    if resp.on_hover_text(tl!("Switch between GPU and CPU map rendering")).clicked() {
+                        let _ = app.run("ui.map.gpu", Value::Null);
+                    }
+                    sep(ui, &t);
+                    let fps = app.map.fps(ui.input(|i| i.time)).map(|n| format!("{n} fps")).unwrap_or_else(|| "— fps".into());
+                    ui.label(egui::RichText::new(fps).size(11.0).monospace().color(t.text_disabled))
+                        .on_hover_text(tl!("Map frames per second (live while the map moves)"));
+                    sep(ui, &t);
+                    ui.label(egui::RichText::new(format!("{} ms", app.map.render_ms)).size(11.0).color(t.text_disabled))
+                        .on_hover_text(tl!("Last map render time"));
+                    sep(ui, &t);
+                    // The MCP relay: while it runs, an attached agent works in this session, so
+                    // its authenticated client count is shown and a click stops it. Desktop only.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        if let Some((n, last, full)) = app.relay.as_ref().map(|r| (r.attached_clients(), r.last_action(), r.full_access())) {
+                            // Full access is shown apart: agents may run anything then.
+                            let (mut text, mut hover, mut color) = if full {
+                                (
+                                    crate::i18n::fmt("MCP relay · full access · {n} attached", &[("n", &n.to_string())]),
+                                    tl!("Agents have full access: they may run scripts, tasks, models and plugins. Click to stop the MCP relay")
+                                        .to_string(),
+                                    t.red,
+                                )
+                            } else {
+                                (
+                                    crate::i18n::fmt("MCP relay · {n} attached", &[("n", &n.to_string())]),
+                                    tl!("Stop MCP relay").to_string(),
+                                    if n > 0 { t.accent_text } else { t.text_dim },
+                                )
+                            };
+                            // What the agent just ran, while the user watches it work: for a few
+                            // seconds beside the count, and on hover until the next call.
+                            if let Some(a) = last {
+                                let ago = a.at.elapsed();
+                                if ago < RELAY_ACTION_SHOWN {
+                                    text = format!("{text} · {}", a.label);
+                                    if !a.ok {
+                                        color = t.red;
+                                    }
+                                    ui.ctx().request_repaint_after(RELAY_ACTION_SHOWN.saturating_sub(ago));
+                                }
+                                let said = if a.ok { "Last agent call: {call} ({secs} s ago)" } else { "Last agent call failed: {call} ({secs} s ago)" };
+                                hover = format!(
+                                    "{hover}\n{}",
+                                    crate::i18n::fmt(said, &[("call", &a.detail), ("secs", &ago.as_secs().to_string())])
+                                );
+                            }
+                            let resp = ui.add(egui::Label::new(egui::RichText::new(text).size(11.5).color(color)).sense(Sense::click()));
+                            if resp.on_hover_text(hover).clicked() {
+                                let _ = app.run("ui.mcpRelay", json!({"stop": true}));
+                            }
+                            sep(ui, &t);
+                        } else if app.file_bridge.is_some() {
+                            // Agents on with the relay down (its port taken): the file bridge alone.
+                            let resp = ui.add(
+                                egui::Label::new(egui::RichText::new(tl!("File bridge only")).size(11.5).color(t.amber)).sense(Sense::click()),
+                            );
+                            let hover = tl!("The MCP relay couldn't start; agents can still use the file bridge. Click to turn agents off");
+                            if resp.on_hover_text(hover).clicked() {
+                                let _ = app.run("ui.mcpRelay", json!({"stop": true}));
+                            }
+                            sep(ui, &t);
+                        }
+                    }
+                    if ui.small_button(tl!("Messages")).on_hover_text(tl!("Review messages and failed network requests")).clicked() {
+                        app.ui.open_right(crate::RightPane::DiagnosticLog);
+                    }
+                    // Cut to the room left (the whole notice on hover), so it doesn't run
+                    // over the selection count and coordinates. A click opens its history.
+                    if let Some(running) = crate::pluginstart::running(app) {
+                        ui.add(egui::Label::new(egui::RichText::new(running).size(11.5).color(t.accent)).truncate());
+                    } else if let Some(waiting) = crate::pluginpanel::pick_hint(app) {
+                        // A plugin's pick says what it waits for on the map.
+                        ui.add(egui::Label::new(egui::RichText::new(waiting).size(11.5).color(t.accent)).truncate());
+                    } else if let Some((n, text)) = app.session.notices.last().map(|n| (n, notice_text(n)))
+                        && ui.add(
+                            egui::Button::new(egui::RichText::new(&text).size(11.5).color(if n.error { t.red } else { t.text_dim }))
+                                .frame(false)
+                                .small()
+                                .truncate(),
+                        )
+                        .on_hover_text(notice_hover(n))
+                        .clicked() {
+                        app.ui.open_right(crate::RightPane::DiagnosticLog);
+                    }
+                });
+            });
+        });
+}
+
+/// How the strip of work running off the frame is drawn: in the desktop's status bar, or at a
+/// finger's size for a shell with its own interface ([`RustGisApp::chrome`]).
+#[derive(Clone, Copy)]
+pub(crate) struct StripSize {
+    /// The size of its words.
+    pub(crate) text: f32,
+    finger: bool,
+}
+
+impl StripSize {
+    pub(crate) fn of(app: &RustGisApp) -> StripSize {
+        let finger = app.chrome.is_some();
+        StripSize { text: if finger { 14.0 } else { 11.5 }, finger }
+    }
+
+    /// A job's progress bar, `fraction` of the way.
+    pub(crate) fn progress(self, ui: &mut Ui, fraction: f32) {
+        let height = if self.finger { 20.0 } else { 12.0 };
+        ui.add(egui::ProgressBar::new(fraction).show_percentage().desired_width(120.0).desired_height(height));
+    }
+
+    /// A job's Cancel where a finger's strip has it, before the job's words, so it is in sight
+    /// however long they are. Says whether it was tapped; nothing in the status bar.
+    pub(crate) fn cancel_first(self, ui: &mut Ui, enabled: bool) -> bool {
+        let size = vec2(FINGER_CANCEL, FINGER);
+        self.finger && ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(tl!("Cancel")).size(16.0)).min_size(size)).clicked()
+    }
+
+    /// A job's Cancel where the status bar has it, after the job's words. Says whether it was
+    /// clicked; nothing in a finger's strip.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn cancel_last(self, ui: &mut Ui, enabled: bool) -> bool {
+        !self.finger && ui.add_enabled(enabled, egui::Button::new(tl!("Cancel")).small()).clicked()
+    }
+}
+
+/// The height of what a finger taps, in points (Android's guidance is 48).
+pub(crate) const FINGER: f32 = 48.0;
+/// The width of a finger's strip's Cancel.
+const FINGER_CANCEL: f32 = 88.0;
+
+/// Restored local FlatGeobuf layers classify dates off the frame, including hidden maps.
+/// This status keeps progress and Cancel available until those scans finish.
+#[cfg(not(target_arch = "wasm32"))]
+fn source_open_status(app: &RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let sources: Vec<_> = app
+        .session
+        .project
+        .maps
+        .iter()
+        .flat_map(|m| &m.layers)
+        .filter_map(|l| l.source.as_ref())
+        .filter_map(|s| s.opening_progress().map(|p| (s, p)))
+        .collect();
+    if sources.is_empty() {
+        return;
+    }
+    let size = StripSize::of(app);
+    let cancellable = sources.iter().any(|(_, (_, _, cancelled))| !cancelled);
+    sep(ui, t);
+    ui.spinner();
+    let mut cancel = size.cancel_first(ui, cancellable);
+    ui.label(egui::RichText::new(tl!("Reading dates…")).size(size.text).color(t.text_dim));
+    let (done, total) =
+        sources.iter().fold((0u64, 0u64), |(done, total), (_, (d, n, _))| (done.saturating_add(*d), total.saturating_add(*n)));
+    if total > 0 && sources.iter().all(|(_, (_, n, _))| *n > 0) {
+        size.progress(ui, (done as f32 / total as f32).min(1.0));
+    }
+    cancel |= size.cancel_last(ui, cancellable);
+    if cancel {
+        for (source, _) in sources {
+            source.cancel_opening();
+        }
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+}
+
+/// The data cubes' summaries plugin commands left to read off the frame (#3183), each naming its
+/// command, with its progress and Cancel: the command runs again once its summary has landed, or
+/// says it was cancelled.
+#[cfg(not(target_arch = "wasm32"))]
+fn summaries_status(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let under_way = app.session.plugin_summaries();
+    if under_way.is_empty() {
+        return;
+    }
+    let size = StripSize::of(app);
+    let mut cancel = None;
+    for summary in &under_way {
+        sep(ui, t);
+        ui.spinner();
+        if size.cancel_first(ui, !summary.cancelled) {
+            cancel = Some(summary.id);
+        }
+        let reading = crate::i18n::fmt("Reading for {command}…", &[("command", &crate::pluginstart::title(app, &summary.command))]);
+        ui.label(egui::RichText::new(reading).size(size.text).color(t.text_dim));
+        size.progress(ui, summary.done as f32 / summary.total.max(1) as f32);
+        if size.cancel_last(ui, !summary.cancelled) {
+            cancel = Some(summary.id);
+        }
+    }
+    if let Some(id) = cancel {
+        app.session.cancel_plugin_summary(id);
+    }
+    // The bar moves while the slices are read on their thread.
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+}
+
+/// Whether work is running that the status bar shows with its progress and Cancel: an export, a
+/// file or a layer being read, a download, a plugin command's summary.
+pub(crate) fn background_busy(app: &RustGisApp) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.export_job.is_some() || crate::readjob::showing(app) || sources_opening(app) || !app.session.plugin_summaries().is_empty() {
+        return true;
+    }
+    !app.ui.downloads.is_empty() || window_reads_under_way(app)
+}
+
+/// That work's progress and Cancel, as the status bar draws them, for a shell without one.
+pub(crate) fn background_status(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.export_job.is_some() {
+        crate::exportjob::status(app, ui, &t);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::readjob::showing(app) {
+        crate::readjob::status(app, ui, &t);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    source_open_status(app, ui, &t);
+    #[cfg(not(target_arch = "wasm32"))]
+    summaries_status(app, ui, &t);
+    if !app.ui.downloads.is_empty() || window_reads_under_way(app) {
+        downloads_status(app, ui, &t);
+    }
+}
+
+/// Whether a restored layer's dates are still being read ([`source_open_status`] shows them).
+#[cfg(not(target_arch = "wasm32"))]
+fn sources_opening(app: &RustGisApp) -> bool {
+    app.session.project.maps.iter().flat_map(|m| &m.layers).filter_map(|l| l.source.as_ref()).any(|s| s.opening_progress().is_some())
+}
+
+/// Whether windows or PDF pages are being read off the frame (none in the browser).
+fn window_reads_under_way(app: &RustGisApp) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return !app.ui.window_reads.is_empty() || !app.ui.page_reads.is_empty() || !app.ui.page_queue.is_empty();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = app;
+        false
+    }
+}
+
+/// The downloads under way in the status bar, each with how far it has come and its Cancel
+/// (`RustGisApp::cancel_download`): one in the bar itself, several as a menu of them.
+fn downloads_status(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let under_way = app.downloads_under_way();
+    let size = StripSize::of(app);
+    let mut cancel = None;
+    ui.spinner();
+    match under_way.as_slice() {
+        [] => {}
+        [one] => download_row(ui, t, size, one, &mut cancel),
+        many => {
+            ui.scope(|ui| {
+                // A finger opens the menu too; what the strip draws after it keeps its own size.
+                if size.finger {
+                    ui.spacing_mut().interact_size.y = FINGER;
+                }
+                ui.menu_button(crate::i18n::fmt("{n} downloads", &[("n", &many.len().to_string())]), |ui| {
+                    for d in many {
+                        ui.horizontal(|ui| download_row(ui, t, size, d, &mut cancel));
+                    }
+                });
+            });
+        }
+    }
+    // The bar moves while the bytes come in on their threads.
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+    if let Some(id) = cancel {
+        app.cancel_download(id);
+    }
+}
+
+/// One download in the status bar: what it is doing, its address (cut short, whole on hover), its
+/// progress and its Cancel. A file's whole download shows a bar once the server said its size and
+/// the megabytes read before; a window's read ("Reading…", as its start notice says) isn't
+/// counted, nor is a download in the browser.
+fn download_row(ui: &mut Ui, t: &Tokens, size: StripSize, d: &crate::UnderWay, cancel: &mut Option<u64>) {
+    let hint = tl!("Stop this download; nothing is added");
+    if size.cancel_first(ui, true) {
+        *cancel = Some(d.id);
+    }
+    let received = d.progress.as_ref().map_or(0, |p| p.received());
+    let fraction = d.progress.as_ref().and_then(|p| p.fraction());
+    let doing = match (&d.progress, fraction) {
+        (None, _) => tl!("Reading…").to_string(),
+        (Some(_), None) if received > 0 => {
+            crate::i18n::fmt("Downloading… {mb} MB", &[("mb", &format!("{:.1}", received as f64 / 1_048_576.0))])
+        }
+        (Some(_), _) => tl!("Downloading…").to_string(),
+    };
+    ui.label(egui::RichText::new(doing).size(size.text).color(t.text_dim));
+    let short: String =
+        if d.shown.chars().count() > 48 { format!("{}…", d.shown.chars().take(47).collect::<String>()) } else { d.shown.clone() };
+    ui.label(egui::RichText::new(short).size(size.text)).on_hover_text(&d.shown);
+    if let Some(f) = fraction {
+        size.progress(ui, f);
+    }
+    if !size.finger && ui.small_button(tl!("Cancel")).on_hover_text(hint).clicked() {
+        *cancel = Some(d.id);
+    }
+}
+
+fn sep(ui: &mut Ui, t: &Tokens) {
+    let (r, _) = ui.allocate_exact_size(vec2(1.0, 14.0), Sense::hover());
+    ui.painter().rect_filled(r, 0.0, t.border_strong);
+}
+
+/// A map scale typed into the status bar, as its denominator: `1:12,345`, `1/12345`, `12345`,
+/// `12 345`, `12'345`, `12.345` (dots grouping thousands, as many languages write it), `25k` or
+/// `2.5m`, or larger than life as `2:1` (#902). None unless it's a plain number of at least 1: no
+/// exponents, and commas or apostrophes only between groups of three digits (`1:2,5m` is a typo,
+/// not 25 million).
+fn parse_scale(text: &str) -> Option<f64> {
+    let t: String = text.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
+    if let Some(up) = t.strip_suffix(":1").or_else(|| t.strip_suffix("/1")).filter(|u| !u.contains([':', '/'])) {
+        // Times life size, as the status bar writes it: a dot is a decimal point (`1.5:1`), commas
+        // group thousands (`2,000:1`), and there are no `k`/`m` suffixes.
+        let times = if up.contains('.') {
+            up.bytes().all(|b| b.is_ascii_digit() || b == b'.').then(|| up.parse::<f64>().ok()).flatten()?
+        } else if up.ends_with(['k', 'm']) {
+            return None;
+        } else {
+            parse_scale(up)?
+        };
+        return (times.is_finite() && times > 0.0).then(|| 1.0 / times);
+    }
+    let chars: Vec<char> = t.chars().collect();
+    for (i, c) in chars.iter().enumerate() {
+        if matches!(c, ',' | '\'' | '’') {
+            let before = i.checked_sub(1).and_then(|j| chars.get(j)).is_some_and(|c| c.is_ascii_digit());
+            let group = chars.get(i + 1..i + 4).is_some_and(|g| g.iter().all(|c| c.is_ascii_digit()));
+            if !before || !group || chars.get(i + 4).is_some_and(|c| c.is_ascii_digit()) {
+                return None;
+            }
+        }
+    }
+    let t: String = t.chars().filter(|c| !matches!(c, ',' | '_' | '\'' | '’')).collect();
+    let t = t.strip_prefix("1:").or_else(|| t.strip_prefix("1/")).unwrap_or(&t);
+    let (num, unit) = match (t.strip_suffix('k'), t.strip_suffix('m')) {
+        (Some(n), _) => (n, 1e3),
+        (_, Some(n)) => (n, 1e6),
+        _ => (t, 1.0),
+    };
+    let mut groups = num.split('.');
+    let grouped = unit == 1.0
+        && groups.next().is_some_and(|g| (1..=3).contains(&g.len()))
+        && num.contains('.')
+        && groups.all(|g| g.len() == 3 && g.bytes().all(|b| b.is_ascii_digit()));
+    let num = if grouped { num.replace('.', "") } else { num.to_string() };
+    if !num.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    let v = num.parse::<f64>().ok()? * unit;
+    (v.is_finite() && v >= 1.0).then_some(v)
+}
+
+/// Global keyboard shortcuts.
+pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
+    if behind_a_dialog(app, ctx) {
+        return;
+    }
+    // The repeat-use form is not modal: another pane or an unfinished sketch keeps Escape.
+    let point_dialog_owns_escape = app.dialogs.open == Some("createPointXY")
+        && match ctx.memory(|m| m.focused()) {
+            Some(id) => ctx.read_response(id).is_some_and(|r| r.layer_id.id == egui::Id::unique(("dialog", "createPointXY"))),
+            None => {
+                app.map.sketch_len() == 0
+                    && !app.session.map().view.first_person
+                    && !crate::boxedit::drawing(app)
+                    && !crate::circleedit::drawing(app)
+            }
+        };
+    if point_dialog_owns_escape && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        app.dialogs.open = None;
+        return;
+    }
+    if app.ui.history_jump.is_some()
+        && app.dialogs.open.is_none()
+        && !crate::crspicker::list_is_open(ctx)
+        && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+    {
+        app.ui.history_jump = None;
+    }
+    crate::modelbuilder::shortcuts(app, ctx);
+    let typing = typing(app, ctx);
+    // A text field focused, not any widget (a button reached with Tab): it has an undo of its own.
+    let text_field = ctx.text_edit_focused();
+    // An element selected in the open layout, for the layout's own keys.
+    let element = app.session.active_layout.is_some() && app.layout.selected.is_some();
+    // The pane the user last pressed or scrolled in: Delete and Rename act on it.
+    let pane = crate::inuse::pane(app);
+    // The arrows nudge that element, unless the attribute table is in use: they are its cells'.
+    let nudges = element && pane != Pane::Table;
+    // What to run now, each with the pane that was in use as its key went down, and what to run
+    // once the panes are drawn ([`late_keys`]).
+    let mut run: Vec<(String, Value, Pane)> = Vec::new();
+    let mut late: Vec<Late> = Vec::new();
+    let keymap = &app.ui.keymap;
+    ctx.input_mut(|i| {
+        for b in keymap.match_order() {
+            // While a text field has focus, it keeps the keys it acts on: those without Ctrl (⌘),
+            // which type text, and undo and redo, whatever they're bound to (#685), as ModelBuilder
+            // leaves them.
+            // Pause unmodified shortcuts during first-person movement, retaining the existing Escape, Home and Delete controls.
+            if text_takes(Some(b.chord), typing, text_field)
+                || (app.session.map().view.first_person
+                    && !b.chord.command
+                    && !b.chord.alt
+                    && !b.chord.shift
+                    && !matches!(b.chord.key, Key::Escape | Key::Home | Key::Delete))
+            {
+                continue;
+            }
+            // The press that the shortcut takes, if it isn't only a held key's repeats, and the
+            // pane that was in use as it came.
+            let press = crate::inuse::press(app, b.chord.key, Some(b.chord.modifiers()));
+            let key_pane = press.map_or(pane, |press| press.pane);
+            // Select All is the text's while a text field has the focus, and is left alone where
+            // there are no features to select: in ModelBuilder and in a standalone table's view.
+            if b.command == "select.all" && select_all_left_alone(app, key_pane, typing || text_field) {
+                continue;
+            }
+            // Duplicating needs a selected layout element, and not a text field being typed in;
+            // otherwise the key is left alone.
+            if b.command == "layout.duplicateElement" && (!element || typing) {
+                continue;
+            }
+            // With a layout element selected, the arrows nudge it (below), whatever else they run;
+            // the nudge never takes Ctrl (⌘), so a shortcut with it still runs.
+            if nudges && !b.chord.command && matches!(b.chord.key, Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown) {
+                continue;
+            }
+            if i.consume_shortcut(&KeyboardShortcut::new(b.chord.modifiers(), b.chord.key)) {
+                let (id, params) = (b.command.clone(), b.params.clone());
+                match press {
+                    None if follows_click(&id) && repeat_stops(app, b.chord.key, pane) => {}
+                    None => run.push((id, params, pane)),
+                    // A key that acts on what a click picks waits for the click to be taken.
+                    Some(press) if press.after_click && follows_click(&id) => {
+                        late.push(Late { id, params, pane: press.pane, chord: Some(b.chord) });
+                    }
+                    Some(press) => run.push((id, params, press.pane)),
+                }
+            }
+        }
+        if !typing {
+            // A Mac keyboard's delete key is Backspace: it deletes a layout element too, and
+            // removes the layers picked in the layer list. There it is the key alone, pressed
+            // once: `consume_key` takes Shift and Alt with it, and a held key's repeats.
+            let press = crate::inuse::press(app, Key::Backspace, None);
+            let key_pane = press.map_or(pane, |press| press.pane);
+            // In the layer list only that press counts; for a layout's element, a repeat does too.
+            let takes = if key_pane == Pane::Layers { press.is_some() } else { element };
+            if takes && i.consume_key(Modifiers::NONE, Key::Backspace) {
+                let (id, params) = ("edit.delete".to_string(), Value::Null);
+                if press.is_some_and(|press| press.after_click) {
+                    late.push(Late { id, params, pane: key_pane, chord: None });
+                } else if press.is_some() || !repeat_stops(app, Key::Backspace, key_pane) {
+                    run.push((id, params, key_pane));
+                }
+            }
+            // Arrow keys nudge the selected layout element, further with Shift; held, it keeps
+            // going. Shift first: a plain arrow's pattern takes Shift-arrows too.
+            if nudges {
+                use crate::layoutview::{NUDGE_FAST_MM, NUDGE_MM};
+                for (key, dx, dy) in
+                    [(Key::ArrowLeft, -1.0, 0.0), (Key::ArrowRight, 1.0, 0.0), (Key::ArrowUp, 0.0, -1.0), (Key::ArrowDown, 0.0, 1.0)]
+                {
+                    for (m, step) in [(Modifiers::SHIFT, NUDGE_FAST_MM), (Modifiers::NONE, NUDGE_MM)] {
+                        for _ in 0..i.count_and_consume_key(m, key) {
+                            run.push(("ui.layoutNudge".into(), json!({"dx": dx * step, "dy": dy * step}), pane));
+                        }
+                    }
+                }
+            }
+            // Clipboard keys arrive as events, not key presses. In the layer list they act on the
+            // layers a click picks, so one that came while a click was under way waits for the
+            // click to be taken, as Delete does.
+            let (mut nth, mut waits) = (0, false);
+            for e in &i.events {
+                let (id, params) = match e {
+                    egui::Event::Copy => ("ui.copy", Value::Null),
+                    egui::Event::Cut => ("ui.cut", Value::Null),
+                    egui::Event::Paste(text) => ("edit.paste", json!({"text": text})),
+                    _ => continue,
+                };
+                let (key_pane, after_click) = crate::inuse::clipboard(app, nth).unwrap_or((pane, false));
+                nth += 1;
+                // Once one waits, those after it wait too, so they run in the order they came.
+                waits |= key_pane == Pane::Layers && after_click;
+                if waits {
+                    late.push(Late { id: id.into(), params, pane: key_pane, chord: None });
+                } else {
+                    run.push((id.into(), params, key_pane));
+                }
+            }
+        }
+    });
+    // After the shortcuts, so a key the user bound to a command still runs it.
+    if !typing {
+        crate::table::take_keys(app, ctx);
+    }
+    let dialogs = dialogs_up(app);
+    crate::inuse::keep_late(app, late, dialogs);
+    run_keys(app, ctx, &run);
+}
+
+/// Whether the keys are a dialog's (Save changes?, Recover unsaved work?, Command Search…):
+/// Escape answers it rather than switching tools, and Ctrl+N can't start what it asks about.
+fn behind_a_dialog(app: &RustGisApp, ctx: &egui::Context) -> bool {
+    app.ui.command_search.is_some()
+        || crate::saveprompt::waiting(app)
+        || ctx.memory(|m| m.top_modal_layer()).is_some()
+        || app.ui.shortcut_editor.capturing()
+}
+
+/// The dialogs and questions that are up, whether the File menu's backstage covers the window, and
+/// the project, as one number: it differs once a click (or a key of the same frame) has opened or
+/// answered one, or another project has taken this one's place. (egui says a modal dialog is up
+/// only from the frame after it first shows.)
+fn dialogs_up(app: &RustGisApp) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let asked = (app.map.deleting.is_some(), app.mb.asking(), crate::saveprompt::waiting(app));
+    (app.dialogs.open, asked, app.ui.command_search.is_some(), app.ui.backstage, app.session.opened).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether a held key's repeat of a command that acts on what a click picks ([`follows_click`])
+/// does nothing, with `pane` in use. In the layer list, each removal makes the next layer the
+/// active one, so a held Delete would take the list from there down. A key held since another
+/// pane was in use stays that pane's (Delete held in the layer list, then the wheel turned over
+/// the map, must not reach the map's features). And while a click is under way, the key's first
+/// press didn't act either.
+fn repeat_stops(app: &RustGisApp, key: Key, pane: Pane) -> bool {
+    pane == Pane::Layers || crate::inuse::clicking(app) || crate::inuse::held_in(app, key).is_some_and(|pressed_in| pressed_in != pane)
+}
+
+/// Whether text is being typed. The search box (or a table cell, or the Script pane's find bar)
+/// had the focus until egui took it away on Escape: that Escape clears the box (leaves the cell as
+/// it was, closes the bar), not the tool. An open list (a clause's Functions) keeps the same keys
+/// as a box, those without Ctrl (⌘): Escape closes it.
+fn typing(app: &RustGisApp, ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.egui_wants_keyboard_input()
+        || crate::completion::menu_is_open(ctx)
+        || crate::crspicker::list_is_open(ctx)
+        || crate::searchbox::had_focus(&app.ui.search, pass)
+        || crate::table::had_focus(&app.table, pass)
+        || app.workflow.script_find.had_focus(pass)
+}
+
+/// Whether a text field keeps a key for itself (`chord`: the shortcut, or `None` for a key that
+/// is none): while one has the focus it keeps the keys it acts on, those without Ctrl (⌘), which
+/// type text, and undo and redo, whatever they're bound to (#685), as ModelBuilder leaves them.
+fn text_takes(chord: Option<crate::keymap::Chord>, typing: bool, text_field: bool) -> bool {
+    match chord {
+        Some(chord) => (typing && !chord.command) || (text_field && chord.is_text_undo()),
+        None => typing,
+    }
+}
+
+/// Whether Select All's key is left alone, with `pane` in use: while text is typed or a text field
+/// has the focus (`in_text`: the key selects its text), and where there are no features to select
+/// (a layout, ModelBuilder, a standalone table's view).
+fn select_all_left_alone(app: &RustGisApp, pane: Pane, in_text: bool) -> bool {
+    // In a layout it selects every item (`run_keys`), as QGIS's Select All does.
+    in_text || app.mb.shown() || (pane == Pane::Table && app.session.table_layer.is_none())
+}
+
+/// Whether command `id` acts on what a click picks (the layer, the tab, the features). A frame
+/// reads its keys before it draws the panes, where a click is taken, so on a slow frame a layer
+/// clicked and Delete pressed would remove the layer picked before: the key of such a command,
+/// pressed while a click is under way, runs in [`late_keys`].
+fn follows_click(id: &str) -> bool {
+    matches!(id, "edit.delete" | "layer.rename" | "select.all")
+}
+
+/// Runs the keys [`shortcuts`] left for the end of the frame, now that the panes have taken its
+/// click and the dialogs it opened are up. A key pressed while a button is still down came
+/// before anyone could know what the click picks: it is dropped, as is one that a text field
+/// takes when the click put the cursor in one, and one whose click opened or answered a dialog
+/// (Delete Layout?), which the key was not for.
+pub fn late_keys(app: &mut RustGisApp, ctx: &egui::Context) {
+    let (late, dialogs) = crate::inuse::take_late(app);
+    if late.is_empty() || crate::inuse::down(app) || behind_a_dialog(app, ctx) || dialogs != dialogs_up(app) {
+        return;
+    }
+    let (typing, text_field) = (typing(app, ctx), ctx.text_edit_focused());
+    // Select All is judged again, now that the click may have put the cursor in a text field or
+    // brought a layout into view.
+    let dropped = |key: &Late| {
+        text_takes(key.chord, typing, text_field) || (key.id == "select.all" && select_all_left_alone(app, key.pane, typing || text_field))
+    };
+    let run: Vec<(String, Value, Pane)> = late.into_iter().filter(|key| !dropped(key)).map(|key| (key.id, key.params, key.pane)).collect();
+    // The panes and dialogs were drawn before these keys run: another frame shows what they did.
+    if !run.is_empty() {
+        ctx.request_repaint();
+    }
+    run_keys(app, ctx, &run);
+}
+
+/// Runs the commands of the keys pressed, each with the pane that was in use as its key went
+/// down: what a key does depends on the tool, the view and the pane.
+fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pane)]) {
+    for (id, p, pane) in run {
+        let (id, p, pane) = (id.as_str(), p.clone(), *pane);
+        if id == "tool.set" {
+            app.map.cancel_sketch();
+            app.layout.cancel_tool();
+        }
+        // An arrow key nudged the selected layout element (unless it's locked): a held key, or
+        // taps close together, are one step to undo.
+        if id == "ui.layoutNudge" {
+            let (dx, dy) = (p["dx"].as_f64().unwrap_or(0.0), p["dy"].as_f64().unwrap_or(0.0));
+            let all = app.layout.chosen();
+            if all.len() > 1
+                && let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
+            {
+                // Several selected: nudged together.
+                let key = app.layout.nudge_key(li, el, ctx.input(|i| i.time));
+                app.session.merge_undo(key);
+                let _ = app.run("layout.moveElements", json!({"layout": li, "elements": all, "dx": dx, "dy": dy}));
+                continue;
+            }
+            if let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
+                && let Some((x, y)) =
+                    app.session.project.layouts.get(li).and_then(|l| l.element(el)).filter(|e| !e.locked).map(|e| (e.x + dx, e.y + dy))
+            {
+                let key = app.layout.nudge_key(li, el, ctx.input(|i| i.time));
+                app.session.merge_undo(key);
+                let _ = app.run("layout.update", json!({"layout": li, "element": el, "x": x, "y": y}));
+            }
+            continue;
+        }
+        // Ctrl+D (Cmd+D on a Mac) duplicates the selected layout element and selects the copy.
+        if id == "layout.duplicateElement" {
+            if let (Some(li), Some(el)) = (app.session.active_layout, app.layout.selected)
+                && let Ok(v) = app.run(id, json!({"layout": li, "element": el}))
+            {
+                app.layout.selected = v["element"].as_u64().and_then(|v| u32::try_from(v).ok());
+            }
+            continue;
+        }
+        // Esc cancels a held box gesture before leaving the drawing tool on another press.
+        if id == "tool.set"
+            && p.get("tool").and_then(serde_json::Value::as_str) == Some("explore")
+            && app.session.tool == rustgis_engine::Tool::RotatedBox
+            && crate::boxedit::drawing(app)
+        {
+            crate::boxedit::cancel(app);
+            continue;
+        }
+        if id == "tool.set"
+            && p.get("tool").and_then(serde_json::Value::as_str) == Some("explore")
+            && app.session.tool == rustgis_engine::Tool::Circle
+            && crate::circleedit::drawing(app)
+        {
+            crate::circleedit::cancel(app);
+            continue;
+        }
+        // In the layer list, Delete removes the layers picked there, never the features selected
+        // on the map, a layout's element or a vertex (#2945).
+        if id == "edit.delete" && pane == Pane::Layers {
+            remove_picked_layers(app);
+            continue;
+        }
+        // There, Copy, Cut and Paste are for the layers picked too, as the layer menu's Copy
+        // Layer and Paste Layer are (#2944).
+        if pane == Pane::Layers && layer_clipboard_key(app, id, &p) {
+            continue;
+        }
+        // In a layout, Select All selects every item of it.
+        if id == "select.all"
+            && let Some(li) = app.session.active_layout
+        {
+            let all: Vec<u32> =
+                app.session.project.layouts.get(li).map(|l| l.elements.iter().rev().map(|e| e.id).collect()).unwrap_or_default();
+            app.layout.choose(all);
+            continue;
+        }
+        // In the attribute table, Select All is for the layer it shows, which needn't be the
+        // active one.
+        if id == "select.all"
+            && p.get("layer").is_none()
+            && pane == Pane::Table
+            && let Some(layer) = app.session.table_layer
+        {
+            let _ = app.run("select.all", json!({"layer": layer}));
+            continue;
+        }
+        // On the tabs, and in a layout, Rename (F2) is for the map or layout in view, as a
+        // double-click on its tab is; elsewhere it renames the active layer (below).
+        if id == "layer.rename"
+            && p.get("name").is_none()
+            && p.get("layer").is_none()
+            && let Some(dialog) = renames_view(app, pane)
+        {
+            let _ = app.run("ui.dialog", json!({"name": dialog}));
+            continue;
+        }
+        // With Edit Vertices, Delete removes the chosen vertex rather than the feature.
+        if id == "edit.delete"
+            && app.session.active_layout.is_none()
+            && app.session.tool == rustgis_engine::Tool::EditVertices
+            && crate::vertexedit::delete_chosen(app)
+        {
+            continue;
+        }
+        // In a layout, Delete removes the selected element (and never the map's hidden features).
+        if id == "edit.delete"
+            && let Some(li) = app.session.active_layout
+        {
+            // A locked element (or a frame with a locked surround) stays, and says why (#536).
+            let kept = app
+                .layout
+                .selected
+                .is_some_and(|el| app.session.project.layouts.get(li).is_some_and(|l| l.locked_in_removal(el).is_some()));
+            if kept {
+                cannot_run(app, tl_raw!("Delete Element"), crate::layoutview::locked_delete());
+            } else if app.layout.chosen().len() > 1 {
+                let all = app.layout.chosen();
+                let _ = app.run("layout.removeElements", json!({"layout": li, "elements": all}));
+                app.layout.choose(Vec::new());
+            } else if let Some(el) = app.layout.selected.take() {
+                let _ = app.run("layout.removeElement", json!({"layout": li, "element": el}));
+            } else {
+                cannot_run(app, tl_raw!("Delete Element"), tl_raw!("no element is selected"));
+            }
+            continue;
+        }
+        // Copy and Cut with nothing selected do nothing. Delete says so (below).
+        if matches!(id, "ui.copy" | "ui.cut") && app.session.map().selection_count() == 0 {
+            continue;
+        }
+        // Pasting text that isn't features (a stray copy from elsewhere) does nothing.
+        if id == "edit.paste" && !pastes_features(&p) {
+            continue;
+        }
+        // Exhausted undo/redo shortcuts are inert, like their disabled toolbar buttons.
+        // Do not dispatch them: a failed command is retained by Diagnostics.
+        if (id == "edit.undo" && !app.session.can_undo()) || (id == "edit.redo" && !app.session.can_redo()) {
+            continue;
+        }
+        // A command that can't run now says why, as its greyed ribbon button does (#456).
+        // Running out of undo or redo needs no word.
+        if !matches!(id, "edit.undo" | "edit.redo")
+            && let Some(why) = why_disabled(app, id)
+        {
+            let label = app.session.registry.get(id).map_or(id, |s| s.label);
+            cannot_run(app, tl_raw!(label), tl_raw!(why));
+            continue;
+        }
+        // Rename with no name given (F2) opens the Rename dialog for the active layer, as Command
+        // Search does: the name is typed there. One naming another layer runs the command, which
+        // says the name is missing, rather than renaming the active layer instead.
+        if id == "layer.rename" && p.get("name").is_none() && p.get("layer").is_none() {
+            let _ = app.run("ui.dialog", json!({"name": "renameLayer"}));
+            continue;
+        }
+        let _ = app.run_by_user(id, p);
+    }
+}
+
+/// Says why a key's command (`label`, translated, as `reason` is) can't run now. Once while the
+/// notice shows: a held key repeats, and each repeat comes here.
+fn cannot_run(app: &mut RustGisApp, label: &str, reason: &str) {
+    let text = crate::i18n::fmt("{command}: {reason}", &[("command", label), ("reason", reason)]);
+    if !app.map.toasts.iter().any(|t| t.text == text) {
+        app.session.notify(text, true);
+    }
+}
+
+/// Delete in the layer list: removes what is picked there, as its menu's Remove does (one Undo
+/// step, no question asked). That is the tile layer picked, else the layers picked together;
+/// with neither, it says so.
+fn remove_picked_layers(app: &mut RustGisApp) {
+    if let Some(i) = app.session.selected_tile() {
+        let _ = app.run("map.removeTiles", json!({"index": i}));
+    } else if let Some(why) = why_disabled(app, "layer.remove") {
+        cannot_run(app, tl_raw!("Remove"), tl_raw!(why));
+    } else {
+        let _ = crate::removeprompt::remove_layers(app, Value::Null);
+    }
+}
+
+/// Copy, Cut and Paste in the layer list (`id`: `ui.copy`, `ui.cut`, `edit.paste` with the
+/// clipboard's text in `p`); false for one that isn't the list's to take.
+///
+/// Copy copies the layers picked, as the menu's Copy Layer does, and puts their names on the
+/// clipboard as text. Paste adds the copied layers above the active one while the clipboard still
+/// holds those names: anything copied since (features, text in another program) is the newer
+/// copy, and goes the way a paste goes anywhere else. Cut does nothing and says so: a held key
+/// repeats it, and each removal makes the next layer the active one, so it would take the list
+/// from there down. It must not cut the map's selected features either.
+fn layer_clipboard_key(app: &mut RustGisApp, id: &str, p: &Value) -> bool {
+    match id {
+        "ui.copy" => {
+            let picked = app.session.selected_layers();
+            if let Some(why) = why_disabled(app, "layer.remove") {
+                cannot_run(app, tl_raw!("Copy Layers"), tl_raw!(why));
+            } else {
+                crate::panes::copy_layers(app, json!({"layer": picked}));
+            }
+            true
+        }
+        "ui.cut" => {
+            cannot_run(app, tl_raw!("Cut"), tl_raw!("a layer isn't cut: copy it, then remove it with Delete"));
+            true
+        }
+        "edit.paste" if crate::panes::pastes_copied_layers(app, p.get("text").and_then(Value::as_str).unwrap_or_default()) => {
+            let at = app.session.active_layer.map_or(Value::Null, |layer| crate::panes::paste_above(app, layer));
+            let _ = app.run("layer.paste", at);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Whether a Paste's text is features (what Copy puts on the clipboard for them), not a stray
+/// copy from elsewhere.
+fn pastes_features(p: &Value) -> bool {
+    p.get("text").and_then(Value::as_str).is_some_and(|t| t.trim_start().starts_with('{'))
+}
+
+/// The dialog Rename (F2) opens for the map or layout in view, when `pane` is one where the key
+/// is about it rather than the active layer: the tabs, or a layout. `None` elsewhere, and with
+/// ModelBuilder in view (a model is named in its own toolbar).
+fn renames_view(app: &RustGisApp, pane: Pane) -> Option<&'static str> {
+    if app.mb.shown() {
+        return None;
+    }
+    match (pane, app.session.active_layout.is_some()) {
+        (Pane::Tabs | Pane::View, true) => Some("renameLayout"),
+        (Pane::Tabs, false) => Some("renameMap"),
+        _ => None,
+    }
+}
+
+/// Whether a UI command is available on the current platform.
+pub(crate) fn command_available(id: &str, web: bool) -> bool {
+    !web || !matches!(
+        id,
+        "ui.checkUpdate"
+            | "ui.mcpRelay"
+            | "ui.themeLoad"
+            | "ui.themeReload"
+            | "ui.reloadData"
+            | "layer.reloadData"
+            | "map.reloadTiles"
+            | "map.repairTiles"
+    )
+}
+
+/// The `ui.*` commands Command Search lists: (id, label, ribbon location).
+pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
+    ("ui.interface", "Switch Between the QGIS Layout and the Ribbon", "Settings › Interface"),
+    ("ui.qgisBridge", "QGIS Plugins & Tools…", "Plugins"),
+    ("ui.qgisOptions", "Options…", "Settings"),
+    ("ui.saveGpkgQgis", "Save As GeoPackage for QGIS…", "Project"),
+    ("ui.radialMenu", "Toggle Radial Menu", "View"),
+    ("ui.xray", "Toggle X-ray Lens", "View"),
+    ("ui.shortcuts.import", "Import Keyboard Shortcuts…", "Settings › Customize › Keyboard Shortcuts"),
+    ("ui.shortcuts.export", "Export Keyboard Shortcuts…", "Settings › Customize › Keyboard Shortcuts"),
+    ("ui.customizeShortcuts", "Keyboard Shortcuts", "Settings › Customize"),
+    ("ui.addData", "Add Data…", "Home › Add"),
+    ("ui.addDelimited", "Add Delimited Text…", "Home › Add › Add Data"),
+    ("ui.addDxf", "Import DXF…", "Home › Add › Add Data"),
+    ("ui.addUrl", "Add Data From URL…", "Home › Add › Add Data"),
+    ("ui.addZarr", "Add Zarr Variable…", "Home › Add › Add Data"),
+    ("ui.addService", "Add From Service…", "Home › Add › Add Data"),
+    ("ui.searchOpenData", "Search Open Data…", "Home › Add › Web Data"),
+    ("ui.stac.planet", "Planet Open Data…", "Home › Add › Web Data"),
+    ("ui.stac.portolan", "Portolan…", "Home › Add › Web Data"),
+    ("ui.stac.sentinel2", "Sentinel-2 Explorer…", "Home › Add › Web Data"),
+    ("ui.stac.vantor", "Vantor…", "Home › Add › Web Data"),
+    ("ui.stac.usgsLidar", "USGS LiDAR…", "Home › Add › Web Data › United States"),
+    ("ui.pane.sources", "Data Sources", "Home › Add"),
+    ("ui.plugins", "Plugin Manager…", "Plugins"),
+    ("ui.extensions", "Extensions…", "Plugins › Extensions"),
+    ("ui.mcpRelay", "MCP Relay", "Help › Help"),
+    ("ui.pane.geoprocessing", "Tools Pane", "View › Windows"),
+    ("ui.pane.symbology", "Symbology Pane", "Style › Drawing"),
+    ("ui.saveQml", "Save QGIS Style…", "Style › Styles"),
+    ("ui.pane.annotation", "Annotate", "Analyze › Annotate"),
+    ("ui.pane.labeling", "Labeling Pane", "View › Windows"),
+    ("ui.pane.layerProperties", "Layer Properties Pane", "View › Windows"),
+    ("ui.pane.diagnosticLog", "Messages", "View › Windows"),
+    ("ui.pane.assistant", "AI Assistant", "Analyze › AI"),
+    ("ui.pane.sql", "SQL Pane", "Analyze › Workflows"),
+    ("ui.pane.directions", "Directions", "Home › Navigate"),
+    ("ui.pane.bookmarks", "Bookmarks Pane", "Home › Navigate › Bookmarks"),
+    ("ui.pane.rslab", "LEE RS Lab", "Raster › LEE RS Lab"),
+    ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),
+    ("ui.pane.sitePlanner", "Site Planner: Land Lots and Car Parks", "Vector › Site Planner"),
+    ("ui.pane.models3d", "3D Models: Place Models on the Map", "Edit › 3D Models"),
+    ("ui.cambodia3d", "Open in Cambodia 3D", "View › Open in Cambodia 3D"),
+    ("ui.theme", "Toggle Dark Mode", "Settings › Theme"),
+    ("ui.themeFile", "Follow the System", "Settings › Theme"),
+    ("ui.themeLoad", "Load a Theme from File…", "Settings › Theme"),
+    ("ui.themeReload", "Reload Themes", "Settings › Theme"),
+    ("ui.scale", "Reset Interface Scale", "Settings › Theme"),
+    ("ui.datumGrids", "Toggle Downloading Datum Grids", "Settings › Datum Grids"),
+    ("ui.arrangeNewLayers", "Toggle Arranging Added Layers by Geometry", "Settings › Layers"),
+    ("ui.tidyLayerNames", "Toggle Tidying Added Layer Names", "Settings › Layers"),
+    ("ui.sharpTiles", "Toggle Sharp Tiles on HiDPI Displays", "Settings › Map Tiles"),
+    ("ui.map.gpu", "Toggle GPU Rendering", "View"),
+    ("ui.importShapefile", "Import Shapefile with Projection…", "Home › Add"),
+    ("ui.measurementUnits", "Toggle Imperial Measurements", "Home › Inspect › Measure"),
+    ("ui.coordinateFormat", "Next Coordinate Format", "View"),
+    ("ui.moveSharedVertices", "Shared Vertices", "Edit › Features"),
+    ("ui.traceEdges", "Trace", "Edit › Features"),
+    ("ui.exportMap", "Export Map…", "Publish › Output"),
+    ("ui.checkUpdate", "Check for Updates…", "Help › Help"),
+    ("ui.reportProblem", "Report a Problem", "Help › Help"),
+    ("ui.touchInterface", "Use the Touch Interface", "View › Interface"),
+];
+
+/// Command Search's interactive entry points. These collect input without changing the engine API.
+#[derive(Clone, Copy)]
+enum SearchAction {
+    Command(&'static str),
+    Dialog(&'static str),
+    OpenItem(&'static str),
+    SaveItem(&'static str),
+    Pane(crate::RightPane),
+    /// A tab of the Layer Properties pane, by its `ui.pane.layerProperties` name.
+    PropertiesTab(&'static str),
+    Workflow(&'static str),
+}
+
+/// Routes commands requiring user input to their dialogs rather than executing empty params.
+fn search_action(id: &str) -> Option<SearchAction> {
+    use crate::RightPane;
+    use SearchAction::{Command, Dialog, OpenItem, Pane, PropertiesTab, SaveItem, Workflow};
+    Some(match id {
+        "project.open" => Command("ui.open"),
+        "project.save" => Command("ui.save"),
+        "edit.previewShapeConversion" => Command("ui.convertShape"),
+        "project.saveAs" => Command("ui.saveAs"),
+        "project.addFolder" => Command("ui.addFolder"),
+        "project.fromTemplate" => OpenItem("template"),
+        "project.saveTemplate" | "project.newTemplate" => SaveItem("template"),
+        "project.package" => SaveItem("projectPackage"),
+        "map.import" => OpenItem("map"),
+        "map.save" => SaveItem("map"),
+        "map.package" => SaveItem("mapPackage"),
+        "project.coordinateSystem" => Dialog("projectProperties"),
+        "map.rename" => Dialog("renameMap"),
+        "map.goToXY" => Dialog("goToXY"),
+        "edit.addPoint" => Dialog("createPointXY"),
+        "map.exportOrbit" => Dialog("exportOrbit"),
+        "map.findPlace" => Dialog("findPlace"),
+        "map.camera" | "map.setScale" => Dialog("camera"),
+        "map.basemap" => Dialog("basemap"),
+        "map.body" => Dialog("body"),
+        "map.addTiles" => Dialog("addTiles"),
+        "map.repairTiles" => Dialog("repairTiles"),
+        "bookmark.add" => Dialog("bookmark"),
+        "bookmark.import" => OpenItem("bookmarks"),
+        "bookmark.save" => SaveItem("bookmarks"),
+        "layer.addData" | "layer.addPhotos" => Command("ui.addData"),
+        "layer.addUrl" => Command("ui.addUrl"),
+        "service.add" | "service.import" => Command("ui.addService"),
+        "connection.new" => Command("ui.connection"),
+        "connection.resolveS3" => Command("ui.s3Connections"),
+        "layer.addSql" => Pane(RightPane::Sql),
+        "layer.addDatabase" => Dialog("addDatabase"),
+        // Add From Database with Load for editing ticked.
+        "pg.connect" | "pg.addLayer" => Dialog("pgAddLayer"),
+        "pg.saveEdits" => Dialog("pgSave"),
+        "pg.discardEdits" => Dialog("pgDiscard"),
+        "gpkg.addLayer" => Dialog("gpkgAddLayer"),
+        "gpkg.saveEdits" => Dialog("gpkgSave"),
+        "gpkg.discardEdits" => Dialog("gpkgDiscard"),
+        "layer.addZarr" => Command("ui.addZarr"),
+        "layer.addLayerFile" => OpenItem("layer"),
+        "layer.save" => SaveItem("layer"),
+        "layer.addSample" => Dialog("addSample"),
+        "layer.template" => Dialog("layerTemplate"),
+        "layer.addEncodedPolyline" => Dialog("addPolyline"),
+        "layer.geocode" => Dialog("geocode"),
+        "layer.rename" => Dialog("renameLayer"),
+        "layer.defineProjection" => Dialog("defineProjection"),
+        "layer.repairSource" => Dialog("repairSource"),
+        "layer.reloadData" => Command("ui.reloadData"),
+        "ui.importShapefile" => Dialog("addShapefile"),
+        "layer.definitionQuery" => PropertiesTab("query"),
+        "layer.symbology" | "raster.symbology" | "layer.color" | "layer.outline" | "layer.lineStrokes" | "layer.fillLayers"
+        | "layer.ramp" => Pane(RightPane::Symbology),
+        "select.byAttributes" => Dialog("selectByAttributes"),
+        "select.rows" => Command("table.open"),
+        "edit.addField" => Dialog("addField"),
+        "edit.calculateField" => Dialog("calculateField"),
+        "edit.move" | "edit.rotate" | "edit.scale" | "edit.template" | "edit.elevation" | "edit.groundToGrid" => Pane(RightPane::Editing),
+        "data.domain" | "data.subtypes" | "data.attributeRule" | "data.contingentValues" | "data.relate" | "data.archiveRestore" => {
+            Pane(RightPane::Design)
+        }
+        "style.add" => OpenItem("styles"),
+        "style.import" => OpenItem("importStyles"),
+        "style.importQgis" => OpenItem("qgisStyle"),
+        "project.importGeolibre" => OpenItem("geolibreProject"),
+        "project.importQgis" => OpenItem("qgisProject"),
+        "style.save" => SaveItem("styles"),
+        "ramp.add" => OpenItem("ramps"),
+        "ramp.save" => SaveItem("ramps"),
+        "layout.import" => Command("ui.importLayout"),
+        "layout.save" => Command("ui.saveLayout"),
+        "layout.export" => Command("ui.exportLayout"),
+        "layout.rename" => Dialog("renameLayout"),
+        "report.open" => OpenItem("report"),
+        "report.export" => Command("ui.exportReport"),
+        "report.save" => SaveItem("report"),
+        "report.saveTemplate" => SaveItem("reportTemplate"),
+        "report.existingTemplate" => Command("ui.reportLayoutFile"),
+        "presentation.import" => OpenItem("presentation"),
+        "presentation.export" => Command("ui.exportPresentation"),
+        "presentation.save" => SaveItem("presentation"),
+        "presentation.imagePage" => Command("ui.presentationPicture"),
+        "presentation.videoPage" => Command("ui.presentationVideo"),
+        "notebook.open" => OpenItem("notebook"),
+        "notebook.save" => SaveItem("notebook"),
+        "task.import" => OpenItem("task"),
+        "task.save" => SaveItem("task"),
+        "share.exportMap" => Command("ui.exportMap"),
+        "share.exportLayer" => Command("ui.exportLayer"),
+        "share.exportTable" => Command("ui.exportTable"),
+        "share.exportRaster" => Command("ui.exportRaster"),
+        "gp.run" => Command("ui.gp.open"),
+        "gp.package" => SaveItem("gpPackage"),
+        "gp.env" => Workflow("environments"),
+        "raster.function" => Workflow("rasterFunctions"),
+        "raster.functionChain" => Workflow("functionEditor"),
+        "raster.georeference" => Workflow("georeference"),
+        "raster.change" => Workflow("change"),
+        "raster.spectral" => Workflow("spectral"),
+        "raster.classify" => Workflow("classify"),
+        "raster.classifySupervised" => Workflow("supervised"),
+        "raster.index" => Workflow("indices"),
+        "raster.process" => Workflow("process"),
+        "raster.editPixels" => Workflow("pixels"),
+        "raster.measure" => Workflow("mensuration"),
+        "raster.mosaic" => Workflow("mosaic"),
+        "analysis.suitability" => Workflow("suitability"),
+        "analysis.viewshed" => Workflow("visibility"),
+        "analysis.lineOfSight" => Workflow("lineOfSight"),
+        "analysis.interpolate" => Workflow("interpolate"),
+        "analysis.route" => Workflow("network"),
+        "analysis.neighborhood" => Workflow("neighborhood"),
+        "analysis.simulate" => Workflow("simulation"),
+        "analysis.plantingPoints" => Workflow("planting"),
+        "data.profile" => Workflow("profile"),
+        "data.explore" => Workflow("explore"),
+        "data.similar" => Workflow("similar"),
+        "data.convert" => Workflow("interop"),
+        "dl.classify" => Workflow("deepLearning"),
+        "dl.train" => Workflow("deepLearning"),
+        "dl.import" => OpenItem("dlPackage"),
+        "dl.package" => SaveItem("dlPackage"),
+        "imagery.hostedImagery" => Workflow("hosted"),
+        "imagery.workspace" | "imagery.mosaic" => Workflow("ortho"),
+        "imagery.mesh" => Workflow("reality"),
+        "model.run" => Workflow("models"),
+        "model.import" => Command("ui.importModel"),
+        "osm.download" => Dialog("osm"),
+        "overture.add" => Dialog("overture"),
+        "boundaries.add" => Dialog("boundaries"),
+        "embeddings.add" | "embeddings.addCube" | "embeddings.search" => Dialog("embeddings"),
+        "cube.catalog" | "cube.open" => Dialog("dataCubes"),
+        "nationalMap.add" => Dialog("nationalMap"),
+        "fieldsOfTheWorld.add" => Dialog("fieldsOfTheWorld"),
+        "copernicus.login" | "copernicus.logout" | "copernicus.status" => Dialog("copernicus"),
+        "portal.add" | "portal.search" => Command("ui.searchOpenData"),
+        "stac.addAsset" | "stac.addFootprints" | "stac.search" => Command("ui.stac"),
+        _ => return None,
+    })
+}
+
+/// Desktop-only interactive actions stay visible but disabled in web Command Search.
+fn search_platform_disabled(id: &str, web: bool) -> Option<&'static str> {
+    if !web {
+        return None;
+    }
+    match id {
+        "project.addFolder" => Some("folder connections need the desktop app"),
+        "layer.addDatabase" => Some("databases are read through DuckDB, a program the browser can't run"),
+        "pg.connect" | "pg.addLayer" | "pg.saveEdits" | "pg.discardEdits" => Some("PostGIS tables are edited in the desktop app"),
+        "gpkg.addLayer" | "gpkg.saveEdits" | "gpkg.discardEdits" => Some("GeoPackage tables are edited in the desktop app"),
+        _ => None,
+    }
+}
+
+/// Availability of the interactive entry point, not the parameterized engine operation.
+fn search_disabled(app: &RustGisApp, id: &str) -> Option<&'static str> {
+    if id.starts_with("gp:") || id.starts_with("panel:") || id.starts_with("pane:") {
+        return None;
+    }
+    if matches!(search_action(id), Some(SearchAction::Workflow(_))) {
+        return None; // The workflow lets the user choose its inputs, including the layer.
+    }
+    if let Some(reason) = search_platform_disabled(id, cfg!(target_arch = "wasm32")) {
+        return Some(reason);
+    }
+    if id == "share.exportTable" && app.session.project.tables.is_empty() {
+        return Some("the project has no standalone tables");
+    }
+    why_disabled(app, id).or_else(|| {
+        (search_action(id).is_none() && app.session.registry.get(id).is_some_and(rustgis_engine::CommandSpec::needs_input))
+            .then_some("it needs input: open it from its pane or button, or run it from a script or the assistant")
+    })
+}
+
+/// Matches registry and UI command rows against the same lowercased query.
+fn command_matches(id: &str, label: &str, location: &str, ql: &str) -> bool {
+    ql.is_empty()
+        || label.to_lowercase().contains(ql)
+        || id.to_lowercase().contains(ql)
+        || location.to_lowercase().contains(ql)
+        || tl_raw!(label).to_lowercase().contains(ql)
+        || crate::i18n::location_raw(location).to_lowercase().contains(ql)
+}
+
+/// Keeps an Escape press owned by the palette until release, even after it closes.
+#[derive(Default)]
+struct CommandSearchEscape {
+    open: bool,
+    held: bool,
+    presses: Vec<(usize, egui::Event)>,
+}
+
+impl egui::Plugin for CommandSearchEscape {
+    fn debug_name(&self) -> &'static str {
+        "Command search Escape"
+    }
+
+    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        // egui stops drags on Escape before the application draws. Give palette
+        // presses only to the palette, in order relative to its IME events.
+        self.presses.clear();
+        let mut position = 0;
+        input.events.retain(|event| {
+            match event {
+                egui::Event::Key { key: Key::Escape, pressed: true, repeat, .. } if self.open || self.held => {
+                    if !self.held && !repeat {
+                        self.presses.push((position, event.clone()));
+                        position += 1;
+                    }
+                    self.held = true;
+                    return false;
+                }
+                egui::Event::Key { key: Key::Escape, pressed: false, .. } | egui::Event::WindowFocused(false) => {
+                    self.held = false;
+                }
+                _ => {}
+            }
+            position += 1;
+            true
+        });
+    }
+}
+
+/// The row the arrow keys have picked in Command Search, kept between frames while the palette
+/// stays open on the same query.
+#[derive(Clone, Default)]
+struct SearchCursor {
+    /// The query the row was picked for: a new query starts again from the first row.
+    query: String,
+    /// Position among the rows that can run now (greyed-out rows are skipped).
+    row: usize,
+    /// The pass the palette was last shown in: a palette opened again starts from the first row.
+    pass: u64,
+}
+
+/// Moves the picked row down or up among `count` rows, stopping at the first and the last.
+fn step_row(row: usize, count: usize, down: bool, up: bool) -> usize {
+    let last = count.saturating_sub(1);
+    match (down, up) {
+        (true, false) => (row + 1).min(last),
+        (false, true) => row.saturating_sub(1).min(last),
+        _ => row.min(last),
+    }
+}
+
+/// The keys that, with Ctrl (⌘), run the first ten rows of Command Search that can run.
+pub(crate) const NUMBER_KEYS: [Key; 10] =
+    [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9, Key::Num0];
+
+/// The command palette: type to filter every command, Up and Down pick a row, Enter runs it, and
+/// Ctrl (⌘) with 1 … 9 and 0 runs one of the first ten.
+pub fn command_search(app: &mut RustGisApp, ctx: &egui::Context) {
+    let Some(mut q) = app.ui.command_search.take() else {
+        app.ui.command_search_composing = false;
+        return;
+    };
+    if ctx.plugin_opt::<CommandSearchEscape>().is_none() {
+        ctx.add_plugin(CommandSearchEscape::default());
+    }
+    let edit_id = egui::Id::unique("command_search_input");
+    // Enter and Escape may arrive in the same frame that begins or ends a composition.
+    // Leave that frame's keys to the IME as well as keys during an ongoing preedit.
+    let focused = ctx.memory(|m| m.has_focus(edit_id));
+    app.ui.command_search_composing &= focused;
+    let escape_presses = ctx.with_plugin::<CommandSearchEscape, _>(|input| std::mem::take(&mut input.presses)).unwrap_or_default();
+    let (mut enter, mut escape, deleting_preedit, after_delete, ime_owns_keys) = ctx.input(|i| {
+        // Raw events preserve their positions even if another widget consumed a key.
+        let mut events = std::borrow::Cow::Borrowed(i.raw.events.as_slice());
+        for (position, event) in escape_presses {
+            let events = events.to_mut();
+            events.insert(position.min(events.len()), event);
+        }
+        let mut accept_keys = !app.ui.command_search_composing;
+        let mut ime_owns_frame = false;
+        let mut enter = false;
+        let mut escape = false;
+        let mut deleting_preedit = false;
+        let mut after_delete = (false, false);
+        for event in events.iter() {
+            match event {
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. } | egui::ImeEvent::Commit(text))
+                    if focused && deleting_preedit && text.is_empty() =>
+                {
+                    // The IME can report the deletion itself before the next key arrives.
+                    deleting_preedit = false;
+                    after_delete = (false, false);
+                    ime_owns_frame = false;
+                    accept_keys = true;
+                    enter = false;
+                    escape = false;
+                    app.ui.command_search_composing = false;
+                }
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) if focused => {
+                    deleting_preedit = false;
+                    after_delete = (false, false);
+                    ime_owns_frame |= app.ui.command_search_composing || !text.is_empty();
+                    app.ui.command_search_composing = !text.is_empty();
+                }
+                egui::Event::Ime(egui::ImeEvent::Commit(_)) if focused => {
+                    deleting_preedit = false;
+                    after_delete = (false, false);
+                    // A standalone commit can carry ordinary text.
+                    ime_owns_frame |= app.ui.command_search_composing;
+                    app.ui.command_search_composing = false;
+                }
+                egui::Event::Paste(text) | egui::Event::Text(text)
+                    if focused
+                        && !text.is_empty()
+                        && !matches!(event, egui::Event::Text(text) if !app.ui.command_search_composing || text == "\n" || text == "\r") =>
+                {
+                    // TextEdit replaces the preedit. Keys after the replacement can act
+                    // on the replacement, even if the preedit started in this frame.
+                    if ime_owns_frame {
+                        enter = false;
+                        escape = false;
+                    }
+                    ime_owns_frame = false;
+                    app.ui.command_search_composing = false;
+                    accept_keys = true;
+                    deleting_preedit = false;
+                    after_delete = (false, false);
+                }
+                egui::Event::Cut if app.ui.command_search_composing => {
+                    deleting_preedit = true;
+                }
+                egui::Event::Key { key: Key::Backspace | Key::Delete, pressed: true, .. } if app.ui.command_search_composing => {
+                    deleting_preedit = true;
+                }
+                egui::Event::Key { key, pressed: true, repeat: false, .. } => {
+                    if accept_keys && !ime_owns_frame {
+                        enter |= *key == Key::Enter;
+                        escape |= *key == Key::Escape;
+                    } else if deleting_preedit {
+                        after_delete.0 |= *key == Key::Enter;
+                        after_delete.1 |= *key == Key::Escape;
+                    }
+                }
+                _ => {}
+            }
+        }
+        (
+            enter && !ime_owns_frame,
+            escape && !ime_owns_frame,
+            deleting_preedit,
+            after_delete,
+            ime_owns_frame || app.ui.command_search_composing,
+        )
+    });
+    let t = Tokens::get(ctx);
+    let mut keep = true;
+    let mut chosen: Option<String> = None;
+    let cursor_id = egui::Id::unique("command_search_cursor");
+    let pass = ctx.cumulative_pass_nr();
+    let cursor: Option<SearchCursor> = ctx.data(|d| d.get_temp(cursor_id));
+    // The arrows are the list's, taken before the text box sees them (it would move its caret).
+    let (down, up) = if ime_owns_keys {
+        (false, false)
+    } else {
+        ctx.input_mut(|i| (i.consume_key(Modifiers::NONE, Key::ArrowDown), i.consume_key(Modifiers::NONE, Key::ArrowUp)))
+    };
+    // Ctrl (⌘) and a digit run one of the first ten rows that can run: 1 the first, 0 the tenth.
+    let jump =
+        if ime_owns_keys { None } else { ctx.input_mut(|i| NUMBER_KEYS.iter().position(|&key| i.consume_key(Modifiers::COMMAND, key))) };
+    // Fits small screens: never wider or taller than the window allows.
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 48.0).clamp(220.0, 520.0);
+    let list_h = (screen.height() - 190.0).clamp(120.0, 360.0);
+    let modal = egui::Modal::new(egui::Id::unique("command_search")).show(ctx, |ui| {
+        ui.set_width(width);
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+            icons::paint(ui.painter(), r, "search", t.text_dim, t.accent);
+            let edit = egui::TextEdit::singleline(&mut q)
+                .id(edit_id)
+                .return_key(None)
+                .event_filter(egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, escape: true, ..Default::default() })
+                .hint_text(tl!("Search commands — e.g. buffer, basemap, labels"))
+                .desired_width(width - 56.0)
+                .frame(egui::Frame::NONE)
+                .show(ui);
+            // A deletion may remove the preedit without a corresponding IME event.
+            // Cursor movement alone can also collapse the range, so require a text edit.
+            if deleting_preedit && edit.response.response.changed() && edit.state.cursor.char_range().is_some_and(|range| range.is_empty())
+            {
+                enter |= after_delete.0;
+                escape |= after_delete.1;
+                app.ui.command_search_composing = false;
+            }
+            let edit = edit.response.response;
+            // Clicking or dragging in TextEdit switches its cursor to a regular
+            // selection, even when no IME event arrives to clear the preedit.
+            if edit.clicked() || edit.dragged() || (edit.hovered() && ui.input(|i| i.pointer.any_pressed())) {
+                app.ui.command_search_composing = false;
+            }
+            // The modal starts with an invisible sizing pass. Request focus only when
+            // the edit is interactive and unfocused, since a request can interrupt IME.
+            if edit.enabled() && !ctx.memory(|m| m.has_focus(edit_id)) {
+                app.ui.command_search_composing = false;
+                edit.request_focus();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, CornerRadius::same(5), t.hover);
+                }
+                icons::paint(ui.painter(), r.shrink(5.0), "close", t.text_dim, t.accent);
+                if resp.on_hover_text(tl!("Close (Esc)")).clicked() {
+                    keep = false;
+                }
+            });
+        });
+        ui.separator();
+        let ql = q.to_lowercase();
+        let mut hits: Vec<(String, String, String)> = Vec::new();
+        // Geoprocessing tools first when the query names one (a few dozen at most: the GeoLibre
+        // suite has a thousand).
+        for tool in rustgis_engine::analysis::tools() {
+            if hits.len() >= 40 {
+                break;
+            }
+            if !ql.is_empty()
+                && (tool.name.to_lowercase().contains(&ql)
+                    || tool.id.to_lowercase().contains(&ql)
+                    || tl_raw!(tool.name).to_lowercase().contains(&ql))
+            {
+                hits.push((
+                    format!("gp:{}", tool.id),
+                    crate::i18n::fmt("{name} (tool)", &[("name", tl_raw!(tool.name))]),
+                    crate::i18n::location(tool.toolbox),
+                ));
+            }
+        }
+        // Workflow titles are searchable even when they differ from the engine command's label.
+        // A command with the same title that routes to the workflow is listed instead, if it matches.
+        if !ql.is_empty() {
+            for &(section, label) in crate::analysispane::SECTIONS.iter().filter(|s| crate::analysispane::section_shown(&app.session, s.0))
+            {
+                if (label.to_lowercase().contains(&ql)
+                    || section.to_lowercase().contains(&ql)
+                    || tl_raw!(label).to_lowercase().contains(&ql))
+                    && !app.session.registry.commands.iter().any(|c| {
+                        c.label == label
+                            && matches!(search_action(c.id), Some(SearchAction::Workflow(s)) if s == section)
+                            && command_matches(c.id, c.label, c.location, &ql)
+                    })
+                {
+                    hits.push((format!("pane:{section}"), tl!(label).to_string(), crate::i18n::location("Workflows")));
+                }
+            }
+        }
+        for c in &app.session.registry.commands {
+            // A command of an extension that is off isn't offered (#1752).
+            if command_available(c.id, cfg!(target_arch = "wasm32"))
+                && app.session.extensions().blocks(c.id).is_none()
+                && command_matches(c.id, c.label, c.location, &ql)
+            {
+                hits.push((c.id.to_string(), tl!(c.label).to_string(), crate::i18n::location(c.location)));
+            }
+        }
+        let lang = app.lang().code();
+        for c in rustgis_engine::plugins::commands() {
+            let m = &c.plugin.manifest;
+            let label = m.translate(lang, &c.decl.label);
+            if ql.is_empty()
+                || label.to_lowercase().contains(&ql)
+                || c.decl.label.to_lowercase().contains(&ql)
+                || m.name.to_lowercase().contains(&ql)
+            {
+                hits.push((c.id.clone(), label.to_string(), format!("{} › {}", tl!("Plugins"), m.translate(lang, &m.name))));
+            }
+        }
+        // Plugins' panels (`panel:<plugin>`).
+        for p in rustgis_engine::plugins::list().into_iter().filter(|p| p.enabled) {
+            let m = &p.manifest;
+            let Some(d) = &m.panel else { continue };
+            let title = m.translate(lang, &d.title);
+            if ql.is_empty()
+                || title.to_lowercase().contains(&ql)
+                || d.title.to_lowercase().contains(&ql)
+                || m.name.to_lowercase().contains(&ql)
+            {
+                let label = crate::i18n::fmt("{name} (panel)", &[("name", title)]);
+                hits.push((format!("panel:{}", m.id), label, format!("{} › {}", tl!("Plugins"), m.translate(lang, &m.name))));
+            }
+        }
+        for &(id, label, loc) in UI_COMMANDS {
+            // Match the platform availability used by the shortcut editor, including desktop
+            // theme files and the loopback relay.
+            if !command_available(id, cfg!(target_arch = "wasm32")) {
+                continue;
+            }
+            // A pane of an extension that is off isn't offered (#1752).
+            if crate::extensionsui::hidden(app, id) {
+                continue;
+            }
+            // Only a shell with a touch interface (a phone's) has one to go back to.
+            if id == "ui.touchInterface" && app.touch.is_none() {
+                continue;
+            }
+            if command_matches(id, label, loc, &ql) {
+                hits.push((id.into(), tl!(label).into(), crate::i18n::location(loc)));
+            }
+        }
+        // A command whose label is the query comes first, so Enter runs it rather than one that
+        // matched only by its ribbon location ("Annotate" before Original Image Grid). The sort
+        // is stable: the rest keep their order.
+        if !ql.is_empty() {
+            hits.sort_by_key(|h| h.1.to_lowercase() != ql);
+        }
+        // The ribbon location is dropped when the palette is too narrow to show it.
+        let show_loc = width >= 400.0;
+        // A solid scroll bar takes its own gutter instead of floating over the locations.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+        // Unavailable commands stay listed, greyed out, with the reason on hover; the arrows,
+        // Enter and the number keys pass over them.
+        let shown: Vec<_> = hits.iter().take(40).map(|h| (h, search_disabled(app, &h.0))).collect();
+        let runnable = shown.iter().filter(|(_, why)| why.is_none()).count();
+        let row = match &cursor {
+            Some(c) if c.query == q && c.pass + 1 >= pass => c.row,
+            _ => 0,
+        };
+        let row = step_row(row, runnable, down, up);
+        ui.ctx().data_mut(|d| d.insert_temp(cursor_id, SearchCursor { query: q.clone(), row, pass }));
+        // Keep the search field and IME candidate anchor stable as results change.
+        egui::ScrollArea::vertical().max_height(list_h).min_scrolled_height(list_h).auto_shrink([true, false]).show(ui, |ui| {
+            let row_w = ui.available_width();
+            // The number keys' column: as wide as the widest, so the hints line up.
+            let number_w = NUMBER_KEYS
+                .iter()
+                .map(|&key| text_w(ui, &ui.ctx().format_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, key)), regular(11.0)))
+                .fold(0.0, f32::max);
+            // Enter runs the picked row: the first that is available now until an arrow moves it.
+            let mut position = 0;
+            for ((id, label, loc), why) in shown {
+                let on = why.is_none();
+                let picked = on && position == row;
+                // The number key that runs this row, for the first ten that can run.
+                let number = NUMBER_KEYS.get(position).filter(|_| on).copied();
+                let jumped = on && jump == Some(position);
+                position += usize::from(on);
+                // A frameless button has no padding of its own: room between the highlight's edges and
+                // the text in it.
+                let pad = || egui::Atom::paint(vec2(4.0, 0.0), |_, _| {});
+                let mut b = egui::Button::new((pad(), egui::RichText::new(label).size(13.0))).frame(false).min_size(vec2(row_w, 26.0));
+                // The command's shortcut after its location.
+                let keys = if id.contains(':') && !id.starts_with("plugin:") {
+                    String::new()
+                } else {
+                    crate::keymap::shortcut_text(ui.ctx(), app, id, &Value::Null)
+                };
+                let right = match (show_loc, keys.is_empty()) {
+                    (true, false) => format!("{loc}   {keys}"),
+                    (true, true) => loc.clone(),
+                    (false, _) => keys,
+                };
+                // The number key in a column of its own after the location and shortcut, right
+                // aligned, left empty on the rows past the tenth and those that can't run.
+                let number = number.map(|key| ui.ctx().format_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, key)));
+                let color = t.text_dim;
+                let column = egui::Atom::paint(vec2(number_w, 0.0), move |ui, args| {
+                    if let Some(n) = &number {
+                        ui.painter().text(args.rect.right_center(), Align2::RIGHT_CENTER, n, regular(11.0), color);
+                    }
+                });
+                let gap = egui::Atom::paint(vec2(8.0, 0.0), |_, _| {});
+                b = b.right_text((egui::RichText::new(right).size(11.0).weak(), gap, column, pad()));
+                // The scroll area would clip a fill wider than the row.
+                let under = ui.painter().add(egui::Shape::Noop);
+                let mut resp = row_button(ui, on, b, 0.0);
+                if picked {
+                    // Under the pointer's own fill, so a hovered row still shows it is hovered.
+                    if !resp.hovered() {
+                        ui.painter().set(under, egui::Shape::rect_filled(resp.rect, CornerRadius::same(5), t.selection));
+                    }
+                    if down || up {
+                        resp.scroll_to_me(None);
+                    }
+                }
+                if let Some(why) = why {
+                    resp = resp.on_disabled_hover_text(crate::i18n::fmt("Unavailable: {reason}", &[("reason", tl_raw!(why))]));
+                }
+                let mut customize = false;
+                if (!id.contains(':') || id.starts_with("plugin:")) && crate::shortcutui::can_customize(app, id) {
+                    resp.context_menu(|ui| {
+                        if ui.button(tl!("Keyboard Shortcuts")).clicked() {
+                            customize = true;
+                            ui.close();
+                        }
+                    });
+                }
+                if customize {
+                    app.ui.shortcut_editor.open = true;
+                    app.ui.shortcut_editor.filter = id.clone();
+                    keep = false;
+                }
+                if resp.clicked() || (picked && enter) || jumped {
+                    chosen = Some(id.clone());
+                }
+            }
+        });
+        if escape {
+            keep = false;
+        }
+    });
+    // A click outside the palette closes it too.
+    if modal.backdrop_response.clicked() {
+        keep = false;
+    }
+    if let Some(id) = chosen {
+        keep = false;
+        if let Some(tool) = id.strip_prefix("gp:") {
+            let _ = app.run("ui.gp.open", json!({"tool": tool}));
+        } else if let Some(plugin) = id.strip_prefix("panel:") {
+            let _ = app.run("ui.pane.plugin", json!({"id": plugin}));
+        } else if let Some(section) = id.strip_prefix("pane:") {
+            let _ = app.run("ui.pane.workflows", json!({"section": section}));
+        } else if let Some(action) = search_action(&id) {
+            let _ = match action {
+                SearchAction::Command(command) => app.run_by_user(command, Value::Null),
+                SearchAction::Dialog(name) => app.run("ui.dialog", json!({"name": name})),
+                SearchAction::OpenItem(kind) => app.run("ui.openItem", json!({"kind": kind})),
+                SearchAction::SaveItem(kind) => app.run("ui.saveItem", json!({"kind": kind})),
+                SearchAction::PropertiesTab(tab) => app.run("ui.pane.layerProperties", json!({"tab": tab})),
+                SearchAction::Workflow(section) => app.run("ui.pane.workflows", json!({"section": section})),
+                SearchAction::Pane(pane) => {
+                    app.ui.open_right(pane);
+                    Ok(Value::Null)
+                }
+            };
+        } else {
+            let _ = app.run_by_user(&id, Value::Null);
+        }
+    }
+    ctx.with_plugin::<CommandSearchEscape, _>(|input| input.open = keep);
+    if keep {
+        app.ui.command_search = Some(q);
+    } else {
+        ctx.memory_mut(|m| m.surrender_focus(edit_id));
+        app.ui.command_search_composing = false;
+    }
+}
+
+/// The project's website and source code, opened in a new tab in the browser build so the app
+/// (and its map) stays open.
+pub(crate) fn project_links(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Hyperlink::from_label_and_url(tl!("Website"), "https://khgeo.github.io/KHGIS/about/").open_in_new_tab(true));
+        ui.label("·");
+        ui.add(egui::Hyperlink::from_label_and_url(tl!("GitHub"), "https://github.com/khgeo/KHGIS").open_in_new_tab(true));
+    });
+}
+
+/// Links to the licence notices of the software and data KHGIS is built with. The web app
+/// serves its own copy of `THIRD-PARTY-LICENSES.txt`; the desktop packages ship one next to
+/// LICENSE, and link to the current one on GitHub.
+pub(crate) fn licence_links(ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+        let notices = if cfg!(target_arch = "wasm32") {
+            "THIRD-PARTY-LICENSES.txt"
+        } else {
+            "https://github.com/khgeo/KHGIS/blob/main/THIRD-PARTY-LICENSES.txt"
+        };
+        ui.add(egui::Hyperlink::from_label_and_url(tl!("Third-party licences"), notices).open_in_new_tab(true));
+        ui.label("·");
+        let attribution = "https://github.com/khgeo/KHGIS/blob/main/ATTRIBUTION.md";
+        ui.add(egui::Hyperlink::from_label_and_url(tl!("Attribution"), attribution).open_in_new_tab(true));
+    });
+}
+
+pub fn about(app: &mut RustGisApp, ctx: &egui::Context) {
+    if app.ui.about {
+        let logo_tex = app.logo(ctx);
+        let mut open = true;
+        egui::Window::new(crate::i18n::fmt("About {app}", &[("app", crate::APP_NAME)])).open(&mut open).collapsible(false).resizable(false).pivot(Align2::CENTER_CENTER).default_pos(ctx.content_rect().center()).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(56.0, 56.0), Sense::hover());
+                logo_tex.inspect(|id| {
+                    ui.painter().image(*id, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                });
+                ui.vertical(|ui| {
+                    ui.label(egui::RichText::new(crate::APP_NAME).font(semibold(20.0)));
+                    ui.label(egui::RichText::new(crate::i18n::fmt("Version {version}", &[("version", env!("CARGO_PKG_VERSION"))])).weak());
+                    ui.label(egui::RichText::new(crate::i18n::t("Built on RustGIS (Apache License 2.0)")).weak());
+                });
+            });
+            ui.add_space(8.0);
+            let t = Tokens::get(ctx);
+            crate::i18n::paragraph(
+                ui,
+                "A fast, free and open-source GIS written in pure Rust, for mapping, analyzing and sharing geospatial data on the desktop and in the browser.",
+                regular(12.5),
+                t.text,
+            );
+            ui.add_space(4.0);
+            project_links(ui);
+            ui.add_space(6.0);
+            crate::i18n::paragraph(
+                ui,
+                "Sample data: Natural Earth (public domain). Licensed under Apache-2.0.",
+                regular(10.5),
+                ui.visuals().weak_text_color(),
+            );
+            let (fonts_from, _) = (rustgis_engine::render::fonts::ui_fonts().source.clone(), ());
+            ui.label(egui::RichText::new(crate::i18n::fmt("Interface font: {font}", &[("font", &fonts_from)])).small().weak());
+            licence_links(ui);
+        });
+        app.ui.about = open;
+    }
+    if app.ui.shortcuts {
+        let mut open = true;
+        egui::Window::new(tl!("Keyboard Shortcuts"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .pivot(Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
+            .show(ctx, |ui| {
+                let mac = ctx.os().is_mac();
+                egui::Grid::new("keys").striped(true).spacing(vec2(24.0, 6.0)).show(ui, |ui| {
+                    // The keys that run now, from the keymap.
+                    let rows: Vec<(String, String)> = app
+                        .ui
+                        .keymap
+                        .grouped()
+                        .into_iter()
+                        .filter(|(command, ..)| !crate::extensionsui::hidden(app, command))
+                        .map(|(command, params, keys)| {
+                            let keys: Vec<String> = keys.into_iter().map(|c| c.shown(ctx)).collect();
+                            (keys.join(" / "), crate::keymap::label(app, command, params))
+                        })
+                        .collect();
+                    for (k, d) in &rows {
+                        ui.label(egui::RichText::new(k).monospace());
+                        ui.label(d);
+                        ui.end_row();
+                    }
+                    // Clipboard keys are events, outside the keymap.
+                    let clipboard: Vec<String> = crate::keymap::CLIPBOARD
+                        .iter()
+                        .filter_map(|(keys, _)| crate::keymap::Chord::parse(keys))
+                        .map(|c| c.text(mac))
+                        .collect();
+                    let clipboard = clipboard.join(" / ");
+                    for (k, d) in [
+                        (clipboard.as_str(), "Copy / Cut / Paste features"),
+                        ("Mouse wheel", "Zoom about the pointer"),
+                        ("Drag / middle-drag", "Pan (Explore) · any tool"),
+                        ("Shift+drag", "Zoom to a box (Explore)"),
+                        ("Double-click", "Zoom in · finish a sketch"),
+                    ] {
+                        ui.label(egui::RichText::new(tl!(k)).monospace());
+                        ui.label(tl!(d));
+                        ui.end_row();
+                    }
+                });
+            });
+        app.ui.shortcuts = open;
+    }
+}
+
+/// Translates deferred engine text in logical order, then shapes the completed message once.
+/// The file-size refusal travels as an English command error and is translated on display.
+fn notice_text(notice: &rustgis_engine::Notice) -> String {
+    notice
+        .translated(crate::i18n::fmt_raw)
+        .map(|message| crate::i18n::fmt("{message}", &[("message", &message)]))
+        .or_else(|| crate::i18n::file_size_error(&notice.text, crate::i18n::fmt))
+        .unwrap_or_else(|| crate::i18n::shaped(&notice.text))
+}
+
+/// A deferred message stays in logical order until the complete tooltip is shaped, including
+/// its translated action label. Feeding status-bar display text back into fmt would shape twice.
+fn notice_hover(notice: &rustgis_engine::Notice) -> String {
+    let message = notice
+        .translated(crate::i18n::fmt_raw)
+        .or_else(|| crate::i18n::file_size_error(&notice.text, crate::i18n::fmt_raw))
+        .unwrap_or_else(|| notice.text.clone());
+    crate::i18n::fmt("{message}\n{open}", &[("message", &message), ("open", tl_raw!("Open Messages"))])
+}
+
+/// Makes a toast for each notice the session still holds that was given since the last call.
+/// Counted by the session's notice mark, not by its list, which keeps only the last 200 notices
+/// and so stops growing (#1755); more than 200 between two frames toast only the 200 kept.
+fn toast_new_notices(app: &mut RustGisApp, now: f64) {
+    for n in app.session.notices_since(app.map.notices_seen) {
+        app.map.toasts_made += 1;
+        app.map.toasts.push(Toast { text: notice_text(n), error: n.error, at: now, id: app.map.toasts_made });
+    }
+    app.map.notices_seen = app.session.notice_mark();
+}
+
+/// Toasts for recent notices (errors stay longer, and any stays while the pointer is on it, so
+/// its text can be selected and copied).
+pub fn notices(app: &mut RustGisApp, ctx: &egui::Context) {
+    let t = Tokens::get(ctx);
+    let now = ctx.input(|i| i.time);
+    toast_new_notices(app, now);
+    app.map.toasts.retain(|toast| toast.live(now));
+    if app.map.toasts.is_empty() {
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    let screen = ctx.content_rect();
+    // A shell with its own interface has its bars below the map, the work strip's Cancel among
+    // them: the toasts stand at the map's foot, clear of them, each on the one before by its own
+    // height, as many of the last three as the map above has room for (the newest always, at the
+    // top when a tall sheet leaves the map none).
+    let over_map = app.chrome.and(app.map.view_rect).map(|(map, _)| map.max.y);
+    let mut y = over_map.unwrap_or(screen.max.y).max(screen.min.y + 84.0) - 40.0;
+    for (i, toast) in app.map.toasts.iter_mut().rev().take(3).enumerate() {
+        // Keyed by the notice, not the slot, so a selection stays with its text as toasts come and go.
+        let id = egui::Id::unique(("toast", toast.id));
+        // Its height when last drawn (a one-line toast's before it is measured): an older one that
+        // wouldn't fit below the top waits for room, as the window would push it down over the rest.
+        let height = egui::AreaState::load(ctx, id).and_then(|a| a.size).map_or(44.0, |s| s.y);
+        if i > 0 && y - height < screen.min.y {
+            break;
+        }
+        let shown = egui::Area::new(id)
+            .pivot(egui::Align2::LEFT_BOTTOM)
+            .fixed_pos(pos2(screen.max.x - 380.0, y))
+            .order(egui::Order::Tooltip)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(t.menu)
+                    .stroke(Stroke::new(1.0, if toast.error { t.red } else { t.border_strong }))
+                    .corner_radius(CornerRadius::same(8))
+                    .shadow(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: t.shadow })
+                    .inner_margin(egui::Margin::symmetric(12, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(340.0);
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 6.0, if toast.error { t.red } else { t.green });
+                            ui.add(egui::Label::new(egui::RichText::new(toast.text.as_str()).size(12.0)).wrap().selectable(true));
+                        });
+                    });
+            });
+        if shown.response.contains_pointer() {
+            toast.at = now;
+        }
+        y = shown.response.rect.min.y - 8.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A command and the Workflows section it opens are one extension's or no extension's, so
+    /// Command Search never offers a command whose section is refused, nor hides one whose isn't.
+    #[test]
+    fn a_command_and_its_workflows_section_are_in_one_extension() {
+        let app = RustGisApp::with_sample();
+        let mut seen = 0;
+        for c in &app.session.registry.commands {
+            let Some(SearchAction::Workflow(section)) = search_action(c.id) else { continue };
+            let owner = rustgis_engine::extensions::owner(c.id).map(|e| e.id);
+            assert_eq!(owner, crate::analysispane::section_extension(section), "{} and {section}", c.id);
+            seen += 1;
+        }
+        assert!(seen > 20, "{seen}");
+    }
+
+    #[test]
+    fn command_search_matches_localized_labels_and_locations() {
+        let app = RustGisApp::with_sample();
+        let new_project = app.session.registry.get("project.new").unwrap();
+        let zoom_in = app.session.registry.get("map.zoomIn").unwrap();
+        let previous = crate::i18n::current();
+        crate::i18n::set_current(crate::i18n::lang_from_tag("zh").unwrap());
+        let labels = ["新建工程", "new project", "project.new"]
+            .map(|query| command_matches(new_project.id, new_project.label, new_project.location, query));
+        let location = command_matches(zoom_in.id, zoom_in.label, zoom_in.location, "主页 › 导航");
+        crate::i18n::set_current(previous);
+        assert_eq!(labels, [true; 3]);
+        assert!(location, "the Zoom In command is searchable by its translated ribbon location");
+    }
+
+    #[test]
+    fn command_search_matches_mixed_direction_labels_in_logical_order() {
+        let app = RustGisApp::with_sample();
+        let add_postgis = app.session.registry.get("pg.addLayer").unwrap();
+        let previous = crate::i18n::current();
+        crate::i18n::set_current(crate::i18n::lang_from_tag("fa").unwrap());
+        let query = "افزودن لایه postgis";
+        let matches = command_matches(add_postgis.id, add_postgis.label, add_postgis.location, query);
+        let display_matches = tl!(add_postgis.label).to_lowercase().contains(query);
+        crate::i18n::set_current(previous);
+        assert!(!display_matches, "the display label reverses the Latin run");
+        assert!(matches, "the typed label matches in logical order");
+    }
+
+    #[test]
+    fn command_search_matches_ui_command_id_and_location() {
+        use egui_kittest::kittest::Queryable;
+
+        let lang = crate::i18n::lang_from_tag("zh").unwrap();
+        // This test checks accessibility labels and works on runners without Chinese fonts.
+        let mut h = egui_kittest::Harness::builder().allow_missing_glyphs().with_size(vec2(800.0, 600.0)).build_ui_state(
+            move |ui, app: &mut RustGisApp| {
+                let previous = crate::i18n::current();
+                crate::i18n::set_current(lang);
+                command_search(app, ui.ctx());
+                crate::i18n::set_current(previous);
+            },
+            RustGisApp::with_sample(),
+        );
+        // The label contains neither the stable ID nor the full ribbon location.
+        for query in ["UI.DatumGrids", "Settings › Datum Grids", "设置 › 基准转换格网"] {
+            h.state_mut().ui.command_search = Some(query.into());
+            h.run_steps(3);
+            h.get_by_label_contains("开关基准转换格网下载");
+        }
+    }
+
+    #[test]
+    fn step_row_stops_at_the_ends() {
+        assert_eq!(step_row(0, 3, true, false), 1);
+        assert_eq!(step_row(2, 3, true, false), 2, "Down stops at the last row");
+        assert_eq!(step_row(0, 3, false, true), 0, "Up stops at the first row");
+        assert_eq!(step_row(5, 3, false, false), 2, "a shorter list keeps the row in it");
+        assert_eq!(step_row(0, 0, true, false), 0, "no rows");
+        assert_eq!(step_row(1, 3, true, true), 1, "both arrows at once cancel out");
+    }
+
+    /// Up and Down pick a row in Command Search and Enter runs the picked row, not always the first.
+    #[test]
+    fn command_search_arrows_pick_the_row_enter_runs() {
+        use crate::RightPane;
+        // The query matches two UI commands by id, in this order: Labeling, then Layer Properties.
+        let cases: [(&[Key], RightPane); 4] = [
+            (&[], RightPane::Labeling),
+            (&[Key::ArrowDown], RightPane::LayerProperties),
+            (&[Key::ArrowDown, Key::ArrowDown, Key::ArrowDown], RightPane::LayerProperties),
+            (&[Key::ArrowDown, Key::ArrowUp], RightPane::Labeling),
+        ];
+        for (keys, pane) in cases {
+            let mut app = RustGisApp::with_sample();
+            app.session.run("layer.select", &json!({"layer": "Cities"})).unwrap();
+            app.ui.command_search = Some("ui.pane.la".into());
+            let mut h = egui_kittest::Harness::builder()
+                .with_size(vec2(800.0, 600.0))
+                .build_ui_state(|ui, app: &mut RustGisApp| command_search(app, ui.ctx()), app);
+            h.run();
+            for &key in keys {
+                h.key_press(key);
+                h.run();
+                assert!(h.state().ui.command_search.is_some(), "{keys:?}: an arrow keeps the palette open");
+            }
+            h.key_press(Key::Enter);
+            h.run();
+            assert!(h.state().ui.command_search.is_none(), "{keys:?}: Enter closes the palette");
+            assert_eq!(h.state().ui.right, Some(pane), "{keys:?}");
+        }
+    }
+
+    /// Ctrl (⌘) with a digit runs that row of Command Search; one past the list does nothing.
+    #[test]
+    fn command_search_number_keys_run_their_row() {
+        use crate::RightPane;
+        // The query matches two UI commands by id, in this order: Labeling, then Layer Properties.
+        for (key, pane) in [(Key::Num1, Some(RightPane::Labeling)), (Key::Num2, Some(RightPane::LayerProperties)), (Key::Num3, None)] {
+            let mut app = RustGisApp::with_sample();
+            app.session.run("layer.select", &json!({"layer": "Cities"})).unwrap();
+            app.ui.command_search = Some("ui.pane.la".into());
+            let mut h = egui_kittest::Harness::builder()
+                .with_size(vec2(800.0, 600.0))
+                .build_ui_state(|ui, app: &mut RustGisApp| command_search(app, ui.ctx()), app);
+            h.run();
+            h.key_press_modifiers(Modifiers::COMMAND, key);
+            h.run();
+            assert_eq!(h.state().ui.command_search.is_none(), pane.is_some(), "{key:?}: a row run closes the palette");
+            if pane.is_some() {
+                assert_eq!(h.state().ui.right, pane, "{key:?}");
+            }
+        }
+    }
+
+    /// In a browser, Command Search keeps ⌘1 … ⌘0 from switching tabs, only while it is open.
+    #[test]
+    fn the_browser_number_keys_are_command_searchs_while_it_is_open() {
+        let mut app = RustGisApp::with_sample();
+        let closed = app.shortcuts_fingerprint();
+        let takes_one = |app: &RustGisApp| RustGisApp::takes_browser_key(&app.command_keys(), "1", "Digit1", true, false, false);
+        assert!(!takes_one(&app), "closed: ⌘1 is the browser's");
+        app.ui.command_search = Some(String::new());
+        assert!(takes_one(&app), "open: ⌘1 runs the first row");
+        assert_ne!(app.shortcuts_fingerprint(), closed, "the web app rebuilds its keys when the palette opens");
+    }
+
+    /// Command Search's Definition Query opens the Layer Properties pane on its Query tab (#1803),
+    /// the dialog it opened being gone.
+    #[test]
+    fn definition_query_is_found_on_the_query_tab() {
+        assert!(matches!(search_action("layer.definitionQuery"), Some(SearchAction::PropertiesTab("query"))));
+        let mut app = RustGisApp::with_sample();
+        app.session.run("layer.select", &json!({"layer": "Cities"})).unwrap();
+        assert!(super::search_disabled(&app, "layer.definitionQuery").is_none(), "offered for a feature layer");
+    }
+
+    /// Command Search's Mosaic Rasters opens its Workflows section (#2907) rather than being greyed
+    /// for the inputs it needs.
+    #[test]
+    fn mosaic_rasters_opens_its_section() {
+        assert!(matches!(search_action("raster.mosaic"), Some(SearchAction::Workflow("mosaic"))));
+        assert!(super::search_disabled(&RustGisApp::with_sample(), "raster.mosaic").is_none());
+    }
+
+    /// A Persian notice is kept in logical order and shown in display form, as before.
+    #[test]
+    fn a_right_to_left_notice_is_painted_in_display_form() {
+        crate::i18n::set_current(crate::i18n::Lang::from_code("fa").unwrap());
+        let args = &[("names", "GeoPackage 42")];
+        let (shown, text) = (crate::i18n::fmt("Added: {names}", args), crate::i18n::fmt_raw("Added: {names}", args));
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        app.session.notify(shown.clone(), false);
+        let notice = app.session.notices.last().unwrap();
+        let (stored, painted) = (notice.text.clone(), notice_text(notice));
+        crate::i18n::set_current(crate::i18n::Lang::EN);
+        assert_eq!(stored, text);
+        assert_eq!(painted, shown);
+    }
+
+    /// Past the 200 notices the session keeps, each new notice it holds still makes one toast (#1755).
+    #[test]
+    fn each_kept_notice_makes_one_toast_past_the_200th() {
+        let mut app = RustGisApp::new(rustgis_engine::Session::new(rustgis_engine::Project::default()));
+        toast_new_notices(&mut app, 0.0);
+        app.map.toasts.clear();
+        for i in 0..205 {
+            app.session.notify(format!("notice {i}"), false);
+            toast_new_notices(&mut app, 0.0);
+            toast_new_notices(&mut app, 0.0);
+            let texts: Vec<&str> = app.map.toasts.iter().map(|t| t.text.as_str()).collect();
+            assert_eq!(texts, [format!("notice {i}")], "notice {i} is toasted once");
+            app.map.toasts.clear();
+        }
+        // Several notices between two frames each make their toast, in order.
+        for i in 0..3 {
+            app.session.notify(format!("batch {i}"), true);
+        }
+        toast_new_notices(&mut app, 0.0);
+        let texts: Vec<&str> = app.map.toasts.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(texts, ["batch 0", "batch 1", "batch 2"]);
+        assert!(app.map.toasts.iter().all(|t| t.error));
+    }
+
+    /// Command Search runs Export Table through its dialog, once there is a table to export.
+    #[test]
+    fn command_search_offers_export_table_for_a_standalone_table() {
+        use rustgis_engine::data::{Dataset, GeometryType};
+        let mut app = crate::RustGisApp::with_sample();
+        assert!(matches!(search_action("share.exportTable"), Some(SearchAction::Command("ui.exportTable"))));
+        assert_eq!(super::search_disabled(&app, "share.exportTable"), Some("the project has no standalone tables"));
+        app.session.project.add_table(Dataset::new("totals", GeometryType::None, vec![]));
+        assert_eq!(super::search_disabled(&app, "share.exportTable"), None);
+    }
+
+    #[test]
+    fn desktop_only_search_actions_are_disabled_only_on_the_web() {
+        for id in [
+            "project.addFolder",
+            "layer.addDatabase",
+            "pg.addLayer",
+            "pg.saveEdits",
+            "gpkg.addLayer",
+            "gpkg.saveEdits",
+            "gpkg.discardEdits",
+        ] {
+            assert!(search_platform_disabled(id, true).is_some(), "{id} must explain its web restriction");
+            assert_eq!(search_platform_disabled(id, false), None, "{id} stays available on desktop");
+        }
+        assert_eq!(search_platform_disabled("ui.addData", true), None, "browser file uploads remain available");
+    }
+
+    #[test]
+    fn typed_scales_read_as_people_write_them() {
+        for (text, want) in [
+            ("1:12,345", 12_345.0),
+            ("1:12345", 12_345.0),
+            ("1 : 25 000", 25_000.0),
+            ("1/50000", 50_000.0),
+            ("12345", 12_345.0),
+            ("12'345", 12_345.0),
+            ("12.345", 12_345.0),
+            ("1.234.567", 1_234_567.0),
+            // A dot before exactly three digits groups thousands; otherwise it's a decimal point.
+            ("1.234", 1_234.0),
+            ("1.5", 1.5),
+            ("12.5", 12.5),
+            ("25k", 25_000.0),
+            ("2.5M", 2_500_000.0),
+            ("1:1", 1.0),
+            ("  7500  ", 7_500.0),
+            // Larger than life (#902).
+            ("2:1", 0.5),
+            ("2.5:1", 0.4),
+            ("10 : 1", 0.1),
+            ("4/1", 0.25),
+            // A dot is a decimal point there, as the status bar shows it (#923).
+            ("1.234:1", 1.0 / 1.234),
+            ("1.5:1", 1.0 / 1.5),
+            ("2,000:1", 1.0 / 2000.0),
+        ] {
+            assert_eq!(parse_scale(text), Some(want), "{text}");
+        }
+        for text in [
+            "", "1:", "abc", "0", "1:0", "-5000", "1:-5000", "inf", "NaN", "12.34.5", "k", "1e5", "1:5e300", "0.5", "1:2,5m", "1:12,34",
+            ",345", "12,3456", "0:1", "1:2:1", ":1", "25k:1", "1.2.3:1", ".:1",
+        ] {
+            assert_eq!(parse_scale(text), None, "{text}");
+        }
+    }
+
+    /// Runs the real toolbar and advances queued history steps on the following frames.
+    fn history_toolbar(app: RustGisApp, width: f32) -> egui_kittest::Harness<'static, RustGisApp> {
+        egui_kittest::Harness::builder()
+            .with_size(vec2(width, 700.0))
+            .with_context_setup(|ctx| crate::theme::install_fonts(ctx, &[], None))
+            .build_ui_state(
+                |ui, app| {
+                    header(app, ui);
+                    status_bar(app, ui);
+                    advance_history_jump(app, ui.ctx());
+                },
+                app,
+            )
+    }
+
+    /// The toolbar can jump over several states in either direction, including to the saved state.
+    #[test]
+    fn undo_history_jumps_back_and_forward() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = RustGisApp::with_sample();
+        let saved = app.session.state();
+        app.run("layer.rename", json!({"layer": "Cities", "name": "Places"})).unwrap();
+        app.run("labels.style", json!({"layer": "Places", "size": 20})).unwrap();
+        let latest = app.session.state();
+        let mut h = history_toolbar(app, 800.0);
+        h.run();
+
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Undo History").click();
+        h.run();
+        h.get_by_label("Current: Text Symbol");
+        h.get_by_label("Earliest available state").click();
+        h.run();
+        assert_eq!(h.state().session.state(), saved);
+        assert!(!h.state().session.dirty());
+
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Undo History").click();
+        h.run();
+        h.get_by_label("Current: Earliest available state");
+        h.get_by_label("Text Symbol").click();
+        h.run();
+        assert_eq!(h.state().session.state(), latest);
+        assert!(!h.state().session.can_redo());
+    }
+
+    /// A new redo row can appear between press and release even at the same current state.
+    #[test]
+    fn undo_history_ignores_a_click_when_the_redo_branch_changes() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let mut app = RustGisApp::with_sample();
+        app.run("labels.style", json!({"layer": "Cities", "size": 20})).unwrap();
+        app.run("layer.rename", json!({"layer": "Cities", "name": "Places"})).unwrap();
+        let current = app.session.state();
+        let mut h = history_toolbar(app, 800.0);
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Undo History").click();
+        h.run();
+        let row = h.get_by_label("Earliest available state");
+        let pressed_id = row.accesskit_node().locate();
+        let pos = row.rect().center();
+        h.event(egui::Event::PointerMoved(pos));
+        let pointer =
+            |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        h.event(pointer(true));
+        h.run();
+        h.state_mut().run("layer.rename", json!({"layer": "Places", "name": "Towns"})).unwrap();
+        h.state_mut().run("edit.undo", Value::Null).unwrap();
+        h.run();
+        assert!(h.state().session.can_redo());
+        let replacement = h.get_by_label("Text Symbol");
+        assert!(replacement.rect().contains(pos));
+        assert_ne!(pressed_id, replacement.accesskit_node().locate(), "the row at the pressed position needs a new identity");
+        h.event(pointer(false));
+        h.run();
+        assert_eq!(h.state().session.state(), current);
+        assert!(h.state().session.can_redo());
+    }
+
+    /// Narrow windows reserve room for search and keep the hidden history reachable.
+    #[test]
+    fn undo_history_is_reachable_in_quick_access_overflow() {
+        use egui_kittest::kittest::Queryable;
+        for width in [315.0, 150.0, 100.0] {
+            let mut app = RustGisApp::with_sample();
+            app.ui.quick_access.push("map.zoomFull".into());
+            let mut h = history_toolbar(app, width);
+            h.run();
+            let overflow = h.get_by_label("More Quick Access commands");
+            assert!(overflow.rect().max.x < width - HEADER_PAD - COMPACT_SEARCH_WIDTH);
+            overflow.click();
+            h.run();
+            h.get_by_label_contains("Full Extent");
+            h.get_by_label("Undo History").click();
+            h.run();
+            h.get_by_label("No project changes to undo or redo.");
+        }
+    }
+
+    /// When the canvas fits just one button, its menu includes Search and Undo History.
+    #[test]
+    fn undo_history_and_search_share_the_last_toolbar_slot() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = history_toolbar(RustGisApp::with_sample(), 70.0);
+        h.run();
+        h.get_by_label("More Quick Access commands").click();
+        h.run();
+        h.get_by_label("Undo History");
+        h.get_by_label("Command Search").click_accesskit();
+        h.run();
+        assert!(h.state().ui.command_search.is_some());
+    }
+
+    /// Test fixture with a single pending step, as if a longer jump yielded.
+    fn with_pending_history_step() -> RustGisApp {
+        let mut app = RustGisApp::with_sample();
+        app.run("layer.rename", json!({"layer": "Cities", "name": "Places"})).unwrap();
+        app.ui.history_jump =
+            Some(HistoryJump { command: "edit.undo", position: app.session.history_position(), total: 2, done: 1, cancel_pressed: false });
+        app
+    }
+
+    /// Cancel gets the last step while the project still sits at the state previously shown.
+    #[test]
+    fn undo_history_cancel_precedes_the_last_step() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = with_pending_history_step();
+        app.ui.backstage = true;
+        let current = app.session.state();
+        let mut h = history_toolbar(app, 1000.0);
+        h.run();
+        let cancel = h.get_by_label("Cancel");
+        let pos = cancel.rect().center();
+        cancel.hover();
+        h.run();
+        h.state_mut().ui.backstage = false;
+        let pointer =
+            |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        h.event(pointer(true));
+        h.step();
+        assert!(h.state().ui.history_jump.is_some());
+        h.event(pointer(false));
+        h.run();
+        assert!(h.state().ui.history_jump.is_none());
+        assert_eq!(h.state().session.state(), current);
+    }
+
+    /// A save prompt owns Escape and keeps the project stable until it is answered.
+    #[test]
+    fn undo_history_pauses_for_the_save_prompt() {
+        let mut app = with_pending_history_step();
+        let current = app.session.state();
+        crate::saveprompt::ask(&mut app, crate::saveprompt::Discard::Quit);
+        let mut h = history_toolbar(app, 1000.0);
+        h.run();
+        h.key_press(Key::Escape);
+        h.run();
+        assert!(h.state().ui.history_jump.is_some());
+        assert_eq!(h.state().session.state(), current);
+    }
+
+    /// A successful web Save As rename stops a jump that would restore the old project name.
+    #[test]
+    fn undo_history_stops_after_browser_save_as_renames_the_project() {
+        let mut app =
+            with_pending_history_step().with_services(crate::Services { download: Some(Box::new(|_, _| Ok(()))), ..Default::default() });
+        app.save_download("new-name.rgis").unwrap();
+        assert!(app.ui.history_jump.is_none());
+        assert_eq!(app.session.project.name, "new-name");
+    }
+
+    /// With a text field focused, Ctrl/⌘+Z undoes its typing, not the project; with none, the
+    /// project (#685).
+    #[test]
+    fn undo_in_a_text_field_undoes_its_text() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = RustGisApp::with_sample();
+        app.run("labels.style", serde_json::json!({"layer": "Cities", "size": 20})).unwrap();
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(500.0, 700.0)).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                let ctx = ui.ctx().clone();
+                shortcuts(app, &ctx);
+                crate::analysispane::script_pane(app, ui, &Tokens::light());
+            },
+            app,
+        );
+        h.run();
+        h.get_by_role(egui::accesskit::Role::MultilineTextInput).focus();
+        h.run();
+        h.event(egui::Event::Text("map.zoomFull".into()));
+        h.run();
+        let depth = h.state().session.undo_depth();
+        let undo = egui::Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND };
+        h.event(undo.clone());
+        h.run();
+        assert_eq!(h.state().session.undo_depth(), depth, "the project untouched");
+        assert_eq!(h.state().workflow.script, "", "the typing undone");
+        h.ctx.memory_mut(|m| m.surrender_focus(egui::Id::unique("script_text")));
+        h.run();
+        h.event(undo);
+        h.run();
+        assert_eq!(h.state().session.undo_depth(), depth - 1, "no field focused: the project");
+    }
+
+    #[test]
+    fn first_person_preserves_default_controls_and_pauses_custom_single_keys() {
+        let mut app = RustGisApp::with_sample();
+        app.session.map_mut().view.first_person = true;
+        app.run("tool.set", json!({"tool": "select"})).unwrap();
+        app.ui.keymap.assign(crate::keymap::Chord::parse("T").unwrap(), "ui.theme", Value::Null);
+        let before = app.ui.dark;
+        let mut h = egui_kittest::Harness::builder().build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                shortcuts(app, ui.ctx());
+            },
+            app,
+        );
+        h.key_press(Key::T);
+        h.run();
+        assert_eq!(h.state().ui.dark, before);
+        h.key_press(Key::Escape);
+        h.run();
+        assert_eq!(h.state().session.tool.code(), "explore");
+        // Home and Delete must also reach the keymap while navigating.
+        for key in ["Home", "Delete"] {
+            h.state_mut().ui.keymap.assign(crate::keymap::Chord::parse(key).unwrap(), "ui.theme", Value::Null);
+            let before = h.state().ui.dark;
+            h.key_press(Key::from_name(key).unwrap());
+            h.run();
+            assert_ne!(h.state().ui.dark, before);
+        }
+    }
+
+    #[test]
+    fn typing_keeps_shift_and_alt_shortcuts_in_the_text_field() {
+        use egui_kittest::kittest::Queryable;
+        let mut app = RustGisApp::with_sample();
+        for key in ["Shift+T", "Alt+T"] {
+            app.ui.keymap.assign(crate::keymap::Chord::parse(key).unwrap(), "ui.theme", Value::Null);
+        }
+        let before = app.ui.dark;
+        let mut h = egui_kittest::Harness::builder().build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                shortcuts(app, ui.ctx());
+                let label = ui.label("Script");
+                ui.text_edit_singleline(&mut app.workflow.script).labelled_by(label.id);
+            },
+            app,
+        );
+        h.run();
+        h.get_by_role(egui::accesskit::Role::TextInput).focus();
+        h.run();
+        for modifiers in [Modifiers::SHIFT, Modifiers::ALT] {
+            h.key_press_modifiers(modifiers, Key::T);
+            h.run();
+            assert_eq!(h.state().ui.dark, before);
+        }
+    }
+
+    #[test]
+    fn header_without_a_unified_title_bar_keeps_its_usual_size() {
+        let l = header_layout(None);
+        assert_eq!((l.height, l.left_pad), (34.0, 10.0));
+    }
+
+    #[test]
+    fn header_with_a_unified_title_bar_clears_the_window_buttons() {
+        let l = header_layout(Some(TitlebarMetrics { left_inset: 78.0, height: 28.0, ..TitlebarMetrics::FALLBACK }));
+        assert_eq!(l.left_pad, 78.0);
+        assert_eq!(l.height, 34.0, "never shorter than the usual header");
+    }
+
+    #[test]
+    fn content_is_centred_on_the_window_buttons_even_in_a_short_title_bar() {
+        // Buttons sit at 14 in a 28 high bar; the 34 high header's content must centre there too.
+        let l = header_layout(Some(TitlebarMetrics { left_inset: 78.0, height: 28.0, ..TitlebarMetrics::FALLBACK }));
+        assert_eq!(l.height / 2.0 - l.bottom_pad / 2.0, 14.0);
+        let tall = header_layout(Some(TitlebarMetrics { left_inset: 90.0, height: 40.0, ..TitlebarMetrics::FALLBACK }));
+        assert_eq!(tall.bottom_pad, 0.0);
+        assert_eq!(header_layout(None).bottom_pad, 0.0);
+    }
+
+    #[test]
+    fn double_clicking_the_header_does_what_the_system_setting_says() {
+        use egui::ViewportCommand::{Maximized, Minimized};
+        assert!(matches!(double_click_command(DoubleClick::Zoom, false), Some(Maximized(true))));
+        assert!(matches!(double_click_command(DoubleClick::Zoom, true), Some(Maximized(false))));
+        assert!(matches!(double_click_command(DoubleClick::Minimize, false), Some(Minimized(true))));
+        assert!(double_click_command(DoubleClick::Nothing, false).is_none());
+    }
+
+    #[test]
+    fn a_taller_native_title_bar_makes_the_header_as_tall() {
+        let l = header_layout(Some(TitlebarMetrics { left_inset: 90.0, height: 40.0, ..TitlebarMetrics::FALLBACK }));
+        assert_eq!(l.height, 40.0);
+    }
+
+    #[test]
+    fn hostile_metrics_fall_back_to_sane_values() {
+        for (inset, height) in [(f32::NAN, f32::NAN), (-5.0, -5.0), (f32::INFINITY, f32::INFINITY), (1.0e9, 1.0e9)] {
+            let l = header_layout(Some(TitlebarMetrics { left_inset: inset, height, ..TitlebarMetrics::FALLBACK }));
+            assert!(l.left_pad.is_finite() && (10.0..=120.0).contains(&l.left_pad), "{l:?}");
+            assert!(l.height.is_finite() && (34.0..=80.0).contains(&l.height), "{l:?}");
+        }
+    }
+
+    #[test]
+    fn every_new_connection_entry_opens_its_form() {
+        for (kind, _) in crate::connectionui::KINDS {
+            // The menu leaves database kinds out on the web, where `open_new` refuses them.
+            if cfg!(target_arch = "wasm32") && rustgis_engine::connections::DATABASE_KINDS.contains(&kind) {
+                continue;
+            }
+            let mut app = RustGisApp::with_sample();
+            app.run("ui.connection", serde_json::json!({"kind": kind})).unwrap();
+            assert_eq!(app.dialogs.open, Some("newConnection"), "{kind}");
+            assert_eq!(app.ui.connection.kind, kind);
+        }
+    }
+}

@@ -1,0 +1,251 @@
+# Sharing
+
+## Exporting
+
+**Publish › Output › Export Map** writes the map view as a PNG with labels, the scale bar and
+tile credits. The ribbon exports at 192 DPI; `share.exportMap` accepts `width` and `height`
+in points, with the whole view fitted in them, and a `dpi` value (96 by default). A point is a
+pixel at 96 DPI, so `"width": 400` at 192 DPI is an image 800 pixels wide.
+
+Export Map to a `.tif` path writes the view as a GeoTIFF instead: an RGB image placed on the
+ground in the map's projection, so another GIS opens it where it belongs. It holds the layers,
+tile and WMS layers included, and the labels, but not the scale bar or the credits. The credits go
+into the file's Copyright tag, which holds plain ASCII: `©` and `®` are written as `(c)` and `(R)`,
+other characters as `?` and control characters as spaces, and the export says which. Its answer
+gives them in full as `copyright`. `"cog": true` writes a
+cloud-optimised GeoTIFF. A turned map is drawn north up over the box around the view (and says
+so). A tilted map, the globe and a map of another body are refused: export a PNG of those. One
+side holds at most 8192 pixels, so a large `width` or `height` needs a lower `dpi`; this holds for a
+PNG too, which is refused past it rather than cut off. With `"fit": true` an export too large for
+its `dpi` is drawn at the most that fits, and says so; the ribbon exports that way, at 192 DPI.
+`dpi` runs from 48 to 600 and a side from 16 points; a value outside is drawn at the limit, and
+said. An export holds
+at most 8000 points a side, PNG or GeoTIFF: with no `width` or `height`, a larger view is cut to
+its middle; a `width` or `height` past 8000 is drawn at 8000, holding less ground than asked (the whole
+view still fits). Either way the
+export says so.
+
+Every export (a PNG, a GeoTIFF, a map PDF or a layout) warns about a layer it couldn't draw in full,
+such as a raster tile layer whose server has none of the tiles in view. Vector tiles, elevation
+(hillshade, color relief and 3D terrain) and WMTS layers warped to Web Mercator don't say yet that
+their server has none. A PNG, a GeoTIFF, and a map PDF too large to be kept as vectors aren't
+written at all with a raster read in place that couldn't be drawn in full.
+
+In a GeoTIFF, tiles still on their way when the export stops waiting and streamed layers still
+reading the view leave gaps that would pass for data too, so its export warns about them. The web
+app's Export Map downloads a PNG. A projection
+whose parameters GeoTIFF's keys can't hold (Mollweide, for example) is refused too:
+switch the map to an EPSG projection first.
+
+**Export Raster** writes a tile layer alone too: right-click a WMS, WMTS or XYZ layer (or a
+raster tile archive) in the Layers pane and choose **Export Raster…**, or pick it and use
+**Data › Export Raster**. Its own tiles over the view, at the zoom of the view's scale, are put together
+as an RGBA GeoTIFF in Web Mercator (EPSG:3857): a pixel of the file for a pixel of a tile, not
+resampled, with the layer's transparency and its credits in the Copyright tag. In a script,
+`share.exportRaster` takes `"tiles"` (the tile layer's name, or its index in the Layers pane, 0
+at the top), `"bbox"` (`[west, south, east, north]` in degrees, the view's by default), `"zoom"`
+(the tiles' zoom, 0 to 30) and `"cog"`. A zoom past the service's deepest enlarges its tiles, and
+says so. An export fetches at most 1024 tiles and holds at most 8192 pixels a side: past either it
+is refused, naming a zoom that fits, as many tile services' terms forbid bulk downloads
+(OpenStreetMap's tile usage policy, for one). Tiles that haven't come after a wait (up to a minute for
+each block of up to 2048 pixels), or can't be fetched or drawn (a server's "no tile here"
+included), leave gaps, and the export warns with how many; so does a box where it drew nothing.
+The layer's opacity is a display setting and isn't applied: the file keeps the tiles' own alpha. Vector tiles, and styles that draw them or draw tiles from more
+than one source, are refused: Export Map to a `.tif` writes what they draw. A style drawing only
+one source's raster tiles is written as those tiles. The web app exports the view with Export Map instead.
+
+**Print Map** opens a PDF of the map view, kept as
+vectors as a layout's PDF is (see Layouts), in the system viewer on desktop; **Capture To
+Clipboard** copies a map image. **Export To 3D** writes a layer as a Wavefront OBJ or binary STL model
+with polygons extruded by a field (`share.export3d` writes STL when `path` ends in `.stl`). STL
+holds closed solids only: lines and zero-height features are left out, zero-area triangles are
+skipped, and a cap that can't be triangulated is fanned over its outer ring, filling any holes; a cap that
+the triangulator can only finish as a fan (a hole touching the outer ring along an edge, for
+example) is fanned over what is left of it. Either fan may spill outside the polygon; the notices
+say how many. OBJ
+uses metres east, up and south of the layer's south-west corner (Y up). STL uses metres east and
+north of the model's own south-west corner, which includes the cubes drawn for points and so can
+lie past the layer's, and up from the features' base (Z up, as slicers expect; a negative height
+goes below 0). Neither has a CRS; STL stores them as unitless 32-bit floats, so set the unit
+(metres) when you import it.
+
+**Data › Export** (or `share.exportLayer`, **Export Features**) writes a layer to GeoJSON, CSV,
+GeoPackage, GeoParquet, Shapefile (including a zip), FlatGeobuf, KML, KMZ or GPX (see
+[Writing](data-formats.md#writing)). GeoPackage, Shapefile and FlatGeobuf use the layer's source
+coordinate system by default, and the project's (see
+[the project's coordinate system](maps.md#the-projects-coordinate-system)) for a layer with none of
+its own, which the export says (GeoParquet too); the `crs` parameter chooses another. Export Features writes the
+features the layer's definition query keeps and reports how many it leaves out. For a streamed
+layer, it applies the query to the whole source, including features outside the current view.
+A feature with a place that can't be given in the system written (one far past where the
+layer's own system reaches, exported in WGS 84) is written without its geometry, and the export
+says how many; a format that holds only features with geometry leaves it out. Copy, Data
+Interop, the shared web map, web layer, geodata service and locator, 3D files and the mobile
+map package do the same. The web app downloads every format but GeoPackage and FlatGeobuf. **Data › Export** also writes
+rasters to GeoTIFF, and **Data Interop** converts layers to KML, GPX or CSV with WKT. Layouts, reports and
+presentations export from their own tabs and panes (see [Layouts and Reports](layouts.md)).
+
+To export a standalone table, such as a Summary Statistics result, right-click it in the Layers pane and
+choose **Export Table…**, or run **Export Table** from Command Search and pick the table. The dialog offers
+the formats above that can hold it: for a table without geometry, CSV, GeoJSON, GeoPackage and GeoParquet
+(no GeoPackage in the web app, which downloads the file). Scripts and the command line use
+`share.exportTable`.
+
+The browser can't write to a folder, so in the web app a command given a `path` (from the Script
+pane, the Assistant or a plugin) downloads the file under the name the path ends in, once the
+commands finish:
+
+- exports: `share.exportLayer`, `share.exportTable`, `share.exportMap`, `share.exportRaster` (a
+  raster layer), `share.export3d`, `layout.export`, `report.export`, `presentation.export`,
+  `data.convert`, `model.export`, `project.exportLog`, `imagery.mesh` and
+  `imagery.hostedImagery`;
+- saves and packages: `project.save`, `project.saveAs`, `project.saveTemplate`,
+  `project.newTemplate`, `project.package`, `map.save`, `map.package`, `layer.save`,
+  `style.save`, `ramp.save`, `task.save`, `bookmark.save`, `layout.save`, `report.save`,
+  `report.saveTemplate`, `presentation.save`, `notebook.save`, `gp.package` and `dl.package`;
+- shares: `share.webMap` and the other **Share As** commands.
+
+A folder in the path isn't used, and a `.shp` path downloads a `.zip` of the Shapefile's files; a
+notice says each. What a command says of its file, losses included, is said once the download is
+taken. At most 8 files, 256 MiB in all, can wait to be downloaded (a geoprocessing tool's file
+output waits the same way), and those of a script that then fails, or of a project replaced before
+they are offered, are dropped with a notice. A tool output dropped this way leaves its run out of
+the geoprocessing history. A command is refused once its file passes what is left of the 256 MiB,
+as it is made where the format allows, and for a zipped format (a package, a zipped Shapefile, a
+KMZ) counting its files before they are zipped: choose fewer features or layers, a smaller size or
+fewer pages, or use the desktop app. The web app's buttons that save, share and export hold
+what they download to the same 256 MiB, except Export Model, the session log, the history script and
+keyboard shortcuts.
+
+`share.exportLayer`, `data.convert`, `share.webMap`, `share.webLayer`, `share.geodataService`
+and `share.webScene` read a layer read in place whole for such a download, up to 256 MiB of
+features (a share's layers together); past that, select the features you need and make a layer
+from them with **Make Layer From Selected Features**, or use the desktop app. They don't read a
+layer added by its web address this way: download the file and add it, or use the desktop app.
+
+A downloaded file can't be written again, so:
+
+- `project.save` and `project.saveAs` don't mark the project saved, as the browser doesn't say
+  whether it saved the file; `project.saveAs` names the project after the file once the download
+  is taken, and a project it renames is unsaved.
+- A download isn't listed under **Jobs**, and the **Manage** commands that update a shared file
+  (`share.saveWebMap`, `share.replaceWebLayer`, `share.saveWebScene`,
+  `share.saveWebLinkChart`) are refused: share it again instead. A share needs a `path`, as there
+  are no data stores (`share.dataStore`) or uploads (`share.upload`).
+- `raster.project`, `raster.rasterize`, `raster.mosaic` and `raster.georeference` refuse a
+  `path`, which the new layer would read: leave it out, then export the layer.
+
+GeoPackage and FlatGeobuf, a tile layer as a raster, an orbit, a block, animations, the time
+slider's steps, `layout.publication`'s `coverage` image and publishing to a source need the
+desktop app; for a field package, use **Package for the Field** on the ribbon.
+
+To export the largest rows of a Summary Statistics result, give `share.exportTable` an optional
+`sort` list and `limit`. Each sort key names a stored field; `descending` defaults to `false`.
+Keys are applied in list order. Numbers sort numerically, text sorts case-sensitively, and nulls
+stay last in either direction. Nonfinite numbers (NaN and infinity) sort with nulls.
+Rows equal on every key keep their input order. The limit keeps
+the first N rows **after** sorting (`0` writes an empty table); a limit without a sort keeps the
+first N rows in input order. The limit selects rows before writing; formats that reorder rows,
+such as FlatGeobuf with its spatial index, can change their order in the file. An unknown field
+or invalid option is refused before writing.
+The command says how many rows the requested limit leaves out. Neither the project table nor
+its attribute-table view is changed. On the desktop, the export runs in the background with
+progress and **Cancel**. Without these options, all rows are exported in their stored order.
+Projects containing saved tasks or command notebook cells using these options require the
+`table-export-order` capability, so older readers refuse them instead of exporting different rows.
+
+```json
+{"table": "crashes_Statistics", "path": "top10.csv",
+ "sort": [{"field": "COUNT_crashes", "descending": true}], "limit": 10}
+```
+
+On the desktop, Export Features, Export Table, Export Raster, Export Map and Export Layout write
+their file in the background, so the map and the rest of the window stay in use. While one runs, the status bar
+shows its name, a progress bar (Export Raster's untiled GeoTIFF, Export Map and a one-page layout
+show none) and **Cancel**; when it ends its messages appear as before. One export runs at a time.
+Export Map and Export Layout draw the map and layout as they were when the export started, so
+moving the map or editing the layout meanwhile doesn't change the file. A cancelled export writes
+nothing, and a file it was to replace stays as it was. Scripts, models, the AI Assistant and the
+command line still wait for the file. Printing a layout, and the exports of reports, presentations
+and animations, still run before the window goes on. So does Export Map while a style added with
+its own view is still loading: it waits for the map to move there, without progress or **Cancel**.
+
+A GeoPackage export writes a new file by default, and refuses an existing `.gpkg` to protect its
+tables, even if the save dialog offers to replace the file. To put the layer into an existing
+GeoPackage instead, choose GeoPackage in **Export Features** (or **Export Table**), then under **Into** either
+**A new table in a GeoPackage** or **A table replaced in a GeoPackage**, name the table, and
+pick the file (on the desktop). The GeoPackage's other tables stay as they were: one table is
+added, or one feature or attribute table of that name is replaced (a feature table with its
+spatial index; an attribute table has none), in a single transaction, so a failed export changes
+nothing. A name already used is refused when
+adding (with no file there, adding makes a new GeoPackage). Replacing needs a feature or
+attribute table of that name, so a misspelt name changes nothing; tiles, views and other tables
+are never replaced, nor is a table in a related-tables relation. A replaced table's own indexes,
+triggers and column descriptions go with it, and the export names any views or triggers elsewhere
+that use it. The GeoPackage's own triggers don't run while the export writes. A layer read in
+place from the GeoPackage it is exported into is read whole first, rather than a chunk at a
+time, as SQLite can't read and write one file in the same export.
+From the command line, `share.exportLayer` and `share.exportTable` take `"mode": "addTable"` or
+`"replaceTable"` and an optional `"tableName"` (default: the layer's or table's name). The name is
+written as a GeoPackage allows: control characters are removed, surrounding spaces trimmed, an
+empty name becomes `layer`, and one starting with `gpkg_`, `sqlite_` or `rtree_` (reserved for the
+GeoPackage's own tables) gets `layer_` in front. Adding and replacing look for that name, and the
+command's result gives it as `table`:
+
+```sh
+rustgis-cli run --data permits.geojson \
+  --cmd 'share.exportLayer={"layer":"permits","path":"county.gpkg","mode":"addTable"}'
+```
+
+Packages and project item files are described under [Project items](data.md#project-items).
+
+## Sharing as open formats
+
+**Publish › Share As** writes open-format files to a chosen file on desktop, or downloads them
+in the browser. The Share As commands accept a `path`. On the desktop, one run without a `path`
+writes to the first **data store** (a folder added with **Add Data Store…** in the Shared Items
+pane), or the one `store` names. The browser has no data stores: a Share As command needs a
+`path` there and is refused without one.
+
+- **Web Map** (`share.webMap`): an HTML page of visible layers (rasters as embedded images),
+  pan and zoom, a layer list and pop-ups. It uses a flat Mercator view, not the project's
+  projection, and does not include the basemap's web tiles.
+- **Web Layer** (`share.webLayer`): the selected layer as a static OGC API – Features collection,
+  with its style and a viewer page, in a zip. **Geodata Service** (`share.geodataService`) writes
+  the map's non-raster, non-graphics layers and the project's standalone tables as collections.
+  These are files, not running services with query or editing endpoints.
+- **Web Style** (`share.webStyle`): the selected layer's symbology as a MapLibre style (unique
+  values and classes as expressions). Labels use only the Default label class, without its SQL
+  clause; a hidden Default class exports no labels. The same limit applies to a Web Layer's style.
+- **Locator** (`share.locator`): the selected layer's names as a `.rgisloc` place-search file;
+  text fields are searched by default, or specify `fields`. `locator.find` searches it and can
+  zoom to the best match with `"zoom": true`.
+- **Web Tool** (`share.webTool`): the last model as a `.rgistool` file, which `model.import` adds
+  to another project; `model` chooses a model by name.
+- **Web Scene** (`share.webScene`): the visible vector layers as glTF, polygons extruded by their
+  layer's extrusion setting, with a camera that looks at the map's centre from its bearing and pitch.
+  Caps are fanned as in OBJ and STL: over the outer ring when the cap can't be triangulated
+  (filling any holes), or over what is left of it when the triangulator can only finish it as a
+  fan. Either fan may spill outside the polygon, and a notice says how many caps are fans. A
+  feature with a coordinate too far from the map's centre for the scene's 32-bit positions is left
+  out, and a notice says how many. The out-of-range count covers what the scene draws: rings with at least three
+  vertices (besides the closing one) and line parts with at least two. A polygon whose outer ring
+  is shorter is skipped and counted separately, as are holes with fewer than three vertices and
+  line parts with a single vertex. A scene carries at most 200,000 visible features with geometry;
+  a counted notice says when later features are left out by this limit. Filtered-out features
+  don't count as omissions. An extrusion's base plus height stays within 1,000 km in the scene: a
+  notice per layer says how many of its drawn features had their base or height held to that
+  limit. An empty result is refused, with the reasons for its omissions.
+- **Web Link Chart** (`share.linkChart`): the features joined by the map's relationships as a
+  node-link HTML page; `relationship` limits it to one relationship.
+
+**Publish › Share As › Jobs** (the Shared Items pane) lists desktop shares; **Save Web Map**,
+**Replace Web Layer**, **Save Web Scene** and **Save Web Link Chart** update a share in place
+(`share.saveWebMap`, `share.replaceWebLayer`, `share.saveWebScene`, `share.saveWebLinkChart`).
+The `item` parameter chooses the share by ID or name; omitting it uses the latest of that kind.
+**Upload File** (`share.upload`) copies a file into a data store; it does not upload to a remote server.
+
+After opening a project, register its data stores again before writing to them, and use
+**Share As** to choose each item's destination again before updating it. Saved share records do
+not grant permission to overwrite their paths. Undo changes the project record, not files
+already written.

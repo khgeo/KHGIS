@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "name": "Light",
+  "dark": false,
+  "colours": {
+    "header": "#EAF4FA",
+    "ribbon": "#FFFFFF",
+    "tab_strip": "#EAF4FA",
+    "canvas": "#DCEAF2",
+    "pane": "#F8FCFE",
+    "pane_header": "#EEF6FB",
+    "border": "#D3E3EE",
+    "border_strong": "#A9C3D6",
+    "text": "#0B1B2B",
+    "text_dim": "#4C6378",
+    "text_disabled": "#A3B4C3",
+    "icon": "#0E5A78",
+    "hover": "#E1F4FA",
+    "pressed": "#C8ECF7",
+    "checked": "#D2F0F9",
+    "accent": "#0891B2",
+    "accent_text": "#0E7490",
+    "on_accent": "#FFFFFF",
+    "input": "#FFFFFF",
+    "input_border": "#B9CEDC",
+    "group_label": "#5A7B90",
+    "status_bar": "#E3EFF6",
+    "selection": "#BDE8F5",
+    "menu": "#FFFFFF",
+    "shadow": "#0B1B2B33",
+    "green": "#059669",
+    "red": "#DC2626",
+    "amber": "#B45309",
+    "context": "#7C3AED",
+    "context_tint": "#F1EAFE",
+    "control": "#9FB8CA"
+  },
+  "metrics": {
+    "item_spacing": [
+      6.0,
+      5.0
+    ],
+    "button_padding": [
+      8.0,
+      3.0
+    ],
+    "row_height": 23.0,
+    "corner_radius": 8,
+    "body": 12.5,
+    "button_text": 12.5,
+    "small": 10.5,
+    "heading": 17.0,
+    "mono": 12.0
+  }
+}

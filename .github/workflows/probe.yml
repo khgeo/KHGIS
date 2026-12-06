@@ -6,6 +6,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: probe
         run: |
           code() { curl -s -o /tmp/o -w "%{http_code} %{content_type} %{size_download}" -m 40 -H "Origin: https://khgeo.github.io" -D /tmp/h "$1"; echo " cors=$(grep -i '^access-control-allow-origin' /tmp/h | tr -d '\r' | cut -d' ' -f2)"; }
@@ -19,18 +20,4 @@ jobs:
               echo -n "usgs $m $l $bb: "; code "$B?map=$m&SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&STYLES=&LAYERS=$l&SRS=EPSG:4326&FORMAT=image/png&TRANSPARENT=TRUE&WIDTH=256&HEIGHT=256&BBOX=$bb"
               python3 -c "import sys;d=open('/tmp/o','rb').read();print('   png' if d[:4]==b'\x89PNG' else '   NOT PNG: '+d[:200].decode('latin1').replace('\n',' '))"
             done
-          done <<'L'
-/maps/mercury/mercury_simp_cyl.map MESSENGER_Color
-/maps/mercury/mercury_simp_cyl.map MESSENGER
-/maps/venus/venus_simp_cyl.map MAGELLAN
-/maps/venus/venus_simp_cyl.map MAGELLAN_color
-/maps/jupiter/io_simp_cyl.map SSI_color
-/maps/jupiter/europa_simp_cyl.map GALILEO_VOYAGER
-/maps/jupiter/ganymede_simp_cyl.map GALILEO_VOYAGER
-/maps/jupiter/callisto_simp_cyl.map GALILEO_VOYAGER
-/maps/saturn/titan_simp_cyl.map Titan_ISS_Controlled_Mosaic
-/maps/saturn/titan_simp_cyl.map Titan_HiSAR_Mosaic
-/maps/pluto/pluto_simp_cyl.map NEWHORIZONS_PLUTO_MOSAIC
-/maps/pluto/pluto_simp_cyl.map NEWHORIZONS_PLUTO_ClrSHADE
-/maps/pluto/charon_simp_cyl.map NEWHORIZONS_CHARON_MOSAIC
-L
+          done < layers.txt

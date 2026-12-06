@@ -1,0 +1,116 @@
+[project]
+site_name = "KHGIS"
+site_description = "A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser"
+site_author = "khgeo"
+site_url = "https://khgeo.github.io/KHGIS/docs/"
+repo_url = "https://github.com/khgeo/KHGIS"
+repo_name = "khgeo/KHGIS"
+copyright = "KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu"
+extra_css = ["stylesheets/extra.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Installation" = "installation.md" },
+  { "Getting Started" = "getting-started.md" },
+  { "Video Tutorials" = "videos.md" },
+  { "Web App" = "https://khgeo.github.io/KHGIS/" },
+  { "User Guide" = [
+    "user-guide/index.md",
+    "user-guide/data.md",
+    "user-guide/web-data.md",
+    "user-guide/data-formats.md",
+    "user-guide/shapefile-encoding.md",
+    "user-guide/maps.md",
+    "user-guide/cartography.md",
+    "user-guide/editing.md",
+    "user-guide/analysis.md",
+    "user-guide/expressions.md",
+    "user-guide/loss-codes.md",
+    "user-guide/layouts.md",
+    "user-guide/sharing.md",
+    "user-guide/workspace.md",
+    "user-guide/field-work.md",
+    "user-guide/assistant.md",
+    "user-guide/qgis.md",
+  ] },
+  { "Comparison" = [
+    "comparison/index.md",
+    "comparison/geolibre.md",
+    "comparison/qgis.md",
+  ] },
+  { "Command Line" = "cli.md" },
+  { "Python" = "python.md" },
+  { "MCP Server" = "mcp.md" },
+  { "Plugins" = "plugins.md" },
+  { "Themes" = "themes.md" },
+  { "30DayMapChallenge" = "https://jgregoriorincon.github.io/30DayMapChallenge-2026/" },
+  { "Languages" = "i18n.md" },
+  { "Architecture" = "architecture.md" },
+  { "Contributing" = "contributing.md" },
+  { "Maintaining" = "maintaining.md" },
+  { "Acknowledgements" = "acknowledgements.md" },
+  { "How to Cite" = "citation.md" },
+  { "Sponsor" = "sponsor.md" },
+  { "Privacy" = "privacy.md" },
+  { "Report Issues" = "https://github.com/khgeo/KHGIS/issues" },
+]
+
+[project.theme]
+logo = "assets/khgis-logo.svg"
+favicon = "assets/khgis-icon.svg"
+features = [
+  "content.code.copy",
+  "navigation.indexes",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "search.share",
+]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "deep orange"
+accent = "indigo"
+toggle.icon = "material/toggle-switch-off-outline"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "deep orange"
+accent = "indigo"
+toggle.icon = "material/toggle-switch"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.tables]
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.superfences]
+[project.markdown_extensions.pymdownx.highlight]
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+[project.markdown_extensions.toc]
+permalink = true
+[project.markdown_extensions.pymdownx.keys]
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/khgeo/KHGIS"
+name = "KHGIS on GitHub"
+
+[[project.extra.social]]
+icon = "fontawesome/solid/heart"
+link = "https://github.com/sponsors/giswqs"
+name = "Sponsor RustGIS on GitHub"
+
+[[project.extra.social]]
+icon = "fontawesome/solid/mug-hot"
+link = "https://buymeacoffee.com/giswqs"
+name = "Buy the maintainer a coffee"

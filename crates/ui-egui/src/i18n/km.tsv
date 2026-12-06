@@ -1,0 +1,2598 @@
+# km interface catalog: English<TAB>translation (Khmer). Untranslated strings show in English.
+(expression)	(កន្សោម)
+(filtered)	(បានត្រង)
+0° crosses the line square	0° កាត់បន្ទាត់កែង
+A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
+A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
+A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
+A globe scene.	ទិដ្ឋភាពលើពិភពលោកជាផែនដីមូល។
+A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទាំងស្គ្រីប
+A2 landscape sheet	ក្រដាស A2 ផ្ដេក
+A2 portrait sheet	ក្រដាស A2 បញ្ឈរ
+A3 landscape sheet	ក្រដាស A3 ផ្ដេក
+A3 portrait sheet	ក្រដាស A3 បញ្ឈរ
+A4 landscape sheet	ក្រដាស A4 ផ្ដេក
+A4 portrait sheet	ក្រដាស A4 បញ្ឈរ
+About	អំពី
+About plugins	អំពីកម្មវិធីបន្ថែម
+About KHGIS	អំពី KHGIS
+About KHGIS.	អំពី KHGIS។
+Add	បន្ថែម
+Add\nData	បន្ថែម\nទិន្នន័យ
+Add ({n})	បន្ថែម ({n})
+Add a circle.	បន្ថែមរង្វង់។
+Add a field.	បន្ថែមវាល។
+Add a file path	បន្ថែមផ្លូវឯកសារ
+Add an ellipse.	បន្ថែមរាងពងក្រពើ។
+Add and Open	បន្ថែម និងបើក
+Add Data From URL…	បន្ថែមទិន្នន័យពី URL…
+Add Data options	ជម្រើសបន្ថែមទិន្នន័យ
+Add Data…	បន្ថែមទិន្នន័យ…
+Add Delimited Text…	បន្ថែមអត្ថបទមានសញ្ញាបំបែក…
+Add field	បន្ថែមវាល
+Add Fill	បន្ថែមការបំពេញ
+Add Folder…	បន្ថែមថត…
+Add folder…	បន្ថែមថត…
+Add From Service…	បន្ថែមពីសេវាកម្ម…
+Add Mark	បន្ថែមសញ្ញា
+Add Plugin Folder…	បន្ថែមថតកម្មវិធីបន្ថែម…
+Add sample countries	បន្ថែមប្រទេសគំរូ
+Add skill…	បន្ថែមជំនាញ…
+Add Stroke	បន្ថែមខ្សែ
+Add Style File…	បន្ថែមឯកសាររចនាប័ទ្ម…
+Add this MCP server to your agent:	បន្ថែមម៉ាស៊ីនមេ MCP នេះទៅភ្នាក់ងាររបស់អ្នក៖
+Add Tile Layer…	បន្ថែមស្រទាប់ក្រឡា…
+Add to Favourites	បន្ថែមទៅចំណូលចិត្ត
+Add With Options…	បន្ថែមជាមួយជម្រើស…
+Add Zarr Variable…	បន្ថែមអថេរ Zarr…
+Add {n}	បន្ថែម {n}
+Added {name}	បានបន្ថែម {name}
+Added: {names}	បានបន្ថែម៖ {names}
+Additional surrounds.	ធាតុជុំវិញផែនទីបន្ថែម។
+Administrative Boundaries	ព្រំដែនរដ្ឋបាល
+After	ក្រោយ
+Agent threads	ខ្សែសន្ទនាភ្នាក់ងារ
+Agents on this computer that connect (Claude Code, Codex, Cursor and others) work on the map open here, with KHGIS's tools: they can open and save files and use the web. Scripts and plugin management stay off.	ភ្នាក់ងារនៅលើកុំព្យូទ័រនេះដែលតភ្ជាប់ (Claude Code, Codex, Cursor និងផ្សេងៗ) ធ្វើការលើផែនទីដែលបើកនៅទីនេះ ដោយប្រើឧបករណ៍របស់ KHGIS៖ ពួកវាអាចបើក និងរក្សាទុកឯកសារ និងប្រើវេប។ ស្គ្រីប និងការគ្រប់គ្រងកម្មវិធីបន្ថែមនៅតែបិទ។
+Agents then run commands, change files and use the web on this computer without asking you.	បន្ទាប់មក ភ្នាក់ងារដំណើរការពាក្យបញ្ជា កែឯកសារ និងប្រើវេបនៅលើកុំព្យូទ័រនេះ ដោយមិនសួរអ្នក។
+Aggregation	ការប្រមូលផ្ដុំ
+AI	AI
+AI\nAssistant	ជំនួយការ\nAI
+AI Assistant	ជំនួយការ AI
+Alignment	ការតម្រឹម
+All	ទាំងអស់
+All categories	ប្រភេទទាំងអស់
+All classes	ថ្នាក់ទាំងអស់
+All files	ឯកសារទាំងអស់
+Allow ChatGPT plan use when signing in. If your workspace doesn't permit it, ask its admin or choose an API key provider.	សូមអនុញ្ញាតការប្រើគម្រោង ChatGPT ពេលចូលគណនី។ ប្រសិនបើកន្លែងធ្វើការរបស់អ្នកមិនអនុញ្ញាត សូមសួរអ្នកគ្រប់គ្រង ឬជ្រើសអ្នកផ្ដល់ API key។
+Allow Feature Selection	អនុញ្ញាតការជ្រើសធាតុ
+Altitude	រយៈកម្ពស់
+Always allow	អនុញ្ញាតជានិច្ច
+An agent on this computer asks to:	ភ្នាក់ងារនៅលើកុំព្យូទ័រនេះស្នើសុំ៖
+Analysis	ការវិភាគ
+Analyze	វិភាគ
+Analyze › AI	វិភាគ › AI
+Analyze › Workflows	វិភាគ › លំហូរការងារ
+Angle	មុំ
+Animation	ចលនា
+Apply	អនុវត្ត
+Apply to the selected layer	អនុវត្តលើស្រទាប់ដែលបានជ្រើស
+Approve agents' actions without asking	យល់ព្រមសកម្មភាពភ្នាក់ងារដោយមិនសួរ
+ArcGIS Portal…	ArcGIS Portal…
+Archive	បណ្ណសារ
+Archiving	ការរក្សាបណ្ណសារ
+Area	ផ្ទៃក្រឡា
+Arrow	ព្រួញ
+At both ends	នៅចុងទាំងពីរ
+At inner vertices	នៅចំណុចកំពូលខាងក្នុង
+At intervals	តាមចន្លោះ
+At the end	នៅចុងបញ្ចប់
+At the start	នៅដើម
+At vertices	នៅចំណុចកំពូល
+Attachments	ឯកសារភ្ជាប់
+Attribute\nTable	តារាង\nលក្ខណៈ
+Attribute Rules	ច្បាប់លក្ខណៈ
+Attribute Table	តារាងលក្ខណៈ
+Attributes	លក្ខណៈ
+Attribution	ប្រភពឯកសារយោង
+Auto	ស្វ័យប្រវត្តិ
+Auto Cache	ឃ្លាំងសម្ងាត់ស្វ័យប្រវត្តិ
+Autofill Fields	បំពេញវាលស្វ័យប្រវត្តិ
+Automatic	ស្វ័យប្រវត្តិ
+Automatic (system language)	ស្វ័យប្រវត្តិ (ភាសាប្រព័ន្ធ)
+Autosave	រក្សាទុកស្វ័យប្រវត្តិ
+Azimuth	ទិសអាស៊ីមុត
+Back to the map	ត្រឡប់ទៅផែនទី
+Back to tools	ត្រឡប់ទៅឧបករណ៍
+Backdrop	ផ្ទៃខាងក្រោយ
+Background	ផ្ទៃខាងក្រោយ
+Band	ប៉ុង
+Band Combination	បន្សំប៉ុង
+Band {n}	ប៉ុង {n}
+Bands	ប៉ុង
+Banner	បដា
+Bar	របារ
+Bar Chart	គំនូសតាងរបារ
+Basemap	ផែនទីមូលដ្ឋាន
+Basemaps	ផែនទីមូលដ្ឋាន
+Bearing	ទិស
+Before	មុន
+Bind To Time Slider	ភ្ជាប់ទៅអូសពេលវេលា
+Blank	ទទេ
+Blank Letter page	ទំព័រ Letter ទទេ
+Blank Map	ផែនទីទទេ
+Blend: {mode}	លាយ៖ {mode}
+Block Feature Selection	រារាំងការជ្រើសធាតុ
+Blue	ខៀវ
+Bold	ដិត
+Bold label text.	អក្សរស្លាកដិត។
+Bookmarks	ចំណាំ
+Bookmarks Pane	ផ្ទាំងចំណាំ
+Boundaries…	ព្រំដែន…
+Bounding\nGeometry	ធរណីមាត្រ\nព័ទ្ធជុំវិញ
+Brightness	ពន្លឺ
+Browse	រុករក
+Browse it in the Browser	រុករកវាក្នុងអ្នករុករក
+Browse Plugins	រុករកកម្មវិធីបន្ថែម
+Browse this folder below	រុករកថតនេះខាងក្រោម
+Browser	អ្នករុករក
+Browser\nPane	ផ្ទាំង\nរុករក
+Browser View	ទិដ្ឋភាពរុករក
+Buffer	តំបន់ជុំវិញ
+Buffer {distance}	តំបន់ជុំវិញ {distance}
+Buffer {distance} Here	តំបន់ជុំវិញ {distance} នៅទីនេះ
+Build	បង្កើត
+Built in	មានស្រាប់
+By\nAttributes	តាម\nលក្ខណៈ
+By\nLocation	តាម\nទីតាំង
+By Coordinates…	តាមកូអរដោនេ…
+By Expression	តាមកន្សោម
+by {author}	ដោយ {author}
+By {field}	តាម {field}
+Calculate	គណនា
+Calculate\nGeometry	គណនា\nធរណីមាត្រ
+Calculate field	គណនាវាល
+Calculate field values.	គណនាតម្លៃវាល។
+Camera	កាមេរ៉ា
+Camera Effect	បែបផែនកាមេរ៉ា
+Can't read this folder	មិនអាចអានថតនេះ
+Cancel	បោះបង់
+Cap	ចុងបន្ទាត់
+Capture To Clipboard	ថតទុកក្នុងក្ដារតម្បៀតខ្ទាស់
+Cast Shadow	បញ្ចាំងស្រមោល
+Category	ប្រភេទ
+Celestial Bodies	រូបកាយសេឡេស្ទាល
+Celestial Body	រូបកាយសេឡេស្ទាល
+Celestial body: {body}	រូបកាយសេឡេស្ទាល៖ {body}
+Cell size	ទំហំក្រឡា
+Center Map Here	ដាក់ផែនទីកណ្ដាលនៅទីនេះ
+Chain raster functions.	ភ្ជាប់មុខងាររ៉ាស្ទ័រជាខ្សែ។
+Change Detection	ការរកឃើញបម្រែបម្រួល
+Change the map's coordinate system	ប្ដូរប្រព័ន្ធកូអរដោនេរបស់ផែនទី
+Change the project (add layers, edit features, change symbology)	កែគម្រោង (បន្ថែមស្រទាប់ កែធាតុ ប្ដូរនិមិត្តសញ្ញា)
+Character	តួអក្សរ
+Chart Frame	ស៊ុមគំនូសតាង
+ChatGPT plan use is unavailable for this account or workspace.	ការប្រើគម្រោង ChatGPT មិនមានសម្រាប់គណនី ឬកន្លែងធ្វើការនេះទេ។
+ChatGPT sign-in failed. Check the connection and local settings, then try again.	ការចូល ChatGPT បរាជ័យ។ សូមពិនិត្យការតភ្ជាប់ និងការកំណត់មូលដ្ឋាន រួចព្យាយាមម្ដងទៀត។
+ChatGPT usage is temporarily unavailable. Keep your sign-in and try again later.	ការប្រើ ChatGPT មិនអាចប្រើបានបណ្ដោះអាសន្ន។ សូមរក្សាការចូលគណនី ហើយព្យាយាមម្ដងទៀតនៅពេលក្រោយ។
+Check for\nUpdates	ពិនិត្យ\nបច្ចុប្បន្នភាព
+Check for Updates…	ពិនិត្យបច្ចុប្បន្នភាព…
+Check the integration's client, permissions, workspace policy and route configuration.	សូមពិនិត្យ client នៃការភ្ជាប់ ការអនុញ្ញាត គោលការណ៍កន្លែងធ្វើការ និងការកំណត់ផ្លូវ។
+China	ចិន
+Choose a field	ជ្រើសវាល
+Choose an account	ជ្រើសគណនី
+Choose Connection…	ជ្រើសការតភ្ជាប់…
+Choose Layers	ជ្រើសស្រទាប់
+Choose Project…	ជ្រើសគម្រោង…
+Choose S3 connection…	ជ្រើសការតភ្ជាប់ S3…
+Circle	រង្វង់
+Cities	ទីក្រុង
+Class	ថ្នាក់
+Class color	ពណ៌ថ្នាក់
+Class {n} up to	ថ្នាក់ {n} រហូតដល់
+Classes	ថ្នាក់
+Classic	បុរាណ
+Classification\nTools	ឧបករណ៍\nចំណាត់ថ្នាក់
+Classification\nWizard	អ្នកជំនួយ\nចំណាត់ថ្នាក់
+Classify	ចាត់ថ្នាក់
+Clear	សម្អាត
+Clear\nLimits	សម្អាត\nដែនកំណត់
+Clear Filters	សម្អាតតម្រង
+Clear Guides	សម្អាតបន្ទាត់ណែនាំ
+Clear History	សម្អាតប្រវត្តិ
+Clear Limits	សម្អាតដែនកំណត់
+Clear mask	សម្អាតរបាំង
+Clear search	សម្អាតការស្វែងរក
+Clear Selection	សម្អាតការជ្រើសរើស
+Clear selection	សម្អាតការជ្រើសរើស
+Clear the filter to reorder	សម្អាតតម្រង ដើម្បីរៀបលំដាប់ឡើងវិញ
+Clear the selection.	សម្អាតការជ្រើសរើស។
+Clear Visibility Range	សម្អាតជួរមើលឃើញ
+Clip	កាត់
+Clip To Map View	កាត់តាមទិដ្ឋភាពផែនទី
+Clip To Polygon	កាត់តាមពហុកោណ
+Clipboard	ក្ដារតម្បៀតខ្ទាស់
+Close	បិទ
+Close (Esc)	បិទ (Esc)
+Close All	បិទទាំងអស់
+Close all panes	បិទផ្ទាំងទាំងអស់
+Close Others	បិទផ្សេងទៀត
+Close table	បិទតារាង
+Close {name}	បិទ {name}
+Closest	ជិតបំផុត
+Color	ពណ៌
+Color Ramps	ជម្រាលពណ៌
+Color scheme	គម្រោងពណ៌
+Color Vision	ការមើលឃើញពណ៌
+Colorbar	របារពណ៌
+Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
+Command Search	ស្វែងរកពាក្យបញ្ជា
+Common scales	មាត្រដ្ឋានទូទៅ
+Compare	ប្រៀបធៀប
+Completed	បានបញ្ចប់
+Confirm uninstall	បញ្ជាក់ការលុបចេញ
+Connections	ការតភ្ជាប់
+Connections you add are listed here	ការតភ្ជាប់ដែលអ្នកបន្ថែមត្រូវបានរាយនៅទីនេះ
+Constant	ថេរ
+Constant height	កម្ពស់ថេរ
+Constant…	ថេរ…
+Contingent Values	តម្លៃអាស្រ័យ
+Contrast	កម្រិតពណ៌ផ្ទុយ
+Convert	បំប្លែង
+Convert To Annotation	បំប្លែងជាចំណារពន្យល់
+Convert…	បំប្លែង…
+Coordinate	កូអរដោនេ
+Coordinate system	ប្រព័ន្ធកូអរដោនេ
+Coordinate System…	ប្រព័ន្ធកូអរដោនេ…
+Copy	ចម្លង
+Copy / Cut / Paste features	ចម្លង / កាត់ / បិទភ្ជាប់ធាតុ
+Copy Address	ចម្លងអាសយដ្ឋាន
+Copy All	ចម្លងទាំងអស់
+Copy as CLI Command	ចម្លងជាពាក្យបញ្ជា CLI
+Copy as Command	ចម្លងជាពាក្យបញ្ជា
+Copy As GeoJSON	ចម្លងជា GeoJSON
+Copy as Python	ចម្លងជា Python
+Copy coordinates to the clipboard	ចម្លងកូអរដោនេទៅក្ដារតម្បៀតខ្ទាស់
+Copy Group	ចម្លងក្រុម
+Copy Layer	ចម្លងស្រទាប់
+Copy Path	ចម្លងផ្លូវឯកសារ
+Copy sign-in link	ចម្លងតំណចូលគណនី
+Corrections	ការកែតម្រូវ
+Couldn't load the plugin registry: {error}	មិនអាចផ្ទុកបញ្ជីកម្មវិធីបន្ថែម៖ {error}
+Counterclockwise	ច្រាសទ្រនិចនាឡិកា
+Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
+Create	បង្កើត
+Create Hosted\nImagery	បង្កើតរូបភាព\nលើម៉ាស៊ីនមេ
+Create Thumbnail	បង្កើតរូបតូច
+Current date	កាលបរិច្ឆេទបច្ចុប្បន្ន
+Current Project	គម្រោងបច្ចុប្បន្ន
+Current scale ({scale})	មាត្រដ្ឋានបច្ចុប្បន្ន ({scale})
+Current time	ម៉ោងបច្ចុប្បន្ន
+Curve	ខ្សែកោង
+Customize	ប្ដូរតាមបំណង
+Customize keyboard shortcuts.	ប្ដូរផ្លូវកាត់ក្ដារចុចតាមបំណង។
+Cut	កាត់
+Cut Polygon	កាត់ពហុកោណ
+Dash	ដាច់ៗ
+Dash-dot	ដាច់-ចុច
+Dashed	ដាច់ៗ
+Data	ទិន្នន័យ
+Data\nSources	ប្រភព\nទិន្នន័យ
+Data Cubes	គូបទិន្នន័យ
+Data Cubes…	គូបទិន្នន័យ…
+Data Design	ការរចនាទិន្នន័យ
+Data Source	ប្រភពទិន្នន័យ
+Data Sources	ប្រភពទិន្នន័យ
+Data you add is listed here	ទិន្នន័យដែលអ្នកបន្ថែមត្រូវបានរាយនៅទីនេះ
+Database…	មូលដ្ឋានទិន្នន័យ…
+decimal degrees	ដឺក្រេទសភាគ
+Deep Learning	ការរៀនស៊ីជម្រៅ
+Deep Learning\nTools	ឧបករណ៍\nរៀនស៊ីជម្រៅ
+Default	លំនាំដើម
+Define Projection…	កំណត់ចំណោល…
+Definition\nQuery	សំណួរ\nកំណត់
+Definition Query	សំណួរកំណត់
+Definition query	សំណួរកំណត់
+Definition Query…	សំណួរកំណត់…
+degrees, minutes and seconds	ដឺក្រេ នាទី និងវិនាទី
+Delete	លុប
+Delete Element	លុបធាតុ
+Delete selected rows	លុបជួរដែលបានជ្រើស
+Delimited Text…	អត្ថបទមានសញ្ញាបំបែក…
+Desktop and command line only	សម្រាប់កុំព្យូទ័រ និងបន្ទាត់ពាក្យបញ្ជាតែប៉ុណ្ណោះ
+Details	ព័ត៌មានលម្អិត
+Details…	ព័ត៌មានលម្អិត…
+Deviations	គម្លាត
+Diagnostic\nMonitor	ម៉ូនីទ័រ\nវិនិច្ឆ័យ
+Diagnostic Monitor	ម៉ូនីទ័រវិនិច្ឆ័យ
+Diagnostics	ការវិនិច្ឆ័យ
+Diagram	ដ្យាក្រាម
+Directions	ទិសដៅ
+Directions From Here	ទិសដៅពីទីនេះ
+Directions To Here	ទិសដៅមកទីនេះ
+Discard GeoPackage Edits…	បោះបង់ការកែ GeoPackage…
+Discard PostGIS Edits…	បោះបង់ការកែ PostGIS…
+Display	ការបង្ហាញ
+Display Filters	តម្រងបង្ហាញ
+Display Filters ({n})	តម្រងបង្ហាញ ({n})
+Dissolve	រំលាយ
+Distance	ចម្ងាយ
+Domains	ដែន
+Don't Save	កុំរក្សាទុក
+Dotted	ចុចៗ
+Double-click	ចុចពីរដង
+Double-click to add	ចុចពីរដងដើម្បីបន្ថែម
+Download\nMap	ទាញយក\nផែនទី
+Download it again and load it.	ទាញយកវាម្ដងទៀត ហើយផ្ទុកវា។
+Download the GeoLibre runner	ទាញយកកម្មវិធីដំណើរការ GeoLibre
+Downloading…	កំពុងទាញយក…
+Downloading… {mb} MB	កំពុងទាញយក… {mb} MB
+Drag / middle-drag	អូស / អូសកណ្ដាល
+Draw	គូរ
+Draw as: {how}	គូរជា៖ {how}
+Draw strokes in levels	គូរខ្សែតាមកម្រិត
+Drawing	គំនូរ
+Drawing Effects	បែបផែនគំនូរ
+Drawing Order	លំដាប់គូរ
+Drop this field	ដកវាលនេះចេញ
+Duplicate	ចម្លងស្ទួន
+Dynamic\nText	អត្ថបទ\nថាមវន្ត
+Dynamic Picture	រូបភាពថាមវន្ត
+e.g. 0, 255, -9999	ឧ. 0, 255, -9999
+East	កើត
+Edges	គែម
+Edit	កែសម្រួល
+Edit\nVertices	កែ\nចំណុចកំពូល
+Edit GeoPackage Table…	កែតារាង GeoPackage…
+Edit Text…	កែអត្ថបទ…
+Edit Vertices	កែចំណុចកំពូល
+Edit › Features	កែសម្រួល › ធាតុ
+Editing	ការកែសម្រួល
+Editing settings.	ការកំណត់ការកែសម្រួល។
+Editor\nTools	ឧបករណ៍\nកែសម្រួល
+Editorial	វិចារណកថា
+Edits the project	កែគម្រោង
+Edit…	កែ…
+Effects	បែបផែន
+Elevation	រយៈកម្ពស់
+Ellipse	រាងពងក្រពើ
+Empty	ទទេ
+Enable Lighting	បើកពន្លឺ
+Enabled	បានបើក
+Enhancement	ការធ្វើឲ្យប្រសើរ
+Environments	បរិស្ថាន
+Erase	លុបចេញ
+Error Inspector (validate)	អ្នកត្រួតពិនិត្យកំហុស (ផ្ទៀងផ្ទាត់)
+Every editing tool.	ឧបករណ៍កែសម្រួលទាំងអស់។
+Every {n} min	រៀងរាល់ {n} នាទី
+Existing Template	គំរូដែលមានស្រាប់
+Explode	បំបែកជាផ្នែក
+Export	នាំចេញ
+Export\nFeatures	នាំចេញ\nធាតុ
+Export\nLayout	នាំចេញ\nប្លង់
+Export\nMap	នាំចេញ\nផែនទី
+Export\nRaster	នាំចេញ\nរ៉ាស្ទ័រ
+Export Bookmarks…	នាំចេញចំណាំ…
+Export Features (tool)	នាំចេញធាតុ (ឧបករណ៍)
+Export Features…	នាំចេញធាតុ…
+Export Keyboard Shortcuts…	នាំចេញផ្លូវកាត់ក្ដារចុច…
+Export Map	នាំចេញផែនទី
+Export Map…	នាំចេញផែនទី…
+Export Presentation…	នាំចេញបទបង្ហាញ…
+Export Raster…	នាំចេញរ៉ាស្ទ័រ…
+Export Report…	នាំចេញរបាយការណ៍…
+Export the layer.	នាំចេញស្រទាប់។
+Export To 3D	នាំចេញជា 3D
+Expression	កន្សោម
+Extent	វិសាលភាព
+Extent Indicator	សូចនាករវិសាលភាព
+Extrusion	ការលើកកម្ពស់
+Face Culling	ការលាក់ផ្ទៃ
+Faces	ផ្ទៃ
+Factor	កត្តា
+Failed	បរាជ័យ
+Farthest	ឆ្ងាយបំផុត
+Favourites	ចំណូលចិត្ត
+Feature	ធាតុ
+Feature\nAnalysis	វិភាគ\nធាតុ
+Feature\nTo Point	ធាតុ\nទៅជាចំណុច
+Feature Cache	ឃ្លាំងធាតុ
+Feature ID	លេខសម្គាល់ធាតុ
+Feature Layer	ស្រទាប់ធាតុ
+Features	ធាតុ
+Fetch map tiles, data and web services from addresses it chooses	ទាញយកក្រឡាផែនទី ទិន្នន័យ និងសេវាវេប ពីអាសយដ្ឋានដែលវាជ្រើស
+Field	វាល
+Fields	វាល
+Fields of the World	វាលស្រែនៃពិភពលោក
+File bridge only	តែស្ពានឯកសារប៉ុណ្ណោះ
+File name	ឈ្មោះឯកសារ
+file path	ផ្លូវឯកសារ
+Fill	បំពេញ
+Film grain	គ្រាប់ខ្សែភាពយន្ត
+Filter layers	ត្រងស្រទាប់
+Filter rows…	ត្រងជួរ…
+Find Tools	ស្វែងរកឧបករណ៍
+Finished: {tool}	បានបញ្ចប់៖ {tool}
+First-Person	ទស្សនៈផ្ទាល់ខ្លួន
+First-Person Navigation	ការរុករកទស្សនៈផ្ទាល់ខ្លួន
+Fixed	ថេរ
+Flip Line	ត្រឡប់ទិសបន្ទាត់
+Fog	អ័ព្ទ
+Folder Connections	ការតភ្ជាប់ថត
+folder connections need the desktop app	ការតភ្ជាប់ថតត្រូវការកម្មវិធីកុំព្យូទ័រ
+Folders	ថត
+Follow the System	តាមប្រព័ន្ធ
+Font	ពុម្ពអក្សរ
+Forget Saved Keys	បំភ្លេចសោដែលបានរក្សាទុក
+Forget Saved Password	បំភ្លេចពាក្យសម្ងាត់ដែលបានរក្សាទុក
+Format	ទម្រង់
+Found: {names}. An agent works on this map through KHGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › KHGIS › Agent work. It asks you before each action.	បានរកឃើញ៖ {names}។ ភ្នាក់ងារធ្វើការលើផែនទីនេះតាមរយៈឧបករណ៍របស់ KHGIS និងឧបករណ៍ផ្ទាល់ខ្លួន (វេប ស្គ្រីប ឯកសារ) ក្នុងថតផ្ទាល់ខ្លួន ដែលរក្សាទុកក្នុង Documents › KHGIS › Agent work។ វាសួរអ្នកមុនសកម្មភាពនីមួយៗ។
+France	បារាំង
+Freehand	គូរដោយដៃ
+From	ពី
+From Service…	ពីសេវាកម្ម…
+From symbol	ពីនិមិត្តសញ្ញា
+From URL…	ពី URL…
+Full Extent	វិសាលភាពពេញ
+Full size	ទំហំពេញ
+Function	មុខងារ
+Function Editor	កម្មវិធីកែមុខងារ
+Gamma	ហ្គាម៉ា
+Geocode Addresses…	កំណត់ទីតាំងអាសយដ្ឋាន…
+Geodata Service	សេវាទិន្នន័យភូមិសាស្ត្រ
+GeoLibre Project…	គម្រោង GeoLibre…
+Geometry	ធរណីមាត្រ
+Geoprocessing	ដំណើរការភូមិសាស្ត្រ
+Geoprocessing history.	ប្រវត្តិដំណើរការភូមិសាស្ត្រ។
+Georeference	ចងកូអរដោនេ
+Global	សកល
+Globe	ផែនដីមូល
+Go to {coordinate}	ទៅកាន់ {coordinate}
+GPU\nRendering	ការគូរ\nដោយ GPU
+Graduated Colors	ពណ៌តាមកម្រិត
+Graphics	ក្រាហ្វិក
+Graphics and Text	ក្រាហ្វិក និងអត្ថបទ
+Graphics Layer	ស្រទាប់ក្រាហ្វិក
+Graticule	ក្រឡាចត្រង្គរយៈទទឹង-បណ្ដោយ
+Green	បៃតង
+Grid	ក្រឡាចត្រង្គ
+Ground\nTo Grid	ដី\nទៅក្រឡា
+Group	ក្រុម
+Halo	រង្វង់ព័ទ្ធអក្សរ
+Hash marks	សញ្ញាគូស
+Haze	អ័ព្ទស្រាល
+Height	កម្ពស់
+Help	ជំនួយ
+Help › Help	ជំនួយ › ជំនួយ
+Hexagons	ឆកោណ
+Hidden columns: {n}	ជួរឈរលាក់៖ {n}
+Hide Column	លាក់ជួរឈរ
+Hide Group	លាក់ក្រុម
+Hide Layers	លាក់ស្រទាប់
+Hide legend	លាក់តារាងសម្គាល់
+Hide legend and source layers	លាក់តារាងសម្គាល់ និងស្រទាប់ប្រភព
+Hide source layers	លាក់ស្រទាប់ប្រភព
+Hide values (no data)	លាក់តម្លៃ (គ្មានទិន្នន័យ)
+Hide values inside a range	លាក់តម្លៃក្នុងជួរ
+Hide values outside a range	លាក់តម្លៃក្រៅជួរ
+History	ប្រវត្តិ
+Home	ទំព័រដើម
+Home › Add	ទំព័រដើម › បន្ថែម
+Home › Add › Add Data	ទំព័រដើម › បន្ថែម › បន្ថែមទិន្នន័យ
+Home › Add › Web Data	ទំព័រដើម › បន្ថែម › ទិន្នន័យវេប
+Home › Inspect › Measure	ទំព័រដើម › ត្រួតពិនិត្យ › វាស់
+Home › Navigate	ទំព័រដើម › រុករក
+Home › Navigate › Bookmarks	ទំព័រដើម › រុករក › ចំណាំ
+Homepage	គេហទំព័រ
+Identify	កំណត់អត្តសញ្ញាណ
+Idle	ទំនេរ
+IDW\nInterpolation	ការប៉ាន់ស្មាន\nIDW
+Illumination	ការបំភ្លឺ
+Image Analysis	ការវិភាគរូបភាព
+Image Classification	ចំណាត់ថ្នាក់រូបភាព
+Imagery	រូបភាពផ្កាយរណប
+Imagery Sharing	ការចែករំលែករូបភាព
+Imagery Tools	ឧបករណ៍រូបភាព
+Image…	រូបភាព…
+Imperial	ខ្នាតអង់គ្លេស
+Import	នាំចូល
+Import Bookmarks…	នាំចូលចំណាំ…
+Import Keyboard Shortcuts…	នាំចូលផ្លូវកាត់ក្ដារចុច…
+Import Layout…	នាំចូលប្លង់…
+Import Presentation	នាំចូលបទបង្ហាញ
+Import QGIS Style…	នាំចូលរចនាប័ទ្ម QGIS…
+Import Report	នាំចូលរបាយការណ៍
+Import Shapefile with Projection…	នាំចូល Shapefile ជាមួយចំណោល…
+Import Styles From…	នាំចូលរចនាប័ទ្មពី…
+Import Task…	នាំចូលកិច្ចការ…
+Import Thumbnail	នាំចូលរូបតូច
+In Beyond	ក្នុងហួស
+In memory	ក្នុងអង្គចងចាំ
+In place	នៅនឹងកន្លែង
+In project	ក្នុងគម្រោង
+In KHGIS, it can:	ក្នុងកម្មវិធីនេះ វាអាច៖
+In the middle	នៅកណ្ដាល
+Indent	ចូលបន្ទាត់
+Indices	សន្ទស្សន៍
+Infographics	ព័ត៌មានក្រាហ្វិក
+Information	ព័ត៌មាន
+Insert	បញ្ចូល
+Inspect	ត្រួតពិនិត្យ
+Install	ដំឡើង
+Install a plugin	ដំឡើងកម្មវិធីបន្ថែម
+Install from a file	ដំឡើងពីឯកសារ
+Install From File	ដំឡើងពីឯកសារ
+Install From File…	ដំឡើងពីឯកសារ…
+Install Whitebox and GeoLibre tools	ដំឡើងឧបករណ៍ Whitebox និង GeoLibre
+Install {name} {version}?	ដំឡើង {name} {version}?
+Installed	បានដំឡើង
+Installed plugins are kept in {folder}	កម្មវិធីបន្ថែមដែលបានដំឡើងត្រូវបានរក្សាទុកក្នុង {folder}
+Installing it downloads Python {version} and the packages it needs from the internet.	ការដំឡើងវានឹងទាញយក Python {version} និងកញ្ចប់ដែលវាត្រូវការពីអ៊ីនធឺណិត។
+Interface font: {font}	ពុម្ពអក្សរផ្ទាំងកម្មវិធី៖ {font}
+Interface Scale	ទំហំផ្ទាំងកម្មវិធី
+Intersect	ប្រសព្វ
+Interval	ចន្លោះ
+Invalid: {error}	មិនត្រឹមត្រូវ៖ {error}
+Invert Color Ramp	បញ្ច្រាសជម្រាលពណ៌
+Invert color scheme	បញ្ច្រាសគម្រោងពណ៌
+Invert the selection.	បញ្ច្រាសការជ្រើសរើស។
+It has no code: nothing in it runs.	វាគ្មានកូដទេ៖ គ្មានអ្វីនៅក្នុងវាដំណើរការឡើយ។
+It runs: {program}	វាដំណើរការ៖ {program}
+Item Pop-ups	ផ្ទាំងលេចព័ត៌មាន
+Jobs	ការងារ
+Join	ភ្ជាប់
+Keep Tool	រក្សាឧបករណ៍
+Keyboard\nShortcuts	ផ្លូវកាត់\nក្ដារចុច
+Keyboard Shortcuts	ផ្លូវកាត់ក្ដារចុច
+Keyboard shortcuts.	ផ្លូវកាត់ក្ដារចុច។
+Kilometers	គីឡូម៉ែត្រ
+Kind	ប្រភេទ
+Label	ស្លាក
+Label Class	ថ្នាក់ស្លាក
+Label Placement	ការដាក់ស្លាក
+Label Range	ជួរស្លាក
+Labeling	ការដាក់ស្លាក
+Labeling Pane	ផ្ទាំងដាក់ស្លាក
+Labeling Properties…	លក្ខណសម្បត្តិស្លាក…
+Labels	ស្លាក
+Landscape	ផ្ដេក
+Language	ភាសា
+Lasso	ខ្សែរង្វិល
+Lasso (draw)	ខ្សែរង្វិល (គូរ)
+Last map render time	ពេលគូរផែនទីចុងក្រោយ
+Last Project	គម្រោងចុងក្រោយ
+Layer	ស្រទាប់
+Layer\nTemplates	គំរូ\nស្រទាប់
+Layer Blend	ការលាយស្រទាប់
+Layer File	ឯកសារស្រទាប់
+Layer From\nSelection	ស្រទាប់ពី\nការជ្រើសរើស
+Layer Templates	គំរូស្រទាប់
+Layers	ស្រទាប់
+Layout	ប្លង់
+Layout\nFile	ឯកសារ\nប្លង់
+Layout File…	ឯកសារប្លង់…
+Layout name	ឈ្មោះប្លង់
+Layouts	ប្លង់
+Learn	រៀន
+Learning\nResources	ធនធាន\nសិក្សា
+Legend	តារាងសម្គាល់
+Length	ប្រវែង
+Let the assistant hand tasks to agents on this computer	អនុញ្ញាតឲ្យជំនួយការប្រគល់កិច្ចការទៅភ្នាក់ងារនៅលើកុំព្យូទ័រនេះ
+Let your Agents Control KHGIS	អនុញ្ញាតឲ្យភ្នាក់ងាររបស់អ្នកគ្រប់គ្រង KHGIS
+Level	កម្រិត
+Library	បណ្ណាល័យ
+Light and Shadow	ពន្លឺ និងស្រមោល
+Lighting	ពន្លឺ
+Line	បន្ទាត់
+Line color	ពណ៌បន្ទាត់
+Line Of Sight From Here	ខ្សែមើលឃើញពីទីនេះ
+Line width	ទទឹងបន្ទាត់
+Lines	បន្ទាត់
+Link	តំណ
+Link Cursors	ភ្ជាប់ទស្សន៍ទ្រនិច
+Link Views	ភ្ជាប់ទិដ្ឋភាព
+List by data source	រៀបតាមប្រភពទិន្នន័យ
+List by drawing order	រៀបតាមលំដាប់គូរ
+List by selection	រៀបតាមការជ្រើសរើស
+Lit	មានពន្លឺ
+Load All Features	ផ្ទុកធាតុទាំងអស់
+Load Whitebox and GeoLibre tools	ផ្ទុកឧបករណ៍ Whitebox និង GeoLibre
+Loaded {id}.	បានផ្ទុក {id}។
+Loaded {name} from its folder.	បានផ្ទុក {name} ពីថតរបស់វា។
+Loading the GeoLibre tools…	កំពុងផ្ទុកឧបករណ៍ GeoLibre…
+Loads map tiles from the web	ផ្ទុកក្រឡាផែនទីពីវេប
+Local	មូលដ្ឋាន
+Locate	កំណត់ទីតាំង
+Locate the GeoLibre runner	ស្វែងរកកម្មវិធីដំណើរការ GeoLibre
+Locate…	ស្វែងរក…
+Location	ទីតាំង
+Locator	អ្នកកំណត់ទីតាំង
+Lock	ចាក់សោ
+Log In to {name}…	ចូលទៅ {name}…
+Log In…	ចូល…
+Log Out	ចាកចេញ
+Long dash	ដាច់វែង
+Lower Priority	បន្ថយអាទិភាព
+Magnifier	កែវពង្រីក
+Major Lakes	បឹងធំៗ
+Major Rivers	ទន្លេធំៗ
+Manage Bookmarks	គ្រប់គ្រងចំណាំ
+Manage Edits	គ្រប់គ្រងការកែ
+Map	ផែនទី
+Map\nFrame	ស៊ុម\nផែនទី
+Map File	ឯកសារផែនទី
+Map Frames	ស៊ុមផែនទី
+Map Labeling	ការដាក់ស្លាកផែនទី
+Map name	ឈ្មោះផែនទី
+Map scale	មាត្រដ្ឋានផែនទី
+Map Series	ស៊េរីផែនទី
+Map Surrounds	ធាតុជុំវិញផែនទី
+Map Thumbnail	រូបតូចផែនទី
+Map View	ទិដ្ឋភាពផែនទី
+Mapping	ការធ្វើផែនទី
+Maps	ផែនទី
+Maps move together.	ផែនទីផ្លាស់ទីជាមួយគ្នា។
+Mark {n}	សញ្ញា {n}
+Markers	សញ្ញាចំណាំ
+Marks	សញ្ញា
+Marks for	សញ្ញាសម្រាប់
+Masking	ការបិទបាំង
+Max	អតិបរមា
+Max %	អតិបរមា %
+MCP relay · {n} attached	MCP relay · ភ្ជាប់ {n}
+Mean	មធ្យម
+Measure	វាស់
+Measure Area	វាស់ផ្ទៃក្រឡា
+Measure Distance	វាស់ចម្ងាយ
+Measurement units	ឯកតារង្វាស់
+Measurements so far.	ការវាស់រហូតមកដល់ពេលនេះ។
+Mensuration	ការវាស់វែង
+Merge	បញ្ចូលគ្នា
+Meters	ម៉ែត្រ
+Method	វិធីសាស្ត្រ
+Metric	ខ្នាតម៉ែត្រ
+Miles	ម៉ាយល៍
+Min	អប្បបរមា
+Min %	អប្បបរមា %
+Min must be less than Max	អប្បបរមាត្រូវតូចជាងអតិបរមា
+Mobile Map	ផែនទីទូរស័ព្ទ
+Model	ម៉ូដែល
+Model\nBuilder	អ្នកបង្កើត\nម៉ូដែល
+ModelBuilder	អ្នកបង្កើតម៉ូដែល
+Models	ម៉ូដែល
+Modify	កែប្រែ
+Modular	ម៉ូឌុល
+More	ច្រើនទៀត
+More basemaps:	ផែនទីមូលដ្ឋានច្រើនទៀត៖
+Mouse wheel	កង់កណ្ដុរ
+Move Down	ផ្លាស់ចុះក្រោម
+Move down	ផ្លាស់ចុះក្រោម
+Move Label	ផ្លាស់ស្លាក
+Move Left	ផ្លាស់ទៅឆ្វេង
+Move Right	ផ្លាស់ទៅស្ដាំ
+Move To Bottom	ផ្លាស់ទៅក្រោមបំផុត
+Move To Top	ផ្លាស់ទៅលើបំផុត
+Move To {group}	ផ្លាស់ទៅ {group}
+Move Up	ផ្លាស់ឡើងលើ
+Move up	ផ្លាស់ឡើងលើ
+Move, Rotate, Scale…	ផ្លាស់ទី បង្វិល ប្ដូរទំហំ…
+Name	ឈ្មោះ
+Navigate	រុករក
+Navigation	ការរុករក
+Navigator	អ្នករុករក
+Neatline	បន្ទាត់ស៊ុម
+Needs two or more numeric fields.	ត្រូវការវាលលេខពីរ ឬច្រើនជាងនេះ។
+Network Analysis	ការវិភាគបណ្ដាញ
+New	ថ្មី
+New\nLayout	ប្លង់\nថ្មី
+New\nMap	ផែនទី\nថ្មី
+New\nNotebook	សៀវភៅកត់ត្រា\nថ្មី
+New\nPresentation	បទបង្ហាញ\nថ្មី
+New\nReport	របាយការណ៍\nថ្មី
+New\nWorkspace	កន្លែងធ្វើការ\nថ្មី
+New Bookmark…	ចំណាំថ្មី…
+New Connection	ការតភ្ជាប់ថ្មី
+New Connection ▾	ការតភ្ជាប់ថ្មី ▾
+New Group	ក្រុមថ្មី
+New Layout	ប្លង់ថ្មី
+New Project	គម្រោងថ្មី
+New project	គម្រោងថ្មី
+New Relationship…	ទំនាក់ទំនងថ្មី…
+Next	បន្ទាប់
+Next Coordinate Format	ទម្រង់កូអរដោនេបន្ទាប់
+Next Page	ទំព័របន្ទាប់
+No	ទេ
+No bookmarks yet	មិនទាន់មានចំណាំ
+No Fill	គ្មានការបំពេញ
+No layers match	គ្មានស្រទាប់ត្រូវគ្នា
+No mask	គ្មានរបាំង
+No models are available for this account.	គ្មានម៉ូដែលសម្រាប់គណនីនេះទេ។
+No offline areas	គ្មានតំបន់ក្រៅបណ្ដាញ
+No other reports	គ្មានរបាយការណ៍ផ្សេង
+No place found	រកមិនឃើញទីកន្លែង
+No plugin panel is open.	គ្មានផ្ទាំងកម្មវិធីបន្ថែមបើកទេ។
+No plugins match.	គ្មានកម្មវិធីបន្ថែមត្រូវគ្នា។
+No project opened or saved yet	មិនទាន់មានគម្រោងបានបើក ឬរក្សាទុកនៅឡើយ
+No relationships yet	មិនទាន់មានទំនាក់ទំនង
+No standalone tables	គ្មានតារាងឯករាជ្យ
+No styles yet	មិនទាន់មានរចនាប័ទ្ម
+No {format} here	គ្មាន {format} នៅទីនេះ
+NoData	គ្មានទិន្នន័យ
+None	គ្មាន
+North	ជើង
+North\nArrow	ព្រួញ\nទិសខាងជើង
+Not loaded	មិនបានផ្ទុក
+Not sandboxed	មិនស្ថិតក្នុងប្រអប់សុវត្ថិភាព
+Not saved yet	មិនទាន់រក្សាទុក
+Not Selectable	មិនអាចជ្រើសបាន
+Notebook	សៀវភៅកត់ត្រា
+Notebook Pane	ផ្ទាំងសៀវភៅកត់ត្រា
+Nothing found	រកមិនឃើញអ្វីទេ
+Nothing matches.	គ្មានអ្វីត្រូវគ្នា។
+Now	ឥឡូវ
+Off	បិទ
+Offline	ក្រៅបណ្ដាញ
+Offset	គម្លាត
+Offset down	គម្លាតចុះក្រោម
+Offset right	គម្លាតទៅស្ដាំ
+Opacity	ភាពស្រអាប់
+Open	បើក
+Open a .rgis project	បើកគម្រោង .rgis
+Open browser again	បើកកម្មវិធីរុករកម្ដងទៀត
+Open folder	បើកថត
+Open In Geoprocessing…	បើកក្នុងដំណើរការភូមិសាស្ត្រ…
+Open in Tool	បើកក្នុងឧបករណ៍
+Open project	បើកគម្រោង
+Open the task's steps	បើកជំហាននៃកិច្ចការ
+Open…	បើក…
+Options	ជម្រើស
+Or	ឬ
+Or run, for Claude Code or Codex:	ឬដំណើរការ សម្រាប់ Claude Code ឬ Codex៖
+Ortho Mapping	ការធ្វើផែនទីអ័រតូ
+Out Beyond	ក្រៅហួស
+Outdent	ថយបន្ទាត់
+Outline	គែមព័ទ្ធ
+Outline color	ពណ៌គែម
+Outline width	ទទឹងគែម
+Output	លទ្ធផល
+overlay	ស្រទាប់ត្រួត
+Package	កញ្ចប់
+Page	ទំព័រ
+Page\nSize	ទំហំ\nទំព័រ
+Page number	លេខទំព័រ
+Pan	រំកិល
+Pan (Explore) · any tool	រំកិល (រុករក) · ឧបករណ៍ណាមួយ
+Pan/Zoom\nMap	រំកិល/ពង្រីក\nផែនទី
+Pane Sets	សំណុំផ្ទាំង
+Panel	ផ្ទាំង
+Parent folder	ថតមេ
+Paste	បិទភ្ជាប់
+Paste Group	បិទភ្ជាប់ក្រុម
+Paste Groups	បិទភ្ជាប់ក្រុម
+Paste Layer	បិទភ្ជាប់ស្រទាប់
+Paste Layers	បិទភ្ជាប់ស្រទាប់
+Pause	ផ្អាក
+Performance	ដំណើរការ
+Pick a single layer.	ជ្រើសស្រទាប់តែមួយ។
+Picture	រូបភាព
+Pie	ចំណិត
+Pie Chart	គំនូសតាងចំណិត
+Pitch	ការផ្អៀង
+Pixel Editor	កម្មវិធីកែភីកសែល
+Pixel type	ប្រភេទភីកសែល
+Place	ទីកន្លែង
+Placement	ការដាក់
+Places	ទីកន្លែង
+Planar	ផ្ទៃរាបស្មើ
+Planar Navigation	ការរុករកលើផ្ទៃរាបស្មើ
+Play	ចាក់
+Play the animation.	ចាក់ចលនា។
+Plugin	កម្មវិធីបន្ថែម
+Plugin\nManager	អ្នកគ្រប់គ្រង\nកម្មវិធីបន្ថែម
+Plugin folder	ថតកម្មវិធីបន្ថែម
+Plugin Manager	អ្នកគ្រប់គ្រងកម្មវិធីបន្ថែម
+Plugin Manager…	អ្នកគ្រប់គ្រងកម្មវិធីបន្ថែម…
+Plugin registry	បញ្ជីកម្មវិធីបន្ថែម
+Plugins	កម្មវិធីបន្ថែម
+Point	ចំណុច
+Points	ចំណុច
+Polygon	ពហុកោណ
+Polygon (draw)	ពហុកោណ (គូរ)
+Polygon layer	ស្រទាប់ពហុកោណ
+Polygons	ពហុកោណ
+Populated Places	ទីតាំងមានប្រជាជន
+Portal	វិបផតថល
+Portrait	បញ្ឈរ
+Poster	ផ្ទាំងរូបភាព
+Postprocessing	ដំណើរការក្រោយ
+Prepare	រៀបចំ
+Preparing its Python environment…	កំពុងរៀបចំបរិស្ថាន Python…
+Presentation	បទបង្ហាញ
+Presentation Pane	ផ្ទាំងបទបង្ហាញ
+Previous	មុន
+Previous Page	ទំព័រមុន
+Primary\nSymbology	និមិត្តសញ្ញា\nចម្បង
+Primary symbology	និមិត្តសញ្ញាចម្បង
+Print	បោះពុម្ព
+Print\nLayout	បោះពុម្ព\nប្លង់
+Print Map	បោះពុម្ពផែនទី
+Print the layout.	បោះពុម្ពប្លង់។
+Process	ដំណើរការ
+Profile	ទម្រង់កាត់
+Project	គម្រោង
+Project\nPackage	កញ្ចប់\nគម្រោង
+Project Template	គំរូគម្រោង
+Projection	ចំណោល
+Properties	លក្ខណសម្បត្តិ
+Proportional Symbols	និមិត្តសញ្ញាតាមសមាមាត្រ
+Publication Layout	ប្លង់បោះពុម្ពផ្សាយ
+Publish	បោះពុម្ពផ្សាយ
+Publish › Output	បោះពុម្ពផ្សាយ › លទ្ធផល
+Python environment failed: {error}	បរិស្ថាន Python បរាជ័យ៖ {error}
+Python environment not prepared	បរិស្ថាន Python មិនទាន់រៀបចំ
+Python environment ready	បរិស្ថាន Python រួចរាល់
+Python script	ស្គ្រីប Python
+QGIS Project…	គម្រោង QGIS…
+Quick\nAccess	ការចូល\nរហ័ស
+Quick actions	សកម្មភាពរហ័ស
+Quick Analysis	ការវិភាគរហ័ស
+Rain	ភ្លៀង
+Raise Priority	បង្កើនអាទិភាព
+Range	ជួរ
+Raster	រ៉ាស្ទ័រ
+Raster\nAnalysis	វិភាគ\nរ៉ាស្ទ័រ
+Raster\nInformation	ព័ត៌មាន\nរ៉ាស្ទ័រ
+Raster Data	ទិន្នន័យរ៉ាស្ទ័រ
+Raster Effects	បែបផែនរ៉ាស្ទ័រ
+Raster Functions	មុខងាររ៉ាស្ទ័រ
+Raster Layer	ស្រទាប់រ៉ាស្ទ័រ
+Raster layer	ស្រទាប់រ៉ាស្ទ័រ
+Read	អាន
+Read and write files on this computer	អាន និងសរសេរឯកសារនៅលើកុំព្យូទ័រនេះ
+Read the map's layers and features	អានស្រទាប់ និងធាតុរបស់ផែនទី
+Reading in place…	កំពុងអាននៅនឹងកន្លែង…
+Reading the file's layers…	កំពុងអានស្រទាប់របស់ឯកសារ…
+Reads and writes files	អាន និងសរសេរឯកសារ
+Reads the map	អានផែនទី
+Reality Mapping	ការធ្វើផែនទីពិត
+Recent	ថ្មីៗ
+Record Task	កត់ត្រាកិច្ចការ
+Rectangle	ចតុកោណកែង
+Red	ក្រហម
+Redo	ធ្វើវិញ
+Redo {action}	ធ្វើវិញ {action}
+Reference scale	មាត្រដ្ឋានយោង
+Refresh	ផ្ទុកឡើងវិញ
+Refresh every connection's lists	ផ្ទុកបញ្ជីនៃការតភ្ជាប់ទាំងអស់ឡើងវិញ
+Related\nData	ទិន្នន័យ\nពាក់ព័ន្ធ
+Related Report	របាយការណ៍ពាក់ព័ន្ធ
+Relationship	ទំនាក់ទំនង
+Reload	ផ្ទុកឡើងវិញ
+Reload Themes	ផ្ទុកស្បែកឡើងវិញ
+Remove	ដកចេញ
+Remove All	ដកចេញទាំងអស់
+Remove from Favourites	ដកចេញពីចំណូលចិត្ត
+Remove From Group	ដកចេញពីក្រុម
+Remove {name}	ដក {name} ចេញ
+Removed {id}.	បានដក {id}។
+Rename…	ប្ដូរឈ្មោះ…
+Rendering	ការគូរ
+Repair\nSource	ជួសជុល\nប្រភព
+Repair Data Source…	ជួសជុលប្រភពទិន្នន័យ…
+Report	របាយការណ៍
+Report Pane	ផ្ទាំងរបាយការណ៍
+Report Section	ផ្នែករបាយការណ៍
+Resample	គំរូឡើងវិញ
+Resampling	ការគំរូឡើងវិញ
+Reset	កំណត់ឡើងវិញ
+Reset Default	កំណត់លំនាំដើមឡើងវិញ
+Reset Effects	កំណត់បែបផែនឡើងវិញ
+Reset Interface Scale	កំណត់ទំហំផ្ទាំងឡើងវិញ
+Reset Moved	កំណត់ការផ្លាស់ទីឡើងវិញ
+Reshape	កែរាង
+Results	លទ្ធផល
+Retry	ព្យាយាមម្ដងទៀត
+Review messages and failed network requests	ពិនិត្យសារ និងសំណើបណ្ដាញដែលបរាជ័យ
+Ribbon	ខ្សែបូ
+Rotate 90°	បង្វិល 90°
+Rotation	ការបង្វិល
+Rulers	បន្ទាត់វាស់
+Run	ដំណើរការ
+Run All Steps	ដំណើរការជំហានទាំងអស់
+Run {name}	ដំណើរការ {name}
+Running…	កំពុងដំណើរការ…
+KHGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	KHGIS មិនបានបិទត្រឹមត្រូវកាលពីលើកមុន ដូច្នេះវាបានចាប់ផ្ដើមជាមួយអាត្លាសពិភពលោក ជំនួសគម្រោងចាប់ផ្ដើមរបស់អ្នក។ សូមបើកគម្រោងពីម៉ឺនុយគម្រោង នៅពេលអ្នករួចរាល់។
+KHGIS plugin	កម្មវិធីបន្ថែម KHGIS
+KHGIS project	គម្រោង KHGIS
+Satellite Embeddings…	Embeddings ផ្កាយរណប…
+Saturation	កម្រិតពណ៌ឆ្អែត
+Save	រក្សាទុក
+Save As	រក្សាទុកជា
+Save as Default	រក្សាទុកជាលំនាំដើម
+Save as Python Script…	រក្សាទុកជាស្គ្រីប Python…
+Save as {name}	រក្សាទុកជា {name}
+Save changes to {name}?	រក្សាទុកការផ្លាស់ប្ដូរទៅ {name}?
+Save Layout File	រក្សាទុកឯកសារប្លង់
+Save project	រក្សាទុកគម្រោង
+Save to GeoPackage…	រក្សាទុកទៅ GeoPackage…
+Save to PostGIS…	រក្សាទុកទៅ PostGIS…
+Saved keys	សោដែលបានរក្សាទុក
+Saved keys unavailable	សោដែលបានរក្សាទុកមិនអាចប្រើបាន
+Saved password	ពាក្យសម្ងាត់ដែលបានរក្សាទុក
+Saved View	ទិដ្ឋភាពដែលបានរក្សាទុក
+Saved {path}	បានរក្សាទុក {path}
+Scale\nBar	របារ\nមាត្រដ្ឋាន
+Scale ×2	ទំហំ ×2
+Scale ×½	ទំហំ ×½
+Scaled by sum	ប្ដូរទំហំតាមផលបូក
+Scene	ទិដ្ឋភាព
+Script	ស្គ្រីប
+Search	ស្វែងរក
+Search layers, places, lat/lon…	ស្វែងរកស្រទាប់ ទីកន្លែង រយៈទទឹង/បណ្ដោយ…
+Search Open Data	ស្វែងរកទិន្នន័យបើកចំហ
+Search Open Data…	ស្វែងរកទិន្នន័យបើកចំហ…
+Search places for “{query}”	ស្វែងរកទីកន្លែងសម្រាប់ “{query}”
+Search plugins	ស្វែងរកកម្មវិធីបន្ថែម
+Search results © OpenStreetMap contributors	លទ្ធផលស្វែងរក © អ្នករួមចំណែក OpenStreetMap
+Search the map	ស្វែងរកលើផែនទី
+Searching places…	កំពុងស្វែងរកទីកន្លែង…
+Select	ជ្រើសរើស
+Select a field	ជ្រើសវាល
+Select All	ជ្រើសទាំងអស់
+Select By\nAttributes	ជ្រើសតាម\nលក្ខណៈ
+Select By\nLocation	ជ្រើសតាម\nទីតាំង
+Select every feature.	ជ្រើសធាតុទាំងអស់។
+Select None	មិនជ្រើសអ្វីទាំងអស់
+Select options	ជម្រើសនៃការជ្រើសរើស
+Select rows with a SQL expression.	ជ្រើសជួរដោយកន្សោម SQL។
+Selectable	អាចជ្រើសបាន
+Selected	បានជ្រើស
+Selected Features: {n}	ធាតុដែលបានជ្រើស៖ {n}
+Selected only	តែដែលបានជ្រើស
+Selection	ការជ្រើសរើស
+Sentinel-2 Explorer…	កម្មវិធីរុករក Sentinel-2…
+Sepia	ពណ៌ត្នោតចាស់
+Set Filter	កំណត់តម្រង
+Settings	ការកំណត់
+Settings › Customize	ការកំណត់ › ប្ដូរតាមបំណង
+Settings › Customize › Keyboard Shortcuts	ការកំណត់ › ប្ដូរតាមបំណង › ផ្លូវកាត់ក្ដារចុច
+Settings › Theme	ការកំណត់ › ស្បែក
+Several places	ទីកន្លែងច្រើន
+Shaded	មានស្រមោល
+Shape	រាង
+Shapes	រាង
+Share	ចែករំលែក
+Share As	ចែករំលែកជា
+Shared	ចែករំលែក
+Shared Items	ធាតុចែករំលែក
+Shared Vertices	ចំណុចកំពូលរួម
+Shift+drag	Shift+អូស
+Shortcuts	ផ្លូវកាត់
+Show All Columns	បង្ហាញជួរឈរទាំងអស់
+Show all values	បង្ហាញតម្លៃទាំងអស់
+Show Group	បង្ហាញក្រុម
+Show Layers	បង្ហាញស្រទាប់
+Show legend	បង្ហាញតារាងសម្គាល់
+Show legend and source layers	បង្ហាញតារាងសម្គាល់ និងស្រទាប់ប្រភព
+Show Map	បង្ហាញផែនទី
+Show or hide	បង្ហាញ ឬលាក់
+Show or hide the group's layers	បង្ហាញ ឬលាក់ស្រទាប់របស់ក្រុម
+Show source layers	បង្ហាញស្រទាប់ប្រភព
+Side by Side	ចំហៀងគ្នា
+Sign in to choose a model.	ចូលគណនី ដើម្បីជ្រើសម៉ូដែល។
+Sign-in cancelled.	ការចូលគណនីត្រូវបានបោះបង់។
+Sign-in timed out. Start again and allow the browser to reach this computer's loopback address.	ការចូលគណនីអស់ពេល។ សូមចាប់ផ្ដើមម្ដងទៀត ហើយអនុញ្ញាតឲ្យកម្មវិធីរុករកចូលដល់អាសយដ្ឋាន loopback របស់កុំព្យូទ័រនេះ។
+Simplify	សម្រួល
+Single image	រូបភាពតែមួយ
+Single Symbol	និមិត្តសញ្ញាតែមួយ
+Size	ទំហំ
+Skill (SKILL.md or .zip)	ជំនាញ (SKILL.md ឬ .zip)
+Skills	ជំនាញ
+Skills for the AI Assistant: {names}	ជំនាញសម្រាប់ជំនួយការ AI៖ {names}
+Small scales	មាត្រដ្ឋានតូច
+Snap	ស្អិតភ្ជាប់
+Snapping	ការស្អិតភ្ជាប់
+Snow	ព្រិល
+Solid	ជាប់
+Source	ប្រភព
+Source coordinate system	ប្រព័ន្ធកូអរដោនេប្រភព
+South	ត្បូង
+Spectral Analysis	ការវិភាគវិសាលគម
+Spectral indices	សន្ទស្សន៍វិសាលគម
+Speed Display	បង្ហាញល្បឿន
+Split the widest class	បំបែកថ្នាក់ធំបំផុត
+SQL	SQL
+SQL Pane	ផ្ទាំង SQL
+Squares	ការ៉េ
+STAC Search	ស្វែងរក STAC
+STAC Search…	ស្វែងរក STAC…
+Stack another marker on top	ដាក់សញ្ញាមួយទៀតពីលើ
+Stack another stroke on top	ដាក់ខ្សែមួយទៀតពីលើ
+Standalone Tables	តារាងឯករាជ្យ
+Stars	ផ្កាយ
+Start	ចាប់ផ្ដើម
+Start angle	មុំចាប់ផ្ដើម
+Start With	ចាប់ផ្ដើមជាមួយ
+Start-up	ការចាប់ផ្ដើម
+Statistics	ស្ថិតិ
+Status	ស្ថានភាព
+Std. Dev.	គម្លាតស្តង់ដារ
+Step back	ថយក្រោយមួយជំហាន
+Step forward	ទៅមុខមួយជំហាន
+STL 3D Model…	ម៉ូដែល 3D STL…
+Stop MCP relay	បញ្ឈប់ MCP relay
+Stop Recording	បញ្ឈប់ការកត់ត្រា
+Stretch	ការពង្រីកពណ៌
+Stretch\nType	ប្រភេទ\nការពង្រីកពណ៌
+Stretch type	ប្រភេទការពង្រីកពណ៌
+Stroke {n}	ខ្សែ {n}
+Strokes	ខ្សែ
+Strokes for	ខ្សែសម្រាប់
+Style	រចនាប័ទ្ម
+Style Items	ធាតុរចនាប័ទ្ម
+Style › Drawing	រចនាប័ទ្ម › គំនូរ
+Styles	រចនាប័ទ្ម
+Subreport	របាយការណ៍រង
+Subtypes	ប្រភេទរង
+Suitability Modeler	អ្នកធ្វើម៉ូដែលភាពសមស្រប
+Summarize\nWithin	សង្ខេប\nក្នុង
+Summary\nStatistics	ស្ថិតិ\nសង្ខេប
+Supplemental Page	ទំព័របន្ថែម
+Supplemental Page After	ទំព័របន្ថែមខាងក្រោយ
+Surface	ផ្ទៃ
+Surface: {layer}	ផ្ទៃ៖ {layer}
+Swipe	អូសប្រៀបធៀប
+Switch	ប្ដូរ
+Switch selection	ប្ដូរការជ្រើសរើស
+Symbol	និមិត្តសញ្ញា
+Symbology	និមិត្តសញ្ញា
+Symbology Pane	ផ្ទាំងនិមិត្តសញ្ញា
+Symbology Pane…	ផ្ទាំងនិមិត្តសញ្ញា…
+Sync	ធ្វើសមកាលកម្ម
+Table	តារាង
+Table Frame	ស៊ុមតារាង
+Tables	តារាង
+Take this bound out	ដកព្រំនេះចេញ
+Task	កិច្ចការ
+Task Item	ធាតុកិច្ចការ
+Tasks	កិច្ចការ
+Templates	គំរូ
+Terrain	ដីភ្នំ
+Test	សាកល្បង
+Text	អត្ថបទ
+Text Symbol	និមិត្តសញ្ញាអត្ថបទ
+The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
+The layer's strokes	ខ្សែរបស់ស្រទាប់
+The reply stopped before completion; no actions were run.	ចម្លើយបានឈប់មុនពេលបញ្ចប់ គ្មានសកម្មភាពណាត្រូវបានដំណើរការទេ។
+The saved sign-in changed. Select your account again.	ការចូលគណនីដែលបានរក្សាទុកបានផ្លាស់ប្ដូរ។ សូមជ្រើសគណនីរបស់អ្នកម្ដងទៀត។
+The sign-in expired or was revoked. Sign in again.	ការចូលគណនីបានផុតកំណត់ ឬត្រូវបានដកហូត។ សូមចូលម្ដងទៀត។
+The start-up project {path} didn't open: {error}	គម្រោងចាប់ផ្ដើម {path} មិនអាចបើកបាន៖ {error}
+The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
+Theme	ស្បែក
+Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
+this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ
+This map has no layers yet.	ផែនទីនេះមិនទាន់មានស្រទាប់ទេ។
+This plugin can:	កម្មវិធីបន្ថែមនេះអាច៖
+This request uses an unsupported capability. Check the parameter and change the request.	សំណើនេះប្រើសមត្ថភាពដែលមិនគាំទ្រ។ សូមពិនិត្យប៉ារ៉ាម៉ែត្រ ហើយកែសំណើ។
+Thumbnail	រូបតូច
+Tile layer has changed; search again	ស្រទាប់ក្រឡាបានផ្លាស់ប្ដូរ សូមស្វែងរកម្ដងទៀត
+Tile Layer Properties	លក្ខណសម្បត្តិស្រទាប់ក្រឡា
+Tiles	ក្រឡា
+Tiles of {size} px	ក្រឡា {size} px
+Tilt-shift	ផ្អៀង-រំកិល
+Time	ពេលវេលា
+Time\nSeries	ស៊េរី\nពេលវេលា
+Time\nSlider	អូស\nពេលវេលា
+Time Series	ស៊េរីពេលវេលា
+Tint by elevation	លាបពណ៌តាមរយៈកម្ពស់
+Title	ចំណងជើង
+To	ទៅ
+Toggle Dark Mode	បិទ/បើករបៀបងងឹត
+Toggle GPU Rendering	បិទ/បើកការគូរដោយ GPU
+Toggle Imperial Measurements	បិទ/បើករង្វាស់ខ្នាតអង់គ្លេស
+Toolboxes	ប្រអប់ឧបករណ៍
+Tools	ឧបករណ៍
+Tools\nPane	ផ្ទាំង\nឧបករណ៍
+Tools Pane	ផ្ទាំងឧបករណ៍
+Tools you run appear here.	ឧបករណ៍ដែលអ្នកដំណើរការនឹងបង្ហាញនៅទីនេះ។
+Topology	ទូប៉ូឡូស៊ី
+Topology Options…	ជម្រើសទូប៉ូឡូស៊ី…
+Trace	តាមដាន
+Train And Classify	បណ្ដុះបណ្ដាល និងចាត់ថ្នាក់
+Training polygons	ពហុកោណបណ្ដុះបណ្ដាល
+Transparency	ភាពថ្លា
+Trend Analysis	ការវិភាគនិន្នាការ
+Trying again…	កំពុងព្យាយាមម្ដងទៀត…
+Turn Labels Off	បិទស្លាក
+Turn Off	បិទ
+Turned further, clockwise	បង្វិលបន្ថែម តាមទ្រនិចនាឡិកា
+Type	ប្រភេទ
+Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
+Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
+Unbind From Time Slider	ផ្ដាច់ពីអូសពេលវេលា
+Undo	មិនធ្វើវិញ
+Undo {action}	មិនធ្វើវិញ {action}
+Ungroup	បំបែកក្រុម
+Uninstall	លុបចេញ
+Uninstalled {id}.	បានលុប {id}។
+Unique Values	តម្លៃមិនដូចគ្នា
+United States	សហរដ្ឋអាមេរិក
+Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
+Untitled	គ្មានចំណងជើង
+Update	ធ្វើបច្ចុប្បន្នភាព
+Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ {version}
+Use	ប្រើ
+Use a Single Stroke	ប្រើខ្សែតែមួយ
+Use Current View	ប្រើទិដ្ឋភាពបច្ចុប្បន្ន
+Use each feature's line color	ប្រើពណ៌បន្ទាត់របស់ធាតុនីមួយៗ
+Use each feature's line width	ប្រើទទឹងបន្ទាត់របស់ធាតុនីមួយៗ
+Use the Layer's Strokes	ប្រើខ្សែរបស់ស្រទាប់
+Version {version}	កំណែ {version}
+Video…	វីដេអូ…
+View	ទិដ្ឋភាព
+View Clipping	កាត់ទិដ្ឋភាព
+View In Google Earth	មើលក្នុង Google Earth
+View In Google Maps	មើលក្នុង Google Maps
+View Unplaced	មើលស្លាកមិនបានដាក់
+View › Windows	ទិដ្ឋភាព › ផ្ទាំងបង្អួច
+Viewshed from a point	តំបន់មើលឃើញពីចំណុចមួយ
+Viewshed {radius}	តំបន់មើលឃើញ {radius}
+Viewshed {radius} Here	តំបន់មើលឃើញ {radius} នៅទីនេះ
+Vignette	ស្រមោលជ្រុង
+Visibility Analysis	ការវិភាគការមើលឃើញ
+Visibility Range	ជួរមើលឃើញ
+Visible	មើលឃើញ
+Visual Effect	បែបផែនរូបភាព
+Volume	មាឌ
+Waiting for your answer	កំពុងរង់ចាំចម្លើយរបស់អ្នក
+Want more basemaps?	ចង់បានផែនទីមូលដ្ឋានច្រើនទៀតទេ?
+Weather	អាកាសធាតុ
+Web\nData	ទិន្នន័យ\nវេប
+Web\nMap	ផែនទី\nវេប
+Web Basemaps	ផែនទីមូលដ្ឋានវេប
+Web Data	ទិន្នន័យវេប
+Web Layer	ស្រទាប់វេប
+Web Link Chart	គំនូសតំណវេប
+Web Mercator	Web Mercator
+Web Scene	ទិដ្ឋភាពវេប
+Web Style	រចនាប័ទ្មវេប
+Web Tile Layers	ស្រទាប់ក្រឡាវេប
+Web Tool	ឧបករណ៍វេប
+Website	គេហទំព័រ
+Weekly usage	ការប្រើប្រាស់ប្រចាំសប្ដាហ៍
+Weights	ទម្ងន់
+Welcome to KHGIS	សូមស្វាគមន៍មកកាន់ KHGIS
+West	លិច
+What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	អ្វីដែល KHGIS បើកនៅពេលចាប់ផ្ដើម៖ គំរូអាត្លាសពិភពលោក ផែនទីទទេ គម្រោងដែលអ្នកជ្រើស ឬគម្រោងចុងក្រោយដែលបានបើក ឬរក្សាទុក។
+Whitebox and GeoLibre tools	ឧបករណ៍ Whitebox និង GeoLibre
+Width	ទទឹង
+Windows	ផ្ទាំងបង្អួច
+Wireframe	គ្រោងខ្សែ
+With the field	ជាមួយវាល
+With the line	ជាមួយបន្ទាត់
+Withdrawn	បានដកចេញ
+Workflow	លំហូរការងារ
+Workflow Manager	អ្នកគ្រប់គ្រងលំហូរការងារ
+Workflows	លំហូរការងារ
+Workspace	កន្លែងធ្វើការ
+World	ពិភពលោក
+World Atlas	អាត្លាសពិភពលោក
+World Countries	ប្រទេសលើពិភពលោក
+Worldview	ទស្សនៈពិភពលោក
+Write a plugin	សរសេរកម្មវិធីបន្ថែម
+XY Table To Point…	តារាង XY ទៅជាចំណុច…
+Your skills are kept in the skills folder of the app's settings folder. Shared skills (~/.agents/skills) are off until you turn them on.	ជំនាញរបស់អ្នកត្រូវបានរក្សាទុកក្នុងថត skills នៃថតការកំណត់របស់កម្មវិធី។ ជំនាញចែករំលែក (~/.agents/skills) ត្រូវបានបិទ រហូតដល់អ្នកបើកវា។
+Yours	របស់អ្នក
+Z factor	កត្តា Z
+Zonal Statistics	ស្ថិតិតាមតំបន់
+Zoom about the pointer	ពង្រីកជុំវិញទ្រនិចកណ្ដុរ
+Zoom Box	ពង្រីកតាមប្រអប់
+Zoom In	ពង្រីក
+Zoom In Here	ពង្រីកនៅទីនេះ
+Zoom in · finish a sketch	ពង្រីក · បញ្ចប់គំនូរព្រាង
+Zoom Out	បង្រួម
+Zoom To	ពង្រីកទៅ
+Zoom To\nLayer	ពង្រីកទៅ\nស្រទាប់
+Zoom to a box (Explore)	ពង្រីកតាមប្រអប់ (រុករក)
+Zoom To Layer	ពង្រីកទៅស្រទាប់
+Zoom To Layers	ពង្រីកទៅស្រទាប់
+Zoom to selection	ពង្រីកទៅការជ្រើសរើស
+{agent} was stopped by you.	{agent} ត្រូវបានអ្នកបញ្ឈប់។
+{name} is larger than {mb} MB	{name} ធំជាង {mb} MB
+{name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} ដំណើរការជាកម្មវិធីនៅលើកុំព្យូទ័ររបស់អ្នក៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ ឬ rustgis-cli។
+{shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
+{total} plugins	{total} កម្មវិធីបន្ថែម
+＋ Add field	＋ បន្ថែមវាល
+About {app}	អំពី {app}
+Built on KHGIS (Apache License 2.0)	បង្កើតលើ KHGIS (អាជ្ញាប័ណ្ណ Apache 2.0)
+Messages	សារ
+Rivers	ទន្លេ
+Lakes	បឹង
+Countries	ប្រទេស
+Cambodia	កម្ពុជា
+Provinces and districts on satellite imagery	ខេត្ត និងស្រុក លើរូបភាពផ្កាយរណប
+GIS and remote sensing for Cambodia, in Khmer and English.	ប្រព័ន្ធព័ត៌មានភូមិសាស្ត្រ និងទូរសម្បទាសម្រាប់កម្ពុជា ជាភាសាខ្មែរ និងអង់គ្លេស។
+Center Here	ដាក់កណ្ដាល
+Buffer 1 km	តំបន់ជុំវិញ 1 គ.ម
+Copy Coordinates	ចម្លងកូអរដោនេ
+Zoom Out Here	បង្រួមនៅទីនេះ
+More…	ច្រើនទៀត…
+Copied {text}	បានចម្លង {text}
+X-ray: {layer}	កាំរស្មី X៖ {layer}
+FLYING	កំពុងហោះ
+Toggle Radial Menu	បិទ/បើកម៉ឺនុយរង្វង់
+Toggle X-ray Lens	បិទ/បើកកែវកាំរស្មី X
+Cambodia Data	ទិន្នន័យកម្ពុជា
+Cambodia\nData	ទិន្នន័យ\nកម្ពុជា
+Choose a province or district and load its boundaries, roads, water, schools, health facilities, villages and elevation.	ជ្រើសខេត្ត ឬស្រុក ហើយផ្ទុកព្រំដែន ផ្លូវ ទឹក សាលារៀន មណ្ឌលសុខភាព ភូមិ និងរយៈកម្ពស់។
+Choose an area and KHGIS loads its data: boundaries, roads, water, schools, health facilities, villages and elevation.	ជ្រើសតំបន់ ហើយ KHGIS នឹងផ្ទុកទិន្នន័យរបស់វា៖ ព្រំដែន ផ្លូវ ទឹក សាលារៀន មណ្ឌលសុខភាព ភូមិ និងរយៈកម្ពស់។
+Choose…	ជ្រើស…
+Province	ខេត្ត
+District	ស្រុក
+Whole province	ទូទាំងខេត្ត
+Data to load	ទិន្នន័យដែលត្រូវផ្ទុក
+Elevation (Copernicus 30 m)	រយៈកម្ពស់ (Copernicus 30 ម)
+Load Data	ផ្ទុកទិន្នន័យ
+Downloading… {n} left	កំពុងទាញយក… នៅសល់ {n}
+{theme}: {n} features	{theme}៖ ធាតុ {n}
+Choose a province first.	សូមជ្រើសខេត្តជាមុនសិន។
+Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA).	ប្រភព៖ ព្រំដែនពី geoBoundaries និងធាតុពី OpenStreetMap (© អ្នករួមចំណែក OpenStreetMap, ODbL) រយៈកម្ពស់ពី Copernicus GLO-30 (© ESA)។
+One-click workflows	លំហូរការងារចុចតែម្ដង
+Province profile: load data, then make the map	ទម្រង់ខេត្ត៖ ផ្ទុកទិន្នន័យ រួចធ្វើផែនទី
+Flood exposure	ហានិភ័យទឹកជំនន់
+Villages near rivers and water	ភូមិជិតទន្លេ និងប្រភពទឹក
+School access	លទ្ធភាពទៅសាលារៀន
+Villages far from any school	ភូមិឆ្ងាយពីសាលារៀន
+Health access	លទ្ធភាពទៅមណ្ឌលសុខភាព
+Villages far from any health facility	ភូមិឆ្ងាយពីមណ្ឌលសុខភាព
+Schools per district	សាលារៀនតាមស្រុក
+Auto Map Layout	ប្លង់ផែនទីស្វ័យប្រវត្តិ
+An A4 map of the view: title, legend, scale bar, north arrow, inset and sources	ផែនទី A4 នៃទិដ្ឋភាព៖ ចំណងជើង តារាងសម្គាល់ របារមាត្រដ្ឋាន ព្រួញទិសខាងជើង ផែនទីតូច និងប្រភព
+Map layout made: Publish › Export to save it as PDF.	បានធ្វើប្លង់ផែនទី៖ បោះពុម្ពផ្សាយ › នាំចេញ ដើម្បីរក្សាទុកជា PDF។
+Load Cambodia Area Data	ផ្ទុកទិន្នន័យតំបន់កម្ពុជា
+List Cambodia Areas	បញ្ជីតំបន់កម្ពុជា
+Run KHGIS Workflow	ដំណើរការលំហូរការងារ KHGIS
+Welcome to {app}	សូមស្វាគមន៍មកកាន់ {app}
+Provinces, districts, imagery	ខេត្ត ស្រុក រូបភាពផ្កាយរណប
+Elevation needs the desktop app: the Copernicus server does not allow web pages to read its files.	រយៈកម្ពស់ត្រូវការកម្មវិធីលើកុំព្យូទ័រ៖ ម៉ាស៊ីនមេ Copernicus មិនអនុញ្ញាតឱ្យទំព័របណ្ដាញអានឯកសាររបស់វាទេ។
+2D Map View	ទិដ្ឋភាពផែនទី 2D
+3D Map View (Globe)	ទិដ្ឋភាពផែនទី 3D (សកលលោក)
+A plugin .zip from plugins.qgis.org goes into your QGIS profile, where QGIS and KHGIS both find it. Plugins run Python code on this computer: install only those you trust.	ឯកសារ .zip នៃកម្មវិធីបន្ថែមពី plugins.qgis.org ត្រូវដាក់ក្នុងប្រវត្តិរូប QGIS របស់អ្នក ដែល QGIS និង KHGIS រកឃើញទាំងពីរ។ កម្មវិធីបន្ថែមដំណើរការកូដ Python លើកុំព្យូទ័រនេះ៖ ដំឡើងតែកម្មវិធីដែលអ្នកទុកចិត្តប៉ុណ្ណោះ។
+A4 Map Layout (Khmer or English)	ប្លង់ផែនទី A4 (ខ្មែរ ឬអង់គ្លេស)
+Add Cambodia Data	បន្ថែមទិន្នន័យកម្ពុជា
+Add Cambodia Data…	បន្ថែមទិន្នន័យកម្ពុជា…
+Add Database Layer…	បន្ថែមស្រទាប់មូលដ្ឋានទិន្នន័យ…
+Add Delimited Text Layer	បន្ថែមស្រទាប់អត្ថបទមានសញ្ញាបំបែក
+Add Delimited Text Layer…	បន្ថែមស្រទាប់អត្ថបទមានសញ្ញាបំបែក…
+Add Field…	បន្ថែមវាល…
+Add GeoPackage Layer…	បន្ថែមស្រទាប់ GeoPackage…
+Add Layer	បន្ថែមស្រទាប់
+Add Layer From URL…	បន្ថែមស្រទាប់ពី URL…
+Add Line Feature	បន្ថែមធាតុខ្សែ
+Add Point Feature	បន្ថែមធាតុចំណុច
+Add Polygon Feature	បន្ថែមធាតុពហុកោណ
+Add Vector or Raster Layer	បន្ថែមស្រទាប់វ៉ិចទ័រ ឬរ៉ាស្ទ័រ
+Add Vector or Raster Layer…	បន្ថែមស្រទាប់វ៉ិចទ័រ ឬរ៉ាស្ទ័រ…
+Add WMS/WMTS, WFS or ArcGIS Layer	បន្ថែមស្រទាប់ WMS/WMTS, WFS ឬ ArcGIS
+Add WMS/WMTS, WFS or ArcGIS Layer…	បន្ថែមស្រទាប់ WMS/WMTS, WFS ឬ ArcGIS…
+Add XYZ Tile Layer	បន្ថែមស្រទាប់ក្រឡា XYZ
+Add XYZ Tile Layer…	បន្ថែមស្រទាប់ក្រឡា XYZ…
+Administrative Boundaries…	ព្រំដែនរដ្ឋបាល…
+Algorithms in the toolbox	ក្បួនដោះស្រាយនៅក្នុងប្រអប់ឧបករណ៍
+Attributes Toolbar	របារឧបករណ៍គុណលក្ខណៈ
+Basemaps and XYZ Tiles…	ផែនទីមូលដ្ឋាន និងក្រឡា XYZ…
+Browse plugins.qgis.org	រុករក plugins.qgis.org
+Browse…	រុករក…
+Cambodia A4 Map Layout	ប្លង់ផែនទីកម្ពុជា A4
+Connect	ភ្ជាប់
+Connect QGIS	ភ្ជាប់ QGIS
+Connect QGIS for its Algorithms…	ភ្ជាប់ QGIS ដើម្បីប្រើក្បួនដោះស្រាយរបស់វា…
+Connected QGIS {version}: {n} algorithms are in the Processing Toolbox under QGIS.	បានភ្ជាប់ QGIS {version}៖ ក្បួនដោះស្រាយ {n} នៅក្នុងប្រអប់ឧបករណ៍ដំណើរការ ក្រោម QGIS។
+Connected: QGIS {version}, {n} algorithms	បានភ្ជាប់៖ QGIS {version}, ក្បួនដោះស្រាយ {n}
+Copy Features	ចម្លងធាតុ
+Cut Features	កាត់ធាតុ
+Dark	ងងឹត
+Data Source Manager	កម្មវិធីគ្រប់គ្រងប្រភពទិន្នន័យ
+Data Source Manager Toolbar	របារឧបករណ៍គ្រប់គ្រងប្រភពទិន្នន័យ
+Decorations	ការតុបតែង
+Delete Selected	លុបធាតុដែលបានជ្រើស
+Deselect Features from All Layers	ឈប់ជ្រើសធាតុពីគ្រប់ស្រទាប់
+Digitizing Toolbar	របារឧបករណ៍ឌីជីថលកម្ម
+Disconnect	ផ្ដាច់
+Done	រួចរាល់
+Edit Status	ស្ថានភាពកែសម្រួល
+Edits	ការកែសម្រួល
+Exit KHGIS	ចាកចេញពី KHGIS
+Export Layer…	នាំចេញស្រទាប់…
+Export Map to Image…	នាំចេញផែនទីជារូបភាព…
+Export Map to PDF	នាំចេញផែនទីជា PDF
+Export Map to PDF…	នាំចេញផែនទីជា PDF…
+Failed to load	ផ្ទុកមិនបាន
+Field Calculator…	ម៉ាស៊ីនគណនាវាល…
+Found automatically (python-qgis.bat, QGIS.app/…/python3)	រកដោយស្វ័យប្រវត្តិ (python-qgis.bat, QGIS.app/…/python3)
+Go to Coordinates…	ទៅកូអរដោនេ…
+Graphical Modeler	កម្មវិធីបង្កើតគំរូក្រាហ្វិក
+Graphical Modeler…	កម្មវិធីបង្កើតគំរូក្រាហ្វិក…
+Grid (Graticule)	ក្រឡាចត្រង្គ (ខ្សែរយៈបណ្ដោយ-រយៈទទឹង)
+History…	ប្រវត្តិ…
+Import/Export	នាំចូល/នាំចេញ
+In the browser, QGIS runs as a KHGIS QGIS bridge service (packaging/qgis-bridge: a Docker image for Cloud Run or any server). Enter its address:	នៅក្នុងកម្មវិធីរុករក QGIS ដំណើរការជាសេវាស្ពាន KHGIS QGIS (packaging/qgis-bridge៖ រូបភាព Docker សម្រាប់ Cloud Run ឬម៉ាស៊ីនមេណាមួយ)។ បញ្ចូលអាសយដ្ឋានរបស់វា៖
+Install a QGIS plugin	ដំឡើងកម្មវិធីបន្ថែម QGIS
+Install Plugin From File…	ដំឡើងកម្មវិធីបន្ថែមពីឯកសារ…
+Installed QGIS plugins	កម្មវិធីបន្ថែម QGIS ដែលបានដំឡើង
+Installed {name}. Connect again to list its algorithms.	បានដំឡើង {name}។ ភ្ជាប់ម្ដងទៀតដើម្បីបង្ហាញក្បួនដោះស្រាយរបស់វា។
+Installed {name}. It has no Processing algorithms, so it works in QGIS itself but adds no tools to KHGIS.	បានដំឡើង {name}។ វាគ្មានក្បួនដោះស្រាយដំណើរការទេ ដូច្នេះវាដំណើរការក្នុង QGIS ផ្ទាល់ ប៉ុន្តែមិនបន្ថែមឧបករណ៍ទៅ KHGIS ទេ។
+Interface	ចំណុចប្រទាក់
+Invert Feature Selection	ដាក់បញ្ច្រាសការជ្រើសធាតុ
+Keyboard Shortcuts…	ផ្លូវកាត់ក្ដារចុច…
+KHGIS runs the algorithms of your own QGIS: QGIS's Processing toolbox and every installed QGIS plugin that adds Processing algorithms. They appear in the Processing Toolbox under QGIS, and in the Vector and Raster menus. A plugin's own windows and dock panels stay in QGIS.	KHGIS ដំណើរការក្បួនដោះស្រាយនៃ QGIS របស់អ្នកផ្ទាល់៖ ប្រអប់ឧបករណ៍ដំណើរការរបស់ QGIS និងកម្មវិធីបន្ថែម QGIS ទាំងអស់ដែលបានដំឡើង ហើយបន្ថែមក្បួនដោះស្រាយដំណើរការ។ ពួកវាបង្ហាញក្នុងប្រអប់ឧបករណ៍ដំណើរការ ក្រោម QGIS និងក្នុងម៉ឺនុយវ៉ិចទ័រ និងរ៉ាស្ទ័រ។ បង្អួច និងផ្ទាំងចតផ្ទាល់របស់កម្មវិធីបន្ថែមនៅតែក្នុង QGIS។
+Layer Details	ព័ត៌មានលម្អិតស្រទាប់
+Layer Properties (Details)	លក្ខណៈសម្បត្តិស្រទាប់ (ព័ត៌មានលម្អិត)
+Layer Styling	ការរចនាស្រទាប់
+Layer Styling (Symbology)	ការរចនាស្រទាប់ (និមិត្តសញ្ញា)
+Light	ភ្លឺ
+Load a Province or District…	ផ្ទុកខេត្ត ឬស្រុក…
+Log Messages	សារកំណត់ហេតុ
+Manage and Install Plugins	គ្រប់គ្រង និងដំឡើងកម្មវិធីបន្ថែម
+Manage and Install Plugins…	គ្រប់គ្រង និងដំឡើងកម្មវិធីបន្ថែម…
+Map Effects	បែបផែនផែនទី
+Map Navigation Toolbar	របារឧបករណ៍រុករកផែនទី
+Measure Line	វាស់ប្រវែង
+Merge Selected Features	បញ្ចូលធាតុដែលបានជ្រើសចូលគ្នា
+Multipart to Singleparts	ពហុផ្នែកទៅជាផ្នែកតែមួយ
+New Layer From Selection	ស្រទាប់ថ្មីពីការជ្រើសរើស
+New Map View	ទិដ្ឋភាពផែនទីថ្មី
+New Print Layout	ប្លង់បោះពុម្ពថ្មី
+New Spatial Bookmark…	ចំណាំទីតាំងថ្មី…
+No plugins are installed in your QGIS profile.	គ្មានកម្មវិធីបន្ថែមដែលបានដំឡើងក្នុងប្រវត្តិរូប QGIS របស់អ្នកទេ។
+No tools	គ្មានឧបករណ៍
+Open Attribute Table	បើកតារាងគុណលក្ខណៈ
+Open Data Source Manager	បើកកម្មវិធីគ្រប់គ្រងប្រភពទិន្នន័យ
+Open Field Calculator	បើកម៉ាស៊ីនគណនាវាល
+Open From Catalog	បើកពីកាតាឡុក
+Open Project	បើកគម្រោង
+OpenStreetMap…	OpenStreetMap…
+Options…	ជម្រើស…
+Other Languages…	ភាសាផ្សេងទៀត…
+Pan Map	អូសផែនទី
+Pan Map (click a feature to identify it)	អូសផែនទី (ចុចលើធាតុដើម្បីកំណត់អត្តសញ្ញាណ)
+Panels	ផ្ទាំង
+Paste Features	បិទភ្ជាប់ធាតុ
+Paste Features as New Layer	បិទភ្ជាប់ធាតុជាស្រទាប់ថ្មី
+Planet Open Data…	ទិន្នន័យបើកចំហ Planet…
+Plugins Toolbar	របារឧបករណ៍កម្មវិធីបន្ថែម
+Portolan…	Portolan…
+Processing	ដំណើរការ
+Processing History	ប្រវត្តិដំណើរការ
+Processing Toolbox	ប្រអប់ឧបករណ៍ដំណើរការ
+Project Toolbar	របារឧបករណ៍គម្រោង
+Properties… (Coordinate System)	លក្ខណៈសម្បត្តិ… (ប្រព័ន្ធកូអរដោនេ)
+Python Console (Scripts)	កុងសូល Python (ស្គ្រីប)
+QGIS isn't connected.	QGIS មិនទាន់បានភ្ជាប់ទេ។
+QGIS Layout (menus and toolbars)	ប្លង់ QGIS (ម៉ឺនុយ និងរបារឧបករណ៍)
+QGIS Plugins & Tools	កម្មវិធីបន្ថែម និងឧបករណ៍ QGIS
+QGIS Plugins & Tools…	កម្មវិធីបន្ថែម និងឧបករណ៍ QGIS…
+QGIS Processing	ដំណើរការ QGIS
+QGIS Python:	Python របស់ QGIS៖
+QGIS's Python	Python របស់ QGIS
+Reconnect (reload algorithms)	ភ្ជាប់ម្ដងទៀត (ផ្ទុកក្បួនដោះស្រាយឡើងវិញ)
+Remove Layer	ដកស្រទាប់ចេញ
+Reshape Features	កែរាងធាតុ
+Ribbon (every KHGIS tool)	ខ្សែបូ (ឧបករណ៍ KHGIS ទាំងអស់)
+Ribbon Layout	ប្លង់ខ្សែបូ
+Satellite Imagery (STAC)	រូបភាពផ្កាយរណប (STAC)
+Save As…	រក្សាទុកជា…
+Save Project	រក្សាទុកគម្រោង
+Save Project As…	រក្សាទុកគម្រោងជា…
+Schools per District	សាលារៀនតាមស្រុក
+Scripts	ស្គ្រីប
+Select All Features	ជ្រើសធាតុទាំងអស់
+Select Features by Area or Single Click	ជ្រើសធាតុតាមផ្ទៃ ឬចុចម្ដង
+Select Features by Freehand	ជ្រើសធាតុដោយគូរដោយសេរី
+Select Features by Polygon	ជ្រើសធាតុតាមពហុកោណ
+Select Features by Radius	ជ្រើសធាតុតាមកាំ
+Settings › Interface switches between the QGIS layout and the ribbon.	ការកំណត់ › ចំណុចប្រទាក់ ប្ដូររវាងប្លង់ QGIS និងខ្សែបូ។
+Share…	ចែករំលែក…
+Show Spatial Bookmarks	បង្ហាញចំណាំទីតាំង
+Snapping Options	ជម្រើសការភ្ជាប់ស្វ័យប្រវត្តិ
+Spatial Bookmarks	ចំណាំទីតាំង
+Split Features	បំបែកធាតុ
+Starting QGIS and loading its plugins… (this can take a minute)	កំពុងចាប់ផ្ដើម QGIS និងផ្ទុកកម្មវិធីបន្ថែម… (អាចចំណាយពេលមួយនាទី)
+Switch Between the QGIS Layout and the Ribbon	ប្ដូររវាងប្លង់ QGIS និងខ្សែបូ
+Temporal Controller	ឧបករណ៍គ្រប់គ្រងពេលវេលា
+This page can't reach a QGIS bridge service.	ទំព័រនេះមិនអាចភ្ជាប់ទៅសេវាស្ពាន QGIS បានទេ។
+Toggle Editing	បិទ/បើកការកែសម្រួល
+Toggle Full Screen Mode	បិទ/បើកពេញអេក្រង់
+Toolbars	របារឧបករណ៍
+Toolbox	ប្រអប់ឧបករណ៍
+User Guide	សៀវភៅណែនាំ
+Vantor…	Vantor…
+Vector	វ៉ិចទ័រ
+Vertex Tool	ឧបករណ៍កំពូល
+Villages Exposed to Floods	ភូមិប្រឈមនឹងទឹកជំនន់
+Villages Far From a School	ភូមិនៅឆ្ងាយពីសាលារៀន
+Villages Far From Health Care	ភូមិនៅឆ្ងាយពីសេវាសុខាភិបាល
+Web	បណ្ដាញ
+WMS/WMTS, WFS and ArcGIS Services…	សេវា WMS/WMTS, WFS និង ArcGIS…
+Working…	កំពុងដំណើរការ…
+Works in QGIS only (no Processing algorithms)	ដំណើរការតែក្នុង QGIS (គ្មានក្បួនដោះស្រាយដំណើរការ)
+Zoom Full	ពង្រីកពេញ
+Zoom In (Box)	ពង្រីក (ប្រអប់)
+Zoom In (drag a box)	ពង្រីក (អូសប្រអប់)
+Zoom Last	ពង្រីកមុន
+Zoom Next	ពង្រីកបន្ទាប់
+Zoom to Layer	ពង្រីកទៅស្រទាប់
+Zoom to Selection	ពង្រីកទៅការជ្រើសរើស
+Drag to move this panel: onto other tabs, above or below a panel, or to the window's left or right edge	អូសដើម្បីផ្លាស់ទីផ្ទាំងនេះ៖ ទៅលើផ្ទាំងផ្សេង ខាងលើ ឬខាងក្រោមផ្ទាំងមួយ ឬទៅគែមឆ្វេង ឬស្ដាំនៃបង្អួច
+Move to the Left Dock	ផ្លាស់ទីទៅចតខាងឆ្វេង
+Move to the Right Dock	ផ្លាស់ទីទៅចតខាងស្ដាំ
+Separate From the Tabs	បំបែកចេញពីផ្ទាំង
+Tab With the Panel Above	ដាក់ជាផ្ទាំងជាមួយផ្ទាំងខាងលើ
+Back to Map	ត្រឡប់ទៅផែនទី
+Print Layout	ប្លង់បោះពុម្ព
+Add Item	បន្ថែមធាតុ
+Atlas	អាត្លាស
+Add Map	បន្ថែមផែនទី
+Add Legend	បន្ថែមតារាងសម្គាល់
+Add Scale Bar	បន្ថែមរបារមាត្រដ្ឋាន
+Add North Arrow	បន្ថែមព្រួញទិសខាងជើង
+Add Label	បន្ថែមស្លាក
+Add Attribute Table	បន្ថែមតារាងគុណលក្ខណៈ
+Add Chart	បន្ថែមគំនូសតាង
+Add Colorbar	បន្ថែមរបារពណ៌
+Add Rectangle	បន្ថែមចតុកោណកែង
+Add Ellipse	បន្ថែមរាងពងក្រពើ
+Add Arrow	បន្ថែមព្រួញ
+Add Picture…	បន្ថែមរូបភាព…
+Add Map Grid	បន្ថែមក្រឡាចត្រង្គផែនទី
+Add Neatline	បន្ថែមស៊ុម
+Export as Image or PDF…	នាំចេញជារូបភាព ឬ PDF…
+Export as Image or PDF	នាំចេញជារូបភាព ឬ PDF
+Print…	បោះពុម្ព…
+Save Layout File…	រក្សាទុកឯកសារប្លង់…
+Close Layout (Back to Map)	បិទប្លង់ (ត្រឡប់ទៅផែនទី)
+Close the layout and show the map	បិទប្លង់ ហើយបង្ហាញផែនទី
+Duplicate Item	ចម្លងធាតុ
+Delete Item	លុបធាតុ
+Raise to Top	លើកទៅខាងលើបំផុត
+Raise	លើកឡើង
+Lower	បន្ទាប
+Lower to Bottom	បន្ទាបទៅខាងក្រោមបំផុត
+Pan and Zoom the Map in Frames	អូស និងពង្រីកផែនទីក្នុងស៊ុម
+Snap to Guides and Items	ភ្ជាប់ទៅបន្ទាត់ណែនាំ និងធាតុ
+Item Properties	លក្ខណៈសម្បត្តិធាតុ
+Generate an Atlas From Layer	បង្កើតអាត្លាសពីស្រទាប់
+Previous Feature	ធាតុមុន
+Next Feature	ធាតុបន្ទាប់
+Turn Atlas Off	បិទអាត្លាស
+No vector layers	គ្មានស្រទាប់វ៉ិចទ័រ
+Select and Move Items	ជ្រើស និងផ្លាស់ទីធាតុ
+Drag in a map frame to pan its map, wheel to zoom it	អូសក្នុងស៊ុមផែនទីដើម្បីអូសផែនទី កង់កណ្ដុរដើម្បីពង្រីក
+Click an item to select it, drag to move it; its properties are on the right	ចុចធាតុដើម្បីជ្រើស អូសដើម្បីផ្លាស់ទី លក្ខណៈសម្បត្តិរបស់វានៅខាងស្ដាំ
+Categorized	តាមប្រភេទ
+Graduated	តាមកម្រិត
+Pick a layer	ជ្រើសស្រទាប់
+Live update	ធ្វើបច្ចុប្បន្នភាពភ្លាមៗ
+On: the map shows each change at once. Off: change the style, then press Apply.	បើក៖ ផែនទីបង្ហាញការផ្លាស់ប្ដូរនីមួយៗភ្លាមៗ។ បិទ៖ ផ្លាស់ប្ដូររចនាប័ទ្ម រួចចុច អនុវត្ត។
+A raster's style always shows at once	រចនាប័ទ្មរ៉ាស្ទ័របង្ហាញភ្លាមៗជានិច្ច
+Save As GeoPackage for QGIS…	រក្សាទុកជា GeoPackage សម្រាប់ QGIS…
+GeoPackage for QGIS	GeoPackage សម្រាប់ QGIS
+Saved {file} for QGIS: its layers (class maps with their class values), styles and print layouts. In QGIS open it with Project › Open From › GeoPackage (or drag it into QGIS). Keep this name: the project inside finds its layers by it. If your browser saved it as "name (1).gpkg", or it was renamed, rename it back, or press Auto-Find in QGIS's Handle Unavailable Layers.	បានរក្សាទុក {file} សម្រាប់ QGIS៖ ស្រទាប់ (ផែនទីថ្នាក់ជាមួយតម្លៃថ្នាក់) រចនាប័ទ្ម និងប្លង់បោះពុម្ព។ នៅក្នុង QGIS បើកវាតាម Project › Open From › GeoPackage (ឬអូសវាចូល QGIS)។ សូមរក្សាឈ្មោះនេះ៖ គម្រោងខាងក្នុងរកស្រទាប់តាមឈ្មោះនេះ។ បើកម្មវិធីរុករកបានរក្សាទុកជា "name (1).gpkg" ឬវាត្រូវបានប្ដូរឈ្មោះ សូមប្ដូរឈ្មោះវាវិញ ឬចុច Auto-Find ក្នុង Handle Unavailable Layers របស់ QGIS។
+Renderer	កម្មវិធីគូរ
+1 Data	1 ទិន្នន័យ
+2 Enhance	2 កែលម្អ
+3 Classify	3 ចាត់ថ្នាក់
+4 Change	4 ការប្រែប្រួល
+5 Map	5 ផែនទី
+Agriculture (5-4-1)	កសិកម្ម (5-4-1)
+Band combination	បន្សំប៊ែន
+Built-up (SWIR1, NIR)	តំបន់សំណង់ (SWIR1, NIR)
+Burned areas (NIR, SWIR2)	តំបន់ឆេះ (NIR, SWIR2)
+Choose a province, or another kind of area above.	សូមជ្រើសខេត្ត ឬប្រភេទតំបន់ផ្សេងទៀតខាងលើ។
+Class field	វាលថ្នាក់
+Clipped to the study area, as one six-band reflectance image	កាត់តាមតំបន់សិក្សា ជារូបភាពចំណាំងផ្លាតមួយមាន ៦ ប៊ែន
+Cloud cover	គម្របពពក
+Color infrared (4-3-2)	អ៊ីនហ្វ្រារ៉េដពណ៌ (4-3-2)
+Compare two dates: download two images (or make an index of each), then pick them here.	ប្រៀបធៀបពីរកាលបរិច្ឆេទ៖ ទាញយករូបភាពពីរ (ឬបង្កើតសន្ទស្សន៍នៃនីមួយៗ) រួចជ្រើសវានៅទីនេះ។
+Dense vegetation	រុក្ខជាតិក្រាស់
+Detect Change	រកការប្រែប្រួល
+Difference	ផលដក
+Download Image	ទាញយករូបភាព
+Draw or add a polygon layer of training areas with a class field.	គូរ ឬបន្ថែមស្រទាប់ពហុកោណនៃតំបន់បណ្ដុះបណ្ដាល ដែលមានវាលថ្នាក់។
+Image	រូបភាព
+Imagery: Copernicus Sentinel-2 (ESA) and Landsat (USGS/NASA), served by Microsoft Planetary Computer. After the LEE RS Lab plugin, Geoinformatics and Research Lab, RUPP.	រូបភាព៖ Copernicus Sentinel-2 (ESA) និង Landsat (USGS/NASA) ផ្ដល់ដោយ Microsoft Planetary Computer។ ផ្អែកលើកម្មវិធីជំនួយ LEE RS Lab ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ សភូមិន្ទភ្នំពេញ។
+LEE RS Lab	LEE RS Lab
+LEE RS Lab (Satellite Imagery)	LEE RS Lab (រូបភាពផ្កាយរណប)
+LEE RS Lab…	LEE RS Lab…
+Land/water (4-5-3)	ដី/ទឹក (4-5-3)
+Landsat 8/9 (30 m)	Landsat 8/9 (30 ម៉ែត្រ)
+Map view	ទិដ្ឋភាពផែនទី
+Merging the tiles…	កំពុងបញ្ចូលផ្ទាំងរូបភាព…
+Natural color (3-2-1)	ពណ៌ធម្មជាតិ (3-2-1)
+Open in Cambodia 3D	បើកក្នុង Cambodia 3D
+Open in Cambodia 3D (Landscape, Trees, Houses)	បើកក្នុង Cambodia 3D (ទេសភាព ដើមឈើ ផ្ទះ)
+Percent	ភាគរយ
+Province or district	ខេត្ត ឬស្រុក/ខណ្ឌ
+Ratio	ផលធៀប
+Satellite	ផ្កាយរណប
+Search, then pick a date.	ស្វែងរក រួចជ្រើសកាលបរិច្ឆេទ។
+Sentinel-2 (10 m)	Sentinel-2 (10 ម៉ែត្រ)
+Study area	តំបន់សិក្សា
+Supervised (training polygons)	មានការត្រួតពិនិត្យ (ពហុកោណបណ្ដុះបណ្ដាល)
+The area is large: cells of {m} m (at most {n} across).	តំបន់ធំ៖ ក្រឡា {m} ម៉ែត្រ (យ៉ាងច្រើន {n} ក្រឡា)។
+The map has no view yet.	ផែនទីមិនទាន់មានទិដ្ឋភាពនៅឡើយ។
+The middle of the map view as a 3D landscape with trees and houses (up to 4 × 4 km)	កណ្ដាលទិដ្ឋភាពផែនទីជាទេសភាព 3D មានដើមឈើ និងផ្ទះ (រហូតដល់ 4 × 4 គ.ម)
+Training	បណ្ដុះបណ្ដាល
+Unsupervised (K-means)	គ្មានការត្រួតពិនិត្យ (K-means)
+Urban (6-5-3)	ទីក្រុង (6-5-3)
+Vegetation (NIR, Red)	រុក្ខជាតិ (NIR, Red)
+Vegetation on bare soil	រុក្ខជាតិលើដីទទេ
+Water (Green, NIR)	ទឹក (Green, NIR)
+view	ទិដ្ឋភាព
+{name} is ready: six bands of reflectance (Blue, Green, Red, NIR, SWIR1, SWIR2).	{name} រួចរាល់៖ ចំណាំងផ្លាត ៦ ប៊ែន (Blue, Green, Red, NIR, SWIR1, SWIR2)។
+{n} date(s) found.	រកឃើញ {n} កាលបរិច្ឆេទ។
+{n} tiles cover the area; the first {k} are read.	មាន {n} ផ្ទាំងគ្របតំបន់នេះ ប៉ុន្តែអានតែ {k} ផ្ទាំងដំបូង។
+The tiles could not be merged: see Messages.	មិនអាចបញ្ចូលផ្ទាំងរូបភាពបានទេ៖ សូមមើលសារ។
+1: the date picked. More: the median of the picked and the next clearest dates, which fills clouds	1៖ កាលបរិច្ឆេទដែលបានជ្រើស។ ច្រើនជាងនេះ៖ មេដ្យាននៃកាលបរិច្ឆេទដែលបានជ្រើស និងកាលបរិច្ឆេទស្រឡះបន្ទាប់ ដែលបំពេញកន្លែងពពក
+Add or draw a polygon layer first.	សូមបន្ថែម ឬគូរស្រទាប់ពហុកោណជាមុនសិន។
+Add slope	បន្ថែមជម្រាល
+Adds layers to the image's bands, ready to classify.	បន្ថែមស្រទាប់ទៅលើប៊ែនរបស់រូបភាព ត្រៀមសម្រាប់ចាត់ថ្នាក់។
+Another date, Sentinel-1 radar or elevation (put on the image's grid)	កាលបរិច្ឆេទផ្សេង រ៉ាដា Sentinel-1 ឬរយៈកម្ពស់ (ដាក់លើក្រឡាចត្រង្គរបស់រូបភាព)
+Another layer	ស្រទាប់ផ្សេងទៀត
+Another step is still running: wait for it, or cancel it.	ជំហានមួយទៀតកំពុងដំណើរការ៖ សូមរង់ចាំ ឬបោះបង់វា។
+Band math	គណិតវិទ្យាប៊ែន
+Built-up areas	តំបន់សំណង់
+Burned areas	តំបន់ឆេះ
+Changed area: {ha} ha	ផ្ទៃដែលប្រែប្រួល៖ {ha} ហិកតា
+Chlorophyll	ក្លរ៉ូភីល
+Class names saved.	បានរក្សាឈ្មោះថ្នាក់។
+Clean up	សម្អាត
+Cleaning up	កំពុងសម្អាត
+Clip to the area's shape	កាត់តាមរាងតំបន់
+Clipped to the study area and merged into one image	កាត់តាមតំបន់សិក្សា ហើយបញ្ចូលជារូបភាពតែមួយ
+Clouds and shadows masked: {p}% of the pixels read.	បានបិទពពក និងស្រមោល៖ {p}% នៃភីកសែលដែលបានអាន។
+Copernicus DEM (30 m elevation)	Copernicus DEM (រយៈកម្ពស់ 30 ម៉ែត្រ)
+Data: Copernicus Sentinel-1/2 and DEM (ESA), Landsat (USGS/NASA), ESA WorldCover, Esri | Impact Observatory land cover, JRC Global Surface Water, via Microsoft Planetary Computer; communes from geoBoundaries. After the LEE RS Lab plugin, Geoinformatics and Research Lab, RUPP.	ទិន្នន័យ៖ Copernicus Sentinel-1/2 និង DEM (ESA), Landsat (USGS/NASA), ESA WorldCover, គម្របដី Esri | Impact Observatory, JRC Global Surface Water តាមរយៈ Microsoft Planetary Computer; ឃុំ/សង្កាត់ពី geoBoundaries។ ផ្អែកលើកម្មវិធីជំនួយ LEE RS Lab ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ សភូមិន្ទភ្នំពេញ។
+Dates in the composite	ចំនួនកាលបរិច្ឆេទក្នុងរូបភាពសមាស
+Download ESA WorldCover or Esri land cover in 1 Data: its classes teach the classifier.	ទាញយក ESA WorldCover ឬគម្របដី Esri នៅ 1 ទិន្នន័យ៖ ថ្នាក់របស់វាបង្រៀនវិធីចាត់ថ្នាក់។
+Downloading imagery	កំពុងទាញយករូបភាព
+ESA WorldCover land cover (10 m)	គម្របដី ESA WorldCover (10 ម៉ែត្រ)
+Each class's area; name the classes (clusters) here	ផ្ទៃក្រឡានៃថ្នាក់នីមួយៗ; ដាក់ឈ្មោះថ្នាក់ (ក្រុម) នៅទីនេះ
+Esri land cover (10 m, 2017–2023)	គម្របដី Esri (10 ម៉ែត្រ, 2017–2023)
+From a land cover map	ពីផែនទីគម្របដី
+Histogram equalization	ការធ្វើឲ្យស្មើអ៊ីស្តូក្រាម
+Image title	ចំណងជើងរូបភាព
+Indices (NDVI, NDWI, NDBI)	សន្ទស្សន៍ (NDVI, NDWI, NDBI)
+Indices need a six-band image (Blue, Green, Red, NIR, SWIR1, SWIR2) from 1 Data.	សន្ទស្សន៍ត្រូវការរូបភាព ៦ ប៊ែន (Blue, Green, Red, NIR, SWIR1, SWIR2) ពី 1 ទិន្នន័យ។
+JRC surface water occurrence (30 m)	ភាពញឹកញាប់ទឹកលើផ្ទៃដី JRC (30 ម៉ែត្រ)
+Land cover title	ចំណងជើងគម្របដី
+Landsat 4–7 (30 m, 1982–2022)	Landsat 4–7 (30 ម៉ែត្រ, 1982–2022)
+Landsat 8–9 (30 m, 2013–)	Landsat 8–9 (30 ម៉ែត្រ, 2013–)
+Loading communes…	កំពុងផ្ទុកឃុំ/សង្កាត់…
+Mahalanobis Distance	Mahalanobis Distance (ចម្ងាយ Mahalanobis)
+Map \ Ref	ផែនទី \ យោង
+Maximum	អតិបរមា
+Minimum	អប្បបរមា
+Moisture in plants	សំណើមក្នុងរុក្ខជាតិ
+Open water	ផ្ទៃទឹក
+Overall accuracy {oa}% · kappa {k} · area-weighted {w}% · {n} samples	ភាពត្រឹមត្រូវរួម {oa}% · kappa {k} · តាមទម្ងន់ផ្ទៃ {w}% · {n} គំរូ
+Percent clip (2%)	កាត់ភាគរយ (2%)
+Province / district / commune	ខេត្ត / ស្រុក / ឃុំ
+Save class names	រក្សាឈ្មោះថ្នាក់
+Sentinel-1 radar VV, VH (10 m)	រ៉ាដា Sentinel-1 VV, VH (10 ម៉ែត្រ)
+Sentinel-2 (10 m, 2017–)	Sentinel-2 (10 ម៉ែត្រ, 2017–)
+Sieve: {n} pixels changed.	Sieve៖ ភីកសែល {n} បានប្ដូរ។
+Standard deviation (2)	គម្លាតស្តង់ដារ (2)
+Stratified random points: fill ref_class with the true class (attribute table), then compute accuracy	ចំណុចចៃដន្យតាមស្រទាប់៖ បំពេញ ref_class ដោយថ្នាក់ពិត (តារាងលក្ខណៈ) រួចគណនាភាពត្រឹមត្រូវ
+Texture of the NIR band (GLCM contrast, homogeneity, entropy)	វាយនភាពនៃប៊ែន NIR (GLCM contrast, homogeneity, entropy)
+Then draw polygons with Add Polygon Feature and type each one's class in its name field	បន្ទាប់មកគូរពហុកោណដោយ បន្ថែមពហុកោណ ហើយវាយថ្នាក់របស់វានីមួយៗក្នុងវាល name
+Training accuracy (optimistic): {p}%	ភាពត្រឹមត្រូវហ្វឹកហាត់ (សុទិដ្ឋិនិយម)៖ {p}%
+Training pixels per class (most)	ភីកសែលហ្វឹកហាត់ក្នុងមួយថ្នាក់ (អតិបរមា)
+Vegetation (5-4-3)	រុក្ខជាតិ (5-4-3)
+Water near towns	ទឹកក្បែរទីប្រជុំជន
+Water occurrence %	ភាពញឹកញាប់ទឹក %
+Whole district	ទាំងស្រុក/ខណ្ឌ
+max	អតិ.
+min	អប្ប.
+{name} is ready.	{name} រួចរាល់។
+{n} items cover the area; the first {k} are read.	មាន {n} ផ្ទាំងគ្របតំបន់នេះ ប៉ុន្តែអានតែ {k} ផ្ទាំងដំបូង។
+{step} stopped: see Messages.	{step} បានឈប់៖ សូមមើលសារ។
+Apply filter	អនុវត្តតម្រង
+Area (ha)	ផ្ទៃក្រឡា (ហិកតា)
+Area-adjusted estimates	ការប៉ាន់ស្មានកែតម្រូវតាមផ្ទៃក្រឡា
+Bare soil	ដីទទេ
+Box size (± n std. dev.)	ទំហំប្រអប់ (± n គម្លាតស្តង់ដារ)
+Build feature stack	បង្កើតជង់លក្ខណៈ
+Building feature stack	កំពុងបង្កើតជង់លក្ខណៈ
+Change detection	ការរកមើលការប្រែប្រួល
+Choose a polygon layer.	សូមជ្រើសស្រទាប់ពហុកោណ។
+Class area (ha)	ផ្ទៃក្រឡាថ្នាក់ (ហិកតា)
+Classifier	វិធីចាត់ថ្នាក់
+Classifying	កំពុងចាត់ថ្នាក់
+Clustering	កំពុងចាត់ក្រុម
+Commune	ឃុំ/សង្កាត់
+Component	សមាសធាតុ
+Components	សមាសធាតុ
+Compute accuracy	គណនាភាពត្រឹមត្រូវ
+Computing indices	កំពុងគណនាសន្ទស្សន៍
+Create map layout	បង្កើតប្លង់ផែនទី
+Create training layer (polygons)	បង្កើតស្រទាប់ហ្វឹកហាត់ (ពហុកោណ)
+Cumulative %	បូកបន្ត %
+Date 1 (before)	កាលបរិច្ឆេទ 1 (មុន)
+Date 1 (ha)	កាលបរិច្ឆេទ 1 (ហិកតា)
+Date 2 (after)	កាលបរិច្ឆេទ 2 (ក្រោយ)
+Date 2 (ha)	កាលបរិច្ឆេទ 2 (ហិកតា)
+Detect change	រកមើលការប្រែប្រួល
+Download	ទាញយក
+Emboss	ផុស (Emboss)
+Estimated (ha)	ប៉ាន់ស្មាន (ហិកតា)
+Explained %	ពន្យល់បាន %
+Filtering	កំពុងត្រង
+Gain	កើន
+Gains and losses per class	ការកើន និងការថយតាមថ្នាក់
+Gaussian (low-pass)	Gaussian (low-pass)
+Generate validation points	បង្កើតចំណុចផ្ទៀងផ្ទាត់
+High-pass sharpen	High-pass ធ្វើឲ្យច្បាស់
+Land cover	គម្របដី
+Land-cover change	ការប្រែប្រួលគម្របដី
+Laplacian edges	គែម Laplacian
+Largest changes (from → to)	ការប្រែប្រួលធំបំផុត (ពី → ទៅ)
+Loss	ថយ
+Majority filter (0 = off)	តម្រងភាគច្រើន (0 = បិទ)
+Mapped (ha)	លើផែនទី (ហិកតា)
+Mask clouds and shadows (SCL / QA_PIXEL)	បិទពពក និងស្រមោល (SCL / QA_PIXEL)
+Max scene cloud cover	ពពកអតិបរមាក្នុងរូបភាព
+Maximum Likelihood	Maximum Likelihood (ប្រូបាបខ្ពស់បំផុត)
+Mean (low-pass)	មធ្យម (low-pass)
+Median (removes speckle/noise)	មេដ្យាន (លុបចំណុចរំខាន)
+Minimum Distance	Minimum Distance (ចម្ងាយខ្លីបំផុត)
+Minimum mapping unit	ឯកតាគូសផែនទីអប្បបរមា
+Min–max	អប្បបរមា–អតិបរមា
+Most important bands	ប៊ែនសំខាន់បំផុត
+Net	សុទ្ធ
+Number of trees	ចំនួនដើមឈើ
+Parallelepiped	Parallelepiped (ប្រអប់)
+Pixel size	ទំហំភីកសែល
+Points per class	ចំណុចក្នុងមួយថ្នាក់
+Principal Component Analysis	ការវិភាគសមាសធាតុចម្បង (PCA)
+Producer's acc.	ត្រឹមត្រូវអ្នកផលិត
+Random Forest	Random Forest
+Reference class field	វាលថ្នាក់យោង
+Reference layer	ស្រទាប់យោង
+Run PCA	ដំណើរការ PCA
+Run clustering	ដំណើរការចាត់ក្រុម
+Sankey diagram	ដ្យាក្រាម Sankey
+Sobel edges	គែម Sobel
+Spectral Angle Mapper	Spectral Angle Mapper (មុំវិសាលគម)
+Training layer	ស្រទាប់ហ្វឹកហាត់
+User's acc.	ត្រឹមត្រូវអ្នកប្រើ
+Value	តម្លៃ
+Vegetation	រុក្ខជាតិ
+Water	ទឹក
+cancelled	បានបោះបង់
+nothing ticked yet	មិនទាន់បានធីកអ្វីទេ
+window	បង្អួច
+Accuracy / clean-up	ភាពត្រឹមត្រូវ / សម្អាត
+Band math (your own formula)	គណិតវិទ្យាប៊ែន (រូបមន្តផ្ទាល់ខ្លួន)
+Classified map	ផែនទីចំណាត់ថ្នាក់
+Contrast stretch	ការលាតកម្រិតពន្លឺ
+Dataset	សំណុំទិន្នន័យ
+Feature stack for classification	ជង់លក្ខណៈសម្រាប់ការចាត់ថ្នាក់
+From → to: compare two classified maps	ពី → ទៅ៖ ប្រៀបធៀបផែនទីចាត់ថ្នាក់ពីរ
+Image differencing (index or band)	ការដករូបភាព (សន្ទស្សន៍ ឬប៊ែន)
+Map / Ref	ផែនទី / យោង
+Map layout (print)	ប្លង់ផែនទី (បោះពុម្ព)
+Spatial filter	តម្រងលំហ
+Supervised — classes & training	មានណែនាំ — ថ្នាក់ និងទិន្នន័យហ្វឹកហាត់
+Supervised — classify	មានណែនាំ — ចាត់ថ្នាក់
+Unsupervised (K-means, ISODATA)	មិនណែនាំ (K-means, ISODATA)
+± 95% CI (ha)	± CI 95% (ហិកតា)
+5 LEE	5 LEE
+6 Map	6 ផែនទី
+Magic wand (click-to-grow)	ដំបងវេទមន្ត (ចុចដើម្បីពង្រីក)
+Click the map: the pixels like the one clicked, around it, become a training polygon of this class	ចុចលើផែនទី៖ ភីកសែលដែលស្រដៀងនឹងភីកសែលដែលបានចុច នៅជុំវិញវា ក្លាយជាពហុកោណបណ្តុះបណ្តាលនៃថ្នាក់នេះ
+e.g. Rice	ឧ. ស្រូវ
+Similarity tolerance	កម្រិតស្រដៀង
+Click the map to grow a training area (click the button again to stop).	ចុចលើផែនទីដើម្បីពង្រីកតំបន់បណ្តុះបណ្តាល (ចុចប៊ូតុងម្តងទៀតដើម្បីបញ្ឈប់)។
+Choose an image first.	សូមជ្រើសរើសរូបភាពជាមុនសិន។
+Type the class first (e.g. Rice).	សូមវាយឈ្មោះថ្នាក់ជាមុនសិន (ឧ. ស្រូវ)។
+{class}: {n} pixels ({ha} ha) added.	{class}៖ បានបន្ថែម {n} ភីកសែល ({ha} ហិកតា)។
+Outside the image or no data there.	នៅក្រៅរូបភាព ឬគ្មានទិន្នន័យនៅទីនោះ។
+Spectral profile tool	ឧបករណ៍ប្រវត្តិរលកពន្លឺ
+Click the map: each click adds the pixel's values in every band	ចុចលើផែនទី៖ ការចុចនីមួយៗបន្ថែមតម្លៃភីកសែលក្នុងប៊ែននីមួយៗ
+Histogram	អ៊ីស្តូក្រាម
+Feature space X / Y	លំហលក្ខណៈ X / Y
+Look at the image	ពិនិត្យរូបភាព
+Multi-season stack	ការផ្គុំច្រើនរដូវ
+A median composite of each season of one year, and its NDVI, stacked: crops and forests differ by season.	រូបភាពផ្សំមធ្យមភាគ (median) នៃរដូវនីមួយៗក្នុងមួយឆ្នាំ និង NDVI របស់វា ផ្គុំចូលគ្នា៖ ដំណាំ និងព្រៃឈើខុសគ្នាតាមរដូវ។
+Year	ឆ្នាំ
+Early dry (Dec–Feb)	ប្រាំងដើម (ធ្នូ–កុម្ភៈ)
+Late dry (Mar–May)	ប្រាំងចុង (មីនា–ឧសភា)
+Wet (Jun–Oct)	វស្សា (មិថុនា–តុលា)
+Build multi-season stack	បង្កើតការផ្គុំច្រើនរដូវ
+No clear images in the {s} season: left out.	គ្មានរូបភាពច្បាស់ក្នុងរដូវ {s}៖ ទុកចោល។
+{name} is ready: the seasons' bands and NDVI, ready to classify.	{name} រួចរាល់៖ ប៊ែន និង NDVI នៃរដូវនីមួយៗ រួចរាល់សម្រាប់ចាត់ថ្នាក់។
+Class areas	ផ្ទៃដីតាមថ្នាក់
+Report page made: choose where to save the PDF.	ទំព័ររបាយការណ៍បានបង្កើត៖ សូមជ្រើសទីតាំងរក្សាទុក PDF។
+PDF report	របាយការណ៍ PDF
+An A4 report: the map, legend, class areas (table and chart), accuracy and change, saved as PDF	របាយការណ៍ A4៖ ផែនទី តារាងសម្គាល់ ផ្ទៃដីតាមថ្នាក់ (តារាង និងក្រាហ្វ) ភាពត្រឹមត្រូវ និងការប្រែប្រួល រក្សាទុកជា PDF
+Class map to polygons	ផែនទីថ្នាក់ទៅជាពហុកោណ
+Each patch of one class becomes a polygon with its class and hectares	បំណែកនីមួយៗនៃថ្នាក់មួយក្លាយជាពហុកោណ ដែលមានថ្នាក់ និងហិកតារបស់វា
+{n} polygons made.	បានបង្កើតពហុកោណ {n}។
+Earth-Engine-style scripts (Python), run on your computer: the study area of tab 1 is `aoi`.	ស្គ្រីបតាមរបៀប Earth Engine (Python) ដំណើរការលើកុំព្យូទ័ររបស់អ្នក៖ តំបន់សិក្សានៃផ្ទាំងទី ១ គឺ `aoi`។
+Example	ឧទាហរណ៍
+Stop	បញ្ឈប់
+▶ Run script	▶ ដំណើរការស្គ្រីប
+Clear output	សម្អាតលទ្ធផល
+Forget made images	បំភ្លេចរូបភាពដែលបានធ្វើ
+Run everything again from the downloads	ដំណើរការទាំងអស់ម្តងទៀតចាប់ពីការទាញយក
+Done.	រួចរាល់។
+LEE script	ស្គ្រីប LEE
+Searching {d}…	កំពុងស្វែងរក {d}…
+No {d} images found for those dates and clouds.	រកមិនឃើញរូបភាព {d} សម្រាប់កាលបរិច្ឆេទ និងពពកទាំងនោះទេ។
+True colour + NDVI (dry-season median)	ពណ៌ពិត + NDVI (មធ្យមភាគរដូវប្រាំង)
+Water mapping (MNDWI + Otsu)	ការគូសផែនទីទឹក (MNDWI + Otsu)
+Terrain: slope, aspect, hillshade (Copernicus DEM)	សណ្ឋានដី៖ ជម្រាល ទិស ស្រមោលភ្នំ (Copernicus DEM)
+Land-cover statistics (ESA WorldCover)	ស្ថិតិគម្របដី (ESA WorldCover)
+Land-cover change 2017 → 2023 (annual LULC)	ការប្រែប្រួលគម្របដី ២០១៧ → ២០២៣ (LULC ប្រចាំឆ្នាំ)
+Burn severity dNBR (Landsat before / after)	កម្រិតឆេះ dNBR (Landsat មុន / ក្រោយ)
+Flood mapping with Sentinel-1 (before / after)	ការគូសផែនទីទឹកជំនន់ដោយ Sentinel-1 (មុន / ក្រោយ)
+Unsupervised clustering (K-means)	ការចាត់ក្រុមដោយគ្មានការត្រួតពិនិត្យ (K-means)
+Surface-water occurrence 1984–2021 (JRC)	ការកើតមានទឹកលើផ្ទៃ ១៩៨៤–២០២១ (JRC)
+Vegetation & soil indices pack (EVI, SAVI, NDMI, NDBI, BSI)	កញ្ចប់សន្ទស្សន៍រុក្ខជាតិ និងដី (EVI, SAVI, NDMI, NDBI, BSI)
+{layer} — Feature Attributes	{layer} — លក្ខណៈរបស់ធាតុ
+Values already in this field	តម្លៃដែលមានរួចហើយក្នុងវាលនេះ
+Remember the last values	ចងចាំតម្លៃចុងក្រោយ
+OK	យល់ព្រម
+NULL (whole number)	NULL (ចំនួនគត់)
+NULL (number)	NULL (ចំនួន)
+{field} takes a whole number	{field} ត្រូវការចំនួនគត់
+{field} takes a number	{field} ត្រូវការចំនួន
+Suppress Attribute Form After Feature Creation	មិនបង្ហាញទម្រង់លក្ខណៈក្រោយពេលបង្កើតធាតុ
+Off: drawing a feature opens a form to type its attributes (the class of a training area…)	បិទ៖ ការគូរធាតុនឹងបើកទម្រង់សម្រាប់វាយលក្ខណៈរបស់វា (ថ្នាក់នៃតំបន់បណ្តុះបណ្តាល…)
+Reset Toolbar Positions	កំណត់ទីតាំងរបារឧបករណ៍ឡើងវិញ
+{name}: drag to move it	{name}៖ អូសដើម្បីផ្លាស់ទី
+A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling.	រូបភាពមួយប៊ែន (សន្ទស្សន៍ ផែនទីថ្នាក់) បង្ហាញដោយគម្រោងពណ៌៖ ផ្លាស់ប្តូរវានៅក្នុងការរចនាស្រទាប់។
+Click to add vertices · double-click, right-click or Enter to finish the line	ចុចដើម្បីបន្ថែមចំណុចកំពូល · ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបញ្ចប់បន្ទាត់
+Click to add vertices · double-click, right-click or Enter to close the polygon	ចុចដើម្បីបន្ថែមចំណុចកំពូល · ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបិទពហុកោណ
+Then draw a polygon round each training area: when it's closed, type its class in the form	បន្ទាប់មកគូរពហុកោណជុំវិញតំបន់បណ្តុះបណ្តាលនីមួយៗ៖ ពេលបិទរួច វាយថ្នាក់របស់វានៅក្នុងទម្រង់
+Choose the basemap	ជ្រើសរើសផែនទីមូលដ្ឋាន
+Web basemaps	ផែនទីមូលដ្ឋានលើបណ្តាញ
+Drawn by KHGIS (no internet needed)	គូរដោយ KHGIS (មិនត្រូវការអ៊ីនធឺណិត)
+Open the Layer Styling Panel	បើកផ្ទាំងរចនាស្រទាប់
+Add Group (with the layers picked)	បន្ថែមក្រុម (ជាមួយស្រទាប់ដែលបានជ្រើស)
+Add Layer…	បន្ថែមស្រទាប់…
+Expand All	ពង្រីកទាំងអស់
+Collapse All	បង្រួមទាំងអស់
+Remove Layer (pick a layer first)	លុបស្រទាប់ (ជ្រើសស្រទាប់ជាមុន)
+Scale	មាត្រដ្ឋាន
+Map rotation: the direction the top of the map faces, clockwise from north	ការបង្វិលផែនទី៖ ទិសដែលផ្នែកខាងលើនៃផែនទីបែរទៅ តាមទ្រនិចនាឡិកាពីទិសខាងជើង
+Classes (legend)	ថ្នាក់ (តារាងសម្គាល់)
+One class list for the whole tab: cluster labelling, training, classification, accuracy and change. Click a colour to change it.	បញ្ជីថ្នាក់តែមួយសម្រាប់ផ្ទាំងទាំងមូល៖ ការដាក់ឈ្មោះក្រុម ការបណ្តុះបណ្តាល ការចាត់ថ្នាក់ ភាពត្រឹមត្រូវ និងការប្រែប្រួល។ ចុចលើពណ៌ដើម្បីប្តូរវា។
+Use scheme	ប្រើគម្រោង
+Save…	រក្សាទុក…
+No classes in the file (id,name,colour per line).	គ្មានថ្នាក់ក្នុងឯកសារ (id,name,colour ក្នុងមួយបន្ទាត់)។
+Saved {file}	បានរក្សាទុក {file}
+Label the clusters: choose a class for each cluster — clusters with the same class are merged. Click a cluster to see an example of it on the map.	ដាក់ឈ្មោះក្រុម៖ ជ្រើសរើសថ្នាក់សម្រាប់ក្រុមនីមួយៗ — ក្រុមដែលមានថ្នាក់ដូចគ្នានឹងត្រូវបញ្ចូលគ្នា។ ចុចលើក្រុមដើម្បីមើលឧទាហរណ៍របស់វានៅលើផែនទី។
+Show an example pixel of this cluster on the map (click again for another)	បង្ហាញភីកសែលឧទាហរណ៍នៃក្រុមនេះនៅលើផែនទី (ចុចម្តងទៀតដើម្បីមើលមួយទៀត)
+Suggest classes from hints	ស្នើថ្នាក់តាមការណែនាំ
+Fills the empty → class boxes from the hints. Check them on the basemap.	បំពេញប្រអប់ → ថ្នាក់ ដែលនៅទទេ តាមការណែនាំ។ សូមពិនិត្យវានៅលើផែនទីមូលដ្ឋាន។
+{n} clusters filled from hints — check them on the basemap.	បានបំពេញ {n} ក្រុមតាមការណែនាំ — សូមពិនិត្យវានៅលើផែនទីមូលដ្ឋាន។
+Split selected cluster into	បំបែកក្រុមដែលបានជ្រើសជា
+Re-clusters a mixed cluster into 2–6 sub-clusters (click a cluster first).	ចាត់ក្រុមឡើងវិញនូវក្រុមចម្រុះជា ២–៦ ក្រុមរង (ចុចលើក្រុមជាមុនសិន)។
+Plot cluster spectra	គូសក្រាហ្វរលកពន្លឺនៃក្រុម
+Create labelled map	បង្កើតផែនទីដែលមានឈ្មោះថ្នាក់
+Cluster	ក្រុម
+No pixels in this cluster.	គ្មានភីកសែលក្នុងក្រុមនេះទេ។
+Cluster {c}: example {k} of {n}	ក្រុម {c}៖ ឧទាហរណ៍ទី {k} នៃ {n}
+Cluster {c} split into {n}.	ក្រុម {c} ត្រូវបានបំបែកជា {n}។
+Choose a class for each cluster first.	សូមជ្រើសរើសថ្នាក់សម្រាប់ក្រុមនីមួយៗជាមុនសិន។
+{name} made: the clusters merged into their classes.	បានបង្កើត {name}៖ ក្រុមត្រូវបានបញ្ចូលទៅក្នុងថ្នាក់របស់វា។
+{n} cluster(s) with no class are left out (no data).	{n} ក្រុមដែលគ្មានថ្នាក់ត្រូវបានទុកចោល (គ្មានទិន្នន័យ)។
+None of the map's classes is in the class list (by name or id).	គ្មានថ្នាក់ណាមួយនៃផែនទីនៅក្នុងបញ្ជីថ្នាក់ទេ (តាមឈ្មោះ ឬលេខ)។
+{n} classes coloured from the class list.	បានដាក់ពណ៌ {n} ថ្នាក់ពីបញ្ជីថ្នាក់។
+Training signatures	ហត្ថលេខារលកពន្លឺនៃការបណ្តុះបណ្តាល
+Each training class's mean spectrum: classes whose lines lie close together will be confused	រលកពន្លឺមធ្យមនៃថ្នាក់បណ្តុះបណ្តាលនីមួយៗ៖ ថ្នាក់ដែលខ្សែនៅជិតគ្នានឹងច្រឡំគ្នា
+Label the points	ដាក់ស្លាកចំណុច
+Point {i} / {n} · label: {label}	ចំណុច {i} / {n} · ស្លាក៖ {label}
+Look at each point on high-resolution imagery and press its class.	មើលចំណុចនីមួយៗលើរូបភាពគុណភាពខ្ពស់ ហើយចុចថ្នាក់របស់វា។
+map	ផែនទី
+done	រួច
+Next unlabelled	ចំណុចបន្ទាប់ដែលគ្មានស្លាក
+All points are labelled — compute the accuracy.	ចំណុចទាំងអស់មានស្លាកហើយ — សូមគណនាភាពត្រឹមត្រូវ។
+Clear label	លុបស្លាក
+Show the map class (hint) — off for blind labelling	បង្ហាញថ្នាក់ផែនទី (ការណែនាំ) — បិទសម្រាប់ការដាក់ស្លាកដោយមិនមើល
+{name} is ready: choose a class for each cluster below.	{name} រួចរាល់៖ សូមជ្រើសរើសថ្នាក់សម្រាប់ក្រុមនីមួយៗខាងក្រោម។
+Apply class colours	ដាក់ពណ៌ថ្នាក់
+Draws each class in its colour from the class list (matched by name, else by id)	គូរថ្នាក់នីមួយៗតាមពណ៌របស់វាពីបញ្ជីថ្នាក់ (ផ្គូផ្គងតាមឈ្មោះ ឬលេខ)
+Sample design	ការរចនាគំរូ
+Expected accuracy / margin	ភាពត្រឹមត្រូវរំពឹងទុក / កម្រិតកំហុស
+Expected overall accuracy p	ភាពត្រឹមត្រូវសរុបរំពឹងទុក p
+Margin of error e (± of the accuracy estimate)	កម្រិតកំហុស e (± នៃការប៉ាន់ស្មានភាពត្រឹមត្រូវ)
+Min. per class	អប្បបរមាក្នុងមួយថ្នាក់
+Minimum points per class (Olofsson et al. 2014 suggest 50–100 for validation)	ចំណុចអប្បបរមាក្នុងមួយថ្នាក់ (Olofsson et al. 2014 ណែនាំ ៥០–១០០ សម្រាប់ការផ្ទៀងផ្ទាត់)
+Cochran n = z²·p·(1−p)/e² + 10% = {n} points	Cochran n = z²·p·(1−p)/e² + 10% = {n} ចំណុច
+Stratified random points: label each one below (Label the points), then compute accuracy	ចំណុចចៃដន្យតាមស្រទាប់៖ ដាក់ស្លាកចំណុចនីមួយៗខាងក្រោម (ដាក់ស្លាកចំណុច) រួចគណនាភាពត្រឹមត្រូវ
+{n} validation points: label them below.	ចំណុចផ្ទៀងផ្ទាត់ {n}៖ សូមដាក់ស្លាកខាងក្រោម។
+Export CSV	នាំចេញ CSV
+The error matrix and the accuracy figures, as a table	ម៉ាទ្រីសកំហុស និងតួលេខភាពត្រឹមត្រូវ ជាតារាង
+Each from → to change and its area, as a table	ការប្រែប្រួលពី → ទៅ នីមួយៗ និងផ្ទៃដីរបស់វា ជាតារាង
+Save the script as a .py file	រក្សាទុកស្គ្រីបជាឯកសារ .py
+Open a .py script	បើកស្គ្រីប .py
+API: what scripts can use	API៖ អ្វីដែលស្គ្រីបអាចប្រើបាន
+Undo last	មិនធ្វើវិញចុងក្រោយ
+Removes the last training polygon	លុបពហុកោណបណ្តុះបណ្តាលចុងក្រោយ
+Draw training areas of this class with the magic wand	គូរតំបន់បណ្តុះបណ្តាលនៃថ្នាក់នេះដោយដំបងវេទមន្ត
+RS Lab default (6 classes)	លំនាំដើម RS Lab (៦ ថ្នាក់)
+LULC level 1 (8 classes)	LULC កម្រិត ១ (៨ ថ្នាក់)
+Auto 7 (from ESA WorldCover)	ស្វ័យប្រវត្តិ ៧ (ពី ESA WorldCover)
+ESA WorldCover (11 classes)	ESA WorldCover (១១ ថ្នាក់)
+Cochran total, proportional to class area (recommended)	សរុប Cochran សមាមាត្រនឹងផ្ទៃដីថ្នាក់ (ណែនាំ)
+Cochran total, equal per class	សរុប Cochran ស្មើគ្នាក្នុងមួយថ្នាក់
+Fixed number per class	ចំនួនថេរក្នុងមួយថ្នាក់
+Hint	ការណែនាំ
+→ class	→ ថ្នាក់
+Spectrum	រលកពន្លឺ
+Colour	ពណ៌
+ID	លេខ
+Built-up	តំបន់សំណង់
+Rice / cropland	ស្រូវ / ដីដំណាំ
+Forest	ព្រៃឈើ
+Shrub / grassland	ព្រៃគុម្ពោត / វាលស្មៅ
+water (open, all year)	ទឹក (បើកចំហ ពេញមួយឆ្នាំ)
+flooded in the wet season, green in the dry: flooded forest / recession rice?	លិចទឹកនៅរដូវវស្សា បៃតងនៅរដូវប្រាំង៖ ព្រៃលិចទឹក / ស្រូវប្រាំង?
+flooded after the rains: wetland / seasonal water?	លិចទឹកក្រោយភ្លៀង៖ ដីសើម / ទឹកតាមរដូវ?
+bright, rough: built-up?	ភ្លឺ គ្រើម៖ តំបន់សំណង់?
+no vegetation: bare soil / sand?	គ្មានរុក្ខជាតិ៖ ដីទទេ / ខ្សាច់?
+bare in the dry season, green after the rains: crop / rice?	ទទេនៅរដូវប្រាំង បៃតងក្រោយភ្លៀង៖ ដំណាំ / ស្រូវ?
+low greenness: grass / open land?	ភាពបៃតងទាប៖ ស្មៅ / ដីវាល?
+green all year: tree crop / evergreen?	បៃតងពេញមួយឆ្នាំ៖ ដំណាំឈើ / ព្រៃស្រោង?
+leafless in the dry season: deciduous forest?	ជ្រុះស្លឹកនៅរដូវប្រាំង៖ ព្រៃរបោះ?
+medium greenness: shrubland?	ភាពបៃតងមធ្យម៖ ព្រៃគុម្ពោត?
+dense vegetation: forest?	រុក្ខជាតិក្រាស់៖ ព្រៃឈើ?
+rice?	ស្រូវ?
+Marker	សញ្ញាសម្គាល់
+Simple Fill	ការបំពេញធម្មតា
+Simple Line	បន្ទាត់ធម្មតា
+Simple Marker	សញ្ញាសម្គាល់ធម្មតា
+Solid Fill	ការបំពេញពណ៌ពេញ
+Line Pattern Fill	ការបំពេញលំនាំបន្ទាត់
+Point Pattern Fill	ការបំពេញលំនាំចំណុច
+Gradient Fill	ការបំពេញពណ៌ជម្រាល
+Shapeburst Fill	ការបំពេញពីគែមចូល
+Add symbol layer	បន្ថែមស្រទាប់និមិត្តសញ្ញា
+Remove symbol layer	ដកស្រទាប់និមិត្តសញ្ញាចេញ
+Unit	ឯកតា
+Sizes and widths are in points (1/72 inch)	ទំហំ និងទទឹងគិតជាពិន្ទុ (1/72 អ៊ីញ)
+Favorites — search symbols	ចំណូលចិត្ត — ស្វែងរកនិមិត្តសញ្ញា
+My Symbols	និមិត្តសញ្ញារបស់ខ្ញុំ
+Remove from my symbols	ដកចេញពីនិមិត្តសញ្ញារបស់ខ្ញុំ
+Advanced ▾	កម្រិតខ្ពស់ ▾
+Save Symbol…	រក្សាទុកនិមិត្តសញ្ញា…
+Keep this symbol in My Symbols, for any layer	រក្សាទុកនិមិត្តសញ្ញានេះក្នុង និមិត្តសញ្ញារបស់ខ្ញុំ សម្រាប់ស្រទាប់ណាមួយ
+Data-defined	កំណត់ដោយទិន្នន័យ
+Data-defined size and colors	ទំហំ និងពណ៌កំណត់ដោយទិន្នន័យ
+Layer Rendering	ការបង្ហាញស្រទាប់
+Blending mode	របៀបលាយ
+Invert colors	បញ្ច្រាសពណ៌
+Multiband color	ពណ៌ពហុប៊ែន
+Paletted/Unique values	ក្ដារពណ៌/តម្លៃតែមួយ
+Singleband pseudocolor (classes)	ពណ៌ក្លែងប៊ែនតែមួយ (ថ្នាក់)
+Paletted (the file's colors)	ក្ដារពណ៌ (ពណ៌របស់ឯកសារ)
+Hillshade	ស្រមោលភ្នំ
+Singleband pseudocolor	ពណ៌ក្លែងប៊ែនតែមួយ
+Needs three bands or more	ត្រូវការបីប៊ែន ឬច្រើនជាងនេះ
+Needs a band of a few whole-number values (classes)	ត្រូវការប៊ែនដែលមានតម្លៃចំនួនគត់តិចតួច (ថ្នាក់)
+Needs a color table in the file	ត្រូវការតារាងពណ៌ក្នុងឯកសារ
+Render type	ប្រភេទការបង្ហាញ
+No values: press Classify, or + to add one.	គ្មានតម្លៃ៖ ចុច ចាត់ថ្នាក់ ឬ + ដើម្បីបន្ថែម។
+A color for each value in the band	ពណ៌មួយសម្រាប់តម្លៃនីមួយៗក្នុងប៊ែន
+Add a value	បន្ថែមតម្លៃ
+Remove the selected value	ដកតម្លៃដែលបានជ្រើសចេញ
+Delete All	លុបទាំងអស់
+Color ramp: {name}	ជម្រាលពណ៌៖ {name}
+Diagrams	ដ្យាក្រាម
+Diagrams are drawn on a vector layer's features.	ដ្យាក្រាមគូរលើធាតុនៃស្រទាប់វ៉ិចទ័រ។
+Live update shows each change at once	ការធ្វើបច្ចុប្បន្នភាពភ្លាមៗ បង្ហាញការផ្លាស់ប្ដូរនីមួយៗភ្លាម
+Show or hide every class	បង្ហាញ ឬលាក់ថ្នាក់ទាំងអស់
+Draw this class	គូរថ្នាក់នេះ
+Classes again from the data	បង្កើតថ្នាក់ម្ដងទៀតពីទិន្នន័យ
+Add a class	បន្ថែមថ្នាក់
+Remove the selected class	ដកថ្នាក់ដែលបានជ្រើសចេញ
+Graduated classes come from their bounds: Classify makes them again	ថ្នាក់តាមកម្រិតកើតពីព្រំដែនរបស់វា៖ ចុច ចាត់ថ្នាក់ ដើម្បីបង្កើតឡើងវិញ
+Values without a class:	តម្លៃដែលគ្មានថ្នាក់៖
+Favorites	ចំណូលចិត្ត
+Project Home	ថតគម្រោង
+XYZ Tiles	ផ្ទាំង XYZ
+Add Folder… (to Favorites)	បន្ថែមថត… (ទៅចំណូលចិត្ត)
+Add Folder to Favorites	បន្ថែមថតទៅចំណូលចិត្ត
+Remove Folder from Favorites	ដកថតចេញពីចំណូលចិត្ត
+Filter files	ត្រងឯកសារ
+Double-click to add it to the map	ចុចពីរដងដើម្បីបន្ថែមទៅផែនទី
+Double-click to open the layout	ចុចពីរដងដើម្បីបើកប្លង់
+Add Layer to Project	បន្ថែមស្រទាប់ទៅគម្រោង
+Reading…	កំពុងអាន…
+Try again	សាកម្ដងទៀត
+{n} more not listed	{n} ទៀតមិនបានបង្ហាញ
+Pick a folder on this computer to browse it here	ជ្រើសថតមួយនៅលើកុំព្យូទ័រនេះ ដើម្បីរុករកវានៅទីនេះ
+This browser can't open local folders: use Chrome or Edge	កម្មវិធីរុករកនេះមិនអាចបើកថតក្នុងម៉ាស៊ីនបានទេ៖ សូមប្រើ Chrome ឬ Edge
+None yet: View › New Spatial Bookmark	មិនទាន់មាន៖ ទិដ្ឋភាព › ចំណាំទីតាំងថ្មី
+Save as Template (layout file)	រក្សាទុកជាគំរូ (ឯកសារប្លង់)
+Zoom to 100%	ពង្រីកទៅ ១០០%
+Raise Selected Items	លើកធាតុដែលបានជ្រើស
+Lower Selected Items	បន្ទាបធាតុដែលបានជ្រើស
+Bring Selected Items to Front	នាំធាតុដែលបានជ្រើសទៅខាងមុខ
+Send Selected Items to Back	បញ្ជូនធាតុដែលបានជ្រើសទៅខាងក្រោយ
+Lock Item	ចាក់សោធាតុ
+Unlock Item	ដោះសោធាតុ
+Items and Item Properties	ធាតុ និងលក្ខណៈធាតុ
+Select/Move Item	ជ្រើស/ផ្លាស់ទីធាតុ
+Move Item Content (pan and zoom the map in a frame)	ផ្លាស់ទីខ្លឹមសារធាតុ (រំកិល និងពង្រីកផែនទីក្នុងស៊ុម)
+Add Dynamic Text (page, date, scale…)	បន្ថែមអត្ថបទថាមវន្ត (ទំព័រ កាលបរិច្ឆេទ មាត្រដ្ឋាន…)
+Add Color Bar	បន្ថែមរបារពណ៌
+Items	ធាតុ
+Show this item	បង្ហាញធាតុនេះ
+No items yet: add them from the Toolbox on the left	មិនទាន់មានធាតុ៖ បន្ថែមពីប្រអប់ឧបករណ៍នៅខាងឆ្វេង
+Fill color	ពណ៌បំពេញ
+Not available for {platform}	មិនមានសម្រាប់ {platform}
+Automatic ({kind})	ស្វ័យប្រវត្តិ ({kind})
+Columns	ជួរឈរ
+Explore	រុករក
+Rows	ជួរដេក
+Select By Attributes	ជ្រើសរើសតាមលក្ខណៈ
+the web app	កម្មវិធីលើបណ្ដាញ (web)
+{name} has no package for {platform}. It is available for: {platforms}.	{name} មិនមានកញ្ចប់សម្រាប់ {platform} ទេ។ វាមានសម្រាប់៖ {platforms}។
+Sort Layers by Geometry (points, lines, polygons, rasters)	តម្រៀបស្រទាប់តាមធរណីមាត្រ (ចំណុច បន្ទាត់ ពហុកោណ រ៉ាស្ទ័រ)
+Sort Layers by Geometry	តម្រៀបស្រទាប់តាមធរណីមាត្រ
+Arrange Added Layers by Geometry	រៀបស្រទាប់ដែលបន្ថែមតាមធរណីមាត្រ
+A layer you add goes to the top of the layers of its kind: points over lines over polygons over rasters.	ស្រទាប់ដែលអ្នកបន្ថែម ទៅនៅលើគេបង្អស់នៃស្រទាប់ប្រភេទដូចគ្នា៖ ចំណុចនៅលើបន្ទាត់ បន្ទាត់នៅលើពហុកោណ ពហុកោណនៅលើរ៉ាស្ទ័រ។
+Tidy Added Layer Names	សម្អាតឈ្មោះស្រទាប់ដែលបន្ថែម
+A layer added from a file is named without its extension, with spaces for underscores and dashes, and a number when another layer has its name.	ស្រទាប់ដែលបន្ថែមពីឯកសារ ត្រូវដាក់ឈ្មោះដោយគ្មានកន្ទុយឯកសារ ប្ដូរ _ និង - ទៅជាដកឃ្លា ហើយថែមលេខ បើស្រទាប់ផ្សេងមានឈ្មោះដូចគ្នា។
+Toggle Arranging Added Layers by Geometry	បើក/បិទ ការរៀបស្រទាប់ដែលបន្ថែមតាមធរណីមាត្រ
+Toggle Tidying Added Layer Names	បើក/បិទ ការសម្អាតឈ្មោះស្រទាប់ដែលបន្ថែម
+Nearest neighbour	អ្នកជិតខាងជិតបំផុត (Nearest)
+Bilinear	ទ្វេលីនេអ៊ែរ (Bilinear)
+Color Rendering	ការបង្ហាញពណ៌
+Hue	ពណ៌លាំ (Hue)
+Grayscale	ពណ៌ប្រផេះ
+A dark basemap from a light one	ផែនទីមូលដ្ឋានងងឹត ពីផែនទីភ្លឺ
+Auto Style	រចនាប័ទ្មស្វ័យប្រវត្តិ
+Auto Style: categories by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ចំណាត់ថ្នាក់តាម {field}
+Auto Style: graduated colors by {field}	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ ពណ៌តាមកម្រិតតាម {field}
+Auto Style: a single symbol (no field to class by)	រចនាប័ទ្មស្វ័យប្រវត្តិ៖ និមិត្តសញ្ញាតែមួយ (គ្មានវាលសម្រាប់ចាត់ថ្នាក់)
+Auto Style: topographic {role}	រចនាស្វ័យប្រវត្តិ៖ ផែនទីសណ្ឋានដី {role}
+Topographic map: {n} layers styled	ផែនទីសណ្ឋានដី៖ បានរចនា {n} ស្រទាប់
+Topographic Map Style	រចនាផែនទីសណ្ឋានដី
+Topographic Sheet Index	សន្ទស្សន៍ផ្ទាំងផែនទីសណ្ឋានដី
+Swiss Colours	ពណ៌ស្វីស
+USGS-like Colours	ពណ៌បែប USGS
+Monochrome Print	បោះពុម្ពសខ្មៅ
+Style this layer in one click: roads, rivers, land cover, boundaries, places, schools, pagodas, contours or geology as a topographic map draws them, told by the layer's name; any other layer from its attributes (categories by a type or class, graduated colors by a number). Labels by a name. Undo puts the old style back. The arrow has more ways.	រចនាស្រទាប់នេះដោយចុចតែម្ដង៖ ផ្លូវ ទន្លេ គម្របដី ព្រំប្រទល់ ទីតាំង សាលារៀន វត្ត ខ្សែកម្រិតកម្ពស់ ឬភូគព្ភសាស្ត្រ តាមរបៀបផែនទីសណ្ឋានដី ដោយស្គាល់តាមឈ្មោះស្រទាប់ ហើយស្រទាប់ផ្សេងទៀតតាមលក្ខណៈរបស់វា (ប្រភេទតាមវាល type ឬ class ពណ៌កម្រិតតាមលេខ)។ ស្លាកតាមឈ្មោះ។ Undo ធ្វើឲ្យរចនាប័ទ្មចាស់ត្រឡប់មកវិញ។ ព្រួញមានជម្រើសច្រើនទៀត។
+This Layer by Its Attributes	ស្រទាប់នេះតាមលក្ខណៈរបស់វា
+Whole Map as a Topographic Map	ផែនទីទាំងមូលជាផែនទីសណ្ឋានដី
+Geology Poster	ផ្ទាំងរូបភាពភូគព្ភសាស្ត្រ
+California 1977 (white sheet)	កាលីហ្វ័រញ៉ា ១៩៧៧ (ក្រដាសស)
+British 1969 (grey sheet, degree ticks)	អង់គ្លេស ១៩៦៩ (ក្រដាសប្រផេះ សញ្ញាដឺក្រេ)
+Vintage Atlas (cream paper, sepia)	អាត្លាសបុរាណ (ក្រដាសពណ៌ក្រែម ពណ៌ត្នោតចាស់)
+Map Layout in a Classic Sheet Style	ប្លង់ផែនទីតាមរចនាប័ទ្មផ្ទាំងបុរាណ
+Contours From the Selected Raster	ខ្សែកម្រិតកម្ពស់ពីរ៉ាស្ទ័រដែលបានជ្រើស
+Sheet style	រចនាប័ទ្មផ្ទាំង
+KHGIS (panel)	KHGIS (ផ្ទាំងចំហៀង)
+Topographic map (Sat2Topo)	ផែនទីសណ្ឋានដី (Sat2Topo)
+Topographic map from the latest image	ផែនទីសណ្ឋានដីពីរូបភាពចុងក្រោយបំផុត
+As the Sat2Topo plugin: the latest clear Sentinel-2 image of the study area, its land cover learnt from ESA WorldCover (random forest, cleaned up, as polygons), contours, spot heights and relief from the Copernicus DEM, OpenStreetMap roads, rivers, villages, schools, health and pagodas for a province or district (and Overture's building footprints for a district: Google, Microsoft and OpenStreetMap), all styled as one topographic map	ដូចកម្មវិធីជំនួយ (Plugin) Sat2Topo៖ រូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុតនៃតំបន់សិក្សា គម្របដីរៀនពី ESA WorldCover (random forest សម្អាត និងជាពហុកោណ) ខ្សែកម្រិតកម្ពស់ ចំណុចកម្ពស់ និងរលាក់ដីពី Copernicus DEM ផ្លូវ ទន្លេ ភូមិ សាលារៀន មណ្ឌលសុខភាព និងវត្តពី OpenStreetMap សម្រាប់ខេត្ត ឬស្រុក (និងប្លង់អគារពី Overture សម្រាប់ស្រុក៖ Google, Microsoft និង OpenStreetMap) ហើយរចនាទាំងអស់ជាផែនទីសណ្ឋានដីតែមួយ
+Topographic map: looking for the latest clear Sentinel-2 image…	ផែនទីសណ្ឋានដី៖ កំពុងស្វែងរករូបភាព Sentinel-2 ច្បាស់ចុងក្រោយបំផុត…
+Topographic map: the image of {date} ({cloud}% cloud).	ផែនទីសណ្ឋានដី៖ រូបភាពថ្ងៃ {date} (ពពក {cloud}%)។
+No Sentinel-2 image of the area in the last five months: try another area.	គ្មានរូបភាព Sentinel-2 នៃតំបន់នេះក្នុងរយៈពេលប្រាំខែចុងក្រោយ៖ សូមសាកតំបន់ផ្សេង។
+ESA WorldCover has no tile over the area.	ESA WorldCover គ្មានផ្ទាំងលើតំបន់នេះទេ។
+The Copernicus DEM has no tile over the area: the map is made without contours and relief.	Copernicus DEM គ្មានផ្ទាំងលើតំបន់នេះទេ៖ ផែនទីត្រូវបានធ្វើដោយគ្មានខ្សែកម្រិតកម្ពស់ និងរលាក់ដី។
+Topographic map of {date} is ready: land cover, contours, relief and the map styled. Tab 6 makes its layout.	ផែនទីសណ្ឋានដីថ្ងៃ {date} រួចរាល់៖ គម្របដី ខ្សែកម្រិតកម្ពស់ រលាក់ដី និងរចនាផែនទី។ ផ្ទាំងទី ៦ បង្កើតប្លង់។
+Making the topographic map	កំពុងធ្វើផែនទីសណ្ឋានដី
+Province Atlas (a page a province)	អាត្លាសខេត្ត (មួយទំព័រមួយខេត្ត)
+Add Geology of Cambodia (2006)	បន្ថែមភូគព្ភសាស្ត្រកម្ពុជា (២០០៦)
+Spot Heights From the Selected Raster	ចំណុចកម្ពស់ពីរ៉ាស្ទ័រដែលបានជ្រើស
+The map is styled as one topographic map.	ផែនទីត្រូវបានរចនាជាផែនទីសណ្ឋានដីតែមួយ។
+Model library	បណ្ណាល័យម៉ូដែល
+The places the land cover model learnt from: each topographic map adds its place's training pixels, and the model is trained on every place's	ទីកន្លែងដែលម៉ូដែលគម្របដីបានរៀន៖ ផែនទីសណ្ឋានដីនីមួយៗបន្ថែមភីកសែលបណ្ដុះបណ្ដាលនៃទីកន្លែងរបស់វា ហើយម៉ូដែលត្រូវបានបណ្ដុះបណ្ដាលលើទីកន្លែងទាំងអស់
+Model library: {n} place(s): {list}. Kept {at}.	បណ្ណាល័យម៉ូដែល៖ {n} ទីកន្លែង៖ {list}។ រក្សាទុកនៅ {at}។
+Forget this place	បំភ្លេចទីកន្លែងនេះ
+The model library forgot {place}.	បណ្ណាល័យម៉ូដែលបានបំភ្លេច {place}។
+Reset library	កំណត់បណ្ណាល័យឡើងវិញ
+The model library is empty.	បណ្ណាល័យម៉ូដែលទទេ។
+Detect roads in the image	រកផ្លូវក្នុងរូបភាព
+Roads no map has yet, traced from the image: long narrow strips brighter or darker than both their sides. Best on sharp imagery (0.5 to 3 m: Google, Esri, drone); a 10 m image misses most	ផ្លូវដែលផែនទីមិនទាន់មាន គូសចេញពីរូបភាព៖ ឆ្នូតវែងតូចចង្អៀតភ្លឺ ឬងងឹតជាងសងខាង។ ល្អបំផុតលើរូបភាពច្បាស់ (០.៥ ដល់ ៣ ម៉ែត្រ៖ Google, Esri, ដ្រូន)៖ រូបភាព ១០ ម៉ែត្រខកខានភាគច្រើន
+{n} road line(s) traced.	បានគូសខ្សែផ្លូវ {n}។
+Detect Roads in the Selected Image	រកផ្លូវក្នុងរូបភាពដែលបានជ្រើស
+Symbol settings: outline, stroke style and size	ការកំណត់និមិត្តសញ្ញា៖ បន្ទាត់គែម របៀបបន្ទាត់ និងទំហំ
+No Line	គ្មានបន្ទាត់
+No outline round any class	គ្មានបន្ទាត់គែមជុំវិញថ្នាក់ណាមួយ
+Solid Line	បន្ទាត់ពេញ
+Stroke color	ពណ៌បន្ទាត់គែម
+Stroke style	របៀបបន្ទាត់គែម
+Stroke width	ទទឹងបន្ទាត់គែម
+Symbol (all classes)	និមិត្តសញ្ញា (គ្រប់ថ្នាក់)
+Symbol settings	ការកំណត់និមិត្តសញ្ញា
+No Brush	គ្មានការបំពេញ
+Horizontal	បន្ទាត់ផ្ដេក
+Vertical	បន្ទាត់បញ្ឈរ
+Cross	ក្រឡាចត្រង្គ
+B Diagonal	បន្ទាត់ទ្រេតថយក្រោយ
+F Diagonal	បន្ទាត់ទ្រេតទៅមុខ
+Diagonal X	ក្រឡាទ្រេត
+Dense 1	ចំណុចក្រាស់ ១
+Dense 2	ចំណុចក្រាស់ ២
+Dense 3	ចំណុចក្រាស់ ៣
+Dense 4	ចំណុចក្រាស់ ៤
+Dense 5	ចំណុចក្រាស់ ៥
+Dense 6	ចំណុចក្រាស់ ៦
+Dense 7	ចំណុចក្រាស់ ៧
+Fill style	របៀបបំពេញ
+Custom (symbol layers)	ផ្ទាល់ខ្លួន (ស្រទាប់និមិត្តសញ្ញា)
+No Pen	គ្មានបន្ទាត់គែម
+No outline	គ្មានបន្ទាត់គែម
+Mask	របាំង
+Cut other layers away round the letters, as QGIS's label mask	កាត់ស្រទាប់ផ្សេងចេញជុំវិញអក្សរ ដូចរបាំងស្លាករបស់ QGIS
+Enable mask	បើករបាំង
+Cut the layers below away round each label's letters.	កាត់ស្រទាប់នៅខាងក្រោមចេញជុំវិញអក្សរនៃស្លាកនីមួយៗ។
+A mask keeps lines under a label from running through its letters: contour numbers, road names over roads.	របាំងការពារមិនឲ្យបន្ទាត់នៅក្រោមស្លាករត់កាត់អក្សរ៖ លេខខ្សែកម្រិតកម្ពស់ ឈ្មោះផ្លូវលើផ្លូវ។
+Masked layers	ស្រទាប់ដែលត្រូវបាំង
+Bivariate Colors	ពណ៌ពីរអថេរ (Bivariate)
+Field 1 (across)	វាលទី ១ (ផ្ដេក)
+Field 2 (up)	វាលទី ២ (បញ្ឈរ)
+Equal Interval	ចន្លោះស្មើគ្នា
+Quantile	ក្វង់ទីល
+Natural Breaks (Jenks)	ការបែងចែកធម្មជាតិ (Jenks)
+Add Legend to Layout	បន្ថែមសញ្ញាសម្គាល់ទៅប្លង់
+Put this square of colours, with both fields named, on the last layout	ដាក់ការេពណ៌នេះ ព្រមទាំងឈ្មោះវាលទាំងពីរ លើប្លង់ចុងក្រោយ
+Bivariate Map	ផែនទីពីរអថេរ
+Bivariate Colors needs two numeric fields	ពណ៌ពីរអថេរ ត្រូវការវាលលេខពីរ
+Join style	របៀបតភ្ជាប់
+Round	មូល
+Miter	ជ្រុង
+Bevel	កាត់ជ្រុង
+Draw effects: outer glow	បែបផែន៖ ពន្លឺជុំវិញខាងក្រៅ
+Spread	ការរីករាលដាល
+Dashes	បន្ទាត់ដាច់ៗ
+Shadow	ស្រមោល
+Callouts	បន្ទាត់ចង្អុល
+A shadow under the text, as QGIS's label shadow	ស្រមោលនៅក្រោមអក្សរ ដូចស្រមោលស្លាករបស់ QGIS
+Lines from crowded labels back to their features, as QGIS's callouts	បន្ទាត់ពីស្លាកដែលចង្អៀតទៅកាន់លក្ខណៈរបស់វា ដូច callouts របស់ QGIS
+Draw drop shadow	គូរស្រមោល
+Offset X	រំកិល X
+Offset Y	រំកិល Y
+Draw callouts	គូរបន្ទាត់ចង្អុល
+Longest line	បន្ទាត់វែងបំផុត
+The line is drawn in the label's colour over its halo.	បន្ទាត់ត្រូវបានគូរជាពណ៌ស្លាក ពីលើរង្វង់ពន្លឺរបស់វា។
+Bomb–Soil Dot Map	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី
+Download Data and Build the Map	ទាញយកទិន្នន័យ ហើយបង្កើតផែនទី
+Build From the Loaded Layers	បង្កើតពីស្រទាប់ដែលបានផ្ទុក
+The Bomb–Soil Dot Map's data is still downloading	ទិន្នន័យផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី កំពុងទាញយកនៅឡើយ
+Bomb–Soil Dot Map: downloading the bombing sites and the soil fertility map…	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី៖ កំពុងទាញយកទីតាំងទម្លាក់គ្រាប់បែក និងផែនទីជីជាតិដី…
+Bomb–Soil Dot Map: {cells} cells, {tonnes} million tonnes	ផែនទីចំណុចគ្រាប់បែក–ជីជាតិដី៖ {cells} ក្រឡា, {tonnes} លានតោន
+the answer isn't text	ចម្លើយមិនមែនជាអត្ថបទ
+Select Item Here	ជ្រើសធាតុនៅទីនេះ
+Layout: Page	ប្លង់៖ ទំព័រ
+Custom	ផ្ទាល់ខ្លួន
+Width (mm)	ទទឹង (mm)
+Height (mm)	កម្ពស់ (mm)
+Page color	ពណ៌ទំព័រ
+White Page	ទំព័រស
+Orientation	ទិស
+{n} items · Alt-click an item to pick the one under it	{n} ធាតុ · Alt-ចុចលើធាតុ ដើម្បីជ្រើសធាតុនៅក្រោមវា
+Double-click or drag onto the map to add it	ចុចពីរដង ឬអូសទៅលើផែនទី ដើម្បីបន្ថែម
+Click to see its layers; drag onto the map to add them	ចុចដើម្បីមើលស្រទាប់របស់វា; អូសទៅលើផែនទី ដើម្បីបន្ថែមវា
+Lock layers	ចាក់សោស្រទាប់
+Keep the layers this frame shows now; the Layers panel no longer changes it	រក្សាស្រទាប់ដែលស៊ុមនេះបង្ហាញឥឡូវ ផ្ទាំងស្រទាប់លែងប្ដូរវាទៀត
+Map theme	ប្រធានបទផែនទី
+(none)	(គ្មាន)
+Follow a map theme (Layers panel › Map Themes); it wins over Lock layers	តាមប្រធានបទផែនទី (ផ្ទាំងស្រទាប់ › ប្រធានបទផែនទី) វាលើសការចាក់សោស្រទាប់
+Manage Map Themes	គ្រប់គ្រងប្រធានបទផែនទី
+Theme name	ឈ្មោះប្រធានបទ
+Add Theme	បន្ថែមប្រធានបទ
+Keep the layers shown now as a theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញជាប្រធានបទមួយ
+No themes yet: show the layers you want, then Add Theme	មិនទាន់មានប្រធានបទ៖ បង្ហាញស្រទាប់ដែលចង់បាន រួចចុច បន្ថែមប្រធានបទ
+Show this theme's layers	បង្ហាញស្រទាប់នៃប្រធានបទនេះ
+Replace	ជំនួស
+Keep the layers shown now in this theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញក្នុងប្រធានបទនេះ
+Remove Theme	លុបប្រធានបទ
+Floors	ជាន់
+× m	× ម៉ែត្រ
+A floor's height in metres	កម្ពស់មួយជាន់ គិតជាម៉ែត្រ
+Each feature's number of floors: its walls are floors × floor height high where the height field gives no number.	ចំនួនជាន់នៃធាតុនីមួយៗ៖ ជញ្ជាំងខ្ពស់ ចំនួនជាន់ × កម្ពស់មួយជាន់ ពេលវាលកម្ពស់គ្មានលេខ។
+Roof	ដំបូល
+Flat	រាបស្មើ
+Gable	ពីរជ្រុង
+Hip	បួនជ្រុង
+Pyramid	ពីរ៉ាមីត
+Shed	មួយជ្រុង
+Mansard	ម៉ង់សារ
+A pitched roof over the walls, as CityEngine's: gable, hip, pyramid, shed or mansard	ដំបូលទេរលើជញ្ជាំង ដូច CityEngine៖ ពីរជ្រុង បួនជ្រុង ពីរ៉ាមីត មួយជ្រុង ឬម៉ង់សារ
+Same for all	ដូចគ្នាទាំងអស់
+Each feature's roof from a field: gable, hip, pyramid, shed, mansard or flat (OSM's roof:shape values too)	ដំបូលនៃធាតុនីមួយៗពីវាលមួយ៖ gable, hip, pyramid, shed, mansard ឬ flat (តម្លៃ roof:shape របស់ OSM ក៏បាន)
+Pitch (°)	ជម្រាល (°)
+Height (m)	កម្ពស់ (ម៉ែត្រ)
+A fixed roof height above the walls instead of the pitch	កម្ពស់ដំបូលថេរលើជញ្ជាំង ជំនួសជម្រាល
+Ridge across	កំពូលដំបូលទទឹង
+The ridge runs along the short side	កំពូលដំបូលរត់តាមជ្រុងខ្លី
+Roof colour	ពណ៌ដំបូល
+Building types	ប្រភេទអគារ
+Buildings by type, as CityEngine rules: shophouse, villa, stilt house, house, pagoda, school, apartment, market, warehouse and government buildings each get their floors, roof and colours (English, Khmer or OSM building= values)	អគារតាមប្រភេទ ដូចច្បាប់ CityEngine៖ ផ្ទះល្វែង វីឡា ផ្ទះឈើលើសសរ ផ្ទះ វត្ត សាលារៀន អគារខ្ពស់ ផ្សារ ឃ្លាំង និងអគាររដ្ឋ នីមួយៗមានជាន់ ដំបូល និងពណ៌រៀងខ្លួន (តម្លៃជាអង់គ្លេស ខ្មែរ ឬ building= របស់ OSM)
+3D Models	គំរូ 3D
+None (markers)	គ្មាន (សញ្ញាសម្គាល់)
+Stand a 3D model on each point, as CityEngine's 3D symbols; tilt the map to see them in 3D	ដាក់គំរូ 3D លើចំណុចនីមួយៗ ដូចនិមិត្តសញ្ញា 3D របស់ CityEngine ផ្អៀងផែនទីដើម្បីមើលជា 3D
+Tree	ដើមឈើ
+Sugar palm	ដើមត្នោត
+Conifer	ស្រល់
+Bush	គុម្ពោត
+Street light	ភ្លើងបំភ្លឺផ្លូវ
+Power pole	បង្គោលភ្លើង
+Car	រថយន្ត
+Person	មនុស្ស
+Model by	គំរូតាម
+Height by	កម្ពស់តាម
+Turn by	បង្វិលតាម
+A height for every model instead of each one's usual height	កម្ពស់ដូចគ្នាសម្រាប់គំរូទាំងអស់ ជំនួសកម្ពស់ធម្មតារបស់វា
+The model's main colour: a crown's, a car's body	ពណ៌សំខាន់របស់គំរូ៖ ស្លឹកឈើ ឬតួរថយន្ត
+Import Model…	នាំចូលគំរូ…
+A .glb or .obj model of your own (Rupa 3D Studio's, SketchUp's, Blender's) on every point	គំរូ .glb ឬ .obj ផ្ទាល់ខ្លួន (ពី Rupa 3D Studio, SketchUp, Blender) លើចំណុចនីមួយៗ
+Import a 3D model	នាំចូលគំរូ 3D
+3D models	គំរូ 3D
+Make one in Rupa 3D Studio ↗	បង្កើតនៅ Rupa 3D Studio ↗
+Rice, cashew, palms and other Cambodian trees and crops: export a GLB, then Import Model	ស្រូវ ស្វាយចន្ទី ត្នោត និងដើមឈើ ដំណាំកម្ពុជាផ្សេងៗ៖ នាំចេញ GLB រួចចុច នាំចូលគំរូ
+{name}: {n} triangles	{name}៖ ត្រីកោណ {n}
+Use built-in models	ប្រើគំរូដែលមានស្រាប់
+Buildings in 3D from their fields	អគារ 3D ពីវាលរបស់វា
+Reads OpenStreetMap's, Overture's or CityJSON's fields: height, floors, base, roof shape, roof height and building type	អានវាលរបស់ OpenStreetMap, Overture ឬ CityJSON៖ កម្ពស់ ជាន់ មូលដ្ឋាន រាងដំបូល កម្ពស់ដំបូល និងប្រភេទអគារ
+Growth stage	ដំណាក់កាលលូតលាស់
+Age (years)	អាយុ (ឆ្នាំ)
+Growth (%)	ការលូតលាស់ (%)
+Growth by	ការលូតលាស់តាម
+Germination	ដុះពន្លក
+Leaf development	បែកស្លឹក
+Tillering	បែកគុម្ព
+Stem elongation	ដុះដើម
+Booting	ពពោះ
+Flowering	ចេញផ្កា
+Milk (green grains)	ទឹកដោះ (គ្រាប់ខៀវ)
+Mature (golden)	ទុំ (ពណ៌មាស)
+Stubble after harvest	ជញ្ជ្រាំងក្រោយច្រូត
+Rice	ស្រូវ
+Cashew	ស្វាយចន្ទី
+Mango	ស្វាយ
+Tamarind	អំពិល
+Coconut	ដូង
+Pine	ស្រល់
+Cassava	ដំឡូងមី
+Bok choy	ស្ពៃចង្កឹះ
+Palm (simple)	ត្នោត (សាមញ្ញ)
+Planting Points	ចំណុចដាំដុះ
+Plants in rows inside fields and orchards	ដំណាំជាជួរក្នុងស្រែ និងចម្ការ
+Points only	តែចំណុច
+Spacing (m)	គម្លាត (ម៉ែត្រ)
+Rows (m)	ជួរ (ម៉ែត្រ)
+Staggered rows (triangular planting)	ជួរឆ្លាស់ (ដាំរាងត្រីកោណ)
+Rows run along each field's longest side.	ជួររត់តាមជ្រុងវែងបំផុតនៃស្រែនីមួយៗ។
+Their own 3D shapes (CityGML, CityJSON)	រាង 3D ផ្ទាល់របស់វា (CityGML, CityJSON)
+Each object stands with its walls and roofs as the city model has them, instead of an extruded footprint	វត្ថុនីមួយៗឈរជាមួយជញ្ជាំង និងដំបូលដូចក្នុងគំរូទីក្រុង ជំនួសឲ្យប្លង់ដែលលើកឡើង
+Plant	ដំណាំ
+Align Left	តម្រឹមឆ្វេង
+Align Centre	តម្រឹមកណ្ដាល
+Align Right	តម្រឹមស្ដាំ
+Align Top	តម្រឹមលើ
+Align Middle	តម្រឹមពាក់កណ្ដាល
+Align Bottom	តម្រឹមក្រោម
+Distribute Horizontally	ចែកស្មើតាមទទឹង
+Distribute Vertically	ចែកស្មើតាមបណ្ដោយ
+Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc to stop	អូសស៊ុមផែនទីដើម្បីរំកិលផែនទី កង់កណ្ដុរដើម្បីពង្រីក ធាតុផ្សេងៗនៅនឹង · Esc ដើម្បីឈប់
+{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom	{w} × {h} មម · {zoom}% · អូសដើម្បីផ្លាស់ទី (Alt: មិនស្អិត), Shift ឬ Ctrl ចុចដើម្បីជ្រើសបន្ថែម, អូសលើទំព័រដើម្បីជ្រើសជាប្រអប់, Alt ចុច: ធាតុខាងក្រោម, អូសកណ្ដុរកណ្ដាលដើម្បីរំកិល, កង់ដើម្បីពង្រីក
+Add Area to Map	បន្ថែមតំបន់ទៅផែនទី
+Adds the study area's boundary to the map as an outlined layer, and zooms to it	បន្ថែមព្រំដែនតំបន់សិក្សាទៅផែនទីជាស្រទាប់គូសបន្ទាត់ ហើយពង្រីកទៅវា
+{name} is on the map.	{name} បាននៅលើផែនទីហើយ។
+A finished layout of the map view: pick a style, then Make Layout.	ប្លង់ផែនទីរួចរាល់ពីផែនទីដែលកំពុងបង្ហាញ៖ ជ្រើសរចនាប័ទ្មមួយ រួចចុច បង្កើតប្លង់។
+Accent colour	ពណ៌សំខាន់
+After the 1969 Geological Map of the British Islands: a grey-white sheet with degree ticks.	តាមផែនទីភូគព្ភសាស្ត្រកោះអង់គ្លេស ឆ្នាំ១៩៦៩៖ សន្លឹកពណ៌សប្រផេះ មានសញ្ញាដឺក្រេជុំវិញ។
+After the 1977 Geologic Map of California: a white sheet in dark brown ink.	តាមផែនទីភូគព្ភសាស្ត្ររដ្ឋកាលីហ្វ័រញ៉ា ឆ្នាំ១៩៧៧៖ សន្លឹកពណ៌ស ទឹកខ្មៅពណ៌ត្នោតចាស់។
+An old atlas sheet: cream paper, sepia ink and a graticule with ticks.	សន្លឹកអាត្លាសចាស់៖ ក្រដាសពណ៌ក្រែម ទឹកខ្មៅពណ៌ត្នោតស៊ីពៀ និងក្រឡាចត្រង្គរយៈទទឹងរយៈបណ្តោយ។
+Arrangement	ការរៀបចំ
+Auto Layout	ប្លង់ស្វ័យប្រវត្តិ
+Auto Layout…	ប្លង់ស្វ័យប្រវត្តិ…
+Auto Layout (finished layouts in several styles)	ប្លង់ស្វ័យប្រវត្តិ (ប្លង់រួចរាល់ច្រើនរចនាប័ទ្ម)
+British Sheet	សន្លឹកបែបអង់គ្លេស
+California Sheet	សន្លឹកបែបកាលីហ្វ័រញ៉ា
+Make Layout	បង្កើតប្លង់
+Make a finished map layout of the map view in one of several styles	បង្កើតប្លង់ផែនទីរួចរាល់ពីផែនទីដែលកំពុងបង្ហាញ តាមរចនាប័ទ្មមួយក្នុងចំណោមរចនាប័ទ្មជាច្រើន
+Map layout made: Layout › Export to save it as PDF or an image.	បានបង្កើតប្លង់ផែនទី៖ ប្លង់ › នាំចេញ ដើម្បីរក្សាទុកជា PDF ឬរូបភាព។
+Map prepared with KHGIS	ផែនទីរៀបចំដោយ KHGIS
+Page Size	ទំហំទំព័រ
+Replace the open layout	ជំនួសប្លង់ដែលកំពុងបើក
+Style's own	ពណ៌របស់រចនាប័ទ្ម
+Subtitle	ចំណងជើងរង
+The active layer and the map's area	ស្រទាប់សកម្ម និងតំបន់របស់ផែនទី
+Try styles one after another without piling up layouts; one undo brings the old one back	សាករចនាប័ទ្មម្តងមួយៗ ដោយមិនបង្កើតប្លង់ច្រើនពេក។ ការមិនធ្វើវិញម្តង នឹងនាំប្លង់ចាស់មកវិញ
+Vintage Atlas	អាត្លាសបុរាណ
+Where the locator, north arrow, legend and scale bar sit on the map	ទីតាំងផែនទីទីតាំង ព្រួញទិសខាងជើង តារាងសម្គាល់ និងរបាររង្វាស់ នៅលើផែនទី
+Best for this map	ល្អបំផុតសម្រាប់ផែនទីនេះ
+Locator top left, legend bottom left	ផែនទីទីតាំងនៅខាងលើឆ្វេង តារាងសម្គាល់នៅខាងក្រោមឆ្វេង
+Mirrored: locator top right	បញ្ច្រាស៖ ផែនទីទីតាំងនៅខាងលើស្តាំ
+Legend bottom right	តារាងសម្គាល់នៅខាងក្រោមស្តាំ
+Legend top left	តារាងសម្គាល់នៅខាងលើឆ្វេង
+Fit the map	តាមរាងផែនទី
+QGIS\nLayout	ប្លង់\nQGIS
+Ribbon\nLayout	ប្លង់\nរីបោន
+Flat Map (2D)	ផែនទីរាបស្មើ (2D)
+Globe (Global Scene)	ពិភពលោក (ទិដ្ឋភាពសកល)
+Local Scene	ទិដ្ឋភាពតំបន់
+The map laid flat (Web Mercator).	ផែនទីលាតរាបស្មើ (Web Mercator)។
+The whole Earth as a 3D globe in space.	ផែនដីទាំងមូលជាពិភពលោក 3D នៅក្នុងលំហ។
+A flat scene centred on the view (azimuthal equidistant).	ទិដ្ឋភាពរាបស្មើ ដែលមានចំណុចកណ្តាលនៅកណ្តាលផែនទីដែលកំពុងមើល (azimuthal equidistant)។
+Menus, toolbars and docked panels, as QGIS has them.	ម៉ឺនុយ របារឧបករណ៍ និងផ្ទាំងភ្ជាប់ ដូច QGIS។
+Tabs of large buttons (this layout).	ផ្ទាំងប៊ូតុងធំៗ (ប្លង់នេះ)។
+Map View: 2D, Globe or Local Scene	ទិដ្ឋភាពផែនទី៖ 2D ពិភពលោក ឬទិដ្ឋភាពតំបន់
+Globe: Global Scene (again for the flat map)	ពិភពលោក៖ ទិដ្ឋភាពសកល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
+Local Scene: flat, centred on the view (again for the flat map)	ទិដ្ឋភាពតំបន់៖ រាបស្មើ នៅកណ្តាលផែនទីដែលកំពុងមើល (ចុចម្តងទៀតសម្រាប់ផែនទីរាបស្មើ)
+Map view (flat, globe or local scene) and celestial body: {body}	ទិដ្ឋភាពផែនទី (រាបស្មើ ពិភពលោក ឬទិដ្ឋភាពតំបន់) និងរូបកាយសេឡេស្ទាល៖ {body}
+3D Models (Place Trees, Crops and Rupa 3D Models)	ម៉ូដែល 3D (ដាក់ដើមឈើ ដំណាំ និងម៉ូដែល Rupa 3D)
+3D Models: Place Models on the Map	ម៉ូដែល 3D៖ ដាក់ម៉ូដែលលើផែនទី
+3D Models: place trees, crops and Rupa 3D models	ម៉ូដែល 3D៖ ដាក់ដើមឈើ ដំណាំ និងម៉ូដែល Rupa 3D
+3D\nModels	ម៉ូដែល\n3D
+A .glb or .obj model (Rupa 3D Studio's Export › GLB, SketchUp's, Blender's), placed by clicking	ម៉ូដែល .glb ឬ .obj (នាំចេញ › GLB ពី Rupa 3D Studio, SketchUp, Blender) ដាក់ដោយការចុច
+Choose an area and a model, then click the map to stand the model there. Tilt the map to see them in 3D.	ជ្រើសតំបន់ និងម៉ូដែល រួចចុចលើផែនទី ដើម្បីដាក់ម៉ូដែលនៅទីនោះ។ ផ្អៀងផែនទី ដើម្បីមើលជា 3D។
+Click the Map to Place: {what}	ចុចលើផែនទី ដើម្បីដាក់៖ {what}
+Every model this tall, instead of each one's usual height	ម៉ូដែលទាំងអស់មានកម្ពស់នេះ ជំនួសកម្ពស់ធម្មតារបស់វា
+Fill Fields with the Model	បំពេញក្បាលដីដោយម៉ូដែល
+Fills every polygon of the active layer (none are selected)	បំពេញពហុកោណទាំងអស់នៃស្រទាប់សកម្ម (មិនបានជ្រើសណាមួយ)
+Fills the selected polygons of the active layer	បំពេញពហុកោណដែលបានជ្រើស នៃស្រទាប់សកម្ម
+From Rupa 3D Studio	ពី Rupa 3D Studio
+Go to the Area	ទៅកាន់តំបន់
+Import a Model File…	នាំចូលឯកសារម៉ូដែល…
+In Rupa 3D, Export › GLB, then import the file here.	ក្នុង Rupa 3D ចុច នាំចេញ › GLB រួចនាំចូលឯកសារនៅទីនេះ។
+Looking for models Rupa sent…	កំពុងរកម៉ូដែលដែល Rupa បានផ្ញើ…
+Make trees, rice, crops and objects there, then send or export them here	បង្កើតដើមឈើ ស្រូវ ដំណាំ និងវត្ថុនៅទីនោះ រួចផ្ញើ ឬនាំចេញមកទីនេះ
+None yet. In Rupa 3D, use Export › Send to Cambodia 3D and KHGIS, then Refresh.	មិនទាន់មានទេ។ ក្នុង Rupa 3D ចុច នាំចេញ › ផ្ញើទៅ Cambodia 3D និង KHGIS រួចចុច ផ្ទុកឡើងវិញ។
+On the map	នៅលើផែនទី
+Open Rupa 3D ↗	បើក Rupa 3D ↗
+Place 3D models on the map by clicking: Rupa 3D Studio's trees and crops, the built-in ones, or a model of your own.	ដាក់ម៉ូដែល 3D លើផែនទីដោយការចុច៖ ដើមឈើ និងដំណាំរបស់ Rupa 3D Studio ម៉ូដែលស្រាប់ ឬម៉ូដែលផ្ទាល់ខ្លួន។
+Add this model to the 3D Models layer and click the map to place it	បន្ថែមម៉ូដែលនេះទៅស្រទាប់ ម៉ូដែល 3D រួចចុចលើផែនទីដើម្បីដាក់វា
+Reading the model…	កំពុងអានម៉ូដែល…
+Select a polygon layer (fields, orchards) in the Layers panel first	សូមជ្រើសស្រទាប់ពហុកោណ (ស្រែ ចម្ការ) ក្នុងផ្ទាំងស្រទាប់ជាមុនសិន
+Size and Turn	ទំហំ និងការបង្វិល
+Stop Placing	ឈប់ដាក់
+Turn	បង្វិល
+View in 3D	មើលជា 3D
+Zoom to the area chosen, its outline on the map	ពង្រីកទៅតំបន់ដែលបានជ្រើស ដោយបង្ហាញព្រំរបស់វាលើផែនទី
+{n} models on this layer. Undo takes the last one back.	មានម៉ូដែល {n} លើស្រទាប់នេះ។ មិនធ្វើវិញ នឹងដកម៉ូដែលចុងក្រោយចេញ។
+{n} models planted.	បានដាំម៉ូដែល {n}។
+Trees and crops (as Rupa 3D grows them)	ដើមឈើ និងដំណាំ (ដូចដែល Rupa 3D ដាំ)
+Simple models	ម៉ូដែលសាមញ្ញ
+Place It	ដាក់វា
+Place on the Map	ដាក់លើផែនទី
+Another	មួយទៀត
+Another tree of the same design	ដើមមួយទៀតនៃការរចនាដដែល
+Bark	សំបកឈើ
+Branching	ការបែកមែក
+Design Your Own (as in Rupa 3D)	រចនាដោយខ្លួនឯង (ដូចក្នុង Rupa 3D)
+Fruit	ផ្លែ
+Gnarliness	ភាពកោងវៀចនៃមែក
+Leaf density	ដង់ស៊ីតេស្លឹក
+Leaf size	ទំហំស្លឹក
+Leaves	ស្លឹក
+Add this design to the 3D Models layer and click the map to place it	បន្ថែមការរចនានេះទៅស្រទាប់ ម៉ូដែល 3D រួចចុចលើផែនទីដើម្បីដាក់វា
+Rice, palms and crops grow as they do: their growth and seed change them.	ស្រូវ ដើមត្នោត/ដូង និងដំណាំ ដុះតាមធម្មជាតិរបស់វា៖ ការលូតលាស់ និង Seed ផ្លាស់ប្តូរវា។
+Seed	Seed (លេខចៃដន្យ)
+Species' own	ពណ៌របស់ប្រភេទនេះ
+Use This Design	ប្រើការរចនានេះ
+{name}: {e}	{name}៖ {e}
+{n} triangles, {h} m tall. Drag the picture to turn it.	ត្រីកោណ {n} កម្ពស់ {h} m។ អូសរូបភាពដើម្បីបង្វិលវា។
+{n} triangles: more than {max} a model may have. Fewer branches or leaves.	ត្រីកោណ {n}៖ លើសពី {max} ដែលម៉ូដែលមួយអាចមាន។ សូមបន្ថយមែក ឬស្លឹក។
+{plant} design	ការរចនា {plant}
+Sun	ព្រះអាទិត្យ
+Moon	ព្រះច័ន្ទ
+Mercury	ភពពុធ
+Venus	ភពសុក្រ
+Mars	ភពអង្គារ
+Jupiter	ភពព្រហស្បតិ៍
+Saturn	ភពសៅរ៍
+Uranus	ភពអ៊ុយរ៉ានុស
+Neptune	ភពណិបទូន
+More Models	ម៉ូដែលផ្សេងទៀត
+Fill Fields	បំពេញក្បាលដី
+{name}: {n} triangles, {h} m tall. Click the map to place it.	{name}៖ ត្រីកោណ {n} កម្ពស់ {h} m។ ចុចលើផែនទីដើម្បីដាក់វា។
+Tilt the map so the models stand up, and turn on Orbit: drag the map to see them from any side	ផ្អៀងផែនទីឲ្យម៉ូដែលឈរឡើង ហើយបើកគោចរ៖ អូសផែនទីដើម្បីមើលវាពីគ្រប់ទិស
+Tilt: more 3D (hold to keep tilting)	ផ្អៀង៖ 3D ច្រើនជាង (សង្កត់ដើម្បីផ្អៀងបន្ត)
+Tilt: flatter (hold to keep tilting)	ផ្អៀង៖ រាបស្មើជាង (សង្កត់ដើម្បីផ្អៀងបន្ត)
+Turn left (hold to keep turning)	បង្វិលទៅឆ្វេង (សង្កត់ដើម្បីបង្វិលបន្ត)
+Turn right (hold to keep turning)	បង្វិលទៅស្តាំ (សង្កត់ដើម្បីបង្វិលបន្ត)
+Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again.	គោចរកំពុងបើក៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល។ ចុចដើម្បីរំកិលផែនទីវិញ។
+Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side	គោចរ៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល ដើម្បីមើលម៉ូដែល 3D ពីគ្រប់ទិស
+Extensions…	ផ្នែកបន្ថែម…
+File name. The QGIS project inside finds its layers by this name, so keep it after downloading.	ឈ្មោះឯកសារ។ គម្រោង QGIS ខាងក្នុងរកស្រទាប់របស់វាតាមឈ្មោះនេះ ដូច្នេះសូមរក្សាឈ្មោះនេះបន្ទាប់ពីទាញយក។
+Whole Cambodia	កម្ពុជាទាំងមូល
+Map extent	វិសាលភាពផែនទី
+Draw a box	គូរប្រអប់
+One of Cambodia's 2024 provinces, districts or communes, bundled	ខេត្ត ស្រុក ឬឃុំណាមួយរបស់កម្ពុជាឆ្នាំ២០២៤ (មានស្រាប់)
+The national boundary, the Tonle Sap inside it	ព្រំដែនជាតិ រួមទាំងបឹងទន្លេសាប
+What the map shows now	អ្វីដែលផែនទីកំពុងបង្ហាញ
+Drag a box on the map, or type its corners	អូសប្រអប់លើផែនទី ឬវាយកូអរដោនេជ្រុងរបស់វា
+A polygon layer of your own: its outline	ស្រទាប់ពហុកោណរបស់អ្នក៖ វណ្ឌវង្ករបស់វា
+Pan and zoom the map to the area; the images cover what it shows.	រំកិល និងពង្រីកផែនទីទៅតំបន់ ហើយរូបភាពនឹងគ្របដណ្ដប់អ្វីដែលវាបង្ហាញ។
+Drag a box on the map…	អូសប្រអប់លើផែនទី…
+Draw on the Map	គូរលើផែនទី
+Then drag a box on the map; Esc cancels	បន្ទាប់មកអូសប្រអប់លើផែនទី ចុច Esc ដើម្បីបោះបង់
+Use the Map Extent	ប្រើវិសាលភាពផែនទី
+Cut the images to the boundary, not just its box	កាត់រូបភាពតាមព្រំដែន មិនមែនត្រឹមប្រអប់របស់វាទេ
+Draw a box on the map, or type its west, south, east and north.	គូរប្រអប់លើផែនទី ឬវាយខាងលិច ខាងត្បូង ខាងកើត និងខាងជើងរបស់វា។
+{w}°, {s}° to {e}°, {n}°	{w}°, {s}° ដល់ {e}°, {n}°
+Zoom to Area	ពង្រីកទៅតំបន់
+Imagery and dates	រូបភាព និងកាលបរិច្ឆេទ
+Search and pick a date	ស្វែងរក ហើយជ្រើសកាលបរិច្ឆេទ
+Finds the dates with images of the study area, clearest first	រកកាលបរិច្ឆេទដែលមានរូបភាពនៃតំបន់សិក្សា ច្បាស់បំផុតមុន
+Searching…	កំពុងស្វែងរក…
+Click a date to pick it (the clearest are first).	ចុចកាលបរិច្ឆេទមួយដើម្បីជ្រើសវា (ច្បាស់បំផុតនៅខាងលើ)។
+Pick a date above first.	សូមជ្រើសកាលបរិច្ឆេទខាងលើជាមុនសិន។
+Next: 2 Enhance to look at the image, or 3 Classify.	បន្ទាប់៖ ២ ធ្វើឲ្យប្រសើរ ដើម្បីមើលរូបភាព ឬ ៣ ចាត់ថ្នាក់។
+Or: a multi-season stack	ឬ៖ រូបភាពច្រើនរដូវ
+Drag a box on the map for LEE RS Lab's study area · Esc cancels	អូសប្រអប់លើផែនទីសម្រាប់តំបន់សិក្សារបស់ LEE RS Lab · Esc ដើម្បីបោះបង់
+Natural colour	ពណ៌ធម្មជាតិ
+Colour infrared	អ៊ីនហ្វ្រារ៉េដពណ៌
+Agriculture	កសិកម្ម
+Urban	ទីក្រុង
+Land/water	ដី/ទឹក
+Season	រដូវ
+3D	3D
+Image and band combination	រូបភាព និងបន្សំប៊ែន
+No image yet: download one in 1 Data.	មិនទាន់មានរូបភាពទេ៖ ទាញយកមួយនៅ 1 ទិន្នន័យ។
+Spectral indices and band math	សន្ទស្សន៍វិសាលគម និងគណិតប៊ែន
+Filters and PCA	តម្រង និង PCA
+Adds layers to the image's bands, ready to classify in 3 Classify.	បន្ថែមស្រទាប់ទៅលើប៊ែនរបស់រូបភាព ត្រៀមសម្រាប់ចាត់ថ្នាក់នៅ 3 ចាត់ថ្នាក់។
+Image and classes	រូបភាព និងថ្នាក់
+The computer groups the pixels; then you name each group.	កុំព្យូទ័របែងចែកភីកសែលជាក្រុម បន្ទាប់មកអ្នកដាក់ឈ្មោះក្រុមនីមួយៗ។
+Unsupervised: K-means or ISODATA	មិនណែនាំ៖ K-means ឬ ISODATA
+Supervised: training data	មានណែនាំ៖ ទិន្នន័យហ្វឹកហាត់
+Supervised: classify	មានណែនាំ៖ ចាត់ថ្នាក់
+Classified map: areas and names	ផែនទីចាត់ថ្នាក់៖ ផ្ទៃក្រឡា និងឈ្មោះ
+Accuracy and clean-up	ភាពត្រឹមត្រូវ និងការសម្អាត
+Two maps: before and after	ផែនទីពីរ៖ មុន និងក្រោយ
+Two classified maps of the same place (or two images, for differencing).	ផែនទីចាត់ថ្នាក់ពីរនៃទីតាំងតែមួយ (ឬរូបភាពពីរ សម្រាប់ការដករូបភាព)។
+Needs two layers: classify two dates in 3 Classify, or download two land cover maps in 1 Data.	ត្រូវការស្រទាប់ពីរ៖ ចាត់ថ្នាក់កាលបរិច្ឆេទពីរនៅ 3 ចាត់ថ្នាក់ ឬទាញយកផែនទីគម្របដីពីរនៅ 1 ទិន្នន័យ។
+From → to: what became what	ពី → ទៅ៖ អ្វីប្រែជាអ្វី
+{a}: unchanged, {ha} ha	{a}៖ មិនប្រែប្រួល {ha} ហិកតា
+{a} → {b}: {ha} ha	{a} → {b}៖ {ha} ហិកតា
+Script: an example or your own	ស្គ្រីប៖ ឧទាហរណ៍ ឬរបស់អ្នកផ្ទាល់
+{date}, cloud {c}%, {n} tile(s), covers {p}%	{date}, ពពក {c}%, {n} ផ្ទាំង, គ្របដណ្ដប់ {p}%
+{date}, {n} tile(s), covers {p}%	{date}, {n} ផ្ទាំង, គ្របដណ្ដប់ {p}%
+Only part of the study area: the next clearest dates fill the rest when you download (or set Dates in the composite above 1 for a median)	គ្របដណ្ដប់តែផ្នែកខ្លះនៃតំបន់សិក្សា៖ ពេលទាញយក កាលបរិច្ឆេទច្បាស់បន្ទាប់នឹងបំពេញផ្នែកដែលនៅសល់ (ឬកំណត់ចំនួនកាលបរិច្ឆេទក្នុងរូបផ្សំលើសពី 1 ដើម្បីគណនាមធ្យមភាគ median)
+{date} covers {p}% of the area: {others} fill the rest.	{date} គ្របដណ្ដប់ {p}% នៃតំបន់៖ {others} បំពេញផ្នែកដែលនៅសល់។
+Projects (KHGIS, QGIS, GeoPackage, GeoLibre) and JSON data	គម្រោង (KHGIS, QGIS, GeoPackage, GeoLibre) និងទិន្នន័យ JSON
+2 Samples	2 គំរូ
+3 Label	3 ដាក់ស្លាក
+3×3 majority filter	តម្រងភាគច្រើន 3×3
+4 Classify	4 ចាត់ថ្នាក់
+5 Signatures	5 ហត្ថលេខាវិសាលគម
+Address	អាសយដ្ឋាន
+Adjusted (ha)	កែតម្រូវ (ហិកតា)
+Agreement with WorldCover {oa}, kappa {kappa}, macro F1 {f1} ({n} held-out pixels)	ភាពស៊ីគ្នាជាមួយ WorldCover {oa}, kappa {kappa}, macro F1 {f1} ({n} ភីកសែលទុកសម្រាប់ផ្ទៀងផ្ទាត់)
+Algorithm	ក្បួនដោះស្រាយ
+Area-adjusted (Olofsson et al. 2014): overall accuracy {oa}	កែតម្រូវតាមផ្ទៃ (Olofsson et al. 2014)៖ ភាពត្រឹមត្រូវរួម {oa}
+Area-adjusted accuracy skipped	រំលងភាពត្រឹមត្រូវកែតម្រូវតាមផ្ទៃ
+Auto LULC	LULC ស្វ័យប្រវត្តិ
+Automated LULC (no labelling)	LULC ស្វ័យប្រវត្តិ (មិនបាច់ដាក់ស្លាក)
+Automated LULC is in.	LULC ស្វ័យប្រវត្តិបានបញ្ចូលហើយ។
+Band importance	សារៈសំខាន់នៃប៊ែន
+Barren	ដីទំនេរ
+Boundary smoothing passes	ចំនួនជុំធ្វើព្រំដែនឱ្យរលោង
+Build Stack	បង្កើតស្តាក
+Build the stack first (1 Data).	បង្កើតស្តាកជាមុនសិន (1 ទិន្នន័យ)។
+Build the stack on Earth Engine	បង្កើតស្តាកនៅលើ Earth Engine
+Built-up, bare and burnt	សំណង់ ដីទទេ និងតំបន់ឆេះ
+CART	CART
+Cascade K-Means	Cascade K-Means
+Change between two years	បម្រែបម្រួលរវាងពីរឆ្នាំ
+Changed: {ha} ha of {total} ha ({pct}%)	បានប្រែប្រួល៖ {ha} ហិកតា ក្នុងចំណោម {total} ហិកតា ({pct}%)
+Classified: overall accuracy {oa}%, kappa {kappa}.	បានចាត់ថ្នាក់៖ ភាពត្រឹមត្រូវរួម {oa}%, kappa {kappa}។
+Classifiers compared	ប្រៀបធៀបវិធីចាត់ថ្នាក់
+Classify first (4 Classify or Auto LULC): the map is made of the class map.	ចាត់ថ្នាក់ជាមុនសិន (4 ចាត់ថ្នាក់ ឬ LULC ស្វ័យប្រវត្តិ)៖ ផែនទីធ្វើពីផែនទីថ្នាក់។
+Classify on Earth Engine	ចាត់ថ្នាក់នៅលើ Earth Engine
+Cleaning	សម្អាត
+Cloud (%)	ពពក (%)
+Clusters	ចង្កោម
+Compare the four classifiers	ប្រៀបធៀបវិធីចាត់ថ្នាក់ទាំងបួន
+Composite	រូបភាពផ្សំ
+Compute Signatures	គណនាហត្ថលេខាវិសាលគម
+Computed on Google Earth Engine: Copernicus Sentinel-1/2 (ESA), Landsat (USGS/NASA), ESA WorldCover, NASADEM, Google Satellite Embedding. After the GEE LULC Toolkit plugin by YAM Sarath, Geoinformatics and Research Lab, RUPP.	គណនានៅលើ Google Earth Engine៖ Copernicus Sentinel-1/2 (ESA), Landsat (USGS/NASA), ESA WorldCover, NASADEM, Google Satellite Embedding។ ផ្អែកលើកម្មវិធីជំនួយ GEE LULC Toolkit របស់ យាំ សារដ្ឋ ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ សភូមិន្ទភ្នំពេញ។
+Connect the GEE bridge	ភ្ជាប់ស្ពាន GEE
+Connected: Earth Engine {ee}, project {project}	បានភ្ជាប់៖ Earth Engine {ee}, គម្រោង {project}
+Create Sample Points	បង្កើតចំណុចគំរូ
+Create the points	បង្កើតចំណុច
+Create the sample points first (2 Samples).	បង្កើតចំណុចគំរូជាមុនសិន (2 គំរូ)។
+Dry/wet percentiles (P20, P80)	ភាគរយរដូវប្រាំង/វស្សា (P20, P80)
+Each class's mean value in every band at its points, and how well each pair of classes is told apart (Jeffries-Matusita: 0 none, 2 fully; under 1.9 is worth a look).	តម្លៃមធ្យមនៃថ្នាក់នីមួយៗក្នុងប៊ែននីមួយៗ នៅចំណុចរបស់វា និងកម្រិតដែលថ្នាក់មួយគូៗអាចបែងចែកពីគ្នាបាន (Jeffries-Matusita៖ 0 មិនបានសោះ, 2 បានពេញលេញ; ក្រោម 1.9 គួរពិនិត្យ)។
+Earth Engine is still working on the last step: wait for it.	Earth Engine នៅកំពុងធ្វើជំហានមុន៖ សូមរង់ចាំ។
+Earth Engine is working: {tool}…	Earth Engine កំពុងដំណើរការ៖ {tool}…
+Earth Engine makes the composite and its bands over the study area; it comes back as a layer (and a true-colour image).	Earth Engine បង្កើតរូបភាពផ្សំ និងប៊ែនរបស់វាលើតំបន់សិក្សា រួចផ្ញើត្រឡប់មកជាស្រទាប់ (និងរូបភាពពណ៌ពិត)។
+Elevation and slope (NASADEM)	រយៈកម្ពស់ និងជម្រាល (NASADEM)
+Enter the GEE bridge's address first (Setup).	បញ្ចូលអាសយដ្ឋានស្ពាន GEE ជាមុនសិន (រៀបចំ)។
+Equal per class	ស្មើគ្នាក្នុងមួយថ្នាក់
+Error matrix (rows: reference, columns: map)	ម៉ាទ្រីសកំហុស (ជួរដេក៖ ឯកសារយោង, ជួរឈរ៖ ផែនទី)
+Esri imagery basemap	ផែនទីមូលដ្ឋានរូបភាព Esri
+Expected accuracy	ភាពត្រឹមត្រូវរំពឹងទុក
+Fill single-pixel holes	បំពេញរន្ធមួយភីកសែល
+From year	ពីឆ្នាំ
+GEE LULC	GEE LULC
+GEE LULC Toolkit	GEE LULC Toolkit
+GEE LULC Toolkit (Google Earth Engine)	GEE LULC Toolkit (Google Earth Engine)
+GEE LULC Toolkit (Google Earth Engine)…	GEE LULC Toolkit (Google Earth Engine)…
+Google Satellite Embedding (yearly, 64 bands)	Google Satellite Embedding (ប្រចាំឆ្នាំ, 64 ប៊ែន)
+Gradient Tree Boost	Gradient Tree Boost
+Grassland	វាលស្មៅ
+High-resolution imagery under the points, to see what each one is	រូបភាពគុណភាពខ្ពស់នៅក្រោមចំណុច ដើម្បីមើលថាចំណុចនីមួយៗជាអ្វី
+In proportion to area	តាមសមាមាត្រផ្ទៃ
+Jeffries-Matusita separability	ភាពអាចបែងចែកបាន Jeffries-Matusita
+K-Means (wekaKMeans)	K-Means (wekaKMeans)
+LEE RS Lab's class list	បញ្ជីថ្នាក់របស់ LEE RS Lab
+LVQ (wekaLVQ)	LVQ (wekaLVQ)
+Labels come from ESA WorldCover: a hierarchical Random Forest (water, non-water, vegetation) is trained on the reference year and applied to the year you map. Its accuracy is agreement with WorldCover on held-out blocks, not field-checked accuracy.	ស្លាកមកពី ESA WorldCover៖ Random Forest តាមឋានានុក្រម (ទឹក មិនមែនទឹក រុក្ខជាតិ) ត្រូវបានបណ្ដុះបណ្ដាលលើឆ្នាំយោង ហើយអនុវត្តលើឆ្នាំដែលអ្នកធ្វើផែនទី។ ភាពត្រឹមត្រូវរបស់វាគឺភាពស៊ីគ្នាជាមួយ WorldCover លើប្លុកដែលទុកដាច់ដោយឡែក មិនមែនភាពត្រឹមត្រូវដែលបានផ្ទៀងផ្ទាត់នៅទីវាលទេ។
+Land surface temperature (Landsat)	សីតុណ្ហភាពផ្ទៃដី (Landsat)
+Landsat 8 (30 m)	Landsat 8 (30 ម៉ែត្រ)
+Landsat 8 + 9 (30 m)	Landsat 8 + 9 (30 ម៉ែត្រ)
+Landsat 9 (30 m)	Landsat 9 (30 ម៉ែត្រ)
+Make the Map Layout	ធ្វើប្លង់ផែនទី
+Margin of error	កម្រិតលម្អៀង
+Median	មធ្យមភាគ
+Minimum mapping unit (ha)	ឯកតាផែនទីតូចបំផុត (ហិកតា)
+Minimum per class	អប្បបរមាក្នុងមួយថ្នាក់
+NDVI over time (rice)	NDVI តាមពេលវេលា (ស្រូវ)
+Of {map}: title, legend, scale bar, north arrow, a locator inset and the accuracy, in Khmer or English.	នៃ {map}៖ ចំណងជើង តារាងសម្គាល់ របារមាត្រដ្ឋាន ព្រួញទិសខាងជើង ផែនទីទីតាំង និងភាពត្រឹមត្រូវ ជាភាសាខ្មែរ ឬអង់គ្លេស។
+One year	មួយឆ្នាំ
+Only the important bands	តែប៊ែនសំខាន់ៗ
+Other	ផ្សេងៗ
+Overall accuracy {oa}%, kappa {kappa} ({clf}, Google Earth Engine)	ភាពត្រឹមត្រូវរួម {oa}%, kappa {kappa} ({clf}, Google Earth Engine)
+Point {i} ({use})	ចំណុច {i} ({use})
+Producer's	ត្រឹមត្រូវ (អ្នកផលិត)
+Radar	រ៉ាដា
+Red edge (Sentinel-2)	Red edge (Sentinel-2)
+Reference year (WorldCover)	ឆ្នាំយោង (WorldCover)
+Run Automated LULC	ដំណើរការ LULC ស្វ័យប្រវត្តិ
+Run on Earth Engine	ដំណើរការនៅលើ Earth Engine
+SVM (RBF)	SVM (RBF)
+Sample size (Cochran)	ទំហំគំរូ (Cochran)
+Scale (m)	មាត្រដ្ឋាន (ម៉ែត្រ)
+Sensor	ឧបករណ៍ចាប់សញ្ញា
+Sensor and dates	ឧបករណ៍ចាប់សញ្ញា និងកាលបរិច្ឆេទ
+Sentinel-1 radar (10 m)	រ៉ាដា Sentinel-1 (10 ម៉ែត្រ)
+Sentinel-2 + Sentinel-1 fusion	ការរួមបញ្ចូល Sentinel-2 + Sentinel-1
+Setup	រៀបចំ
+Shared with LEE RS Lab: a province, district or commune, the map view, a polygon layer or a box.	ប្រើរួមជាមួយ LEE RS Lab៖ ខេត្ត ស្រុក ឬឃុំ ទិដ្ឋភាពផែនទី ស្រទាប់ពហុកោណ ឬប្រអប់។
+Show the WorldCover hint (off for blind labelling)	បង្ហាញការណែនាំ WorldCover (បិទសម្រាប់ការដាក់ស្លាកដោយមិនមើល)
+Shrubland	ព្រៃគុម្ពោត
+Signatures and separability	ហត្ថលេខាវិសាលគម និងភាពអាចបែងចែកបាន
+Simple random	ចៃដន្យធម្មតា
+Spectral indices and extra bands	សន្ទស្សន៍វិសាលគម និងប៊ែនបន្ថែម
+Strata	ស្រទាប់គំរូ
+Stratified by ESA WorldCover (Olofsson 2014)	តាមស្រទាប់ ESA WorldCover (Olofsson 2014)
+Supervised (labelled points)	មានការត្រួតពិនិត្យ (ចំណុចមានស្លាក)
+Tasseled cap	Tasseled cap
+Temporal std	គម្លាតស្តង់ដារតាមពេលវេលា
+The bridge answered {status}, not KHGIS's GEE bridge: check its address	ស្ពានឆ្លើយ {status} មិនមែនស្ពាន GEE របស់ KHGIS ទេ៖ សូមពិនិត្យអាសយដ្ឋាន
+The bridge's address is https://…, or http:// on this computer or network	អាសយដ្ឋានស្ពានគឺ https://… ឬ http:// នៅលើកុំព្យូទ័រ ឬបណ្ដាញនេះ
+The bridge's answer has no result	ចម្លើយរបស់ស្ពានគ្មានលទ្ធផល
+The classes set in LEE RS Lab › 3 Classify	ថ្នាក់ដែលកំណត់ក្នុង LEE RS Lab › 3 ចាត់ថ្នាក់
+The map layout is open.	ប្លង់ផែនទីបានបើកហើយ។
+The stack is in: {n} bands, from Earth Engine.	ស្តាកបានបញ្ចូលហើយ៖ {n} ប៊ែន ពី Earth Engine។
+The toolkit runs on Google Earth Engine through the KHGIS GEE bridge: a small service on Cloud Run (for the web app and every student) or on this computer. Its address and token come from whoever runs it.	ឧបករណ៍នេះដំណើរការលើ Google Earth Engine តាមរយៈស្ពាន GEE របស់ KHGIS៖ សេវាតូចមួយនៅលើ Cloud Run (សម្រាប់កម្មវិធីវេប និងនិស្សិតទាំងអស់) ឬនៅលើកុំព្យូទ័រនេះ។ អាសយដ្ឋាន និង token របស់វាបានមកពីអ្នកដែលដំណើរការវា។
+To year	ដល់ឆ្នាំ
+Token	Token
+Toolkit LULC (8 classes)	LULC របស់ Toolkit (8 ថ្នាក់)
+Training share	ចំណែកបណ្ដុះបណ្ដាល
+Trees	ចំនួនដើមឈើ
+Unsupervised (clusters)	គ្មានការត្រួតពិនិត្យ (ចង្កោម)
+Use this computer's bridge	ប្រើស្ពាននៃកុំព្យូទ័រនេះ
+User's	ត្រឹមត្រូវ (អ្នកប្រើ)
+Water and moisture	ទឹក និងសំណើម
+X-Means (wekaXMeans)	X-Means (wekaXMeans)
+http://localhost:8765: python khgis_gee_bridge.py --project <your project>	http://localhost:8765: python khgis_gee_bridge.py --project <គម្រោងរបស់អ្នក>
+if the bridge has one	ប្រសិនបើស្ពានមាន
+short	ខ្វះ
+{clf}: overall accuracy {oa}, kappa {kappa} ({train} training, {valid} validation points)	{clf}៖ ភាពត្រឹមត្រូវរួម {oa}, kappa {kappa} ({train} ចំណុចបណ្ដុះបណ្ដាល, {valid} ចំណុចផ្ទៀងផ្ទាត់)
+{done} of {n} labelled	បានដាក់ស្លាក {done} ក្នុងចំណោម {n}
+{n} clusters: name them in LEE RS Lab › 3 Classify, or label points and classify.	{n} ចង្កោម៖ ដាក់ឈ្មោះក្នុង LEE RS Lab › 3 ចាត់ថ្នាក់ ឬដាក់ស្លាកចំណុច ហើយចាត់ថ្នាក់។
+{n} points labelled: label at least 20, across your classes (3 Label).	បានដាក់ស្លាក {n} ចំណុច៖ ដាក់ស្លាកយ៉ាងហោចណាស់ 20 លើថ្នាក់ទាំងអស់ (3 ដាក់ស្លាក)។
+{n} validation points disagree with the map: check their labels (3 Label).	ចំណុចផ្ទៀងផ្ទាត់ {n} មិនស៊ីនឹងផែនទី៖ ពិនិត្យស្លាករបស់វា (3 ដាក់ស្លាក)។
+{train} training and {valid} validation points: label them next.	{train} ចំណុចបណ្ដុះបណ្ដាល និង {valid} ចំណុចផ្ទៀងផ្ទាត់៖ បន្ទាប់មកដាក់ស្លាកវា។
+± 95% (ha)	± 95% (ហិកតា)
+{why} (tried twice): try again, or a smaller area.	{why} (បានព្យាយាមពីរដង)៖ សូមព្យាយាមម្ដងទៀត ឬជ្រើសតំបន់តូចជាង។
+A download was cut off: trying it again.	ការទាញយកមួយត្រូវបានកាត់ផ្ដាច់៖ កំពុងព្យាយាមម្ដងទៀត។
+KHGIS has no Python, so the toolkit's Earth Engine work runs in the KHGIS GEE bridge, which signs in to Earth Engine for everyone. No bridge is built into this KHGIS yet: enter the address of one that is running (on Cloud Run, or this computer).	KHGIS គ្មាន Python ទេ ដូច្នេះការងារ Earth Engine របស់ឧបករណ៍នេះដំណើរការក្នុងស្ពាន GEE របស់ KHGIS ដែលចូលគណនី Earth Engine ជំនួសអ្នកទាំងអស់គ្នា។ KHGIS នេះមិនទាន់មានស្ពានភ្ជាប់មកជាមួយនៅឡើយទេ៖ សូមបញ្ចូលអាសយដ្ឋានស្ពានមួយដែលកំពុងដំណើរការ (នៅលើ Cloud Run ឬកុំព្យូទ័រនេះ)។
+Earth Engine through the Geoinformatics and Research Lab's bridge: no Google account or sign-in needed. Click Connect.	Earth Engine តាមរយៈស្ពានរបស់ក្រុមស្រាវជ្រាវ និងអភិវឌ្ឍន៍ព័ត៌មានភូមិសាស្ត្រ៖ មិនចាំបាច់មានគណនី Google ឬចូលគណនីទេ។ ចុច ភ្ជាប់។
+Another bridge	ស្ពានផ្សេង
+The dates found cover {p}% of the area: search a longer period, or allow more cloud, for the rest.	កាលបរិច្ឆេទដែលរកឃើញគ្របដណ្ដប់ {p}% នៃតំបន់៖ សូមស្វែងរករយៈពេលវែងជាងនេះ ឬអនុញ្ញាតពពកច្រើនជាងនេះ សម្រាប់ផ្នែកដែលនៅសល់។
+Hide this step	លាក់ជំហាននេះ
+Show this step	បង្ហាញជំហាននេះ
+QGIS project	គម្រោង QGIS
+The QGIS project saved in this GeoPackage: double-click to open it as a new map, its layers read from the GeoPackage	គម្រោង QGIS ដែលរក្សាទុកក្នុង GeoPackage នេះ៖ ចុចពីរដងដើម្បីបើកវាជាផែនទីថ្មី ដោយអានស្រទាប់ពី GeoPackage
+3D relief map: land cover on the DEM, lit, as a block cut to the area	ផែនទីរលិករូប 3D៖ គម្របដីលើ DEM មានពន្លឺស្រមោល ជាប្លុកកាត់តាមតំបន់
+DEM	DEM
+Exaggeration	ការពង្រីកកម្ពស់
+auto	ស្វ័យប្រវត្តិ
+No DEM yet: download one in 1 Data (Copernicus DEM) or add your own.	មិនទាន់មាន DEM៖ ទាញយកនៅ 1 ទិន្នន័យ (Copernicus DEM) ឬបន្ថែម DEM ផ្ទាល់ខ្លួន។
+3D relief map	ផែនទីរលិករូប 3D
+The DEM's light and shade laid over the map (its colours kept on flat ground, darker in shade, brighter on sunlit slopes), the ground raised and exaggerated, thin dark walls round the area on plain paper, the other layers hidden and the view tilted onto it. Orbit to turn it; Export Orbit or Export Block to save it	ពន្លឺនិងស្រមោលរបស់ DEM ដាក់លើផែនទី (ពណ៌ដើមនៅលើដីរាប ងងឹតនៅម្លប់ ភ្លឺនៅជម្រាលត្រូវពន្លឺ) ដីលើកឡើងនិងពង្រីកកម្ពស់ ជញ្ជាំងស្តើងពណ៌ងងឹតជុំវិញតំបន់លើផ្ទៃក្រដាសស្អាត លាក់ស្រទាប់ផ្សេង និងទិដ្ឋភាពផ្អៀងមើល។ ប្រើ Orbit ដើម្បីបង្វិល ឬ Export Orbit / Export Block ដើម្បីរក្សាទុក
+3D relief: exaggerated {x}×. Drag with Orbit to turn it.	រលិករូប 3D៖ ពង្រីកកម្ពស់ {x}×។ អូសដោយ Orbit ដើម្បីបង្វិល។
+Remove the layer {name}?	លុបស្រទាប់ {name} ចេញ?
+Remove {n} layers?	លុបស្រទាប់ {n} ចេញ?
+It leaves the project, not its file on disk. Undo brings it back.	វាចេញពីគម្រោង មិនមែនលុបឯកសារលើថាសទេ។ Undo អាចយកវាមកវិញ។
+Don't ask again	កុំសួរម្ដងទៀត
+Turn the question back on in Settings › Ask Before Removing Layers	បើកសំណួរនេះវិញនៅ Settings › សួរមុនលុបស្រទាប់
+Ask Before Removing Layers	សួរមុនលុបស្រទាប់
+Site Planner	អ្នករៀបចំប្លង់ដី (Site Planner)
+Site Planner: Land Lots and Car Parks	អ្នករៀបចំប្លង់ដី៖ ឡូតិ៍ដី និងចំណតរថយន្ត
+Site Planner: Land Lots and Car Parks…	អ្នករៀបចំប្លង់ដី៖ ឡូតិ៍ដី និងចំណតរថយន្ត…
+Draw a site or pick a parcel: KHGIS lays out roads, lots and houses, or a car park, and lays them out again as you change the site.	គូរទីតាំង ឬជ្រើសក្បាលដី៖ KHGIS រៀបចំផ្លូវ ឡូតិ៍ដី និងផ្ទះ ឬចំណតរថយន្ត ហើយរៀបចំឡើងវិញពេលអ្នកកែទីតាំង។
+Site	ទីតាំង
+Site layer	ស្រទាប់ទីតាំង
+Draw a Site	គូរទីតាំង
+Click the site's corners on the map, double-click to close it, then name it in the form	ចុចលើជ្រុងនៃទីតាំងលើផែនទី ចុចពីរដងដើម្បីបិទ រួចដាក់ឈ្មោះក្នុងទម្រង់
+Each polygon is a parcel. Select some to plan only those; move a corner to plan again.	ពហុកោណនីមួយៗជាក្បាលដីមួយ។ ជ្រើសខ្លះដើម្បីរៀបចំតែវា ផ្លាស់ទីជ្រុងដើម្បីរៀបចំឡើងវិញ។
+What to plan	អ្វីដែលត្រូវរៀបចំ
+Land lots	ឡូតិ៍ដី
+Car park	ចំណតរថយន្ត
+Stall width	ទទឹងកន្លែងចត
+Stall length	បណ្ដោយកន្លែងចត
+Parking angle	មុំចត
+Aisle width	ទទឹងផ្លូវបើកបរ
+Planting along the edge	ដើមឈើតាមគែម
+Aisles turned to hold the most	បង្វិលផ្លូវឱ្យចតបានច្រើនបំផុត
+EV charging	សាកថាមពលរថយន្តអគ្គិសនី
+Parked cars	រថយន្តដែលចត
+Road width	ទទឹងផ្លូវ
+Lot width	ទទឹងឡូតិ៍
+Lot depth	ជម្រៅឡូតិ៍
+Lots along a block	ចំនួនឡូតិ៍ក្នុងមួយប្លុក
+A road round the edge	ផ្លូវជុំវិញគែម
+Streets along the longest side	ផ្លូវតាមជ្រុងវែងបំផុត
+House set back	ចម្ងាយផ្ទះពីផ្លូវ
+Houses	ផ្ទះ
+ floors	 ជាន់
+A tree by each house	ដើមឈើមួយក្បែរផ្ទះនីមួយៗ
+Plan	រៀបចំ
+Plan the Site	រៀបចំទីតាំង
+Plan again as I edit	រៀបចំឡើងវិញពេលខ្ញុំកែ
+Show it	បង្ហាញ
+Play the Build-up	ចាក់ការសាងសង់
+Roads first, then lots, houses and trees, on the time slider	ផ្លូវមុន បន្ទាប់មកឡូតិ៍ ផ្ទះ និងដើមឈើ លើរបារពេលវេលា
+Tilt to 3D	ផ្អៀងជា 3D
+The time slider's Export makes a video of the build-up.	ប៊ូតុងនាំចេញនៃរបារពេលវេលាបង្កើតវីដេអូនៃការសាងសង់។
+Stalls	កន្លែងចត
+Lots	ឡូតិ៍
+parcel {n}	ក្បាលដី {n}
+Total {n}	សរុប {n}
+Standard	ធម្មតា
+Accessible	សម្រាប់ជនពិការ
+{m} m² of site a stall	ដី {m} m² ក្នុងមួយកន្លែងចត
+Lots {l}%, roads {r}%, green {g}%; a lot is {a} m² on average; {h} houses	ឡូតិ៍ {l}% ផ្លូវ {r}% បៃតង {g}% ឡូតិ៍មធ្យម {a} m² ផ្ទះ {h}
+Site {ha} ha	ទីតាំង {ha} ហិកតា
+villa	វីឡា
+house	ផ្ទះ
+shophouse	ផ្ទះល្វែង
+stilt house	ផ្ទះឈើខ្ពស់
+Per hectare	ក្នុងមួយហិកតា
+Spacing	គម្លាត
+Count in each field	ចំនួនក្នុងចម្ការនីមួយៗ
+A field of the polygons says how many plants each holds (a 1 ha farm of 40 cashews: 40)	វាលមួយនៃពហុកោណប្រាប់ចំនួនដើមក្នុងចម្ការនីមួយៗ (ចម្ការ 1 ហិកតា ស្វាយចន្ទី 40 ដើម៖ 40)
+Plants per hectare	ចំនួនដើមក្នុងមួយហិកតា
+{m} m apart	ឃ្លាតគ្នា {m} m
+Plants in each field from	ចំនួនដើមក្នុងចម្ការនីមួយៗពី
+Different trees	ដើមឈើខុសៗគ្នា
+How many different trees the field grows: each grown, turned and sized its own way (1: all alike)	ចំនួនដើមឈើខុសៗគ្នាក្នុងចម្ការ៖ ដើមនីមួយៗមានរាង ទិស និងទំហំខុសគ្នា (1៖ ដូចគ្នាទាំងអស់)
+Mixed	ចម្រុះ
+Graduated Circles	រង្វង់តាមថ្នាក់
+Circles	រង្វង់
+Graduated Circles needs a numeric field (a count, population or amount).	រង្វង់តាមថ្នាក់ត្រូវការវាលលេខ (ចំនួន ប្រជាជន ឬបរិមាណ)។
+No DEM on the map: the Copernicus DEM (30 m) of the area is downloaded first. Or add your own (SRTM 30 m, a finer one).	មិនមាន DEM លើផែនទី៖ Copernicus DEM (30 ម) នៃតំបន់នឹងត្រូវទាញយកមុន។ ឬបន្ថែម DEM ផ្ទាល់ខ្លួន (SRTM 30 ម ឬល្អិតជាងនេះ)។
+Choose the area (or a study area in 1 Data) so the DEM can be downloaded for it.	ជ្រើសតំបន់ (ឬតំបន់សិក្សានៅ 1 ទិន្នន័យ) ដើម្បីទាញយក DEM សម្រាប់វា។
+3D relief: looking for the Copernicus DEM (30 m) of the area…	រលិករូប 3D៖ កំពុងស្វែងរក Copernicus DEM (30 ម) នៃតំបន់…
+The Copernicus DEM has no tile over the area: add a DEM of your own.	Copernicus DEM គ្មានផ្ទាំងលើតំបន់នេះ៖ សូមបន្ថែម DEM ផ្ទាល់ខ្លួន។
+Making the 3D relief map	កំពុងបង្កើតផែនទីរលិករូប 3D
+3D relief map is ready, on the Copernicus DEM (30 m). Drag with Orbit to turn it.	ផែនទីរលិករូប 3D រួចរាល់ លើ Copernicus DEM (30 ម)។ អូសដោយ Orbit ដើម្បីបង្វិល។
+Planted in	ដាំនៅឆ្នាំ
+Each plant goes in on its own day in these years; on the time slider the trees then grow year by year	ដើមនីមួយៗដាំនៅថ្ងៃរៀងៗខ្លួនក្នុងឆ្នាំទាំងនេះ។ នៅលើរបាររំកិលពេលវេលា ដើមឈើនឹងលូតលាស់ពីមួយឆ្នាំទៅមួយឆ្នាំ
+Watch Them Grow	មើលវាលូតលាស់
+Plays the time slider year by year from the first planting to 15 years after the last	ចាក់របាររំកិលពេលវេលាពីមួយឆ្នាំទៅមួយឆ្នាំ ចាប់ពីការដាំដំបូង រហូតដល់ 15 ឆ្នាំក្រោយការដាំចុងក្រោយ

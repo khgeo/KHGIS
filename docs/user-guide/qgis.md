@@ -1,0 +1,429 @@
+# QGIS layout and QGIS plugins
+
+KHGIS opens in a layout QGIS users know: a menu bar, icon toolbars, the **Browser** and
+**Layers** docked on the left, the **Processing Toolbox** on the right and the status bar along
+the bottom. It also runs the Processing algorithms of your own QGIS — QGIS's toolbox and every
+installed QGIS plugin that adds Processing algorithms — on KHGIS's layers.
+
+## The layout
+
+<figure markdown="span">
+  ![KHGIS in the QGIS layout, with the Browser, Layers and Layer Styling panels and Cambodia's geology](../assets/screenshots/geology.jpg)
+  <figcaption>The QGIS layout: menus, toolbars, Browser and Layer Styling.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![KHGIS with the ribbon interface on a Google Terrain world map](../assets/screenshots/ribbon.jpg)
+  <figcaption>The ribbon, from Settings › Interface.</figcaption>
+</figure>
+
+| QGIS | KHGIS |
+|---|---|
+| Project, Edit, View, Layer, Settings, Plugins, Vector, Raster, Web, Processing, Help menus | the same menus, plus **Cambodia** (load a province or district, one-click workflows, A4 map) |
+| Project, Map Navigation, Attributes, Digitizing, Data Source Manager and Plugins toolbars | the same toolbars, moved as in QGIS: drag a toolbar by its grip (the dots at its start) between two others, onto another row, or above or below the rows for a row of its own. A row too long for the window goes on over another line, so no button is hidden. Right-click the toolbars (or **View › Toolbars**) to show or hide each, or **Reset Toolbar Positions**. KHGIS remembers where they are |
+| Browser and Layers panels | docked on the left; drag the bar between panels to resize. The Layers panel has QGIS's toolbar: Layer Styling, Add Group (with the layers picked), Add Layer, Attribute Table, Expand All, Collapse All and **Remove Layer** |
+| Basemap | the **Basemap** row at the bottom of the Layers panel: click it to switch between Esri Shaded Relief (the default), Esri World Imagery, Esri World Topographic, Esri Light Gray Canvas, OpenStreetMap and the basemaps KHGIS draws without internet |
+| Status bar: Coordinate, Scale, Rotation, CRS | the same, in that order: the pointer's coordinates (click to change their format), the scale (type one or pick it), the rotation in degrees, and the coordinate system (click to change it) |
+| Dock panels: drag a panel's title to tab it with another, stack it, or move it to the other side | the same: drag a panel's tab onto another panel's tabs or middle to tab them, onto its top or bottom edge to stack, or to the window's left or right edge; right-click a tab to move it without dragging. KHGIS remembers the arrangement |
+| Processing Toolbox | the Tools pane on the right (**Processing › Toolbox**) |
+| Locator bar | **Command Search** (Ctrl+K), top right |
+| Layer Styling panel | **Layer › Layer Styling**: the layer at the top, Symbology / Labels / Diagrams / Information down the left (a raster: Symbology / Information), the renderer (Single Symbol, Categorized, Graduated, Proportional Symbols) or a raster's render type in a list |
+| Feature Attributes form after digitizing | the same: finishing a point, line or polygon (double-click, right-click or Enter) opens a form with a box for each field; **OK** adds the feature with its values (one step to undo), **Cancel** leaves it out. A text field's **▾** lists the values it already has (the classes of a training layer). **Remember the last values** fills the form with the last ones; **Settings › Suppress Attribute Form After Feature Creation** turns the form off |
+| Print Layout window | opening a layout swaps in the layout's own menus (Layout, Edit, View, Add Item, Atlas), QGIS's Layout, Navigation and Actions toolbars along the top, the **Toolbox** down the left (Select/Move Item, Move Item Content, then each item to add) and **Items** over **Item Properties** on the right; **← Back to Map** returns |
+
+Every menu entry and toolbar button runs a KHGIS command, so nothing is lost from the ribbon.
+**View › Toolbars › Ribbon** shows the ribbon below the toolbars at any time.
+
+The **ខ្មែរ | EN** switch at the top right changes the interface language in one click.
+
+**Settings › Interface** switches between the QGIS layout and the ribbon; KHGIS remembers the
+choice. **Settings › Options…** has the rest of the settings (theme, interface scale, language,
+start-up project, autosave…).
+
+## Browser panel
+
+As QGIS's Browser: a toolbar (**Add Folder…**, **Refresh**, **Collapse All** and a filter) over
+a tree of **Favorites**, **Spatial Bookmarks**, **Project Home**, **Home**, the computer's drives,
+**XYZ Tiles** and the **Project**'s maps and layouts. Folders open in place; a double-click adds
+a file to the map (a Shapefile is listed by its `.shp` and opens with its `.dbf`, `.shx` and
+`.prj`), opens a project, or adds an XYZ basemap.
+
+In the web app, **Add Folder…** asks for a folder on the computer (Chrome and Edge; Firefox and
+Safari can't open local folders): it is listed under Favorites, kept for the next visit, and the
+browser asks once per visit to read it again. Right-click a folder to remove it from Favorites.
+
+## Print layout
+
+<figure markdown="span">
+  ![A print layout of a geologic map poster of Cambodia, with Khmer and English titles and a legend table](../assets/screenshots/print-layout.jpg)
+  <figcaption>A Geologic Map of Cambodia poster in the print layout.</figcaption>
+</figure>
+
+As QGIS's Layout window: the **Layout** toolbar (Save, Save as Template, Print, Export, Undo,
+Redo), **Navigation** (Zoom Full, Zoom In, Zoom Out, Zoom to 100%) and **Actions** (Raise,
+Lower, Bring to Front, Send to Back, Duplicate, Lock/Unlock, Delete) along the top; the
+**Toolbox** down the left: **Select/Move Item**, **Move Item Content** (pan and zoom the map in a
+map frame), then Add Map, Picture, Label, Dynamic Text, Legend, Scale Bar, North Arrow, Rectangle,
+Ellipse, Arrow, Attribute Table, Chart and Color Bar. On the right, **Items** lists every item,
+the top one first, with a box to show it and a lock; a click selects it, and its settings are in
+**Item Properties** below.
+
+Every toolbar tool has an icon of its own, and a test keeps it so: a new tool without one, or
+two tools sharing one, fails it.
+
+## Layer Styling
+
+**Single Symbol** is laid out as in QGIS: the symbol's preview beside its tree of symbol layers
+(**Fill › Simple Fill**, **Line › Simple Line** or **Marker › Simple Marker**), and the
+properties of the one picked below it. The top node has the symbol's **Color** and **Opacity**;
+the simple layer has its colours, outline width and (points) size and shape. For a polygon, **+**
+stacks a fill on it (a line pattern to start with; change it to a colour, a point pattern, a
+gradient or a shapeburst), **−** removes the one picked, and the arrows move it up or down.
+
+Below is the symbol gallery: KHGIS's symbols (hatched, outlined, gradient, water, forest… for
+polygons; roads, rivers and dashed lines; coloured markers), searched by name, and **My
+Symbols**: **Save Symbol…** keeps the layer's symbol there for any layer of its kind
+(right-click one to remove it). A click on a symbol styles the layer with it, one step to undo.
+**Advanced** has **No Fill**, data-defined size and colours, and **Import QGIS Style…**. A line's
+stacked strokes and a point's marks are in **Strokes** and **Marks** below.
+
+**Categorized** and **Graduated** list their classes as QGIS does: a checkbox to draw a class
+or not (the one in the header switches every class), its symbol (click to change its colour), its
+value (a Graduated class's range) and its legend label (type to change it). Below are
+**Classify** (the classes again from the data), **+** (Categorized: a value of the field without
+a class, or one typed; Graduated: the widest class split in two), **−** (the class picked by its
+value; a Graduated class is joined to the next) and **Delete All** (Categorized; its features are
+then drawn as all other values). A switched-off class isn't drawn, labelled or picked on the map,
+nor listed in a layout's legend, and goes to QGIS switched off in **Save As GeoPackage for
+QGIS**.
+
+A raster's **Render type** uses QGIS's names: Multiband color, Paletted/Unique values,
+Singleband pseudocolor (stretched, or in classes), the file's own palette, and Hillshade.
+**Paletted/Unique values** lists its values in a table with their colour and label: click a
+colour to change it, type a label (whole-number classes), and use **Classify** (a colour for
+each value in the band), **+**, **−** (the value picked) and **Delete All** below.
+
+**Layer Rendering** (at the bottom) has the blending mode and opacity, and for a raster its
+brightness, saturation, contrast, gamma and **Invert colors** (QGIS styles bring their
+saturation and inverted colours with them). Diagrams (pie and bar charts of numeric fields) are
+on their own page, as in QGIS.
+
+At the foot of **Layer Styling** are undo and redo, and **Live update** (on by default), which
+shows every change on the map at once. Turn it off to change the style first and see it on the
+map when you press **Apply**, as in QGIS. A raster's style always shows at once.
+
+## Continue in QGIS: Save As GeoPackage for QGIS
+
+**Project › Save As GeoPackage for QGIS…** saves the map as one `.gpkg` file that QGIS opens and
+keeps working with — on the desktop and in the browser (where it downloads):
+
+- every vector layer as a GeoPackage table, in longitude/latitude (EPSG:4326);
+- each layer's style (single symbol, categories, graduated classes, proportional symbols, labels,
+  transparency, scale range) as the table's default style, so the style comes with a layer
+  however it is added in QGIS;
+- a class map (a classification, a labelled map, WorldCover: a colour per class value) with its
+  class values, as a GeoPackage gridded coverage that QGIS reads as one band, drawn by QGIS's
+  Paletted/Unique values renderer with each class's colour and name, so its legend, areas and
+  reclassification work in QGIS;
+- every other raster layer (a downloaded image, an index) as GeoPackage tiles, drawn as KHGIS
+  shows it, so a false-colour composite looks the same in QGIS; its values stay in KHGIS (export a
+  GeoTIFF with **Layer › Save As** for analysis in QGIS);
+- the print layouts, as QGIS print layouts (**Project › Layout Manager** in QGIS): map frames
+  with their extent, grid and extent indicator, text, legend, scale bar, north arrow, pictures,
+  rectangles, ellipses and lines, where they were on the page; tables, charts and colourbars are
+  named in a message, as QGIS has no matching item here;
+- a QGIS project inside the GeoPackage with the layers in their order, the XYZ web tile layers
+  (satellite imagery, OpenStreetMap…) and the view.
+
+In QGIS: **Project › Open From › GeoPackage**, or drag the file into QGIS and open the project
+listed under it in the Browser. QGIS can edit the layers and save the project back into the same
+file. The project finds its layers by the file's name, so name the file as you save it: the
+desktop asks where to save, and the browser asks for the name before it downloads (an untitled
+project is offered a name with the date and time). Don't rename the file afterwards; if the
+browser saved it as `name (1).gpkg`, rename it back. If QGIS shows **Handle Unavailable
+Layers**, the file was renamed: press **Auto-Find**, then **Apply Changes**. What isn't saved is
+listed in the messages.
+
+Back in KHGIS, **Project › Open** opens such a GeoPackage as its project (a GeoPackage without one
+has its layers added), on the desktop and in the browser. In the browser's **Browser** panel a
+GeoPackage in a connected folder opens to list its layers and tables, and **QGIS project** at
+the top when one is stored in it: double-click it to open the project, its layers read from the
+GeoPackage.
+
+KHGIS projects themselves save as `.kgis` (older `.rgis` projects still open).
+
+## LEE RS Lab
+
+The **LEE RS Lab** panel (a tab beside Layer Styling; also **Raster › LEE RS Lab** and the
+Cambodia menu) brings the LEE RS Lab QGIS plugin's lessons into KHGIS, so a class can do them in
+the browser with no QGIS installed. Slow steps run in the background on the desktop, with their
+progress and Cancel at the top of the lab; a run of steps (download, merge, clip…) goes one after
+another by itself. Each step is a card: click its title (or the arrow before its number) to fold it to
+its title and back, so a long card, such as the clusters' list, stays out of the way.
+
+**1 Data**
+
+- **Study area**: a province, district or commune (the 2024 boundaries are bundled: 25
+  provinces, 209 districts and 1,702 communes, named in English and Khmer, so no network is
+  needed to pick one), the map view, or a polygon layer of your own. *Clip to the area's shape*
+  cuts the image to the boundary, not just its box.
+- **Datasets** (Microsoft Planetary Computer, no account): Sentinel-2 (10 m), Landsat 8–9 and
+  Landsat 4–7 (30 m), Sentinel-1 radar VV/VH in dB, the Copernicus 30 m DEM (with slope), ESA
+  WorldCover and Esri land cover (10 m, class names filled in), and JRC surface water occurrence.
+- Imagery is searched by date and scene cloud cover. *Mask clouds and shadows* uses Sentinel-2's
+  scene classes (SCL) or Landsat's QA_PIXEL bits. *Dates in the composite* above 1 makes a median
+  composite of the picked date and the next clearest ones, which fills the clouds.
+- Each tile is downloaded clipped to the area, and the tiles merged into one image: six bands of
+  surface reflectance (Blue, Green, Red, NIR, SWIR1, SWIR2) for optical imagery. A large area gets
+  larger cells (at most 2,500 across), and the lab says so.
+- **Multi-season stack** (Sentinel-2 and Landsat): a median composite of each season of one year
+  (early dry Dec–Feb, late dry Mar–May, wet Jun–Oct) and its NDVI, all in one image with bands
+  named `dry1_NIR`, `wet_NDVI`…, ready to classify: rice, other crops and forest differ most
+  between seasons.
+
+**2 Enhance**: band combinations (natural colour, colour infrared, agriculture, urban,
+land/water, vegetation, or any R/G/B); stretches (min–max, percent clip, standard deviation,
+histogram equalization); ten indices (NDVI, GNDVI, SAVI, EVI, NDWI, MNDWI, NDMI, NDBI, BSI, NBR);
+band math with your own formula; spatial filters (mean, median, Gaussian, sharpen, Sobel,
+Laplacian, emboss, minimum, maximum); principal components (with each one's explained
+variance); and a **feature stack** for classification: the image's bands plus NDVI, NDWI, NDBI,
+GLCM texture of the NIR band (contrast, homogeneity, entropy) and another layer (another date,
+radar or elevation).
+**Look at the image**: the **spectral profile tool** (click the map; each click adds that pixel's
+value in every band to a line chart, up to six), a histogram of any band and a **feature space**
+plot (the density of two bands' values against each other).
+
+
+<figure markdown="span">
+  ![A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with the LEE RS Lab's histogram and feature space plot](../assets/screenshots/lee-enhance.jpg)
+  <figcaption>2 Enhance: a multi-season Sentinel-2 stack of Chheu Teal commune (Battambang) in colour infrared, with a histogram and a feature space plot.</figcaption>
+</figure>
+
+![K-means clusters of Kong Pisei district named and merged into classes](../assets/screenshots/lee-classify.jpg)
+
+**3 Classify**
+
+- **Classes (legend)**: one class list (id, name, colour) for the whole tab — cluster labelling,
+  the magic wand, classification colours, point labelling and change. Start from a scheme (RS Lab
+  default 6 classes, LULC level 1, Auto 7 from WorldCover, ESA WorldCover's 11), edit, add or
+  remove classes, and save or open the list as CSV.
+- Unsupervised: K-means or ISODATA (clusters split and merged between a fewest and most). The
+  clusters are then listed with their area, %, a **hint** read from their spectrum (water,
+  built-up, bare, crop, forest…; from the seasons in a multi-season stack) and a **→ class**
+  box. Click a cluster to zoom to an example pixel of it on imagery (again for another);
+  **Suggest classes from hints** fills the empty boxes; **Split selected cluster into** 2–6
+  re-clusters a mixed one; **Plot cluster spectra** draws their mean spectra; **Create labelled
+  map** merges the clusters into their classes, named and coloured from the list.
+- Supervised, trained from polygons you draw (**Create training layer**, then Toggle Editing and
+  Add Polygon Feature; when the polygon is finished, type its class in the form's name box) or **from a land cover map** (WorldCover or Esri
+  downloaded in 1 Data): Random Forest (with each band's importance), k-Nearest Neighbours,
+  Maximum Likelihood, Mahalanobis Distance, Minimum Distance, Spectral Angle Mapper and
+  Parallelepiped. **Training signatures** plots each training class's mean spectrum (classes
+  whose lines lie close will be confused). The **magic wand** draws training polygons for you:
+  press a class's button (or type the class) and click the map, **Undo last** takes the last one
+  back, and each button counts its polygons; the pixels around the click that are like it (within the similarity
+  tolerance, in standard deviations of each band) become one polygon of that class. The training accuracy is shown (optimistic: the pixels taught it).
+- Clean-up: a majority filter and a minimum mapping unit (sieve). **Class map to polygons** turns
+  each patch into a polygon with its class and hectares.
+- A classification is drawn in the class list's colours; **Apply class colours** does the same
+  for any class map, and the class areas show as a bar chart.
+- Accuracy: **Generate validation points** with a sample design — Cochran's total for the
+  accuracy expected and its margin, shared out by class area with a minimum per class
+  (recommended), or equally, or a fixed number per class. **Label the points** goes through
+  them one by one: the map zooms to each, a button per class labels it, **Next unlabelled**
+  moves on, and the map's class can be hidden for blind labelling. Then **Compute accuracy**: error matrix, overall accuracy,
+  kappa, user's and producer's accuracy, and area-adjusted estimates with 95 % confidence
+  intervals (Olofsson et al. 2014). Polygons of known classes work as reference too. **Export CSV**
+  saves the error matrix and the figures.
+
+
+<figure markdown="span">
+  ![A K-means classification of Chheu Teal commune labelled as forest, agriculture, built-up and water, with the supervised classification settings](../assets/screenshots/lee-classify.jpg)
+  <figcaption>3 Classify: K-means clusters labelled into classes, and the Random Forest settings with the magic wand's class buttons.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![A Random Forest land cover map of Chheu Teal commune with validation points, an error matrix and area-adjusted estimates](../assets/screenshots/lee-accuracy.jpg)
+  <figcaption>Accuracy: validation points from Cochran's sample design, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</figcaption>
+</figure>
+
+**4 Change**: two class maps compared from → to: the change map, a Sankey diagram, gains and
+losses per class and the largest changes. Maps numbered differently (WorldCover and a
+classification trained on it) are matched by class name. Image differencing (difference, ratio,
+percent) compares two images or indices.
+
+![Validation points, the error matrix and area-adjusted estimates](../assets/screenshots/lee-accuracy.jpg)
+
+![Five indices made by a script in 5 LEE](../assets/screenshots/lee-scripts.jpg)
+
+**5 LEE**: Earth-Engine-style scripts, as in LEE RS Lab, run here with no Python installed and
+no account. Ten examples (true colour and NDVI, water with MNDWI and Otsu, terrain, WorldCover
+statistics, land-cover change, burn severity dNBR, Sentinel-1 floods, K-means, surface water, an
+indices pack) load into the editor; **Run script** runs it. The study area of 1 Data is `aoi`.
+
+```python
+s2 = (lee.ImageCollection("sentinel-2").filterDate("2025-11-01", "2026-03-31")
+        .filterMetadata("eo:cloud_cover", "lt", 30).limit(6))
+img = s2.median()
+ndvi = img.normalizedDifference("nir", "red").rename("NDVI")
+Map.addLayer(ndvi, {"min": 0, "max": 0.9, "palette": "RdYlGn"}, "NDVI")
+print("mean NDVI:", ndvi.reduceRegion("mean"))
+```
+
+The language is the part of Python these scripts use: assignments (also `d[k] = v`), lists,
+dicts, `for` loops, `print`, `%` formatting, `round`, `len`, `min`, `max`, `sum`, `sorted`,
+`range`. Images: `lee.ImageCollection(name)` with `filterDate`, `filterBounds`,
+`filterMetadata("eo:cloud_cover", "lt", n)`, `limit`, `select`, `size`, `median`, `mean`,
+`mosaic`, `first`; `lee.Image.load("dem"|"worldcover"|"lulc-annual"|"surface-water", year)`;
+`lee.Image("a layer")`; and on images `normalizedDifference`, `expression` (band names in the
+formula), `select`, `rename`, `+ - * / **`, `add`, `subtract`, `multiply`, `divide`, `gt`, `lt`,
+`gte`, `lte`, `eq`, `neq`, `And`, `Or`, `Not`, `updateMask`, `clip`, `slope`, `aspect`,
+`hillshade`, `cluster(k=…)`, `otsu()`, `reduceRegion("mean"|"median"|"min"|"max"|"sum"|"count"|"stdDev")`,
+`classAreas()`, `bandNames()` and `grid.scale`. `Map.addLayer(image, vis, name)` takes `bands`,
+`min`, `max` and a `palette` name (ColorBrewer and matplotlib names, `_r` reversed);
+`Map.centerObject(aoi)`; `Chart.bars(dict, title)`; `lee.config(scale=30)` sets the cell size.
+Images are made only when needed (downloads and steps run in the background, then the script
+runs again from the top, with what it already made, printed or drew kept). **Save…** and **Open…** keep scripts as `.py` files; **API** lists what scripts can use. Not yet: `lambda`,
+`map` over a collection, `if`, `def` and `import`.
+
+![The A4 layout of Kong Pisei district's land cover](../assets/screenshots/lee-map.jpg)
+
+**6 Map**: the A4 layout with a title made from the area and the date (in Khmer, e.g.
+*ផែនទីការប្រើប្រាស់ដី និងគម្របដី ស្រុក/ខណ្ឌ … ខេត្ត… ឆ្នាំ២០២៥*), the **PDF report** (an A4
+page with the map, north arrow, scale bar and legend, the class areas as a table and a bar
+chart, the accuracy and the largest changes, and the data credits, then saved as PDF), the
+**3D relief map** and Cambodia 3D.
+
+<figure markdown="span">
+  ![An A4 print layout titled LULC of Chheu Teal commune, 2026, with the land cover map, an overview map, a legend and data sources](../assets/screenshots/lee-map.jpg)
+  <figcaption>6 Map: the A4 layout of the land cover map, with an overview, legend, scale bar, graticule and data sources.</figcaption>
+</figure>
+
+Commands the lab uses, which scripts can use too: `raster.process` (`stack`, and `merge` with
+`maskBand`/`maskValues`/`maskBits`, `combine: "median"`, `nodata`, `scale`, `offset`,
+`decibels`), `raster.classify` (`method: "isodata"`), `raster.classifySupervised` (`method`,
+`trainingRaster`), `raster.filter`, `raster.pca`, `raster.texture`, `raster.sieve`,
+`raster.crossTab`, `raster.classAreas`, `raster.accuracy`, `raster.samplePoints` and
+`raster.classNames`, `raster.magicWand {layer, lon, lat, tolerance, addTo, class}` and
+`raster.toPolygons`; band math also takes comparisons (`>`, `==`…, giving 1 or 0), `&`, `|`, `^`
+and `sqrt`, `abs`, `log`, `ln`, `log10`, `exp`, `min`, `max`.
+
+
+## GEE LULC Toolkit
+
+The GEE LULC Toolkit QGIS plugin, built in: **Raster › GEE LULC Toolkit (Google Earth Engine)**,
+the globe button on the data toolbar, or `ui.pane.geeLulc` (with `{"step": n}` to open a tab).
+Its tabs are numbered step cards like LEE RS Lab's; the next step has the accent border, a done
+step a green ✓. The study area is LEE RS Lab's, so a commune chosen in one is the area in both.
+
+The work runs on Google Earth Engine through the **KHGIS GEE bridge** (`packaging/gee-bridge`), a
+small Python service that runs the plugin's own `gee_utils` and `auto_lulc` code unchanged, under
+one Earth Engine service account. Students only need its address (and token, if it has one).
+
+| Tab | What it does |
+|---|---|
+| Setup | The bridge's address and token, **Connect** (checks `/health`), and the study area. |
+| 1 Data | Sentinel-2, Landsat 8/9, Sentinel-1, S2 + S1 fusion or Google Satellite Embedding; dates, cloud cover, median/mean/min/max; vegetation, water, built-up, tasseled cap and red-edge indices, radar ratios, dry/wet percentiles, temporal std, NDVI over time, LST and NASADEM terrain. **Build Stack** adds the stack and a true-colour image. |
+| 2 Samples | Cochran's sample size from the expected accuracy and margin, a minimum per class, stratified by ESA WorldCover (proportional or equal) or simple random, split into training and validation. |
+| 3 Label | A point at a time, zoomed and flashed on the Esri imagery basemap: click its class (the toolkit's eight, or LEE RS Lab's list). The WorldCover hint can be hidden for blind labelling. |
+| 4 Classify | Random Forest, Gradient Tree Boost, CART or SVM (or all four compared), or K-Means, X-Means, Cascade K-Means or LVQ clusters; a 3×3 majority filter, a minimum mapping unit, hole filling and smoothing. The report: overall accuracy and kappa, the error matrix, Olofsson's area-adjusted accuracy and areas with 95 % intervals, band importance and the validation points that disagree. |
+| 5 Signatures | Class means in every band (a spectral chart) and Jeffries-Matusita separability (under 1.9 in red or plain: worth a look). |
+| 6 Map | The A4 layout of the class map with the accuracy note, in Khmer or English. |
+| Auto LULC | The toolkit's automated hierarchical Random Forest trained on WorldCover 2020/2021: one year, or change between two with the main from → to flows. Its accuracy is agreement with WorldCover, not field-checked. |
+
+### Running the bridge
+
+On this computer: `pip install -r packaging/gee-bridge/requirements.txt`, `earthengine
+authenticate`, then `python packaging/gee-bridge/khgis_gee_bridge.py --project <project>` and
+**Use this computer's bridge**. For the web app and a class, deploy it to Cloud Run with a service
+account registered for Earth Engine; see `packaging/gee-bridge/README.md`. GeoTIFFs come back as
+Earth Engine download links read through the bridge's `/proxy`, so large areas are downloaded at
+a coarser scale (the panel says so). Each result is also shown at once as Earth Engine's own map
+tiles, as the toolkit shows it in QGIS: the stack in true colour, clusters and classes in their
+colours, at full resolution however large the area. Those tiles last some hours (Earth Engine's
+map links expire), so the downloaded file is the copy a project keeps.
+
+## 3D relief map
+
+**3D relief map** in the LEE RS Lab's **6 Map** step (or `map.relief3d`) shows a land cover map
+as a printed 3D poster does: the map draped over a DEM and lit by it. The DEM's light and shade
+are laid over the map with an Overlay blend (flat ground mid grey, which keeps the land cover's
+own colours; slopes turned from the sun darker, slopes facing it brighter, with cast shadows and
+the sky's light), so mountains and valleys read through the colours. The ground is raised and
+exaggerated (the relief about 8% of the area's width by default, at most 8 times, or 1 to 20
+times as you set it), with thin dark walls round the area on plain paper, the other layers that
+would draw over the map hidden (the message names them) and the view tilted onto it from the
+south. Pick the map, the DEM and the area: the study area's outline, an AOI layer, or the province or
+district is picked for you; with none, the block is cut to the map's box. With no DEM on the map,
+the button downloads the Copernicus DEM (GLO-30, 30 m) of the area first, then makes the 3D map;
+your own DEM (an SRTM 30 m GeoTIFF, or a finer one) is used when it's there. A DEM much larger
+than the area (all of Cambodia for a province) or finer than needed is cut to the area first, at
+most 3,000 cells across (in the browser at most 500,000 cells, the most it lights with cast
+shadows and sky light), as a layer named "… (3D relief)", the whole DEM hidden: lighting and
+turning the 3D view then stay quick. A land cover map (classes) is never taken as the DEM: given
+the wrong way round, the two are swapped and the message says so. Land cover downloaded in
+**1 Data** (ESA WorldCover, Esri land cover) keeps its product's own colours. Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
+walls show its 3D shape. Then drag with
+**Orbit** on the map to turn it, and **Export Orbit** (GIF) or **Export Block** (glTF) to save it.
+On the map, the 3D buttons are **Tilt: more 3D** and **Orbit**: Orbit's drag turns the view and
+tilts it either way. Undo puts the map back as it was.
+
+![Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step](../assets/screenshots/lee-relief3d.jpg)
+
+```
+map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Aoral"}
+```
+
+## Cambodia 3D
+
+**View › Open in Cambodia 3D** (also in the Cambodia menu and the LEE RS Lab's Map step) opens
+[Cambodia 3D](https://khgeo.github.io/cambodia-3d/) on the middle of the map view, up to 4 × 4 km:
+terrain on satellite imagery, with trees, houses, roads and land cover built from it.
+`ui.cambodia3d {"bbox": [w, s, e, n]}` opens a given area.
+
+## QGIS plugins and algorithms
+
+QGIS plugins are Python programs written for QGIS's own window (PyQt) and API (PyQGIS), so they
+can't run inside KHGIS itself. KHGIS runs **your QGIS** instead, without a window, and uses what
+QGIS plugins add to its Processing toolbox:
+
+- every QGIS algorithm (native, GDAL, GRASS and SAGA when installed…), and
+- every algorithm of an installed QGIS plugin whose `metadata.txt` says
+  `hasProcessingProvider=yes`.
+
+A plugin's own dialogs and dock panels stay in QGIS.
+
+### Connecting QGIS (desktop)
+
+1. Install [QGIS](https://qgis.org) (3.22 or later; the LTR is a good choice).
+2. In KHGIS: **Plugins › QGIS Plugins & Tools… › Connect QGIS**.
+
+KHGIS finds QGIS in the usual places: `C:\Program Files\QGIS …\bin\python-qgis-ltr.bat` (or
+`python-qgis.bat`, or OSGeo4W's) on Windows, `/Applications/QGIS*.app/Contents/MacOS/bin/python3`
+on macOS, and `python3` with PyQGIS on Linux. Pick another with **Browse…**, or set
+`KHGIS_QGIS_PYTHON`. Connecting starts QGIS, loads its plugins and lists every algorithm (this
+takes a few seconds to a minute); the list is kept, so later starts are instant. Connect again
+after installing or updating a QGIS plugin.
+
+The algorithms appear in the Processing Toolbox under **QGIS › provider › group**, in the
+**Vector** and **Raster** menus under **QGIS Processing**, and in Command Search. Their forms are
+made from QGIS's parameter definitions.
+
+**Install a QGIS plugin** takes a plugin `.zip` (from [plugins.qgis.org](https://plugins.qgis.org)
+or your own) and puts it in your QGIS profile, where QGIS and KHGIS both find it. Plugins run
+Python code on your computer: install only those you trust.
+
+### How a run works
+
+KHGIS writes the input layers (their selection, if any) to a scratch folder — vector layers as
+GeoJSON in the UTM zone of the data, so distances are in metres, rasters as GeoTIFF or by their
+file — and QGIS runs the algorithm there. Vector outputs come back as layers in
+longitude/latitude, rasters as raster layers, and numbers or reports as messages. The run shows
+its progress and can be cancelled, and it is one undo step.
+
+### In the browser
+
+The web app has no QGIS on the computer, so it uses a **KHGIS QGIS bridge service**: the same
+bridge script serving a headless QGIS over HTTPS. `packaging/qgis-bridge` builds it as a Docker
+image (for Cloud Run or any server), with the QGIS plugins you choose. Enter its address in
+**Plugins › QGIS Plugins & Tools** and **Connect**; the web app reconnects on later visits.

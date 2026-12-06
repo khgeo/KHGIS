@@ -1,0 +1,34 @@
+/target
+/plan
+*.png.tmp
+/site
+.wrangler/
+/dist
+/.claude/
+/private/
+
+# Docs tooling: the Zensical build cache and the Python environment it runs in.
+/.cache/
+/.venv/
+__pycache__/
+
+# Local secrets: API keys for the AI Assistant and the like.
+.env
+.env.*
+!.env.example
+
+# Editors and operating systems.
+.vscode
+.idea
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Shell and git dotfiles a sandboxed tool can leave at the root (#1819).
+/.bash_profile
+/.bashrc
+/.gitconfig
+/.profile
+/.zprofile
+/.zshrc
