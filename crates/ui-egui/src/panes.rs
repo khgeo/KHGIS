@@ -6133,6 +6133,7 @@ fn ramp_picker_with(app: &mut RustGisApp, ui: &mut Ui, cur: &Ramp, t: &Tokens, i
         let ramps: Vec<Ramp> = match g {
             RampGroup::Custom => custom.clone(),
             RampGroup::Matplotlib => Ramp::matplotlib_library(),
+            RampGroup::Hydraulics => Ramp::hydraulic_library(),
             _ => Ramp::ALL.into_iter().filter(|r| r.group() == g).collect(),
         };
         if ramps.is_empty() {
@@ -6141,7 +6142,13 @@ fn ramp_picker_with(app: &mut RustGisApp, ui: &mut Ui, cur: &Ramp, t: &Tokens, i
         egui::CollapsingHeader::new(egui::RichText::new(tl!(g.label())).size(11.5).color(t.text_dim))
             .id_salt(("ramp_group", g.label()))
             .default_open(cur.group() == g)
-            .show(ui, |ui| if g == RampGroup::Matplotlib { ramp_list(app, ui, &ramps, cur, t) } else { grid(app, ui, g.label(), ramps) });
+            .show(ui, |ui| {
+                if matches!(g, RampGroup::Matplotlib | RampGroup::Hydraulics) {
+                    ramp_list(app, ui, &ramps, cur, t)
+                } else {
+                    grid(app, ui, g.label(), ramps)
+                }
+            });
     }
     if ui
         .small_button(tl!("Add Color Ramp File…"))
@@ -6156,7 +6163,8 @@ fn ramp_picker_with(app: &mut RustGisApp, ui: &mut Ui, cur: &Ramp, t: &Tokens, i
 /// the rows in view are drawn).
 fn ramp_list(app: &mut RustGisApp, ui: &mut Ui, ramps: &[Ramp], cur: &Ramp, t: &Tokens) {
     const ROW_H: f32 = 24.0;
-    let scroll = egui::ScrollArea::vertical().id_salt("ramp_list").max_height(260.0).auto_shrink([false, true]);
+    let scroll =
+        egui::ScrollArea::vertical().id_salt(("ramp_list", ramps.first().map(Ramp::name))).max_height(260.0).auto_shrink([false, true]);
     scroll.show_rows(ui, ROW_H, ramps.len(), |ui, rows| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let w = ui.available_width();

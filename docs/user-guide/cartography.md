@@ -207,6 +207,11 @@ Plasma, Inferno, Magma, Cividis, Batlow and Aurora: even steps in lightness, so 
 greyscale and for colour-blind viewers), **Sequential**, **Diverging** (Red–Blue, Vik, Roma,
 Balance), **Topographic and Bathymetric** (Terrain, Oleron, Topo and Deep; Oleron and Topo change
 colour sharply at the middle of the range, sea level for data centred on 0), **Qualitative**,
+**Hydraulics (HEC-RAS)** (one ramp per map type of HEC-RAS's RAS Mapper, in its order: HEC-RAS
+Terrain, WSE, Velocity, Flow, Depth, Courant, Froude, Shear Stress, D * V, D * V^2, Energy,
+Arrival Time, Recession, Duration, Percent Time Inundated, Stream Power, Wet Cells, Cumulative
+Iterations, Maximum Water Surface Error and Face Velocity; pick the one named for what your raster
+holds, so flood depth and velocity maps look as they do in RAS Mapper),
 **Matplotlib** (the whole matplotlib colour map library as GeoLibre lists it, cmocean's maps
 included, by name from Accent to YlOrRd) and the project's own **Custom** ramps. Commands take a
 scheme by name; matplotlib's names are case-sensitive where they meet ours (`terrain` is

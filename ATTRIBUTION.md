@@ -93,6 +93,9 @@ The Pennsylvania State University, Apache-2.0; its gist maps, such as gist_earth
 Copyright (c) 1996 The Regents of the University of California, under a BSD-style licence),
 cmocean's (MIT, as above) and rio-tiler's cfastie, rplumbo and schwarzwald. The full licence
 texts are in THIRD-PARTY-LICENSES.txt.
+The Hydraulics group's ramps (`crates/map/src/color/hydraulic.rs`) are sampled from the map type
+colours of HEC-RAS's RAS Mapper, by the US Army Corps of Engineers Hydrologic Engineering Center:
+a work of the United States Government, in the public domain.
 
 Three pieces of code follow other projects' code, and their licences are in
 THIRD-PARTY-LICENSES.txt too: the reader of ArcGIS feature-service answers as protocol buffers

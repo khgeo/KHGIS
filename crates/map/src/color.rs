@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod hydraulic;
 mod matplotlib;
 mod scientific;
 
@@ -237,6 +238,9 @@ pub enum RampGroup {
     /// Elevation and bathymetry.
     Topographic,
     Qualitative,
+    /// Water surface, depth, velocity and the other hydraulic map types, after HEC-RAS's RAS
+    /// Mapper (US Army Corps of Engineers; public domain).
+    Hydraulics,
     /// The matplotlib colour map library: matplotlib's own maps, cmocean's and rio-tiler's.
     Matplotlib,
     /// The project's own ramps.
@@ -245,12 +249,13 @@ pub enum RampGroup {
 
 impl RampGroup {
     /// The groups, in the order they are listed.
-    pub const ALL: [RampGroup; 7] = [
+    pub const ALL: [RampGroup; 8] = [
         RampGroup::PerceptuallyUniform,
         RampGroup::Sequential,
         RampGroup::Diverging,
         RampGroup::Topographic,
         RampGroup::Qualitative,
+        RampGroup::Hydraulics,
         RampGroup::Matplotlib,
         RampGroup::Custom,
     ];
@@ -262,6 +267,7 @@ impl RampGroup {
             RampGroup::Diverging => "Diverging",
             RampGroup::Topographic => "Topographic and Bathymetric",
             RampGroup::Qualitative => "Qualitative",
+            RampGroup::Hydraulics => "Hydraulics (HEC-RAS)",
             RampGroup::Matplotlib => "Matplotlib",
             RampGroup::Custom => "Custom",
         }
@@ -274,9 +280,21 @@ impl RampGroup {
 pub struct Colormap(u8);
 
 impl Colormap {
-    /// Every one, in the library's order.
+    /// Every one of matplotlib's, in the library's order.
     pub fn all() -> impl Iterator<Item = Colormap> {
         (0..matplotlib::COLORMAPS.len().min(256)).map(|i| Colormap(i as u8))
+    }
+
+    /// The hydraulic ramps after HEC-RAS's RAS Mapper (`color/hydraulic.rs`), in its order. They
+    /// share the numbering, after matplotlib's.
+    pub fn hydraulic() -> impl Iterator<Item = Colormap> {
+        let first = matplotlib::COLORMAPS.len();
+        (first..(first + hydraulic::HYDRAULIC.len()).min(256)).map(|i| Colormap(i as u8))
+    }
+
+    /// One of the hydraulic ramps rather than matplotlib's.
+    pub fn is_hydraulic(self) -> bool {
+        self.0 as usize >= matplotlib::COLORMAPS.len()
     }
 
     /// By its name, matching case exactly when `exact` (matplotlib's names are case-sensitive).
@@ -284,13 +302,15 @@ impl Colormap {
         let name = name.trim();
         matplotlib::COLORMAPS
             .iter()
+            .chain(hydraulic::HYDRAULIC)
             .position(|c| if exact { c.name == name } else { c.name.eq_ignore_ascii_case(name) })
             .and_then(|i| u8::try_from(i).ok())
             .map(Colormap)
     }
 
     fn get(self) -> Option<&'static matplotlib::Colormap> {
-        matplotlib::COLORMAPS.get(self.0 as usize)
+        let i = self.0 as usize;
+        matplotlib::COLORMAPS.get(i).or_else(|| hydraulic::HYDRAULIC.get(i - matplotlib::COLORMAPS.len()))
     }
 
     /// Its matplotlib name (`"afmhot"`, `"RdYlBu"`).
@@ -454,9 +474,14 @@ impl Ramp {
         Ramp::Matplotlib(Colormap::find("gray", true).unwrap_or(Colormap(0)))
     }
 
-    /// Every built-in ramp: our own, then the matplotlib library's.
+    /// Every built-in ramp: our own, the matplotlib library's, then the hydraulic ones.
     pub fn builtin() -> impl Iterator<Item = Ramp> {
-        Ramp::ALL.into_iter().chain(Colormap::all().map(Ramp::Matplotlib))
+        Ramp::ALL.into_iter().chain(Colormap::all().chain(Colormap::hydraulic()).map(Ramp::Matplotlib))
+    }
+
+    /// The hydraulic ramps after HEC-RAS's RAS Mapper, in its order (Terrain, WSE, Velocity, …).
+    pub fn hydraulic_library() -> Vec<Ramp> {
+        Colormap::hydraulic().map(Ramp::Matplotlib).collect()
     }
 
     /// The whole matplotlib library as the pane lists it, in alphabetical order: its maps that
@@ -520,6 +545,7 @@ impl Ramp {
             Ramp::Diverging | Ramp::Vik | Ramp::Roma | Ramp::Balance => RampGroup::Diverging,
             Ramp::Terrain | Ramp::Oleron | Ramp::Topo | Ramp::Deep => RampGroup::Topographic,
             Ramp::Harbour => RampGroup::Qualitative,
+            Ramp::Matplotlib(c) if c.is_hydraulic() => RampGroup::Hydraulics,
             Ramp::Matplotlib(_) => RampGroup::Matplotlib,
             Ramp::Custom(_) => RampGroup::Custom,
             _ => RampGroup::Sequential,
@@ -688,6 +714,28 @@ mod tests {
                 assert!(step < 40, "{r:?} at {k}: {a:?} → {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn hydraulic_ramps_follow_ras_mapper() {
+        // One per RAS Mapper map type with a ramp of its own, in its order, kept by name and
+        // listed apart from matplotlib's.
+        let lib = Ramp::hydraulic_library();
+        assert_eq!(lib.len(), 25);
+        assert_eq!(lib.first().map(Ramp::name), Some("HEC-RAS Terrain"));
+        for r in &lib {
+            assert_eq!(r.group(), RampGroup::Hydraulics, "{}", r.name());
+            assert_eq!(Ramp::from_name(r.name()).as_ref(), Some(r), "{}", r.name());
+            let json = serde_json::to_string(r).unwrap_or_default();
+            assert_eq!(serde_json::from_str::<Ramp>(&json).ok().as_ref(), Some(r), "{json}");
+        }
+        assert!(Ramp::matplotlib_library().iter().all(|r| r.group() != RampGroup::Hydraulics));
+        // Depth runs from cyan in the shallows to dark blue; velocity from dark blue to dark red.
+        let depth = Ramp::from_name("HEC-RAS Depth").unwrap_or_default();
+        assert_eq!(depth.at(0.0), Rgba::rgb(0x01, 0xF7, 0xFB));
+        assert_eq!(depth.at(1.0), Rgba::rgb(0x00, 0x01, 0x8C));
+        let velocity = Ramp::from_name("hec-ras velocity").unwrap_or_default();
+        assert_eq!(velocity.at(0.0), Rgba::rgb(0x00, 0x00, 0xA0));
     }
 
     #[test]
