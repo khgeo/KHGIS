@@ -881,7 +881,8 @@ mod tests {
                 shore: 0.0,
             }),
         });
-        let camera = rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0 };
+        let camera =
+            rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0, isometric: false };
         (m, camera)
     }
 
@@ -1400,7 +1401,8 @@ mod tests {
                 neutral: false,
             };
         };
-        let camera = rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.35, -0.05)), res: 300.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.35, -0.05)), res: 300.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = crate::View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let px = |r: &crate::Rendered, lon: f64, lat: f64| {
             let (x, y) = view.to_screen(lonlat_to_merc(Coord::new(lon, lat)));
@@ -1517,7 +1519,8 @@ mod tests {
             generalize: 0.0,
             neutral: false,
         };
-        let camera = rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.25, -0.1)), res: 300.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.25, -0.1)), res: 300.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = crate::View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let drawn = crate::render_complete(&mut m, &view).unwrap();
         let px = |lon: f64, lat: f64| {
@@ -1557,7 +1560,8 @@ mod tests {
             generalize: 0.0,
             neutral: false,
         };
-        let camera = rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.35, -0.05)), res: 300.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            rustgis_map::Camera { center: lonlat_to_merc(Coord::new(0.35, -0.05)), res: 300.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = crate::View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let scale = m.ground_res_at(&camera) / rustgis_geom::PIXEL_M;
         let (_, pending) = crate::relief_water(&m, &view, &crate::Labels::Own, scale).expect("water over the DEM");

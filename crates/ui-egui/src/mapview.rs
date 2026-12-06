@@ -4317,6 +4317,55 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
             app.map.last_interaction = now;
         }
     }
+
+    // Isometric (a flat map only), and while it is on, a quarter turn to see behind tall things.
+    if app.session.map().projection.is_globe() {
+        return;
+    }
+    let iso = app.session.map().camera.isometric;
+    let mut buttons = vec![(
+        "isometric",
+        if iso {
+            "Isometric is on: no perspective, so heights and symbols compare across the map. Click for perspective again."
+        } else {
+            "Isometric view: no perspective, so heights and symbols compare across the map"
+        },
+    )];
+    if iso {
+        buttons.push(("turn_quarter", "Turn a quarter, to see behind tall things"));
+    }
+    for (icon, tip) in buttons {
+        y += 38.0;
+        if y + 32.0 > rect.max.y - 60.0 {
+            return;
+        }
+        let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+        let resp = ui.interact(r, egui::Id::unique(("nav3d", icon)), Sense::click());
+        let on = icon == "isometric" && iso;
+        let fill = if on {
+            t.accent.gamma_multiply(0.35)
+        } else if resp.hovered() {
+            t.hover
+        } else {
+            t.ribbon
+        };
+        p.rect_filled(r, CornerRadius::same(8), fill);
+        p.rect_stroke(
+            r,
+            CornerRadius::same(8),
+            Stroke::new(if on { 1.6 } else { 1.0 }, if on { t.accent } else { t.border_strong }),
+            egui::StrokeKind::Inside,
+        );
+        icons::paint(p, r.shrink(6.0), icon, t.icon, t.accent);
+        if resp.on_hover_text(tl!(tip)).clicked() {
+            let params = if icon == "turn_quarter" { json!({"on": true, "turn": 1}) } else { json!({"on": !iso}) };
+            if app.run("map.isometric", params).is_ok() {
+                app.map.camera_moved = true;
+                app.map.last_interaction = now;
+                app.map.popup = None;
+            }
+        }
+    }
 }
 
 fn scale_bar(app: &RustGisApp, p: &egui::Painter, rect: Rect, t: &Tokens) {
@@ -5632,7 +5681,13 @@ mod tile_redraw_tests {
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
         m.layer_mut(id).unwrap().line_strokes = vec![LineStroke { dash: Dash::new(&[0.2, 0.2]), width: Some(4.0), ..Default::default() }];
-        let camera = Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera {
+            center: rustgis_engine::geom::lonlat_to_merc(Coord::new(0.0, 0.0)),
+            res: 1500.0,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let view = rustgis_engine::render::View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         for _ in 0..2 {
             rustgis_engine::render::render(&mut m, &view).unwrap();
@@ -7259,8 +7314,13 @@ mod tests {
                 block: None,
                 water: None,
             });
-            m.camera =
-                Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.0, 47.6)), res: 300.0, bearing: 0.0, pitch: 60.0 };
+            m.camera = Camera {
+                center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.0, 47.6)),
+                res: 300.0,
+                bearing: 0.0,
+                pitch: 60.0,
+                isometric: false,
+            };
         }
         let mut h =
             egui_kittest::Harness::builder().with_size(vec2(900.0, 600.0)).with_step_dt(1.0 / 60.0).with_max_steps(10_000).build_ui_state(

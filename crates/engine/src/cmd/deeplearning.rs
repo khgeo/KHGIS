@@ -511,6 +511,7 @@ pub(super) fn hosted_within(s: &mut Session, p: &Value, out: super::exports::Out
             res: (max_x - min_x) / f64::from(TILE),
             bearing: 0.0,
             pitch: 0.0,
+            isometric: false,
         };
         let view = rustgis_render::View { width: f64::from(TILE), height: f64::from(TILE), pixels_per_point: 1.0, camera, sky: false };
         let Some(mut img) = rustgis_render::render(&mut map, &view).map(|r| r.pixmap) else { continue };

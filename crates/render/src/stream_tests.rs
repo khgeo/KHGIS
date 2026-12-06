@@ -1445,7 +1445,7 @@ fn gpu_mesh_limit_spans_a_streamed_layers_batches() {
     let mut map = Map::new("dense");
     map.add_dataset(ds);
     map.layers[0] = streamed(&map.layers[0], 72_900 / 8 + 1);
-    let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 1.35)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+    let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 1.35)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
     let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
     let Some(RenderOutput::Gpu(scene)) = render_backend(&mut map, &view, Backend::Gpu) else { panic!("gpu scene") };
     let meshed: Vec<usize> = scene
@@ -1477,7 +1477,7 @@ fn a_tilted_view_of_a_streamed_layer_too_dense_to_mesh_is_drawn_on_the_cpu() {
     let mut map = Map::new("dense");
     map.add_dataset(ds);
     map.layers[0] = streamed(&map.layers[0], 72_900 / 8 + 1);
-    let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 1.35)), res: 1000.0, bearing: 0.0, pitch: 50.0 };
+    let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 1.35)), res: 1000.0, bearing: 0.0, pitch: 50.0, isometric: false };
     let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
     // The GPU attempt alone: it declines, with no error for the source and no failed source.
     crate::MESHED.with(|m| m.borrow_mut().clear());
@@ -1511,7 +1511,13 @@ fn a_turned_view_stops_trying_the_gpu_at_a_picture_already_in_the_scene() {
     let mut top = Dataset::new("top", GeometryType::Polygon, vec![]);
     top.push(square(1.0 + 2e-7, 0.5, 1e-7), vec![]);
     map.add_dataset(top);
-    let camera = Camera { center: lonlat_to_merc(Coord::new(1.0, 0.5)), res: rustgis_map::camera::MIN_RES, bearing: 30.0, pitch: 0.0 };
+    let camera = Camera {
+        center: lonlat_to_merc(Coord::new(1.0, 0.5)),
+        res: rustgis_map::camera::MIN_RES,
+        bearing: 30.0,
+        pitch: 0.0,
+        isometric: false,
+    };
     let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
     crate::MESHED.with(|m| m.borrow_mut().clear());
     let Some(RenderOutput::Cpu(gpu)) = render_backend(&mut map, &view, Backend::Gpu) else { panic!("drawn on the CPU") };

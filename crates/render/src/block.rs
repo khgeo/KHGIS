@@ -3103,7 +3103,7 @@ mod tests {
             }),
             water: Some(rustgis_map::view::TerrainWater { layer: "lagos".into(), level: None, glint: 0.0, shore: 0.35 }),
         });
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let g = Ground::of(&m, &camera).unwrap();
         let b = g.block(&m).unwrap();
         (m, b, g, camera.res)
@@ -3215,7 +3215,7 @@ mod tests {
         let shape = rustgis_map::view::BlockShape::Polygon { layer: "lagos".into(), filter: None };
         let (m, b, g, res) = block_over_lakes_shaped(&square, None, shape);
         assert!(b.outline.is_some());
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 600.0, height: 500.0, pixels_per_point: 1.0, camera, sky: false };
         // The south side, which faces the eye.
         let south = (0..b.sides())
@@ -3271,7 +3271,7 @@ mod tests {
         let lakes: [(&[[f64; 4]], _); 1] = [(&[[-800.0, -1500.0, 800.0, -500.0]], None)];
         let (m, b, g, res) = block_over_lakes(&lakes, Some(BlockWater { depth: Some(50.0), field: None, bed: None }));
         let water = water_runs(&m, &b, &g, res, 1.0, &Default::default());
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 600.0, height: 500.0, pixels_per_point: 1.0, camera, sky: false };
         let (w, h) = (view.width, view.height);
         // On the south side at `x`, `metres` high (exaggerated), on screen.
@@ -3381,7 +3381,7 @@ mod tests {
         count: u16,
         mesh: Option<f64>,
     ) -> (Pixmap, impl Fn(f64, f64) -> (u32, u32)) {
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing, pitch: 60.0, isometric: false };
         let view = View { width: 600.0, height: 500.0, pixels_per_point: 1.0, camera, sky: false };
         let (w, h) = (view.width, view.height);
         let raised = move |x: f64, up: f64| {
@@ -3901,7 +3901,7 @@ mod tests {
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "dem") {
             l.raster = Some(rustgis_map::RasterLayer::from_path(dem, "dem.tif"));
         }
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let g = Ground::of(&m, &camera).unwrap();
         let b = g.block(&m).unwrap();
         assert!((g.up_px(Coord::new(0.0, -1000.0), &camera) * res * g.per_unit(Coord::new(0.0, -1000.0)) - 1400.0).abs() < 25.0);
@@ -3982,7 +3982,7 @@ mod tests {
         if let Some(block) = m.view.terrain.as_mut().and_then(|t| t.block.as_mut()) {
             block.depth = Some(1000.0);
         }
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let g = Ground::of(&m, &camera).unwrap();
         let b = g.block(&m).unwrap();
         let dry: WaterRuns = (0..b.sides()).map(|_| Vec::new()).collect();
@@ -4025,7 +4025,7 @@ mod tests {
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "dem") {
             l.raster = Some(rustgis_map::RasterLayer::from_path(dem, "dem.tif"));
         }
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let g = Ground::of(&m, &camera).unwrap();
         let mut b = g.block(&m).unwrap();
         b.base = 0.0;
@@ -4080,7 +4080,7 @@ mod tests {
             block.depth = Some(1000.0);
         }
         let res = 5.0;
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res, bearing: 0.0, pitch: 60.0, isometric: false };
         let g = Ground::of(&m, &camera).unwrap();
         let b = g.block(&m).unwrap();
         let dry: WaterRuns = (0..b.sides()).map(|_| Vec::new()).collect();
@@ -4102,7 +4102,7 @@ mod tests {
         // doubled: the mesh's edge at 200 m (80 up px), the DEM at 280 m (112). Read from the DEM's
         // height, the height through the edge's screen point is the edge's, not a straight-line
         // estimate's (80.9 there, which stood a 0.4 px band's foot over its top).
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 5.0, bearing: 0.0, pitch: 60.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 5.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let (w, h) = (600.0, 500.0);
         for (k, bearing) in [(1.0, 0.0), (2.0, 0.0), (1.0, 40.0)] {
             let camera = rustgis_map::Camera { bearing, ..camera };

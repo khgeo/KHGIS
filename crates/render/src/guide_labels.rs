@@ -383,7 +383,7 @@ mod tests {
             l.labels.default.show_all = true;
             l.labels.default.guide = Some(LabelGuide { layer: "cumeadas".into(), field: field.map(String::from) });
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.5)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.5)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = crate::View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let labels = crate::render(&mut m, &view).unwrap().labels;
         let (cx, cy) = view.to_screen(lonlat_to_merc(centre));

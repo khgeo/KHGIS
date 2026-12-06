@@ -41,7 +41,7 @@ fn named(geometry: Geometry, on: bool, name: &str) -> (Map, u32) {
 }
 
 fn view_at(lon: f64, lat: f64) -> View {
-    let camera = Camera { center: lonlat_to_merc(c(lon, lat)), res: 100.0, bearing: 0.0, pitch: 0.0 };
+    let camera = Camera { center: lonlat_to_merc(c(lon, lat)), res: 100.0, bearing: 0.0, pitch: 0.0, isometric: false };
     View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false }
 }
 

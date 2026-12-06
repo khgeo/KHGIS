@@ -368,6 +368,8 @@ map.goToLink url
 map.goToXY lon x lat y crs? position? scale? bearing? pitch?
 map.graticule on? type? crs? onTop? color?
 map.import path text data
+map.isometric on? corner? turn?
+map.isometricStyle corner? labels? edges?
 map.link
 map.move name to
 map.navigation mode

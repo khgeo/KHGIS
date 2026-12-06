@@ -163,7 +163,7 @@ fn main() {
         "extent {:.3},{:.3} to {:.3},{:.3}; whole map at {whole:.1} Mercator m a point",
         extent.min_x, extent.min_y, extent.max_x, extent.max_y
     );
-    let camera = |c: Coord, res: f64| Camera { center: c, res, bearing: 0.0, pitch: 0.0 };
+    let camera = |c: Coord, res: f64| Camera { center: c, res, bearing: 0.0, pitch: 0.0, isometric: false };
     // West to east through the centre at `res`, a quarter of the view a step, from one edge of the
     // data to the other.
     let pan = |res: f64| -> Vec<Camera> {

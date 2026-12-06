@@ -640,6 +640,15 @@ pub fn base_within(v: f64, cap: f64) -> f64 {
 /// The light of a tilted view's extrusions, as MapLibre's default: from the view's upper left,
 /// mostly overhead (toward it: right, down the screen and up, in ground px).
 pub const LIGHT: (f64, f64, f64) = (-0.25, -0.43, 0.87);
+/// The light of an isometric view: from the front left, lower, as an isometric drawing is lit,
+/// so of the two walls a box turns toward the eye one is lit and one in shade (with the roof,
+/// three tones), and shadows fall behind and to the right.
+pub const ISO_LIGHT: (f64, f64, f64) = (-0.72, 0.3, 0.62);
+
+/// The extrusions' light for camera `cam`: [`ISO_LIGHT`] in an isometric view, else [`LIGHT`].
+pub fn light_for(cam: &rustgis_map::Camera) -> (f64, f64, f64) {
+    if cam.isometric { ISO_LIGHT } else { LIGHT }
+}
 
 /// The part of the polygon `pts` (ground px) down the view no farther than `v_max`: what stands
 /// in front of the eye ([`rustgis_map::Camera::near_v`]). Sutherland–Hodgman against one edge.
@@ -703,7 +712,8 @@ pub fn tilted_walls(
     lighting: bool,
 ) -> Vec<TiltedWall> {
     let (eu, ev, _) = cam.eye(h);
-    let light_len = LIGHT.0.hypot(LIGHT.1).max(1e-9);
+    let light = light_for(cam);
+    let light_len = light.0.hypot(light.1).max(1e-9);
     let at = |u: f64, v: f64, up: f64| cam.project_raised(u, v, up, w, h).filter(|p| p.0.is_finite() && p.1.is_finite());
     // Walls reaching behind the eye are cut where they still stand in front of it.
     let v_max = cam.near_v(base + up, h);
@@ -732,7 +742,7 @@ pub fn tilted_walls(
             else {
                 continue;
             };
-            let lit = ((nrm.0 * LIGHT.0 + nrm.1 * LIGHT.1) / light_len).max(0.0);
+            let lit = ((nrm.0 * light.0 + nrm.1 * light.1) / light_len).max(0.0);
             // Darker toward the foot, as MapLibre's vertical gradient.
             let (top, foot) = if lighting { (0.6 + 0.4 * lit, (0.6 + 0.4 * lit) * 0.72) } else { (0.8, 0.8) };
             walls.push(TiltedWall { depth: mid.1, quad: [fa, fb, tb, ta], top, foot });
@@ -744,7 +754,12 @@ pub fn tilted_walls(
 
 /// How far (ground px) the shadow of a feature raised `up` px falls from it, away from the light.
 pub fn shadow_shift(up: f64) -> (f64, f64) {
-    (-LIGHT.0 / LIGHT.2 * up, -LIGHT.1 / LIGHT.2 * up)
+    shadow_shift_in(LIGHT, up)
+}
+
+/// [`shadow_shift`] under light `light` (see [`light_for`]).
+pub fn shadow_shift_in(light: (f64, f64, f64), up: f64) -> (f64, f64) {
+    (-light.0 / light.2 * up, -light.1 / light.2 * up)
 }
 
 /// The sides of the shadow a feature standing from `base` px up to `base + up` px casts on the
@@ -759,8 +774,9 @@ pub fn tilted_shadow_quads(
     base: f64,
     up: f64,
 ) -> Vec<Vec<(f64, f64)>> {
-    let (bu, bv) = shadow_shift(base);
-    let (du, dv) = shadow_shift(base + up);
+    let light = light_for(cam);
+    let (bu, bv) = shadow_shift_in(light, base);
+    let (du, dv) = shadow_shift_in(light, base + up);
     let at = |p: (f64, f64)| cam.project_raised(p.0, p.1, 0.0, w, h).filter(|p| p.0.is_finite() && p.1.is_finite());
     let v_max = cam.near_v(0.0, h);
     let mut out = Vec::new();
@@ -888,7 +904,7 @@ pub(crate) fn extrude_tilted(
                     shade_layer.fill_path(&p, &shade, FillRule::Winding, Transform::identity(), None);
                 }
             }
-            let (du, dv) = shadow_shift(*base + *up);
+            let (du, dv) = shadow_shift_in(light_for(&cam), *base + *up);
             for r in rings {
                 let moved: Vec<_> = r.iter().map(|&(u, v)| (u + du, v + dv)).collect();
                 let shifted: Option<Vec<_>> = clip_near(&moved, cam.near_v(0.0, h)).into_iter().map(|(u, v)| at(u, v, 0.0)).collect();
@@ -944,7 +960,7 @@ pub(crate) fn extrude_tilted(
                         .map(|(x, y)| (x * f64::from(ppp), y * f64::from(ppp)))
                 },
                 |n, mid| n.0 * (eye_u - mid.0) + n.1 * (eye_v - mid.1) > 0.0,
-                LIGHT,
+                light_for(&cam),
                 x.face_culling,
                 x.lighting,
             );

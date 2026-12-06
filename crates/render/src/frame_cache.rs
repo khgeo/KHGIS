@@ -543,7 +543,8 @@ mod tests {
             l.labels.enabled = true;
             l.labels.default.field = "name".into();
         }
-        let camera = Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(0.04, 0.025)), res: 12.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(0.04, 0.025)), res: 12.0, bearing: 0.0, pitch: 0.0, isometric: false };
         (map, View { width: 200.0, height: 160.0, pixels_per_point: 1.0, camera, sky: false }, below, above)
     }
 

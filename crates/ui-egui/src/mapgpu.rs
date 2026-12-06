@@ -29,7 +29,7 @@ pub(crate) fn view_proj(cam: &Camera, w: f64, h: f64, origin: [f64; 2]) -> [[f32
         (0.0, 1.0, 0.0)
     } else {
         let (s, c) = pitch.to_radians().sin_cos();
-        (s, c, 2.0 * rustgis_engine::map::camera::TAN_HALF_FOV / h.max(1e-9))
+        (s, c, 1.0 / cam.eye_distance(h))
     };
     let row = |f: &dyn Fn(usize) -> f64| -> [f64; 4] { std::array::from_fn(f) };
     let x = row(&|i| 2.0 / w.max(1e-9) * u[i]);
@@ -188,7 +188,7 @@ fn camera_zoom(cam: &Camera) -> f32 {
 /// The extrusions' light for a camera turned to its bearing (see [`CmdUniforms::light`]):
 /// `render::EXTRUSION_LIGHT` is given in the view's ground frame, x right and y down.
 fn extrusion_light(cam: &Camera) -> [f32; 4] {
-    let (l0, l1, l2) = rustgis_engine::render::EXTRUSION_LIGHT;
+    let (l0, l1, l2) = rustgis_engine::render::extrusion_light_for(cam);
     let (s, c) = if cam.bearing.is_finite() { cam.bearing.to_radians().sin_cos() } else { (0.0, 1.0) };
     // The view's frame to the map's (as `Camera::unrotate`, then y up).
     let to_map = |u: f64, v: f64| (u * c - v * s, -(u * s + v * c));
@@ -217,7 +217,7 @@ impl BackdropUniforms {
     fn new(cam: &Camera, logical_size: [f64; 2], ppp: f32, water: [f32; 4], t: &SceneTilt) -> Self {
         let h = logical_size[1];
         let pitch = rustgis_engine::map::camera::normalize_pitch(cam.pitch).to_radians();
-        let d = h / 2.0 / rustgis_engine::map::camera::TAN_HALF_FOV;
+        let d = cam.eye_distance(h);
         let sky_y = cam.sky_y(h).unwrap_or(0.0).max(1e-9);
         BackdropUniforms {
             tilt: [h as f32, d as f32, pitch.cos() as f32, pitch.sin() as f32],
@@ -1309,6 +1309,8 @@ impl SceneBuffers {
                     let zoom = cam.res / t.camera.res.max(1e-12);
                     turn < 0.5
                     && (pitch - t.camera.pitch).abs() < 0.5
+                    // Isometric and perspective see the same ground differently.
+                    && t.camera.isometric == cam.isometric
                     && (0.7..1.4).contains(&zoom)
                     // Panned less than a quarter of the view: the ground it drew still covers it.
                     && (cam.center.x - t.camera.center.x).hypot(cam.center.y - t.camera.center.y)
@@ -1864,7 +1866,7 @@ mod tests {
     /// markers in the uniforms, so its mesh, which the CPU side keeps, is drawn as it is.
     #[test]
     fn a_commands_pixel_factor_sizes_its_strokes_and_markers() {
-        let cam = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 0.0 };
+        let cam = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let plain = CmdUniforms::new(&cam, [800.0, 600.0], 2.0, [0.0, 0.0], None, CmdClip::ALL);
         let large = CmdUniforms::new(&cam, [800.0, 600.0], 2.0, [0.0, 0.0], None, CmdClip { px: 2.5, ..CmdClip::ALL });
         assert!((large.params[0] - plain.params[0] * 2.5).abs() < 1e-6, "strokes");
@@ -1880,9 +1882,9 @@ mod tests {
     fn matches_to_screen() {
         // World view, a city zoom, and a custom-projection's units (e.g. UTM metres).
         assert_matches_to_screen(Camera::world(), 1280.0, 720.0, Coord::new(2_611_702.0, 8_565_456.0), [0.0, 2_000_000.0]);
-        let city = Camera { center: Coord::new(2_000_000.0, 6_000_000.0), res: 150.0, bearing: 0.0, pitch: 0.0 };
+        let city = Camera { center: Coord::new(2_000_000.0, 6_000_000.0), res: 150.0, bearing: 0.0, pitch: 0.0, isometric: false };
         assert_matches_to_screen(city, 1280.0, 720.0, Coord::new(2_013_400.0, 5_991_100.0), [2_000_000.0, 6_000_000.0]);
-        let utm = Camera { center: Coord::new(500_000.0, 4_600_000.0), res: 25.0, bearing: 0.0, pitch: 0.0 };
+        let utm = Camera { center: Coord::new(500_000.0, 4_600_000.0), res: 25.0, bearing: 0.0, pitch: 0.0, isometric: false };
         assert_matches_to_screen(utm, 800.0, 600.0, Coord::new(500_312.0, 4_599_511.0), [500_000.0, 4_600_000.0]);
     }
 
@@ -1890,7 +1892,7 @@ mod tests {
     fn origin_off_center_shifts_clip() {
         // A vertex 100 units right of the origin, origin 1000 units right of the camera:
         // clip.x = (100 + 1000) * 2/(res*w) = 1100 * 0.002.
-        let cam = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 0.0 };
+        let cam = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let m = view_proj(&cam, 100.0, 100.0, [1000.0, 0.0]);
         let clip_x = f64::from(m[0][0] * 100.0 + m[3][0]);
         assert!((clip_x - 2.2).abs() < 1e-5);
@@ -2345,7 +2347,7 @@ mod tests {
         let center = Coord::new(1_000_000.0, 6_000_000.0);
         let origin = [center.x + 1234.5, center.y - 777.0];
         for (bearing, pitch) in [(30.0, 0.0), (-120.0, 0.0), (0.0, 60.0), (45.0, 75.0), (170.0, 85.0)] {
-            let cam = Camera { center, res: 300.0, bearing, pitch };
+            let cam = Camera { center, res: 300.0, bearing, pitch, isometric: false };
             let m = view_proj(&cam, w, h, origin);
             let clip = |p: Coord| -> [f64; 4] {
                 let v = [(p.x - origin[0]) as f32, (p.y - origin[1]) as f32, 0.0, 1.0];
@@ -2379,7 +2381,7 @@ mod tests {
 
     #[test]
     fn parity_tilted_world_sample() {
-        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0, isometric: false };
         assert_parity_within("tilted world sample", world_map, &View { camera, ..world_view() }, wgpu::Backends::all(), TILTED_OUTLIERS);
     }
 
@@ -2387,7 +2389,7 @@ mod tests {
     fn parity_steep_world_sample_shows_the_sky() {
         // Past about 72° the horizon comes into view: the backdrop draws the sky above it and
         // fogs the water toward it, as the CPU warp does.
-        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: -15.0, pitch: 80.0 };
+        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: -15.0, pitch: 80.0, isometric: false };
         assert_parity_within("steep world sample", world_map, &View { camera, ..world_view() }, wgpu::Backends::all(), TILTED_OUTLIERS);
     }
 
@@ -2396,7 +2398,7 @@ mod tests {
     #[test]
     fn a_tilted_view_draws_its_markers_once_upright() {
         let mut m = world_map();
-        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0, isometric: false };
         let Some(RenderOutput::Gpu(scene)) = render::render_backend(&mut m, &View { camera, ..world_view() }, Backend::Gpu) else {
             panic!("a GPU scene")
         };
@@ -2432,8 +2434,13 @@ mod tests {
 
     #[test]
     fn parity_tilted_extrusions() {
-        let camera =
-            Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.5, 47.0)), res: 2_500.0, bearing: 25.0, pitch: 60.0 };
+        let camera = Camera {
+            center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.5, 47.0)),
+            res: 2_500.0,
+            bearing: 25.0,
+            pitch: 60.0,
+            isometric: false,
+        };
         let view = View { camera, ..world_view() };
         let mut m = blocks_map();
         let Some(RenderOutput::Gpu(scene)) = render::render_backend(&mut m, &view, Backend::Gpu) else { panic!("a GPU scene") };
@@ -2445,8 +2452,13 @@ mod tests {
 
     #[test]
     fn parity_tilted_extrusions_standing_on_a_base() {
-        let camera =
-            Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.5, 47.0)), res: 2_500.0, bearing: 25.0, pitch: 60.0 };
+        let camera = Camera {
+            center: rustgis_engine::geom::lonlat_to_merc(Coord::new(10.5, 47.0)),
+            res: 2_500.0,
+            bearing: 25.0,
+            pitch: 60.0,
+            isometric: false,
+        };
         let view = View { camera, ..world_view() };
         assert_parity_within("raised extrusions", || blocks_map_from(40_000.0), &view, wgpu::Backends::all(), TILTED_OUTLIERS);
     }
@@ -2459,7 +2471,7 @@ mod tests {
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "Countries") {
             l.transparency = 50.0;
         }
-        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(1_100_000.0, 5_500_000.0), res: 6_000.0, bearing: 20.0, pitch: 60.0, isometric: false };
         assert!(matches!(render::render_backend(&mut m, &View { camera, ..world_view() }, Backend::Gpu), Some(RenderOutput::Cpu(_))));
         let mut m = world_map();
         assert!(matches!(render::render_backend(&mut m, &View { camera, ..world_view() }, Backend::Gpu), Some(RenderOutput::Gpu(_))));
@@ -2482,7 +2494,7 @@ mod tests {
                 width: 640.0,
                 height: 400.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center: Coord::new(0.0, 0.0), res: 15_000.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center: Coord::new(0.0, 0.0), res: 15_000.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             },
         );
@@ -2650,8 +2662,13 @@ mod tests {
         // point.
         let center = lonlat_to_merc(Coord::new(4.0, -3.0));
         for (res, ppp, w, h) in [(30_000.0, 1.0, 900.0, 600.0), (20_000.0, 2.0, 600.0, 400.0)] {
-            let view =
-                View { width: w, height: h, pixels_per_point: ppp, camera: Camera { center, res, bearing: 0.0, pitch: 0.0 }, sky: false };
+            let view = View {
+                width: w,
+                height: h,
+                pixels_per_point: ppp,
+                camera: Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false },
+                sky: false,
+            };
             let mut m = build();
             for _ in 0..500 {
                 if render::render(&mut m, &view).is_some_and(|r| !r.tiles_pending) {
@@ -2721,7 +2738,7 @@ mod tests {
                 width: 320.0,
                 height: 200.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center, res, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let mut m = build(opacity, nearest)();
