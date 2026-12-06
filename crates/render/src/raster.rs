@@ -903,8 +903,8 @@ fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), thr
                     let edge = (size * 3f64.sqrt() / 2.0 - du.abs()).min((size - du.abs() / 3f64.sqrt() - dv.abs()) * 3f64.sqrt() / 2.0);
                     if edge < 0.8 {
                         let t = (1.0 - edge.max(0.0) / 0.8) * 0.35;
-                        for k in 0..3 {
-                            px[k] = (f64::from(px[k]) * (1.0 - t)).round() as u8;
+                        for c in px.iter_mut().take(3) {
+                            *c = (f64::from(*c) * (1.0 - t)).round() as u8;
                         }
                     }
                 }
