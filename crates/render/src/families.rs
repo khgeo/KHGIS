@@ -392,7 +392,7 @@ pub fn local_loaded(name: &str, bytes: Option<Vec<u8>>) -> bool {
     loaded.0.insert(name.to_string(), kept);
     drop(loaded);
     if kept.is_none() {
-        if let Some(mut f) = LOCAL_FAILED.get_or_init(|| Mutex::new(HashSet::new())).lock().ok() {
+        if let Ok(mut f) = LOCAL_FAILED.get_or_init(|| Mutex::new(HashSet::new())).lock() {
             f.insert(name.to_string());
         }
         return false;
