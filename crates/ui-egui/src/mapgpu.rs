@@ -188,7 +188,7 @@ fn camera_zoom(cam: &Camera) -> f32 {
 /// The extrusions' light for a camera turned to its bearing (see [`CmdUniforms::light`]):
 /// `render::EXTRUSION_LIGHT` is given in the view's ground frame, x right and y down.
 fn extrusion_light(cam: &Camera) -> [f32; 4] {
-    let (l0, l1, l2) = rustgis_engine::render::EXTRUSION_LIGHT;
+    let (l0, l1, l2) = rustgis_engine::render::extrusion_light_for(cam);
     let (s, c) = if cam.bearing.is_finite() { cam.bearing.to_radians().sin_cos() } else { (0.0, 1.0) };
     // The view's frame to the map's (as `Camera::unrotate`, then y up).
     let to_map = |u: f64, v: f64| (u * c - v * s, -(u * s + v * c));

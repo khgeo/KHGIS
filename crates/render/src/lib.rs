@@ -4133,6 +4133,7 @@ fn extruded_shape(
 
 pub use effects::LIGHT as EXTRUSION_LIGHT;
 pub use effects::{RoofPiece, RoofSpec, TiltedWall, base_within, clip_near, roof_pieces, shadow_shift, tilted_shadow_quads, tilted_walls};
+pub use effects::{light_for as extrusion_light_for, shadow_shift_in};
 pub use models::{GlobeTriangle, MeshInstance, Posed, SkinPose, Standing, globe_triangles};
 
 /// Every visible point layer's 3D models on a globe map, each on its point (longitude/latitude)
@@ -15251,6 +15252,32 @@ mod tests {
     fn ring_px(cam: &Camera) -> Vec<(f64, f64)> {
         let (u, v) = cam.ground_px(cam.center);
         vec![(u - 60.0, v - 60.0), (u + 60.0, v - 60.0), (u + 60.0, v + 60.0), (u - 60.0, v + 60.0)]
+    }
+
+    /// Seen isometrically, a box turned to the eye shows one wall lit and one in shade (three
+    /// tones with its roof), as an isometric drawing is lit; in perspective the light comes from
+    /// behind, and the two walls toward the eye are alike.
+    #[test]
+    fn an_isometric_box_has_a_lit_wall_and_a_shaded_one() {
+        let iso = Camera { center: Coord::new(0.0, 0.0), res: 2.0, bearing: 45.0, pitch: rustgis_map::camera::ISO_PITCH, isometric: true };
+        let (w, h) = (400.0, 300.0);
+        // A 40 px square about the centre, in the view's ground frame.
+        let ring: Vec<(f64, f64)> = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
+            .iter()
+            .map(|&(x, y)| iso.ground_px(Coord::new(x * iso.res, -y * iso.res)))
+            .collect();
+        let tops = |cam: &Camera| -> Vec<f64> {
+            tilted_walls(cam, w, h, std::slice::from_ref(&ring), &[], 0.0, 30.0, true, true).iter().map(|wall| wall.top).collect()
+        };
+        let lit = tops(&iso);
+        assert_eq!(lit.len(), 2, "two walls toward the eye");
+        assert!((lit[0] - lit[1]).abs() > 0.2, "{lit:?}");
+        let flat = tops(&Camera { isometric: false, ..iso });
+        assert_eq!(flat.len(), 2);
+        assert!((flat[0] - flat[1]).abs() < 0.05, "{flat:?}");
+        // Shadows fall away from the light: behind and to the right.
+        let (du, dv) = shadow_shift_in(effects::light_for(&iso), 10.0);
+        assert!(du > 0.0 && dv < 0.0, "{du} {dv}");
     }
 
     /// The walls' feet stand at the base (projected raised by it), not on the ground.

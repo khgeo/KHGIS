@@ -469,7 +469,7 @@ impl TiltDrape {
                 fan(&mut mesh, q.into_iter().map(|p| Some(pos(p))), shade);
             }
             // The footprint moved away from the light: the roof's triangles on the ground.
-            let (du, dv) = render::shadow_shift(*foot + *up);
+            let (du, dv) = render::shadow_shift_in(render::extrusion_light_for(cam), *foot + *up);
             for [a, b, c] in s.roof_indices.as_chunks::<3>().0 {
                 let tri: Option<Vec<(f64, f64)>> =
                     [a, b, c].iter().map(|&&k| s.roof.get(k as usize).map(|p| ground(s, p)).map(|(u, v)| (u + du, v + dv))).collect();
@@ -530,7 +530,7 @@ impl TiltDrape {
                     &planes,
                     |u, v, z| cam.project_raised(u, v, top + z, w, h).filter(|p| p.0.is_finite() && p.1.is_finite()),
                     |n, mid| n.0 * (eu - mid.0) + n.1 * (ev - mid.1) > 0.0,
-                    render::EXTRUSION_LIGHT,
+                    render::extrusion_light_for(cam),
                     s.face_culling,
                     s.lighting,
                 );
