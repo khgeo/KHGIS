@@ -43,6 +43,12 @@ pub(crate) fn family(ctx: &egui::Context, font: Option<u16>, bold: bool, italic:
         _ => {}
     }
     let bytes = families::bytes(face);
+    // A browser face on its way from the computer's fonts: asked again when it comes (the font
+    // generation moves, and the map is drawn again).
+    if bytes.is_none() && families::loading(face) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        return None;
+    }
     ctx.data_mut(|d| {
         d.get_temp_mut_or_default::<Requests>(id).0.insert(key.clone(), bytes.map(|_| pass));
         if let Some(b) = bytes {

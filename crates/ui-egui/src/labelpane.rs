@@ -852,6 +852,8 @@ pub(crate) fn family_picker(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::
         .close_behavior(SEARCHED_LIST_CLOSES)
         .show_ui(ui, |ui| {
             let search = list_search(ui, search_id, tl!("Search fonts"));
+            // In the browser, before the computer's fonts are listed.
+            crate::computerfonts::button(ui);
             if ui.selectable_label(cur.is_none(), tl!("Label font")).clicked() {
                 if cur.is_some() {
                     chosen = Some(None);
