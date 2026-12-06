@@ -2304,6 +2304,11 @@ Turn left (hold to keep turning)	បង្វិលទៅឆ្វេង (សង
 Turn right (hold to keep turning)	បង្វិលទៅស្តាំ (សង្កត់ដើម្បីបង្វិលបន្ត)
 Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again.	គោចរកំពុងបើក៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល។ ចុចដើម្បីរំកិលផែនទីវិញ។
 Orbit: drag the map to turn and tilt it about its centre, to see 3D models from any side	គោចរ៖ អូសផែនទីដើម្បីបង្វិល និងផ្អៀងជុំវិញចំណុចកណ្តាល ដើម្បីមើលម៉ូដែល 3D ពីគ្រប់ទិស
+Isometric view: no perspective, so heights and symbols compare across the map	ទិដ្ឋភាពអ៊ីសូម៉េទ្រិក៖ គ្មានទស្សនវិស័យ (perspective) ដូច្នេះកម្ពស់ និងនិមិត្តសញ្ញាអាចប្រៀបធៀបគ្នាបាននៅគ្រប់កន្លែងលើផែនទី
+Isometric is on: no perspective, so heights and symbols compare across the map. Click for perspective again.	អ៊ីសូម៉េទ្រិកកំពុងបើក៖ គ្មានទស្សនវិស័យ ដូច្នេះកម្ពស់ និងនិមិត្តសញ្ញាអាចប្រៀបធៀបគ្នាបាននៅគ្រប់កន្លែងលើផែនទី។ ចុចដើម្បីត្រឡប់ទៅទស្សនវិស័យវិញ។
+Turn a quarter, to see behind tall things	បង្វិលមួយភាគបួន ដើម្បីមើលពីក្រោយវត្ថុខ្ពស់ៗ
+Isometric View	ទិដ្ឋភាពអ៊ីសូម៉េទ្រិក
+Isometric Map	ផែនទីអ៊ីសូម៉េទ្រិក
 Extensions…	ផ្នែកបន្ថែម…
 File name. The QGIS project inside finds its layers by this name, so keep it after downloading.	ឈ្មោះឯកសារ។ គម្រោង QGIS ខាងក្នុងរកស្រទាប់របស់វាតាមឈ្មោះនេះ ដូច្នេះសូមរក្សាឈ្មោះនេះបន្ទាប់ពីទាញយក។
 Whole Cambodia	កម្ពុជាទាំងមូល

@@ -7675,8 +7675,13 @@ fn globe_projection_toggles_renders_and_saves() {
     assert_eq!(s.map().projection, rustgis_map::Projection::Globe);
     // The globe draws vectors, rasters and labels, from any side.
     for (lon, lat, res) in [(-81.0, 42.0, 30_000.0), (100.0, -60.0, 60_000.0), (-81.0, 42.0, 50.0), (0.0, 89.0, 160_000.0)] {
-        s.map_mut().camera =
-            rustgis_map::Camera { center: rustgis_geom::lonlat_to_merc(rustgis_geom::Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0 };
+        s.map_mut().camera = rustgis_map::Camera {
+            center: rustgis_geom::lonlat_to_merc(rustgis_geom::Coord::new(lon, lat)),
+            res,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let png = crate::cmd::share::map_png(&mut s, Some(400.0), Some(300.0), None).unwrap();
         assert!(png.len() > 1000);
     }
@@ -13501,7 +13506,8 @@ fn layer_class_style_polygon_alpha_reaches_exported_pixels() {
         s.view_size = (128.0, 128.0);
         s.map_mut().basemap = rustgis_map::Basemap::Blank;
         s.map_mut().graticule = false;
-        s.map_mut().camera = rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        s.map_mut().camera =
+            rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let mut params = class_style_rows(&s, "square")[0].0.clone();
         for alpha in [255, 0, 64] {
             params["color"] = json!(format!("#FF0000{alpha:02X}"));
@@ -45063,7 +45069,13 @@ fn mixed_geometry_no_fill_preserves_other_symbols_classes_and_undo() {
                 height: 150.0,
                 pixels_per_point: 1.0,
                 sky: false,
-                camera: rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 0.0 },
+                camera: rustgis_map::Camera {
+                    center: rustgis_geom::Coord::new(0.0, 0.0),
+                    res: 2000.0,
+                    bearing: 0.0,
+                    pitch: 0.0,
+                    isometric: false,
+                },
             };
             s.map_mut().basemap = rustgis_map::Basemap::Blank;
             let drawn_before =

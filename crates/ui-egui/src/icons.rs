@@ -1311,6 +1311,28 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.cursor(4.0, 3.0, 1.15);
         }
         // Site Planner: a grey street cross between four green lots, a white house on each.
+        // Isometric view: a cube drawn isometrically (its three visible edges equal), its top lit.
+        "isometric" => {
+            let (top, left, right) = (
+                [(12.0, 3.0), (20.0, 7.5), (12.0, 12.0), (4.0, 7.5)],
+                [(4.0, 7.5), (12.0, 12.0), (12.0, 21.0), (4.0, 16.5)],
+                [(12.0, 12.0), (20.0, 7.5), (20.0, 16.5), (12.0, 21.0)],
+            );
+            p.fill(&top, p.acc.gamma_multiply(0.45));
+            p.fill(&left, p.acc);
+            p.fill(&right, p.acc.gamma_multiply(0.75));
+            p.closed(&[(12.0, 3.0), (20.0, 7.5), (20.0, 16.5), (12.0, 21.0), (4.0, 16.5), (4.0, 7.5)], 1.4, ink);
+            p.line(&[(4.0, 7.5), (12.0, 12.0), (20.0, 7.5)], 1.2, ink);
+            p.line(&[(12.0, 12.0), (12.0, 21.0)], 1.2, ink);
+        }
+        // A quarter turn of the view: an arrow three quarters round, about a small cube.
+        "turn_quarter" => {
+            p.arc(12.0, 12.0, 8.0, -90.0, 180.0, 1.6, ink);
+            p.fill(&[(4.0, 7.5), (1.0, 13.0), (7.5, 12.5)], ink);
+            p.fill(&[(12.0, 9.0), (15.0, 10.7), (12.0, 12.4), (9.0, 10.7)], p.acc.gamma_multiply(0.5));
+            p.fill(&[(9.0, 10.7), (12.0, 12.4), (12.0, 15.6), (9.0, 13.9)], p.acc);
+            p.fill(&[(12.0, 12.4), (15.0, 10.7), (15.0, 13.9), (12.0, 15.6)], p.acc.gamma_multiply(0.75));
+        }
         "site_planner" => {
             let road = Color32::from_rgb(0x5B, 0x60, 0x68);
             let lot = Color32::from_rgb(0x5E, 0x8E, 0x4C);
@@ -1817,6 +1839,8 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
 
 /// Every icon name, for the gallery test.
 pub const ALL: &[&str] = &[
+    "isometric",
+    "turn_quarter",
     "site_planner",
     "gee_lulc",
     "tilt_more",

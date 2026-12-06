@@ -8616,7 +8616,7 @@ fn render_globe_drape_drawn(map: &mut Map, view: &View, boxes: &[Extent], max_si
         if w * ppp < 2.0 || h * ppp < 2.0 {
             continue;
         }
-        let camera = Camera { center: merc.center(), res, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: merc.center(), res, bearing: 0.0, pitch: 0.0, isometric: false };
         let v = View { width: w, height: h, pixels_per_point: ppp, camera, sky: false };
         // The picture is given the box asked for, though rounding to whole points made it show
         // up to a point less: stretched by under a point, its edges stay exactly where asked, so
@@ -10768,7 +10768,7 @@ mod tests {
     #[test]
     fn tilted_views_keep_each_class_label() {
         let map = Map::new("Map");
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 5000.0, bearing: 0.0, pitch: 30.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 5000.0, bearing: 0.0, pitch: 30.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let (a, b) = (label("Capitals", 100.0, None, 0.0), label("Default", 300.0, None, 0.0));
         let texts = |c: Vec<(PlacedLabel, f64, rustgis_map::LabelKey)>| -> Vec<String> {
@@ -11135,7 +11135,7 @@ mod tests {
         m.add_dataset(d);
         m.projection = rustgis_map::Projection::Globe;
         let paris = lonlat_to_merc(Coord::new(2.35, 48.85));
-        let camera = Camera { center: paris, res: 2_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: paris, res: 2_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let boxes = Globe::new(&camera, 400.0, 300.0).drape_extents(400.0, 300.0, 0.25);
         let patches = render_globe_drape(&mut m, &view, &boxes, 4096);
@@ -11149,7 +11149,8 @@ mod tests {
         let res = p.merc.width() / f64::from(p.pixmap.width());
         let at = px(&p.pixmap, (paris.x - p.merc.min_x) / res, (p.merc.max_y - paris.y) / res);
         m.projection = rustgis_map::Projection::WebMercator;
-        let flat = render(&mut m, &View { camera: Camera { center: paris, res, bearing: 0.0, pitch: 0.0 }, ..view }).unwrap();
+        let flat =
+            render(&mut m, &View { camera: Camera { center: paris, res, bearing: 0.0, pitch: 0.0, isometric: false }, ..view }).unwrap();
         assert_eq!(at, px(&flat.pixmap, 200.0, 150.0));
         // Too big a box is drawn coarser, within the limit; junk draws nothing.
         let big = render_globe_drape(&mut m, &view, &[Extent::new(-180.0, -80.0, 180.0, 80.0)], 512);
@@ -11158,7 +11159,7 @@ mod tests {
         // mesh still reaches the pole.
         let lim = rustgis_geom::MAX_LAT;
         // (30 km points leave a remainder: the picture is 1335 points tall, 0.8 of a point short.)
-        let coarse = View { camera: Camera { center: paris, res: 30_000.0, bearing: 0.0, pitch: 0.0 }, ..view };
+        let coarse = View { camera: Camera { center: paris, res: 30_000.0, bearing: 0.0, pitch: 0.0, isometric: false }, ..view };
         let world = render_globe_drape(&mut m, &coarse, &[Extent::new(-180.0, -lim, 180.0, lim)], 4096);
         let edge = std::f64::consts::PI * rustgis_geom::MERCATOR_R * 0.9999;
         assert!(
@@ -11169,7 +11170,7 @@ mod tests {
         assert!(
             render_globe_drape(
                 &mut m,
-                &View { camera: Camera { center: paris, res: f64::NAN, bearing: 0.0, pitch: 0.0 }, ..view },
+                &View { camera: Camera { center: paris, res: f64::NAN, bearing: 0.0, pitch: 0.0, isometric: false }, ..view },
                 &boxes,
                 4096
             )
@@ -11204,7 +11205,7 @@ mod tests {
             l.labels.default.callout = Some(40.0);
             assert!(l.labels.default.move_label(paris, Some([5.0, 49.5])));
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 47.3)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 47.3)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let on_screen = |m: &Map, lon: f64, lat: f64| view.to_screen(m.to_map(Coord::new(lon, lat)).unwrap());
         let labels = render(&mut m, &view).unwrap().labels;
@@ -11243,7 +11244,7 @@ mod tests {
         l.labels.default.placement = LabelPlacement::Perpendicular;
         l.labels.default.square_to =
             Some(rustgis_map::SquareTo { layer: "ÁGUAS".into(), within: 20.0, side: rustgis_map::SquareSide::Away });
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.02)), res: 100.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.02)), res: 100.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let at = |c: Coord| view.to_screen(lonlat_to_merc(c));
@@ -11286,7 +11287,7 @@ mod tests {
         l.labels.default.placement = LabelPlacement::Perpendicular;
         l.labels.default.square_to =
             Some(rustgis_map::SquareTo { layer: "coast".into(), within: 20.0, side: rustgis_map::SquareSide::Away });
-        let camera = Camera { center: Coord::new(500_500.0, 5_300_500.0), res: 5.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(500_500.0, 5_300_500.0), res: 5.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let labels = render(&mut m, &view).unwrap().labels;
@@ -11345,7 +11346,7 @@ mod tests {
             }
             (m, lines)
         };
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.02)), res: 100.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.02)), res: 100.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let (mut m, lines) = map(true);
         let labels = render(&mut m, &view).unwrap().labels;
@@ -11378,7 +11379,7 @@ mod tests {
             assert!(l.labels.default.move_label(fid, Some(to)));
         }
         // Over Central Europe: France is off the left of the view.
-        let camera = Camera { center: lonlat_to_merc(Coord::new(20.0, 48.5)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(20.0, 48.5)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let on_screen = |m: &Map, lon: f64, lat: f64| view.to_screen(m.to_map(Coord::new(lon, lat)).unwrap());
         assert!(on_screen(&m, 2.35, 48.85).0 < 0.0 && on_screen(&m, 3.0, 44.0).0 < 0.0, "the features are out of view");
@@ -11426,7 +11427,7 @@ mod tests {
         l.labels.enabled = true;
         l.labels.default.callout = Some(60.0);
         l.labels.default.by.angle = Some("30".into());
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let labels = render(&mut m, &view).unwrap().labels;
         assert_eq!(labels.len(), 2, "both drawn");
@@ -11447,7 +11448,7 @@ mod tests {
         l.labels.enabled = true;
         l.labels.default.callout = Some(60.0);
         let at = |x: f64| {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(x, 0.0)), res: 500.0, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(x, 0.0)), res: 500.0, bearing: 0.0, pitch: 0.0, isometric: false };
             View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false }
         };
         let placed = |m: &mut Map, view: &View| {
@@ -11491,7 +11492,7 @@ mod tests {
         l.labels.default.callout = Some(40.0);
         assert!(l.labels.default.move_label(fid, Some([3.5, 49.5])));
         for (bearing, pitch) in [(40.0, 0.0), (0.0, 40.0), (40.0, 30.0)] {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(2.9, 49.1)), res: 1000.0, bearing, pitch };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(2.9, 49.1)), res: 1000.0, bearing, pitch, isometric: false };
             let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
             let labels = render(&mut m, &view).unwrap().labels;
             let l = labels.iter().find(|l| l.text == "Paris").expect("drawn");
@@ -11521,7 +11522,7 @@ mod tests {
             l.labels.enabled = true;
             capitals(l, "capital = 1");
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 47.3)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 47.3)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let sizes = |m: &mut Map| {
             let mut v: Vec<(String, f32)> = render(m, &view).unwrap().labels.into_iter().map(|l| (l.text, l.size)).collect();
@@ -11576,7 +11577,7 @@ mod tests {
             id
         };
         let (a, b) = (layer(&mut m, "Aaaa"), layer(&mut m, "Bbbb"));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let shown = |m: &mut Map| {
             let mut v: Vec<String> = render(m, &view).unwrap().labels.into_iter().map(|l| l.text).collect();
@@ -11615,7 +11616,7 @@ mod tests {
     #[test]
     fn a_label_class_keeps_its_clearance_free_of_other_labels() {
         let center = Coord::new(2.35, 48.85);
-        let camera = Camera { center: lonlat_to_merc(center), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(center), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         // Two point layers, "Aaaa" above, "Bbbb" `apart` points to its right, with these
         // clearances.
@@ -11773,7 +11774,7 @@ mod tests {
     /// 150 points apart draw both labels, and one once the class removes duplicates within 200.
     #[test]
     fn a_label_class_draws_one_of_its_duplicates() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let map = |within: Option<f32>| {
             let mut m = Map::new("Map");
@@ -11824,7 +11825,7 @@ mod tests {
         l.labels.enabled = true;
         let base = l.labels.default.clone();
         l.labels.classes = vec![rustgis_map::LabelClass { name: "Big".into(), size: 20.0, ..base }];
-        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let sizes = |m: &mut Map| render(m, &view).unwrap().labels.into_iter().map(|l| l.size).collect::<Vec<_>>();
         let default = m.layer(id).unwrap().labels.default.size;
@@ -11844,7 +11845,7 @@ mod tests {
         d.push(Some(Geometry::Point(Coord::new(5.37, 43.3))), vec![Value::Null, Value::Float(8.7e5)]);
         let id = m.add_dataset(d);
         m.layer_mut(id).unwrap().labels.enabled = true;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 46.3)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(3.6, 46.3)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let labels = |m: &mut Map| {
             let mut v: Vec<(String, f32, [u8; 4], Option<f32>)> =
@@ -11901,7 +11902,7 @@ mod tests {
             width: 800.0,
             height: 600.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 5000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let texts = |m: &mut Map, view: &View| render(m, view).unwrap().labels.into_iter().map(|l| l.text).collect::<Vec<_>>();
@@ -11938,7 +11939,7 @@ mod tests {
             l.labels.classes = vec![rustgis_map::LabelClass { name: "Capitals".into(), size: 20.0, ..base }];
         }
         let view = |pitch: f64, bearing: f64, center: Coord| {
-            let camera = Camera { center: lonlat_to_merc(center), res: 2000.0, bearing, pitch };
+            let camera = Camera { center: lonlat_to_merc(center), res: 2000.0, bearing, pitch, isometric: false };
             View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false }
         };
         // Each label's size and place, Capitals' first.
@@ -11979,7 +11980,7 @@ mod tests {
             l.labels.enabled = true;
             l.selection = vec![0];
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(2.35, 48.85)), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         assert_eq!(r.labels.len(), 1);
@@ -12002,7 +12003,7 @@ mod tests {
     fn the_mgrs_graticule_names_come_with_the_labels() {
         let mut m = Map::new("Map");
         m.graticule_type = rustgis_map::graticule::GraticuleType::Mgrs;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let grid = |m: &mut Map, view: &View| -> Vec<PlacedLabel> {
             render(m, view).unwrap().labels.into_iter().filter(|l| l.size == mapgrid::LABEL_PT && l.halo.is_some()).collect()
@@ -12026,7 +12027,7 @@ mod tests {
     fn mgrs_names_pause_and_keep_within_a_turned_view() {
         let mut m = Map::new("Map");
         m.graticule_type = rustgis_map::graticule::GraticuleType::Mgrs;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 500.0, bearing: 30.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 500.0, bearing: 30.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let grid = |m: &mut Map, view: &View| -> Vec<PlacedLabel> {
             render(m, view).unwrap().labels.into_iter().filter(|l| l.size == mapgrid::LABEL_PT && l.halo.is_some()).collect()
@@ -12065,7 +12066,7 @@ mod tests {
         }
         // Lines through the view's center whatever the step, at four pixels a point so that the
         // thinnest (0.6 pt) has pixels it covers whole.
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 6000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 6000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 100.0, height: 75.0, pixels_per_point: 4.0, camera, sky: false };
         let pixels = |m: &mut Map| -> Vec<[u8; 4]> {
             render(m, &view)
@@ -12137,7 +12138,7 @@ mod tests {
     fn an_mgrs_grid_of_major_lines_only_adds_no_image_on_the_gpu() {
         let mut m = Map::new("Map");
         m.graticule_type = rustgis_map::graticule::GraticuleType::Mgrs;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(14.5, 48.2)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let grid = mapgrid::lines(&m, &view).unwrap();
         assert!(grid.minor.is_empty() && !grid.major.is_empty(), "{} minor, {} major", grid.minor.len(), grid.major.len());
@@ -12162,7 +12163,7 @@ mod tests {
         if let Some(l) = m.layer_mut(id) {
             l.dataset.push(Some(Geometry::Point(at)), vec![Value::Text("text".into()), Value::Text("Selected text".into())]);
         }
-        let camera = Camera { center: lonlat_to_merc(at), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(at), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let framed = |m: &mut Map| render(m, &view).unwrap().labels.iter().find(|l| l.text == "Selected text").map(|l| l.framed);
         assert_eq!(framed(&mut m), Some(false));
@@ -12312,7 +12313,7 @@ mod tests {
             l.dataset.push(Some(Geometry::Point(p)), attrs);
             l.dataset.push(Some(Geometry::Point(Coord::new(2.45, 48.80))), vec![Value::Text("text".into()), Value::Text("Plain".into())]);
         }
-        let camera = Camera { center: lonlat_to_merc(p), res: 5000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(p), res: 5000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         let get = |t: &str| r.labels.iter().find(|l| l.text == t).map(|l| (l.italic, l.line_align, l.spacing));
@@ -12403,7 +12404,7 @@ mod tests {
             width: 1200.0,
             height: 1000.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: europe, res: 2500.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: europe, res: 2500.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         assert!(bands::applies(1200, 1000));
@@ -12482,7 +12483,7 @@ mod tests {
             }
         }
         m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 0.5)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(1.35, 0.5)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         let Some(RenderOutput::Gpu(scene)) = render_backend(&mut m, &view, Backend::Gpu) else { panic!("gpu scene") };
         let kinds = cmd_kinds(&scene);
@@ -12510,7 +12511,7 @@ mod tests {
             }
         }
         m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(6.75, 5.4)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(6.75, 5.4)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 1600.0, height: 1300.0, pixels_per_point: 1.0, camera, sky: false };
         let Some(RenderOutput::Gpu(scene)) = render_backend(&mut m, &view, Backend::Gpu) else { panic!("gpu scene") };
         let kinds = cmd_kinds(&scene);
@@ -12545,7 +12546,7 @@ mod tests {
             }
         }
         m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(6.0, 11.0)), res: 700.0, bearing: 10.0, pitch: 60.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(6.0, 11.0)), res: 700.0, bearing: 10.0, pitch: 60.0, isometric: false };
         let view = View { width: 1600.0, height: 1000.0, pixels_per_point: 1.0, camera, sky: false };
         let bands = view.camera.tilt_bands(view.width, view.height);
         TILTED_MESHED.set(None);
@@ -12586,7 +12587,7 @@ mod tests {
         let mut d = Dataset::new("wide", GeometryType::Polyline, vec![]);
         d.push(Some(line.clone()), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.5)), res: 2000.0, bearing: 0.0, pitch: 50.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.5)), res: 2000.0, bearing: 0.0, pitch: 50.0, isometric: false };
         let view = View { width: 1200.0, height: 900.0, pixels_per_point: 1.0, camera, sky: false };
         let bands = view.camera.tilt_bands(view.width, view.height);
         let near = band_view(&view, &bands[0]);
@@ -12635,7 +12636,7 @@ mod tests {
         square_layer(&mut m, "sparse", 1.0, 0.2, 0.4);
         let at = lonlat_to_merc(Coord::new(1.35, 0.5));
         for (bearing, pitch) in [(30.0, 0.0), (0.0, 50.0), (20.0, 60.0)] {
-            let camera = Camera { center: at, res: 1000.0, bearing, pitch };
+            let camera = Camera { center: at, res: 1000.0, bearing, pitch, isometric: false };
             let view = View { width: 400.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
             MESHED.with(|m| m.borrow_mut().clear());
             let Some(RenderOutput::Cpu(gpu)) = render_backend(&mut m, &view, Backend::Gpu) else {
@@ -12673,7 +12674,7 @@ mod tests {
         square_layer(&mut m, "near", 1.0, 0.5, 1e-7);
         let at = lonlat_to_merc(Coord::new(1.0, 0.5));
         let (bearing, pitch) = (30.0, 0.0);
-        let camera = Camera { center: at, res: rustgis_map::camera::MIN_RES, bearing, pitch };
+        let camera = Camera { center: at, res: rustgis_map::camera::MIN_RES, bearing, pitch, isometric: false };
         let view = View { width: 400.0, height: 600.0, pixels_per_point: 1.0, camera, sky: false };
         MESHED.with(|m| m.borrow_mut().clear());
         let Some(RenderOutput::Cpu(gpu)) = render_backend(&mut m, &view, Backend::Gpu) else {
@@ -12878,7 +12879,7 @@ mod tests {
         // interactive view keeps its dark sky (its colour checked without the night sky over it).
         m.projection = rustgis_map::Projection::Globe;
         m.view.effects.stars = false;
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 200_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 200_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let corner = |m: &mut Map, sky: bool| {
             let pm = render(m, &View { camera, sky, ..view }).unwrap().pixmap;
             let p = pm.pixel(2, 2).unwrap();
@@ -12930,7 +12931,7 @@ mod tests {
             let mm = rustgis_map::models::MeshModel { name: "card".into(), data: card.pack(), triangles: 2, height: 2.0 };
             l.model = Some(rustgis_map::models::PointModel { mesh: Some(mm), ..Default::default() });
         }
-        let camera = Camera { center: lonlat_to_merc(at), res: 0.02, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: lonlat_to_merc(at), res: 0.02, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).expect("a frame");
         let px = |f: &dyn Fn(u8, u8, u8) -> bool| {
@@ -12964,7 +12965,7 @@ mod tests {
         if let Some(l) = m.layer_mut(id) {
             l.model = Some(rustgis_map::models::PointModel { kind: rustgis_map::models::ModelKind::Tree, ..Default::default() });
         }
-        m.camera = Camera { center: lonlat_to_merc(at), res: 0.5, bearing: 30.0, pitch: 60.0 };
+        m.camera = Camera { center: lonlat_to_merc(at), res: 0.5, bearing: 30.0, pitch: 60.0, isometric: false };
         let models = globe_models(&m);
         assert_eq!(models.len(), 20, "every tree");
         let g = Globe::new(&m.camera, 400.0, 300.0);
@@ -12995,7 +12996,7 @@ mod tests {
                 ..Default::default()
             });
         }
-        let camera = Camera { center: lonlat_to_merc(at), res: 0.25, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(at), res: 0.25, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).expect("a frame");
         let green =
@@ -13024,7 +13025,7 @@ mod tests {
                 marker: rustgis_map::Marker::Circle,
             });
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 800.0, height: 600.0, pixels_per_point: 1.0, camera, sky: true };
         let boxes = [Extent::new(-60.0, -60.0, 60.0, 60.0)];
         // The marker's width in metres along the equator.
@@ -13114,7 +13115,7 @@ mod tests {
         // of pixels away, and the rasteriser indexed past its buffer.
         let mut m = Map::new("Map");
         for res in [0.05, 0.008, 0.001, 1e-5] {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(-122.2585, 37.8719)), res, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(-122.2585, 37.8719)), res, bearing: 0.0, pitch: 0.0, isometric: false };
             let view = View { width: 1600.0, height: 1000.0, pixels_per_point: 1.0, camera, sky: false };
             assert!(render(&mut m, &view).is_some(), "{res}");
         }
@@ -13162,7 +13163,7 @@ mod tests {
             width: 120.0,
             height: 80.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 50.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 50.0, isometric: false },
             sky: false,
         };
         assert_eq!(upright_markers(&mut map, &view, 0.0).len(), 2);
@@ -13209,7 +13210,7 @@ mod tests {
     /// it, a large shape reaches round it.
     #[test]
     fn an_upright_marker_is_drawn_while_any_of_it_is_in_the_tilted_view() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         // `v` px down the view from its centre, at the centre's scale: 175 is 18 px past the 5 %
         // margin round the ground the view shows, and about 66 px under its bottom edge.
@@ -13232,7 +13233,7 @@ mod tests {
     /// size, however large: the GPU path draws every marker the list holds.
     #[test]
     fn an_upright_marker_past_the_views_reach_is_not_kept_for_its_size() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 82.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 82.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         for marker in [Marker::Picture(solid_png(4, 40, [255, 0, 0, 255])), Marker::Circle] {
             // 15,000 px up the view from its centre: past its reach, 16 times the camera's distance.
@@ -13250,7 +13251,7 @@ mod tests {
         let markers = [(Marker::Picture(solid_png(4, 40, [255, 0, 0, 255])), 10.0, 50.0), (Marker::Circle, 60.0, 30.0)];
         for (marker, size, half) in markers {
             for pitch in [60.0, 75.0, 82.0] {
-                let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch };
+                let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch, isometric: false };
                 let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
                 // From far up the view (past the centre, where a ground unit down the view is
                 // `cos(pitch) * k * k` pixels) to near its bottom.
@@ -13274,7 +13275,7 @@ mod tests {
     /// its transparency and its layer's.
     #[test]
     fn a_far_upright_picture_fades_into_the_fog_as_a_shape_does() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 80.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 80.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let red = Rgba::rgb(255, 0, 0);
         // 3,350 px up the view from its centre, at the centre's scale: halfway into the fog.
@@ -13350,7 +13351,7 @@ mod tests {
             width: 200.0,
             height: 160.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         assert!(render(&mut map, &view).unwrap().labels.iter().any(|label| label.text.contains('\u{10fffd}')));
@@ -13370,7 +13371,7 @@ mod tests {
             width: 120.0,
             height: 80.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -13428,7 +13429,7 @@ mod tests {
             width: 120.0,
             height: 80.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -13487,7 +13488,7 @@ mod tests {
             assert!(n > 0.0, "nothing drawn");
             (sx / n, sy / n)
         };
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 2.0, camera, sky: false };
         let north = render(&mut m, &view).unwrap();
         let (x, y) = ink(&north.pixmap);
@@ -13563,7 +13564,7 @@ mod tests {
                 neutral: false,
             };
         };
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         lit(&mut m, 0.0);
         let plain = render_complete(&mut m, &view).unwrap();
@@ -13579,7 +13580,7 @@ mod tests {
     fn a_tilted_export_waits_for_the_cast_shadows_its_bands_draw() {
         let mut m = hill_map();
         let id = m.layers.iter().find(|l| l.raster.is_some()).map(|l| l.id).unwrap();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let scales = drawn_scales(&m, &camera, &view);
         let (centre, farthest) = (scales[0], scales.iter().copied().fold(0.0, f64::max));
@@ -13633,7 +13634,7 @@ mod tests {
     /// outside its scale range, or held by a group.
     #[test]
     fn an_export_waits_only_for_the_cast_shadows_it_draws() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1200.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         for grouped in [false, true] {
             let mut m = hill_map();
@@ -13686,7 +13687,13 @@ mod tests {
         let gt = GeoTransform { origin_x: -1.0, origin_y: 1.0, pixel_width: 2.0 / n as f64, pixel_height: -2.0 / n as f64 };
         let r = Raster::new("r", n as u32, n as u32, vec![values], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
         m.add_raster("r", rustgis_map::RasterLayer::from_path(r, "r.tif"));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(-1.0, 0.0)), res: rustgis_map::camera::MIN_RES, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera {
+            center: lonlat_to_merc(Coord::new(-1.0, 0.0)),
+            res: rustgis_map::camera::MIN_RES,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let Some(out) = render(&mut m, &view) else { panic!("cpu frame") };
         let px = |x: u32| out.pixmap.pixel(x, 150).map(|p| (p.red(), p.green(), p.blue(), p.alpha()));
@@ -13699,7 +13706,7 @@ mod tests {
 
     #[test]
     fn a_tilted_view_of_characters_standing_up_stays_on_the_cpu() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let mut map = hill_map();
         assert!(gpu_may_turn(&map, &view));
@@ -13715,7 +13722,7 @@ mod tests {
 
     #[test]
     fn a_tilted_view_drapes_the_map_over_its_terrain() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let mut flat = hill_map();
         let mut hilly = hill_map();
@@ -13935,7 +13942,7 @@ mod tests {
         // two of its rows, stands up in the settled frame. On that mesh the frame is the same as
         // over flat ground: none of its corners is on the ridge.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         // The band holding the view's centre, and the moving mesh's rows there (a band north up
         // has rows of one northing).
@@ -13995,7 +14002,7 @@ mod tests {
         // a side. With the block, the ground beside the box is the fog behind, and below its near
         // edge stands the wall, down to the base 1000 m lower.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14068,7 +14075,7 @@ mod tests {
         // south-east arm: where the arm's ground is in front of it, the ground shows, as it does
         // over a whole box; near its top, with nothing in front of it, the wall.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 315.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 315.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14154,7 +14161,7 @@ mod tests {
         d.push(Some(Geometry::Polygon(vec![vec![ring(1000.0)]])), vec![Value::Text("plain".into())]);
         m.add_dataset(d);
         let frame = |m: &mut Map, name: &str, pitch: f64| {
-            let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch };
+            let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch, isometric: false };
             let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
             let shape = rustgis_map::view::BlockShape::Polygon { layer: "area".into(), filter: Some(format!("name = '{name}'")) };
             m.view.terrain = Some(rustgis_map::view::Terrain {
@@ -14223,7 +14230,7 @@ mod tests {
             vec![Value::Text("wide".into())],
         );
         m.add_dataset(d);
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let shape = rustgis_map::view::BlockShape::Polygon { layer: "area".into(), filter: Some("name = 'holed'".into()) };
         m.view.terrain = Some(rustgis_map::view::Terrain {
@@ -14276,7 +14283,7 @@ mod tests {
         // its south-west point stands a wall where the box had ground; past it, by the box's far
         // corner, the fog shows where the box had ground.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14335,7 +14342,7 @@ mod tests {
         // west half: red below the edge's west half, the walls' sandy brown below its east half.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
         use rustgis_data::{Dataset, Geometry, GeometryType};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14425,7 +14432,7 @@ mod tests {
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
         use rustgis_data::{Dataset, Geometry, GeometryType};
         use rustgis_map::symbol_by::SymbolBy;
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14482,7 +14489,7 @@ mod tests {
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
         use rustgis_data::{Dataset, Geometry, GeometryType};
         use rustgis_map::symbol_by::SymbolBy;
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14535,7 +14542,7 @@ mod tests {
         // sandy brown below the floor and beside the lake.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
         use rustgis_data::{Dataset, Geometry, GeometryType};
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 20.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: -5000.0, origin_y: 5000.0, pixel_width: 20.0, pixel_height: -20.0 };
         let dem =
@@ -14599,7 +14606,7 @@ mod tests {
         // 160. #2037: the shorter side with cells of the same size, no fewer than 40.
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
         type Band = ((u32, u32), (usize, usize), Option<(f64, f64)>);
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 30.0, pitch: 65.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 10.0, bearing: 30.0, pitch: 65.0, isometric: false };
         let cells = |side: u32, cell: f64, ppp: f64| -> Vec<Band> {
             let half = f64::from(side) * cell / 2.0;
             let gt = GeoTransform { origin_x: -half, origin_y: half, pixel_width: cell, pixel_height: -cell };
@@ -14667,7 +14674,7 @@ mod tests {
             fn begin(&self, _: u64) {}
             fn advance(&self, _: u64) {}
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let mut m = hill_map();
         m.view.terrain = Some(rustgis_map::view::Terrain {
@@ -14698,7 +14705,7 @@ mod tests {
     fn a_settled_frame_gone_out_of_date_stops_laying_its_terrain() {
         // A settled frame's worker stops it (`cancel`): the drape, now up to 640 cells a band
         // (#1882), stops too, before reading another band's grid.
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.6)), res: 600.0, bearing: 0.0, pitch: 65.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let mut m = hill_map();
         m.view.terrain = Some(rustgis_map::view::Terrain {
@@ -14735,7 +14742,7 @@ mod tests {
         if let Some(l) = m.layer_mut(id) {
             l.labels.enabled = true;
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 2.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         assert_eq!((r.pixmap.width(), r.pixmap.height()), (800, 600));
@@ -14785,7 +14792,7 @@ mod tests {
                 rustgis_map::Renderer::Single(Symbol { fill: red, stroke: red, stroke_width: 0.0, size: 20.0, marker: Marker::Circle });
             l.selection = vec![1];
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 30.0, pitch: 70.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 30.0, pitch: 70.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         // The red pixels' box in the rows `ys` (logical px).
@@ -14873,7 +14880,7 @@ mod tests {
         let r = render(&mut m, &flat).unwrap();
         assert!(magentas(&r) > 100, "the extruded square's chart: {} px", magentas(&r));
         // Tilted, the square stands up and shows no chart (the notice says so).
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 45.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 45.0, isometric: false };
         let tilted = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &tilted).unwrap();
         assert_eq!(magentas(&r), 0, "no chart on a tilted extrusion");
@@ -14919,7 +14926,7 @@ mod tests {
                 ..Default::default()
             });
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         // The square on the ground spans these rows; its roof stands well above them.
         let (_, ground_top) = camera.to_screen(lonlat_to_merc(Coord::new(0.0, s)), 400.0, 300.0);
@@ -14998,7 +15005,7 @@ mod tests {
             shadows: true,
             ..Default::default()
         });
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let at_centre = |text: &str| PlacedLabel { y: 150.0, ..label(text, 200.0, None, 0.0) };
         // The tall one with no row, looked up by id; the low one offered from row 0 before the
@@ -15050,7 +15057,7 @@ mod tests {
 
     #[test]
     fn a_raised_part_stands_higher_in_a_tilted_view() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let (top, _) = ink_rows(&render(&mut raised_square(50_000.0, 0.0, true), &view).unwrap());
         let (top_up, _) = ink_rows(&render(&mut raised_square(50_000.0, 50_000.0, true), &view).unwrap());
@@ -15063,7 +15070,7 @@ mod tests {
     /// A label sits on the roof, at the base plus the height (it rose by the height alone).
     #[test]
     fn a_raised_label_sits_at_base_plus_height() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let lifted = |height: f64, base: f64| {
             let m = raised_square(height, base, false);
@@ -15084,7 +15091,7 @@ mod tests {
     /// the shadow falls from the base's to the top's.
     #[test]
     fn gpu_extrusions_stand_on_their_base() {
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let z_range = |height: f64, base: f64| {
             let shapes = extruded_shapes(&mut raised_square(height, base, true), &view);
@@ -15249,7 +15256,7 @@ mod tests {
     /// The walls' feet stand at the base (projected raised by it), not on the ground.
     #[test]
     fn tilted_walls_stand_on_their_base() {
-        let cam = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0 };
+        let cam = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0, isometric: false };
         let (w, h) = (400.0, 300.0);
         let ring = ring_px(&cam);
         let feet = |base: f64| -> Vec<(f64, f64)> {
@@ -15271,7 +15278,7 @@ mod tests {
     /// The shadow's sides start from the outline moved by the base's shift, not from the outline.
     #[test]
     fn tilted_shadow_quads_start_from_the_base_shadow() {
-        let cam = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0 };
+        let cam = Camera { center: Coord::new(0.0, 0.0), res: 2000.0, bearing: 30.0, pitch: 60.0, isometric: false };
         let (w, h) = (400.0, 300.0);
         let ring = ring_px(&cam);
         let quads = tilted_shadow_quads(&cam, w, h, std::slice::from_ref(&ring), 30.0, 40.0);
@@ -15314,7 +15321,7 @@ mod tests {
     fn a_globe_turns_and_tilts() {
         let mut m = Map::new("Map");
         m.projection = rustgis_map::Projection::Globe;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 40.0)), res: 20_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 40.0)), res: 20_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 300.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let plain = render(&mut m, &view).unwrap();
         let turned = render(&mut m, &View { camera: Camera { bearing: 40.0, ..camera }, ..view }).unwrap();
@@ -15344,7 +15351,7 @@ mod tests {
                 ..Default::default()
             });
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2_000.0, bearing: 0.0, pitch: 30.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2_000.0, bearing: 0.0, pitch: 30.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         // The middle of the courtyard shows the ground, not a roof over it.
@@ -15384,7 +15391,7 @@ mod tests {
                 ..Default::default()
             });
         }
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2_000.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 2_000.0, bearing: 0.0, pitch: 60.0, isometric: false };
         (m, id, View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false })
     }
 
@@ -15456,7 +15463,7 @@ mod tests {
             width: 100.0,
             height: 100.0,
             pixels_per_point: 2.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -15485,7 +15492,7 @@ mod tests {
             width: 40.0,
             height: 40.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -15720,7 +15727,7 @@ mod tests {
             width: 100.0,
             height: 100.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -15855,7 +15862,7 @@ mod tests {
         assert_eq!(baseline.layer(id).unwrap().symbol(0), sym);
         // About 1.5 device pixels per cell: thinning removes detail while enough rings remain
         // near-rectangular for the coverage shortcut (at 1 px, thinning can cut their corners).
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.011, 0.0088)), res: 30.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.011, 0.0088)), res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 100.0, height: 100.0, pixels_per_point: 2.0, camera, sky: false };
         let before = render(&mut baseline, &view).unwrap().pixmap;
         let after = render(&mut map, &view).unwrap().pixmap;
@@ -15903,7 +15910,7 @@ mod tests {
             width: 100.0,
             height: 100.0,
             pixels_per_point: 2.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -16029,7 +16036,7 @@ mod tests {
         let none = Rgba::new(0, 0, 0, 0);
         m.layer_mut(id).unwrap().renderer =
             rustgis_map::Renderer::Single(Symbol { fill: none, stroke: none, stroke_width: 0.0, size: 1.0, marker: Marker::Circle });
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let dots = |marker| FillLayer {
             color: None,
@@ -16069,7 +16076,7 @@ mod tests {
         };
         d.push(Some(square(-0.6, 0.6)), vec![Value::Text("a".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let (red, blue) = (Rgba::rgb(255, 0, 0), Rgba::rgb(0, 0, 255));
         let rgb = |r: &Rendered, x: u32, y: u32| r.pixmap.pixel(x, y).map(|p| (p.red(), p.green(), p.blue())).unwrap();
@@ -16156,7 +16163,7 @@ mod tests {
             (m, id)
         };
         let (mut m, id) = map_of(vec![vec![ring(-0.5, -0.5, 0.5, 0.5)]]);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let (red, blue) = (Rgba::rgb(255, 0, 0), Rgba::rgb(0, 0, 255));
         // The square's edges on screen, and its red at a pixel (blue is the rest of it).
@@ -16333,7 +16340,7 @@ mod tests {
         let ring = vec![Coord::new(x0, y0), Coord::new(x1, y0), Coord::new(x1, y1), Coord::new(x0, y1), Coord::new(x0, y0)];
         d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 20.0, height: 20.0, pixels_per_point: 1.0, camera, sky: false };
         let symbol = rustgis_map::Symbol {
             fill: Rgba::rgb(0, 0, 255),
@@ -16383,7 +16390,7 @@ mod tests {
         let ring = vec![Coord::new(-0.6, -0.5), Coord::new(0.6, -0.5), Coord::new(0.6, 0.5), Coord::new(-0.6, 0.5), Coord::new(-0.6, -0.5)];
         d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let scale = m.ground_res_at(&camera) / rustgis_geom::PIXEL_M;
         let red = Rgba::rgb(255, 0, 0);
@@ -16411,7 +16418,7 @@ mod tests {
         let mut d = Dataset::new("Roads", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![Value::Text("Main".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let paper = |r: &Rendered| r.pixmap.pixel(100, 20);
         let r = render(&mut m, &view).unwrap();
@@ -16458,7 +16465,7 @@ mod tests {
             l.labels.default.field = "elev".into();
             l.labels.default.size = 14.0;
         }
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         // The line's pixels along its row: those unlike the paper above it.
         let drawn = |r: &Rendered| {
@@ -16496,7 +16503,7 @@ mod tests {
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(1.0, 0.0), Coord::new(-1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let red = Rgba::rgb(255, 0, 0);
         let is_red = |r: &Rendered, y: u32| {
@@ -16545,7 +16552,7 @@ mod tests {
         let mut d = Dataset::new("signs", GeometryType::Point, vec![rustgis_data::Field::new("a", rustgis_data::FieldType::Double)]);
         d.push(Some(Geometry::Point(Coord::new(0.0, 0.0))), vec![rustgis_data::Value::Float(90.0)]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         // A plain point stays a GPU instance, as before.
         let Some(RenderOutput::Gpu(scene)) = render_backend(&mut m, &view, Backend::Gpu) else { panic!("gpu scene") };
@@ -16596,7 +16603,7 @@ mod tests {
         let mut d = Dataset::new("p", GeometryType::Point, vec![rustgis_data::Field::new("a", rustgis_data::FieldType::Double)]);
         d.push(Some(Geometry::Point(Coord::new(0.0, 0.0))), vec![rustgis_data::Value::Float(40.0)]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let is_green = |r: &Rendered, x: u32, y: u32| r.pixmap.pixel(x, y).is_some_and(|p| (p.red(), p.green(), p.blue()) == (0, 255, 0));
         let r = render(&mut m, &view).unwrap();
@@ -16638,7 +16645,7 @@ mod tests {
             size: 60.0,
             marker: Marker::Char(Glyph::new('L', "")),
         });
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         let ink = |x: u32, y: u32| r.pixmap.pixel(x, y).is_some_and(|p| p.red() < 100 && p.alpha() > 200);
@@ -16716,7 +16723,7 @@ mod tests {
         };
         let picture = Picture::new(&picture_png());
         set(&mut m, Marker::Picture(picture));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         let rgb = |x: u32, y: u32| r.pixmap.pixel(x, y).map(|p| (p.red(), p.green(), p.blue()));
@@ -16759,7 +16766,7 @@ mod tests {
         d.push(Some(Geometry::Point(Coord::new(0.0, 140.0 * 1500.0 / 111_319.49))), vec![]);
         let id = m.add_dataset(d);
         m.layer_mut(id).unwrap().renderer = rustgis_map::Renderer::Single(symbol(Marker::Picture(tall), 10.0));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         assert!(r.pixmap.pixel(100, 4).is_some_and(red), "the image's foot shows");
@@ -16780,7 +16787,7 @@ mod tests {
         assert!(r.pixmap.pixel(100, 100).is_some_and(|p| p.green() > 200 && p.red() < 60), "the circle");
         // Standing up in a tilted view, the image takes its layer's transparency.
         m.layer_mut(id).unwrap().renderer = rustgis_map::Renderer::Single(symbol(Marker::Picture(Picture::new(&picture_png())), 40.0));
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 30.0, pitch: 70.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 30.0, pitch: 70.0, isometric: false };
         let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         for (transparency, shows) in [(0.0, true), (100.0, false)] {
             m.layer_mut(id).unwrap().transparency = transparency;
@@ -16802,7 +16809,7 @@ mod tests {
         let lat = 140.0 * 1500.0 / 111_319.49;
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, lat), Coord::new(1.0, lat)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let red = |p: tiny_skia::PremultipliedColorU8| p.red() > 200 && p.green() < 60 && p.blue() < 60;
         // A red image ten times as tall as wide: 10 pt wide along the line, it reaches 50 px down
@@ -16838,7 +16845,7 @@ mod tests {
         tall.fill(tiny_skia::Color::from_rgba8(255, 0, 0, 255));
         let tall = Picture::new(&base64::engine::general_purpose::STANDARD.encode(tall.encode_png().unwrap()));
         let lat = 150.5 * 1500.0 / 111_319.49;
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let none = Rgba::new(0, 0, 0, 0);
         let top_row = |m: &mut Map| {
@@ -16910,7 +16917,7 @@ mod tests {
         let markers =
             LineMarkers { mark: LineMark::Marker(Marker::Picture(picture)), size: 12.0, interval: 40.0, ..LineMarkers::default() };
         m.layer_mut(line).unwrap().line_strokes = vec![LineStroke { markers: Some(markers), ..LineStroke::default() }];
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let mut record = || render_complete_recorded(&mut m, &view, &mut None).unwrap().recorded.unwrap().into_drawing().unwrap();
         let drawing = record();
@@ -16970,7 +16977,7 @@ mod tests {
             size: 20.0,
             marker: Marker::Picture(picture),
         });
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let mut record = || render_complete_recorded(&mut m, &view, &mut None).unwrap().recorded.unwrap().into_drawing().unwrap();
         // Two frames recorded on their own: each drawing holds the marker's image, and they are
@@ -17004,7 +17011,7 @@ mod tests {
         let mut d = Dataset::new("rail", GeometryType::Polyline, vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let red = Rgba::rgb(255, 0, 0);
         let draw = |m: &mut Map, markers: LineMarkers, offset: f32| {
@@ -17062,7 +17069,7 @@ mod tests {
         let mut d = Dataset::new("rail", GeometryType::Polyline, vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let marks = |mark| LineMarkers { mark: LineMark::Marker(mark), size: 20.0, interval: 40.0, ..LineMarkers::default() };
         let none = Rgba::new(0, 0, 0, 0);
@@ -17098,7 +17105,7 @@ mod tests {
         let squares =
             LineMarkers { mark: rustgis_map::LineMark::Marker(Marker::Square), size: 6.0, interval: 20.0, ..LineMarkers::default() };
         m.layer_mut(id).unwrap().line_strokes = vec![LineStroke { color: Some(red), markers: Some(squares), ..Default::default() }];
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 0.0)), res: 40_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 0.0)), res: 40_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         let reds: Vec<u32> =
@@ -17118,7 +17125,7 @@ mod tests {
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.3), Coord::new(1.0, 0.3)]])), vec![Value::Text("road".into())]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, -0.3), Coord::new(1.0, -0.3)]])), vec![Value::Text("path".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let colour = |r: &Rendered, y: u32| {
             let p = r.pixmap.pixel(100, y).unwrap();
@@ -17173,7 +17180,7 @@ mod tests {
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(0.0, 0.0)]])), vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(0.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let colour = |r: &Rendered, x: u32| {
             let p = r.pixmap.pixel(x, 100).unwrap();
@@ -17200,7 +17207,7 @@ mod tests {
         // A dashed line from far left of the image (beyond the clip box, where it's cut) across it:
         // drawn cut, its dashes lie where the whole line, drawn uncut, has them. So do an offset
         // stroke's, shifted beside it (straight, so the shifted line is as long as the line).
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 100.0, height: 20.0, pixels_per_point: 1.0, camera, sky: false };
         let ctx = Ctx {
             view: &view,
@@ -17269,7 +17276,7 @@ mod tests {
             width: 100.0,
             height: 100.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -17299,7 +17306,7 @@ mod tests {
         let mut d = Dataset::new("road", GeometryType::Polyline, vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let stroke = rustgis_map::LineStroke {
             color: Some(Rgba::rgb(0, 0, 0)),
@@ -17357,7 +17364,7 @@ mod tests {
         let ring = vec![Coord::new(-1.0, -0.5), Coord::new(1.0, -0.5), Coord::new(1.0, 0.5), Coord::new(-1.0, 0.5), Coord::new(-1.0, -0.5)];
         d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let base = Symbol::default_for(GeometryType::Polygon, 0);
         let sym = Symbol { fill: Rgba::rgb(200, 0, 0), stroke: Rgba::rgb(0, 0, 0), stroke_width: 1.0, ..base };
@@ -17406,7 +17413,7 @@ mod tests {
         let ring = vec![Coord::new(-1.0, -0.5), Coord::new(1.0, -0.5), Coord::new(1.0, 0.5), Coord::new(-1.0, 0.5), Coord::new(-1.0, -0.5)];
         d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let base = Symbol::default_for(GeometryType::Polygon, 0);
         let sym = Symbol { fill: Rgba::rgb(255, 255, 255), stroke: Rgba::rgb(0, 0, 0), stroke_width: 4.0, ..base };
@@ -17438,7 +17445,7 @@ mod tests {
         let mut d = Dataset::new("road", GeometryType::Polyline, vec![]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.0), Coord::new(1.0, 0.0)]])), vec![]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let base = Symbol::default_for(GeometryType::Polyline, 0);
@@ -17487,7 +17494,7 @@ mod tests {
             vec![Value::Text("Bahnhofstrasse".into())],
         );
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.3)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.3)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -17536,7 +17543,7 @@ mod tests {
         bent.push(Coord::new(1.5, -1.0));
         d.push(Some(Geometry::Line(vec![bent])), vec![Value::Text("Rio Doce do Norte".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -17573,7 +17580,8 @@ mod tests {
         let mut d = Dataset::new("rivers", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Line(vec![steps])), vec![Value::Text("Ribeirão".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, rise / 2.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            Camera { center: lonlat_to_merc(Coord::new(0.0, rise / 2.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 600.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -17608,7 +17616,7 @@ mod tests {
         d.push(Some(level(0.5, room)), vec![Value::Text(name.into())]);
         d.push(Some(level(-0.5, 1200.0)), vec![Value::Text("Rio Doce".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: f64::from(room.max(1200.0) + 100.0), height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -17703,7 +17711,8 @@ mod tests {
         let l = m.layer_mut(ids[0]).unwrap();
         (l.labels.default.repeat, l.labels.default.stretch) = (Some(250.0), Some(0.7));
         m.layer_mut(ids[1]).unwrap().labels.default.stretch = Some(1.0);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(deg(160.0), deg(100.0))), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            Camera { center: lonlat_to_merc(Coord::new(deg(160.0), deg(100.0))), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 2200.0, height: 1400.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         // The repeats 332.5 points either side of the corner, each over 70 % of that.
@@ -17735,7 +17744,7 @@ mod tests {
             vec![Value::Text("Seestrasse".into())],
         );
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.3)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, -0.3)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -17851,7 +17860,7 @@ mod tests {
         let mut d = Dataset::new("towns", GeometryType::Point, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Point(Coord::new(0.0, 0.0))), vec![Value::Text("Winterthur".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
@@ -18045,7 +18054,7 @@ mod tests {
         let mut d = Dataset::new("rivers", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-2.0, 0.0), Coord::new(2.0, 0.0)]])), vec![Value::Text("Töss".into())]);
         let line = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(line).unwrap();
@@ -18110,7 +18119,7 @@ mod tests {
         let mut d = Dataset::new("rivers", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.5), Coord::new(1.0, 0.5)]])), vec![Value::Text("Töss".into())]);
         let line = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         for (layer, placement) in [(id, rustgis_map::LabelPlacement::Right), (line, rustgis_map::LabelPlacement::Parallel)] {
@@ -18161,7 +18170,7 @@ mod tests {
         let mut d = Dataset::new("rivers", GeometryType::Polyline, vec![Field::new("name", FieldType::Text)]);
         d.push(Some(Geometry::Line(vec![vec![Coord::new(-1.0, 0.5), Coord::new(1.0, 0.5)]])), vec![Value::Text("Töss".into())]);
         let line = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         m.camera = camera;
         let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         for (layer, placement) in [(id, rustgis_map::LabelPlacement::Right), (line, rustgis_map::LabelPlacement::Parallel)] {
@@ -18227,7 +18236,7 @@ mod tests {
         }
         let id = m.add_dataset(d);
         let sym = m.layer(id).map(|l| l.symbol(0)).unwrap();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.5, 0.5)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.5, 0.5)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let r = render(&mut m, &view).unwrap();
         let px = |x: u32, y: u32| r.pixmap.pixel(x, y).unwrap();
@@ -18249,7 +18258,7 @@ mod tests {
             m.projection = rustgis_map::Projection::Globe;
             // The glow, or the lack of it, against plain space (the Milky Way's light left out).
             m.view.effects.stars = false;
-            let camera = Camera { center: Coord::new(0.0, 0.0), res: 60_000.0, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: Coord::new(0.0, 0.0), res: 60_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
             let view = View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: true };
             let g = Globe::new(&camera, 400.0, 400.0);
             let (cx, cy) = g.center();

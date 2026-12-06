@@ -26,6 +26,18 @@ const MIN_PITCH: f64 = 1e-6;
 /// The tangent of half the vertical field of view: MapLibre's 36.87°. The horizon comes into
 /// view above about 71.6° of pitch.
 pub const TAN_HALF_FOV: f64 = 1.0 / 3.0;
+/// How much farther back an isometric view's eye stands than a perspective one's, its view kept
+/// the same size: near and far keep their scale to within about 1% across the view, as near a
+/// parallel (axonometric) view as one eye gets, and every renderer still draws it the one way.
+pub const ISO_DISTANCE: f64 = 50.0;
+/// The classic isometric tilt (degrees from looking straight down): the view looks down at
+/// 35.264° (`atan(1/√2)`) above the horizon, so a cube's three visible edges are drawn equal.
+pub const ISO_PITCH: f64 = 54.735_610_317_245_35;
+/// The isometric bearing nearest `bearing`: one of the four corners (45°, 135°, 225°, 315°).
+pub fn iso_bearing(bearing: f64) -> f64 {
+    let b = if bearing.is_finite() { bearing } else { 0.0 };
+    normalize_bearing(((b - 45.0) / 90.0).round() * 90.0 + 45.0)
+}
 /// How far a tilted view reaches, as a multiple of the camera's distance from the centre: past
 /// it (a sixteenth of the centre's scale) is sky.
 pub const FAR: f64 = 16.0;
@@ -45,6 +57,12 @@ pub struct Camera {
     /// toward the horizon. The globe tilts too: its camera swings back about the centre of view.
     #[serde(default)]
     pub pitch: f64,
+    /// A parallel view, without perspective: near and far ground and heights keep one scale
+    /// across the view, so extrusions, symbols and models can be compared wherever they stand
+    /// (as in an isometric drawing). Its eye stands [`ISO_DISTANCE`] times farther back. Only a
+    /// tilted local view changes; the globe keeps its perspective.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub isometric: bool,
 }
 
 /// A tilted view's perspective: the pitch's cosine and sine, and the camera's distance from the
@@ -58,7 +76,7 @@ struct Tilt {
 
 impl Camera {
     pub fn new(center: Coord, res: f64) -> Self {
-        Camera { center, res, bearing: 0.0, pitch: 0.0 }
+        Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false }
     }
 
     /// The perspective of a view `h` px tall, `None` when it looks straight down.
@@ -69,7 +87,7 @@ impl Camera {
             return None;
         }
         let p = self.pitch.clamp(0.0, MAX_PITCH).to_radians();
-        Some(Tilt { c: p.cos(), s: p.sin(), d: h / 2.0 / TAN_HALF_FOV })
+        Some(Tilt { c: p.cos(), s: p.sin(), d: self.eye_distance(h) })
     }
 
     /// Ground offsets from the centre (logical px at the centre's scale, x right and y down in
@@ -82,6 +100,13 @@ impl Camera {
                 (z > t.d * NEAR).then(|| (w / 2.0 + u * t.d / z, h / 2.0 + v * t.c * t.d / z))
             }
         }
+    }
+
+    /// The eye's distance from the view's centre (logical px) in a view `h` px tall:
+    /// [`ISO_DISTANCE`] times farther in an isometric view.
+    pub fn eye_distance(&self, h: f64) -> f64 {
+        let d = h.max(1.0) / 2.0 / TAN_HALF_FOV;
+        if self.isometric { d * ISO_DISTANCE } else { d }
     }
 
     /// A screen point's ground offsets from the centre, `None` above the horizon or past the
@@ -159,7 +184,7 @@ impl Camera {
 
     /// The view's perspective, also for a flat view (seen from straight above).
     fn tilt_or_flat(&self, h: f64) -> Tilt {
-        self.tilt(h).unwrap_or(Tilt { c: 1.0, s: 0.0, d: h.max(1.0) / 2.0 / TAN_HALF_FOV })
+        self.tilt(h).unwrap_or(Tilt { c: 1.0, s: 0.0, d: self.eye_distance(h) })
     }
 
     /// The screen y (logical px) of the ground at `depth` (a multiple of the camera's distance
@@ -398,7 +423,13 @@ impl Camera {
                 res *= side / MAX_BAND_SIDE;
             }
             let mid = e.center();
-            let camera = Camera { center: Coord::new(self.center.x + mid.x, self.center.y + mid.y), res, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera {
+                center: Coord::new(self.center.x + mid.x, self.center.y + mid.y),
+                res,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            };
             let (width, height) = ((e.width() / res).ceil().max(1.0), (e.height() / res).ceil().max(1.0));
             let depth = (z_of(v0) / t.d, z_of(v1) / t.d);
             let per_unit = t.s / (t.d * self.res);
@@ -417,8 +448,13 @@ impl Camera {
                 e.expand(Coord::new(ux * self.res, -uy * self.res));
             }
             let mid = e.center();
-            let camera =
-                Camera { center: Coord::new(self.center.x + mid.x, self.center.y + mid.y), res: self.res, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera {
+                center: Coord::new(self.center.x + mid.x, self.center.y + mid.y),
+                res: self.res,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            };
             bands.push(Band {
                 camera,
                 width: (e.width() / self.res).ceil().max(1.0),
@@ -607,6 +643,44 @@ pub fn normalize_bearing(degrees: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An isometric view keeps one scale near and far: the same height stands as tall at the
+    /// view's top as at its bottom, which perspective shrinks by half or more.
+    #[test]
+    fn isometric_views_keep_one_scale_near_and_far() {
+        let (w, h) = (800.0, 600.0);
+        let tall = |cam: &Camera, sy: f64| {
+            let p = cam.to_map(w / 2.0, sy, w, h);
+            let (u, v) = cam.ground_px(p);
+            let (a, b) = (cam.project_raised(u, v, 0.0, w, h).unwrap(), cam.project_raised(u, v, 40.0, w, h).unwrap());
+            (a.1 - b.1).hypot(a.0 - b.0)
+        };
+        let iso = Camera { pitch: ISO_PITCH, bearing: 45.0, isometric: true, ..Camera::world() };
+        let persp = Camera { isometric: false, ..iso };
+        let (near, far) = (tall(&iso, h * 0.95), tall(&iso, h * 0.05));
+        assert!((near / far - 1.0).abs() < 0.03, "{near} and {far}");
+        assert!(tall(&persp, h * 0.95) / tall(&persp, h * 0.05) > 1.5, "perspective shrinks the far one");
+        // The view's centre keeps its scale and the screen round-trips.
+        let p = iso.to_map(120.0, 80.0, w, h);
+        let (x, y) = iso.to_screen(p, w, h);
+        assert!((x - 120.0).abs() < 1e-6 && (y - 80.0).abs() < 1e-6);
+        assert!(iso.depth_scale(iso.to_map(w / 2.0, 1.0, w, h), h).is_some_and(|k| (k - 1.0).abs() < 0.02));
+        assert_eq!(iso.sky_y(h), None, "no horizon in sight");
+        // A cube's three visible edges come out equal at the classic angles.
+        let edge = |du: f64, dv: f64, up: f64| {
+            let c = iso.rotation();
+            let (u, v) = (du * c.0 + dv * c.1, dv * c.0 - du * c.1);
+            let o = iso.project_raised(0.0, 0.0, 0.0, w, h).unwrap();
+            let q = iso.project_raised(u, v, up, w, h).unwrap();
+            (q.0 - o.0).hypot(q.1 - o.1)
+        };
+        let (east, north, up) = (edge(20.0, 0.0, 0.0), edge(0.0, -20.0, 0.0), edge(0.0, 0.0, 20.0));
+        assert!((east - north).abs() < 0.2 && (east - up).abs() < 0.2, "{east} {north} {up}");
+        assert_eq!([iso_bearing(10.0), iso_bearing(100.0), iso_bearing(-100.0), iso_bearing(f64::NAN)], [45.0, 135.0, 225.0, 45.0]);
+        // Saved only when on.
+        assert!(!serde_json::to_string(&persp).unwrap().contains("isometric"));
+        assert!(serde_json::to_string(&iso).unwrap().contains("\"isometric\":true"));
+    }
 
     #[test]
     fn screen_roundtrip_and_zoom_anchor() {

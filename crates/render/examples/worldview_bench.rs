@@ -47,7 +47,8 @@ fn main() {
             }
             let frame = |i: usize| {
                 let c = lonlat_to_merc(Coord::new(lon, lat));
-                let camera = Camera { center: Coord::new(c.x + i as f64 * res * 3.0, c.y), res, bearing: 0.0, pitch: 0.0 };
+                let camera =
+                    Camera { center: Coord::new(c.x + i as f64 * res * 3.0, c.y), res, bearing: 0.0, pitch: 0.0, isometric: false };
                 View { width: 1480.0, height: 900.0, pixels_per_point: 1.0, camera, sky: false }
             };
             // The first frame at a zoom builds its display level (on the first variant, which draws

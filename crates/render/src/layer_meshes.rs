@@ -497,7 +497,8 @@ mod tests {
             m.add_dataset(d)
         };
         let (a, b) = (layer("a", 0.2), layer("b", 2.2));
-        let camera = Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(1.7, 0.7)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera =
+            Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(1.7, 0.7)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         (m, a, b, View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false })
     }
 
@@ -557,7 +558,13 @@ mod tests {
             width: 1600.0,
             height: 1200.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(x, 0.0)), res: 500.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera {
+                center: rustgis_geom::lonlat_to_merc(Coord::new(x, 0.0)),
+                res: 500.0,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            },
             sky: false,
         };
         let first = scene(&mut m, &at(0.0));
@@ -626,7 +633,13 @@ mod tests {
             width: 1600.0,
             height: 1000.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(x, -2.0)), res: 400.0, bearing: 0.0, pitch: 60.0 },
+            camera: Camera {
+                center: rustgis_geom::lonlat_to_merc(Coord::new(x, -2.0)),
+                res: 400.0,
+                bearing: 0.0,
+                pitch: 60.0,
+                isometric: false,
+            },
             sky: false,
         };
         assert!(at(0.0).camera.tilt_bands(1600.0, 1000.0).len() >= 2, "bands");
@@ -668,7 +681,13 @@ mod tests {
             width: 1600.0,
             height: 1000.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(x, -2.0)), res: 400.0, bearing: 0.0, pitch: 60.0 },
+            camera: Camera {
+                center: rustgis_geom::lonlat_to_merc(Coord::new(x, -2.0)),
+                res: 400.0,
+                bearing: 0.0,
+                pitch: 60.0,
+                isometric: false,
+            },
             sky: false,
         };
         let bands = at(0.0).camera.tilt_bands(1600.0, 1000.0).len();
@@ -716,7 +735,13 @@ mod tests {
             width: 1600.0,
             height: 1000.0,
             pixels_per_point: 4.0,
-            camera: Camera { center: rustgis_geom::lonlat_to_merc(Coord::new(0.0, -2.0)), res: 400.0, bearing: 0.0, pitch: 60.0 },
+            camera: Camera {
+                center: rustgis_geom::lonlat_to_merc(Coord::new(0.0, -2.0)),
+                res: 400.0,
+                bearing: 0.0,
+                pitch: 60.0,
+                isometric: false,
+            },
             sky: false,
         };
         let first = scene(&mut m, &view);

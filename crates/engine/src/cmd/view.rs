@@ -14,6 +14,9 @@ pub fn commands() -> Vec<C> {
         C::new("map.effects", "View Effects", "View › Effects", effects).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"sunTime"?: seconds since 1970|"now"|null (illumination), "weather"?: "none"|"haze"|"fog"|"rain"|"snow", "vignette"?, "edges"?, "stars"?: bool (visual effects; stars around the globe), "tiltShift"?, "grain"?: bool (camera effects), "brightness"?, "contrast"?, "saturation"?: -100..100, "sepia"?: 0..100 (post-processing), "reset"?: bool}"#,
         ),
+        C::new("map.isometricStyle", "Isometric Map", "View › Effects", isometric_style).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"corner"?: "ne"|"se"|"sw"|"nw" (the corner the view looks from; null: south-west), "labels"?: bool (labelled layers' labels in small dark boxes, white text, as a printed visitor map; true when left out), "edges"?: bool (outlines on buildings and shapes, a paler, softer map; true when left out)}"#,
+        ),
         C::new("map.colorVision", "Color Vision Simulator", "View › Accessibility", |s, p| {
             let m = ps(p, "mode").ok_or("mode is required")?;
             let cv = ColorVision::from_code(m).ok_or_else(|| format!("unknown colour vision '{m}'"))?;
@@ -107,6 +110,34 @@ pub fn commands() -> Vec<C> {
         .params(r#"{"mode": "global" (a globe)|"local" (a flat view centred here)}"#),
         C::new("map.walk", "Walk", "Home › Navigate", walk).roles(&[]).effects(crate::policy::Effects::NONE).view().params(r#"{"forward"?: steps, "right"?: steps, "up"?: steps (first-person navigation)}"#),
     ]
+}
+
+/// The look of a printed isometric visitor map: the isometric view, outlined shapes on a paler,
+/// softer map, and the labelled layers' labels in small dark boxes with white text. Each part is
+/// the command that sets it, so each can be changed or undone on its own afterwards.
+fn isometric_style(s: &mut Session, p: &Value) -> CmdResult {
+    let corner = match p.get("corner") {
+        None | Some(Value::Null) => "sw".to_string(),
+        Some(v) => v.as_str().ok_or("corner is \"ne\", \"se\", \"sw\" or \"nw\"")?.to_string(),
+    };
+    let (labels, edges) = (b(p, "labels").unwrap_or(true), b(p, "edges").unwrap_or(true));
+    let view = s.run("map.isometric", &json!({"on": true, "corner": corner}))?;
+    if edges {
+        s.run("map.effects", &json!({"edges": true, "saturation": -12, "brightness": 6}))?;
+    }
+    let mut boxed = 0usize;
+    if labels {
+        let ids: Vec<u32> = s.map().layers.iter().filter(|l| l.visible && l.labels.enabled).map(|l| l.id).collect();
+        for id in ids {
+            s.run(
+                "labels.style",
+                &json!({"layer": id, "color": "#FFFFFF", "halo": false, "bold": true,
+                    "background": {"fill": "#4A5A63F0", "stroke": "#2E3A40", "strokeWidth": 0.5, "padding": [3, 1.5], "radius": 1.5}}),
+            )?;
+            boxed += 1;
+        }
+    }
+    Ok(json!({"isometric": view, "edges": edges, "labelledLayers": boxed}))
 }
 
 fn effects(s: &mut Session, p: &Value) -> CmdResult {

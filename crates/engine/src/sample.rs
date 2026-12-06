@@ -196,7 +196,7 @@ pub fn download_blocking(v: View) -> Result<(), String> {
 }
 
 fn cam(lon: f64, lat: f64, res: f64) -> Camera {
-    Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0 }
+    Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0, isometric: false }
 }
 
 /// Whether the project has a layer named `Countries` holding exactly the built-in countries of

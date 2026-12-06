@@ -10,7 +10,7 @@ fn cached_pixels_equal_sequential_strokes_including_overlap_and_alpha() {
             width: 600.0,
             height: 400.0,
             pixels_per_point: f64::from(ppp),
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let ctx = Ctx {
@@ -92,7 +92,7 @@ fn path_storage_is_reused_and_large_paths_are_not_retained() {
         width: 600.0,
         height: 400.0,
         pixels_per_point: 1.0,
-        camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+        camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
         sky: false,
     };
     let ctx = Ctx {

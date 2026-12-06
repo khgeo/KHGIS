@@ -95,7 +95,7 @@ mod tests {
     /// Over a raster of one value, every pixel shows the share [`ValueMask::share`] gives it.
     #[test]
     fn each_pixel_shows_the_share_of_its_value() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 4.0, height: 4.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: 0.0, origin_y: 10.0, pixel_width: 1.0, pixel_height: -1.0 };
         for v in [-1e-10, 0.0, 1e-10, 10.0, 17.5, 19.0, 20.0, 30.0, 41.0, 42.5, 50.0] {
@@ -123,7 +123,7 @@ mod tests {
     /// A value the mask raster's own style hides is drawn as no data, so it is no value here either.
     #[test]
     fn a_value_the_mask_rasters_style_hides_has_no_share() {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 4.0, height: 4.0, pixels_per_point: 1.0, camera, sky: false };
         let gt = GeoTransform { origin_x: 0.0, origin_y: 10.0, pixel_width: 1.0, pixel_height: -1.0 };
         let r = Raster::new("v", 10, 10, vec![vec![-9999.0; 100]], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
@@ -136,7 +136,7 @@ mod tests {
 
     /// The masks `layer_masks` gives `map` over a `w` × 4 frame at 5° E 5° N.
     fn masks_of(map: &mut rustgis_map::Map, w: u32) -> Option<Vec<(u32, tiny_skia::Mask)>> {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(5.0, 5.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 4.0, height: 4.0, pixels_per_point: 1.0, camera, sky: false };
         let ctx = crate::Ctx {
             view: &view,

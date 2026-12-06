@@ -746,7 +746,7 @@ mod tests {
 
     fn tilted(pitch: f64) -> Map {
         let mut m = Map::new("m");
-        m.camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 48.0)), res: 2_000.0, bearing: 20.0, pitch };
+        m.camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 48.0)), res: 2_000.0, bearing: 20.0, pitch, isometric: false };
         m
     }
 

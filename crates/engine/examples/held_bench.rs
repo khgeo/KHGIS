@@ -57,7 +57,13 @@ fn main() -> Result<(), String> {
         let e = extent_to_merc(&s.map().full_extent());
         let (w, h) = (1600.0, 1000.0);
         let res = (e.width() / w).max(e.height() / h);
-        let mut camera = Camera { center: Coord::new((e.min_x + e.max_x) / 2.0, (e.min_y + e.max_y) / 2.0), res, bearing: 0.0, pitch: 0.0 };
+        let mut camera = Camera {
+            center: Coord::new((e.min_x + e.max_x) / 2.0, (e.min_y + e.max_y) / 2.0),
+            res,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let frame = |s: &mut Session, camera: Camera| {
             let view = View { width: w, height: h, pixels_per_point: 1.0, camera, sky: false };
             let t = Instant::now();
