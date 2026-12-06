@@ -8768,7 +8768,9 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                 })
                 .response
                 .labelled_by(input_label.id)
-                .on_hover_text(tl!("The classic styles of shaded relief: Swiss, Tanaka's illuminated contours, halftone, hexagons and more"));
+                .on_hover_text(tl!(
+                    "The classic styles of shaded relief: Swiss, Tanaka's illuminated contours, halftone, hexagons and more"
+                ));
         });
         ui.add_space(4.0);
     }

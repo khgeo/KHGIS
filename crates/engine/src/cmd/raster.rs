@@ -1025,36 +1025,148 @@ pub(crate) fn add_named_bytes_read(
 /// its colours low to high (or "grey", a Shaded Relief without a ramp), `light` a Shaded Relief's
 /// lighting (raster.symbology's keys), and `tint`, `contours` and `screen` raster.reliefStyle's.
 pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
-    ("lilac-contours", "Lilac Contours", r#"{"type":"shadedRelief","ramp":["#F3F0E8","#E4DCE6","#CDB2DD","#A981C8"],"light":{"ambient":0.7,"balanced":true},"contours":{"lines":30,"width":0.5,"light":"#9C97A3","uniform":true,"index":5}}"#),
-    ("hex-cubes", "Hexagon Cubes", r#"{"type":"stretch","ramp":["#CBEBE3","#7CC7C3","#3F92B4","#2C4E9C"],"screen":{"type":"hexagons","size":22,"angle":0}}"#),
-    ("sepia-contours", "Sepia Contours", r#"{"type":"shadedRelief","ramp":["#F4E8BE","#D2B172","#86612F"],"light":{"ambient":0.4},"contours":{"lines":30,"width":0.6,"light":"#5A3E1E","uniform":true,"index":5}}"#),
-    ("soft-meadow", "Soft Meadow", r#"{"type":"shadedRelief","ramp":["#F6F3CC","#DDE6A8","#BCD186"],"light":{"ambient":0.8,"balanced":true,"altitude":55},"contours":{"lines":12,"width":1.4,"light":"#93B35C","uniform":true}}"#),
-    ("dramatic-grey", "Dramatic Grey", r#"{"type":"shadedRelief","ramp":"grey","light":{"altitude":28,"zFactor":2.5,"shadow":0.8,"ambient":0.1}}"#),
-    ("line-screen", "Line Screen", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"hatch","size":4.5,"angle":30,"ink":"#000000","paper":"#FFFFFF"}}"#),
-    ("pastel-sun", "Pastel Sun", r#"{"type":"shadedRelief","ramp":["#F8F4B4","#D3E59E","#A2CE88"],"light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFF6B8","shadow":"#86A870","strength":0.5}}"#),
-    ("charcoal", "Charcoal", r#"{"type":"shadedRelief","ramp":["#4E4E4E","#8E8E8E","#BDBDBD"],"light":{"zFactor":2,"ambient":0.15,"sky":0.6}}"#),
-    ("drainage-sketch", "Drainage Sketch", r#"{"type":"shadedRelief","ramp":["#F2E9D2","#E2D3AF"],"light":{"ambient":0.75,"balanced":true},"contours":{"lines":70,"width":0.35,"light":"#6E5A40","uniform":true}}"#),
-    ("red-earth", "Red Earth", r#"{"type":"shadedRelief","ramp":["#D9997A","#A55A3C","#5E2A1A"],"light":{"altitude":35,"shadow":0.65,"ambient":0.12}}"#),
-    ("deep-forest", "Deep Forest", r#"{"type":"shadedRelief","ramp":["#27463A","#567A55","#AFBE93"],"light":{"shadow":0.5,"sky":0.5,"ambient":0.2}}"#),
-    ("blue-lines", "Blue Lines", r#"{"type":"stretch","ramp":["#FFFFFF","#E2F1FA"],"contours":{"lines":40,"width":0.7,"light":"#4AA3D8","uniform":true,"index":5}}"#),
-    ("misty-lilac", "Misty Lilac", r#"{"type":"shadedRelief","ramp":["#E9E1F0","#D6C8E4","#F8F6FB"],"light":{"aerial":0.8,"ambient":0.6,"balanced":true}}"#),
-    ("bold-waves", "Bold Waves", r#"{"type":"stretch","ramp":["#D1AE85","#8E6741"],"contours":{"lines":10,"width":3.2,"light":"#1C130B","uniform":true}}"#),
-    ("heat-relief", "Heat Relief", r#"{"type":"shadedRelief","ramp":["#D8DBD0","#B9D36C","#F2E14C","#F39A3B","#DE462D"],"light":{"balanced":true,"ambient":0.55}}"#),
-    ("golden-contours", "Golden Contours", r#"{"type":"shadedRelief","ramp":["#EAC66C","#BA8830","#704B1B"],"light":{"ambient":0.35},"contours":{"lines":30,"width":0.7,"light":"#3B2511","uniform":true,"index":5}}"#),
-    ("silver", "Silver", r#"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFFFFF","shadow":"#8C97A2","strength":0.55}}"#),
-    ("yellow-black", "Yellow and Black", r#"{"type":"shadedRelief","ramp":["#F6E85E","#F6E85E"],"light":{"altitude":35,"zFactor":2,"shadow":0.9,"ambient":0.04},"tint":{"light":"#FFF380","shadow":"#000000","strength":0.9}}"#),
-    ("olive-dusk", "Olive Dusk", r#"{"type":"shadedRelief","ramp":["#3E391D","#8D8A3B","#E3DD7C"],"light":{"shadow":0.5,"ambient":0.2}}"#),
-    ("inferno-glow", "Inferno Glow", r#"{"type":"shadedRelief","ramp":["#000004","#57106E","#BC3754","#F98E09","#FCFFA4"],"light":{"shadow":0.4,"ambient":0.25}}"#),
-    ("ink-sketch", "Ink Sketch", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":2,"ambient":0.15,"shadow":0.5},"screen":{"type":"halftone","size":2.6,"angle":45,"ink":"#111111","paper":"#FFFFFF"}}"#),
-    ("raised-lake", "Raised Lake", r#"{"type":"stretch","ramp":["#9C88C8","#A7C889","#D8E3A5","#EEF0C8"],"contours":{"lines":12,"width":1.3,"light":"#F4F8EE","shadow":"#3C5A3A"}}"#),
-    ("yellow-relief", "Yellow Relief", r#"{"type":"shadedRelief","ramp":["#FFF5A6","#EBCB55"],"light":{"ambient":0.35},"tint":"swiss"}"#),
-    ("cream-contours", "Cream Contours", r#"{"type":"stretch","ramp":["#F6EFD9","#F6EFD9"],"contours":{"lines":40,"width":0.5,"light":"#7A6A50","uniform":true,"index":5}}"#),
-    ("snow", "Snow", r#"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.75,"aerial":0.5},"tint":{"light":"#FFFFFF","shadow":"#A6B4C9","strength":0.6}}"#),
-    ("earth-contours", "Earth Contours", r#"{"type":"shadedRelief","ramp":["#5E8C55","#C9C07A","#B98A52","#8A6A50","#F2F0EA"],"light":{"ambient":0.35},"contours":{"lines":25,"width":0.5,"light":"#4E3F30","uniform":true,"index":5}}"#),
-    ("ochre", "Ochre", r#"{"type":"shadedRelief","ramp":["#F3D27C","#C9912F","#8B5B1B"],"light":{"shadow":0.4,"ambient":0.25},"tint":"sunrise"}"#),
-    ("graphite", "Graphite", r#"{"type":"shadedRelief","ramp":["#383838","#B2B2B2"],"light":{"shadow":0.7,"ambient":0.15}}"#),
-    ("clean-contours", "Clean Contours", r#"{"type":"stretch","ramp":["#FFFFFF","#FFFFFF"],"contours":{"lines":30,"width":0.6,"light":"#8C8C8C","uniform":true,"index":5}}"#),
-    ("blue-dots", "Blue Dots", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"halftone","size":10,"angle":0,"ink":"#4AA8E8","paper":"#FFFFFF"}}"#),
+    (
+        "lilac-contours",
+        "Lilac Contours",
+        r##"{"type":"shadedRelief","ramp":["#F3F0E8","#E4DCE6","#CDB2DD","#A981C8"],"light":{"ambient":0.7,"balanced":true},"contours":{"lines":30,"width":0.5,"light":"#9C97A3","uniform":true,"index":5}}"##,
+    ),
+    (
+        "hex-cubes",
+        "Hexagon Cubes",
+        r##"{"type":"stretch","ramp":["#CBEBE3","#7CC7C3","#3F92B4","#2C4E9C"],"screen":{"type":"hexagons","size":22,"angle":0}}"##,
+    ),
+    (
+        "sepia-contours",
+        "Sepia Contours",
+        r##"{"type":"shadedRelief","ramp":["#F4E8BE","#D2B172","#86612F"],"light":{"ambient":0.4},"contours":{"lines":30,"width":0.6,"light":"#5A3E1E","uniform":true,"index":5}}"##,
+    ),
+    (
+        "soft-meadow",
+        "Soft Meadow",
+        r##"{"type":"shadedRelief","ramp":["#F6F3CC","#DDE6A8","#BCD186"],"light":{"ambient":0.8,"balanced":true,"altitude":55},"contours":{"lines":12,"width":1.4,"light":"#93B35C","uniform":true}}"##,
+    ),
+    (
+        "dramatic-grey",
+        "Dramatic Grey",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"altitude":28,"zFactor":2.5,"shadow":0.8,"ambient":0.1}}"##,
+    ),
+    (
+        "line-screen",
+        "Line Screen",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"hatch","size":4.5,"angle":30,"ink":"#000000","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "pastel-sun",
+        "Pastel Sun",
+        r##"{"type":"shadedRelief","ramp":["#F8F4B4","#D3E59E","#A2CE88"],"light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFF6B8","shadow":"#86A870","strength":0.5}}"##,
+    ),
+    (
+        "charcoal",
+        "Charcoal",
+        r##"{"type":"shadedRelief","ramp":["#4E4E4E","#8E8E8E","#BDBDBD"],"light":{"zFactor":2,"ambient":0.15,"sky":0.6}}"##,
+    ),
+    (
+        "drainage-sketch",
+        "Drainage Sketch",
+        r##"{"type":"shadedRelief","ramp":["#F2E9D2","#E2D3AF"],"light":{"ambient":0.75,"balanced":true},"contours":{"lines":70,"width":0.35,"light":"#6E5A40","uniform":true}}"##,
+    ),
+    (
+        "red-earth",
+        "Red Earth",
+        r##"{"type":"shadedRelief","ramp":["#D9997A","#A55A3C","#5E2A1A"],"light":{"altitude":35,"shadow":0.65,"ambient":0.12}}"##,
+    ),
+    (
+        "deep-forest",
+        "Deep Forest",
+        r##"{"type":"shadedRelief","ramp":["#27463A","#567A55","#AFBE93"],"light":{"shadow":0.5,"sky":0.5,"ambient":0.2}}"##,
+    ),
+    (
+        "blue-lines",
+        "Blue Lines",
+        r##"{"type":"stretch","ramp":["#FFFFFF","#E2F1FA"],"contours":{"lines":40,"width":0.7,"light":"#4AA3D8","uniform":true,"index":5}}"##,
+    ),
+    (
+        "misty-lilac",
+        "Misty Lilac",
+        r##"{"type":"shadedRelief","ramp":["#E9E1F0","#D6C8E4","#F8F6FB"],"light":{"aerial":0.8,"ambient":0.6,"balanced":true}}"##,
+    ),
+    (
+        "bold-waves",
+        "Bold Waves",
+        r##"{"type":"stretch","ramp":["#D1AE85","#8E6741"],"contours":{"lines":10,"width":3.2,"light":"#1C130B","uniform":true}}"##,
+    ),
+    (
+        "heat-relief",
+        "Heat Relief",
+        r##"{"type":"shadedRelief","ramp":["#D8DBD0","#B9D36C","#F2E14C","#F39A3B","#DE462D"],"light":{"balanced":true,"ambient":0.55}}"##,
+    ),
+    (
+        "golden-contours",
+        "Golden Contours",
+        r##"{"type":"shadedRelief","ramp":["#EAC66C","#BA8830","#704B1B"],"light":{"ambient":0.35},"contours":{"lines":30,"width":0.7,"light":"#3B2511","uniform":true,"index":5}}"##,
+    ),
+    (
+        "silver",
+        "Silver",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFFFFF","shadow":"#8C97A2","strength":0.55}}"##,
+    ),
+    (
+        "yellow-black",
+        "Yellow and Black",
+        r##"{"type":"shadedRelief","ramp":["#F6E85E","#F6E85E"],"light":{"altitude":35,"zFactor":2,"shadow":0.9,"ambient":0.04},"tint":{"light":"#FFF380","shadow":"#000000","strength":0.9}}"##,
+    ),
+    (
+        "olive-dusk",
+        "Olive Dusk",
+        r##"{"type":"shadedRelief","ramp":["#3E391D","#8D8A3B","#E3DD7C"],"light":{"shadow":0.5,"ambient":0.2}}"##,
+    ),
+    (
+        "inferno-glow",
+        "Inferno Glow",
+        r##"{"type":"shadedRelief","ramp":["#000004","#57106E","#BC3754","#F98E09","#FCFFA4"],"light":{"shadow":0.4,"ambient":0.25}}"##,
+    ),
+    (
+        "ink-sketch",
+        "Ink Sketch",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":2,"ambient":0.15,"shadow":0.5},"screen":{"type":"halftone","size":2.6,"angle":45,"ink":"#111111","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "raised-lake",
+        "Raised Lake",
+        r##"{"type":"stretch","ramp":["#9C88C8","#A7C889","#D8E3A5","#EEF0C8"],"contours":{"lines":12,"width":1.3,"light":"#F4F8EE","shadow":"#3C5A3A"}}"##,
+    ),
+    ("yellow-relief", "Yellow Relief", r##"{"type":"shadedRelief","ramp":["#FFF5A6","#EBCB55"],"light":{"ambient":0.35},"tint":"swiss"}"##),
+    (
+        "cream-contours",
+        "Cream Contours",
+        r##"{"type":"stretch","ramp":["#F6EFD9","#F6EFD9"],"contours":{"lines":40,"width":0.5,"light":"#7A6A50","uniform":true,"index":5}}"##,
+    ),
+    (
+        "snow",
+        "Snow",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.75,"aerial":0.5},"tint":{"light":"#FFFFFF","shadow":"#A6B4C9","strength":0.6}}"##,
+    ),
+    (
+        "earth-contours",
+        "Earth Contours",
+        r##"{"type":"shadedRelief","ramp":["#5E8C55","#C9C07A","#B98A52","#8A6A50","#F2F0EA"],"light":{"ambient":0.35},"contours":{"lines":25,"width":0.5,"light":"#4E3F30","uniform":true,"index":5}}"##,
+    ),
+    (
+        "ochre",
+        "Ochre",
+        r##"{"type":"shadedRelief","ramp":["#F3D27C","#C9912F","#8B5B1B"],"light":{"shadow":0.4,"ambient":0.25},"tint":"sunrise"}"##,
+    ),
+    ("graphite", "Graphite", r##"{"type":"shadedRelief","ramp":["#383838","#B2B2B2"],"light":{"shadow":0.7,"ambient":0.15}}"##),
+    (
+        "clean-contours",
+        "Clean Contours",
+        r##"{"type":"stretch","ramp":["#FFFFFF","#FFFFFF"],"contours":{"lines":30,"width":0.6,"light":"#8C8C8C","uniform":true,"index":5}}"##,
+    ),
+    (
+        "blue-dots",
+        "Blue Dots",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"halftone","size":10,"angle":0,"ink":"#4AA8E8","paper":"#FFFFFF"}}"##,
+    ),
 ];
 
 /// Gives an elevation layer one of the [`RELIEF_LOOKS`] (by id or name, any case): its renderer,
@@ -1189,11 +1301,15 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                             let lines = f(v, "lines").filter(|x| (2.0..=200.0).contains(x)).ok_or("contours' lines is 2 to 200")?;
                             stats.map_or(base.interval, |(lo, hi)| rustgis_map::raster::IlluminatedContours::nice_interval(hi - lo, lines))
                         }
-                        (Some(_), _) => f(v, "interval").filter(|x| x.is_finite() && *x > 0.0).ok_or("contours' interval is a number above 0")?,
+                        (Some(_), _) => {
+                            f(v, "interval").filter(|x| x.is_finite() && *x > 0.0).ok_or("contours' interval is a number above 0")?
+                        }
                     };
                     let index = match v.get("index") {
                         None | Some(Value::Null) => base.index,
-                        Some(_) => f(v, "index").filter(|x| (0.0..=50.0).contains(x) && x.fract() == 0.0).ok_or("contours' index is 0 to 50")? as u32,
+                        Some(_) => f(v, "index")
+                            .filter(|x| (0.0..=50.0).contains(x) && x.fract() == 0.0)
+                            .ok_or("contours' index is 0 to 50")? as u32,
                     };
                     let width = match v.get("width") {
                         None | Some(Value::Null) => base.width,
@@ -1226,7 +1342,9 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                 .ok_or("a screen needs its type: halftone, hatch or hexagons")?;
             let size = match v.get("size") {
                 None | Some(Value::Null) => current.screen.map_or(6.0, |c| c.size),
-                Some(_) => f(v, "size").filter(|x| (Screen::SIZES.0..=Screen::SIZES.1).contains(x)).ok_or("screen size is 1.5 to 64 points")?,
+                Some(_) => {
+                    f(v, "size").filter(|x| (Screen::SIZES.0..=Screen::SIZES.1).contains(x)).ok_or("screen size is 1.5 to 64 points")?
+                }
             };
             Some(Some(Screen {
                 kind,

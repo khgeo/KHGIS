@@ -8041,7 +8041,10 @@ fn every_relief_look_applies_and_draws_its_own() {
         assert!(s.run("raster.reliefStyle", &bad).is_err(), "{bad}");
     }
     let out = s.run("raster.reliefStyle", &json!({"screen": {"type": "hatch", "size": 5, "angle": 30, "ink": "#102030"}})).unwrap();
-    assert_eq!((out["screen"]["type"].as_str(), out["screen"]["ink"].as_str(), out["screen"]["paper"].as_str()), (Some("hatch"), Some("#102030"), Some("#FFFFFF")));
+    assert_eq!(
+        (out["screen"]["type"].as_str(), out["screen"]["ink"].as_str(), out["screen"]["paper"].as_str()),
+        (Some("hatch"), Some("#102030"), Some("#FFFFFF"))
+    );
     let out = s.run("raster.reliefStyle", &json!({"contours": {"lines": 20, "uniform": true, "index": 5}})).unwrap();
     assert_eq!((out["contours"]["uniform"].as_bool(), out["contours"]["index"].as_u64()), (Some(true), Some(5)));
 }
