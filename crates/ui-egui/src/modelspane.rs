@@ -586,6 +586,7 @@ pub enum FillBy {
 /// (`analysis.plantingPoints`).
 /// `own` is a layer whose model the plants take: its one for every point, else the one named.
 fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
+    let built_in = own.is_none();
     use rustgis_engine::data::GeometryType;
     let polygons = app
         .session
@@ -713,7 +714,7 @@ fn fill(app: &mut RustGisApp, ui: &mut Ui, own: Option<(u32, Option<String>)>) {
         }
     }
     let st = &app.ui.models3d;
-    if own.is_none()
+    if built_in
         && st.planted
         && ui
             .button(tl!("Watch Them Grow"))
