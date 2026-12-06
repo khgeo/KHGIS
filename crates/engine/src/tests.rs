@@ -7675,8 +7675,13 @@ fn globe_projection_toggles_renders_and_saves() {
     assert_eq!(s.map().projection, rustgis_map::Projection::Globe);
     // The globe draws vectors, rasters and labels, from any side.
     for (lon, lat, res) in [(-81.0, 42.0, 30_000.0), (100.0, -60.0, 60_000.0), (-81.0, 42.0, 50.0), (0.0, 89.0, 160_000.0)] {
-        s.map_mut().camera =
-            rustgis_map::Camera { center: rustgis_geom::lonlat_to_merc(rustgis_geom::Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0 };
+        s.map_mut().camera = rustgis_map::Camera {
+            center: rustgis_geom::lonlat_to_merc(rustgis_geom::Coord::new(lon, lat)),
+            res,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let png = crate::cmd::share::map_png(&mut s, Some(400.0), Some(300.0), None).unwrap();
         assert!(png.len() > 1000);
     }
@@ -13501,7 +13506,8 @@ fn layer_class_style_polygon_alpha_reaches_exported_pixels() {
         s.view_size = (128.0, 128.0);
         s.map_mut().basemap = rustgis_map::Basemap::Blank;
         s.map_mut().graticule = false;
-        s.map_mut().camera = rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0 };
+        s.map_mut().camera =
+            rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let mut params = class_style_rows(&s, "square")[0].0.clone();
         for alpha in [255, 0, 64] {
             params["color"] = json!(format!("#FF0000{alpha:02X}"));
@@ -42200,6 +42206,49 @@ fn the_map_turns_to_a_bearing() {
     assert!(turned.width() > north.width() * 1.1, "{turned:?} vs {north:?}");
 }
 
+/// The isometric view: on at the classic tilt from the nearest corner or the one asked, turned a
+/// quarter at a time, off back to perspective, kept in the project, refused on the globe; the
+/// Isometric Map style boxes the labels and turns the outlines on.
+#[test]
+fn the_isometric_view_and_style() {
+    let mut s = Session::new(sample::world_project());
+    s.run("map.setBearing", &json!({"bearing": 100})).unwrap();
+    let out = s.run("map.isometric", &json!({})).unwrap();
+    assert_eq!(out["isometric"], true);
+    assert!((out["bearing"].as_f64().unwrap() - 135.0).abs() < 1e-9, "{out}");
+    assert!((out["pitch"].as_f64().unwrap() - rustgis_map::camera::ISO_PITCH).abs() < 1e-9);
+    let out = s.run("map.isometric", &json!({"turn": 1})).unwrap();
+    assert_eq!(
+        (out["isometric"].as_bool(), out["bearing"].as_f64()),
+        (Some(true), Some(-135.0)),
+        "a turn alone keeps it on (bearings run -180 to 180)"
+    );
+    let out = s.run("map.isometric", &json!({"corner": "se"})).unwrap();
+    assert_eq!(out["bearing"].as_f64(), Some(-45.0));
+    let saved: crate::Project = serde_json::from_str(&serde_json::to_string(&s.project).unwrap()).unwrap();
+    assert!(saved.maps[saved.active_map].camera.isometric);
+    assert!(s.run("map.isometric", &json!({"corner": "up"})).is_err());
+    assert!(s.run("map.isometric", &json!({"turn": 9})).is_err());
+    assert!(s.run("map.isometric", &json!({"on": "yes"})).is_err());
+    let out = s.run("map.isometric", &json!({"on": false})).unwrap();
+    assert_eq!(out["isometric"], false);
+    assert!(out["pitch"].as_f64().unwrap() > 50.0, "perspective at the same tilt");
+    s.run("map.isometric", &json!({"on": true})).unwrap();
+    s.run("map.resetNorth", &json!({})).unwrap();
+    assert!(!s.map().camera.isometric);
+    // The style: isometric, outlines, labels in boxes.
+    let labelled: Vec<u32> = s.map().layers.iter().filter(|l| l.visible && l.labels.enabled).map(|l| l.id).collect();
+    let out = s.run("map.isometricStyle", &json!({})).unwrap();
+    assert_eq!(out["labelledLayers"].as_u64(), Some(labelled.len() as u64));
+    assert!(s.map().camera.isometric && s.map().view.effects.edges);
+    for id in labelled {
+        let labels = &s.map().layer(id).unwrap().labels;
+        assert!(labels.default.background.is_some() && labels.classes.iter().all(|c| c.background.is_some()));
+    }
+    s.run("map.viewMode", &json!({"mode": "global"})).unwrap();
+    assert!(s.run("map.isometric", &json!({"on": true})).is_err());
+}
+
 /// The map tilts (#395 phase 2): set, tilted further, kept within 0 to 85, reset with the
 /// bearing, kept by bookmarks and their files, in Previous Extent and in project info; a tilted
 /// map exports.
@@ -45063,7 +45112,13 @@ fn mixed_geometry_no_fill_preserves_other_symbols_classes_and_undo() {
                 height: 150.0,
                 pixels_per_point: 1.0,
                 sky: false,
-                camera: rustgis_map::Camera { center: rustgis_geom::Coord::new(0.0, 0.0), res: 2000.0, bearing: 0.0, pitch: 0.0 },
+                camera: rustgis_map::Camera {
+                    center: rustgis_geom::Coord::new(0.0, 0.0),
+                    res: 2000.0,
+                    bearing: 0.0,
+                    pitch: 0.0,
+                    isometric: false,
+                },
             };
             s.map_mut().basemap = rustgis_map::Basemap::Blank;
             let drawn_before =

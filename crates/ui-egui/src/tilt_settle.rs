@@ -293,7 +293,13 @@ mod tests {
         if let Some(l) = map.layer_mut(id) {
             l.line_strokes = vec![LineStroke { dash: Dash::new(&[0.2, 0.2]), width: Some(4.0), ..Default::default() }];
         }
-        let camera = Camera { center: rustgis_engine::geom::lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera {
+            center: rustgis_engine::geom::lonlat_to_merc(Coord::new(0.0, 0.0)),
+            res: 1500.0,
+            bearing: 0.0,
+            pitch: 0.0,
+            isometric: false,
+        };
         let view = View { width: 64.0, height: 48.0, pixels_per_point: 1.0, camera, sky: false };
         let ours = |said: Vec<(String, String)>| said.into_iter().filter(|(_, e)| e.starts_with("settled road: ")).count();
         let settle = |forget: bool| {

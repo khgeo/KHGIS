@@ -740,8 +740,13 @@ const L=["#,
             let (w, h) = ((b.x - a.x).abs(), (b.y - a.y).abs());
             let px = 1600.0f64;
             let (vw, vh) = if w >= h { (px, (px * h / w.max(1e-9)).max(1.0)) } else { ((px * w / h.max(1e-9)).max(1.0), px) };
-            let camera =
-                rustgis_map::Camera { center: Coord::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0), res: w / vw, bearing: 0.0, pitch: 0.0 };
+            let camera = rustgis_map::Camera {
+                center: Coord::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
+                res: w / vw,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            };
             let view = rustgis_render::View { width: vw, height: vh, pixels_per_point: 1.0, camera, sky: false };
             let png = rustgis_render::render_png(&mut only, &view)?;
             pictures += png.len();
@@ -1578,7 +1583,7 @@ fn viewpoint(m: &Map, at: &rustgis_map::Camera, view: (f64, f64)) -> (Value, Val
     let size = |v: f64| if v.is_finite() { v.clamp(1.0, 1e6) } else { 1.0 };
     let (w, h) = (size(view.0), size(view.1));
     let ground = at.res * m.ground_per_unit(at.center);
-    let distance = h / 2.0 / rustgis_map::camera::TAN_HALF_FOV * ground;
+    let distance = at.eye_distance(h) * ground;
     let distance = if distance.is_finite() { distance.clamp(1.0, 1e9) } else { 1e6 };
     let (bearing, pitch) = (at.bearing.to_radians(), at.pitch.to_radians());
     // Backed off from the centre against the heading, and raised.
@@ -1589,11 +1594,23 @@ fn viewpoint(m: &Map, at: &rustgis_map::Camera, view: (f64, f64)) -> (Value, Val
     let (tip, turn) = ((pitch - std::f64::consts::FRAC_PI_2) / 2.0, -bearing / 2.0);
     let (sx, cx, sy, cy) = (tip.sin(), tip.cos(), turn.sin(), turn.cos());
     let rotation = [cy * sx, cx * sy, -sx * sy, cy * cx];
-    let camera = json!({"name": "View", "type": "perspective", "perspective": {
-        "yfov": 2.0 * rustgis_map::camera::TAN_HALF_FOV.atan(),
-        "aspectRatio": w / h,
-        "znear": (distance / 1000.0).max(0.01),
-    }});
+    // An isometric view is a parallel one: glTF's orthographic camera, as wide and tall as the
+    // view's ground at its centre.
+    let camera = if at.isometric && at.pitch > 0.0 {
+        let half = |v: f64| (v / 2.0 * ground).clamp(1e-3, 1e9);
+        json!({"name": "View", "type": "orthographic", "orthographic": {
+            "xmag": half(w),
+            "ymag": half(h),
+            "znear": (distance / 1000.0).max(0.01),
+            "zfar": distance * 4.0,
+        }})
+    } else {
+        json!({"name": "View", "type": "perspective", "perspective": {
+            "yfov": 2.0 * rustgis_map::camera::TAN_HALF_FOV.atan(),
+            "aspectRatio": w / h,
+            "znear": (distance / 1000.0).max(0.01),
+        }})
+    };
     let node = json!({"name": "View", "camera": 0, "translation": position, "rotation": rotation});
     (camera, node)
 }

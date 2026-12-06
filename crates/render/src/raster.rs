@@ -1576,7 +1576,7 @@ mod tests {
             width: 1.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(0.05, 0.05)), res: 1000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: lonlat_to_merc(Coord::new(0.05, 0.05)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         // Terrain `height(east, north)` on a 10 x 10 grid of 0.01 degree cells, stored in each direction.
@@ -1650,7 +1650,7 @@ mod tests {
             width: 1.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let mut pm = Pixmap::new(1, 1).unwrap();
@@ -1674,7 +1674,7 @@ mod tests {
             width: 1.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let z = [0.0, 0.0, 1_000_000.0, 0.0, 0.0, 1_000_000.0, 0.0, 0.0, 1_000_000.0];
@@ -1726,7 +1726,7 @@ mod tests {
             width: 1.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: lonlat_to_merc(Coord::new(5.0, 0.0)), res: 1000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let z = [0.0, 0.0, 1_000_000.0, 0.0, 0.0, 1_000_000.0, 0.0, 0.0, 1_000_000.0];
@@ -1798,7 +1798,7 @@ mod tests {
                 width: 1.0,
                 height: 1.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center: Coord::new(150.0, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center: Coord::new(150.0, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let mut pm = Pixmap::new(1, 1).unwrap();
@@ -1860,7 +1860,7 @@ mod tests {
                 width: 1.0,
                 height: 1.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center: Coord::new(150.0, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center: Coord::new(150.0, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let mut pm = Pixmap::new(1, 1).unwrap();
@@ -1895,7 +1895,7 @@ mod tests {
             width: 400.0,
             height: 200.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 50_000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 50_000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let w = in_view(&r, &view, Place::Flat(&Flat::Mercator, "mercator"), 400, 200, true).unwrap();
@@ -1903,8 +1903,10 @@ mod tests {
         let (a, b) = w.cols2.unwrap();
         assert!(a > 18.0 && a < 31.0 && b == 36.0, "{:?}", (a, b));
         // East of 0° only: one strip.
-        let east =
-            View { camera: Camera { center: lonlat_to_merc(Coord::new(100.0, 0.0)), res: 50_000.0, bearing: 0.0, pitch: 0.0 }, ..view };
+        let east = View {
+            camera: Camera { center: lonlat_to_merc(Coord::new(100.0, 0.0)), res: 50_000.0, bearing: 0.0, pitch: 0.0, isometric: false },
+            ..view
+        };
         let w = in_view(&r, &east, Place::Flat(&Flat::Mercator, "mercator"), 400, 200, true).unwrap();
         assert!(w.cols2.is_none() && w.cols.0 > 0.0, "{:?}", (w.cols, w.cols2));
     }
@@ -1916,7 +1918,7 @@ mod tests {
             width: 80.0,
             height: 40.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(0.0, 0.0), res: 50_000.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(0.0, 0.0), res: 50_000.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let render = |origin_x, shift: usize| {
@@ -1945,7 +1947,7 @@ mod tests {
         let gt = GeoTransform { origin_x: 450_000.0, origin_y: 4_700_000.0, pixel_width: 1000.0, pixel_height: -1000.0 };
         let data: Vec<f32> = (0..10_000).map(|i| if i % 100 < 50 { -9999.0 } else { (99 - i % 100) as f32 }).collect();
         let r = Raster::new("utm", 100, 100, vec![data], gt, Crs::from_epsg(32617).unwrap(), None, ColorHint::Gray, "Float32").unwrap();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(-81.0, 42.0)), res: 250.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(-81.0, 42.0)), res: 250.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let flat = Place::Flat(&Flat::Mercator, "mercator");
         let mut style = RasterStyle::default_for(&r);
@@ -1993,7 +1995,7 @@ mod tests {
         let data: Vec<f32> = (0..10_000).map(|i| (i % 100) as f32).collect();
         let r = Raster::new("utm", 100, 100, vec![data], gt, Crs::from_epsg(32617).unwrap(), None, ColorHint::Gray, "Float32").unwrap();
         let style = RasterStyle::default_for(&r);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(-81.0, 42.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(-81.0, 42.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let mut pm = Pixmap::new(200, 200).unwrap();
         draw(&mut pm, &r, &style, None, &view, 1.0, false, Place::Flat(&Flat::Mercator, "mercator"), Lights::default());
@@ -2058,7 +2060,7 @@ mod tests {
             for (opacity, resampling) in [(1.0, Resampling::Bilinear), (0.6, Resampling::Nearest), (1.0, Resampling::Nearest)] {
                 let mut style = RasterStyle::default_for(&r);
                 style.resampling = resampling;
-                let camera = Camera { center: centre, res, bearing: 0.0, pitch: 0.0 };
+                let camera = Camera { center: centre, res, bearing: 0.0, pitch: 0.0, isometric: false };
                 let view = View { width: 300.0, height: 200.0, pixels_per_point: ppp, camera, sky: false };
                 let size = ((300.0 * ppp).ceil() as u32, (200.0 * ppp).ceil() as u32);
                 let mut one = Pixmap::new(size.0, size.1).unwrap();
@@ -2103,7 +2105,7 @@ mod tests {
         let data: Vec<f32> = (0..36 * 18).map(|i| (i % 36) as f32).collect();
         let r = Raster::new("world", 36, 18, vec![data], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
         let style = RasterStyle::default_for(&r);
-        let camera = Camera { center: Coord::new(0.0, 0.0), res: 100_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(0.0, 0.0), res: 100_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
         let mut pm = Pixmap::new(400, 200).unwrap();
         draw(&mut pm, &r, &style, None, &view, 1.0, false, Place::Flat(&Flat::Mercator, "mercator"), Lights::default());
@@ -2129,7 +2131,7 @@ mod tests {
         let gt = GeoTransform { origin_x: 3_513_000.0, origin_y: 5_405_000.0, pixel_width: 1.0, pixel_height: -1.0 };
         let r = Raster::new("gk", 1000, 1000, vec![vec![1.0; 1_000_000]], gt, Crs::Epsg(31467), None, ColorHint::Gray, "Float32").unwrap();
         let flat = Flat::of(&rustgis_map::Projection::Custom("EPSG:25832".into()));
-        let camera = Camera { center: Coord::new(513_223.740371, 5_403_015.206314), res: 1.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: Coord::new(513_223.740371, 5_403_015.206314), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 2.0, height: 2.0, pixels_per_point: 1.0, camera, sky: false };
         let place = Place::Flat(&flat, "EPSG:25832");
         let (c, row) = source(&r, &view, place, direct_of(&r, place).as_ref(), 1.0, 1.0, 1.0).unwrap();
@@ -2151,7 +2153,7 @@ mod tests {
             let r = Raster::new("world", 36, 18, vec![data], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
             let style = RasterStyle::default_for(&r);
             let flat = Flat::Custom(std::sync::Arc::new(rustgis_map::projection::Projector::new("robinson +lon_0=150").unwrap()));
-            let camera = Camera { center: Coord::new(0.0, 0.0), res: 100_000.0, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: Coord::new(0.0, 0.0), res: 100_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
             let view = View { width: 400.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
             let mut pm = Pixmap::new(400, 200).unwrap();
             draw(&mut pm, &r, &style, None, &view, 1.0, false, Place::Flat(&flat, "robinson +lon_0=150"), Lights::default());
@@ -2191,7 +2193,7 @@ mod tests {
             width: 600.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(300.5, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(300.5, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let mut pm = Pixmap::new(600, 1).unwrap();
@@ -2231,7 +2233,7 @@ mod tests {
             width: 600.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(300.5, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(300.5, 150.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let mut pm = Pixmap::new(600, 1).unwrap();
@@ -2273,7 +2275,13 @@ mod tests {
             width: cols as f64,
             height: rows as f64,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(cols as f64 * 15.0, rows as f64 * 15.0), res: 30.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera {
+                center: Coord::new(cols as f64 * 15.0, rows as f64 * 15.0),
+                res: 30.0,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            },
             sky: false,
         };
         let height = |c: i64, row: i64| r.value(0, c, row);
@@ -2434,7 +2442,13 @@ mod tests {
             width: cols as f64,
             height: rows as f64,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(cols as f64 * 15.0, rows as f64 * 15.0), res: 30.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera {
+                center: Coord::new(cols as f64 * 15.0, rows as f64 * 15.0),
+                res: 30.0,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            },
             sky: false,
         };
         let paint = |generalize: f64, ramp: Option<rustgis_map::Ramp>| {
@@ -2543,7 +2557,7 @@ mod tests {
             width: 200.0,
             height: 20.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: Coord::new(6000.0, 6000.0), res: 30.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center: Coord::new(6000.0, 6000.0), res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         let paint = |generalize: f64| {
@@ -2767,7 +2781,7 @@ mod tests {
                 width: 24.0,
                 height: 1.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center: Coord::new(2000.0, 150.0), res, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center: Coord::new(2000.0, 150.0), res, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let mut pm = Pixmap::new(24, 1).unwrap();
@@ -2796,7 +2810,13 @@ mod tests {
             width: 80.0,
             height: 1.0,
             pixels_per_point: 1.0,
-            camera: Camera { center: lonlat_to_merc(Coord::new(0.0, 5.0)), res: 1_113_194.9 / 20.0, bearing: 0.0, pitch: 0.0 },
+            camera: Camera {
+                center: lonlat_to_merc(Coord::new(0.0, 5.0)),
+                res: 1_113_194.9 / 20.0,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            },
             sky: false,
         };
         let row = |resampling: Resampling| {

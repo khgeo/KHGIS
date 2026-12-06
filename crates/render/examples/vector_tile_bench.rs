@@ -13,7 +13,7 @@ fn main() {
         width: 1400.0,
         height: 900.0,
         pixels_per_point: 2.0,
-        camera: Camera { center: lonlat_to_merc(Coord::new(lon, 40.75)), res, bearing: 0.0, pitch: 0.0 },
+        camera: Camera { center: lonlat_to_merc(Coord::new(lon, 40.75)), res, bearing: 0.0, pitch: 0.0, isometric: false },
         sky: false,
     };
     for (name, res) in [("city z12", 38.0), ("city z14", 9.5), ("city z15.5", 3.4)] {

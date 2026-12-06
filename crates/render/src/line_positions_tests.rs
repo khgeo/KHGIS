@@ -147,7 +147,7 @@ fn map_with_line(blocked: bool) -> (Map, u32, View) {
         l.labels.default.field = "name".into();
         l.labels.default.placement = LabelPlacement::Center;
     }
-    let camera = Camera { center: Coord::new(0.0, 0.0), res: 750.0, bearing: 0.0, pitch: 0.0 };
+    let camera = Camera { center: Coord::new(0.0, 0.0), res: 750.0, bearing: 0.0, pitch: 0.0, isometric: false };
     map.camera = camera;
     (map, id, View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false })
 }
@@ -213,7 +213,7 @@ fn dense_curved_labels_have_a_bounded_lazy_layout_budget() {
 
 #[test]
 fn terrain_and_roofs_translate_ready_and_deferred_places_without_changing_glyph_offsets() {
-    let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 45.0 };
+    let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 45.0, isometric: false };
     let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
     let mut hill = crate::tests::hill_map();
     hill.view.terrain = Some(rustgis_map::view::Terrain {
@@ -275,7 +275,7 @@ fn terrain_and_roofs_translate_ready_and_deferred_places_without_changing_glyph_
 
 #[test]
 fn terrain_lifts_line_places_at_their_own_height() {
-    let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 45.0 };
+    let camera = Camera { center: Coord::new(0.0, 0.0), res: 600.0, bearing: 0.0, pitch: 45.0, isometric: false };
     let view = View { width: 400.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
     let mut map = crate::tests::hill_map();
     map.view.terrain = Some(rustgis_map::view::Terrain {
@@ -343,7 +343,7 @@ fn a_nearer_bands_unlayoutable_curve_does_not_claim_the_feature_key() {
         width: 400.0,
         height: 200.0,
         pixels_per_point: 1.0,
-        camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 30.0 },
+        camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 30.0, isometric: false },
         sky: false,
     };
     let p = place_tilted_labels(&map, &view, vec![bad.clone(), good.clone(), good.clone()], None);
@@ -397,7 +397,7 @@ fn a_later_parallel_band_can_supply_a_free_place() {
         width: 400.0,
         height: 200.0,
         pixels_per_point: 1.0,
-        camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 30.0 },
+        camera: Camera { center: Coord::new(0.0, 0.0), res: 1000.0, bearing: 0.0, pitch: 30.0, isometric: false },
         sky: false,
     };
     let mut first = Candidate::from((PlacedLabel { y: 100.0, ..label("road", 100.0, None, 0.0) }, 1.0, (1, 0, 0, 0)));
@@ -447,7 +447,7 @@ fn locked_multipart_lines_do_not_follow_a_distant_parts_extension() {
         width: 400.0,
         height: 200.0,
         pixels_per_point: 1.0,
-        camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0 },
+        camera: Camera { center: Coord::new(0.0, 0.0), res: 1.0, bearing: 0.0, pitch: 0.0, isometric: false },
         sky: false,
     };
     let ctx = Ctx {

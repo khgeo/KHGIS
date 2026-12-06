@@ -529,7 +529,7 @@ mod tests {
         d.push(Some(Geometry::Polygon(vec![vec![ring]])), vec![Value::Text("Lago Comprido".into())]);
         d.push(Some(Geometry::Polygon(vec![vec![square]])), vec![Value::Text("Lagoa Redonda".into())]);
         let id = m.add_dataset(d);
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 0.0)), res: 1500.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = crate::View { width: 400.0, height: 400.0, pixels_per_point: 1.0, camera, sky: false };
         let l = m.layer_mut(id).unwrap();
         l.labels.enabled = true;
@@ -678,7 +678,7 @@ mod tests {
     /// along its great circle and cut at the horizon.
     #[test]
     fn a_ring_without_its_closing_place_has_the_same_outline_on_the_globe() {
-        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 25_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = rustgis_map::Camera { center: Coord::new(0.0, 0.0), res: 25_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let globe = rustgis_map::Globe::new(&camera, 800.0, 600.0);
         // The edge from the last corner back to the first crosses the horizon.
         let open: Vec<Coord> = [(60.0, 40.0), (60.0, -40.0), (140.0, -40.0), (140.0, 40.0)].map(|(x, y)| Coord::new(x, y)).into();

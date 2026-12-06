@@ -941,7 +941,7 @@ pub(crate) mod tests {
             (-60.0, -84.0, 4_000.0),
             (0.0, 85.0, 800.0),
         ] {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0, isometric: false };
             let g = rustgis_map::globe::Globe::new(&camera, 300.0, 200.0);
             let to_lonlat = |x: f64, y: f64| g.inverse(x, y);
             let to_merc = |c: Coord| lonlat_to_merc(Coord::new(c.x, c.y.clamp(-rustgis_geom::MAX_LAT, rustgis_geom::MAX_LAT)));
@@ -1124,7 +1124,7 @@ pub(crate) mod tests {
     }
 
     fn pixel(map: &mut Map) -> [u8; 4] {
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let png = crate::render_png(map, &view).unwrap();
         let pm = tiny_skia::Pixmap::decode_png(&png).unwrap();
@@ -1173,7 +1173,7 @@ pub(crate) mod tests {
                     width: 200.0,
                     height: 100.0,
                     pixels_per_point: ppp,
-                    camera: Camera { center, res, bearing: 0.0, pitch: 0.0 },
+                    camera: Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false },
                     sky: false,
                 };
                 ASKED.lock().unwrap().clear();
@@ -1236,7 +1236,7 @@ pub(crate) mod tests {
                 width: 200.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1292,7 +1292,7 @@ pub(crate) mod tests {
                 width: 1500.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1309,7 +1309,7 @@ pub(crate) mod tests {
                 width: 200.0,
                 height: 100.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center, res: 31.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 31.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1330,7 +1330,7 @@ pub(crate) mod tests {
                 width: 1500.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1363,7 +1363,7 @@ pub(crate) mod tests {
                 width: 700.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1402,7 +1402,7 @@ pub(crate) mod tests {
                 width: 400.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1453,7 +1453,7 @@ pub(crate) mod tests {
                 width: 400.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1495,7 +1495,7 @@ pub(crate) mod tests {
                 width: 400.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1518,7 +1518,7 @@ pub(crate) mod tests {
                 width: 1500.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let width = |u: &String| u.split("&WIDTH=").nth(1).and_then(|w| w.split('&').next()?.parse::<u32>().ok());
@@ -1548,7 +1548,7 @@ pub(crate) mod tests {
                 width: 200.0,
                 height: 100.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 30.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1656,7 +1656,7 @@ pub(crate) mod tests {
                 width: 200.0,
                 height: 100.0,
                 pixels_per_point: 2.0,
-                camera: Camera { center, res, bearing, pitch: 0.0 },
+                camera: Camera { center, res, bearing, pitch: 0.0, isometric: false },
                 sky: false,
             };
             ASKED_ONE.lock().unwrap().clear();
@@ -1750,7 +1750,7 @@ pub(crate) mod tests {
         // A layer that can't load draws nothing and says why.
         m.projection = Projection::WebMercator;
         m.tiles = vec![TileLayer::new("Gone", TileKind::Style, "https://tiles.test/missing.json")];
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let r = crate::render_complete(&mut m, &view).unwrap();
         assert!(!r.tiles_pending);
@@ -1763,7 +1763,7 @@ pub(crate) mod tests {
         serve();
         let mut map = Map::new("Map");
         map.tiles.push(TileLayer::new("Broken style", TileKind::Style, "https://tiles.test/missing-source-style.json"));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let full = crate::render_complete(&mut map, &view).unwrap();
         let live = super::live(&super::spec(&map.tiles[0]), 1.0, &view).unwrap();
@@ -1783,7 +1783,7 @@ pub(crate) mod tests {
         serve();
         // Centred where columns 33 and 34 of zoom 6 meet (67 and 68 of zoom 7): an odd and an
         // even column in view at either.
-        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let mut map = Map::new("Map");
         map.basemap = rustgis_map::Basemap::Blank;
@@ -1835,7 +1835,7 @@ pub(crate) mod tests {
                 width: 800.0,
                 height: 100.0,
                 pixels_per_point: 1.0,
-                camera: Camera { center, res: 5.0, bearing: 0.0, pitch: 0.0 },
+                camera: Camera { center, res: 5.0, bearing: 0.0, pitch: 0.0, isometric: false },
                 sky: false,
             };
             let r = crate::render_complete(&mut map, &view).unwrap();
@@ -1856,7 +1856,7 @@ pub(crate) mod tests {
     fn a_tilted_view_says_a_layer_has_no_tile_only_of_all_its_bands() {
         use crate::{Backend, RenderOutput};
         serve();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 300.0, bearing: 0.0, pitch: 65.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 300.0, bearing: 0.0, pitch: 65.0, isometric: false };
         let view = View { width: 300.0, height: 300.0, pixels_per_point: 1.0, camera, sky: false };
         assert!(camera.tilt_bands(view.width, view.height).len() > 1, "drawn in bands");
         let says = |kind: &str| {
@@ -1882,7 +1882,7 @@ pub(crate) mod tests {
     #[test]
     fn a_style_names_its_source_without_a_tile_in_view() {
         serve();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let mut map = Map::new("Map");
         map.basemap = rustgis_map::Basemap::Blank;
@@ -1911,7 +1911,7 @@ pub(crate) mod tests {
     /// What a PNG export of `tiles` (name, address) says.
     fn export_says(tiles: &[(&str, &str)]) -> Vec<String> {
         serve();
-        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(11.25, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         let mut map = Map::new("Map");
         map.basemap = rustgis_map::Basemap::Blank;
@@ -1941,7 +1941,7 @@ pub(crate) mod tests {
         m.projection = Projection::Globe;
         m.tiles.push(TileLayer::new("Red", TileKind::Raster, "https://tiles.test/red/{z}/{x}/{y}.png"));
         for lon in [175.0, 179.5, -178.0] {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, 0.0)), res: 20_000.0, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, 0.0)), res: 20_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
             let view = View { width: 200.0, height: 200.0, pixels_per_point: 1.0, camera, sky: false };
             let pm = tiny_skia::Pixmap::decode_png(&crate::render_png(&mut m, &view).unwrap()).unwrap();
             // The middle of the view, well inside the globe's edge (5° is 28 pixels here).
@@ -1964,7 +1964,7 @@ pub(crate) mod tests {
         m.graticule = false;
         m.projection = Projection::Globe;
         m.tiles.push(TileLayer::new("Red", TileKind::Raster, "https://tiles.test/red/{z}/{x}/{y}.png"));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 80.0)), res: 40_000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(0.0, 80.0)), res: 40_000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 600.0, height: 600.0, pixels_per_point: 2.0, camera, sky: false };
         let pm = tiny_skia::Pixmap::decode_png(&crate::render_png(&mut m, &view).unwrap()).unwrap();
         // The pole and the meridian beyond it, up the middle of the view.
@@ -1977,7 +1977,7 @@ pub(crate) mod tests {
         // Around the south pole, and a small globe whose grid of points misses the pole near
         // its edge.
         for (lon, lat, res, pole) in [(-110.0, -55.0, 40_000.0, -89.9), (120.0, 20.0, 150_000.0, 89.9), (120.0, 20.0, 150_000.0, 86.0)] {
-            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0 };
+            let camera = Camera { center: lonlat_to_merc(Coord::new(lon, lat)), res, bearing: 0.0, pitch: 0.0, isometric: false };
             let view = View { width: 600.0, height: 600.0, pixels_per_point: 2.0, camera, sky: false };
             let pm = tiny_skia::Pixmap::decode_png(&crate::render_png(&mut m, &view).unwrap()).unwrap();
             let g = rustgis_map::globe::Globe::new(&camera, 600.0, 600.0);
@@ -1998,7 +1998,7 @@ pub(crate) mod tests {
         m.graticule = false;
         m.basemap = rustgis_map::Basemap::Blank;
         m.tiles.push(TileLayer::new("Red", TileKind::Raster, "https://tiles.test/red/{z}/{x}/{y}.png"));
-        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0 };
+        let camera = Camera { center: lonlat_to_merc(Coord::new(10.0, 50.0)), res: 2000.0, bearing: 0.0, pitch: 0.0, isometric: false };
         let view = View { width: 200.0, height: 100.0, pixels_per_point: 1.0, camera, sky: false };
         // Fetched first, out to the margin (as a camera that just moved there has): past the
         // view only the tiles in the cache are placed.
@@ -2075,7 +2075,7 @@ pub(crate) mod tests {
             width: 200.0,
             height: 100.0,
             pixels_per_point: 1.0,
-            camera: Camera { center, res, bearing: 0.0, pitch: 0.0 },
+            camera: Camera { center, res, bearing: 0.0, pitch: 0.0, isometric: false },
             sky: false,
         };
         // The parents and the children, fetched.

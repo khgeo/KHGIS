@@ -698,7 +698,7 @@ mod tests {
             block: Some(block),
             water: None,
         });
-        let camera = Camera { center: Coord::new(100.0, 50.0), res: 1.0, bearing: 0.0, pitch: 60.0 };
+        let camera = Camera { center: Coord::new(100.0, 50.0), res: 1.0, bearing: 0.0, pitch: 60.0, isometric: false };
         let b = Ground::of(&m, &camera).and_then(|g| g.block(&m)).expect("a block");
         assert!((b.base + 1000.0).abs() < 1e-6, "{}", b.base);
         // Said, with how much of it (#2639): the grid's points the nodata cell leaves without a
