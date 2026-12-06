@@ -1185,7 +1185,10 @@ pub fn growth_at_age(plant: Plant, age: f64) -> f64 {
 /// The share of its grown height a tree or palm stands at `age` years after planting (from a
 /// tenth to all of it by about fifteen years), in steps of a twentieth.
 pub fn size_at_age(age: f64) -> f64 {
-    let a = if age.is_finite() { age.max(0.0) } else { 15.0 };
+    if !age.is_finite() {
+        return 1.0;
+    }
+    let a = age.max(0.0);
     let k = (1.0 - (-(a + 0.3) / 5.0).exp()).clamp(0.08, 1.0);
     (k * 20.0).round().max(1.0) / 20.0
 }
