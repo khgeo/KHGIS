@@ -676,7 +676,7 @@ mod tests {
         };
         let (east, north, up) = (edge(20.0, 0.0, 0.0), edge(0.0, -20.0, 0.0), edge(0.0, 0.0, 20.0));
         assert!((east - north).abs() < 0.2 && (east - up).abs() < 0.2, "{east} {north} {up}");
-        assert_eq!([iso_bearing(10.0), iso_bearing(100.0), iso_bearing(-100.0), iso_bearing(f64::NAN)], [45.0, 135.0, 225.0, 45.0]);
+        assert_eq!([iso_bearing(10.0), iso_bearing(100.0), iso_bearing(-100.0), iso_bearing(f64::NAN)], [45.0, 135.0, -135.0, 45.0]);
         // Saved only when on.
         assert!(!serde_json::to_string(&persp).unwrap().contains("isometric"));
         assert!(serde_json::to_string(&iso).unwrap().contains("\"isometric\":true"));

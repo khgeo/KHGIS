@@ -42218,9 +42218,9 @@ fn the_isometric_view_and_style() {
     assert!((out["bearing"].as_f64().unwrap() - 135.0).abs() < 1e-9, "{out}");
     assert!((out["pitch"].as_f64().unwrap() - rustgis_map::camera::ISO_PITCH).abs() < 1e-9);
     let out = s.run("map.isometric", &json!({"turn": 1})).unwrap();
-    assert_eq!((out["isometric"].as_bool(), out["bearing"].as_f64()), (Some(true), Some(225.0)), "a turn alone keeps it on");
-    let out = s.run("map.isometric", &json!({"corner": "ne"})).unwrap();
-    assert_eq!(out["bearing"].as_f64(), Some(225.0));
+    assert_eq!((out["isometric"].as_bool(), out["bearing"].as_f64()), (Some(true), Some(-135.0)), "a turn alone keeps it on (bearings run -180 to 180)");
+    let out = s.run("map.isometric", &json!({"corner": "se"})).unwrap();
+    assert_eq!(out["bearing"].as_f64(), Some(-45.0));
     let saved: crate::Project = serde_json::from_str(&serde_json::to_string(&s.project).unwrap()).unwrap();
     assert!(saved.maps[saved.active_map].camera.isometric);
     assert!(s.run("map.isometric", &json!({"corner": "up"})).is_err());
