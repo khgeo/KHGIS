@@ -171,6 +171,7 @@ Cancel	បោះបង់
 Cap	ចុងបន្ទាត់
 Capture To Clipboard	ថតទុកក្នុងក្ដារតម្បៀតខ្ទាស់
 Cast Shadow	បញ្ចាំងស្រមោល
+Cast shadows	ស្រមោល
 Category	ប្រភេទ
 Celestial Bodies	រូបកាយសេឡេស្ទាល
 Celestial Body	រូបកាយសេឡេស្ទាល
@@ -517,7 +518,9 @@ Home › Inspect › Measure	ទំព័រដើម › ត្រួតពិ�
 Home › Navigate	ទំព័រដើម › រុករក
 Home › Navigate › Bookmarks	ទំព័រដើម › រុករក › ចំណាំ
 Homepage	គេហទំព័រ
+How dark the slopes turned from the sun are: lower is softer	កម្រិតងងឹតនៃជម្រាលដែលបែរចេញពីព្រះអាទិត្យ៖ ទាប គឺស្រាលជាង
 How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
+How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer	កម្លាំងនៃពន្លឺ និងម្លប់លើផែនទី៖ ទាប រក្សាពណ៌ផ្ទាល់របស់ផែនទី ស្រាល និងប្រផេះជាង
 Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
@@ -1028,7 +1031,9 @@ Settings › Customize	ការកំណត់ › ប្ដូរតាមប�
 Settings › Customize › Keyboard Shortcuts	ការកំណត់ › ប្ដូរតាមបំណង › ផ្លូវកាត់ក្ដារចុច
 Settings › Theme	ការកំណត់ › ស្បែក
 Several places	ទីកន្លែងច្រើន
+Shade	ម្លប់
 Shaded	មានស្រមោល
+Shadows cast by the hills on the land behind them	ស្រមោលដែលភ្នំបោះលើដីនៅពីក្រោយ
 Shape	រាង
 Shapes	រាង
 Share	ចែករំលែក
@@ -1100,6 +1105,7 @@ Step forward	ទៅមុខមួយជំហាន
 STL 3D Model…	ម៉ូដែល 3D STL…
 Stop MCP relay	បញ្ឈប់ MCP relay
 Stop Recording	បញ្ឈប់ការកត់ត្រា
+Strength	កម្លាំង
 Stretch	ការពង្រីកពណ៌
 Stretch\nType	ប្រភេទ\nការពង្រីកពណ៌
 Stretch type	ប្រភេទការពង្រីកពណ៌

@@ -407,6 +407,11 @@ pub struct State {
     pub relief_dem: String,
     pub relief_area: String,
     pub relief_ex: f64,
+    /// 3D Relief's shading: how dark the shade is (0–1), whether hills cast shadows, and how
+    /// strongly it shows over the map (0–1); changed on a 3D relief already made, too.
+    pub relief_shade: f64,
+    pub relief_shadows: bool,
+    pub relief_strength: f64,
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
@@ -503,6 +508,9 @@ impl Default for State {
             relief_dem: String::new(),
             relief_area: String::new(),
             relief_ex: 0.0,
+            relief_shade: 0.6,
+            relief_shadows: true,
+            relief_strength: 1.0,
             results: Vec::new(),
             log: Vec::new(),
             speclib: Default::default(),
@@ -3668,8 +3676,36 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                 .custom_formatter(|v, _| if v < 1.0 { tl!("auto").to_string() } else { format!("{v}×") }),
         );
     });
+    // The shading: set before it's made, and changed at once on one already made.
+    let mut restyle = false;
+    ui.horizontal(|ui| {
+        ui.label(tl!("Shade"));
+        let r = ui
+            .add(egui::Slider::new(&mut st.relief_shade, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
+            .on_hover_text(tl!("How dark the slopes turned from the sun are: lower is softer"));
+        restyle |= r.drag_stopped() || (r.changed() && !r.dragged());
+    });
+    ui.horizontal(|ui| {
+        ui.label(tl!("Strength"));
+        let r = ui
+            .add(egui::Slider::new(&mut st.relief_strength, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
+            .on_hover_text(tl!("How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer"));
+        restyle |= r.drag_stopped() || (r.changed() && !r.dragged());
+        restyle |= ui
+            .checkbox(&mut st.relief_shadows, tl!("Cast shadows"))
+            .on_hover_text(tl!("Shadows cast by the hills on the land behind them"))
+            .changed();
+    });
+    let shading = (st.relief_shade, st.relief_shadows, st.relief_strength);
     let ok = st.relief_dem != st.relief_layer && !st.relief_layer.is_empty();
     let fetch_dem = st.relief_dem.is_empty();
+    let made = app.session.map().layers.iter().any(rustgis_engine::cmd::relief3d::is_relief);
+    if restyle && made {
+        let q = json!({"shade": shading.0, "shadows": shading.1, "strength": shading.2});
+        if let Err(e) = app.run("map.relief3dShade", q) {
+            say(app, false, e);
+        }
+    }
     if fetch_dem {
         ui.label(
             egui::RichText::new(tl!(
@@ -3696,6 +3732,9 @@ fn relief_ui(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         if st.relief_ex >= 1.0 {
             q["exaggeration"] = json!(st.relief_ex);
         }
+        q["shade"] = json!(st.relief_shade);
+        q["shadows"] = json!(st.relief_shadows);
+        q["strength"] = json!(st.relief_strength);
         if fetch_dem {
             return relief_dem(app, q);
         }
