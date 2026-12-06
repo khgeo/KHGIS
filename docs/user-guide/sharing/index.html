@@ -1,0 +1,1943 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/sharing/">
+      
+      
+      
+      
+        <link rel="prev" href="../layouts/">
+      
+      
+        <link rel="next" href="../workspace/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.5">
+    
+    
+      
+        <title>Sharing - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.5cb9f1ba.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Sharing
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#exporting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exporting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sharing-as-open-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sharing as open formats
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#exporting" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Exporting
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sharing-as-open-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Sharing as open formats
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="sharing">Sharing<a class="headerlink" href="#sharing" title="Permanent link">&para;</a></h1>
+<h2 id="exporting">Exporting<a class="headerlink" href="#exporting" title="Permanent link">&para;</a></h2>
+<p><strong>Publish › Output › Export Map</strong> writes the map view as a PNG with labels, the scale bar and
+tile credits. The ribbon exports at 192 DPI; <code>share.exportMap</code> accepts <code>width</code> and <code>height</code>
+in points, with the whole view fitted in them, and a <code>dpi</code> value (96 by default). A point is a
+pixel at 96 DPI, so <code>"width": 400</code> at 192 DPI is an image 800 pixels wide.</p>
+<p>Export Map to a <code>.tif</code> path writes the view as a GeoTIFF instead: an RGB image placed on the
+ground in the map's projection, so another GIS opens it where it belongs. It holds the layers,
+tile and WMS layers included, and the labels, but not the scale bar or the credits. The credits go
+into the file's Copyright tag, which holds plain ASCII: <code>©</code> and <code>®</code> are written as <code>(c)</code> and <code>(R)</code>,
+other characters as <code>?</code> and control characters as spaces, and the export says which. Its answer
+gives them in full as <code>copyright</code>. <code>"cog": true</code> writes a
+cloud-optimised GeoTIFF. A turned map is drawn north up over the box around the view (and says
+so). A tilted map, the globe and a map of another body are refused: export a PNG of those. One
+side holds at most 8192 pixels, so a large <code>width</code> or <code>height</code> needs a lower <code>dpi</code>; this holds for a
+PNG too, which is refused past it rather than cut off. With <code>"fit": true</code> an export too large for
+its <code>dpi</code> is drawn at the most that fits, and says so; the ribbon exports that way, at 192 DPI.
+<code>dpi</code> runs from 48 to 600 and a side from 16 points; a value outside is drawn at the limit, and
+said. An export holds
+at most 8000 points a side, PNG or GeoTIFF: with no <code>width</code> or <code>height</code>, a larger view is cut to
+its middle; a <code>width</code> or <code>height</code> past 8000 is drawn at 8000, holding less ground than asked (the whole
+view still fits). Either way the
+export says so.</p>
+<p>Every export (a PNG, a GeoTIFF, a map PDF or a layout) warns about a layer it couldn't draw in full,
+such as a raster tile layer whose server has none of the tiles in view. Vector tiles, elevation
+(hillshade, color relief and 3D terrain) and WMTS layers warped to Web Mercator don't say yet that
+their server has none. A PNG, a GeoTIFF, and a map PDF too large to be kept as vectors aren't
+written at all with a raster read in place that couldn't be drawn in full.</p>
+<p>In a GeoTIFF, tiles still on their way when the export stops waiting and streamed layers still
+reading the view leave gaps that would pass for data too, so its export warns about them. The web
+app's Export Map downloads a PNG. A projection
+whose parameters GeoTIFF's keys can't hold (Mollweide, for example) is refused too:
+switch the map to an EPSG projection first.</p>
+<p><strong>Export Raster</strong> writes a tile layer alone too: right-click a WMS, WMTS or XYZ layer (or a
+raster tile archive) in the Layers pane and choose <strong>Export Raster…</strong>, or pick it and use
+<strong>Data › Export Raster</strong>. Its own tiles over the view, at the zoom of the view's scale, are put together
+as an RGBA GeoTIFF in Web Mercator (EPSG:3857): a pixel of the file for a pixel of a tile, not
+resampled, with the layer's transparency and its credits in the Copyright tag. In a script,
+<code>share.exportRaster</code> takes <code>"tiles"</code> (the tile layer's name, or its index in the Layers pane, 0
+at the top), <code>"bbox"</code> (<code>[west, south, east, north]</code> in degrees, the view's by default), <code>"zoom"</code>
+(the tiles' zoom, 0 to 30) and <code>"cog"</code>. A zoom past the service's deepest enlarges its tiles, and
+says so. An export fetches at most 1024 tiles and holds at most 8192 pixels a side: past either it
+is refused, naming a zoom that fits, as many tile services' terms forbid bulk downloads
+(OpenStreetMap's tile usage policy, for one). Tiles that haven't come after a wait (up to a minute for
+each block of up to 2048 pixels), or can't be fetched or drawn (a server's "no tile here"
+included), leave gaps, and the export warns with how many; so does a box where it drew nothing.
+The layer's opacity is a display setting and isn't applied: the file keeps the tiles' own alpha. Vector tiles, and styles that draw them or draw tiles from more
+than one source, are refused: Export Map to a <code>.tif</code> writes what they draw. A style drawing only
+one source's raster tiles is written as those tiles. The web app exports the view with Export Map instead.</p>
+<p><strong>Print Map</strong> opens a PDF of the map view, kept as
+vectors as a layout's PDF is (see Layouts), in the system viewer on desktop; <strong>Capture To
+Clipboard</strong> copies a map image. <strong>Export To 3D</strong> writes a layer as a Wavefront OBJ or binary STL model
+with polygons extruded by a field (<code>share.export3d</code> writes STL when <code>path</code> ends in <code>.stl</code>). STL
+holds closed solids only: lines and zero-height features are left out, zero-area triangles are
+skipped, and a cap that can't be triangulated is fanned over its outer ring, filling any holes; a cap that
+the triangulator can only finish as a fan (a hole touching the outer ring along an edge, for
+example) is fanned over what is left of it. Either fan may spill outside the polygon; the notices
+say how many. OBJ
+uses metres east, up and south of the layer's south-west corner (Y up). STL uses metres east and
+north of the model's own south-west corner, which includes the cubes drawn for points and so can
+lie past the layer's, and up from the features' base (Z up, as slicers expect; a negative height
+goes below 0). Neither has a CRS; STL stores them as unitless 32-bit floats, so set the unit
+(metres) when you import it.</p>
+<p><strong>Data › Export</strong> (or <code>share.exportLayer</code>, <strong>Export Features</strong>) writes a layer to GeoJSON, CSV,
+GeoPackage, GeoParquet, Shapefile (including a zip), FlatGeobuf, KML, KMZ or GPX (see
+<a href="../data-formats/#writing">Writing</a>). GeoPackage, Shapefile and FlatGeobuf use the layer's source
+coordinate system by default, and the project's (see
+<a href="../maps/#the-projects-coordinate-system">the project's coordinate system</a>) for a layer with none of
+its own, which the export says (GeoParquet too); the <code>crs</code> parameter chooses another. Export Features writes the
+features the layer's definition query keeps and reports how many it leaves out. For a streamed
+layer, it applies the query to the whole source, including features outside the current view.
+A feature with a place that can't be given in the system written (one far past where the
+layer's own system reaches, exported in WGS 84) is written without its geometry, and the export
+says how many; a format that holds only features with geometry leaves it out. Copy, Data
+Interop, the shared web map, web layer, geodata service and locator, 3D files and the mobile
+map package do the same. The web app downloads every format but GeoPackage and FlatGeobuf. <strong>Data › Export</strong> also writes
+rasters to GeoTIFF, and <strong>Data Interop</strong> converts layers to KML, GPX or CSV with WKT. Layouts, reports and
+presentations export from their own tabs and panes (see <a href="../layouts/">Layouts and Reports</a>).</p>
+<p>To export a standalone table, such as a Summary Statistics result, right-click it in the Layers pane and
+choose <strong>Export Table…</strong>, or run <strong>Export Table</strong> from Command Search and pick the table. The dialog offers
+the formats above that can hold it: for a table without geometry, CSV, GeoJSON, GeoPackage and GeoParquet
+(no GeoPackage in the web app, which downloads the file). Scripts and the command line use
+<code>share.exportTable</code>.</p>
+<p>The browser can't write to a folder, so in the web app a command given a <code>path</code> (from the Script
+pane, the Assistant or a plugin) downloads the file under the name the path ends in, once the
+commands finish:</p>
+<ul>
+<li>exports: <code>share.exportLayer</code>, <code>share.exportTable</code>, <code>share.exportMap</code>, <code>share.exportRaster</code> (a
+  raster layer), <code>share.export3d</code>, <code>layout.export</code>, <code>report.export</code>, <code>presentation.export</code>,
+  <code>data.convert</code>, <code>model.export</code>, <code>project.exportLog</code>, <code>imagery.mesh</code> and
+  <code>imagery.hostedImagery</code>;</li>
+<li>saves and packages: <code>project.save</code>, <code>project.saveAs</code>, <code>project.saveTemplate</code>,
+  <code>project.newTemplate</code>, <code>project.package</code>, <code>map.save</code>, <code>map.package</code>, <code>layer.save</code>,
+  <code>style.save</code>, <code>ramp.save</code>, <code>task.save</code>, <code>bookmark.save</code>, <code>layout.save</code>, <code>report.save</code>,
+  <code>report.saveTemplate</code>, <code>presentation.save</code>, <code>notebook.save</code>, <code>gp.package</code> and <code>dl.package</code>;</li>
+<li>shares: <code>share.webMap</code> and the other <strong>Share As</strong> commands.</li>
+</ul>
+<p>A folder in the path isn't used, and a <code>.shp</code> path downloads a <code>.zip</code> of the Shapefile's files; a
+notice says each. What a command says of its file, losses included, is said once the download is
+taken. At most 8 files, 256 MiB in all, can wait to be downloaded (a geoprocessing tool's file
+output waits the same way), and those of a script that then fails, or of a project replaced before
+they are offered, are dropped with a notice. A tool output dropped this way leaves its run out of
+the geoprocessing history. A command is refused once its file passes what is left of the 256 MiB,
+as it is made where the format allows, and for a zipped format (a package, a zipped Shapefile, a
+KMZ) counting its files before they are zipped: choose fewer features or layers, a smaller size or
+fewer pages, or use the desktop app. The web app's buttons that save, share and export hold
+what they download to the same 256 MiB, except Export Model, the session log, the history script and
+keyboard shortcuts.</p>
+<p><code>share.exportLayer</code>, <code>data.convert</code>, <code>share.webMap</code>, <code>share.webLayer</code>, <code>share.geodataService</code>
+and <code>share.webScene</code> read a layer read in place whole for such a download, up to 256 MiB of
+features (a share's layers together); past that, select the features you need and make a layer
+from them with <strong>Make Layer From Selected Features</strong>, or use the desktop app. They don't read a
+layer added by its web address this way: download the file and add it, or use the desktop app.</p>
+<p>A downloaded file can't be written again, so:</p>
+<ul>
+<li><code>project.save</code> and <code>project.saveAs</code> don't mark the project saved, as the browser doesn't say
+  whether it saved the file; <code>project.saveAs</code> names the project after the file once the download
+  is taken, and a project it renames is unsaved.</li>
+<li>A download isn't listed under <strong>Jobs</strong>, and the <strong>Manage</strong> commands that update a shared file
+  (<code>share.saveWebMap</code>, <code>share.replaceWebLayer</code>, <code>share.saveWebScene</code>,
+  <code>share.saveWebLinkChart</code>) are refused: share it again instead. A share needs a <code>path</code>, as there
+  are no data stores (<code>share.dataStore</code>) or uploads (<code>share.upload</code>).</li>
+<li><code>raster.project</code>, <code>raster.rasterize</code>, <code>raster.mosaic</code> and <code>raster.georeference</code> refuse a
+  <code>path</code>, which the new layer would read: leave it out, then export the layer.</li>
+</ul>
+<p>GeoPackage and FlatGeobuf, a tile layer as a raster, an orbit, a block, animations, the time
+slider's steps, <code>layout.publication</code>'s <code>coverage</code> image and publishing to a source need the
+desktop app; for a field package, use <strong>Package for the Field</strong> on the ribbon.</p>
+<p>To export the largest rows of a Summary Statistics result, give <code>share.exportTable</code> an optional
+<code>sort</code> list and <code>limit</code>. Each sort key names a stored field; <code>descending</code> defaults to <code>false</code>.
+Keys are applied in list order. Numbers sort numerically, text sorts case-sensitively, and nulls
+stay last in either direction. Nonfinite numbers (NaN and infinity) sort with nulls.
+Rows equal on every key keep their input order. The limit keeps
+the first N rows <strong>after</strong> sorting (<code>0</code> writes an empty table); a limit without a sort keeps the
+first N rows in input order. The limit selects rows before writing; formats that reorder rows,
+such as FlatGeobuf with its spatial index, can change their order in the file. An unknown field
+or invalid option is refused before writing.
+The command says how many rows the requested limit leaves out. Neither the project table nor
+its attribute-table view is changed. On the desktop, the export runs in the background with
+progress and <strong>Cancel</strong>. Without these options, all rows are exported in their stored order.
+Projects containing saved tasks or command notebook cells using these options require the
+<code>table-export-order</code> capability, so older readers refuse them instead of exporting different rows.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"table"</span><span class="p">:</span><span class="w"> </span><span class="s2">"crashes_Statistics"</span><span class="p">,</span><span class="w"> </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"top10.csv"</span><span class="p">,</span>
+<span class="w"> </span><span class="nt">"sort"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">"field"</span><span class="p">:</span><span class="w"> </span><span class="s2">"COUNT_crashes"</span><span class="p">,</span><span class="w"> </span><span class="nt">"descending"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}],</span><span class="w"> </span><span class="nt">"limit"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">}</span>
+</code></pre></div>
+<p>On the desktop, Export Features, Export Table, Export Raster, Export Map and Export Layout write
+their file in the background, so the map and the rest of the window stay in use. While one runs, the status bar
+shows its name, a progress bar (Export Raster's untiled GeoTIFF, Export Map and a one-page layout
+show none) and <strong>Cancel</strong>; when it ends its messages appear as before. One export runs at a time.
+Export Map and Export Layout draw the map and layout as they were when the export started, so
+moving the map or editing the layout meanwhile doesn't change the file. A cancelled export writes
+nothing, and a file it was to replace stays as it was. Scripts, models, the AI Assistant and the
+command line still wait for the file. Printing a layout, and the exports of reports, presentations
+and animations, still run before the window goes on. So does Export Map while a style added with
+its own view is still loading: it waits for the map to move there, without progress or <strong>Cancel</strong>.</p>
+<p>A GeoPackage export writes a new file by default, and refuses an existing <code>.gpkg</code> to protect its
+tables, even if the save dialog offers to replace the file. To put the layer into an existing
+GeoPackage instead, choose GeoPackage in <strong>Export Features</strong> (or <strong>Export Table</strong>), then under <strong>Into</strong> either
+<strong>A new table in a GeoPackage</strong> or <strong>A table replaced in a GeoPackage</strong>, name the table, and
+pick the file (on the desktop). The GeoPackage's other tables stay as they were: one table is
+added, or one feature or attribute table of that name is replaced (a feature table with its
+spatial index; an attribute table has none), in a single transaction, so a failed export changes
+nothing. A name already used is refused when
+adding (with no file there, adding makes a new GeoPackage). Replacing needs a feature or
+attribute table of that name, so a misspelt name changes nothing; tiles, views and other tables
+are never replaced, nor is a table in a related-tables relation. A replaced table's own indexes,
+triggers and column descriptions go with it, and the export names any views or triggers elsewhere
+that use it. The GeoPackage's own triggers don't run while the export writes. A layer read in
+place from the GeoPackage it is exported into is read whole first, rather than a chunk at a
+time, as SQLite can't read and write one file in the same export.
+From the command line, <code>share.exportLayer</code> and <code>share.exportTable</code> take <code>"mode": "addTable"</code> or
+<code>"replaceTable"</code> and an optional <code>"tableName"</code> (default: the layer's or table's name). The name is
+written as a GeoPackage allows: control characters are removed, surrounding spaces trimmed, an
+empty name becomes <code>layer</code>, and one starting with <code>gpkg_</code>, <code>sqlite_</code> or <code>rtree_</code> (reserved for the
+GeoPackage's own tables) gets <code>layer_</code> in front. Adding and replacing look for that name, and the
+command's result gives it as <code>table</code>:</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli<span class="w"> </span>run<span class="w"> </span>--data<span class="w"> </span>permits.geojson<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--cmd<span class="w"> </span><span class="s1">'share.exportLayer={"layer":"permits","path":"county.gpkg","mode":"addTable"}'</span>
+</code></pre></div>
+<p>Packages and project item files are described under <a href="../data/#project-items">Project items</a>.</p>
+<h2 id="sharing-as-open-formats">Sharing as open formats<a class="headerlink" href="#sharing-as-open-formats" title="Permanent link">&para;</a></h2>
+<p><strong>Publish › Share As</strong> writes open-format files to a chosen file on desktop, or downloads them
+in the browser. The Share As commands accept a <code>path</code>. On the desktop, one run without a <code>path</code>
+writes to the first <strong>data store</strong> (a folder added with <strong>Add Data Store…</strong> in the Shared Items
+pane), or the one <code>store</code> names. The browser has no data stores: a Share As command needs a
+<code>path</code> there and is refused without one.</p>
+<ul>
+<li><strong>Web Map</strong> (<code>share.webMap</code>): an HTML page of visible layers (rasters as embedded images),
+  pan and zoom, a layer list and pop-ups. It uses a flat Mercator view, not the project's
+  projection, and does not include the basemap's web tiles.</li>
+<li><strong>Web Layer</strong> (<code>share.webLayer</code>): the selected layer as a static OGC API – Features collection,
+  with its style and a viewer page, in a zip. <strong>Geodata Service</strong> (<code>share.geodataService</code>) writes
+  the map's non-raster, non-graphics layers and the project's standalone tables as collections.
+  These are files, not running services with query or editing endpoints.</li>
+<li><strong>Web Style</strong> (<code>share.webStyle</code>): the selected layer's symbology as a MapLibre style (unique
+  values and classes as expressions). Labels use only the Default label class, without its SQL
+  clause; a hidden Default class exports no labels. The same limit applies to a Web Layer's style.</li>
+<li><strong>Locator</strong> (<code>share.locator</code>): the selected layer's names as a <code>.rgisloc</code> place-search file;
+  text fields are searched by default, or specify <code>fields</code>. <code>locator.find</code> searches it and can
+  zoom to the best match with <code>"zoom": true</code>.</li>
+<li><strong>Web Tool</strong> (<code>share.webTool</code>): the last model as a <code>.rgistool</code> file, which <code>model.import</code> adds
+  to another project; <code>model</code> chooses a model by name.</li>
+<li><strong>Web Scene</strong> (<code>share.webScene</code>): the visible vector layers as glTF, polygons extruded by their
+  layer's extrusion setting, with a camera that looks at the map's centre from its bearing and pitch.
+  Caps are fanned as in OBJ and STL: over the outer ring when the cap can't be triangulated
+  (filling any holes), or over what is left of it when the triangulator can only finish it as a
+  fan. Either fan may spill outside the polygon, and a notice says how many caps are fans. A
+  feature with a coordinate too far from the map's centre for the scene's 32-bit positions is left
+  out, and a notice says how many. The out-of-range count covers what the scene draws: rings with at least three
+  vertices (besides the closing one) and line parts with at least two. A polygon whose outer ring
+  is shorter is skipped and counted separately, as are holes with fewer than three vertices and
+  line parts with a single vertex. A scene carries at most 200,000 visible features with geometry;
+  a counted notice says when later features are left out by this limit. Filtered-out features
+  don't count as omissions. An extrusion's base plus height stays within 1,000 km in the scene: a
+  notice per layer says how many of its drawn features had their base or height held to that
+  limit. An empty result is refused, with the reasons for its omissions.</li>
+<li><strong>Web Link Chart</strong> (<code>share.linkChart</code>): the features joined by the map's relationships as a
+  node-link HTML page; <code>relationship</code> limits it to one relationship.</li>
+</ul>
+<p><strong>Publish › Share As › Jobs</strong> (the Shared Items pane) lists desktop shares; <strong>Save Web Map</strong>,
+<strong>Replace Web Layer</strong>, <strong>Save Web Scene</strong> and <strong>Save Web Link Chart</strong> update a share in place
+(<code>share.saveWebMap</code>, <code>share.replaceWebLayer</code>, <code>share.saveWebScene</code>, <code>share.saveWebLinkChart</code>).
+The <code>item</code> parameter chooses the share by ID or name; omitting it uses the latest of that kind.
+<strong>Upload File</strong> (<code>share.upload</code>) copies a file into a data store; it does not upload to a remote server.</p>
+<p>After opening a project, register its data stores again before writing to them, and use
+<strong>Share As</strong> to choose each item's destination again before updating it. Saved share records do
+not grant permission to overwrite their paths. Undo changes the project record, not files
+already written.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../layouts/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Layouts and Reports">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Layouts and Reports
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../workspace/" class="md-footer__link md-footer__link--next" aria-label="Next: Workspace">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Workspace
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.ef37db6d.min.js"></script>
+      
+      
+    
+  </body>
+</html>
