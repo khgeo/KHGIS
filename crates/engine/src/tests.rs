@@ -7999,6 +7999,53 @@ fn shaded_relief_names_values_outside_a_land_elevation() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Every relief look applies to a band of heights, each drawn differently, and a look's lighting
+/// doesn't carry into the next; the screens and plain contours check their values.
+#[test]
+fn every_relief_look_applies_and_draws_its_own() {
+    let mut s = with_raster();
+    let id = s.map().layers.first().map(|l| l.id).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    let listed = s.run("raster.reliefLook", &json!({})).unwrap();
+    assert_eq!(listed["looks"].as_array().map(Vec::len), Some(30));
+    let dir = std::env::temp_dir().join(format!("rustgis-relief-looks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut pictures = std::collections::HashSet::new();
+    for (look, name, _) in crate::cmd::raster::RELIEF_LOOKS {
+        let out = s.run("raster.reliefLook", &json!({"layer": id, "look": look})).unwrap_or_else(|e| panic!("{look}: {e}"));
+        assert_eq!(out["name"], name);
+        let style = s.map().layer(id).and_then(|l| l.raster.as_ref()).map(|r| r.style.clone()).unwrap();
+        let recipe: Value = serde_json::from_str(crate::cmd::raster::RELIEF_LOOKS.iter().find(|l| l.0 == look).unwrap().2).unwrap();
+        assert_eq!(style.contours.is_some(), !recipe["contours"].is_null(), "{look}");
+        assert_eq!(style.screen.is_some(), !recipe["screen"].is_null(), "{look}");
+        assert_eq!(style.relief_tint.is_some(), !recipe["tint"].is_null(), "{look}");
+        if let rustgis_map::RasterRenderer::ShadedRelief { shadow, aerial, .. } = style.renderer {
+            let light = &recipe["light"];
+            assert_eq!(shadow, light["shadow"].as_f64().unwrap_or(0.0), "{look}: no shadow carried over");
+            assert_eq!(aerial, light["aerial"].as_f64().unwrap_or(0.0), "{look}");
+        }
+        let png = dir.join(format!("{look}.png"));
+        s.run("share.exportMap", &json!({"path": png.display().to_string(), "width": 160, "height": 120})).unwrap();
+        pictures.insert(std::fs::read(&png).unwrap());
+    }
+    assert_eq!(pictures.len(), 30, "each look draws its own picture");
+    std::fs::remove_dir_all(dir).unwrap();
+    assert!(s.run("raster.reliefLook", &json!({"look": "watercolour"})).is_err());
+    for bad in [
+        json!({"screen": {"type": "mosaic"}}),
+        json!({"screen": {"type": "halftone", "size": 0.5}}),
+        json!({"screen": 3}),
+        json!({"contours": {"lines": 1000}}),
+        json!({"contours": {"index": 2.5}}),
+    ] {
+        assert!(s.run("raster.reliefStyle", &bad).is_err(), "{bad}");
+    }
+    let out = s.run("raster.reliefStyle", &json!({"screen": {"type": "hatch", "size": 5, "angle": 30, "ink": "#102030"}})).unwrap();
+    assert_eq!((out["screen"]["type"].as_str(), out["screen"]["ink"].as_str(), out["screen"]["paper"].as_str()), (Some("hatch"), Some("#102030"), Some("#FFFFFF")));
+    let out = s.run("raster.reliefStyle", &json!({"contours": {"lines": 20, "uniform": true, "index": 5}})).unwrap();
+    assert_eq!((out["contours"]["uniform"].as_bool(), out["contours"]["index"].as_u64()), (Some(true), Some(5)));
+}
+
 /// The relief styles: a Swiss light and shade in colour (another style becoming a Shaded Relief),
 /// colours given over a preset, illuminated contours with a round interval of their own, each part
 /// kept when left out, saved with the project, and refused where they can't be.

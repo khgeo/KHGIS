@@ -49,6 +49,7 @@ pub(crate) fn shares(rl: &RasterLayer, mask: &ValueMask, view: &View, place: Pla
             rotation: rl.style.rotation,
             relief_tint: None,
             contours: None,
+            screen: None,
             // Values its own style hides are no data, as the map draws them.
             mask: rl.style.mask.clone(),
         };

@@ -1992,6 +1992,54 @@ pub struct RasterStyle {
     /// Relief), from the values as drawn. None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contours: Option<IlluminatedContours>,
+    /// A screen the picture is printed through last (halftone dots, line hatching, hexagon
+    /// cubes). None, the default: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<Screen>,
+}
+
+/// How a [`Screen`] prints the picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScreenKind {
+    /// Dots in ink on paper, larger where the picture is darker (a halftone, or a stipple when
+    /// small).
+    Halftone,
+    /// Parallel lines in ink on paper, thicker where the picture is darker (a line screen).
+    Hatch,
+    /// Hexagons each of the picture's colour at its centre, drawn as cubes: the top lit, the left
+    /// side a little darker and the right side darker still.
+    Hexagons,
+}
+
+impl ScreenKind {
+    pub const ALL: [(ScreenKind, &'static str); 3] =
+        [(ScreenKind::Halftone, "halftone"), (ScreenKind::Hatch, "hatch"), (ScreenKind::Hexagons, "hexagons")];
+
+    pub fn code(self) -> &'static str {
+        ScreenKind::ALL.iter().find(|(k, _)| *k == self).map_or("halftone", |(_, c)| c)
+    }
+
+    pub fn from_code(code: &str) -> Option<ScreenKind> {
+        ScreenKind::ALL.iter().find(|(_, c)| c.eq_ignore_ascii_case(code.trim())).map(|(k, _)| *k)
+    }
+}
+
+/// A screen the picture is printed through: `size` is a cell's width in points (a dot's spacing,
+/// a line's, a hexagon's), `angle` the screen's turn in degrees, `ink` and `paper` the colours
+/// (Hexagons uses neither). The cells keep to the map as it moves.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Screen {
+    pub kind: ScreenKind,
+    pub size: f64,
+    pub angle: f64,
+    pub ink: Rgba,
+    pub paper: Rgba,
+}
+
+impl Screen {
+    /// The smallest and largest cell (points).
+    pub const SIZES: (f64, f64) = (1.5, 64.0);
 }
 
 /// A Shaded Relief's light and shade in colour: slopes facing the sun move toward `light`, and
@@ -2031,6 +2079,17 @@ pub struct IlluminatedContours {
     pub width: f64,
     pub light: Rgba,
     pub shadow: Rgba,
+    /// Plain contours: every line in `light`, `width` wide, however it faces the sun.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub uniform: bool,
+    /// Every `index`th contour (counted from 0) drawn twice as wide, as a topographic map's index
+    /// contours; 0, the default: none.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub index: u32,
+}
+
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
 }
 
 impl IlluminatedContours {
@@ -2264,6 +2323,7 @@ impl RasterStyle {
             mask: RasterMask::default(),
             relief_tint: None,
             contours: None,
+            screen: None,
         }
     }
 
@@ -2306,6 +2366,7 @@ impl RasterStyle {
             mask: RasterMask::default(),
             relief_tint: None,
             contours: None,
+            screen: None,
         }
     }
 

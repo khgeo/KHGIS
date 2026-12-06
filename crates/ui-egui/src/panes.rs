@@ -8739,6 +8739,39 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
         });
         ui.add_space(8.0);
     }
+    // A relief look for a band of heights: colours, lighting, light and shade, contours and a
+    // screen at once (the classic relief styles), each changed afterwards below.
+    if !palette && matches!(style.renderer, RasterRenderer::Stretch { .. } | RasterRenderer::ShadedRelief { .. }) {
+        ui.horizontal(|ui| {
+            let input_label = ui.label(tl!("Relief look"));
+            let current = style.renderer.ramp().map(|r| r.name().to_string());
+            let shown = rustgis_engine::cmd::raster::RELIEF_LOOKS
+                .iter()
+                .find(|(_, n, _)| current.as_deref() == Some(*n))
+                .map_or_else(|| tl!("Choose a look…").to_string(), |(_, n, _)| tl!(n).to_string());
+            egui::ComboBox::from_id_salt("raster_relief_look")
+                .selected_text(shown)
+                .width(190.0)
+                .height(420.0)
+                .show_ui(ui, |ui| {
+                    for (id, name, _) in rustgis_engine::cmd::raster::RELIEF_LOOKS {
+                        if ui.selectable_label(current.as_deref() == Some(name), tl!(name)).clicked() {
+                            if let Err(e) = app.run("raster.reliefLook", json!({"layer": l.id, "look": id})) {
+                                app.session.notify(e, true);
+                            }
+                        }
+                    }
+                    ui.separator();
+                    if ui.selectable_label(false, tl!("No light colours, contours or screen")).clicked() {
+                        let _ = app.run("raster.reliefStyle", json!({"layer": l.id, "preset": "none", "contours": false, "screen": false}));
+                    }
+                })
+                .response
+                .labelled_by(input_label.id)
+                .on_hover_text(tl!("The classic styles of shaded relief: Swiss, Tanaka's illuminated contours, halftone, hexagons and more"));
+        });
+        ui.add_space(4.0);
+    }
     let bands: Vec<String> = d.bands.iter().map(|b| b.name.clone()).collect();
     let band_combo = |app: &mut RustGisApp, ui: &mut Ui, label: &str, cur: usize, run: &dyn Fn(usize) -> (String, Value)| {
         ui.horizontal(|ui| {

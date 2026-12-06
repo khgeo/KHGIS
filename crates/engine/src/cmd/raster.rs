@@ -41,8 +41,11 @@ pub fn commands() -> Vec<C> {
         C::new("raster.symbology", "Symbology", "Style › Rendering", symbology).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layer"?, "type": "stretch"|"rgb"|"classify"|"unique"|"colormap"|"shadedRelief", "band"?: 1.., "ramp"?, "invert"?: bool, "classes"?: 1..32, "method"?, "azimuth"?, "altitude"?, "zFactor"?, "shadow"?: 0..1 (shadedRelief: how dark the shadows the terrain casts are; left out, kept; 0 casts none), "sky"?: 0..1 (shadedRelief: how much the share of the sky each cell sees dims its ambient light; left out, kept; 0 leaves it whole), "fill"?: 0..1 (shadedRelief: a fill light from the side opposite the sun that lightens the slopes turned toward it; left out, kept; 0 has none), "ambient"?: 0..1|null (shadedRelief: the share of the colour a slope turned fully from the sun keeps; left out, kept; null, the default: 0.25, or 0.5 balanced), "balanced"?: bool (shadedRelief: flat ground keeps the ramp's colour and slopes facing the sun brighten, up to 1.3; left out, kept; false, the default, lights as before), "shadowSoftness"?: 0.5..15|null (shadedRelief: how soft the edges of its cast shadows are, as half the sun's apparent size in degrees; left out, kept; outside 0.5 to 15, refused; null, the default: 5), "aerial"?: 0..1|null (shadedRelief: aerial perspective, low ground on the layer's stretch lit with less contrast and hazed toward #ECECEC, the more the lower; left out, kept; outside 0 to 1, refused; null or 0, the default: none), "terrain"?: -1..1|null (shadedRelief: terrain type, each cell's gradient g reshaped for the sun's light only as tan 30° × (g / tan 30°)^(1 − 0.5 × terrain), steepened at most 8 times: above 0 gentle relief shows, below 0 steep ground stands out; cast shadows, sky, fill light and rock keep the ground's slope; left out, kept; outside -1 to 1, refused; null or 0, the default: lit as before), "flats"?: {"amount"?: 0..1, "size"?: 1..32} | false (shadedRelief: flat ground's detail, each cell's direct light moved by its height above the mean within size cells around it, 40 per unit of height (a metre on most DEMs) within 80, times amount, fading out by 4° of slope; best on a terrain model, as a surface model's trees and roads show too; left out, kept; an object's missing keys keep the current one's, or 1 and 6; amount 0, false or null: none, the default; outside, refused), "rock"?: {"from"?: 0..90, "to"?: 0..90, "color"?: #RRGGBB} | false (shadedRelief: steep slopes tinted toward a rock colour before the light, from the ground's own slope in degrees, without the Z factor: the ramp below from, the colour above to, blended between; left out, kept; an object's missing keys keep the current rock's, or 25, 40 and #B2ACA4; false or null removes it), "grey"?: bool (shadedRelief without its colour ramp), "neutral"?: bool (shadedRelief grey: flat ground mid grey, slopes from the sun darker and toward it lighter, lit as balanced, for an Overlay blend over another layer, as 3D Relief uses it; left out, kept; false, the default: on white)}"#,
         ),
+        C::new("raster.reliefLook", "Relief Look", "Style › Rendering", relief_look).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
+        ),
         C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none)}"#,
+            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots or lines in ink on paper, larger where it is darker, or hexagon cubes of its colours; keeps to the map; false or null: none)}"#,
         ),
         C::new("raster.stretch", "Stretch Type", "Style › Rendering", stretch).inputs(stretch_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_raster)
@@ -1017,6 +1020,108 @@ pub(crate) fn add_named_bytes_read(
     super::layer::add_data_text_after(s, &q, zoom)
 }
 
+/// The relief looks (the 30 of "Styling shaded relief", Cartography., p. 455, in its order, row by
+/// row): an id, a name, and a recipe of an elevation layer's style. `type` is the renderer, `ramp`
+/// its colours low to high (or "grey", a Shaded Relief without a ramp), `light` a Shaded Relief's
+/// lighting (raster.symbology's keys), and `tint`, `contours` and `screen` raster.reliefStyle's.
+pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
+    ("lilac-contours", "Lilac Contours", r#"{"type":"shadedRelief","ramp":["#F3F0E8","#E4DCE6","#CDB2DD","#A981C8"],"light":{"ambient":0.7,"balanced":true},"contours":{"lines":30,"width":0.5,"light":"#9C97A3","uniform":true,"index":5}}"#),
+    ("hex-cubes", "Hexagon Cubes", r#"{"type":"stretch","ramp":["#CBEBE3","#7CC7C3","#3F92B4","#2C4E9C"],"screen":{"type":"hexagons","size":22,"angle":0}}"#),
+    ("sepia-contours", "Sepia Contours", r#"{"type":"shadedRelief","ramp":["#F4E8BE","#D2B172","#86612F"],"light":{"ambient":0.4},"contours":{"lines":30,"width":0.6,"light":"#5A3E1E","uniform":true,"index":5}}"#),
+    ("soft-meadow", "Soft Meadow", r#"{"type":"shadedRelief","ramp":["#F6F3CC","#DDE6A8","#BCD186"],"light":{"ambient":0.8,"balanced":true,"altitude":55},"contours":{"lines":12,"width":1.4,"light":"#93B35C","uniform":true}}"#),
+    ("dramatic-grey", "Dramatic Grey", r#"{"type":"shadedRelief","ramp":"grey","light":{"altitude":28,"zFactor":2.5,"shadow":0.8,"ambient":0.1}}"#),
+    ("line-screen", "Line Screen", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"hatch","size":4.5,"angle":30,"ink":"#000000","paper":"#FFFFFF"}}"#),
+    ("pastel-sun", "Pastel Sun", r#"{"type":"shadedRelief","ramp":["#F8F4B4","#D3E59E","#A2CE88"],"light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFF6B8","shadow":"#86A870","strength":0.5}}"#),
+    ("charcoal", "Charcoal", r#"{"type":"shadedRelief","ramp":["#4E4E4E","#8E8E8E","#BDBDBD"],"light":{"zFactor":2,"ambient":0.15,"sky":0.6}}"#),
+    ("drainage-sketch", "Drainage Sketch", r#"{"type":"shadedRelief","ramp":["#F2E9D2","#E2D3AF"],"light":{"ambient":0.75,"balanced":true},"contours":{"lines":70,"width":0.35,"light":"#6E5A40","uniform":true}}"#),
+    ("red-earth", "Red Earth", r#"{"type":"shadedRelief","ramp":["#D9997A","#A55A3C","#5E2A1A"],"light":{"altitude":35,"shadow":0.65,"ambient":0.12}}"#),
+    ("deep-forest", "Deep Forest", r#"{"type":"shadedRelief","ramp":["#27463A","#567A55","#AFBE93"],"light":{"shadow":0.5,"sky":0.5,"ambient":0.2}}"#),
+    ("blue-lines", "Blue Lines", r#"{"type":"stretch","ramp":["#FFFFFF","#E2F1FA"],"contours":{"lines":40,"width":0.7,"light":"#4AA3D8","uniform":true,"index":5}}"#),
+    ("misty-lilac", "Misty Lilac", r#"{"type":"shadedRelief","ramp":["#E9E1F0","#D6C8E4","#F8F6FB"],"light":{"aerial":0.8,"ambient":0.6,"balanced":true}}"#),
+    ("bold-waves", "Bold Waves", r#"{"type":"stretch","ramp":["#D1AE85","#8E6741"],"contours":{"lines":10,"width":3.2,"light":"#1C130B","uniform":true}}"#),
+    ("heat-relief", "Heat Relief", r#"{"type":"shadedRelief","ramp":["#D8DBD0","#B9D36C","#F2E14C","#F39A3B","#DE462D"],"light":{"balanced":true,"ambient":0.55}}"#),
+    ("golden-contours", "Golden Contours", r#"{"type":"shadedRelief","ramp":["#EAC66C","#BA8830","#704B1B"],"light":{"ambient":0.35},"contours":{"lines":30,"width":0.7,"light":"#3B2511","uniform":true,"index":5}}"#),
+    ("silver", "Silver", r#"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.6},"tint":{"light":"#FFFFFF","shadow":"#8C97A2","strength":0.55}}"#),
+    ("yellow-black", "Yellow and Black", r#"{"type":"shadedRelief","ramp":["#F6E85E","#F6E85E"],"light":{"altitude":35,"zFactor":2,"shadow":0.9,"ambient":0.04},"tint":{"light":"#FFF380","shadow":"#000000","strength":0.9}}"#),
+    ("olive-dusk", "Olive Dusk", r#"{"type":"shadedRelief","ramp":["#3E391D","#8D8A3B","#E3DD7C"],"light":{"shadow":0.5,"ambient":0.2}}"#),
+    ("inferno-glow", "Inferno Glow", r#"{"type":"shadedRelief","ramp":["#000004","#57106E","#BC3754","#F98E09","#FCFFA4"],"light":{"shadow":0.4,"ambient":0.25}}"#),
+    ("ink-sketch", "Ink Sketch", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":2,"ambient":0.15,"shadow":0.5},"screen":{"type":"halftone","size":2.6,"angle":45,"ink":"#111111","paper":"#FFFFFF"}}"#),
+    ("raised-lake", "Raised Lake", r#"{"type":"stretch","ramp":["#9C88C8","#A7C889","#D8E3A5","#EEF0C8"],"contours":{"lines":12,"width":1.3,"light":"#F4F8EE","shadow":"#3C5A3A"}}"#),
+    ("yellow-relief", "Yellow Relief", r#"{"type":"shadedRelief","ramp":["#FFF5A6","#EBCB55"],"light":{"ambient":0.35},"tint":"swiss"}"#),
+    ("cream-contours", "Cream Contours", r#"{"type":"stretch","ramp":["#F6EFD9","#F6EFD9"],"contours":{"lines":40,"width":0.5,"light":"#7A6A50","uniform":true,"index":5}}"#),
+    ("snow", "Snow", r#"{"type":"shadedRelief","ramp":"grey","light":{"balanced":true,"ambient":0.75,"aerial":0.5},"tint":{"light":"#FFFFFF","shadow":"#A6B4C9","strength":0.6}}"#),
+    ("earth-contours", "Earth Contours", r#"{"type":"shadedRelief","ramp":["#5E8C55","#C9C07A","#B98A52","#8A6A50","#F2F0EA"],"light":{"ambient":0.35},"contours":{"lines":25,"width":0.5,"light":"#4E3F30","uniform":true,"index":5}}"#),
+    ("ochre", "Ochre", r#"{"type":"shadedRelief","ramp":["#F3D27C","#C9912F","#8B5B1B"],"light":{"shadow":0.4,"ambient":0.25},"tint":"sunrise"}"#),
+    ("graphite", "Graphite", r#"{"type":"shadedRelief","ramp":["#383838","#B2B2B2"],"light":{"shadow":0.7,"ambient":0.15}}"#),
+    ("clean-contours", "Clean Contours", r#"{"type":"stretch","ramp":["#FFFFFF","#FFFFFF"],"contours":{"lines":30,"width":0.6,"light":"#8C8C8C","uniform":true,"index":5}}"#),
+    ("blue-dots", "Blue Dots", r#"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"halftone","size":10,"angle":0,"ink":"#4AA8E8","paper":"#FFFFFF"}}"#),
+];
+
+/// Gives an elevation layer one of the [`RELIEF_LOOKS`] (by id or name, any case): its renderer,
+/// colours and lighting (the lighting it doesn't name back to the defaults), and its tint,
+/// contours and screen (those it doesn't have, removed). Each part is an ordinary setting,
+/// changed afterwards as any other. Without a look, lists them.
+fn relief_look(s: &mut Session, p: &Value) -> CmdResult {
+    let Some(want) = ps(p, "look").map(str::trim).filter(|w| !w.is_empty()) else {
+        let all: Vec<Value> = RELIEF_LOOKS.iter().map(|(id, name, _)| json!({"id": id, "name": name})).collect();
+        return Ok(json!({"looks": all}));
+    };
+    let (id, name, recipe) = RELIEF_LOOKS
+        .iter()
+        .find(|(i, n, _)| i.eq_ignore_ascii_case(want) || n.eq_ignore_ascii_case(want))
+        .ok_or_else(|| format!("unknown look '{want}': raster.reliefLook without a look lists them"))?;
+    let recipe: Value = serde_json::from_str(recipe).map_err(|e| format!("look {id}: {e}"))?;
+    let (layer, r) = get(s, p)?;
+    if r.band_count() < 1 {
+        return Err("a relief look needs a raster with a band of heights".into());
+    }
+    let kind = recipe["type"].as_str().unwrap_or("shadedRelief");
+    let grey = recipe["ramp"].as_str() == Some("grey");
+    let mut sym = json!({"layer": layer, "type": kind});
+    if kind == "shadedRelief" {
+        // The lighting a look leaves out goes back to the defaults, so looks don't mix.
+        let defaults = json!({"azimuth": 315, "altitude": 45, "zFactor": 1, "shadow": 0, "sky": 0, "fill": 0, "ambient": null,
+            "balanced": false, "aerial": null, "terrain": null, "flats": false, "rock": false, "neutral": false, "grey": grey});
+        for (k, v) in defaults.as_object().into_iter().flatten() {
+            sym[k] = recipe["light"].get(k).cloned().unwrap_or_else(|| v.clone());
+        }
+    }
+    s.run("raster.symbology", &sym)?;
+    if let Some(stops) = recipe["ramp"].as_array() {
+        let colours: Vec<(Option<f64>, rustgis_map::Rgba)> =
+            stops.iter().filter_map(|c| c.as_str().and_then(rustgis_map::Rgba::from_hex)).map(|c| (None, c)).collect();
+        let ramp = rustgis_map::color::CustomRamp::new(name, rustgis_map::color::RampKind::Sequential, colours)?;
+        with(s, &json!({"layer": layer}), |rl, _| {
+            match &mut rl.style.renderer {
+                RasterRenderer::Stretch { ramp: rp, invert, .. } => {
+                    *rp = Ramp::Custom(Box::new(ramp));
+                    *invert = false;
+                }
+                RasterRenderer::ShadedRelief { ramp: rp, .. } => *rp = Some(Ramp::Custom(Box::new(ramp))),
+                _ => {}
+            }
+            Ok(())
+        })?;
+    }
+    let mut style = json!({"layer": layer, "contours": false, "screen": false});
+    match &recipe["tint"] {
+        Value::String(preset) => style["preset"] = json!(preset),
+        Value::Object(t) => {
+            for (k, v) in t {
+                style[k] = v.clone();
+            }
+        }
+        _ => style["preset"] = json!("none"),
+    }
+    for k in ["contours", "screen"] {
+        if !recipe[k].is_null() {
+            style[k] = recipe[k].clone();
+        }
+    }
+    let out = s.run("raster.reliefStyle", &style)?;
+    Ok(json!({"look": id, "name": name, "style": out}))
+}
+
 /// A raster's relief style: a Shaded Relief's light and shade in colour (a preset or the colours
 /// given) and illuminated contours over a one-band style. Each part left out is kept.
 fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
@@ -1066,6 +1171,8 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                 width: 1.6,
                 light: rustgis_map::Rgba::rgb(255, 255, 255),
                 shadow: rustgis_map::Rgba::rgb(0, 0, 0),
+                uniform: false,
+                index: 0,
             });
             Some(Some(match v {
                 Value::String(n) => {
@@ -1073,14 +1180,20 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                         .iter()
                         .find(|(k, ..)| k.eq_ignore_ascii_case(n.trim()))
                         .ok_or_else(|| format!("unknown contours '{n}' (tanaka, soft, an object or false)"))?;
-                    rustgis_map::raster::IlluminatedContours { light: *light, shadow: *shadow, width: *width, ..base }
+                    rustgis_map::raster::IlluminatedContours { light: *light, shadow: *shadow, width: *width, uniform: false, ..base }
                 }
                 Value::Object(_) => {
-                    let interval = match v.get("interval") {
-                        None | Some(Value::Null) => base.interval,
-                        Some(_) => {
-                            f(v, "interval").filter(|x| x.is_finite() && *x > 0.0).ok_or("contours' interval is a number above 0")?
+                    let interval = match (v.get("interval"), v.get("lines")) {
+                        (None | Some(Value::Null), None | Some(Value::Null)) => base.interval,
+                        (None | Some(Value::Null), Some(_)) => {
+                            let lines = f(v, "lines").filter(|x| (2.0..=200.0).contains(x)).ok_or("contours' lines is 2 to 200")?;
+                            stats.map_or(base.interval, |(lo, hi)| rustgis_map::raster::IlluminatedContours::nice_interval(hi - lo, lines))
                         }
+                        (Some(_), _) => f(v, "interval").filter(|x| x.is_finite() && *x > 0.0).ok_or("contours' interval is a number above 0")?,
+                    };
+                    let index = match v.get("index") {
+                        None | Some(Value::Null) => base.index,
+                        Some(_) => f(v, "index").filter(|x| (0.0..=50.0).contains(x) && x.fract() == 0.0).ok_or("contours' index is 0 to 50")? as u32,
                     };
                     let width = match v.get("width") {
                         None | Some(Value::Null) => base.width,
@@ -1093,14 +1206,40 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                         width,
                         light: s.get_color(v, "light")?.unwrap_or(base.light),
                         shadow: s.get_color(v, "shadow")?.unwrap_or(base.shadow),
+                        uniform: b(v, "uniform").unwrap_or(base.uniform),
+                        index,
                     }
                 }
                 _ => return Err("contours is \"tanaka\", \"soft\", an object or false".into()),
             }))
         }
     };
-    if tint.is_none() && contours.is_none() {
-        return Err("give a preset, light, shadow, strength or contours".into());
+    let screen = match p.get("screen") {
+        None => None,
+        Some(Value::Null | Value::Bool(false)) => Some(None),
+        Some(v @ Value::Object(_)) => {
+            use rustgis_map::raster::{Screen, ScreenKind};
+            let kind = ps(v, "type")
+                .map(|t| ScreenKind::from_code(t).ok_or_else(|| format!("unknown screen '{t}' (halftone, hatch or hexagons)")))
+                .transpose()?
+                .or(current.screen.map(|c| c.kind))
+                .ok_or("a screen needs its type: halftone, hatch or hexagons")?;
+            let size = match v.get("size") {
+                None | Some(Value::Null) => current.screen.map_or(6.0, |c| c.size),
+                Some(_) => f(v, "size").filter(|x| (Screen::SIZES.0..=Screen::SIZES.1).contains(x)).ok_or("screen size is 1.5 to 64 points")?,
+            };
+            Some(Some(Screen {
+                kind,
+                size,
+                angle: f(v, "angle").filter(|a| a.is_finite()).unwrap_or(current.screen.map_or(45.0, |c| c.angle)),
+                ink: s.get_color(v, "ink")?.or(current.screen.map(|c| c.ink)).unwrap_or(rustgis_map::Rgba::rgb(0, 0, 0)),
+                paper: s.get_color(v, "paper")?.or(current.screen.map(|c| c.paper)).unwrap_or(rustgis_map::Rgba::rgb(255, 255, 255)),
+            }))
+        }
+        Some(_) => return Err("screen is an object ({\"type\": \"halftone\"|\"hatch\"|\"hexagons\", …}) or false".into()),
+    };
+    if tint.is_none() && contours.is_none() && screen.is_none() {
+        return Err("give a preset, light, shadow, strength, contours or screen".into());
     }
     // Light and shade in colour belong to a Shaded Relief: another style becomes one.
     if matches!(tint, Some(Some(_))) && !matches!(current.renderer, RasterRenderer::ShadedRelief { .. }) {
@@ -1113,12 +1252,16 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         if let Some(c) = contours {
             rl.style.contours = c;
         }
+        if let Some(sc) = screen {
+            rl.style.screen = sc;
+        }
         Ok(())
     })?;
     let st = s.map().layer(id).and_then(|l| l.raster.as_ref()).map(|rl| rl.style.clone()).ok_or("no such layer")?;
     Ok(json!({
         "tint": st.relief_tint.map(|t| json!({"light": t.light.hex(), "shadow": t.shadow.hex(), "strength": t.strength})),
-        "contours": st.contours.map(|c| json!({"interval": c.interval, "width": c.width, "light": c.light.hex(), "shadow": c.shadow.hex()})),
+        "contours": st.contours.map(|c| json!({"interval": c.interval, "width": c.width, "light": c.light.hex(), "shadow": c.shadow.hex(), "uniform": c.uniform, "index": c.index})),
+        "screen": st.screen.map(|c| json!({"type": c.kind.code(), "size": c.size, "angle": c.angle, "ink": c.ink.hex(), "paper": c.paper.hex()})),
     }))
 }
 
