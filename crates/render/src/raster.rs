@@ -11,7 +11,8 @@ use rustgis_geom::{Coord, Extent, extent_to_merc, lonlat_to_merc};
 use rustgis_map::Globe;
 use rustgis_map::projection::Flat;
 use rustgis_map::raster::{
-    Colorizer, Flats, RasterMask, RasterRenderer, RasterStyle, Resampling, Rock, hillshade, relief_hillshade, slope,
+    Colorizer, Flats, IlluminatedContours, RasterMask, RasterRenderer, RasterStyle, ReliefTint, Resampling, Rock, hillshade,
+    relief_hillshade, slope,
 };
 use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 
@@ -666,6 +667,15 @@ fn draw_with(
             }
         }
     });
+    // The Swiss style's light and shade in colour, then illuminated contours over them.
+    if let (Some(tint), Some((_, altitude, _))) = (style.relief_tint, relief) {
+        tint_relief(&mut lay, shade, &tint, altitude, threads);
+    }
+    if let Some(c) = style.contours.filter(|_| style.renderer.bands().len() == 1) {
+        let azimuth = relief.map_or(315.0, |(a, _, _)| a) - view.camera.bearing;
+        let width = c.width.clamp(0.1, IlluminatedContours::MAX_WIDTH) * view.pixels_per_point / k.max(1e-6);
+        illuminate_contours(&mut lay, vals, nb, bw, &c, width, azimuth, threads);
+    }
     // Drawn at its own size and fully opaque: a plain copy over, much cheaper than the
     // rasteriser's general image drawing.
     if k == 1.0 && opacity >= 1.0 {
@@ -677,6 +687,105 @@ fn draw_with(
     // The rows it covers on screen.
     let rows = ((y0 as f64 * k).floor().max(0.0) as usize, (((y0 + bh) as f64 * k).ceil() as usize).min(pm.height() as usize));
     draw_scaled(pm, &lay, &PixmapPaint { opacity, quality, ..PixmapPaint::default() }, at, rows, threads);
+}
+
+/// Moves each pixel of `lay` (premultiplied) toward `tint`'s light where its hillshade `shade` is
+/// brighter than flat ground's under a sun `altitude` degrees up, and toward its shadow where it
+/// is darker, the more the further from flat ground's, by up to its strength.
+fn tint_relief(lay: &mut Pixmap, shade: &[u8], tint: &ReliefTint, altitude: f64, threads: usize) {
+    let flat = (255.0 * altitude.clamp(0.0, 90.0).to_radians().sin()).clamp(1.0, 254.0);
+    let strength = tint.strength.clamp(0.0, 1.0);
+    let (light, dark) = (tint.light.0, tint.shadow.0);
+    let w = lay.width() as usize;
+    let rows = (lay.height() as usize).div_ceil(threads.max(1)).max(1);
+    each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * w * 4).enumerate(), |(ci, out)| {
+        for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let Some(&sh) = shade.get(ci * rows * w + j) else { continue };
+            if px[3] == 0 {
+                continue;
+            }
+            let sh = f64::from(sh);
+            let (to, t) = if sh >= flat { (light, (sh - flat) / (255.0 - flat)) } else { (dark, (flat - sh) / flat) };
+            mix_premultiplied(px, to, t.clamp(0.0, 1.0) * strength);
+        }
+    });
+}
+
+/// Moves a premultiplied pixel toward the colour `to` (straight, opaque) by `t` (0 to 1), its
+/// alpha kept.
+fn mix_premultiplied(px: &mut [u8; 4], to: [u8; 4], t: f64) {
+    if t <= 0.0 {
+        return;
+    }
+    let a = f64::from(px[3]) / 255.0;
+    for c in 0..3 {
+        let target = f64::from(to[c]) * a;
+        px[c] = (f64::from(px[c]) + (target - f64::from(px[c])) * t).round().clamp(0.0, 255.0) as u8;
+    }
+}
+
+/// Draws illuminated contours (Tanaka's method) into `lay` (premultiplied, `bw` wide) from the
+/// values drawn in it (`vals`, `nb` to a pixel, the first the band's): at each pixel the value's
+/// gradient across its neighbours gives how far (pixels) the nearest contour is and which way
+/// the slope faces; within half the line's width there, the pixel moves toward the light colour
+/// where the slope faces the sun (at `azimuth` degrees on screen, clockwise from up) and toward
+/// the shadow colour where it turns away, the line `width` pixels wide where it faces or turns
+/// squarely and a fifth of that along the light. Its edge is smoothed over a pixel.
+#[expect(clippy::too_many_arguments, reason = "the picture, its values and how the lines are drawn")]
+fn illuminate_contours(
+    lay: &mut Pixmap,
+    vals: &[f32],
+    nb: usize,
+    bw: usize,
+    c: &IlluminatedContours,
+    width: f64,
+    azimuth: f64,
+    threads: usize,
+) {
+    let bh = lay.height() as usize;
+    if bw < 3 || bh < 3 || !(c.interval.is_finite() && c.interval > 0.0) {
+        return;
+    }
+    // Too fine an interval for the values in view would fill the picture: widened to fit.
+    let (lo, hi) = vals
+        .iter()
+        .step_by(nb.max(1))
+        .filter(|v| v.is_finite())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(f64::from(*v)), b.max(f64::from(*v))));
+    let interval = if hi > lo { c.interval.max((hi - lo) / IlluminatedContours::MAX_LINES) } else { c.interval };
+    let (sun_x, sun_y) = (azimuth.to_radians().sin(), -azimuth.to_radians().cos());
+    let at = |x: usize, y: usize| vals.get((y * bw + x) * nb).copied().map(f64::from).filter(|v| v.is_finite());
+    let rows = bh.div_ceil(threads.max(1)).max(1);
+    let half = width / 2.0;
+    each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * bw * 4).enumerate(), |(ci, out)| {
+        for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (x, y) = (j % bw, ci * rows + j / bw);
+            if px[3] == 0 || x == 0 || y == 0 || x + 1 >= bw || y + 1 >= bh {
+                continue;
+            }
+            let (Some(e), Some(l), Some(r), Some(u), Some(d)) = (at(x, y), at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)) else {
+                continue;
+            };
+            let (gx, gy) = ((r - l) / 2.0, (d - u) / 2.0);
+            let g = gx.hypot(gy);
+            if g < 1e-12 {
+                continue;
+            }
+            // How far (pixels) the nearest contour is.
+            let level = (e / interval).round() * interval;
+            let dist = (e - level).abs() / g;
+            if dist > half + 1.0 {
+                continue;
+            }
+            // The way the slope faces is downhill: lit where that is toward the sun.
+            let facing = (-gx * sun_x - gy * sun_y) / g;
+            let w = half * (IlluminatedContours::ALONG_THE_LIGHT + (1.0 - IlluminatedContours::ALONG_THE_LIGHT) * facing.abs());
+            let cover = (w + 0.5 - dist).clamp(0.0, 1.0);
+            if cover > 0.0 {
+                mix_premultiplied(px, if facing >= 0.0 { c.light.0 } else { c.shadow.0 }, cover);
+            }
+        }
+    });
 }
 
 /// A light `grid` drawn at `strength` (up to 1), unless that is 0 or the grid isn't `cells` long.

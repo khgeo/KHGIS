@@ -7999,6 +7999,52 @@ fn shaded_relief_names_values_outside_a_land_elevation() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// The relief styles: a Swiss light and shade in colour (another style becoming a Shaded Relief),
+/// colours given over a preset, illuminated contours with a round interval of their own, each part
+/// kept when left out, saved with the project, and refused where they can't be.
+#[test]
+fn relief_styles_colour_the_light_and_illuminate_contours() {
+    let mut s = with_raster();
+    let style = |s: &Session| s.map().layers.first().and_then(|l| l.raster.as_ref()).map(|r| r.style.clone()).unwrap();
+    let out = s.run("raster.reliefStyle", &json!({"preset": "swiss"})).unwrap();
+    assert_eq!(out["tint"]["light"], "#FFEEA0", "{out}");
+    assert!(matches!(style(&s).renderer, rustgis_map::RasterRenderer::ShadedRelief { .. }), "became a Shaded Relief");
+    s.run("raster.reliefStyle", &json!({"shadow": "#203040", "strength": 0.8})).unwrap();
+    let t = style(&s).relief_tint.unwrap();
+    assert_eq!((t.light.hex(), t.shadow.hex(), t.strength), ("#FFEEA0".to_string(), "#203040".to_string(), 0.8));
+    let out = s.run("raster.reliefStyle", &json!({"contours": "tanaka"})).unwrap();
+    let interval = out["contours"]["interval"].as_f64().unwrap();
+    assert!(
+        interval > 0.0 && [1.0, 2.0, 2.5, 5.0].iter().any(|m| (interval / 10f64.powf(interval.log10().floor()) - m).abs() < 1e-9),
+        "{out}"
+    );
+    assert!(style(&s).relief_tint.is_some(), "the colours kept");
+    s.run("raster.reliefStyle", &json!({"contours": {"interval": 50, "width": 2.5, "light": "#eeeeee"}})).unwrap();
+    let c = style(&s).contours.unwrap();
+    assert_eq!((c.interval, c.width, c.light.hex(), c.shadow.hex()), (50.0, 2.5, "#EEEEEE".to_string(), "#000000".to_string()));
+    // Saved with the project, read back.
+    let saved: crate::Project = serde_json::from_str(&serde_json::to_string(&s.project).unwrap()).unwrap();
+    let back = saved.maps[saved.active_map].layers.first().and_then(|l| l.raster.as_ref()).map(|r| r.style.clone()).unwrap();
+    assert_eq!((back.relief_tint, back.contours), (style(&s).relief_tint, style(&s).contours));
+    for bad in [json!({"preset": "pastel"}), json!({"strength": 2}), json!({"contours": {"width": 20}}), json!({"contours": 7}), json!({})]
+    {
+        assert!(s.run("raster.reliefStyle", &bad).is_err(), "{bad}");
+    }
+    s.run("raster.reliefStyle", &json!({"preset": "none", "contours": false})).unwrap();
+    assert_eq!((style(&s).relief_tint, style(&s).contours), (None, None));
+    // Drawn: an export with both differs from one without.
+    let dir = std::env::temp_dir().join(format!("rustgis-relief-styles-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (plain, styled) = (dir.join("plain.png"), dir.join("styled.png"));
+    let id = s.map().layers.first().map(|l| l.id).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    s.run("share.exportMap", &json!({"path": plain.display().to_string(), "width": 200, "height": 150})).unwrap();
+    s.run("raster.reliefStyle", &json!({"preset": "gyger", "contours": "tanaka"})).unwrap();
+    s.run("share.exportMap", &json!({"path": styled.display().to_string(), "width": 200, "height": 150})).unwrap();
+    assert_ne!(std::fs::read(&plain).unwrap(), std::fs::read(&styled).unwrap());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 /// Shaded Relief's cast shadows: set, kept when left out, clamped, a new one without; saved with
 /// the project only when there are some, and drawn in an export (waited for).
 #[test]

@@ -1984,6 +1984,75 @@ pub struct RasterStyle {
     /// Pixel values drawn as no data, on top of the file's own.
     #[serde(default, skip_serializing_if = "RasterMask::is_empty")]
     pub mask: RasterMask,
+    /// A Shaded Relief's light and shade in colour (the Swiss style): slopes facing the sun toward
+    /// one colour, slopes turned from it toward another. None, the default: as the ramp is lit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relief_tint: Option<ReliefTint>,
+    /// Illuminated (Tanaka) contours drawn over a one-band style (a stretch, classes, a Shaded
+    /// Relief), from the values as drawn. None, the default: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contours: Option<IlluminatedContours>,
+}
+
+/// A Shaded Relief's light and shade in colour: slopes facing the sun move toward `light`, and
+/// slopes turned from it toward `shadow`, the more the more they face or turn from it, by up to
+/// `strength` (0 to 1). Flat ground keeps its colour. Imhof's Swiss style lights with a warm
+/// yellow and shades with a blue-grey; Gyger's with yellow-green and dark green.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ReliefTint {
+    pub light: Rgba,
+    pub shadow: Rgba,
+    pub strength: f64,
+}
+
+impl ReliefTint {
+    /// The named styles: Imhof's Swiss style, Gyger's greens, a sunrise and a dusk.
+    pub const PRESETS: [(&'static str, ReliefTint); 4] = [
+        ("swiss", ReliefTint { light: Rgba::rgb(255, 238, 160), shadow: Rgba::rgb(92, 112, 150), strength: 0.55 }),
+        ("gyger", ReliefTint { light: Rgba::rgb(214, 232, 140), shadow: Rgba::rgb(38, 84, 54), strength: 0.6 }),
+        ("sunrise", ReliefTint { light: Rgba::rgb(255, 190, 160), shadow: Rgba::rgb(80, 64, 118), strength: 0.6 }),
+        ("dusk", ReliefTint { light: Rgba::rgb(240, 170, 120), shadow: Rgba::rgb(40, 46, 82), strength: 0.7 }),
+    ];
+
+    /// The named style `name` (any case).
+    pub fn preset(name: &str) -> Option<ReliefTint> {
+        ReliefTint::PRESETS.iter().find(|(n, _)| n.eq_ignore_ascii_case(name.trim())).map(|(_, t)| *t)
+    }
+}
+
+/// Illuminated contours, Tanaka's method (Tanaka 1950): a contour every `interval` (in the band's
+/// units), drawn in `light` where its slope faces the sun and in `shadow` where it turns from it,
+/// its width (points, at most `width`) following how squarely it faces or turns away (the cosine
+/// of the angle between the sun's azimuth and the slope's), so a planimetric map takes on light and
+/// shade. The sun is the style's Shaded Relief's, else from the north-west.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct IlluminatedContours {
+    pub interval: f64,
+    pub width: f64,
+    pub light: Rgba,
+    pub shadow: Rgba,
+}
+
+impl IlluminatedContours {
+    /// The widest a contour is drawn (points), and the share of it one along the light keeps.
+    pub const MAX_WIDTH: f64 = 8.0;
+    pub const ALONG_THE_LIGHT: f64 = 0.2;
+    /// Most contours across a band's range: a finer interval is widened to this.
+    pub const MAX_LINES: f64 = 400.0;
+    /// Tanaka's white and black, and a soft pair for water (as bathymetry is often drawn).
+    pub const PRESETS: [(&'static str, Rgba, Rgba, f64); 2] =
+        [("tanaka", Rgba::rgb(255, 255, 255), Rgba::rgb(0, 0, 0), 1.6), ("soft", Rgba::rgb(236, 244, 240), Rgba::rgb(30, 60, 56), 1.1)];
+
+    /// A round interval giving about `lines` contours over `range` (1, 2, 2.5 or 5 times a power
+    /// of ten).
+    pub fn nice_interval(range: f64, lines: f64) -> f64 {
+        if !(range.is_finite() && range > 0.0) {
+            return 10.0;
+        }
+        let raw = range / lines.max(1.0);
+        let p = 10f64.powf(raw.log10().floor());
+        [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * p).find(|v| *v >= raw).unwrap_or(10.0 * p)
+    }
 }
 
 /// Pixel values hidden from view without changing the data: values to treat as no data (a
@@ -2193,6 +2262,8 @@ impl RasterStyle {
             invert: false,
             rotation: 0.0,
             mask: RasterMask::default(),
+            relief_tint: None,
+            contours: None,
         }
     }
 
@@ -2233,6 +2304,8 @@ impl RasterStyle {
             invert: false,
             rotation: 0.0,
             mask: RasterMask::default(),
+            relief_tint: None,
+            contours: None,
         }
     }
 
