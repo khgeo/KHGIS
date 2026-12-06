@@ -214,57 +214,78 @@ plot (the density of two bands' values against each other).
   **Suggest classes from hints** fills the empty boxes; **Split selected cluster into** 2–6
   re-clusters a mixed one; **Plot cluster spectra** draws their mean spectra; **Create labelled
   map** merges the clusters into their classes, named and coloured from the list.
-- **Spectral library (no training).** A spectral signature is how bright a kind of
-  surface is in each band, from blue to shortwave infrared: water is dark everywhere, plants are
-  dark in red and bright in near infrared, soil and built-up areas grow brighter towards the
-  shortwave infrared. The library keeps signatures by name and colour, and classifies an image
-  with them without drawing anything:
-  1. Pick the image in step 1 (a Sentinel-2 or Landsat download from 1 Data works as it is; the
-     bands are matched by name or wavelength — Blue, Red, NIR, SWIR1, B04, B8A, nir08… — and
-     values stored as reflectance × 10,000 are read as reflectance).
-  2. Tick the classes to look for. The chart shows their spectra: classes whose lines lie close
-     together will be mixed up.
-  3. Choose **Spectral angle (SAM)**, which compares the shape of the spectra so shade and
-     brightness don't matter (best to start with), or **Minimum distance**, which compares the
-     reflectance itself (tells dark water from bright sand, but shadows matter). With SAM,
-     **Leave unclassified beyond** an angle (8–15° is usual) leaves pixels like no signature
-     black, to show what the library is missing.
-  4. **Classify with library**: the class map is named and coloured by the signatures, with each
-     class's share of the image.
+- **Spectral library (no training).** A spectral signature is how a kind of surface looks to a
+  satellite: its reflectance in each band from blue to shortwave infrared (water is dark
+  everywhere, plants are dark in red and bright in near infrared, soil and built-up areas grow
+  brighter towards the shortwave infrared), its radar backscatter, and how both change through
+  the year. The library keeps signatures by name, colour and **Level 1 class** (Forest,
+  Agriculture, Grassland / shrubland, Wetland, Water, Built-up, Barren, Other), and classifies an
+  image with them without drawing anything:
+  1. Pick the image in step 1. Bands are read by name or wavelength: Blue, Red, NIR, SWIR1,
+     B04, B8A, nir08 for optical bands (stored as reflectance × 10,000 they are read as
+     reflectance); VV, VH (C-band, Sentinel-1) and HH, HV (L-band, ALOS-2 PALSAR, NISAR) for radar,
+     in dB (`VV dB`), as linear power or as PALSAR's numbers (turned to dB, and said); elevation,
+     slope, LST and the Satellite Embedding's A00–A63. The card says what the image gives.
+  2. Tick the classes to look for, one by one or a whole Level 1 class at once. The chart shows
+     the ticked signatures' **Spectrum**, or an index or radar band **Through the year**: classes
+     whose lines lie close together will be mixed up.
+  3. Under **Compare**, tick what to compare: **Optical bands**, **Radar**, **Indices**,
+     **Temporal metrics** and **Other** values. The defaults are optical bands and radar for one
+     date, and radar, indices and temporal metrics for a time series. **Indices** lists them all:
+     the optical ones of the GEE LULC Toolkit (NDVI, GNDVI, EVI, EVI2, SAVI, MSAVI, OSAVI, ARVI,
+     VARI, GCVI, NDWI, MNDWI, NDMI, AWEI_NSH, AWEI_SH, WRI, NDBI, UI, IBI, BSI, NBR, the
+     tasselled cap's TCB, TCG and TCW, and the red-edge NDRE1, NDRE2 and CIre) and the radar ones
+     (VH/VV and HV/HH in dB, RVI of C- and L-band, RFDI, NDPI), worked out from each period's
+     bands; a few that tell land covers apart best are ticked to begin with (NDVI, NDWI, MNDWI,
+     NDMI, NDBI, BSI, NBR, VH/VV, RVI, HV/HH, RFDI). Ticking every vegetation index weighs
+     vegetation many times over, so tick few.
+  4. Choose how: **Automatic** (the default), **Spectral angle (SAM)**, which compares the shape
+     of optical spectra so shade and brightness don't matter, or **Standardized distance**, which
+     counts each feature's difference in its spread within a class — from the training pixels a
+     signature was saved from, else a typical one (0.03 of reflectance, 1.5 dB of backscatter,
+     0.08 of NDVI…) — so reflectance, decibels and indices weigh alike. **Leave unclassified
+     beyond** an angle (8–15°) or a distance (3 spreads) leaves pixels like no signature black,
+     to show what the library is missing.
+  5. Choose the **Map**: **Level 2** (each signature a class), **Level 1** (their Level 1
+     classes) or **Both** (two maps). **Confidence layer** adds how much nearer the best class was
+     than the next (0–100): low values show where to check or add training. **Refine with a
+     random forest** trains a random forest on the most certain pixels of each class (up to
+     1,500 each), from every feature compared, and classifies the image again: usually the most
+     accurate, as it learns the image's own spread of each class.
+  6. **Classify with library**: the class map is named and coloured by the signatures, with each
+     class's share of the image (and each Level 1 class's).
 
   **Time series, indices and temporal metrics.** Many covers look alike on one date and differ
-  through the year: rice is flooded in July, green in September and harvested in November;
-  evergreen forest stays green; deciduous forest browns in the dry season; dry-season rice is
-  green in February. A signature can hold, for each date or season, the **bands**' reflectance,
-  spectral **indices** (NDVI, NDWI, MNDWI, NDBI, NBR, SAVI, EVI, worked out from the bands where
-  a period has them) and each index's **temporal metrics** through the year (maximum, minimum,
-  mean, amplitude and standard deviation). Under **Compare**, tick what to compare: bands for
-  one date (the default there), indices and temporal metrics for a time series of three periods
-  or more (the default there). The card says what the image gives (its periods and how many
-  band, index and metric features). A time series is read from its band names: RS Lab's
-  **multi-season stack** (1 Data: `dry1_Red`, `wet_NDVI`, … for Dec–Feb, Mar–May and Jun–Oct)
-  works as it is; so does a stack of dates or months named like `2026-03-15_B04`,
-  `NDVI_2026-03`, `NDVI_Mar` or `September_EVI`. Any date in a month counts as that month, of any
-  year, so a signature saved one year fits the next, and monthly values give the seasons too.
-  **Automatic** compares bands by spectral angle and indices or metrics by minimum distance
-  (the root mean square difference). The chart shows the ticked signatures' **Spectrum** or
-  an index **Through the year**.
+  through the year: rice is flooded in July (dark to radar, low NDVI), green in September and
+  harvested in November; evergreen forest stays green; deciduous forest browns in the dry season;
+  dry-season rice is green in February. A signature can hold, for each date or season, bands,
+  radar and indices, and the **temporal metrics** of each index and radar band through the
+  year: maximum, minimum, mean, amplitude, standard deviation, and from five periods up the 20th
+  and 80th percentiles. A time series is read from its band names: RS Lab's **multi-season
+  stack** (1 Data: `dry1_Red`, `wet_NDVI`, … for Dec–Feb, Mar–May and Jun–Oct) works as it is;
+  so does a stack of dates or months named like `2026-03-15_B04`, `NDVI_2026-03`, `VH_dB_Jul`,
+  `NDVI_Mar` or `September_EVI`, and a stack of temporal metrics such as the GEE LULC Toolkit's
+  (`blue_p20`, `NDVI_stdDev`). Any date in a month counts as that month, of any year, so a
+  signature saved one year fits the next, and monthly values give the seasons too.
 
-  The library starts with **starter** signatures (water, turbid water, forest, green rice,
-  flooded paddy, shrub/grassland, bare soil, built-up, sand, cloud): typical reflectance of
-  Cambodia's lowlands in six bands, and a year of monthly NDVI for the covers that differ by
-  season (water, forest, shrub/grassland, built-up, deciduous forest, tree plantation (rubber,
-  cashew), wet-season, dry-season and double-crop rice, upland crop (cassava), seasonally
-  flooded), meant to get you going. Signatures from your own image fit it
-  far better — season, haze and sensor all shift a spectrum — so under **Add signatures from your
-  image**: **Save training classes** saves each class of the training polygons (step 4) with its
-  mean spectrum; **Save profile points** saves the mean of the spectral profile's points on the
-  image (Identify a pixel to add one) under the class name typed. A saved signature with a
-  starter's name takes its place. **Export CSV…** saves the library (name, colour, source and a
-  column a band) to keep or share, and **Import CSV…** reads one back, or a table of your own
-  (band columns named Blue, Green, Red, NIR, SWIR1, SWIR2 or B02, B03…). On the desktop the
-  library is kept in KHGIS's data folder for every project; in the browser it lasts until the
-  page closes, so export it. Commands: `raster.signatureLibrary` and `raster.classifyLibrary`.
+  The library starts with **starter** signatures, typical values for Cambodia's lowlands written
+  to get you going, not measured: water, turbid water, forest, deciduous forest, tree plantation
+  (rubber, cashew), green rice, flooded paddy, shrub/grassland, bare soil, built-up, sand and
+  cloud with reflectance in six bands and C- and L-band backscatter; and a year of monthly NDVI
+  (and Sentinel-1 VH for rice, water, forest, built-up and seasonally flooded land) for the
+  covers that differ by season, with wet-season, dry-season and double-crop rice, upland crop
+  (cassava) and seasonally flooded land too. Signatures from your own image fit it far better —
+  season, haze and sensor all shift a spectrum — so under **Add signatures from your image**:
+  **Save training classes** saves each class of the training polygons (step 4) with its mean and
+  spread in every feature the image gives; **Save profile points** saves the mean of the spectral
+  profile's points on the image (Identify a pixel to add one) under the class name typed, in the
+  **Level 1** class chosen (else read from the name: rice and paddy are Agriculture, …). A saved
+  signature with a starter's name takes its place. **Export CSV…** saves the library (name,
+  colour, group, source, a column a feature and `±` columns for the spreads) to keep or share,
+  and **Import CSV…** reads one back, or a table of your own (feature columns named Blue, Red,
+  NIR, SWIR1, VV, VH, B02, wet_NDVI, m03:ndvi…). On the desktop the library is kept in KHGIS's
+  data folder for every project; in the browser it lasts until the page closes, so export it.
+  Commands: `raster.signatureLibrary` and `raster.classifyLibrary`.
 - Supervised, trained from polygons you draw (**Create training layer**, then Toggle Editing and
   Add Polygon Feature; when the polygon is finished, type its class in the form's name box) or **from a land cover map** (WorldCover or Esri
   downloaded in 1 Data): Random Forest (with each band's importance), k-Nearest Neighbours,
