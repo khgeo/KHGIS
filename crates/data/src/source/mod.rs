@@ -34,6 +34,7 @@ pub mod parquet;
 pub mod pgconn;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod postgis;
+pub mod read_budget;
 pub mod remote;
 pub mod sdefile;
 #[cfg(not(target_arch = "wasm32"))]
@@ -106,15 +107,14 @@ impl Family {
 }
 
 /// File types read through a provider.
-pub const EXTENSIONS: &[&str] = &["gpkg", "parquet", "geoparquet", "fgb", "las", "laz"];
+pub const EXTENSIONS: &[&str] = &crate::formats::ExtensionList::Source.extensions::<{ crate::formats::ExtensionList::Source.count() }>();
 
 /// The most features one read returns, whatever the request asks for. A whole read of a source
-/// read a chunk at a time is bounded by [`MAX_READ_BYTES`] instead.
+/// read a chunk at a time is bounded by [`read_budget::bytes`] instead.
 pub const MAX_LIMIT: usize = if cfg!(target_arch = "wasm32") { 500_000 } else { 2_000_000 };
 
-/// The most memory a whole read may hold of a source that can be read a chunk at a time
-/// ([`FeatureSource::visits_chunks`]): its features' storage, as [`chunk_memory::features_bytes`]
-/// counts it.
+/// The automatic ceiling and the fallback when physical memory is unknown, in bytes. The actual
+/// cap for a complete chunked feature read is [`read_budget::bytes`].
 pub const MAX_READ_BYTES: u64 = if cfg!(target_arch = "wasm32") { 1 << 30 } else { 4 << 30 };
 
 /// The chunk size a whole read asks for; each chunk is moved into the dataset as it comes.
@@ -207,7 +207,7 @@ impl SourceInfo {
 /// The note of some columns a reader left out, counting them and naming the first 12 with their
 /// kind ("photo (binary)"): `what` says it for one column, then for several. `None` when there
 /// are none.
-pub(crate) fn columns_note(cols: &[(String, String)], what: [&str; 2]) -> Option<String> {
+pub(crate) fn columns_note(cols: &[(String, String)], what: [&str; 2]) -> Option<crate::loss::Note> {
     const NAMED: usize = 12;
     let [one, several] = what;
     let n = cols.len();
@@ -218,7 +218,10 @@ pub(crate) fn columns_note(cols: &[(String, String)], what: [&str; 2]) -> Option
     };
     let named: Vec<String> = cols.iter().take(NAMED).map(|(name, kind)| format!("{name} ({kind})")).collect();
     let more = if n > NAMED { format!(" and {} more", n - NAMED) } else { String::new() };
-    Some(format!("{n} column{} {what}: {}{more}", if n == 1 { "" } else { "s" }, named.join(", ")))
+    Some(crate::loss::Note::loss(
+        crate::loss::LossCode::DroppedColumn,
+        format!("{n} column{} {what}: {}{more}", if n == 1 { "" } else { "s" }, named.join(", ")),
+    ))
 }
 
 /// A read: the features intersecting `extent` (longitude/latitude; `None` = all), at most `limit`.
@@ -470,11 +473,8 @@ pub fn not_utf8_note(fields: &[crate::Field], counts: &[usize], encoding: &str) 
         return None;
     }
     // A GeoPackage's text is UTF-8 by its standard: no file chooses another.
-    let (encoding, cause) = if encoding == GEOPACKAGE_TEXT {
-        ("UTF-8", "a GeoPackage holds its text in UTF-8".to_string())
-    } else {
-        (encoding, crate::dbf::cause(encoding))
-    };
+    let (encoding, cause) =
+        if encoding == GEOPACKAGE_TEXT { ("UTF-8", "a GeoPackage holds its text in UTF-8") } else { (encoding, crate::dbf::ENCODING_HINT) };
     let what = if total == 1 {
         format!("1 text value isn't valid {encoding} and was")
     } else {
@@ -492,6 +492,18 @@ pub fn not_utf8_note(fields: &[crate::Field], counts: &[usize], encoding: &str) 
 /// whole numbers past 2^53 to the nearest decimal number a Double field holds. Names the first five
 /// fields. `None` when there were none.
 pub fn rounded_dates_note(fields: &[crate::Field], counts: &[usize]) -> Option<crate::loss::Note> {
+    rounded_note(fields, counts, ("date-time", "date-times"))
+}
+
+/// [`rounded_dates_note`], for a reader whose serial dates may be kept as text (a time without a
+/// day): said as date or time values when a counted field isn't a date-time field.
+pub(crate) fn rounded_serials_note(fields: &[crate::Field], counts: &[usize]) -> Option<crate::loss::Note> {
+    let date_times = fields.iter().zip(counts).all(|(f, n)| *n == 0 || f.ty == crate::FieldType::DateTime);
+    rounded_note(fields, counts, if date_times { ("date-time", "date-times") } else { ("date or time value", "date or time values") })
+}
+
+/// [`rounded_dates_note`], its date-times called by `noun` (one, many).
+fn rounded_note(fields: &[crate::Field], counts: &[usize], noun: (&str, &str)) -> Option<crate::loss::Note> {
     let total: usize = counts.iter().sum();
     if total == 0 {
         return None;
@@ -512,7 +524,7 @@ pub fn rounded_dates_note(fields: &[crate::Field], counts: &[usize]) -> Option<c
             )
         }
         _ => {
-            let what = if total == 1 { "1 date-time was".to_string() } else { format!("{total} date-times were") };
+            let what = if total == 1 { format!("1 {} was", noun.0) } else { format!("{total} {} were", noun.1) };
             format!(
                 "{what} rounded to the microsecond, as more digits than that aren't kept, in {}",
                 crate::io::named_fields(fields, counts)
@@ -520,6 +532,20 @@ pub fn rounded_dates_note(fields: &[crate::Field], counts: &[usize]) -> Option<c
         }
     };
     Some(crate::loss::Note::loss(crate::loss::LossCode::ChangedRounded, text))
+}
+
+/// What a read proves about its window's positions in the layer.
+#[derive(Clone, Copy)]
+pub enum WindowRowOrder {
+    /// The read returned every feature in layer order.
+    WholeLayer,
+    /// IDs are increasing and are the zero-based layer positions plus this first ID.
+    IdsStartingAt(u64),
+}
+
+/// A view containing the file prefix can prove its record ids are dense row numbers.
+fn dense_one_based_prefix(rows: &[Feature]) -> Option<WindowRowOrder> {
+    rows.iter().enumerate().all(|(i, row)| row.id == i as u64 + 1).then_some(WindowRowOrder::IdsStartingAt(1))
 }
 
 /// A vector data source read in place.
@@ -589,6 +615,13 @@ pub trait FeatureSource: Send + Sync {
         let in_own = req.own.is_some_and(|(crs, _)| crs == self.coord_crs());
         self.visit_chunks(if in_own { None } else { req.extent }, bytes, visit)
     }
+    /// Whether [`FeatureSource::visit_request_chunks`] narrows a box in the source's own system
+    /// itself (an index read by that box, as a Shapefile's), rather than visiting every feature:
+    /// a caller sampling a view walks the request only where this costs no more than the extent.
+    /// Not [`FeatureSource::reads_own_box`], which is about `read` and is true for more sources.
+    fn walks_own_box(&self) -> bool {
+        false
+    }
     fn info(&self) -> &SourceInfo;
     /// The coordinate system of the features it gives: a file read in place gives them as the file
     /// holds them, in its own system (Shapefile, GeoPackage, FlatGeobuf, GeoParquet, GeoJSON); a
@@ -603,11 +636,26 @@ pub trait FeatureSource: Send + Sync {
     /// ([`Request::own`]) tests its features against that box (a file read in place, PostGIS), so
     /// a map in that system keeps its window in map units for it. A complete visit does so only
     /// where the source says so through [`FeatureSource::visit_request_chunks`]. A source that reads by the longitude/latitude extent
-    /// whatever it is given (another database, a service, a converted copy) says no: its window is
+    /// whatever it is given (another database, a service) says no: its window is
     /// kept in longitude/latitude, as it reads.
     fn reads_own_box(&self) -> bool {
         false
     }
+    /// Bounds in the source's own coordinates for a complete extent read, when supported.
+    fn complete_extent_bounds(&self) -> Option<Extent> {
+        None
+    }
+    /// Reads every match in source order and retains rows without geometry for the caller's
+    /// diagnostics. A reader must refuse an oversized read instead of returning a sample.
+    fn read_complete_extent(&self, _req: &Request) -> Result<Batch> {
+        Err(DataError::Unsupported("a complete read by extent from this source".into()))
+    }
+    /// The window's ordering, when it proves the positions of its rows in the whole layer.
+    /// Physical record positions alone are insufficient when earlier records can be skipped.
+    fn window_row_order(&self, _batch: &Batch) -> Option<WindowRowOrder> {
+        None
+    }
+
     /// The encoding the source's text values are read in, for the notice of those that aren't
     /// valid in it ([`not_utf8_note`]).
     fn text_encoding(&self) -> &'static str {
@@ -629,9 +677,10 @@ pub trait FeatureSource: Send + Sync {
     fn field_range(&self, _field: &str) -> Option<(f64, f64)> {
         None
     }
-    /// Whether the source holds more features than the `n` read, asked of it when its count
-    /// ([`SourceInfo::count`]) may be wrong and it can tell without reading them all (a
-    /// GeoPackage's kept count, #2898); `None` when its count is taken as it is, or it can't tell.
+    /// Whether the source holds more features than the `n` read, where it can tell without reading
+    /// them all and its [`SourceInfo::count`] may be wrong (a GeoPackage's kept count, #2898).
+    /// Asked of every source by `SourceLayer::holds_only`; `None` when its count is taken as it
+    /// is, or it can't tell.
     fn holds_more_than(&self, _n: u64) -> Option<bool> {
         None
     }
@@ -688,13 +737,24 @@ pub trait FeatureSource: Send + Sync {
     fn remote(&self) -> Option<std::sync::Arc<remote::Remote>> {
         None
     }
+    /// Keeps only the fields `names` names, in that order, leaving the others unread, for a source
+    /// that can (a Parquet table, #3539): `false` for one that reads them all.
+    fn keep_fields(&mut self, _names: &[String]) -> Result<bool> {
+        Ok(false)
+    }
 }
 
 /// Opens a file through its provider. `layer` names a table in a GeoPackage (default: the first).
 pub fn open_path(path: &Path, layer: Option<&str>) -> Result<Box<dyn FeatureSource>> {
+    open_path_for_fields(path, layer, &[])
+}
+
+/// Opens a linked file. GeoJSON reads properties by name and presents the saved names first.
+/// Formats with a declared column order retain that order.
+pub fn open_path_for_fields(path: &Path, layer: Option<&str>, saved: &[crate::Field]) -> Result<Box<dyn FeatureSource>> {
     let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("layer").to_string();
     match ext(path).as_str() {
-        "parquet" | "geoparquet" => Ok(Box::new(parquet::ParquetSource::open_path(path, &name)?)),
+        "parquet" | "geoparquet" => parquet::open_any_path(path, &name),
         "fgb" => Ok(Box::new(fgb::FgbSource::open_path(path, &name)?)),
         "las" | "laz" => Ok(Box::new(lidar::LidarSource::open_path(path, &name)?)),
         #[cfg(not(target_arch = "wasm32"))]
@@ -702,12 +762,12 @@ pub fn open_path(path: &Path, layer: Option<&str>) -> Result<Box<dyn FeatureSour
         // Only large GeoJSON files are read in place (see `geojson`); `is_source_name` leaves
         // them out.
         #[cfg(not(target_arch = "wasm32"))]
-        "geojson" | "json" => Ok(Box::new(geojson::GeoJsonSource::open_path(path, &name)?)),
+        "geojson" | "json" => Ok(Box::new(geojson::GeoJsonSource::open_path_for_fields(path, &name, saved)?)),
         // Only large Shapefiles are read in place (see `shp`); `is_source_name` leaves them out.
         #[cfg(not(target_arch = "wasm32"))]
         "shp" => Ok(Box::new(shp::ShpSource::open_path(path, &name)?)),
         other => {
-            let _ = layer;
+            let _ = (layer, saved);
             Err(DataError::Unsupported(other.to_string()))
         }
     }
@@ -734,7 +794,7 @@ pub fn open_shared(file_name: &str, bytes: std::sync::Arc<Vec<u8>>, layer: Optio
     let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("layer").to_string();
     let bytes = Shared(bytes);
     match ext(path).as_str() {
-        "parquet" | "geoparquet" => Ok(Box::new(parquet::ParquetSource::open_shared(bytes, &name)?)),
+        "parquet" | "geoparquet" => parquet::open_any_shared(bytes, &name),
         "fgb" => Ok(Box::new(fgb::FgbSource::open_shared(bytes, &name)?)),
         "las" | "laz" => Ok(Box::new(lidar::LidarSource::open_bytes(bytes.as_ref(), &name)?)),
         // The desktop reads GeoPackages with SQLite (and its R-tree); the browser, which has no
@@ -811,6 +871,42 @@ pub fn open_url_blocking(url: &str) -> Result<Box<dyn FeatureSource>> {
     remote::drive_blocking(file, std::sync::Arc::new(move || open_file_now(f.clone())))
 }
 
+/// What reads a Parquet table by its web address, by range with only the columns `fields` names
+/// ([`parquet::read_table_now`], #3539), and the file it reads.
+type TableWork = std::sync::Arc<dyn Fn() -> Result<Option<(Dataset, ReadReport)>> + Send + Sync>;
+fn table_work(url: &str, fields: Option<Vec<String>>) -> (std::sync::Arc<remote::Remote>, TableWork) {
+    let file = remote::file(url);
+    let (f, name) = (file.clone(), url_name(file.url()));
+    (
+        file,
+        std::sync::Arc::new(move || {
+            // Caught on the desktop wherever a round runs (the read's thread, or a fetch's): a bug must
+            // not leave its read waiting forever, so it ends the read with the bug's message. A round
+            // that asked for parts before it panicked has those fetched first, and a later round
+            // ends the read. The browser's build aborts on a panic, so nothing is caught there.
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| parquet::read_table_now(&f, &name, fields.as_deref())))
+                .unwrap_or_else(|payload| Err(crate::DataError::Format(crate::incident::bug("Reading the table", payload.as_ref()))))
+        }),
+    )
+}
+
+/// A Parquet table by its web address, read by range with only the columns `fields` names
+/// ([`parquet::read_table_now`], #3539). As [`remote::drive`] runs it, the first read (parts
+/// already fetched decoded) is on the caller's thread, and the reads after it as the fetches land.
+/// A read's decode runs to its end once started: a `remote::Still` stops only the fetches between
+/// reads. `done` gets `None` for a file with a geometry column.
+pub fn read_table_url(url: &str, fields: Option<Vec<String>>, done: Box<dyn FnOnce(Result<Option<(Dataset, ReadReport)>>) + Send>) {
+    let (file, work) = table_work(url, fields);
+    remote::drive(file, work, done);
+}
+
+/// [`read_table_url`], waiting for it: `None` for a file with a geometry column.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_table_url_blocking(url: &str, fields: Option<Vec<String>>) -> Result<Option<(Dataset, ReadReport)>> {
+    let (file, work) = table_work(url, fields);
+    remote::drive_blocking(file, work)
+}
+
 /// What a [`query_url`] read: the fields (the file's, then the nested columns asked for) and the
 /// rows.
 pub type Queried = (Vec<crate::Field>, Batch);
@@ -818,6 +914,10 @@ pub type Queried = (Vec<crate::Field>, Batch);
 fn query_now(file: &std::sync::Arc<remote::Remote>, columns: &[String], req: &Request) -> Result<Queried> {
     let cols: Vec<&str> = columns.iter().map(String::as_str).collect();
     let src = parquet::ParquetSource::open_remote(file.clone(), &url_name(file.url()))?.with_columns(&cols).exact();
+    // A caller takes the rows' places for longitude/latitude, and has no notices.
+    if let Some(why) = src.refusal() {
+        return Err(DataError::Format(format!("GeoParquet: {why}")));
+    }
     let batch = src.read(req)?;
     Ok((src.info().fields.clone(), batch))
 }
@@ -912,6 +1012,10 @@ impl FeatureSource for Fetching {
         self.0.holds_more_than(n)
     }
 
+    fn window_row_order(&self, batch: &Batch) -> Option<WindowRowOrder> {
+        self.0.window_row_order(batch)
+    }
+
     fn says_unplaced_at_open(&self) -> bool {
         self.0.says_unplaced_at_open()
     }
@@ -930,11 +1034,11 @@ pub fn layers(path: &Path) -> Result<Vec<String>> {
     }
 }
 
-/// Reads a whole source into a dataset: a chunk at a time up to [`MAX_READ_BYTES`] where the
+/// Reads a whole source into a dataset: a chunk at a time up to [`read_budget::bytes`] where the
 /// source can, otherwise in one read up to [`MAX_LIMIT`]. A larger source, or an incomplete read,
 /// is refused.
 pub fn materialize(src: &dyn FeatureSource) -> Result<(Dataset, ReadReport)> {
-    materialize_within(src, MAX_READ_BYTES, None)
+    materialize_within(src, None)
 }
 
 /// [`materialize`] for a caller that can hold only `budget` bytes of features: a larger source is
@@ -957,25 +1061,78 @@ pub fn materialize_up_to(src: &dyn FeatureSource, budget: u64, refusal: &str) ->
             info.name
         )));
     }
-    materialize_within(src, budget, Some(refusal))
+    materialize_within(src, Some((budget, refusal)))
 }
 
-/// [`materialize`], with `budget` bytes for a source read a chunk at a time. `refusal`, given by a
-/// caller held to the budget, is the error for a source over it: then a source that can only be
-/// walked by extent is walked too, and one read at once is measured against the budget.
-fn materialize_within(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> Result<(Dataset, ReadReport)> {
-    let info = src.info();
-    let batch = if src.visits_chunks() || (refusal.is_some() && src.visits_extent_chunks()) {
-        read_chunks(src, budget, refusal)?
+/// A complete read. A caller's own limit includes its refusal text and covers sources that can
+/// only be walked by extent, and sources that must be measured after a read at once.
+fn materialize_within(src: &dyn FeatureSource, limit: Option<(u64, &str)>) -> Result<(Dataset, ReadReport)> {
+    let (batch, held) = if src.visits_chunks() || (limit.is_some() && src.visits_extent_chunks()) {
+        let (budget, refusal) = match limit {
+            Some((budget, refusal)) => (budget, Some(refusal)),
+            None => (read_budget::bytes(), None),
+        };
+        let (batch, held) = read_chunks(src, budget, refusal)?;
+        (batch, Some(held))
     } else {
         let batch = read_at_once(src)?;
-        if let Some(refusal) = refusal
-            && chunk_memory::features_bytes(&batch.features) as u64 > budget
+        if let Some((budget, refusal)) = limit
+            && (chunk_memory::features_bytes(&batch.features).max(crate::Features::held_bytes_for_rows(&batch.features)) as u64) > budget
         {
             return Err(DataError::Format(refusal.to_string()));
         }
-        batch
+        (batch, None)
     };
+    materialize_batch(src, batch, held)
+}
+
+/// Reads every matching feature and any rows without geometry, within the row and memory caps.
+/// An extent read can refuse a request a chunked whole read could satisfy: it has a row cap
+/// and holds read buffers across groups. On a source that can be walked, retry with the
+/// whole reader and its memory budget. Cancellation stops either path.
+pub fn materialize_extent(src: &std::sync::Arc<dyn FeatureSource>, req: &Request) -> Result<(Dataset, ReadReport)> {
+    match materialize_bounded_extent(src, req) {
+        Err(error) if src.visits_chunks() && !matches!(error, DataError::Cancelled) => {
+            crate::progress::check()?;
+            materialize(src.as_ref())
+        }
+        result => result,
+    }
+}
+
+fn materialize_bounded_extent(src: &std::sync::Arc<dyn FeatureSource>, req: &Request) -> Result<(Dataset, ReadReport)> {
+    let budget = read_budget::bytes();
+    #[cfg(not(target_arch = "wasm32"))]
+    let batch = if let Some(file) = src.remote() {
+        let (src, req) = (src.clone(), *req);
+        let probe = crate::progress::current();
+        remote::drive_blocking(
+            file,
+            std::sync::Arc::new(move || {
+                // A range can resume the read on the fetcher's thread.
+                let _progress = crate::progress::install(probe.clone());
+                src.read_complete_extent(&req)
+            }),
+        )?
+    } else {
+        src.read_complete_extent(req)?
+    };
+    #[cfg(target_arch = "wasm32")]
+    let batch = src.read_complete_extent(req)?;
+    if !batch.complete || batch.features.len() > MAX_LIMIT {
+        return Err(DataError::Format(format!("{}: the requested area exceeds the {MAX_LIMIT} feature read limit", src.info().name)));
+    }
+    if chunk_memory::features_bytes(&batch.features).max(crate::Features::held_bytes_for_rows(&batch.features)) as u64 > budget {
+        return Err(DataError::Format(format!(
+            "{}: the requested area exceeds the feature memory budget; use a smaller clip area",
+            src.info().name
+        )));
+    }
+    materialize_batch(src.as_ref(), batch, None)
+}
+
+fn materialize_batch(src: &dyn FeatureSource, batch: Batch, held: Option<crate::Features>) -> Result<(Dataset, ReadReport)> {
+    let info = src.info();
     let Batch { features, skipped, unread_dates, rounded_dates, null_text, notes, not_utf8, .. } = batch;
     let mut ds = Dataset::new(info.name.clone(), info.geometry_type, info.fields.clone());
     ds.crs = info.coordinate_system();
@@ -984,7 +1141,16 @@ fn materialize_within(src: &dyn FeatureSource, budget: u64, refusal: Option<&str
     // Define Projection unable to place them.
     ds.crs_incomplete = src.lost_to_crs();
     ds.zm_dropped = info.zm_dropped;
-    ds.features = features.into();
+    ds.features = match held {
+        Some(held) => held,
+        None => {
+            let width = features.iter().map(|f| f.attrs.len()).max().unwrap_or(0);
+            let mut held = crate::Features::default();
+            held.try_extend_read(features, width)
+                .map_err(|_| DataError::Format(format!("{}: not enough memory to read the whole layer", info.name)))?;
+            held
+        }
+    };
     // Held as the source gives its features, in its own system.
     ds.held_in = src.coord_crs();
     let rounded = rounded_dates_note(&info.fields, &rounded_dates);
@@ -1004,7 +1170,7 @@ fn materialize_within(src: &dyn FeatureSource, budget: u64, refusal: Option<&str
     report.messages.extend(notes.prefixed(&info.name));
     report.messages.extend(not_utf8.into_iter().map(|n| n.prefixed(&info.name)));
     if ds.geometry_type == GeometryType::None
-        && let Some(g) = ds.features.iter().find_map(|f| f.geometry.as_ref())
+        && let Some(g) = ds.features.rows().find_map(|f| f.geometry())
     {
         ds.geometry_type = g.kind();
     }
@@ -1048,14 +1214,21 @@ fn read_at_once(src: &dyn FeatureSource) -> Result<Batch> {
 /// Every feature of a source that can be read a chunk at a time, with the rows it skipped and the
 /// values it counted, refusing the source once its features would hold more than `budget` bytes,
 /// with the error `refusal` when given.
-fn read_chunks(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> Result<Batch> {
+fn read_chunks(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> Result<(Batch, crate::Features)> {
     let info = src.info();
     let row_bytes = std::mem::size_of::<Feature>() as u64;
     let too_large = || {
         DataError::Format(match refusal {
             Some(refusal) => refusal.to_string(),
             None => {
-                format!("{}: the layer needs more than the {} MiB a whole read may hold: clip or filter it first", info.name, budget >> 20)
+                let change = if cfg!(target_arch = "wasm32") {
+                    "Settings › Performance › Whole-Read Memory"
+                } else {
+                    "Settings › Performance › Whole-Read Memory, CLI --read-budget-mib, or Python Session(read_budget_mib=…)"
+                };
+                let mib = 1 << 20;
+                let limit = if budget.is_multiple_of(mib) { format!("{} MiB", budget / mib) } else { format!("{budget} bytes") };
+                format!("{}: the whole-read budget is {limit}. Clip or filter it first, or change the cap in {change}.", info.name)
             }
         })
     };
@@ -1065,26 +1238,30 @@ fn read_chunks(src: &dyn FeatureSource, budget: u64, refusal: Option<&str>) -> R
     if info.count.is_some_and(|n| n.saturating_mul(row_bytes) > budget) {
         return Err(too_large());
     }
-    let mut features: Vec<Feature> = Vec::new();
+    // Each chunk is kept as columns as it comes (#2431), so the rows a chunk was read as are freed
+    // before the next is read, and the layer is never held as rows and columns at once.
+    let mut features = crate::Features::default();
     let mut held = 0u64;
-    let batch = src.visit_chunks(None, READ_CHUNK_BYTES, &mut |chunk| {
-        held = chunk.iter().fold(held, |n, f| n.saturating_add(chunk_memory::feature_bytes(f) as u64));
+    let chunk_bytes = READ_CHUNK_BYTES.min(usize::try_from(budget).unwrap_or(usize::MAX)).max(1);
+    let batch = src.visit_chunks(None, chunk_bytes, &mut |chunk| {
+        let old_width = features.width();
+        let width = chunk.iter().map(|f| f.attrs.len()).fold(old_width, usize::max);
+        let cell_bytes = size_of::<crate::Value>() as u64;
+        // Existing rows gain padding when a later batch widens the table. New rows may
+        // need padding even when the width stays the same.
+        let widened = (features.len() as u64).saturating_mul((width - old_width) as u64);
+        held = chunk.iter().fold(held.saturating_add(widened.saturating_mul(cell_bytes)), |n, f| {
+            let pad = ((width - f.attrs.len()) as u64).saturating_mul(cell_bytes);
+            n.saturating_add(chunk_memory::feature_bytes(f) as u64).saturating_add(pad)
+        });
         let needed = features.len().saturating_add(chunk.len());
-        if needed > features.capacity() {
-            // Grow by doubling, but never past what the budget leaves for the rows.
-            let room = usize::try_from(budget.saturating_sub(held) / row_bytes).unwrap_or(usize::MAX);
-            let grown = needed.max(features.capacity().saturating_mul(2)).min(room);
-            if grown < needed {
-                return Err(too_large());
-            }
-            features.try_reserve_exact(grown - features.len()).map_err(|_| no_memory())?;
-        } else if held.saturating_add((features.capacity() as u64).saturating_mul(row_bytes)) > budget {
+        if held.saturating_add((needed as u64).saturating_mul(row_bytes)) > budget {
             return Err(too_large());
         }
-        features.extend(chunk);
+        features.try_extend_read(chunk, width).map_err(|_| no_memory())?;
         Ok(())
     })?;
-    Ok(Batch { features, ..batch })
+    Ok((Batch { features: Vec::new(), ..batch }, features))
 }
 
 /// The geometry type of a source that doesn't declare one, from its first feature.

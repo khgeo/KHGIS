@@ -4,7 +4,7 @@
 use std::collections::{BinaryHeap, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
-use rustgis_data::{Dataset, Feature, Geometry};
+use rustgis_data::{Dataset, Geometry};
 use rustgis_geom::{Coord, EARTH_RADIUS_M, WGS84_MIN_RADIUS_M, haversine_m, wgs84_distance_m};
 
 /// A shortest route: its path, length in metres, cost, and the line rows it uses.
@@ -105,7 +105,7 @@ impl Network {
         for (i, r) in rows.iter().enumerate() {
             crate::control::check()?;
             crate::control::reached(i);
-            let Some(line @ Geometry::Line(held)) = ds.features.get(*r).and_then(|f| f.geometry.as_ref()) else { continue };
+            let Some(line @ Geometry::Line(held)) = ds.features.geometry(*r) else { continue };
             // A cost multiplies each edge's length; no value means 1, and zero or less closes the
             // line (impassable).
             let weight = match cost_field.map(|fi| ds.value(*r, fi).as_f64()) {
@@ -171,7 +171,7 @@ impl Network {
 const GRAPH_CACHE_BYTES: usize = 256 << 20;
 
 struct CachedNetwork {
-    features: Weak<Vec<Feature>>,
+    features: Weak<rustgis_data::Table>,
     /// The system the rows held their coordinates in, and the datum grids there were, when the
     /// graph was built: a relabel (Define Projection keeps the rows) or a grid downloaded since
     /// gives another graph from the same rows.
@@ -876,8 +876,8 @@ pub fn random_points(ds: &Dataset, rows: &[usize], per: usize, seed: u64) -> Vec
             break;
         }
         crate::control::reached(i);
-        let Some(Geometry::Polygon(polys)) = ds.features.get(*r).and_then(|f| f.geometry.as_ref()) else { continue };
-        let e = ds.features.get(*r).and_then(|f| f.geometry.as_ref()).map(|g| g.extent()).unwrap_or_default();
+        let Some(Geometry::Polygon(polys)) = ds.features.geometry(*r) else { continue };
+        let e = ds.features.geometry(*r).map(|g| g.extent()).unwrap_or_default();
         if !usable_polygon_extent(e) {
             continue;
         }
@@ -977,9 +977,10 @@ pub struct Similarity {
 
 /// Rows ranked by how close their numeric attributes are to a row's (z-scored Euclidean
 /// distance over `fields`), nearest first, excluding the row itself. Counts progress and checks
-/// Cancel between rows and within wide vectors. The stable library sort is one indivisible step,
-/// checked immediately before and after; equal-distance rows keep their original order.
-/// Non-finite standardization statistics are refused before ranking any candidates.
+/// Cancel between rows and within wide vectors. Only the `n` nearest so far are kept (a heap of
+/// `n` entries however many rows the layer has; `data.similar` takes `n` up to 1,000); sorting
+/// those at the end is one indivisible step, checked immediately before and after. Equal-distance rows keep their original
+/// order. Non-finite standardization statistics are refused before ranking any candidates.
 pub fn similar(ds: &Dataset, row: usize, fields: &[usize], n: usize) -> Result<Similarity, String> {
     use crate::control;
     control::begin(ds.features.len().saturating_mul(fields.len().saturating_mul(3).saturating_add(1)));
@@ -1036,7 +1037,8 @@ pub fn similar(ds: &Dataset, row: usize, fields: &[usize], n: usize) -> Result<S
         return Err("the reference row needs a finite numeric value in every compared field".into());
     };
     let mut distance_pace = control::Pace::default();
-    let mut out = Vec::new();
+    // The `n` nearest so far, the farthest of them on top: by distance (`total_cmp`), then row.
+    let mut nearest = std::collections::BinaryHeap::<Ranked>::with_capacity(n.min(ds.features.len()).saturating_add(1));
     let mut skipped = 0;
     for r in 0..ds.features.len() {
         control::check()?;
@@ -1057,16 +1059,50 @@ pub fn similar(ds: &Dataset, row: usize, fields: &[usize], n: usize) -> Result<S
                 })
                 .sum::<Result<f64, control::Cancelled>>()?
                 .sqrt();
-            out.push((r, distance));
+            let ranked = Ranked { distance, row: r };
+            if nearest.len() < n {
+                nearest.push(ranked);
+            } else if let Some(mut top) = nearest.peek_mut()
+                && ranked < *top
+            {
+                *top = ranked;
+            }
         }
     }
     control::check()?;
-    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let out: Vec<(usize, f64)> = nearest.into_sorted_vec().into_iter().map(|r| (r.row, r.distance)).collect();
     control::check()?;
-    out.truncate(n);
     control::finish();
     Ok(Similarity { matches: out, skipped })
 }
+
+/// A candidate of [`similar`], ordered by distance (`total_cmp`), then by row, as a stable sort by
+/// distance of rows taken in order leaves them.
+#[derive(Clone, Copy, Debug)]
+struct Ranked {
+    distance: f64,
+    row: usize,
+}
+
+impl Ord for Ranked {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.distance.total_cmp(&other.distance).then(self.row.cmp(&other.row))
+    }
+}
+
+impl PartialOrd for Ranked {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Ranked {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for Ranked {}
 
 fn radius_scale(at: Coord) -> f64 {
     1.0 / at.y.to_radians().cos().max(0.01)
@@ -1172,7 +1208,7 @@ pub fn within_report(ds: &Dataset, rows: &[usize], at: Coord, radius_m: f64) -> 
     let mut out: Vec<(usize, f64)> = rows
         .iter()
         .filter_map(|r| {
-            let own = ds.features.get(*r)?.geometry.as_ref()?;
+            let own = ds.features.geometry(*r)?;
             let converted;
             let g = if lonlat.is_identity() {
                 own
@@ -1741,11 +1777,11 @@ mod tests {
         let other = network_for(&cache, &ds, &[0], Some(1)).unwrap();
         assert!(!Arc::ptr_eq(&cost, &other));
         assert_eq!(route_on(&other, &ds, from, to, 50.0).unwrap().cost.to_bits(), (before.cost * 2.0).to_bits());
-        ds.features[0].attrs[1] = Value::Float(3.0);
+        ds.features.set_value(0, 1, Value::Float(3.0));
         let edited = network_for(&cache, &ds, &[0], Some(1)).unwrap();
         assert!(!Arc::ptr_eq(&other, &edited));
         assert_eq!(edited.adj[0][0].1.to_bits(), (edited.adj[0][0].2 * 3.0).to_bits());
-        ds.features[0].geometry = Some(Geometry::Line(vec![vec![Coord::new(0.0, 0.0), Coord::new(0.18, 0.0)]]));
+        ds.features.set_geometry(0, Some(Geometry::Line(vec![vec![Coord::new(0.0, 0.0), Coord::new(0.18, 0.0)]])));
         let moved = network_for(&cache, &ds, &[0], Some(1)).unwrap();
         assert!(!Arc::ptr_eq(&edited, &moved));
         assert_eq!(moved.nodes[1], Coord::new(0.18, 0.0));
@@ -1768,6 +1804,28 @@ mod tests {
         let control = crate::control::Control::cancelled_once_started();
         assert!(crate::run_under("Route", &control, || route_on(&filtered, &ds, from, to, 50.0)).is_err());
         assert!(control.looked() > 0);
+    }
+
+    /// The bounded ranking keeps exactly what a full stable sort by distance, cut to `n`, keeps:
+    /// the same rows, in the same order (ties by row), with the same distance bits.
+    #[test]
+    fn similar_keeps_the_n_nearest_as_a_full_sort_would() {
+        let mut ds = Dataset::new("v", GeometryType::Point, vec![Field::new("n", FieldType::Integer)]);
+        // Values 0..5 repeated: many candidates at each distance from row 0.
+        for i in 0..40 {
+            ds.push(Some(Geometry::Point(Coord::new(i as f64, 0.0))), vec![Value::Int(i % 5)]);
+        }
+        let all = similar(&ds, 0, &[0], usize::MAX).unwrap_or_else(|e| panic!("{e}")).matches;
+        assert_eq!(all.len(), 39);
+        let mut reference = all.clone();
+        reference.sort_by_key(|(row, _)| *row);
+        reference.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let bits = |v: &[(usize, f64)]| v.iter().map(|(r, d)| (*r, d.to_bits())).collect::<Vec<_>>();
+        assert_eq!(bits(&all), bits(&reference));
+        for n in [0, 1, 5, 8, 12, 39, 100] {
+            let got = similar(&ds, 0, &[0], n).unwrap_or_else(|e| panic!("{e}")).matches;
+            assert_eq!(bits(&got), bits(&reference[..n.min(reference.len())]), "n = {n}");
+        }
     }
 
     #[test]

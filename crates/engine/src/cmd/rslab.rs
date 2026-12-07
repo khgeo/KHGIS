@@ -18,16 +18,19 @@ pub fn commands() -> Vec<C> {
             .inputs(one_input)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
+            .raster("Spatial Filter", filter_work)
             .params(r#"{"layer": raster, "filter": "mean"|"median"|"gaussian"|"sharpen"|"sobel"|"laplacian"|"emboss"|"majority"|"min"|"max", "size"?: 3..15 (odd; default 3), "bands"?: [1-based] (default all), "name"?: output, "ran"?: (internal)}"#),
         C::new("raster.pca", "Principal Components", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.pca"))
             .inputs(one_input)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
+            .raster("Principal Components", pca_work)
             .params(r#"{"layer": raster, "bands"?: [1-based] (default all), "components"?: n (default 3), "name"?: output, "ran"?: (internal)} → the components as bands, with each one's eigenvalue, share of the variance and loadings"#),
         C::new("raster.texture", "GLCM Texture", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.texture"))
             .inputs(one_input)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
+            .raster("GLCM Texture", texture_work)
             .params(r#"{"layer": raster, "band"?: 1-based (default 1), "window"?: 3..11 (odd; default 5), "measures"?: ["contrast"|"dissimilarity"|"homogeneity"|"entropy"|"asm"|"mean"|"variance"] (default contrast, homogeneity, entropy), "name"?: output, "ran"?: (internal)}"#),
         C::new("raster.sieve", "Sieve (Minimum Mapping Unit)", "Analyze › Image Classification", |s, p| {
             super::workflows::made_or_ran(s, p, "raster.sieve")
@@ -35,11 +38,13 @@ pub fn commands() -> Vec<C> {
         .inputs(one_input)
         .roles(&[])
         .effects(crate::policy::Effects::NONE)
+        .raster("Sieve", sieve_work)
         .params(r#"{"layer": class raster, "minPixels"?: n (regions smaller take their neighbours' class; default 8), "majority"?: 0|3|5|7 (a majority filter first; default 0), "name"?: output, "ran"?: (internal)}"#),
         C::new("raster.crossTab", "From–To Change", "Analyze › Change Detection", |s, p| super::workflows::made_or_ran(s, p, "raster.crossTab"))
             .inputs(cross_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
+            .raster("From–To Change", cross_work)
             .params(r#"{"from": class raster (date 1), "to": class raster (date 2, put on from's grid), "name"?: output, "ran"?: (internal)} → the change map (from × 1000 + to where they differ, 0 where they don't) and the from → to matrix in hectares"#),
         C::new("raster.classAreas", "Class Areas", "Analyze › Image Classification", class_areas)
             .inputs(one_input)
@@ -103,11 +108,11 @@ pub fn commands() -> Vec<C> {
 }
 
 fn one_input(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [raster_name(p)?])
+    super::Inputs::named(input.map(), [raster_name(input.map(), p)?])
 }
 
 fn training_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [raster_name(p)?, super::imagery::training_name(p)?])
+    super::Inputs::named(input.map(), [raster_name(input.map(), p)?, super::imagery::training_name(p)?])
 }
 
 fn signatures(s: &mut Session, p: &Value) -> CmdResult {
@@ -139,7 +144,7 @@ fn signatures(s: &mut Session, p: &Value) -> CmdResult {
 }
 
 fn image_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [raster_name(p)?, ps(p, "image").ok_or("image is required")?])
+    super::Inputs::named(input.map(), [raster_name(input.map(), p)?, ps(p, "image").ok_or("image is required")?])
 }
 
 fn cross_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -147,7 +152,7 @@ fn cross_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inp
 }
 
 fn accuracy_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [raster_name(p)?, ps(p, "reference").ok_or("reference is required")?])
+    super::Inputs::named(input.map(), [raster_name(input.map(), p)?, ps(p, "reference").ok_or("reference is required")?])
 }
 
 /// All bands, or those asked for.
@@ -515,7 +520,7 @@ fn class_names(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(b) = new.bands.get_mut(0) {
         b.classes = list;
     }
-    let layer = raster_name(p)?.to_string();
+    let layer = raster_name(s.map(), p)?.to_string();
     let out = super::imagery::replace(s, &layer, new.clone())?;
     let mut colors = p.get("colors").and_then(Value::as_object).cloned().unwrap_or_default();
     // Colours by class name: for the classes the map has by those names.

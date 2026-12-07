@@ -22,7 +22,7 @@ use rustgis_data::{DataError, Dataset};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{CmdResult, Session};
+use crate::{CmdResult, OffTheWindow, Session};
 
 /// What an export wrote: the command's answer, and what it says of the file (the last says it
 /// was exported, unless `then` says it).
@@ -72,29 +72,18 @@ pub(crate) type Then = Box<dyn FnOnce(&mut Session, &mut Value) -> Result<(), St
 pub(crate) type Work = Box<dyn FnOnce() -> Result<Wrote, String> + Send>;
 
 /// What an export reads of the session, and the work that writes its file.
-type Start = fn(&Session, &Value) -> Result<Work, String>;
+pub(crate) type Start = fn(&Session, &Value) -> Result<Work, String>;
 
-/// The exports the app writes on another thread ([`export_start`]), each with what it is called
-/// (in its progress, and a cancelled run's error) and what it reads of the session.
-pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
-    ("data.convert", "Data Interop", super::workflows::convert_work),
-    ("share.exportLayer", "Export Features", super::share::layer_work),
-    ("share.exportTable", "Export Table", super::share::table_work),
-    ("share.exportRaster", "Export Raster", super::raster::export_work),
-    ("share.exportMap", "Export Map", super::share::map_work),
-    ("map.exportOrbit", "Export Orbit", super::view::orbit_work),
-    ("map.exportBlock", "Export Block", super::block_model::export_work),
-    ("layout.export", "Export Layout", super::layout::export_work),
-    ("report.export", "Export Report", super::report::export_work),
-    ("source.publish", "Publish to Source", super::publish::publish_work),
-    #[cfg(not(target_arch = "wasm32"))]
-    ("offline.package", "Package for the Field", super::field::export_work),
-];
+fn background_export(command: &str) -> Option<(&'static str, &'static str, Start)> {
+    let spec = super::spec(command)?;
+    let OffTheWindow::Export { name, start } = spec.off_the_window else { return None };
+    Some((spec.id, name, start))
+}
 
 /// `command` and what it is called, when the app writes its file on another thread (see
 /// [`export_start`]).
 pub fn runs_in_background(command: &str) -> Option<(&'static str, &'static str)> {
-    IN_BACKGROUND.iter().find(|(c, ..)| *c == command).map(|(c, name, _)| (*c, *name))
+    background_export(command).map(|(id, name, _)| (id, name))
 }
 
 /// Puts an export's finished file where it goes: written at `path`, or, when it is downloaded
@@ -355,9 +344,9 @@ fn for_download<'a>(command: &str, p: &'a Value) -> Result<(Cow<'a, Value>, Vec<
     if matches!(command, "share.exportLayer" | "share.exportTable") {
         let named = std::path::Path::new(&name);
         match named.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
-            "gpkg" | "fgb" => {
+            "gpkg" => {
                 return Err(format!(
-                    "{path}: the web app can't write GeoPackage or FlatGeobuf files; export to .geojson, .csv, .parquet, .zip (a Shapefile), .kml, .kmz or .gpx, which it downloads, or use the desktop app"
+                    "{path}: the web app can't write GeoPackage files; export to .geojson, .csv, .fgb, .parquet, .zip (a Shapefile), .kml, .kmz or .gpx, which it downloads, or use the desktop app"
                 ));
             }
             "shp" => {
@@ -388,6 +377,13 @@ const CJK_PENDING: &str = "CJK font folder scan is still running; try exporting 
 /// What is said of an export during which that scan started.
 const CJK_STARTED: &str = "CJK font folder scan started during this export; re-run it once the scan finishes if CJK text is missing.";
 
+/// `build`'s result, and whether a CJK font folder scan started while it ran: watched only for a
+/// `command` that draws with installed fonts ([`uses_fonts`]). The caller says [`CJK_STARTED`]
+/// when one did.
+fn built_with_fonts<T>(command: &str, build: impl FnOnce() -> T) -> (T, bool) {
+    if uses_fonts(command) { rustgis_render::fonts::track_pending_cjk(build) } else { (build(), false) }
+}
+
 #[cfg(test)]
 thread_local! {
     static TEST_CJK_SCAN_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -405,7 +401,7 @@ fn cjk_scan_pending() -> bool {
 /// ([`Session::downloads_files`]) it answers that the download is pending instead, and says what
 /// it wrote when the front end acknowledges it.
 pub(crate) fn write_here(s: &mut Session, p: &Value, command: &str) -> CmdResult {
-    let &(_, name, start) = IN_BACKGROUND.iter().find(|(c, ..)| *c == command).ok_or_else(|| format!("{command} isn't an export"))?;
+    let (_, name, start) = background_export(command).ok_or_else(|| format!("{command} isn't an export"))?;
     if uses_fonts(command) && cjk_scan_pending() {
         return Err(CJK_PENDING.into());
     }
@@ -421,12 +417,8 @@ pub(crate) fn write_here(s: &mut Session, p: &Value, command: &str) -> CmdResult
     let control = if s.stoppable { rustgis_analysis::control::Control::stoppable() } else { rustgis_analysis::control::Control::new() };
     let (mut wrote, pending_cjk) = crate::render::rustgis_tiles::cache::with_still(still, || {
         let work = start(s, &p)?;
-        if uses_fonts(command) {
-            let (res, hit) = rustgis_render::fonts::track_pending_cjk(|| written_under(name, &control, work));
-            Ok::<_, String>((res?, hit))
-        } else {
-            Ok((written_under(name, &control, work)?, false))
-        }
+        let (res, hit) = built_with_fonts(command, || written_under(name, &control, work));
+        Ok::<_, String>((res?, hit))
     })?;
     if pending_cjk {
         wrote.diagnostics.push((rustgis_data::diagnostics::Severity::Warning, CJK_STARTED.into()));
@@ -484,8 +476,7 @@ pub(crate) fn file_command(
     let mark = s.notice_mark();
     let path = super::ps(p, "path").ok_or("path is required")?;
     let out = Output { path, room: None };
-    let (made, pending_cjk) =
-        if uses_fonts(command) { rustgis_render::fonts::track_pending_cjk(|| build(s, out)) } else { (build(s, out), false) };
+    let (made, pending_cjk) = built_with_fonts(command, || build(s, out));
     let made = made?;
     rustgis_data::io::write_atomic(std::path::Path::new(path), &made.bytes).map_err(|e| format!("{path}: {e}"))?;
     for note in made.notes {
@@ -523,8 +514,7 @@ pub(crate) fn download_command(
     let out = Output { path: &name, room: s.download_room()? };
     // What making the file says waits with it.
     let (made, held) = s.holding_notices(|s| {
-        let (made, pending_cjk) =
-            if uses_fonts(command) { rustgis_render::fonts::track_pending_cjk(|| build(s, out)) } else { (build(s, out), false) };
+        let (made, pending_cjk) = built_with_fonts(command, || build(s, out));
         let mut made = made?;
         for note in std::mem::take(&mut made.notes) {
             s.say(note);
@@ -791,6 +781,29 @@ pub(crate) fn drawn(
     })
 }
 
+/// [`drawn`] with the renderer's warnings and coded losses, reported only for a completed output.
+pub(crate) fn drawn_with_notes(
+    maps: &[rustgis_map::Map],
+    mut diagnostics: Vec<(rustgis_data::diagnostics::Severity, String)>,
+    notes: Vec<rustgis_data::loss::Note>,
+    written: Result<Value, String>,
+    path: String,
+) -> Result<Wrote, String> {
+    let mut coded = rustgis_data::loss::Notes::new();
+    if written.is_ok() {
+        for note in notes {
+            if note.loss.is_some() {
+                coded.push(note);
+            } else {
+                diagnostics.push((rustgis_data::diagnostics::Severity::Warning, note.text));
+            }
+        }
+    }
+    let mut wrote = drawn(maps, diagnostics, written, path)?;
+    wrote.notes = coded;
+    Ok(wrote)
+}
+
 /// [`drawn`] for an export drawn on `copy`, a copy of the session: what drawing it said, a loss
 /// kept with its code and said with the export's notes ([`copy_notices_coded`]).
 pub(crate) fn drawn_on(copy: &mut Session, written: Result<Value, String>, path: String) -> Result<Wrote, String> {
@@ -847,7 +860,7 @@ pub(crate) fn say(s: &mut Session, notices: Vec<(rustgis_data::diagnostics::Seve
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// An export ([`IN_BACKGROUND`]) started to write its file on another thread ([`ExportRun::run`])
+/// An export started to write its file on another thread ([`ExportRun::run`])
 /// while the session goes on: its inputs are taken now (cheaply: the features and pixels are
 /// shared, and a streamed layer's source is read on the export's thread), and [`export_land`]
 /// says what it wrote.
@@ -922,7 +935,7 @@ impl ExportRun {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// Starts `command` (one of [`IN_BACKGROUND`]'s) with `p`, to write its file on another thread:
+/// Starts the registered export `command` with `p` to write its file on another thread:
 /// its parameters checked and its inputs taken now.
 pub fn export_start(s: &mut Session, command: &str, p: &Value) -> Result<ExportRun, String> {
     s.start_export(command, p)
@@ -934,8 +947,7 @@ pub(crate) fn export_start_raw(s: &mut Session, op: crate::policy::Authorized<cr
     let crate::policy::CommandOp::Registered { spec, params } = op.op() else { return Err("not a registered export".into()) };
     let inputs = s.log.on().then(rustgis_data::provenance::Capture::start);
     let (command, p) = (spec.id, params);
-    let &(_, name, start) =
-        IN_BACKGROUND.iter().find(|(c, ..)| *c == command).ok_or_else(|| format!("{command} doesn't run in the background"))?;
+    let (_, name, start) = background_export(command).ok_or_else(|| format!("{command} doesn't run in the background"))?;
     let owner = s.continuation()?;
     owner.check()?;
     let current = owner.clone();

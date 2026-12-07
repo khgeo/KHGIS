@@ -1095,17 +1095,25 @@ pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expressi
     ui.add_space(6.0);
 }
 
-/// Heatmap's settings, as QGIS's: its radius (the ember ramp colours it).
+/// Heatmap's settings, as QGIS's: its radius (the ramp colours it). An older KHGIS heatmap is
+/// made a heat map of its radius when the radius is changed.
 pub(crate) fn heatmap_settings(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
-    let Some(a) = l.aggregation.filter(|a| a.heatmap) else { return };
+    let Some(a) = l.aggregation.as_ref().filter(|a| a.heat.is_some() || a.heatmap) else { return };
+    let metres = a.heat.as_ref().is_some_and(|h| h.metres);
+    let now = a.heat.as_ref().map_or(a.size.clamp(1.0, 200.0), |h| h.drawn_radius());
     ui.label(egui::RichText::new(tl!("Each point spreads over the radius; the denser, the hotter.")).size(11.5).weak());
     ui.horizontal(|ui| {
         ui.label(tl!("Radius"));
-        let mut r = a.size;
-        let resp = ui.add(egui::Slider::new(&mut r, 4.0..=200.0).suffix(" pt").integer().update_while_editing(false));
-        if crate::widgets::changed(&resp) && r != a.size {
+        let mut r = now;
+        let slider = if metres {
+            egui::Slider::new(&mut r, 1.0..=100_000.0).logarithmic(true).suffix(" m")
+        } else {
+            egui::Slider::new(&mut r, 1.0..=200.0).suffix(" pt").integer()
+        };
+        let resp = ui.add(slider.update_while_editing(false));
+        if crate::widgets::changed(&resp) && r != now {
             crate::widgets::one_step_per_press(app, &resp);
-            let _ = app.run("layer.aggregation", json!({"layer": l.id, "shape": "heatmap", "size": r}));
+            let _ = app.run("layer.aggregation", json!({"layer": l.id, "shape": "heatmap", "radius": r}));
         }
     });
 }

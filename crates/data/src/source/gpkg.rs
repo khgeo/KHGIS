@@ -445,13 +445,15 @@ impl GpkgSource {
         cols.join(", ")
     }
 
-    /// The order a scan of the table gives, written out (` ORDER BY …`) so that SQLite can't read
-    /// it another way, such as down a covering index: the order a view read through the R-tree
-    /// fetches in.
+    /// The order a scan of the table gives, written out (` ORDER BY …`) by its key or rowid so
+    /// that SQLite can't read it another way, such as down a covering index: the order a view read
+    /// through the R-tree fetches in. A table read by a scan (no usable rowid, or no key) writes no
+    /// ORDER BY, so it keeps SQLite's own scan order, the same for the whole read and a view read.
     fn order_by(&self) -> String {
         match (self.row_order, &self.pk) {
-            // The rowid itself, or a name of it no column has taken: no sort.
+            // The key, which is the rowid: written out so SQLite reads the table in this order too.
             (RowOrder::Key, Some(pk)) => format!(" ORDER BY {}", quote(pk)),
+            // The rowid itself, or a name of it no column has taken, where the key is apart.
             (RowOrder::Rowid(rowid), _) => format!(" ORDER BY {rowid}"),
             // Without a key no view is read through the R-tree, so there's no order to match.
             (RowOrder::Key, None) | (RowOrder::Scan, _) => String::new(),
@@ -827,14 +829,16 @@ pub fn write_table_in(ds: &crate::Dataset, path: &Path, crs: Crs, target: &GpkgT
     let name = target.name.as_deref().unwrap_or(&ds.name);
     let pinned = pinned_time()?;
     if let Some(replace) = into_existing(path, target)? {
-        return add::write_features(path, name, table_kind(ds), &ds.fields, crs, replace, pinned, &mut |put| put(&ds.features));
+        return add::write_features(path, name, table_kind(ds), &ds.fields, crs, replace, pinned, &mut |put| {
+            ds.features.visit_row_chunks(put)
+        });
     }
     check_new_destination(path)?;
     let tmp = temp_database_beside(path)?;
     let conn = Connection::open(&tmp).map_err(err)?;
     let table = build(&conn, ds, name, crs, pinned)?;
     install(conn, tmp, path)?;
-    Ok(GpkgWritten { table, replaced: false, dependents: Vec::new() })
+    Ok(GpkgWritten { table, replaced: false, dependents: Vec::new(), declaration_changes: Default::default() })
 }
 
 /// The kind of geometry a GeoPackage table of `ds` is made for: its type or, for a layer that
@@ -843,7 +847,7 @@ pub fn write_table_in(ds: &crate::Dataset, path: &Path, crs: Crs, target: &GpkgT
 /// GEOMETRY column, which holds any kind ([`Redo::Mixed`]).
 fn table_kind(ds: &crate::Dataset) -> GeometryType {
     match ds.geometry_type {
-        GeometryType::None => ds.features.iter().find_map(|f| f.geometry.as_ref()).map_or(GeometryType::None, crate::Geometry::kind),
+        GeometryType::None => ds.features.rows().find_map(|f| f.geometry()).map_or(GeometryType::None, crate::Geometry::kind),
         t => t,
     }
 }
@@ -851,8 +855,8 @@ fn table_kind(ds: &crate::Dataset) -> GeometryType {
 /// Whether a table made for geometry of `kind` can't hold `f`'s in a column of that type, so it
 /// needs a GEOMETRY column: a feature of another kind (a mixed layer's, as a GeoJSON of points
 /// and polygons is). One without geometry fits any table.
-fn other_kind(f: &crate::Feature, kind: GeometryType) -> bool {
-    kind != GeometryType::None && f.geometry.as_ref().is_some_and(|g| g.kind() != kind)
+fn other_kind(f: crate::RowRef<'_>, kind: GeometryType) -> bool {
+    kind != GeometryType::None && f.geometry().is_some_and(|g| g.kind() != kind)
 }
 
 /// Whether an export goes into the existing GeoPackage at `path` (anything there, which opening
@@ -894,7 +898,10 @@ pub(crate) fn write_features_in(
     for _ in 0..4 {
         let tmp = temp_database_beside(path)?;
         let conn = Connection::open(&tmp).map_err(err)?;
-        let mut make = |multi, mixed, first: &[crate::Feature]| create(&conn, name, geometry_type, fields, crs, multi, mixed, first);
+        let mut make = |multi, mixed, first: &[crate::Feature]| {
+            let first: Vec<crate::RowRef<'_>> = first.iter().take(PAGE_SAMPLE).map(crate::Feature::as_row).collect();
+            create(&conn, name, geometry_type, fields, crs, multi, mixed, &first)
+        };
         match fill(&conn, multi_points, mixed, keep_ids, &mut make, feed)? {
             Err(Redo::MultiPoints) => multi_points = Some(true),
             Err(Redo::Mixed) => mixed = true,
@@ -902,7 +909,12 @@ pub(crate) fn write_features_in(
             Ok((layout, extent)) => {
                 finish(&conn, &layout, extent, pinned)?;
                 install(conn, tmp, path)?;
-                return Ok(GpkgWritten { table: layout.table, replaced: false, dependents: Vec::new() });
+                return Ok(GpkgWritten {
+                    table: layout.table,
+                    replaced: false,
+                    dependents: Vec::new(),
+                    declaration_changes: Default::default(),
+                });
             }
         }
     }
@@ -931,11 +943,12 @@ fn fill(
             return Ok(());
         }
         if layout.is_none() {
-            let multi = multi_points.unwrap_or_else(|| features.iter().any(|f| matches!(f.geometry, Some(crate::Geometry::MultiPoint(_)))));
+            let multi = multi_points
+                .unwrap_or_else(|| features.iter().any(|f| matches!(f.as_row().geometry(), Some(crate::Geometry::MultiPoint(_)))));
             layout = Some(make(multi, mixed, features)?);
         }
         let Some(l) = layout.as_ref() else { return Err(DataError::Format("GeoPackage: no table to write".into())) };
-        redo = insert(conn, l, features, keep_ids, &mut boxes, &mut extent)?;
+        redo = insert(conn, l, features.iter().map(crate::Feature::as_row), keep_ids, &mut boxes, &mut extent)?;
         match redo {
             // Stops the traversal; the export starts again.
             Some(_) => Err(DataError::Format("GeoPackage: starting again".into())),
@@ -1018,17 +1031,18 @@ fn destination_error(path: &Path, error: std::io::Error) -> DataError {
 /// Builds a whole layer's GeoPackage on `conn`, its table `name` chosen from all its features;
 /// returns the table's name as written.
 fn build(conn: &Connection, ds: &crate::Dataset, name: &str, crs: Crs, pinned: Option<i64>) -> Result<String> {
-    let multi_points = ds.features.iter().any(|f| matches!(f.geometry, Some(crate::Geometry::MultiPoint(_))));
+    let multi_points = ds.features.rows().any(|f| matches!(f.geometry(), Some(crate::Geometry::MultiPoint(_))));
     let kind = table_kind(ds);
-    let mixed = ds.features.iter().any(|f| other_kind(f, kind));
-    let layout = create(conn, name, kind, &ds.fields, crs, multi_points, mixed, &ds.features)?;
+    let mixed = ds.features.rows().any(|f| other_kind(f, kind));
+    let first: Vec<crate::RowRef<'_>> = ds.features.rows().take(PAGE_SAMPLE).collect();
+    let layout = create(conn, name, kind, &ds.fields, crs, multi_points, mixed, &first)?;
     // Feature ids are kept when they are unique and fit; otherwise SQLite numbers the rows.
     let mut seen = std::collections::HashSet::new();
-    let keep_ids = ds.features.iter().all(|f| i64::try_from(f.id).is_ok() && seen.insert(f.id));
+    let keep_ids = ds.features.rows().all(|f| i64::try_from(f.id()).is_ok() && seen.insert(f.id()));
     // The table is made for the whole layer, so nothing should need doing again; should a
     // feature not fit after all, the export fails rather than leave it out.
     let (mut boxes, mut extent) = (Vec::new(), Extent::EMPTY);
-    if insert(conn, &layout, &ds.features, keep_ids, &mut boxes, &mut extent)?.is_some() {
+    if insert(conn, &layout, ds.features.rows(), keep_ids, &mut boxes, &mut extent)?.is_some() {
         return Err(DataError::Format("GeoPackage: a feature doesn't fit the table chosen for the layer".into()));
     }
     fill_index(conn, &layout, &mut boxes)?;
@@ -1090,14 +1104,14 @@ const OTHER_PAGES: usize = 16;
 /// space. A row of about 2 KiB (a polygon of 130 places) takes a 4 KiB page to itself and leaves
 /// half of it empty. A streamed export looks at its first run, so it chooses as a whole one does
 /// unless that run holds only some of those features.
-fn page_size(fields: &[Field], first: &[crate::Feature]) -> Option<usize> {
+fn page_size(fields: &[Field], first: &[crate::RowRef<'_>]) -> Option<usize> {
     let rows: Vec<usize> = first
         .iter()
         .take(PAGE_SAMPLE)
         .map(|f| {
             // The geometry with its blob header, and about what each value takes.
-            let geometry = f.geometry.as_ref().map_or(0, |g| 40 + wkb::wkb_size(g));
-            let values = f.attrs.iter().take(fields.len()).map(|v| match v {
+            let geometry = f.geometry().map_or(0, |g| 40 + wkb::wkb_size(g));
+            let values = f.values().take(fields.len()).map(|v| match v {
                 Value::Null => 1,
                 Value::Text(s) => 2 + s.len(),
                 _ => 9,
@@ -1146,7 +1160,7 @@ fn create(
     crs: Crs,
     multi_points: bool,
     mixed: bool,
-    first: &[crate::Feature],
+    first: &[crate::RowRef<'_>],
 ) -> Result<Layout> {
     // An EPSG system by its code; a custom one numbered as GDAL numbers them.
     let srs_id = match crs.epsg() {
@@ -1276,10 +1290,10 @@ enum Redo {
 /// each keeps its id; otherwise SQLite numbers it. Stops at the first feature the table as made
 /// can't hold as the whole layer would have it (a multipoint in a POINT table, geometry of
 /// another kind, an id that doesn't fit or is taken), saying what to [`Redo`].
-fn insert(
+fn insert<'a>(
     conn: &Connection,
     layout: &Layout,
-    features: &[crate::Feature],
+    features: impl IntoIterator<Item = crate::RowRef<'a>>,
     keep_ids: bool,
     boxes: &mut Vec<IndexBox>,
     extent: &mut Extent,
@@ -1298,11 +1312,11 @@ fn insert(
         if has_geom && !layout.mixed && other_kind(f, layout.kind) {
             return Ok(Some(Redo::Mixed));
         }
-        if has_geom && !multi_points && matches!(f.geometry, Some(crate::Geometry::MultiPoint(_))) && layout.geom_type == "POINT" {
+        if has_geom && !multi_points && matches!(f.geometry(), Some(crate::Geometry::MultiPoint(_))) && layout.geom_type == "POINT" {
             return Ok(Some(Redo::MultiPoints));
         }
         let id = if keep_ids {
-            match i64::try_from(f.id) {
+            match i64::try_from(f.id()) {
                 Ok(id) => Sql::Integer(id),
                 Err(_) => return Ok(Some(Redo::Renumber)),
             }
@@ -1312,13 +1326,13 @@ fn insert(
         let mut row: Vec<Sql> = Vec::with_capacity(names.len());
         row.push(id);
         // The geometry's box, for its blob, the table's extent and the index.
-        let e = f.geometry.as_ref().map_or(Extent::EMPTY, crate::Geometry::extent);
+        let e = f.geometry().map_or(Extent::EMPTY, crate::Geometry::extent);
         *extent = extent.union(&e);
         if has_geom {
-            row.push(f.geometry.as_ref().map(|x| Sql::Blob(blob(x, &e, multi_points, srs_id))).unwrap_or(Sql::Null));
+            row.push(f.geometry().map(|x| Sql::Blob(blob(x, &e, multi_points, srs_id))).unwrap_or(Sql::Null));
         }
         for (k, fd) in fields.iter().enumerate() {
-            row.push(sql_value(f.attrs.get(k).unwrap_or(&Value::Null), fd.ty));
+            row.push(sql_value(f.value(k), fd.ty));
         }
         match st.execute(params_from_iter(row)) {
             Ok(_) => {}

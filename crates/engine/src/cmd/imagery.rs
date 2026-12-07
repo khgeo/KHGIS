@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{b, f, ps, uint};
-use crate::{CmdResult, CommandSpec as C, Session};
+use crate::{CmdResult, CommandSpec as C, OnACopy, Session};
 
 /// An imagery workspace: images mosaicked into one product.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,42 +47,54 @@ fn first() -> String {
 pub fn commands() -> Vec<C> {
     vec![
         C::new("raster.georeference", "Georeference", "Imagery › Alignment", georeference).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer": raster, "points"?: [[column, row, lon, lat], …] (two or more; with "transform": [column, row, x, y, on?]), "extent"?: [minX, minY, maxX, maxY] in degrees, or in crs when given, | "view" (the map view, in the map's own system on a flat map of the Earth, so the raster fills the view as drawn); not with transform, "transform"?: "similarity"|"affine"|"projective"|"polynomial2"|"polynomial3"|"spline" (fits the points and warps the raster onto a north-up grid covering the warped image; without it the points and extent only shift and scale the grid), "pointsCrs"?: EPSG code or "EPSG:n" of the points' x and y (default 4326; with transform only, not with an extent), "crs"?: the output's (default pointsCrs); with an extent of four numbers, their system and the result's, "resampling"?: "nearest"|"bilinear"|"cubic" (default bilinear), "cellSize"?: output units (default about the source pixel's size on the ground), "name"?: new layer for the result (default replaces the layer's raster), "path"?: "*.tif" (also writes the warp as a cloud-optimised GeoTIFF); resampling, cellSize, name and path with transform only}"#,
+            r#"{"layer": raster name|id, "points"?: [[column, row, lon, lat], …] (two or more; with "transform": [column, row, x, y, on?]), "extent"?: [minX, minY, maxX, maxY] in degrees, or in crs when given, | "view" (the map view, in the map's own system on a flat map of the Earth, so the raster fills the view as drawn); not with transform, "transform"?: "similarity"|"affine"|"projective"|"polynomial2"|"polynomial3"|"spline" (fits the points and warps the raster onto a north-up grid covering the warped image; without it the points and extent only shift and scale the grid), "pointsCrs"?: EPSG code or "EPSG:n" of the points' x and y (default 4326; with transform only, not with an extent), "crs"?: the output's (default pointsCrs); with an extent of four numbers, their system and the result's, "resampling"?: "nearest"|"bilinear"|"cubic" (default bilinear), "cellSize"?: output units (default about the source pixel's size on the ground), "name"?: new layer for the result (default replaces the layer's raster), "path"?: "*.tif" (also writes the warp as a cloud-optimised GeoTIFF); resampling, cellSize, name and path with transform only}"#,
         ),
         C::new("raster.project", "Project Raster", "Analyze › Raster", project_raster).inputs(project_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer": raster, "crs"?: EPSG code or "EPSG:n" of the output (default the layer's), "cellSize"?: number or [x, y] in the output's units (default about the layer's pixel there), "origin"?: [x, y] a cell corner falls on (default [0, 0], so grids of the same cellSize line up), "extent"?: polygon layer (its selected or all features' bounds) | [west, south, east, north] in degrees | "view" (default the layer's footprint), "grid"?: raster layer whose coordinate system, cells and extent are taken exactly (instead of crs, cellSize, origin and extent), "resampling"?: "nearest" (default) | "bilinear" | "cubic" | "average" (the mean of the pixels whose centres fall in a cell) | "mode" (their most frequent value, the least of those tied), "name"?: new layer (default "<layer> projected"), "path"?: GeoTIFF to write it to}"#,
+            r#"{"layer": raster name|id, "crs"?: EPSG code or "EPSG:n" of the output (default the layer's), "cellSize"?: number or [x, y] in the output's units (default about the layer's pixel there), "origin"?: [x, y] a cell corner falls on (default [0, 0], so grids of the same cellSize line up), "extent"?: polygon layer (its selected or all features' bounds) | [west, south, east, north] in degrees | "view" (default the layer's footprint), "grid"?: raster layer whose coordinate system, cells and extent are taken exactly (instead of crs, cellSize, origin and extent), "resampling"?: "nearest" (default) | "bilinear" | "cubic" | "average" (the mean of the pixels whose centres fall in a cell) | "mode" (their most frequent value, the least of those tied), "name"?: new layer (default "<layer> projected"), "path"?: GeoTIFF to write it to}"#,
         ),
-        C::new("raster.rasterize", "Polygons to Raster", "Analyze › Raster", rasterize).inputs(rasterize_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer": polygon layer (its selected or all features; a later one over an earlier), "field"?: numeric field (its values) or text field (codes 1 to n in sorted order of its values, listed in a table named after the result with classes), "value"?: number every polygon gives when there is no field (default 1), "nodata"?: number of the cells under no polygon (default 0), "crs"?: EPSG code or "EPSG:n" of the output (default the projected system the layer holds its coordinates in, else the one it was read in; degrees for a layer in degrees with neither), "cellSize"?: number or [x, y] in the output's units (required without grid), "origin"?: [x, y] a cell corner falls on (default [0, 0], so grids of the same cellSize line up), "extent"?: polygon layer (its selected or all features' bounds) | [west, south, east, north] in degrees | "view"; default the polygons' bounds, "grid"?: raster layer whose coordinate system, cells and extent are taken exactly (instead of crs, cellSize, origin and extent), "name"?: new layer (default "<layer> raster"), "path"?: GeoTIFF to write it to, "ran"?: (internal: a raster the app has worked out)}"#,
+        C::new("raster.rasterize", "Polygons to Raster", "Analyze › Raster", rasterize).inputs(rasterize_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+            .raster("Polygons to Raster", rasterize_work)
+            .params(
+            r#"{"layer": polygon layer name|id (its selected or all features; a later one over an earlier), "field"?: numeric field (its values) or text field (codes 1 to n in sorted order of its values, listed in a table named after the result with classes), "value"?: number every polygon gives when there is no field (default 1), "nodata"?: number of the cells under no polygon (default 0), "crs"?: EPSG code or "EPSG:n" of the output (default the projected system the layer holds its coordinates in, else the one it was read in; degrees for a layer in degrees with neither), "cellSize"?: number or [x, y] in the output's units (required without grid), "origin"?: [x, y] a cell corner falls on (default [0, 0], so grids of the same cellSize line up), "extent"?: polygon layer (its selected or all features' bounds) | [west, south, east, north] in degrees | "view"; default the polygons' bounds, "grid"?: raster layer whose coordinate system, cells and extent are taken exactly (instead of crs, cellSize, origin and extent), "name"?: new layer (default "<layer> raster"), "path"?: GeoTIFF to write it to, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
         // A fit is a measurement of the points, not a project change: no undo step.
         C::new("raster.gcpFit", "Control Point Fit", "Imagery › Alignment", gcp_fit).roles(&[]).effects(crate::policy::Effects::NONE).view().params(
             r#"{"points": [[column, row, x, y, on?], …] (on: 1/0 or true/false, default on), "transform"?: "similarity"|"affine"|"projective"|"polynomial2"|"polynomial3"|"spline" (default: similarity under 3 points, else affine), "compare"?: bool (fit every transform and recommend one; transform and leaveOneOut are then ignored), "leaveOneOut"?: bool (default true)}"#,
         ),
         C::new("raster.change", "Change Detection", "Imagery › Image Analysis", change).inputs(change_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+            .raster("Change Detection", change_work)
             .params(r#"{"before": raster, "after": raster, "band"?: 1-based, "method"?: "difference"|"ratio"|"percent", "name"?, "ran"?: (internal: a raster the app has worked out)}"#),
         C::new("raster.spectral", "Spectral Analysis", "Imagery › Image Analysis", spectral).inputs(spectral_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+            .on_a_copy(OnACopy::UnlessItTouchesFiles)
+            .read_ahead("Read Spectral Points", true, |s, p, _| spectral_ahead(s, p).map(Into::into))
             .view()
-            .params(r#"{"layer": raster, "lon"?, "lat"?, "points"?: [[lon, lat], …] (up to 1000: a profile each, in "profiles"; one off the raster has a null pixel and values, and is said), "zone"?: polygon layer (the mean of the pixels in every part of its selected or first polygon)}"#),
+            .params(r#"{"layer": raster name|id, "lon"?, "lat"?, "points"?: [[lon, lat], …] (up to 1000: full-resolution pixels for in-place rasters; a profile each, in "profiles"; one off the raster has a null pixel and values, and is said), "zone"?: polygon layer name|id (the mean of the full-resolution pixels for in-place rasters, in every part of its selected or first polygon)}"#),
         C::new("raster.classify", "Classification Wizard", "Imagery › Image Classification", |s, p| {
             super::workflows::made_or_ran(s, p, "raster.classify")
         }).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-        .params(r#"{"layer": raster, "classes"?: 2..50 (isodata: the most), "method"?: "kmeans" (default)|"isodata", "minClasses"?: 2..50 (isodata: the fewest), "iterations"?: 2..50 (default 20), "bands"?: [1-based], "name"?: output, "ran"?: (internal: classes the app has worked out)}"#),
+            .raster("Classification Wizard", classify_work)
+        .params(r#"{"layer": raster name|id, "classes"?: 2..50 (isodata: the most), "method"?: "kmeans" (default)|"isodata", "minClasses"?: 2..50 (isodata: the fewest), "iterations"?: 2..50 (default 20), "bands"?: [1-based], "name"?: output, "ran"?: (internal: classes the app has worked out)}"#),
         C::new("raster.classifySupervised", "Classification Tools", "Imagery › Image Classification", supervised).inputs(supervised_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster, "training"?: polygon layer, "classField"?: its class field, "trainingRaster"?: class raster to train from instead (a land cover map; 0 and no-data are no class), "method"?: "minDistance" (default)|"mahalanobis"|"maxLikelihood"|"sam"|"parallelepiped"|"knn"|"randomForest", "option"?: n (parallelepiped: standard deviations, default 2; knn: k, default 5; randomForest: trees, default 50), "perClass"?: training pixels kept a class (default 2000), "bands"?: [1-based], "library"?: "improve" (this image's training pixels added to the land cover model library, then trained on every place's)|"use" (trained on the library alone, no training data needed) (see raster.modelLibrary), "place"?: text (the place the image shows, the library's name for it), "name"?: output, "ran"?: (internal: a raster the app has worked out)} → the classes, the training accuracy (optimistic) and, for a random forest, each band's importance"#),
-        C::new("raster.index", "Indices", "Imagery › Imagery Tools", index).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer": raster, "index": "ndvi"|"ndwi"|"savi"|"nbr"|"ndbi"|"evi", "red"?, "green"?, "blue"?, "nir"?, "swir"?: band numbers, "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#,
+            .raster("Classification Tools", supervised_work)
+            .params(r#"{"layer": raster name|id, "training"?: polygon layer, "classField"?: its class field, "trainingRaster"?: class raster to train from instead (a land cover map; 0 and no-data are no class), "method"?: "minDistance" (default)|"mahalanobis"|"maxLikelihood"|"sam"|"parallelepiped"|"knn"|"randomForest", "option"?: n (parallelepiped: standard deviations, default 2; knn: k, default 5; randomForest: trees, default 50), "perClass"?: training pixels kept a class (default 2000), "bands"?: [1-based], "library"?: "improve" (this image's training pixels added to the land cover model library, then trained on every place's)|"use" (trained on the library alone, no training data needed) (see raster.modelLibrary), "place"?: text (the place the image shows, the library's name for it), "name"?: output, "ran"?: (internal: a raster the app has worked out)} → the classes, the training accuracy (optimistic) and, for a random forest, each band's importance"#),
+        C::new("raster.index", "Indices", "Imagery › Imagery Tools", index).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+            .raster("Indices", index_work)
+            .params(
+            r#"{"layer": raster name|id, "index": "ndvi"|"ndwi"|"savi"|"nbr"|"ndbi"|"evi", "red"?, "green"?, "blue"?, "nir"?, "swir"?: band numbers, "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
         C::new("raster.process", "Process", "Analyze › Raster", process).inputs(process_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster, "operation": "clip"|"resample"|"stack"|"merge"|"select", "bands"?: [1-based band numbers] (select: the bands kept, in that order), "layers"?: [raster names] (stack: the rasters whose bands follow layer's; merge: other pieces of the same image, filling where layer has no value; both resampled onto layer's grid), "bandNames"?: [names], "maskBand"?: 1-based (merge: a quality band; pixels whose value is in maskValues, or has a bit of maskBits set, are no value; the band is left out), "maskValues"?: [n], "maskBits"?: [bit numbers], "combine"?: "first" (default)|"median" (merge: the median of the pieces' values, e.g. a composite of several dates), "nodata"?: n (stack, merge: this stored value is no value), "scale"?: n, "offset"?: n (stack, merge: value × scale + offset, e.g. reflectance), "decibels"?: bool (stack, merge: then 10·log10, e.g. radar backscatter), "grid"?: {"extent": [minX, minY, maxX, maxY], "width": n, "height": n} (merge: the result's grid, in layer's coordinates, when the pieces each cover part of it; layer's own grid when omitted), "extent"?: [minLon, minLat, maxLon, maxLat] (clip; the view when omitted), "polygon"?: polygon layer (clip to its selected or all polygons; cells outside become no-data), "selectedOnly"?: bool (clip to selected polygons when true, all when false), "factor"?: n (resample: n×n pixels become one), "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#),
-        C::new("raster.mosaic", "Mosaic Rasters", "Analyze › Raster", raster_mosaic).inputs(mosaic_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).params(
+            .raster("Process", process_work)
+            .params(r#"{"layer": raster name|id, "operation": "clip"|"resample"|"stack"|"merge"|"select", "bands"?: [1-based band numbers] (select: the bands kept, in that order), "layers"?: [raster names] (stack: the rasters whose bands follow layer's; merge: other pieces of the same image, filling where layer has no value; both resampled onto layer's grid), "bandNames"?: [names], "maskBand"?: 1-based (merge: a quality band; pixels whose value is in maskValues, or has a bit of maskBits set, are no value; the band is left out), "maskValues"?: [n], "maskBits"?: [bit numbers], "combine"?: "first" (default)|"median" (merge: the median of the pieces' values, e.g. a composite of several dates), "nodata"?: n (stack, merge: this stored value is no value), "scale"?: n, "offset"?: n (stack, merge: value × scale + offset, e.g. reflectance), "decibels"?: bool (stack, merge: then 10·log10, e.g. radar backscatter), "grid"?: {"extent": [minX, minY, maxX, maxY], "width": n, "height": n} (merge: the result's grid, in layer's coordinates, when the pieces each cover part of it; layer's own grid when omitted), "extent"?: [minLon, minLat, maxLon, maxLat] (clip; the view when omitted), "polygon"?: polygon layer (clip to its selected or all polygons; cells outside become no-data), "selectedOnly"?: bool (clip to selected polygons when true, all when false), "factor"?: n (resample: n×n pixels become one), "name"?: output, "ran"?: (internal: a raster the app has worked out)}"#),
+        C::new("raster.mosaic", "Mosaic Rasters", "Analyze › Raster", raster_mosaic).inputs(mosaic_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .raster("Mosaic Rasters", mosaic_rasters_work)
+            .params(
             r#"{"inputs": [raster layer or file path, …] (two or more, in one coordinate system and cell size; where they overlap the first wins), "name"?: output, "path"?: GeoTIFF to write the mosaic to, "ran"?: (internal: a raster the app has worked out)}"#,
         ),
         C::new("raster.editPixels", "Pixel Editor", "Imagery › Imagery Tools", edit_pixels).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": raster, "polygon": [[lon, lat], …], "value"?: number (no-data when omitted), "band"?: 1-based (all when omitted)}"#),
+            .params(r#"{"layer": raster name|id, "polygon": [[lon, lat], …], "value"?: number (no-data when omitted), "band"?: 1-based (all when omitted)}"#),
         // Measurements are session results, not project changes: no undo step.
         C::new("raster.measure", "Mensuration Tools", "Imagery › Mensuration", measure).inputs(measure_inputs).roles(&[]).effects(crate::policy::Effects::NONE).view().params(
-            r#"{"layer"?: elevation raster, "kind": "distance"|"area"|"height"|"volume", "points": [[lon, lat], …], "base"?: metres (volume)}"#,
+            r#"{"layer"?: elevation raster name|id, "kind": "distance"|"area"|"height"|"volume", "points": [[lon, lat], …], "base"?: metres (volume)}"#,
         ),
         C::new("raster.measurements", "Results", "Imagery › Mensuration", |s, p| {
             if b(p, "clear").unwrap_or(false) {
@@ -119,10 +131,12 @@ pub fn commands() -> Vec<C> {
             Ok(v)
         }).roles(&[]).effects(crate::policy::Effects::NONE)
         .params(r#"{"name": workspace, "crs"?: projected coordinate system ("EPSG:32616") or "EPSG:4326" for degrees|null (none: the images' projected system, else degrees), "cellSize"?: in the crs's units or degrees without a crs|null, "method"?: "first"|"mean"}"#),
-        C::new("imagery.mosaic", "Build Mosaic", "Imagery › Ortho Mapping", mosaic).inputs(workspace_mosaic_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(r#"{"name": workspace, "ran"?: (internal: a raster the app has worked out)}"#),
+        C::new("imagery.mosaic", "Build Mosaic", "Imagery › Ortho Mapping", mosaic).inputs(workspace_mosaic_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
+            .raster("Build Mosaic", mosaic_work)
+            .params(r#"{"name": workspace, "ran"?: (internal: a raster the app has worked out)}"#),
         C::new("imagery.mesh", "Export Mesh", "Imagery › Reality Mapping", mesh).inputs(raster_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
             .view()
-            .params(r#"{"layer": elevation raster, "path"?: "*.obj" (the text is returned without one), "step"?: pixels between vertices}"#),
+            .params(r#"{"layer": elevation raster name|id, "path"?: "*.obj" (the text is returned without one), "step"?: pixels between vertices}"#),
     ]
 }
 
@@ -133,13 +147,13 @@ pub(crate) fn raster_named(input: &impl super::InputSource, n: &str) -> Result<A
 }
 
 pub(crate) fn raster(s: &Session, p: &Value) -> Result<Arc<Raster>, String> {
-    raster_named(s, raster_name(p)?)
+    raster_named(s, raster_name(s.map(), p)?)
 }
 
 /// The raster layer `p` names, for a command that makes its raster in the background: a layer
 /// read in place from a file is read from it as the work runs ([`super::workflows::Input`]).
 pub(crate) fn input(s: &Session, p: &Value) -> Result<super::workflows::Input, String> {
-    super::workflows::Input::of(s, raster_name(p)?)
+    super::workflows::Input::of(s, raster_name(s.map(), p)?)
 }
 
 /// The output's name the parameters give, else `d`; one over 200 characters is refused (#1888).
@@ -293,6 +307,8 @@ fn piece_window(src: &Raster, grid: &Raster) -> Result<Window, String> {
     Ok(Window::Part(c0 as usize, r0 as usize, Box::new(on)))
 }
 
+/// `r`'s pixels, given as `bands`, on another grid: its bands' names and wavelengths, and which way
+/// round its grey is drawn, are kept; what its file said it lost, and its overview, aren't.
 fn rebuild(r: &Raster, transform: GeoTransform, crs: Crs, bands: Vec<Vec<f32>>) -> Result<Raster, String> {
     let mut out = Raster::new(r.name.clone(), r.width, r.height, bands, transform, crs, r.nodata, r.color.clone(), r.data_type.clone())
         .map_err(|e| e.to_string())?;
@@ -300,13 +316,15 @@ fn rebuild(r: &Raster, transform: GeoTransform, crs: Crs, bands: Vec<Vec<f32>>) 
         o.name = i.name.clone();
         o.wavelength = i.wavelength;
     }
+    out.white_is_zero = r.white_is_zero;
+    out.sample_bits = r.sample_bits;
     Ok(out)
 }
 
 /// Fits a north-up longitude/latitude grid to control points (least squares, separately in x
 /// and y), or stretches the raster over an extent.
 fn georeference(s: &mut Session, p: &Value) -> CmdResult {
-    let layer = ps(p, "layer").ok_or("layer is required")?.to_string();
+    let layer = raster_name(s.map(), p)?.to_string();
     let r = raster(s, p)?;
     if p.get("transform").is_some_and(|v| !v.is_null()) {
         // A transform fits control points: an extent given beside it would be passed over.
@@ -623,7 +641,7 @@ const EXACT_WHOLE: f64 = 16_777_216.0;
 /// text field's code or one `value` (see `rustgis_analysis::warp::rasterize`). A new layer, and
 /// for a text field a table of its codes.
 ///
-/// Made on another thread from the app (`workflows::IN_BACKGROUND`), with progress and Cancel:
+/// Made on another thread from the app, with progress and Cancel:
 /// its grid's sizing and the burn look at Cancel ([`rasterize_work`]).
 fn rasterize(s: &mut Session, p: &Value) -> CmdResult {
     super::workflows::made_or_ran(s, p, "raster.rasterize")
@@ -635,7 +653,7 @@ fn rasterize(s: &mut Session, p: &Value) -> CmdResult {
 /// field's class table is added.
 pub(crate) fn rasterize_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
     super::exports::no_layer_file(s, p)?;
-    let ln = rasterize_name(p)?;
+    let ln = rasterize_name(s.map(), p)?;
     let l = s.map().layer_by_name(ln).filter(|l| l.raster.is_none()).ok_or_else(|| format!("no vector layer '{ln}'"))?;
     let ds = &l.dataset;
     if ds.geometry_type != GeometryType::Polygon {
@@ -701,8 +719,8 @@ pub(crate) fn rasterize_work(s: &Session, p: &Value) -> Result<super::workflows:
                 if k % 4096 == 0 {
                     rustgis_data::progress::check().map_err(|e| e.to_string())?;
                 }
-                let Some(feature) = ds.features.get(row) else { continue };
-                let parts = match &feature.geometry {
+                let Some(feature) = ds.features.row(row) else { continue };
+                let parts = match feature.geometry() {
                     Some(Geometry::Polygon(polys)) => rasterops::validated_polygon_parts(polys).ok(),
                     _ => None,
                 };
@@ -1070,7 +1088,7 @@ enum GridSpec {
         crs: Crs,
         cell: Option<(f64, f64)>,
         origin: (f64, f64),
-        bounds: Option<Bounds>,
+        bounds: Option<Box<Bounds>>,
     },
 }
 
@@ -1164,7 +1182,7 @@ impl GridSpec {
         match self {
             GridSpec::Fixed(g) => Ok(g),
             GridSpec::Build { crs, cell, origin, bounds } => {
-                let bounds = bounds.map(|b| b.in_crs(crs, notes)).transpose()?;
+                let bounds = bounds.map(|b| (*b).in_crs(crs, notes)).transpose()?;
                 let (bounds, cell) = match (bounds, cell) {
                     (Some(b), Some(c)) => (b, c),
                     (b, c) => {
@@ -1245,14 +1263,14 @@ fn grid_spec_noting(s: &Session, p: &Value, crs: Crs, notes: &mut Notes) -> Resu
                     }
                     let rows = (!layer.selection.is_empty()).then(|| layer.selection.clone());
                     // Its rows shared, not copied ([`Bounds::in_crs`] reads them).
-                    Some(Bounds::Layer { name: l.to_string(), dataset: layer.dataset.clone(), rows })
+                    Some(Box::new(Bounds::Layer { name: l.to_string(), dataset: layer.dataset.clone(), rows }))
                 }
                 Some(v @ (Value::Array(_) | Value::String(_))) => {
                     let area = super::catalogs::area(s, &json!({"bbox": v})).map_err(|e| e.replacen("bbox", "extent", 1))?;
                     if area[0] > area[2] {
                         return Err("an extent across the antimeridian: give it one side at a time".into());
                     }
-                    Some(Bounds::Given(warp::bounds_in(area, crs)?))
+                    Some(Box::new(Bounds::Given(warp::bounds_in(area, crs)?)))
                 }
                 // A number, a flag or an object isn't an extent: refused, not read as the view.
                 Some(_) => return Err(EXTENT.into()),
@@ -1451,24 +1469,91 @@ fn spectral_points(s: &mut Session, r: &Raster, points: &Value) -> Result<Vec<Va
     Ok(profiles)
 }
 
+#[path = "spectral_point.rs"]
+mod spectral_point;
+#[path = "spectral_zone.rs"]
+mod spectral_zone;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use spectral_point::{PointRead, PointsAhead};
+
+/// The polygon identity of a spectral zone answer, without retaining its row storage.
+#[derive(Clone)]
+pub struct SpectralZoneSource(spectral_zone::Identity);
+impl SpectralZoneSource {
+    /// Captures the selected polygon's source before a query.
+    pub fn capture(s: &Session, name: &str) -> Result<Self, String> {
+        spectral_zone::Identity::capture(s, name).map(Self)
+    }
+    /// Captures a polygon by its admitted id, independently of later name reuse.
+    pub fn capture_id(s: &Session, id: u32) -> Result<Self, String> {
+        spectral_zone::Identity::capture_id(s, id).map(Self)
+    }
+    /// Whether the map, polygon data, CRS and selected row still match.
+    pub fn current(&self, s: &Session) -> bool {
+        self.0.current(s)
+    }
+    /// Its current name, including a rename, only while the result remains current.
+    pub fn name<'a>(&self, s: &'a Session) -> Option<&'a str> {
+        self.0.name(s)
+    }
+}
+
+/// Whether spectral sampling needs the original source rather than held pixels.
+/// The UI and Assistant use this pure selector for both points and zones.
+pub fn spectral_reads_in_place(s: &Session, p: &Value) -> bool {
+    raster_name(s.map(), p).ok().and_then(|n| s.map().layer_by_name(n)).and_then(|l| l.raster.as_ref()).is_some_and(|r| r.reads_in_place())
+}
+
+pub(super) fn spectral_ahead(s: &mut Session, p: &Value) -> Result<Option<super::reads::ReadWork>, String> {
+    if !spectral_reads_in_place(s, p) {
+        return Ok(None);
+    }
+    let plan = spectral_point::prepare(s, p)?;
+    let key = spectral_point::key(s, p)?;
+    let name = if spectral_zone(s.map(), p)?.is_some() { "Read Spectral Zone" } else { "Read Spectral Points" };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Ok(Some(super::reads::ahead(name, key, move || plan.read())))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Ok(Some(super::reads::ahead_async(name, key, move |done| plan.read_async(done))))
+    }
+}
+
+/// A landing must consume its prepared points, never start source I/O on the window thread.
+pub(crate) fn check_spectral_landing(s: &Session, p: &Value) -> Result<(), String> {
+    if spectral_reads_in_place(s, p) || s.read_ahead.is_some() {
+        let key = spectral_point::key(s, p)?;
+        if !s.read_ahead.as_ref().is_some_and(|ready| ready.key == key && ready.value.is::<Result<spectral_point::Prepared, String>>()) {
+            return Err(if spectral_zone(s.map(), p)?.is_some() {
+                "the prepared spectral zone is missing or changed; run the zone query again"
+            } else {
+                "the prepared spectral points are missing or changed; pick the point again"
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
 /// Every band's value at a point, at several points (`points`, a profile each), or their mean
 /// in a polygon (`zone`), with the bands' names and wavelengths.
 ///
-/// The point forms read at most [`MAX_SPECTRAL_POINTS`] pixels where the command is called. A
-/// zone's means grow with the zone. A script's line reads them on the script's copy of the session
-/// (it is on `ON_A_COPY`), off the UI thread with **Run Script**'s progress and **Cancel**, and the
-/// run here takes them (#1562); from the first line that stops the copy, a script's zones are read
-/// here, as its tools run here. No pane of the app asks for a zone. The assistant, tasks and the
-/// command line call commands one at a time on the session itself and use each answer before the
-/// next call, so there is no copy to read on: a zone they ask for is read where they ask, looking at
-/// Cancel between rows when it runs under a control. Giving those callers a background path is their
-/// work, for every command they call, not this command's.
+/// In-place points and zones use the admitted background queue on desktop and asynchronous
+/// reads in the browser. Headless callers wait on their thread. Zones reduce bounded tiles;
+/// native script workers record the result for replay without source I/O on the window thread.
+/// Synchronous browser scripts and desktop script suffixes keep the reported held overview.
 fn spectral(s: &mut Session, p: &Value) -> CmdResult {
+    spectral_with_source_reads(s, p, cfg!(not(target_arch = "wasm32")))
+}
+
+fn spectral_with_source_reads(s: &mut Session, p: &Value, synchronous_source_reads: bool) -> CmdResult {
     let r = raster(s, p)?;
     // A zone is read before points, and points before one point: what isn't read is said, once
     // what is read has been.
     let given = |k: &str| p.get(k).is_some_and(|v| !v.is_null());
-    let zone = spectral_zone(p);
+    let zone = spectral_zone(s.map(), p)?.map(str::to_owned);
     let point = given("lon") || given("lat");
     let left_out = match (zone.is_some() && given("points"), (zone.is_some() || given("points")) && point) {
         (true, true) => Some("points, lon and lat"),
@@ -1476,7 +1561,34 @@ fn spectral(s: &mut Session, p: &Value) -> CmdResult {
         (false, true) => Some("lon and lat"),
         (false, false) => None,
     };
-    let v = spectral_read(s, p, &r, zone)?;
+    let ready = super::reads::take::<Result<spectral_point::Prepared, String>>(s, &spectral_point::key(s, p)?);
+    // Synchronous browser calls and UI script suffixes cannot await source I/O. Keep their
+    // reported overview answer; app, Assistant and MCP reads arrive with a prepared result.
+    let full_resolution =
+        ready.is_some() || (synchronous_source_reads && spectral_point::synchronous_available(s) && spectral_reads_in_place(s, p));
+    let v = if full_resolution { spectral_point::query(s, p, ready)?.land(s)? } else { spectral_read(s, p, &r, zone.as_deref())? };
+    let count = v
+        .get("profiles")
+        .and_then(Value::as_array)
+        .map_or(1, |profiles| profiles.iter().filter(|profile| profile.get("pixel").is_some_and(|pixel| !pixel.is_null())).count());
+    if count > 0 && r.overview.is_some() && !full_resolution {
+        let kind = if zone.is_some() { "spectral zone" } else { "spectral point" };
+        s.notify_loss(
+            rustgis_data::loss::LossCode::ApproximatedOverview,
+            crate::notice_text::NoticeText::format(
+                if count == 1 {
+                    "{layer}: {count} {kind} read uses the overview's values, not full-resolution samples"
+                } else {
+                    "{layer}: {count} {kind} reads use the overview's values, not full-resolution samples"
+                },
+                [
+                    ("layer", s.map().layer(s.layer_id(p)?).map(|l| l.name.clone()).unwrap_or_else(|| r.name.clone()).into()),
+                    ("kind", crate::notice_text::NoticeText::term(kind)),
+                    ("count", count.to_string().into()),
+                ],
+            ),
+        );
+    }
     if let Some(what) = left_out {
         let read = if zone.is_some() { "the zone's mean is read" } else { "points are read" };
         s.notify(format!("{}: {what} left out: {read}", r.name), false);
@@ -1486,6 +1598,7 @@ fn spectral(s: &mut Session, p: &Value) -> CmdResult {
 
 /// [`spectral`]'s answer: the mean in the polygon layer `zone` when given, else the points'
 /// profiles, else one point's.
+/// Values use `Raster::value`: non-finite measurements are excluded, unlike Identify's raw pixel text.
 fn spectral_read(s: &mut Session, p: &Value, r: &Arc<Raster>, zone: Option<&str>) -> CmdResult {
     let all: Vec<usize> = (0..r.band_count()).collect();
     let names: Vec<String> = r.bands.iter().map(|b| b.name.clone()).collect();
@@ -1521,7 +1634,7 @@ fn zone_rings(s: &Session, z: &str) -> Result<(Crs, Vec<Vec<Vec<Coord>>>), Strin
     let l =
         s.map().layer_by_name(z).filter(|l| l.geometry_type() == GeometryType::Polygon).ok_or_else(|| format!("no polygon layer '{z}'"))?;
     let row = l.selection.first().copied().unwrap_or(0);
-    let Some(g) = l.dataset.features.get(row).and_then(|f| f.geometry.as_ref()) else {
+    let Some(g) = l.dataset.features.geometry(row) else {
         return Err("the zone has no polygon".into());
     };
     let Geometry::Polygon(polys) = g else {
@@ -1529,6 +1642,19 @@ fn zone_rings(s: &Session, z: &str) -> Result<(Crs, Vec<Vec<Vec<Coord>>>), Strin
     };
     if polys.is_empty() {
         return Err("the zone has no polygon".into());
+    }
+    // An asynchronous query needs its own selected shape, not a strong reference to every
+    // polygon row. Bound that snapshot before cloning it, including empty parts and rings.
+    let bytes = polys.iter().fold(0u64, |bytes, rings| {
+        rings
+            .iter()
+            .fold(bytes.saturating_add(24), |bytes, ring| bytes.saturating_add(24).saturating_add((ring.len() as u64).saturating_mul(16)))
+    });
+    let limit = rustgis_data::memory::planned(1 << 20, 16 << 20, 1) as u64;
+    if bytes > limit {
+        return Err(format!(
+            "{z}: the zone polygon needs {bytes} bytes for its snapshot; this memory budget allows {limit}; simplify or split the polygon first"
+        ));
     }
     Ok((l.dataset.coord_crs(), polys.clone()))
 }
@@ -2178,19 +2304,19 @@ pub(crate) fn process_work(s: &Session, p: &Value) -> Result<super::workflows::W
             // (none of it when it is the raster's own).
             let held = l.dataset.coord_crs();
             for &row in &rows {
-                let Some(f) = l.dataset.features.get(row) else { continue };
-                match &f.geometry {
+                let Some(f) = l.dataset.features.row(row) else { continue };
+                match f.geometry() {
                     Some(Geometry::Polygon(polys)) => match rasterops::validated_polygon_parts(polys) {
                         Ok(transformed) => {
                             polygons.extend(transformed);
                         }
                         Err(e) => {
-                            failed_features.push((f.id, e));
+                            failed_features.push((f.id(), e));
                         }
                     },
                     _ => {
                         failed_features
-                            .push((f.id, rasterops::PolygonTransformError::InvalidExterior("missing or non-polygon geometry".into())));
+                            .push((f.id(), rasterops::PolygonTransformError::InvalidExterior("missing or non-polygon geometry".into())));
                     }
                 }
             }
@@ -2433,6 +2559,8 @@ fn resample_whole(r: &super::workflows::Input, factor: u32, out: String) -> Resu
     let nodata = r.nodata.or(Some(NODATA as f64));
     let color = if matches!(r.color, ColorHint::Palette(_)) { ColorHint::Gray } else { r.color.clone() };
     let mut out = Raster::new(out, w, h, bands, gt, r.crs, nodata, color, r.data_type.clone()).map_err(|e| e.to_string())?;
+    out.white_is_zero = r.white_is_zero;
+    out.sample_bits = r.sample_bits;
     // A block's mean is of the same band: its name and wavelength are the input's.
     out.bands.iter_mut().zip(&r.bands).for_each(|(o, i)| {
         o.name = i.name.clone();
@@ -2525,6 +2653,8 @@ fn resample_in_blocks(
         let t = first.ok_or_else(|| format!("{}: it has no pixels", reading.layer()))?;
         let mut res =
             Raster::new(out, w, h, res, t.transform, t.crs, t.nodata, t.color.clone(), t.data_type.clone()).map_err(|e| e.to_string())?;
+        res.white_is_zero = t.white_is_zero;
+        res.sample_bits = t.sample_bits;
         res.bands.iter_mut().zip(&t.bands).for_each(|(o, i)| {
             o.name.clone_from(&i.name);
             o.wavelength = i.wavelength;
@@ -2694,6 +2824,8 @@ fn resampled_as(read: &rustgis_data::raster::PartRead, k: u32, out: &str) -> Res
         o.name.clone_from(&i.name);
         o.wavelength = i.wavelength;
     });
+    t.white_is_zero = r.white_is_zero;
+    t.sample_bits = r.sample_bits;
     Ok(t)
 }
 
@@ -2792,7 +2924,7 @@ pub(crate) fn mosaic_stays_in_project(s: &Session, p: &Value) -> bool {
 /// Merges rasters on one grid (tiles of an elevation model, say) into one, keeping their
 /// coordinate system and cell size; where they overlap, the first input with data wins.
 ///
-/// Made on another thread from the app (`workflows::IN_BACKGROUND`), with progress and Cancel
+/// Made on another thread from the app, with progress and Cancel
 /// ([`mosaic_rasters_work`]).
 fn raster_mosaic(s: &mut Session, p: &Value) -> CmdResult {
     super::workflows::made_or_ran(s, p, "raster.mosaic")
@@ -2835,6 +2967,9 @@ impl Tiles {
             ));
         }
         let first = self.rs.first().unwrap_or(&r);
+        if r.white_is_zero != first.white_is_zero {
+            return Err(other_way_round((first, 1), (&r, self.rs.len() + 1)));
+        }
         mosaic_matches(first, &r)?;
         // Snapped to whole cells only when it is already within a hundredth of one.
         let (c, rr) = first.transform.to_pixel(r.transform.to_world(0.0, 0.0));
@@ -2865,7 +3000,7 @@ impl Tiles {
     /// The mosaic, named `given` or after its first input; what it has to say goes to `notes`. Its
     /// inputs' rows are counted, each band's, and Cancel is looked at about every [`MOSAIC_PIECE`]
     /// cells copied; measuring the result ([`Raster::new`]'s statistics) doesn't look.
-    fn join(self, given: String, notes: &mut Notes) -> Result<Raster, String> {
+    fn join(self, given: String, notes: &mut Notes, losses: &mut Vec<rustgis_data::loss::Note>) -> Result<Raster, String> {
         let Tiles { rs, places, from: (c0, r0), to: (c1, r1), .. } = self;
         let first = rs.first().ok_or("a mosaic needs two or more rasters")?;
         let (w, h) = (c1 - c0, r1 - r0);
@@ -2928,6 +3063,8 @@ impl Tiles {
             o.wavelength = i.wavelength;
         });
         out.copyright = first.copyright.clone();
+        out.white_is_zero = first.white_is_zero;
+        out.sample_bits = first.sample_bits.filter(|bits| rs.iter().all(|r| r.sample_bits == Some(*bits)));
         // The first input's metadata accompanies its pixels; report other credits rather than
         // silently dropping them or attributing every input to the first one's owner.
         let credits = rs
@@ -2937,11 +3074,14 @@ impl Tiles {
             .map(|r| {
                 (
                     r.name.clone(),
-                    rustgis_data::loss::Note::plain("its copyright differs from the first input's and is not kept in the mosaic"),
+                    rustgis_data::loss::Note::loss(
+                        rustgis_data::loss::LossCode::DroppedCopyright,
+                        "its copyright differs from the first input's and is not kept in the mosaic",
+                    ),
                 )
             })
             .collect();
-        notes.extend(super::raster::loss_lines(credits).into_iter().map(|n| (n.text, false)));
+        losses.extend(super::raster::loss_lines(credits));
         // Cells rounded when an input was read may be among those the mosaic keeps.
         out.keep_rounded_marks(rs.iter().map(|r| &**r));
         let other: Vec<&str> =
@@ -3022,12 +3162,13 @@ pub(crate) fn mosaic_rasters_work(s: &Session, p: &Value) -> Result<super::workf
         }
         // What reading the inputs lost keeps its code: said as a loss; the rest with the mosaic's
         // other notes.
-        let (coded, plain): (Vec<_>, Vec<_>) = super::raster::loss_lines(lost).into_iter().partition(|n| n.loss.is_some());
+        let (mut coded, plain): (Vec<_>, Vec<_>) = super::raster::loss_lines(lost).into_iter().partition(|n| n.loss.is_some());
         let mut notes: Notes = plain.into_iter().map(|n| (n.text, false)).collect();
-        let coded_said: Vec<String> = coded.iter().map(|n| n.text.clone()).collect();
+        let mut coded_said: Vec<String> = coded.iter().map(|n| n.text.clone()).collect();
         let made = (|| -> Result<super::workflows::Made, String> {
             // The inputs are let go of once joined, before the file is written.
-            let out = tiles.join(given, &mut notes)?;
+            let out = tiles.join(given, &mut notes, &mut coded)?;
+            coded_said = coded.iter().map(|n| n.text.clone()).collect();
             let name = out.name.clone();
             // Written beside it, the file is put in its place as the layer is added: a run cancelled
             // before then leaves the file there as it was.
@@ -3059,6 +3200,17 @@ pub(crate) fn mosaic_rasters_work(s: &Session, p: &Value) -> Result<super::workf
             with_notes(e, &all)
         })
     }))
+}
+
+/// Why inputs `a` and `b` (their places among the inputs, from 1) don't join a mosaic: one's values
+/// say 0 is white, the other's that it is black.
+fn other_way_round((a, at): (&Raster, usize), (b, bt): (&Raster, usize)) -> String {
+    let ((white, w), (black, k)) = if a.white_is_zero { ((a, at), (b, bt)) } else { ((b, bt), (a, at)) };
+    format!(
+        "{}'s values (input {w}) take 0 as white and {}'s (input {k}) as black, so one mosaic can't hold both: invert input {w} \
+         first, subtracting its values from the top of their scale in Raster Calculator (255 for 8-bit values)",
+        white.name, black.name
+    )
 }
 
 /// Whether `r` can join a mosaic on `first`'s grid: one coordinate system, cell size and band count.
@@ -3153,6 +3305,8 @@ fn clip_window(
         band.name = r.bands.get(i).map_or_else(|| "Alpha".to_string(), |b| b.name.clone());
         band.wavelength = r.bands.get(i).and_then(|b| b.wavelength);
     }
+    out.white_is_zero = r.white_is_zero;
+    out.sample_bits = r.sample_bits;
     // Some of the values rounded when the file was read may be in the window: how many isn't known.
     out.keep_rounded_mark(r);
     // What reading the input left out was said, with its code, when the input was read: a clip,
@@ -3225,11 +3379,11 @@ fn training_strips(start: u32, tile: Option<u32>, fits: impl Fn(u32) -> bool) ->
 /// order: a polygon of several parts is a polygon each. Cancel is looked at as they are gathered.
 fn training_polygons(ds: &rustgis_data::Dataset, fi: usize) -> Result<Vec<(String, Vec<Vec<Coord>>)>, String> {
     let mut polygons = Vec::new();
-    for (row, ft) in ds.features.iter().enumerate() {
+    for (row, ft) in ds.features.rows().enumerate() {
         if row % 4096 == 0 {
             rustgis_data::progress::check().map_err(|e| e.to_string())?;
         }
-        let Some(Geometry::Polygon(polys)) = &ft.geometry else { continue };
+        let Some(Geometry::Polygon(polys)) = ft.geometry() else { continue };
         let key = ds.value(row, fi).to_string();
         polygons.extend(polys.iter().map(|rings| (key.clone(), rings.clone())));
     }
@@ -3265,7 +3419,7 @@ fn pixel_window(r: &Raster, e: &Extent) -> Result<(std::ops::Range<u32>, std::op
 }
 
 fn edit_pixels(s: &mut Session, p: &Value) -> CmdResult {
-    let layer = ps(p, "layer").ok_or("layer is required")?.to_string();
+    let layer = raster_name(s.map(), p)?.to_string();
     let r = raster(s, p)?;
     r.require_coordinates()?;
     let ring: Vec<Coord> = p
@@ -3327,6 +3481,8 @@ fn edit_pixels(s: &mut Session, p: &Value) -> CmdResult {
         o.name = i.name.clone();
         o.wavelength = i.wavelength;
     });
+    out.white_is_zero = r.white_is_zero;
+    out.sample_bits = r.sample_bits;
     // The edit may have overwritten some of the values rounded when the file was read.
     out.keep_rounded_mark(&r);
     replace(s, &layer, out)?;
@@ -3366,7 +3522,7 @@ fn measure(s: &mut Session, p: &Value) -> CmdResult {
     }
     let pts: Vec<Coord> = given.iter().map(point).collect::<Result<_, _>>()?;
     let kind = ps(p, "kind").ok_or("kind is required")?;
-    let dem = ps(p, "layer").map(|n| raster_named(s, n)).transpose()?;
+    let dem = super::given_layer_name(s.map(), p, "layer")?.map(|n| raster_named(s, n)).transpose()?;
     // A scan's heights would be read at the made-up place it is laid.
     if let Some(d) = &dem {
         d.require_coordinates()?;
@@ -3708,6 +3864,11 @@ pub(crate) fn mosaic_work(s: &Session, p: &Value) -> Result<super::workflows::Wo
         extra["messages"] = json!(messages);
     }
     Ok(Box::new(move || {
+        if let Some(first) = imgs.first()
+            && let Some((at, other)) = imgs.iter().enumerate().find(|(_, b)| b.white_is_zero != first.white_is_zero)
+        {
+            return Err(other_way_round((first, 1), (other, at + 1)));
+        }
         let refs: Vec<&Raster> = imgs.iter().map(|r| &**r).collect();
         let mut bands = rasterops::mosaic(&refs, &e, cell, (cols, rows), nb, w.method == "mean", crs)?;
         // Colour only when every image is colour. A mosaic of 8-bit images stays 8-bit (means
@@ -3730,6 +3891,8 @@ pub(crate) fn mosaic_work(s: &Session, p: &Value) -> Result<super::workflows::Wo
         let mut out = Raster::new(format!("{} {suffix}", w.name), cols as u32, rows as u32, bands, gt, crs, Some(NODATA as f64), color, dt)
             .map_err(|e| e.to_string())?;
         out.bands.iter_mut().zip(&wavelengths).for_each(|(band, w)| band.wavelength = *w);
+        out.white_is_zero = imgs.iter().all(|r| r.white_is_zero);
+        out.sample_bits = imgs.first().and_then(|first| first.sample_bits).filter(|bits| imgs.iter().all(|r| r.sample_bits == Some(*bits)));
         // What the result says is said in the app too.
         let name = w.name.clone();
         let then: Option<super::workflows::Then> = (!messages.is_empty()).then(|| {
@@ -3909,11 +4072,11 @@ fn write_surface(w: &mut dyn std::io::Write, r: &Raster, step: i64) -> Result<(u
 /// The literal raster/secondary inputs used by this module, without reading any pixels/files.
 fn raster_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     let s = input;
-    super::Inputs::named(s.map(), [raster_name(p)?])
+    super::Inputs::named(s.map(), [raster_name(s.map(), p)?])
 }
 /// Measures distance and area without a raster, or binds the explicitly selected elevation raster.
 fn measure_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), ps(p, "layer"))
+    super::Inputs::named(input.map(), super::given_layer_name(input.map(), p, "layer")?)
 }
 /// Binds both literal before/after rasters used by change detection.
 fn change_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -3923,7 +4086,7 @@ fn change_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::In
 /// Binds the primary raster and optional literal zone polygon.
 fn spectral_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     let s = input;
-    super::Inputs::named(s.map(), std::iter::once(raster_name(p)?).chain(spectral_zone(p)))
+    super::Inputs::named(s.map(), std::iter::once(raster_name(s.map(), p)?).chain(spectral_zone(s.map(), p)?))
 }
 /// Binds the primary raster and the actual training polygon selector.
 fn supervised_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -3931,10 +4094,10 @@ fn supervised_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super
     let training = match ps(p, "trainingRaster") {
         Some(t) => t,
         // The library alone: the image is all it reads.
-        None if ps(p, "library") == Some("use") => return super::Inputs::named(s.map(), [raster_name(p)?]),
+        None if ps(p, "library") == Some("use") => return super::Inputs::named(s.map(), [raster_name(s.map(), p)?]),
         None => training_name(p)?,
     };
-    super::Inputs::named(s.map(), [raster_name(p)?, training])
+    super::Inputs::named(s.map(), [raster_name(s.map(), p)?, training])
 }
 /// Binds a clip polygon only when the selected processing operation consumes one.
 fn process_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -3942,20 +4105,20 @@ fn process_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::I
     let clip = clip_polygon(p);
     // A stack's other rasters.
     let stacked = p.get("layers").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).take(64);
-    super::Inputs::named(s.map(), std::iter::once(raster_name(p)?).chain(clip).chain(stacked))
+    super::Inputs::named(s.map(), std::iter::once(raster_name(s.map(), p)?).chain(clip).chain(stacked))
 }
 /// Binds the grid template when present, otherwise the optional extent layer.
 fn project_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     let s = input;
-    super::Inputs::named(s.map(), std::iter::once(raster_name(p)?).chain(project_grid(p)?.or_else(|| project_extent_name(p))))
+    super::Inputs::named(s.map(), std::iter::once(raster_name(s.map(), p)?).chain(project_grid(p)?.or_else(|| project_extent_name(p))))
 }
 /// The rasterizer's literal vector selector, shared with pure dependency planning.
-fn rasterize_name(p: &Value) -> Result<&str, String> {
-    ps(p, "layer").ok_or("layer is required: a polygon layer".into())
+fn rasterize_name<'a>(map: &'a rustgis_map::Map, p: &'a Value) -> Result<&'a str, String> {
+    super::given_layer_name(map, p, "layer")?.ok_or("layer is required: a polygon layer".into())
 }
 /// Binds the exact vector selector and only the grid or extent the rasterizer consumes.
 fn rasterize_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    let mut inputs = super::Inputs::named(input.map(), [rasterize_name(p)?])?;
+    let mut inputs = super::Inputs::named(input.map(), [rasterize_name(input.map(), p)?])?;
     if let Some(name) = project_grid(p)?.or_else(|| project_extent_name(p)) {
         inputs.extend(super::Inputs::named(input.map(), [name])?);
     }
@@ -3988,8 +4151,8 @@ fn workspace_mosaic_inputs(input: &super::InputContext<'_>, p: &Value) -> Result
 }
 
 /// The literal primary raster selector shared by handlers and their pure input metadata.
-pub(crate) fn raster_name(p: &Value) -> Result<&str, String> {
-    ps(p, "layer").ok_or("layer is required".into())
+pub(crate) fn raster_name<'a>(map: &'a rustgis_map::Map, p: &'a Value) -> Result<&'a str, String> {
+    super::given_layer_name(map, p, "layer")?.ok_or("layer is required".into())
 }
 /// The literal training polygons used by imagery and deep learning.
 pub(crate) fn training_name(p: &Value) -> Result<&str, String> {
@@ -3999,9 +4162,9 @@ pub(crate) fn training_name(p: &Value) -> Result<&str, String> {
 fn change_names(p: &Value) -> Result<[&str; 2], String> {
     Ok([ps(p, "before").ok_or("before is required")?, ps(p, "after").ok_or("after is required")?])
 }
-/// Selects only a string zone, as the spectral executor does.
-fn spectral_zone(p: &Value) -> Option<&str> {
-    ps(p, "zone")
+/// Resolves a zone by the same name/id selector used by its executor and input binding.
+fn spectral_zone<'a>(map: &'a rustgis_map::Map, p: &'a Value) -> Result<Option<&'a str>, String> {
+    super::given_layer_name(map, p, "zone")
 }
 /// Only the clip operation consumes the polygon selector.
 fn clip_polygon(p: &Value) -> Option<&str> {
@@ -4167,4 +4330,29 @@ fn a_resampled_pixel_with_alpha_is_weighted_by_it() {
     assert_eq!(resample_mean(&r, 1, a, 2..4, -1.0), 7.0, "all see-through: the plain mean");
     let grey = Raster::new("grey", 4, 1, vec![vec![0.0, 4.0, 8.0, 0.0]], gt, Crs::LonLat, Some(0.0), ColorHint::Gray, "UInt8").unwrap();
     assert_eq!(resample_mean(&grey, 0, alpha_band(&grey), all(), -1.0), 6.0, "no alpha: no-data left out");
+}
+
+/// The overview used to style a file-backed resample keeps the scan's bit depth; the float
+/// file itself has no sub-byte samples when reopened independently.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_written_resample_overview_keeps_one_bit_style() {
+    use rustgis_data::raster::cogwrite::{Samples, TileStream};
+    use rustgis_map::raster::Colorizer;
+    use rustgis_map::{RasterRenderer, RasterStyle, Stretch};
+    let gt = GeoTransform { origin_x: 10.0, origin_y: 46.0, pixel_width: 0.001, pixel_height: -0.001 };
+    let mut template = Raster::new("scan", 2, 1, vec![vec![0.0, 1.0]], gt, Crs::LonLat, None, ColorHint::Gray, "UInt8").unwrap();
+    template.sample_bits = Some(1);
+    let mut file = std::io::Cursor::new(Vec::new());
+    let mut stream = TileStream::new(&template, 2, 1, Samples::Floats, &mut file).unwrap().keeping(2);
+    stream.put(&[0.0, 1.0]).unwrap();
+    let (_, overview) = stream.finish().unwrap();
+    let overview = overview.unwrap();
+    assert_eq!(overview.sample_bits, Some(1));
+    let style = RasterStyle::default_for(&overview);
+    assert!(matches!(style.renderer, RasterRenderer::Stretch { band: 0, .. }) && style.stretch == Stretch::MinMax, "{style:?}");
+    let c = Colorizer::new(&style, &overview, None);
+    assert_eq!([0.0, 1.0].map(|v| c.color(&[v], None).unwrap()), [[0, 0, 0, 255], [255, 255, 255, 255]]);
+    let reopened = raster::geotiff::read(std::io::Cursor::new(file.into_inner()), "reopened").unwrap();
+    assert_eq!((reopened.data_type.as_str(), reopened.sample_bits), ("Float32", None));
 }

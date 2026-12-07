@@ -10,25 +10,28 @@ use serde_json::{Value, json};
 
 use super::{need_layers, ps};
 use crate::project_log::now_ms;
-use crate::{CmdResult, CommandSpec as C, GpRecord, Session};
+use crate::{CmdResult, CommandSpec as C, GpRecord, OnACopy, Session};
 
 pub fn commands() -> Vec<C> {
     vec![
-        C::new("gp.run", "Run Tool", "Analyze › Geoprocessing", run).roles(&[crate::ParamRole { key: "params", role: crate::Role::ToolParams }]).effects(crate::policy::Effects::NONE).when(need_layers).params(r#"{"tool": tool id, "params": {...} (a layer by name; a standalone table by name or id)}"#),
+        C::new("gp.run", "Run Tool", "Analyze › Geoprocessing", run).roles(&[crate::ParamRole { key: "params", role: crate::Role::ToolParams }]).effects(crate::policy::Effects::NONE).on_a_copy(OnACopy::UnlessItTouchesFiles).params(r#"{"tool": tool id, "params": {...} (a layer by name; a standalone table by name or id)}"#),
         // A batch reads files it names (inputs, a folder) and runs a tool many times, which the
         // reviewed plan doesn't expand item by item: it stays the user's to run, asked each time.
         C::new("gp.batch", "Batch Run", "Analyze › Geoprocessing", batch)
+            .on_a_copy(OnACopy::Yes)
             .roles(&[crate::ParamRole { key: "params", role: crate::Role::ToolParams }])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files).with(crate::policy::Effect::Automation))
             .params(
                 r#"{"tool": tool id, "inputs"?: [layer names or file paths] | "*", "folder"?: folder path, "param"?: input parameter name (default: the tool's first layer parameter, else "input"), "batch_param"?: input parameter name, "outputPattern"?: text (default "{input}_{tool}"), "output_pattern"?: text, "params"?: {...}}"#,
             ),
         C::new("gp.spatialJoin", "Spatial Join", "Analyze › Overlay", spatial_join).roles(&[]).effects(crate::policy::Effects::NONE)
+            .on_a_copy(OnACopy::UnlessItTouchesFiles)
             .when(need_layers)
             .params(
                 r#"{"target": layer, "join": layer, "match"?: "Intersects" (default) | "Contains" | "Within" | "Have their center in" | "Largest overlap" | "Closest" | "Within a distance", "distance"?: number (Closest: how far to look; Within a distance: required), "units"?: "Kilometers" (default) | "Meters" | "Miles" | "Feet", "distanceField"?: text (a field for the distance, Closest and Within a distance), "operation"?: "Join one to one" (default) | "Join one to many", "keepAll"?: "Keep all" (default) | "Keep only matching", "merge"?: [{"field", "rule": "first" | "last" | "sum" | "mean" | "min" | "max" | "count" | "join", "delimiter"?}] (one to one), "prefix"?: "join_", "output"?: text}"#,
             ),
         C::new("gp.zonalStats", "Zonal Statistics", "Analyze › Raster", zonal_stats).roles(&[]).effects(crate::policy::Effects::NONE)
+            .on_a_copy(OnACopy::UnlessItTouchesFiles)
             .when(need_layers)
             .params(
                 r#"{"raster": raster, "polygons": polygon layer, "bands"?: [1-based band numbers] or single band (default 1), "stats"?: ["mean", "min", "max", "sum", "count", "stddev"] or "all" (default "all"), "prefix"?: text, "output"?: text}"#,
@@ -617,7 +620,7 @@ type FullIds = std::collections::HashMap<String, Vec<u64>>;
 
 fn full_ids(full: &std::collections::HashMap<String, Dataset>) -> FullIds {
     // (Not the standalone tables converted for a run, [`table_key`]: no layer is updated from them.)
-    full.iter().filter(|(k, _)| !k.starts_with('\0')).map(|(k, d)| (k.clone(), d.features.iter().map(|f| f.id).collect())).collect()
+    full.iter().filter(|(k, _)| !k.starts_with('\0')).map(|(k, d)| (k.clone(), d.features.rows().map(|f| f.id()).collect())).collect()
 }
 
 /// Checks and carries the admitted owner through every synchronous input/preparation request.
@@ -649,8 +652,8 @@ pub fn plugin_start(s: &mut Session, tool: &str, params: &Value) -> Result<Plugi
         .unwrap_or_else(|payload| Err(crate::bug(spec.name, payload.as_ref())))?;
         Ok((job, full_ids(&inputs.loaded), inputs.messages.clone(), inputs.losses.clone()))
     })?;
-    // What reading its inputs approximated (a raster's overview read for a file read in place),
-    // said now: the run's result is the plugin's own.
+    // What reading its inputs said (a streamed or converted input's notes, a raster's held
+    // overview for a file read in place), said now: the run's result is the plugin's own.
     if !said.is_empty() {
         s.notify(format!("{}: {}", spec.name, said.join("; ")), false);
     }
@@ -1035,6 +1038,7 @@ pub(crate) struct RanAheads {
     created_layers: std::collections::HashSet<(u64, u32, u64)>,
     files: Vec<FileAhead>,
     zones: Vec<super::imagery::ZoneMeans>,
+    points: Vec<super::imagery::PointRead>,
     // The copy's initial project can outlive history while queued or waiting to replay.
     pub(crate) retained: Option<crate::undo_memory::ReadRows>,
     /// Selection effects and inner reads keep the parent admission through live replay.
@@ -1057,10 +1061,12 @@ pub(crate) fn taking<T>(s: &mut Session, ran: RanAheads, run: impl FnOnce(&mut S
     s.files_ahead = Some(FilesAhead::Taking(ran.files.into()));
     s.grids_ahead = Some(crate::image_grid::Ahead::taking(ran.grids));
     s.zones_ahead = Some(super::imagery::ZonesAhead::Taking(ran.zones.into()));
+    s.points_ahead = Some(super::imagery::PointsAhead::Taking(ran.points.into()));
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(s)));
     s.tools_ahead = None;
     s.files_ahead = None;
     s.zones_ahead = None;
+    s.points_ahead = None;
     s.selection_admission = previous_admission;
     s.grids_ahead = None;
     r.unwrap_or_else(|p| std::panic::resume_unwind(p))
@@ -1088,11 +1094,15 @@ pub(crate) fn ran_ahead(s: &mut Session) -> RanAheads {
         Some(super::imagery::ZonesAhead::Recording(read)) => read,
         _ => Vec::new(),
     };
+    let points = match s.points_ahead.take() {
+        Some(super::imagery::PointsAhead::Recording(read)) => read,
+        _ => Vec::new(),
+    };
     let grids = match s.grids_ahead.take() {
         Some(crate::image_grid::Ahead::Recording(read)) => read,
         _ => Vec::new(),
     };
-    RanAheads { tools, created_layers, files, zones, grids, retained: None, selection_admission: s.selection_admission.clone() }
+    RanAheads { tools, created_layers, files, zones, points, grids, retained: None, selection_admission: s.selection_admission.clone() }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1230,8 +1240,8 @@ fn fit_to_changes(
     match &mut r.output {
         Output::Selection { .. } if was.streamed && full_ids.contains_key(&key) => {}
         Output::Selection { rows, .. } => {
-            let ids: std::collections::HashSet<u64> = rows.iter().filter_map(|r| was.dataset.features.get(*r)).map(|f| f.id).collect();
-            *rows = now.dataset.features.iter().enumerate().filter(|(_, f)| ids.contains(&f.id)).map(|(i, _)| i).collect();
+            let ids: std::collections::HashSet<u64> = rows.iter().filter_map(|r| was.dataset.features.row(*r)).map(|f| f.id()).collect();
+            *rows = now.dataset.features.rows().enumerate().filter(|(_, f)| ids.contains(&f.id())).map(|(i, _)| i).collect();
             let gone = ids.len().saturating_sub(rows.len());
             if gone > 0 {
                 let place = if now.is_streamed() { "outside the part of it read for the view" } else { "deleted" };
@@ -1330,7 +1340,7 @@ fn fit_to_windows(s: &Session, res: &mut Result<rustgis_analysis::ToolResult, St
         && let Some(l) = s.map().layer_by_name(layer)
     {
         let ids: std::collections::HashSet<u64> = rows.iter().filter_map(|r| full.get(*r)).copied().collect();
-        *rows = l.dataset.features.iter().enumerate().filter(|(_, f)| ids.contains(&f.id)).map(|(i, _)| i).collect();
+        *rows = l.dataset.features.rows().enumerate().filter(|(_, f)| ids.contains(&f.id())).map(|(i, _)| i).collect();
         let gone = ids.len().saturating_sub(rows.len());
         if gone > 0 {
             // Still streamed: outside the window. Loaded whole since: deleted meanwhile.
@@ -1434,7 +1444,7 @@ struct MapInputs<'a> {
     /// outputs are made in.
     work: Crs,
     /// The layers (by lowercase name) it reads only the attributes of, read as they are
-    /// ([`attributes_only`]); none when it works in longitude/latitude.
+    /// ([`attributes_only`]).
     unread: std::collections::HashSet<String>,
     /// Import warnings from local file inputs, kept in the tool result and history.
     messages: Vec<String>,
@@ -1603,7 +1613,7 @@ fn inputs_of<'a>(
     params: &Value,
     tiled: Tiled,
 ) -> Result<MapInputs<'a>, String> {
-    let (full, said) = streamed_inputs(&snap.map, spec, params)?;
+    let (full, said) = streamed_inputs(&snap.map, spec, params, snap.env.extent.is_some())?;
     let (mut messages, mut losses) = (Vec::new(), Vec::new());
     for m in said {
         match m.loss {
@@ -1630,10 +1640,9 @@ fn inputs_of<'a>(
         }
     }
     let mut left_out_whole = std::collections::HashSet::new();
-    let work = work_inputs(&snap.map, &snap.tables, spec, params, &mut full, &mut messages, &mut losses, &mut left_out_whole)?;
+    let (work, unread) = work_inputs(&snap.map, &snap.tables, spec, params, &mut full, &mut messages, &mut losses, &mut left_out_whole)?;
     let mut rows = env_inputs(&snap.map, &full, &snap.env, params)?;
     narrow_to_queries(&snap.map, spec, params, &full, &mut rows, &mut messages)?;
-    let unread = if work == Crs::LonLat { std::collections::HashSet::new() } else { attributes_only(spec, params) };
     #[cfg(not(target_arch = "wasm32"))]
     let mut held = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
@@ -1728,15 +1737,19 @@ pub(crate) fn tiled_inputs(
                 continue;
             }
             if tiled == Tiled::Overview {
-                if let Some(held) = l.raster.as_ref().and_then(|rl| rl.data.as_ref())
-                    && let Some((fw, fh)) = held.overview
+                if let Some(overview) = l.raster.as_ref().and_then(|rl| rl.data.as_ref())
+                    && let Some((fw, fh)) = overview.overview
                 {
-                    held_overviews
-                        .push(format!("{} at the {} × {} overview of the {fw} × {fh} raster it holds", l.name, held.width, held.height));
+                    held_overviews.push(format!(
+                        "{} at the {} × {} overview of the {fw} × {fh} raster it holds",
+                        l.name, overview.width, overview.height
+                    ));
                 }
                 continue;
             }
-            let (r, count) = read_tiled(&l.name, path)?;
+            let displayed =
+                l.raster.as_ref().and_then(|r| r.data.as_deref()).ok_or("the raster pixels are unavailable. Use Reload Data")?;
+            let (r, count) = read_tiled(&l.name, path, displayed)?;
             held.push(count);
             said.push(ReadNote::of(&l.name, &r));
             read.insert(key, r);
@@ -1755,9 +1768,9 @@ pub(crate) fn tiled_inputs(
 
 /// `part` of the raster file read in place at `path` (layer `name`'s, which holds `held`), read
 /// from the file at the finest level whose part fits `1 / share` of what a run can hold, in its
-/// turn ([`tiled_turn`]), with its count in [`rustgis_data::memory::held`]; `None` when the file
-/// can't be read by part, or is no longer the revision `held` was read from (read it whole with
-/// [`read_tiled`]). Never kept for a batch: another item's part is another part.
+/// turn ([`tiled_turn`]), with its count in [`rustgis_data::memory::held`]. On `None`, a
+/// [`read_tiled`] fallback verifies the displayed revision again before reading pixels.
+/// Each batch item reads its own part.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn read_tiled_part(
     name: &str,
@@ -1857,11 +1870,13 @@ pub(crate) fn tiled_read_notes(read: &[ReadNote], whose: &str) -> Vec<String> {
 pub(crate) fn read_tiled(
     name: &str,
     path: &str,
+    displayed: &rustgis_data::raster::Raster,
 ) -> Result<(std::sync::Arc<rustgis_data::raster::Raster>, std::sync::Arc<rustgis_data::memory::Holding>), String> {
-    // A batch's read is used again only while the file is the revision it was read at.
-    let revision = file_revisions(std::path::Path::new(path));
+    let on_disk = std::path::Path::new(path);
+    displayed.check_original_file(on_disk).map_err(|e| format!("{name}: {e}"))?;
+    let world = rustgis_data::raster::world::beside(on_disk).and_then(|(p, _)| rustgis_data::raster::FileRevision::of(&p));
     let kept = BATCH_READS.with(|b| b.borrow().as_ref().and_then(|reads| reads.get(path).cloned()));
-    let (r, count) = match kept.filter(|(.., at)| revision.is_some() && *at == revision) {
+    let (r, count) = match kept.filter(|(raster, _, at)| displayed.matches_original_source(raster) && *at == world) {
         Some((r, count, _)) => (r, count),
         None => {
             #[cfg(test)]
@@ -1874,16 +1889,14 @@ pub(crate) fn read_tiled(
                 }
             });
             let _turn = tiled_turn().map_err(|e| format!("{name}: {e}"))?;
-            let r = std::sync::Arc::new(
-                rustgis_data::raster::read_path_with(std::path::Path::new(path), None, None).map_err(|e| format!("{name}: {e}"))?,
-            );
+            let r = std::sync::Arc::new(rustgis_data::raster::read_displayed_tiff(on_disk, displayed).map_err(|e| format!("{name}: {e}"))?);
             // Counted as held from before the next run's turn, for as long as anything (this
             // run, the batch) holds it.
             let bytes: usize = r.bands.iter().map(|b| b.data.len().saturating_mul(4)).sum();
             let count = std::sync::Arc::new(rustgis_data::memory::Holding::of(bytes as u64));
             BATCH_READS.with(|b| {
                 if let Some(reads) = b.borrow_mut().as_mut() {
-                    reads.insert(path.to_string(), (r.clone(), count.clone(), revision.clone()));
+                    reads.insert(path.to_string(), (r.clone(), count.clone(), world));
                 }
             });
             (r, count)
@@ -1893,27 +1906,14 @@ pub(crate) fn read_tiled(
 }
 
 /// A raster file read in place for a run, its count in [`rustgis_data::memory::held`], which lasts
-/// as long as anything holds it, and the revision of the file taken before it was read (a batch
-/// uses it again only while the file is still that revision).
+/// as long as anything holds it, and the revision of its world file. The raster records the
+/// revisions of the original TIFF and its PAM sidecars.
 #[cfg(not(target_arch = "wasm32"))]
 type CountedRead = (
     std::sync::Arc<rustgis_data::raster::Raster>,
     std::sync::Arc<rustgis_data::memory::Holding>,
-    Option<[Option<rustgis_data::raster::FileRevision>; 3]>,
+    Option<rustgis_data::raster::FileRevision>,
 );
-
-/// The revisions of a raster file and of the sidecars its whole-file read applies (its
-/// `.aux.xml`, a world file): a batch's read of it is used again only while none has changed, or
-/// been added or removed. `None` when the file's own can't be read.
-#[cfg(not(target_arch = "wasm32"))]
-fn file_revisions(path: &std::path::Path) -> Option<[Option<rustgis_data::raster::FileRevision>; 3]> {
-    use rustgis_data::raster::{FileRevision, world};
-    let own = FileRevision::of(path)?;
-    let mut aux = path.as_os_str().to_owned();
-    aux.push(".aux.xml");
-    let world = world::beside(path).and_then(|(p, _)| FileRevision::of(&p));
-    Some([Some(own), FileRevision::of(std::path::Path::new(&aux)), world])
-}
 
 /// Taken by each read of a raster file read in place for a run ([`tiled_inputs`]): such reads
 /// run one at a time across runs, so each plans its size with the ones before it held.
@@ -2077,29 +2077,121 @@ fn reads_whole(tool: &str, param: &str) -> bool {
     matches!((tool, param), ("calculateGeometry", "input") | ("countPoints", "polygons"))
 }
 
-/// Complete streamed inputs without selections, plus selected PMTiles inputs: that exporter
-/// requires the complete source. Their selected window rows are remapped in `map_inputs`. With
-/// them, what each read couldn't read as it is (rows left out, dates read as null or rounded), for
-/// the tool's messages.
+/// Streamed inputs without selections, plus selected PMTiles inputs. Clip can read a complete
+/// subset of its input. Selected window rows are remapped in `map_inputs`. With each read,
+/// return the same reader diagnostics as a whole read.
 fn streamed_inputs(
     map: &rustgis_map::Map,
     spec: Option<&rustgis_analysis::ToolSpec>,
     params: &Value,
+    has_environment_extent: bool,
 ) -> Result<(std::collections::HashMap<String, Dataset>, rustgis_data::loss::Notes), String> {
     let mut full = std::collections::HashMap::new();
     let mut said = rustgis_data::loss::Notes::new();
+    let clip = (!has_environment_extent && spec.is_some_and(|t| t.id == "clip" && t.works_in_own_system()))
+        .then(|| {
+            let input = map.layer_by_name(params.get("input")?.as_str()?)?;
+            let mask = map.layer_by_name(params.get("clip")?.as_str()?)?;
+            // A definition query or environment extent can refuse a run based on all the input
+            // rows it would read, even when the mask misses them. Keep that check on the whole
+            // input. A selected input already reads only its selected window.
+            (reads_full_source(input, spec) && input.definition_query.is_none() && input.id != mask.id).then_some((input, mask))
+        })
+        .flatten();
+    let whole = |l: &rustgis_map::Layer| l.load_all_counted().map_err(|e| format!("{}: {e}", l.name));
+    let mut loaded_mask = None;
     for n in layer_names(spec, params) {
         let key = n.to_ascii_lowercase();
         if full.contains_key(&key) {
             continue;
         }
         if let Some(l) = map.layer_by_name(n).filter(|l| reads_full_source(l, spec)) {
-            let (ds, unread) = l.load_all_counted().map_err(|e| format!("{}: {e}", l.name))?;
+            let narrowed = match clip {
+                Some((input, mask)) if l.id == input.id => {
+                    l.load_extent_counted(|crs, bounds| {
+                        // Only the indexed input path needs a mask read ahead of its place
+                        // in the list. Keep the mask's read and notices for that place.
+                        if reads_full_source(mask, spec) {
+                            loaded_mask = Some(whole(mask)?);
+                        }
+                        let dataset = loaded_mask.as_ref().map(|(ds, _)| ds).unwrap_or(&mask.dataset);
+                        clip_extent_request(dataset, crs, bounds)
+                    })
+                    .map_err(|e| format!("{}: {e}", l.name))?
+                }
+                Some((_, mask)) if l.id == mask.id => loaded_mask.take(),
+                _ => None,
+            };
+            let (ds, unread) = match narrowed {
+                Some(read) => read,
+                None => whole(l)?,
+            };
             said.extend(super::whole::Unread::of(l.name.clone(), unread).lines());
             full.insert(key, ds);
         }
     }
     Ok((full, said))
+}
+
+/// Bounds the mask by all its vertices in Clip's working plane, where Clip joins the vertices
+/// by straight segments. This covers curved projections without guessing from the four corners
+/// of the original bounding box. The pad covers Clip's overlay grid rounding, sized against
+/// the entire source so a feature extending well past the mask still gets read.
+/// Fall back when the bounds can't be placed, when a mask can reach a pole at any longitude,
+/// or when it spans most of both source axes, where a separate spatial read gives little savings.
+fn clip_extent_request(mask: &Dataset, crs: Crs, bounds: rustgis_geom::Extent) -> Result<Option<rustgis_data::source::Request>, String> {
+    use rustgis_geom::{Coord, Extent, lonlat_to_plane, plane_to_lonlat};
+
+    if (crs != Crs::LonLat && !works_in(crs)) || bounds.is_empty() || mask.geometry_type != rustgis_data::GeometryType::Polygon {
+        return Ok(None);
+    }
+    let Ok(to) = mask.coord_crs().to(crs) else { return Ok(None) };
+    let geographic = crs == Crs::LonLat;
+    let plane = |p| if geographic { lonlat_to_plane(p) } else { p };
+    let corners = |e: Extent| [Coord::new(e.min_x, e.min_y), Coord::new(e.max_x, e.max_y)];
+    let [lo, hi] = corners(bounds).map(plane);
+    let source = Extent::from_points(lo, hi);
+    let mut area = Extent::EMPTY;
+    let mut valid = lo.is_finite() && hi.is_finite();
+    for (i, row) in mask.features.rows().enumerate() {
+        if i.is_multiple_of(256) {
+            rustgis_data::progress::check().map_err(|e| e.to_string())?;
+        }
+        if let Some(g) = row.geometry() {
+            g.for_each_coord(|p| {
+                if let Some(p) = to.point(p).filter(|p| !geographic || p.y.abs() < 90.0 - rustgis_geom::POLE_TOLERANCE) {
+                    area.expand(plane(p));
+                } else {
+                    valid = false;
+                }
+            });
+        }
+    }
+    if !valid || area.is_empty() {
+        return Ok(None);
+    }
+    let domain = source.union(&area);
+    let margin = domain.width().max(domain.height()) / f64::from(1_u32 << 25);
+    let area = area.padded(0.0, margin.max(1e-8));
+    if !corners(area).iter().all(|p| p.is_finite())
+        || (area.width() >= source.width() * 0.75 && area.height() >= source.height() * 0.75 && area.intersects(&source))
+    {
+        return Ok(None);
+    }
+    let native = if geographic {
+        let [lo, hi] = corners(area).map(plane_to_lonlat);
+        Extent::from_points(lo, hi)
+    } else {
+        area
+    };
+    // The geographic box identifies a spatial request. The reader uses the exact native
+    // box for projected inputs and does its geometry test there.
+    let extent = if geographic { native } else { crs.to(Crs::LonLat).ok().map_or(Extent::EMPTY, |to| to.extent(&native)) };
+    Ok((!extent.is_empty()).then_some(rustgis_data::source::Request {
+        extent: Some(extent),
+        limit: rustgis_data::source::MAX_LIMIT,
+        own: (!geographic).then_some((crs, native)),
+    }))
 }
 
 /// Whether a run works in `crs`: [`rustgis_analysis::works_in`].
@@ -2145,24 +2237,43 @@ fn work_system(
         .unwrap_or(Crs::LonLat)
 }
 
-/// The layers (by lowercase name) whose attributes alone a tool reads, given under a parameter
-/// whose geometry it doesn't read ([`ToolSpec::reads_geometry_of`]) or one of the names it also
-/// accepts for it: they are read as they are, in whatever system, so a place of theirs the system
-/// it works in can't hold doesn't send it to longitude/latitude.
-///
-/// [`ToolSpec::reads_geometry_of`]: rustgis_analysis::ToolSpec::reads_geometry_of
-fn attributes_only(spec: Option<&rustgis_analysis::ToolSpec>, params: &Value) -> std::collections::HashSet<String> {
+/// The inputs whose geometry the tool doesn't use, by lowercase name or standalone table key.
+fn attributes_only(
+    map: &rustgis_map::Map,
+    tables: &[crate::project::Table],
+    spec: Option<&rustgis_analysis::ToolSpec>,
+    params: &Value,
+) -> std::collections::HashSet<String> {
     let Some(spec) = spec else { return std::collections::HashSet::new() };
+    // Built-in aliases have already been normalized into the declared layer parameters.
+    let geometry = spec
+        .params
+        .iter()
+        .filter(|p| p.kind == rustgis_analysis::ParamKind::Layer && spec.reads_geometry_of(p.name))
+        .filter_map(|p| params.get(p.name));
+    let table_id = |value: &Value| {
+        if let Some(name) = value.as_str() {
+            match project_input(map, tables, name, false) {
+                Some(ProjectInput::Table(t)) => Some(t.id),
+                _ => None,
+            }
+        } else {
+            value.as_u64().and_then(|n| u32::try_from(n).ok())
+        }
+    };
+    let same_input = |a: &Value, b: &Value| {
+        a.as_str().zip(b.as_str()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b)) || table_id(a).is_some_and(|id| table_id(b) == Some(id))
+    };
     spec.params
         .iter()
         .filter(|p| !spec.reads_geometry_of(p.name))
         .flat_map(|p| {
             let aliases = rustgis_analysis::param_aliases(spec, p.name);
-            if aliases.is_empty() { vec![p.name] } else { aliases.to_vec() }
+            if aliases.is_empty() { std::slice::from_ref(&p.name) } else { aliases }
         })
         .filter_map(|k| params.get(k))
-        // A standalone table given by its number, by the key it would be converted under.
-        .filter_map(|v| v.as_str().map(str::to_ascii_lowercase).or_else(|| v.as_u64().and_then(|n| u32::try_from(n).ok()).map(table_key)))
+        .filter(|source| !geometry.clone().any(|target| same_input(source, target)))
+        .filter_map(|v| v.as_str().map(str::to_ascii_lowercase).or_else(|| table_id(v).map(table_key)))
         .collect()
 }
 
@@ -2171,7 +2282,8 @@ fn attributes_only(spec: Option<&rustgis_analysis::ToolSpec>, params: &Value) ->
 /// longitude/latitude. An input with a place that system can't hold has the run work in
 /// longitude/latitude instead, and a message says so (the conversions made for the first attempt
 /// are dropped then, and the inputs read again in longitude/latitude, a feature with a place
-/// that has none there either read without its geometry, [`inputs_in`]). Returns the system.
+/// that has none there either read without its geometry, [`inputs_in`]). Returns the system
+/// and the keys of the inputs read in their own coordinates for attributes alone.
 fn work_inputs(
     map: &rustgis_map::Map,
     tables: &[crate::project::Table],
@@ -2181,7 +2293,7 @@ fn work_inputs(
     messages: &mut Vec<String>,
     losses: &mut Vec<LossMessage>,
     left_out_whole: &mut std::collections::HashSet<String>,
-) -> Result<Crs, String> {
+) -> Result<(Crs, std::collections::HashSet<String>), String> {
     // A loss with its code; the rest as messages.
     let mut say = |said: Vec<rustgis_data::loss::Note>| {
         for note in said {
@@ -2192,12 +2304,13 @@ fn work_inputs(
         }
     };
     let work = work_system(map, spec, params, full);
+    let mut unread = attributes_only(map, tables, spec, params);
     if work != Crs::LonLat {
-        match inputs_in(map, tables, spec, params, full, work, left_out_whole) {
+        match inputs_in(map, tables, spec, params, full, work, &unread, left_out_whole) {
             Ok((converted, said)) => {
                 full.extend(converted);
                 say(said);
-                return Ok(work);
+                return Ok((work, unread));
             }
             Err(e) => {
                 // A Cancel isn't a place that can't be held.
@@ -2207,10 +2320,20 @@ fn work_inputs(
             }
         }
     }
-    let (converted, said) = inputs_in(map, tables, spec, params, full, Crs::LonLat, left_out_whole)?;
+    // A definition query can read geometry even when the join itself doesn't. Keep the
+    // longitude/latitude conversion in that case, including its notice for unplaceable features.
+    unread.retain(|key| {
+        !map.layer_by_name(key).is_some_and(|layer| {
+            let ds = full.get(key).unwrap_or(&layer.dataset);
+            layer.definition_query.as_deref().is_some_and(|query| {
+                rustgis_data::query::parse_fields(query, ds).is_ok_and(|expr| rustgis_data::query::uses_geometry(&expr))
+            })
+        })
+    });
+    let (converted, said) = inputs_in(map, tables, spec, params, full, Crs::LonLat, &unread, left_out_whole)?;
     full.extend(converted);
     say(said);
-    Ok(Crs::LonLat)
+    Ok((Crs::LonLat, unread))
 }
 
 /// Copies of the layers a tool reads converted into `work`, by lowercase name: those read whole
@@ -2225,6 +2348,7 @@ fn inputs_in(
     params: &Value,
     full: &std::collections::HashMap<String, Dataset>,
     work: Crs,
+    unread: &std::collections::HashSet<String>,
     left_out_whole: &mut std::collections::HashSet<String>,
 ) -> Result<(std::collections::HashMap<String, Dataset>, Vec<rustgis_data::loss::Note>), String> {
     let mut converted = std::collections::HashMap::new();
@@ -2261,9 +2385,6 @@ fn inputs_in(
             std::borrow::Cow::Borrowed(_) => None,
         })
     };
-    // Read only for its attributes in a run in its first input's system: as it is. (The first
-    // input, if it is named there too, is in that system already.)
-    let unread = if work == Crs::LonLat { std::collections::HashSet::new() } else { attributes_only(spec, params) };
     for (key, ds) in full {
         if unread.contains(&key.to_ascii_lowercase()) {
             continue;
@@ -2306,15 +2427,12 @@ fn inputs_in(
         }
     }
     // A standalone table given by its number ([`Inputs::table`]), as one given by name: under a
-    // layer parameter (or a name it also accepts), the only place a number is a table's; not one
-    // the tool reads only the attributes of, in a run in its first input's system.
+    // layer parameter (or a name it also accepts), the only place a number is a table's.
     let mut ids = Vec::new();
     if let Some(spec) = spec {
         use rustgis_analysis::ParamKind as K;
-        let layers = spec.params.iter().filter(|p| {
-            matches!(p.kind, K::Layer | K::PolygonLayer | K::PointLayer | K::VectorLayer | K::VectorLayers)
-                && (work == Crs::LonLat || spec.reads_geometry_of(p.name))
-        });
+        let layers =
+            spec.params.iter().filter(|p| matches!(p.kind, K::Layer | K::PolygonLayer | K::PointLayer | K::VectorLayer | K::VectorLayers));
         for p in layers {
             let aliases = rustgis_analysis::param_aliases(spec, p.name);
             let keys: &[&str] = if aliases.is_empty() { std::slice::from_ref(&p.name) } else { aliases };
@@ -2325,12 +2443,13 @@ fn inputs_in(
         }
     }
     for t in tables.iter().filter(|t| ids.contains(&u64::from(t.id))) {
-        if t.dataset.geometry_type == rustgis_data::GeometryType::None {
+        let key = table_key(t.id);
+        if unread.contains(&key) || t.dataset.geometry_type == rustgis_data::GeometryType::None {
             continue;
         }
         if let Some(c) = convert(&t.dataset)? {
             say(&t.dataset, &c)?;
-            converted.insert(table_key(t.id), c);
+            converted.insert(key, c);
         }
     }
     // One notice for them all, naming each layer.
@@ -2348,7 +2467,7 @@ fn inputs_in(
         // Counted over each whole layer, before the run's rows are narrowed to a selection: some may
         // be rows the tool doesn't read, so it isn't a coded loss.
         said.push(rustgis_data::loss::Note::plain(format!(
-            "{name}: {n} feature(s) of {layers} have a place that can't be given in longitude/latitude, so the tool reads them without their geometry"
+            "{name}: {n} feature(s) of {layers} have a place that can't be given in longitude/latitude, so any of them the tool reads have no geometry"
         )));
     }
     if !bent.is_empty() {
@@ -2399,6 +2518,12 @@ pub(crate) fn bent_edges(original: &Dataset, converted: &Dataset, work: Crs) -> 
         let closing = ring.then(|| part.first().zip(part.last())).flatten().filter(|(a, b)| a != b).map(|(a, b)| (*b, *a));
         part.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(closing)
     }
+    /// The edges of a part as [`edges`] gives them, by the indices of their two ends.
+    fn edge_ends(part: &[Coord], ring: bool) -> impl Iterator<Item = (usize, usize)> {
+        let n = part.len();
+        let closing = (ring && n > 0 && part.first() != part.last()).then(|| (n - 1, 0));
+        (1..n).map(|i| (i - 1, i)).chain(closing)
+    }
     let (to_lonlat, into, back) = (original.lonlat_conversion()?, Crs::LonLat.to(work)?, work.to(Crs::LonLat)?);
     let (mut n, mut far) = (0usize, 0.0f64);
     for (i, (f, c)) in original.features.rows().zip(converted.features.rows()).enumerate() {
@@ -2407,8 +2532,21 @@ pub(crate) fn bent_edges(original: &Dataset, converted: &Dataset, work: Crs) -> 
         }
         let (Some(g), Some(h)) = (f.geometry(), c.geometry()) else { continue };
         for ((part, ring), (held, _)) in parts(g).into_iter().zip(parts(h)) {
-            for ((a, b), (c0, c1)) in edges(part, ring).zip(edges(held, ring)) {
-                let (Some(a), Some(b)) = (to_lonlat.point(a), to_lonlat.point(b)) else { continue };
+            // Each vertex converted once, not once for each edge it ends, keeping only the last
+            // one converted and the first (for a ring's closing edge): the edges come in order.
+            let first = part.first().and_then(|c| to_lonlat.point(*c));
+            let mut last: Option<(usize, Option<Coord>)> = None;
+            let mut at = |i: usize| match last {
+                _ if i == 0 => first,
+                Some((j, ll)) if j == i => ll,
+                _ => {
+                    let ll = part.get(i).and_then(|c| to_lonlat.point(*c));
+                    last = Some((i, ll));
+                    ll
+                }
+            };
+            for ((ia, ib), (c0, c1)) in edge_ends(part, ring).zip(edges(held, ring)) {
+                let (Some(a), Some(b)) = (at(ia), at(ib)) else { continue };
                 let (pa, pb) = (lonlat_to_plane(a), lonlat_to_plane(b));
                 // (Also skipped: a length that is no number, a coordinate being missing.)
                 let length = (pb.x - pa.x).hypot(pb.y - pa.y);
@@ -2639,10 +2777,13 @@ impl Inputs for MapInputs<'_> {
         let l = self.snap.map.layer_by_name(layer)?;
         let rl = l.raster.as_ref()?;
         let read = self.rasters.get(&l.name.to_ascii_lowercase()).map(std::sync::Arc::as_ref);
+        // A layer that is part of its file (its subdataset: a PDF's layer or page, a NetCDF
+        // variable) is given as its pixels: a tool given the file reads it whole (#3442).
+        let whole = rl.subdataset.is_none();
         Some(RasterInput {
             raster: read.or(rl.data.as_deref())?,
-            path: rl.path.as_deref(),
-            embedded: rl.embedded.as_deref().map(|b| (rl.file_name.as_deref().unwrap_or("raster.tif"), b.as_slice())),
+            path: rl.path.as_deref().filter(|_| whole),
+            embedded: rl.embedded.as_deref().filter(|_| whole).map(|b| (rl.file_name.as_deref().unwrap_or("raster.tif"), b.as_slice())),
         })
     }
 }
@@ -2665,7 +2806,7 @@ pub(crate) const MAX_BATCH_ITEMS: usize = 10_000;
 /// Whether a folder batch runs files with this lowercase extension.
 #[cfg(not(target_arch = "wasm32"))]
 fn is_folder_target_ext(ext: &str) -> bool {
-    matches!(ext, "shp" | "geojson" | "json" | "gpkg" | "fgb" | "parquet" | "geoparquet" | "kml" | "kmz" | "gpx" | "csv")
+    rustgis_data::formats::by_extension(ext).is_some_and(|format| format.batch)
 }
 
 /// Whether a file with this lowercase extension may be a Shapefile or GeoPackage sidecar.
@@ -2877,6 +3018,8 @@ pub fn run_batch_with(s: &mut Session, p: &Value, control: &std::sync::Arc<rustg
         let mut symlinks = 0;
         let mut non_utf8 = 0;
         let mut unreadable = 0;
+        // FIFOs, sockets and devices: neither files, folders nor links.
+        let mut special = 0;
         // The folder is read twice so only the files a batch runs are held, however many other
         // entries it has: the first pass finds them and the Shapefile/GeoPackage names, the
         // second counts the sidecar-like files that match neither as skipped.
@@ -2906,7 +3049,7 @@ pub fn run_batch_with(s: &mut Session, p: &Value, control: &std::sync::Arc<rustg
                 continue;
             }
             if !ft.is_file() {
-                unreadable += 1;
+                special += 1;
                 continue;
             }
             let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -2966,6 +3109,9 @@ pub fn run_batch_with(s: &mut Session, p: &Value, control: &std::sync::Arc<rustg
         }
         if unreadable > 0 {
             s.notify(format!("folder '{folder}': {unreadable} unreadable directory entries skipped"), true);
+        }
+        if special > 0 {
+            s.notify(format!("folder '{folder}': {special} special file(s) (not regular files) skipped"), false);
         }
         files.sort();
         targets.extend(files);
@@ -3720,8 +3866,8 @@ pub(crate) fn execute(
     #[cfg(not(target_arch = "wasm32"))]
     let control = current.as_ref().unwrap_or(control);
     let t0 = now_ms();
-    // A look at Cancel as the work's own are (counted for a test's control): a model's or script's
-    // tool on the copy stops here when cancelled between steps.
+    // A look at Cancel, counted as the work's own checks are (for a test's control): a model's or
+    // script's tool on the copy stops here when cancelled between steps.
     if rustgis_data::progress::Probe::cancelled(control.as_ref()) {
         let e = format!("{} was cancelled before it started", spec.name);
         return apply_with(s, run_of(t0), kept(), Err(e), 0, opts);
@@ -4123,13 +4269,32 @@ struct Ran {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn write_file_output(s: &Session, path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
-    // A new file has no canonical path yet: resolve its folder, so a file created inside a loaded
-    // source directory is refused as well as one replaced there.
-    let resolved = path.canonicalize().or_else(|error| {
+    refuse_own_source(s, path)?;
+    rustgis_data::io::write_atomic(path, bytes).map_err(|error| error.to_string())
+}
+
+/// `path` resolved: a new file has no canonical path yet, so its folder is resolved instead, and a
+/// file created inside a loaded source directory is refused as well as one replaced there.
+#[cfg(not(target_arch = "wasm32"))]
+fn resolved(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    path.canonicalize().or_else(|error| {
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
         path.file_name().map(|name| parent.canonicalize().map(|p| p.join(name))).unwrap_or(Err(error))
-    });
-    if let Ok(destination) = resolved {
+    })
+}
+
+/// Whether `source`, a file a layer or table was read from, is `path` or holds it ([`names_file`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::cmd) fn reads(source: &str, path: &std::path::Path) -> bool {
+    resolved(path).is_ok_and(|destination| names_file(source, &destination))
+}
+
+/// Refuses a destination that holds what the session reads: the open project's file, the source
+/// of a layer or a table, or a local tile archive ([`names_file`]). Tool outputs check it once
+/// their file is made; the feature and table exports, before they read or write anything.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::cmd) fn refuse_own_source(s: &Session, path: &std::path::Path) -> Result<(), String> {
+    if let Ok(destination) = resolved(path) {
         if s.path.iter().chain(s.opened_package.iter()).any(|project| project.canonicalize().is_ok_and(|project| project == destination)) {
             return Err("destination is the open project's file; choose a different output file".into());
         }
@@ -4158,7 +4323,7 @@ fn write_file_output(s: &Session, path: &std::path::Path, bytes: &[u8]) -> Resul
             }
         }
     }
-    rustgis_data::io::write_atomic(path, bytes).map_err(|error| error.to_string())
+    Ok(())
 }
 
 /// Whether a loaded source reads `destination`: the file itself, a directory's contents, the
@@ -4174,9 +4339,12 @@ fn names_file(source: &str, destination: &std::path::Path) -> bool {
     let shapefile = source.extension().is_some_and(|e| e.eq_ignore_ascii_case("shp"));
     let dbf = source.extension().is_some_and(|e| e.eq_ignore_ascii_case("dbf"));
     let companion = |ext: &str| source.with_extension(ext).canonicalize().is_ok_and(|p| p.as_path() == destination);
-    (shapefile
-        && (rustgis_data::io::DBF_SPELLINGS.iter().any(|ext| companion(ext))
-            || ["shx", "prj"].iter().any(|&ext| companion(ext) || companion(ext.to_ascii_uppercase().as_str()))))
+    // Canonical destinations can have a different extension from a linked companion.
+    let index_or_prj = shapefile
+        && ["shx", "shX", "sHx", "sHX", "Shx", "ShX", "SHx", "SHX", "prj", "prJ", "pRj", "pRJ", "Prj", "PrJ", "PRj", "PRJ"]
+            .into_iter()
+            .any(companion);
+    (shapefile && (rustgis_data::io::DBF_SPELLINGS.iter().any(|ext| companion(ext)) || index_or_prj))
         || ((shapefile || dbf) && rustgis_data::io::CPG_SPELLINGS.iter().any(|ext| companion(ext)))
 }
 
@@ -5263,6 +5431,13 @@ mod file_tests {
         assert!(names_file(&archive.join("roads.shp").display().to_string(), &archive_file));
         assert!(names_file(&root.join("roads.shp").display().to_string(), &companion_file));
         assert!(!names_file(&root.join("roads.dbf").display().to_string(), &archive_file));
+        #[cfg(unix)]
+        {
+            let target = root.join("crs.txt");
+            std::fs::write(&target, b"crs").unwrap();
+            std::os::unix::fs::symlink(&target, root.join("roads.PrJ")).unwrap();
+            assert!(names_file(&root.join("roads.shp").display().to_string(), &target.canonicalize().unwrap()));
+        }
         // All reader spellings are protected, including standalone table declarations.
         for extension in ["shp", "dbf"] {
             let source = root.join(format!("roads.{extension}"));
@@ -5279,6 +5454,16 @@ mod file_tests {
             std::fs::write(&table, b"dbf").unwrap();
             assert!(names_file(&root.join("roads.shp").to_string_lossy(), &table.canonicalize().unwrap()), "{ext}");
         }
+        // So does a `.shx` and `.prj` in a mixed case, which the reader takes too.
+        for name in ["roads.Prj", "roads.sHx"] {
+            let part = root.join(name);
+            std::fs::write(&part, b"part").unwrap();
+            assert!(names_file(&root.join("roads.shp").to_string_lossy(), &part.canonicalize().unwrap()), "{name}");
+            std::fs::remove_file(&part).unwrap();
+        }
+        let other = root.join("rivers.Prj");
+        std::fs::write(&other, b"part").unwrap();
+        assert!(!names_file(&root.join("roads.shp").to_string_lossy(), &other.canonicalize().unwrap()));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -8393,5 +8578,168 @@ mod replay_rollback_tests {
         assert_eq!(serde_json::to_value(&s.map().layers[0].dataset).unwrap(), before["maps"][0]["layers"][0]["dataset"]);
         assert!(s.project.gp_history.is_empty());
         assert_eq!(s.undo_depth(), history.0);
+    }
+}
+
+#[cfg(test)]
+mod raster_input_tests {
+    use super::*;
+
+    /// A layer that is part of its file (a PDF's layer or page, a NetCDF variable: its subdataset)
+    /// reaches a tool as its pixels: given the file, a tool reads it whole, the PDF's page 1 drawn
+    /// whole instead of the layer (#3442). A layer that is the whole file is given as the file.
+    #[test]
+    fn a_layer_that_is_part_of_its_file_reaches_a_tool_as_its_pixels() {
+        let mut s = Session::new(crate::Project::default());
+        let gt = rustgis_data::raster::GeoTransform { origin_x: 0.0, origin_y: 2.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let raster = || {
+            let gray = rustgis_data::raster::ColorHint::Gray;
+            rustgis_data::raster::Raster::new("r", 2, 2, vec![vec![1.0; 4]], gt, Crs::LonLat, None, gray, "Float32").unwrap()
+        };
+        let bytes = Arc::new(b"%PDF-1.7".to_vec());
+        let mut layers = Vec::new();
+        for (id, sub) in [(0, None), (1, Some("1#Roads")), (2, Some("2"))] {
+            let mut file = rustgis_map::raster::RasterLayer::from_path(raster(), "/maps/atlas.pdf");
+            let mut upload = rustgis_map::raster::RasterLayer::from_shared(raster(), "atlas.pdf", bytes.clone());
+            (file.subdataset, upload.subdataset) = (sub.map(str::to_string), sub.map(str::to_string));
+            s.map_mut().add_layer(rustgis_map::Layer::new_raster(id, format!("file {id}"), file));
+            s.map_mut().add_layer(rustgis_map::Layer::new_raster(id + 10, format!("upload {id}"), upload));
+            layers.push((id, sub.is_none()));
+        }
+        // A NetCDF variable alike: a tool given the file would read its first variable.
+        let mut variable = rustgis_map::raster::RasterLayer::from_path(raster(), "/data/clima.nc");
+        variable.subdataset = Some("temperature".into());
+        s.map_mut().add_layer(rustgis_map::Layer::new_raster(20, "temperature", variable));
+        let inputs = map_inputs(&s, None, &json!({}), Tiled::File).unwrap();
+        assert!(inputs.raster("temperature").unwrap().path.is_none(), "a NetCDF variable");
+        for (id, whole) in layers {
+            let file = inputs.raster(&format!("file {id}")).unwrap();
+            let upload = inputs.raster(&format!("upload {id}")).unwrap();
+            assert_eq!(file.path.is_some(), whole, "file {id}");
+            assert_eq!(upload.embedded.is_some(), whole, "upload {id}");
+            assert_eq!((file.raster.width, upload.raster.width), (2, 2));
+        }
+    }
+}
+
+#[cfg(test)]
+mod clip_read_tests {
+    use super::*;
+    use rustgis_data::source::{self, FeatureSource, Request, SourceInfo};
+    use rustgis_data::{Geometry, GeometryType};
+    use rustgis_geom::{Coord, Extent};
+    use rustgis_map::source::SourceLayer;
+
+    fn fixture() -> (Dataset, Box<dyn FeatureSource>) {
+        let mut mask = Dataset::new("Mask", GeometryType::Polygon, vec![]);
+        mask.push(
+            Some(Geometry::Polygon(vec![vec![vec![
+                Coord::new(2.5, 0.0),
+                Coord::new(3.5, 0.0),
+                Coord::new(3.5, 1.0),
+                Coord::new(2.5, 1.0),
+                Coord::new(2.5, 0.0),
+            ]]])),
+            vec![],
+        );
+        // A notice from Clip itself must survive either input path.
+        mask.push(None, vec![]);
+
+        let mut input =
+            Dataset::new("Roads", GeometryType::Polyline, vec![rustgis_data::Field::new("route", rustgis_data::FieldType::Integer)]);
+        for (n, (a, b)) in [((2.1, 0.4), (4.0, 0.4)), ((5.2, 2.0), (5.3, 2.2)), ((3.4, 0.8), (3.6, 0.8))].into_iter().enumerate() {
+            input.push(
+                Some(Geometry::Line(vec![vec![Coord::new(a.0, a.1), Coord::new(b.0, b.1)]])),
+                vec![rustgis_data::Value::Int(n as i64 + 1)],
+            );
+        }
+        input.push(None, vec![rustgis_data::Value::Int(4)]);
+        let crs = Crs::from_epsg(32631).unwrap();
+        input.hold_in(crs).unwrap();
+        let bytes = source::parquet::write_in(&input, crs).unwrap();
+        (mask, source::open_bytes("roads.parquet", bytes, None).unwrap())
+    }
+
+    // Model large source metadata without encoding two million fixture rows. The real
+    // GeoParquet reader still has to honor the projected request and retain both crossing lines.
+    struct LargeSource {
+        info: SourceInfo,
+        parquet: Box<dyn FeatureSource>,
+    }
+
+    impl FeatureSource for LargeSource {
+        fn info(&self) -> &SourceInfo {
+            &self.info
+        }
+        fn coord_crs(&self) -> Crs {
+            self.parquet.coord_crs()
+        }
+        fn complete_extent_bounds(&self) -> Option<Extent> {
+            self.parquet.complete_extent_bounds()
+        }
+        fn read_complete_extent(&self, req: &Request) -> rustgis_data::Result<source::Batch> {
+            assert_eq!(req.own.map(|(crs, _)| crs), Some(self.coord_crs()));
+            self.parquet.read_complete_extent(req)
+        }
+        fn read(&self, req: &Request) -> rustgis_data::Result<source::Batch> {
+            self.parquet.read(req)
+        }
+    }
+
+    fn session(mask: Dataset, handle: Box<dyn FeatureSource>) -> Session {
+        let mut s = Session::new(crate::Project::default());
+        s.map_mut().add_dataset(mask);
+        s.map_mut().add_streamed("Roads", SourceLayer::from_path("roads.parquet", None, handle));
+        s
+    }
+
+    fn params() -> Value {
+        json!({"input": "Roads", "clip": "Mask", "output": "Clipped"})
+    }
+
+    #[test]
+    fn clip_extent_read_matches_whole_read() {
+        let (mask, handle) = fixture();
+        let mut narrowed = session(mask.clone(), handle);
+        let mut whole = Session::new(crate::Project::default());
+        whole.map_mut().add_dataset(mask);
+        let input = narrowed.map().layer_by_name("Roads").unwrap().load_all().unwrap();
+        assert_eq!(input.features.len(), 4);
+        whole.map_mut().add_dataset(input);
+
+        let p = params();
+        let spec = rustgis_analysis::TOOLS.iter().find(|t| t.id == "clip");
+        let (data, _) = streamed_inputs(narrowed.map(), spec, &p, false).unwrap();
+        assert_eq!(data["roads"].features.len(), 3);
+        let cmd = json!({"tool": "clip", "params": p});
+        narrowed.run("gp.run", &cmd).unwrap();
+        whole.run("gp.run", &cmd).unwrap();
+
+        let output = |s: &Session| s.map().layer_by_name("Clipped").unwrap().dataset.clone();
+        let (a, b) = (output(&narrowed), output(&whole));
+        assert_eq!(a.fields, b.fields);
+        assert_eq!(a.coord_crs(), b.coord_crs());
+        assert_eq!(a.features, b.features);
+        assert_eq!(narrowed.notices, whole.notices);
+        assert!(narrowed.notices.iter().any(|n| {
+            n.loss() == Some(LossCode::DroppedFeature) && n.text.contains("1 feature(s) of 'Roads' left out: they have no geometry to clip")
+        }));
+        assert!(narrowed.notices.iter().any(|n| n.text.contains("1 feature(s) of 'Mask' left out")));
+    }
+
+    #[test]
+    fn clip_extent_read_works_when_source_is_over_the_whole_read_cap() {
+        let (mask, parquet) = fixture();
+        let mut info = parquet.info().clone();
+        info.count = Some(source::MAX_LIMIT as u64 + 1);
+        let mut s = session(mask, Box::new(LargeSource { info, parquet }));
+        let err = s.map().layer_by_name("Roads").unwrap().load_all().unwrap_err();
+        assert!(err.contains("more than") && err.contains("read at once"), "{err}");
+
+        s.run("gp.run", &json!({"tool": "clip", "params": params()})).unwrap();
+        let rows = &s.map().layer_by_name("Clipped").unwrap().dataset.features;
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.value(0, 0), &rustgis_data::Value::Int(1));
+        assert_eq!(rows.value(1, 0), &rustgis_data::Value::Int(3));
     }
 }

@@ -442,7 +442,7 @@ fn read_points<R: Read + Seek + Send + Sync>(mut r: R, name: &str, crs: Option<C
                 attrs.push(Value::Int(i64::from(if wide { v >> 8 } else { v })));
             }
         }
-        ds.features.push(Feature { id: id as u64, geometry: Some(Geometry::Point(c)), attrs });
+        ds.features.push_row(Feature { id: id as u64, geometry: Some(Geometry::Point(c)), attrs });
     }
     if not_numbers > 0 {
         report.skipped += not_numbers;
@@ -521,11 +521,11 @@ pub fn read_bytes(bytes: &[u8], name: &str, crs: Option<Crs>) -> Result<(Dataset
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A LAS file built in code: `format`, the points (x, y, z, class) and an optional WKT.
-    fn las(minor: u8, format: u8, points: &[(f64, f64, f64, u8)], wkt: Option<&str>) -> Vec<u8> {
+    pub(crate) fn las(minor: u8, format: u8, points: &[(f64, f64, f64, u8)], wkt: Option<&str>) -> Vec<u8> {
         let header_size: u16 = if minor >= 4 { 375 } else { 227 };
         let rec_len = RECORD_LEN[usize::from(format)];
         let vlr = wkt.map(|w| {

@@ -304,6 +304,18 @@ pub(crate) fn crs_of_code(code: u32) -> Option<Crs> {
     Crs::from_epsg(code).or_else(|| crate::raster::crs::esri_crs(code))
 }
 
+/// An ArcGIS `spatialReference`'s system and code: the first of its `latestWkid` and `wkid` that
+/// [`crs_of_code`] knows, so a newer code KHGIS can't read falls back to the older one.
+pub(crate) fn arcgis_code(reference: &serde_json::Value) -> Option<(Crs, u32)> {
+    arcgis_codes(reference).find_map(|c| Some((crs_of_code(c)?, c)))
+}
+
+/// An ArcGIS `spatialReference`'s codes, `latestWkid` then `wkid`, each a nonzero `u32`.
+pub(crate) fn arcgis_codes(reference: &serde_json::Value) -> impl Iterator<Item = u32> {
+    let code = |k: &str| reference.get(k).and_then(serde_json::Value::as_u64).and_then(|c| u32::try_from(c).ok()).filter(|c| *c != 0);
+    [code("latestWkid"), code("wkid")].into_iter().flatten()
+}
+
 /// One table as a dataset: `None` for a table with no rows and no fields worth showing. `wkid` is
 /// its coordinate system's code, when the item definitions give one.
 /// Reads a table and its row index, keeping typed attributes and reporting invalid or rounded dates.
@@ -360,7 +372,7 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
         &left_out,
         ["of a type KHGIS has no field for was left out", "of types KHGIS has no field for were left out"],
     ) {
-        report.messages.push(format!("{name}: {note}"));
+        report.messages.push(note.map_text(|text| format!("{name}: {text}")));
     }
     let patches = table.shape == Shape::Multipatch;
     // A multipatch's lowest and highest Z, and the difference (what an extrusion stands it up by),
@@ -390,6 +402,8 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
         ds.held_in = c;
     }
     let (mut curves, mut wall_hulls, mut unmerged, mut unprojected, mut beyond) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    // Features with a place in longitude/latitude.
+    let mut placed = 0usize;
     // Multipatches with points but no footprint: too few, all on one line, or not finite numbers.
     let mut no_footprint = 0usize;
     // Shapes decoded, a multipatch's too (its M values go even when it has no footprint).
@@ -448,22 +462,17 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
         // longitude/latitude.
         if let (Some(g), Some(t)) = (&geometry, &to_lonlat) {
             match crate::io::places_lonlat_extent(g, t) {
-                Some(e) => beyond += usize::from(e.beyond_lonlat()),
+                Some(e) => {
+                    placed += 1;
+                    beyond += usize::from(e.beyond_lonlat());
+                }
                 None => unprojected += 1,
             }
         }
         ds.push_next(geometry, attrs);
     }
-    let rounded: usize = rounded_dates.iter().sum();
-    if rounded > 0 {
-        report.messages.push(crate::loss::Note::loss(
-            crate::loss::LossCode::ChangedRounded,
-            format!(
-                "{rounded} serial date values were rounded to the nearest microsecond, in {}",
-                crate::io::named_fields(&ds.fields, &rounded_dates)
-            ),
-        ));
-    }
+    report.rounded_dates = crate::source::rounded_serials_note(&ds.fields, &rounded_dates);
+    report.messages.extend(report.rounded_dates.clone());
     report.unread_dates = crate::source::unread_dates_note(&ds.fields, &unread_dates);
     report.messages.extend(report.unread_dates.clone());
     if curves > 0 {
@@ -475,14 +484,8 @@ fn read_table(name: &str, t: &[u8], x: &[u8], wkid: Option<u32>) -> Result<Optio
     if let Some(c) = crs.filter(|_| to_lonlat.is_some()) {
         report.messages.extend(crate::io::beyond_lonlat_note("features", beyond, c));
     }
-    if unprojected > 0 {
-        report
-            .messages
-            .push(if unprojected == 1 {
-                "one feature has a place that can't be given in longitude/latitude (coordinates outside its coordinate system): it is kept as the file holds it, but doesn't draw".to_string()
-            } else {
-                format!("{unprojected} features have a place that can't be given in longitude/latitude (coordinates outside their coordinate system): they are kept as the file holds them, but don't draw")
-            });
+    if let Some(c) = crs.filter(|_| to_lonlat.is_some()) {
+        report.messages.extend(crate::io::kept_unplaced_note("features", unprojected, placed == 0, c));
     }
     if zm {
         // The table declares them for every shape.
@@ -855,12 +858,14 @@ impl Table {
             let text = |b: &[u8]| if self.utf8 { String::from_utf8_lossy(b).into_owned() } else { utf16(b) };
             let cell = |value: Value| Cell { value, blob: None, invalid_date: false, rounded_date: false };
             let date_cell = |days: f64, offset: Option<i16>, only: bool| {
-                let value = match gdb_datetime(days, offset) {
-                    Value::DateTime(t) if only && t.is_date() => Value::Date(t.date()),
+                let (value, rounded) = gdb_datetime(days, offset);
+                let value = match value {
+                    Value::DateTime(t) if only && days.fract() == 0.0 && t.is_date() => Value::Date(t.date()),
                     Value::DateTime(_) if only => Value::Null,
                     v => v,
                 };
-                let rounded_date = !value.is_null() && serial_rounds(days);
+                // A date-only field rejects a supplied time, even one rounding to midnight.
+                let rounded_date = rounded && !only && !value.is_null();
                 Cell { invalid_date: value.is_null(), rounded_date, value, blob: None }
             };
             out.push(match f.kind {
@@ -902,20 +907,16 @@ fn float(v: f64) -> Value {
     if v.is_finite() { Value::Float(v) } else { Value::Null }
 }
 
-/// Whether the floating-point serial has precision below the microsecond KHGIS stores.
-fn serial_rounds(days: f64) -> bool {
-    crate::date::serial_datetime(days, -25_569).is_some_and(|(_, rounded)| rounded)
-}
-
 /// FileGDB days count from 1899-12-30. Offset fields store local clock days and minutes east
-/// of UTC. Round the binary floating-point serial to microseconds, retaining its precision.
-fn gdb_datetime(days: f64, offset: Option<i16>) -> Value {
-    let Some((wall, _)) = crate::date::serial_datetime(days, -25_569) else { return Value::Null };
+/// of UTC. Round the binary floating-point serial to microseconds, retaining its precision; the
+/// boolean says the serial held more than the microsecond.
+fn gdb_datetime(days: f64, offset: Option<i16>) -> (Value, bool) {
+    let Some((wall, rounded)) = crate::date::binary_serial_datetime(days, -25_569) else { return (Value::Null, false) };
     let t = match offset {
         None => Some(wall),
         Some(off) => wall.micros().checked_sub(i64::from(off) * 60_000_000).and_then(|v| crate::DateTime::with_offset(v, off)),
     };
-    t.map(Value::DateTime).unwrap_or_default()
+    (t.map(Value::DateTime).unwrap_or_default(), rounded)
 }
 
 /// Days since 1899-12-30 as text in `fmt`.

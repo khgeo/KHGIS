@@ -11,7 +11,7 @@ rebuilt from the [KHGIS repository](https://github.com/khgeo/KHGIS) each time it
 
 ## From source
 
-KHGIS builds from source with a recent stable Rust toolchain (1.92 or later), a C compiler (for
+KHGIS builds from source with a recent stable Rust toolchain (1.95 or later), a C compiler (for
 the C code some dependencies bundle; see [Architecture](architecture.md#pure-rust)) and `curl`
 (to download the sample data).
 

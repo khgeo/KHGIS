@@ -1071,8 +1071,30 @@ fn merge_alike(entries: Vec<LegendEntry>) -> Vec<LegendEntry> {
     merged
 }
 
-/// Most unique-value classes created automatically.
+/// Most unique-value classes created automatically when no other number is asked for.
 pub const MAX_UNIQUE: usize = 64;
+
+/// The most Unique Values classes a command may ask for (`layer.symbology`'s `maxClasses`), as
+/// many as a layout legend lists (`MAX_LEGEND_LABELS`).
+pub const MAX_UNIQUE_CLASSES: usize = 1000;
+
+/// Validate a new class key shared by the attribute and its automatic colour rule.
+pub fn validate_class_name(name: &str) -> Result<(), &'static str> {
+    if name.trim().is_empty() {
+        return Err("Choose a non-empty class name.");
+    }
+    if name.trim() != name {
+        return Err("Remove leading or trailing whitespace from the class name.");
+    }
+    if name.chars().take(257).count() > 256 {
+        return Err("Class names may contain at most 256 characters.");
+    }
+    if rustgis_data::Value::is_null_marker(name) {
+        return Err("<Null> is reserved for missing values. Choose another class name.");
+    }
+    Ok(())
+}
+
 /// The most classes by an expression: a QGIS rule-based style's rules (one class each), kept when
 /// its classes are made again from the expression.
 pub const MAX_EXPRESSION_CLASSES: usize = 200;
@@ -1262,6 +1284,21 @@ impl Renderer {
         Classer { expr: rustgis_data::query::parse_fields(text, ds).ok(), env }
     }
 
+    /// The widest stroke any feature of a layer of `g` it styles is drawn with (points): every
+    /// symbol it holds, the one for no class among them. A layer's stacked strokes
+    /// ([`Renderer::strokes_for`]) and expressions ([`crate::Layer::symbol_by`]) aren't counted.
+    pub fn widest_stroke(&self, g: GeometryType) -> f32 {
+        let widest = |symbols: &mut dyn Iterator<Item = &Symbol>| symbols.map(|s| s.stroke_width).fold(0f32, f32::max);
+        match self {
+            Renderer::Single(s) | Renderer::Proportional { base: s, .. } => s.stroke_width,
+            Renderer::Unique { classes, other, .. } => widest(&mut classes.iter().map(|c| &c.1).chain(std::iter::once(other))),
+            // A feature in no class takes the first symbol's stroke, or the default's without one
+            // (`symbol_in`).
+            Renderer::Graduated { symbols, .. } if symbols.is_empty() => Symbol::default_for(g, 0).stroke_width,
+            Renderer::Graduated { symbols, .. } => widest(&mut symbols.iter()),
+        }
+    }
+
     /// The first symbol (the single symbol, or a representative).
     pub fn base_symbol(&self) -> Symbol {
         match self {
@@ -1282,8 +1319,22 @@ impl Renderer {
     /// first [`MAX_UNIQUE`] (by number when every value reads as one, else by text), drawn as
     /// `<all other values>`.
     pub fn unique_counted(ds: &Dataset, rows: &[bool], field: &str, ramp: Ramp, base: Symbol) -> Result<(Renderer, PastClasses), String> {
+        Self::unique_up_to(ds, rows, field, ramp, base, MAX_UNIQUE)
+    }
+
+    /// [`Renderer::unique_counted`] keeping up to `max` values (1 to [`MAX_UNIQUE_CLASSES`]; a
+    /// command refuses others), and how many features have a value past them.
+    pub fn unique_up_to(
+        ds: &Dataset,
+        rows: &[bool],
+        field: &str,
+        ramp: Ramp,
+        base: Symbol,
+        max: usize,
+    ) -> Result<(Renderer, PastClasses), String> {
+        let max = max.clamp(1, MAX_UNIQUE_CLASSES);
         let fi = ds.field_index(field).ok_or_else(|| format!("no field named '{field}'"))?;
-        let (vals, rest) = ds.unique_values_counted(fi, rows, MAX_UNIQUE);
+        let (vals, rest) = ds.unique_values_counted(fi, rows, max);
         let n = vals.len();
         let classes = vals.into_iter().enumerate().map(|(k, v)| (v, base.with_ramp_fill(ramp.pick(k, n), ds.geometry_type))).collect();
         let other = base.with_ramp_fill(OTHER_FILL, ds.geometry_type);
@@ -1326,8 +1377,8 @@ impl Renderer {
         Self::unique_by_up_to(ds, rows, expression, ramp, base, MAX_UNIQUE)
     }
 
-    /// [`Renderer::unique_by_counted`] keeping up to `max` values (at most
-    /// [`MAX_EXPRESSION_CLASSES`]), and how many features have a value past them.
+    /// [`Renderer::unique_by_counted`] keeping up to `max` values (1 to [`MAX_UNIQUE_CLASSES`]; a
+    /// command refuses others), and how many features have a value past them.
     pub fn unique_by_up_to(
         ds: &Dataset,
         rows: &[bool],
@@ -1336,7 +1387,7 @@ impl Renderer {
         base: Symbol,
         max: usize,
     ) -> Result<(Renderer, PastClasses), String> {
-        let max = max.clamp(1, MAX_EXPRESSION_CLASSES);
+        let max = max.clamp(1, MAX_UNIQUE_CLASSES);
         let text = expression.trim();
         if text.chars().count() > rustgis_data::query::MAX_LEN {
             return Err(format!("the expression is longer than {} characters", rustgis_data::query::MAX_LEN));
@@ -1345,10 +1396,10 @@ impl Renderer {
         if rustgis_data::query::uses_area(&e)
             && let Some(message) = ds.ambiguous_area_message(
                 ds.features
-                    .iter()
+                    .rows()
                     .enumerate()
                     .filter(|(row, _)| rows.get(*row).copied().unwrap_or(true))
-                    .filter_map(|(_, feature)| feature.geometry.as_ref()),
+                    .filter_map(|(_, feature)| feature.geometry()),
             )
         {
             return Err(message);
@@ -1366,7 +1417,7 @@ impl Renderer {
                 v => v.to_string(),
             };
             // (A feature without a geometry draws nothing, so it isn't counted.)
-            let drawn = usize::from(ds.features.get(r).is_some_and(|f| f.geometry.is_some()));
+            let drawn = usize::from(ds.features.geometry(r).is_some());
             // Read as a number once.
             let read = rustgis_data::value::ClassText::new(v);
             text_seen = text_seen || read.orders_as_text();
@@ -1543,7 +1594,13 @@ impl Renderer {
         breaks: impl FnOnce(&[f64]) -> Result<Vec<f64>, String>,
     ) -> Result<Renderer, String> {
         let fi = numeric_field(ds, field)?;
-        let mut vals: Vec<f64> = ds.kept_features(rows).filter_map(|f| f.attrs.get(fi).and_then(|v| v.as_f64())).collect();
+        let mut vals: Vec<f64> = ds
+            .features
+            .column(fi)
+            .enumerate()
+            .filter(|(r, _)| rows.get(*r).copied().unwrap_or(true))
+            .filter_map(|(_, value)| value.as_f64())
+            .collect();
         if vals.is_empty() {
             return Err(format!("'{field}' has no numeric values"));
         }
@@ -1593,7 +1650,17 @@ impl Renderer {
         if !ds.fields.get(fi).is_some_and(|f| f.ty.is_numeric()) {
             return Err(format!("'{field}' is not a numeric field"));
         }
-        let (min, max) = ds.numeric_range(fi, rows).ok_or_else(|| format!("'{field}' has no numeric values"))?;
+        let range = ds.numeric_range(fi, rows).ok_or_else(|| format!("'{field}' has no numeric values"))?;
+        Renderer::proportional_over(ds, field, base, range)
+    }
+
+    /// A proportional-symbols renderer on a numeric `field`, sized over the values `min` to `max`
+    /// as given, whatever the rows hold (#3387).
+    pub fn proportional_over(ds: &Dataset, field: &str, base: Symbol, (min, max): (f64, f64)) -> Result<Renderer, String> {
+        let fi = ds.field_index(field).ok_or_else(|| format!("no field named '{field}'"))?;
+        if !ds.fields.get(fi).is_some_and(|f| f.ty.is_numeric()) {
+            return Err(format!("'{field}' is not a numeric field"));
+        }
         let mut base = base;
         if base.size == 0.0 {
             base.size = 6.0;
@@ -3023,6 +3090,11 @@ pub struct Labeling {
     pub default: LabelClass,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub classes: Vec<LabelClass>,
+    /// How much labels keep off this layer's points, lines or polygons (#3526, #3613,
+    /// #3675): a label whose class's weight isn't above it isn't placed over one. 0 to 10; 0: the
+    /// layer is no obstacle. The layer's, not a class's, and in force with its labels off too.
+    #[serde(default, skip_serializing_if = "is_no_obstacle")]
+    pub obstacle_weight: u8,
 }
 
 /// A layer's labels as a file holds them, read into what the commands would leave (see `From`).
@@ -3033,6 +3105,8 @@ struct LabelingFile {
     default: LabelClass,
     #[serde(default)]
     classes: Vec<LabelClass>,
+    #[serde(default, deserialize_with = "de_obstacle_weight")]
+    obstacle_weight: u8,
 }
 
 impl From<LabelingFile> for Labeling {
@@ -3057,7 +3131,7 @@ impl From<LabelingFile> for Labeling {
                 classes.push(c);
             }
         }
-        Labeling { enabled: f.enabled, default: f.default, classes }
+        Labeling { enabled: f.enabled, default: f.default, classes, obstacle_weight: f.obstacle_weight }
     }
 }
 
@@ -3096,11 +3170,20 @@ pub struct LabelClass {
     pub placement: LabelPlacement,
     /// A label taken by another tries nearby positions before it is left out (#1011):
     /// round a point ([`LabelPlacement::alternatives`]), or along a non-repeated line. A polygon's
-    /// goes first where its shape fits best inside it (#3268).
+    /// goes first where its shape fits best inside it (#3268), and last,
+    /// if its text doesn't fit the polygon's box, round it (#3484).
     /// Off by default: placed
     /// elsewhere, a label may take the place another has today.
     #[serde(default, deserialize_with = "de_flag", skip_serializing_if = "std::ops::Not::not")]
     pub other_positions: bool,
+    /// A point's label that fits nowhere on one line tries the same places on two ([`stacked`],
+    /// #3779). Off by default: placed so, it may take the place another label has today.
+    #[serde(default, deserialize_with = "de_flag", skip_serializing_if = "std::ops::Not::not")]
+    pub stack: bool,
+    /// A point's or a polygon's label that fits nowhere at its size tries smaller ones down to this
+    /// (within [`LABEL_SIZE`]; #3898). None keeps its size.
+    #[serde(default, deserialize_with = "de_label_min_size", skip_serializing_if = "Option::is_none")]
+    pub min_size: Option<f32>,
     /// Slanted (an italic face where the font has one).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub italic: bool,
@@ -3379,6 +3462,37 @@ fn is_left(a: &crate::layout::TextAlign) -> bool {
     *a == crate::layout::TextAlign::Left
 }
 
+/// `text` on two lines, broken at the space that leaves the longer line shortest (the first of
+/// equals), the spaces there left out. None for text without a space between words, or already on
+/// several lines.
+pub fn stacked(text: &str) -> Option<String> {
+    let text = text.trim_matches(' ');
+    if text.contains('\n') {
+        return None;
+    }
+    let all = text.chars().count();
+    // (The first space of a run: both its lines are the same wherever in it the text breaks.)
+    let (mut at, mut longest, mut before, mut last) = (None, usize::MAX, 0, ' ');
+    let mut spaces = 0;
+    for (i, c) in text.char_indices() {
+        if c == ' ' {
+            spaces += 1;
+        } else {
+            if last == ' ' && spaces > 0 {
+                let long = (before - spaces).max(all - before);
+                if long < longest {
+                    (at, longest) = (Some(i), long);
+                }
+            }
+            spaces = 0;
+        }
+        last = c;
+        before += 1;
+    }
+    let (first, second) = text.split_at_checked(at?)?;
+    Some(format!("{}\n{second}", first.trim_end_matches(' ')))
+}
+
 /// `text` broken into lines as `wrap_char` and `wrap_length` say: at each wrap character (left
 /// out), then each line longer than `wrap_length` characters between its words (a word longer
 /// than that keeps a line of its own). Lines the text already has stay lines. A line that fits keeps
@@ -3615,6 +3729,16 @@ pub fn label_weight(v: f64) -> u8 {
     if v.is_finite() { v.round().clamp(*LABEL_WEIGHT.start(), *LABEL_WEIGHT.end()) as u8 } else { DEFAULT_LABEL_WEIGHT }
 }
 
+/// An obstacle weight (#3526) from a file: held within [`LABEL_WEIGHT`] and rounded; one that
+/// isn't a number is 0, no obstacle.
+fn de_obstacle_weight<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    Ok(lenient::<D, f64>(d)?.filter(|v| v.is_finite()).map_or(0, label_weight))
+}
+
+fn is_no_obstacle(w: &u8) -> bool {
+    *w == 0
+}
+
 fn de_label_weight<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
     Ok(lenient::<D, f64>(d)?.map_or(DEFAULT_LABEL_WEIGHT, label_weight))
 }
@@ -3658,6 +3782,11 @@ pub const LABEL_DUPLICATES: std::ops::RangeInclusive<f64> = 1.0..=2000.0;
 /// The distance a class removes duplicates within when it is turned on in the Labeling pane.
 pub const DEFAULT_LABEL_DUPLICATES: f32 = 200.0;
 
+/// The smallest size a class's labels shrink to when it is turned on in the Labeling pane (#3898):
+/// a 12 pt label tries 10, 8 and 6. Fixed, not relative to the class's size, which an expression
+/// may set.
+pub const DEFAULT_LABEL_MIN_SIZE: f32 = 6.0;
+
 /// A distance to remove duplicates within: held to [`LABEL_DUPLICATES`]; NaN or infinity (which no
 /// JSON number holds) is [`DEFAULT_LABEL_DUPLICATES`]. A file's value that isn't a number at all
 /// turns it off before it gets here ([`de_label_duplicates`]).
@@ -3668,6 +3797,17 @@ pub fn label_duplicates(v: f64) -> f32 {
 /// Off when it isn't a number (or is null).
 fn de_label_duplicates<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f32>, D::Error> {
     Ok(lenient::<D, f64>(d)?.map(label_duplicates))
+}
+
+/// A smallest label size, held to [`LABEL_SIZE`]; off for NaN or infinity (which no JSON number
+/// holds).
+pub fn label_min_size(v: f64) -> Option<f32> {
+    v.is_finite().then(|| v.clamp(*LABEL_SIZE.start(), *LABEL_SIZE.end()) as f32)
+}
+
+/// Off when it isn't a number (or is null).
+fn de_label_min_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f32>, D::Error> {
+    Ok(lenient::<D, f64>(d)?.and_then(label_min_size))
 }
 
 fn is_no_offset(o: &[f32; 2]) -> bool {
@@ -3711,7 +3851,7 @@ fn de_halo_width<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f32>, 
 }
 
 /// A label's halo colour; one that isn't a colour is none, the automatic one.
-fn de_halo_color<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Rgba>, D::Error> {
+pub(crate) fn de_halo_color<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Rgba>, D::Error> {
     lenient::<D, Rgba>(d)
 }
 
@@ -3723,7 +3863,7 @@ fn de_letter_spacing<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f32, D::E
 
 /// A value of type `T`, or none for anything else, so a damaged setting doesn't make the project
 /// unreadable.
-fn lenient<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+pub(crate) fn lenient<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Read<T> {
@@ -3938,7 +4078,8 @@ pub enum LabelPlacement {
     /// and polygons are labelled as `Auto`.
     Parallel,
     /// Along a line, each character turned with it where it bends, at its middle; a polygon's
-    /// along its centre line (#2262), as `Auto` where it doesn't fit; points as `Auto`.
+    /// along its centre line (#2262), beside it where the polygon is narrower than the text (#3877),
+    /// as `Auto` where it doesn't fit; points as `Auto`.
     Curved,
     /// A point's label turned square to the nearest line of [`LabelClass::square_to`], starting
     /// at the point (#2263); a point with no line that near, lines and polygons as `Auto`. (Not
@@ -4080,6 +4221,8 @@ impl LabelClass {
             farthest: None,
             placement: LabelPlacement::Auto,
             other_positions: false,
+            stack: false,
+            min_size: None,
             italic: false,
             font: None,
             halo_color: None,
@@ -4209,6 +4352,14 @@ impl Labeling {
     /// name-like one when Default's is gone too (a field deleted, a style from another layer, a
     /// service's fields changed). The class is kept, with its clause and text symbol.
     pub fn repoint_missing_fields(&mut self, ds: &Dataset) {
+        self.repoint_fields(ds, |_| false);
+    }
+
+    /// As [`Labeling::repoint_missing_fields`], and also every class on a field name `gone` says
+    /// was deleted, even when the name now finds another field (one named the same but for case)
+    /// or its text is an expression. Returns the names of the classes `gone` moved whose text came
+    /// from their field (an expression's text doesn't change).
+    pub fn repoint_fields(&mut self, ds: &Dataset, gone: impl Fn(&str) -> bool) -> Vec<String> {
         // Default's field, or (it is gone too, cleared by a refresh) the first name-like one, so
         // a class isn't left on no field.
         let fallback = match ds.field_index(&self.default.field) {
@@ -4216,16 +4367,27 @@ impl Labeling {
             None => LabelClass::default_for(ds).field,
         };
         // (A class whose text is an expression that still reads keeps its own, which it doesn't
-        // label from.)
+        // label from, unless it was deleted.)
         let by_text = |c: &LabelClass| c.by.text.as_deref().is_some_and(|t| rustgis_data::query::parse_fields(t, ds).is_ok());
-        for c in self.classes.iter_mut().filter(|c| ds.field_index(&c.field).is_none() && !by_text(c)) {
-            c.field.clone_from(&fallback);
+        let mut moved = Vec::new();
+        for c in &mut self.classes {
+            // A class on a deleted field labels another field now, even if it's named alike; one
+            // whose text is an expression shows the same text, so it isn't counted.
+            if gone(&c.field) {
+                c.field.clone_from(&fallback);
+                if !by_text(c) {
+                    moved.push(c.name.clone());
+                }
+            } else if ds.field_index(&c.field).is_none() && !by_text(c) {
+                c.field.clone_from(&fallback);
+            }
         }
+        moved
     }
 
     /// Off, on the first text field that looks like a name, with only its Default class.
     pub fn default_for(ds: &Dataset) -> Labeling {
-        Labeling { enabled: false, default: LabelClass::default_for(ds), classes: Vec::new() }
+        Labeling { enabled: false, default: LabelClass::default_for(ds), classes: Vec::new(), obstacle_weight: 0 }
     }
 }
 
@@ -4233,6 +4395,45 @@ impl Labeling {
 mod tests {
     use super::*;
     use rustgis_data::{Field, Value};
+
+    /// The widest stroke a renderer draws is that of any of its symbols, the one for no class
+    /// among them.
+    #[test]
+    fn a_renderers_widest_stroke_is_any_of_its_symbols() {
+        let line = |w: f32| Symbol { stroke_width: w, ..Symbol::default_for(GeometryType::Polyline, 0) };
+        assert_eq!(Renderer::Single(line(2.5)).widest_stroke(GeometryType::Polyline), 2.5);
+        let unique = |other: f32| Renderer::Unique {
+            field: "kind".into(),
+            classes: vec![("a".into(), line(1.0)), ("b".into(), line(3.0))],
+            other: line(other),
+            ramp: Ramp::default(),
+            class_labels: BTreeMap::new(),
+            other_label: None,
+            class_strokes: BTreeMap::new(),
+            other_strokes: Vec::new(),
+            class_fills: BTreeMap::new(),
+            other_fills: Vec::new(),
+            expression: None,
+            keep_order: false,
+        };
+        assert_eq!(unique(0.5).widest_stroke(GeometryType::Polyline), 3.0);
+        assert_eq!(unique(6.0).widest_stroke(GeometryType::Polyline), 6.0, "the stroke of no class");
+        let graduated = |symbols: Vec<Symbol>| Renderer::Graduated {
+            field: "n".into(),
+            breaks: vec![1.0, 2.0],
+            symbols,
+            ramp: Ramp::default(),
+            method: ClassMethod::default(),
+            min: 0.0,
+            classes: 2,
+            class_labels: BTreeMap::new(),
+            class_strokes: BTreeMap::new(),
+            class_fills: BTreeMap::new(),
+        };
+        assert_eq!(graduated(vec![line(4.0), line(2.0)]).widest_stroke(GeometryType::Polyline), 4.0);
+        let default = Symbol::default_for(GeometryType::Polyline, 0).stroke_width;
+        assert_eq!(graduated(Vec::new()).widest_stroke(GeometryType::Polyline), default, "no symbols: the default's");
+    }
 
     /// Labels saved before label classes (#618) read as the Default class alone, and are written
     /// back the same, so older versions still read a project without classes.
@@ -4416,6 +4617,28 @@ mod tests {
         // Grown with its label.
         let g = want.scaled(2.0);
         assert_eq!((g.stroke_width, g.padding, g.radius, g.fill), (0.56, [2.44, 0.56], 1.42, want.fill));
+    }
+
+    #[test]
+    fn a_text_is_stacked_where_its_longer_line_is_shortest() {
+        for (text, lines) in [
+            ("San Marino", Some("San\nMarino")),
+            ("Bosnia and Herzegovina", Some("Bosnia and\nHerzegovina")),
+            // Equal either way: the first space.
+            ("aa b aa", Some("aa\nb aa")),
+            ("New   York", Some("New\nYork")),
+            (" Cape Town ", Some("Cape\nTown")),
+            // Characters, not bytes.
+            ("ÄÄÄÄ b cccc", Some("ÄÄÄÄ\nb cccc")),
+            ("Santiago", None),
+            (" Santiago ", None),
+            ("", None),
+            ("San\nMarino City", None),
+            // A space that doesn't break stays.
+            ("Km\u{a0}0", None),
+        ] {
+            assert_eq!(stacked(text).as_deref(), lines, "{text:?}");
+        }
     }
 
     /// Going round the point is off for a label saved before it, and written only when on; a
@@ -5606,6 +5829,22 @@ mod tests {
         assert_eq!(Renderer::unique_counted(&d, &rows, "n", Ramp::Harbour, base).unwrap().1.features, 100 - MAX_UNIQUE);
         let few: Vec<bool> = (0..d.features.len()).map(|r| r < MAX_UNIQUE).collect();
         assert_eq!(Renderer::unique_counted(&d, &few, "n", Ramp::Harbour, base).unwrap().1.features, 0);
+        // As many as asked (#3586), by a field or an expression: all 100, or the first 80.
+        let all: Vec<String> = (0..100).map(|i| i.to_string()).collect();
+        for (max, past) in [(100, 0), (80, 2 * 20), (MAX_UNIQUE_CLASSES, 0)] {
+            let (r, rest) = Renderer::unique_up_to(&d, &[], "n", Ramp::Harbour, base, max).unwrap();
+            let Renderer::Unique { classes, .. } = &r else { panic!() };
+            assert_eq!(classes.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), all[..max.min(100)], "{max}");
+            assert_eq!(rest, PastClasses { features: past, by_number: true }, "{max}");
+            // No two of the classes share a colour, though Harbour has ten.
+            let fills: Vec<Rgba> = classes.iter().map(|c| c.1.fill).collect();
+            for (i, f) in fills.iter().enumerate() {
+                assert!(fills.iter().skip(i + 1).all(|o| o != f), "{max}: class {i}");
+            }
+            let (by, rest_by) = Renderer::unique_by_up_to(&d, &[], "n", Ramp::Harbour, base, max).unwrap();
+            assert_eq!(rest_by, rest, "{max}");
+            assert!(matches!(&by, Renderer::Unique { classes: c, .. } if c.len() == classes.len()), "{max}");
+        }
     }
 
     /// The rest is in the legend when its stacked fills or strokes draw, though its own symbol

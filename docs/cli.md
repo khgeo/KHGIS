@@ -44,6 +44,11 @@ cores), as [`gp.threads`](user-guide/analysis.md#analysis-workflows) sets it. Wi
 open app's own setting holds, so `--threads` is refused there. Without it, a run takes
 the computer's cores, up to 16.
 
+`--read-budget-mib N` caps the memory for complete chunked feature reads. The memory planner
+may choose a smaller budget. Without the option, it chooses the budget automatically.
+`mcp --attach` uses the open app's setting and refuses this option.
+See [Large files](user-guide/data.md#large-files).
+
 An option that takes a value (`--save`, `--data`, `--cmd`, `--width` and the rest) and gets none, or
 gets another option in its place, is refused with status 2 before anything runs, and so is a
 `--width`, `--height` or `--dpi` of `render` that isn't a number above 0. A value that starts with
@@ -145,7 +150,9 @@ and before `--save`. That command, including a failed one, has already run: a fi
 project `--save` wrote when the save itself reported the loss, is already there. Standard error
 lists each loss by code, with how many notices reported it (each notice says how much it lost)
 and what to do about it. Other failures
-still exit with status 1.
+still exit with status 1. The check runs after each top-level `--cmd`, and after each `--data` or
+`--project` load and `--save`, so the steps inside one `script.run` or `model.run` aren't stopped
+one by one: a script runs to its end, and the stop comes after it.
 
 Repeat `--allow` to accept the losses a job expects, by kind (`dropped`, `changed`, `approximated`
 or `assumed`) or by code:
@@ -222,9 +229,17 @@ VS Code, which then run commands, look at the map and search the documentation t
 claude mcp add rustgis -- rustgis-cli mcp --sample
 ```
 
+The private server starts at Ask. Use `--access project` to use the saved project's folder
+or `--access full` for Full access. It refuses actions that need interactive approval. It can
+start a new project or load the sample in its own session at any level. Use `--save <path>` to
+save the project when the client disconnects or stops the server (SIGTERM or SIGINT on Unix,
+Ctrl+C on Windows). A session started empty without input options saves only after a project change.
+The path must be a new `.rgis` file, or the project `--project` opened.
+
 To use the already-open desktop project instead, enable its MCP Relay and register
-`rustgis-cli mcp --attach`. Do not combine `--attach` with `--sample`, `--project` or `--data`.
-File and network commands require `--yes` unless the app's agent-control setting grants access.
+`rustgis-cli mcp --attach`. Do not combine `--attach` with `--sample`, `--project`, `--data` or `--save`.
+Attached commands follow the desktop app's **Connected agent access** setting. With
+`--attach`, `--yes` applies only to legacy relays.
 
 `mcp-register --client claude` registers the open desktop app's MCP over HTTP with Claude Code,
 for when agents are turned on in the app. Without `--client`, it prints the configuration;

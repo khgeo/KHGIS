@@ -19,7 +19,7 @@ pub fn commands() -> Vec<C> {
 }
 
 fn inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [super::imagery::raster_name(p)?])
+    super::Inputs::named(input.map(), [super::imagery::raster_name(input.map(), p)?])
 }
 
 /// The most pixels traced: it runs on the UI thread (the filter on every thread the computer

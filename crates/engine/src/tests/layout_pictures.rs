@@ -148,7 +148,10 @@ fn pictures_save_and_say_as_before() {
     let li = s.project.layouts.len() - 1;
     let name = s.project.layouts[li].name.clone();
     assert_eq!((s.project.layouts.len(), name.as_str(), s.project.layouts[li].elements.len()), (1, "Pictures", 4));
-    let requires = serde_json::to_value(&s.project).unwrap()["requires"].to_string();
+    // As saved on the map view: an open layout adds a requirement of the project's own (#3446).
+    let mut on_map = s.project.clone();
+    on_map.open_layout = None;
+    let requires = serde_json::to_value(&on_map).unwrap()["requires"].to_string();
     let saves = [
         ("layouts".to_string(), super::fnv_bytes(serde_json::to_string(&s.project.layouts).unwrap().as_bytes())),
         (
@@ -405,10 +408,10 @@ fn a_picture_is_read_again_from_a_file_and_relinked() {
     ]});
     s.run("layout.import", &json!({"text": imported.to_string()})).unwrap();
     let layout = |s: &Session| s.project.layouts.iter().find(|l| l.name == "Imported").unwrap().clone();
-    assert_eq!(rustgis_render::layout::pictures_not_drawn(&layout(&s)).len(), 1);
+    assert_eq!(rustgis_render::layout::pictures_not_drawn(&layout(&s), &s.project.maps).len(), 1);
     s.run("layout.update", &json!({"layout": "Imported", "element": 1, "path": second})).unwrap();
     assert_eq!(picture_in(&s, "Imported", &json!(1)), (second_b64, Some(second)));
-    assert!(rustgis_render::layout::pictures_not_drawn(&layout(&s)).is_empty());
+    assert!(rustgis_render::layout::pictures_not_drawn(&layout(&s), &s.project.maps).is_empty());
 }
 
 /// A missing, unreadable, too large, undrawable or not-a-picture file, or a path of the wrong kind,
@@ -559,10 +562,15 @@ fn a_refused_picture_file_is_named_by_its_name_never_the_path_given() {
             assert!(state(&s) == before, "{command} {path} changed the layout");
         }
     }
-    // Map graphics name the path given, as they always have.
+    // Map graphics name the file by its name too, never the folders or a login in the path given.
     let missing = at("missing.png");
     let e = s.run("graphics.add", &json!({"shape": "picture", "points": [[0, 0], [1, 1]], "path": missing})).unwrap_err();
-    assert_eq!(e, format!("{missing}: {}", system(&missing)));
+    assert_eq!(e, format!("missing.png: {}", system(&missing)));
+    for path in ["user:secret@example.invalid/x.png", "https://user:secret@example.invalid/x.png", "user:secret@example.invalid:/x.png"] {
+        let e = s.run("graphics.add", &json!({"shape": "picture", "points": [[0, 0], [1, 1]], "path": path})).unwrap_err();
+        assert!(!e.contains("secret") && !e.contains("example.invalid"), "{path}: {e}");
+        assert_eq!(e, "a picture is read from a file on this computer, not an address", "{path}");
+    }
 }
 
 /// A path the rule doesn't keep: the picture is read, its file not remembered, and that is said.
@@ -739,11 +747,11 @@ fn a_picture_drawn_as_a_grey_box_is_said_by_every_export() {
     let mut series = grey_pictures();
     for layer in &mut series.map_mut().layers {
         if layer.name == "Countries" {
-            layer.dataset.features.truncate(3);
+            layer.dataset.features.truncate_rows(3);
         }
     }
     series.run("layout.series", &json!({"layout": "L", "layer": "Countries"})).unwrap();
-    assert_eq!(crate::cmd::layout::series_pages(&series, 0).map(|p| p.len()), Some(3));
+    assert_eq!(crate::cmd::layout::series_pages(&series, 0).unwrap().map(|p| p.len()), Some(3));
     let pages = said(&mut series, export("series.pdf").as_ref());
     assert_eq!(pages.len(), 2, "{pages:?}");
     assert!(pages[0].contains("2 layout picture(s) have no image"), "{pages:?}");
@@ -759,7 +767,7 @@ fn a_picture_drawn_as_a_grey_box_is_said_by_every_export() {
         s.run("layout.update", &json!({"layout": "L", "element": id, "path": png.display().to_string()})).unwrap();
     }
     s.run("layout.removeElement", &json!({"layout": "L", "element": 102})).unwrap();
-    assert!(rustgis_render::layout::pictures_not_drawn(&s.project.layouts[0]).is_empty());
+    assert!(rustgis_render::layout::pictures_not_drawn(&s.project.layouts[0], &s.project.maps).is_empty());
     for (route, _, run) in &routes {
         let said = said(&mut s, run.as_ref());
         assert!(said.is_empty(), "{route}: {said:?}");

@@ -379,10 +379,11 @@ fn convert(g: &Geometry, f: impl Fn(Coord) -> Option<Coord>) -> Option<Geometry>
 /// Converts every feature's geometry, clearing those that can't be converted; returns how many.
 fn convert_features(ds: &mut Dataset, f: impl Fn(Coord) -> Option<Coord>) -> usize {
     let mut lost = 0;
-    for ft in &mut ds.features {
-        if let Some(g) = &ft.geometry {
-            ft.geometry = convert(g, &f);
-            lost += usize::from(ft.geometry.is_none());
+    for row in 0..ds.features.len() {
+        if let Some(g) = ds.features.geometry(row) {
+            let geometry = convert(g, &f);
+            lost += usize::from(geometry.is_none());
+            ds.features.set_geometry(row, geometry);
         }
     }
     lost
@@ -414,7 +415,7 @@ fn working_crs(rasters: &[Crs], vectors: &[Extent]) -> Crs {
 fn vector_bytes(ds: &Dataset, rows: &[usize], crs: Crs, tf: &Transformer) -> Result<(Vec<u8>, usize), String> {
     let mut out = ds.clone();
     if !rows.is_empty() {
-        out.features = rows.iter().filter_map(|&r| ds.features.get(r).cloned()).collect();
+        out.features = rows.iter().filter_map(|&r| ds.features.row(r).map(|f| f.to_feature())).collect();
     }
     let lost = if crs != Crs::LonLat { convert_features(&mut out, |c| tf.from_lonlat(c)) } else { 0 };
     let mut json = rustgis_data::io::to_geojson(&out);
@@ -530,7 +531,7 @@ fn stage(inputs: &dyn Inputs, value: &str, data: Data, tf: &Transformer, job: &m
         return Ok(job.stage(value, "tif", bytes));
     }
     if let Some(ds) = inputs.dataset(value) {
-        if data == Data::Table || (ds.features.iter().all(|f| f.geometry.is_none()) && data != Data::Vector) {
+        if data == Data::Table || (ds.features.rows().all(|f| f.geometry().is_none()) && data != Data::Vector) {
             let text = rustgis_data::io::to_csv(ds).map_err(|e| format!("{value}: {e}"))?;
             return Ok(job.stage(value, "csv", text.into_bytes()));
         }
@@ -1030,6 +1031,9 @@ fn load(
     let object = if matches!(ext.as_str(), "tif" | "tiff" | "json" | "geojson") { json_not_tiff(bytes) } else { None };
     let layer = matches!(ext.as_str(), "tif" | "tiff" | "json") && object.is_some_and(is_geojson);
     let renamed;
+    // The name the tool wrote: the reader's errors and notes say it, not the renamed one the user
+    // never sees (which only picks the reader's format).
+    let original = file_name;
     let (file_name, bytes) = match object {
         Some(json) if matches!(ext.as_str(), "tif" | "tiff") => {
             ext = if layer { "json" } else { "txt" }.into();
@@ -1058,6 +1062,12 @@ fn load(
             }
         },
         "geojson" | "json" | "shp" | "csv" => {
+            // Only the name a message starts with, as the readers name the file: the same text
+            // elsewhere in it (a `crs` name, a value) is the file's own and kept.
+            let as_written = |text: String| match text.strip_prefix(file_name) {
+                Some(rest) if file_name != original => format!("{original}{rest}"),
+                _ => text,
+            };
             let read = match (ext.as_str(), dir) {
                 ("shp", Some(d)) => rustgis_data::io::read_path(&d.join(file_name)),
                 _ => rustgis_data::io::read_bytes(file_name, bytes),
@@ -1068,7 +1078,7 @@ fn load(
                     // What the reader left out or assumed (features without a geometry it reads, Z
                     // values, a `crs` it doesn't know) is said, as when the file is added.
                     for note in report.messages {
-                        let note = note.prefixed(layer_name);
+                        let note = note.map_text(as_written).prefixed(layer_name);
                         match note.loss {
                             Some(code) => losses.push(LossMessage { code, text: note.text }),
                             None => messages.push(note.text),
@@ -1084,10 +1094,13 @@ fn load(
                                 // A feature with a place that can't be given in longitude/latitude
                                 // is kept as read, and counted: it doesn't draw (#2032 C2f-4b). Each
                                 // place is converted to be checked; the layer keeps its own.
-                                let (mut lost, mut beyond) = (0usize, 0usize);
+                                let (mut lost, mut beyond, mut placed) = (0usize, 0usize, 0usize);
                                 for g in ds.features.rows().filter_map(|r| r.geometry()) {
                                     match Dataset::converted_to_lonlat(&to, g) {
-                                        Some(l) => beyond += usize::from(l.extent().beyond_lonlat()),
+                                        Some(l) => {
+                                            placed += 1;
+                                            beyond += usize::from(l.extent().beyond_lonlat());
+                                        }
                                         None => lost += 1,
                                     }
                                 }
@@ -1098,12 +1111,10 @@ fn load(
                                         job.crs.label()
                                     ));
                                 }
-                                if lost > 0 {
-                                    let have = if lost == 1 { "feature has" } else { "features have" };
-                                    messages.push(format!(
-                                        "{layer_name}: {lost} {have} a place in {} that can't be given in longitude/latitude: kept as read, but not drawn",
-                                        job.crs.label()
-                                    ));
+                                // In the words every reader uses, with Define Projection's
+                                // advice when none of them has a place.
+                                if let Some(note) = rustgis_data::io::kept_unplaced_note("features", lost, placed == 0, job.crs) {
+                                    messages.push(format!("{layer_name}: {note}"));
                                 }
                             }
                             // Not held in a system it can't be converted from: kept as read, and said.
@@ -1114,7 +1125,7 @@ fn load(
                             )),
                         }
                     }
-                    Some(if ds.features.iter().all(|f| f.geometry.is_none()) { OutputLayer::Table(ds) } else { OutputLayer::Vector(ds) })
+                    Some(if ds.features.rows().all(|f| f.geometry().is_none()) { OutputLayer::Table(ds) } else { OutputLayer::Vector(ds) })
                 }
                 // A JSON report rather than GeoJSON: show it. GeoJSON that can't be read says why.
                 Err(_) if ext == "json" && !layer => {
@@ -1122,7 +1133,7 @@ fn load(
                     None
                 }
                 Err(e) => {
-                    messages.push(format!("{layer_name}: {e}"));
+                    messages.push(format!("{layer_name}: {}", as_written(e.to_string())));
                     None
                 }
             }
@@ -1166,6 +1177,13 @@ fn colours_split(
             rgba
         }
         Ok(None) => bytes.to_vec(),
+        // Undecided: the band may not be colour at all, so no loss is claimed.
+        Err(rustgis_data::DataError::Unsupported(why)) => {
+            messages.push(format!(
+                "{layer_name}: its one band couldn't be checked for packed colours ({why}): it is kept as written; if it holds packed colours, their red byte is lost"
+            ));
+            bytes.to_vec()
+        }
         Err(e) => {
             messages.push(format!(
                 "{layer_name}: its one band of packed colours couldn't be split into red, green and blue bands ({e}): it is kept as one band of 32-bit floats, which lose the red byte"

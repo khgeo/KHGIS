@@ -1,14 +1,15 @@
 //! QGIS renderers (`<renderer-v2>`) as KHGIS ones: single symbol, categorized (Unique Values, by
 //! a field or an expression), graduated (Graduated Colors), rule-based (Unique Values on one field
-//! or by an expression), the null renderer, and the renderers that wrap another (point cluster and
-//! displacement, inverted polygons, merged features) by the one inside.
+//! or by an expression), the null renderer, 2.5D (an extrusion), the heat map, and the renderers
+//! that wrap another (point cluster and displacement, inverted polygons, merged features) by the
+//! one inside.
 
 use std::collections::BTreeMap;
 
 use roxmltree::Node;
 
 use super::symbol::{self, Converted};
-use super::{QGIS_SCALE, Report, Style, child, expr, has_effect};
+use super::{NoteKind, QGIS_SCALE, Report, Style, child, expr, has_effect};
 use crate::color::Ramp;
 use crate::symbol_by::SymbolBy;
 use crate::symbology::{ClassMethod, LineStroke, Renderer, Symbol};
@@ -36,8 +37,16 @@ fn read_depth(r: Node, layer: &str, style: &mut Style, report: &mut Report, dept
     if r.attribute("symbollevels") == Some("1") {
         style.stroke_levels = Some(true);
     }
+    let order_by = "features drawn in the order QGIS's order-by sets, drawn in the data's order";
     if r.attribute("enableorderby") == Some("1") {
-        report.approximated(layer, "features drawn in the order QGIS's order-by sets, drawn in the data's order");
+        if r.attribute("type") == Some("25dRenderer") {
+            // A 2.5D renderer's order-by is QGIS's farthest-first: KHGIS paints its extrusions
+            // by their depth itself, in the oblique and the tilted view alike, so it is said only
+            // for a layer left flat.
+            style.extrusion_flat_notes.push(order_by.to_string());
+        } else {
+            report.approximated(layer, order_by);
+        }
     }
     if has_effect(r) {
         report.skipped(layer, "draw effects (shadows, glows, blurs and the like)");
@@ -90,18 +99,18 @@ fn read_depth(r: Node, layer: &str, style: &mut Style, report: &mut Report, dept
         "categorizedSymbol" => categorized(r, layer, style, report, &sym),
         "graduatedSymbol" => graduated(r, layer, style, report, &sym),
         "RuleRenderer" => rules(r, layer, style, report, &sym),
-        "pointCluster" | "pointDisplacement" | "invertedPolygonRenderer" | "mergedFeatureRenderer" | "25dRenderer" => {
+        "25dRenderer" => two_and_a_half_d(r, layer, style, report, read),
+        "pointCluster" | "pointDisplacement" | "invertedPolygonRenderer" | "mergedFeatureRenderer" => {
             report.approximated(layer, format!("its {} renderer, drawn by the renderer inside it", wrapper_name(kind)));
             if let Some(inner) = child(r, "renderer-v2").filter(|_| depth < 8) {
                 read_depth(inner, layer, style, report, depth + 1);
             }
         }
-        "heatmapRenderer" => report.skipped(layer, "its heatmap renderer"),
+        "heatmapRenderer" => heatmap(r, layer, style, report),
         other => report.skipped(layer, format!("its {other} renderer")),
     }
     // A renderer read here (not by the one inside a wrapper) says whether its markers turn.
-    let wrapper =
-        matches!(kind, "pointCluster" | "pointDisplacement" | "invertedPolygonRenderer" | "mergedFeatureRenderer" | "25dRenderer");
+    let wrapper = matches!(kind, "pointCluster" | "pointDisplacement" | "invertedPolygonRenderer" | "mergedFeatureRenderer");
     if style.renderer.is_some() && !wrapper {
         style.marker_rotation = Some(rotation.try_borrow().ok().and_then(|r| r.clone()));
         let mut all = by.try_borrow().map(|b| b.clone()).unwrap_or_default();
@@ -131,6 +140,336 @@ pub(super) fn field_name(attr: &str) -> Option<String> {
     let unquoted = a.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(a);
     (!unquoted.is_empty() && !unquoted.contains('"') && (a.starts_with('"') || unquoted.chars().all(|c| c.is_alphanumeric() || c == '_')))
         .then(|| unquoted.to_string())
+}
+
+/// QGIS's 2.5D renderer as KHGIS's extrusion: polygons raised by the height its layer variable
+/// `qgis_25d_height` gives (an expression: a number, a field, or a field times a number here; in
+/// the layer's units, made metres where the layer is added, [`super::Style::check_extrusion`]),
+/// roofs of its roof colour, walls shaded when its wall shading is on, and a cast shadow when its
+/// shadow is. QGIS draws the roof shifted by the height at its angle (`qgis_25d_angle`, 70° from
+/// east by default) on the map; KHGIS's oblique view raises it straight up the screen.
+fn two_and_a_half_d<'a, 'i>(
+    r: Node<'a, 'i>,
+    layer: &str,
+    style: &mut Style,
+    report: &mut Report,
+    read: impl Fn(Node<'a, 'i>, &mut Report) -> Converted,
+) {
+    // Its symbol's layers: the shadow (a glow under the footprint), the walls, the roof.
+    let unread = "its 2.5D renderer, whose symbol isn't the roof, walls and shadow QGIS writes: drawn flat";
+    // A 2.5D renderer whose height or symbol can't be read lies flat: an extrusion the layer had
+    // is taken off.
+    style.extrusion = Some(None);
+    let Some(symbol) = child(r, "symbol") else {
+        report.skipped(layer, unread);
+        return;
+    };
+    let layers: Vec<Node> = symbol.children().filter(|c| c.has_tag_name("layer")).collect();
+    let sub = |i: usize| layers.get(i).and_then(|l| child(*l, "symbol"));
+    let fill_of = |n: Node| child(n, "layer").and_then(|l| super::prop(&super::props(l), "color").and_then(super::color));
+    let Some(roof) = sub(2) else {
+        report.skipped(layer, unread);
+        return;
+    };
+    // Read as the renderer's other symbols are, so the roof's data-defined colours and outline
+    // are the layer's (the extrusion draws by them).
+    let c = read(roof, report);
+    // Its stacked outlines too, as a single symbol's.
+    style.line_strokes = Some(if c.stacked() { c.strokes.clone() } else { Vec::new() });
+    style.fill_layers = Some(c.fills.clone());
+    let roof_fill = c.symbol.fill;
+    style.renderer = Some(Renderer::Single(c.symbol));
+    let wall = sub(1);
+    // Wall shading: QGIS's walls lighter or darker by the way they face.
+    let shading = wall
+        .and_then(|w| child(w, "layer"))
+        .is_some_and(|l| symbol::active_properties_in(l, "data_defined_properties").iter().any(|(name, _)| *name == "fillColor"));
+    let glow = layers.first().and_then(|l| l.descendants().find(|e| e.has_tag_name("effect") && e.attribute("type") == Some("outerGlow")));
+    let glow_props = glow.map(super::props).unwrap_or_default();
+    let shadow = glow.is_some() && super::prop(&glow_props, "enabled").is_none_or(|on| on == "1");
+    let vars = layer_variables(r);
+    let var = |name: &str| vars.iter().find(|(n, _)| n == name).map(|(_, v)| v.trim());
+    let Some(height) = var("qgis_25d_height").filter(|h| !h.is_empty()) else {
+        report.skipped(layer, "its 2.5D height, which isn't set (QGIS draws such a layer flat): drawn flat");
+        return;
+    };
+    let Some((field, height, factor)) = extrusion_height(height) else {
+        report.skipped(
+            layer,
+            format!(
+                "its 2.5D height `{}`, which KHGIS's extrusion doesn't take (a number above 0, a field, or a field times a number above 0): drawn flat",
+                super::quoted_expression(height)
+            ),
+        );
+        return;
+    };
+    style.extrusion = Some(Some(crate::effects::Extrusion {
+        field,
+        height,
+        factor,
+        face_culling: true,
+        lighting: shading,
+        shadows: shadow,
+        base_field: None,
+        base: 0.0,
+    }));
+    // QGIS's default angle when none is set; one that is no number is noted without a figure.
+    let angle = match var("qgis_25d_angle").filter(|a| !a.is_empty()) {
+        None => Some(70.0),
+        Some(a) => a.parse::<f64>().ok().filter(|a| a.is_finite()),
+    };
+    let at = angle.map_or("QGIS's angle".to_string(), |a| format!("QGIS's {}° from east", super::two_places(a)));
+    let mut notes =
+        vec![format!("its 2.5D renderer, drawn as an extrusion: roofs raised straight up the map (KHGIS's oblique view), not at {at}")];
+    if let Some(w) = wall.and_then(fill_of)
+        && w.with_alpha(255) != roof_fill.with_alpha(255)
+    {
+        notes.push(format!("its 2.5D walls' colour ({}), drawn as its roofs' colour shaded", w.hex()));
+    }
+    if shadow {
+        notes.push("its 2.5D shadow, a glow around each footprint, drawn as KHGIS's cast shadow".into());
+    }
+    for n in &notes {
+        report.approximated(layer, n.clone());
+    }
+    style.extrusion_notes = notes;
+}
+
+/// QGIS's heat map renderer as KHGIS's heat map ([`crate::effects::HeatMap`]): its radius in
+/// millimetres, points, pixels or inches as KHGIS points, in metres as metres, and in map units
+/// as the map's units (made metres where the layer is added, [`super::Style::check_heat`]); its
+/// weight expression; its fixed maximum (0: the densest place in the view, as KHGIS's); and its
+/// colour ramp. Its render quality sets how coarse QGIS's cells are: KHGIS picks its own, noted.
+fn heatmap(r: Node, layer: &str, style: &mut Style, report: &mut Report) {
+    // Noted once read, and kept so they can be taken back where no heat map is drawn.
+    let mut notes: Vec<(NoteKind, String)> = Vec::new();
+    let mut note = |kind: NoteKind, text: String| notes.push((kind, text));
+    let num = |k: &str| r.attribute(k).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
+    let mut heat = crate::effects::HeatMap::default();
+    // QGIS's default radius: 50 in its unit (50 millimetres in its default unit). Its unit by
+    // number (`Qgis::RenderUnit`); QGIS reads anything else (a unit's name) as millimetres, as
+    // here, noted.
+    let radius = match r.attribute("radius").map(str::trim) {
+        None => 50.0,
+        Some(v) => num("radius").unwrap_or_else(|| {
+            let shown: String = v.chars().take(40).collect();
+            note(
+                NoteKind::Approximated,
+                format!("its heat map radius `{shown}`, which doesn't read: taken as 50 in its unit, QGIS's default"),
+            );
+            50.0
+        }),
+    };
+    let mm = radius * 96.0 / 25.4;
+    (heat.radius, heat.metres) = match r.attribute("radius_unit").map(str::trim).unwrap_or("0") {
+        "0" => (mm, false),
+        "4" => (radius * 96.0 / 72.0, false),
+        "2" => (radius, false),
+        "5" => (radius * 96.0, false),
+        "7" => (radius, true),
+        "1" => {
+            style.heat_in_map_units = true;
+            (radius, true)
+        }
+        other => {
+            let unit = match other {
+                "3" => "percent".to_string(),
+                "6" => "an unknown unit".to_string(),
+                o => format!("unit `{}`", o.chars().take(40).collect::<String>()),
+            };
+            note(NoteKind::Approximated, format!("its heat map radius in {unit}, taken as millimetres"));
+            (mm, false)
+        }
+    };
+    let limited = r
+        .attribute("radius_map_unit_scale")
+        .is_some_and(|v| v.trim_start_matches("3x:").split(',').any(|n| n.trim().parse::<f64>().is_ok_and(|n| n != 0.0)));
+    if heat.metres && limited {
+        note(NoteKind::Approximated, "its heat map radius's size limits, left out".into());
+    }
+    // Kept as written: a field of its name is looked up before it is read as an expression, once
+    // the layer's fields are known ([`super::Style::check_heat`]).
+    heat.weight = r.attribute("weight_expression").map(str::trim).filter(|w| !w.is_empty()).map(str::to_string);
+    // The data isn't read here, so whether a weight goes below 0 isn't known: said as a may.
+    if heat.weight.is_some() {
+        note(
+            NoteKind::Approximated,
+            "its heat map weight, where a weight below 0 adds nothing (QGIS takes it off), if there is one".into(),
+        );
+    }
+    // QGIS takes a maximum that doesn't read, or isn't above 0, as none: the densest place.
+    heat.max = num("max_value").filter(|m| *m > 0.0);
+    match child(r, "colorramp").and_then(|c| heat_ramp(c, &mut note)) {
+        Some((ramp, first)) => {
+            heat.ramp = ramp;
+            // QGIS paints its ramp's first colour wherever no point reaches; KHGIS fades the
+            // lowest densities to transparent (alike where that colour is transparent).
+            if first.a() > 0 {
+                note(
+                    NoteKind::Approximated,
+                    format!(
+                        "its heat map's lowest density, which QGIS paints over the whole view in its ramp's first colour ({}): faded to transparent",
+                        first.hex()
+                    ),
+                );
+            }
+        }
+        None => {
+            let kind = child(r, "colorramp").and_then(|c| c.attribute("type")).filter(|k| !matches!(*k, "gradient" | "preset"));
+            let kind = kind.map(|k| format!("{} ", k.chars().take(40).collect::<String>())).unwrap_or_default();
+            note(NoteKind::Approximated, format!("its heat map {kind}colour ramp, which isn't read: drawn with Inferno"));
+        }
+    }
+    if r.attribute("quality").is_some_and(|q| q.trim() != "3") {
+        note(NoteKind::Approximated, "its heat map render quality, which KHGIS picks for itself".into());
+    }
+    note(NoteKind::Approximated, "its heat map legend's colour bar, shown as the layer's point symbol".into());
+    for (kind, text) in &notes {
+        report.note(layer, *kind, text.clone());
+    }
+    style.heat = Some(heat);
+    style.heat_notes = notes;
+}
+
+/// A heat map's QGIS colour ramp (`<colorramp>`) as a KHGIS ramp, and its first colour: a
+/// gradient with its stops, or a preset ramp's n colours as QGIS steps them, each in an equal
+/// n-th of the densities. Another kind isn't read.
+fn heat_ramp(c: Node, note: &mut impl FnMut(NoteKind, String)) -> Option<(Ramp, crate::Rgba)> {
+    use crate::color::{CustomRamp, MAX_RAMP_STOPS, RampKind};
+    let p = super::props(c);
+    let get = |k: &str| p.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    let kind = c.attribute("type").or(get("rampType")).unwrap_or("gradient");
+    let stops: Vec<(Option<f64>, crate::Rgba)> = match kind {
+        "gradient" => {
+            let (first, last) = (get("color1").and_then(super::color)?, get("color2").and_then(super::color)?);
+            let read = super::symbol::read_gradient_stops(get("stops").unwrap_or_default(), MAX_RAMP_STOPS - 2);
+            let inner = read.stops;
+            if read.unread > 0 {
+                note(NoteKind::Skipped, format!("{} of its heat map colour ramp's stops, which don't read", read.unread));
+            }
+            if inner.len() > MAX_RAMP_STOPS - 2 {
+                note(NoteKind::Approximated, format!("its heat map colour ramp's stops past the first {}, left out", MAX_RAMP_STOPS - 2));
+            }
+            if get("discrete") == Some("1") {
+                note(NoteKind::Approximated, "its heat map colour ramp's steps, drawn blended".into());
+            }
+            // The ramp's colour model, or one a stop sets for its own interval.
+            if get("spec").is_some_and(|s| s.trim() != "rgb") || read.other_model > 0 {
+                note(NoteKind::Approximated, "its heat map colour ramp, blended in RGB rather than its colour model".into());
+            }
+            let mut inner: Vec<_> = inner.into_iter().take(MAX_RAMP_STOPS - 2).collect();
+            let count = inner.len();
+            inner.retain(|s| (0.0..=1.0).contains(&s.at));
+            if inner.len() < count {
+                note(NoteKind::Skipped, format!("{} of its heat map colour ramp's stops, placed outside the ramp", count - inner.len()));
+            }
+            inner.sort_by(|a, b| a.at.total_cmp(&b.at));
+            std::iter::once((Some(0.0), first))
+                .chain(inner.into_iter().map(|s| (Some(f64::from(s.at)), s.color)))
+                .chain(std::iter::once((Some(1.0), last)))
+                .collect()
+        }
+        // QGIS gives colour k of n to the densities from k/n to (k+1)/n (its last also to 1): a
+        // hard step at each k/n, each colour held across its share.
+        "preset" => {
+            // In index order, up to the first index missing (as QGIS reads them).
+            let mut indexed: Vec<(usize, &str)> =
+                p.iter().filter_map(|(k, v)| Some((k.strip_prefix("preset_color_")?.parse::<usize>().ok()?, v.as_str()))).collect();
+            indexed.sort_by_key(|(i, _)| *i);
+            let given: Vec<&str> = indexed.iter().enumerate().take_while(|(k, (i, _))| k == i).map(|(_, (_, v))| *v).collect();
+            let colors: Vec<crate::Rgba> = given.iter().filter_map(|v| super::color(v)).collect();
+            if colors.len() < given.len() {
+                note(NoteKind::Skipped, format!("{} of its heat map's preset colours, which don't read", given.len() - colors.len()));
+            }
+            let most = MAX_RAMP_STOPS / 2;
+            if colors.len() > most {
+                note(NoteKind::Approximated, format!("its heat map's preset colours past the first {most}, left out"));
+            }
+            let colors = &colors[..colors.len().min(most)];
+            let n = colors.len() as f64;
+            colors.iter().enumerate().flat_map(|(k, c)| [(Some(k as f64 / n), *c), (Some((k + 1) as f64 / n), *c)]).collect()
+        }
+        // Another kind: said by the caller, as a ramp that isn't read.
+        _ => return None,
+    };
+    let first = stops.first()?.1;
+    let ramp = CustomRamp::new("QGIS heat map", RampKind::Sequential, stops).ok()?;
+    Some((Ramp::Custom(Box::new(ramp)), first))
+}
+
+/// A 2.5D height expression as an extrusion's field, height and factor: a number (`25`), a
+/// field (`"floors"`), or a field times a number either way round (`"floors" * 3`). A height or
+/// factor of 0 or less (QGIS's roof at or below the ground) isn't taken.
+pub(super) fn extrusion_height(expr: &str) -> Option<(Option<String>, f64, f64)> {
+    let number = |s: &str| s.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    if let Some(h) = number(expr) {
+        return (h > 0.0).then_some((None, h, 1.0));
+    }
+    if let Some(f) = field_name(expr) {
+        return Some((Some(f), 0.0, 1.0));
+    }
+    let (a, b) = split_outside_quotes(expr, '*')?;
+    match (field_name(a), number(b), number(a), field_name(b)) {
+        // (A bare number is never a field here: `2020 * 2` is no field named 2020.)
+        (Some(f), Some(k), None, _) | (_, None, Some(k), Some(f)) if k > 0.0 => Some((Some(f), 0.0, k)),
+        _ => None,
+    }
+}
+
+/// `expr` split at its one `c` outside double-quoted names (`"height*storey" * 3`); none when
+/// there is none or more than one.
+fn split_outside_quotes(expr: &str, c: char) -> Option<(&str, &str)> {
+    let mut quoted = false;
+    let mut at = None;
+    for (i, ch) in expr.char_indices() {
+        match ch {
+            '"' => quoted = !quoted,
+            _ if ch == c && !quoted => {
+                if at.is_some() {
+                    return None;
+                }
+                at = Some(i);
+            }
+            _ => {}
+        }
+    }
+    let i = at?;
+    Some((&expr[..i], &expr[i + c.len_utf8()..]))
+}
+
+/// A layer's 2.5D variables (`qgis_25d_…`, in QGIS's layer scope, as its renderer widget sets
+/// them), by name, from the `<customproperties>` beside renderer `r`: QGIS 3.26 and later write
+/// them as `<Option>` string lists, earlier ones as `<property>` values.
+fn layer_variables(r: Node) -> Vec<(String, String)> {
+    // The layer's own properties: beside the renderer, or beside the renderer it sits inside, up
+    // to the layer (or the style's root), never another element's.
+    let mut scope = r.ancestors().skip(1);
+    let custom = loop {
+        let Some(p) = scope.next() else { return Vec::new() };
+        if let Some(c) = child(p, "customproperties") {
+            break c;
+        }
+        if p.has_tag_name("maplayer") || p.has_tag_name("qgis") {
+            return Vec::new();
+        }
+    };
+    let list = |name: &str| -> Vec<String> {
+        if let Some(o) = custom.descendants().find(|o| o.has_tag_name("Option") && o.attribute("name") == Some(name)) {
+            return o
+                .children()
+                .filter(|c| c.has_tag_name("Option"))
+                .map(|c| c.attribute("value").unwrap_or_default().to_string())
+                .collect();
+        }
+        if let Some(p) = custom.children().find(|p| p.has_tag_name("property") && p.attribute("key") == Some(name)) {
+            let values: Vec<String> =
+                p.children().filter(|c| c.has_tag_name("value")).map(|c| c.text().unwrap_or_default().to_string()).collect();
+            return if values.is_empty() { p.attribute("value").map(str::to_string).into_iter().collect() } else { values };
+        }
+        Vec::new()
+    };
+    // Only the 2.5D renderer's own: none of them is left out, however many others the layer has.
+    list("variableNames").into_iter().zip(list("variableValues")).filter(|(n, _)| n.starts_with("qgis_25d_")).collect()
 }
 
 /// [`field_name`], an expression noted as skipped: Graduated Colors classes only by a field.
@@ -168,9 +507,7 @@ fn categorized(r: Node, layer: &str, style: &mut Style, report: &mut Report, sym
                     "as nothing: no category is drawn"
                 };
                 // (Quoted up to 80 characters: one too long to read is longer than `expr::MAX_LEN`.)
-                let a = attr.trim();
-                let shown: String = a.chars().take(80).collect();
-                let shown = if shown.len() < a.len() { format!("{shown}…") } else { shown };
+                let shown = super::quoted_expression(attr);
                 report.approximated(
                     layer,
                     format!("its classes by the expression `{shown}`, empty or too long to read: every feature drawn {drawn}"),
@@ -216,6 +553,7 @@ fn categorized(r: Node, layer: &str, style: &mut Style, report: &mut Report, sym
         for v in values {
             // An empty value is QGIS's "all other values".
             if v.is_empty() || v == "NULL" {
+                style.other_values = true;
                 other = c.symbol;
                 other_strokes = if c.stacked() { c.strokes.clone() } else { Vec::new() };
                 other_fills.clone_from(&c.fills);
@@ -455,6 +793,8 @@ fn unique(
     other: Option<&Converted>,
     other_label: Option<String>,
 ) {
+    // A rule for the rest: QGIS's "all other values".
+    style.other_values |= other.is_some();
     let mut class_strokes = BTreeMap::new();
     let mut class_fills = BTreeMap::new();
     let mut class_labels = BTreeMap::new();
@@ -643,12 +983,12 @@ fn is_else(f: &str) -> bool {
     f.trim().eq_ignore_ascii_case("ELSE")
 }
 
-fn wrapper_name(kind: &str) -> &'static str {
+fn wrapper_name(kind: &str) -> &str {
     match kind {
         "pointCluster" => "point cluster",
         "pointDisplacement" => "point displacement",
         "invertedPolygonRenderer" => "inverted polygon",
         "mergedFeatureRenderer" => "merged feature",
-        _ => "2.5D",
+        other => other,
     }
 }

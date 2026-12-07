@@ -3,7 +3,7 @@
 ## Exporting
 
 **Publish › Output › Export Map** writes the map view as a PNG with labels, the scale bar and
-tile credits. The ribbon exports at 192 DPI; `share.exportMap` accepts `width` and `height`
+the map's credits. The ribbon exports at 192 DPI; `share.exportMap` accepts `width` and `height`
 in points, with the whole view fitted in them, and a `dpi` value (96 by default). A point is a
 pixel at 96 DPI, so `"width": 400` at 192 DPI is an image 800 pixels wide.
 
@@ -26,10 +26,10 @@ view still fits). Either way the
 export says so.
 
 Every export (a PNG, a GeoTIFF, a map PDF or a layout) warns about a layer it couldn't draw in full,
-such as a raster tile layer whose server has none of the tiles in view. Vector tiles, elevation
-(hillshade, color relief and 3D terrain) and WMTS layers warped to Web Mercator don't say yet that
-their server has none. A PNG, a GeoTIFF, and a map PDF too large to be kept as vectors aren't
-written at all with a raster read in place that couldn't be drawn in full.
+such as a raster tile layer whose server has none of the tiles in view. Vector tiles and elevation
+(hillshade, color relief and 3D terrain) don't say yet that their server has none. A PNG, a
+GeoTIFF, and a map PDF too large to be kept as vectors aren't written at all with a raster read in
+place that couldn't be drawn in full.
 
 In a GeoTIFF, tiles still on their way when the export stops waiting and streamed layers still
 reading the view leave gaps that would pass for data too, so its export warns about them. The web
@@ -81,7 +81,7 @@ A feature with a place that can't be given in the system written (one far past w
 layer's own system reaches, exported in WGS 84) is written without its geometry, and the export
 says how many; a format that holds only features with geometry leaves it out. Copy, Data
 Interop, the shared web map, web layer, geodata service and locator, 3D files and the mobile
-map package do the same. The web app downloads every format but GeoPackage and FlatGeobuf. **Data › Export** also writes
+map package do the same. The web app downloads every format except GeoPackage. **Data › Export** also writes
 rasters to GeoTIFF, and **Data Interop** converts layers to KML, GPX or CSV with WKT. Layouts, reports and
 presentations export from their own tabs and panes (see [Layouts and Reports](layouts.md)).
 
@@ -135,7 +135,7 @@ A downloaded file can't be written again, so:
 - `raster.project`, `raster.rasterize`, `raster.mosaic` and `raster.georeference` refuse a
   `path`, which the new layer would read: leave it out, then export the layer.
 
-GeoPackage and FlatGeobuf, a tile layer as a raster, an orbit, a block, animations, the time
+GeoPackage, a tile layer as a raster, an orbit, a block, animations, the time
 slider's steps, `layout.publication`'s `coverage` image and publishing to a source need the
 desktop app; for a field package, use **Package for the Field** on the ribbon.
 
@@ -169,6 +169,12 @@ nothing, and a file it was to replace stays as it was. Scripts, models, the AI A
 command line still wait for the file. Printing a layout, and the exports of reports, presentations
 and animations, still run before the window goes on. So does Export Map while a style added with
 its own view is still loading: it waits for the map to move there, without progress or **Cancel**.
+
+On the desktop, Export Features reads a linked layer in chunks when its source supports it.
+This works for GeoJSON, CSV, FlatGeobuf, GeoPackage, GeoParquet, Shapefile (`.shp`), KML,
+KMZ and GPX. Shapefile reads the source twice to size its dBase columns before writing.
+KMZ stages its KML on disk, and GPX stages its tracks so waypoints appear first.
+Zipped Shapefiles (`.zip`) and browser downloads are prepared in memory.
 
 A GeoPackage export writes a new file by default, and refuses an existing `.gpkg` to protect its
 tables, even if the save dialog offers to replace the file. To put the layer into an existing

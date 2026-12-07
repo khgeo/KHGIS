@@ -199,12 +199,17 @@ pub(super) fn draw_turned_box(pm: &mut Canvas, r: Rect, degrees: f32, area: Rect
 /// lines are drawn and the ones past the box left out ([`text_losses`] counts them). A centred or
 /// right-aligned line wider than the element runs out past its left edge, as a left-aligned one
 /// runs past its right.
-pub(super) fn text_block(pm: &mut Canvas, r: Rect, s: &str, size: f32, color: Rgba, style: TextStyle, ppp: f64) {
+///
+/// A `halo` that shows ([`TextHalo::drawn`]) is drawn behind every line before any line's text,
+/// so none covers the line above it.
+#[expect(clippy::too_many_arguments, reason = "the box, the words and their look, and the page's scale")]
+pub(super) fn text_block(pm: &mut Canvas, r: Rect, s: &str, size: f32, color: Rgba, halo: TextHalo, style: TextStyle, ppp: f64) {
     let px = size.clamp(2.0, 400.0) * 1.33 * ppp as f32;
     // Letter spacing is in points, as the size is.
     let spacing = style.spacing * 1.33 * ppp as f32;
     let shift = text_shift(style.valign, f64::from(r.height()), f64::from(px), s, f64::from(style.line_spacing)) as f32;
     let mut y = r.y() + shift + px * 0.6;
+    let mut placed = Vec::new();
     for line in s.lines().take(200) {
         if y > r.y() + r.height() + px {
             break;
@@ -220,14 +225,22 @@ pub(super) fn text_block(pm: &mut Canvas, r: Rect, s: &str, size: f32, color: Rg
                 r.x() + if aligned == TextAlign::Center { free / 2.0 } else { free } - ink_left
             }
         };
-        // Bold with no heavier face to draw it in: struck again a little to its right.
-        let thick = text::face_thickening(style.face, px);
+        placed.push((line, left, y));
+        y += px * 1.25 * style.line_spacing;
+    }
+    if let Some(halo) = halo.drawn(color) {
+        for &(line, left, y) in &placed {
+            text::styled_halo_at(pm, line, left, y, px, style.face, spacing, halo, ppp as f32);
+        }
+    }
+    // Bold with no heavier face to draw it in: struck again a little to its right.
+    let thick = text::face_thickening(style.face, px);
+    // In steps no wider than a pixel, so the strokes merge rather than double.
+    let steps = (thick.ceil() as usize).min(8);
+    for (line, left, y) in placed {
         text::styled_at(pm, line, left, y, px, color, style.face, spacing);
-        // In steps no wider than a pixel, so the strokes merge rather than double.
-        let steps = (thick.ceil() as usize).min(8);
         for k in 1..=steps {
             text::styled_at(pm, line, left + thick * k as f32 / steps as f32, y, px, color, style.face, spacing);
         }
-        y += px * 1.25 * style.line_spacing;
     }
 }

@@ -36,11 +36,14 @@ pub fn commands() -> Vec<C> {
         C::new("embeddings.addCube", "Add Satellite Embeddings over Time", "Home › Add › Web Data", add_cube).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r#"{"dataset": "alphaearth", "bbox"?: [west, south, east, north] | "view" (the area searched, default the map's extent), "start"?: year (default 2017), "end"?: year (default 2025), "bands"?: [red, green, blue] (bands from 1, default [2, 17, 10]), "stretch"?: number (dequantised values shown over ±stretch, default 0.3), "name"?: text, "found"?: (internal: the tiles the app found, each {years: {year: address}}), "complete"?: (internal: false when the app's search read only part of the index), "unusable"?: (internal: the rows of the index the app's search left out, as they can't be read)} → a tile layer per AlphaEarth tile, a file per year, following the time slider (turned on over the years when it is off)"#,
         ),
-        // Each makes a raster; on another thread from the app (workflows::IN_BACKGROUND).
-        C::new("embeddings.similarity", "Satellite Embedding Similarity", "Home › Add › Web Data", similarity).inputs(similarity_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
+        C::new("embeddings.similarity", "Satellite Embedding Similarity", "Home › Add › Web Data", similarity).inputs(similarity_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network))
+            .raster("Satellite Embedding Similarity", similarity_work)
+            .params(
             r#"{"dataset": "alphaearth", "point"?: [longitude, latitude] (the reference: the embedding of the cell there), "points"?: [[longitude, latitude], …] | a point layer's name or id (the reference: the mean of their cells' embeddings, at most 1000 points; of a layer, its selected features, or all of them when none is selected, that its definition query keeps, each point of a multipoint; give point or points, inside the area), "year"?: number (2017–2025, default 2024), "bbox"?: [west, south, east, north] | "view" (the area read, default the map's extent; at most about 1000 × 1000 cells), "cellSize"?: metres (an overview with cells at most this size, for a larger area), "name"?: text, "ran"?: (internal: a raster the app has worked out)} → a raster of each cell's cosine similarity to the reference's embedding, from −1 to 1, in the tile's coordinate system (UTM)"#,
         ),
-        C::new("embeddings.change", "Satellite Embedding Change", "Home › Add › Web Data", change).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
+        C::new("embeddings.change", "Satellite Embedding Change", "Home › Add › Web Data", change).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network))
+            .raster("Satellite Embedding Change", change_work)
+            .params(
             r#"{"dataset": "alphaearth", "from"?: year (default 2017), "to"?: year after from (default 2025), "bbox"?: [west, south, east, north] | "view" (the area read, default the map's extent; at most about 1000 × 1000 cells), "cellSize"?: metres (an overview with cells at most this size, for a larger area), "name"?: text, "ran"?: (internal: a raster the app has worked out)} → a raster of how far each cell's embedding moved between the two years, 1 − their cosine, from 0 (the same) to 2 (opposite), in the tile's coordinate system (UTM)"#,
         ),
     ]
@@ -498,7 +501,7 @@ pub(crate) fn style_points(s: &mut Session, id: u32) {
     use rustgis_map::{Marker, Renderer, Rgba, Symbol};
     let Some(l) = s.map_mut().layer_mut(id) else { return };
     let Some(fi) = l.dataset.field_index("color") else { return };
-    let mut colors: Vec<String> = l.dataset.features.iter().filter_map(|f| f.attrs.get(fi)).map(|v| v.to_string()).collect();
+    let mut colors: Vec<String> = l.dataset.features.rows().filter_map(|f| f.values().nth(fi)).map(|v| v.to_string()).collect();
     colors.sort();
     colors.dedup();
     let symbol = |c: Rgba| Symbol { fill: c, stroke: c, stroke_width: 0.0, size: 5.0, marker: Marker::Square };
@@ -592,8 +595,7 @@ const AEF_BANDS: usize = 64;
 /// and Python have no window to hold, and the app's workflows start it on a thread
 /// ([`super::workflows::raster_start`]) and add what it made with `ran`. The app's assistant runs
 /// its tools on the frame, as it needs a command's answer before its next one, so there the window
-/// waits, without Cancel, as it does for `raster.change` and the other commands of
-/// [`super::workflows::IN_BACKGROUND`]: for the network, and for a point layer's reference
+/// waits without Cancel for raster work: here it waits for the network and for a point layer's reference
 /// ([`layer_points`]), whose definition query reads every feature, and whose points end at the
 /// limit. A plugin's command in the app is refused ([`analysis`]).
 fn similarity(s: &mut Session, p: &Value) -> CmdResult {
@@ -850,7 +852,7 @@ pub(crate) fn similarity_work(s: &Session, p: &Value) -> Result<super::workflows
         if let Some(from) = from {
             answer["reference"] = from;
         }
-        made_saying(raster, notes, answer)
+        super::workflows::made_noted(raster, notes, answer, |_| {})
     }))
 }
 
@@ -884,31 +886,13 @@ pub(crate) fn change_work(s: &Session, p: &Value) -> Result<super::workflows::Wo
         let band = change_band(&a.raster, &b.raster)?;
         let name = name.unwrap_or_else(|| format!("AlphaEarth change {from}–{to}"));
         let raster = rustgis_analysis::rasterops::derive(&a.raster, &name, vec![band])?;
-        made_saying(raster, notes, json!({"from": from, "to": to, "tile": place}))
+        super::workflows::made_noted(raster, notes, json!({"from": from, "to": to, "tile": place}), |_| {})
     }))
 }
 
 /// Similarity and change aren't worked out in the web app yet: nothing there may wait for files.
 #[cfg(target_arch = "wasm32")]
 const IN_THE_BROWSER: &str = "AlphaEarth's similarity and change are worked out on the desktop and the command line for now";
-
-/// The made raster, kept as a GeoTIFF, with what to say of it once it is added (by its name on
-/// the map) and what the command answers besides.
-#[cfg(not(target_arch = "wasm32"))]
-fn made_saying(r: rustgis_data::raster::Raster, notes: Vec<Note>, extra: Value) -> Result<super::workflows::Made, String> {
-    let bytes = raster::geotiff::write_all(&r).map_err(|e| e.to_string())?;
-    let name = r.name.clone();
-    let layer = RasterLayer::from_written(r, format!("{name}.tif"), bytes);
-    let said = name.clone();
-    let then: super::workflows::Then = Box::new(move |s: &mut Session, v: &mut Value| {
-        let id = v.get("layer").and_then(Value::as_u64).and_then(|i| u32::try_from(i).ok());
-        let added = id.and_then(|id| s.map().layer(id)).map_or(said, |l| l.name.clone());
-        for note in notes {
-            s.say(note.prefixed(&added));
-        }
-    });
-    Ok(super::workflows::made_layer(name, layer, Some(extra), Some(then)))
-}
 
 /// AlphaEarth's files of `years` (in their order) for the tile nearest the centre of `area` that
 /// has them all, from one read of the index (a wait that doesn't look at Cancel); the tile's
@@ -1558,7 +1542,7 @@ mod tests {
         let r = quantised([[1.0; 3]; 4]);
         let made = |name: &str, notes: Vec<Note>| {
             let raster = rustgis_analysis::rasterops::derive(&r, name, vec![vec![0.5; 4]]).unwrap();
-            made_saying(raster, notes, json!({"year": 2024})).unwrap()
+            super::super::workflows::made_noted(raster, notes, json!({"year": 2024}), |_| {}).unwrap()
         };
         let mark = s.notice_mark();
         let mut with_loss: Vec<Note> = notes.iter().map(Note::from).collect();
@@ -1717,7 +1701,8 @@ mod tests {
         s.map_mut().add_dataset(lines);
         let grid = quantised([[1.0; 3]; 4]);
         let raster = rustgis_analysis::rasterops::derive(&grid, "Grid", vec![vec![0.5; 4]]).unwrap();
-        super::super::workflows::add_made(&mut s, made_saying(raster, Vec::new(), json!({})).unwrap()).unwrap();
+        super::super::workflows::add_made(&mut s, super::super::workflows::made_noted(raster, Vec::new(), json!({}), |_| {}).unwrap())
+            .unwrap();
         let mut refused = |points: Value| {
             let before = s.map().layers.len();
             let e = s.run("embeddings.similarity", &json!({"dataset": "alphaearth", "points": points, "bbox": area})).unwrap_err();

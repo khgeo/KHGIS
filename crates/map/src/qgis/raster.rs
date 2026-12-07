@@ -96,6 +96,7 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
                 z_factor: num("zfactor", 1.0).clamp(0.0001, 10_000.0),
                 shadow: 0.0,
                 sky: 0.0,
+                texture: 0.0,
                 fill: 0.0,
                 rock: None,
                 ambient: None,
@@ -106,6 +107,9 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
                 flats: None,
                 generalize: 0.0,
                 neutral: false,
+                sun_color: None,
+                shadow_color: None,
+                adapt: 0.0,
             };
             (renderer, Stretch::None)
         }
@@ -135,6 +139,7 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
         contours: None,
         screen: None,
         look: None,
+        curve: Default::default(),
     };
     if let Some(bc) = child(pipe, "brightnesscontrast") {
         let num = |k: &str| bc.attribute(k).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());

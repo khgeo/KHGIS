@@ -183,11 +183,192 @@ pub(crate) fn nice_step(span: f64, smallest: f64) -> f64 {
     [1.0, 2.0, 5.0, 10.0].iter().map(|k| k * p).find(|s| *s >= rough).unwrap_or(10.0 * p)
 }
 
+/// A grid over a frame as [`plan_grid`] works it out, before any of it is drawn: its lines, its
+/// MGRS square names and the edge labels kept, so the frame can leave out the map labels that
+/// would fall under them (#3359) before [`GridPlan::paint`] draws them.
+pub(super) struct GridPlan {
+    ppp: f32,
+    /// The lines and ticks, in pixels, with their colour and width in points.
+    path: Option<tiny_skia::Path>,
+    line_color: Rgba,
+    line_width: f32,
+    /// A measured grid's MGRS squares: each one's name and middle, in the frame's points.
+    squares: Vec<(String, f32, f32)>,
+    mgrs_px: f32,
+    label_px: f32,
+    vertical: bool,
+    labels: Vec<PlannedLabel>,
+    /// Its edge labels are outside the frame (#3847): [`GridPlan::paint_outside`] draws them on
+    /// the page, and nothing in the frame keeps clear of them.
+    outside: bool,
+    /// `None` for the usual border. For a halo of the grid's own, what it draws behind its labels
+    /// and square names: a colour and a width in points, or `None` when it is off.
+    own_halo: Option<Option<(Rgba, f64)>>,
+}
+
+/// One edge label kept: its edge, text, centre (pixels) and half its size across and down.
+struct PlannedLabel {
+    edge: Edge,
+    text: String,
+    centre: (f32, f32),
+    half: (f32, f32),
+}
+
+impl GridPlan {
+    /// The labels kept: each one's edge and its box in points (left, top, right, bottom).
+    pub(super) fn boxes(&self) -> Vec<(Edge, [f32; 4])> {
+        let ppp = self.ppp;
+        let inside = if self.outside { &[][..] } else { &self.labels[..] };
+        let boxes = inside.iter().map(|l| {
+            let ((cx, cy), (hw, hh)) = (l.centre, l.half);
+            (l.edge, [(cx - hw) / ppp, (cy - hh) / ppp, (cx + hw) / ppp, (cy + hh) / ppp])
+        });
+        boxes.collect()
+    }
+
+    /// The area in points the grid's text covers, for what is drawn under it: the labels'
+    /// `boxes` ([`GridPlan::boxes`]), which already hold the usual border. A halo of the grid's own
+    /// grows them by its reach, and adds the MGRS square names', which it is drawn round too.
+    pub(super) fn covered(&self, boxes: &[(Edge, [f32; 4])]) -> Vec<[f32; 4]> {
+        let mut covered: Vec<[f32; 4]> = boxes.iter().map(|&(_, b)| b).collect();
+        let Some((_, width)) = self.own_halo.flatten() else { return covered };
+        let ppp = self.ppp;
+        covered.extend(self.squares.iter().map(|(s, x, y)| {
+            let (hw, hh) = (text::measure(s, self.mgrs_px / 1.33, true) / 2.0 / ppp, self.mgrs_px * 0.6 / ppp);
+            [x - hw, y - hh, x + hw, y + hh]
+        }));
+        let reach = text::halo_reach_px(width as f32, ppp) / ppp;
+        covered.into_iter().map(|[l, t, r, b]| [l - reach, t - reach, r + reach, b + reach]).collect()
+    }
+
+    /// Draws on `pm` the lines, the MGRS square names and the labels inside the frame, in that
+    /// order.
+    pub(super) fn paint(&self, pm: &mut Canvas) {
+        if let Some(p) = &self.path {
+            let stroke = Stroke { width: self.line_width.max(0.0) * self.ppp, ..Stroke::default() };
+            pm.stroke_path(p, &paint(self.line_color, 1.0), &stroke, Transform::identity(), None);
+        }
+        for pass in self.passes() {
+            for (s, x, y) in &self.squares {
+                grid_text(pm, s, (x * self.ppp, y * self.ppp), self.mgrs_px, true, pass);
+            }
+            if !self.outside {
+                for l in &self.labels {
+                    self.paint_label(pm, l, l.centre, pass);
+                }
+            }
+        }
+    }
+
+    /// Draws labels that go outside the frame on the page's canvas, where the frame's top left is
+    /// at `origin`, each `push` pixels further out, past the frame's border.
+    pub(super) fn paint_outside(&self, pm: &mut Canvas, origin: (f32, f32), push: f32) {
+        if !self.outside {
+            return;
+        }
+        for pass in self.passes() {
+            for l in &self.labels {
+                self.paint_label(pm, l, l.placed(origin, push), pass);
+            }
+        }
+    }
+
+    /// The box in pixels round every label [`GridPlan::paint_outside`] draws with these, as left,
+    /// top, right and bottom; `None` when it draws none.
+    pub(super) fn outside_reach(&self, origin: (f32, f32), push: f32) -> Option<[f32; 4]> {
+        if !self.outside {
+            return None;
+        }
+        let boxes = self.labels.iter().map(|l| {
+            let ((cx, cy), (hw, hh)) = (l.placed(origin, push), l.half);
+            let pad = self.own_halo_pad(l.edge);
+            [cx - hw - pad, cy - hh - pad, cx + hw + pad, cy + hh + pad]
+        });
+        boxes.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+    }
+
+    /// How far in pixels a halo of the grid's own reaches past the box of a label on `edge`; the
+    /// usual border is already in it.
+    fn own_halo_pad(&self, edge: Edge) -> f32 {
+        let Some((_, width)) = self.own_halo.flatten() else { return 0.0 };
+        let reach = text::halo_reach_px(width as f32, self.ppp);
+        // As [`rotated_text`] pads a side label run along its edge.
+        if matches!(edge, Edge::Left | Edge::Right) && self.vertical { reach.ceil() + 1.0 } else { reach }
+    }
+
+    /// The usual border is drawn with its letters; a halo of the grid's own goes all round them,
+    /// every one before any letters, so a wide one covers no neighbour's.
+    fn passes(&self) -> Vec<LabelPass> {
+        match self.own_halo {
+            None => vec![LabelPass::Usual],
+            Some(own) => own.map(|h| LabelPass::Halo(h, self.ppp)).into_iter().chain([LabelPass::Letters]).collect(),
+        }
+    }
+
+    fn paint_label(&self, pm: &mut Canvas, l: &PlannedLabel, (cx, cy): (f32, f32), pass: LabelPass) {
+        if matches!(l.edge, Edge::Left | Edge::Right) && self.vertical {
+            rotated_text(pm, &l.text, cx, cy, self.label_px, pass);
+        } else {
+            grid_text(pm, &l.text, (cx, cy), self.label_px, false, pass);
+        }
+    }
+}
+
+impl PlannedLabel {
+    /// Its centre on a canvas where the frame's top left is at `origin`, `push` pixels further out
+    /// from its edge.
+    fn placed(&self, (x, y): (f32, f32), push: f32) -> (f32, f32) {
+        let (dx, dy) = match self.edge {
+            Edge::Top => (0.0, -push),
+            Edge::Bottom => (0.0, push),
+            Edge::Left => (-push, 0.0),
+            Edge::Right => (push, 0.0),
+        };
+        (self.centre.0 + x + dx, self.centre.1 + y + dy)
+    }
+}
+
+/// What one pass over a grid's labels and MGRS squares' names draws of each.
+#[derive(Clone, Copy)]
+pub(super) enum LabelPass {
+    /// The letters with their usual white border (the map crate's `GRID_HALO`).
+    Usual,
+    /// A halo of the grid's own alone: its colour and width in points, at pixels per point.
+    Halo((Rgba, f64), f32),
+    /// The letters alone.
+    Letters,
+}
+
+/// One line of a grid's text centred on (`cx`, `cy`), as `pass` draws it.
+fn grid_text(pm: &mut Canvas, s: &str, (cx, cy): (f32, f32), px: f32, bold: bool, pass: LabelPass) {
+    match pass {
+        LabelPass::Halo(halo, ppp) => {
+            let left = cx - text::measure(s, px / 1.33, bold) / 2.0;
+            let face = text::Face { bold, ..text::Face::default() };
+            text::styled_halo_at(pm, s, left, cy, px, face, 0.0, halo, ppp);
+        }
+        LabelPass::Usual | LabelPass::Letters => {
+            text::text_at(pm, s, cx, cy, px, GRID_LABEL_INK, bold, text::Align::Center, matches!(pass, LabelPass::Usual));
+        }
+    }
+}
+
 /// A grid over a frame: lines across it, ticks along its edges or both, labelled at the edges the
 /// grid names. A graticule's lines are latitudes and longitudes; a measured grid's are eastings and
 /// northings in its coordinate system, bent through it onto the map. Gives the labels drawn: each
 /// one's edge and its box in points (left, top, right, bottom).
+#[cfg(test)]
 pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma: bool) -> Vec<(Edge, [f32; 4])> {
+    let size = (pm.width() as f32, pm.height() as f32);
+    plan_grid(size, map, view, g, comma).map_or_else(Vec::new, |plan| {
+        plan.paint(pm);
+        plan.boxes()
+    })
+}
+
+/// [`draw_grid`] worked out for a frame `size` pixels, nothing drawn yet: `None` where the frame
+/// shows no place on the Earth or a measured grid has no coordinate system to draw in.
+pub(super) fn plan_grid(size: (f32, f32), map: &Map, view: &View, g: &Grid, comma: bool) -> Option<GridPlan> {
     let ppp = view.pixels_per_point as f32;
     // Its labels' size against the default (#2581): their room from the edge and between them,
     // and MGRS squares' names, follow in proportion, a point at the default being `unit` pixels.
@@ -222,7 +403,7 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
         ext.expand(*c);
     }
     if ext.is_empty() {
-        return Vec::new();
+        return None;
     }
     // Each line: its points in longitude/latitude, its label, and whether it runs north–south
     // (labelled along the top and bottom first).
@@ -243,8 +424,8 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
         }
         GridKind::Measured => {
             let center = lonlat_at(w / 2.0, h / 2.0).unwrap_or_else(|| ext.center());
-            let Some(crs) = measured_crs(g, map, center) else { return Vec::new() };
-            let Ok(tr) = crs.transformer() else { return Vec::new() };
+            let crs = measured_crs(g, map, center)?;
+            let tr = crs.transformer().ok()?;
             measured_lines(g, &tr, &lonlats, comma, &mut lines);
             if g.mgrs
                 && g.labels
@@ -264,12 +445,9 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
         .map(|(x, y)| (x as f32 * ppp, y as f32 * ppp))
         .filter(|(x, y)| x.is_finite() && y.is_finite())
     };
-    let (pw, ph) = (pm.width() as f32, pm.height() as f32);
-    let paint_line = paint(g.color, 1.0);
-    let stroke = Stroke { width: g.width.max(0.0) as f32 * ppp, ..Stroke::default() };
+    let (pw, ph) = size;
     let tick = if g.style.ticks() { (g.tick_length * PT_PER_MM) as f32 * ppp } else { 0.0 };
     let label_px = GRID_LABEL_PT as f32 * 1.33 * unit;
-    let label_color = Rgba::rgb(0x20, 0x20, 0x20);
     let vertical = g.label_orientation == Orientation::Vertical;
     let mut pb = PathBuilder::new();
     // Each label's edge, place along it, text, and whether it is a meridian's.
@@ -310,13 +488,10 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
     for (pts, label, lon) in lines {
         draw_line(&mut pb, pts, label, lon);
     }
-    if let Some(p) = pb.finish() {
-        pm.stroke_path(&p, &paint_line, &stroke, Transform::identity(), None);
-    }
-    for (s, x, y) in squares {
-        text::text_at(pm, &s, x * ppp, y * ppp, MGRS_LABEL_PT * 1.33 * unit, label_color, true, text::Align::Center, true);
-    }
-    // Labels sit just inside the frame, past the ticks.
+    let path = pb.finish();
+    // Labels sit just inside the frame, past the ticks, or just outside it.
+    let outside = g.labels_outside();
+    let gap = 3.0 * unit;
     let inset = tick + 3.0 * unit;
     let along = |edge: Edge, s: &str| match edge {
         Edge::Left | Edge::Right if !vertical => label_px,
@@ -325,18 +500,30 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
     // How far a label reaches in from its edge: past the inset, its height, or a side's flat
     // label its width.
     let across = |edge: Edge, s: &str| {
+        // Outside, none reaches into the frame, however long.
+        if outside {
+            return 0.0;
+        }
         inset
             + match edge {
                 Edge::Left | Edge::Right if !vertical => text::measure(s, label_px / 1.33, false),
                 _ => label_px,
             }
     };
-    let mut drawn = Vec::new();
+    let mut planned = Vec::new();
     for (edge, at, s) in kept_labels(labels, (pw, ph), (along, across), label_px, unit) {
         let tw = text::measure(&s, label_px / 1.33, false);
-        // Its centre, and half its size across and down (its halo and descenders included).
-        let (flat, upright) = ((tw / 2.0, label_px * 0.6), (label_px * 0.6, tw / 2.0));
+        // Its centre, and half its size across and down (its halo and descenders included: the
+        // halo [`text::text_at`] draws reaches `halo` past the letters along the text).
+        let halo = (label_px * 0.09).max(1.0);
+        let (flat, upright) = ((tw / 2.0 + halo, label_px * 0.6), (label_px * 0.6, tw / 2.0 + halo));
         let (cx, cy, (hw, hh)) = match edge {
+            Edge::Top if outside => (at, -gap - flat.1, flat),
+            Edge::Bottom if outside => (at, ph + gap + flat.1, flat),
+            Edge::Left if outside && vertical => (-gap - upright.0, at, upright),
+            Edge::Right if outside && vertical => (pw + gap + upright.0, at, upright),
+            Edge::Left if outside => (-gap - flat.0, at, flat),
+            Edge::Right if outside => (pw + gap + flat.0, at, flat),
             Edge::Top => (at, inset + label_px * 0.4, flat),
             Edge::Bottom => (at, ph - inset - label_px * 0.4, flat),
             Edge::Left if vertical => (inset + label_px * 0.4, at, upright),
@@ -344,14 +531,21 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
             Edge::Left => (inset + tw / 2.0, at, flat),
             Edge::Right => (pw - inset - tw / 2.0, at, flat),
         };
-        if matches!(edge, Edge::Left | Edge::Right) && vertical {
-            rotated_text(pm, &s, cx, cy, label_px, label_color);
-        } else {
-            text::text_at(pm, &s, cx, cy, label_px, label_color, false, text::Align::Center, true);
-        }
-        drawn.push((edge, [(cx - hw) / ppp, (cy - hh) / ppp, (cx + hw) / ppp, (cy + hh) / ppp]));
+        planned.push(PlannedLabel { edge, text: s, centre: (cx, cy), half: (hw, hh) });
     }
-    drawn
+    Some(GridPlan {
+        ppp,
+        path,
+        line_color: g.color,
+        line_width: g.width as f32,
+        squares,
+        mgrs_px: MGRS_LABEL_PT * 1.33 * unit,
+        label_px,
+        vertical,
+        labels: planned,
+        outside,
+        own_halo: g.has_own_halo().then(|| g.halo.drawn(GRID_LABEL_INK)),
+    })
 }
 
 /// The size of a measured grid's MGRS square labels, in points.
@@ -478,19 +672,25 @@ pub(super) fn kept_labels(
     kept
 }
 
-/// One line of haloed text centred on (`cx`, `cy`), turned to read from bottom to top.
-pub(super) fn rotated_text(pm: &mut Canvas, s: &str, cx: f32, cy: f32, px: f32, color: Rgba) {
+/// One line of a grid's text centred on (`cx`, `cy`), turned to read from bottom to top.
+pub(super) fn rotated_text(pm: &mut Canvas, s: &str, cx: f32, cy: f32, px: f32, pass: LabelPass) {
     // Whole pixels throughout, so the quarter turn moves pixels without resampling them.
     let tw = (text::measure(s, px / 1.33, false) + px * 0.4).ceil().max(1.0);
     let th = (px * 1.6).ceil().max(1.0);
-    let (x, y) = ((cx - th / 2.0).round(), (cy + tw / 2.0).round());
+    // Room round the text for a halo of the grid's own, which reaches past it.
+    let pad = match pass {
+        LabelPass::Halo((_, width), ppp) => text::halo_reach_px(width as f32, ppp).ceil() + 1.0,
+        LabelPass::Usual | LabelPass::Letters => 0.0,
+    };
+    let (x, y) = ((cx - th / 2.0).round() - pad, (cy + tw / 2.0).round() + pad);
     let t = Transform::from_row(0.0, -1.0, 1.0, 0.0, x, y);
+    let middle = (tw / 2.0 + pad, th / 2.0 + pad);
     if pm.is_recording() {
-        pm.with_transform(t, |c| text::text_at(c, s, tw / 2.0, th / 2.0, px, color, false, text::Align::Center, true));
+        pm.with_transform(t, |c| grid_text(c, s, middle, px, false, pass));
         return;
     }
-    let Some(mut tmp) = Canvas::new(tw as u32, th as u32) else { return };
-    text::text_at(&mut tmp, s, tw / 2.0, th / 2.0, px, color, false, text::Align::Center, true);
+    let Some(mut tmp) = Canvas::new((tw + 2.0 * pad) as u32, (th + 2.0 * pad) as u32) else { return };
+    grid_text(&mut tmp, s, middle, px, false, pass);
     pm.draw_pixmap(
         0,
         0,

@@ -290,10 +290,10 @@ impl<'a> Prepare<'a> {
             // found: such a feature isn't one without geometry, which a filter would find.
             let rows: Vec<String> = dataset
                 .features
-                .iter()
-                .filter(|f| f.geometry.as_ref().is_some_and(|g| !g.is_finite()))
+                .rows()
+                .filter(|f| f.geometry().is_some_and(|g| !g.is_finite()))
                 .take(3)
-                .map(|f| f.id.to_string())
+                .map(|f| f.id().to_string())
                 .collect();
             let more = if unsaved > rows.len() { ", …" } else { "" };
             let word = if unsaved == 1 { "id" } else { "ids" };
@@ -322,7 +322,7 @@ impl<'a> Prepare<'a> {
             ));
         }
         let count = conflicts.iter().flat_map(|c| &c.values).filter(|(_, v)| v.is_non_finite()).count();
-        let place = crate::notice_text::NoticeText::format("offline area {name}'s conflicts", [("name", format!("'{area}'").into())]);
+        let place = crate::notice_text::NoticeText::format("the conflicts of offline area {name}", [("name", format!("'{area}'").into())]);
         self.record_numbers(count, place);
     }
 

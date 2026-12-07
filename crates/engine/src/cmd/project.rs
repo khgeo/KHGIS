@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::ps;
 use crate::notice_text::NoticeText;
-use crate::{CmdResult, CommandSpec as C, Project, Session, Tool};
+use crate::{CmdResult, CommandSpec as C, OnACopy, Project, Session, Tool};
 
 pub fn commands() -> Vec<C> {
     vec![
@@ -21,6 +21,7 @@ pub fn commands() -> Vec<C> {
         C::new("project.saveAs", "Save Project As", "Project", save_as).inputs(save_as_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).key("Mod+Shift+S").view().params(r#"{"path": string}"#),
         C::new("project.rename", "Rename Project", "Project", rename).roles(&[]).effects(crate::policy::Effects::NONE).params(r#"{"name": string}"#),
         C::new("project.coordinateSystem", "Project Coordinate System", "Project", coordinate_system).roles(&[]).effects(crate::policy::Effects::NONE)
+            .on_a_copy(OnACopy::UnlessItTouchesFiles)
             .params(r#"{"crs"?: the system new maps are drawn in and new empty layers are held in: EPSG:<code>, ESRI:<code>, WKT or a PROJ string ("" or null: none, as a project starts; omitted: kept), "fromFirstLayer"?: bool (while the project has none, the first layer added with a coordinate system gives it; omitted: kept)}"#),
         C::new("edit.undo", "Undo", "Quick Access Toolbar", |s, _| if s.undo() { Ok(Value::Null) } else { Err("nothing to undo".into()) }).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::History))
             .key("Mod+Z")
@@ -408,16 +409,18 @@ fn reset(s: &mut Session, p: Project) {
     // Reads begun for the previous project aren't joined by the new one's layers.
     #[cfg(not(target_arch = "wasm32"))]
     s.zarr_reads.forget_shared(None);
-    for text in s.project.take_read_notices(&crate::project::ALL_PARTS) {
-        s.notify_text(text, false);
+    for notice in s.project.take_read_notices(&crate::project::ALL_PARTS) {
+        s.say_read(notice);
     }
+    s.say_unread_styles();
     s.opened_package = None;
     s.opened = s.opened.wrapping_add(1);
     s.sync_policy_generation();
     s.active_layer = s.map().layers.first().map(|l| l.id);
     s.table_layer = None;
     s.table_standalone = None;
-    s.active_layout = None;
+    // The layout open when it was saved; one the file doesn't have is the map view (#3446).
+    s.active_layout = s.project.saved_open_layout();
     s.tool = Tool::Explore;
     s.clear_history();
     s.file_identity = s.state();
@@ -529,6 +532,7 @@ fn reset(s: &mut Session, p: Project) {
         super::terrain_blocks::told_uncut(s);
     }
     say_block_layers(s, 0..s.project.maps.len());
+    super::raster::say_relief_out_of_range(s, 0..s.project.maps.len(), |_| true);
     // Water on a layer read a view at a time (#2305), which `map.terrain` refuses, would come
     // from the rows the view holds (the map draws none from it): dropped and said, as the project
     // opens.
@@ -711,7 +715,11 @@ fn reset(s: &mut Session, p: Project) {
 }
 
 fn new(s: &mut Session, p: &Value) -> CmdResult {
-    reset(s, Project::new(super::ps(p, "name").unwrap_or("Untitled")));
+    let mut project = Project::new(super::ps(p, "name").unwrap_or("Untitled"));
+    if let Some(basemap) = s.new_map_basemap {
+        project.map_mut().basemap = basemap;
+    }
+    reset(s, project);
     s.path = None;
     Ok(Value::Null)
 }
@@ -1095,8 +1103,10 @@ pub(crate) struct FirstLayerWatch {
 }
 
 /// The coordinate system a layer says it is in: a raster's, or the one a feature layer was read
-/// in. `None` for a layer whose file named none: a feature layer taken for longitude/latitude, a
-/// raster read as WGS 84 because its coordinates look like degrees, a scan not yet placed.
+/// in. `None` for a feature layer in longitude/latitude, whether its file named WGS 84 or nothing
+/// (a reader leaves `Dataset::crs` empty for it), a raster read as WGS 84 because its coordinates
+/// look like degrees, and a scan not yet placed. A raster that names WGS 84 or another system in
+/// degrees gives that.
 pub fn layer_system(l: &rustgis_map::Layer) -> Option<rustgis_data::raster::Crs> {
     match &l.raster {
         Some(r) => r.data.as_ref().filter(|d| d.georeferenced && !d.crs_assumed).map(|d| d.crs),
@@ -1204,17 +1214,46 @@ pub(crate) fn bbox(e: rustgis_geom::Extent) -> Value {
     if e.is_empty() { Value::Null } else { json!([down(e.min_x), down(e.min_y), up(e.max_x), up(e.max_y)]) }
 }
 
+fn field_list(fields: &[rustgis_data::Field]) -> Value {
+    json!(fields.iter().map(|f| format!("{} ({})", f.name, f.ty.label())).collect::<Vec<_>>())
+}
+
+/// The common layer metadata used by the inventory and Assistant mentions.
+pub fn layer_description(layer: &rustgis_map::Layer, include_fields: bool) -> Value {
+    layer_description_with_fields(layer, include_fields.then_some(&layer.dataset.fields))
+}
+
+/// Describe a layer with a caller-selected subset of its fields.
+pub fn layer_description_with_fields(layer: &rustgis_map::Layer, fields: Option<&[rustgis_data::Field]>) -> Value {
+    let extent = bbox(layer.extent());
+    if layer.is_raster() {
+        json!({"id": layer.id, "name": layer.name, "type": "Raster", "extent": extent})
+    } else {
+        let mut description = json!({
+            "id": layer.id, "name": layer.name, "type": layer.geometry_type().label(),
+            "features": layer.feature_count(), "extent": extent,
+        });
+        if let Some(fields) = fields {
+            description["fields"] = field_list(fields);
+        }
+        description
+    }
+}
+
 /// Everything about the open project in one call (the AI Assistant's and MCP's `list_layers`).
 /// Layers are in table-of-contents order, top first. `nameFilter` keeps the layers and tables
 /// whose name holds it (ignoring case); `includeFields: false` leaves out their fields.
 /// A feature layer's `features` is its size: for a layer read in place (`streamed`) its source's
 /// total, `null` when the source doesn't say or isn't open; `loaded` is what is in memory now.
+/// With a definition query, `shown` is how many features it lets through and `shownExtent` their
+/// longitude/latitude box (null when it lets none through), as the map draws and `layer.zoomTo` frames (`features` and `extent` stay the
+/// table's); for a layer read in place `shown` counts the features loaded now (`shownOf: "loaded"`) and
+/// `shownExtent` is the source's whole extent, which a query doesn't narrow.
 /// Project inventory; additive element addresses leave existing map-frame summaries intact.
 fn info(s: &mut Session, p: &Value) -> CmdResult {
     let filter = ps(p, "nameFilter").map(|f| f.trim().to_lowercase()).filter(|f| !f.is_empty());
     let named = |name: &str| filter.as_deref().is_none_or(|f| name.to_lowercase().contains(f));
     let fields = super::b(p, "includeFields").unwrap_or(true);
-    let field_list = |fs: &[rustgis_data::Field]| json!(fs.iter().map(|f| format!("{} ({})", f.name, f.ty.label())).collect::<Vec<_>>());
     // Addresses lose passwords, keys and tokens: the AI Assistant sends this to its provider.
     let source = |l: &rustgis_map::Layer| -> Option<String> {
         let from = match (&l.raster, &l.source) {
@@ -1232,14 +1271,13 @@ fn info(s: &mut Session, p: &Value) -> CmdResult {
         .iter()
         .filter(|l| named(&l.name))
         .map(|l| {
-            let mut v = match &l.raster {
+            let extra = match &l.raster {
                 Some(rl) => json!({
-                    "id": l.id, "name": l.name, "type": "Raster", "visible": l.visible, "renderer": rl.style.renderer.label(),
+                    "visible": l.visible, "renderer": rl.style.renderer.label(),
                     "size": rl.data.as_ref().map(|d| json!([d.width, d.height, d.band_count()])),
                     "missing": rl.data.is_none(),
                 }),
                 None => json!({
-                    "id": l.id, "name": l.name, "type": l.geometry_type().label(), "features": l.feature_count(),
                     "loaded": l.dataset.features.len(), "streamed": l.is_streamed(), "visible": l.visible, "renderer": l.renderer.kind_label(), "selected": l.selection.len(),
                     "definitionQuery": l.definition_query.as_deref().filter(|q| !q.trim().is_empty()),
                     // The text expression it labels by while that reads, as the map draws, else its field.
@@ -1250,16 +1288,22 @@ fn info(s: &mut Session, p: &Value) -> CmdResult {
                     }).flatten(),
                     "labelClasses": label_classes_set(&l.labels)
                         .then(|| l.labels.in_order().map(|c| json!({"name": c.name, "where": c.where_, "field": c.field, "text": c.by.text, "visible": c.visible})).collect::<Vec<_>>()),
-                    "fields": field_list(&l.dataset.fields),
                 }),
             };
-            if let Some(o) = v.as_object_mut() {
+            let mut v = layer_description(l, fields);
+            if let (Some(o), Value::Object(extra)) = (v.as_object_mut(), extra) {
+                o.extend(extra);
                 o.insert("group".into(), json!(m.group_of(l.id).map(|g| g.name.as_str())));
                 o.insert("transparency".into(), json!(percent(l.transparency)));
                 o.insert("source".into(), json!(source(l)));
-                o.insert("extent".into(), bbox(l.extent()));
-                if !fields {
-                    o.remove("fields");
+                // A definition query: what the map draws, beside the table's own `features` and `extent`.
+                if l.raster.is_none() && l.definition_query.as_deref().is_some_and(|q| !q.trim().is_empty()) {
+                    // ponytail: runs the query once for the count and again inside `shown_extent`; O(rows) per filtered layer.
+                    o.insert("shown".into(), json!(l.visible_rows().iter().filter(|v| **v).count()));
+                    o.insert("shownExtent".into(), bbox(l.shown_extent()));
+                    if l.is_streamed() {
+                        o.insert("shownOf".into(), json!("loaded"));
+                    }
                 }
             }
             v

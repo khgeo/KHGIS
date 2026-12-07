@@ -706,7 +706,7 @@ fn web_menu(app: &mut RustGisApp, ui: &mut Ui) {
 fn processing_menu(app: &mut RustGisApp, ui: &mut Ui) {
     ui.set_min_width(240.0);
     menu_item(ui, app, "toolbox", "Toolbox", "ui.pane.geoprocessing", Value::Null);
-    menu_item(ui, app, "modelbuilder", "Graphical Modeler…", "ui.modelBuilder", Value::Null);
+    menu_item(ui, app, "modelbuilder", "Graphical Modeler…", "ui.modelDesigner", Value::Null);
     menu_item(ui, app, "history", "History…", "ui.pane.history", Value::Null);
     menu_item(ui, app, "python", "Scripts", "ui.pane.script", Value::Null);
     menu_item(ui, app, "run", "Tasks", "ui.pane.tasks", Value::Null);
@@ -935,7 +935,7 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
         "plugins" => {
             let tb = app.ui.right == Some(RightPane::Geoprocessing);
             button(ui, app, "toolbox", "Processing Toolbox", "ui.pane.geoprocessing", Value::Null, tb);
-            button(ui, app, "modelbuilder", "Graphical Modeler", "ui.modelBuilder", Value::Null, app.mb.shown());
+            button(ui, app, "modelbuilder", "Graphical Modeler", "ui.modelDesigner", Value::Null, app.mb.shown());
             let py = app.ui.right == Some(RightPane::Script);
             button(ui, app, "python", "Python Console (Scripts)", "ui.pane.script", Value::Null, py);
             button(ui, app, "plugin", "Manage and Install Plugins", "ui.plugins", json!({"open": true}), false);

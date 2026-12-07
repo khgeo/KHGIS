@@ -1,10 +1,11 @@
 //! The symbol a legend row shows.
 
 use super::*;
+use rustgis_map::layout::LegendPatchShape;
 
 /// A legend entry's symbol `s` of the layer `l` in the box (`x`, `y`, `w`, `h`), with its stacked
-/// `strokes` and `fills` (#2490): a point as [`point_swatch`] draws it, or a line or a filled box a
-/// swatch wide in the middle of the box (`across` pixels: [`LEGEND_SWATCH`] in the legend's size),
+/// `strokes` and `fills` (#2490): a point as [`point_swatch`] draws it, or a line or a filled shape a
+/// swatch wide in the middle of the box (`across` pixels: the legend's [`Patch`] at its size),
 /// by the paths the map draws its features with, its widths at `ppp`. A line or polygon swatch's
 /// ink ([`swatch_ink`]) is held to its row's top and bottom and, at its sides, to the `room` (left,
 /// right, in pixels) its row leaves empty: left, its indent and what lies left of its column, none
@@ -18,7 +19,7 @@ pub(super) fn swatch(
     (s, strokes, fills): (&rustgis_map::Symbol, &[rustgis_map::LineStroke], &[rustgis_map::fills::FillLayer]),
     opacity: f32,
     scale: f64,
-    (ppp, across, (lead, gap)): (f32, f32, (f32, f32)),
+    (ppp, across, (lead, gap)): (f32, PatchSize, (f32, f32)),
 ) {
     let gt = l.geometry_type();
     let k = l.size_factor(scale);
@@ -50,7 +51,7 @@ pub(super) fn swatch(
     });
 }
 
-/// Where a line or polygon swatch drawn in `cell`, `across` pixels wide, its widths at `wppp`,
+/// Where a line or polygon swatch drawn in `cell`, `across` pixels, its widths at `wppp`,
 /// puts ink: a plain one's line stroked as [`flat_swatch`] strokes it (its joins too); a stacked
 /// line's `strokes` the map draws, as it strokes them ([`crate::line_stroke`]), an offset one as
 /// wide as its width and twice its offset, mitred, as its shifted line's corners are
@@ -61,7 +62,7 @@ pub(super) fn swatch_ink(
     cell: (f32, f32, f32, f32),
     gt: GeometryType,
     (s, strokes, fills): (&rustgis_map::Symbol, &[rustgis_map::LineStroke], &[rustgis_map::fills::FillLayer]),
-    (across, wppp): (f32, f32),
+    (across, wppp): (PatchSize, f32),
 ) -> Option<Rect> {
     let line = gt == GeometryType::Polyline;
     if (line && strokes.is_empty()) || (!line && fills.is_empty()) {
@@ -100,7 +101,7 @@ pub(super) fn swatch_ink(
 }
 
 /// A line swatch's zigzag ([`swatch_line`]) as a path.
-pub(super) fn swatch_line_path(cell: (f32, f32, f32, f32), across: f32) -> Option<tiny_skia::Path> {
+pub(super) fn swatch_line_path(cell: (f32, f32, f32, f32), across: PatchSize) -> Option<tiny_skia::Path> {
     let [a, b, c] = swatch_line(cell, across);
     let mut pb = PathBuilder::new();
     pb.move_to(a.0, a.1);
@@ -109,45 +110,120 @@ pub(super) fn swatch_line_path(cell: (f32, f32, f32, f32), across: f32) -> Optio
     pb.finish()
 }
 
-/// A plain line or polygon swatch's line, `across` pixels wide in the box: a line's zigzag or a
-/// polygon's box, and the stroke it is drawn with, its width at `wppp`.
+/// A plain line or polygon swatch's line, `across` pixels in the box: a line's zigzag or a
+/// polygon's shape, and the stroke it is drawn with, its width at `wppp`.
 pub(super) fn flat_swatch_outline(
     cell: (f32, f32, f32, f32),
     gt: GeometryType,
     s: &rustgis_map::Symbol,
-    (across, wppp): (f32, f32),
+    (across, wppp): (PatchSize, f32),
 ) -> Option<(tiny_skia::Path, Stroke)> {
     if gt == GeometryType::Polyline {
-        Some((swatch_line_path(cell, across)?, Stroke { width: s.stroke_width.max(1.0) * wppp, ..Stroke::default() }))
+        // As wide as the map strokes it: half a pixel at least, so a thin or 0-wide line is the
+        // map's hairline, not a point wide (#3730).
+        Some((swatch_line_path(cell, across)?, Stroke { width: (s.stroke_width * wppp).max(crate::MIN_STROKE_PX), ..Stroke::default() }))
     } else {
-        Some((PathBuilder::from_rect(swatch_box(cell, across)?), Stroke { width: s.stroke_width.max(0.5) * wppp, ..Stroke::default() }))
+        Some((swatch_area(cell, across)?, Stroke { width: s.stroke_width.max(0.5) * wppp, ..Stroke::default() }))
     }
 }
 
-/// The part of the box (`x`, `w`) a line or polygon swatch `across` pixels wide takes, in its
+/// The part of the box (`x`, `w`) a line or polygon swatch `across` pixels takes, in its
 /// middle.
 pub(super) fn swatch_across(x: f32, w: f32, across: f32) -> (f32, f32) {
     (x + (w - across) / 2.0, across)
 }
 
-/// The three points of a line swatch `across` pixels wide in the box, in pixels.
-pub(super) fn swatch_line((x, y, w, h): (f32, f32, f32, f32), across: f32) -> [(f32, f32); 3] {
-    let (x, w) = swatch_across(x, w, across);
+/// How wide and how tall a line or polygon swatch is, in pixels (#3559): its box's sides, a line's
+/// zigzag as wide and its bends within the same height, and the shape a polygon swatch takes within
+/// that box (#3835).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PatchSize {
+    pub(super) width: f32,
+    pub(super) height: f32,
+    pub(super) shape: LegendPatchShape,
+}
+
+/// The three points of a line swatch `across` pixels in the box, in pixels.
+pub(super) fn swatch_line((x, y, w, h): (f32, f32, f32, f32), size: PatchSize) -> [(f32, f32); 3] {
+    let (x, w) = swatch_across(x, w, size.width);
+    let tall = size.height;
     let cy = y + h / 2.0;
-    [(x, cy + h * 0.2), (x + w * 0.4, cy - h * 0.2), (x + w, cy + h * 0.1)]
+    // A third of the patch's height either way: 3 points at the default 9, the 3 a row of 15 always had.
+    let bend = tall / 3.0;
+    [(x, cy + bend), (x + w * 0.4, cy - bend), (x + w, cy + bend / 2.0)]
 }
 
-/// A polygon swatch's box, `across` pixels wide, in the box, in pixels.
-pub(super) fn swatch_box((x, y, w, h): (f32, f32, f32, f32), across: f32) -> Option<Rect> {
+/// The bounds of a polygon swatch's shape, `across` pixels, in the box, in pixels: the patch, or
+/// for a circle the square of its shorter side in the patch's middle.
+pub(super) fn swatch_box((x, y, w, h): (f32, f32, f32, f32), size: PatchSize) -> Option<Rect> {
+    let short = size.width.min(size.height);
+    let (across, tall) = match size.shape {
+        LegendPatchShape::Circle => (short, short),
+        _ => (size.width, size.height),
+    };
     let (x, w) = swatch_across(x, w, across);
-    Rect::from_xywh(x, y + h * 0.2, w, h * 0.6)
+    Rect::from_xywh(x, y + (h - tall) / 2.0, w, tall)
 }
 
-/// A line or polygon swatch of the symbol `s` alone, `across` pixels wide, its widths at `wppp`.
-pub(super) fn flat_swatch(pm: &mut Canvas, cell: (f32, f32, f32, f32), gt: GeometryType, s: &rustgis_map::Symbol, at: (f32, f32)) {
+/// The points around a polygon swatch's shape, `across` pixels in the box, in pixels, clockwise:
+/// a rectangle's corners from its top left; another shape's corner arcs from the left end of the
+/// top left one, where a circle's arcs share their ends. What both the flat and the stacked swatch
+/// fill and outline (#3835).
+fn swatch_corners(cell: (f32, f32, f32, f32), across: PatchSize) -> Option<Vec<(f32, f32)>> {
+    /// The straight pieces a quarter turn is drawn in.
+    const PIECES: u8 = 32;
+    let b = swatch_box(cell, across)?;
+    let short = b.width().min(b.height());
+    let radius = match across.shape {
+        LegendPatchShape::Rounded => short / 4.0,
+        LegendPatchShape::Circle => short / 2.0,
+        LegendPatchShape::Rectangle | LegendPatchShape::Invalid => {
+            return Some(vec![(b.left(), b.top()), (b.right(), b.top()), (b.right(), b.bottom()), (b.left(), b.bottom())]);
+        }
+    };
+    // Each corner's centre, and the quarter turn it starts at.
+    let corners = [
+        (b.left() + radius, b.top() + radius, 2.0),
+        (b.right() - radius, b.top() + radius, 3.0),
+        (b.right() - radius, b.bottom() - radius, 0.0),
+        (b.left() + radius, b.bottom() - radius, 1.0),
+    ];
+    Some(
+        corners
+            .into_iter()
+            .flat_map(|(cx, cy, quarter)| {
+                (0..=PIECES).map(move |i| {
+                    let a = (quarter + f32::from(i) / f32::from(PIECES)) * std::f32::consts::FRAC_PI_2;
+                    (cx + radius * a.cos(), cy + radius * a.sin())
+                })
+            })
+            .collect(),
+    )
+}
+
+/// A polygon swatch's shape ([`swatch_corners`]) as a closed path.
+pub(super) fn swatch_area(cell: (f32, f32, f32, f32), across: PatchSize) -> Option<tiny_skia::Path> {
+    let points = swatch_corners(cell, across)?;
+    let (first, rest) = points.split_first()?;
+    let mut pb = PathBuilder::new();
+    pb.move_to(first.0, first.1);
+    for (x, y) in rest {
+        pb.line_to(*x, *y);
+    }
+    pb.close();
+    pb.finish()
+}
+
+/// A line or polygon swatch of the symbol `s` alone, in the box `cell`, drawn at the patch size and the widths' scale `at`.
+pub(super) fn flat_swatch(pm: &mut Canvas, cell: (f32, f32, f32, f32), gt: GeometryType, s: &rustgis_map::Symbol, at: (PatchSize, f32)) {
     let Some((p, stroke)) = flat_swatch_outline(cell, gt, s, at) else { return };
     if gt != GeometryType::Polyline {
-        pm.fill_rect(p.bounds(), &paint(s.fill, 1.0), Transform::identity(), None);
+        // A rectangle is filled as it always was; another shape by its own path.
+        if at.0.shape.is_rectangle() {
+            pm.fill_rect(p.bounds(), &paint(s.fill, 1.0), Transform::identity(), None);
+        } else {
+            pm.fill_path(&p, &paint(s.fill, 1.0), FillRule::Winding, Transform::identity(), None);
+        }
     }
     pm.stroke_path(&p, &paint(s.stroke, 1.0), &stroke, Transform::identity(), None);
 }
@@ -161,7 +237,7 @@ pub(super) fn stacked_swatch(
     cell: (f32, f32, f32, f32),
     l: &rustgis_map::Layer,
     (s, strokes, fills): (&rustgis_map::Symbol, &[rustgis_map::LineStroke], &[rustgis_map::fills::FillLayer]),
-    (ppp, across): (f32, f32),
+    (ppp, across): (f32, PatchSize),
     k: f32,
 ) {
     let (w, h) = (f64::from(pm.width()) / f64::from(ppp), f64::from(pm.height()) / f64::from(ppp));
@@ -189,12 +265,8 @@ pub(super) fn stacked_swatch(
         let ordered: Vec<rustgis_map::LineStroke> = ordered.into_iter().map(|(_, st)| st).collect();
         let part: Vec<Coord> = swatch_line(cell, across).into_iter().map(at).collect();
         crate::stroke_paths::Paths::default().draw(&ctx, pm, &[part], s, &ordered);
-    } else if let Some(b) = swatch_box(cell, across) {
-        let ring: Vec<Coord> =
-            [(b.left(), b.top()), (b.right(), b.top()), (b.right(), b.bottom()), (b.left(), b.bottom()), (b.left(), b.top())]
-                .into_iter()
-                .map(at)
-                .collect();
+    } else if let Some(points) = swatch_corners(cell, across) {
+        let ring: Vec<Coord> = points.iter().chain(points.first()).copied().map(at).collect();
         ctx.filled(pm, &[vec![ring]], s, fills);
     }
 }

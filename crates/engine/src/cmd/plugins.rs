@@ -616,6 +616,7 @@ impl Bridge<'_> {
             fields: l.dataset.fields.clone(),
             features,
             source: None,
+            dbf_encoding: None,
             crs: l.dataset.crs,
             crs_incomplete: false,
             zm_dropped: false,
@@ -642,25 +643,28 @@ impl Bridge<'_> {
             let (mut failed, mut first) = (0usize, None);
             // Web Mercator clamps a latitude past its limit, which would move the point unsaid.
             let mercator = crs == rustgis_data::raster::Crs::WebMercator;
-            for (n, f) in ds.features.iter_mut().enumerate() {
+            for n in 0..ds.features.len() {
                 if n % CANCEL_EVERY == 0 {
                     rustgis_data::progress::check().map_err(|_| "crs: cancelled".to_string())?;
                 }
-                let Some(g) = f.geometry.take() else { continue };
+                let Some(f) = ds.features.row(n) else { continue };
+                let Some(g) = f.geometry() else { continue };
                 let mut ok = true;
                 // As the layer holds it when that is the system asked for: refused only for a
                 // missing coordinate, as a conversion refuses one.
                 if mercator && !own {
                     g.for_each_coord(|c| ok &= c.y.abs() <= rustgis_geom::MAX_LAT || !c.y.is_finite());
                 }
-                let g =
-                    if ok && !own { g.map_coords(&|c| t.from_lonlat(c).unwrap_or(crate::geom::Coord::new(f64::NAN, f64::NAN))) } else { g };
-                g.for_each_coord(|c| ok &= c.is_finite());
+                let projected =
+                    (ok && !own).then(|| g.map_coords(&|c| t.from_lonlat(c).unwrap_or(crate::geom::Coord::new(f64::NAN, f64::NAN))));
+                projected.as_ref().unwrap_or(g).for_each_coord(|c| ok &= c.is_finite());
                 if !ok {
                     failed += 1;
-                    first.get_or_insert(f.id);
+                    first.get_or_insert(f.id());
                 }
-                f.geometry = Some(g);
+                if let Some(g) = projected {
+                    ds.features.set_geometry(n, Some(g));
+                }
             }
             if failed > 0 {
                 return Err(format!(
@@ -732,7 +736,8 @@ impl Bridge<'_> {
         // Without `network`, no command may bring in a tile address (a map file read from text
         // carries its tile layers), or introduce a new legend address on an existing tile layer
         // (clearing or removing legends requires no network). On violation, each pre-existing map's
-        // tiles are restored from its snapshot rather than dropping modified layers. Where a layer
+        // whole tile set rolls back to its snapshot, so the command's other tile edits (visibility,
+        // opacity) are undone with the address that broke the rule. Where a layer
         // fetches from is decided by its address, kind, subdomains, row order and legend addresses.
         // Its name, attribution and opacity never reach a server, and its tile size reaches one
         // only as `{width}`/`{height}` (256 or 512).
@@ -771,7 +776,7 @@ impl Bridge<'_> {
                         m.tiles.retain(allowed);
                     }
                 }
-                res = Err(format!("{} needs the 'network' permission to add tile layers", self.plugin.manifest.name));
+                res = Err(format!("{} needs the 'network' permission to add tile layers or legend addresses", self.plugin.manifest.name));
             }
         }
         self.s.fix_active_layer();

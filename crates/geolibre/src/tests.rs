@@ -21,7 +21,7 @@ impl Fixture {
         // The DEM's centre, in longitude/latitude.
         let centre = Crs::from_epsg(32617).unwrap().transformer().unwrap().to_lonlat(Coord::new(500_600.0, 4_649_400.0)).unwrap();
         let mut points = Dataset::new("pts", rustgis_data::GeometryType::Point, vec![Field::new("id", FieldType::Integer)]);
-        points.features.push(Feature { id: 1, geometry: Some(Geometry::Point(centre)), attrs: vec![rustgis_data::Value::Int(1)] });
+        points.features.push_row(Feature { id: 1, geometry: Some(Geometry::Point(centre)), attrs: vec![rustgis_data::Value::Int(1)] });
         let tiff = rustgis_data::raster::geotiff::write(&dem, 0).unwrap();
         let scan = dem.clone().into_scan().unwrap();
         Fixture { dem, scan, points, tiff }
@@ -699,6 +699,12 @@ fn packed_colour_outputs_come_back_as_rgb_bands() {
     let (bytes, _, messages) = returned(&turned);
     assert_eq!(bytes, turned);
     assert!(messages.iter().any(|m| m.contains("couldn't be split") && m.contains("rotated or skewed")), "{messages:?}");
+    // A rotated band of IDs whose no-data value (2^32 as read) is past every colour isn't colour:
+    // kept as written, and no loss of a red byte is said.
+    let ids = u32_tiff([1, 2, 3, 0xFFFF_FFFF], Some("4294967295"), true);
+    let (bytes, _, messages) = returned(&ids);
+    assert_eq!(bytes, ids);
+    assert!(messages.iter().all(|m| !m.contains("couldn't be split")), "{messages:?}");
     // A file with no GeoTIFF tags has only a stand-in place: never written out as coordinates.
     let tagless = {
         let mut out = std::io::Cursor::new(Vec::new());
@@ -798,6 +804,26 @@ fn a_default_sent_back_as_text_is_left_to_the_runner() {
             "--output=/work/output.tif"
         ]
     );
+}
+
+/// A `.tif` output that holds JSON is read under another name, but what the reader says names the
+/// file the tool wrote, not the renamed one the user never sees.
+#[test]
+fn a_json_read_from_a_tif_is_named_as_written() {
+    let job = Job {
+        tool: "longest_flowpath".into(),
+        name: "Longest Flowpath".into(),
+        files: Vec::new(),
+        args: Vec::new(),
+        outputs: vec![("output.tif".into(), "Flowpaths".into())],
+        crs: Crs::from_epsg(32632).unwrap(),
+        notes: Vec::new(),
+    };
+    let city = br#"{"type":"CityJSON","version":"2.0","CityObjects":{},"vertices":[]}"#;
+    let r = finish(&job, &[("output.tif".into(), city.to_vec())], &[], None);
+    let said: Vec<&String> = r.messages.iter().chain(r.losses.iter().map(|l| &l.text)).collect();
+    assert!(said.iter().any(|m| m.contains("output.tif") && m.contains("transform")), "{said:?}");
+    assert!(said.iter().all(|m| !m.contains("output.json")), "{said:?}");
 }
 
 /// Longest Flowpath's manifest calls its output a raster, so it is asked for a `.tif`, and the
@@ -954,7 +980,7 @@ fn features_passed_without_geometry_keep_their_code_to_the_result() {
     stage(&f, "pts", Data::Vector, &tf, &mut job).unwrap();
     assert!(job.notes.is_empty(), "a clean layer says nothing: {:?}", job.notes);
     // A point with no place in the zone (no coordinates to give it).
-    f.points.features.push(Feature {
+    f.points.features.push_row(Feature {
         id: 2,
         geometry: Some(Geometry::Point(Coord::new(f64::NAN, f64::NAN))),
         attrs: vec![rustgis_data::Value::Int(2)],

@@ -177,7 +177,7 @@ pub fn open(id: u32, path: String, name: String, inbox: Inbox, notes: Notes, ctx
             Ok(v) => {
                 let files: Vec<web_sys::File> =
                     v.dyn_ref::<js_sys::Array>().map(|a| a.iter().filter_map(|f| f.dyn_into().ok()).collect()).unwrap_or_default();
-                crate::web::read_together(files, "", &inbox, notes).await;
+                crate::web::read_together(files, "", true, &inbox, notes).await;
             }
             Err(e) => notes.lock().unwrap_or_else(|e| e.into_inner()).push((format!("{name}: {}", js_error(&e)), true)),
         }

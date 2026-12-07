@@ -57,7 +57,8 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
     };
     let field = p.get("field").and_then(Json::as_str).map(str::trim).filter(|n| !n.is_empty()).ok_or("field is required")?;
     let create = p.get("create").and_then(Json::as_bool).unwrap_or(false);
-    let existing = l.dataset.field_index(field);
+    // A new field may not match one ignoring case; an existing one is the field named ([`field_in`]).
+    let existing = if create { l.dataset.field_index(field) } else { crate::cmd::edit::field_in(&l.dataset.fields, field)? };
     let ty = if create {
         if existing.is_some() {
             return Err("field already exists".into());
@@ -89,7 +90,7 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
     if property == "area"
         && let Ok(to) = l.dataset.lonlat_conversion()
         && let Some(message) = rustgis_data::ambiguous_area_message(
-            rows.iter().filter_map(|&r| rustgis_data::Dataset::converted_to_lonlat(&to, l.dataset.features.get(r)?.geometry.as_ref()?)),
+            rows.iter().filter_map(|&r| rustgis_data::Dataset::converted_to_lonlat(&to, l.dataset.features.geometry(r)?)),
         )
     {
         return Err(format!("{}: {message}", l.dataset.name));
@@ -106,8 +107,8 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
     // Made at the first feature with a geometry, once for the layer.
     let mut conversion = None;
     for row in &rows {
-        let f = l.dataset.features.get(*row).ok_or("selection contains a missing feature")?;
-        let value = if let Some(g) = &f.geometry {
+        let f = l.dataset.features.row(*row).ok_or("selection contains a missing feature")?;
+        let value = if let Some(g) = f.geometry() {
             if g.kind() != l.geometry_type() {
                 return Err("feature geometry does not match the layer".into());
             }
@@ -115,7 +116,7 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
             // WGS 84, whatever map it is shown on.
             let to = match &mut conversion {
                 Some(to) => &*to,
-                slot @ None => slot.insert(l.dataset.lonlat_conversion().map_err(|e| format!("feature {}: {e}", f.id))?),
+                slot @ None => slot.insert(l.dataset.lonlat_conversion().map_err(|e| format!("feature {}: {e}", f.id()))?),
             };
             let Some(g) = rustgis_data::Dataset::converted_to_lonlat(to, g) else {
                 unplaced += 1;
@@ -132,7 +133,7 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
                 valid &= c.is_finite() && (-max_x..=max_x).contains(&c.x) && (-90.0..=90.0).contains(&c.y);
             });
             if !valid {
-                return Err(format!("feature {} has invalid coordinates", f.id));
+                return Err(format!("feature {} has invalid coordinates", f.id()));
             }
             if g.coord_count() == 0 {
                 None
@@ -143,7 +144,7 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
                     _ => None,
                 };
                 let c = match (c, &transformer) {
-                    (Some(c), Some(t)) => Some(t.from_lonlat(c).ok_or_else(|| format!("feature {} cannot be projected", f.id))?),
+                    (Some(c), Some(t)) => Some(t.from_lonlat(c).ok_or_else(|| format!("feature {} cannot be projected", f.id()))?),
                     (c, _) => c,
                 };
                 c.map(|c| if property == "x" { c.x } else { c.y })
@@ -174,11 +175,12 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
     }
     let l = s.map_mut().layer_mut(id).ok_or("no layer")?;
     let fi = if create { l.dataset.ensure_field(field, FieldType::Double) } else { existing.ok_or("no field")? };
+    // The reply names the field written as it is named, not as it was asked for.
+    let written = l.dataset.fields.get(fi).map(|f| f.name.clone()).ok_or("no field")?;
     let mut changes = Vec::with_capacity(values.len());
     for (row, value) in values {
-        let f = l.dataset.features.get_mut(row).ok_or("no feature")?;
-        let before = f.clone();
-        *f.attrs.get_mut(fi).ok_or("missing attribute cell")? = value;
+        let before = l.dataset.features.row(row).ok_or("no feature")?.to_feature();
+        l.dataset.features.set_value(row, fi, value).ok_or("missing attribute cell")?;
         changes.push(crate::cmd::design::Change { before: Some(before), row: Some(row) });
     }
     crate::cmd::design::apply(s, id, changes)?;
@@ -186,8 +188,8 @@ pub fn run(s: &mut Session, p: &Json) -> CmdResult {
         let name = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
         s.say(rustgis_data::loss::Note::loss(
             rustgis_data::loss::LossCode::DroppedCalculationResult,
-            format!("{name}: {unplaced} feature(s) have a place that can't be given in longitude/latitude, so their {property} is left empty in {field}"),
+            format!("{name}: {unplaced} feature(s) have a place that can't be given in longitude/latitude, so their {property} is left empty in {written}"),
         ));
     }
-    Ok(json!({"rows": rows.len(), "nulls": nulls, "unplaced": unplaced, "field": field}))
+    Ok(json!({"rows": rows.len(), "nulls": nulls, "unplaced": unplaced, "field": written}))
 }

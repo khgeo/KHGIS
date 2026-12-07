@@ -2394,7 +2394,7 @@ fn contours(s: &mut Session, p: &Value) -> CmdResult {
 }
 
 fn contour_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
-    super::Inputs::named(input.map(), [super::imagery::raster_name(p)?])
+    super::Inputs::named(input.map(), [super::imagery::raster_name(input.map(), p)?])
 }
 
 #[cfg(test)]

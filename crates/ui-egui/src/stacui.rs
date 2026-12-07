@@ -433,7 +433,81 @@ enum Raw {
     /// `source` is the address the document was read from, with the reach it was read under: its
     /// relative links resolve against the address, and its asset addresses are held to the reach.
     /// None when the pane shows what KHGIS read instead.
-    Shown { text: String, drawn: usize, note: Option<String>, doc: serde_json::Value, source: Option<(String, Reach)> },
+    /// `assets` are the formatted page's asset rows, made once as the document lands.
+    Shown {
+        text: String,
+        drawn: usize,
+        note: Option<String>,
+        doc: serde_json::Value,
+        source: Option<(String, Reach)>,
+        assets: Vec<AssetRow>,
+    },
+}
+
+/// One asset row of the formatted page, made once when the document lands: resolving and
+/// checking an address as long as the document each frame would cost more than the row is worth.
+#[derive(Debug, Clone, PartialEq)]
+struct AssetRow {
+    /// The asset's whole key, the row's identity.
+    key: String,
+    /// The key cut to a line, as shown.
+    shown: String,
+    /// Its title, type and roles, on one line.
+    detail: String,
+    /// The document's own address for it, a relative one resolved against the address the
+    /// document was read from: what Add to map and Copy link take. None when it has none or it
+    /// can't be resolved.
+    href: Option<String>,
+    /// Whether the document gave an address at all (one that couldn't be resolved is said).
+    written: bool,
+    /// The address offered to the browser: where the item may read it from and it needs no signing.
+    web: Option<String>,
+    /// The address cut to a line, as shown and on hover.
+    cut: Option<String>,
+}
+
+/// The formatted page's asset rows of `doc` (up to [`FORMATTED_ROWS`]), read from `source` (or
+/// what KHGIS read of `item` when None).
+fn asset_rows(doc: &serde_json::Value, source: Option<(&str, Reach)>, item: &Item) -> Vec<AssetRow> {
+    let Some(assets) = doc.get("assets").and_then(|a| a.as_object()) else { return Vec::new() };
+    let base = source.map(|(b, _)| b);
+    // Signed for the Planetary Computer's documents: the one the rows were read from, else the item's.
+    let signs = base.map_or_else(|| item.signs_with_planetary_computer(), stac::is_planetary_computer);
+    assets
+        .iter()
+        .take(FORMATTED_ROWS)
+        .map(|(key, a)| {
+            let part = |k: &str| a.get(k).filter(|v| !v.is_null()).map(short_value);
+            let detail = [part("title"), part("type"), part("roles")].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            // As written when the document has no address of its own. A document read from an
+            // address names its assets by it: one that can't be resolved (too long, or not an
+            // address) has none, so no action is offered for it.
+            let href = a.get("href").and_then(|h| h.as_str()).and_then(|h| match base {
+                Some(b) => stac::resolve_document_href(b, h),
+                None => Some(h.to_string()),
+            });
+            let web = href
+                .as_deref()
+                .filter(|h| document_asset_allowed(item, key, h, source).is_ok())
+                // Judged, and linked, by the address itself: a login binding wraps it.
+                .map(rustgis_engine::data::login_address::inner)
+                .filter(|h| address::is_https(h) || h.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://")))
+                .filter(|h| !stac::needs_signing(h, signs))
+                .map(str::to_string);
+            // Shown cut: laying out an address as long as the read cap each frame would cost more
+            // than the row is worth.
+            let cut = href.as_deref().map(|h| short_value(&serde_json::Value::String(h.chars().take(SHORT_VALUE_CHARS + 1).collect())));
+            AssetRow {
+                key: key.clone(),
+                shown: short_value(&serde_json::Value::String(key.chars().take(SHORT_VALUE_CHARS + 1).collect())),
+                detail,
+                href,
+                written: a.get("href").is_some(),
+                web,
+                cut,
+            }
+        })
+        .collect()
 }
 
 /// An item's preview picture: being fetched, shown, or not to be had.
@@ -503,7 +577,7 @@ fn want_thumbs(app: &mut RustGisApp) {
         if !allowed {
             refused += 1;
         }
-        let ok = !stac::needs_signing(&a.href) && allowed;
+        let ok = !stac::needs_signing(&a.href, item.signs_with_planetary_computer()) && allowed;
         let address = if ok {
             use rustgis_engine::render::rustgis_tiles::logins;
             if logins::origin(&base).is_some_and(|origin| logins::origin(&a.href).as_deref() == Some(origin.as_str())) {
@@ -643,28 +717,21 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         Asked::Children(url) => match r.and_then(|f| Ok((f.origin.reach(), catalog::parse_children_noted(&f.bytes, &f.origin)?))) {
             Ok((reach, listing)) => {
                 if listing.refused > 0 {
-                    app.session.notify(
-                        i18n::fmt("{n} catalog links were refused by the document's network reach", &[("n", &listing.refused.to_string())]),
-                        false,
-                    );
+                    app.session.notify(links_refused(listing.refused), false);
                 }
                 if listing.skipped > 0 {
-                    app.session.notify(
-                        i18n::fmt(
-                            "{n} catalog links were left out because their addresses are missing, invalid or not HTTP(S)",
-                            &[("n", &listing.skipped.to_string())],
-                        ),
-                        false,
-                    );
+                    app.session.notify(links_unusable(listing.skipped), false);
                 }
                 if listing.omitted > 0 {
-                    app.session.notify(
+                    let note = if listing.omitted == 1 {
+                        i18n::fmt("1 catalog link was left out because the listing limit was reached", &[])
+                    } else {
                         i18n::fmt(
                             "{n} catalog links were left out because the listing limit was reached",
                             &[("n", &listing.omitted.to_string())],
-                        ),
-                        false,
-                    );
+                        )
+                    };
+                    app.session.notify(note, false);
                 }
                 let c = listing.links;
                 st.node_reach = Some(reach);
@@ -728,19 +795,10 @@ fn poll_walk(app: &mut RustGisApp, ctx: &egui::Context) {
         return;
     }
     if walk.refused() > 0 {
-        app.session.notify(
-            i18n::fmt("{n} catalog links were refused by the document's network reach", &[("n", &walk.refused().to_string())]),
-            false,
-        );
+        app.session.notify(links_refused(walk.refused()), false);
     }
     if walk.skipped() > 0 {
-        app.session.notify(
-            i18n::fmt(
-                "{n} catalog links were left out because their addresses are missing, invalid or not HTTP(S)",
-                &[("n", &walk.skipped().to_string())],
-            ),
-            false,
-        );
+        app.session.notify(links_unusable(walk.skipped()), false);
     }
     let st = &mut app.ui.stac;
     let n = walk.items().len().to_string();
@@ -756,8 +814,12 @@ fn poll_walk(app: &mut RustGisApp, ctx: &egui::Context) {
         i18n::fmt("Showing {n} items ({f} documents couldn't be read)", &[("n", &n), ("f", &walk.failed.to_string())])
     } else if walk.cut && walk.items().len() < 50 {
         i18n::fmt("Showing {n} items (some catalogs were too deep or too large to read: pick a catalog further down)", &[("n", &n)])
+    } else if walk.refused() == 1 {
+        i18n::fmt("Showing {n} items (1 catalog link was refused)", &[("n", &n)])
     } else if walk.refused() > 0 {
         i18n::fmt("Showing {n} items ({f} catalog links were refused)", &[("n", &n), ("f", &walk.refused().to_string())])
+    } else if walk.skipped() == 1 {
+        i18n::fmt("Showing {n} items (1 catalog link was skipped)", &[("n", &n)])
     } else if walk.skipped() > 0 {
         i18n::fmt("Showing {n} items ({s} catalog links were skipped)", &[("n", &n), ("s", &walk.skipped().to_string())])
     } else {
@@ -848,7 +910,7 @@ fn add_signed(app: &mut RustGisApp, href: &str, name: &str, from: &str, public: 
         app.ui.stac.error = Some(e);
         return;
     }
-    if !stac::needs_signing(href) {
+    if !stac::needs_signing(href, stac::is_planetary_computer(from)) {
         return add_url(app, href, name, from, public);
     }
     match stac::sas_token_url(href) {
@@ -2162,7 +2224,7 @@ fn results(app: &mut RustGisApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     match item.thumbnail().and_then(|a| st.thumbs.get(&a.href)) {
                         Some(Thumb::Ready(t)) => {
-                            let size = t.size_vec2();
+                            let size = t.resolution_vec2();
                             let k = 64.0 / size.x.max(size.y).max(1.0);
                             ui.add(egui::Image::new(t).fit_to_exact_size(size * k));
                         }
@@ -2261,7 +2323,7 @@ fn results(app: &mut RustGisApp, ui: &mut egui::Ui) {
                 if st.details == Some(i)
                     && let Some(j) = st.json.as_ref().filter(|j| j.item == i)
                 {
-                    let did = inspector(ui, j, item);
+                    let did = inspector(ui, j);
                     view = view.or(did.tab);
                     (copy, cancel) = (copy || did.copy, cancel || did.cancel);
                     if let Some((key, href)) = did.add {
@@ -2448,7 +2510,9 @@ fn rounded_numbers(bytes: &[u8]) -> usize {
 }
 
 /// Whether the number written as `token` is not kept exactly: a whole number outside `i64` and
-/// `u64`, or one with more than 15 significant digits in its mantissa.
+/// `u64`, one with more than 15 significant digits in its mantissa, or a nonzero one smaller than
+/// the smallest normal double (a subnormal such as `1.2345e-320` keeps fewer digits than were
+/// written, and `1e-400` reads as zero).
 fn is_rounded(token: &str) -> bool {
     let plain = token.trim_start_matches('-');
     let mantissa = plain.split(['e', 'E']).next().unwrap_or("");
@@ -2457,9 +2521,10 @@ fn is_rounded(token: &str) -> bool {
         return plain.len() > 1 && token.parse::<i64>().is_err() && token.parse::<u64>().is_err();
     }
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    // A number with a nonzero digit that reads as zero (`1e-400`) has lost everything.
-    let to_zero = !digits.trim_matches('0').is_empty() && token.parse::<f64>().is_ok_and(|v| v == 0.0);
-    to_zero || digits.trim_matches('0').len() > 15
+    // A nonzero number below the normal range keeps fewer digits (a subnormal) or none at all.
+    let nonzero = !digits.trim_matches('0').is_empty();
+    let underflows = nonzero && token.parse::<f64>().is_ok_and(|v| v.abs() < f64::MIN_POSITIVE);
+    underflows || digits.trim_matches('0').len() > 15
 }
 
 /// The most bytes the pretty-printed document may take. Indentation can multiply a small document
@@ -2523,7 +2588,8 @@ fn start_json(app: &mut RustGisApp, i: usize) {
     let trimmed = |why: String| {
         let (text, drawn, doc) = trimmed_text(&item);
         let note = raw_note(&text, drawn, Some(why));
-        Raw::Shown { text, drawn, note, doc, source: None }
+        let assets = asset_rows(&doc, None, &item);
+        Raw::Shown { text, drawn, note, doc, source: None, assets }
     };
     let Some(url) = item.url.clone() else {
         let why = if item.url_too_long {
@@ -2566,10 +2632,14 @@ fn poll_json(app: &mut RustGisApp, ctx: &egui::Context) {
     };
     let raw = match r {
         Ok(Landed { text, drawn, doc, rounded, source }) => {
-            let why = (rounded > 0)
-                .then(|| i18n::fmt("{n} numbers have more digits than are kept and are shown rounded.", &[("n", &rounded.to_string())]));
+            let why = match rounded {
+                0 => None,
+                1 => Some(tl!("1 number has more digits than are kept and is shown rounded.").to_string()),
+                n => Some(i18n::fmt("{n} numbers have more digits than are kept and are shown rounded.", &[("n", &n.to_string())])),
+            };
             let note = raw_note(&text, drawn, why);
-            Raw::Shown { text, drawn, note, doc, source: Some(source) }
+            let assets = asset_rows(&doc, Some((source.0.as_str(), source.1)), &item);
+            Raw::Shown { text, drawn, note, doc, source: Some(source), assets }
         }
         Err(e) => {
             let (text, drawn, doc) = trimmed_text(&item);
@@ -2578,7 +2648,8 @@ fn poll_json(app: &mut RustGisApp, ctx: &egui::Context) {
                 &[("e", &e)],
             );
             let note = raw_note(&text, drawn, Some(why));
-            Raw::Shown { text, drawn, note, doc, source: None }
+            let assets = asset_rows(&doc, None, &item);
+            Raw::Shown { text, drawn, note, doc, source: None, assets }
         }
     };
     app.ui.stac.json = Some(JsonView { item: i, text_tab, raw });
@@ -2597,7 +2668,7 @@ struct Inspected {
 
 /// The inspector under an open card: the Formatted and JSON tabs, then the tab shown, or a
 /// spinner and Cancel while the document is read.
-fn inspector(ui: &mut egui::Ui, view: &JsonView, item: &Item) -> Inspected {
+fn inspector(ui: &mut egui::Ui, view: &JsonView) -> Inspected {
     let mut did = Inspected::default();
     ui.horizontal(|ui| {
         if ui.add(egui::Button::new(tl!("Formatted")).selected(!view.text_tab)).clicked() {
@@ -2618,7 +2689,7 @@ fn inspector(ui: &mut egui::Ui, view: &JsonView, item: &Item) -> Inspected {
                 did.cancel = ui.button(tl!("Cancel")).clicked();
             });
         }
-        Raw::Shown { text, drawn, note, doc, source } => {
+        Raw::Shown { text, drawn, note, doc, source, assets } => {
             if let Some(note) = note {
                 ui.label(egui::RichText::new(note).small().weak());
             }
@@ -2636,7 +2707,7 @@ fn inspector(ui: &mut egui::Ui, view: &JsonView, item: &Item) -> Inspected {
                     ui.add(egui::TextEdit::multiline(&mut shown).code_editor().desired_width(f32::INFINITY).interactive(true));
                 });
             } else {
-                did.add = formatted(ui, view.item, doc, source.as_ref().map(|(b, r)| (b.as_str(), *r)), item);
+                did.add = formatted(ui, view.item, doc, assets);
             }
         }
     }
@@ -2686,6 +2757,15 @@ fn short_value(v: &serde_json::Value) -> String {
     short
 }
 
+/// The line under a section cut at [`FORMATTED_ROWS`]: how many rows more the document has.
+fn more_not_shown(n: usize) -> String {
+    if n == 1 {
+        tl!("1 more is not shown: see JSON").to_string()
+    } else {
+        i18n::fmt("{n} more are not shown: see JSON", &[("n", &n.to_string())])
+    }
+}
+
 /// A titled section of two-column rows (a label and a value): the rows given, and how many more
 /// the document had.
 fn section(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, title: &str, rows: Vec<(String, String)>, total: usize) {
@@ -2702,21 +2782,13 @@ fn section(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, title:
         }
     });
     if total > rows.len() {
-        let more = (total - rows.len()).to_string();
-        ui.label(egui::RichText::new(i18n::fmt("{n} more are not shown: see JSON", &[("n", &more)])).small().weak());
+        ui.label(egui::RichText::new(more_not_shown(total - rows.len())).small().weak());
     }
 }
 
-/// An item's document laid out as a page: what it is, its properties, its assets and its links.
-/// Only what the document holds is drawn; a section it lacks is left out.
-fn formatted(
-    ui: &mut egui::Ui,
-    id: usize,
-    doc: &serde_json::Value,
-    source: Option<(&str, Reach)>,
-    item: &Item,
-) -> Option<(String, String)> {
-    let base = source.map(|(b, _)| b);
+/// An item's document laid out as a page: what it is, its properties, its assets (`rows`, made as
+/// it landed) and its links. Only what the document holds is drawn; a section it lacks is left out.
+fn formatted(ui: &mut egui::Ui, id: usize, doc: &serde_json::Value, rows: &[AssetRow]) -> Option<(String, String)> {
     let field = |k: &str| doc.get(k).filter(|v| !v.is_null()).map(short_value);
     let head: Vec<(String, String)> = [
         (tl!("ID"), field("id")),
@@ -2742,51 +2814,29 @@ fn formatted(
     if let Some(assets) = doc.get("assets").and_then(|a| a.as_object()) {
         ui.add_space(4.0);
         ui.label(egui::RichText::new(tl!("Assets")).strong());
-        for (key, a) in assets.iter().take(FORMATTED_ROWS) {
-            let part = |k: &str| a.get(k).filter(|v| !v.is_null()).map(short_value);
-            let detail = [part("title"), part("type"), part("roles")].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-            // The document's own address for the asset, a relative one resolved against the address
-            // the document was read from (as written when the document has no address). The full address, not the
-            // shortened label, is what Copy link takes.
-            let href = a.get("href").and_then(|h| h.as_str()).and_then(|h| match base {
-                // A document read from an address names its assets by it: one that can't be resolved
-                // (too long, or not an address) has none, so no action is offered for it.
-                Some(b) => stac::resolve_document_href(b, h),
-                None => Some(h.to_string()),
-            });
-            // Offered to the browser only where the item may read it from and it needs no signing.
-            let web = href
-                .clone()
-                .filter(|h| document_asset_allowed(item, key, h, source).is_ok())
-                // Judged, and linked, by the address itself: a login binding wraps it.
-                .map(|h| rustgis_engine::data::login_address::inner(&h).to_string())
-                .filter(|h| address::is_https(h) || h.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://")))
-                .filter(|h| !stac::needs_signing(h));
+        for row in rows {
+            let AssetRow { key, shown, detail, href, written, web, cut } = row;
             ui.push_id(("stac_asset", id, key), |ui| {
-                // A key can be as long as the document; the whole one stays the row's identity.
-                let shown = short_value(&serde_json::Value::String(key.chars().take(SHORT_VALUE_CHARS + 1).collect()));
                 ui.label(egui::RichText::new(shown).small().strong());
                 if !detail.is_empty() {
                     ui.add(egui::Label::new(egui::RichText::new(detail).small().weak()).wrap());
                 }
-                // Hovers show the cut form too: laying out an address as long as the read cap each
-                // frame would cost more than the row is worth. Copy link takes the whole address.
-                let cut = href.as_ref().map(|h| short_value(&serde_json::Value::String(h.clone())));
-                if let Some(c) = &cut {
+                // Hovers show the cut form too. Copy link takes the whole address.
+                if let Some(c) = cut {
                     ui.add(egui::Label::new(egui::RichText::new(c).small().weak()).truncate()).on_hover_text(c);
                 }
                 ui.horizontal(|ui| {
                     // The address added is the one shown in this row; a row with none has nothing to add.
                     let button = egui::Button::new(tl!("Add to map")).small();
                     if ui.add_enabled(href.is_some(), button).on_hover_text(tl!("Add this asset to the map")).clicked()
-                        && let Some(h) = &href
+                        && let Some(h) = href
                     {
                         add = Some((key.clone(), h.clone()));
                     }
-                    if let Some(h) = &web {
+                    if let Some(h) = web {
                         ui.hyperlink_to(egui::RichText::new(tl!("Download")).small(), h).on_hover_text(cut.as_deref().unwrap_or_default());
                     }
-                    if href.is_none() && a.get("href").is_some() {
+                    if href.is_none() && *written {
                         // Never silent: say why the row has no actions.
                         ui.label(
                             egui::RichText::new(tl!("No address: it can't be read or resolved against the document's address"))
@@ -2794,7 +2844,7 @@ fn formatted(
                                 .weak(),
                         );
                     }
-                    if let Some(h) = &href
+                    if let Some(h) = href
                         && ui.add(egui::Button::new(tl!("Copy link")).small()).on_hover_text(cut.as_deref().unwrap_or_default()).clicked()
                     {
                         // A login binding is not part of the address.
@@ -2804,8 +2854,7 @@ fn formatted(
             });
         }
         if assets.len() > FORMATTED_ROWS {
-            let more = (assets.len() - FORMATTED_ROWS).to_string();
-            ui.label(egui::RichText::new(i18n::fmt("{n} more are not shown: see JSON", &[("n", &more)])).small().weak());
+            ui.label(egui::RichText::new(more_not_shown(assets.len() - FORMATTED_ROWS)).small().weak());
         }
     }
     if let Some(links) = doc.get("links").and_then(|l| l.as_array()) {
@@ -2817,6 +2866,24 @@ fn formatted(
         section(ui, ("stac_links", id), tl!("Links"), rows, links.len());
     }
     add
+}
+
+/// The notice of `n` catalog links refused by the document's network reach, one or several.
+fn links_refused(n: usize) -> String {
+    if n == 1 {
+        i18n::fmt("1 catalog link was refused by the document's network reach", &[])
+    } else {
+        i18n::fmt("{n} catalog links were refused by the document's network reach", &[("n", &n.to_string())])
+    }
+}
+
+/// The notice of `n` catalog links left out for an address that can't be used, one or several.
+fn links_unusable(n: usize) -> String {
+    if n == 1 {
+        i18n::fmt("1 catalog link was left out because its address is missing, invalid or not HTTP(S)", &[])
+    } else {
+        i18n::fmt("{n} catalog links were left out because their addresses are missing, invalid or not HTTP(S)", &[("n", &n.to_string())])
+    }
 }
 
 #[cfg(test)]
@@ -2933,8 +3000,11 @@ mod tests {
             public: false,
         };
         let slot = Slot::default();
-        *slot.lock().unwrap() =
-            Some(Ok(cache::Fetched { bytes: br#"{"token":"sig=snapshot"}"#.to_vec(), origin: Origin::named("http://127.0.0.1:9/token") }));
+        *slot.lock().unwrap() = Some(Ok(cache::Fetched {
+            validators: Default::default(),
+            bytes: br#"{"token":"sig=snapshot"}"#.to_vec(),
+            origin: Origin::named("http://127.0.0.1:9/token"),
+        }));
         app.ui.stac.waiting = Some((asked, slot));
         app.ui.stac.connection = two["id"].as_str().map(str::to_string);
         poll(&mut app, &egui::Context::default());
@@ -2985,7 +3055,8 @@ mod tests {
             let origin = Origin::connected(&from, "10.0.0.5".parse().unwrap()).unwrap();
             let answer: Answer = Slot::default();
             if ready {
-                *answer.lock().unwrap() = Some(Ok(cache::Fetched { bytes: bytes.clone(), origin: origin.clone() }));
+                *answer.lock().unwrap() =
+                    Some(Ok(cache::Fetched { validators: Default::default(), bytes: bytes.clone(), origin: origin.clone() }));
             }
             app.ui.stac.waiting = Some((asked, answer.clone()));
             app.session.run("project.new", &json!({})).unwrap();
@@ -2995,7 +3066,7 @@ mod tests {
             poll(&mut app, &ctx);
             assert!(app.ui.stac.waiting.is_none());
             if !ready {
-                *answer.lock().unwrap() = Some(Ok(cache::Fetched { bytes, origin }));
+                *answer.lock().unwrap() = Some(Ok(cache::Fetched { validators: Default::default(), bytes, origin }));
             }
             poll(&mut app, &ctx);
             assert!(seen.lock().unwrap().is_empty());
@@ -3286,6 +3357,7 @@ mod tests {
         switch_api(&mut app.ui.stac, "https://two.example/stac");
         assert!(app.ui.stac.waiting.is_none());
         *late.lock().unwrap() = Some(Ok(cache::Fetched {
+            validators: Default::default(),
             bytes: br#"{"collections":[{"id":"old","title":"Old"}]}"#.to_vec(),
             origin: Origin::named("https://one.example/stac"),
         }));
@@ -3551,6 +3623,7 @@ mod tests {
         let ctx = egui::Context::default();
         let answer = |body: &str| -> Answer {
             Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched {
+                validators: Default::default(),
                 bytes: body.as_bytes().to_vec(),
                 origin: Origin::named("http://127.0.0.1/search"),
             }))))
@@ -3577,6 +3650,7 @@ mod tests {
         // so, and does not ask the user to narrow a search whose next page it won't load.
         let page = r#"{"type":"FeatureCollection","features":[],"links":[{"rel":"next","href":"http://127.0.0.1/search?page=2"}]}"#;
         let answer: Answer = Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched {
+            validators: Default::default(),
             bytes: page.as_bytes().to_vec(),
             origin: Origin::named("https://example.com/search"),
         }))));
@@ -3726,7 +3800,11 @@ mod tests {
             let clean = cache::split_download_limit(&url).0.split("#rustgis-range=").next().unwrap_or(&url).to_string();
             log.lock().unwrap().push((clean.clone(), ceiling));
             let origin = rustgis_engine::render::rustgis_tiles::address::Origin::named(&clean);
-            done(Ok(cache::Fetched { bytes: br#"{"type":"FeatureCollection","features":[]}"#.to_vec(), origin }));
+            done(Ok(cache::Fetched {
+                validators: Default::default(),
+                bytes: br#"{"type":"FeatureCollection","features":[]}"#.to_vec(),
+                origin,
+            }));
         });
 
         let mut app = RustGisApp::with_sample();
@@ -3746,7 +3824,11 @@ mod tests {
                 "assets": {"data": {"href": bad, "type": "application/geo+json", "roles": ["data"]}}
             });
             app.ui.stac.error = None;
-            landed_link(&mut app, doc, Ok(cache::Fetched { bytes: raw.to_string().into_bytes(), origin: Origin::named(doc) }));
+            landed_link(
+                &mut app,
+                doc,
+                Ok(cache::Fetched { validators: Default::default(), bytes: raw.to_string().into_bytes(), origin: Origin::named(doc) }),
+            );
             let err = app.ui.stac.error.as_deref().unwrap_or("");
             assert!(
                 err.contains("local network") || err.contains("never fetched"),
@@ -3764,7 +3846,11 @@ mod tests {
             "assets": {"data": {"href": "https://example.com/data/places.geojson", "type": "application/geo+json", "roles": ["data"]}}
         });
         app.ui.stac.error = None;
-        landed_link(&mut app, doc, Ok(cache::Fetched { bytes: public_item.to_string().into_bytes(), origin: Origin::named(doc) }));
+        landed_link(
+            &mut app,
+            doc,
+            Ok(cache::Fetched { validators: Default::default(), bytes: public_item.to_string().into_bytes(), origin: Origin::named(doc) }),
+        );
         assert_eq!(app.ui.stac.error, None);
         assert_eq!(app.ui.downloads.last().map(|d| d.params["from"].as_str()), Some(Some(doc)));
         assert_eq!(app.ui.downloads.last().and_then(|d| d.params["fromDocument"].as_bool()), Some(true));
@@ -3782,7 +3868,7 @@ mod tests {
         cache::set_fetcher_with_origin(move |url, ceiling, done, _| {
             let clean = cache::split_download_limit(&url).0.to_string();
             log.lock().unwrap().push((clean.clone(), ceiling));
-            done(Ok(cache::Fetched { bytes: vec![0x89, b'P', b'N', b'G'], origin: Origin::named(&clean) }));
+            done(Ok(cache::Fetched { validators: Default::default(), bytes: vec![0x89, b'P', b'N', b'G'], origin: Origin::named(&clean) }));
         });
 
         let mut app = RustGisApp::with_sample();
@@ -3825,7 +3911,11 @@ mod tests {
                     "thumbnail": {"href": "http://127.0.0.1:8080/preview.png", "type": "image/png", "roles": ["thumbnail"]}
                 }
             });
-            done(Ok(cache::Fetched { bytes: body.to_string().into_bytes(), origin: Origin::named(redirected_doc) }));
+            done(Ok(cache::Fetched {
+                validators: Default::default(),
+                bytes: body.to_string().into_bytes(),
+                origin: Origin::named(redirected_doc),
+            }));
         });
 
         let mut app = RustGisApp::with_sample();
@@ -3874,7 +3964,7 @@ mod tests {
                     })
                 };
                 let origin = Origin::connected(&clean, "10.0.0.5".parse().unwrap()).unwrap().narrow_reach(ceiling);
-                done(Ok(cache::Fetched { bytes: body.to_string().into_bytes(), origin }));
+                done(Ok(cache::Fetched { validators: Default::default(), bytes: body.to_string().into_bytes(), origin }));
             });
 
             let mut app = RustGisApp::with_sample();
@@ -3923,7 +4013,7 @@ mod tests {
                     })
                 };
                 let origin = Origin::connected(&clean, "93.184.216.34".parse().unwrap()).unwrap().narrow_reach(ceiling);
-                done(Ok(cache::Fetched { bytes: body.to_string().into_bytes(), origin }));
+                done(Ok(cache::Fetched { validators: Default::default(), bytes: body.to_string().into_bytes(), origin }));
             });
 
             let mut app = RustGisApp::with_sample();
@@ -3953,6 +4043,7 @@ mod tests {
         let body =
             br#"{"type":"FeatureCollection","features":[],"numberMatched":100,"links":[{"rel":"next","href":"http://127.0.0.1/private"}]}"#;
         let answer = Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched {
+            validators: Default::default(),
             bytes: body.to_vec(),
             origin: Origin::named("https://public.example/search"),
         }))));
@@ -4018,6 +4109,7 @@ mod tests {
         for (href, refused) in [("http://10.0.0.5/catalog.json", true), ("https://public.example/child.json", false)] {
             let body = json!({"type":"Catalog","id":"test","links":[{"rel":"child","href":href}]});
             let answer = Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched {
+                validators: Default::default(),
                 bytes: body.to_string().into_bytes(),
                 origin: Origin::named("https://public.example/catalog.json"),
             }))));
@@ -4027,7 +4119,7 @@ mod tests {
             let notices = app.session.notices_since(mark);
             assert_eq!(notices.len(), usize::from(refused));
             if refused {
-                assert!(notices[0].text.contains("1 catalog links were refused"));
+                assert!(notices[0].text.contains("1 catalog link was refused"), "{}", notices[0].text);
             }
         }
     }
@@ -4062,7 +4154,11 @@ mod tests {
         links.push(json!({"rel":"child","href":"ftp://files.example/catalog.json"}));
         let text = json!({"type":"Catalog","id":"test","links":links}).to_string();
         let from = "https://public.example/catalog.json";
-        let answer = Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched { bytes: text.into_bytes(), origin: Origin::named(from) }))));
+        let answer = Slot::new(std::sync::Mutex::new(Some(Ok(cache::Fetched {
+            validators: Default::default(),
+            bytes: text.into_bytes(),
+            origin: Origin::named(from),
+        }))));
         app.ui.stac.waiting = Some((Asked::Children(from.into()), answer));
         let mark = app.session.notice_mark();
         poll(&mut app, &egui::Context::default());
@@ -4070,8 +4166,8 @@ mod tests {
         assert_eq!(app.ui.stac.children.len(), 2000);
         let notices = app.session.notices_since(mark);
         assert_eq!(notices.len(), 3);
-        assert!(notices.iter().any(|n| n.text.contains("1 catalog links were refused")));
-        assert!(notices.iter().any(|n| n.text.contains("1 catalog links were left out because their addresses")));
+        assert!(notices.iter().any(|n| n.text.contains("1 catalog link was refused")));
+        assert!(notices.iter().any(|n| n.text.contains("1 catalog link was left out because its address")));
     }
 
     /// A public item, as a search of `https://stac.example/api` found it: with its own address when `own`.
@@ -4248,6 +4344,45 @@ mod tests {
         assert!(notices.iter().any(|n| n.contains("Reading https://stac.example/a.tif")), "{notices:?}");
     }
 
+    /// The asset rows are made once as the document lands: a relative address resolved against
+    /// where it was read, and the Planetary Computer's Azure file, which needs signing, offered to the map but not as a download.
+    #[test]
+    fn a_landed_documents_asset_rows_are_resolved_once() {
+        let item = json_test_item(true);
+        let doc = json!({
+            "type": "Feature", "id": "scene-1", "collection": "c",
+            "assets": {
+                "relative": {"href": "./b.tif", "title": "B"},
+                "signed": {"href": "https://acct.blob.core.windows.net/c/a.tif"},
+            },
+        });
+        let base = "https://stac.example/api/collections/c/items/scene-1";
+        let rows = asset_rows(&doc, Some((base, Reach::Public)), &item);
+        assert_eq!(rows.len(), 2);
+        let relative = &rows[0];
+        assert_eq!(relative.key, "relative");
+        assert_eq!(relative.detail, "B");
+        assert_eq!(relative.href.as_deref(), Some("https://stac.example/api/collections/c/items/b.tif"));
+        assert_eq!(relative.web, relative.href);
+        assert_eq!(relative.cut, relative.href);
+        let signed = &rows[1];
+        assert_eq!(signed.href.as_deref(), Some("https://acct.blob.core.windows.net/c/a.tif"));
+        assert_eq!(signed.web, signed.href, "another API's Azure file reads as it is: a download link");
+        // The Planetary Computer's own needs signing first (#3752).
+        let pc = format!("{}/collections/c/items/scene-1", stac::PLANETARY_COMPUTER);
+        let rows = asset_rows(&doc, Some((&pc, Reach::Public)), &item);
+        assert_eq!(rows[1].href.as_deref(), Some("https://acct.blob.core.windows.net/c/a.tif"));
+        assert_eq!(rows[1].web, None, "it needs signing first");
+        // A document with no assets has no rows.
+        assert!(asset_rows(&json!({"type": "Feature"}), None, &item).is_empty());
+    }
+
+    #[test]
+    fn one_row_more_is_said_in_the_singular() {
+        assert_eq!(more_not_shown(1), "1 more is not shown: see JSON");
+        assert_eq!(more_not_shown(50), "50 more are not shown: see JSON");
+    }
+
     #[test]
     fn a_document_that_is_not_this_item_or_is_over_the_cap_falls_back_with_the_reason() {
         let _turn = crate::fetching::turn();
@@ -4288,6 +4423,12 @@ mod tests {
         assert_eq!(rounded_numbers(b"[0.12345678901234567890123, 0.1234567890123456]"), 2);
         assert_eq!(rounded_numbers(b"[0.123456789012345]"), 0, "15 digits are kept");
         assert_eq!(rounded_numbers(b"[1e-400, 0.0, 0e5, 0.000]"), 1, "only the nonzero number that reads as zero counts");
+        // A subnormal keeps fewer digits than were written; the smallest normals don't.
+        assert!(is_rounded("1.2345e-320"));
+        assert!(is_rounded("-1.2345e-320"));
+        assert!(is_rounded("1e-400"));
+        assert!(!is_rounded("2.3e-308"));
+        assert!(!is_rounded("0.0"));
         assert_eq!(rounded_numbers(b"[0.1000000000000000055511151231257827, 1.2345678901234567890e5]"), 2);
         // Valid JSON with a number no float holds is named, not called "not JSON".
         let err = raw_text(br#"{"a": 1e400}"#).unwrap_err();

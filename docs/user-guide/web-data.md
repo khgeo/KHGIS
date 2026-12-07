@@ -154,11 +154,15 @@ link can't be told from one with no more.
 
 Assets can use HTTP(S) or `s3://` addresses. S3 assets use the saved connection serving their
 bucket, or anonymous AWS access when none matches; see [S3 buckets](data.md#s3-buckets).
-An item on the web can't point into the local network. A Planetary
-Computer asset (in Azure Blob Storage) is signed first: KHGIS asks the Planetary Computer's
-token service for its storage container's token and reuses it for half an hour. The token is part
-of the layer's address, so a project saved with one reads it again only while the token lasts
-(about an hour): add the asset again after that. A `?stac=` link opens the web app on an item or a
+An item on the web can't point into the local network. A Planetary Computer asset (an item read from
+its STAC API, with its files in Azure Blob Storage) is signed first: KHGIS asks the Planetary
+Computer's token service for its storage container's token and reuses it for half an hour. The token
+is part of the layer's address, so a project saved with one reads it again only while the token
+lasts (about an hour): add the asset again after that. KHGIS asks the token service for no token
+for the Azure Blob Storage assets of any other STAC API or catalog: they are read as they are, and
+an address that already carries a token keeps it. An item given whole, with no address it was read
+from, is judged by its `self` or `root` link, so one that names the Planetary Computer's API there
+is signed for it whatever catalog it came from. A `?stac=` link opens the web app on an item or a
 collection ([web app links](../installation.md)). Searches reach the network, so the [AI
 Assistant](assistant.md) asks before it runs them, and plugins need the network permission.
 
@@ -568,9 +572,17 @@ the remembered one and empties the download cache, so files and documents read w
 are read again when next needed. The command line (`--use-saved-secrets`) and Python (`use_saved_secrets=True`)
 use the remembered token too; without them, and in the web app, a token lasts for the session.
 
-In the web app, searching and footprints work, but NASA's data servers don't let web pages read
-their files (they send no CORS headers), so GeoTIFFs are added in the desktop app; **Download**
-still opens a file in a new tab, where Earthdata Login asks you to sign in.
+In the web app, searching and footprints work, and the pane takes a token too (there is no
+**Remember** box: it is kept until the page closes, never in the page's storage). The browser
+sends it as the desktop does, to the same servers and never with a connection's login, and only
+[Harmony](https://harmony.earthdata.nasa.gov/docs) accepts it from web pages: its subsets, such as
+a NISAR GeoTIFF of an area, are read there. Harmony answers such a request with a redirect to the
+file it made, which the browser follows without the token (it drops `Authorization` on a hop to
+another server); the address it lands on is checked like any other before the file is used. The
+DAACs' file servers (LP DAAC, ASF, ORNL and the others) don't let web pages read their files, with
+the token or without it (they refuse the browser's preflight and send no CORS headers), so a file
+there says to read it in the desktop app or the command line; **Download** still opens it in a new
+tab, where Earthdata Login asks you to sign in.
 
 ```sh
 rustgis-cli run --cmd 'earthdata.collections={"keyword":"GEDI biomass","cloudHosted":true}'
