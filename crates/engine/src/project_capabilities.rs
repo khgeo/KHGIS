@@ -2145,6 +2145,12 @@ mod tests {
             (&[], "layer.mask", json!({"mask": null})),
             // An SVG image is a picture marker as well, in a node as in a saved command.
             (&["picture-markers", "svg-markers"], "layer.marker", json!({"image": svg})),
+            (&["fill-tiling"], "layer.fillLayers", json!({"fills": [{"pattern": "tiling", "tiling": "cubes"}]})),
+            (&[], "layer.fillLayers", json!({"fills": [{"pattern": "hatch"}]})),
+            (&["raster-screen-shapes"], "raster.reliefStyle", json!({"screen": {"type": "cells"}})),
+            (&[], "raster.reliefStyle", json!({"screen": {"type": "hexagons"}})),
+            (&["raster-screen-shapes"], "raster.reliefLook", json!({"look": "Stained Glass"})),
+            (&[], "raster.reliefLook", json!({"look": "hex-cubes"})),
             (&[], "buffer", json!({"input": "Cities", "distance": 1})),
             (&[], "layout.addElement", chart),
         ];
