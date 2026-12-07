@@ -12,6 +12,9 @@ pub fn commands() -> Vec<C> {
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"|"buildings"] (default all but worship and buildings; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
         ),
+        C::new("khgis.insideCambodia", "Show Only Inside Cambodia", "Style › Drawing", inside_cambodia).roles(&[]).effects(crate::policy::Effects::NONE).params(
+            r##"{"layer"?: the layer to show only inside (default the active one), "province"?: English or Khmer name (inside that province instead), "lang"?: "km"|"en" (the boundary layer's name)} → masks the layer by Cambodia's national boundary (the whole country with the Tonle Sap, bundled), or a province's, adding it as an outline layer when the map hasn't one of that name: outside it, the layer is see-through"##,
+        ),
         C::new("khgis.areas", "List Cambodia Areas", "Home › Add › Cambodia Data", areas).roles(&[]).effects(crate::policy::Effects::NONE).view().params(
             r#"{"province"?: English name (its districts; none: the provinces)} → [{"name", "name_km"}]"#,
         ),
@@ -36,6 +39,41 @@ pub const THEMES: &[(&str, &str, &str, &str)] = &[
         "building=yes, building=house, building=residential, building=school, building=commercial, building=industrial, building=retail, building=apartments, building=hut, building=temple",
     ),
 ];
+
+/// Shows a layer only inside Cambodia's national boundary, or a province's: the boundary is added
+/// from the bundled ones as an outline layer when the map has no layer of its name, then the
+/// layer is masked by it (`layer.mask`), so outside it the layer is see-through.
+fn inside_cambodia(s: &mut Session, p: &Value) -> CmdResult {
+    let id = s.layer_id(p)?;
+    let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
+    let (name, feature) = match p.get("province").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
+        Some(prov) => {
+            let f = bundled(crate::sample::CAMBODIA_PROVINCES)
+                .into_iter()
+                .find(|f| same_name(f, prov))
+                .ok_or_else(|| format!("no province '{prov}' (khgis.areas lists them)"))?;
+            let km = f["properties"]["name_km"].as_str().filter(|n| !n.is_empty()).map(str::to_string);
+            let en = f["properties"]["name"].as_str().unwrap_or(prov).to_string();
+            (if khmer { km.unwrap_or(en) } else { en }, f)
+        }
+        None => {
+            let f = bundled(crate::sample::CAMBODIA_COUNTRY).into_iter().next().ok_or("the national boundary isn't bundled")?;
+            ((if khmer { "ព្រំដែនជាតិ" } else { "National Boundary" }).to_string(), f)
+        }
+    };
+    if s.map().layer(id).is_some_and(|l| l.name == name) {
+        return Err(format!("'{name}' is the boundary itself: choose the layer to show inside it"));
+    }
+    if s.map().layer_by_name(&name).is_none() {
+        let fc = json!({"type": "FeatureCollection", "features": [feature]});
+        s.run("layer.addDataText", &json!({"fileName": "boundary.geojson", "text": fc.to_string(), "name": name}))?;
+        s.run("layer.noFill", &json!({"layer": name}))?;
+        s.run("layer.outline", &json!({"layer": name, "color": "#374151", "width": 1.2}))?;
+    }
+    s.run("layer.mask", &json!({"layer": id, "mask": name}))?;
+    s.active_layer = Some(id);
+    Ok(json!({"layer": id, "mask": name}))
+}
 
 fn bundled(text: &str) -> Vec<Value> {
     serde_json::from_str::<Value>(text).ok().and_then(|v| v["features"].as_array().cloned()).unwrap_or_default()
@@ -556,6 +594,21 @@ mod tests {
         assert_eq!(r["area"], "កណ្ដាល");
         assert_eq!(s.run("khgis.areas", &json!({})).unwrap().as_array().unwrap().len(), 25);
         assert!(s.run("khgis.loadArea", &json!({"province": "Atlantis"})).is_err());
+        // Shown only inside Cambodia: the national boundary added once, the layer masked by it.
+        let mut s = Session::new(crate::sample::world_project());
+        let id = s.map().layers.first().map(|l| l.id).unwrap_or(0);
+        let before = s.map().layers.len();
+        let out = s.run("khgis.insideCambodia", &json!({"layer": id})).unwrap();
+        assert_eq!(out["mask"], "National Boundary");
+        assert_eq!(s.map().layer(id).and_then(|l| l.mask.clone()).as_deref(), Some("National Boundary"));
+        assert_eq!(s.map().layers.len(), before + 1);
+        s.run("khgis.insideCambodia", &json!({"layer": id})).unwrap();
+        assert_eq!(s.map().layers.len(), before + 1, "added once");
+        let out = s.run("khgis.insideCambodia", &json!({"layer": id, "province": "Kampot", "lang": "km"})).unwrap();
+        assert!(out["mask"].as_str().is_some_and(|n| !n.is_empty() && n != "National Boundary"));
+        let boundary = s.map().layer_by_name("National Boundary").map(|l| l.id).unwrap();
+        assert!(s.run("khgis.insideCambodia", &json!({"layer": boundary})).is_err(), "not the boundary itself");
+        assert!(s.run("khgis.insideCambodia", &json!({"layer": id, "province": "Atlantis"})).is_err());
     }
 
     #[test]

@@ -47972,9 +47972,9 @@ fn text_elements_say_what_runs_off_the_page() {
         let (_, edge, _) = said(&mut s, "layout.update", json!({"element": id, key: back}));
         assert!(edge.is_empty(), "{key} back inside: {edge:?}");
     }
-    // Moved on, still past the edge: told again, once a command; both places given: once.
+    // Moved on, still past the edge (a drag's many moves): told once, not again while it stays off.
     assert_eq!(said(&mut s, "layout.update", json!({"element": id, "x": 118})).1.len(), 1);
-    assert_eq!(said(&mut s, "layout.update", json!({"element": id, "x": 119, "y": 41})).1, vec![off(&s, id)]);
+    assert!(said(&mut s, "layout.update", json!({"element": id, "x": 119, "y": 41})).1.is_empty(), "still off: not told again");
     assert!(said(&mut s, "layout.update", json!({"element": id, "x": 10, "y": 40})).1.is_empty());
     // Turned about its box's centre: inside the page nothing, across its edge told.
     assert!(said(&mut s, "layout.update", json!({"element": id, "rotation": 90})).1.is_empty());

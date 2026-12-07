@@ -789,6 +789,14 @@ fn illuminate_contours(
             if dist > half + 1.0 {
                 continue;
             }
+            // Where contours crowd (steep ground seen from afar), they fade rather than run into a
+            // smudge: gone closer than twice their width apart, whole from four times (an index
+            // contour's neighbours are those of its own kind, further apart).
+            let spacing = interval / g * if index { f64::from(c.index) } else { 1.0 };
+            let fade = ((spacing - 4.0 * half) / (4.0 * half)).clamp(0.0, 1.0);
+            if fade <= 0.0 {
+                continue;
+            }
             // The way the slope faces is downhill: lit where that is toward the sun.
             let facing = (-gx * sun_x - gy * sun_y) / g;
             let w = if c.uniform {
@@ -796,7 +804,7 @@ fn illuminate_contours(
             } else {
                 half * (IlluminatedContours::ALONG_THE_LIGHT + (1.0 - IlluminatedContours::ALONG_THE_LIGHT) * facing.abs())
             };
-            let cover = (w + 0.5 - dist).clamp(0.0, 1.0);
+            let cover = (w + 0.5 - dist).clamp(0.0, 1.0) * fade;
             if cover > 0.0 {
                 mix_premultiplied(px, if c.uniform || facing >= 0.0 { c.light.0 } else { c.shadow.0 }, cover);
             }
@@ -830,6 +838,25 @@ fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), thr
     };
     let (sin, cos) = sc.angle.to_radians().sin_cos();
     let (ink, paper) = (sc.ink.0, sc.paper.0);
+    // Dots and lines follow the picture's own range of dark (its 2nd to 98th hundredth), so a
+    // mostly flat view still shows its light and shade rather than an even screen.
+    let mut seen = [0u32; 256];
+    for p in src.as_chunks::<4>().0.iter().filter(|p| p[3] > 0) {
+        seen[(darkness(*p) * 255.0).round().clamp(0.0, 255.0) as usize] += 1;
+    }
+    let total: u32 = seen.iter().sum();
+    let at_share = |share: f64| {
+        let want = (f64::from(total) * share) as u32;
+        let mut run = 0;
+        seen.iter()
+            .position(|n| {
+                run += n;
+                run > want
+            })
+            .map_or(0.0, |i| i as f64 / 255.0)
+    };
+    let (lo, hi) = (at_share(0.02), at_share(0.98));
+    let stretch = move |d: f64| if hi - lo > 0.05 { ((d - lo) / (hi - lo)).clamp(0.0, 1.0) } else { d };
     let rows = h.div_ceil(threads.max(1)).max(1);
     each_chunk(threads.max(1), lay.data_mut().chunks_mut(rows * w * 4).enumerate(), |(ci, out)| {
         for (j, px) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -855,14 +882,14 @@ fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), thr
                     let (cu, cv) = ((u / cell).floor() * cell + cell / 2.0, (v / cell).floor() * cell + cell / 2.0);
                     let (sx, sy) = back(cu, cv);
                     // A dot covering the cell's share of dark: its area grows with it.
-                    let r = cell * 0.5 * (darkness(at(sx, sy)) * 4.0 / std::f64::consts::PI).sqrt();
+                    let r = cell * 0.5 * (stretch(darkness(at(sx, sy))) * 4.0 / std::f64::consts::PI).sqrt();
                     let cover = (r + 0.5 - (u - cu).hypot(v - cv)).clamp(0.0, 1.0);
                     put(px, ink, cover, paper);
                 }
                 ScreenKind::Hatch => {
                     let cv = (v / cell).floor() * cell + cell / 2.0;
                     let (sx, sy) = back(u, cv);
-                    let half = cell * 0.5 * darkness(at(sx, sy));
+                    let half = cell * 0.5 * stretch(darkness(at(sx, sy)));
                     let cover = (half + 0.5 - (v - cv).abs()).clamp(0.0, 1.0);
                     put(px, ink, cover, paper);
                 }

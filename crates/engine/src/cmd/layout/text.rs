@@ -142,11 +142,21 @@ pub(in crate::cmd::layout) fn say_text_fit(s: &mut Session, li: usize, id: u32, 
     };
     let Some(loss) = text_fit_loss(s, li, id) else { return };
     // A scale bar's labels (#2581): its box too small for them, or one off the page.
+    // A move or a turn (a drag runs many) says a text runs off the page once while it stays off,
+    // and again once it has come back on and gone off.
+    let off = loss.off_page;
+    let told = if off {
+        !s.off_page_said.insert((li, id))
+    } else {
+        s.off_page_said.remove(&(li, id));
+        false
+    };
     let notices = if bar {
         rustgis_render::layout::scale_bar_fit_notices(&[loss])
     } else {
         let left_out = rustgis_render::layout::lines_left_out_notice(&loss).filter(|_| lines);
-        left_out.into_iter().chain(rustgis_render::layout::off_page_notice(&loss)).collect()
+        let edge = rustgis_render::layout::off_page_notice(&loss).filter(|_| lines || !told);
+        left_out.into_iter().chain(edge).collect()
     };
     for notice in notices {
         s.warn(notice);
