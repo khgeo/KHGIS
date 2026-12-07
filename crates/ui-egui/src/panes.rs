@@ -8773,6 +8773,52 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
                     "The classic styles of shaded relief: Swiss, Tanaka's illuminated contours, halftone, hexagons and more"
                 ));
         });
+        // The screen the picture is printed through, its kind, cell size and turn.
+        let screen = style.screen;
+        ui.horizontal(|ui| {
+            use rustgis_engine::map::raster::{Screen, ScreenKind};
+            let input_label = ui.label(tl!("Screen"));
+            let shown = screen.map_or_else(|| tl!("None").to_string(), |s| tl!(s.kind.name()).to_string());
+            egui::ComboBox::from_id_salt("raster_screen_kind")
+                .selected_text(shown)
+                .width(170.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(screen.is_none(), tl!("None")).clicked() && screen.is_some() {
+                        let _ = app.run("raster.reliefStyle", json!({"layer": l.id, "screen": false}));
+                    }
+                    for (kind, code) in ScreenKind::ALL {
+                        if ui.selectable_label(screen.is_some_and(|s| s.kind == kind), tl!(kind.name())).clicked()
+                            && screen.is_none_or(|s| s.kind != kind)
+                        {
+                            // A size that suits the kind when there was none.
+                            let size = screen.map_or(if kind == ScreenKind::Cells { 7.0 } else { 6.0 }, |s| s.size);
+                            if let Err(e) = app.run("raster.reliefStyle", json!({"layer": l.id, "screen": {"type": code, "size": size}})) {
+                                app.session.notify(e, true);
+                            }
+                        }
+                    }
+                })
+                .response
+                .labelled_by(input_label.id)
+                .on_hover_text(tl!("Print the picture through dots, lines, hexagons, cubes or stained-glass cells"));
+            if let Some(sc) = screen {
+                let (mut size, mut angle) = (sc.size, sc.angle);
+                let size_resp = ui
+                    .add(egui::DragValue::new(&mut size).range(Screen::SIZES.0..=Screen::SIZES.1).speed(0.1).suffix(" pt"))
+                    .on_hover_text(tl!("Cell size"));
+                let angle_resp =
+                    ui.add(egui::DragValue::new(&mut angle).range(-180.0..=180.0).speed(1.0).suffix("°")).on_hover_text(tl!("Angle"));
+                for (resp, changed) in [(&size_resp, size != sc.size), (&angle_resp, angle != sc.angle)] {
+                    if crate::widgets::changed(resp) && changed {
+                        crate::widgets::one_step_per_press(app, resp);
+                        let _ = app.run(
+                            "raster.reliefStyle",
+                            json!({"layer": l.id, "screen": {"type": sc.kind.code(), "size": size, "angle": angle}}),
+                        );
+                    }
+                }
+            }
+        });
         ui.add_space(4.0);
     }
     let bands: Vec<String> = d.bands.iter().map(|b| b.name.clone()).collect();

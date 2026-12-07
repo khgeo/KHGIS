@@ -247,6 +247,35 @@ fn pattern_tile(pattern: FillPattern, color: Rgba, ppp: f32, origin: (f64, f64))
             );
             Some((tile, Transform::from_scale(tw / (tw * k).ceil().max(1.0), th / (th * k).ceil().max(1.0)).post_translate(ax, ay)))
         }
+        FillPattern::Tiling { tiling, size, width, angle } => {
+            // A whole period of the lattice each way, drawn at most MAX_TILE_PX a side.
+            let s = size * ppp;
+            let (tw, th) = crate::tilings::tile_size(tiling, s);
+            if !(tw.is_finite() && th.is_finite() && tw >= 1.0 && th >= 1.0) {
+                return None;
+            }
+            let k = (MAX_TILE_PX / tw.max(th)).min(1.0);
+            let (pw, ph) = ((tw * k).round().max(1.0), (th * k).round().max(1.0));
+            let tile = tile(
+                &key(&pattern, color, ppp),
+                || true,
+                pw,
+                ph,
+                |pm| {
+                    // Scaled to fill the whole-pixel tile, so it meets itself at its edges.
+                    crate::tilings::draw(pm, tiling, s, width * ppp, color, (pw / tw, ph / th));
+                },
+            )?;
+            // Turned (anticlockwise; the screen's y runs down), its lattice through the origin:
+            // the origin in the turned frame, reduced to within a tile.
+            let rad = -f64::from(angle).to_radians();
+            let (sin, cos) = rad.sin_cos();
+            let (u, v) = (origin.0 * cos + origin.1 * sin, -origin.0 * sin + origin.1 * cos);
+            let (u, v) = (f64::from(reduce(u, f64::from(tw))), f64::from(reduce(v, f64::from(th))));
+            let (ox, oy) = (u * cos - v * sin, u * sin + v * cos);
+            let t = Transform::from_scale(tw / pw, th / ph).post_rotate(rad.to_degrees() as f32).post_translate(ox as f32, oy as f32);
+            Some((tile, t))
+        }
     }
 }
 
@@ -273,6 +302,12 @@ pub(crate) fn tint(fills: &[FillLayer], feature: Rgba) -> Rgba {
                 over(crate::gradient_fill::average(c, color2, stops, discrete), 1.0)
             }
             FillPattern::Hatch { spacing, width, .. } => over(c, per(width, spacing)),
+            // Cubes as their three faces' shades together, about four fifths of the colour.
+            FillPattern::Tiling { tiling: rustgis_map::fills::Tiling::Cubes, .. } => {
+                let k = |v: u8| (f32::from(v) * 0.79).round() as u8;
+                over(Rgba::new(k(c.r()), k(c.g()), k(c.b()), c.a()), 1.0)
+            }
+            FillPattern::Tiling { tiling, size, width, .. } => over(c, tiling.cover(size, width)),
             FillPattern::Dots { marker, size, outline, outline_width, spacing, .. } => {
                 // As drawn: at least a point across; a square covers its whole box, the other
                 // shapes about a circle's share of it.
@@ -324,6 +359,11 @@ fn key(pattern: &FillPattern, color: Rgba, ppp: f32) -> Key {
                 displacement[1].to_bits(),
             ]);
             Some(marker)
+        }
+        FillPattern::Tiling { tiling, size, width, .. } => {
+            let which = rustgis_map::fills::Tiling::ALL.iter().position(|(t, ..)| *t == tiling).unwrap_or(0) as u32;
+            bits[3..7].copy_from_slice(&[3, which, size.to_bits(), width.to_bits()]);
+            None
         }
     };
     Key { bits, marker }

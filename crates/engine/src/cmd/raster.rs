@@ -42,10 +42,10 @@ pub fn commands() -> Vec<C> {
             r#"{"layer"?, "type": "stretch"|"rgb"|"classify"|"unique"|"colormap"|"shadedRelief", "band"?: 1.., "ramp"?, "invert"?: bool, "classes"?: 1..32, "method"?, "azimuth"?, "altitude"?, "zFactor"?, "shadow"?: 0..1 (shadedRelief: how dark the shadows the terrain casts are; left out, kept; 0 casts none), "sky"?: 0..1 (shadedRelief: how much the share of the sky each cell sees dims its ambient light; left out, kept; 0 leaves it whole), "fill"?: 0..1 (shadedRelief: a fill light from the side opposite the sun that lightens the slopes turned toward it; left out, kept; 0 has none), "ambient"?: 0..1|null (shadedRelief: the share of the colour a slope turned fully from the sun keeps; left out, kept; null, the default: 0.25, or 0.5 balanced), "balanced"?: bool (shadedRelief: flat ground keeps the ramp's colour and slopes facing the sun brighten, up to 1.3; left out, kept; false, the default, lights as before), "shadowSoftness"?: 0.5..15|null (shadedRelief: how soft the edges of its cast shadows are, as half the sun's apparent size in degrees; left out, kept; outside 0.5 to 15, refused; null, the default: 5), "aerial"?: 0..1|null (shadedRelief: aerial perspective, low ground on the layer's stretch lit with less contrast and hazed toward #ECECEC, the more the lower; left out, kept; outside 0 to 1, refused; null or 0, the default: none), "terrain"?: -1..1|null (shadedRelief: terrain type, each cell's gradient g reshaped for the sun's light only as tan 30° × (g / tan 30°)^(1 − 0.5 × terrain), steepened at most 8 times: above 0 gentle relief shows, below 0 steep ground stands out; cast shadows, sky, fill light and rock keep the ground's slope; left out, kept; outside -1 to 1, refused; null or 0, the default: lit as before), "flats"?: {"amount"?: 0..1, "size"?: 1..32} | false (shadedRelief: flat ground's detail, each cell's direct light moved by its height above the mean within size cells around it, 40 per unit of height (a metre on most DEMs) within 80, times amount, fading out by 4° of slope; best on a terrain model, as a surface model's trees and roads show too; left out, kept; an object's missing keys keep the current one's, or 1 and 6; amount 0, false or null: none, the default; outside, refused), "rock"?: {"from"?: 0..90, "to"?: 0..90, "color"?: #RRGGBB} | false (shadedRelief: steep slopes tinted toward a rock colour before the light, from the ground's own slope in degrees, without the Z factor: the ramp below from, the colour above to, blended between; left out, kept; an object's missing keys keep the current rock's, or 25, 40 and #B2ACA4; false or null removes it), "grey"?: bool (shadedRelief without its colour ramp), "neutral"?: bool (shadedRelief grey: flat ground mid grey, slopes from the sun darker and toward it lighter, lit as balanced, for an Overlay blend over another layer, as 3D Relief uses it; left out, kept; false, the default: on white)}"#,
         ),
         C::new("raster.reliefLook", "Relief Look", "Style › Rendering", relief_look).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
+            r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
         ),
         C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots or lines in ink on paper, larger where it is darker, or hexagon cubes of its colours; keeps to the map; false or null: none)}"#,
+            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none)}"#,
         ),
         C::new("raster.stretch", "Stretch Type", "Style › Rendering", stretch).inputs(stretch_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_raster)
@@ -1020,11 +1020,15 @@ pub(crate) fn add_named_bytes_read(
     super::layer::add_data_text_after(s, &q, zoom)
 }
 
+/// A screen's types, as the errors list them.
+const SCREEN_TYPES: &str = "halftone, hatch, hexagons, hexDots, hexLines, hexTiles, cubeLines or cells";
+
 /// The relief looks (the 30 of "Styling shaded relief", Cartography., p. 455, in its order, row by
-/// row): an id, a name, and a recipe of an elevation layer's style. `type` is the renderer, `ramp`
+/// row, then hexagon and cell screens of KHGIS's own): an id, a name, and a recipe of an elevation
+/// layer's style. `type` is the renderer, `ramp`
 /// its colours low to high (or "grey", a Shaded Relief without a ramp), `light` a Shaded Relief's
 /// lighting (raster.symbology's keys), and `tint`, `contours` and `screen` raster.reliefStyle's.
-pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
+pub const RELIEF_LOOKS: [(&str, &str, &str); 35] = [
     (
         "lilac-contours",
         "Lilac Contours",
@@ -1033,7 +1037,7 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
     (
         "hex-cubes",
         "Hexagon Cubes",
-        r##"{"type":"stretch","ramp":["#CBEBE3","#7CC7C3","#3F92B4","#2C4E9C"],"screen":{"type":"hexagons","size":22,"angle":0}}"##,
+        r##"{"type":"stretch","ramp":["#CBEBE3","#7CC7C3","#3F92B4","#2C4E9C"],"screen":{"type":"hexagons","size":9,"angle":0}}"##,
     ),
     (
         "sepia-contours",
@@ -1166,6 +1170,31 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
         "blue-dots",
         "Blue Dots",
         r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"halftone","size":10,"angle":0,"ink":"#4AA8E8","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "honeycomb",
+        "Honeycomb",
+        r##"{"type":"shadedRelief","ramp":["#FFF3C4","#F7C95C","#D98E2B","#8A4B12"],"light":{"ambient":0.45},"screen":{"type":"hexTiles","size":7,"angle":0}}"##,
+    ),
+    (
+        "hex-halftone",
+        "Hexagon Halftone",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.2},"screen":{"type":"hexDots","size":5,"angle":0,"ink":"#1B2A41","paper":"#F7F4EC"}}"##,
+    ),
+    (
+        "hex-lines",
+        "Honeycomb Lines",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.25},"screen":{"type":"hexLines","size":6,"angle":0,"ink":"#2F3E46","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "cube-lines",
+        "Cube Lines",
+        r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.25},"screen":{"type":"cubeLines","size":8,"angle":0,"ink":"#111111","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "stained-glass",
+        "Stained Glass",
+        r##"{"type":"shadedRelief","ramp":["#2E6F95","#5FA8A0","#C9D77E","#E9B44C","#B5452F"],"light":{"ambient":0.5},"screen":{"type":"cells","size":7,"angle":0,"ink":"#2B2B2B"}}"##,
     ),
 ];
 
@@ -1347,10 +1376,10 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         Some(v @ Value::Object(_)) => {
             use rustgis_map::raster::{Screen, ScreenKind};
             let kind = ps(v, "type")
-                .map(|t| ScreenKind::from_code(t).ok_or_else(|| format!("unknown screen '{t}' (halftone, hatch or hexagons)")))
+                .map(|t| ScreenKind::from_code(t).ok_or_else(|| format!("unknown screen '{t}' ({SCREEN_TYPES})")))
                 .transpose()?
                 .or(current.screen.map(|c| c.kind))
-                .ok_or("a screen needs its type: halftone, hatch or hexagons")?;
+                .ok_or_else(|| format!("a screen needs its type: {SCREEN_TYPES}"))?;
             let size = match v.get("size") {
                 None | Some(Value::Null) => current.screen.map_or(6.0, |c| c.size),
                 Some(_) => {
@@ -1365,7 +1394,7 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                 paper: s.get_color(v, "paper")?.or(current.screen.map(|c| c.paper)).unwrap_or(rustgis_map::Rgba::rgb(255, 255, 255)),
             }))
         }
-        Some(_) => return Err("screen is an object ({\"type\": \"halftone\"|\"hatch\"|\"hexagons\", …}) or false".into()),
+        Some(_) => return Err(format!("screen is an object ({{\"type\": one of {SCREEN_TYPES}, …}}) or false")),
     };
     if tint.is_none() && contours.is_none() && screen.is_none() {
         return Err("give a preset, light, shadow, strength, contours or screen".into());

@@ -1310,7 +1310,9 @@
           "shaded-relief-flats",
           "layout-publication-crs",
           "shaded-relief-generalize",
-          "shaded-relief-neutral"
+          "shaded-relief-neutral",
+          "fill-tiling",
+          "raster-screen-shapes"
         ],
         "type": "string"
       },
@@ -1456,7 +1458,9 @@
     "shaded-relief-flats",
     "layout-publication-crs",
     "shaded-relief-generalize",
-    "shaded-relief-neutral"
+    "shaded-relief-neutral",
+    "fill-tiling",
+    "raster-screen-shapes"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

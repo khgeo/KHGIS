@@ -17,6 +17,8 @@ use crate::symbology::Marker;
 pub const MAX_FILLS: usize = 8;
 /// How far apart a pattern's lines or markers may be (points).
 pub const PATTERN_SPACING: std::ops::RangeInclusive<f32> = 1.0..=500.0;
+/// The smallest tile of a tiling (points).
+pub const MIN_TILE: f32 = 2.0;
 /// The widest hatch line (points).
 pub const MAX_HATCH_WIDTH: f32 = 50.0;
 /// The largest pattern marker (points).
@@ -130,6 +132,100 @@ pub enum FillPattern {
         #[serde(default)]
         ignore_rings: bool,
     },
+    /// A geometric tiling in the fill's colour: hexagons, cubes, cells and more (`tiling`),
+    /// `size` points a tile (a hexagon across its flats, a cell across), its lines `width` points
+    /// wide, turned `angle` degrees anticlockwise. Its lattice keeps to the map, as a hatch's.
+    Tiling {
+        #[serde(default)]
+        tiling: Tiling,
+        #[serde(default = "tiling_size")]
+        size: f32,
+        #[serde(default = "hatch_width")]
+        width: f32,
+        #[serde(default)]
+        angle: f32,
+    },
+}
+
+/// The tilings a [`FillPattern::Tiling`] draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tiling {
+    /// A honeycomb: hexagons' outlines.
+    #[default]
+    HexGrid,
+    /// Solid hexagons with a gap of `width` between them (a hexagon halftone).
+    HexDots,
+    /// Each hexagon an outline round a smaller one, and a solid one in the middle.
+    HexRings,
+    /// Tumbling blocks: each hexagon a cube, its three faces in the colour, darker and darker
+    /// still.
+    Cubes,
+    /// Cubes in line: each hexagon's outline and the Y of its three faces.
+    CubeLines,
+    /// Asanoha (the hemp leaf of Japanese kumiko): each hexagon cut into six triangles, each
+    /// with its three lines to the middle.
+    Asanoha,
+    /// Irregular cells, as stained glass or cracked mud (a Voronoi pattern).
+    Cells,
+    /// A network: points joined to their neighbours, a dot at each.
+    Network,
+    /// Triangles: a grid of equilateral triangles.
+    Triangles,
+}
+
+impl Tiling {
+    /// Every tiling, with its id (the command's word) and its name.
+    pub const ALL: [(Tiling, &'static str, &'static str); 9] = [
+        (Tiling::HexGrid, "hexGrid", "Hexagon grid"),
+        (Tiling::HexDots, "hexDots", "Hexagon dots"),
+        (Tiling::HexRings, "hexRings", "Hexagon rings"),
+        (Tiling::Cubes, "cubes", "Cubes"),
+        (Tiling::CubeLines, "cubeLines", "Cube lines"),
+        (Tiling::Asanoha, "asanoha", "Asanoha (hemp leaf)"),
+        (Tiling::Cells, "cells", "Cells (stained glass)"),
+        (Tiling::Network, "network", "Network"),
+        (Tiling::Triangles, "triangles", "Triangles"),
+    ];
+
+    pub fn id(self) -> &'static str {
+        Tiling::ALL.iter().find(|(t, ..)| *t == self).map_or("hexGrid", |(_, id, _)| id)
+    }
+
+    pub fn name(self) -> &'static str {
+        Tiling::ALL.iter().find(|(t, ..)| *t == self).map_or("Hexagon grid", |(.., n)| n)
+    }
+
+    pub fn from_id(id: &str) -> Option<Tiling> {
+        Tiling::ALL.iter().find(|(_, i, _)| i.eq_ignore_ascii_case(id.trim())).map(|(t, ..)| *t)
+    }
+
+    /// Whether it is drawn in solid shapes (its `width` a gap) rather than lines.
+    pub fn solid(self) -> bool {
+        matches!(self, Tiling::HexDots | Tiling::Cubes)
+    }
+
+    /// About the share of a tile it covers, at `width` points of line in a tile `size` across:
+    /// what a polygon too small to see shows.
+    pub fn cover(self, size: f32, width: f32) -> f32 {
+        if size.is_nan() || size <= 0.0 {
+            return 1.0;
+        }
+        let w = (width / size).clamp(0.0, 1.0);
+        let c = match self {
+            // A hexagon's edges are 2√3 of its width long, half of each shared.
+            Tiling::HexGrid => 1.155 * w,
+            Tiling::HexDots => ((1.0 - w) * (1.0 - w)).max(0.0),
+            Tiling::HexRings => 0.25 + 2.3 * w,
+            Tiling::Cubes => 1.0,
+            Tiling::CubeLines => 1.73 * w,
+            Tiling::Asanoha => 3.5 * w,
+            Tiling::Cells => 2.0 * w,
+            Tiling::Network => 3.0 * w + 0.05,
+            Tiling::Triangles => 3.46 * w,
+        };
+        c.clamp(0.0, 1.0)
+    }
 }
 
 /// How a gradient runs from its first colour to its second.
@@ -309,6 +405,10 @@ fn hatch_width() -> f32 {
     1.0
 }
 
+fn tiling_size() -> f32 {
+    12.0
+}
+
 fn dot_size() -> f32 {
     3.0
 }
@@ -375,6 +475,12 @@ impl FillLayer {
                 blur: blur.min(MAX_BURST_BLUR),
                 ignore_rings,
             },
+            FillPattern::Tiling { tiling, size, width, angle } => FillPattern::Tiling {
+                tiling,
+                size: within(size, MIN_TILE, *PATTERN_SPACING.end(), tiling_size()),
+                width: within(width, 0.0, MAX_HATCH_WIDTH, hatch_width()),
+                angle: if angle.is_finite() { angle.rem_euclid(360.0) } else { 0.0 },
+            },
         };
         FillLayer { pattern, ..self }
     }
@@ -394,6 +500,8 @@ impl FillLayer {
             FillPattern::Gradient { color2, stops, .. } | FillPattern::Shapeburst { color2, stops, .. } => {
                 shown || color2.a() > 0 || stops.as_slice().iter().any(|s| s.color.a() > 0)
             }
+            // Solid shapes show with no line; lines need some width.
+            FillPattern::Tiling { tiling, width, .. } => shown && (tiling.solid() || width > 0.0),
         }
     }
 }

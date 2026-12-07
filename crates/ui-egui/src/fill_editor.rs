@@ -57,6 +57,9 @@ pub(crate) fn fill_json(f: &FillLayer) -> Value {
             "color": color, "pattern": "shapeburst", "color2": color2.hex(), "stops": stops_json(&stops), "discrete": discrete,
             "distance": distance, "blur": blur, "ignoreRings": ignore_rings,
         }),
+        FillPattern::Tiling { tiling, size, width, angle } => json!({
+            "color": color, "pattern": "tiling", "tiling": tiling.id(), "size": size, "width": width, "angle": angle,
+        }),
     }
 }
 
@@ -135,6 +138,7 @@ pub(crate) fn kind(f: &FillLayer) -> &'static str {
         FillPattern::Dots { .. } => "Markers",
         FillPattern::Gradient { .. } => "Gradient",
         FillPattern::Shapeburst { .. } => "Shapeburst",
+        FillPattern::Tiling { .. } => "Geometric tiling",
     }
 }
 
@@ -314,6 +318,7 @@ pub(crate) fn fill_rows(
                         },
                         ..f
                     },
+                    FillLayer { pattern: FillPattern::Tiling { tiling: fills::Tiling::HexGrid, size: 12.0, width: 1.0, angle: 0.0 }, ..f },
                 ];
                 for option in options {
                     let option = FillLayer { color: f.color, ..option };
@@ -323,7 +328,9 @@ pub(crate) fn fill_rows(
                 }
             })
             .response
-            .on_hover_text(tl!("A colour, hatch lines, markers on a grid, a gradient, or a shapeburst (shaded from the edge inwards)"))
+            .on_hover_text(tl!(
+                "A colour, hatch lines, markers on a grid, a gradient, a shapeburst (shaded from the edge inwards), or a geometric tiling (hexagons, cubes, cells)"
+            ))
             .labelled_by(input_label.id);
         ui.end_row();
         ui.label(tl!("Color"));
@@ -378,6 +385,32 @@ pub(crate) fn fill_rows(
         }
         match f.pattern {
             FillPattern::Solid => {}
+            FillPattern::Tiling { tiling, size, width, angle } => {
+                let with = |tiling, size, width, angle| FillLayer { pattern: FillPattern::Tiling { tiling, size, width, angle }, ..f };
+                let input_label = ui.label(tl!("Tiling"));
+                egui::ComboBox::from_id_salt(("fill_tiling", i))
+                    .selected_text(tl!(tiling.name()))
+                    .show_ui(ui, |ui| {
+                        for (choice, _, name) in fills::Tiling::ALL {
+                            if ui.selectable_label(choice == tiling, tl!(name)).clicked() && choice != tiling {
+                                set(app, with(choice, size, width, angle));
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(input_label.id);
+                ui.end_row();
+                if let Some(s) = number(app, ui, "Tile size", size, fills::MIN_TILE..=*PATTERN_SPACING.end(), " pt") {
+                    set(app, with(tiling, s, width, angle));
+                }
+                let label = if tiling == fills::Tiling::HexDots { "Gap" } else { "Line width" };
+                if let Some(w) = number(app, ui, label, width, 0.0..=MAX_HATCH_WIDTH, " pt") {
+                    set(app, with(tiling, size, w, angle));
+                }
+                if let Some(a) = number(app, ui, "Angle", angle, 0.0..=360.0, "°") {
+                    set(app, with(tiling, size, width, a));
+                }
+            }
             FillPattern::Gradient { shape, spread, angle, .. } => {
                 let with = |shape: GradientShape, spread: Spread, a: f32| {
                     let mut pattern = f.pattern;
@@ -547,6 +580,33 @@ pub(crate) fn preview(p: &egui::Painter, r: Rect, fills: &[FillLayer], base: &Sy
                             None => {
                                 p.circle_filled(pos2(x, y), (size / 2.0).max(0.5), c);
                             }
+                        }
+                    }
+                }
+            }
+            FillPattern::Tiling { tiling, size, width, .. } => {
+                // A honeycomb at the tile's size (at least 6 points in the swatch), lines in its
+                // colour; cubes and dots as their tint.
+                let s = size.max(6.0);
+                let rr = s / 3f32.sqrt();
+                let (cols, rows) = ((r.width() / s).ceil() as i32 + 1, (r.height() / (1.5 * rr)).ceil() as i32 + 1);
+                for row in -1..=rows {
+                    for col in -1..=cols {
+                        let cx = r.min.x + col as f32 * s + if row.rem_euclid(2) == 1 { s / 2.0 } else { 0.0 };
+                        let cy = r.min.y + row as f32 * 1.5 * rr;
+                        let pts: Vec<egui::Pos2> = [-90.0f32, -30.0, 30.0, 90.0, 150.0, 210.0]
+                            .iter()
+                            .map(|a| {
+                                let (sn, cs) = a.to_radians().sin_cos();
+                                pos2(cx + rr * cs, cy + rr * sn)
+                            })
+                            .collect();
+                        if tiling.solid() {
+                            let k = if tiling == fills::Tiling::HexDots { ((s - width) / s).clamp(0.1, 1.0) } else { 1.0 };
+                            let small: Vec<egui::Pos2> = pts.iter().map(|q| pos2(cx + (q.x - cx) * k, cy + (q.y - cy) * k)).collect();
+                            p.add(egui::Shape::convex_polygon(small, c, Stroke::NONE));
+                        } else {
+                            p.add(egui::Shape::closed_line(pts, Stroke::new(width.max(0.5), c)));
                         }
                     }
                 }

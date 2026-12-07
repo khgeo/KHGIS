@@ -2021,11 +2021,45 @@ pub enum ScreenKind {
     /// Hexagons each of the picture's colour at its centre, drawn as cubes: the top lit, the left
     /// side a little darker and the right side darker still.
     Hexagons,
+    /// Hexagons in ink on paper, larger where the picture is darker (a hexagon halftone).
+    HexDots,
+    /// A honeycomb in ink on paper, its walls thicker where the picture is darker.
+    HexLines,
+    /// Flat hexagons each of the picture's colour at its centre (a hexagon mosaic).
+    HexTiles,
+    /// Cubes in line, in ink on paper: each hexagon's outline and the Y of its faces, thicker
+    /// where the picture is darker.
+    CubeLines,
+    /// Irregular cells each of the picture's colour at its seed, lead lines in ink between them
+    /// (stained glass).
+    Cells,
 }
 
 impl ScreenKind {
-    pub const ALL: [(ScreenKind, &'static str); 3] =
-        [(ScreenKind::Halftone, "halftone"), (ScreenKind::Hatch, "hatch"), (ScreenKind::Hexagons, "hexagons")];
+    pub const ALL: [(ScreenKind, &'static str); 8] = [
+        (ScreenKind::Halftone, "halftone"),
+        (ScreenKind::Hatch, "hatch"),
+        (ScreenKind::Hexagons, "hexagons"),
+        (ScreenKind::HexDots, "hexDots"),
+        (ScreenKind::HexLines, "hexLines"),
+        (ScreenKind::HexTiles, "hexTiles"),
+        (ScreenKind::CubeLines, "cubeLines"),
+        (ScreenKind::Cells, "cells"),
+    ];
+
+    /// Its name in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            ScreenKind::Halftone => "Halftone dots",
+            ScreenKind::Hatch => "Line screen",
+            ScreenKind::Hexagons => "Hexagon cubes",
+            ScreenKind::HexDots => "Hexagon halftone",
+            ScreenKind::HexLines => "Honeycomb lines",
+            ScreenKind::HexTiles => "Hexagon mosaic",
+            ScreenKind::CubeLines => "Cube lines",
+            ScreenKind::Cells => "Stained glass",
+        }
+    }
 
     pub fn code(self) -> &'static str {
         ScreenKind::ALL.iter().find(|(k, _)| *k == self).map_or("halftone", |(_, c)| c)
@@ -2038,7 +2072,8 @@ impl ScreenKind {
 
 /// A screen the picture is printed through: `size` is a cell's width in points (a dot's spacing,
 /// a line's, a hexagon's), `angle` the screen's turn in degrees, `ink` and `paper` the colours
-/// (Hexagons uses neither). The cells keep to the map as it moves.
+/// (Hexagons and Hexagon mosaic use neither, Stained glass only the ink). The cells keep to the
+/// map as it moves.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
     pub kind: ScreenKind,
