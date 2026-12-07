@@ -242,7 +242,6 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &TimeSlider, steps: &[f64], tk: 
     } else {
         crate::i18n::fmt("showing {from} to {to}", &[("from", &t.label(from)), ("to", &t.label(last))])
     };
-    ui.label(egui::RichText::new(window).font(regular(11.5)).color(tk.text_dim));
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         small(
             ui,
@@ -322,6 +321,12 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &TimeSlider, steps: &[f64], tk: 
             .response
             .on_hover_text(tl!("Unit"));
         ui.label(egui::RichText::new(tl!("Step")).font(regular(11.5)).color(tk.text_dim));
+        // What the window shows, in the room the controls leave: cut short (whole on hover)
+        // rather than under them on a narrow map.
+        ui.add_space(12.0);
+        ui.allocate_ui_with_layout(ui.available_size(), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.add(egui::Label::new(egui::RichText::new(window).font(regular(11.5)).color(tk.text_dim)).truncate());
+        });
     });
 }
 

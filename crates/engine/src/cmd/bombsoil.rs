@@ -658,7 +658,9 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
             );
         }
     }
-    let _ = s.run("layer.orderClasses", &json!({"layer": dots_name, "values": ["Low", "Medium", "High", "No data"]}));
+    // Only the classes there are: ordering one that isn't says so.
+    let order: Vec<&str> = ["Low", "Medium", "High", "No data"].into_iter().filter(|c| counts.contains_key(c)).collect();
+    let _ = s.run("layer.orderClasses", &json!({"layer": dots_name, "values": order}));
     if counts.contains_key("No data") {
         let _ = s.run("layer.classVisible", &json!({"layer": dots_name, "value": "No data", "visible": false}));
     }

@@ -6,7 +6,7 @@
 
 use std::cell::RefCell;
 
-use egui::{Color32, FontId, Painter, Rect, Stroke, Ui, vec2};
+use egui::{Color32, FontId, Painter, Rect, Stroke, Ui, pos2, vec2};
 use rustgis_engine::data::Geometry;
 
 use crate::RustGisApp;
@@ -98,7 +98,9 @@ pub(crate) fn paint(app: &RustGisApp, ui: &Ui, p: &Painter, rect: Rect) {
     });
     if let Some(total) = shown {
         let text = crate::i18n::fmt("{tonnes} tonnes dropped so far", &[("tonnes", &thousands(total))]);
-        let at = rect.left_top() + vec2(14.0, 12.0);
+        // Beside the north arrow, not over it.
+        let arrow = crate::mapview::north_arrow_rect(rect);
+        let at = pos2(arrow.right() + 16.0, arrow.center().y - 9.0);
         let font = FontId::proportional(15.0);
         let g = p.layout_no_wrap(format!("{}  ·  {text}", t.label(t.current)), font, Color32::from_rgb(40, 40, 40));
         let bg = Rect::from_min_size(at - vec2(8.0, 5.0), g.size() + vec2(16.0, 10.0));

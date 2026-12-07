@@ -4405,7 +4405,7 @@ fn scale_bar(app: &RustGisApp, p: &egui::Painter, rect: Rect, t: &Tokens) {
 /// bar (its 42 points at the bottom left) apart.
 const SCALE_BAR_MIN_HEIGHT: f32 = 100.0;
 
-fn north_arrow_rect(rect: Rect) -> Rect {
+pub(crate) fn north_arrow_rect(rect: Rect) -> Rect {
     Rect::from_center_size(pos2(rect.min.x + 30.0, rect.min.y + 34.0), vec2(34.0, 34.0))
 }
 

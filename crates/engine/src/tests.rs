@@ -67394,7 +67394,7 @@ fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
     };
     let (grow, flash) = ("Bombs month by month", "Strikes this month");
     assert!(!s.map().layer_by_name(grow).unwrap().visible, "hidden until played");
-    assert!(!s.notices.iter().any(|n| n.text.contains("no class")), "only the classes there are are styled");
+    assert!(!s.notices.iter().any(|n| n.text.to_lowercase().contains("no class")), "only the classes there are are styled");
     let played = s.run("khgis.bombSoilPlay", &json!({"speed": 300})).unwrap();
     assert_eq!(played["playing"], json!(true), "{played}");
     let t = s.map().time.clone().unwrap();
