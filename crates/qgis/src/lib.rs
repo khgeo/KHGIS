@@ -466,7 +466,7 @@ fn working_crs(rasters: &[Crs], vectors: &[Extent]) -> Crs {
 fn vector_bytes(ds: &Dataset, rows: &[usize], crs: Crs, tf: &Transformer) -> Result<(Vec<u8>, usize), String> {
     let mut out = ds.clone();
     if !rows.is_empty() {
-        out.features = rows.iter().filter_map(|&r| ds.features.get(r).cloned()).collect();
+        out.features = rows.iter().filter_map(|&r| ds.features.row(r).map(|f| f.to_feature())).collect();
     }
     let mut lost = 0;
     if crs != Crs::LonLat {
@@ -581,7 +581,7 @@ fn stage(inputs: &dyn Inputs, value: &str, data: Data, crs: Crs, tf: &Transforme
     if data != Data::Raster
         && let Some(ds) = inputs.dataset(value)
     {
-        if ds.features.iter().all(|f| f.geometry.is_none()) {
+        if ds.features.rows().all(|f| f.geometry().is_none()) {
             let text = rustgis_data::io::to_csv(ds).map_err(|e| format!("{value}: {e}"))?;
             return Ok(job.stage(value, "csv", text.into_bytes()));
         }
@@ -747,7 +747,7 @@ fn load(file_name: &str, bytes: &[u8], layer_name: &str, messages: &mut Vec<Stri
         "geojson" | "json" | "csv" => match rustgis_data::io::read_bytes(file_name, bytes) {
             Ok((mut ds, _)) => {
                 ds.name = layer_name.to_string();
-                Some(if ds.features.iter().all(|f| f.geometry.is_none()) { OutputLayer::Table(ds) } else { OutputLayer::Vector(ds) })
+                Some(if ds.features.rows().all(|f| f.geometry().is_none()) { OutputLayer::Table(ds) } else { OutputLayer::Vector(ds) })
             }
             Err(_) if ext == "json" => {
                 text_message(bytes, layer_name, messages);

@@ -140,8 +140,8 @@ fn used_values(app: &RustGisApp, layer: &str, field: &str) -> Vec<String> {
     let Some(l) = app.session.map().layer_by_name(layer) else { return Vec::new() };
     let Some(i) = l.dataset.field_index(field) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();
-    for f in l.dataset.features.iter().rev() {
-        if let Some(v) = f.attrs.get(i) {
+    for v in l.dataset.features.column(i).rev() {
+        {
             let s = v.to_string();
             if !s.is_empty() && s != "NULL" && !out.contains(&s) {
                 out.push(s);

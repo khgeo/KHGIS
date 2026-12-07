@@ -397,7 +397,7 @@ fn accuracy(s: &mut Session, p: &Value) -> CmdResult {
     };
     let mut pairs = Vec::new();
     let (mut skipped, mut unlabelled) = (0usize, 0usize);
-    for (row, ft) in l.dataset.features.iter().enumerate() {
+    for (row, ft) in l.dataset.features.rows().enumerate() {
         let truth = l.dataset.value(row, fi).to_string();
         if truth.trim().is_empty() || truth == "null" {
             unlabelled += 1;
@@ -405,7 +405,7 @@ fn accuracy(s: &mut Session, p: &Value) -> CmdResult {
         }
         let t = index_of(&mut classes, &mut mapped, &truth);
         let mut cells: Vec<(i64, i64)> = Vec::new();
-        match &ft.geometry {
+        match ft.geometry() {
             Some(Geometry::Point(c)) => cells.extend(r.pixel_at(*c)),
             Some(Geometry::MultiPoint(cs)) => cells.extend(cs.iter().filter_map(|c| r.pixel_at(*c))),
             Some(Geometry::Polygon(polys)) => {
@@ -777,8 +777,8 @@ pub(crate) fn training_polygons(s: &Session, p: &Value) -> Result<Vec<(String, V
         .ok_or_else(|| format!("no polygon layer '{tl}'"))?;
     let fi = l.dataset.field_index(ps(p, "classField").ok_or("classField is required")?).ok_or("no such class field")?;
     let mut polygons = Vec::new();
-    for (row, ft) in l.dataset.features.iter().enumerate() {
-        let Some(Geometry::Polygon(polys)) = &ft.geometry else { continue };
+    for (row, ft) in l.dataset.features.rows().enumerate() {
+        let Some(Geometry::Polygon(polys)) = ft.geometry() else { continue };
         let key = l.dataset.value(row, fi).to_string();
         polygons.extend(polys.iter().map(|rings| (key.clone(), rings.clone())));
     }

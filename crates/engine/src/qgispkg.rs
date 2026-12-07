@@ -688,7 +688,7 @@ pub fn build(
         let g = ds.geometry_type;
         let has_geom = g != GeometryType::None;
         let geometry_type = match g {
-            GeometryType::Point if ds.features.iter().all(|f| !matches!(f.geometry, Some(Geometry::MultiPoint(_)))) => "POINT",
+            GeometryType::Point if ds.features.rows().all(|f| !matches!(f.geometry(), Some(Geometry::MultiPoint(_)))) => "POINT",
             GeometryType::Point => "MULTIPOINT",
             GeometryType::Polyline => "MULTILINESTRING",
             GeometryType::Polygon => "MULTIPOLYGON",
@@ -720,10 +720,10 @@ pub fn build(
         sql.push(')');
         let mut rows = Vec::with_capacity(ds.features.len());
         let mut extent = rustgis_data::Extent::EMPTY;
-        for (i, f) in ds.features.iter().enumerate() {
+        for (i, f) in ds.features.rows().enumerate() {
             let mut vals = vec![Sql::Null];
             if has_geom {
-                vals.push(match &f.geometry {
+                vals.push(match f.geometry() {
                     Some(Geometry::Point(c)) if geometry_type == "MULTIPOINT" => {
                         let mp = Geometry::MultiPoint(vec![*c]);
                         extent = extent.union(&mp.extent());
@@ -737,7 +737,7 @@ pub fn build(
                 });
             }
             for (k, _) in ds.fields.iter().enumerate() {
-                vals.push(match f.attrs.get(k) {
+                vals.push(match f.get(k) {
                     Some(Value::Int(v)) => Sql::Int(*v),
                     Some(Value::Float(v)) if v.is_finite() => Sql::Real(*v),
                     Some(Value::Text(t)) => Sql::Text(t.clone()),

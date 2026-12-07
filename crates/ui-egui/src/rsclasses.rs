@@ -798,18 +798,17 @@ fn points(app: &RustGisApp, layer: &str, field: &str) -> Option<Vec<(usize, f64,
     Some(
         l.dataset
             .features
-            .iter()
+            .rows()
             .enumerate()
             .filter_map(|(i, f)| {
-                let c = match f.geometry.as_ref()? {
+                let c = match f.geometry()? {
                     rustgis_engine::data::Geometry::Point(c) => *c,
                     g => {
                         let e = g.extent();
                         rustgis_engine::geom::Coord::new((e.min_x + e.max_x) / 2.0, (e.min_y + e.max_y) / 2.0)
                     }
                 };
-                let text =
-                    |k: Option<usize>| k.and_then(|k| f.attrs.get(k)).map(|v| v.to_string()).filter(|s| s != "NULL").unwrap_or_default();
+                let text = |k: Option<usize>| k.and_then(|k| f.get(k)).map(|v| v.to_string()).filter(|s| s != "NULL").unwrap_or_default();
                 Some((i, c.x, c.y, text(Some(fi)), text(mi)))
             })
             .collect(),

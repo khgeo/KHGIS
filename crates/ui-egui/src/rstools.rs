@@ -109,8 +109,8 @@ fn training_counts(app: &RustGisApp) -> Vec<(String, usize)> {
     let Some(l) = app.session.map().layer_by_name(&st.training) else { return Vec::new() };
     let Some(fi) = l.dataset.field_index(if st.class_field.is_empty() { "name" } else { &st.class_field }) else { return Vec::new() };
     let mut out: Vec<(String, usize)> = Vec::new();
-    for f in l.dataset.features.iter() {
-        let k = f.attrs.get(fi).map(|v| v.to_string()).unwrap_or_default();
+    for v in l.dataset.features.column(fi) {
+        let k = v.to_string();
         match out.iter_mut().find(|x| x.0.eq_ignore_ascii_case(&k)) {
             Some(x) => x.1 += 1,
             None => out.push((k, 1)),
