@@ -21,7 +21,7 @@ pub fn commands() -> Vec<C> {
             r##"{"palette"?: "swiss" (default)|"usgs"|"mono", "labels"?: bool (label places, water, rivers, areas and boundaries by their names; default true), "order"?: bool (the layers in cartographic order: points on top, then roads, boundaries, rivers, water, land cover; default true), "lang"?: "km"|"en" (legend labels; default English)} → every vector layer whose name or fields tell what it shows (land cover, water, roads, railways, rivers, canals, dams, contours, boundaries, protected areas, buildings, places, pagodas, schools, health, spot heights, geology) styled as one topographic map; answers each layer's role and classes"##,
         ),
         C::new("khgis.geologyPoster", "Geology Poster", "Publish › Layout", geology_poster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule)|"chersky" (after the Geological Map of Chersky National Park, 2025: grey-cream paper, soft deep relief through the colours, the rocks' symbols, a graticule of crosses), "patterns"?: bool (each unit's rock symbol over its colour: crosses on granite, v's on volcanics, dots on sand and alluvium, rings on gravel, lines on limestone; default on for chersky), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: the plugin's landscape sheet: the map across it, a column of the title block with scale bar, the explanation, the 1977-style legend table of ages by rock family and the time scale, the sea's and neighbours' names, north arrow and the style's border), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?: the title in the sheet's language, "subtitle"?: the title in the other, "page"?: "a0"|"a1"|"a2"|"a3" (default "a1"), "author"?: who compiled it, "org"?: lines of the producer as Khmer and English pairs (default the Royal University of Phnom Penh's), "labels"?: bool (the sea's and neighbours' names; default true), "plinth"?: bool (Cambodia's geology raised on a plinth with its edge and a long cast shadow; default true), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster sheet, as Sarath's Geo Relief Poster plugin makes it"##,
+            r##"{"geology"?: polygon layer of geologic units (default: the first whose name or values read as geology, else Geology of Cambodia (2006), built in), "field"?: the unit-name field (default: the one with most geologic words, "name" first), "dem"?: elevation raster (default: the first single-band raster named as one: DEM, SRTM, Copernicus…), "style"?: "california" (default: 1977 Geologic Map of California, white sheet, crisp relief)|"british" (1969 Geological Map of the British Islands: grey-white sheet, deep relief, degree ticks)|"vintage" (old atlas: cream paper, sepia-aged colours, graticule)|"chersky" (after the Geological Map of Chersky National Park, 2025: grey-cream paper, soft deep relief through the colours, the rocks' symbols, a graticule of crosses)|"usgs" (after the Barton Creek Greenbelt's mock USGS quadrangle, 2021: a low evening sun's long shadows over pale washed colours, teal water, black ink and degree ticks, the map floating over the sheet), "patterns"?: bool (each unit's rock symbol over its colour: crosses on granite, v's on volcanics, dots on sand and alluvium, rings on gravel, lines on limestone; default on for chersky), "zFactor"?: 1..30 (the relief's exaggeration; default the style's, 6 to 9), "layout"?: bool (default true: the plugin's landscape sheet: the map across it, a column of the title block with scale bar, the explanation, the 1977-style legend table of ages by rock family and the time scale, the sea's and neighbours' names, north arrow and the style's border), "atlas"?: bool (the layout as a province atlas: a page a province, as a map series over the built-in provinces; default false), "title"?: the title in the sheet's language, "subtitle"?: the title in the other, "page"?: "a0"|"a1"|"a2"|"a3" (default "a1"), "author"?: who compiled it, "org"?: lines of the producer as Khmer and English pairs (default the Royal University of Phnom Penh's), "labels"?: bool (the sea's and neighbours' names; default true), "plinth"?: bool (Cambodia's geology raised on a plinth with its edge and a long cast shadow; default true), "lang"?: "km"|"en"} → the geology coloured by age and rock type (young to old in the legend, shared colours shaded), the relief multiplied over it with valleys darkened, the raised model's shadow, Khmer unit names in a Khmer legend, and the poster sheet, as Sarath's Geo Relief Poster plugin makes it"##,
         ),
         C::new("khgis.geology", "Geology of Cambodia (2006)", "Home › Add › Cambodia Data", add_geology).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r##"{"lang"?: "km"|"en" (the layer's name and the legend: Khmer first, then English)} → adds Geology of Cambodia (2006) (Save Cambodia's Wildlife, Atlas of Cambodia; Open Development Cambodia), built in and unsimplified: 22 units with name and name_km, coloured by age and rock type"##,
@@ -695,6 +695,13 @@ pub(crate) fn shade(hex: &str, delta: f64) -> String {
 /// A colour aged like a hand-coloured print, `amount` 0 to 100: a little less saturated, darker
 /// and warmer, toward sepia (Geology Poster's vintage sheet).
 pub(crate) fn tone(hex: &str, amount: f64) -> String {
+    // Below zero, washed pale instead: lighter and greyer, as the colours of a sheet whose relief
+    // carries the drawing (the USGS quad's).
+    if amount < 0.0 {
+        let t = (-amount / 100.0).clamp(0.0, 1.0);
+        let (h, l, s) = rgb_to_hls(hex_rgb(hex));
+        return rgb_hex(hls_to_rgb((h, l + (0.9 - l).max(0.0) * 0.55 * t, s * (1.0 - 0.5 * t))));
+    }
     let t = (amount / 100.0).clamp(0.0, 1.0);
     if t <= 0.0 {
         return hex.to_string();
@@ -1718,6 +1725,12 @@ pub(crate) struct SheetPreset {
     /// Whether the units carry their rocks' symbols over their colours (crosses on granite, v's
     /// on volcanics, dots on sand…) unless asked otherwise.
     patterns: bool,
+    /// The sun's direction and height, in degrees: a low sun draws long shadows.
+    sun: (f64, f64),
+    /// Whether the map floats over the sheet, a soft shadow under it to the south-east.
+    pub(crate) float: bool,
+    /// The water's colour, over the style's, where the units name water.
+    water: Option<&'static str>,
 }
 
 /// california (1977 Geologic Map of California), british (1969 Geological Map of the British
@@ -1749,6 +1762,9 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             cast: 4.0,
             aged: 0.0,
             patterns: false,
+            sun: (315.0, 40.0),
+            float: false,
+            water: None,
         },
         "british" => SheetPreset {
             edge: "#1E1C1A",
@@ -1775,6 +1791,9 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             cast: 11.0,
             aged: 0.0,
             patterns: false,
+            sun: (315.0, 40.0),
+            float: false,
+            water: None,
         },
         "vintage" => SheetPreset {
             edge: "#3B2D1D",
@@ -1801,6 +1820,9 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             cast: 7.5,
             aged: 22.0,
             patterns: false,
+            sun: (315.0, 40.0),
+            float: false,
+            water: None,
         },
         // After the Geological Map of Chersky National Park (2025, CC0): warm grey-cream paper,
         // soft deep relief multiplied through the colours so shadows run dark in each unit's own
@@ -1830,6 +1852,41 @@ pub(crate) fn sheet_preset(name: &str) -> Option<SheetPreset> {
             cast: 5.0,
             aged: 0.0,
             patterns: true,
+            sun: (315.0, 40.0),
+            float: false,
+            water: None,
+        },
+        // After Eric Marshall's Geologic Map of the Barton Creek Greenbelt (2021, CC0), a mock
+        // USGS geologic quadrangle: a low evening sun's long shadows over pale washed colours, the
+        // water deep teal, black ink and degree ticks, and the map floating over the sheet.
+        "usgs" => SheetPreset {
+            edge: "#1B1B1B",
+            edge_width: 0.4,
+            sea: "#CFE0E6",
+            legend: "column",
+            panel: "#EEECE6",
+            frame: "#111111",
+            ink: "#111111",
+            grat: "#111111",
+            sea_ink: "#2D6F8E",
+            land_ink: "#555555",
+            wall: "#C9C3B6",
+            neatline: "ticks",
+            paper: "#E6E4DE",
+            title_ink: "#111111",
+            rule: "#111111",
+            layout_style: "classic",
+            grid: Some(("ticks", "#111111")),
+            z: 9.0,
+            shadow: 0.75,
+            relief_opacity: 1.0,
+            valleys: 0.5,
+            cast: 7.0,
+            aged: -55.0,
+            patterns: false,
+            sun: (300.0, 22.0),
+            float: true,
+            water: Some("#2F93AE"),
         },
         _ => return None,
     })
@@ -1976,7 +2033,7 @@ fn is_dem_name(name: &str) -> bool {
 /// `khgis.geologyPoster`: the geology over shaded relief on a poster sheet.
 fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
     let style = p.get("style").and_then(Value::as_str).unwrap_or("california");
-    let preset = sheet_preset(style).ok_or_else(|| format!("style is california, british, vintage or chersky, not '{style}'"))?;
+    let preset = sheet_preset(style).ok_or_else(|| format!("style is california, british, vintage, chersky or usgs, not '{style}'"))?;
     let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
     // The geology: the layer named, else the first polygon layer of geologic units.
     let geo = match p.get("geology").filter(|v| !v.is_null()) {
@@ -2016,6 +2073,15 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
     let field = p.get("field").and_then(Value::as_str);
     let (field, units, unit_colours) = style_geology(s, geo, &f, field, preset.aged, "", khmer)?
         .ok_or("no field of the geology names geologic units (ages such as Quaternary or Jurassic, rocks such as granite or basalt); give the unit field")?;
+    // The style's water over the colour the units gave it.
+    if let Some(water) = preset.water {
+        for u in units.iter().filter(|u| {
+            let l = u.to_lowercase();
+            l == "water" || l.contains("reservoir") || l.contains("lake")
+        }) {
+            let _ = s.run("layer.classStyle", &json!({"layer": geo, "value": u, "color": water}));
+        }
+    }
     // Each rock's symbol over its colour: the fill the class's own, the symbol on it.
     let mut patterned = 0usize;
     if super::b(p, "patterns").unwrap_or(preset.patterns) {
@@ -2044,7 +2110,7 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
             s.run(
                 "raster.symbology",
                 // The sky's share darkens valleys and gorges: the carved look of hand-shaded sheets.
-                &json!({"layer": d, "type": "shadedRelief", "grey": true, "balanced": true, "zFactor": z, "azimuth": 315, "altitude": 40, "shadow": preset.shadow, "sky": preset.valleys}),
+                &json!({"layer": d, "type": "shadedRelief", "grey": true, "balanced": true, "zFactor": z, "azimuth": preset.sun.0, "altitude": preset.sun.1, "shadow": preset.shadow, "sky": preset.valleys}),
             )?;
             s.run("layer.blend", &json!({"layer": d, "mode": "multiply"}))?;
             s.run("layer.transparency", &json!({"layer": d, "value": ((1.0 - preset.relief_opacity) * 100.0).round()}))?;

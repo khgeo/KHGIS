@@ -739,6 +739,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ("british", "British 1969 (grey sheet, degree ticks)"),
             ("vintage", "Vintage Atlas (cream paper, sepia)"),
             ("chersky", "Chersky 2025 (smooth relief, rock symbols)"),
+            ("usgs", "USGS Quad 3D (low sun, long shadows)"),
         ] {
             menu_item(ui, app, "relief", label, "khgis.geologyPoster", json!({"style": style, "lang": lang()}));
         }
@@ -766,6 +767,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ("british", "British 1969 (grey sheet, degree ticks)"),
             ("vintage", "Vintage Atlas (cream paper, sepia)"),
             ("chersky", "Chersky 2025 (grey-cream paper, crosses)"),
+            ("usgs", "USGS Quad 3D (pale sheet, floating map)"),
         ] {
             menu_item(ui, app, "new_layout", label, "khgis.autoLayout", json!({"preset": style, "lang": lang()}));
         }

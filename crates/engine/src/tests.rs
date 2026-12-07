@@ -67237,6 +67237,25 @@ fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
     // Asked not to, no symbols.
     let out = s.run("khgis.geologyPoster", &json!({"style": "chersky", "patterns": false, "layout": false})).unwrap();
     assert_eq!(out["patterned"], json!(0));
+    // After the mock USGS quadrangle: a low sun from the west-north-west, the map floating over
+    // the sheet on a soft shadow.
+    let out = s.run("khgis.geologyPoster", &json!({"style": "usgs"})).unwrap();
+    let dem = s.map().layer_by_name("Copernicus DEM").unwrap();
+    let rustgis_map::raster::RasterRenderer::ShadedRelief { altitude, azimuth, .. } = dem.raster.as_ref().unwrap().style.renderer else {
+        panic!("shaded relief")
+    };
+    assert_eq!((azimuth, altitude), (300.0, 22.0));
+    let name = out["layout"].as_str().unwrap();
+    let sheet = s.project.layouts.iter().find(|l| l.name == name).unwrap();
+    assert!(sheet.elements.len() > 6, "{}", sheet.elements.len());
+    assert!(s.run("khgis.autoLayout", &json!({"preset": "usgs"})).is_ok());
+    // Its colours washed pale, never darker.
+    let pale = crate::cmd::topo::tone("#3A7D44", -55.0);
+    let lum = |h: &str| {
+        u32::from_str_radix(&h[1..3], 16).unwrap() + u32::from_str_radix(&h[3..5], 16).unwrap() + u32::from_str_radix(&h[5..7], 16).unwrap()
+    };
+    assert!(lum(&pale) > lum("#3A7D44"), "{pale}");
+    assert_eq!(crate::cmd::topo::tone("#3A7D44", 0.0), "#3A7D44");
 }
 
 #[test]

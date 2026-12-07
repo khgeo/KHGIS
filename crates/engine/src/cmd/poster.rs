@@ -405,6 +405,15 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
         let image = base64::engine::general_purpose::STANDARD.encode(png);
         pg.add(json!({"kind": "picture", "image": image, "x": 0, "y": 0, "w": w, "h": h}))?;
     }
+    // The map floating over the sheet: a soft shadow under it to the south-east, in layers that
+    // fade out from its edge.
+    if st.float {
+        let (x, y, fw, fh) = (ox, ox, w - 2.0 * ox, h - 2.0 * ox);
+        for i in (1..=12).rev() {
+            let d = f64::from(i) * 0.45 * k;
+            pg.rect(x + d, y + d, fw, fh, &format!("#000000{:02X}", 4 + (12 - i)), "#00000000", 0.0)?;
+        }
+    }
     // The map across the sheet.
     let frame = pg.s.run("layout.addFrame", &json!({"layout": layout, "x": ox, "y": ox, "w": w - 2.0 * ox, "h": h - 2.0 * ox}))?;
     let frame_id = frame.get("element").cloned().unwrap_or(Value::Null);
