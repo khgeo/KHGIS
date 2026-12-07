@@ -73,7 +73,7 @@ const MAX_LAYOUT: u64 = 64 << 20;
 pub fn commands() -> Vec<C> {
     vec![
         C::new("layout.new", "New Layout", "Home › Project", new_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"name"?: string, "page"?: "letter"|"legal"|"tabloid"|"a5"|"a4"|"a3"|"a2"|"a1"|"a0", "orientation"?: "landscape"|"portrait", "width"?: mm, "height"?: mm, "template"?: "map" (frame, title, legend, north arrow, scale bar; the default)|"blank"}"#,
+            r#"{"name"?: string, "page"?: "letter"|"legal"|"tabloid"|"a5"|"a4"|"a3"|"a2"|"a1"|"a0", "orientation"?: "landscape"|"portrait", "width"?: mm, "height"?: mm (both given without a page: the page as given, upright or across; else landscape unless orientation says), "template"?: "map" (frame, title, legend, north arrow, scale bar; the default)|"blank"}"#,
         ),
         C::new("layout.publication", "New Publication Layout", "Publish › Layout", publication).inputs(publication_inputs).roles(&[]).effects(crate::policy::Effects::NONE).params(
             concat!(
@@ -759,8 +759,12 @@ fn frame_kind(s: &Session, map: &str, w: f64, shape: FrameShape) -> ElementKind 
 
 /// Creates a template and returns its addressable elements without changing the existing layout keys.
 pub(crate) fn new_layout(s: &mut Session, p: &Value) -> CmdResult {
+    // A page given as its width and height is kept as given (190 × 215 mm stays upright); a named
+    // page is landscape unless asked otherwise.
+    let exact = f(p, "width").is_some() && f(p, "height").is_some() && ps(p, "page").is_none();
+    let orientation = ps(p, "orientation").or(if exact { None } else { Some("landscape") });
     let (w, h) = page_size(
-        &json!({"page": ps(p, "page").unwrap_or("letter"), "orientation": ps(p, "orientation").unwrap_or("landscape"), "width": p.get("width"), "height": p.get("height")}),
+        &json!({"page": ps(p, "page").unwrap_or("letter"), "orientation": orientation, "width": p.get("width"), "height": p.get("height")}),
         None,
     )?;
     let given = super::within("name", "a layout's name", ps(p, "name").unwrap_or("Layout").trim(), super::MAX_NAME)?;

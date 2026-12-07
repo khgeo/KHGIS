@@ -132,7 +132,9 @@ fn layout_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     ui.separator();
-    menu_item(ui, app, "export", "Export as Image or PDF…", "ui.exportLayout", Value::Null);
+    menu_item(ui, app, "export_image", "Export as Image (PNG)…", "ui.exportLayout", json!({"format": "png"}));
+    menu_item(ui, app, "export_image", "Export as SVG…", "ui.exportLayout", json!({"format": "svg"}));
+    menu_item(ui, app, "export", "Export as PDF…", "ui.exportLayout", json!({"format": "pdf"}));
     menu_item(ui, app, "print", "Print…", "ui.printLayout", Value::Null);
     menu_item(ui, app, "save_layout", "Save Layout File…", "ui.saveLayout", Value::Null);
     ui.separator();
@@ -318,12 +320,20 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                     ("save", "Save Project", "ui.save"),
                     ("save_layout", "Save as Template (layout file)", "ui.saveLayout"),
                     ("print", "Print Layout", "ui.printLayout"),
-                    ("export_image", "Export as Image or PDF…", "ui.exportLayout"),
+                    ("export_image", "Export as Image (PNG)…", "ui.exportLayout"),
+                    ("export_image", "Export as SVG…", "ui.exportLayout"),
+                    ("export", "Export as PDF…", "ui.exportLayout"),
                     ("undo", "Undo", "edit.undo"),
                     ("redo", "Redo", "edit.redo"),
                 ] {
                     if tbtn(ui, icon, tip, enabled(app, id), false) {
-                        let _ = app.run_by_user(id, Value::Null);
+                        let p = match tip {
+                            "Export as Image (PNG)…" => json!({"format": "png"}),
+                            "Export as SVG…" => json!({"format": "svg"}),
+                            "Export as PDF…" => json!({"format": "pdf"}),
+                            _ => Value::Null,
+                        };
+                        let _ = app.run_by_user(id, p);
                     }
                 }
                 sep(ui, &t);

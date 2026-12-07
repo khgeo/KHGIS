@@ -67333,8 +67333,27 @@ fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
     let lay = s.project.layouts.iter().find(|x| x.name == "Bomb-soil dot map").expect("the layout");
     let page = serde_json::to_string(lay).unwrap();
     assert!(page.contains("Cambodia, soil fertility and American bombs dropped 1965-73") && page.contains("Soil fertility"));
-    assert!(page.contains("failed to explode"), "the original's callouts");
+    assert!(!page.contains("failed to explode"), "no callouts unless asked, as the printed original");
     assert!(s.project.maps.iter().any(|m| m.name == "Locator"), "the locator inset's map");
+    // The land tinted by fertility; the source layers hidden under it.
+    assert!(s.map().layer_by_name("Soil fertility (tint)").is_some());
+    assert!(!s.map().layer_by_name("soil_fertility_2003").unwrap().visible);
+    // The online version's callouts, asked for, stay on the page.
+    s.run("khgis.bombSoil", &json!({"callouts": "original"})).unwrap();
+    let lay = s.project.layouts.iter().find(|x| x.name == "Bomb-soil dot map").unwrap();
+    assert!(serde_json::to_string(lay).unwrap().contains("failed to explode"));
+    let pw = lay.width;
+    assert!(lay.height > lay.width, "upright, as given: {} × {}", lay.width, lay.height);
+    for e in &lay.elements {
+        assert!(e.x >= -0.01 && e.x + e.w <= pw + 0.01, "{} at {}..{} on a page {pw} wide", e.name, e.x, e.x + e.w);
+    }
+    // It draws: the page exports as a picture.
+    let dir = std::env::temp_dir().join(format!("rustgis-engine-bombsoil-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let png = dir.join("bomb_soil.png");
+    s.run("layout.export", &json!({"layout": "Bomb-soil dot map", "path": png, "dpi": 60})).unwrap();
+    assert!(std::fs::metadata(&png).unwrap().len() > 1000);
+    let _ = std::fs::remove_dir_all(&dir);
     // Run again: replaced, not doubled.
     s.run("khgis.bombSoil", &json!({"spacing": 20, "layout": false})).unwrap();
     assert_eq!(s.map().layers.iter().filter(|l| l.name == "Land").count(), 1);

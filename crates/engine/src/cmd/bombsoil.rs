@@ -26,7 +26,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub(crate) fn commands() -> Vec<C> {
     vec![
         C::new("khgis.bombSoil", "Bomb–Soil Dot Map", "Cambodia › Maps", bomb_soil).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "maxFactor"?: the largest dot across as a multiple of the spacing (default 2.4), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line; default the original's three), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
+            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "maxFactor"?: the largest dot across as a multiple of the spacing (default 2.4), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line), or "original" (the online version's three; default none, as the printed original), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
     ]
 }
 
@@ -36,13 +36,15 @@ pub const MOST_RECORDS: usize = 5_000_000;
 /// The plugin's palette: each class's fill and outline, the land, the water.
 const PALETTE: &[(&str, &str, &str)] =
     &[("Low", "#c9c6bf", "#8f8c86"), ("Medium", "#8fd4a9", "#3f9e6f"), ("High", "#1d6b52", "#0e3f30"), ("No data", "#e9e8e4", "#b5b3ae")];
+/// The land under each fertility class, as the original's: a pale tint of the dots' colour.
+const TINT: &[(&str, &str)] = &[("Low", "#e4e3e0"), ("Medium", "#d3ece1"), ("High", "#a9ccc6")];
 const LAND: &str = "#e3e2df";
-const WATER: &str = "#b9d6cd";
+const WATER: &str = "#a3c8c2";
 const MUTED: &str = "#555555";
 const TEXT: &str = "#1a1a1a";
 
 const DEFAULT_TITLE: &str = "Cambodia, soil fertility and American bombs dropped 1965-73";
-const DEFAULT_SIZE_TITLE: &str = "Estimated weight of\nbomb payloads in\narea, tonnes, '000";
+const DEFAULT_SIZE_TITLE: &str = "Estimated weight of bomb payloads\nin area, tonnes, '000";
 const DEFAULT_CALLOUTS: &str = "103.95, 12.75, -42, 6 | Fertile farmland in lightly\\nbombed areas is now\\nthe most productive\n\
 106.05, 11.55, 10, 3 | Many munitions that hit\\nsoft, fertile soil\\nfailed to explode\n\
 104.25, 10.75, 14, 24 | On hard, stony ground\\nmost bombs detonated";
@@ -327,12 +329,21 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     };
     let fert_field_name = fl.dataset.fields.get(fert_field).map(|f| f.name.clone()).unwrap_or_default();
     let mut fert = Shapes::new(spacing);
+    // The fertility again, in longitude and latitude, as the land's tint under the dots.
+    let mut tint: Vec<Value> = Vec::new();
     {
         let to_utm = fl.dataset.coord_crs().to(utm)?;
         for row in 0..fl.dataset.features.len() {
             let class = classify_fertility(&fl.dataset.features.value(row, fert_field).to_string());
             if let Some(g) = fl.dataset.features.geometry(row) {
                 fert.add(&to_utm.geometry(g), class);
+                if class != "No data"
+                    && let Ok(ll) = fl.dataset.geometry_to_lonlat(g)
+                {
+                    tint.push(
+                        json!({"type": "Feature", "properties": {"fert": class}, "geometry": rustgis_data::io::geometry_to_geojson(&ll)}),
+                    );
+                }
             }
         }
     }
@@ -495,7 +506,8 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
         if khmer { "ទម្ងន់គ្រាប់បែក × ជីជាតិដី" } else { "Bomb payload × soil fertility" };
     let land_name = if khmer { "ដីគោក" } else { "Land" };
     let water_name = if khmer { "ផ្ទៃទឹក" } else { "Water" };
-    for n in [dots_name, land_name, water_name] {
+    let tint_name = if khmer { "ជីជាតិដី (ពណ៌ផ្ទៃ)" } else { "Soil fertility (tint)" };
+    for n in [dots_name, land_name, water_name, tint_name] {
         if s.map().layer_by_name(n).is_some() {
             let _ = s.run("layer.remove", &json!({"layer": n}));
         }
@@ -526,6 +538,20 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
             }
         }
     }
+    // The land tinted by fertility, without lines, as the original: the dots' colour, pale.
+    if !tint.is_empty() {
+        let text = json!({"type": "FeatureCollection", "features": tint}).to_string();
+        s.run("layer.addDataText", &json!({"fileName": "fertility_tint.geojson", "text": text, "name": tint_name}))?;
+        s.run("layer.symbology", &json!({"layer": tint_name, "type": "unique", "field": "fert"}))?;
+        for (class, fill) in TINT {
+            let _ = s
+                .run("layer.classStyle", &json!({"layer": tint_name, "value": class, "color": fill, "outline": fill, "outlineWidth": 0.3}));
+        }
+    }
+    // The fertility and bombing layers themselves are drawn over by these: hidden.
+    for n in [fert_name.as_str(), bombs_name.as_str()] {
+        let _ = s.run("layer.visibility", &json!({"layer": n, "visible": false}));
+    }
     s.run("layer.symbology", &json!({"layer": dots_name, "type": "unique", "field": "fert"}))?;
     for (class, fill, line) in PALETTE {
         if counts.contains_key(class) {
@@ -555,8 +581,11 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     s.run("layer.referenceScale", &json!({"layer": dots_name, "scale": REFERENCE_SCALE}))?;
     // In the plugin's order: the dots over the water, over the land.
     let _ = s.run("layer.move", &json!({"layer": land_name, "to": 0}));
+    let _ = s.run("layer.move", &json!({"layer": tint_name, "to": 0}));
     let _ = s.run("layer.move", &json!({"layer": water_name, "to": 0}));
     let _ = s.run("layer.move", &json!({"layer": dots_name, "to": 0}));
+    // Plain white round the land, as the original: no neighbours, sea or grid.
+    let _ = s.run("map.basemap", &json!({"name": "blank", "color": "#FFFFFF"}));
     s.active_layer = s.map().layer_by_name(dots_name).map(|l| l.id);
     let _ = s.run("layer.zoomTo", &json!({"layer": land_name}));
     let heaviest = cells.first().map(|(t, n, _, ll, ..)| json!({"tonnesK": t / 1000.0, "lon": ll.x, "lat": ll.y, "records": n}));
@@ -581,7 +610,12 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
             title: p.get("title").and_then(Value::as_str).unwrap_or(DEFAULT_TITLE).to_string(),
             kicker: p.get("kicker").and_then(Value::as_str).unwrap_or("").to_string(),
             size_title: p.get("sizeTitle").and_then(Value::as_str).unwrap_or(DEFAULT_SIZE_TITLE).replace("\\n", "\n"),
-            callouts: parse_callouts(p.get("callouts").and_then(Value::as_str).unwrap_or(DEFAULT_CALLOUTS)),
+            // None by default, as the original; "original" for the three of the article's online version.
+            callouts: parse_callouts(match p.get("callouts").and_then(Value::as_str) {
+                Some("original") => DEFAULT_CALLOUTS,
+                Some(t) => t,
+                None => "",
+            }),
             source: p.get("source").and_then(Value::as_str).unwrap_or(SOURCE_NOTE).to_string(),
             legend: legend.clone(),
             max_val,
@@ -649,10 +683,34 @@ struct Page {
     pad: f64,
 }
 
-/// The plugin's print layout: the title with its rule, the fertility key, the nested-circle size
-/// key, the map, the callouts curving to their places, the locator inset and the sources.
+/// Where places fall on the page in a map frame: the map's centre in map units, map units a
+/// millimetre, and the frame's centre on the page (mm).
+struct Placer {
+    cm: Coord,
+    per_mm: f64,
+    fc: (f64, f64),
+}
+
+impl Placer {
+    /// For a frame (its rectangle in mm) showing `centre` (longitude, latitude) at 1:`scale`.
+    fn new(map: &rustgis_map::Map, centre: Coord, scale: f64, frame: (f64, f64, f64, f64)) -> Option<Placer> {
+        let cm = map.to_map(centre)?;
+        let per_mm = scale * 0.001 / map.ground_per_unit(cm).max(1e-9);
+        Some(Placer { cm, per_mm, fc: (frame.0 + frame.2 / 2.0, frame.1 + frame.3 / 2.0) })
+    }
+
+    fn at(&self, map: &rustgis_map::Map, lon: f64, lat: f64) -> Option<(f64, f64)> {
+        let q = map.to_map(Coord::new(lon, lat))?;
+        Some((self.fc.0 + (q.x - self.cm.x) / self.per_mm, self.fc.1 - (q.y - self.cm.y) / self.per_mm))
+    }
+}
+
+/// The print layout, after the original's: portrait, the title in two lines under its short
+/// rule, the fertility key (each class a pale box round its dot), the nested-circle size key with
+/// its leaders, the map edge to edge, the locator inset in the corner the land leaves empty, and
+/// the sources. Callouts, when given, stay on the page.
 fn build_layout(s: &mut Session, ext: rustgis_geom::Extent, pg: &Page, dots: &str) -> Result<String, String> {
-    let (pw, ph, m) = (190.0, 215.0, 8.0);
+    let (pw, ph, m) = (150.0, 250.0, 6.0);
     let main_map = s.map().name.clone();
     let name = "Bomb-soil dot map";
     if s.project.layouts.iter().any(|l| l.name == name) {
@@ -705,76 +763,90 @@ fn build_layout(s: &mut Session, ext: rustgis_geom::Extent, pg: &Page, dots: &st
         add(s, json!({"kind": "line", "x": x, "y": y, "w": w, "h": h, "dir": dir, "color": color, "width": (width_mm / 0.3528).max(0.3)}))?;
         Ok(())
     };
-    // ---- the header ----
-    text(s, &pg.kicker, 0.0, 4.0, pw, 5.0, 7.5, false, MUTED, "center")?;
+    // ---- the header: the short rule, the title in two lines ----
+    text(s, &pg.kicker, m, 1.5, pw - 2.0 * m, 4.0, 7.5, false, MUTED, "left")?;
     add(
         s,
-        json!({"kind": "rectangle", "x": m, "y": 12.8, "w": 7.0, "h": 0.4, "fill": format!("{TEXT}FF"), "color": "#00000000", "width": 0}),
+        json!({"kind": "rectangle", "x": m, "y": 6.0, "w": 9.0, "h": 0.5, "fill": format!("{TEXT}FF"), "color": "#00000000", "width": 0}),
     )?;
-    text(s, &pg.title, m, 14.0, pw - 2.0 * m, 7.0, 11.0, true, TEXT, "left")?;
-    // ---- the map ----
-    let (map_top, map_h) = (39.0, ph - 39.0 - 14.0);
-    let (fx, fw) = (m - 2.0, pw - 2.0 * m + 4.0);
+    text(s, &pg.title, m, 8.0, pw - 2.0 * m, 17.0, 15.0, true, TEXT, "left")?;
+    // ---- the fertility key: each class's dot in a pale box of its land's tint ----
+    let ky = 31.5;
+    text(s, "Soil fertility", m, ky - 2.6, 28.0, 6.0, 10.5, false, TEXT, "left")?;
+    let mut kx = m + 29.0;
+    for (class, fill, line) in PALETTE.iter().take(3) {
+        let tint = TINT.iter().find(|t| t.0 == *class).map_or(LAND, |t| t.1);
+        add(
+            s,
+            json!({"kind": "rectangle", "x": kx, "y": ky - 3.4, "w": 6.8, "h": 6.8, "fill": format!("{tint}FF"), "color": format!("{MUTED}FF"), "width": 0.5, "radius": 0.8}),
+        )?;
+        circle(s, kx + 3.4, ky, 3.8, &format!("{fill}FF"), &format!("{line}FF"), 0.25)?;
+        text(s, class, kx + 8.2, ky - 2.6, 22.0, 6.0, 10.5, false, TEXT, "left")?;
+        kx += 8.2 + 6.0 + 2.6 * class.len() as f64 + 4.0;
+    }
+    // ---- the map, edge to edge, the land at its top and the room below for the inset ----
+    let (map_top, map_bottom) = (55.0, ph - 4.0);
+    let map_h = map_bottom - map_top;
+    let (fx, fw) = (0.0, pw);
     let frame = s.run("layout.addFrame", &json!({"layout": layout, "x": fx, "y": map_top, "w": fw, "h": map_h}))?;
     let frame_id = frame.get("element").cloned().unwrap_or(Value::Null);
     let padded = rustgis_geom::Extent::new(ext.min_x - pg.pad, ext.min_y - pg.pad, ext.max_x + pg.pad, ext.max_y + pg.pad);
-    let (centre, scale) = rustgis_map::layout::fit_scale(s.map(), &padded, fw, map_h).ok_or("the land has no extent to fit")?;
+    let (mut centre, scale) = rustgis_map::layout::fit_scale(s.map(), &padded, fw, map_h).ok_or("the land has no extent to fit")?;
+    // Moved up: the land's top a little under the frame's.
+    if let Some(at) = Placer::new(s.map(), centre, scale, (fx, map_top, fw, map_h))
+        && let Some((_, top)) = at.at(s.map(), centre.x, padded.max_y)
+    {
+        let shift_mm = top - (map_top + 1.0);
+        if shift_mm > 0.0 {
+            let deg_per_mm = (padded.max_y - padded.min_y) / at.at(s.map(), centre.x, padded.min_y).map_or(1.0, |b| (b.1 - top).max(1e-6));
+            centre = Coord::new(centre.x, centre.y - shift_mm * deg_per_mm);
+        }
+    }
     s.run(
         "layout.update",
         &json!({"layout": layout, "element": frame_id, "scale": scale, "center": [centre.x, centre.y], "border": {"color": "#FFFFFF", "width": 0}}),
     )?;
     let mm_per_m = 1000.0 / scale;
-    let to_page = {
-        let map = s.map();
-        let cm = map.to_map(centre).ok_or("the land's centre isn't on the map")?;
-        let per_mm = scale * 0.001 / map.ground_per_unit(cm).max(1e-9);
-        let (fcx, fcy) = (fx + fw / 2.0, map_top + map_h / 2.0);
-        move |map: &rustgis_map::Map, lon: f64, lat: f64| -> Option<(f64, f64)> {
-            let q = map.to_map(Coord::new(lon, lat))?;
-            Some((fcx + (q.x - cm.x) / per_mm, fcy - (q.y - cm.y) / per_mm))
-        }
-    };
-    // ---- the fertility key ----
-    let ky = 31.0;
-    text(s, "Soil fertility", m, ky - 2.2, 22.0, 4.5, 8.0, false, TEXT, "left")?;
-    let mut kx = m + 21.0;
-    for (class, fill, line) in PALETTE.iter().take(3) {
-        circle(s, kx + 1.6, ky, 3.2, &format!("{fill}FF"), &format!("{line}FF"), 0.25)?;
-        text(s, class, kx + 4.2, ky - 2.2, 18.0, 4.5, 8.0, false, MUTED, "left")?;
-        kx += 21.0;
-    }
-    // ---- the nested-circle size key, true to the map's scale ----
+    let to_page = Placer::new(s.map(), centre, scale, (fx, map_top, fw, map_h)).ok_or("the land's centre isn't on the map")?;
+    let land_bottom = to_page.at(s.map(), ext.center().x, ext.min_y).map_or(map_bottom - 60.0, |p| p.1);
+    // ---- the nested-circle size key, true to the map's scale, its leaders to a column ----
     let diam: Vec<(f64, f64)> = pg.legend.iter().map(|v| (*v, dot_size(*v, pg.max_val, pg.min_m, pg.max_m) * mm_per_m)).collect();
     let big = diam.iter().map(|d| d.1).fold(5.0_f64, f64::max);
-    let sx = pw * 0.52;
-    text(s, &pg.size_title, sx, 24.0, 40.0, 11.0, 8.0, false, MUTED, "left")?;
-    let base_y = 35.0;
-    let cx = sx + 44.0 + big / 2.0;
-    let tick_x = cx + big / 2.0 + 3.0;
+    text(s, &pg.size_title, m, 40.0, 68.0, 12.0, 10.5, false, TEXT, "left")?;
+    let base_y = 51.5;
+    let cx = m + 74.0 + big / 2.0;
+    let label_x = cx + big / 2.0 + 7.0;
     let mut items = diam.clone();
     items.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut last: Option<f64> = None;
     for (v, d) in items {
         let top = base_y - d;
         let ly = match last {
-            Some(l) if top < l + 3.4 => l + 3.4,
+            Some(l) if top < l + 3.6 => l + 3.6,
             _ => top,
         };
         last = Some(ly);
-        circle(s, cx, base_y - d / 2.0, d, "#FFFFFF00", &format!("{MUTED}FF"), 0.2)?;
-        segment(s, (cx, top), (tick_x, top), &format!("{MUTED}FF"), 0.15)?;
-        segment(s, (tick_x, top), (tick_x + 1.2, ly), &format!("{MUTED}FF"), 0.15)?;
-        text(s, &format!("{v}"), tick_x + 2.0, ly - 1.8, 12.0, 3.6, 7.0, false, MUTED, "left")?;
+        circle(s, cx, base_y - d / 2.0, d, "#FFFFFF00", &format!("{TEXT}FF"), 0.2)?;
+        if (ly - top).abs() < 0.05 {
+            segment(s, (cx, top), (label_x - 0.6, top), &format!("{TEXT}FF"), 0.15)?;
+        } else {
+            segment(s, (cx, top), (label_x - 2.0, top), &format!("{TEXT}FF"), 0.15)?;
+            segment(s, (label_x - 2.0, top), (label_x - 0.6, ly), &format!("{TEXT}FF"), 0.15)?;
+        }
+        let shown = if v.fract() == 0.0 { format!("{v:.0}") } else { format!("{v}") };
+        text(s, &shown, label_x, ly - 2.3, 16.0, 4.6, 10.0, false, TEXT, "left")?;
     }
-    // ---- the callouts: each text off to the side, a curve back to its place ----
+    // ---- callouts, when given: each text off to the side, kept on the page ----
     for (lon, lat, dx, dy, caption) in &pg.callouts {
-        let Some((px, py)) = to_page(s.map(), *lon, *lat) else { continue };
+        let Some((px, py)) = to_page.at(s.map(), *lon, *lat) else { continue };
         let lines = caption.lines().count().max(1) as f64;
         let (lw, lh) = (34.0, 3.6 * lines);
-        let (lx, ly) = (px + dx, py + dy);
+        let (lx, ly) = (px + dx, (py + dy).clamp(map_top + lh / 2.0, map_bottom - lh / 2.0 - 1.0));
         let (tx, end, align) = if *dx < 0.0 { (lx - lw, (lx + 0.8, ly), "right") } else { (lx, (lx - 0.8, ly), "left") };
+        // Kept inside the page's margins, the curve following it.
+        let tx = tx.clamp(m, pw - m - lw);
+        let end = if *dx < 0.0 { (tx + lw + 0.8, end.1) } else { (tx - 0.8, end.1) };
         text(s, caption, tx, ly - lh / 2.0, lw, lh + 1.0, 7.5, false, TEXT, align)?;
-        // Leaving the dot upright and arriving level, as the plugin's quadratic curve.
         let ctrl = (px, ly);
         let pts: Vec<(f64, f64)> = (0..=8)
             .map(|i| {
@@ -789,9 +861,10 @@ fn build_layout(s: &mut Session, ext: rustgis_geom::Extent, pg: &Page, dots: &st
             }
         }
     }
-    // ---- the locator inset ----
-    let (iw, ih) = (38.0, 46.0);
-    let (ix, iy) = (pw - m - iw, ph - 14.0 - ih - 2.0);
+    // ---- the locator inset, in the corner the land leaves empty, with the countries named ----
+    // Under the land's south-east, as the original: its top a little above the land's bottom.
+    let (iw, ih) = (54.0, 62.0);
+    let (ix, iy) = (pw - m - iw, (land_bottom - 16.0).clamp(map_top + 20.0, map_bottom - ih - 2.0));
     let locator = "Locator";
     if !s.project.maps.iter().any(|mp| mp.name == locator) {
         s.run("map.new", &json!({"name": locator}))?;
@@ -806,19 +879,48 @@ fn build_layout(s: &mut Session, ext: rustgis_geom::Extent, pg: &Page, dots: &st
     }
     let inset = s.run("layout.addFrame", &json!({"layout": layout, "map": locator, "x": ix, "y": iy, "w": iw, "h": ih}))?;
     let inset_id = inset.get("element").cloned().unwrap_or(Value::Null);
-    let wide = rustgis_geom::Extent::new(
-        ext.center().x - ext.width() * 2.1,
-        ext.center().y - ext.height() * 2.1,
-        ext.center().x + ext.width() * 2.1,
-        ext.center().y + ext.height() * 2.1,
-    );
+    // Cambodia low in the inset, as the original: China at its top, Vietnam below.
+    let (cxl, cyl) = (ext.center().x + 0.5, ext.center().y + 4.5);
+    let half = ext.width().max(ext.height()) * 2.0;
+    let wide = rustgis_geom::Extent::new(cxl - half, cyl - half, cxl + half, cyl + half);
     let (ic, iscale) = rustgis_map::layout::fit_scale(s.map(), &wide, iw, ih).ok_or("the inset has no extent")?;
     s.run(
         "layout.update",
-        &json!({"layout": layout, "element": inset_id, "scale": iscale, "center": [ic.x, ic.y], "border": {"color": "#b0b0b0", "width": 0.57}}),
+        &json!({"layout": layout, "element": inset_id, "scale": iscale, "center": [ic.x, ic.y], "border": {"color": "#8a8a8a", "width": 0.57}}),
     )?;
-    // ---- the sources ----
-    text(s, &pg.source, m, ph - 11.0, pw - 2.0 * m, 9.0, 6.0, false, MUTED, "left")?;
+    if let Some(place) = Placer::new(s.map(), ic, iscale, (ix, iy, iw, ih)) {
+        for (label, lon, lat, bold) in [
+            ("CHINA", 109.0, 23.2, false),
+            ("LAOS", 102.4, 19.6, false),
+            ("THAILAND", 101.0, 15.6, false),
+            ("CAMBODIA", 104.4, 12.2, true),
+            ("VIETNAM", 106.4, 9.5, false),
+        ] {
+            let Some((x, y)) = place.at(s.map(), lon, lat) else { continue };
+            let w = 2.3 * label.len() as f64;
+            if x - w / 2.0 < ix + 1.0 || x + w / 2.0 > ix + iw - 1.0 || y < iy + 2.0 || y > iy + ih - 3.0 {
+                continue;
+            }
+            text(s, label, x - w / 2.0, y - 2.0, w, 4.0, 7.0, bold, if bold { TEXT } else { MUTED }, "center")?;
+        }
+    }
+    // ---- the page cut to what it holds: the inset's foot, or the sources under the land ----
+    let foot = (iy + ih + 3.0).max(land_bottom + 16.0).min(ph);
+    if foot < ph - 1.0 {
+        let frame_h = foot - 2.0 - map_top;
+        // The frame shortened from below, the map kept where it was on the page.
+        let up_mm = (map_h - frame_h) / 2.0;
+        if let Some(at) = Placer::new(s.map(), centre, scale, (fx, map_top, fw, map_h))
+            && let (Some(a), Some(b)) = (at.at(s.map(), centre.x, padded.max_y), at.at(s.map(), centre.x, padded.min_y))
+        {
+            let deg_per_mm = (padded.max_y - padded.min_y) / (b.1 - a.1).max(1e-6);
+            let c = Coord::new(centre.x, centre.y + up_mm * deg_per_mm);
+            s.run("layout.update", &json!({"layout": layout, "element": frame_id, "h": frame_h, "center": [c.x, c.y]}))?;
+        }
+        s.run("layout.page", &json!({"layout": layout, "width": pw, "height": foot}))?;
+    }
+    // ---- the sources, left of the inset ----
+    text(s, &pg.source, m, foot - 11.5, ix - 2.0 * m, 9.0, 5.5, false, MUTED, "left")?;
     let _ = dots;
     Ok(layout)
 }
