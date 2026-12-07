@@ -4200,6 +4200,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         }
     }
     north_arrow(p, rect, t, bearing, pitch);
+    light_switch(app, ui, p, rect, t);
     crate::xray::paint(app, p, rect, t);
     // Attribution.
     let att = attribution(app.session.map(), &app.map.attribution);
@@ -4399,6 +4400,51 @@ fn scale_bar(app: &RustGisApp, p: &egui::Painter, rect: Rect, t: &Tokens) {
         regular(10.5),
         t.text,
     );
+}
+
+/// Dawn, Day, Dusk and Night beside the north arrow while the basemap is a KHGIS map style that
+/// takes a light: a click changes the light (`map.styleBasemap`).
+fn light_switch(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &Tokens) {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LIGHTS};
+    let now = app
+        .session
+        .map()
+        .tiles
+        .iter()
+        .find(|l| !l.overlay && l.draws())
+        .and_then(|l| khgis_styles::parse(&l.url))
+        .and_then(|(_, light, _)| light);
+    let Some(now) = now else { return };
+    // Too narrow a map keeps its corner for the map.
+    if rect.width() < 360.0 {
+        return;
+    }
+    let font = regular(12.5);
+    let names: Vec<(&str, std::sync::Arc<egui::Galley>)> =
+        LIGHTS.iter().map(|(id, name)| (*id, p.layout_no_wrap(tl!(name).to_string(), font.clone(), t.text))).collect();
+    let (pad, gap) = (10.0, 2.0);
+    let width: f32 = names.iter().map(|(_, g)| g.size().x + 2.0 * pad).sum::<f32>() + gap * (names.len() as f32 - 1.0) + 8.0;
+    let arrow = north_arrow_rect(rect);
+    let bar = Rect::from_min_size(pos2(arrow.max.x + 10.0, arrow.center().y - 15.0), vec2(width, 30.0));
+    p.rect_filled(bar, CornerRadius::same(8), t.ribbon.gamma_multiply(0.95));
+    p.rect_stroke(bar, CornerRadius::same(8), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let mut x = bar.min.x + 4.0;
+    for (id, g) in names {
+        let seg = Rect::from_min_size(pos2(x, bar.min.y + 3.0), vec2(g.size().x + 2.0 * pad, 24.0));
+        x = seg.max.x + gap;
+        let resp = ui.interact(seg, egui::Id::unique(("map_light", id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let on = id == now;
+        if on {
+            p.rect_filled(seg, CornerRadius::same(6), t.accent);
+        } else if resp.hovered() {
+            p.rect_filled(seg, CornerRadius::same(6), t.accent.gamma_multiply(0.18));
+        }
+        let color = if on { Color32::WHITE } else { t.text };
+        p.galley_with_override_text_color(seg.center() - g.size() / 2.0, g, color);
+        if resp.clicked() && !on {
+            let _ = app.run("map.styleBasemap", json!({"light": id}));
+        }
+    }
 }
 
 /// The shortest map with room for the north arrow (top left, to 51 points down) and the scale
