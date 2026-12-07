@@ -8744,11 +8744,12 @@ pub(crate) fn raster_symbology(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: 
     if !palette && matches!(style.renderer, RasterRenderer::Stretch { .. } | RasterRenderer::ShadedRelief { .. }) {
         ui.horizontal(|ui| {
             let input_label = ui.label(tl!("Relief look"));
-            let current = style.renderer.ramp().map(|r| r.name().to_string());
-            let shown = rustgis_engine::cmd::raster::RELIEF_LOOKS
-                .iter()
-                .find(|(_, n, _)| current.as_deref() == Some(*n))
-                .map_or_else(|| tl!("Choose a look…").to_string(), |(_, n, _)| tl!(n).to_string());
+            let current = style
+                .look
+                .as_deref()
+                .and_then(|id| rustgis_engine::cmd::raster::RELIEF_LOOKS.iter().find(|(i, _, _)| *i == id))
+                .map(|(_, n, _)| n.to_string());
+            let shown = current.as_deref().map_or_else(|| tl!("Choose a look…").to_string(), |n| tl!(n).to_string());
             egui::ComboBox::from_id_salt("raster_relief_look")
                 .selected_text(shown)
                 .width(190.0)

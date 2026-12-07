@@ -199,6 +199,7 @@ khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? 
 khgis.bombSoil bombs? weight? unit? date? from? to? fertility? fertField? boundary? spacing? mode? minTonnes? outliers? maxFactor? minFactor? legend? layout? title? kicker? sizeTitle? callouts? source? lang?
 khgis.geology lang?
 khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? plinth? lang?
+khgis.insideCambodia layer? province? lang?
 khgis.loadArea province district? themes? lang?
 khgis.recipe id distance? lang?
 khgis.sheetIndex series? bbox? lang?

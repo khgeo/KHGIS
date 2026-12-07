@@ -1133,7 +1133,7 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 30] = [
     (
         "raised-lake",
         "Raised Lake",
-        r##"{"type":"stretch","ramp":["#9C88C8","#A7C889","#D8E3A5","#EEF0C8"],"contours":{"lines":12,"width":1.3,"light":"#F4F8EE","shadow":"#3C5A3A"}}"##,
+        r##"{"type":"stretch","ramp":["#9C88C8@0","#9C88C8@0.004","#B3CF95@0.012","#D8E3A5@0.45","#EEF0C8@1"],"contours":{"lines":12,"width":1.3,"light":"#F4F8EE","shadow":"#3C5A3A"}}"##,
     ),
     ("yellow-relief", "Yellow Relief", r##"{"type":"shadedRelief","ramp":["#FFF5A6","#EBCB55"],"light":{"ambient":0.35},"tint":"swiss"}"##),
     (
@@ -1200,8 +1200,15 @@ fn relief_look(s: &mut Session, p: &Value) -> CmdResult {
     }
     s.run("raster.symbology", &sym)?;
     if let Some(stops) = recipe["ramp"].as_array() {
-        let colours: Vec<(Option<f64>, rustgis_map::Rgba)> =
-            stops.iter().filter_map(|c| c.as_str().and_then(rustgis_map::Rgba::from_hex)).map(|c| (None, c)).collect();
+        // A stop is a colour, or a colour at a place on the ramp ("#RRGGBB@0.02").
+        let colours: Vec<(Option<f64>, rustgis_map::Rgba)> = stops
+            .iter()
+            .filter_map(Value::as_str)
+            .filter_map(|c| match c.split_once('@') {
+                Some((hex, at)) => Some((Some(at.trim().parse::<f64>().ok()?), rustgis_map::Rgba::from_hex(hex.trim())?)),
+                None => Some((None, rustgis_map::Rgba::from_hex(c)?)),
+            })
+            .collect();
         let ramp = rustgis_map::color::CustomRamp::new(name, rustgis_map::color::RampKind::Sequential, colours)?;
         with(s, &json!({"layer": layer}), |rl, _| {
             match &mut rl.style.renderer {
@@ -1231,6 +1238,10 @@ fn relief_look(s: &mut Session, p: &Value) -> CmdResult {
         }
     }
     let out = s.run("raster.reliefStyle", &style)?;
+    with(s, &json!({"layer": layer}), |rl, _| {
+        rl.style.look = Some((*id).to_string());
+        Ok(())
+    })?;
     Ok(json!({"look": id, "name": name, "style": out}))
 }
 
@@ -1364,6 +1375,8 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
         s.run("raster.symbology", &json!({"layer": id, "type": "shadedRelief"}))?;
     }
     with(s, &json!({"layer": id}), |rl, _| {
+        // A part changed: no longer the look as it was given.
+        rl.style.look = None;
         if let Some(t) = tint {
             rl.style.relief_tint = t;
         }
@@ -1402,6 +1415,8 @@ fn symbology(s: &mut Session, p: &Value) -> CmdResult {
     let bnd = band(p, "band", &r)?;
     let was = relief_band(s, id);
     with(s, p, |rl, r| {
+        // A part changed: no longer a relief look as it was given.
+        rl.style.look = None;
         let cur_band = rl.style.renderer.bands().first().copied().unwrap_or(0);
         let bi = bnd.unwrap_or(cur_band).min(r.band_count().saturating_sub(1));
         let cur_ramp = rl.style.renderer.ramp();
@@ -1516,6 +1531,22 @@ fn symbology(s: &mut Session, p: &Value) -> CmdResult {
     })?;
     if relief_band(s, id) != was {
         relief_notice(s, id, &r);
+    }
+    // The browser works a large raster's cast shadows and sky out on a coarser grid: said.
+    let lit = s
+        .map()
+        .layer(id)
+        .and_then(|l| l.raster.as_ref())
+        .is_some_and(|rl| matches!(rl.style.renderer, RasterRenderer::ShadedRelief { shadow, sky, .. } if shadow > 0.0 || sky > 0.0));
+    if cfg!(target_arch = "wasm32")
+        && lit
+        && let Some((step, cw, ch)) = rustgis_map::shadow::browser_grid(r.width, r.height)
+    {
+        let name = s.map().layer(id).map(|l| l.name.clone()).unwrap_or_default();
+        s.notify(
+            format!("{name}: its cast shadows and sky light are worked out on a {cw} × {ch} grid in the browser (one value for every {step} × {step} cells), then smoothed over the cells"),
+            false,
+        );
     }
     Ok(Value::Null)
 }

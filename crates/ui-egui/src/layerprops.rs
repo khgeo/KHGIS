@@ -798,6 +798,10 @@ fn mask_row(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
                 if ui.selectable_label(unmasked, none).clicked() && !unmasked {
                     run(app, "layer.mask", json!({"layer": l.id, "mask": null}));
                 }
+                // Cambodia's national boundary, added when the map hasn't it (KHGIS's own).
+                if ui.selectable_label(false, tl!("Inside Cambodia (national boundary)")).clicked() {
+                    run(app, "khgis.insideCambodia", json!({"layer": l.id, "lang": crate::khdata::lang()}));
+                }
                 for n in &choices {
                     let on = l.mask.as_deref() == Some(n.as_str());
                     if ui.selectable_label(on, n.as_str()).clicked() && !on {

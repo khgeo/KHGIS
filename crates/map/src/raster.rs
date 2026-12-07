@@ -1046,13 +1046,6 @@ impl RasterLayer {
         if self.reads_in_place() && r.overview.is_some_and(|(w, _)| w > r.width) {
             return CastShadows::Unavailable(format!("{not_drawn}: it is read in place, and only its overview is held"));
         }
-        let cells = r.width as usize * r.height as usize;
-        if cfg!(target_arch = "wasm32") && cells > crate::shadow::MAX_BROWSER_CELLS {
-            return CastShadows::Unavailable(format!(
-                "{not_drawn}: in the browser it is worked out for rasters of at most {} cells, and it has {cells}",
-                crate::shadow::MAX_BROWSER_CELLS
-            ));
-        }
         let key = LightKey { band, grid, z_factor, mask: self.style.mask.clone() };
         let mut start = None;
         let work = {
@@ -1303,11 +1296,25 @@ fn start_light(r: Arc<Raster>, key: LightKey, work: Arc<LightWork>) {
     let run = move || {
         drop(LIGHT_HOLD.read().unwrap_or_else(|e| e.into_inner()));
         let threads = rustgis_data::threads::max();
-        let traced = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match key.grid {
-            Grid::Shadows { azimuth, altitude, soft_edge } => {
-                crate::shadow::light(&r, key.band, &key.mask, azimuth, altitude, soft_edge, key.z_factor, threads, &work.stop)
+        // The browser, with one thread, works a large raster out on a coarser grid and spreads it
+        // back over the cells (said when the shadows or sky are turned on).
+        let coarse = if cfg!(target_arch = "wasm32") { crate::shadow::browser_grid(r.width, r.height) } else { None };
+        let traced = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let small = coarse.and_then(|(step, _, _)| crate::shadow::coarse(&r, key.band, step).map(|c| (step, c)));
+            let (on, band) = match &small {
+                Some((_, c)) => (c, 0),
+                None => (&*r, key.band),
+            };
+            let grid = match key.grid {
+                Grid::Shadows { azimuth, altitude, soft_edge } => {
+                    crate::shadow::light(on, band, &key.mask, azimuth, altitude, soft_edge, key.z_factor, threads, &work.stop)
+                }
+                Grid::Sky => crate::shadow::sky(on, band, &key.mask, key.z_factor, threads, &work.stop),
+            };
+            match small {
+                Some((step, c)) => grid.map(|g| crate::shadow::spread(&g, c.width as usize, step, r.width, r.height)),
+                None => grid,
             }
-            Grid::Sky => crate::shadow::sky(&r, key.band, &key.mask, key.z_factor, threads, &work.stop),
         }));
         let not_drawn = key.grid.not_drawn();
         match traced {
@@ -1996,6 +2003,10 @@ pub struct RasterStyle {
     /// cubes). None, the default: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen: Option<Screen>,
+    /// The relief look (`raster.reliefLook`'s id) the style was last given whole: shown as chosen
+    /// until a part of the style is changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
 }
 
 /// How a [`Screen`] prints the picture.
@@ -2324,6 +2335,7 @@ impl RasterStyle {
             relief_tint: None,
             contours: None,
             screen: None,
+            look: None,
         }
     }
 
@@ -2367,6 +2379,7 @@ impl RasterStyle {
             relief_tint: None,
             contours: None,
             screen: None,
+            look: None,
         }
     }
 

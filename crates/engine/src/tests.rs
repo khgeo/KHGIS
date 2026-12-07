@@ -47972,9 +47972,9 @@ fn text_elements_say_what_runs_off_the_page() {
         let (_, edge, _) = said(&mut s, "layout.update", json!({"element": id, key: back}));
         assert!(edge.is_empty(), "{key} back inside: {edge:?}");
     }
-    // Moved on, still past the edge: told again, once a command; both places given: once.
+    // Moved on, still past the edge (a drag's many moves): told once, not again while it stays off.
     assert_eq!(said(&mut s, "layout.update", json!({"element": id, "x": 118})).1.len(), 1);
-    assert_eq!(said(&mut s, "layout.update", json!({"element": id, "x": 119, "y": 41})).1, vec![off(&s, id)]);
+    assert!(said(&mut s, "layout.update", json!({"element": id, "x": 119, "y": 41})).1.is_empty(), "still off: not told again");
     assert!(said(&mut s, "layout.update", json!({"element": id, "x": 10, "y": 40})).1.is_empty());
     // Turned about its box's centre: inside the page nothing, across its edge told.
     assert!(said(&mut s, "layout.update", json!({"element": id, "rotation": 90})).1.is_empty());
@@ -48007,6 +48007,7 @@ fn text_elements_say_what_runs_off_the_page() {
         said(&mut s, "layout.addElement", json!({"kind":"rectangle", "x":10, "y":10, "w":20, "h":20})).0["element"].as_u64().unwrap();
     assert!(said(&mut s, "layout.update", json!({"element": rect, "x": 118})).1.is_empty());
     // A place or size no page holds is held to its limits: told once, no panic.
+    said(&mut s, "layout.update", json!({"element": cut, "x": 10, "w": 30}));
     let (_, edge, _) = said(&mut s, "layout.update", json!({"element": cut, "x": 1e300, "y": -1e300}));
     assert_eq!(edge.len(), 1, "{edge:?}");
     s.notices.clear();

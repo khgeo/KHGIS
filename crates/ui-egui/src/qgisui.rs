@@ -765,6 +765,10 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
             menu_item(ui, app, "new_layout", label, "khgis.autoLayout", json!({"preset": style, "lang": lang()}));
         }
     });
+    // The layer chosen in the Layers panel, see-through outside the country.
+    if app.session.active_layer.is_some() {
+        menu_item(ui, app, "cambodia", "Show the Selected Layer Only Inside Cambodia", "khgis.insideCambodia", json!({"lang": lang()}));
+    }
     // Contours of the raster chosen in the Layers panel.
     let raster = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
     if let Some(dem) = raster {
