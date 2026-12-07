@@ -201,6 +201,8 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("shaded-relief-terrain-type", command_sets_terrain_type),
     ("shaded-relief-flats", command_sets_flats),
     ("shaded-relief-neutral", command_sets_neutral),
+    ("fill-tiling", command_sets_tiling_fill),
+    ("raster-screen-shapes", command_sets_screen_shape),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -222,6 +224,54 @@ fn command_sets_flats(id: &str, params: &Value) -> bool {
 
 /// A saved `raster.symbology` that draws a Shaded Relief's light on mid grey for an Overlay
 /// blend (3D Relief): an older reader would draw it on white, washing out the map under it.
+/// A saved `layer.fillLayers` with a geometric tiling (hexagons, cubes, cells): an older reader
+/// refuses the pattern.
+fn command_sets_tiling_fill(id: &str, params: &Value) -> bool {
+    match id {
+        "layer.fillLayers" => params
+            .get("fills")
+            .and_then(Value::as_array)
+            .is_some_and(|l| l.iter().any(|f| f.get("pattern").and_then(Value::as_str).is_some_and(|p| p.eq_ignore_ascii_case("tiling")))),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_tiling_fill)),
+        _ => false,
+    }
+}
+
+/// A saved `raster.reliefStyle` or `raster.reliefLook` printing through a hexagon or cell screen
+/// (hexagon halftone, honeycomb lines, hexagon mosaic, cube lines, stained glass): an older
+/// reader refuses the screen, or the look.
+fn command_sets_screen_shape(id: &str, params: &Value) -> bool {
+    let shaped = |t: &str| rustgis_map::raster::ScreenKind::from_code(t).is_some_and(screen_is_shaped);
+    match id {
+        "raster.reliefStyle" => params.get("screen").and_then(|s| s.get("type")).and_then(Value::as_str).is_some_and(shaped),
+        "raster.reliefLook" => params.get("look").and_then(Value::as_str).is_some_and(|want| {
+            crate::cmd::raster::RELIEF_LOOKS.iter().any(|(i, n, recipe)| {
+                (i.eq_ignore_ascii_case(want.trim()) || n.eq_ignore_ascii_case(want.trim()))
+                    && serde_json::from_str::<Value>(recipe)
+                        .ok()
+                        .and_then(|r| r.get("screen").and_then(|s| s.get("type")).and_then(Value::as_str).map(shaped))
+                        .unwrap_or(false)
+            })
+        }),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_sets_screen_shape)),
+        _ => false,
+    }
+}
+
+/// Whether a screen is one of the hexagon or cell screens added after the first three.
+fn screen_is_shaped(kind: rustgis_map::raster::ScreenKind) -> bool {
+    !matches!(
+        kind,
+        rustgis_map::raster::ScreenKind::Halftone | rustgis_map::raster::ScreenKind::Hatch | rustgis_map::raster::ScreenKind::Hexagons
+    )
+}
+
+/// Whether a layer prints through a hexagon or cell screen ([`screen_is_shaped`]): an older reader
+/// couldn't read its style.
+fn sets_screen_shape(layer: &Layer) -> bool {
+    layer.raster.as_ref().and_then(|r| r.style.screen).is_some_and(|s| screen_is_shaped(s.kind))
+}
+
 fn command_sets_neutral(id: &str, params: &Value) -> bool {
     match id {
         "raster.symbology" => {
@@ -1380,6 +1430,9 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         (sets_flats(layer), "shaded-relief-flats"),
         (sets_generalize(layer), "shaded-relief-generalize"),
         (sets_neutral(layer), "shaded-relief-neutral"),
+        // A geometric tiling fill: an older reader would leave it out and save the layer so.
+        (layer.has_tiling_fills(), "fill-tiling"),
+        (sets_screen_shape(layer), "raster-screen-shapes"),
         (layer.size_by.is_some(), super::SIZE_BY_CAPABILITY),
         (layer.has_picture_markers(), "picture-markers"),
         (layer.any_picture(svg_picture), "svg-markers"),
@@ -1421,8 +1474,10 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (false, false, false, false, false, false, false);
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
-    let mut neutral = false;
+    let (mut neutral, mut tiling, mut screens) = (false, false, false);
     for map in maps {
+        tiling |= map.layers.iter().any(Layer::has_tiling_fills);
+        screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
         // A blank basemap's paper colour (#2532), which an older reader would draw and save white.
         paper |= map.paper.is_some();
@@ -1493,6 +1548,8 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (flats, "shaded-relief-flats"),
         (generalize, "shaded-relief-generalize"),
         (neutral, "shaded-relief-neutral"),
+        (tiling, "fill-tiling"),
+        (screens, "raster-screen-shapes"),
         (legends, "normalized-legend-urls"),
         (sized, super::SIZE_BY_CAPABILITY),
         (pictures, "picture-markers"),

@@ -2593,6 +2593,46 @@ fn an_export_says_what_its_whole_read_did_to_dates() {
     assert!(crate::cmd::share::read_date_notes("out.geojson", "Sites", &rustgis_map::Unreadable::default()).is_empty());
 }
 
+/// A geometric tiling fill (hexagons, cubes, cells, …) is kept with its tiling, size, width and
+/// turn, held within range, said needed by the project (an older reader would drop it), and an
+/// unknown tiling is refused with the ones there are.
+#[test]
+fn tiling_fills_are_kept_and_say_the_project_needs_them() {
+    use rustgis_map::fills::{FillPattern, Tiling};
+    let mut s = world();
+    let requires = |s: &Session| serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    assert!(!requires(&s).as_array().is_some_and(|r| r.contains(&json!("fill-tiling"))));
+    for (_, id, _) in Tiling::ALL {
+        let fills = json!([{"color": "#2C4E9C", "pattern": "tiling", "tiling": id, "size": 6, "width": 0.5, "angle": 30}]);
+        s.run("layer.fillLayers", &json!({"layer": "Countries", "fills": fills})).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let f = s.map().layer_by_name("Countries").unwrap().fill_layers.clone();
+        assert_eq!(f[0].pattern, FillPattern::Tiling { tiling: Tiling::from_id(id).unwrap(), size: 6.0, width: 0.5, angle: 30.0 }, "{id}");
+    }
+    assert!(requires(&s).as_array().is_some_and(|r| r.contains(&json!("fill-tiling"))), "{}", requires(&s));
+    // Reopened, the same.
+    let text = serde_json::to_string(&s.project).unwrap();
+    let reopened = Session::new(serde_json::from_str(&text).unwrap());
+    assert_eq!(reopened.map().layer_by_name("Countries").unwrap().fill_layers, s.map().layer_by_name("Countries").unwrap().fill_layers);
+    // Held within range: a tile at least MIN_TILE, its turn within a turn.
+    s.run("layer.fillLayers", &json!({"layer": "Countries", "fills": [{"pattern": "tiling", "size": 0.1, "width": 1e9, "angle": -90}]}))
+        .unwrap();
+    let f = s.map().layer_by_name("Countries").unwrap().fill_layers.clone();
+    assert_eq!(
+        f[0].pattern,
+        FillPattern::Tiling {
+            tiling: Tiling::HexGrid,
+            size: rustgis_map::fills::MIN_TILE,
+            width: rustgis_map::fills::MAX_HATCH_WIDTH,
+            angle: 270.0
+        }
+    );
+    let e = s.run("layer.fillLayers", &json!({"layer": "Countries", "fills": [{"pattern": "tiling", "tiling": "penrose"}]})).unwrap_err();
+    assert!(e.contains("unknown tiling 'penrose'") && e.contains("asanoha"), "{e}");
+    // Back to the symbol's fill: needed no more.
+    s.run("layer.fillLayers", &json!({"layer": "Countries", "fills": []})).unwrap();
+    assert!(!requires(&s).as_array().is_some_and(|r| r.contains(&json!("fill-tiling"))));
+}
+
 /// A polygon layer stacks fills (a colour, hatch lines, markers on a grid), for the layer or a
 /// class of its own; junk is refused and numbers held within range; each change undoes, and the
 /// project keeps them (a layer without them saves as before).
@@ -8007,7 +8047,7 @@ fn every_relief_look_applies_and_draws_its_own() {
     let id = s.map().layers.first().map(|l| l.id).unwrap();
     s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
     let listed = s.run("raster.reliefLook", &json!({})).unwrap();
-    assert_eq!(listed["looks"].as_array().map(Vec::len), Some(30));
+    assert_eq!(listed["looks"].as_array().map(Vec::len), Some(crate::cmd::raster::RELIEF_LOOKS.len()));
     let dir = std::env::temp_dir().join(format!("rustgis-relief-looks-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut pictures = std::collections::HashSet::new();
@@ -8028,7 +8068,13 @@ fn every_relief_look_applies_and_draws_its_own() {
         s.run("share.exportMap", &json!({"path": png.display().to_string(), "width": 160, "height": 120})).unwrap();
         pictures.insert(std::fs::read(&png).unwrap());
     }
-    assert_eq!(pictures.len(), 30, "each look draws its own picture");
+    assert_eq!(pictures.len(), crate::cmd::raster::RELIEF_LOOKS.len(), "each look draws its own picture");
+    // The last, stained glass, prints through a screen an older reader can't read: said needed.
+    let requires = serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    assert!(requires.as_array().is_some_and(|r| r.contains(&json!("raster-screen-shapes"))), "{requires}");
+    s.run("raster.reliefLook", &json!({"layer": id, "look": "blue-dots"})).unwrap();
+    let requires = serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    assert!(!requires.as_array().is_some_and(|r| r.contains(&json!("raster-screen-shapes"))), "{requires}");
     std::fs::remove_dir_all(dir).unwrap();
     assert!(s.run("raster.reliefLook", &json!({"look": "watercolour"})).is_err());
     for bad in [

@@ -894,18 +894,9 @@ fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), thr
                     put(px, ink, cover, paper);
                 }
                 ScreenKind::Hexagons => {
-                    // Pointy-top hexagons `cell` across: axial coordinates, rounded to the nearest.
+                    // Pointy-top hexagons `cell` across: the nearest centre.
                     let size = cell / 3f64.sqrt();
-                    let q = (3f64.sqrt() / 3.0 * u - v / 3.0) / size;
-                    let r = (2.0 / 3.0 * v) / size;
-                    let (mut rq, mut rr, rs) = (q.round(), r.round(), (-q - r).round());
-                    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs + q + r).abs());
-                    if dq > dr && dq > ds {
-                        rq = -rr - rs;
-                    } else if dr > ds {
-                        rr = -rq - rs;
-                    }
-                    let (cu, cv) = (size * 3f64.sqrt() * (rq + rr / 2.0), size * 1.5 * rr);
+                    let (cu, cv) = hex_centre(u, v, cell);
                     let (sx, sy) = back(cu, cv);
                     let c = at(sx, sy);
                     if c[3] == 0 {
@@ -935,9 +926,144 @@ fn print_screen(lay: &mut Pixmap, sc: &Screen, cell: f64, phase: (f64, f64), thr
                         }
                     }
                 }
+                ScreenKind::HexDots => {
+                    // A hexagon in ink, its area the cell's share of dark (a hexagon halftone).
+                    let (cu, cv) = hex_centre(u, v, cell);
+                    let (sx, sy) = back(cu, cv);
+                    let r = cell / 3f64.sqrt();
+                    let k = stretch(darkness(at(sx, sy))).sqrt();
+                    let cover = ((k * r - hex_norm(u - cu, v - cv)) * 3f64.sqrt() / 2.0 + 0.5).clamp(0.0, 1.0);
+                    put(px, ink, cover, paper);
+                }
+                ScreenKind::HexLines => {
+                    // A honeycomb in ink, its walls thicker where the cell is darker.
+                    let (cu, cv) = hex_centre(u, v, cell);
+                    let (sx, sy) = back(cu, cv);
+                    let r = cell / 3f64.sqrt();
+                    let half = (cell * 0.25 * stretch(darkness(at(sx, sy)))).max(0.35);
+                    let edge = (r - hex_norm(u - cu, v - cv)) * 3f64.sqrt() / 2.0;
+                    put(px, ink, (half + 0.5 - edge).clamp(0.0, 1.0), paper);
+                }
+                ScreenKind::HexTiles => {
+                    // Flat hexagons each of the picture's colour at its centre, a fine dark edge
+                    // between them.
+                    let (cu, cv) = hex_centre(u, v, cell);
+                    let (sx, sy) = back(cu, cv);
+                    let c = at(sx, sy);
+                    if c[3] == 0 {
+                        continue;
+                    }
+                    let edge = (cell / 3f64.sqrt() - hex_norm(u - cu, v - cv)) * 3f64.sqrt() / 2.0;
+                    let dim = if edge < 1.0 { 1.0 - (1.0 - edge.max(0.0)) * 0.3 } else { 1.0 };
+                    let a = f64::from(c[3]) / 255.0;
+                    for k in 0..3 {
+                        let straight = (f64::from(c[k]) / a).min(255.0);
+                        px[k] = (straight * dim * f64::from(alpha) / 255.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+                ScreenKind::CubeLines => {
+                    // Cubes in line, in ink: each hexagon's outline and the Y of its faces, thicker
+                    // where the picture is darker.
+                    let (cu, cv) = hex_centre(u, v, cell);
+                    let (sx, sy) = back(cu, cv);
+                    let r = cell / 3f64.sqrt();
+                    let half = (cell * 0.12 * stretch(darkness(at(sx, sy)))).max(0.35);
+                    let (du, dv) = (u - cu, v - cv);
+                    let outline = (r - hex_norm(du, dv)) * 3f64.sqrt() / 2.0;
+                    // The Y: from the centre to the upper corners and down to the bottom one.
+                    let y = [210.0f64, -30.0, 90.0]
+                        .iter()
+                        .map(|a| {
+                            let (s, c) = a.to_radians().sin_cos();
+                            to_segment((du, dv), (r * c, r * s))
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    put(px, ink, (half + 0.5 - outline.min(y)).clamp(0.0, 1.0), paper);
+                }
+                ScreenKind::Cells => {
+                    // Irregular cells (stained glass): each of the picture's colour at its seed,
+                    // lead lines in ink between them.
+                    let (edge, seed) = nearest_seeds(u, v, cell);
+                    let (sx, sy) = back(seed.0, seed.1);
+                    let c = at(sx, sy);
+                    if c[3] == 0 {
+                        continue;
+                    }
+                    let a = f64::from(c[3]) / 255.0;
+                    let base = [0, 1, 2].map(|k| (f64::from(c[k]) / a).min(255.0) as u8);
+                    let lead = (cell * 0.05).max(0.6);
+                    let cover = (lead + 0.5 - edge).clamp(0.0, 1.0);
+                    put(px, ink, cover, [base[0], base[1], base[2], 255]);
+                }
             }
         }
     });
+}
+
+/// The centre of the pointy-top hexagon `cell` across (across its flats) that holds (`u`, `v`),
+/// on a lattice through the origin: axial coordinates, rounded to the nearest.
+fn hex_centre(u: f64, v: f64, cell: f64) -> (f64, f64) {
+    let size = cell / 3f64.sqrt();
+    let q = (3f64.sqrt() / 3.0 * u - v / 3.0) / size;
+    let r = (2.0 / 3.0 * v) / size;
+    let (mut rq, mut rr, rs) = (q.round(), r.round(), (-q - r).round());
+    let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs + q + r).abs());
+    if dq > dr && dq > ds {
+        rq = -rr - rs;
+    } else if dr > ds {
+        rr = -rq - rs;
+    }
+    (size * 3f64.sqrt() * (rq + rr / 2.0), size * 1.5 * rr)
+}
+
+/// How far (`du`, `dv`) is from a pointy-top hexagon's centre, in its circumradii: its edge is at
+/// the circumradius, flats and corners alike.
+fn hex_norm(du: f64, dv: f64) -> f64 {
+    (du.abs() * 2.0 / 3f64.sqrt()).max(du.abs() / 3f64.sqrt() + dv.abs())
+}
+
+/// How far `p` is from the segment from the origin to `b`.
+fn to_segment(p: (f64, f64), b: (f64, f64)) -> f64 {
+    let len2 = b.0 * b.0 + b.1 * b.1;
+    let t = if len2 > 0.0 { ((p.0 * b.0 + p.1 * b.1) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    (p.0 - b.0 * t).hypot(p.1 - b.1 * t)
+}
+
+/// Irregular cells `cell` across on the map's grid: a seed in each square, moved within it by a
+/// fixed jitter. For (`u`, `v`): how far it is from its cell's edge (the line halfway between the
+/// nearest seed and the next), and the nearest seed.
+fn nearest_seeds(u: f64, v: f64, cell: f64) -> (f64, (f64, f64)) {
+    let jitter = |i: i64, j: i64, salt: u64| {
+        let mut x = (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (j as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F) ^ salt;
+        x ^= x >> 31;
+        x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^= x >> 29;
+        (x % 1000) as f64 / 1000.0
+    };
+    let (gi, gj) = ((u / cell).floor() as i64, (v / cell).floor() as i64);
+    let mut seeds = [(f64::INFINITY, (0.0, 0.0)); 9];
+    for (n, (di, dj)) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))).enumerate() {
+        let (i, j) = (gi.saturating_add(di), gj.saturating_add(dj));
+        let s = ((i as f64 + 0.15 + 0.7 * jitter(i, j, 1)) * cell, (j as f64 + 0.15 + 0.7 * jitter(i, j, 2)) * cell);
+        if let Some(slot) = seeds.get_mut(n) {
+            *slot = ((s.0 - u).powi(2) + (s.1 - v).powi(2), s);
+        }
+    }
+    let (mut best, mut next) = (seeds[0], seeds[1]);
+    if next.0 < best.0 {
+        std::mem::swap(&mut best, &mut next);
+    }
+    for s in seeds.iter().skip(2) {
+        if s.0 < best.0 {
+            next = best;
+            best = *s;
+        } else if s.0 < next.0 {
+            next = *s;
+        }
+    }
+    let apart = (next.1.0 - best.1.0).hypot(next.1.1 - best.1.1);
+    let edge = if apart > 0.0 { (next.0 - best.0) / (2.0 * apart) } else { f64::INFINITY };
+    (edge, best.1)
 }
 
 /// A light `grid` drawn at `strength` (up to 1), unless that is 0 or the grid isn't `cells` long.

@@ -158,6 +158,8 @@ pub const CAPABILITIES: &[&str] = &[
     "layout-publication-crs",
     "shaded-relief-generalize",
     "shaded-relief-neutral",
+    "fill-tiling",
+    "raster-screen-shapes",
 ];
 /// An offline area keeping the versions that lost a sync or a Bring Back
 /// (`OfflineArea::conflicts`, #2468): an older reader would save it again without them.

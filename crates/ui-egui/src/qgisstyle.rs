@@ -218,6 +218,7 @@ fn fill_name(f: &FillLayer) -> &'static str {
         FillPattern::Dots { .. } => "Point Pattern Fill",
         FillPattern::Gradient { .. } => "Gradient Fill",
         FillPattern::Shapeburst { .. } => "Shapeburst Fill",
+        FillPattern::Tiling { .. } => "Geometric Tiling Fill",
     }
 }
 

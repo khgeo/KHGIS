@@ -880,15 +880,14 @@ fn band_leaves_off(fill: Rgba, fills: &[FillLayer]) -> bool {
 }
 
 /// Whether walls leave off part of how a polygon whose symbol fills with `fill`, or with the
-/// stacked `fills` in its place, looks: a gradient or shapeburst that shows over its topmost
+/// stacked `fills` in its place, looks: a gradient, shapeburst or tiling that shows over its topmost
 /// opaque solid fill (over everything, without one), which [`unit_paint`] leaves off.
 fn left_off(fill: Rgba, fills: &[FillLayer]) -> bool {
     // Only an opaque solid hides what is under it on the map.
     let top = fills.iter().rposition(|f| matches!(f.pattern, FillPattern::Solid) && f.color.unwrap_or(fill).a() == 255);
-    fills
-        .iter()
-        .skip(top.map_or(0, |i| i + 1))
-        .any(|f| matches!(f.pattern, FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. }) && f.draws(fill))
+    fills.iter().skip(top.map_or(0, |i| i + 1)).any(|f| {
+        matches!(f.pattern, FillPattern::Gradient { .. } | FillPattern::Shapeburst { .. } | FillPattern::Tiling { .. }) && f.draws(fill)
+    })
 }
 
 /// How a wall looks under a polygon whose symbol fills with `fill`, or with the stacked `fills`

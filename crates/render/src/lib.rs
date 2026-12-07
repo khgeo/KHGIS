@@ -49,6 +49,7 @@ pub mod terrain;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod text;
+mod tilings;
 mod value_mask;
 pub use text::CALLOUT_WIDTH;
 mod frame_cache;

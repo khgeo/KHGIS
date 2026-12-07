@@ -1379,6 +1379,18 @@ impl Layer {
             })
     }
 
+    /// Whether any of its fills (the layer's, a class's, or those No Fill hid) is a geometric
+    /// tiling: an older reader would leave it out.
+    pub fn has_tiling_fills(&self) -> bool {
+        let tiling = |f: &fills::FillLayer| matches!(f.pattern, fills::FillPattern::Tiling { .. });
+        self.fill_layers.iter().any(tiling)
+            || self.renderer.any_class_fill(tiling)
+            || self
+                .hidden_fills
+                .as_ref()
+                .is_some_and(|h| h.fills.iter().any(tiling) || h.class_fills.iter().any(|(_, fl)| fl.iter().any(tiling)))
+    }
+
     pub fn is_raster(&self) -> bool {
         self.raster.is_some()
     }

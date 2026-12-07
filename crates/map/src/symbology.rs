@@ -2681,6 +2681,15 @@ impl Renderer {
         }
     }
 
+    /// Whether any class's own fills hold one `f` holds true for.
+    pub fn any_class_fill(&self, f: impl Fn(&crate::fills::FillLayer) -> bool + Copy) -> bool {
+        match self {
+            Renderer::Single(_) | Renderer::Proportional { .. } => false,
+            Renderer::Unique { class_fills, other_fills, .. } => class_fills.values().chain([other_fills]).any(|fl| fl.iter().any(f)),
+            Renderer::Graduated { class_fills, .. } => class_fills.values().any(|fl| fl.iter().any(f)),
+        }
+    }
+
     /// Whether any symbol is a character of a font ([`Marker::Char`]) or an image
     /// ([`Marker::Picture`]): markers the GPU has no template for.
     pub fn has_char_or_picture_markers(&self) -> bool {
