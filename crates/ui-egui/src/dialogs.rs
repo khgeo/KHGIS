@@ -3184,6 +3184,17 @@ pub fn pick_save(name: &str, exts: &[&str], label: &str) -> Option<String> {
     crate::filedialog::FileDialog::new().set_file_name(name).add_filter(label, exts).save_file().map(|p| p.display().to_string())
 }
 
+/// A save dialog offering formats one by one (label and extensions each), the first chosen to
+/// begin with: the system's dialog shows them as a Format list to pick from.
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+pub fn pick_save_as(name: &str, formats: &[(&str, &[&str])]) -> Option<String> {
+    let mut d = crate::filedialog::FileDialog::new().set_file_name(name);
+    for (label, exts) in formats {
+        d = d.add_filter(*label, exts);
+    }
+    d.save_file().map(|p| p.display().to_string())
+}
+
 // Unit tests can't answer the system's file dialogs: a picker answers what the test put in
 // `PICKED` instead, once, and is cancelled when it holds nothing.
 #[cfg(test)]
@@ -3203,6 +3214,12 @@ pub fn pick_save(_: &str, _: &[&str], _: &str) -> Option<String> {
     PICKED.with(|p| p.borrow_mut().take())
 }
 
+/// In a unit test: the path the test put in [`PICKED`], or cancelled.
+#[cfg(all(not(target_arch = "wasm32"), test))]
+pub fn pick_save_as(_: &str, _: &[(&str, &[&str])]) -> Option<String> {
+    PICKED.with(|p| p.borrow_mut().take())
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn pick_open(_: &[&str], _: &str) -> Option<String> {
     None
@@ -3216,6 +3233,11 @@ pub fn pick_folder() -> Option<String> {
 
 #[cfg(target_arch = "wasm32")]
 pub fn pick_save(_: &str, _: &[&str], _: &str) -> Option<String> {
+    None
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn pick_save_as(_: &str, _: &[(&str, &[&str])]) -> Option<String> {
     None
 }
 

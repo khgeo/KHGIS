@@ -5709,11 +5709,26 @@ impl RustGisApp {
                 let li = self.session.active_layout.ok_or("open a layout first")?;
                 let name = self.session.project.layouts.get(li).map(|l| l.name.clone()).unwrap_or_default();
                 let print = id == "ui.printLayout";
-                let pdf_only = print || p.get("format").and_then(Value::as_str) == Some("pdf");
+                // The format asked for (Export as PDF, as Image, as SVG), PDF when none is.
+                let format = if print {
+                    "pdf"
+                } else {
+                    match p.get("format").and_then(Value::as_str) {
+                        Some("png" | "image") => "png",
+                        Some("svg") => "svg",
+                        _ => "pdf",
+                    }
+                };
                 if self.services.download.is_some() {
-                    let dpi = if print { 300 } else { 150 };
+                    let dpi = if print {
+                        300
+                    } else if format == "png" {
+                        200
+                    } else {
+                        150
+                    };
                     let params = json!({"layout": li, "dpi": dpi, "georeference": self.ui.pdf_georeference});
-                    return self.run_offering("layout.export", &format!("{name}.pdf"), params, None);
+                    return self.run_offering("layout.export", &format!("{name}.{format}"), params, None);
                 } else if print {
                     // Printing goes through the system's PDF viewer, which owns the printers.
                     let bytes = self.layout_bytes(li, true, 300.0)?;
@@ -5724,9 +5739,19 @@ impl RustGisApp {
                     open_with_system(&path)?;
                     self.session.notify(i18n::fmt("Opened {name} for printing", &[("name", &path.display().to_string())]), false);
                 } else {
-                    let (exts, kinds): (&[&str], _) =
-                        if pdf_only { (&["pdf"], tl!("PDF")) } else { (&["pdf", "png", "svg"], tl!("PDF, PNG or SVG")) };
-                    if let Some(path) = dialogs::pick_save(&format!("{name}.pdf"), exts, kinds) {
+                    // Each format a choice of its own in the dialog's Format list, the one asked
+                    // for first.
+                    let all: [(&str, &[&str]); 3] = [("pdf", &["pdf"]), ("png", &["png"]), ("svg", &["svg"])];
+                    let label = |f: &str| match f {
+                        "png" => tl!("PNG image"),
+                        "svg" => tl!("SVG (vector)"),
+                        _ => tl!("PDF"),
+                    };
+                    let mut formats: Vec<(&str, &[&str])> = Vec::new();
+                    for (f, exts) in all.iter().filter(|(f, _)| *f == format).chain(all.iter().filter(|(f, _)| *f != format)) {
+                        formats.push((label(f), exts));
+                    }
+                    if let Some(path) = dialogs::pick_save_as(&format!("{name}.{format}"), &formats) {
                         // Drawn on a thread of its own, with progress and Cancel in the status bar.
                         let params = json!({"layout": li, "path": path, "dpi": 200, "georeference": self.ui.pdf_georeference});
                         #[cfg(not(target_arch = "wasm32"))]

@@ -398,6 +398,9 @@ Every {n} min	រៀងរាល់ {n} នាទី
 Existing Template	គំរូដែលមានស្រាប់
 Explode	បំបែកជាផ្នែក
 Export	នាំចេញ
+Export as Image (PNG)…	នាំចេញជារូបភាព (PNG)…
+Export as PDF…	នាំចេញជា PDF…
+Export as SVG…	នាំចេញជា SVG…
 Export CSV…	នាំចេញ CSV…
 Export\nFeatures	នាំចេញ\nធាតុ
 Export\nLayout	នាំចេញ\nប្លង់
@@ -859,6 +862,7 @@ Plugin Manager	អ្នកគ្រប់គ្រងកម្មវិធី�
 Plugin Manager…	អ្នកគ្រប់គ្រងកម្មវិធីបន្ថែម…
 Plugin registry	បញ្ជីកម្មវិធីបន្ថែម
 Plugins	កម្មវិធីបន្ថែម
+PNG image	រូបភាព PNG
 Point	ចំណុច
 Points	ចំណុច
 Polygon	ពហុកោណ
@@ -1125,6 +1129,7 @@ Supplemental Page	ទំព័របន្ថែម
 Supplemental Page After	ទំព័របន្ថែមខាងក្រោយ
 Surface	ផ្ទៃ
 Surface: {layer}	ផ្ទៃ៖ {layer}
+SVG (vector)	SVG (វ៉ិចទ័រ)
 Swipe	អូសប្រៀបធៀប
 Switch	ប្ដូរ
 Switch selection	ប្ដូរការជ្រើសរើស

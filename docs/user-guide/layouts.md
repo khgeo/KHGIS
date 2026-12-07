@@ -952,6 +952,9 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   the other elements' edges and centres, and the line it snapped to is highlighted. Hold Alt to
   place an element freely, or turn **Snap** off in the Page group.
 - **Export** writes PDF (every map series page by default, up to 500), or PNG or SVG of the current page.
+  The Layout menu and toolbar have **Export as Image (PNG)…**, **Export as SVG…** and **Export as
+  PDF…**; the save dialog's **Format** list offers all three whichever is used, the one asked for
+  first, and in the browser each downloads its own format.
   On desktop, **Cancel** also stops an export while it waits for legend pictures or map tiles;
   a cancelled export does not replace the destination file.
   A PDF keeps the page as vectors: text, shapes, surrounds and map frames (their features, labels
