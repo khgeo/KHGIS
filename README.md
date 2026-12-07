@@ -62,6 +62,8 @@ A4 map — are single commands.
   </tr>
 </table>
 
+**Play the bombing.** Bomb–Soil Dot Map › Play the Bombing, Month by Month replays 1965–73 on the time slider: each cell's dot grows as the tonnes fall, each month's strikes send out a ring that fades, and the tonnes dropped so far count up in the corner. Pause, drag through the months, or save it as an animated GIF from the time slider.
+
 ## What KHGIS adds
 
 - **Khmer interface.** 1,255 translated strings (`crates/ui-egui/src/i18n/km.tsv`). Switch the

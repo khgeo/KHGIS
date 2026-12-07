@@ -25,8 +25,10 @@ use crate::{CmdResult, CommandSpec as C, Session};
 
 pub(crate) fn commands() -> Vec<C> {
     vec![
+        C::new("khgis.bombSoilPlay", "Play the Bombing", "Cambodia › Maps", bomb_soil_play).roles(&[]).effects(crate::policy::Effects::NONE)
+            .params(r#"{"stop"?: bool (puts the finished map back), "speed"?: milliseconds a month shows for (default 450)} → the time slider, set to the months"#),
         C::new("khgis.bombSoil", "Bomb–Soil Dot Map", "Cambodia › Maps", bomb_soil).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "outliers"?: "drop" (default: a lone heavy cell far from other bombing is left out, with a notice)|"keep", "maxFactor"?: the largest dot across as a multiple of the spacing (default 3.2), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line), or "original" (the online version's three; default none, as the printed original), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
+            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "outliers"?: "drop" (default: a lone heavy cell far from other bombing is left out, with a notice)|"keep", "maxFactor"?: the largest dot across as a multiple of the spacing (default 3.2), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "animate"?: bool (default true: also the layers that play the bombing month by month, hidden; see khgis.bombSoilPlay), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line), or "original" (the online version's three; default none, as the printed original), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
     ]
 }
 
@@ -74,6 +76,35 @@ pub fn classify_fertility(v: &str) -> &'static str {
 }
 
 /// The year in a date, as the plugin reads one: 19700415, 1970, 1970-04-15, 4/15/1970, 4/15/70.
+/// The year and month of a date as the bombing data writes them: 19700415, 1970-04-15,
+/// 1970/4/15, 15/04/1970 or 4/15/70 (a month and day that could be either way round read as
+/// day/month only when the first is over 12). `None` for a year alone.
+pub fn parse_month(v: &str) -> Option<(i32, u32)> {
+    let s = v.trim();
+    let s = s.split(['T', ' ']).next().unwrap_or(s);
+    let s = s.split('.').next().unwrap_or(s);
+    if s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()) {
+        let y: i32 = s.get(..4)?.parse().ok()?;
+        let m: u32 = s.get(4..6)?.parse().ok()?;
+        return (1..=12).contains(&m).then_some((y, m));
+    }
+    let parts: Vec<&str> = s.split(['/', '-']).filter(|x| !x.is_empty()).collect();
+    let num = |x: &str| x.parse::<i64>().ok();
+    let (y, m) = match parts.as_slice() {
+        [a, b, ..] if a.len() == 4 => (num(a)?, num(b)?),
+        [a, b, c] => {
+            let y = num(c)?;
+            let y = if c.len() == 2 { 1900 + y } else { y };
+            let (a, b) = (num(a)?, num(b)?);
+            // Day first when the first can't be a month.
+            (y, if a > 12 { b } else { a })
+        }
+        _ => return None,
+    };
+    let m = u32::try_from(m).ok().filter(|m| (1..=12).contains(m))?;
+    Some((i32::try_from(y).ok()?, m))
+}
+
 pub fn parse_year(v: &str) -> Option<i32> {
     let s = v.trim();
     let s = s.split('.').next().unwrap_or(s);
@@ -287,7 +318,8 @@ fn find_layer(s: &Session, p: &Value, key: &str, g: GeometryType, words: &[&str]
     Ok(s.map()
         .layers
         .iter()
-        .filter(|l| !l.is_raster() && l.has_geometry(g))
+        // Not a layer a run made: built again, the map reads the sources, not its own dots or tint.
+        .filter(|l| !l.is_raster() && l.has_geometry(g) && !OWN_LAYERS.contains(&l.name.as_str()))
         .find(|l| {
             let n = l.name.to_lowercase();
             words.iter().any(|w| n.contains(w))
@@ -413,6 +445,9 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     let ncols = ((ext[2] - x0) / spacing) as i64 + 1;
     let nrows = ((ext[3] - y0) / spacing) as i64 + 1;
     let mut tonnes: BTreeMap<(i64, i64), (f64, u32)> = BTreeMap::new();
+    // Each cell's tonnes month by month (year × 12 + month − 1), for playing the bombing.
+    let mut monthly: BTreeMap<(i64, i64), BTreeMap<i32, f64>> = BTreeMap::new();
+    let mut no_month = 0usize;
     let (mut used, mut by_year, mut no_place, mut outside, mut zero) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut sum = 0.0;
     for row in 0..bds.features.len() {
@@ -450,6 +485,10 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
         };
         if w <= 0.0 {
             zero += 1;
+        }
+        match date.and_then(|fi| parse_month(&bds.features.value(row, fi).to_string())) {
+            Some((y, m)) => *monthly.entry(key).or_default().entry(y * 12 + m as i32 - 1).or_default() += w,
+            None => no_month += 1,
         }
         let e = tonnes.entry(key).or_insert((0.0, 0));
         e.0 += w;
@@ -558,7 +597,7 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     let land_name = if khmer { "ដីគោក" } else { "Land" };
     let water_name = if khmer { "ផ្ទៃទឹក" } else { "Water" };
     let tint_name = if khmer { "ជីជាតិដី (ពណ៌ផ្ទៃ)" } else { "Soil fertility (tint)" };
-    for n in [dots_name, land_name, water_name, tint_name] {
+    for n in [dots_name, land_name, water_name, tint_name].into_iter().chain(PLAY_NAMES.iter().flat_map(|(en, km)| [*en, *km])) {
         if s.map().layer_by_name(n).is_some() {
             let _ = s.run("layer.remove", &json!({"layer": n}));
         }
@@ -600,7 +639,8 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
         let text = json!({"type": "FeatureCollection", "features": tint}).to_string();
         s.run("layer.addDataText", &json!({"fileName": "fertility_tint.geojson", "text": text, "name": tint_name}))?;
         s.run("layer.symbology", &json!({"layer": tint_name, "type": "unique", "field": "fert"}))?;
-        for (class, fill) in TINT {
+        let present: std::collections::BTreeSet<&str> = tint.iter().filter_map(|f| f["properties"]["fert"].as_str()).collect();
+        for (class, fill) in TINT.iter().filter(|c| present.contains(c.0)) {
             let _ = s
                 .run("layer.classStyle", &json!({"layer": tint_name, "value": class, "color": fill, "outline": fill, "outlineWidth": 0.3}));
         }
@@ -636,6 +676,16 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
         &json!({"layer": dots_name, "field": "tonnes_k", "min": 0, "max": max_val, "minSize": pt_at(min_m), "maxSize": pt_at(max_m), "scaling": "area"}),
     )?;
     s.run("layer.referenceScale", &json!({"layer": dots_name, "scale": REFERENCE_SCALE}))?;
+    // The bombing month by month, to play (khgis.bombSoilPlay): hidden until then.
+    let mut play = Value::Null;
+    if super::b(p, "animate").unwrap_or(true) && !monthly.is_empty() {
+        let scale = json!({"min": 0, "max": max_val, "minSize": pt_at(min_m), "maxSize": pt_at(max_m), "scaling": "area"});
+        let (months, rows) = play_layers(s, &cells, &monthly, khmer, &scale)?;
+        if no_month > 0 {
+            notes.push(format!("{no_month} records had no month that could be read and are left out of playing the bombing"));
+        }
+        play = json!({"months": months, "rows": rows});
+    }
     // In the plugin's order: the dots over the water, over the land.
     let _ = s.run("layer.move", &json!({"layer": land_name, "to": 0}));
     let _ = s.run("layer.move", &json!({"layer": tint_name, "to": 0}));
@@ -685,8 +735,172 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     Ok(json!({
         "layer": dots_name, "cells": cells.len(), "byClass": counts, "records": used, "outsideYears": by_year,
         "totalTonnes": sum.round(), "maxK": max_k, "legend": legend, "heaviest": heaviest, "unit": unit,
-        "fertility": fert_name, "fertField": fert_field_name, "bombs": bombs_name, "layout": layout,
+        "fertility": fert_name, "fertField": fert_field_name, "bombs": bombs_name, "layout": layout, "play": play,
     }))
+}
+
+/// The layers a run makes, in English and Khmer.
+const OWN_LAYERS: &[&str] = &[
+    "Bomb payload × soil fertility",
+    "ទម្ងន់គ្រាប់បែក × ជីជាតិដី",
+    "Soil fertility (tint)",
+    "ជីជាតិដី (ពណ៌ផ្ទៃ)",
+    "Land",
+    "ដីគោក",
+    "Water",
+    "ផ្ទៃទឹក",
+    "Bombs month by month",
+    "គ្រាប់បែកតាមខែ",
+    "Strikes this month",
+    "ការទម្លាក់គ្រាប់បែកខែនេះ",
+];
+
+/// The two layers that play the bombing, in English and Khmer: the dots growing month by month,
+/// and each month's strikes, which pulse.
+const PLAY_NAMES: [(&str, &str); 2] = [("Bombs month by month", "គ្រាប់បែកតាមខែ"), ("Strikes this month", "ការទម្លាក់គ្រាប់បែកខែនេះ")];
+
+/// The strikes' ring: the colour of a flash.
+const FLASH: &str = "#E8590C";
+
+/// `year × 12 + month − 1` as the first of its month (`YYYY-MM-01`).
+fn month_text(k: i32) -> String {
+    format!("{:04}-{:02}-01", k.div_euclid(12), k.rem_euclid(12) + 1)
+}
+
+/// Adds the two layers that play the bombing (hidden): each cell's dot at the end of each month it
+/// was bombed, sized by its tonnes so far (later months drawn over earlier, so the dot grows), and
+/// that month's strikes as rings sized by the month's tonnes, with the tonnes dropped so far in
+/// all. The months and the rows made.
+fn play_layers(
+    s: &mut Session,
+    cells: &[(f64, u32, &'static str, Coord, i64, i64)],
+    monthly: &BTreeMap<(i64, i64), BTreeMap<i32, f64>>,
+    khmer: bool,
+    scale: &Value,
+) -> Result<(usize, usize), String> {
+    let (grow_name, flash_name) = play_names(khmer);
+    // Every month's tonnes over the cells drawn, for the running total.
+    let mut by_month: BTreeMap<i32, f64> = BTreeMap::new();
+    for (.., c, r) in cells {
+        for (k, t) in monthly.get(&(*c, *r)).into_iter().flatten() {
+            *by_month.entry(*k).or_default() += t;
+        }
+    }
+    let mut so_far: BTreeMap<i32, f64> = BTreeMap::new();
+    let mut run = 0.0;
+    for (k, t) in &by_month {
+        run += t;
+        so_far.insert(*k, run);
+    }
+    let mut grow: Vec<(i32, Value)> = Vec::new();
+    let mut flash: Vec<Value> = Vec::new();
+    for (i, (_, _, class, ll, c, r)) in cells.iter().enumerate() {
+        let mut cum = 0.0;
+        for (k, t) in monthly.get(&(*c, *r)).into_iter().flatten() {
+            if *t <= 0.0 {
+                continue;
+            }
+            cum += t;
+            let at = json!({"type": "Point", "coordinates": [(ll.x * 1e6).round() / 1e6, (ll.y * 1e6).round() / 1e6]});
+            let date = month_text(*k);
+            grow.push((
+                *k,
+                json!({"type": "Feature", "properties": {"cell_id": i + 1, "date": date, "fert": class, "so_far_k": (cum / 10.0).round() / 100.0}, "geometry": at}),
+            ));
+            flash.push(json!({"type": "Feature", "properties": {"cell_id": i + 1, "date": date, "fert": class,
+                "month_k": (t / 10.0).round() / 100.0, "total_so_far_t": so_far.get(k).copied().unwrap_or(0.0).round()}, "geometry": at}));
+        }
+    }
+    if grow.is_empty() {
+        return Ok((0, 0));
+    }
+    // Later months over earlier: a cell's grown dot covers the smaller ones under it.
+    grow.sort_by_key(|g| g.0);
+    let rows = grow.len();
+    let grow: Vec<Value> = grow.into_iter().map(|g| g.1).collect();
+    let text = json!({"type": "FeatureCollection", "features": grow}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "bombs_by_month.geojson", "text": text, "name": grow_name}))?;
+    s.run("layer.symbology", &json!({"layer": grow_name, "type": "unique", "field": "fert"}))?;
+    // Only the classes there are: styling one that isn't says so.
+    let present: std::collections::BTreeSet<&str> = cells.iter().map(|c| c.2).collect();
+    for (class, fill, line) in PALETTE.iter().filter(|c| present.contains(c.0)) {
+        let _ =
+            s.run("layer.classStyle", &json!({"layer": grow_name, "value": class, "color": fill, "outline": line, "outlineWidth": 0.71}));
+    }
+    let mut size = scale.clone();
+    size["layer"] = json!(grow_name);
+    size["field"] = json!("so_far_k");
+    s.run("layer.sizeBy", &size)?;
+    s.run("layer.referenceScale", &json!({"layer": grow_name, "scale": REFERENCE_SCALE}))?;
+    let text = json!({"type": "FeatureCollection", "features": flash}).to_string();
+    s.run("layer.addDataText", &json!({"fileName": "strikes_by_month.geojson", "text": text, "name": flash_name}))?;
+    // Classed as the dots are (sized by a field, a layer is), every class the same flash.
+    s.run("layer.symbology", &json!({"layer": flash_name, "type": "unique", "field": "fert"}))?;
+    for (class, ..) in PALETTE.iter().filter(|c| present.contains(c.0)) {
+        let _ = s.run(
+            "layer.classStyle",
+            &json!({"layer": flash_name, "value": class, "color": "#E8590C33", "outline": FLASH, "outlineWidth": 1.1}),
+        );
+    }
+    let mut size = scale.clone();
+    size["layer"] = json!(flash_name);
+    size["field"] = json!("month_k");
+    s.run("layer.sizeBy", &size)?;
+    s.run("layer.referenceScale", &json!({"layer": flash_name, "scale": REFERENCE_SCALE}))?;
+    for n in [grow_name, flash_name] {
+        let _ = s.run("layer.visibility", &json!({"layer": n, "visible": false}));
+    }
+    Ok((by_month.len(), rows))
+}
+
+fn play_names(khmer: bool) -> (&'static str, &'static str) {
+    let [(g_en, g_km), (f_en, f_km)] = PLAY_NAMES;
+    if khmer { (g_km, f_km) } else { (g_en, f_en) }
+}
+
+/// Plays the bombing on the map, month by month (`khgis.bombSoilPlay`): the dots grow as the
+/// tonnes fall and each month's strikes pulse, on the time slider; or with `stop` puts the
+/// finished map back.
+fn bomb_soil_play(s: &mut Session, p: &Value) -> CmdResult {
+    let found = |s: &Session, khmer: bool| {
+        let (g, f) = play_names(khmer);
+        (s.map().layer_by_name(g).is_some() && s.map().layer_by_name(f).is_some()).then_some((g, f, khmer))
+    };
+    let (grow, flash, khmer) = found(s, false)
+        .or_else(|| found(s, true))
+        .ok_or("make the Bomb–Soil Dot Map first (Cambodia › Maps › Bomb–Soil Dot Map), from bombing sites with dates")?;
+    let dots =
+        if khmer { "ទម្ងន់គ្រាប់បែក × ជីជាតិដី" } else { "Bomb payload × soil fertility" };
+    if super::b(p, "stop") == Some(true) {
+        for n in [grow, flash] {
+            let _ = s.run("time.unbind", &json!({"layer": n}));
+            let _ = s.run("layer.visibility", &json!({"layer": n, "visible": false}));
+        }
+        s.run("time.set", &json!({"off": true}))?;
+        let _ = s.run("layer.visibility", &json!({"layer": dots, "visible": true}));
+        return Ok(json!({"playing": false}));
+    }
+    let speed = super::f(p, "speed").unwrap_or(450.0).clamp(50.0, 10_000.0);
+    for n in [grow, flash] {
+        s.run("layer.visibility", &json!({"layer": n, "visible": true}))?;
+    }
+    let _ = s.run("layer.visibility", &json!({"layer": dots, "visible": false}));
+    // The rings over the dots.
+    let _ = s.run("layer.move", &json!({"layer": grow, "to": 0}));
+    let _ = s.run("layer.move", &json!({"layer": flash, "to": 0}));
+    s.run("time.bind", &json!({"layer": grow, "field": "date", "unit": "month", "show": "cumulative"}))?;
+    s.run("time.bind", &json!({"layer": flash, "field": "date", "pulse": true}))?;
+    // The months the strikes span, whatever the slider spanned before.
+    let span = s.map().layer_by_name(grow).and_then(|l| rustgis_map::time::field_span(&l.dataset, "date")).ok_or("no month to play")?;
+    s.run(
+        "time.set",
+        &json!({"start": span.0, "end": span.1, "unit": "month", "interval": 1, "show": "cumulative", "speed": speed, "loop": false, "format": "MMM YYYY"}),
+    )?;
+    s.run("time.goTo", &json!({"step": 0}))?;
+    let mut r = s.run("time.info", &json!({}))?;
+    r["playing"] = json!(true);
+    r["layers"] = json!([grow, flash]);
+    Ok(r)
 }
 
 /// The scale the dots are sized for (1:N); the map scales them from it.
@@ -1001,6 +1215,14 @@ mod tests {
         assert_eq!(parse_year("4/15/70"), Some(1970));
         assert_eq!(parse_year("1973.0"), Some(1973));
         assert_eq!(parse_year("abc"), None);
+        assert_eq!(parse_month("19700415"), Some((1970, 4)));
+        assert_eq!(parse_month("1970-04-15"), Some((1970, 4)));
+        assert_eq!(parse_month("1970/4/15 00:00"), Some((1970, 4)));
+        assert_eq!(parse_month("4/15/70"), Some((1970, 4)));
+        assert_eq!(parse_month("15/04/1970"), Some((1970, 4)));
+        assert_eq!(parse_month("1970"), None);
+        assert_eq!(parse_month("19701315"), None);
+        assert_eq!(month_text(1970 * 12 + 3), "1970-04-01");
         assert_eq!(nice_legend_values(63.0), vec![50.0, 25.0, 1.0]);
         assert!((dot_size(25.0, 100.0, 0.0, 10.0) - 5.0).abs() < 1e-9, "area-proportional");
         // A heavy cell alone among light ones is out of line; a heavy cell among heavy ones is not.

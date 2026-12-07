@@ -2661,10 +2661,10 @@ impl Map {
         if let Some(t) = self.time.as_mut() {
             t.normalize();
         }
-        let window = self.time.as_ref().map(time::TimeSlider::window);
         for l in &mut self.layers {
             let Layer { time, dataset, .. } = l;
             if let Some(b) = time.as_mut() {
+                let window = self.time.as_ref().map(|t| t.window_for(b.pulse));
                 b.apply(dataset, window);
             }
         }

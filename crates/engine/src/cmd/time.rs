@@ -27,7 +27,7 @@ pub fn commands() -> Vec<C> {
     vec![
         C::new("time.bind", "Bind to Time Slider", "View › Time", bind).roles(&[]).effects(crate::policy::Effects::NONE)
             .when(need_feature_layer)
-            .params(r#"{"layer"?, "field"?: date field (default: the one it is bound to, else the one most of whose values read as dates), "start"?, "end"?: dates (default: the field's span, when the slider is new), "unit"?: "hour"|"day"|"month"|"year", "interval"?: number, "show"?: "step"|"wide"|"wider"|"cumulative"}"#),
+            .params(r#"{"layer"?, "field"?: date field (default: the one it is bound to, else the one most of whose values read as dates), "start"?, "end"?: dates (default: the field's span, when the slider is new), "unit"?: "hour"|"day"|"month"|"year", "interval"?: number, "show"?: "step"|"wide"|"wider"|"cumulative", "pulse"?: bool (only the current step's features show, whatever the slider shows, and the map sends a ripple out from each as the slider reaches it)}"#),
         C::new("time.unbind", "Unbind from Time Slider", "View › Time", |s, p| {
             let id = s.layer_id(p)?;
             let l = s.map_mut().layer_mut(id).ok_or("no such layer")?;
@@ -161,7 +161,10 @@ fn bind(s: &mut Session, p: &Value) -> CmdResult {
         s.map_mut().time = Some(TimeSlider::spanning(span.0, span.1));
     }
     if let Some(l) = s.map_mut().layer_mut(id) {
-        l.time = Some(TimeBinding::new(field.clone()));
+        let mut binding = TimeBinding::new(field.clone());
+        // Given, or kept from the binding it had.
+        binding.pulse = b(p, "pulse").unwrap_or_else(|| l.time.as_ref().is_some_and(|t| t.pulse));
+        l.time = Some(binding);
     }
     // A slider made for this layer takes the given settings; one already on keeps its own unless
     // given others.

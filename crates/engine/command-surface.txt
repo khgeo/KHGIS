@@ -196,7 +196,8 @@ job.remove job
 job.update job status? assigned? description?
 khgis.areas province?
 khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note? arrangement? replace?
-khgis.bombSoil bombs? weight? unit? date? from? to? fertility? fertField? boundary? spacing? mode? minTonnes? outliers? maxFactor? minFactor? legend? layout? title? kicker? sizeTitle? callouts? source? lang?
+khgis.bombSoil bombs? weight? unit? date? from? to? fertility? fertField? boundary? spacing? mode? minTonnes? outliers? maxFactor? minFactor? legend? layout? animate? title? kicker? sizeTitle? callouts? source? lang?
+khgis.bombSoilPlay stop? speed?
 khgis.geology lang?
 khgis.geologyPoster geology? field? dem? style? zFactor? layout? atlas? title? subtitle? page? author? org? labels? plinth? lang?
 khgis.insideCambodia layer? province? lang?
@@ -665,7 +666,7 @@ task.remove task
 task.removeStep task? step
 task.run task? step?
 task.save task? path
-time.bind layer? field? start? end? unit? interval? show?
+time.bind layer? field? start? end? unit? interval? show? pulse?
 time.export path width? height? speed? from? to?
 time.fields layer?
 time.goTo date step

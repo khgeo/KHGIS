@@ -2692,7 +2692,7 @@ impl Session {
                 // snapshot until written) take the window again.
                 for (i, m) in self.project.maps.iter_mut().enumerate() {
                     // No slider (a layer pasted from a map with one): no window either.
-                    let window = m.time.as_ref().map(rustgis_map::time::TimeSlider::window);
+                    let slider = m.time.as_ref();
                     // Layer ids are a map's own: compared within the same map (any layer, when
                     // maps came or went).
                     let before = snap.maps.get(i).filter(|o| o.name == m.name).map(|o| o.layers.as_slice()).unwrap_or_default();
@@ -2702,6 +2702,7 @@ impl Session {
                         });
                         let rustgis_map::Layer { time, dataset, .. } = l;
                         if let Some(b) = time.as_mut().filter(|_| !same) {
+                            let window = slider.map(|t| t.window_for(b.pulse));
                             b.apply(dataset, window);
                         }
                     }

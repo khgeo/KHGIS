@@ -143,6 +143,7 @@ mod scriptcolor;
 mod scriptcomplete;
 mod scriptfind;
 pub use scriptfind::FindChords;
+mod pulse;
 mod searchbox;
 mod serviceui;
 mod sessionlog;
@@ -4695,6 +4696,21 @@ impl RustGisApp {
                 st.dem = false;
                 st.then_topo = p.get("topo").and_then(Value::as_bool).unwrap_or(false);
                 khdata::load(self)?;
+            }
+            "ui.bombSoilPlay" => {
+                // Plays the bombing month by month on the time slider, or puts the finished map back.
+                let stop = p.get("stop").and_then(Value::as_bool).unwrap_or(false);
+                let mut args = json!({"stop": stop});
+                if let Some(speed) = p.get("speed").filter(|v| v.is_number()) {
+                    args["speed"] = speed.clone();
+                }
+                self.run("khgis.bombSoilPlay", args)?;
+                if stop {
+                    self.time.playing = None;
+                } else {
+                    timebar::play(self)?;
+                }
+                self.map.invalidate();
             }
             "ui.bombSoil" => {
                 // The Bomb–Soil Dot Map: its data fetched in the background where missing, then built.

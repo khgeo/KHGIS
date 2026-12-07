@@ -67385,6 +67385,33 @@ fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
     // The land tinted by fertility; the source layers hidden under it.
     assert!(s.map().layer_by_name("Soil fertility (tint)").is_some());
     assert!(!s.map().layer_by_name("soil_fertility_2003").unwrap().visible);
+    // Played month by month: the dots grow as the months pass, and each month's strikes pulse,
+    // shown only in their month.
+    assert_eq!(out["play"]["months"], json!(2), "April 1970 and April 1972: {out}");
+    let kept = |s: &Session, name: &str| -> usize {
+        let l = s.map().layer_by_name(name).unwrap();
+        l.time.as_ref().and_then(|t| t.keeps(&l.dataset)).map_or(l.dataset.features.len(), |k| k.iter().filter(|x| **x).count())
+    };
+    let (grow, flash) = ("Bombs month by month", "Strikes this month");
+    assert!(!s.map().layer_by_name(grow).unwrap().visible, "hidden until played");
+    assert!(!s.notices.iter().any(|n| n.text.contains("no class")), "only the classes there are are styled");
+    let played = s.run("khgis.bombSoilPlay", &json!({"speed": 300})).unwrap();
+    assert_eq!(played["playing"], json!(true), "{played}");
+    let t = s.map().time.clone().unwrap();
+    assert_eq!((t.unit, t.cumulative, t.speed_ms), (rustgis_data::time::Unit::Month, true, 300));
+    assert!(s.map().layer_by_name(flash).unwrap().time.as_ref().unwrap().pulse);
+    assert!(!s.map().layer_by_name("Bomb payload × soil fertility").unwrap().visible);
+    let all = s.map().layer_by_name(grow).unwrap().dataset.features.len();
+    let (g1970, f1970) = (kept(&s, grow), kept(&s, flash));
+    assert!(g1970 >= 1 && g1970 < all && f1970 == g1970, "April 1970: {g1970} of {all}, {f1970} strikes");
+    s.run("time.step", &json!({})).unwrap();
+    assert_eq!((kept(&s, grow), kept(&s, flash)), (g1970, 0), "May 1970: the dots stay, no strikes");
+    s.run("time.goTo", &json!({"date": "1972-04-01"})).unwrap();
+    assert_eq!(kept(&s, grow), all, "by April 1972 every dot");
+    assert_eq!(kept(&s, flash), all - g1970, "April 1972's strikes alone");
+    s.run("khgis.bombSoilPlay", &json!({"stop": true})).unwrap();
+    assert!(s.map().time.is_none() && s.map().layer_by_name("Bomb payload × soil fertility").unwrap().visible);
+    assert!(!s.map().layer_by_name(flash).unwrap().visible);
     // The online version's callouts, asked for, stay on the page.
     s.run("khgis.bombSoil", &json!({"callouts": "original"})).unwrap();
     let lay = s.project.layouts.iter().find(|x| x.name == "Bomb-soil dot map").unwrap();
@@ -67402,8 +67429,11 @@ fn bomb_soil_dot_map_bins_bombs_and_classes_cells_by_fertility() {
     assert!(std::fs::metadata(&png).unwrap().len() > 1000);
     let _ = std::fs::remove_dir_all(&dir);
     // Run again: replaced, not doubled.
-    s.run("khgis.bombSoil", &json!({"spacing": 20, "layout": false})).unwrap();
+    let again = s.run("khgis.bombSoil", &json!({"spacing": 20, "layout": false})).unwrap();
     assert_eq!(s.map().layers.iter().filter(|l| l.name == "Land").count(), 1);
+    let names: Vec<&str> = s.map().layers.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names.iter().filter(|n| **n == "Strikes this month").count(), 1, "{again} {names:?}");
+    assert_eq!((again["bombs"].as_str(), again["records"].as_u64()), (Some("us_bombing"), Some(59)), "its own layers aren't its sources");
     assert!(s.run("khgis.bombSoil", &json!({"spacing": 500})).is_err());
 }
 

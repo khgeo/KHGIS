@@ -755,6 +755,9 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     submenu_row(ui, "proportional", tl!("Bomb–Soil Dot Map"), |ui| {
         menu_item(ui, app, "proportional", "Download Data and Build the Map", "ui.bombSoil", json!({"lang": lang()}));
         menu_item(ui, app, "proportional", "Build From the Loaded Layers", "khgis.bombSoil", json!({"lang": lang()}));
+        ui.separator();
+        menu_item(ui, app, "run", "Play the Bombing, Month by Month", "ui.bombSoilPlay", json!({}));
+        menu_item(ui, app, "time_pause", "Stop Playing (the Finished Map)", "ui.bombSoilPlay", json!({"stop": true}));
     });
     submenu_row(ui, "new_layout", tl!("Map Layout in a Classic Sheet Style"), |ui| {
         for (style, label) in [

@@ -1820,6 +1820,8 @@ fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     overlays(app, ui, &painter, rect, &t);
+    // Ripples from a pulsing time layer's features as the slider reaches them.
+    crate::pulse::paint(app, ui, &painter, rect);
     popup(app, ui, rect);
 }
 

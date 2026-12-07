@@ -131,6 +131,7 @@ fn bare(layer: &Layer) -> Layer {
         time: time.as_ref().map(|t| {
             let mut bare = crate::time::TimeBinding::new(t.field.clone());
             bare.window = t.window;
+            bare.pulse = t.pulse;
             bare
         }),
         selection: selection.clone(),

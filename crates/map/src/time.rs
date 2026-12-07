@@ -119,22 +119,32 @@ impl TimeSlider {
 
     /// The window shown: `[from, to)`.
     pub fn window(&self) -> (f64, f64) {
+        self.window_of(self.before, self.after, self.cumulative)
+    }
+
+    /// The window a bound layer shows: the slider's, or for a pulsing layer
+    /// ([`TimeBinding::pulse`]) the current step alone, whatever the slider shows.
+    pub fn window_for(&self, pulse: bool) -> (f64, f64) {
+        if pulse { self.window_of(0, 1, false) } else { self.window() }
+    }
+
+    fn window_of(&self, before: u32, after: u32, cumulative: bool) -> (f64, f64) {
         let k = i64::from(self.interval.max(1));
         let (from, to) = if self.dates.is_empty() {
-            (time::add(self.current, self.unit, -i64::from(self.before) * k), time::add(self.current, self.unit, i64::from(self.after) * k))
+            (time::add(self.current, self.unit, -i64::from(before) * k), time::add(self.current, self.unit, i64::from(after) * k))
         } else {
             // Irregular dates: the window runs from one listed date to another.
             let i = self.index();
             let at = |j: i64| self.dates.get(j.clamp(0, self.dates.len() as i64 - 1) as usize).copied();
-            let from = at(i as i64 - i64::from(self.before)).unwrap_or(self.current);
-            let last = i as i64 + i64::from(self.after);
+            let from = at(i as i64 - i64::from(before)).unwrap_or(self.current);
+            let last = i as i64 + i64::from(after);
             let to = match self.dates.get(last as usize) {
                 Some(t) => *t,
                 None => self.dates.last().map_or(self.current, |l| l + 1.0),
             };
             (from, to)
         };
-        let from = if self.cumulative { f64::NEG_INFINITY } else { from };
+        let from = if cumulative { f64::NEG_INFINITY } else { from };
         (from, to.max(from))
     }
 
@@ -171,6 +181,11 @@ impl TimeSlider {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct TimeBinding {
     pub field: String,
+    /// Shows only the current step's features, even when the slider shows everything up to it,
+    /// and the map view sends a ripple out from each as the slider reaches its step: strikes,
+    /// quakes, fires as they happen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pulse: bool,
     /// The window last applied (`None`: the slider is off and every feature shows). Not saved:
     /// a cumulative one is unbounded, which JSON can't hold; opening a project applies it again.
     #[serde(skip)]
@@ -207,6 +222,11 @@ struct Moments {
 impl TimeBinding {
     pub fn new(field: impl Into<String>) -> TimeBinding {
         TimeBinding { field: field.into(), ..TimeBinding::default() }
+    }
+
+    /// One that pulses ([`pulse`](Self::pulse)).
+    pub fn pulsing(field: impl Into<String>) -> TimeBinding {
+        TimeBinding { field: field.into(), pulse: true, ..TimeBinding::default() }
     }
 
     /// Sets the window and works out the rows it keeps.

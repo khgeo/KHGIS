@@ -862,6 +862,7 @@ Planar	ផ្ទៃរាបស្មើ
 Planar Navigation	ការរុករកលើផ្ទៃរាបស្មើ
 Play	ចាក់
 Play the animation.	ចាក់ចលនា។
+Play the Bombing, Month by Month	ចាក់បង្ហាញការទម្លាក់គ្រាប់បែក តាមខែ
 Plugin	កម្មវិធីបន្ថែម
 Plugin\nManager	អ្នកគ្រប់គ្រង\nកម្មវិធីបន្ថែម
 Plugin folder	ថតកម្មវិធីបន្ថែម
@@ -1118,6 +1119,7 @@ Step back	ថយក្រោយមួយជំហាន
 Step forward	ទៅមុខមួយជំហាន
 STL 3D Model…	ម៉ូដែល 3D STL…
 Stop MCP relay	បញ្ឈប់ MCP relay
+Stop Playing (the Finished Map)	ឈប់ចាក់ (ផែនទីបញ្ចប់)
 Stop Recording	បញ្ឈប់ការកត់ត្រា
 Strength	កម្លាំង
 Stretch	ការពង្រីកពណ៌
@@ -1320,6 +1322,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {n} features compared by {method}	លក្ខណៈ {n} ប្រៀបធៀបដោយ{method}
 {n} periods ({list})	{n} រយៈពេល ({list})
 {shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
+{tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
 ＋ Add field	＋ បន្ថែមវាល
 About {app}	អំពី {app}
