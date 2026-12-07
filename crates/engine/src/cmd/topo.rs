@@ -2120,7 +2120,8 @@ fn add_geology(s: &mut Session, p: &Value) -> CmdResult {
     let khmer = p.get("lang").and_then(Value::as_str) == Some("km");
     let text = crate::sample::cambodia_geology();
     if text.is_empty() {
-        return Err("the built-in geology couldn't be unpacked".into());
+        return Err(rustgis_data::bundled::not_ready(rustgis_data::bundled::Bundle::CambodiaGeology)
+            .unwrap_or_else(|| "the built-in geology couldn't be unpacked".into()));
     }
     let name = if khmer { "ភូគព្ភសាស្ត្រកម្ពុជា ២០០៦" } else { "Geology of Cambodia 2006" };
     if s.map().layer_by_name(name).is_some() {

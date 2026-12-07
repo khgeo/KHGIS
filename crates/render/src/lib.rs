@@ -837,6 +837,8 @@ fn outline_level(wv: sample_data::View, level: usize) -> Option<&'static [Outlin
 
 /// Natural Earth's 1:10m countries (public domain, v5.1.2: every vertex kept, rounded to 5
 /// decimal places, about a metre), zlib-compressed: the outline drawn when the map is zoomed in.
+/// The browser app fetches it beside it instead ([`rustgis_data::bundled`]).
+#[cfg(not(target_arch = "wasm32"))]
 const WORLD_DETAIL_ZLIB: &[u8] = include_bytes!("../data/ne_10m_admin_0_countries.geojson.zz");
 
 /// Ground resolution (metres a pixel) below which the detailed outline is drawn: about zoom 6,
@@ -847,7 +849,13 @@ static WORLD_DETAIL: OnceLock<Vec<Geometry>> = OnceLock::new();
 
 /// Reads the detailed outline, in Web Mercator, one polygon a part so each is culled on its own.
 fn read_world_detail() -> Vec<Geometry> {
-    let text = match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(WORLD_DETAIL_ZLIB, 64 << 20) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let zlib = WORLD_DETAIL_ZLIB;
+    #[cfg(target_arch = "wasm32")]
+    let Some(zlib) = rustgis_data::bundled::get(rustgis_data::bundled::Bundle::WorldCountries) else {
+        return Vec::new();
+    };
+    let text = match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(zlib, 64 << 20) {
         Ok(b) => String::from_utf8(b).unwrap_or_default(),
         Err(e) => {
             log::warn!("detailed world outline unreadable: {e:?}");
@@ -881,6 +889,8 @@ fn world_detail() -> Option<&'static Vec<Geometry>> {
     }
     #[cfg(target_arch = "wasm32")]
     {
+        // Fetched beside the app: the 1:110m outline is drawn until it has come.
+        rustgis_data::bundled::get(rustgis_data::bundled::Bundle::WorldCountries)?;
         Some(WORLD_DETAIL.get_or_init(read_world_detail))
     }
     #[cfg(not(target_arch = "wasm32"))]

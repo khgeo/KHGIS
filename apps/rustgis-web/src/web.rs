@@ -155,6 +155,8 @@ pub fn start() {
                         recovery.take(),
                     ));
                     app.embedded = embedded;
+                    // The big built-in datasets, fetched beside the app now that it is up.
+                    crate::bundles::fetch_all(cc.egui_ctx.clone());
                     // Settings › Start-up, unless `?blank`, `?projection=EPSG:3010` (a preset id,
                     // `mercator`, `globe`) or `?extent=minLon,minLat,maxLon,maxLat` says otherwise
                     // for this visit.

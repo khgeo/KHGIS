@@ -573,6 +573,12 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     s.run("layer.outline", &json!({"layer": land_name, "color": LAND, "width": 0.85, "join": "round"}))?;
     // The water: Tonle Sap, the Mekong and the reservoirs, from the built-in geology's water.
     {
+        // In the browser the geology may still be on its way: the map is made without the water.
+        if let Some(why) = rustgis_data::bundled::not_ready(rustgis_data::bundled::Bundle::CambodiaGeology)
+            && crate::sample::cambodia_geology().is_empty()
+        {
+            notes.push(format!("the water (Tonle Sap, the Mekong) was left out: {why}"));
+        }
         if let Ok(v) = serde_json::from_str::<Value>(crate::sample::cambodia_geology()) {
             let water: Vec<Value> = v["features"]
                 .as_array()

@@ -110,7 +110,12 @@ pub(crate) fn districts(province: &str) -> Vec<(String, String, String, Value)> 
 /// in Khmer, feature).
 pub(crate) fn communes(province: &str, district: &str) -> Vec<(String, String, String, Value)> {
     static ALL: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let v = ALL.get_or_init(|| serde_json::from_str(rustgis_engine::sample::cambodia_communes()).unwrap_or(Value::Null));
+    // In the browser the communes come a moment after the app: none until then, and kept once read.
+    let text = rustgis_engine::sample::cambodia_communes();
+    if text.is_empty() && ALL.get().is_none() {
+        return Vec::new();
+    }
+    let v = ALL.get_or_init(|| serde_json::from_str(text).unwrap_or(Value::Null));
     let mut out: Vec<(String, String, String, Value)> = v["features"]
         .as_array()
         .into_iter()

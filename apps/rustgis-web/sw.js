@@ -14,6 +14,11 @@
 
 const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
+// Each shell file's content hash, so a new deploy copies the files it shares with the cache
+// already here (the built-in datasets in data/, the icons) instead of downloading them again.
+const HASHES = __HASHES__;
+// Where a cache keeps the hashes of the files it holds.
+const HASHES_KEY = "__shell_hashes__";
 // The icons and the loading logo, served from rustgis-assets: cached when reachable, but never
 // required for the install to succeed.
 const EXTRA = [
@@ -39,7 +44,31 @@ const CACHED = new Set(SHELL.concat(EXTRA).map(urlOf));
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then(async (cache) => {
-      await cache.addAll(SHELL.map((p) => new Request(urlOf(p), { cache: "reload" })));
+      // A file an older cache holds with the same hash is copied from it; the rest are fetched,
+      // checked against the browser's HTTP cache (the page has usually just downloaded the new
+      // .wasm, so it isn't downloaded twice).
+      const older = [];
+      for (const key of await caches.keys()) {
+        if (!key.startsWith(PREFIX) || key === CACHE) continue;
+        const old = await caches.open(key);
+        const hashes = await old.match(urlOf(HASHES_KEY)).then((r) => (r ? r.json() : {})).catch(() => ({}));
+        older.push({ old, hashes });
+      }
+      await Promise.all(
+        SHELL.map(async (p) => {
+          const url = urlOf(p);
+          for (const { old, hashes } of older) {
+            if (hashes[p] && hashes[p] === HASHES[p]) {
+              const hit = await old.match(url);
+              if (hit) return cache.put(url, hit);
+            }
+          }
+          const resp = await fetch(new Request(url, { cache: "no-cache" }));
+          if (!resp.ok) throw new Error(p + ": HTTP " + resp.status);
+          return cache.put(url, resp);
+        }),
+      );
+      await cache.put(urlOf(HASHES_KEY), new Response(JSON.stringify(HASHES), { headers: { "Content-Type": "application/json" } }));
       await Promise.all(
         EXTRA.map((p) => cache.add(new Request(urlOf(p), { cache: "reload" })).catch(() => {})),
       );

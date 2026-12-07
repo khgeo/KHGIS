@@ -202,19 +202,36 @@ fn js_string(s: &str) -> String {
 }
 
 /// The service worker for a web build: the template with its file list and version filled in.
-fn web_sw(template: &str, files: &[String], version: &str) -> Result<String, String> {
-    if !template.contains("\"__VERSION__\"") || !template.contains("__SHELL__") {
-        return Err("apps/rustgis-web/sw.js: the __VERSION__ or __SHELL__ placeholder is missing".into());
+fn web_sw(template: &str, files: &[String], hashes: &[String], version: &str) -> Result<String, String> {
+    if !template.contains("\"__VERSION__\"") || !template.contains("__SHELL__") || !template.contains("__HASHES__") {
+        return Err("apps/rustgis-web/sw.js: the __VERSION__, __SHELL__ or __HASHES__ placeholder is missing".into());
     }
     let list = format!("[\n{}\n]", files.iter().map(|f| format!("  {},", js_string(f))).collect::<Vec<_>>().join("\n"));
-    Ok(template.replace("\"__VERSION__\"", &js_string(version)).replace("__SHELL__", &list))
+    let map = format!(
+        "{{\n{}\n}}",
+        files.iter().zip(hashes).map(|(f, h)| format!("  {}: {},", js_string(f), js_string(h))).collect::<Vec<_>>().join("\n")
+    );
+    Ok(template.replace("\"__VERSION__\"", &js_string(version)).replace("__SHELL__", &list).replace("__HASHES__", &map))
+}
+
+/// Each file's FNV-1a hash (hex), as the service worker compares them between deploys.
+fn web_hashes(dir: &std::path::Path, files: &[String]) -> Result<Vec<String>, String> {
+    files
+        .iter()
+        .map(|f| {
+            let bytes = std::fs::read(dir.join(f)).map_err(|e| format!("{f}: {e}"))?;
+            let h = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3));
+            Ok(format!("{h:016x}"))
+        })
+        .collect()
 }
 
 fn web_pwa(dir: Option<String>) -> Result<(), String> {
     let dir = std::path::PathBuf::from(dir.ok_or("usage: cargo xtask web-pwa <trunk build output, e.g. dist/web>")?);
     let template = std::fs::read_to_string(root().join("apps/rustgis-web/sw.js")).map_err(|e| format!("apps/rustgis-web/sw.js: {e}"))?;
     let (files, version) = web_shell(&dir, &template)?;
-    let sw = web_sw(&template, &files, &version)?;
+    let hashes = web_hashes(&dir, &files)?;
+    let sw = web_sw(&template, &files, &hashes, &version)?;
     std::fs::write(dir.join("sw.js"), sw).map_err(|e| format!("{}: {e}", dir.display()))?;
     println!("web-pwa: {} caches {} files (version {version})", dir.join("sw.js").display(), files.len());
     Ok(())
@@ -310,11 +327,13 @@ mod tests {
     fn web_sw_fills_the_real_template() {
         let template = include_str!("../../apps/rustgis-web/sw.js");
         let files = vec!["index.html".to_string(), "rustgis-web-1a2b.js".to_string(), "odd\"name\\.wasm".to_string()];
-        let sw = web_sw(template, &files, "00ff").unwrap();
+        let hashes = vec!["01".to_string(), "02".to_string(), "03".to_string()];
+        let sw = web_sw(template, &files, &hashes, "00ff").unwrap();
+        assert!(sw.contains("  \"rustgis-web-1a2b.js\": \"02\",\n"), "{sw}");
         assert!(!sw.contains("__VERSION__") && !sw.contains("__SHELL__"));
         assert!(sw.contains("const VERSION = \"00ff\";"));
         assert!(sw.contains("  \"index.html\",\n  \"rustgis-web-1a2b.js\",\n  \"odd\\\"name\\\\.wasm\",\n]"));
-        assert!(web_sw("no placeholders", &files, "00ff").is_err());
+        assert!(web_sw("no placeholders", &files, &hashes, "00ff").is_err());
     }
 
     // A page opened as a local file cannot start the app: it says so instead of spinning.
