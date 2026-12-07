@@ -77,7 +77,7 @@ pub(crate) fn seeds(t: f32) -> Vec<(f32, f32)> {
     (0..CELLS * CELLS)
         .map(|i| {
             let (gx, gy) = ((i % CELLS) as f32, (i / CELLS) as f32);
-            ((gx + 0.15 + 0.7 * jitter(i, 1)) * cell, (gy + 0.15 + 0.7 * jitter(i, 2)) * cell)
+            ((gx + 0.08 + 0.84 * jitter(i, 1)) * cell, (gy + 0.08 + 0.84 * jitter(i, 2)) * cell)
         })
         .collect()
 }
@@ -203,7 +203,7 @@ pub(crate) fn draw(pm: &mut Canvas, tiling: Tiling, s: f32, w: f32, color: Rgba,
                     } else {
                         line(&mut pb, d2, e1);
                     }
-                    dots.push_circle(p.0, p.1, (w * 1.6).max(1.0));
+                    dots.push_circle(p.0, p.1, (w * 1.8).max(s * 0.07).max(1.0));
                 }
             }
             if let Some(p) = pb.finish() {
