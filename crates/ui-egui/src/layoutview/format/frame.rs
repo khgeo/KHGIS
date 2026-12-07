@@ -180,30 +180,32 @@ fn grid_properties(app: &mut RustGisApp, ui: &mut Ui, grid: Option<&Grid>, id: u
             .response
             .labelled_by(input_label.id);
         ui.end_row();
-        ui.label(tl!("Color"));
-        let mut c = crate::theme::c32(g.color);
-        let resp = crate::widgets::color_button(ui, &mut c);
-        if resp.changed() {
-            crate::widgets::one_step_per_press(app, &resp);
-            set(app, json!({"color": crate::theme::rgba(c).hex()}));
-        }
-        ui.end_row();
-        let input_label = ui.label(tl!("Line width"));
-        let mut w = g.width;
-        let drag = Dragged::lend(ui, key("width"), &mut w);
-        let r = ui
-            .add(
-                egui::DragValue::new(&mut w)
-                    .update_while_editing(false)
-                    .range(0.0..=MAX_GRID_WIDTH)
-                    .speed(0.05)
-                    .max_decimals(2)
-                    .suffix(" pt"),
-            )
-            .labelled_by(input_label.id);
-        if drag.settled(ui, &r, &mut w) && (w - g.width).abs() > 1e-9 {
-            set(app, json!({"width": w}));
-        }
+        // The lines' colour and width on one row.
+        let input_label = ui.label(tl!("Line"));
+        ui.horizontal(|ui| {
+            let mut c = crate::theme::c32(g.color);
+            let resp = crate::widgets::color_button(ui, &mut c).on_hover_text(tl!("Color"));
+            if resp.changed() {
+                crate::widgets::one_step_per_press(app, &resp);
+                set(app, json!({"color": crate::theme::rgba(c).hex()}));
+            }
+            let mut w = g.width;
+            let drag = Dragged::lend(ui, key("width"), &mut w);
+            let r = ui
+                .add(
+                    egui::DragValue::new(&mut w)
+                        .update_while_editing(false)
+                        .range(0.0..=MAX_GRID_WIDTH)
+                        .speed(0.05)
+                        .max_decimals(2)
+                        .suffix(" pt"),
+                )
+                .labelled_by(input_label.id)
+                .on_hover_text(tl!("Line width"));
+            if drag.settled(ui, &r, &mut w) && (w - g.width).abs() > 1e-9 {
+                set(app, json!({"width": w}));
+            }
+        });
         ui.end_row();
         if g.style.ticks() {
             let input_label = ui.label(tl!("Tick length"));
@@ -224,18 +226,34 @@ fn grid_properties(app: &mut RustGisApp, ui: &mut Ui, grid: Option<&Grid>, id: u
             }
             ui.end_row();
         }
+        // Labels on or off, and their size beside the switch (#2581).
         let input_label = ui.label(tl!("Labels"));
-        let mut labels = g.labels;
-        if ui.checkbox(&mut labels, "").labelled_by(input_label.id).changed() {
-            set(app, json!({"labels": labels}));
-        }
+        ui.horizontal(|ui| {
+            let mut labels = g.labels;
+            if ui.checkbox(&mut labels, "").labelled_by(input_label.id).changed() {
+                set(app, json!({"labels": labels}));
+            }
+            if g.labels {
+                let mut pt = g.label_size;
+                let drag = Dragged::lend(ui, key("labelSize"), &mut pt);
+                let r = ui
+                    .add(
+                        egui::DragValue::new(&mut pt)
+                            .update_while_editing(false)
+                            .range(rustgis_engine::map::layout::LAYOUT_TEXT_SIZE)
+                            .speed(0.1)
+                            .max_decimals(1)
+                            .suffix(" pt"),
+                    )
+                    .on_hover_text(tl!("Label size"));
+                if drag.settled(ui, &r, &mut pt) && (pt - g.label_size).abs() > 1e-6 {
+                    set(app, json!({"labelSize": pt}));
+                }
+            }
+        });
         ui.end_row();
         if !g.labels {
             return;
-        }
-        // Its labels' points; their room from the edge and MGRS squares' names follow (#2581).
-        if let Some(pt) = text_size_row(ui, tl!("Label size"), key("labelSize"), g.label_size) {
-            set(app, json!({"labelSize": pt}));
         }
         if measured {
             let input_label = ui.label(tl!("MGRS labels"));
@@ -267,6 +285,7 @@ fn grid_properties(app: &mut RustGisApp, ui: &mut Ui, grid: Option<&Grid>, id: u
             }
         } else {
             // Degrees: decimal or degrees, minutes and seconds, with hemisphere letters or signs.
+            // Decimal or DMS, and the hemisphere letters beside them.
             ui.label(tl!("Format"));
             ui.horizontal(|ui| {
                 for (label, v, code) in [("Decimal", CoordFormat::Decimal, "decimal"), ("DMS", CoordFormat::Dms, "dms")] {
@@ -274,40 +293,28 @@ fn grid_properties(app: &mut RustGisApp, ui: &mut Ui, grid: Option<&Grid>, id: u
                         set(app, json!({"format": code}));
                     }
                 }
-            });
-            ui.end_row();
-            let input_label = ui.label(tl!("N/S/E/W"));
-            let mut hemi = g.hemisphere;
-            if ui
-                .checkbox(&mut hemi, "")
-                .labelled_by(input_label.id)
-                .on_hover_text(tl!("Off, west and south are negative: -112.5°."))
-                .changed()
-            {
-                set(app, json!({"hemisphere": hemi}));
-            }
-            ui.end_row();
-        }
-        // Two rows, so the four edges fit the panel's width.
-        let e = g.edges;
-        let all = [("Top", "top", e.top), ("Bottom", "bottom", e.bottom), ("Left", "left", e.left), ("Right", "right", e.right)];
-        for (row, label) in [(0, tl!("Edges")), (2, "")] {
-            ui.label(label);
-            ui.horizontal(|ui| {
-                for (i, (label, _, shown)) in all.iter().enumerate().skip(row).take(2) {
-                    if ui.selectable_label(*shown, tl!(label)).clicked() {
-                        let names: Vec<&str> = all
-                            .iter()
-                            .enumerate()
-                            .filter(|(j, (_, _, s))| if *j == i { !*s } else { *s })
-                            .map(|(_, (_, n, _))| *n)
-                            .collect();
-                        set(app, json!({"edges": names}));
-                    }
+                ui.add_space(6.0);
+                let mut hemi = g.hemisphere;
+                if ui.checkbox(&mut hemi, tl!("N/S/E/W")).on_hover_text(tl!("Off, west and south are negative: -112.5°.")).changed() {
+                    set(app, json!({"hemisphere": hemi}));
                 }
             });
             ui.end_row();
         }
+        // The four edges on one row (wrapping where the pane is narrow).
+        let e = g.edges;
+        let all = [("Top", "top", e.top), ("Bottom", "bottom", e.bottom), ("Left", "left", e.left), ("Right", "right", e.right)];
+        ui.label(tl!("Edges"));
+        ui.horizontal_wrapped(|ui| {
+            for (i, (label, _, shown)) in all.iter().enumerate() {
+                if ui.selectable_label(*shown, tl!(label)).clicked() {
+                    let names: Vec<&str> =
+                        all.iter().enumerate().filter(|(j, (_, _, s))| if *j == i { !*s } else { *s }).map(|(_, (_, n, _))| *n).collect();
+                    set(app, json!({"edges": names}));
+                }
+            }
+        });
+        ui.end_row();
         ui.label(tl!("Side labels"));
         ui.horizontal(|ui| {
             let vertical = g.label_orientation == Orientation::Vertical;
