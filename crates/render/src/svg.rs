@@ -940,7 +940,7 @@ mod tests {
     #[cfg(not(target_arch = "wasm32"))]
     const PINNED_TEXT_SVG: u64 = 0xf2dd_eccc_ab7b_44bc;
     #[cfg(not(target_arch = "wasm32"))]
-    const PINNED_TEXT_PDF: u64 = 0x863d_0959_7cf5_a4c7;
+    const PINNED_TEXT_PDF: u64 = 0xf47f_3f55_36b0_ae68;
 
     /// The SVG and the vector PDF of a text with none of the block settings are byte for byte main's:
     /// in a process of its own, told to use the built-in face before any text.

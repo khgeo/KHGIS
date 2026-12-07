@@ -26,7 +26,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub(crate) fn commands() -> Vec<C> {
     vec![
         C::new("khgis.bombSoil", "Bomb–Soil Dot Map", "Cambodia › Maps", bomb_soil).roles(&[]).effects(crate::policy::Effects::NONE)
-            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "maxFactor"?: the largest dot across as a multiple of the spacing (default 2.4), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line), or "original" (the online version's three; default none, as the printed original), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
+            .params(r#"{"bombs"?: point layer of bombing sites (default: the first whose name says bomb), "weight"?: the payload field (default: guessed, load_lbs first), "unit"?: "lbs" (default)|"kg"|"t"|"shortTons"|"count" (every record 1), "date"?: a date field (default: guessed; none: every record), "from"?: year (default 1965), "to"?: year (default 1973, as the original), "fertility"?: polygon layer of soil fertility (default: the first whose name says fertility or soil), "fertField"?: its class field (default: the one whose values read as Low, Medium and High), "boundary"?: polygon layer of the land (default: the built-in provinces of Cambodia), "spacing"?: km (1 to 100; default 9), "mode"?: "majority" (default: the class covering most of the cell)|"center", "minTonnes"?: number (cells with less are left out), "outliers"?: "drop" (default: a lone heavy cell far from other bombing is left out, with a notice)|"keep", "maxFactor"?: the largest dot across as a multiple of the spacing (default 3.2), "minFactor"?: the smallest (default 0.16), "legend"?: [values in thousand tonnes] (the size key's circles; default three nice ones), "layout"?: bool (default true: the print layout), "title"?, "kicker"?, "sizeTitle"?, "callouts"?: text, one per line as lon, lat, dx_mm, dy_mm | caption (\\n a new line), or "original" (the online version's three; default none, as the printed original), "source"?, "lang"?: "km"|"en"} → the cells by fertility, the tonnage, the heaviest cell and the layout"#),
     ]
 }
 
@@ -41,6 +41,8 @@ const TINT: &[(&str, &str)] = &[("Low", "#e4e3e0"), ("Medium", "#d3ece1"), ("Hig
 const LAND: &str = "#e3e2df";
 const WATER: &str = "#a3c8c2";
 const MUTED: &str = "#555555";
+/// Cambodia in the locator inset: the original's grey-green.
+const LOCATOR: &str = "#b3b7a6";
 const TEXT: &str = "#1a1a1a";
 
 const DEFAULT_TITLE: &str = "Cambodia, soil fertility and American bombs dropped 1965-73";
@@ -130,6 +132,31 @@ pub fn dot_size(value: f64, max: f64, min: f64, max_size: f64) -> f64 {
         return min;
     }
     min + (max_size - min) * (value.clamp(0.0, max) / max).sqrt()
+}
+
+/// The cells (column, row, tonnes) that stand alone: heavier than a fifth of the heaviest, and
+/// more than eight times any cell within two cells of them. Their indices, ascending.
+pub fn lone_cells(cells: &[(i64, i64, f64)]) -> Vec<usize> {
+    let at: BTreeMap<(i64, i64), f64> = cells.iter().map(|c| ((c.0, c.1), c.2)).collect();
+    let top = cells.iter().map(|c| c.2).fold(0.0, f64::max);
+    let mut out = Vec::new();
+    for (i, &(c, r, t)) in cells.iter().enumerate() {
+        if t < top * 0.2 {
+            continue;
+        }
+        let mut near = 0.0_f64;
+        for dc in -2..=2 {
+            for dr in -2..=2 {
+                if (dc, dr) != (0, 0) {
+                    near = near.max(at.get(&(c + dc, r + dr)).copied().unwrap_or(0.0));
+                }
+            }
+        }
+        if t > near * 8.0 {
+            out.push(i);
+        }
+    }
+    out
 }
 
 /// The callouts: lon, lat, dx_mm, dy_mm | caption, one a line (# lines left out).
@@ -285,7 +312,7 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     let (from, to) = (super::f(p, "from").map_or(1965, |v| v as i32), super::f(p, "to").map_or(1973, |v| v as i32));
     let majority = p.get("mode").and_then(Value::as_str).unwrap_or("majority") != "center";
     let min_t = super::f(p, "minTonnes").unwrap_or(0.0).max(0.0);
-    let max_factor = super::f(p, "maxFactor").unwrap_or(2.4).clamp(0.1, 10.0);
+    let max_factor = super::f(p, "maxFactor").unwrap_or(3.2).clamp(0.1, 10.0);
     let min_factor = super::f(p, "minFactor").unwrap_or(0.16).clamp(0.0, max_factor);
     let utm = Crs::from_epsg(32648).ok_or("UTM zone 48N isn't known here")?;
 
@@ -485,6 +512,30 @@ fn bomb_soil(s: &mut Session, p: &Value) -> CmdResult {
     }
     if cells.is_empty() {
         return Err("no cell on the land had bombs: check the years, the date field and the layers' coordinate systems".into());
+    }
+    // A lone heavy cell far from any bombing (Koh Kong's, in the US Air Force data: a record or
+    // two whose place or payload is out of line) would set the size of every dot and leave the
+    // rest specks: left out, and said so, unless asked to keep them.
+    let keep_outliers = p.get("outliers").and_then(Value::as_str) == Some("keep");
+    if !keep_outliers {
+        let lone = lone_cells(&cells.iter().map(|c| (c.4, c.5, c.0)).collect::<Vec<_>>());
+        // Only a few among many: a sparse map's cells are all alone, and none is out of line.
+        if !lone.is_empty() && cells.len() >= 50 && lone.len() <= (cells.len() / 200).max(2) {
+            for i in lone.iter().rev() {
+                let (t, n, _, ll, ..) = cells.remove(*i);
+                sum -= t;
+                notes.push(format!(
+                    "a lone cell of {:.1} thousand tonnes ({n} records) at {:.2}°E {:.2}°N, with little bombing round it, was left out as out of line with the rest (outliers: \"keep\" keeps it)",
+                    t / 1000.0,
+                    ll.x,
+                    ll.y
+                ));
+            }
+            counts.clear();
+            for c in &cells {
+                *counts.entry(c.2).or_default() += 1;
+            }
+        }
     }
     if counts.get("No data") == Some(&cells.len()) {
         return Err(format!(
@@ -866,15 +917,17 @@ fn build_layout(s: &mut Session, ext: rustgis_geom::Extent, pg: &Page, dots: &st
     let (iw, ih) = (54.0, 62.0);
     let (ix, iy) = (pw - m - iw, (land_bottom - 16.0).clamp(map_top + 20.0, map_bottom - ih - 2.0));
     let locator = "Locator";
+    // Made again each time, so an older one (its provinces drawn) gives way.
+    if s.project.maps.iter().any(|mp| mp.name == locator) {
+        let _ = s.run("map.remove", &json!({"name": locator}));
+    }
     if !s.project.maps.iter().any(|mp| mp.name == locator) {
         s.run("map.new", &json!({"name": locator}))?;
         let _ = s.run("map.basemap", &json!({"name": "paper"}));
-        s.run(
-            "layer.addDataText",
-            &json!({"fileName": "cambodia.geojson", "text": crate::sample::CAMBODIA_PROVINCES, "name": "Cambodia"}),
-        )?;
-        let _ = s.run("layer.color", &json!({"layer": "Cambodia", "color": "#a9a6a0"}));
-        let _ = s.run("layer.outline", &json!({"layer": "Cambodia", "color": "#a9a6a0", "width": 0.3}));
+        s.run("layer.addDataText", &json!({"fileName": "cambodia.geojson", "text": crate::sample::CAMBODIA_COUNTRY, "name": "Cambodia"}))?;
+        // One shape, no provinces, as the original's.
+        let _ = s.run("layer.color", &json!({"layer": "Cambodia", "color": LOCATOR}));
+        let _ = s.run("layer.outline", &json!({"layer": "Cambodia", "color": "#8f9384", "width": 0.3}));
         s.run("map.activate", &json!({"name": main_map}))?;
     }
     let inset = s.run("layout.addFrame", &json!({"layout": layout, "map": locator, "x": ix, "y": iy, "w": iw, "h": ih}))?;
@@ -944,6 +997,16 @@ mod tests {
         assert_eq!(parse_year("abc"), None);
         assert_eq!(nice_legend_values(63.0), vec![50.0, 25.0, 1.0]);
         assert!((dot_size(25.0, 100.0, 0.0, 10.0) - 5.0).abs() < 1e-9, "area-proportional");
+        // A heavy cell alone among light ones is out of line; a heavy cell among heavy ones is not.
+        let mut grid: Vec<(i64, i64, f64)> = (0..6).flat_map(|c| (0..6).map(move |r| (c, r, 1.0))).collect();
+        grid.push((20, 20, 90.0));
+        grid.push((3, 3, 40.0));
+        grid.retain(|g| (g.0, g.1) != (3, 3) || g.2 > 1.0);
+        let lone = lone_cells(&grid);
+        assert_eq!(lone.iter().map(|i| (grid[*i].0, grid[*i].1)).collect::<Vec<_>>(), vec![(20, 20), (3, 3)]);
+        grid.push((4, 3, 30.0));
+        let lone = lone_cells(&grid);
+        assert_eq!(lone.iter().map(|i| (grid[*i].0, grid[*i].1)).collect::<Vec<_>>(), vec![(20, 20)], "a heavy neighbour keeps it");
         let c = parse_callouts("# a comment\n103.95, 12.75, -42, 6 | Fertile\\nfarmland\nnot a callout");
         assert_eq!(c, vec![(103.95, 12.75, -42.0, 6.0, "Fertile\nfarmland".to_string())]);
     }

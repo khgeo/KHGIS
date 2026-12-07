@@ -220,7 +220,14 @@ pub(super) fn text_block(pm: &mut Canvas, r: Rect, s: &str, size: f32, color: Rg
                 r.x() + if aligned == TextAlign::Center { free / 2.0 } else { free } - ink_left
             }
         };
+        // Bold with no heavier face to draw it in: struck again a little to its right.
+        let thick = text::face_thickening(style.face, px);
         text::styled_at(pm, line, left, y, px, color, style.face, spacing);
+        // In steps no wider than a pixel, so the strokes merge rather than double.
+        let steps = (thick.ceil() as usize).min(8);
+        for k in 1..=steps {
+            text::styled_at(pm, line, left + thick * k as f32 / steps as f32, y, px, color, style.face, spacing);
+        }
         y += px * 1.25 * style.line_spacing;
     }
 }
