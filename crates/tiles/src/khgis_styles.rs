@@ -871,8 +871,9 @@ mod tests {
         // Outdoors and Standard trace contours from the elevation tiles; Streets doesn't.
         let contours = |id: &str| document(&url(id, None, None)).unwrap()["sources"].get("contours").cloned();
         let c = contours("outdoors").unwrap();
-        let (dem, ..) = crate::contours::split(c["tiles"][0].as_str().unwrap()).unwrap();
-        assert_eq!(dem, TERRARIUM);
+        let template = c["tiles"][0].as_str().unwrap().replace("{z}", "12");
+        let (dem, _, z) = crate::contours::split(&template).unwrap();
+        assert_eq!((dem, z), (TERRARIUM.replace("{z}", "12").as_str(), 12));
         assert!(contours("standard").is_some() && contours("streets").is_none());
     }
 

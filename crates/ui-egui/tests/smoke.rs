@@ -908,7 +908,7 @@ fn command_search_basemap_gallery_selects_and_can_open_tile_dialog() {
     h.event(egui::Event::PointerMoved(pos));
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -800.0),
+        delta: egui::vec2(0.0, -2400.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
         source: egui::MouseWheelSource::Wheel,
