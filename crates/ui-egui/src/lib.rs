@@ -9427,6 +9427,8 @@ const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "map.relief3dShade",
     // Graduated Circles of the selected point or polygon layer.
     "layer.circles",
+    // The selected layer shown only inside Cambodia (or a province).
+    "khgis.insideCambodia",
     // The signatures of the selected raster.
     "raster.signatureLibrary",
     "select.byAttributes",

@@ -39,8 +39,78 @@ pub fn soft_edge(setting: Option<f64>) -> f64 {
 }
 
 /// The most cells a raster's shadows, or its sky, are worked out for in the browser, which has one
-/// thread: past it, the relief is drawn without them, and said.
+/// thread: past it, they are worked out on a coarser grid ([`browser_grid`]) and spread back over
+/// the cells, and said when they are turned on.
 pub const MAX_BROWSER_CELLS: usize = 500_000;
+
+/// The coarser grid a `width` × `height` raster's shadows and sky are worked out on in the
+/// browser: how many cells across each of its cells is, and its size. `None` when the raster is
+/// small enough to work out cell by cell.
+pub fn browser_grid(width: u32, height: u32) -> Option<(u32, u32, u32)> {
+    let cells = width as usize * height as usize;
+    if cells <= MAX_BROWSER_CELLS {
+        return None;
+    }
+    let step = ((cells as f64 / MAX_BROWSER_CELLS as f64).sqrt().ceil() as u32).max(2);
+    Some((step, width.div_ceil(step), height.div_ceil(step)))
+}
+
+/// `band` of `r` averaged over `step` × `step` blocks (no data left out; a block of none is no
+/// data), as a raster of its own of one band, its cells `step` times as wide.
+pub fn coarse(r: &Raster, band: usize, step: u32) -> Option<Raster> {
+    let src = r.bands.get(band)?;
+    let (w, h) = (r.width as usize, r.height as usize);
+    let s = step.max(1) as usize;
+    let (cw, ch) = (w.div_ceil(s), h.div_ceil(s));
+    let nodata = r.nodata;
+    let is_data = |v: f32| v.is_finite() && nodata.is_none_or(|n| f64::from(v) != n);
+    let mut out = vec![f32::NAN; cw * ch];
+    for (j, cell) in out.iter_mut().enumerate() {
+        let (cx, cy) = (j % cw, j / cw);
+        let (mut sum, mut n) = (0.0f64, 0u32);
+        for y in cy * s..((cy + 1) * s).min(h) {
+            for x in cx * s..((cx + 1) * s).min(w) {
+                if let Some(&v) = src.data.get(y * w + x)
+                    && is_data(v)
+                {
+                    sum += f64::from(v);
+                    n += 1;
+                }
+            }
+        }
+        if n > 0 {
+            *cell = (sum / f64::from(n)) as f32;
+        } else if let Some(nd) = nodata {
+            *cell = nd as f32;
+        }
+    }
+    let mut t = r.transform;
+    t.pixel_width *= s as f64;
+    t.pixel_height *= s as f64;
+    Raster::unmeasured(r.name.clone(), cw as u32, ch as u32, vec![out], t, r.crs.clone(), nodata, r.color.clone(), r.data_type.clone()).ok()
+}
+
+/// A coarse grid (`cw` wide, each cell `step` cells across) spread back over `width` × `height`
+/// cells, each the bilinear blend of the four coarse cells about it.
+pub fn spread(grid: &[u8], cw: usize, step: u32, width: u32, height: u32) -> Vec<u8> {
+    let (w, h, s) = (width as usize, height as usize, f64::from(step.max(1)));
+    let ch = grid.len() / cw.max(1);
+    if cw == 0 || ch == 0 {
+        return vec![255; w * h];
+    }
+    let at = |x: usize, y: usize| f64::from(grid.get(y.min(ch - 1) * cw + x.min(cw - 1)).copied().unwrap_or(255));
+    let mut out = vec![0u8; w * h];
+    for (i, cell) in out.iter_mut().enumerate() {
+        let (x, y) = (i % w, i / w);
+        let (fx, fy) = (((x as f64 + 0.5) / s - 0.5).max(0.0), ((y as f64 + 0.5) / s - 0.5).max(0.0));
+        let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+        let (tx, ty) = (fx - fx.floor(), fy - fy.floor());
+        let top = at(x0, y0) * (1.0 - tx) + at(x0 + 1, y0) * tx;
+        let bottom = at(x0, y0 + 1) * (1.0 - tx) + at(x0 + 1, y0 + 1) * tx;
+        *cell = (top * (1.0 - ty) + bottom * ty).round().clamp(0.0, 255.0) as u8;
+    }
+    out
+}
 
 /// Cells below which the work stays on one thread: starting threads costs more.
 const ONE_THREAD_BELOW: usize = 64 * 1024;
@@ -419,6 +489,30 @@ mod tests {
     use super::*;
 
     const CELL: f64 = 30.0;
+
+    /// The browser's coarser grid: only past its cell limit, a block mean of the heights with no
+    /// data left out, and spread back smoothly over every cell.
+    #[test]
+    fn a_large_raster_is_lit_on_a_coarser_grid_in_the_browser() {
+        assert_eq!(browser_grid(700, 700), None);
+        let (step, cw, ch) = browser_grid(4777, 4009).unwrap();
+        assert!((cw * ch) as usize <= MAX_BROWSER_CELLS && step >= 2 && cw == 4777u32.div_ceil(step) && ch == 4009u32.div_ceil(step));
+        let mut r = dem(9, 6, |x, y| x / CELL * 10.0 - y / CELL);
+        r.nodata = Some(-9999.0);
+        if let Some(b) = r.bands.get_mut(0) {
+            b.data[0] = -9999.0;
+        }
+        let c = coarse(&r, 0, 3).unwrap();
+        assert_eq!((c.width, c.height, c.transform.pixel_width), (3, 2, CELL * 3.0));
+        // The first block's mean without its no-data cell: (1 + 2) + (10 + 11 + 12) + (20 + 21 + 22), over 8.
+        let first = c.bands[0].data[0];
+        assert!((f64::from(first) - (1.0 + 2.0 + 10.0 + 11.0 + 12.0 + 20.0 + 21.0 + 22.0) / 8.0).abs() < 1e-4, "{first}");
+        let spread_out = spread(&[0, 255, 0, 255, 0, 255], 3, 3, 9, 6);
+        assert_eq!(spread_out.len(), 54);
+        assert_eq!(spread_out[0], 0, "a coarse cell's own value at its centre side");
+        assert!(spread_out[2] > 0 && spread_out[2] < 255, "blended between cells");
+        assert_eq!(spread(&[], 0, 3, 4, 4), vec![255; 16], "nothing to spread: lit");
+    }
 
     fn dem(w: u32, h: u32, z: impl Fn(f64, f64) -> f64) -> Raster {
         let gt = GeoTransform { origin_x: 500_000.0, origin_y: 7_000_000.0, pixel_width: CELL, pixel_height: -CELL };

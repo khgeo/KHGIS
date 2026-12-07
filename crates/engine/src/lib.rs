@@ -969,6 +969,9 @@ pub struct Session {
     /// The definitions of the systems whose datum grid note this session has said
     /// ([`Session::say_grid_notes`]).
     crs_notes_said: Vec<String>,
+    /// The layout texts (layout index, element id) told on a move or turn that they run off the
+    /// page: told once while they stay off it, again once they have come back on and gone off.
+    pub(crate) off_page_said: std::collections::HashSet<(usize, u32)>,
     /// The pairs of systems whose direct operation's grid note this session has said, so their
     /// grids are asked for again when downloads are turned on ([`Session::want_grids_in_use`]),
     /// as the systems in use are.
@@ -1563,6 +1566,7 @@ impl Session {
             losses_given: Vec::new(),
             beyond_said: None,
             crs_notes_said: Vec::new(),
+            off_page_said: std::collections::HashSet::new(),
             grid_pairs: Vec::new(),
             crs_used_elsewhere: Vec::new(),
             grid_notes_checked: None,
