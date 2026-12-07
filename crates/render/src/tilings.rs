@@ -240,7 +240,7 @@ fn cells(pm: &mut Canvas, t: f32, w: f32, color: Rgba, scale: (f32, f32)) {
     // Premultiplied ink at full cover.
     let a = f32::from(color.a()) / 255.0;
     let ink = [color.r(), color.g(), color.b()].map(|v| f32::from(v) * a);
-    for (i, out) in px.data_mut().chunks_exact_mut(4).enumerate() {
+    for (i, out) in px.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (((i % width) as f32 + 0.5) / scale.0, ((i / width) as f32 + 0.5) / scale.1);
         let (mut best, mut next) = ((f32::INFINITY, (0.0, 0.0)), (f32::INFINITY, (0.0, 0.0)));
         for &p in &all {
