@@ -134,6 +134,7 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
         relief_tint: None,
         contours: None,
         screen: None,
+        look: None,
     };
     if let Some(bc) = child(pipe, "brightnesscontrast") {
         let num = |k: &str| bc.attribute(k).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
