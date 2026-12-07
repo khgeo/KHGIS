@@ -231,6 +231,11 @@ fn resolve_anew(spec: &Spec, key: String, epoch: u64) -> Resolve {
             Some(d) => d,
             None => return Resolve::Failed("the built-in vector style could not be read".into()),
         },
+        // KHGIS's own styles are made here, not fetched.
+        Kind::Style if crate::khgis_styles::parse(&spec.url).is_some() => match crate::khgis_styles::document(&spec.url) {
+            Some(d) => d,
+            None => return Resolve::Failed("the built-in style could not be made".into()),
+        },
         Kind::Style => match fetch_json(&spec.url, None) {
             Ok(Some((d, reached))) => {
                 base = reached;

@@ -2762,3 +2762,26 @@ Cube Lines	ខ្សែគូប
 Stained Glass	កញ្ចក់ពណ៌
 Print the picture through dots, lines, hexagons, cubes or stained-glass cells	បោះពុម្ពរូបតាមចំណុច ខ្សែ ឆកោណ គូប ឬក្រឡាកញ្ចក់ពណ៌
 A colour, hatch lines, markers on a grid, a gradient, a shapeburst (shaded from the edge inwards), or a geometric tiling (hexagons, cubes, cells)	ពណ៌ ខ្សែឆូត សញ្ញាលើក្រឡា ជម្រាលពណ៌ ការដុតរាង (ពីគែមចូលក្នុង) ឬលំនាំធរណីមាត្រ (ឆកោណ គូប ក្រឡា)
+KHGIS Map Styles	រចនាប័ទ្មផែនទី KHGIS
+Names	ឈ្មោះ
+Dawn	ព្រលឹម
+Day	ថ្ងៃ
+Dusk	ព្រលប់
+Night	យប់
+Standard Satellite	ផ្កាយរណបស្តង់ដារ
+Streets	ផ្លូវ
+Outdoors	ក្រៅផ្ទះ
+Satellite Streets	ផ្កាយរណប និងផ្លូវ
+Navigation Day	ការធ្វើដំណើរពេលថ្ងៃ
+Navigation Night	ការធ្វើដំណើរពេលយប់
+English	អង់គ្លេស
+Soft, quiet colours with shaded hills and contours; Dawn, Day, Dusk or Night light	ពណ៌ស្រទន់ ស្ងប់ស្ងាត់ មានស្រមោលភ្នំ និងខ្សែវណ្ឌ; ពន្លឺព្រលឹម ថ្ងៃ ព្រលប់ ឬយប់
+Satellite imagery with roads and names, in Dawn, Day, Dusk or Night light	រូបភាពផ្កាយរណប មានផ្លូវ និងឈ្មោះ ក្នុងពន្លឺព្រលឹម ថ្ងៃ ព្រលប់ ឬយប់
+A colourful general map: roads by class, parks, water and buildings	ផែនទីទូទៅចម្រុះពណ៌: ផ្លូវតាមថ្នាក់ សួន ទឹក និងអគារ
+Terrain first: shaded relief, contour lines, woods and paths	ដីជាចម្បង: ស្រមោលភ្នំ ខ្សែវណ្ឌ ព្រៃ និងផ្លូវលំ
+Light greys that let your data stand out	ពណ៌ប្រផេះស្រាល ធ្វើឲ្យទិន្នន័យរបស់អ្នកលេចធ្លោ
+Dark greys that let bright data glow	ពណ៌ប្រផេះងងឹត ធ្វើឲ្យទិន្នន័យភ្លឺលេចចេញ
+Sentinel-2 cloudless imagery alone	តែរូបភាព Sentinel-2 គ្មានពពក
+Satellite imagery with roads, borders and names	រូបភាពផ្កាយរណប មានផ្លូវ ព្រំដែន និងឈ្មោះ
+Roads first, in clear day colours	ផ្លូវជាចម្បង ពណ៌ថ្ងៃច្បាស់
+Roads first, dark for night	ផ្លូវជាចម្បង ងងឹតសម្រាប់ពេលយប់

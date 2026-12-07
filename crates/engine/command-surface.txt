@@ -400,6 +400,7 @@ map.setBearing bearing by
 map.setPitch pitch by
 map.setScale scale
 map.setTiles name? index? id? visible? opacity? blend? resampling? brightness? contrast? saturation? hue? grayscale? invert? move? to? rename? bands? range? dequantize? legend? hiddenLayers? singleImage? tileSize?
+map.styleBasemap style? light? lang? replace?
 map.terrain layer? tiles? encoding? exaggeration? block? water? off?
 map.themeAdd name
 map.themeApply name

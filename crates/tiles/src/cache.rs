@@ -941,6 +941,15 @@ fn request(
         let base_from = direct_base_origin(url, from);
         return request(base, want, omit, base_from.as_ref());
     }
+    // A tile of contour lines, traced from its elevation tile once that is here.
+    if let Some((base, encoding, z)) = crate::contours::split(url) {
+        let (state, origin, note) = request(base, Want::Image, omit, from);
+        let state = match state {
+            State::Ready(dem) => State::Ready(crate::contours::tile(url, &dem, encoding, z)),
+            other => other,
+        };
+        return (state, origin, note);
+    }
     // This shared entry point also serves documents, sprites and archive readers without
     // drawing. Drawing checks separately so it can report refusals in unfetched margin tiles.
     if let Some(from) = from
@@ -1078,6 +1087,9 @@ pub(crate) fn peek_from(url: &str, from: Option<&crate::address::Origin>) -> Opt
     if let Some(base) = crate::warp::direct(url) {
         let base_from = direct_base_origin(url, from);
         return peek_from(base, base_from.as_ref());
+    }
+    if let Some((base, encoding, z)) = crate::contours::split(url) {
+        return peek_from(base, from).map(|dem| crate::contours::tile(url, &dem, encoding, z));
     }
     let mut c = lock();
     c.tick += 1;

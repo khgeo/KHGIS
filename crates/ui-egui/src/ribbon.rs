@@ -857,6 +857,7 @@ pub(crate) fn basemap_gallery(ui: &mut Ui, app: &mut RustGisApp) {
         }
     });
     blank_paper(ui, app);
+    map_styles(ui, app, &t);
     web_basemaps(ui, app, &t);
     planet_basemaps(ui, app);
     tile_layers(ui, app, &t);
@@ -940,6 +941,72 @@ fn planet_basemaps(ui: &mut Ui, app: &mut RustGisApp) {
             }
         }
     });
+}
+
+/// KHGIS's own map styles (`map.styleBasemap`): a thumbnail each, and the light and language of
+/// the one showing.
+fn map_styles(ui: &mut Ui, app: &mut RustGisApp, t: &Tokens) {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS, STYLES};
+    ui.add_space(6.0);
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("KHGIS Map Styles")).font(semibold(12.5)));
+    ui.add_space(2.0);
+    let showing = app.session.map().tiles.iter().find(|l| !l.overlay && l.draws()).and_then(|l| khgis_styles::parse(&l.url));
+    let rgb = |c: [u8; 3]| egui::Color32::from_rgb(c[0], c[1], c[2]);
+    egui::Grid::new("khgis-map-styles").spacing(vec2(6.0, 6.0)).show(ui, |ui| {
+        for (i, (id, name, _, about)) in STYLES.into_iter().enumerate() {
+            let sel = showing.is_some_and(|s| s.0 == id);
+            let light = if sel { showing.and_then(|s| s.1) } else { None };
+            let [land, water, road, text] = khgis_styles::swatch(id, light);
+            let (r, resp) = ui.allocate_exact_size(vec2(92.0, 70.0), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, tl!(name)));
+            let thumb = Rect::from_min_size(r.min + vec2(4.0, 4.0), vec2(84.0, 44.0));
+            let p = ui.painter();
+            p.rect_filled(thumb, CornerRadius::same(4), rgb(land));
+            // A bay, a river and a road, in the style's colours.
+            let at = |x: f32, y: f32| pos2(thumb.min.x + x * thumb.width(), thumb.min.y + y * thumb.height());
+            p.add(egui::Shape::convex_polygon(vec![at(0.0, 0.55), at(0.3, 0.7), at(0.42, 1.0), at(0.0, 1.0)], rgb(water), Stroke::NONE));
+            p.line_segment([at(0.3, 0.7), at(0.55, 0.0)], Stroke::new(2.0, rgb(water)));
+            p.line_segment([at(0.0, 0.25), at(1.0, 0.6)], Stroke::new(3.0, rgb(road)));
+            p.circle_filled(at(0.72, 0.3), 2.5, rgb(text));
+            if sel || resp.hovered() {
+                p.rect_stroke(r, CornerRadius::same(6), Stroke::new(if sel { 2.0 } else { 1.0 }, t.accent), egui::StrokeKind::Inside);
+            }
+            p.text(pos2(r.center().x, r.max.y - 10.0), Align2::CENTER_CENTER, tl!(name), regular(11.0), t.text);
+            if resp.on_hover_text(tl!(about)).clicked() {
+                if let Err(e) = app.run("map.styleBasemap", json!({"style": id})) {
+                    app.session.notify(e, true);
+                }
+                ui.close();
+            }
+            if i % 3 == 2 {
+                ui.end_row();
+            }
+        }
+    });
+    // The light and the names of the style showing.
+    if let Some((_, light, lang)) = showing {
+        ui.add_space(4.0);
+        if let Some(now) = light {
+            ui.horizontal(|ui| {
+                ui.label(tl!("Light"));
+                for (l, name) in LIGHTS {
+                    if ui.selectable_label(now == l, tl!(name)).clicked() && now != l {
+                        let _ = app.run("map.styleBasemap", json!({"light": l}));
+                    }
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(tl!("Names"));
+            for (l, name) in LANGS {
+                let shown = if l == "km" { "ខ្មែរ".to_string() } else { tl!(name).to_string() };
+                if ui.selectable_label(lang == l, shown).clicked() && lang != l {
+                    let _ = app.run("map.styleBasemap", json!({"lang": l}));
+                }
+            }
+        });
+    }
 }
 
 const OPENFREEMAP: &str = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";

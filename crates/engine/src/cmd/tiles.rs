@@ -46,7 +46,83 @@ pub fn commands() -> Vec<C> {
             r#"{"name"?: "earth"|"moon"|"mars"|"mercury"|"venus"|"io"|"europa"|"ganymede"|"callisto"|"titan"|"pluto"|"charon" (map.bodies lists them; default: the basemap's body), "basemap"?: a planetary basemap's id (default: the body's first; USGS Imagery on the Earth) | false (adds none, keeping the web basemaps but other bodies')}"#,
         ),
         C::new("map.bodies", "Celestial Bodies", "Home › Add", |s, _| Ok(bodies(s))).roles(&[]).effects(crate::policy::Effects::NONE).view(),
+        C::new("map.styleBasemap", "KHGIS Map Style", "Home › Add", style_basemap).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
+            r#"{"style"?: "standard"|"standard-satellite"|"streets"|"outdoors"|"light"|"dark"|"satellite"|"satellite-streets"|"navigation-day"|"navigation-night" (KHGIS's own basemap styles, drawn from OpenFreeMap's vector tiles, AWS Terrain Tiles' heights (hill shading, and contour lines traced from them) and Sentinel-2 cloudless imagery; left out: the one showing, to change its light or language, or, with nothing else given, the list), "light"?: "dawn"|"day"|"dusk"|"night" (Standard and Standard Satellite only; default day, or the light showing), "lang"?: "en"|"km"|"local" (the names: English, Khmer, or as the data has them; default the language showing, else English), "replace"?: bool (removes the other tile basemaps, as map.addTiles; default true)}"#,
+        ),
     ]
+}
+
+/// The built-in style showing (the top tile basemap that is one): its index and address.
+fn showing_style(s: &Session) -> Option<(usize, String)> {
+    use rustgis_render::rustgis_tiles::khgis_styles;
+    s.map().tiles.iter().enumerate().find(|(_, t)| !t.overlay && khgis_styles::parse(&t.url).is_some()).map(|(i, t)| (i, t.url.clone()))
+}
+
+/// Sets a KHGIS map style as the basemap, or changes the light or names of the one showing.
+fn style_basemap(s: &mut Session, p: &Value) -> CmdResult {
+    use rustgis_render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS, STYLES};
+    let list = || {
+        let styles: Vec<Value> =
+            STYLES.iter().map(|(id, name, lights, about)| json!({"id": id, "name": name, "lights": lights, "about": about})).collect();
+        json!({"styles": styles, "lights": LIGHTS.iter().map(|(l, _)| *l).collect::<Vec<_>>(), "langs": LANGS.iter().map(|(l, _)| *l).collect::<Vec<_>>()})
+    };
+    let (style, light, lang) = (ps(p, "style"), ps(p, "light"), ps(p, "lang"));
+    let showing = showing_style(s).and_then(|(_, u)| khgis_styles::parse(&u));
+    if style.is_none() && light.is_none() && lang.is_none() {
+        let mut l = list();
+        if let Some((id, light, lang)) = showing {
+            l["showing"] = json!({"style": id, "light": light, "lang": lang});
+        }
+        return Ok(l);
+    }
+    let id = match style {
+        Some(st) => STYLES
+            .iter()
+            .find(|(i, n, ..)| i.eq_ignore_ascii_case(st.trim()) || n.eq_ignore_ascii_case(st.trim()))
+            .map(|s| s.0)
+            .ok_or_else(|| format!("unknown style '{st}' ({})", STYLES.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")))?,
+        None => showing.map(|s| s.0).ok_or("no KHGIS map style is showing: give a style")?,
+    };
+    let takes_light = STYLES.iter().any(|(i, _, l, _)| *i == id && *l);
+    let light = match light {
+        Some(_) if !takes_light => return Err(format!("{id} has no light presets (standard and standard-satellite have)")),
+        Some(l) => Some(
+            LIGHTS
+                .iter()
+                .find(|(i, n)| i.eq_ignore_ascii_case(l.trim()) || n.eq_ignore_ascii_case(l.trim()))
+                .map(|x| x.0)
+                .ok_or_else(|| format!("unknown light '{l}' (dawn, day, dusk or night)"))?,
+        ),
+        // The light showing, kept as the style changes.
+        None => takes_light.then(|| showing.and_then(|s| s.1).unwrap_or("day")),
+    };
+    let lang = match lang {
+        Some(l) => LANGS
+            .iter()
+            .find(|(i, n)| i.eq_ignore_ascii_case(l.trim()) || n.eq_ignore_ascii_case(l.trim()))
+            .map(|x| x.0)
+            .ok_or_else(|| format!("unknown language '{l}' (en, km or local)"))?,
+        None => showing.map_or("en", |s| s.2),
+    };
+    let url = khgis_styles::url(id, light, Some(lang));
+    let name = khgis_styles::name(&url).unwrap_or_else(|| id.to_string());
+    let attribution = khgis_styles::attribution(&url).unwrap_or_default();
+    // Changing the light or names keeps the layer where it is, with its opacity and blending.
+    if style.is_none()
+        && let Some((i, _)) = showing_style(s)
+    {
+        let t = s.map_mut().tiles.get_mut(i).ok_or("no tile layer")?;
+        t.url = url.clone();
+        t.name = name.clone();
+        t.attribution = attribution;
+        return Ok(json!({"name": name, "url": url}));
+    }
+    let replace = b(p, "replace").unwrap_or(true);
+    add(
+        s,
+        &json!({"url": url, "kind": "style", "name": name, "attribution": attribution, "maxZoom": 22, "id": format!("khgis-{id}"), "replace": replace}),
+    )?;
+    Ok(json!({"name": name, "url": url}))
 }
 
 /// The bodies a map can be on, with their sizes and basemaps, and the one it is on.
@@ -1097,6 +1173,48 @@ fn set(s: &mut Session, p: &Value) -> CmdResult {
 mod tests {
     use crate::{Project, Session};
     use serde_json::json;
+
+    /// KHGIS's own styles: set as the basemap in place of the others, their light and names
+    /// changed in place (kept as the style changes), and refused where they don't apply.
+    #[test]
+    fn khgis_map_styles_are_set_and_their_light_changed() {
+        let mut s = Session::new(Project::default());
+        let listed = s.run("map.styleBasemap", &json!({})).unwrap();
+        assert_eq!(listed["styles"].as_array().map(Vec::len), Some(10));
+        assert!(listed.get("showing").is_none());
+        s.run("map.addTiles", &json!({"url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "name": "OSM"})).unwrap();
+        let r = s.run("map.styleBasemap", &json!({"style": "standard"})).unwrap();
+        assert_eq!(r["name"], "Standard (Day)");
+        let names: Vec<&str> = s.map().tiles.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Standard (Day)"], "replaces the other basemaps");
+        assert_eq!(s.map().tiles[0].kind, rustgis_map::TileKind::Style);
+        // The light, in place: opacity kept.
+        s.run("map.setTiles", &json!({"index": 0, "opacity": 0.8})).unwrap();
+        s.run("map.styleBasemap", &json!({"light": "Dusk"})).unwrap();
+        assert_eq!(s.map().tiles.len(), 1);
+        assert_eq!(s.map().tiles[0].name, "Standard (Dusk)");
+        assert_eq!(s.map().tiles[0].opacity, 0.8);
+        assert!(s.map().tiles[0].url.contains("light=dusk"));
+        // Names in Khmer, then another style keeps the light and the names.
+        s.run("map.styleBasemap", &json!({"lang": "km"})).unwrap();
+        s.run("map.styleBasemap", &json!({"style": "standard-satellite"})).unwrap();
+        let u = s.map().tiles[0].url.clone();
+        assert!(u.contains("standard-satellite") && u.contains("light=dusk") && u.contains("lang=km"), "{u}");
+        let showing = s.run("map.styleBasemap", &json!({})).unwrap();
+        assert_eq!(showing["showing"], json!({"style": "standard-satellite", "light": "dusk", "lang": "km"}));
+        // A style without lights drops it; asking one for a light is refused.
+        s.run("map.styleBasemap", &json!({"style": "dark"})).unwrap();
+        assert!(!s.map().tiles[0].url.contains("light="));
+        assert!(s.run("map.styleBasemap", &json!({"light": "night"})).unwrap_err().contains("no light presets"));
+        assert!(s.run("map.styleBasemap", &json!({"style": "penrose"})).unwrap_err().contains("unknown style"));
+        assert!(s.run("map.styleBasemap", &json!({"style": "standard", "light": "noon"})).unwrap_err().contains("unknown light"));
+        // Undo goes back a step.
+        s.run("edit.undo", &json!({})).unwrap();
+        assert!(s.map().tiles[0].url.contains("standard-satellite"));
+        // With no KHGIS style showing, a light alone has nothing to change.
+        let mut fresh = Session::new(Project::default());
+        assert!(fresh.run("map.styleBasemap", &json!({"light": "night"})).is_err());
+    }
 
     #[test]
     fn stacks_tile_layers() {
