@@ -140,7 +140,11 @@ pub(in crate::cmd::layout) fn say_text_fit(s: &mut Session, li: usize, id: u32, 
         Some(ElementKind::ScaleBar { .. }) => true,
         _ => return,
     };
-    let Some(loss) = text_fit_loss(s, li, id) else { return };
+    let Some(loss) = text_fit_loss(s, li, id) else {
+        // Nothing lost: back inside the page, so a later move off it is told again.
+        s.off_page_said.remove(&(li, id));
+        return;
+    };
     // A scale bar's labels (#2581): its box too small for them, or one off the page.
     // A move or a turn (a drag runs many) says a text runs off the page once while it stays off,
     // and again once it has come back on and gone off.
