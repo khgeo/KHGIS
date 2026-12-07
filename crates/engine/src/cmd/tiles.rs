@@ -118,10 +118,7 @@ fn style_basemap(s: &mut Session, p: &Value) -> CmdResult {
         return Ok(json!({"name": name, "url": url}));
     }
     let replace = b(p, "replace").unwrap_or(true);
-    add(
-        s,
-        &json!({"url": url, "kind": "style", "name": name, "attribution": attribution, "maxZoom": 22, "id": format!("khgis-{id}"), "replace": replace}),
-    )?;
+    add(s, &json!({"url": url, "kind": "style", "name": name, "maxZoom": 22, "id": format!("khgis-{id}"), "replace": replace}))?;
     Ok(json!({"name": name, "url": url}))
 }
 
