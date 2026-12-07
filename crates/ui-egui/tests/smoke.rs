@@ -904,7 +904,8 @@ fn command_search_basemap_gallery_selects_and_can_open_tile_dialog() {
     assert_eq!(h.state().session.map().basemap.code(), "midnight");
     assert_eq!(h.state().dialogs.open, None);
     search_layer_command(&mut h, "map.basemap");
-    let pos = h.get_by_label("Web Basemaps").rect().center();
+    // Scrolled from a heading in view (the KHGIS map styles push the web basemaps below it).
+    let pos = h.get_by_label("KHGIS Map Styles").rect().center();
     h.event(egui::Event::PointerMoved(pos));
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
