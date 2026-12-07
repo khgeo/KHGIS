@@ -400,19 +400,30 @@ pub(super) fn frame_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize, e: &Eleme
         update(app, json!({"scale": sc}));
     }
     ui.end_row();
-    // Turned and tilted as the map view is (Ctrl+drag there; Shift+arrows).
-    for (label, key, current, range) in [("Bearing", "bearing", *bearing, -180.0..=180.0), ("Pitch", "pitch", *pitch, 0.0..=85.0)] {
-        let input_label = ui.label(tl!(label));
-        let mut v = current;
-        let drag = Dragged::lend(ui, drag_key(key), &mut v);
-        let r = ui
-            .add(egui::DragValue::new(&mut v).update_while_editing(false).range(range).speed(0.5).max_decimals(1).suffix("°"))
-            .labelled_by(input_label.id);
-        if drag.settled(ui, &r, &mut v) && (v - current).abs() > 1e-6 {
-            update(app, json!({key: v}));
+    // Turned and tilted as the map view is (Ctrl+drag there; Shift+arrows), on one row.
+    let input_label = ui.label(tl!("Rotation"));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.x = 84.0;
+        for (tag, key, current, range) in [("Bearing", "bearing", *bearing, -180.0..=180.0), ("Pitch", "pitch", *pitch, 0.0..=85.0)] {
+            let mut v = current;
+            let drag = Dragged::lend(ui, drag_key(key), &mut v);
+            let r = ui
+                .add(
+                    egui::DragValue::new(&mut v)
+                        .update_while_editing(false)
+                        .range(range)
+                        .speed(0.5)
+                        .max_decimals(1)
+                        .prefix(format!("{}  ", tl!(tag)))
+                        .suffix("°"),
+                )
+                .labelled_by(input_label.id);
+            if drag.settled(ui, &r, &mut v) && (v - current).abs() > 1e-6 {
+                update(app, json!({key: v}));
+            }
         }
-        ui.end_row();
-    }
+    });
+    ui.end_row();
 }
 
 /// A map frame's grid, extent indicator and border, below the grid.
