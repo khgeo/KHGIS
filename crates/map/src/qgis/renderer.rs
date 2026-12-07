@@ -212,6 +212,7 @@ fn two_and_a_half_d<'a, 'i>(
         shadows: shadow,
         base_field: None,
         base: 0.0,
+        ..Default::default()
     }));
     // QGIS's default angle when none is set; one that is no number is noted without a figure.
     let angle = match var("qgis_25d_angle").filter(|a| !a.is_empty()) {

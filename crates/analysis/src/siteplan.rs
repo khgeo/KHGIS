@@ -6,7 +6,8 @@
 //! `u` along the streets (or the parking aisles) and `v` across them, turned by an angle given
 //! in degrees clockwise from north, the way the streets run.
 
-use geo::{Area, BooleanOps, LineString, MultiPolygon, Polygon};
+use geo::{Area, LineString, MultiPolygon, Polygon};
+use rustgis_data::overlay::Overlay as _;
 
 /// A ring of points (closed or not), in metres.
 pub type Ring = Vec<[f64; 2]>;
