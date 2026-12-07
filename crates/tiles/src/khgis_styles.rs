@@ -537,10 +537,12 @@ fn palette(id: &str, light: Option<&str>) -> Palette {
 }
 
 /// The name a label shows, in `lang`: English where the data has it (else the name in Latin
-/// letters, else as it is), Khmer where it has that, or the local name.
+/// letters, else as it is), Khmer where it has that (else English), or the local name.
 fn label_name(lang: &str) -> Json {
     match lang {
-        "km" => json!(["coalesce", ["get", "name:km"], ["get", "name"]]),
+        // Khmer where the data has it, else English: a neighbour's own script (Thai, Lao) may be
+        // one the map's fonts don't have.
+        "km" => json!(["coalesce", ["get", "name:km"], ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]]),
         "local" => json!(["get", "name"]),
         _ => json!(["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]]),
     }
