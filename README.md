@@ -53,6 +53,15 @@ A4 map — are single commands.
   </tr>
 </table>
 
+### Bomb–Soil Dot Map: a data story, after The Economist
+
+<table>
+  <tr>
+    <td width="64%"><img src="docs/assets/screenshots/bomb-soil-app.jpg" alt="KHGIS map view of Cambodia with dots sized by the tonnes of US bombs dropped in each 9 km cell and coloured by soil fertility, with the Layers and Layer Styling panels"><br><sub><b>Map view.</b> Cambodia › Maps › Bomb–Soil Dot Map bins the US Air Force bombing records of 1965–73 into 9 km cells, sizes each dot by its tonnes and colours it by the soil fertility under it: 1,482 cells, 2.64 million tonnes.</sub></td>
+    <td width="36%"><img src="docs/assets/screenshots/bomb-soil-map.jpg" alt="A portrait print layout titled Cambodia, soil fertility and American bombs dropped 1965-73, with a fertility key, a size key, the dot map and a locator inset"><br><sub><b>Print layout.</b> The portrait page made with it, after the Economist's original: fertility and size keys, the map and a locator inset, saved as PNG, SVG or PDF.</sub></td>
+  </tr>
+</table>
+
 ## What KHGIS adds
 
 - **Khmer interface.** 1,255 translated strings (`crates/ui-egui/src/i18n/km.tsv`). Switch the
