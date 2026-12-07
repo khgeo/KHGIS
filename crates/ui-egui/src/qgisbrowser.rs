@@ -1213,6 +1213,20 @@ fn tree(app: &mut RustGisApp, ui: &mut Ui, web: bool, t: &Tokens) {
             dir_node(app, ui, &root, &label, "drive", 0, t);
         }
     }
+    // KHGIS's own map styles: a double-click sets one as the basemap.
+    node(ui, egui::Id::unique(("qgis_browser_map_styles", generation)), false, "basemap", tl!("KHGIS Map Styles"), t, |ui| {
+        for (id, name, _, about) in rustgis_engine::render::rustgis_tiles::khgis_styles::STYLES {
+            let r =
+                leaf(ui, "basemap", tl!(name), t).on_hover_text(format!("{}\n{}", tl!(about), tl!("Double-click to make it the basemap")));
+            if r.double_clicked() {
+                if let Err(e) = app.run("map.styleBasemap", json!({"style": id})) {
+                    app.session.notify(e, true);
+                } else {
+                    let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
+                }
+            }
+        }
+    });
     // XYZ Tiles: the web basemaps, a double-click adds one.
     node(ui, egui::Id::unique(("qgis_browser_xyz", generation)), false, "xyz", tl!("XYZ Tiles"), t, |ui| {
         for (name, url, attribution, max_zoom) in rustgis_engine::sample::WEB_BASEMAPS {
