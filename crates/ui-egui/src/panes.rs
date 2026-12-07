@@ -1097,8 +1097,45 @@ fn basemap_name(app: &RustGisApp) -> String {
     }
 }
 
-/// The basemaps to choose from: web basemaps, then those KHGIS draws.
+/// The basemaps to choose from: KHGIS's own map styles, web basemaps, then those KHGIS draws.
 fn basemap_menu(app: &mut RustGisApp, ui: &mut Ui, current: &str) {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS, STYLES};
+    ui.label(egui::RichText::new(tl!("KHGIS Map Styles")).small().weak());
+    let showing = app.session.map().tiles.iter().find(|x| !x.overlay).and_then(|x| khgis_styles::parse(&x.url));
+    for (id, name, _, about) in STYLES {
+        if ui.selectable_label(showing.is_some_and(|s| s.0 == id), tl!(name)).on_hover_text(tl!(about)).clicked() {
+            if let Err(e) = app.run("map.styleBasemap", json!({"style": id})) {
+                app.session.notify(e, true);
+            } else {
+                // A web style takes the drawn basemap's place.
+                let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
+            }
+            ui.close();
+        }
+    }
+    // The light and the names of the style showing.
+    if let Some((_, light, lang)) = showing {
+        if let Some(now) = light {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(tl!("Light")).small());
+                for (l, name) in LIGHTS {
+                    if ui.selectable_label(now == l, tl!(name)).clicked() && now != l {
+                        let _ = app.run("map.styleBasemap", json!({"light": l}));
+                    }
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(tl!("Names")).small());
+            for (l, name) in LANGS {
+                let shown = if l == "km" { "ខ្មែរ".to_string() } else { tl!(name).to_string() };
+                if ui.selectable_label(lang == l, shown).clicked() && lang != l {
+                    let _ = app.run("map.styleBasemap", json!({"lang": l}));
+                }
+            }
+        });
+    }
+    ui.separator();
     ui.label(egui::RichText::new(tl!("Web basemaps")).small().weak());
     for (name, url, attribution, max_zoom) in rustgis_engine::sample::WEB_BASEMAPS {
         if ui.selectable_label(current == name, name).clicked() {
