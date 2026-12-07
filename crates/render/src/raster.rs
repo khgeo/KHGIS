@@ -555,6 +555,9 @@ fn draw_with(
         (RasterRenderer::Stretch { band: 0, .. } | RasterRenderer::ShadedRelief { band: 0, .. }, ColorHint::GrayAlpha) => Some(1),
         _ => None,
     };
+    // Zoomed out past its cells on screen, a shaded relief is lit as smoothed to a pixel's span.
+    let seen_whole =
+        if matches!(style.renderer, RasterRenderer::ShadedRelief { .. }) { on_screen_smoothing(r, &grid, gw, full_res) } else { 0.0 };
     let pass1 = Pass1 {
         r,
         view,
@@ -586,7 +589,8 @@ fn draw_with(
             _ => None,
         },
         smoothed: match style.renderer {
-            RasterRenderer::ShadedRelief { generalize, .. } if generalize > 0.0 => {
+            RasterRenderer::ShadedRelief { generalize, .. } if generalize.max(seen_whole) > 0.0 => {
+                let generalize = generalize.max(seen_whole);
                 // A turned raster's pixels are found turned back about its centre: the smoothing
                 // covers where they fall, not the unturned box.
                 let turned: Vec<_> = if rotated {
@@ -1263,6 +1267,36 @@ const MAX_SMOOTH_CELLS: usize = 1 << 22;
 const MAX_SIGMA_CELLS: f64 = 256.0;
 
 /// The radii of three box filters that, passed one after another, are about a Gaussian of
+/// How far (metres) a shaded relief on screen is smoothed before it is lit, zoomed out past its
+/// cells: half a screen pixel's span, so each pixel is lit by the ground it covers rather than by
+/// the one cell it happens to fall on (lit cell by cell, a 30 m model seen whole is a speckle of
+/// single steep cells). Exports (`full_res`) and views at or past a cell and a half a pixel are
+/// lit cell by cell, as they always were. `grid` is the screen's source positions (raster
+/// pixels) every [`STEP`] work pixels, `gw` a row.
+fn on_screen_smoothing(r: &Raster, grid: &[Option<(f64, f64)>], gw: usize, full_res: bool) -> f64 {
+    if full_res || gw < 2 {
+        return 0.0;
+    }
+    // The finest span a work pixel covers, in cells.
+    let per_px = grid
+        .chunks(gw)
+        .flat_map(|row| row.windows(2).filter_map(|w| Some((w.first().copied()??, w.get(1).copied()??))))
+        .map(|(a, b)| (b.0 - a.0).hypot(b.1 - a.1) / STEP as f64)
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .fold(f64::INFINITY, f64::min);
+    if !(per_px.is_finite() && per_px > 1.5) {
+        return 0.0;
+    }
+    // Cells a metre, where the raster's middle row is: the finer way, so it is smoothed no more
+    // than half a pixel either way.
+    let per_metre = generalise_sigma(1.0, r, f64::from(r.height) / 2.0);
+    let per_metre = per_metre.0.max(per_metre.1);
+    if !(per_metre.is_finite() && per_metre > 0.0) {
+        return 0.0;
+    }
+    per_px * 0.5 / per_metre
+}
+
 /// `sigma` cells: boxes of two neighbouring odd widths, as many of each as bring their variance
 /// nearest `sigma²` (the Fast Almost Gaussian Filter's method). Under about half a cell, none.
 fn box_radii(sigma: f64) -> [usize; 3] {
@@ -1953,6 +1987,80 @@ mod tests {
         let nodata = sampling_grid(90.0, Crs::LonLat, Some(30.0));
         assert_eq!(sample(&nodata, &mask, 0, 0.25, 1.5, Resampling::Bilinear, full_turn_width(&nodata)), 0.0);
         assert!(sample(&nodata, &mask, 0, 3.75, 1.5, Resampling::Bilinear, full_turn_width(&nodata)).is_nan());
+    }
+
+    /// A shaded relief seen whole on screen, zoomed out past its cells, is lit as the ground a pixel
+    /// covers: rough ground of steep single cells is an even grey, not a speckle of cells lit and
+    /// shaded at random. An export (full resolution) is lit cell by cell, as it always was, and a
+    /// broad slope keeps its light either way.
+    #[test]
+    fn a_shaded_relief_seen_whole_on_screen_is_not_a_speckle() {
+        // About 33 m cells, a view of 330 m a pixel: ten cells a pixel.
+        let n = 400usize;
+        let cell = 0.0003;
+        let view = View {
+            width: 40.0,
+            height: 40.0,
+            pixels_per_point: 1.0,
+            camera: Camera {
+                center: lonlat_to_merc(Coord::new(cell * n as f64 / 2.0, cell * n as f64 / 2.0)),
+                res: 330.0,
+                bearing: 0.0,
+                pitch: 0.0,
+                isometric: false,
+            },
+            sky: false,
+        };
+        let gt = GeoTransform { origin_x: 0.0, origin_y: cell * n as f64, pixel_width: cell, pixel_height: -cell };
+        // Height `h(col, row)`, drawn on screen or for an export: each pixel's grey.
+        let draw_relief = |h: &dyn Fn(usize, usize) -> f32, full_res: bool| {
+            let data = (0..n).flat_map(|row| (0..n).map(move |col| (col, row))).map(|(c, r)| h(c, r)).collect();
+            let r = Raster::new("dem", n as u32, n as u32, vec![data], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+            let mut style = RasterStyle::default_for(&r);
+            style.renderer = RasterRenderer::ShadedRelief {
+                band: 0,
+                ramp: None,
+                azimuth: 315.0,
+                altitude: 40.0,
+                z_factor: 5.0,
+                shadow: 0.0,
+                sky: 0.0,
+                fill: 0.0,
+                rock: None,
+                ambient: None,
+                balanced: false,
+                shadow_softness: None,
+                aerial: 0.0,
+                terrain_type: 0.0,
+                flats: None,
+                generalize: 0.0,
+                neutral: false,
+            };
+            let mut pm = Pixmap::new(40, 40).unwrap();
+            draw(&mut pm, &r, &style, None, &view, 1.0, full_res, Place::Flat(&Flat::Mercator, "mercator"), Lights::default());
+            pm.pixels().iter().filter(|p| p.alpha() > 0).map(|p| f64::from(p.red())).collect::<Vec<_>>()
+        };
+        let spread = |v: &[f64]| {
+            let mean = v.iter().sum::<f64>() / v.len().max(1) as f64;
+            (v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / v.len().max(1) as f64).sqrt()
+        };
+        // Rough ground: each cell up or down at random (a fixed hash), 30 m apart.
+        let rough = |c: usize, r: usize| {
+            let mut x = (c as u32).wrapping_mul(0x9E37_79B9) ^ (r as u32).wrapping_mul(0x85EB_CA6B);
+            x ^= x >> 15;
+            x = x.wrapping_mul(0x2C1B_3C6D);
+            x ^= x >> 12;
+            (x % 1000) as f32 / 1000.0 * 60.0
+        };
+        let (screen, export) = (draw_relief(&rough, false), draw_relief(&rough, true));
+        assert!(screen.len() > 1000 && export.len() > 1000);
+        assert!(spread(&screen) < 6.0, "on screen, rough ground is an even grey: spread {}", spread(&screen));
+        assert!(spread(&export) > 3.0 * spread(&screen), "an export keeps its cells: {} against {}", spread(&export), spread(&screen));
+        // A broad slope facing away from the light: as dark on screen as in an export.
+        let slope = |_: usize, r: usize| r as f32 * 10.0;
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+        let (s, e) = (draw_relief(&slope, false), draw_relief(&slope, true));
+        assert!((mean(&s) - mean(&e)).abs() < 4.0, "a slope keeps its light: {} against {}", mean(&s), mean(&e));
     }
 
     /// A grid's stored direction doesn't change where the light comes from: bottom up and right to
