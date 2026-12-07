@@ -4294,7 +4294,7 @@ pub fn extruded_shapes_on_drape(map: &mut Map, view: &View, margin: f64, max_sid
 /// The tilted view's extrusions with their page-dependent styling and filters. A masked or
 /// swiped layer's features stand up where `standing` ([`standing`]) says its ground shows them;
 /// none of them when it has no answer for the layer.
-fn extruded_shapes_with(map: &mut Map, view: &View, standing: &Standing, env: &Env) -> Vec<ExtrudedShape> {
+fn extruded_shapes_with(map: &mut Map, view: &View, standing: &StandingRows, env: &Env) -> Vec<ExtrudedShape> {
     let clock = models::clock(map);
     let masked: std::collections::HashSet<u32> = map.layers.iter().filter(|l| masked_extrusion(map, l)).map(|l| l.id).collect();
     let scale = map.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M;
@@ -5013,7 +5013,7 @@ pub const TILT_DRAPE_MARGIN: f64 = 0.3;
 
 /// Which rows of each masked or swiped extruded layer stand up in a tilted view, by layer id
 /// ([`standing`]).
-type Standing = std::collections::HashMap<u32, Vec<bool>>;
+type StandingRows = std::collections::HashMap<u32, Vec<bool>>;
 
 /// The longest side, in pixels, of a band's masks as [`standing`] reads them: one pixel per
 /// feature, so coarser than the band's picture.
@@ -5108,7 +5108,7 @@ fn standing(
     on_frame: bool,
     full_res: bool,
     failed_source: &mut Option<u64>,
-) -> Option<Standing> {
+) -> Option<StandingRows> {
     let mut out = std::collections::HashMap::new();
     // A globe draws no tilted extrusions (`extruded_shapes`).
     if map.projection.is_globe() {

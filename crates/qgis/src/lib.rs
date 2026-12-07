@@ -470,10 +470,11 @@ fn vector_bytes(ds: &Dataset, rows: &[usize], crs: Crs, tf: &Transformer) -> Res
     }
     let mut lost = 0;
     if crs != Crs::LonLat {
-        for ft in &mut out.features {
-            if let Some(g) = &ft.geometry {
-                ft.geometry = convert(g, |c| tf.from_lonlat(c));
-                lost += usize::from(ft.geometry.is_none());
+        for row in 0..out.features.len() {
+            if let Some(g) = out.features.geometry(row) {
+                let moved = convert(g, |c| tf.from_lonlat(c));
+                lost += usize::from(moved.is_none());
+                out.features.set_geometry(row, moved);
             }
         }
     }
