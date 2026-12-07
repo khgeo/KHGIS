@@ -3714,9 +3714,15 @@ impl RustGisApp {
         if !opened
             && overrides.blank.is_none()
             && let Some(b) = self.ui.start_basemap.clone()
-            && let Err(e) = self.use_basemap(&b)
         {
-            result = result.and(Err(e));
+            // Not unsaved work: the start-up basemap is how the map opens.
+            let was_dirty = self.session.dirty();
+            if let Err(e) = self.use_basemap(&b) {
+                result = result.and(Err(e));
+            }
+            if !was_dirty {
+                self.session.mark_saved();
+            }
         }
         self.session.clear_history();
         self.map.invalidate();
