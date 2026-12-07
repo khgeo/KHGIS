@@ -114,6 +114,10 @@ fn family_font(fam: &crate::families::Family, face: Face) -> Option<(&'static Fo
         }
         &*Box::leak(Box::new(f))
     });
+    // Its file kept by the face, so a Khmer run in it can be shaped in it ([`shape_khmer`]).
+    if let (Some(face), Some(bytes)) = (f, crate::families::bytes(installed)) {
+        remember_file(face, bytes, installed.index, heavier);
+    }
     parsed.insert(key, f);
     f.map(|f| (f, slanted))
 }
@@ -357,19 +361,70 @@ fn khmer_face() -> Option<&'static FontRef<'static>> {
     FACE.get_or_init(|| FontRef::try_from_slice(crate::fonts::KHMER_FONT).ok()).as_ref()
 }
 
-/// A run of Khmer shaped with HarfRust (its GSUB forms the subscript consonants and reorders the
-/// vowels; GPOS places marks across): each glyph with its pen position from 0 (horizontal
-/// placement only) and the character its cluster starts with, and the run's advance.
-fn shape_khmer(run: &str, px: f32) -> Option<(Vec<(GlyphId, f32, char)>, f32)> {
-    static DATA: OnceLock<Option<(harfrust::FontRef<'static>, harfrust::ShaperData)>> = OnceLock::new();
-    let (hf, data) = DATA
-        .get_or_init(|| {
-            let f = harfrust::FontRef::new(crate::fonts::KHMER_FONT).ok()?;
-            let d = harfrust::ShaperData::new(&f);
-            Some((f, d))
-        })
-        .as_ref()?;
-    let face = khmer_face()?;
+/// A face's file as HarfRust reads it, its shaping tables, and whether it is drawn at the bold
+/// weight (a variable family's bold).
+type Shaper = (harfrust::FontRef<'static>, harfrust::ShaperData, bool);
+
+/// An installed face's file: its bytes, its face's index in a collection, whether it is drawn at
+/// the bold weight, and its shaper once a Khmer run has been drawn in it.
+type FaceFile = (&'static [u8], u32, bool, Option<&'static Shaper>);
+
+/// The files of the installed faces drawn so far, by the face's address.
+type FaceFiles = std::sync::Mutex<std::collections::HashMap<usize, FaceFile>>;
+
+fn files() -> &'static FaceFiles {
+    static FILES: OnceLock<FaceFiles> = OnceLock::new();
+    FILES.get_or_init(Default::default)
+}
+
+/// Keeps `face`'s file (`bytes`, its face `index` in a collection), so Khmer in it is shaped in it.
+fn remember_file(face: &'static FontRef<'static>, bytes: &'static [u8], index: u32, heavier: bool) {
+    if let Ok(mut files) = files().lock() {
+        files.entry(std::ptr::from_ref(face) as usize).or_insert((bytes, index, heavier, None));
+    }
+}
+
+/// The shaper for `face`: the bundled Khmer face's, or that of an installed face whose file is
+/// kept ([`remember_file`]). `None` for a face with no file kept (the label font, a serif).
+fn shaper_for(face: &'static FontRef<'static>) -> Option<&'static Shaper> {
+    if khmer_face().is_some_and(|k| std::ptr::eq(k, face)) {
+        static BUNDLED: OnceLock<Option<Shaper>> = OnceLock::new();
+        return BUNDLED
+            .get_or_init(|| {
+                let f = harfrust::FontRef::new(crate::fonts::KHMER_FONT).ok()?;
+                let d = harfrust::ShaperData::new(&f);
+                Some((f, d, false))
+            })
+            .as_ref();
+    }
+    let mut files = files().lock().ok()?;
+    let entry = files.get_mut(&(std::ptr::from_ref(face) as usize))?;
+    if let Some(s) = entry.3 {
+        return Some(s);
+    }
+    // Parsed once and kept for the run of the program, as the face itself is.
+    let f = harfrust::FontRef::from_index(entry.0, entry.1).ok()?;
+    let d = harfrust::ShaperData::new(&f);
+    let s: &'static Shaper = Box::leak(Box::new((f, d, entry.2)));
+    entry.3 = Some(s);
+    Some(s)
+}
+
+/// The face a Khmer run is drawn in: the text's own face where it has Khmer letters (a Khmer
+/// family chosen for it, such as Khmer OS Muol) and its file is kept for shaping, else the bundled
+/// Khmer face.
+fn khmer_face_for(face: &'static FontRef<'static>, first: char) -> Option<&'static FontRef<'static>> {
+    let own = face.glyph_id(first).0 != 0 && shaper_for(face).is_some();
+    if own { Some(face) } else { khmer_face() }
+}
+
+/// A run of Khmer shaped with HarfRust in `face` (its GSUB forms the subscript consonants and
+/// reorders the vowels; GPOS places marks across): each glyph with its pen position from 0
+/// (horizontal placement only) and the character its cluster starts with, and the run's advance.
+fn shape_khmer(run: &str, px: f32, face: &'static FontRef<'static>) -> Option<(Vec<(GlyphId, f32, char)>, f32)> {
+    // A variable family's bold is shaped at its default weight: its glyphs are the same, its
+    // advances a little narrower than drawn.
+    let (hf, data, _) = shaper_for(face)?;
     let k = face.as_scaled(em(face, px)).h_scale_factor();
     let shaper = data.shaper(hf).build();
     let mut buf = harfrust::UnicodeBuffer::new();
@@ -403,16 +458,21 @@ fn shape(
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
-        // A Khmer run (with the joiners inside it) is shaped as a whole in the Khmer face.
+        // A Khmer run (with the joiners inside it) is shaped as a whole: in the text's own face
+        // where it has Khmer letters, else in the bundled Khmer face.
         if is_khmer(ch)
-            && let Some(kf) = khmer_face()
+            && let Some(kf) = khmer_face_for(face, ch)
         {
             let mut j = i;
             while j < chars.len() && (is_khmer(chars[j]) || matches!(chars[j], '\u{200B}'..='\u{200D}')) {
                 j += 1;
             }
             let run: String = chars[i..j].iter().collect();
-            if let Some((glyphs, adv)) = shape_khmer(&run, px) {
+            let shaped = shape_khmer(&run, px, kf).map(|s| (kf, s));
+            // A face whose shaping fails falls back to the bundled one.
+            let shaped =
+                shaped.or_else(|| khmer_face().filter(|b| !std::ptr::eq(*b, kf)).and_then(|b| shape_khmer(&run, px, b).map(|s| (b, s))));
+            if let Some((kf, (glyphs, adv))) = shaped {
                 out.extend(glyphs.into_iter().map(|(id, gx, c)| (kf, id, x + gx, c)));
                 x += adv;
                 prev = None;
@@ -1881,5 +1941,34 @@ mod khmer_tests {
         let (mixed, _, _) = super::shape("KHGIS ខេត្ត", 24.0, f, None);
         assert!(mixed.iter().any(|g| g.3 == 'K'));
         assert!(super::covers("ខេត្តកណ្ដាល", false));
+    }
+
+    /// A text in a chosen family with Khmer letters (Khmer OS Muol, say) draws its Khmer in that
+    /// family, shaped there, not in the bundled Khmer face; a family without them, and a face whose
+    /// file isn't kept, still draw it in the bundled one.
+    #[test]
+    fn khmer_is_drawn_in_the_chosen_family_when_it_has_khmer() {
+        let bundled = super::khmer_face().expect("the bundled Khmer face");
+        // A face of an installed family, as `family_font` keeps it: its own parse, its file kept.
+        let chosen: &'static ab_glyph::FontRef<'static> =
+            Box::leak(Box::new(ab_glyph::FontRef::try_from_slice(crate::fonts::KHMER_FONT).expect("parses")));
+        assert!(!std::ptr::eq(chosen, bundled));
+        // Its file not kept yet: the bundled face.
+        assert!(super::khmer_face_for(chosen, 'ក').is_some_and(|f| std::ptr::eq(f, bundled)));
+        super::remember_file(chosen, crate::fonts::KHMER_FONT, 0, false);
+        assert!(super::khmer_face_for(chosen, 'ក').is_some_and(|f| std::ptr::eq(f, chosen)));
+        let text = "ផែនទីភូគព្ភសាស្ត្រ";
+        let (glyphs, width, missing) = super::shape(text, 24.0, chosen, None);
+        assert!(missing.is_empty() && width > 0.0);
+        assert!(glyphs.iter().all(|g| std::ptr::eq(g.0, chosen)), "every Khmer glyph in the chosen face");
+        assert!(glyphs.len() < text.chars().count(), "shaped: subscripts formed");
+        // Shaped alike in both: the same file gives the same glyphs and width.
+        let (same, w2, _) = super::shape(text, 24.0, bundled, None);
+        assert_eq!(glyphs.iter().map(|g| g.1).collect::<Vec<_>>(), same.iter().map(|g| g.1).collect::<Vec<_>>());
+        assert!((width - w2).abs() < 1e-3);
+        // The label font has no Khmer letters: the bundled face draws them.
+        let label = super::font(false).expect("a label font");
+        let (in_label, _, _) = super::shape("ខេត្ត", 24.0, label, None);
+        assert!(in_label.iter().all(|g| std::ptr::eq(g.0, bundled)));
     }
 }
