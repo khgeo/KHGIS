@@ -597,6 +597,20 @@ pub fn thickening(l: &PlacedLabel, px: f32) -> f32 {
     if named.is_none() { crate::fonts::bold_thickening(px) } else { 0.0 }
 }
 
+/// How far (pixels, text `px` high) bold text in `face` is struck a second time to its right:
+/// none unless it is drawn in the interface fonts and they have no heavier face (the built-in
+/// Ubuntu Light, as the browser has), as [`thickening`] does for labels.
+pub fn face_thickening(face: Face, px: f32) -> f32 {
+    if !face.bold || !crate::fonts::bold_is_synthetic() {
+        return 0.0;
+    }
+    match (face_font(face), font(true)) {
+        // Heavier than a label's: a light face made bold, as a title needs.
+        (Some((f, _)), Some(b)) if std::ptr::eq(f, b) && px.is_finite() && px > 0.0 => (px / 16.0).clamp(0.4, 8.0),
+        _ => 0.0,
+    }
+}
+
 /// The face a label is drawn in.
 pub fn label_face(l: &PlacedLabel) -> Face {
     Face { bold: l.bold, italic: l.italic, serif: false, family: l.font }

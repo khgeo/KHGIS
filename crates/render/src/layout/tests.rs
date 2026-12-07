@@ -6198,9 +6198,10 @@ fn draw_default(style: ScaleBarStyle, units: ScaleUnits, divisions: usize, groun
 }
 
 /// How [`plain_texts_draw_as_before`]'s pages drew, and what their cut-off check found, before
-/// texts had a block alignment, line spacing or case; in the built-in face.
+/// texts had a block alignment, line spacing or case; in the built-in face (its bold struck
+/// heavier since, as it has no bold face).
 #[cfg(not(target_arch = "wasm32"))]
-const PINNED_TEXT_PIXELS: u64 = 0x0556_a0ef_54c0_2e87;
+const PINNED_TEXT_PIXELS: u64 = 0x21b8_b9af_2090_6969;
 #[cfg(not(target_arch = "wasm32"))]
 const PINNED_TEXT_LOSSES: u64 = 0x26af_01ce_67e5_7cfd;
 
