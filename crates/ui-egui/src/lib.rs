@@ -541,6 +541,16 @@ pub struct Start {
     pub after_crash: bool,
 }
 
+/// Where KHGIS opens when Start-up › Extent was never set: Cambodia with its neighbours' edges,
+/// `[minLon, minLat, maxLon, maxLat]`.
+pub const CAMBODIA_VIEW: [f64; 4] = [102.0, 9.9, 108.2, 15.3];
+
+/// The basemap KHGIS opens with when Start-up › Basemap was never set: the Standard map style in
+/// Day light.
+pub fn default_start_basemap() -> Value {
+    serde_json::json!({"style": rustgis_engine::render::rustgis_tiles::khgis_styles::url("standard", Some("day"), None)})
+}
+
 /// What KHGIS opens with: Settings › Start-up › Start With (#377).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum StartWith {
@@ -1214,6 +1224,10 @@ pub struct UiState {
     pub start_extent: Option<[f64; 4]>,
     /// The start extent, fitted again once the map view has its real size.
     pub start_view: Option<[f64; 4]>,
+    /// Start-up preference: the basemap the map opens with (`ui.startup`'s `basemap`): `{"style":
+    /// address}` for a KHGIS map style, `{"drawn": code}` for one KHGIS draws, `{"tiles": …}` for a
+    /// web basemap (`map.addTiles`'s parameters); `None` keeps the start project's own.
+    pub start_basemap: Option<Value>,
     /// The QGIS-style layout (menu bar, toolbars, docks) is drawn instead of the ribbon.
     pub qgis_layout: bool,
     /// The QGIS-style layout's docks, toolbars and windows.
@@ -1512,6 +1526,7 @@ impl Default for UiState {
             graticule_crs_input: String::new(),
             recent_crs: Vec::new(),
             start_extent: None,
+            start_basemap: None,
             start_view: None,
             qgis_layout: false,
             qgis: qgisui::State::default(),
@@ -2294,7 +2309,17 @@ impl RustGisApp {
         {
             self.ui.start_projection = p.code();
         }
-        self.ui.start_extent = self.services.load_pref.as_ref().and_then(|load| load("start_extent")).and_then(|v| parse_extent(&v));
+        // Never set: KHGIS opens on Cambodia (an empty value saved is the full extent).
+        self.ui.start_extent = match self.services.load_pref.as_ref().and_then(|load| load("start_extent")) {
+            Some(v) => parse_extent(&v),
+            None => khgis.then_some(CAMBODIA_VIEW),
+        };
+        // Never set: the Standard map style in Day light (an empty value saved keeps the start
+        // project's own).
+        self.ui.start_basemap = match self.services.load_pref.as_ref().and_then(|load| load("start_basemap")) {
+            Some(v) => serde_json::from_str::<Value>(&v).ok().filter(Value::is_object),
+            None => khgis.then(default_start_basemap),
+        };
         self.ui.recent_crs = self
             .services
             .load_pref
@@ -3684,9 +3709,49 @@ impl RustGisApp {
         } else if projected {
             let _ = self.run("map.zoomFull", Value::Null);
         }
+        // The Start-up basemap, for the start project and a blank map (not a project opened at
+        // start, nor a shell's own start: a file on the command line, the web app's `?blank`).
+        if !opened
+            && overrides.blank.is_none()
+            && let Some(b) = self.ui.start_basemap.clone()
+            && let Err(e) = self.use_basemap(&b)
+        {
+            result = result.and(Err(e));
+        }
         self.session.clear_history();
         self.map.invalidate();
         result
+    }
+
+    /// Makes `b` (as [`UiState::start_basemap`] keeps it) the map's basemap.
+    fn use_basemap(&mut self, b: &Value) -> Result<(), String> {
+        use rustgis_engine::render::rustgis_tiles::khgis_styles;
+        if let Some(url) = b.get("style").and_then(Value::as_str) {
+            let (style, light, lang) = khgis_styles::parse(url).ok_or("the start-up map style is not one this KHGIS has")?;
+            self.run("map.styleBasemap", serde_json::json!({"style": style, "light": light, "lang": lang}))?;
+            self.run("map.basemap", serde_json::json!({"name": "blank", "keepTiles": true}))?;
+        } else if let Some(code) = b.get("drawn").and_then(Value::as_str) {
+            self.run("map.basemap", serde_json::json!({"name": code}))?;
+        } else if let Some(tiles) = b.get("tiles").filter(|t| t.is_object()) {
+            let mut p = tiles.clone();
+            p["replace"] = Value::Bool(true);
+            self.run("map.addTiles", p)?;
+            self.run("map.basemap", serde_json::json!({"name": "blank", "keepTiles": true}))?;
+        }
+        Ok(())
+    }
+
+    /// The map's basemap now, as [`UiState::start_basemap`] keeps it: the KHGIS map style or web
+    /// basemap under the layers, else the one KHGIS draws.
+    fn basemap_now(&self) -> Value {
+        use rustgis_engine::render::rustgis_tiles::khgis_styles;
+        let m = self.session.map();
+        match m.tiles.iter().rev().find(|t| !t.overlay) {
+            Some(t) if khgis_styles::parse(&t.url).is_some() => serde_json::json!({"style": t.url}),
+            Some(t) => serde_json::json!({"tiles": {"url": t.url, "name": t.name, "attribution": t.attribution, "kind": t.kind.code(),
+                "maxZoom": t.max_zoom, "id": t.id}}),
+            None => serde_json::json!({"drawn": m.basemap.code()}),
+        }
     }
 
     /// Opens the Start With project. One that doesn't open (moved, deleted, unreadable) leaves
@@ -5016,6 +5081,46 @@ impl RustGisApp {
                             .ok_or("extent is [minLon, minLat, maxLon, maxLat], \"view\" or null")?,
                     )),
                 };
+                // `"basemap"`: a KHGIS map style (`{"style", "light"?, "lang"?}` or its address), a
+                // drawn basemap's code, `"view"` (the map's basemap now), `"default"` (Standard,
+                // Day) or `null` (the start project's own).
+                let basemap = match p.get("basemap") {
+                    None => None,
+                    Some(Value::Null) => Some(None),
+                    Some(Value::String(v)) if v == "view" => Some(Some(self.basemap_now())),
+                    Some(Value::String(v)) if v == "default" => Some(Some(default_start_basemap())),
+                    Some(Value::String(v)) if rustgis_engine::render::rustgis_tiles::khgis_styles::parse(v).is_some() => {
+                        Some(Some(json!({"style": v})))
+                    }
+                    Some(Value::String(v)) => match rustgis_engine::map::Basemap::from_code(v) {
+                        Some(b) => Some(Some(json!({"drawn": b.code()}))),
+                        None => {
+                            return Err(format!("unknown basemap '{v}' (a drawn basemap's code, \"view\", \"default\" or a map style)"));
+                        }
+                    },
+                    Some(Value::Object(o)) => {
+                        use rustgis_engine::render::rustgis_tiles::khgis_styles;
+                        let style =
+                            o.get("style").and_then(Value::as_str).ok_or("basemap is {\"style\": …, \"light\"?: …, \"lang\"?: …}")?;
+                        let id = khgis_styles::STYLES
+                            .iter()
+                            .find(|s| s.0.eq_ignore_ascii_case(style.trim()))
+                            .map(|s| s.0)
+                            .ok_or_else(|| format!("unknown style '{style}'"))?;
+                        let url = khgis_styles::url(id, o.get("light").and_then(Value::as_str), o.get("lang").and_then(Value::as_str));
+                        if khgis_styles::parse(&url).is_none() {
+                            return Err(format!("{id} has no such light or language"));
+                        }
+                        Some(Some(json!({"style": url})))
+                    }
+                    Some(_) => return Err("basemap is a map style, a drawn basemap's code, \"view\", \"default\" or null".into()),
+                };
+                if let Some(b) = basemap {
+                    if let Some(save) = &self.services.save_pref {
+                        save("start_basemap", &b.as_ref().map(Value::to_string).unwrap_or_default());
+                    }
+                    self.ui.start_basemap = b;
+                }
                 if let Some(e) = extent {
                     self.ui.start_extent = e.map(|e| [e.min_x, e.min_y, e.max_x, e.max_y]);
                     if let Some(save) = &self.services.save_pref {
@@ -5042,6 +5147,7 @@ impl RustGisApp {
                     "lastProject": self.ui.last_project,
                     "projection": if self.ui.start_projection.is_empty() { "mercator" } else { self.ui.start_projection.as_str() },
                     "extent": self.ui.start_extent,
+                    "basemap": self.ui.start_basemap,
                 }));
             }
             // Ask before the interface removes layers, or not ("ask": bool; without it, toggles).

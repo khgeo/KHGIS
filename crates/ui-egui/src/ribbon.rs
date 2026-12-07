@@ -4494,6 +4494,47 @@ fn start_project_menu(app: &mut RustGisApp, ui: &mut Ui) {
     });
     start_projection_menu(app, ui);
     start_extent_menu(app, ui);
+    start_basemap_menu(app, ui);
+}
+
+/// Settings › Start-up › Basemap: a KHGIS map style, a drawn basemap, the map's now, or the start
+/// project's own.
+fn start_basemap_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, STYLES};
+    let saved = app.ui.start_basemap.clone();
+    let style = saved.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).map(str::to_string);
+    let current = match (&saved, &style) {
+        (None, _) => tl!("The Project's Own").to_string(),
+        (_, Some(u)) => khgis_styles::name(u).unwrap_or_default(),
+        (Some(b), None) => b
+            .get("drawn")
+            .and_then(Value::as_str)
+            .and_then(rustgis_engine::map::Basemap::from_code)
+            .map(|d| tl!(d.label()).to_string())
+            .or_else(|| b.get("tiles").and_then(|t| t.get("name")).and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_default(),
+    };
+    let label = format!("{}\n{current}", tl!("Basemap"));
+    big_menu(ui, app, "basemap", &label, "The basemap the map opens with.", move |ui, app| {
+        let parsed = style.as_deref().and_then(khgis_styles::parse);
+        for (id, name, lights, _) in STYLES {
+            let on = parsed.is_some_and(|s| s.0 == id);
+            if ui.add(egui::Button::selectable(on, tl!(name))).clicked() {
+                let light = lights.then(|| parsed.and_then(|s| s.1).unwrap_or("day"));
+                let _ = app.run("ui.startup", json!({"basemap": {"style": id, "light": light}}));
+                ui.close();
+            }
+        }
+        ui.separator();
+        if ui.button(tl!("Use the Map's Basemap Now")).clicked() {
+            let _ = app.run("ui.startup", json!({"basemap": "view"}));
+            ui.close();
+        }
+        if ui.add(egui::Button::selectable(saved.is_none(), tl!("The Project's Own"))).clicked() {
+            let _ = app.run("ui.startup", json!({"basemap": null}));
+            ui.close();
+        }
+    });
 }
 
 /// Settings › Start-up › Extent: the full extent or a saved view.

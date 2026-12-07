@@ -568,11 +568,107 @@ fn settings_menu(app: &mut RustGisApp, ui: &mut Ui) {
         crate::featureform::set_suppress(app, !suppress);
         ui.close();
     }
+    submenu_row(ui, "map", tl!("Start-up"), |ui| startup_menu(app, ui));
     let ask = app.ui.confirm_remove_layer;
     check_item(ui, app, ask, "Ask Before Removing Layers", "ui.confirmRemoveLayer", json!({"ask": !ask}));
     menu_item(ui, app, "command", "Keyboard Shortcuts…", "ui.customizeShortcuts", Value::Null);
     ui.separator();
     menu_item(ui, app, "settings", "Options…", "ui.qgisOptions", Value::Null);
+}
+
+/// Settings › Start-up: what KHGIS opens with, its basemap and where its map opens (`ui.startup`).
+fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    use crate::StartWith;
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, STYLES};
+    ui.set_min_width(260.0);
+    let run = |app: &mut RustGisApp, p: Value| {
+        if let Err(e) = app.run_by_user("ui.startup", p) {
+            app.session.notify(e, true);
+        }
+    };
+    // One click: the map as it is now.
+    if menu_row(ui, "zoom_full", tl!("Use This Map's View and Basemap"), "", true)
+        .on_hover_text(tl!("KHGIS opens on the view and the basemap the map shows now"))
+        .clicked()
+    {
+        run(app, json!({"extent": "view", "basemap": "view"}));
+        ui.close();
+    }
+    if menu_row(ui, "refresh", tl!("Reset to KHGIS Defaults"), "", true)
+        .on_hover_text(tl!("Cambodia, the Standard map style in Day light, on Cambodia's view"))
+        .clicked()
+    {
+        run(app, json!({"project": "sample", "extent": crate::CAMBODIA_VIEW, "basemap": "default"}));
+        ui.close();
+    }
+    ui.separator();
+    let with = app.ui.start_with.clone();
+    submenu_row(ui, "map", tl!("Start With"), |ui| {
+        for (w, name) in [(StartWith::Sample, "Cambodia"), (StartWith::Blank, "Blank Map")] {
+            if menu_row(ui, if with == w { "single" } else { "" }, tl!(name), "", true).clicked() {
+                run(app, json!({"project": w.json()}));
+                ui.close();
+            }
+        }
+        if app.opens_files()
+            && (app.ui.last_project.is_some() || with == StartWith::Last)
+            && menu_row(ui, if with == StartWith::Last { "single" } else { "" }, tl!("Last Project"), "", true).clicked()
+        {
+            run(app, json!({"project": "last"}));
+            ui.close();
+        }
+    });
+    let basemap = app.ui.start_basemap.clone();
+    let style_now = basemap.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).and_then(khgis_styles::parse);
+    submenu_row(ui, "basemap", tl!("Basemap"), |ui| {
+        for (id, name, lights, _) in STYLES {
+            // A style with lights opens in the light chosen for it, else Day.
+            let on = style_now.is_some_and(|s| s.0 == id);
+            let shown =
+                if on { basemap.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).and_then(khgis_styles::name) } else { None };
+            let label = shown.unwrap_or_else(|| tl!(name).to_string());
+            if menu_row(ui, if on { "single" } else { "" }, &label, "", true).clicked() {
+                run(
+                    app,
+                    json!({"basemap": {"style": id, "light": if lights { Some(style_now.and_then(|s| s.1).unwrap_or("day")) } else { None }}}),
+                );
+                ui.close();
+            }
+        }
+        ui.separator();
+        for b in rustgis_engine::map::Basemap::ALL {
+            let on = basemap.as_ref().and_then(|v| v.get("drawn")).and_then(Value::as_str) == Some(b.code());
+            if menu_row(ui, if on { "single" } else { "" }, tl!(b.label()), "", true).clicked() {
+                run(app, json!({"basemap": b.code()}));
+                ui.close();
+            }
+        }
+        ui.separator();
+        if menu_row(ui, "", tl!("Use the Map's Basemap Now"), "", true).clicked() {
+            run(app, json!({"basemap": "view"}));
+            ui.close();
+        }
+        if menu_row(ui, if basemap.is_none() { "single" } else { "" }, tl!("The Project's Own"), "", true).clicked() {
+            run(app, json!({"basemap": null}));
+            ui.close();
+        }
+    });
+    let extent = app.ui.start_extent;
+    submenu_row(ui, "zoom_full", tl!("Extent"), |ui| {
+        let cambodia = extent == Some(crate::CAMBODIA_VIEW);
+        if menu_row(ui, if cambodia { "single" } else { "" }, tl!("Cambodia"), "", true).clicked() {
+            run(app, json!({"extent": crate::CAMBODIA_VIEW}));
+            ui.close();
+        }
+        if menu_row(ui, if extent.is_none() { "single" } else { "" }, tl!("Full Extent"), "", true).clicked() {
+            run(app, json!({"extent": null}));
+            ui.close();
+        }
+        if menu_row(ui, if extent.is_some() && !cambodia { "single" } else { "" }, tl!("Use Current View"), "", true).clicked() {
+            run(app, json!({"extent": "view"}));
+            ui.close();
+        }
+    });
 }
 
 fn plugins_menu(app: &mut RustGisApp, ui: &mut Ui) {

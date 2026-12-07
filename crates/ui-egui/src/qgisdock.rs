@@ -345,7 +345,7 @@ fn area(app: &mut RustGisApp, ui: &mut Ui, side: usize, frame: egui::Frame, t: &
     let panel = if side == LEFT {
         egui::Panel::left("qgis_dock_left").default_size(280.0).size_range(200.0..=(room * 0.45).max(220.0))
     } else {
-        egui::Panel::right("qgis_dock_right").default_size(330.0).size_range(240.0..=(room * 0.6).max(260.0))
+        egui::Panel::right("qgis_dock_right").default_size(390.0).size_range(240.0..=(room * 0.6).max(260.0))
     };
     let resp = panel.resizable(true).frame(frame).show(ui, |ui| {
         let mut all = ui.available_rect_before_wrap();

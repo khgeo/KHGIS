@@ -2544,6 +2544,63 @@ fn language_switch_waits_for_its_font() {
     assert_eq!(h.state().lang().code(), "de");
 }
 
+/// Settings › Start-up › Basemap: a KHGIS map style, a drawn basemap or the map's own now is saved,
+/// a later start draws it (a project opened at start keeps its own), and the project's own is
+/// kept when none is chosen.
+#[test]
+fn start_up_basemap() {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    let store: Arc<Mutex<HashMap<String, String>>> = Arc::default();
+    let services = || {
+        let (load, save) = (store.clone(), store.clone());
+        rustgis_ui_egui::Services {
+            load_pref: Some(Box::new(move |k| load.lock().unwrap().get(k).cloned())),
+            save_pref: Some(Box::new(move |k, v| {
+                save.lock().unwrap().insert(k.to_string(), v.to_string());
+            })),
+            ..Default::default()
+        }
+    };
+    let blank_start = rustgis_ui_egui::Start::default();
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.run("ui.startup", json!({"project": "blank"})).unwrap();
+    // A map style, in a light.
+    let r = app.run("ui.startup", json!({"basemap": {"style": "standard", "light": "dusk"}})).unwrap();
+    assert!(r["basemap"]["style"].as_str().unwrap().contains("light=dusk"), "{r}");
+    assert!(app.run("ui.startup", json!({"basemap": {"style": "dark", "light": "dusk"}})).is_err(), "Dark has no lights");
+    assert!(app.run("ui.startup", json!({"basemap": "penrose"})).is_err());
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.start(&blank_start).unwrap();
+    let tiles: Vec<String> = app.session.map().tiles.iter().map(|t| t.name.clone()).collect();
+    assert_eq!(tiles, ["Standard (Dusk)"]);
+    assert!(!app.session.dirty() && !app.session.can_undo(), "the start is no edit");
+    // The map's basemap now: a drawn one.
+    app.run("map.basemap", json!({"name": "midnight"})).unwrap();
+    app.run("ui.startup", json!({"basemap": "view"})).unwrap();
+    assert_eq!(store.lock().unwrap().get("start_basemap").map(String::as_str), Some(r#"{"drawn":"midnight"}"#));
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.start(&blank_start).unwrap();
+    assert!(app.session.map().tiles.is_empty());
+    assert_eq!(app.session.map().basemap.code(), "midnight");
+    // The project's own: nothing changed at start.
+    app.run("ui.startup", json!({"basemap": null})).unwrap();
+    assert_eq!(store.lock().unwrap().get("start_basemap").map(String::as_str), Some(""));
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.start(&blank_start).unwrap();
+    assert!(app.session.map().tiles.is_empty());
+    assert_ne!(app.session.map().basemap.code(), "midnight");
+    // The default is Standard in Day light.
+    app.run("ui.startup", json!({"basemap": "default"})).unwrap();
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.start(&blank_start).unwrap();
+    assert_eq!(app.session.map().tiles.first().map(|t| t.name.as_str()), Some("Standard (Day)"));
+    // A shell's own start (a file on the command line, `?blank`) keeps its basemap.
+    let mut app = RustGisApp::with_sample().with_services(services());
+    app.start(&rustgis_ui_egui::Start { blank: Some(true), ..Default::default() }).unwrap();
+    assert!(app.session.map().tiles.is_empty());
+}
+
 /// Settings › Start-up (discussion #81): the preferences are saved, a later start follows them,
 /// a shell's overrides win, and the start is neither an edit to undo nor unsaved work.
 #[test]
@@ -2564,7 +2621,10 @@ fn start_up_preferences() {
     let mut app = RustGisApp::with_sample().with_services(services());
     assert!(app.run("ui.startup", json!({"projection": "nope"})).is_err());
     let r = app.run("ui.startup", json!({"blank": true, "projection": "epsg:3010"})).unwrap();
-    assert_eq!(r, json!({"blank": true, "project": "blank", "lastProject": null, "projection": "EPSG:3010", "extent": null}));
+    assert_eq!(
+        r,
+        json!({"blank": true, "project": "blank", "lastProject": null, "projection": "EPSG:3010", "extent": null, "basemap": null})
+    );
     assert_eq!(store.lock().unwrap().get("start_project").map(String::as_str), Some("blank"));
 
     let mut app = RustGisApp::with_sample().with_services(services());
