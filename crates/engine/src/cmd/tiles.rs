@@ -106,7 +106,6 @@ fn style_basemap(s: &mut Session, p: &Value) -> CmdResult {
     };
     let url = khgis_styles::url(id, light, Some(lang));
     let name = khgis_styles::name(&url).unwrap_or_else(|| id.to_string());
-    let attribution = khgis_styles::attribution(&url).unwrap_or_default();
     // Changing the light or names keeps the layer where it is, with its opacity and blending.
     if style.is_none()
         && let Some((i, _)) = showing_style(s)
@@ -114,7 +113,8 @@ fn style_basemap(s: &mut Session, p: &Value) -> CmdResult {
         let t = s.map_mut().tiles.get_mut(i).ok_or("no tile layer")?;
         t.url = url.clone();
         t.name = name.clone();
-        t.attribution = attribution;
+        // Each of the style's sources gives its own credit (the layer's own would repeat them).
+        t.attribution.clear();
         return Ok(json!({"name": name, "url": url}));
     }
     let replace = b(p, "replace").unwrap_or(true);
