@@ -67222,6 +67222,21 @@ fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
     assert!(text.contains("ផែនទីភូគព្ភសាស្ត្រ"), "the Khmer title");
     assert!(s.run("khgis.geologyPoster", &json!({"style": "swiss"})).is_err());
     assert!(s.run("khgis.autoLayout", &json!({"preset": "british"})).is_ok());
+    // After the Chersky sheet: each rock's symbol over its colour (crosses on the granite, dots
+    // on the alluvium and sandstone, dashes on the shale), and a graticule of crosses.
+    let out = s.run("khgis.geologyPoster", &json!({"style": "chersky"})).unwrap();
+    assert_eq!(out["patterned"], json!(4), "{out}");
+    let units_layer = s.map().layer_by_name("Units").unwrap();
+    let rustgis_map::Renderer::Unique { class_fills, .. } = &units_layer.renderer else { panic!("classed by unit") };
+    let granite = class_fills.get("Granite").expect("the granite's own fills");
+    assert_eq!(granite.len(), 2, "its colour, and the crosses over it");
+    let name = out["layout"].as_str().unwrap();
+    let sheet = s.project.layouts.iter().find(|l| l.name == name).unwrap();
+    assert!(serde_json::to_string(sheet).unwrap().contains("\"Crosses\""), "the graticule as crosses");
+    assert!(s.run("khgis.autoLayout", &json!({"preset": "chersky"})).is_ok());
+    // Asked not to, no symbols.
+    let out = s.run("khgis.geologyPoster", &json!({"style": "chersky", "patterns": false, "layout": false})).unwrap();
+    assert_eq!(out["patterned"], json!(0));
 }
 
 #[test]

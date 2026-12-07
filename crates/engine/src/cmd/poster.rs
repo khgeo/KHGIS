@@ -366,7 +366,7 @@ impl<'a> Page<'a> {
 pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit], st: SheetPreset, sh: &Sheet) -> Result<String, String> {
     let (w, h) = page_size(sh.page).ok_or("page is a0, a1, a2 or a3")?;
     let k = w / 841.0;
-    let framed = matches!(st.neatline, "zebra" | "ticks");
+    let framed = matches!(st.neatline, "zebra" | "ticks" | "crosses");
     let ox = if framed { 17.0 } else { 10.0 } * k;
     let m = ox + 5.0 * k;
     let rw = 0.38 * w;
@@ -416,6 +416,8 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
     match st.neatline {
         "ticks" => q["grid"] = json!({"style": "ticks", "color": st.frame, "labelSize": label_pt}),
         "zebra" => q["grid"] = json!({"style": "linesAndTicks", "color": st.grat, "labelSize": label_pt}),
+        // Crosses where the degrees meet, ticks and their labels round the frame.
+        "crosses" => q["grid"] = json!({"style": "crosses", "color": st.grat, "width": 0.35, "labelSize": label_pt}),
         _ => {}
     }
     pg.s.run("layout.update", &q)?;
@@ -430,7 +432,9 @@ pub(crate) fn build(s: &mut Session, extent: rustgis_geom::Extent, units: &[Unit
             let ink = if sea { st.sea_ink } else { st.land_ink };
             let (ksz, esz) = if sea { (9.5 * k, 10.0 * k) } else { (8.0 * k, 8.0 * k) };
             let spacing = esz * 0.55;
-            let bw = width_mm(en, esz, spacing).max(width_mm(km, ksz, 0.0)) + 2.0 * k;
+            // Room to spare: the names are set in the serif, wider than the measure's sans, and a
+            // name broken over two lines (THAILAN / D) reads wrong.
+            let bw = width_mm(en, esz, spacing).max(width_mm(km, ksz, 0.0)) * 1.15 + 4.0 * k;
             let kh = height_mm(km, ksz, bw * 2.0, 0.0);
             let eh = height_mm(en, esz, bw * 4.0, spacing);
             let x0 = px - bw / 2.0;

@@ -738,6 +738,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ("california", "California 1977 (white sheet)"),
             ("british", "British 1969 (grey sheet, degree ticks)"),
             ("vintage", "Vintage Atlas (cream paper, sepia)"),
+            ("chersky", "Chersky 2025 (smooth relief, rock symbols)"),
         ] {
             menu_item(ui, app, "relief", label, "khgis.geologyPoster", json!({"style": style, "lang": lang()}));
         }
@@ -764,6 +765,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
             ("california", "California 1977 (white sheet)"),
             ("british", "British 1969 (grey sheet, degree ticks)"),
             ("vintage", "Vintage Atlas (cream paper, sepia)"),
+            ("chersky", "Chersky 2025 (grey-cream paper, crosses)"),
         ] {
             menu_item(ui, app, "new_layout", label, "khgis.autoLayout", json!({"preset": style, "lang": lang()}));
         }

@@ -257,16 +257,20 @@ pub enum GridStyle {
     Ticks,
     /// Lines across the frame and ticks along its edges.
     LinesAndTicks,
+    /// A small cross where the lines meet, and ticks along the frame's edges: the graticule as
+    /// geological and topographic sheets mark it, without lines through the map.
+    Crosses,
 }
 
 impl GridStyle {
-    pub const ALL: [GridStyle; 3] = [GridStyle::Lines, GridStyle::Ticks, GridStyle::LinesAndTicks];
+    pub const ALL: [GridStyle; 4] = [GridStyle::Lines, GridStyle::Ticks, GridStyle::LinesAndTicks, GridStyle::Crosses];
 
     pub fn code(self) -> &'static str {
         match self {
             GridStyle::Lines => "lines",
             GridStyle::Ticks => "ticks",
             GridStyle::LinesAndTicks => "linesAndTicks",
+            GridStyle::Crosses => "crosses",
         }
     }
 
@@ -275,6 +279,7 @@ impl GridStyle {
             GridStyle::Lines => "Full lines",
             GridStyle::Ticks => "Ticks only",
             GridStyle::LinesAndTicks => "Lines and ticks",
+            GridStyle::Crosses => "Crosses and ticks",
         }
     }
 
@@ -283,7 +288,12 @@ impl GridStyle {
     }
 
     pub fn lines(self) -> bool {
-        self != GridStyle::Ticks
+        matches!(self, GridStyle::Lines | GridStyle::LinesAndTicks)
+    }
+
+    /// A cross where the lines meet instead of the lines.
+    pub fn crosses(self) -> bool {
+        self == GridStyle::Crosses
     }
 
     pub fn ticks(self) -> bool {

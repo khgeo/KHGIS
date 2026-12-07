@@ -307,8 +307,31 @@ pub(super) fn draw_grid(pm: &mut Canvas, map: &Map, view: &View, g: &Grid, comma
             }
         }
     };
+    // Crosses where a graticule's meridians and parallels meet (a measured grid's lines aren't
+    // straight in degrees: its ticks alone).
+    let mut crossings: Vec<Coord> = Vec::new();
+    if g.style.crosses() && g.kind == GridKind::Graticule {
+        let along = |lon: bool| -> Vec<f64> {
+            lines.iter().filter(|l| l.2 == lon).filter_map(|l| l.0.first().map(|c| if lon { c.x } else { c.y })).collect()
+        };
+        for x in along(true) {
+            for y in along(false) {
+                crossings.push(Coord::new(x, y));
+            }
+        }
+    }
     for (pts, label, lon) in lines {
         draw_line(&mut pb, pts, label, lon);
+    }
+    // Each arm a millimetre and a half, so the cross reads at any scale.
+    let arm = (1.5 * PT_PER_MM) as f32 * ppp;
+    for c in crossings.into_iter().take(2_000) {
+        if let Some((x, y)) = to_px(c).filter(|(x, y)| *x > arm && *y > arm && *x < pw - arm && *y < ph - arm) {
+            pb.move_to(x - arm, y);
+            pb.line_to(x + arm, y);
+            pb.move_to(x, y - arm);
+            pb.line_to(x, y + arm);
+        }
     }
     if let Some(p) = pb.finish() {
         pm.stroke_path(&p, &paint_line, &stroke, Transform::identity(), None);

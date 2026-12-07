@@ -646,7 +646,7 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
     read(get("scenesOf"), &mut st.scenes_of);
     read(get("picked"), &mut st.picked);
     st.picked = st.picked.filter(|i| *i < st.scenes.len());
-    one_of(get("sheet"), &["", "california", "british", "vintage"], &mut st.sheet);
+    one_of(get("sheet"), &["", "california", "british", "vintage", "chersky"], &mut st.sheet);
     read(get("wandTolerance"), &mut st.wand_tolerance);
     read(get("wandClass"), &mut st.wand_class);
     read(get("classList"), &mut st.class_list);
@@ -3509,10 +3509,11 @@ pub(crate) fn map_step(app: &mut RustGisApp, ui: &mut Ui) {
                 "california" => tl!("California 1977 (white sheet)"),
                 "british" => tl!("British 1969 (grey sheet, degree ticks)"),
                 "vintage" => tl!("Vintage Atlas (cream paper, sepia)"),
+                "chersky" => tl!("Chersky 2025 (grey-cream paper, crosses)"),
                 _ => tl!("KHGIS (panel)"),
             };
             egui::ComboBox::from_id_salt("rslab_sheet").selected_text(label(app.ui.rslab.sheet)).show_ui(ui, |ui| {
-                for k in ["", "california", "british", "vintage"] {
+                for k in ["", "california", "british", "vintage", "chersky"] {
                     ui.selectable_value(&mut app.ui.rslab.sheet, k, label(k));
                 }
             });
