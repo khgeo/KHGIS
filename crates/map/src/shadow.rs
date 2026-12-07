@@ -87,7 +87,7 @@ pub fn coarse(r: &Raster, band: usize, step: u32) -> Option<Raster> {
     let mut t = r.transform;
     t.pixel_width *= s as f64;
     t.pixel_height *= s as f64;
-    Raster::unmeasured(r.name.clone(), cw as u32, ch as u32, vec![out], t, r.crs.clone(), nodata, r.color.clone(), r.data_type.clone()).ok()
+    Raster::unmeasured(r.name.clone(), cw as u32, ch as u32, vec![out], t, r.crs, nodata, r.color.clone(), r.data_type.clone()).ok()
 }
 
 /// A coarse grid (`cw` wide, each cell `step` cells across) spread back over `width` × `height`
