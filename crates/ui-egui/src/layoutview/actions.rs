@@ -23,12 +23,17 @@ pub(super) fn element_actions(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout
             delete_element(app, li, id);
         }
     });
-    // The drawing order: a legend brought to the front is drawn over the map frame under it.
-    ui.horizontal_wrapped(|ui| {
-        for to in Arrange::ALL {
-            if ui.add_enabled(can_arrange(layout, id, to), egui::Button::new(tl!(to.label()))).on_hover_text(tl!(arrange_tip(to))).clicked()
-            {
+    // The drawing order, two buttons to a row (front and back, a step forward and back): a legend
+    // brought to the front is drawn over the map frame under it.
+    ui.label(egui::RichText::new(tl!("Arrange")).small().weak());
+    egui::Grid::new(("layout_arrange", id)).num_columns(2).spacing(egui::vec2(6.0, 4.0)).show(ui, |ui| {
+        for (k, to) in [Arrange::Front, Arrange::Back, Arrange::Forward, Arrange::Backward].into_iter().enumerate() {
+            let b = egui::Button::new(tl!(to.label())).min_size(egui::vec2(124.0, 0.0));
+            if ui.add_enabled(can_arrange(layout, id, to), b).on_hover_text(tl!(arrange_tip(to))).clicked() {
                 arrange_element(app, li, id, to);
+            }
+            if k % 2 == 1 {
+                ui.end_row();
             }
         }
     });

@@ -89,6 +89,7 @@ ArcGIS Portal…	ArcGIS Portal…
 Archive	បណ្ណសារ
 Archiving	ការរក្សាបណ្ណសារ
 Area	ផ្ទៃក្រឡា
+Arrange	រៀបលំដាប់
 Arrow	ព្រួញ
 At both ends	នៅចុងទាំងពីរ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
@@ -275,6 +276,8 @@ Copy Group	ចម្លងក្រុម
 Copy Layer	ចម្លងស្រទាប់
 Copy Path	ចម្លងផ្លូវឯកសារ
 Copy sign-in link	ចម្លងតំណចូលគណនី
+Corner radius	កាំជ្រុង
+Corners	ជ្រុង
 Corrections	ការកែតម្រូវ
 Couldn't load the plugin registry: {error}	មិនអាចផ្ទុកបញ្ជីកម្មវិធីបន្ថែម៖ {error}
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
@@ -357,6 +360,7 @@ Draw strokes in levels	គូរខ្សែតាមកម្រិត
 Drawing	គំនូរ
 Drawing Effects	បែបផែនគំនូរ
 Drawing Order	លំដាប់គូរ
+Drawn on the page and in every export	គូរលើទំព័រ និងក្នុងការនាំចេញគ្រប់ប្រភេទ
 Drop this field	ដកវាលនេះចេញ
 Duplicate	ចម្លងស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
@@ -599,6 +603,7 @@ Label	ស្លាក
 Label Class	ថ្នាក់ស្លាក
 Label Placement	ការដាក់ស្លាក
 Label Range	ជួរស្លាក
+Label size	ទំហំស្លាក
 Labeling	ការដាក់ស្លាក
 Labeling Pane	ផ្ទាំងដាក់ស្លាក
 Labeling Properties…	លក្ខណសម្បត្តិស្លាក…
@@ -825,6 +830,8 @@ Outline width	ទទឹងគែម
 Output	លទ្ធផល
 overlay	ស្រទាប់ត្រួត
 Package	កញ្ចប់
+Pad	គម្លាត
+Padding	គម្លាតខាងក្នុង
 Page	ទំព័រ
 Page\nSize	ទំហំ\nទំព័រ
 Page number	លេខទំព័រ
@@ -872,6 +879,7 @@ Polygons	ពហុកោណ
 Populated Places	ទីតាំងមានប្រជាជន
 Portal	វិបផតថល
 Portrait	បញ្ឈរ
+Position (mm)	ទីតាំង (មម)
 Poster	ផ្ទាំងរូបភាព
 Postprocessing	ដំណើរការក្រោយ
 Prepare	រៀបចំ
@@ -905,6 +913,7 @@ QGIS Project…	គម្រោង QGIS…
 Quick\nAccess	ការចូល\nរហ័ស
 Quick actions	សកម្មភាពរហ័ស
 Quick Analysis	ការវិភាគរហ័ស
+Radius	កាំ
 Rain	ភ្លៀង
 Raise Priority	បង្កើនអាទិភាព
 Range	ជួរ
@@ -1065,6 +1074,7 @@ Simplify	សម្រួល
 Single image	រូបភាពតែមួយ
 Single Symbol	និមិត្តសញ្ញាតែមួយ
 Size	ទំហំ
+Size (mm)	ទំហំ (មម)
 Skill (SKILL.md or .zip)	ជំនាញ (SKILL.md ឬ .zip)
 Skills	ជំនាញ
 Skills for the AI Assistant: {names}	ជំនាញសម្រាប់ជំនួយការ AI៖ {names}
@@ -1285,7 +1295,9 @@ World Atlas	អាត្លាសពិភពលោក
 World Countries	ប្រទេសលើពិភពលោក
 Worldview	ទស្សនៈពិភពលោក
 Write a plugin	សរសេរកម្មវិធីបន្ថែម
+X (mm)	X (មម)
 XY Table To Point…	តារាង XY ទៅជាចំណុច…
+Y (mm)	Y (មម)
 Your skills are kept in the skills folder of the app's settings folder. Shared skills (~/.agents/skills) are off until you turn them on.	ជំនាញរបស់អ្នកត្រូវបានរក្សាទុកក្នុងថត skills នៃថតការកំណត់របស់កម្មវិធី។ ជំនាញចែករំលែក (~/.agents/skills) ត្រូវបានបិទ រហូតដល់អ្នកបើកវា។
 Yours	របស់អ្នក
 Z factor	កត្តា Z

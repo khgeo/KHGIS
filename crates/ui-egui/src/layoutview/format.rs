@@ -90,6 +90,56 @@ pub(super) fn hinted_text_field(
     None
 }
 
+/// One number of a [`pair_row`]: its tag ahead of it ("X", "W"), its value, its drag's key, its
+/// unit and the name its tooltip gives it ("X (mm)").
+pub(super) struct Half<'a> {
+    pub tag: &'a str,
+    pub value: f64,
+    pub drag: egui::Id,
+    pub suffix: &'a str,
+    pub name: &'a str,
+}
+
+/// Two numbers side by side in one row of a properties grid (X and Y, width and height), each
+/// tagged ahead and named by the row's label, so a pane is two columns where the pair belongs
+/// together: the one changed, as (its index, its value), once its edit or drag settles.
+pub(super) fn pair_row(
+    ui: &mut Ui,
+    label: &str,
+    halves: [Half<'_>; 2],
+    speed: f64,
+    range: std::ops::RangeInclusive<f64>,
+) -> Option<(usize, f64)> {
+    let input_label = ui.label(tl!(label));
+    let mut changed = None;
+    ui.horizontal(|ui| {
+        // Each at least as wide as the other, so the pair lines up as two columns.
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().interact_size.x = 84.0;
+        for (i, h) in halves.iter().enumerate() {
+            let mut v = h.value;
+            let drag = Dragged::lend(ui, h.drag, &mut v);
+            let r = ui
+                .add(
+                    egui::DragValue::new(&mut v)
+                        .update_while_editing(false)
+                        .range(range.clone())
+                        .speed(speed)
+                        .max_decimals(1)
+                        .prefix(format!("{}  ", tl!(h.tag)))
+                        .suffix(h.suffix),
+                )
+                .labelled_by(input_label.id)
+                .on_hover_text(tl!(h.name));
+            if drag.settled(ui, &r, &mut v) && (v - h.value).abs() > 1e-6 {
+                changed = Some((i, v));
+            }
+        }
+    });
+    ui.end_row();
+    changed
+}
+
 /// An outline in a map frame's properties (its extent indicator, its border): the command key its
 /// changes go under, its width's drag id, and its colour and width (points) within `range`.
 pub(super) struct Outline {
@@ -111,27 +161,26 @@ pub(super) fn outline_rows(
     hint: Option<&str>,
     update: &dyn Fn(&mut RustGisApp, Value),
 ) {
-    egui::Grid::new(grid).num_columns(2).show(ui, |ui| {
-        ui.label(tl!("Color"));
-        let mut c = crate::theme::c32(line.color);
-        let resp = crate::widgets::color_button(ui, &mut c);
-        if resp.changed() {
-            crate::widgets::one_step_per_press(app, &resp);
-            update(app, json!({line.key: {"color": crate::theme::rgba(c).hex()}}));
-        }
-        ui.end_row();
-        let input_label = ui.label(tl!("Line width"));
-        let mut w = line.width;
-        let drag = Dragged::lend(ui, line.drag, &mut w);
-        let mut r = ui
-            .add(egui::DragValue::new(&mut w).update_while_editing(false).range(line.range).speed(0.05).max_decimals(2).suffix(" pt"))
-            .labelled_by(input_label.id);
-        if let Some(hint) = hint {
-            r = r.on_hover_text(hint);
-        }
-        if drag.settled(ui, &r, &mut w) && (w - line.width).abs() > 1e-6 {
-            update(app, json!({line.key: {"width": w}}));
-        }
+    // One row: the colour, then the width beside it.
+    egui::Grid::new(grid).num_columns(2).min_col_width(crate::textform::LABEL_W).show(ui, |ui| {
+        let input_label = ui.label(tl!("Line"));
+        ui.horizontal(|ui| {
+            let mut c = crate::theme::c32(line.color);
+            let resp = crate::widgets::color_button(ui, &mut c).on_hover_text(tl!("Color"));
+            if resp.changed() {
+                crate::widgets::one_step_per_press(app, &resp);
+                update(app, json!({line.key: {"color": crate::theme::rgba(c).hex()}}));
+            }
+            let mut w = line.width;
+            let drag = Dragged::lend(ui, line.drag, &mut w);
+            let r = ui
+                .add(egui::DragValue::new(&mut w).update_while_editing(false).range(line.range).speed(0.05).max_decimals(2).suffix(" pt"))
+                .labelled_by(input_label.id)
+                .on_hover_text(hint.unwrap_or(tl!("Line width")));
+            if drag.settled(ui, &r, &mut w) && (w - line.width).abs() > 1e-6 {
+                update(app, json!({line.key: {"width": w}}));
+            }
+        });
         ui.end_row();
     });
 }
@@ -164,15 +213,27 @@ pub fn format(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let heading = crate::i18n::fmt("Layout: {kind}", &[("kind", tl_raw!(e.kind.label()))]);
             ui.label(egui::RichText::new(heading).font(semibold(14.0)));
             ui.separator();
-            // Locked (#536), its properties show but take no change until it is unlocked.
-            let mut lock = e.locked;
-            if ui
-                .checkbox(&mut lock, tl!("Locked"))
-                .on_hover_text(tl!("Keep it from being moved, resized, deleted or edited by mistake"))
-                .changed()
-            {
-                let _ = app.run("layout.update", json!({"layout": li, "element": e.id, "locked": lock}));
-            }
+            // Visible and Locked (#536) side by side: a locked element's properties show but take
+            // no change until it is unlocked.
+            ui.horizontal(|ui| {
+                let mut vis = e.visible;
+                if ui
+                    .add_enabled(!e.locked, egui::Checkbox::new(&mut vis, tl!("Visible")))
+                    .on_hover_text(tl!("Drawn on the page and in every export"))
+                    .changed()
+                {
+                    let _ = app.run("layout.update", json!({"layout": li, "element": e.id, "visible": vis}));
+                }
+                ui.add_space(12.0);
+                let mut lock = e.locked;
+                if ui
+                    .checkbox(&mut lock, tl!("Locked"))
+                    .on_hover_text(tl!("Keep it from being moved, resized, deleted or edited by mistake"))
+                    .changed()
+                {
+                    let _ = app.run("layout.update", json!({"layout": li, "element": e.id, "locked": lock}));
+                }
+            });
             ui.add_enabled_ui(!e.locked, |ui| properties(app, ui, &layout, li));
             element_actions(app, ui, &layout, li, e.id);
         }
@@ -202,7 +263,7 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
             let _ = app.run("layout.rename", json!({"layout": li, "newName": name.trim()}));
         }
         ui.end_row();
-        let input_label = ui.label(tl!("Size"));
+        let input_label = ui.label(tl!("Page"));
         let shown = current.map_or_else(|| tl!("Custom").to_string(), |p| tl!(p.1).to_string());
         egui::ComboBox::from_id_salt(("layout_page_size", li))
             .selected_text(shown)
@@ -228,16 +289,13 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
             }
         });
         ui.end_row();
-        for (label, key, v) in [("Width (mm)", "width", layout.width), ("Height (mm)", "height", layout.height)] {
-            let input_label = ui.label(tl!(label));
-            let mut x = v;
-            let r = ui
-                .add(egui::DragValue::new(&mut x).range(10.0..=5000.0).speed(1.0).max_decimals(1).update_while_editing(false))
-                .labelled_by(input_label.id);
-            if crate::widgets::changed(&r) && (x - v).abs() > 1e-6 {
-                let _ = app.run("layout.page", json!({"layout": li, key: x}));
-            }
-            ui.end_row();
+        // Width and height on one row.
+        let halves = [
+            Half { tag: "W", value: layout.width, drag: egui::Id::unique(("page_w", li)), suffix: "", name: "Width (mm)" },
+            Half { tag: "H", value: layout.height, drag: egui::Id::unique(("page_h", li)), suffix: "", name: "Height (mm)" },
+        ];
+        if let Some((i, v)) = pair_row(ui, "Size (mm)", halves, 1.0, 10.0..=5000.0) {
+            let _ = app.run("layout.page", json!({"layout": li, if i == 0 { "width" } else { "height" }: v}));
         }
         let input_label = ui.label(tl!("Page color"));
         let paper = layout.paper.unwrap_or(rustgis_engine::map::Rgba::rgb(255, 255, 255));
@@ -314,24 +372,24 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                     update(app, json!({"name": name}));
                 }
                 ui.end_row();
-                for (label, key, v) in [("X (mm)", "x", e.x), ("Y (mm)", "y", e.y), ("Width (mm)", "w", e.w), ("Height (mm)", "h", e.h)] {
-                    let input_label = ui.label(tl!(label));
-                    let mut val = v;
-                    let drag = Dragged::lend(ui, drag_key(key), &mut val);
-                    let r = ui
-                        .add(egui::DragValue::new(&mut val).update_while_editing(false).speed(0.5).max_decimals(1))
-                        .labelled_by(input_label.id);
-                    if drag.settled(ui, &r, &mut val) && (val - v).abs() > 1e-6 {
-                        update(app, json!({key: val}));
+                // Position and size, two to a row as QGIS's Position and Size.
+                for (label, a, b) in [
+                    (
+                        "Position (mm)",
+                        Half { tag: "X", value: e.x, drag: drag_key("x"), suffix: "", name: "X (mm)" },
+                        Half { tag: "Y", value: e.y, drag: drag_key("y"), suffix: "", name: "Y (mm)" },
+                    ),
+                    (
+                        "Size (mm)",
+                        Half { tag: "W", value: e.w, drag: drag_key("w"), suffix: "", name: "Width (mm)" },
+                        Half { tag: "H", value: e.h, drag: drag_key("h"), suffix: "", name: "Height (mm)" },
+                    ),
+                ] {
+                    let keys = if label == "Position (mm)" { ["x", "y"] } else { ["w", "h"] };
+                    if let Some((i, v)) = pair_row(ui, label, [a, b], 0.5, -10_000.0..=10_000.0) {
+                        update(app, json!({keys[i]: v}));
                     }
-                    ui.end_row();
                 }
-                let input_label = ui.label(tl!("Visible"));
-                let mut vis = e.visible;
-                if ui.checkbox(&mut vis, "").labelled_by(input_label.id).changed() {
-                    update(app, json!({"visible": vis}));
-                }
-                ui.end_row();
                 match &e.kind {
                     ElementKind::Text { .. } => text_rows(app, ui, li, &e, &update),
                     ElementKind::Legend { .. } => legend_property_rows(app, ui, li, &e, &update),
@@ -388,38 +446,46 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
             egui::Grid::new(("layout_background", id)).num_columns(2).min_col_width(crate::textform::LABEL_W).spacing(vec2(8.0, 6.0)).show(
                 ui,
                 |ui| {
-                    for (label, key, current) in [("Fill", "fill", b.fill), ("Outline", "outline", b.outline)] {
-                        ui.label(tl!(label));
+                    // Fill, then the outline's colour and width on one row; corners and padding on one.
+                    let color = |app: &mut RustGisApp, ui: &mut Ui, key: &str, current: rustgis_engine::map::Rgba, tip: &str| {
                         let mut c = crate::theme::c32(current);
-                        let resp = crate::widgets::color_button(ui, &mut c);
+                        let resp = crate::widgets::color_button(ui, &mut c).on_hover_text(tl!(tip));
                         if resp.changed() {
                             crate::widgets::one_step_per_press(app, &resp);
                             update(app, json!({"background": {key: crate::theme::rgba(c).hex()}}));
                         }
-                        ui.end_row();
-                    }
-                    for (label, key, drag_id, current, max, suffix) in [
-                        ("Outline width", "width", "background_width", b.width, MAX_BACKGROUND_WIDTH, " pt"),
-                        ("Corner radius", "radius", "background_radius", b.radius, MAX_BACKGROUND_RADIUS, " mm"),
-                        ("Padding", "padding", "background_padding", b.padding, MAX_BACKGROUND_PADDING, " mm"),
-                    ] {
-                        let input_label = ui.label(tl!(label));
-                        let mut v = current;
-                        let drag = Dragged::lend(ui, drag_key(drag_id), &mut v);
+                    };
+                    ui.label(tl!("Fill"));
+                    color(app, ui, "fill", b.fill, "Fill");
+                    ui.end_row();
+                    let input_label = ui.label(tl!("Outline"));
+                    ui.horizontal(|ui| {
+                        color(app, ui, "outline", b.outline, "Outline");
+                        let mut v = b.width;
+                        let drag = Dragged::lend(ui, drag_key("background_width"), &mut v);
                         let r = ui
                             .add(
                                 egui::DragValue::new(&mut v)
                                     .update_while_editing(false)
-                                    .range(0.0..=max)
+                                    .range(0.0..=MAX_BACKGROUND_WIDTH)
                                     .speed(0.1)
                                     .max_decimals(1)
-                                    .suffix(suffix),
+                                    .suffix(" pt"),
                             )
-                            .labelled_by(input_label.id);
-                        if drag.settled(ui, &r, &mut v) && (v - current).abs() > 1e-6 {
-                            update(app, json!({"background": {key: v}}));
+                            .labelled_by(input_label.id)
+                            .on_hover_text(tl!("Outline width"));
+                        if drag.settled(ui, &r, &mut v) && (v - b.width).abs() > 1e-6 {
+                            update(app, json!({"background": {"width": v}}));
                         }
-                        ui.end_row();
+                    });
+                    ui.end_row();
+                    let halves = [
+                        Half { tag: "Radius", value: b.radius, drag: drag_key("background_radius"), suffix: " mm", name: "Corner radius" },
+                        Half { tag: "Pad", value: b.padding, drag: drag_key("background_padding"), suffix: " mm", name: "Padding" },
+                    ];
+                    if let Some((i, v)) = pair_row(ui, "Corners", halves, 0.1, 0.0..=MAX_BACKGROUND_RADIUS.max(MAX_BACKGROUND_PADDING)) {
+                        let (key, most) = if i == 0 { ("radius", MAX_BACKGROUND_RADIUS) } else { ("padding", MAX_BACKGROUND_PADDING) };
+                        update(app, json!({"background": {key: v.min(most)}}));
                     }
                 },
             );
