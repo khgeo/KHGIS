@@ -3744,3 +3744,67 @@ fn the_layout_view_checks_its_pictures_once_a_change() {
     assert_eq!(said(&h), 2, "a change checks them again");
     assert_eq!(h.state().layout.pictures_checked, Some((li, h.state().session.revision)));
 }
+
+/// The layout toolbox's view tools (as QGIS's): with Zoom, a box dragged on the page fills the
+/// view and nothing is selected or moved; with Pan, a drag moves the page, not the element under
+/// it.
+#[test]
+fn the_zoom_tool_zooms_to_a_box_and_the_pan_tool_moves_the_page() {
+    let mut app = RustGisApp::with_sample();
+    app.run("layout.new", json!({"name": "View", "template": "blank"})).unwrap();
+    let li = app.session.active_layout.unwrap();
+    let p = json!({"layout": li, "kind": "rectangle", "x": 60, "y": 60, "w": 60, "h": 40});
+    let id = app.run("layout.addElement", p).unwrap()["element"].as_u64().unwrap() as u32;
+    app.layout.view_tool = Some("zoom");
+    let area = Rc::new(Cell::new(Rect::NOTHING));
+    let shown = area.clone();
+    let mut fonts = false;
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1000.0, 760.0)).build_ui_state(
+        move |ui, app: &mut RustGisApp| {
+            if !fonts {
+                crate::theme::install_fonts(ui.ctx(), &[], None);
+                fonts = true;
+                return;
+            }
+            shown.set(ui.available_rect_before_wrap());
+            super::show(app, ui);
+        },
+        app,
+    );
+    h.run_steps(3);
+    let layout = h.state().session.project.layouts[li].clone();
+    let button = |pos: Pos2, pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    let drag = |h: &mut egui_kittest::Harness<'_, RustGisApp>, from: Pos2, to: Pos2| {
+        h.event(Event::PointerMoved(from));
+        h.step();
+        h.event(button(from, true));
+        h.step();
+        for i in 1..=6 {
+            h.event(Event::PointerMoved(from + (to - from) * i as f32 / 6.0));
+            h.step();
+        }
+        h.event(button(to, false));
+        h.step();
+        h.step();
+    };
+    let (page, s) = page_rect(&h.state().layout, area.get(), &layout);
+    // A box round the rectangle: it fills the view, its middle in the view's middle.
+    drag(&mut h, to_screen(page, s, (55.0, 55.0)), to_screen(page, s, (125.0, 105.0)));
+    let (page2, s2) = page_rect(&h.state().layout, area.get(), &layout);
+    assert!(s2 > s * 2.0, "zoomed in: {s} → {s2}");
+    let mid = to_screen(page2, s2, (90.0, 80.0));
+    assert!((mid - area.get().center()).length() < 3.0, "the box's middle in the view's: {mid:?} {:?}", area.get().center());
+    assert_eq!(h.state().layout.selected, None, "nothing selected");
+    // Pan: the page follows the drag, the rectangle under it stays where it is on the page.
+    h.state_mut().layout.view_tool = Some("pan");
+    let pan = h.state().layout.pan;
+    let from = to_screen(page2, s2, (90.0, 80.0));
+    drag(&mut h, from, from + vec2(120.0, 40.0));
+    let moved = h.state().layout.pan - pan;
+    assert!((moved - vec2(120.0, 40.0)).length() < 2.0, "{moved:?}");
+    let e = h.state().session.project.layouts[li].element(id).unwrap();
+    assert_eq!((e.x, e.y), (60.0, 60.0));
+    // Escape goes back to selecting.
+    h.state_mut().layout.cancel_tool();
+    assert_eq!(h.state().layout.view_tool, None);
+}

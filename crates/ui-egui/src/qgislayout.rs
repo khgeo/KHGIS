@@ -406,12 +406,29 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
             ui.painter().line_segment([pos2(r.max.x + 4.0, r.min.y - 6.0), pos2(r.max.x + 4.0, r.max.y + 6.0)], Stroke::new(1.0, t.border));
             egui::ScrollArea::vertical().id_salt("qgis_layout_toolbox_scroll").show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                let nav = app.layout.navigate;
-                if tbtn(ui, "select_item", "Select/Move Item", true, !nav) {
+                let (nav, view) = (app.layout.navigate, app.layout.view_tool);
+                // QGIS's toolbox: the page's Pan and Zoom, then Select/Move Item and Move Item Content.
+                if tbtn(
+                    ui,
+                    "explore",
+                    "Pan Layout (drag the page; Space or the middle button pans with any tool)",
+                    true,
+                    view == Some("pan"),
+                ) {
+                    app.layout.view_tool = Some("pan");
                     app.layout.navigate = false;
                 }
-                if tbtn(ui, "move_content", "Move Item Content (pan and zoom the map in a frame)", true, nav) {
+                if tbtn(ui, "zoom_box", "Zoom (drag a box to zoom to it; click to zoom in, Alt-click out)", true, view == Some("zoom")) {
+                    app.layout.view_tool = Some("zoom");
+                    app.layout.navigate = false;
+                }
+                if tbtn(ui, "select_item", "Select/Move Item", true, !nav && view.is_none()) {
+                    app.layout.navigate = false;
+                    app.layout.view_tool = None;
+                }
+                if tbtn(ui, "move_content", "Move Item Content (pan and zoom the map in a frame)", true, nav && view.is_none()) {
                     app.layout.navigate = true;
+                    app.layout.view_tool = None;
                 }
                 vsep(ui, &t);
                 // A finished layout in one of several styles, in the right pane's Auto Layout tab.

@@ -31,6 +31,8 @@ pub(super) enum Drag {
     /// Turning a line or arrow by its rotation handle: its id, its angle at the start, and the
     /// pointer's angle about its centre then (degrees).
     Rotate(u32, f64, f64),
+    /// Drawing the box the page zooms to (the Zoom tool), from a page point (mm).
+    ZoomBox((f64, f64)),
 }
 
 /// The map frame under a screen point, when map frames are being navigated.
@@ -140,6 +142,12 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
                 finish_frame(app, li, "lasso");
             }
         }
+        return;
+    }
+    // The page's view tools: Pan moves the page under a drag; Zoom zooms to a box dragged, or in
+    // (out with Alt or Shift) about a click. Neither selects nor moves anything.
+    if let Some(view) = app.layout.view_tool {
+        view_tool(app, ui, resp, layout, page, s, view);
         return;
     }
     if resp.is_pointer_button_down_on()
@@ -489,4 +497,83 @@ fn finish_frame(app: &mut RustGisApp, li: usize, shape: &str) {
     if let Ok(v) = app.run("layout.addFrame", json!({"layout": li, "shape": shape, "points": unit, "x": x0, "y": y0, "w": w, "h": h})) {
         app.layout.selected = v["element"].as_u64().map(|v| v as u32);
     }
+}
+
+/// The Pan and Zoom tools on the page `resp` covers (`page` at `s` points a millimetre).
+fn view_tool(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, layout: &Layout, page: Rect, s: f32, view: &str) {
+    let zooming = view == "zoom";
+    if resp.hovered() {
+        let icon = match (zooming, app.layout.drag) {
+            (true, _) if ui.input(|i| i.modifiers.alt || i.modifiers.shift) => CursorIcon::ZoomOut,
+            (true, _) => CursorIcon::ZoomIn,
+            (false, Some(Drag::Pan)) => CursorIcon::Grabbing,
+            (false, _) => CursorIcon::Grab,
+        };
+        ui.ctx().set_cursor_icon(icon);
+    }
+    let origin = || ui.input(|i| i.pointer.press_origin());
+    if resp.drag_started() {
+        app.layout.drag = match origin() {
+            Some(o) if zooming && !ui.input(|i| i.pointer.middle_down()) => Some(Drag::ZoomBox(to_mm(page, s, o))),
+            _ => Some(Drag::Pan),
+        };
+    }
+    if app.layout.drag == Some(Drag::Pan) {
+        app.layout.pan += resp.drag_delta();
+    }
+    let at = resp.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos()));
+    app.layout.band = match (app.layout.drag, at) {
+        (Some(Drag::ZoomBox(a)), Some(b)) => Some((a, to_mm(page, s, b))),
+        _ => None,
+    };
+    if resp.drag_stopped() {
+        if let (Some(Drag::ZoomBox(a)), Some(b)) = (app.layout.drag, at.map(|p| to_mm(page, s, p))) {
+            let (w, h) = ((a.0 - b.0).abs(), (a.1 - b.1).abs());
+            // A box hardly drawn is a click.
+            if w > 1.0 && h > 1.0 {
+                zoom_to(
+                    app,
+                    resp.rect,
+                    layout,
+                    s,
+                    ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0),
+                    (resp.rect.width() / w as f32).min(resp.rect.height() / h as f32) * 0.95,
+                );
+            } else {
+                zoom_about(app, ui, resp.rect, page, s, b);
+            }
+        }
+        app.layout.drag = None;
+        app.layout.band = None;
+    } else if resp.clicked()
+        && zooming
+        && let Some(p) = at
+    {
+        zoom_about(app, ui, resp.rect, page, s, to_mm(page, s, p));
+    }
+}
+
+/// Zooms in by half again about a page point (out with Alt or Shift), keeping it under the pointer.
+fn zoom_about(app: &mut RustGisApp, ui: &Ui, area: Rect, page: Rect, s: f32, p: (f64, f64)) {
+    let out = ui.input(|i| i.modifiers.alt || i.modifiers.shift);
+    let old = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
+    let new = (old * if out { 1.0 / 1.5 } else { 1.5 }).clamp(0.2, 12.0);
+    let under = to_screen(page, s, p);
+    let centre = area.center() + app.layout.pan;
+    app.layout.pan += (under - centre) * (1.0 - new / old);
+    app.layout.zoom = new;
+}
+
+/// Shows the page at `new_s` points a millimetre (within the zoom's range), the page point `c`
+/// in the middle of the view.
+fn zoom_to(app: &mut RustGisApp, area: Rect, layout: &Layout, s: f32, c: (f64, f64), new_s: f32) {
+    let old = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
+    let fit = s / old;
+    let zoom = (new_s / fit).clamp(0.2, 12.0);
+    let s2 = fit * zoom;
+    // The page's middle sits at the view's middle plus the pan: put `c` there instead.
+    let from_middle = egui::vec2((c.0 - layout.width / 2.0) as f32, (c.1 - layout.height / 2.0) as f32) * s2;
+    app.layout.zoom = zoom;
+    app.layout.pan = -from_middle;
+    let _ = area;
 }

@@ -180,6 +180,9 @@ pub struct LayoutView {
     drag_page: Option<(Rect, f32)>,
     /// A frame being drawn: "polygon" (clicked) or "lasso" (dragged), and its points (mm).
     pub tool: Option<&'static str>,
+    /// The page's view tool, as QGIS's layout toolbox has them: "pan" (a drag moves the page) or
+    /// "zoom" (a drag zooms to the box it draws, a click zooms in, with Alt or Shift out).
+    pub view_tool: Option<&'static str>,
     sketch: Vec<(f64, f64)>,
     /// Text being typed into the element properties, by (layout, element, field): kept here so
     /// keystrokes survive the frame, and saved when the field loses focus or stops being shown.
@@ -400,6 +403,7 @@ impl LayoutView {
     pub fn cancel_tool(&mut self) {
         self.navigate = false;
         self.tool = None;
+        self.view_tool = None;
         self.sketch.clear();
         if self.drag == Some(Drag::Lasso) {
             self.drag = None;

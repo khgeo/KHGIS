@@ -2175,6 +2175,19 @@ fn geology_poster(s: &mut Session, p: &Value) -> CmdResult {
         q["layer"] = json!(geo);
         s.run("layer.shadow", &q)?;
     }
+    // The layers in the sheet's order whatever was on the map before: the relief, the geology,
+    // the plinth and the sea panel on top, in that order, the panel hidden (the geology draws the
+    // Gulf; the panel is there to show where wanted).
+    let order: Vec<_> = [dem, Some(geo), s.map().layer_by_name(plinth).map(|l| l.id), s.map().layer_by_name(sea).map(|l| l.id)]
+        .into_iter()
+        .flatten()
+        .collect();
+    for (to, id) in order.iter().enumerate() {
+        s.run("layer.move", &json!({"layer": id, "to": to}))?;
+    }
+    if let Some(id) = s.map().layer_by_name(sea).map(|l| l.id) {
+        s.run("layer.visibility", &json!({"layer": id, "visible": false}))?;
+    }
     s.active_layer = Some(geo);
     s.run("layer.zoomTo", &json!({"layer": geo}))?;
     let mut layout = Value::Null;

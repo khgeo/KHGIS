@@ -67197,6 +67197,24 @@ fn khgis_contours_ring_a_hill_and_auto_style_draws_them() {
 }
 
 #[test]
+fn khgis_geology_poster_puts_the_relief_geology_plinth_and_sea_in_order() {
+    let mut s = Session::new(Project::default());
+    khgis_cone_dem(&mut s, "Cambodia SRTM DEM 30m");
+    // Whatever was on the map before, every style: the relief, the geology, the plinth and the
+    // Gulf of Thailand's panel under them, hidden.
+    s.run("layer.addDataText", &json!({"fileName": "pts.geojson", "text": r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[104.9,11.5]}}]}"#, "name": "Points"})).unwrap();
+    for style in ["chersky", "usgs", "california"] {
+        s.run("khgis.geologyPoster", &json!({"style": style, "layout": false})).unwrap();
+        let names: Vec<(&str, bool)> = s.map().layers.iter().map(|l| (l.name.as_str(), l.visible)).take(4).collect();
+        assert_eq!(
+            names,
+            vec![("Cambodia SRTM DEM 30m", true), ("Geology of Cambodia 2006", true), ("Plinth", true), ("Gulf of Thailand", false)],
+            "{style}"
+        );
+    }
+}
+
+#[test]
 fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
     let mut s = Session::new(Project::default());
     // Units around the cone's place (about 104.54° E, 11.48° N).
@@ -67240,6 +67258,8 @@ fn khgis_geology_poster_drapes_relief_and_lays_out_a_vintage_sheet() {
     // After the mock USGS quadrangle: a low sun from the west-north-west, the map floating over
     // the sheet on a soft shadow.
     let out = s.run("khgis.geologyPoster", &json!({"style": "usgs"})).unwrap();
+    assert_eq!(s.map().layers[0].name, "Copernicus DEM", "the relief on top, the geology under it");
+    assert_eq!(s.map().layers[1].name, "Units");
     let dem = s.map().layer_by_name("Copernicus DEM").unwrap();
     let rustgis_map::raster::RasterRenderer::ShadedRelief { altitude, azimuth, .. } = dem.raster.as_ref().unwrap().style.renderer else {
         panic!("shaded relief")
