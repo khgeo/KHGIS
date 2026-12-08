@@ -630,7 +630,8 @@ fn draw_with(
         RasterRenderer::ShadedRelief { generalize, .. } => generalize <= 0.0 || seen_whole > generalize,
         _ => false,
     };
-    if pass1.relief.is_some() && smoothing_kept && keeps_lights(r, rotated) {
+    // (Nor over the terrain's water, read for each frame.)
+    if pass1.relief.is_some() && pass1.water.is_none() && smoothing_kept && keeps_lights(r, rotated) {
         pass1.lit_cells = Some(lit_cells(lights_key(&pass1), r));
     }
     drop(lap);
@@ -1919,31 +1920,57 @@ impl LitCells {
     }
 }
 
-/// What a Shaded Relief's lights are made from, as a key: the raster (where it is, its size and a
-/// sample of its heights, so a raster drawn again in its place isn't taken for it), the light,
-/// its cast shadows and sky (where they are: shadows landing are new ones), the fill, rock,
-/// terrain type, water, flats, mask and smoothing.
+/// What a Shaded Relief's lights are made from, as a key: the raster (its size and a sample of
+/// its heights), the light, its cast shadows and sky (all they hold), the fill, rock, terrain
+/// type, flats, mask and smoothing.
 fn lights_key(p: &Pass1<'_>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     let r = p.r;
-    (std::ptr::from_ref(r) as usize, r.width, r.height).hash(&mut h);
+    (r.width, r.height).hash(&mut h);
     if let Some(&b) = p.bands.first() {
         b.hash(&mut h);
-        if let Some(data) = r.bands.get(b).map(|b| b.data.as_slice()) {
-            (std::ptr::from_ref(data).cast::<f32>() as usize, data.len()).hash(&mut h);
-            for v in data.iter().step_by((data.len() / 61).max(1)) {
-                v.to_bits().hash(&mut h);
-            }
-        }
+        r.bands.get(b).map(|b| heights_sample(&b.data)).hash(&mut h);
     }
-    let grid = |g: Option<(&[u8], f64)>| g.map(|(g, k)| (std::ptr::from_ref(g).cast::<u8>() as usize, g.len(), k.to_bits()));
+    // The shadows and sky by what they hold: one landing where the last was is another.
+    let grid = |g: Option<(&[u8], f64)>| g.map(|(g, k)| (quick_hash(g), g.len(), k.to_bits()));
     (grid(p.shadow), grid(p.sky), p.fill.to_bits(), p.terrain_type.to_bits(), p.cell.0.to_bits(), p.cell.1.to_bits()).hash(&mut h);
     p.relief.map(|(a, b, c)| (a.to_bits(), b.to_bits(), c.to_bits())).hash(&mut h);
-    p.water.as_ref().map(|w| std::ptr::from_ref(w.water) as usize).hash(&mut h);
-    p.smoothed.as_ref().map(|s| std::sync::Arc::as_ptr(s) as usize).hash(&mut h);
+    p.smoothed
+        .as_ref()
+        .map(|s| {
+            let mut k = 0x51_7cc1_b727_220a_95u64 ^ s.heights.len() as u64;
+            for v in s.heights.iter().step_by((s.heights.len() / 4096).max(1)) {
+                k = (k ^ v.to_bits()).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
+            }
+            (k, s.step, s.origin, s.span)
+        })
+        .hash(&mut h);
     format!("{:?} {:?} {:?} {:?}", p.mask, p.rock, p.flats.as_ref().map(|f| f.flats), p.east_north).hash(&mut h);
     h.finish()
+}
+
+/// A hash of every byte of `bytes`, eight at a time: quick enough for a frame's shadow grid.
+fn quick_hash(bytes: &[u8]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64 ^ bytes.len() as u64;
+    let (whole, rest) = bytes.as_chunks::<8>();
+    for c in whole {
+        h = (h ^ u64::from_le_bytes(*c)).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
+    }
+    for b in rest {
+        h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+/// A raster band's heights by a few thousand of them, spread over it, and how many there are: a
+/// raster drawn again (read anew, edited) is told from the last.
+fn heights_sample(data: &[f32]) -> u64 {
+    let mut h = 0x9e37_79b9_7f4a_7c15u64 ^ data.len() as u64;
+    for v in data.iter().step_by((data.len() / 4096).max(1)) {
+        h = (h ^ u64::from(v.to_bits())).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
+    }
+    h
 }
 
 /// The lights kept for `key` (empty ones, kept from now on, when there are none).
@@ -1973,9 +2000,9 @@ fn stepped(metres: f64) -> f64 {
 
 /// The whole raster smoothed by `metres`, kept for the frames that follow (the last few).
 fn kept_smoothed(metres: f64, r: &Raster, mask: &RasterMask, band: usize, wrap_width: Option<i64>) -> std::sync::Arc<Smoothed> {
-    type Kept = Vec<((usize, u32, u32, usize, u64, String), std::sync::Arc<Smoothed>)>;
+    type Kept = Vec<((u64, u32, u32, usize, u64, String), std::sync::Arc<Smoothed>)>;
     static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(Vec::new());
-    let data = r.bands.get(band).map_or(0, |b| std::ptr::from_ref(b.data.as_slice()).cast::<f32>() as usize);
+    let data = r.bands.get(band).map_or(0, |b| heights_sample(&b.data));
     let key = (data, r.width, r.height, band, metres.to_bits(), format!("{mask:?}"));
     let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((_, s)) = kept.iter().find(|(k, _)| *k == key) {
