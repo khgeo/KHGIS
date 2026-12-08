@@ -55,6 +55,28 @@ struct Drape {
     markers: Vec<UprightMarker>,
     /// It holds a block diagram's whole box: it covers the view however the view moves.
     whole: bool,
+    /// The block's ground and walls, when it holds one whole.
+    block: Option<BlockDrape>,
+}
+
+/// A block diagram held whole (`Drape::whole`): which of the one band's ground cells are its
+/// (inside its outline, circle or box), and its walls, so the moving view shows it cut and
+/// standing on its walls as the exact frame does.
+struct BlockDrape {
+    /// Each ground cell's, row by row, the band's cells a side.
+    inside: Vec<bool>,
+    /// Each wall's piece: its ends (Web Mercator, the block's ground on its left), the ground's
+    /// height there and the base's (map units).
+    walls: Vec<Wall>,
+    colour: Color32,
+}
+
+/// A piece of a block's wall (see [`BlockDrape`]).
+struct Wall {
+    a: Coord,
+    z: Coord,
+    top: (f64, f64),
+    base: (f64, f64),
 }
 
 /// A drape drawn, its pictures not yet textures.
@@ -71,6 +93,7 @@ struct Drawn {
     markers: Vec<UprightMarker>,
     archives: render::ArchiveRevision,
     whole: bool,
+    block: Option<BlockDrape>,
 }
 
 /// The drape of the moving tilted map, kept between frames while the map doesn't change.
@@ -233,8 +256,8 @@ impl TiltDrape {
                 (p.band, tex)
             })
             .collect();
-        let Drawn { key, ppp, camera, tiles, built, relief, shapes, markers, whole, .. } = drawn;
-        self.drape = Some(Drape { key, ppp, res: camera.res, tiles, built, bands, relief, shapes, markers, whole });
+        let Drawn { key, ppp, camera, tiles, built, relief, shapes, markers, whole, block, .. } = drawn;
+        self.drape = Some(Drape { key, ppp, res: camera.res, tiles, built, bands, relief, shapes, markers, whole, block });
     }
 
     /// Shows the drape a worker finished for this map change (`key`, at `drape_ppp`), and lets
@@ -612,8 +635,13 @@ impl TiltDrape {
                     (f64::NEG_INFINITY, f64::INFINITY)
                 };
                 let mut quads: Vec<(f64, [u32; 4])> = Vec::new();
+                // A block held whole: its own ground, cut to its outline.
+                let inside = d.block.as_ref().filter(|bd| d.whole && bd.inside.len() == cells * cells).map(|bd| &bd.inside);
                 for j in 0..cells {
                     for i in 0..cells {
+                        if inside.is_some_and(|inside| !inside[j * cells + i]) {
+                            continue;
+                        }
                         let k = j * n + i;
                         let quad = [k, k + 1, k + n, k + n + 1];
                         let ds: Option<Vec<f64>> = quad.iter().map(|&q| depth.get(q).copied().flatten()).collect();
@@ -633,8 +661,65 @@ impl TiltDrape {
                 }
                 (!mesh.indices.is_empty()).then_some(mesh)
             })
+            .chain(d.block.as_ref().filter(|_| d.whole).and_then(|bd| walls_mesh(bd, rect, cam, w, h)))
             .collect()
     }
+}
+
+/// A block's walls facing the view, far ones first, shaded by the way they face (lit from the
+/// north-west, as the relief is).
+fn walls_mesh(bd: &BlockDrape, rect: Rect, cam: &Camera, w: f64, h: f64) -> Option<Mesh> {
+    let place = |m: Coord, up: f64| -> Option<(egui::Pos2, f64)> {
+        let k = cam.depth_scale(m, h).filter(|k| *k >= 1.0 / FAR)?;
+        let (gu, gv) = cam.ground_px(m);
+        let s = cam.project_raised(gu, gv, up / cam.res.max(1e-9), w, h).filter(|s| s.0.is_finite() && s.1.is_finite())?;
+        Some((pos2(rect.min.x + s.0 as f32, rect.min.y + s.1 as f32), 1.0 / k))
+    };
+    let light = (-std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2);
+    let mut faces: Vec<(f64, [egui::Pos2; 4], Color32)> = Vec::new();
+    for wall in &bd.walls {
+        let (dx, dy) = (wall.z.x - wall.a.x, wall.z.y - wall.a.y);
+        let len = dx.hypot(dy);
+        if len <= 0.0 {
+            continue;
+        }
+        // Its outside: to the right of the way round, the block's ground on its left.
+        let out = (dy / len, -dx / len);
+        let mid = Coord::new((wall.a.x + wall.z.x) / 2.0, (wall.a.y + wall.z.y) / 2.0);
+        let past = Coord::new(mid.x + out.0 * len, mid.y + out.1 * len);
+        let (Some(dm), Some(dp)) = (cam.depth_scale(mid, h), cam.depth_scale(past, h)) else { continue };
+        // Facing away: hidden behind the block.
+        if dp <= dm {
+            continue;
+        }
+        let (Some((at, da)), Some((zt, _)), Some((zb, dz)), Some((ab, _))) =
+            (place(wall.a, wall.top.0), place(wall.z, wall.top.1), place(wall.z, wall.base.1), place(wall.a, wall.base.0))
+        else {
+            continue;
+        };
+        let lit = 0.72 + 0.28 * (0.5 + 0.5 * (out.0 * light.0 + out.1 * light.1));
+        let c = Color32::from_rgba_unmultiplied(
+            (f64::from(bd.colour.r()) * lit) as u8,
+            (f64::from(bd.colour.g()) * lit) as u8,
+            (f64::from(bd.colour.b()) * lit) as u8,
+            bd.colour.a(),
+        );
+        faces.push(((da + dz) / 2.0, [at, zt, zb, ab], c));
+    }
+    if faces.is_empty() {
+        return None;
+    }
+    faces.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut mesh = Mesh::default();
+    for (_, [p0, p1, p2, p3], c) in faces {
+        let k = mesh.vertices.len() as u32;
+        for p in [p0, p1, p2, p3] {
+            mesh.colored_vertex(p, c);
+        }
+        mesh.add_triangle(k, k + 1, k + 2);
+        mesh.add_triangle(k, k + 2, k + 3);
+    }
+    Some(mesh)
 }
 
 /// Draws the drape of `map` for `view`: its bands flat, at most `max_side` pixels a side, the
@@ -662,6 +747,7 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
             markers: Vec::new(),
             archives,
             whole,
+            block: None,
         };
     }
     // A turned flat map's band is a square over the circle round the view: what stands on it is
@@ -690,7 +776,33 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
             .collect();
         (n, heights)
     });
-    Drawn { key, ppp, camera: cam, tiles, built: time, patches, relief, shapes, markers, archives, whole }
+    let block = if whole { block_drape(map, &cam, &patches[0].band, BLOCK_CELLS) } else { None };
+    Drawn { key, ppp, camera: cam, tiles, built: time, patches, relief, shapes, markers, archives, whole, block }
+}
+
+/// The block a drape holds whole on `band` (its `cells` a side): which cells are its ground, and
+/// its walls, cut into pieces as long as a cell, once its base has settled.
+fn block_drape(map: &Map, cam: &Camera, band: &Band, cells: usize) -> Option<BlockDrape> {
+    let g = render::terrain::Ground::of(map, cam)?;
+    let b = g.block(map)?;
+    let n = cells.max(1);
+    let inside = (0..n)
+        .flat_map(|j| (0..n).map(move |i| (i, j)))
+        .map(|(i, j)| {
+            let (u, v) = ((i as f64 + 0.5) / n as f64, (j as f64 + 0.5) / n as f64);
+            b.holds(band.camera.to_map(u * band.width, v * band.height, band.width, band.height))
+        })
+        .collect();
+    let step = (b.x1 - b.x0).max(b.y1 - b.y0) / n as f64;
+    let walls = if b.walls_stand(&g) {
+        let units = |m: Coord, h: f64| h / g.per_unit(m);
+        let top = |m: Coord| g.height(m).map_or(0.0, |h| units(m, h));
+        b.sides(step).into_iter().map(|(a, z)| Wall { a, z, top: (top(a), top(z)), base: (units(a, b.base), units(z, b.base)) }).collect()
+    } else {
+        Vec::new()
+    };
+    let [r, gr, bl, al] = b.walls.0;
+    Some(BlockDrape { inside, walls, colour: Color32::from_rgba_unmultiplied(r, gr, bl, al) })
 }
 
 /// Adds a convex polygon (screen points, `None` where one couldn't be placed) to `mesh` as a fan
@@ -1248,6 +1360,7 @@ mod tests {
             markers: Vec::new(),
             archives: Default::default(),
             whole: false,
+            block: None,
         }
     }
 

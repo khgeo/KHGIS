@@ -1089,7 +1089,9 @@ fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let dragging = app.map.drag.is_some_and(|(_, k)| k == DragKind::Pan || k == DragKind::Turn);
     // A tilted map waits longer before its exact (slower) frame: its drape already shows it in
     // perspective, so a short pause in a gesture doesn't stop to draw it.
-    let settle = if !globe_view && cam.pitch != 0.0 { 0.4 } else { 0.18 };
+    // In the browser, where that frame stops the page while it is drawn, longer still: one gesture
+    // after another stays on the drape.
+    let settle = if !globe_view && cam.pitch != 0.0 { TILTED_SETTLE } else { 0.18 };
     let moving = dragging || time - app.map.last_interaction < settle;
     // The GPU backend draws effect-free flat maps, turned and tilted ones too unless they need
     // pictures drawn on the CPU (tiles, rasters…). Vector scenes re-project in the vertex
@@ -1341,7 +1343,8 @@ fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
         }
         if app.map.key != Some(key) && !app.map.tilt_settle.busy() {
-            let view = View { width: w, height: h, pixels_per_point: ppp as f64, camera: cam, sky: true };
+            let frame_ppp = if tilted { tilted_frame_ppp(ppp as f64, w, h) } else { ppp as f64 };
+            let view = View { width: w, height: h, pixels_per_point: frame_ppp, camera: cam, sky: true };
             if tilted {
                 rustgis_engine::render::sync_tilted_view(app.session.map_mut(), &view);
             }
@@ -2057,6 +2060,28 @@ fn settle_fade(since: f64) -> Option<f32> {
 
 /// How long (s) the view's size holds before the map is drawn at it again (see `hold`).
 const RESIZE_SETTLE: f64 = 0.15;
+
+/// How long a tilted map rests before its exact frame is drawn (seconds).
+#[cfg(not(target_arch = "wasm32"))]
+const TILTED_SETTLE: f64 = 0.4;
+#[cfg(target_arch = "wasm32")]
+const TILTED_SETTLE: f64 = 0.9;
+
+/// The most physical pixels a tilted map's exact frame is drawn with in the browser, on the page's
+/// one thread: past it (a large map on a high-density screen) it is drawn a little softer and
+/// scaled up, so coming to rest doesn't stop the page for seconds. Natively it is drawn on a
+/// worker at the screen's density.
+#[cfg(target_arch = "wasm32")]
+const TILTED_FRAME_PIXELS: f64 = 2_000_000.0;
+
+/// The density a tilted map's exact frame is drawn at (see [`TILTED_FRAME_PIXELS`]).
+fn tilted_frame_ppp(ppp: f64, w: f64, h: f64) -> f64 {
+    #[cfg(target_arch = "wasm32")]
+    let ppp = ppp.min((TILTED_FRAME_PIXELS / (w * h).max(1.0)).sqrt().max(0.75));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (w, h);
+    ppp
+}
 
 /// How long (ms) a frame drawn mid-motion may take before it is drawn coarser: about two
 /// 60 Hz frames, so a pan or zoom that redraws stays smooth.

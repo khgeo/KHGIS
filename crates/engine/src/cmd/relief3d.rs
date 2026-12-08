@@ -516,6 +516,18 @@ mod tests {
         assert!(patches[0].whole);
         // Flat, there's no block to hold.
         assert!(crate::render::block_band(s.map(), &view(0.0, 0.0), 4096.0).is_none());
+        // The block, cut to the commune's outline: its ground and its walls round it.
+        let g = crate::render::terrain::Ground::of(s.map(), &cam).unwrap();
+        let block = g.block(s.map()).unwrap();
+        let mid = rustgis_geom::Coord::new((block.x0 + block.x1) / 2.0, (block.y0 + block.y1) / 2.0);
+        assert!(block.holds(mid));
+        assert!(!block.holds(rustgis_geom::Coord::new(block.x0 + 1.0, block.y0 + 1.0)), "the box's corner is off the outline");
+        let step = (block.x1 - block.x0) / 100.0;
+        let sides = block.sides(step);
+        assert!(sides.len() >= 60 && sides.iter().all(|(a, z)| (z.x - a.x).hypot(z.y - a.y) <= step * 1.001));
+        // Anticlockwise: the ground on each side's left.
+        let area2: f64 = sides.iter().map(|(a, z)| a.x * z.y - z.x * a.y).sum();
+        assert!(area2 > 0.0);
     }
 
     /// Where a 3D relief's frames spend their time, for a commune-sized DEM at 12 m (about the

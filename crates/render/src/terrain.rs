@@ -133,6 +133,53 @@ impl Block {
         self.settled && !ground.pending()
     }
 
+    /// Whether the ground at `m` (Web Mercator) is the block's: inside its outline, its circle or
+    /// its box.
+    pub fn holds(&self, m: Coord) -> bool {
+        match (&self.outline, self.circle) {
+            (Some(o), _) => o.contains(m),
+            (None, Some((c, r))) => (m.x - c.x).hypot(m.y - c.y) <= r,
+            (None, None) => m.x >= self.x0 && m.x <= self.x1 && m.y >= self.y0 && m.y <= self.y1,
+        }
+    }
+
+    /// The block's sides, where its walls stand (Web Mercator, each with the block's ground on its
+    /// left: round an outline's polygons anticlockwise, round its holes clockwise), cut into
+    /// pieces at most `step` long: what a picture of the block draws its walls along.
+    pub fn sides(&self, step: f64) -> Vec<(Coord, Coord)> {
+        let mut raw: Vec<(Coord, Coord)> = Vec::new();
+        match (&self.outline, self.circle) {
+            (Some(o), _) => raw.extend(o.sides().iter().map(|s| (s.a, s.z))),
+            (None, Some((c, r))) => {
+                let n = 128;
+                let at = |k: usize| {
+                    let a = std::f64::consts::TAU * k as f64 / n as f64;
+                    Coord::new(c.x + r * a.cos(), c.y + r * a.sin())
+                };
+                raw.extend((0..n).map(|k| (at(k), at(k + 1))));
+            }
+            (None, None) => {
+                let corners = [
+                    Coord::new(self.x0, self.y0),
+                    Coord::new(self.x1, self.y0),
+                    Coord::new(self.x1, self.y1),
+                    Coord::new(self.x0, self.y1),
+                ];
+                raw.extend((0..4).map(|k| (corners[k], corners[(k + 1) % 4])));
+            }
+        }
+        if !(step.is_finite() && step > 0.0) {
+            return raw;
+        }
+        let mut out = Vec::with_capacity(raw.len());
+        for (a, z) in raw {
+            let n = ((z.x - a.x).hypot(z.y - a.y) / step).ceil().clamp(1.0, 4096.0) as usize;
+            let at = |t: f64| Coord::new(a.x + (z.x - a.x) * t, a.y + (z.y - a.y) * t);
+            out.extend((0..n).map(|k| (at(k as f64 / n as f64), at((k + 1) as f64 / n as f64))));
+        }
+        out
+    }
+
     /// What to say of the ground in it with no height ([`Block::without_height`]), taken as 0;
     /// `None` when all of it has a height.
     pub fn without_height_notice(&self) -> Option<String> {
