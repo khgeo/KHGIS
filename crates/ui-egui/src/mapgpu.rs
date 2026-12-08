@@ -2290,10 +2290,14 @@ mod tests {
     /// drawn in perspective directly.
     fn assert_parity_within(name: &str, build: impl Fn() -> Map, view: &View, backends: wgpu::Backends, outliers: usize) {
         let _serial = one_at_a_time();
-        let mut gm = build();
-        let Some(gpu) = gpu_render_offscreen_on(&mut gm, view, backends) else { return }; // no adapter: skip
+        // The CPU first: it waits for what is read on threads of their own (the world outline's
+        // detail, its levels), which a GPU frame drawn first would draw coarse meanwhile, as the
+        // map view does until its next frame. Drawn second, the GPU has them too.
+        render::prepare_world(render::sample_data::View::DEFAULT);
         let mut cm = build();
         let cpu = render::render(&mut cm, view).expect("cpu render");
+        let mut gm = build();
+        let Some(gpu) = gpu_render_offscreen_on(&mut gm, view, backends) else { return }; // no adapter: skip
         // PARITY_DUMP=/tmp/dir writes {name}-{cpu,gpu,diff}.png for eyeballing failures.
         if let Some(dir) = std::env::var_os("PARITY_DUMP") {
             let (w, h) = view.pixel_size();
