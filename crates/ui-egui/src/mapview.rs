@@ -4514,7 +4514,8 @@ fn map_info(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &To
     let mut toggle = false;
     if app.ui.map_info {
         let g = p.layout(att, regular(10.5), t.text_dim, (rect.width() - 260.0).max(120.0));
-        let r = Rect::from_min_size(pos2(rect.max.x - g.size().x - 30.0, rect.max.y - g.size().y - 6.0), g.size() + vec2(26.0, 4.0));
+        // Its right edge in line with the zoom buttons' (the map's own edge can sit under a dock).
+        let r = Rect::from_min_size(pos2(rect.max.x - g.size().x - 38.0, rect.max.y - g.size().y - 6.0), g.size() + vec2(26.0, 4.0));
         let resp = ui
             .interact(r, egui::Id::unique("map_info"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -4524,7 +4525,7 @@ fn map_info(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &To
         p.text(pos2(r.max.x - 9.0, r.min.y + 9.0), Align2::CENTER_CENTER, "×", regular(12.0), t.text_dim);
         toggle = resp.clicked();
     } else {
-        let c = pos2(rect.max.x - 16.0, rect.max.y - 16.0);
+        let c = pos2(rect.max.x - 28.0, rect.max.y - 18.0);
         let r = Rect::from_center_size(c, vec2(22.0, 22.0));
         let resp =
             ui.interact(r, egui::Id::unique("map_info"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(att);
