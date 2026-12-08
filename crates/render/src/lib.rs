@@ -53,6 +53,7 @@ mod tilings;
 mod value_mask;
 pub use text::CALLOUT_WIDTH;
 mod frame_cache;
+pub mod frame_times;
 mod layer_meshes;
 mod tile_errors;
 pub mod tile_mesh;
@@ -3067,6 +3068,8 @@ fn render_tilted(
     let _glint = TiltGlint::set(ground.as_ref().and_then(|g| terrain::Glint::of(map, view, g)));
     let mut kept: Vec<(View, (f64, f64), Pixmap)> = Vec::new();
     let last = bands_of.len().saturating_sub(1);
+    let _frame = frame_times::lap(|| format!("tilted frame {}x{}", view.width, view.height));
+    let bands_lap = frame_times::lap(|| format!("{} bands drawn flat", bands_of.len()));
     let (mut attribution, mut tiles_pending, mut tile_errors) = (Vec::<String>::new(), false, Vec::<String>::new());
     let (mut partial, mut pending_in_place) = (Vec::<(u32, String)>::new(), Vec::<u32>::new());
     let mut absences = tile_errors::Bands::default();
@@ -3133,12 +3136,14 @@ fn render_tilted(
         }
     }
     map.label_lock = lock;
+    drop(bands_lap);
     // A frame stopped during its last band goes no further (see `cancel`).
     if cancel::requested() {
         return None;
     }
     match &ground {
         Some(g) => {
+            let _lap = frame_times::lap(|| "drape over the terrain".into());
             // Cut short by Cancel, the frame isn't handed on: half its ground would be missing.
             if !drape_terrain(pm.pixels(), view, map, &kept, g, env) {
                 return None;
@@ -3148,8 +3153,11 @@ fn render_tilted(
         None => warp.finish(pm.pixels()),
     }
     drop(kept);
+    let lap = frame_times::lap(|| "extrusions and markers".into());
     extrusions_tilted(map, view, pm.pixels(), env)?;
     markers_tilted(map, view, &mut pm, env);
+    drop(lap);
+    let _lap = frame_times::lap(|| "labels".into());
     let placed = place_tilted_labels(map, view, candidates, ground.as_ref());
     for l in &placed.labels {
         if let Some(icon) = &l.icon {
@@ -3224,6 +3232,7 @@ fn drape_terrain(
     // at 160 cells).
     type Vertex = ((f64, f64), (f64, f64), f64);
     let (pw, ph) = (f64::from(pm.width()), f64::from(pm.height()));
+    let lap = frame_times::lap(|| "drape: the bands' grids".into());
     let mut grids: Vec<(usize, Vec<Option<Vertex>>, Vec<Option<u16>>)> = Vec::with_capacity(bands.len());
     let mut tris: Vec<(f64, u32, u32)> = Vec::new();
     // A block diagram (#1914): each vertex's sides of the box it lies beyond, and the stretches of
@@ -3290,7 +3299,10 @@ fn drape_terrain(
         }
         grids.push((nx, grid, codes));
     }
+    drop(lap);
+    let lap = frame_times::lap(|| format!("drape: {} triangles ordered", tris.len()));
     tris.sort_by(|a, b| b.0.total_cmp(&a.0));
+    drop(lap);
     let fog_paint = |t: f64| paint(fog, t as f32);
     let fog_at = |depth: f64| fog_share(depth, far);
     // Triangle `at` of band `bi`, `depth` away: its picture's place on screen ([`affine`]) and
@@ -3367,6 +3379,7 @@ fn drape_terrain(
     // outline are read first, and the triangles they came from kept cut for drawing.
     let polygon = walls.is_some_and(|b| b.outline.is_some());
     let mut cut: std::collections::HashMap<usize, (Transform, DrapeParts)> = std::collections::HashMap::new();
+    let lap = frame_times::lap(|| "drape: the outline's cut".into());
     if polygon {
         for (i, &(depth, bi, at)) in tris.iter().enumerate() {
             if i % 4096 == 0 && (rustgis_data::progress::check().is_err() || cancel::requested()) {
@@ -3380,6 +3393,8 @@ fn drape_terrain(
             }
         }
     }
+    drop(lap);
+    let _lap = frame_times::lap(|| "drape: triangles filled and walls".into());
     // Draws the triangles still to draw at least `key` away, far to near, and says whether to go
     // on. Called before each run of a polygon block's walls, it looks at Cancel each time.
     let (mut next, mut stopped) = (0, false);
@@ -5880,6 +5895,7 @@ fn render_frame(
                         std::borrow::Cow::Borrowed(a)
                     }
                 });
+                let _lap = frame_times::lap(|| format!("raster {} ({}x{})", layer.name, view.width, view.height));
                 let mut draw_it = |pm: &mut Pixmap, opacity: f32| match address.as_deref() {
                     // Drawn from less than the view needs (a coarser level, tiles that couldn't be
                     // read): shown, and said with the tile errors.
@@ -8701,6 +8717,7 @@ fn render_tilt_drape_drawn(map: &mut Map, view: &View, margin: f64, max_side: u3
     let ground = terrain::Ground::of(map, &view.camera);
     let _water = BandWater::set(ground.as_ref().and_then(|g| g.water().cloned()));
     let _glint = TiltGlint::set(ground.as_ref().and_then(|g| terrain::Glint::of(map, view, g)));
+    let _lap = frame_times::lap(|| "moving drape's bands".into());
     for b in bands {
         let (mut w, mut h) = (b.width * (1.0 + 2.0 * margin), b.height * (1.0 + 2.0 * margin));
         let mut camera = b.camera;

@@ -445,4 +445,89 @@ mod tests {
         assert!((auto_exaggeration(0.0, 100.0) - 2.0).abs() < 0.01);
         assert!(is_dem_name("Cambodia_SRTM_DEM_30m") && !is_dem_name("LULC 2023"));
     }
+
+    /// Where a 3D relief's frames spend their time, for a commune-sized DEM at 12 m (about the
+    /// RS Lab's Chieb): the settled frame, the moving drape, and the settled frame again once its
+    /// cast shadows have landed. Run by hand with RUSTGIS_FRAME_TIMES=1 (and RAYON_NUM_THREADS=1
+    /// for the browser's one thread); it asserts nothing.
+    #[test]
+    #[ignore = "a timing run, by hand"]
+    fn relief3d_frame_times() {
+        use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
+        use std::time::Instant;
+        let mut s = Session::new(crate::Project::default());
+        let (w, h) = (1800u32, 1400u32);
+        let step = 0.000_108;
+        let gt = GeoTransform { origin_x: 104.55, origin_y: 12.35, pixel_width: step, pixel_height: -step };
+        let mut dem = Vec::with_capacity((w * h) as usize);
+        let mut lc = Vec::with_capacity((w * h) as usize);
+        for j in 0..h {
+            for i in 0..w {
+                let (x, y) = (f64::from(i) / f64::from(w), f64::from(j) / f64::from(h));
+                // Mountains along the north, a plain to the south, with ridges and gullies.
+                let mount = 1200.0 * (-((y - 0.15) / 0.18).powi(2)).exp() * (0.55 + 0.45 * (x * 9.0).sin().abs());
+                let rough = 25.0 * (x * 140.0).sin() * (y * 120.0).cos() + 12.0 * (x * 410.0 + y * 37.0).sin();
+                let z = 60.0 + mount + rough * (0.3 + mount / 600.0);
+                dem.push(z as f32);
+                let class = if z > 220.0 {
+                    10.0
+                } else if (x * 57.0 + y * 31.0).sin() > 0.3 {
+                    30.0
+                } else {
+                    40.0
+                };
+                lc.push(class);
+            }
+        }
+        let r = Raster::new("DEM_all_Chieb", w, h, vec![dem], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        super::super::raster::add_overlay(&mut s, "DEM_all_Chieb", r, Some(true)).unwrap();
+        let r = Raster::new("WorldCover", w, h, vec![lc], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        super::super::raster::add_overlay(&mut s, "WorldCover", r, Some(true)).unwrap();
+        s.run("raster.uniqueValues", &json!({"layer": "WorldCover", "values": [[10, "#006400"], [30, "#ffff4c"], [40, "#f096ff"]]}))
+            .unwrap();
+        // An irregular commune outline inside the grid.
+        let (x0, y0, x1, y1) = (104.56, 12.20, 104.74, 12.34);
+        let mut ring = Vec::new();
+        for k in 0..60 {
+            let a = std::f64::consts::TAU * f64::from(k) / 60.0;
+            let rr = 0.8 + 0.2 * (a * 5.0).sin();
+            ring.push([(x0 + x1) / 2.0 + (x1 - x0) / 2.0 * rr * a.cos(), (y0 + y1) / 2.0 + (y1 - y0) / 2.0 * rr * a.sin()]);
+        }
+        ring.push(ring[0]);
+        let gj = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}]});
+        s.run("layer.addDataText", &json!({"fileName": "aoi.geojson", "name": "AOI_Chieb", "text": gj.to_string()})).unwrap();
+        s.run("map.relief3d", &json!({"dem": "DEM_all_Chieb", "layer": "WorldCover", "area": "AOI_Chieb", "bearing": -41.6})).unwrap();
+        let cam = s.map().camera;
+        let view = |bearing: f64| crate::render::View {
+            width: 1400.0,
+            height: 1000.0,
+            pixels_per_point: 1.0,
+            camera: rustgis_map::Camera { bearing, ..cam },
+            sky: true,
+        };
+        let time = |what: &str, f: &mut dyn FnMut()| {
+            let at = Instant::now();
+            f();
+            eprintln!("== {what}: {:.0} ms", at.elapsed().as_secs_f64() * 1000.0);
+        };
+        for (k, b) in [-41.6, -44.0, -47.0].into_iter().enumerate() {
+            time(&format!("settled frame {k} at {b}"), &mut || {
+                let _ = crate::render::render(s.map_mut(), &view(b));
+            });
+        }
+        // Its cast shadows, a thread's work, have landed by now.
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        time("settled frame with shadows", &mut || {
+            let _ = crate::render::render(s.map_mut(), &view(-50.0));
+        });
+        for b in [-50.0, -60.0] {
+            time(&format!("moving drape at {b}"), &mut || {
+                let _ = crate::render::render_tilt_drape(s.map_mut(), &view(b), 0.3, 4096);
+            });
+        }
+        s.run("map.relief3dShade", &json!({"shadows": false})).unwrap();
+        time("settled frame without shadows", &mut || {
+            let _ = crate::render::render(s.map_mut(), &view(-52.0));
+        });
+    }
 }
