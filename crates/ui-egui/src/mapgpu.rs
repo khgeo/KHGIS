@@ -2290,10 +2290,10 @@ mod tests {
     /// drawn in perspective directly.
     fn assert_parity_within(name: &str, build: impl Fn() -> Map, view: &View, backends: wgpu::Backends, outliers: usize) {
         let _serial = one_at_a_time();
-        // The CPU first: it waits for what is read on threads of their own (the world outline's
-        // detail, its levels), which a GPU frame drawn first would draw coarse meanwhile, as the
-        // map view does until its next frame. Drawn second, the GPU has them too.
-        render::prepare_world(render::sample_data::View::DEFAULT);
+        // The world outline's detail is read first: the frame drawn first would otherwise draw
+        // the 1:110m outline meanwhile (as the map view's first frame does) and the second the
+        // detailed one, which tilted views zoomed in past it (their near bands) want.
+        render::prepare_world_detail();
         let mut cm = build();
         let cpu = render::render(&mut cm, view).expect("cpu render");
         let mut gm = build();

@@ -910,6 +910,15 @@ fn world_detail() -> Option<&'static Vec<Geometry>> {
     }
 }
 
+/// Reads the detailed world outline now, on this thread, unless it has been read (or is being
+/// read, which this waits for): what is drawn after it has it from the first frame. Exports do it
+/// before they draw; the map view doesn't, drawing the 1:110m outline until it has come. In the
+/// browser it comes when it is fetched.
+pub fn prepare_world_detail() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = WORLD_DETAIL.get_or_init(read_world_detail);
+}
+
 /// The level of a detailed world outline to draw at `map_per_px` metres a device pixel: the most
 /// simplified one whose tolerance is within [`rustgis_map::lod::THIN_PX`] device pixels.
 fn outline_level_for(map_per_px: f64) -> usize {
@@ -9894,6 +9903,12 @@ fn complete(map: &mut Map, view: &View, record: bool, failed_source: &mut Option
     // interface's thread (see `on_the_interface_thread`).
     if !NO_SHADOW_WAIT.with(std::cell::Cell::get) {
         wait_for_cast_shadows(map, view);
+        // The detailed world outline, read here if no frame has had it yet: a finished picture
+        // is drawn with it, not with the 1:110m outline a map view's first frame draws meanwhile
+        // (a tilted view's near bands, zoomed in past it, want it).
+        if map.draws_world_outline() {
+            prepare_world_detail();
+        }
     }
     // What it says of cast shadows (still to come, layers drawn without them) is the last pass's
     // to say: an earlier one's may have been drawn again with them. What frames before it said
