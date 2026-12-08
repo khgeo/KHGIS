@@ -593,7 +593,7 @@ fn draw_with(
         },
         smoothed: match style.renderer {
             // Smoothed only as a pixel's span on screen, the whole raster is smoothed once and
-            // kept, its span a step of an eighth of a power of two, for the frames that follow
+            // kept, its span a step of half a power of two, for the frames that follow
             // while the view moves (see `LitCells`).
             RasterRenderer::ShadedRelief { generalize, .. } if seen_whole > generalize && keeps_lights(r, rotated) => {
                 bands.first().map(|&b| kept_smoothed(stepped(seen_whole), r, &style.mask, b, full_turn_width(r)))
@@ -1964,10 +1964,11 @@ fn lit_cells(key: u64, r: &Raster) -> std::sync::Arc<LitCells> {
     l
 }
 
-/// `metres` to the nearest eighth of a power of two: smoothing that moves a little with the view
-/// stays the same, so what is kept for it is used again.
+/// `metres` to the nearest half power of two (a step of 41%): smoothing that moves a little with
+/// the view (a turn, a tilt) stays the same, so what is kept for it is used again. It is half a
+/// pixel's span to begin with: a step either way is still under a pixel's.
 fn stepped(metres: f64) -> f64 {
-    if metres.is_finite() && metres > 0.0 { ((metres.log2() * 8.0).round() / 8.0).exp2() } else { metres }
+    if metres.is_finite() && metres > 0.0 { ((metres.log2() * 2.0).round() / 2.0).exp2() } else { metres }
 }
 
 /// The whole raster smoothed by `metres`, kept for the frames that follow (the last few).
