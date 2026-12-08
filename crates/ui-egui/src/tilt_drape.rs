@@ -794,7 +794,9 @@ fn block_drape(map: &Map, cam: &Camera, band: &Band, cells: usize) -> Option<Blo
         })
         .collect();
     let step = (b.x1 - b.x0).max(b.y1 - b.y0) / n as f64;
-    let walls = if b.walls_stand(&g) {
+    // Its base settled: an elevation tile still on its way moves it little, and the exact frame
+    // follows.
+    let walls = if b.settled {
         let units = |m: Coord, h: f64| h / g.per_unit(m);
         let top = |m: Coord| g.height(m).map_or(0.0, |h| units(m, h));
         b.wall_line(step)
@@ -1375,5 +1377,34 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: legacy polling for drape preparation
             assert!(d.prepare(ctx, m, key, 0, 800.0, 600.0, 1.0, time));
         }
+    }
+
+    /// A block's walls show on the side facing the view only: looking north, its south wall.
+    #[test]
+    fn a_blocks_walls_face_the_view() {
+        let cam = Camera { center: lonlat_to_merc(Coord::new(104.0, 12.0)), res: 50.0, bearing: 0.0, pitch: 50.0, isometric: false };
+        let c = cam.center;
+        let d = 5_000.0;
+        // Round anticlockwise: south, east, north, west.
+        let corners =
+            [Coord::new(c.x - d, c.y - d), Coord::new(c.x + d, c.y - d), Coord::new(c.x + d, c.y + d), Coord::new(c.x - d, c.y + d)];
+        let walls = (0..4).map(|k| Wall { a: corners[k], z: corners[(k + 1) % 4], top: (10.0, 10.0), base: (-200.0, -200.0) }).collect();
+        let bd = BlockDrape { inside: Vec::new(), walls, colour: Color32::from_rgb(200, 184, 154) };
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let mesh = walls_mesh(&bd, rect, &cam, 800.0, 600.0).expect("a wall faces the view");
+        // One wall, the south one, at the bottom of the block on screen.
+        assert_eq!(mesh.vertices.len(), 4);
+        let mid_y = mesh.vertices.iter().map(|v| v.pos.y).sum::<f32>() / 4.0;
+        assert!(mid_y > 300.0, "{mid_y}");
+        // Turned to look south, it is the north wall.
+        let turned = Camera { bearing: 180.0, ..cam };
+        let mesh = walls_mesh(&bd, rect, &turned, 800.0, 600.0).unwrap();
+        assert_eq!(mesh.vertices.len(), 4);
+        let at = |m: Coord| {
+            let (gu, gv) = turned.ground_px(m);
+            turned.project_raised(gu, gv, 0.0, 800.0, 600.0).unwrap()
+        };
+        let north = at(Coord::new(c.x, c.y + d));
+        assert!(mesh.vertices.iter().any(|v| (v.pos.x - north.0 as f32).abs() < 300.0 && (v.pos.y - north.1 as f32).abs() < 60.0));
     }
 }
