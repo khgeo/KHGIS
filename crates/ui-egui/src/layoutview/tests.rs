@@ -3807,4 +3807,14 @@ fn the_zoom_tool_zooms_to_a_box_and_the_pan_tool_moves_the_page() {
     // Escape goes back to selecting.
     h.state_mut().layout.cancel_tool();
     assert_eq!(h.state().layout.view_tool, None);
+    // Zoom to Selected Items: the rectangle fills the view, its middle in the view's middle.
+    let b = h.state().session.project.layouts[li].element(id).unwrap().bounds();
+    h.state_mut().layout.zoom_full();
+    h.step();
+    h.state_mut().layout.zoom_to_box(&layout, b);
+    h.step();
+    let (page3, s3) = page_rect(&h.state().layout, area.get(), &layout);
+    let mid = to_screen(page3, s3, (b.0 + b.2 / 2.0, b.1 + b.3 / 2.0));
+    assert!((mid - area.get().center()).length() < 2.0, "{mid:?}");
+    assert!(b.2 as f32 * s3 > area.get().width() * 0.6 || b.3 as f32 * s3 > area.get().height() * 0.6, "it fills the view");
 }

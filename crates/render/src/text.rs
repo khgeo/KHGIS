@@ -103,6 +103,12 @@ fn family_font(fam: &crate::families::Family, face: Face) -> Option<(&'static Fo
     }
     // Read and parsed with the lock let go: a file can be 48 MB, and other text is drawn meanwhile.
     let read = crate::families::bytes(installed).and_then(|b| FontRef::try_from_slice_and_index(b, installed.index).ok());
+    // A browser face whose bytes are still on their way (one of the computer's fonts, asked for
+    // just now) isn't kept as missing: the text is drawn in it once they come. Kept as missing,
+    // a font picked in the browser never showed, its text staying in the label font.
+    if read.is_none() && crate::families::loading(installed) {
+        return None;
+    }
     let mut parsed = lock.lock().ok()?;
     // Another thread parsed it meanwhile: its face is the one kept.
     if let Some(f) = parsed.get(&key) {
@@ -1970,5 +1976,23 @@ mod khmer_tests {
         let label = super::font(false).expect("a label font");
         let (in_label, _, _) = super::shape("ខេត្ត", 24.0, label, None);
         assert!(in_label.iter().all(|g| std::ptr::eq(g.0, bundled)));
+    }
+}
+
+#[cfg(test)]
+mod browser_font_tests {
+    use crate::families::{Family, InstalledFace, LOCAL_PREFIX, local_loaded, set_local_fetcher};
+
+    /// A font picked from the computer's fonts in the browser draws once its bytes come: asking
+    /// for it before they come doesn't leave it missing for good (text stayed in the label font).
+    #[test]
+    fn a_browser_font_draws_once_its_bytes_come() {
+        set_local_fetcher(|_| {});
+        let name = "TestFallbackPicked-Regular";
+        let face = InstalledFace { path: std::path::PathBuf::from(format!("{LOCAL_PREFIX}{name}")), index: 0, weight: 400, italic: false };
+        let fam = Family { name: "Test Fallback Picked".into(), listed: true, faces: vec![face], serif: false };
+        assert!(super::family_font(&fam, super::Face::default()).is_none(), "on its way");
+        assert!(local_loaded(name, Some(include_bytes!("../testdata/test-fallback.otf").to_vec())));
+        assert!(super::family_font(&fam, super::Face::default()).is_some(), "drawn in it once it came");
     }
 }

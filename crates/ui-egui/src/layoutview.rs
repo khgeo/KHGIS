@@ -180,6 +180,8 @@ pub struct LayoutView {
     drag_page: Option<(Rect, f32)>,
     /// A frame being drawn: "polygon" (clicked) or "lasso" (dragged), and its points (mm).
     pub tool: Option<&'static str>,
+    /// Where the page was last shown on screen, for zooming to items from the toolbar.
+    view_area: Option<Rect>,
     /// The page's view tool, as QGIS's layout toolbox has them: "pan" (a drag moves the page) or
     /// "zoom" (a drag zooms to the box it draws, a click zooms in, with Alt or Shift out).
     pub view_tool: Option<&'static str>,
@@ -233,6 +235,20 @@ impl LayoutView {
     pub fn zoom_full(&mut self) {
         self.zoom = 0.0;
         self.pan = egui::Vec2::ZERO;
+    }
+
+    /// Zooms so the page box `(x, y, w, h)` (mm) fills the view with a little room round it, its
+    /// middle in the view's middle. Nothing until the page has been shown.
+    pub fn zoom_to_box(&mut self, layout: &Layout, (x, y, w, h): (f64, f64, f64, f64)) {
+        let Some(area) = self.view_area else { return };
+        if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+            return;
+        }
+        let fit = ((area.width() - 48.0) / layout.width as f32).min((area.height() - 48.0) / layout.height as f32).max(0.05);
+        let s = ((area.width() - 48.0) / w as f32).min((area.height() - 48.0) / h as f32) * 0.9;
+        self.zoom = (s / fit).clamp(0.2, 12.0);
+        let s = fit * self.zoom;
+        self.pan = -vec2(((x + w / 2.0) - layout.width / 2.0) as f32, ((y + h / 2.0) - layout.height / 2.0) as f32) * s;
     }
 
     /// Zoom In or Out by `k`, about the middle of the view.
@@ -467,6 +483,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     let area = ui.available_rect_before_wrap();
+    app.layout.view_area = Some(area);
     // A stable id: dragging an element selects it and opens the Format pane beside the page,
     // and an automatic id would change with it, losing the drag before it is dropped (#325).
     ui.advance_cursor_after_rect(area);
@@ -785,6 +802,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let bg = Rect::from_min_size(pos2(area.min.x + inset + 10.0, area.max.y - g.size().y - 14.0), g.size() + vec2(14.0, 8.0));
     painter.rect_filled(bg, CornerRadius::same(10), t.ribbon.gamma_multiply(0.9));
     painter.galley(bg.min + vec2(7.0, 4.0), g, t.text_dim);
+    overview(app, ui, area, page, s, &layout, &t);
     if layout.series.is_some()
         && let Some((total, name)) = series_label(app, li)
     {
@@ -854,4 +872,44 @@ pub(crate) fn save_drafts(app: &mut RustGisApp) {
 pub(crate) fn commit_drafts(app: &mut RustGisApp) {
     app.layout.drawn = None;
     save_drafts(app);
+}
+
+/// Zoomed in, a small picture of the whole page in the view's corner with the part shown framed
+/// on it: a click or drag on it brings that part of the page into view.
+fn overview(app: &mut RustGisApp, ui: &mut Ui, area: Rect, page: Rect, s: f32, layout: &Layout, t: &Tokens) {
+    let zoom = if app.layout.zoom > 0.0 { app.layout.zoom } else { 1.0 };
+    let Some(tex) = app.layout.texture.as_ref().map(|t| t.id()) else { return };
+    // Only while part of the page is out of view.
+    if zoom <= 1.05 || area.contains_rect(page) || layout.width <= 0.0 || layout.height <= 0.0 {
+        return;
+    }
+    let w = 170.0_f32.min(area.width() * 0.3);
+    let h = w * (layout.height / layout.width) as f32;
+    let h = h.min(area.height() * 0.4);
+    let w = h * (layout.width / layout.height) as f32;
+    let mini = Rect::from_min_size(pos2(area.max.x - w - 16.0, area.max.y - h - 52.0), vec2(w, h));
+    let painter = ui.painter_at(area);
+    painter.rect_filled(mini.expand(4.0), CornerRadius::same(6), t.ribbon.gamma_multiply(0.95));
+    painter.image(tex, mini, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    // The part of the page in view.
+    let (a, b) = (to_mm(page, s, area.min), to_mm(page, s, area.max));
+    let k = w / layout.width as f32;
+    let shown = Rect::from_min_max(
+        mini.min + vec2(a.0.max(0.0) as f32, a.1.max(0.0) as f32) * k,
+        mini.min + vec2(b.0.min(layout.width) as f32, b.1.min(layout.height) as f32) * k,
+    );
+    painter.rect_filled(shown, 0.0, t.accent.gamma_multiply(0.12));
+    painter.rect_stroke(shown, 0.0, egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Middle);
+    let resp = ui
+        .interact(mini, ui.scope_id().with("layout_overview"), Sense::click_and_drag())
+        .on_hover_text(tl!("The whole page: click or drag to look at another part"));
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+    }
+    if (resp.clicked() || resp.dragged())
+        && let Some(p) = resp.interact_pointer_pos()
+    {
+        let c = (f64::from((p.x - mini.min.x) / k), f64::from((p.y - mini.min.y) / k));
+        app.layout.pan = -vec2((c.0 - layout.width / 2.0) as f32, (c.1 - layout.height / 2.0) as f32) * s;
+    }
 }

@@ -1181,6 +1181,7 @@ The start-up project {path} didn't open: {error}	គម្រោងចាប់�
 The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
 The starters are typical values. Signatures from your own image fit it far better (and keep how much each class varies), and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន (ហើយរក្សាកម្រិតប្រែប្រួលនៃថ្នាក់នីមួយៗ) ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
+The whole page: click or drag to look at another part	ទំព័រទាំងមូល៖ ចុច ឬអូស ដើម្បីមើលផ្នែកផ្សេង
 Theme	ស្បែក
 Thermal	កម្ដៅ
 Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
@@ -1318,6 +1319,7 @@ Zoom In Here	ពង្រីកនៅទីនេះ
 Zoom in · finish a sketch	ពង្រីក · បញ្ចប់គំនូរព្រាង
 Zoom Out	បង្រួម
 Zoom To	ពង្រីកទៅ
+Zoom to Selected Items	ពង្រីកទៅធាតុដែលបានជ្រើស
 Zoom To\nLayer	ពង្រីកទៅ\nស្រទាប់
 Zoom to a box (Explore)	ពង្រីកតាមប្រអប់ (រុករក)
 Zoom To Layer	ពង្រីកទៅស្រទាប់

@@ -350,6 +350,20 @@ pub fn toolbars(app: &mut RustGisApp, ui: &mut Ui) {
                 if tbtn(ui, "zoom_actual", "Zoom to 100%", true, false) {
                     app.layout.zoom_actual();
                 }
+                // The selected items filling the view.
+                let chosen = app.layout.chosen();
+                if tbtn(ui, "zoom_sel", "Zoom to Selected Items", !chosen.is_empty(), false)
+                    && let Some(layout) = app.session.active_layout.and_then(|li| app.session.project.layouts.get(li)).cloned()
+                {
+                    let boxes: Vec<(f64, f64, f64, f64)> = chosen.iter().filter_map(|id| layout.element(*id)).map(|e| e.bounds()).collect();
+                    if let Some(first) = boxes.first() {
+                        let (x0, y0, x1, y1) =
+                            boxes.iter().fold((first.0, first.1, first.0 + first.2, first.1 + first.3), |(a, b, c, d), e| {
+                                (a.min(e.0), b.min(e.1), c.max(e.0 + e.2), d.max(e.1 + e.3))
+                            });
+                        app.layout.zoom_to_box(&layout, (x0, y0, x1 - x0, y1 - y0));
+                    }
+                }
                 sep(ui, &t);
                 // The Actions toolbar: the selected item.
                 let sel = app.layout.selected.is_some();
