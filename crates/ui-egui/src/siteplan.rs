@@ -745,6 +745,31 @@ fn screen_ring(rings: &[Vec<Coord>], to: &dyn Fn(Coord) -> Option<Pos2>) -> Opti
     Some(out)
 }
 
+/// The area of the polygon `pts` on the screen (square pixels).
+fn screen_area(pts: &[Pos2]) -> f32 {
+    let n = pts.len();
+    (0..n).map(|i| pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y).sum::<f32>().abs() / 2.0
+}
+
+/// A convex polygon, left out when it is seen edge on: a sliver's anti-aliased edges would
+/// throw long spikes.
+fn convex(p: &egui::Painter, pts: Vec<Pos2>, fill: Color32, stroke: Stroke) {
+    if pts.len() >= 3 && screen_area(&pts) >= 0.75 {
+        p.add(egui::Shape::convex_polygon(pts, fill, stroke));
+    }
+}
+
+/// A ring's edges, each its own segment (a joined outline's sharp turns throw spikes).
+fn ring_edges(p: &egui::Painter, pts: &[Pos2], stroke: Stroke) {
+    let n = pts.len();
+    for i in 0..n {
+        let (a, b) = (pts[i], pts[(i + 1) % n]);
+        if (a - b).length() > 0.3 {
+            p.line_segment([a, b], stroke);
+        }
+    }
+}
+
 fn shade(c: Color32, k: f32) -> Color32 {
     let f = |v: u8| ((v as f32) * k).clamp(0.0, 255.0) as u8;
     Color32::from_rgba_unmultiplied(f(c.r()), f(c.g()), f(c.b()), c.a())
@@ -789,7 +814,7 @@ fn draw_plan(
             Ground::Lot => (if pal.blocks.is_empty() { pal.lot } else { pal.blocks[block % pal.blocks.len()] }, pal.lot_edge),
         };
         fill(p, &r, hex(c));
-        p.add(egui::Shape::closed_line(r, Stroke::new((0.12 * scene.ppm).clamp(0.4, 1.5), hex(edge))));
+        ring_edges(p, &r, Stroke::new((0.12 * scene.ppm).clamp(0.4, 1.5), hex(edge)));
     }
     // Road markings, dashed.
     if let Some(m) = pal.marking {
@@ -810,7 +835,7 @@ fn draw_plan(
             "ev" => fill(p, &r, Color32::from_rgb(0x27, 0xAE, 0x60)),
             _ => {}
         }
-        p.add(egui::Shape::closed_line(r, Stroke::new((0.1 * scene.ppm).clamp(0.4, 1.2), Color32::WHITE)));
+        ring_edges(p, &r, Stroke::new((0.1 * scene.ppm).clamp(0.4, 1.2), Color32::WHITE));
     }
     // Too small to see a house: the ground is enough.
     if scene.ppm < 0.35 {
@@ -844,8 +869,7 @@ fn draw_plan(
                     let off = vec2(0.45, 0.3) * ((h.walls + h.roof * 0.5) as f32 * scene.ppm * 0.6);
                     let mut s: Vec<Pos2> = r.iter().map(|q| *q + off).collect();
                     s.extend(r.iter().rev().copied());
-                    let hull = convex_hull(&s);
-                    p.add(egui::Shape::convex_polygon(hull, shadow, Stroke::NONE));
+                    convex(p, convex_hull(&s), shadow, Stroke::NONE);
                 }
             }
             Standing::Tree(c) => {
@@ -903,7 +927,7 @@ fn face(p: &egui::Painter, pts: Vec<Pos2>, base: Color32, facing: egui::Vec2) {
     let light = vec2(-0.55, -0.83);
     let k = if facing.length() > 1e-3 { facing.normalized().dot(light) } else { 0.0 };
     let c = shade(base, 0.82 + 0.22 * k);
-    p.add(egui::Shape::convex_polygon(pts, c, Stroke::new(0.6, shade(base, 0.62))));
+    convex(p, pts, c, Stroke::new(0.6, shade(base, 0.62)));
 }
 
 /// A toy house: white walls and a hip (villa) or gable roof in its turn's colour, raised on the
@@ -945,17 +969,18 @@ fn toy_house(
             let at = |u: f32, v: f32| b[i] + along * u + scene.up * (v * h.walls as f32);
             let door = Color32::from_rgb(0x8A, 0x5A, 0x3C);
             let glass = Color32::from_rgb(0x9C, 0xCB, 0xE8);
-            p.add(egui::Shape::convex_polygon(vec![at(0.44, 0.0), at(0.56, 0.0), at(0.56, 0.38), at(0.44, 0.38)], door, Stroke::NONE));
+            convex(p, vec![at(0.44, 0.0), at(0.56, 0.0), at(0.56, 0.38), at(0.44, 0.38)], door, Stroke::NONE);
             for u in [0.18, 0.72] {
                 for v in [0.2, 0.62] {
                     if v > 0.5 && h.walls < 5.0 {
                         continue;
                     }
-                    p.add(egui::Shape::convex_polygon(
+                    convex(
+                        p,
                         vec![at(u, v), at(u + 0.12, v), at(u + 0.12, v + 0.2), at(u, v + 0.2)],
                         glass,
                         Stroke::new(0.5, Color32::WHITE),
-                    ));
+                    );
                 }
             }
         }
@@ -1034,6 +1059,13 @@ fn toy_car(p: &egui::Painter, scene: &Scene, c: Coord, heading: f64, body: Color
     let quad = |w: f64, l0: f64, l1: f64, z: f64| -> Option<Vec<Pos2>> {
         Some(vec![at(-w, l0, z)?, at(w, l0, z)?, at(w, l1, z)?, at(-w, l1, z)?])
     };
+    if scene.ppm < 1.2 {
+        // Too small for a body and wheels: a dab of its colour.
+        if let Some(q) = at(0.0, 0.0, 0.6) {
+            p.circle_filled(q, (0.9 * scene.ppm).max(0.8), body);
+        }
+        return;
+    }
     let tyre = Color32::from_rgb(0x22, 0x22, 0x26);
     for (x, y) in [(-0.85, 1.35), (0.85, 1.35), (-0.85, -1.35), (0.85, -1.35)] {
         if let Some(w) = at(x, y, 0.3) {
@@ -1054,9 +1086,9 @@ fn toy_car(p: &egui::Painter, scene: &Scene, c: Coord, heading: f64, body: Color
             face(p, vec![base[i], base[j], top[j], top[i]], body, e - m);
         }
     }
-    p.add(egui::Shape::convex_polygon(top, shade(body, 1.05), Stroke::new(0.6, shade(body, 0.6))));
-    p.add(egui::Shape::convex_polygon(glass, Color32::from_rgb(0x2C, 0x3E, 0x50), Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(roof, shade(body, 1.12), Stroke::new(0.5, shade(body, 0.7))));
+    convex(p, top, shade(body, 1.05), Stroke::new(0.6, shade(body, 0.6)));
+    convex(p, glass, Color32::from_rgb(0x2C, 0x3E, 0x50), Stroke::NONE);
+    convex(p, roof, shade(body, 1.12), Stroke::new(0.5, shade(body, 0.7)));
 }
 
 /// The live plan's counts in a pill over the outline's top, as the label pills of a site
