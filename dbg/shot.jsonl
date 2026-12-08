@@ -20,3 +20,6 @@
 {"sleep": 8000}
 {"steps": 10}
 {"shot": "/tmp/s4.png"}
+{"cmd": "map.setBearing", "params": {"bearing": 100}}
+{"steps": 3}
+{"shot": "/tmp/s5.png"}
