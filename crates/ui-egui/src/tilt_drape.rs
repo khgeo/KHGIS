@@ -69,6 +69,8 @@ struct BlockDrape {
     /// height there and the base's (map units).
     walls: Vec<Wall>,
     colour: Color32,
+    /// Its base wasn't settled yet (elevation tiles on their way): no walls, and it is drawn again.
+    waiting: bool,
 }
 
 /// A piece of a block's wall (see [`BlockDrape`]).
@@ -294,6 +296,8 @@ impl TiltDrape {
                 && cam.res * MAX_ZOOM_IN >= d.res
                 && (d.tiles == tiles || time - d.built < TILE_REFRESH)
                 && (d.whole || covers(cam, w, h, &d.bands))
+                // A block whose walls waited for its base is drawn again, as for tiles.
+                && !(d.block.as_ref().is_some_and(|b| b.waiting) && time - d.built >= TILE_REFRESH)
         })
     }
 
@@ -807,7 +811,7 @@ fn block_drape(map: &Map, cam: &Camera, band: &Band, cells: usize) -> Option<Blo
         Vec::new()
     };
     let [r, gr, bl, al] = b.walls.0;
-    Some(BlockDrape { inside, walls, colour: Color32::from_rgba_unmultiplied(r, gr, bl, al) })
+    Some(BlockDrape { inside, walls, colour: Color32::from_rgba_unmultiplied(r, gr, bl, al), waiting: !b.settled })
 }
 
 /// Adds a convex polygon (screen points, `None` where one couldn't be placed) to `mesh` as a fan
@@ -1389,7 +1393,7 @@ mod tests {
         let corners =
             [Coord::new(c.x - d, c.y - d), Coord::new(c.x + d, c.y - d), Coord::new(c.x + d, c.y + d), Coord::new(c.x - d, c.y + d)];
         let walls = (0..4).map(|k| Wall { a: corners[k], z: corners[(k + 1) % 4], top: (10.0, 10.0), base: (-200.0, -200.0) }).collect();
-        let bd = BlockDrape { inside: Vec::new(), walls, colour: Color32::from_rgb(200, 184, 154) };
+        let bd = BlockDrape { inside: Vec::new(), walls, colour: Color32::from_rgb(200, 184, 154), waiting: false };
         let rect = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
         let mesh = walls_mesh(&bd, rect, &cam, 800.0, 600.0).expect("a wall faces the view");
         // One wall, the south one, at the bottom of the block on screen.
