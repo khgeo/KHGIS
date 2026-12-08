@@ -1099,10 +1099,10 @@ fn basemap_name(app: &RustGisApp) -> String {
 
 /// The basemaps to choose from: KHGIS's own map styles, web basemaps, then those KHGIS draws.
 fn basemap_menu(app: &mut RustGisApp, ui: &mut Ui, current: &str) {
-    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS, STYLES};
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS};
     ui.label(egui::RichText::new(tl!("KHGIS Map Styles")).small().weak());
     let showing = app.session.map().tiles.iter().find(|x| !x.overlay).and_then(|x| khgis_styles::parse(&x.url));
-    for (id, name, _, about) in STYLES {
+    for (id, name, _, about) in khgis_styles::listed() {
         if ui.selectable_label(showing.is_some_and(|s| s.0 == id), tl!(name)).on_hover_text(tl!(about)).clicked() {
             if let Err(e) = app.run("map.styleBasemap", json!({"style": id})) {
                 app.session.notify(e, true);
@@ -1122,6 +1122,11 @@ fn basemap_menu(app: &mut RustGisApp, ui: &mut Ui, current: &str) {
                     if ui.selectable_label(now == l, tl!(name)).clicked() && now != l {
                         let _ = app.run("map.styleBasemap", json!({"light": l}));
                     }
+                }
+                let mut shown = app.ui.light_switch != crate::LightSwitch::Hidden;
+                if ui.checkbox(&mut shown, tl!("On the map")).on_hover_text(tl!("Show the light switch beside the north arrow")).changed() {
+                    app.ui.light_switch = if shown { crate::LightSwitch::Folded } else { crate::LightSwitch::Hidden };
+                    app.save_pref("light_switch", app.ui.light_switch.pref());
                 }
             });
         }

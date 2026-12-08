@@ -19,6 +19,8 @@ pub enum ModelKind {
     Palm,
     Conifer,
     Bush,
+    /// A toy-like round tree: a ball of a crown on a short trunk (the Site Planner's).
+    ToyTree,
     StreetLight,
     PowerPole,
     Car,
@@ -36,7 +38,7 @@ pub enum ModelKind {
 }
 
 impl ModelKind {
-    pub const ALL: [ModelKind; 17] = [
+    pub const ALL: [ModelKind; 18] = [
         Self::Rice,
         Self::Cashew,
         Self::Mango,
@@ -50,6 +52,7 @@ impl ModelKind {
         Self::Palm,
         Self::Conifer,
         Self::Bush,
+        Self::ToyTree,
         Self::StreetLight,
         Self::PowerPole,
         Self::Car,
@@ -99,6 +102,7 @@ impl ModelKind {
             Self::Palm => "palm",
             Self::Conifer => "conifer",
             Self::Bush => "bush",
+            Self::ToyTree => "toyTree",
             Self::StreetLight => "streetLight",
             Self::PowerPole => "powerPole",
             Self::Car => "car",
@@ -121,6 +125,7 @@ impl ModelKind {
             Self::Palm => "Palm (simple)",
             Self::Conifer => "Conifer",
             Self::Bush => "Bush",
+            Self::ToyTree => "Toy tree",
             Self::StreetLight => "Street light",
             Self::PowerPole => "Power pole",
             Self::Car => "Car",
@@ -155,6 +160,7 @@ impl ModelKind {
             "cassava" | "manioc" | "ដំឡូងមី" => Self::Cassava,
             "bokchoy" | "pakchoi" | "ស្ពៃ" | "ស្ពៃចង្កឹះ" => Self::BokChoy,
             "bush" | "shrub" | "scrub" | "គុម្ពោត" => Self::Bush,
+            "toytree" | "roundtree" | "balltree" | "ដើមឈើមូល" => Self::ToyTree,
             "streetlight" | "streetlamp" | "lamp" | "ភ្លើងបំភ្លឺផ្លូវ" => Self::StreetLight,
             "powerpole" | "pole" | "utilitypole" | "tower" | "បង្គោលភ្លើង" => Self::PowerPole,
             "car" | "vehicle" | "parking" | "ឡាន" | "រថយន្ត" => Self::Car,
@@ -170,6 +176,7 @@ impl ModelKind {
             Self::Palm => 14.0,
             Self::Conifer => 10.0,
             Self::Bush => 1.5,
+            Self::ToyTree => 5.3,
             Self::StreetLight => 8.0,
             Self::PowerPole => 10.0,
             Self::Car => 1.5,
@@ -193,6 +200,7 @@ impl ModelKind {
             Self::Palm => Rgba::rgb(78, 143, 58),
             Self::Conifer => Rgba::rgb(47, 94, 46),
             Self::Bush => Rgba::rgb(76, 138, 60),
+            Self::ToyTree => Rgba::rgb(86, 168, 70),
             Self::StreetLight => Rgba::rgb(90, 96, 104),
             Self::PowerPole => Rgba::rgb(150, 150, 145),
             Self::Car => Rgba::rgb(192, 57, 43),
@@ -533,10 +541,33 @@ pub fn parts(kind: ModelKind, height: f64, turn: f64, color: Option<Rgba>) -> Ve
             p(rect(0.0, 0.0, 0.3, 0.3), 0.0, 10.0, RoofShape::Flat, 0.0, main),
             p(rect(0.0, 0.0, 2.4, 0.15), 9.2, 0.15, RoofShape::Flat, 0.0, wood),
         ],
-        ModelKind::Car => vec![
-            p(rect(0.0, 0.0, 1.8, 4.4), 0.2, 0.7, RoofShape::Flat, 0.0, main),
-            p(rect(0.0, -0.3, 1.6, 2.3), 0.9, 0.55, RoofShape::Hip, 0.05, Rgba::rgb(44, 62, 80)),
-        ],
+        ModelKind::Car => {
+            let tyre = Rgba::rgb(34, 34, 38);
+            let glass = Rgba::rgb(44, 62, 80);
+            let mut v = vec![
+                // The body, then its glass, the roof over it in the body's colour, and four wheels
+                // standing out at its sides under it: a toy car's chunky shape.
+                p(rect(0.0, 0.0, 1.8, 4.4), 0.3, 0.6, RoofShape::Flat, 0.0, main),
+                p(rect(0.0, -0.3, 1.62, 2.3), 0.9, 0.45, RoofShape::Flat, 0.0, glass),
+                p(rect(0.0, -0.3, 1.5, 2.0), 1.35, 0.1, RoofShape::Hip, 0.05, main),
+                p(rect(0.0, 2.15, 1.4, 0.1), 0.55, 0.2, RoofShape::Flat, 0.0, Rgba::rgb(250, 240, 200)),
+            ];
+            for (x, y) in [(-0.85, 1.35), (0.85, 1.35), (-0.85, -1.35), (0.85, -1.35)] {
+                v.push(p(rect(x, y, 0.32, 0.7), 0.0, 0.62, RoofShape::Flat, 0.0, tyre));
+            }
+            v
+        }
+        ModelKind::ToyTree => {
+            // A ball of a crown in tiers, lighter towards the top where the sun is, on a trunk.
+            let light = main.shade(1.18);
+            let mut v = vec![p(round(0.0, 0.0, 0.32, 6), 0.0, 2.4, RoofShape::Flat, 0.0, wood)];
+            let tiers = [(1.5, 0.62), (1.95, 0.85), (2.5, 1.0), (3.05, 0.96), (3.55, 0.82), (4.0, 0.58)];
+            for (i, (z, r)) in tiers.iter().enumerate() {
+                v.push(p(round(0.0, 0.0, 2.1 * r, 12), *z, 0.55, RoofShape::Flat, 0.0, if i < 3 { main } else { light }));
+            }
+            v.push(p(round(0.0, 0.0, 2.1 * 0.58, 12), 4.55, 0.0, RoofShape::Pyramid, 0.75, light));
+            v
+        }
         ModelKind::Person => vec![
             p(rect(0.0, 0.0, 0.4, 0.25), 0.0, 0.85, RoofShape::Flat, 0.0, Rgba::rgb(60, 60, 70)),
             p(rect(0.0, 0.0, 0.45, 0.28), 0.85, 0.6, RoofShape::Flat, 0.0, main),

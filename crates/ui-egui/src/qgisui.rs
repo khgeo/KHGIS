@@ -579,7 +579,7 @@ fn settings_menu(app: &mut RustGisApp, ui: &mut Ui) {
 /// Settings › Start-up: what KHGIS opens with, its basemap and where its map opens (`ui.startup`).
 fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
     use crate::StartWith;
-    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, STYLES};
+    use rustgis_engine::render::rustgis_tiles::khgis_styles;
     ui.set_min_width(260.0);
     let run = |app: &mut RustGisApp, p: Value| {
         if let Err(e) = app.run_by_user("ui.startup", p) {
@@ -621,7 +621,7 @@ fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let basemap = app.ui.start_basemap.clone();
     let style_now = basemap.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).and_then(khgis_styles::parse);
     submenu_row(ui, "basemap", tl!("Basemap"), |ui| {
-        for (id, name, lights, _) in STYLES {
+        for (id, name, lights, _) in khgis_styles::listed() {
             // A style with lights opens in the light chosen for it, else Day.
             let on = style_now.is_some_and(|s| s.0 == id);
             let shown =
@@ -2158,7 +2158,12 @@ mod tool_audit {
             }
         }
         // The same action under two names is fine; anything else shares an icon by mistake.
-        let same = [["Save", "Save Project"], ["Delete Selected", "Delete Item"], ["Print", "Print Layout"]];
+        let same = [
+            ["Save", "Save Project"],
+            ["Delete Selected", "Delete Item"],
+            ["Print", "Print Layout"],
+            ["Zoom to Selection", "Zoom to Selected Items"],
+        ];
         let shared: Vec<String> = by_icon
             .iter()
             .filter(|(_, l)| l.len() > 1 && !same.iter().any(|s| l.iter().all(|x| s.contains(x))))
