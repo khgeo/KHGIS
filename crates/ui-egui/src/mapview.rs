@@ -752,6 +752,11 @@ impl MapView {
     pub fn sketch_len(&self) -> usize {
         self.sketch.len()
     }
+    /// The unfinished sketch's vertices (longitude/latitude), and whether it is finished (a
+    /// measurement left on screen).
+    pub fn sketch_points(&self) -> (&[Coord], bool) {
+        (&self.sketch, self.sketch_done)
+    }
 }
 
 fn now(ui: &Ui) -> f64 {
@@ -3848,6 +3853,8 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
     // The STAC search area, while that pane is open.
     crate::stacui::paint_area(app, p, rect, accent);
+    // The Site Planner's live plan of a site being drawn or moved.
+    crate::siteplan::live_overlay(app, ui, p, rect);
     // Vertices of the selected features while editing.
     let editing = &app.session.map().editing;
     if editing.settings.enabled

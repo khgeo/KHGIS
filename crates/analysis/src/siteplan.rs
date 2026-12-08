@@ -79,6 +79,8 @@ pub struct LotsPlan {
     pub houses: Vec<House>,
     pub trees: Vec<[f64; 2]>,
     pub blocks: usize,
+    /// The streets' centre lines (the ring road's too), where the road markings go.
+    pub lanes: Vec<Vec<[f64; 2]>>,
 }
 
 /// How a car park is laid out.
@@ -239,6 +241,15 @@ pub fn inset(site: &[Poly], d: f64) -> Vec<Poly> {
         return from_geo(&g);
     }
     from_geo(&g.difference(&edge_band(site, d)))
+}
+
+/// `site` grown by a band `d` wide all round (its corners rounded): an outline offset outward.
+pub fn outset(site: &[Poly], d: f64) -> Vec<Poly> {
+    let g = to_geo(site);
+    if d <= 0.0 {
+        return from_geo(&g);
+    }
+    from_geo(&g.union(&edge_band(site, d)))
 }
 
 fn edge_band(site: &[Poly], d: f64) -> MultiPolygon<f64> {
@@ -419,6 +430,7 @@ pub fn plan_lots(site: &[Poly], p: &LotsParams) -> LotsPlan {
     plan.blocks = block_geos.len();
     let roads = site_g.difference(&union_all(block_geos));
     plan.roads = from_geo(&roads);
+    plan.lanes = lanes(&plan.roads, &site_f, p, &bands, &segs, [u0, v0, u1, v1]);
     // Back to the world.
     plan.roads = f.polys(&plan.roads);
     plan.open = f.polys(&plan.open);
@@ -429,7 +441,100 @@ pub fn plan_lots(site: &[Poly], p: &LotsParams) -> LotsPlan {
         h.ring = h.ring.iter().map(|q| f.map(*q)).collect();
     }
     plan.trees = plan.trees.iter().map(|q| f.map(*q)).collect();
+    plan.lanes = plan.lanes.iter().map(|l| l.iter().map(|q| f.map(*q)).collect()).collect();
     plan
+}
+
+/// The streets' centre lines (in the frame): between the bands of blocks, between the blocks
+/// along them, and round the ring road, each kept only where it runs on the road.
+fn lanes(
+    roads: &[Poly],
+    site: &[Poly],
+    p: &LotsParams,
+    bands: &[(f64, f64, bool)],
+    segs: &[(f64, f64)],
+    b: [f64; 4],
+) -> Vec<Vec<[f64; 2]>> {
+    let w = p.road;
+    if w <= 0.0 || roads.is_empty() {
+        return Vec::new();
+    }
+    let [u0, v0, u1, v1] = b;
+    let mut out = Vec::new();
+    let mut across: Vec<f64> = bands.windows(2).map(|q| q[0].1 + w / 2.0).collect();
+    let mut along: Vec<f64> = segs.windows(2).map(|q| q[0].1 + w / 2.0).collect();
+    if !p.ring_road {
+        across.push(v0 + w / 2.0);
+        along.push(u0 + w / 2.0);
+    }
+    for v in across {
+        out.extend(clip_to(&[[u0 - w, v], [u1 + w, v]], roads));
+    }
+    for u in along {
+        out.extend(clip_to(&[[u, v0 - w], [u, v1 + w]], roads));
+    }
+    if p.ring_road {
+        for poly in inset(site, w / 2.0) {
+            for ring in poly {
+                let mut l = ring.clone();
+                if l.first() != l.last()
+                    && let Some(a) = l.first().copied()
+                {
+                    l.push(a);
+                }
+                out.extend(clip_to(&l, roads));
+            }
+        }
+    }
+    out
+}
+
+/// The runs of the line `l` inside `polys`, found a metre at a time.
+fn clip_to(l: &[[f64; 2]], polys: &[Poly]) -> Vec<Vec<[f64; 2]>> {
+    const STEP: f64 = 1.0;
+    let mut out = Vec::new();
+    let mut run: Vec<[f64; 2]> = Vec::new();
+    for s in l.windows(2) {
+        let (a, b) = (s[0], s[1]);
+        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let n = (len / STEP).ceil().max(1.0) as usize;
+        for k in 0..n {
+            let t0 = k as f64 / n as f64;
+            let t1 = (k + 1) as f64 / n as f64;
+            let at = |t: f64| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            if inside(polys, at((t0 + t1) / 2.0)) {
+                if run.is_empty() {
+                    run.push(at(t0));
+                }
+                run.push(at(t1));
+            } else if run.len() >= 2 {
+                out.push(std::mem::take(&mut run));
+            } else {
+                run.clear();
+            }
+        }
+    }
+    if run.len() >= 2 {
+        out.push(run);
+    }
+    // Straight runs need only their ends: a point in line with its neighbours goes.
+    for r in &mut out {
+        let mut kept: Vec<[f64; 2]> = Vec::with_capacity(r.len());
+        for &q in r.iter() {
+            if kept.len() >= 2 {
+                let (a, b) = (kept[kept.len() - 2], kept[kept.len() - 1]);
+                let cross = (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+                if cross.abs() < 1e-6 * (1.0 + (q[0] - a[0]).hypot(q[1] - a[1])) {
+                    kept.pop();
+                }
+            }
+            kept.push(q);
+        }
+        *r = kept;
+    }
+    out.into_iter()
+        .filter(|r| r.len() >= 2 && r.windows(2).map(|q| (q[1][0] - q[0][0]).hypot(q[1][1] - q[0][1])).sum::<f64>() >= 3.0)
+        .collect()
 }
 
 /// The house on a whole lot (in the frame): across the lot's middle, `setback` from its front

@@ -2799,3 +2799,30 @@ The Project's Own	របស់គម្រោងផ្ទាល់
 KHGIS opens on the view and the basemap the map shows now	KHGIS បើកលើទិដ្ឋភាព និងផែនទីមូលដ្ឋានដែលផែនទីកំពុងបង្ហាញ
 Cambodia, the Standard map style in Day light, on Cambodia's view	កម្ពុជា រចនាប័ទ្ម Standard ពន្លឺថ្ងៃ លើទិដ្ឋភាពកម្ពុជា
 The basemap the map opens with.	ផែនទីមូលដ្ឋានដែលផែនទីបើកជាមួយ។
+Show the plan live while drawing and moving corners	បង្ហាញប្លង់ផ្ទាល់ពេលគូរ និងពេលផ្លាស់ទីជ្រុង
+Shape the site	កែរាងដី
+Offset Out	ពង្រីកចេញ (Offset)
+Offset In	បង្រួមចូល (Offset)
+Round Corners	ជ្រុងមូល
+Square Up	តម្រង់ជ្រុងកែង
+Smooth	ធ្វើឲ្យរលោង
+Grow the site by the distance all round, as Offset Path does	ពង្រីកដីជុំវិញតាមចម្ងាយ ដូច Offset Path
+Shrink the site by the distance all round	បង្រួមដីជុំវិញតាមចម្ងាយ
+Round the site's corners to arcs of the distance's radius	ធ្វើជ្រុងដីឲ្យមូលជាធ្នូ ដែលមានកាំស្មើចម្ងាយ
+Turn the sides that are nearly square to each other square	តម្រង់ជ្រុងដែលស្ទើរកែង ឲ្យកែងពិតប្រាកដ
+Smooth the outline, cutting its corners	ធ្វើឲ្យគែមរលោង ដោយកាត់ជ្រុង
+Leave out the points that stray less than the distance from a straight side	លុបចំណុចដែលឃ្លាតពីជ្រុងត្រង់តិចជាងចម្ងាយ
+Look	រូបរាង
+Toy Town	ទីក្រុងតុក្កតា
+Master Plan	ប្លង់មេ
+Figure Ground	រូប និងផ្ទៃ (Figure Ground)
+Program	កម្មវិធីប្រើប្រាស់ដី (Program)
+Site Location	ទីតាំងដី
+Bright toy houses with coloured roofs, round trees and toy cars, the roads marked in white	ផ្ទះតុក្កតាភ្លឺៗ ដំបូលពណ៌ ដើមឈើមូល និងឡានតុក្កតា ផ្លូវមានគំនូសពណ៌ស
+Pale greens, white roads and buildings, the site's edge dashed orange	ពណ៌បៃតងស្រាល ផ្លូវ និងអគារពណ៌ស គែមដីជាដាច់ៗពណ៌ទឹកក្រូច
+The buildings black on white, nothing else	អគារពណ៌ខ្មៅលើផ្ទៃស គ្មានអ្វីផ្សេង
+The lots coloured by block, as a plan of uses	ឡូតិ៍ដីមានពណ៌តាមប្លុក ដូចប្លង់ការប្រើប្រាស់ដី
+Quiet greys and greens, the site filled orange and named in a pill	ពណ៌ប្រផេះ និងបៃតងស្រាល ដីបំពេញពណ៌ទឹកក្រូច ហើយមានឈ្មោះក្នុងស្លាកមូល
+{s} stalls, {a} accessible, {e} EV, {ha} ha	{s} កន្លែងចត, {a} សម្រាប់ជនពិការ, {e} EV, {ha} ហិកតា
+{l} lots, {h} houses, {b} blocks, {ha} ha	{l} ឡូតិ៍, {h} ផ្ទះ, {b} ប្លុក, {ha} ហិកតា
+Toy tree	ដើមឈើតុក្កតា
