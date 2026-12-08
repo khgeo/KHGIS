@@ -505,6 +505,7 @@ fn draw_with(
     // raster's transformation is most of a frame's work on one, #1792): each position is worked
     // out alone, so the grid is the same on any number.
     let (gw, gh) = (bw / STEP + 2, bh / STEP + 2);
+    let lap = crate::frame_times::lap(|| format!("  raster: source grid {gw}x{gh}"));
     let mut grid = vec![None; gw * gh];
     // (A few points aren't worth a thread.)
     let grid_threads = if gw * gh < 1024 { 1 } else { threads.clamp(1, gh) };
@@ -516,6 +517,8 @@ fn draw_with(
         }
     });
 
+    drop(lap);
+    let lap = crate::frame_times::lap(|| "  raster: pass 1 set up (smoothing, flats, water)".into());
     // Pass 1: band values (and hillshade) for each screen pixel.
     let bands = style.renderer.bands();
     let nb = bands.len().max(1);
@@ -614,6 +617,8 @@ fn draw_with(
         east_north: (if r.transform.pixel_width < 0.0 { -1 } else { 1 }, if r.transform.pixel_height > 0.0 { -1 } else { 1 }),
         mask: &style.mask,
     };
+    drop(lap);
+    let lap = crate::frame_times::lap(|| format!("  raster: pass 1, {bw}x{bh} values{}", if relief.is_some() { " and light" } else { "" }));
     let mut vals = vec![f32::NAN; bw * bh * nb];
     let mut shade = if relief.is_some() { vec![0u8; bw * bh] } else { Vec::new() };
     let mut alpha = if alpha_band.is_some() { vec![0u8; bw * bh] } else { Vec::new() };
@@ -634,6 +639,8 @@ fn draw_with(
         |(i, (((((v, sh), al), am), fl), ro))| pass1.rows(y0 + i * rows, v, sh, al, am, fl, ro),
     );
 
+    drop(lap);
+    let lap = crate::frame_times::lap(|| "  raster: pass 2, colours".into());
     // Dynamic range adjustment: statistics of the values in view.
     let view_stats: Option<Vec<BandStats>> =
         style.dra.then(|| (0..nb).map(|k| BandStats::from_values(&vals.iter().skip(k).step_by(nb).copied().collect::<Vec<_>>())).collect());
@@ -671,6 +678,8 @@ fn draw_with(
             }
         }
     });
+    drop(lap);
+    let _lap = crate::frame_times::lap(|| "  raster: tint, contours, screen, placing".into());
     // The Swiss style's light and shade in colour, then illuminated contours over them.
     if let (Some(tint), Some((_, altitude, _))) = (style.relief_tint, relief) {
         tint_relief(&mut lay, shade, &tint, altitude, threads);
