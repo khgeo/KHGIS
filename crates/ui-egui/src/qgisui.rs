@@ -2158,7 +2158,12 @@ mod tool_audit {
             }
         }
         // The same action under two names is fine; anything else shares an icon by mistake.
-        let same = [["Save", "Save Project"], ["Delete Selected", "Delete Item"], ["Print", "Print Layout"]];
+        let same = [
+            ["Save", "Save Project"],
+            ["Delete Selected", "Delete Item"],
+            ["Print", "Print Layout"],
+            ["Zoom to Selection", "Zoom to Selected Items"],
+        ];
         let shared: Vec<String> = by_icon
             .iter()
             .filter(|(_, l)| l.len() > 1 && !same.iter().any(|s| l.iter().all(|x| s.contains(x))))
