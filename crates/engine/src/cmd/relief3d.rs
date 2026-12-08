@@ -546,7 +546,7 @@ mod tests {
             });
         }
         // Its cast shadows, a thread's work, have landed by now.
-        std::thread::sleep(std::time::Duration::from_secs(3));
+        std::thread::sleep(std::time::Duration::from_secs(3)); // test-wait: a timing run by hand, letting the cast shadows land
         time("settled frame with shadows", &mut || {
             let _ = crate::render::render(s.map_mut(), &view(-50.0));
         });

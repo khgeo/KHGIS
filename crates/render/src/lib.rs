@@ -8706,7 +8706,7 @@ pub fn block_band(map: &Map, view: &View, max_side: f64) -> Option<rustgis_map::
     if !(bw > 0.0 && bh > 0.0 && cam.res > 0.0) {
         return None;
     }
-    let side = max_side.min(MAX_BLOCK_BAND_PX).max(64.0);
+    let side = if max_side.is_finite() { max_side.clamp(64.0, MAX_BLOCK_BAND_PX) } else { MAX_BLOCK_BAND_PX };
     let res = (cam.res / 2.0).max(bw.max(bh) / side);
     // Coarser than the view itself: too big a box for one picture.
     if res > cam.res * 1.01 {
