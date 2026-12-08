@@ -4511,8 +4511,7 @@ fn map_info(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &To
     if att.is_empty() {
         return;
     }
-    let mut toggle = false;
-    if app.ui.map_info {
+    let toggle = if app.ui.map_info {
         let g = p.layout(att, regular(10.5), t.text_dim, (rect.width() - 260.0).max(120.0));
         // Its right edge in line with the zoom buttons' (the map's own edge can sit under a dock).
         let r = Rect::from_min_size(pos2(rect.max.x - g.size().x - 38.0, rect.max.y - g.size().y - 6.0), g.size() + vec2(26.0, 4.0));
@@ -4523,7 +4522,7 @@ fn map_info(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &To
         p.rect_filled(r, CornerRadius::same(3), t.ribbon.gamma_multiply(if resp.hovered() { 0.95 } else { 0.75 }));
         p.galley(r.min + vec2(5.0, 2.0), g, t.text_dim);
         p.text(pos2(r.max.x - 9.0, r.min.y + 9.0), Align2::CENTER_CENTER, "×", regular(12.0), t.text_dim);
-        toggle = resp.clicked();
+        resp.clicked()
     } else {
         let c = pos2(rect.max.x - 28.0, rect.max.y - 18.0);
         let r = Rect::from_center_size(c, vec2(22.0, 22.0));
@@ -4532,8 +4531,8 @@ fn map_info(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &To
         p.circle_filled(c, 10.0, if resp.hovered() { t.hover } else { t.ribbon.gamma_multiply(0.9) });
         p.circle_stroke(c, 10.0, Stroke::new(1.0, t.border));
         p.text(c, Align2::CENTER_CENTER, "i", egui::FontId::new(12.5, egui::FontFamily::Proportional), t.text);
-        toggle = resp.clicked();
-    }
+        resp.clicked()
+    };
     if toggle {
         app.ui.map_info = !app.ui.map_info;
         app.save_pref("map_info", if app.ui.map_info { "on" } else { "off" });
