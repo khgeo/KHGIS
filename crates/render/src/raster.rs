@@ -561,7 +561,7 @@ fn draw_with(
     // Zoomed out past its cells on screen, a shaded relief is lit as smoothed to a pixel's span.
     let seen_whole =
         if matches!(style.renderer, RasterRenderer::ShadedRelief { .. }) { on_screen_smoothing(r, &grid, gw, full_res) } else { 0.0 };
-    let pass1 = Pass1 {
+    let mut pass1 = Pass1 {
         r,
         view,
         place,
@@ -592,6 +592,12 @@ fn draw_with(
             _ => None,
         },
         smoothed: match style.renderer {
+            // Smoothed only as a pixel's span on screen, the whole raster is smoothed once and
+            // kept, its span a step of an eighth of a power of two, for the frames that follow
+            // while the view moves (see `LitCells`).
+            RasterRenderer::ShadedRelief { generalize, .. } if seen_whole > generalize && keeps_lights(r, rotated) => {
+                bands.first().map(|&b| kept_smoothed(stepped(seen_whole), r, &style.mask, b, full_turn_width(r)))
+            }
             RasterRenderer::ShadedRelief { generalize, .. } if generalize.max(seen_whole) > 0.0 => {
                 let generalize = generalize.max(seen_whole);
                 // A turned raster's pixels are found turned back about its centre: the smoothing
@@ -606,10 +612,11 @@ fn draw_with(
                     Vec::new()
                 };
                 let reached = if rotated { &turned } else { &grid };
-                bands.first().map(|&b| Smoothed::new(generalize, r, &style.mask, b, full_turn_width(r), reached))
+                bands.first().map(|&b| std::sync::Arc::new(Smoothed::new(generalize, r, &style.mask, b, full_turn_width(r), reached)))
             }
             _ => None,
         },
+        lit_cells: None,
         resampling,
         alpha_band,
         alpha_max: rustgis_data::raster::alpha_max(&r.data_type),
@@ -617,6 +624,15 @@ fn draw_with(
         east_north: (if r.transform.pixel_width < 0.0 { -1 } else { 1 }, if r.transform.pixel_height > 0.0 { -1 } else { 1 }),
         mask: &style.mask,
     };
+    // The lights worked out on earlier frames, while nothing they are made from has changed.
+    // Not over smoothing drawn for this frame alone (a generalised relief's, round the view).
+    let smoothing_kept = match style.renderer {
+        RasterRenderer::ShadedRelief { generalize, .. } => generalize <= 0.0 || seen_whole > generalize,
+        _ => false,
+    };
+    if pass1.relief.is_some() && smoothing_kept && keeps_lights(r, rotated) {
+        pass1.lit_cells = Some(lit_cells(lights_key(&pass1), r));
+    }
     drop(lap);
     let lap = crate::frame_times::lap(|| format!("  raster: pass 1, {bw}x{bh} values{}", if relief.is_some() { " and light" } else { "" }));
     let mut vals = vec![f32::NAN; bw * bh * nb];
@@ -1275,7 +1291,6 @@ const MAX_SMOOTH_CELLS: usize = 1 << 22;
 /// The widest Gaussian a generalised Shaded Relief smooths with, in the cells it smooths.
 const MAX_SIGMA_CELLS: f64 = 256.0;
 
-/// The radii of three box filters that, passed one after another, are about a Gaussian of
 /// How far (metres) a shaded relief on screen is smoothed before it is lit, zoomed out past its
 /// cells: half a screen pixel's span, so each pixel is lit by the ground it covers rather than by
 /// the one cell it happens to fall on (lit cell by cell, a 30 m model seen whole is a speckle of
@@ -1306,6 +1321,7 @@ fn on_screen_smoothing(r: &Raster, grid: &[Option<(f64, f64)>], gw: usize, full_
     per_px * 0.5 / per_metre
 }
 
+/// The radii of three box filters that, passed one after another, are about a Gaussian of
 /// `sigma` cells: boxes of two neighbouring odd widths, as many of each as bring their variance
 /// nearest `sigma²` (the Fast Almost Gaussian Filter's method). Under about half a cell, none.
 fn box_radii(sigma: f64) -> [usize; 3] {
@@ -1543,7 +1559,9 @@ struct Pass1<'a> {
     /// Shaded Relief's detail on flat ground, when it has some.
     flats: Option<FlatMeans>,
     /// A generalised Shaded Relief's smoothed heights, which its slopes' lights read.
-    smoothed: Option<Smoothed>,
+    smoothed: Option<std::sync::Arc<Smoothed>>,
+    /// A Shaded Relief's cells' lights kept between frames ([`LitCells`]): each worked out once.
+    lit_cells: Option<std::sync::Arc<LitCells>>,
     resampling: Resampling,
     alpha_band: Option<usize>,
     /// The alpha band's opaque value (its pixel type's: 65535 for 16 bits).
@@ -1710,9 +1728,9 @@ impl Pass1<'_> {
                         quad = Some((at, lights));
                         blend(lights, x - x.floor(), y - y.floor())
                     });
-                    let light = blended.flatten().unwrap_or_else(|| {
-                        let centre = value(r, self.mask, b, cell.0, cell.1, self.wrap_width).unwrap_or(0.0);
-                        self.light(b, relief, cell, f64::from(centre))
+                    let light = blended.flatten().unwrap_or_else(|| match value(r, self.mask, b, cell.0, cell.1, self.wrap_width) {
+                        Some(centre) => self.kept_light(b, relief, cell, f64::from(centre)),
+                        None => self.light(b, relief, cell, 0.0),
                     });
                     if let Some(s) = shade.get_mut(i) {
                         *s = light.direct.round().clamp(0.0, 255.0) as u8;
@@ -1811,7 +1829,24 @@ impl Pass1<'_> {
             return None;
         }
         let centre = value(self.r, self.mask, band, ci, j, self.wrap_width)?;
-        Some(self.light(band, relief, (ci, j), f64::from(centre)))
+        Some(self.kept_light(band, relief, (ci, j), f64::from(centre)))
+    }
+
+    /// [`Pass1::light`] of a cell with a height, from the lights kept between frames when there
+    /// are (and kept there the first time).
+    fn kept_light(&self, band: usize, relief: (f64, f64, f64), (ci, ri): (i64, i64), centre: f64) -> Lit {
+        match &self.lit_cells {
+            Some(kept) => {
+                let at = ri as usize * self.r.width as usize + ci as usize;
+                if let Some(lit) = kept.get(at) {
+                    return lit;
+                }
+                let lit = self.light(band, relief, (ci, ri), centre);
+                kept.set(at, lit);
+                lit
+            }
+            None => self.light(band, relief, (ci, ri), centre),
+        }
     }
 
     /// The lights of the four cells whose centres are around a point, from the cell `(i, j)` at
@@ -1837,6 +1872,121 @@ struct Lit {
     fill: f64,
     /// Its share of rock, 0 to 255: not a light, but blended as the lights are.
     rock: f64,
+}
+
+/// The most cells of a Shaded Relief whose lights are kept between frames ([`LitCells`]): 8 bytes
+/// each, 48 MiB at most (a commune's 12 m model, 2500 cells across, fits).
+const MAX_KEPT_LIGHT_CELLS: usize = 6_000_000;
+
+/// How many Shaded Reliefs' lights are kept at once: the last ones drawn.
+const KEPT_LIGHTS: usize = 2;
+
+/// Whether a Shaded Relief's cells' lights are kept between frames: a raster of no more than
+/// [`MAX_KEPT_LIGHT_CELLS`] cells, not turned on screen.
+fn keeps_lights(r: &Raster, rotated: bool) -> bool {
+    !rotated && (r.width as usize).saturating_mul(r.height as usize) <= MAX_KEPT_LIGHT_CELLS
+}
+
+/// A Shaded Relief's cells' lights, kept between frames: a moving view (a tilted 3D relief turned
+/// or panned, its drape drawn again) lights each cell once, not each pixel of each frame. Each
+/// cell's four lights in fixed point (a 256th), [`UNLIT`] until worked out. Kept while nothing
+/// they are made from changes ([`lights_key`]): the raster, its style, its shadows and sky, the
+/// smoothing.
+pub(crate) struct LitCells {
+    key: u64,
+    cells: Vec<std::sync::atomic::AtomicU64>,
+}
+
+/// A cell whose lights aren't worked out yet.
+const UNLIT: u64 = u64::MAX;
+
+impl LitCells {
+    fn get(&self, at: usize) -> Option<Lit> {
+        let v = self.cells.get(at)?.load(std::sync::atomic::Ordering::Relaxed);
+        if v == UNLIT {
+            return None;
+        }
+        let part = |k: u32| f64::from(((v >> (16 * k)) & 0xFFFF) as u16) / 256.0;
+        Some(Lit { direct: part(0), ambient: part(1), fill: part(2), rock: part(3) })
+    }
+
+    fn set(&self, at: usize, lit: Lit) {
+        let fixed = |x: f64| (x * 256.0).round().clamp(0.0, 65_534.0) as u64;
+        let v = fixed(lit.direct) | fixed(lit.ambient) << 16 | fixed(lit.fill) << 32 | fixed(lit.rock) << 48;
+        if let Some(c) = self.cells.get(at) {
+            c.store(v, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// What a Shaded Relief's lights are made from, as a key: the raster (where it is, its size and a
+/// sample of its heights, so a raster drawn again in its place isn't taken for it), the light,
+/// its cast shadows and sky (where they are: shadows landing are new ones), the fill, rock,
+/// terrain type, water, flats, mask and smoothing.
+fn lights_key(p: &Pass1<'_>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let r = p.r;
+    (std::ptr::from_ref(r) as usize, r.width, r.height).hash(&mut h);
+    if let Some(&b) = p.bands.first() {
+        b.hash(&mut h);
+        if let Some(data) = r.bands.get(b).map(|b| b.data.as_slice()) {
+            (std::ptr::from_ref(data).cast::<f32>() as usize, data.len()).hash(&mut h);
+            for v in data.iter().step_by((data.len() / 61).max(1)) {
+                v.to_bits().hash(&mut h);
+            }
+        }
+    }
+    let grid = |g: Option<(&[u8], f64)>| g.map(|(g, k)| (std::ptr::from_ref(g).cast::<u8>() as usize, g.len(), k.to_bits()));
+    (grid(p.shadow), grid(p.sky), p.fill.to_bits(), p.terrain_type.to_bits(), p.cell.0.to_bits(), p.cell.1.to_bits()).hash(&mut h);
+    p.relief.map(|(a, b, c)| (a.to_bits(), b.to_bits(), c.to_bits())).hash(&mut h);
+    p.water.as_ref().map(|w| std::ptr::from_ref(w.water) as usize).hash(&mut h);
+    p.smoothed.as_ref().map(|s| std::sync::Arc::as_ptr(s) as usize).hash(&mut h);
+    format!("{:?} {:?} {:?} {:?}", p.mask, p.rock, p.flats.as_ref().map(|f| f.flats), p.east_north).hash(&mut h);
+    h.finish()
+}
+
+/// The lights kept for `key` (empty ones, kept from now on, when there are none).
+fn lit_cells(key: u64, r: &Raster) -> std::sync::Arc<LitCells> {
+    static KEPT: std::sync::Mutex<Vec<std::sync::Arc<LitCells>>> = std::sync::Mutex::new(Vec::new());
+    let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(i) = kept.iter().position(|l| l.key == key) {
+        let l = kept.remove(i);
+        kept.push(std::sync::Arc::clone(&l));
+        return l;
+    }
+    let n = r.width as usize * r.height as usize;
+    let l = std::sync::Arc::new(LitCells { key, cells: (0..n).map(|_| std::sync::atomic::AtomicU64::new(UNLIT)).collect() });
+    kept.push(std::sync::Arc::clone(&l));
+    while kept.len() > KEPT_LIGHTS {
+        kept.remove(0);
+    }
+    l
+}
+
+/// `metres` to the nearest eighth of a power of two: smoothing that moves a little with the view
+/// stays the same, so what is kept for it is used again.
+fn stepped(metres: f64) -> f64 {
+    if metres.is_finite() && metres > 0.0 { ((metres.log2() * 8.0).round() / 8.0).exp2() } else { metres }
+}
+
+/// The whole raster smoothed by `metres`, kept for the frames that follow (the last few).
+fn kept_smoothed(metres: f64, r: &Raster, mask: &RasterMask, band: usize, wrap_width: Option<i64>) -> std::sync::Arc<Smoothed> {
+    type Kept = Vec<((usize, u32, u32, usize, u64, String), std::sync::Arc<Smoothed>)>;
+    static KEPT: std::sync::Mutex<Kept> = std::sync::Mutex::new(Vec::new());
+    let data = r.bands.get(band).map_or(0, |b| std::ptr::from_ref(b.data.as_slice()).cast::<f32>() as usize);
+    let key = (data, r.width, r.height, band, metres.to_bits(), format!("{mask:?}"));
+    let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, s)) = kept.iter().find(|(k, _)| *k == key) {
+        return std::sync::Arc::clone(s);
+    }
+    let whole = [Some((0.0, 0.0)), Some((f64::from(r.width), f64::from(r.height)))];
+    let s = std::sync::Arc::new(Smoothed::new(metres, r, mask, band, wrap_width, &whole));
+    kept.push((key, std::sync::Arc::clone(&s)));
+    while kept.len() > KEPT_LIGHTS {
+        kept.remove(0);
+    }
+    s
 }
 
 /// The four cells' lights of [`Pass1::quad_lights`] blended bilinearly at `(fx, fy)` (0 to 1)
