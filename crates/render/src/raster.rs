@@ -1939,7 +1939,7 @@ fn lights_key(p: &Pass1<'_>) -> u64 {
     p.smoothed
         .as_ref()
         .map(|s| {
-            let mut k = 0x51_7cc1_b727_220a_95u64 ^ s.heights.len() as u64;
+            let mut k = 0x517c_c1b7_2722_0a95_u64 ^ s.heights.len() as u64;
             for v in s.heights.iter().step_by((s.heights.len() / 4096).max(1)) {
                 k = (k ^ v.to_bits()).wrapping_mul(0x0100_0000_01b3).rotate_left(29);
             }
