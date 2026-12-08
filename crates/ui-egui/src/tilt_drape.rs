@@ -797,7 +797,10 @@ fn block_drape(map: &Map, cam: &Camera, band: &Band, cells: usize) -> Option<Blo
     let walls = if b.walls_stand(&g) {
         let units = |m: Coord, h: f64| h / g.per_unit(m);
         let top = |m: Coord| g.height(m).map_or(0.0, |h| units(m, h));
-        b.sides(step).into_iter().map(|(a, z)| Wall { a, z, top: (top(a), top(z)), base: (units(a, b.base), units(z, b.base)) }).collect()
+        b.wall_line(step)
+            .into_iter()
+            .map(|(a, z)| Wall { a, z, top: (top(a), top(z)), base: (units(a, b.base), units(z, b.base)) })
+            .collect()
     } else {
         Vec::new()
     };

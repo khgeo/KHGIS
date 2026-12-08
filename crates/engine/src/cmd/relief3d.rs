@@ -523,7 +523,7 @@ mod tests {
         assert!(block.holds(mid));
         assert!(!block.holds(rustgis_geom::Coord::new(block.x0 + 1.0, block.y0 + 1.0)), "the box's corner is off the outline");
         let step = (block.x1 - block.x0) / 100.0;
-        let sides = block.sides(step);
+        let sides = block.wall_line(step);
         assert!(sides.len() >= 60 && sides.iter().all(|(a, z)| (z.x - a.x).hypot(z.y - a.y) <= step * 1.001));
         // Anticlockwise: the ground on each side's left.
         let area2: f64 = sides.iter().map(|(a, z)| a.x * z.y - z.x * a.y).sum();

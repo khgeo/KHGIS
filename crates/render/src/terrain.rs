@@ -143,10 +143,10 @@ impl Block {
         }
     }
 
-    /// The block's sides, where its walls stand (Web Mercator, each with the block's ground on its
+    /// The line its walls stand along (Web Mercator, each with the block's ground on its
     /// left: round an outline's polygons anticlockwise, round its holes clockwise), cut into
     /// pieces at most `step` long: what a picture of the block draws its walls along.
-    pub fn sides(&self, step: f64) -> Vec<(Coord, Coord)> {
+    pub fn wall_line(&self, step: f64) -> Vec<(Coord, Coord)> {
         let mut raw: Vec<(Coord, Coord)> = Vec::new();
         match (&self.outline, self.circle) {
             (Some(o), _) => raw.extend(o.sides().iter().map(|s| (s.a, s.z))),
