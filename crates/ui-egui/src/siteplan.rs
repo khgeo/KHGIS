@@ -555,7 +555,7 @@ fn live_outline(app: &RustGisApp) -> Option<Vec<Vec<Vec<Coord>>>> {
             if d.layer != site.id {
                 return None;
             }
-            let g = site.dataset.features.get(d.row)?.geometry.as_ref()?;
+            let g = site.dataset.features.row(d.row)?.geometry()?;
             let g = site.dataset.geometry_to_lonlat(g).ok()?;
             let at = d.lonlat(app)?;
             let moved = if d.insert { g.insert_vertex(d.vertex, at)? } else { g.move_vertex(d.vertex, at)? };
@@ -640,8 +640,7 @@ struct Scene {
     ppm: f32,
     /// A metre straight up, on the screen: the toy look's lift.
     up: egui::Vec2,
-    /// The site's middle (longitude/latitude) and metres a degree there.
-    mid: Coord,
+    /// Metres a degree of longitude and of latitude round the site.
     kx: f64,
     ky: f64,
     rect: Rect,
@@ -659,7 +658,7 @@ impl Scene {
         // Tilted, a metre up is foreshortened as the camera looks down.
         let pitch = app.session.map().camera.pitch.to_radians() as f32;
         let up = vec2(0.0, -ppm * (0.7 * pitch.cos() + 0.95 * pitch.sin()).clamp(0.35, 1.0));
-        (ppm.is_finite() && ppm > 0.0).then_some(Scene { ppm, up, mid, kx, ky, rect })
+        (ppm.is_finite() && ppm > 0.0).then_some(Scene { ppm, up, kx, ky, rect })
     }
 
     /// The point `dx`, `dy` metres east and north of `c`.
