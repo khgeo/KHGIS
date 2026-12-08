@@ -34,6 +34,9 @@ const CELLS: usize = 16;
 /// `render::terrain::CELLS`, kept coarse because the mesh is laid out every frame (the settled
 /// frame's is finer, `render::terrain::settled_grid`).
 const TERRAIN_CELLS: usize = render::terrain::CELLS;
+/// Mesh cells along each side of the one band holding a block diagram's whole box
+/// (`render::block_band`): it stands for all the view's bands, so finer.
+const BLOCK_CELLS: usize = 3 * TERRAIN_CELLS;
 
 struct Drape {
     key: DrapeKey,
@@ -50,6 +53,8 @@ struct Drape {
     shapes: Vec<ExtrudedShape>,
     /// The point markers standing upright.
     markers: Vec<UprightMarker>,
+    /// It holds a block diagram's whole box: it covers the view however the view moves.
+    whole: bool,
 }
 
 /// A drape drawn, its pictures not yet textures.
@@ -65,6 +70,7 @@ struct Drawn {
     shapes: Vec<ExtrudedShape>,
     markers: Vec<UprightMarker>,
     archives: render::ArchiveRevision,
+    whole: bool,
 }
 
 /// The drape of the moving tilted map, kept between frames while the map doesn't change.
@@ -227,8 +233,8 @@ impl TiltDrape {
                 (p.band, tex)
             })
             .collect();
-        let Drawn { key, ppp, camera, tiles, built, relief, shapes, markers, .. } = drawn;
-        self.drape = Some(Drape { key, ppp, res: camera.res, tiles, built, bands, relief, shapes, markers });
+        let Drawn { key, ppp, camera, tiles, built, relief, shapes, markers, whole, .. } = drawn;
+        self.drape = Some(Drape { key, ppp, res: camera.res, tiles, built, bands, relief, shapes, markers, whole });
     }
 
     /// Shows the drape a worker finished for this map change (`key`, at `drape_ppp`), and lets
@@ -264,7 +270,7 @@ impl TiltDrape {
                 && d.ppp == drape_ppp
                 && cam.res * MAX_ZOOM_IN >= d.res
                 && (d.tiles == tiles || time - d.built < TILE_REFRESH)
-                && covers(cam, w, h, &d.bands)
+                && (d.whole || covers(cam, w, h, &d.bands))
         })
     }
 
@@ -642,6 +648,7 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
     let patches = render::render_tilt_drape(map, view, MARGIN, max_side);
     // What its bands approximated, for the map view to say (Never silent): drawn on a worker.
     relay.hand_over();
+    let whole = patches.len() == 1 && patches.iter().all(|p| p.whole);
     if patches.is_empty() {
         return Drawn {
             key,
@@ -654,6 +661,7 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
             shapes: Vec::new(),
             markers: Vec::new(),
             archives,
+            whole,
         };
     }
     // A turned flat map's band is a square over the circle round the view: what stands on it is
@@ -666,7 +674,7 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
     let markers = render::upright_markers(map, &reach, MARGIN);
     // The ground's height under each vertex, read once.
     let relief = render::terrain::Ground::of(map, &cam).map(|g| {
-        let n = TERRAIN_CELLS;
+        let n = if whole { BLOCK_CELLS } else { TERRAIN_CELLS };
         let heights = patches
             .iter()
             .map(|p| {
@@ -682,7 +690,7 @@ fn draw(map: &mut Map, view: &View, max_side: u32, key: DrapeKey, tiles: u64, ti
             .collect();
         (n, heights)
     });
-    Drawn { key, ppp, camera: cam, tiles, built: time, patches, relief, shapes, markers, archives }
+    Drawn { key, ppp, camera: cam, tiles, built: time, patches, relief, shapes, markers, archives, whole }
 }
 
 /// Adds a convex polygon (screen points, `None` where one couldn't be placed) to `mesh` as a fan
@@ -1239,6 +1247,7 @@ mod tests {
             shapes: Vec::new(),
             markers: Vec::new(),
             archives: Default::default(),
+            whole: false,
         }
     }
 

@@ -446,18 +446,12 @@ mod tests {
         assert!(is_dem_name("Cambodia_SRTM_DEM_30m") && !is_dem_name("LULC 2023"));
     }
 
-    /// Where a 3D relief's frames spend their time, for a commune-sized DEM at 12 m (about the
-    /// RS Lab's Chieb): the settled frame, the moving drape, and the settled frame again once its
-    /// cast shadows have landed. Run by hand with RUSTGIS_FRAME_TIMES=1 (and RAYON_NUM_THREADS=1
-    /// for the browser's one thread); it asserts nothing.
-    #[test]
-    #[ignore = "a timing run, by hand"]
-    fn relief3d_frame_times() {
+    /// A 3D relief of a commune-like `w` × `h` DEM at 12 m (mountains along the north, a plain to
+    /// the south) and its land cover, cut to an irregular outline.
+    fn relief_session(w: u32, h: u32) -> Session {
         use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
-        use std::time::Instant;
         let mut s = Session::new(crate::Project::default());
-        let (w, h) = (1800u32, 1400u32);
-        let step = 0.000_108;
+        let step = 0.000_108 * 1800.0 / f64::from(w);
         let gt = GeoTransform { origin_x: 104.55, origin_y: 12.35, pixel_width: step, pixel_height: -step };
         let mut dem = Vec::with_capacity((w * h) as usize);
         let mut lc = Vec::with_capacity((w * h) as usize);
@@ -497,6 +491,42 @@ mod tests {
         let gj = json!({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [ring]}}]});
         s.run("layer.addDataText", &json!({"fileName": "aoi.geojson", "name": "AOI_Chieb", "text": gj.to_string()})).unwrap();
         s.run("map.relief3d", &json!({"dem": "DEM_all_Chieb", "layer": "WorldCover", "area": "AOI_Chieb", "bearing": -41.6})).unwrap();
+        s
+    }
+
+    /// While a 3D relief turns, tilts or pans, its moving drape is one picture of the whole block:
+    /// it covers every view of it, so it isn't drawn again a few degrees into a turn.
+    #[test]
+    fn a_3d_reliefs_moving_drape_holds_the_whole_block() {
+        let mut s = relief_session(240, 190);
+        let cam = s.map().camera;
+        let view = |bearing: f64, pitch: f64| crate::render::View {
+            width: 1200.0,
+            height: 800.0,
+            pixels_per_point: 1.0,
+            camera: rustgis_map::Camera { bearing, pitch, ..cam },
+            sky: true,
+        };
+        let band = crate::render::block_band(s.map(), &view(-41.6, cam.pitch), 4096.0).expect("a block's band");
+        let turned = crate::render::block_band(s.map(), &view(120.0, 30.0), 4096.0).expect("still the block's band");
+        assert_eq!(band.camera.center, turned.camera.center, "the same box however the view turns");
+        assert!(band.width <= 2048.0 && band.height <= 2048.0 && band.camera.bearing == 0.0);
+        let patches = crate::render::render_tilt_drape(s.map_mut(), &view(-41.6, cam.pitch), 0.3, 4096);
+        assert_eq!(patches.len(), 1);
+        assert!(patches[0].whole);
+        // Flat, there's no block to hold.
+        assert!(crate::render::block_band(s.map(), &view(0.0, 0.0), 4096.0).is_none());
+    }
+
+    /// Where a 3D relief's frames spend their time, for a commune-sized DEM at 12 m (about the
+    /// RS Lab's Chieb): the settled frame, the moving drape, and the settled frame again once its
+    /// cast shadows have landed. Run by hand with RUSTGIS_FRAME_TIMES=1 (and RAYON_NUM_THREADS=1
+    /// for the browser's one thread); it asserts nothing.
+    #[test]
+    #[ignore = "a timing run, by hand"]
+    fn relief3d_frame_times() {
+        use std::time::Instant;
+        let mut s = relief_session(1800, 1400);
         let cam = s.map().camera;
         let view = |bearing: f64| crate::render::View {
             width: 1400.0,

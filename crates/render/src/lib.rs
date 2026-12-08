@@ -8680,6 +8680,55 @@ pub struct TiltPatch {
     pub pixmap: Pixmap,
     /// The flat, north-up camera and size (logical points) it was drawn for.
     pub band: rustgis_map::camera::Band,
+    /// It holds a block diagram's whole box ([`block_band`]): all the ground there is, however
+    /// the view turns, tilts or pans, until it zooms in past it.
+    pub whole: bool,
+}
+
+/// The most pixels along a side of the one band a block diagram's moving drape draws its whole
+/// box in ([`block_band`]).
+const MAX_BLOCK_BAND_PX: f64 = 2048.0;
+
+/// The one band holding a tilted block diagram's whole box (#1914), flat and north up, for the
+/// moving drape: as fine as half the view's resolution (the near ground needs more), at most
+/// `max_side` pixels (and [`MAX_BLOCK_BAND_PX`]) a side. Laid over the ground, it shows the block
+/// from every side as the view turns and tilts, never drawn again until the view zooms in past
+/// it, where the view's own bands were drawn again a few degrees into a turn. `None` without a
+/// block, or for a box too big for a picture as fine as the view (a country's at street level).
+pub fn block_band(map: &Map, view: &View, max_side: f64) -> Option<rustgis_map::camera::Band> {
+    let cam = view.camera;
+    if cam.pitch == 0.0 {
+        return None;
+    }
+    let ground = terrain::Ground::of(map, &cam)?;
+    let b = ground.block(map)?;
+    let (bw, bh) = (b.x1 - b.x0, b.y1 - b.y0);
+    if !(bw > 0.0 && bh > 0.0 && cam.res > 0.0) {
+        return None;
+    }
+    let side = max_side.min(MAX_BLOCK_BAND_PX).max(64.0);
+    let res = (cam.res / 2.0).max(bw.max(bh) / side);
+    // Coarser than the view itself: too big a box for one picture.
+    if res > cam.res * 1.01 {
+        return None;
+    }
+    let (width, height) = ((bw / res).ceil().max(1.0), (bh / res).ceil().max(1.0));
+    let camera = rustgis_map::Camera {
+        center: Coord::new((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0),
+        res,
+        bearing: 0.0,
+        pitch: 0.0,
+        isometric: false,
+    };
+    let e = camera.extent(width, height);
+    Some(rustgis_map::camera::Band {
+        camera,
+        width,
+        height,
+        depth: (0.0, f64::INFINITY),
+        depth_per_unit: 0.0,
+        ground: [Coord::new(e.min_x, e.max_y), Coord::new(e.max_x, e.max_y), Coord::new(e.max_x, e.min_y), Coord::new(e.min_x, e.min_y)],
+    })
 }
 
 /// Draws the bands of a tilted view ([`Camera::tilt_bands`]) flat, each grown by `margin` (a
@@ -8703,9 +8752,13 @@ fn render_tilt_drape_drawn(map: &mut Map, view: &View, margin: f64, max_side: u3
     // A flat turned view moves on its band only as it turns: no room for panning, whose picture
     // a service drawing one picture of the view would be asked for again, larger.
     let margin = if margin.is_finite() && turned.is_none() { margin.clamp(0.0, 2.0) } else { 0.0 };
-    let bands = match turned {
-        Some(band) => vec![band],
-        None => cam.tilt_bands(view.width, view.height),
+    // A block diagram's whole box, in one band (see `block_band`).
+    let block = turned.is_none().then(|| block_band(map, view, max_side / ppp)).flatten();
+    let margin = if block.is_some() { 0.0 } else { margin };
+    let whole = block.is_some();
+    let bands = match (turned, block) {
+        (Some(band), _) | (None, Some(band)) => vec![band],
+        (None, None) => cam.tilt_bands(view.width, view.height),
     };
     sync_tilted(map, view, &bands, false, &Env::default());
     let (display, lock) = (map.label_display, map.label_lock.take());
@@ -8740,6 +8793,7 @@ fn render_tilt_drape_drawn(map: &mut Map, view: &View, margin: f64, max_side: u3
                     depth_per_unit: b.depth_per_unit,
                     ground: b.ground,
                 },
+                whole,
             });
         }
     }
