@@ -946,7 +946,7 @@ fn planet_basemaps(ui: &mut Ui, app: &mut RustGisApp) {
 /// KHGIS's own map styles (`map.styleBasemap`): a thumbnail each, and the light and language of
 /// the one showing.
 fn map_styles(ui: &mut Ui, app: &mut RustGisApp, t: &Tokens) {
-    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS, STYLES};
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS};
     ui.add_space(6.0);
     ui.separator();
     ui.label(egui::RichText::new(tl!("KHGIS Map Styles")).font(semibold(12.5)));
@@ -954,7 +954,7 @@ fn map_styles(ui: &mut Ui, app: &mut RustGisApp, t: &Tokens) {
     let showing = app.session.map().tiles.iter().find(|l| !l.overlay && l.draws()).and_then(|l| khgis_styles::parse(&l.url));
     let rgb = |c: [u8; 3]| egui::Color32::from_rgb(c[0], c[1], c[2]);
     egui::Grid::new("khgis-map-styles").spacing(vec2(6.0, 6.0)).show(ui, |ui| {
-        for (i, (id, name, _, about)) in STYLES.into_iter().enumerate() {
+        for (i, (id, name, _, about)) in khgis_styles::listed().enumerate() {
             let sel = showing.is_some_and(|s| s.0 == id);
             let light = if sel { showing.and_then(|s| s.1) } else { None };
             let [land, water, road, text] = khgis_styles::swatch(id, light);
@@ -994,6 +994,11 @@ fn map_styles(ui: &mut Ui, app: &mut RustGisApp, t: &Tokens) {
                     if ui.selectable_label(now == l, tl!(name)).clicked() && now != l {
                         let _ = app.run("map.styleBasemap", json!({"light": l}));
                     }
+                }
+                let mut shown = app.ui.light_switch != crate::LightSwitch::Hidden;
+                if ui.checkbox(&mut shown, tl!("On the map")).on_hover_text(tl!("Show the light switch beside the north arrow")).changed() {
+                    app.ui.light_switch = if shown { crate::LightSwitch::Folded } else { crate::LightSwitch::Hidden };
+                    app.save_pref("light_switch", app.ui.light_switch.pref());
                 }
             });
         }
@@ -4500,7 +4505,7 @@ fn start_project_menu(app: &mut RustGisApp, ui: &mut Ui) {
 /// Settings › Start-up › Basemap: a KHGIS map style, a drawn basemap, the map's now, or the start
 /// project's own.
 fn start_basemap_menu(app: &mut RustGisApp, ui: &mut Ui) {
-    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, STYLES};
+    use rustgis_engine::render::rustgis_tiles::khgis_styles;
     let saved = app.ui.start_basemap.clone();
     let style = saved.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).map(str::to_string);
     let current = match (&saved, &style) {
@@ -4517,7 +4522,7 @@ fn start_basemap_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let label = format!("{}\n{current}", tl!("Basemap"));
     big_menu(ui, app, "basemap", &label, "The basemap the map opens with.", move |ui, app| {
         let parsed = style.as_deref().and_then(khgis_styles::parse);
-        for (id, name, lights, _) in STYLES {
+        for (id, name, lights, _) in khgis_styles::listed() {
             let on = parsed.is_some_and(|s| s.0 == id);
             if ui.add(egui::Button::selectable(on, tl!(name))).clicked() {
                 let light = lights.then(|| parsed.and_then(|s| s.1).unwrap_or("day"));

@@ -29,6 +29,15 @@ pub const STYLES: [(&str, &str, bool, &str); 10] = [
     ("navigation-night", "Navigation Night", false, "Roads first, dark for night"),
 ];
 
+/// The styles the menus and galleries offer: Standard and Streets. The others still draw a map
+/// that names them (a saved project's, a script's), but are not offered.
+pub const LISTED: [&str; 2] = ["standard", "streets"];
+
+/// The offered styles, as [`STYLES`] gives them.
+pub fn listed() -> impl Iterator<Item = (&'static str, &'static str, bool, &'static str)> {
+    STYLES.into_iter().filter(|s| LISTED.contains(&s.0))
+}
+
 /// The light presets: id and name.
 pub const LIGHTS: [(&str, &str); 4] = [("dawn", "Dawn"), ("day", "Day"), ("dusk", "Dusk"), ("night", "Night")];
 

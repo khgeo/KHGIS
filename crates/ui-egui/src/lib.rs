@@ -1196,6 +1196,10 @@ pub struct UiState {
     /// Whether raster tiles and single pictures are fetched for a HiDPI display's own pixels
     /// (#2390): on unless turned off.
     pub sharp_tiles: bool,
+    /// The map's sources at its bottom right: shown, or folded to an ⓘ button (pref `map_info`).
+    pub map_info: bool,
+    /// The Dawn, Day, Dusk and Night switch on the map (pref `light_switch`).
+    pub light_switch: LightSwitch,
     /// Key combinations the native menu bar keeps for itself (macOS: Quit, Close Window, Hide…):
     /// a shortcut on one would never reach the app, so the shortcut editor refuses them, except
     /// their own commands in `forwarded_shortcuts`.
@@ -1457,6 +1461,34 @@ pub struct UiState {
     pub symbology_pending: Option<PendingUniqueSymbology>,
 }
 
+/// How the map shows the KHGIS map styles' light switch (Dawn, Day, Dusk, Night).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LightSwitch {
+    /// All four lights beside the north arrow.
+    Open,
+    /// One button naming the light; a click opens the four.
+    Folded,
+    /// Not on the map (the basemap menus still change the light).
+    Hidden,
+}
+
+impl LightSwitch {
+    pub fn from_pref(v: &str) -> Self {
+        match v.trim() {
+            "open" => LightSwitch::Open,
+            "off" | "hidden" => LightSwitch::Hidden,
+            _ => LightSwitch::Folded,
+        }
+    }
+    pub fn pref(self) -> &'static str {
+        match self {
+            LightSwitch::Open => "open",
+            LightSwitch::Folded => "folded",
+            LightSwitch::Hidden => "off",
+        }
+    }
+}
+
 impl UiState {
     /// Opens right pane `pane` as a tab (after the others, if it isn't one yet) and shows it.
     pub fn open_right(&mut self, pane: RightPane) {
@@ -1517,6 +1549,8 @@ impl Default for UiState {
             ask_layers: true,
             download_grids: false,
             sharp_tiles: true,
+            map_info: true,
+            light_switch: LightSwitch::Folded,
             reserved_shortcuts: Vec::new(),
             forwarded_shortcuts: Vec::new(),
             choosing: Vec::new(),
@@ -2303,6 +2337,13 @@ impl RustGisApp {
         self.session.tidy_new_layer_names = pref("tidy_layer_names");
         self.ui.sharp_tiles = self.services.load_pref.as_ref().and_then(|load| load("sharp_tiles")).is_none_or(|v| v != "off");
         rustgis_engine::render::rustgis_tiles::template::set_sharp(self.ui.sharp_tiles);
+        self.ui.map_info = self.services.load_pref.as_ref().and_then(|load| load("map_info")).is_none_or(|v| v != "off");
+        self.ui.light_switch = self
+            .services
+            .load_pref
+            .as_ref()
+            .and_then(|load| load("light_switch"))
+            .map_or(LightSwitch::Folded, |v| LightSwitch::from_pref(&v));
         // A stored projection this version can't use means Web Mercator.
         if let Some(code) = self.services.load_pref.as_ref().and_then(|load| load("start_projection"))
             && let Ok(p) = rustgis_engine::map::Projection::from_code(&code)
