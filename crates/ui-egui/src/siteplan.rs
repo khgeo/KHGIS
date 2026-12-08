@@ -751,11 +751,22 @@ fn screen_area(pts: &[Pos2]) -> f32 {
     (0..n).map(|i| pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y).sum::<f32>().abs() / 2.0
 }
 
-/// A convex polygon, left out when it is seen edge on: a sliver's anti-aliased edges would
-/// throw long spikes.
+/// A convex polygon as a plain mesh with its edges as segments, left out when it is seen edge
+/// on. (A feathered polygon's sharp corners throw long spikes when it is a sliver.)
 fn convex(p: &egui::Painter, pts: Vec<Pos2>, fill: Color32, stroke: Stroke) {
-    if pts.len() >= 3 && screen_area(&pts) >= 0.75 {
-        p.add(egui::Shape::convex_polygon(pts, fill, stroke));
+    if pts.len() < 3 || screen_area(&pts) < 0.5 {
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    for q in &pts {
+        mesh.colored_vertex(*q, fill);
+    }
+    for k in 1..pts.len() as u32 - 1 {
+        mesh.add_triangle(0, k, k + 1);
+    }
+    p.add(egui::Shape::mesh(mesh));
+    if stroke.width > 0.0 {
+        ring_edges(p, &pts, stroke);
     }
 }
 
