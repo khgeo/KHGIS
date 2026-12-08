@@ -6136,3 +6136,55 @@ fn by_coordinates_wraps_the_longitude_past_the_antimeridian() {
     h.step();
     assert_eq!(h.state().dialogs.open, None, "{:?}", h.state().dialogs.error);
 }
+
+/// A class's Symbol Settings (its "…" button in Layer Styling) stay open while its own lists and
+/// colour picker are used: a fill style picked from its list, and a stroke colour typed as a code
+/// into the picker, both reach the class.
+#[test]
+fn a_class_symbol_settings_keep_open_for_their_lists_and_colour_codes() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness();
+    h.state_mut().run("layer.select", json!({"layer": "Countries"})).unwrap();
+    h.state_mut().run("layer.symbology", json!({"type": "unique", "field": "continent"})).unwrap();
+    h.state_mut().run("ui.pane.symbology", json!(null)).unwrap();
+    h.run_steps(6);
+    h.get_all_by_label("…").next().unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Symbol settings").is_some(), "open");
+    // Its fill style list: open it, pick a hatch.
+    h.get_all_by_label("Fill style").find(|n| n.accesskit_node().role() == Role::ComboBox).unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Symbol settings").is_some(), "still open with its list open");
+    h.get_by_label("Diagonal X").click();
+    h.run_steps(3);
+    let unique = |h: &egui_kittest::Harness<'_, RustGisApp>| {
+        let l = h.state().session.map().layer_by_name("Countries").unwrap();
+        match &l.renderer {
+            rustgis_engine::map::Renderer::Unique { class_fills, classes, .. } => (
+                class_fills.len(),
+                classes.iter().map(|c| c.1.stroke).filter(|s| *s == rustgis_engine::map::Rgba::rgb(0xC0, 0x39, 0x2B)).count(),
+            ),
+            _ => (0, 0),
+        }
+    };
+    assert_eq!(unique(&h).0, 1, "the class has its hatch");
+    // Its stroke colour: the picker opens over the settings, which stay, and a code typed into
+    // the picker is the class's outline.
+    if h.query_by_label("Symbol settings").is_none() {
+        h.get_all_by_label("…").next().unwrap().click();
+        h.run_steps(3);
+    }
+    h.get_all_by_role(Role::ColorWell).last().unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Symbol settings").is_some(), "still open with the picker open");
+    h.get_by_label("Code").click();
+    h.run_steps(2);
+    let key = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    h.event(key(egui::Key::A, egui::Modifiers::COMMAND));
+    h.event(egui::Event::Text("#C0392B".into()));
+    h.run_steps(2);
+    h.event(key(egui::Key::Enter, egui::Modifiers::NONE));
+    h.run_steps(4);
+    assert_eq!(unique(&h).1, 1, "one class's outline is the colour typed");
+}

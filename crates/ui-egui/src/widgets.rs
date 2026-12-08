@@ -1001,8 +1001,213 @@ pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
 /// only, and egui's additive colour is a premultiplied one with zero alpha, which unmultiplies to
 /// transparent black (`to_srgba_unmultiplied`): picking it made the symbol disappear.
 pub fn color_button(ui: &mut Ui, color: &mut egui::Color32) -> Response {
-    egui::color_picker::color_edit_button_srgba(ui, color, egui::color_picker::Alpha::OnlyBlend)
+    let id = ui.next_auto_id().with("color_button");
+    let kept = ui.data(|d| d.get_temp::<(egui::Color32, egui::ecolor::Hsva)>(id)).filter(|(c, _)| c == color);
+    let mut hsva = kept.map_or_else(|| egui::ecolor::Hsva::from(*color), |(_, h)| h);
+    let resp = edit_button_hsva(ui, &mut hsva);
+    *color = egui::Color32::from(hsva);
+    ui.data_mut(|d| d.insert_temp(id, (*color, hsva)));
+    resp
 }
+
+/// egui's colour button and picker, with the colour's code under the picker: shown as `#RRGGBB`
+/// (`#RRGGBBAA` when see-through), and a code typed or pasted there (hex, `rgb()`, `rgba()`,
+/// `hsl()` or a CSS colour name) taken on Enter. The popup is named as egui names it
+/// (`auto_id_with("popup")`), so code asking whether it is open finds it.
+fn edit_button_hsva(ui: &mut Ui, hsva: &mut egui::ecolor::Hsva) -> Response {
+    use egui::color_picker::{Alpha, color_picker_hsva_2d, show_color_at};
+    let popup_id = ui.auto_id_with("popup");
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    let size = ui.spacing().interact_size;
+    let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
+    // Named as egui names its colour buttons, so what looks them up finds them.
+    let [r, g, b, a] = hsva.to_srgba_unmultiplied();
+    resp.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), "Color");
+        info.current_text_value = Some(format!("#{r:02x}{g:02x}{b:02x}{a:02x}"));
+        info
+    });
+    if ui.is_rect_visible(rect) {
+        let visuals = if open { &ui.visuals().widgets.open } else { ui.style().interact(&resp) };
+        let r = rect.expand(visuals.expansion);
+        show_color_at(ui.painter(), egui::Color32::from(*hsva), r);
+        let radius = visuals.corner_radius.at_most(2);
+        ui.painter().rect_stroke(r, radius, (2.0, visuals.bg_fill), egui::StrokeKind::Inside);
+    }
+    let resp_for_popup = resp.clone();
+    let mut changed = false;
+    egui::Popup::menu(&resp_for_popup).id(popup_id).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.spacing_mut().slider_width = 275.0;
+        if color_picker_hsva_2d(ui, hsva, Alpha::OnlyBlend) {
+            changed = true;
+        }
+        // The colour's code, to read, copy or type.
+        let text_id = popup_id.with("code");
+        ui.horizontal(|ui| {
+            let label = ui.label(tl!("Code"));
+            let editing = ui.memory(|m| m.has_focus(text_id));
+            let mut text =
+                if editing { ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| code_of(*hsva)) } else { code_of(*hsva) };
+            let edit = ui
+                .add(egui::TextEdit::singleline(&mut text).id(text_id).desired_width(120.0).font(egui::TextStyle::Monospace))
+                .labelled_by(label.id);
+            let typed = edit.has_focus() || edit.lost_focus();
+            if typed {
+                ui.data_mut(|d| d.insert_temp(text_id, text.clone()));
+            }
+            let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if enter {
+                match parse_css_color(&text) {
+                    Some(c) => {
+                        let mut h = egui::ecolor::Hsva::from_srgba_unmultiplied(c.0);
+                        h.a = f32::from(c.a()) / 255.0;
+                        *hsva = h;
+                        changed = true;
+                    }
+                    None => {
+                        edit.clone().on_hover_text(tl!("Not a colour: use #RRGGBB, rgb(…), hsl(…) or a CSS name"));
+                    }
+                }
+            }
+            if ui.button("📋").on_hover_text(tl!("Copy the colour's code")).clicked() {
+                ui.copy_text(code_of(*hsva));
+            }
+            if ui.small_button("CSS").on_hover_text(tl!("Copy it as CSS: rgb(…) or rgba(…)")).clicked() {
+                ui.copy_text(css_of(*hsva));
+            }
+        });
+    });
+    if changed {
+        resp.mark_changed();
+    }
+    resp
+}
+
+/// `#RRGGBB`, or `#RRGGBBAA` when the colour is see-through.
+fn code_of(hsva: egui::ecolor::Hsva) -> String {
+    rustgis_engine::map::Rgba(hsva.to_srgba_unmultiplied()).hex()
+}
+
+/// The colour as CSS writes it: `rgb(r, g, b)`, or `rgba(r, g, b, a)` when see-through.
+fn css_of(hsva: egui::ecolor::Hsva) -> String {
+    let [r, g, b, a] = hsva.to_srgba_unmultiplied();
+    if a == 255 { format!("rgb({r}, {g}, {b})") } else { format!("rgba({r}, {g}, {b}, {:.2})", f32::from(a) / 255.0) }
+}
+
+/// A colour as CSS and colour pickers write it: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` (the `#`
+/// optional), `rgb(r, g, b)` / `rgba(r, g, b, a)` (alpha 0–1 or a percentage), `hsl(h, s%, l%)` /
+/// `hsla(…)`, or one of the CSS colour names. `None` for anything else.
+pub fn parse_css_color(text: &str) -> Option<rustgis_engine::map::Rgba> {
+    use rustgis_engine::map::Rgba;
+    let t = text.trim().to_ascii_lowercase();
+    if let Some(name) = CSS_NAMES.iter().find(|(n, _)| *n == t).map(|(_, hex)| *hex) {
+        return Rgba::from_hex(name);
+    }
+    let h = t.trim_start_matches('#');
+    if h.chars().all(|c| c.is_ascii_hexdigit()) && matches!(h.len(), 3 | 4) {
+        let long: String = h.chars().flat_map(|c| [c, c]).collect();
+        return Rgba::from_hex(&long);
+    }
+    if h.chars().all(|c| c.is_ascii_hexdigit()) && matches!(h.len(), 6 | 8) {
+        return Rgba::from_hex(h);
+    }
+    let (f, args) = t.split_once('(')?;
+    let args: Vec<&str> = args.strip_suffix(')')?.split([',', ' ', '/']).map(str::trim).filter(|a| !a.is_empty()).collect();
+    let num = |s: &str| s.trim_end_matches('%').parse::<f64>().ok().filter(|v| v.is_finite());
+    let alpha = |s: Option<&&str>| -> Option<u8> {
+        match s {
+            None => Some(255),
+            Some(a) if a.ends_with('%') => Some((num(a)? / 100.0 * 255.0).round().clamp(0.0, 255.0) as u8),
+            Some(a) => Some((num(a)? * 255.0).round().clamp(0.0, 255.0) as u8),
+        }
+    };
+    match f.trim() {
+        "rgb" | "rgba" if args.len() >= 3 => {
+            let c = |s: &str| -> Option<u8> {
+                let v = num(s)?;
+                Some((if s.ends_with('%') { v / 100.0 * 255.0 } else { v }).round().clamp(0.0, 255.0) as u8)
+            };
+            Some(Rgba::new(c(args[0])?, c(args[1])?, c(args[2])?, alpha(args.get(3))?))
+        }
+        "hsl" | "hsla" if args.len() >= 3 => {
+            let (hh, ss, ll) = (num(args[0])?.rem_euclid(360.0) / 360.0, num(args[1])? / 100.0, num(args[2])? / 100.0);
+            let (ss, ll) = (ss.clamp(0.0, 1.0), ll.clamp(0.0, 1.0));
+            let q = if ll < 0.5 { ll * (1.0 + ss) } else { ll + ss - ll * ss };
+            let p = 2.0 * ll - q;
+            let ch = |t: f64| {
+                let t = t.rem_euclid(1.0);
+                let v = if t < 1.0 / 6.0 {
+                    p + (q - p) * 6.0 * t
+                } else if t < 0.5 {
+                    q
+                } else if t < 2.0 / 3.0 {
+                    p + (q - p) * (2.0 / 3.0 - t) * 6.0
+                } else {
+                    p
+                };
+                (v * 255.0).round().clamp(0.0, 255.0) as u8
+            };
+            Some(Rgba::new(ch(hh + 1.0 / 3.0), ch(hh), ch(hh - 1.0 / 3.0), alpha(args.get(3))?))
+        }
+        _ => None,
+    }
+}
+
+/// The CSS colour names most used, with their codes.
+const CSS_NAMES: &[(&str, &str)] = &[
+    ("black", "000000"),
+    ("white", "FFFFFF"),
+    ("red", "FF0000"),
+    ("green", "008000"),
+    ("lime", "00FF00"),
+    ("blue", "0000FF"),
+    ("yellow", "FFFF00"),
+    ("cyan", "00FFFF"),
+    ("aqua", "00FFFF"),
+    ("magenta", "FF00FF"),
+    ("fuchsia", "FF00FF"),
+    ("gray", "808080"),
+    ("grey", "808080"),
+    ("silver", "C0C0C0"),
+    ("maroon", "800000"),
+    ("olive", "808000"),
+    ("navy", "000080"),
+    ("purple", "800080"),
+    ("teal", "008080"),
+    ("orange", "FFA500"),
+    ("brown", "A52A2A"),
+    ("pink", "FFC0CB"),
+    ("gold", "FFD700"),
+    ("beige", "F5F5DC"),
+    ("tan", "D2B48C"),
+    ("khaki", "F0E68C"),
+    ("coral", "FF7F50"),
+    ("salmon", "FA8072"),
+    ("tomato", "FF6347"),
+    ("crimson", "DC143C"),
+    ("indigo", "4B0082"),
+    ("violet", "EE82EE"),
+    ("lavender", "E6E6FA"),
+    ("turquoise", "40E0D0"),
+    ("skyblue", "87CEEB"),
+    ("steelblue", "4682B4"),
+    ("forestgreen", "228B22"),
+    ("seagreen", "2E8B57"),
+    ("olivedrab", "6B8E23"),
+    ("darkgreen", "006400"),
+    ("darkred", "8B0000"),
+    ("darkblue", "00008B"),
+    ("sienna", "A0522D"),
+    ("chocolate", "D2691E"),
+    ("wheat", "F5DEB3"),
+    ("ivory", "FFFFF0"),
+    ("linen", "FAF0E6"),
+    ("whitesmoke", "F5F5F5"),
+    ("lightgray", "D3D3D3"),
+    ("darkgray", "A9A9A9"),
+    ("dimgray", "696969"),
+    ("transparent", "00000000"),
+];
 
 /// A colour button for a symbol's fill, which may be transparent: its hue survives an opacity of
 /// 0, where `Color32` (and [`color_button`]) loses it. The colour picked, if one was.
@@ -1047,7 +1252,7 @@ pub fn rgba_button(ui: &mut Ui, color: rustgis_engine::map::Rgba) -> (Response, 
     if styles.is_some() {
         ui.ctx().global_style_mut(|style| style.visuals.numeric_color_space = egui::style::NumericColorSpace::Linear);
     }
-    let response = egui::color_picker::color_edit_button_hsva(ui, &mut hsva, egui::color_picker::Alpha::OnlyBlend);
+    let response = edit_button_hsva(ui, &mut hsva);
     if let Some(styles) = styles {
         // The popup's numeric-mode button can change both themes; restore both
         // immediately so no other picker or later frame inherits the override.
@@ -1071,6 +1276,29 @@ pub fn rgba_button(ui: &mut Ui, color: rustgis_engine::map::Rgba) -> (Response, 
 pub fn picked_colour(hsva: egui::ecolor::Hsva, before: egui::ecolor::Hsva, old: rustgis_engine::map::Rgba) -> rustgis_engine::map::Rgba {
     let rgb = rustgis_engine::map::Rgba(hsva.to_srgba_unmultiplied());
     if hsva.to_srgb() != before.to_srgb() { rgb } else { old.with_alpha(rgb.a()) }
+}
+
+#[cfg(test)]
+mod css_color_tests {
+    use super::parse_css_color;
+    use rustgis_engine::map::Rgba;
+
+    #[test]
+    fn colour_codes_read_as_css_writes_them() {
+        assert_eq!(parse_css_color("#8C7B66"), Some(Rgba::rgb(0x8C, 0x7B, 0x66)));
+        assert_eq!(parse_css_color("8c7b66"), Some(Rgba::rgb(0x8C, 0x7B, 0x66)));
+        assert_eq!(parse_css_color("#E8590C33"), Some(Rgba::new(0xE8, 0x59, 0x0C, 0x33)));
+        assert_eq!(parse_css_color("#f0a"), Some(Rgba::rgb(0xFF, 0x00, 0xAA)));
+        assert_eq!(parse_css_color("rgb(46, 139, 87)"), Some(Rgba::rgb(46, 139, 87)));
+        assert_eq!(parse_css_color("rgba(46, 139, 87, 0.5)"), Some(Rgba::new(46, 139, 87, 128)));
+        assert_eq!(parse_css_color("rgb(46 139 87 / 50%)"), Some(Rgba::new(46, 139, 87, 128)));
+        assert_eq!(parse_css_color("hsl(120, 100%, 25%)"), Some(Rgba::rgb(0, 128, 0)));
+        assert_eq!(parse_css_color(" Teal "), Some(Rgba::rgb(0, 128, 128)));
+        assert_eq!(parse_css_color("transparent").map(Rgba::a), Some(0));
+        for junk in ["", "#12", "rgb(1,2)", "nope", "hsl(a,b,c)", "#GGGGGG"] {
+            assert_eq!(parse_css_color(junk), None, "{junk}");
+        }
+    }
 }
 
 #[cfg(test)]

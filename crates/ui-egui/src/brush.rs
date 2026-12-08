@@ -115,7 +115,7 @@ pub(crate) fn of_layer(l: &Layer) -> Option<usize> {
 pub(crate) fn combo(ui: &mut Ui, salt: egui::IdSalt, current: Option<usize>, labelled_by: Option<egui::Id>) -> Option<usize> {
     let shown = current.and_then(|i| BRUSHES.get(i)).map_or_else(|| tl!("Custom (symbol layers)").to_string(), |b| tl!(b).to_string());
     let mut picked = None;
-    let r = egui::ComboBox::from_id_salt(salt).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+    let r = egui::ComboBox::from_id_salt(salt).selected_text(shown).width(150.0).height(420.0).show_ui(ui, |ui| {
         for (i, b) in BRUSHES.iter().enumerate() {
             if ui.selectable_label(current == Some(i), tl!(b)).clicked() && current != Some(i) {
                 picked = Some(i);

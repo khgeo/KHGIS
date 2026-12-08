@@ -237,6 +237,7 @@ Close Others	បិទផ្សេងទៀត
 Close table	បិទតារាង
 Close {name}	បិទ {name}
 Closest	ជិតបំផុត
+Code	កូដ
 Color	ពណ៌
 Color Ramps	ជម្រាលពណ៌
 Color scheme	គម្រោងពណ៌
@@ -275,9 +276,11 @@ Copy As GeoJSON	ចម្លងជា GeoJSON
 Copy as Python	ចម្លងជា Python
 Copy coordinates to the clipboard	ចម្លងកូអរដោនេទៅក្ដារតម្បៀតខ្ទាស់
 Copy Group	ចម្លងក្រុម
+Copy it as CSS: rgb(…) or rgba(…)	ចម្លងជា CSS៖ rgb(…) ឬ rgba(…)
 Copy Layer	ចម្លងស្រទាប់
 Copy Path	ចម្លងផ្លូវឯកសារ
 Copy sign-in link	ចម្លងតំណចូលគណនី
+Copy the colour's code	ចម្លងកូដពណ៌
 Corner radius	កាំជ្រុង
 Corners	ជ្រុង
 Corrections	ការកែតម្រូវ
@@ -791,6 +794,7 @@ NoData	គ្មានទិន្នន័យ
 None	គ្មាន
 North	ជើង
 North\nArrow	ព្រួញ\nទិសខាងជើង
+Not a colour: use #RRGGBB, rgb(…), hsl(…) or a CSS name	មិនមែនជាពណ៌ទេ៖ ប្រើ #RRGGBB, rgb(…), hsl(…) ឬឈ្មោះពណ៌ CSS
 Not loaded	មិនបានផ្ទុក
 Not recognised	មិនស្គាល់
 Not sandboxed	មិនស្ថិតក្នុងប្រអប់សុវត្ថិភាព

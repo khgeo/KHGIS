@@ -6511,10 +6511,10 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     // itself would share the picker's popup).
                     let brush = l.renderer.class_fills(class_ref).ok().and_then(crate::brush::of);
                     let dash = l.draw_extras.class_dashes.get(&rustgis_engine::map::symbology::class_key(class_ref)).copied();
-                    let menu = ui
-                        .menu_button("…", |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type(), brush, dash))
-                        .response
-                        .on_hover_text(tl!("Symbol settings: outline, stroke style and size"));
+                    // Open until a click outside it: its own lists and colour pickers open from it,
+                    // and a menu closing on any click closed with them before a choice was made.
+                    let menu = ui.button("…").on_hover_text(tl!("Symbol settings: outline, stroke style and size"));
+                    symbol_settings_popup(ui, &menu, |ui| class_symbol_menu(app, ui, &with, e.symbol, l.geometry_type(), brush, dash));
                     let response_w = menu.rect.right() - response.rect.left();
                     if qgis {
                         // The symbol column's width, whatever the colour button's.
@@ -6891,6 +6891,39 @@ fn none_line(sym: &Symbol) -> bool {
     sym.stroke_width <= 0.0 || sym.stroke.a() == 0
 }
 
+/// A small Symbol Settings window by `button`, as QGIS's: its own lists and colour pickers open
+/// over it (popups, which egui's menus would close with them), and it closes with its ✕, a second
+/// click on `button`, Escape, or a click outside it and them.
+fn symbol_settings_popup(ui: &mut Ui, button: &egui::Response, content: impl FnOnce(&mut Ui)) {
+    let id = button.id.with("symbol_settings_open");
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if button.clicked() {
+        open = !open;
+    }
+    // A list or picker open from it as this frame began: a click is in that, not outside.
+    let inner_open = egui::Popup::is_any_open(ui.ctx());
+    if open && !inner_open && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        open = false;
+    }
+    let shown = egui::Window::new(tl!("Symbol settings"))
+        .id(id.with("window"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_pos(button.rect.right_top() + vec2(8.0, 0.0))
+        .constrain(true)
+        .show(ui.ctx(), content);
+    if let Some(r) = shown {
+        let rect = r.response.rect;
+        let outside =
+            ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p) && !button.rect.contains(p)));
+        if outside && !inner_open {
+            open = false;
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, open));
+}
+
 /// One class's symbol settings, as QGIS's Symbol Settings: its fill style, outline colour, width,
 /// stroke style (No Line or solid) and a polygon class's own dashes, and a point's size. `with`
 /// makes the class's `layer.classStyle` parameters; `brush` and `dash` are the class's own.
@@ -6903,7 +6936,6 @@ fn class_symbol_menu(
     brush: Option<usize>,
     dash: Option<Dash>,
 ) {
-    ui.label(egui::RichText::new(tl!("Symbol settings")).strong());
     egui::Grid::new("class_symbol_menu").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
         if g == GeometryType::Polygon {
             let input_label = ui.label(tl!("Fill style"));
