@@ -3922,6 +3922,9 @@ impl RustGisApp {
     /// asked for without parameters (`null` or `{}`), opens it. Scripts, the AI Assistant and attached agents run
     /// commands without asking ([`Self::run`]).
     pub fn run_by_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        // New Project, from the menu, the toolbar, a shortcut or Command Search, starts where the
+        // map is, on its basemap: its layers and tools are new.
+        let params = if id == "project.new" { keep_view(params) } else { params };
         if id == "layer.remove" {
             return removeprompt::remove_layers(self, params);
         }
@@ -8697,6 +8700,18 @@ fn han_region_for(
         .unwrap_or(CjkRegion::SimplifiedChinese)
 }
 
+/// `project.new`'s parameters with `keep` (the map's basemap and view) on, unless they say.
+fn keep_view(params: Value) -> Value {
+    match params {
+        Value::Null => json!({"keep": true}),
+        Value::Object(mut o) => {
+            o.entry("keep").or_insert(Value::Bool(true));
+            Value::Object(o)
+        }
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod language_coverage_tests {
     use super::*;
@@ -12481,5 +12496,27 @@ mod datum_grid_setting_tests {
             assert!(!app.ui.download_grids && !rustgis_engine::grids::enabled());
         }
         assert_eq!(saved.lock().unwrap().len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod new_project_keeps_view_tests {
+    use super::*;
+    use rustgis_engine::{Project, Session};
+
+    /// The app's New Project starts where the map was, on its basemap, with its tools as they
+    /// start; a script's `project.new` starts afresh.
+    #[test]
+    fn new_project_keeps_the_basemap_and_where_the_map_looks() {
+        let mut app = RustGisApp::new(Session::new(Project::default()));
+        app.run("map.styleBasemap", json!({"style": "standard"})).unwrap();
+        app.run("map.goToXY", json!({"lon": 104.9, "lat": 11.55, "scale": 50_000})).unwrap();
+        app.ui.siteplan.site = "Old site".into();
+        let (camera, tiles) = (app.session.map().camera, app.session.map().tiles.len());
+        app.run_by_user("project.new", Value::Null).unwrap();
+        assert_eq!(app.session.map().camera, camera);
+        assert_eq!(app.session.map().tiles.len(), tiles);
+        assert!(app.ui.siteplan.site.is_empty(), "the tools start afresh");
+        assert_eq!(keep_view(json!({"keep": false})), json!({"keep": false}));
     }
 }

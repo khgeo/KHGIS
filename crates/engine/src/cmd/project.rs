@@ -12,7 +12,7 @@ pub fn commands() -> Vec<C> {
     vec![
         // Replacing or saving the project isn't an undoable edit: these are `.view()` commands
         // that manage `dirty` and the history themselves.
-        C::new("project.new", "New Project", "Project", new).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).key("Mod+N").view().params(r#"{"name"?: string}"#),
+        C::new("project.new", "New Project", "Project", new).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).key("Mod+N").view().params(r#"{"name"?: string, "keep"?: bool (keep the map's basemap, where it looks and its projection; false by default, the app's New Project true)}"#),
         C::new("project.sample", "World Atlas Sample", "Project", sample).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).view(),
         C::new("project.cambodia", "Cambodia", "Project", cambodia).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).view().params(r#"{"khmer"?: bool (names and layer titles in Khmer)}"#),
         C::new("project.open", "Open Project", "Project", open).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces).with(crate::policy::Effect::Files)).key("Mod+O").view().params(r#"{"path": string}"#),
@@ -711,7 +711,20 @@ fn reset(s: &mut Session, p: Project) {
 }
 
 fn new(s: &mut Session, p: &Value) -> CmdResult {
+    // Kept (`keep`): the basemap and where the map looks, so a new project starts where the last
+    // one was, on the same basemap; its layers, tools and overlays go with it.
+    let kept = super::b(p, "keep").unwrap_or(false).then(|| {
+        let m = s.map();
+        let tiles: Vec<_> = m.tiles.iter().filter(|t| !t.overlay && t.over.is_none()).cloned().collect();
+        (m.basemap, m.paper, tiles, m.camera, m.projection.clone(), m.body.clone())
+    });
     reset(s, Project::new(super::ps(p, "name").unwrap_or("Untitled")));
+    if let Some((basemap, paper, tiles, camera, projection, body)) = kept {
+        let m = s.map_mut();
+        (m.basemap, m.paper, m.tiles, m.camera, m.projection, m.body) = (basemap, paper, tiles, camera, projection, body);
+        // A new project, not an edit: nothing to save yet.
+        s.mark_saved();
+    }
     s.path = None;
     Ok(Value::Null)
 }
@@ -1475,5 +1488,31 @@ mod conversion_loss_tests {
         assert_eq!(said, reworded, "grouped notices are said from their tallies");
         assert!(texts(&said).contains(&"3 layers: GDAL: 6 features of another geometry type were left out; first: A"));
         assert!(texts(&said).contains(&"3 layers: DuckDB: 6 rows of another geometry type were left out; first: A"));
+    }
+}
+
+#[cfg(test)]
+mod new_project_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A new project keeping the view starts where the map was, on its basemap, its layers and
+    /// overlays gone and nothing to save; without `keep` it starts afresh.
+    #[test]
+    fn a_new_project_keeps_the_basemap_and_view_when_asked() {
+        let mut s = Session::new(crate::Project::default());
+        s.run("map.styleBasemap", &json!({"style": "streets"})).unwrap();
+        s.run("map.goToXY", &json!({"lon": 104.9, "lat": 11.55, "scale": 50_000})).unwrap();
+        s.run("layer.addDataText", &json!({"fileName": "a.geojson", "name": "A", "text": r#"{"type":"FeatureCollection","features":[]}"#}))
+            .unwrap();
+        let (camera, tiles) = (s.map().camera, s.map().tiles.len());
+        assert!(tiles >= 1);
+        s.run("project.new", &json!({"keep": true})).unwrap();
+        assert_eq!(s.map().camera, camera);
+        assert_eq!(s.map().tiles.len(), tiles);
+        assert!(s.map().layers.is_empty());
+        assert!(!s.dirty(), "a new project has nothing to save");
+        s.run("project.new", &json!({})).unwrap();
+        assert_ne!(s.map().camera, camera);
     }
 }
