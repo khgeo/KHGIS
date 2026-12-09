@@ -2319,6 +2319,49 @@ impl Map {
     }
 }
 
+/// How a map follows the others while views are linked (View › Link Views).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewLink {
+    /// Moves and zooms with them.
+    #[default]
+    Full,
+    /// Moves with them at its own scale.
+    Centre,
+    /// A location map: moves with them, zoomed out [`LOCATOR_ZOOM`] times, showing their extent.
+    Locator,
+    /// Stays where it is.
+    Off,
+}
+
+/// How many times a location map ([`ViewLink::Locator`]) is zoomed out from the map it follows.
+pub const LOCATOR_ZOOM: f64 = 12.0;
+
+impl ViewLink {
+    pub fn is_full(&self) -> bool {
+        *self == ViewLink::Full
+    }
+    /// Its name in commands: `full`, `centre`, `locator` or `off`.
+    pub fn name(self) -> &'static str {
+        match self {
+            ViewLink::Full => "full",
+            ViewLink::Centre => "centre",
+            ViewLink::Locator => "locator",
+            ViewLink::Off => "off",
+        }
+    }
+    /// From a command's name for it (`center` too).
+    pub fn parse(s: &str) -> Option<ViewLink> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "full" | "on" | "linked" => ViewLink::Full,
+            "centre" | "center" | "move" => ViewLink::Centre,
+            "locator" | "location" | "overview" => ViewLink::Locator,
+            "off" | "none" | "unlinked" => ViewLink::Off,
+            _ => return None,
+        })
+    }
+}
+
 /// A map: an ordered list of layers (index 0 draws on top), a basemap and a camera.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Map {
@@ -2405,6 +2448,9 @@ pub struct Map {
     /// The time slider, when it is on: bound layers show only what falls in its window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<time::TimeSlider>,
+    /// How the map follows the others while View › Link Views is on (`view.linkViews`).
+    #[serde(default, skip_serializing_if = "ViewLink::is_full")]
+    pub link: ViewLink,
     /// The celestial body the map is on (a [`rustgis_geom::Body`] id): its size sets the ground
     /// distances, areas and scale (#223).
     #[serde(default = "earth", skip_serializing_if = "is_earth")]
@@ -2514,6 +2560,7 @@ impl Map {
             thumbnail: _,
             animation: _,
             time: _,
+            link: _,
             body: _,
             xray: _,
             next_layer_id: _,
@@ -2566,6 +2613,7 @@ impl Map {
             thumbnail: None,
             animation: Vec::new(),
             time: None,
+            link: ViewLink::Full,
             body: earth(),
             next_layer_id: 1,
             instance_id: next_layer_instance(),
@@ -4315,6 +4363,7 @@ impl Map {
             thumbnail: _,
             animation: _,
             time: _,
+            link: _,
             body: _,
             next_layer_id: _,
             instance_id: _,

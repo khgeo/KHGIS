@@ -81,6 +81,7 @@ mod localagents;
 mod mapgpu;
 mod mapmenu;
 mod mapview;
+mod mapviews;
 mod markerimages;
 mod markerpick;
 mod nightsky;
@@ -6347,25 +6348,33 @@ impl RustGisApp {
             "ui.catalogView" => self.ws.catalog_view = p.get("on").and_then(Value::as_bool).unwrap_or(!self.ws.catalog_view),
             "ui.itemPopups" => self.ws.item_popups = p.get("on").and_then(Value::as_bool).unwrap_or(!self.ws.item_popups),
             "ui.linkCursors" => self.ws.link_cursors = p.get("on").and_then(Value::as_bool).unwrap_or(!self.ws.link_cursors),
-            // A second map beside the active one (for linked views and cursors).
+            // A second map beside the active one, or off: View › Map Views with two.
             "ui.splitView" => {
-                // On while its map is there: a name left by a deleted or renamed map counts as off.
-                let on = mapview::split_map(self).is_some();
-                let (maps, active) = (&self.session.project.maps, self.session.project.active_map);
-                self.ws.split = match (on, p.get("map").and_then(Value::as_str)) {
+                let on = mapviews::slots(self).len() >= 2;
+                let active = self.session.project.maps.get(self.session.project.active_map).map(|m| m.name.clone()).unwrap_or_default();
+                match (on, p.get("map").and_then(Value::as_str)) {
                     (_, Some(n)) => {
-                        Some(maps.iter().find(|m| m.name.eq_ignore_ascii_case(n)).ok_or_else(|| format!("no map '{n}'"))?.name.clone())
+                        mapviews::command(self, &json!({"maps": [active, n], "arrange": "columns"}))?;
                     }
-                    (true, None) => None,
-                    (false, None) => Some(
-                        maps.iter()
+                    (true, None) => {
+                        mapviews::command(self, &json!({"count": 1}))?;
+                    }
+                    (false, None) => {
+                        let other = self
+                            .session
+                            .project
+                            .maps
+                            .iter()
                             .enumerate()
-                            .find(|(i, _)| *i != active)
+                            .find(|(i, _)| *i != self.session.project.active_map)
                             .map(|(_, m)| m.name.clone())
-                            .ok_or("add a second map first (Data › New Map)")?,
-                    ),
-                };
+                            .ok_or("add a second map first (Data › New Map)")?;
+                        mapviews::command(self, &json!({"maps": [active, other], "arrange": "columns"}))?;
+                    }
+                }
             }
+            // Two to four maps at once, each in its own view (View › Map Views).
+            "ui.mapViews" => return mapviews::command(self, p),
             "ui.paneSet" => {
                 if let Some(n) = p.get("save").and_then(Value::as_str) {
                     self.ui.pane_sets.retain(|x| x.0 != n);

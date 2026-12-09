@@ -90,8 +90,8 @@ _GeoLibre: docs/features.md › Map workspace, Rendering engines and 3D globe; d
 - [ ] **Basemap catalog**: OpenFreeMap, Protomaps, EOX S2 cloudless, regional basemaps, planetary
   bodies, thumbnail previews. Partial: a basemap gallery (OpenFreeMap, USGS Imagery), custom tile
   layers and a Basemaps plugin.
-- [ ] **Multi-map grid**: N synchronized panes. Partial: Side by Side with two maps and linked
-  views and cursors (_Roadmap: style and map_).
+- [x] **Multi-map grid**: Map Views shows two to four maps in a grid, each interactive, linked
+  together (fully, centre only or as a location map) with linked cursors.
 - [ ] **Coordinate grids and readouts**: UTM and MGRS/USNG grids, UTM/MGRS/DDM readouts,
   grid-reference search, pointer elevation. Partial: graticule, decimal/DMS, UTM and MGRS readouts and
   coordinate navigation (_Roadmap: style and map_ for the grids).

@@ -56,10 +56,12 @@ pub struct WorkspaceState {
     pub catalog_view: bool,
     pub item_popups: bool,
     pub link_cursors: bool,
-    /// A second map shown beside the active one, by name: deleting or renaming it (by any
-    /// command) turns the split off, undoing that brings it back, and deleting other maps
-    /// doesn't move it. Read it through `mapview::split_map`.
-    pub split: Option<String>,
+    /// The maps shown in map views (View › Map Views), by name in view order, while two to four
+    /// are: a deleted or renamed map's name drops out of them (undoing that brings it back), and
+    /// deleting other maps doesn't move them. Read them through `mapviews::slots`.
+    pub views: Vec<String>,
+    /// How the map views share the room.
+    pub view_arrange: crate::mapviews::Arrange,
     pub playing: Option<(f64, usize)>,
     /// Diagnostics (refreshed every second) and infographics (when the view or data change),
     /// with what they were worked out for.

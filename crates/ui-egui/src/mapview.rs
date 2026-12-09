@@ -376,7 +376,7 @@ pub struct MapView {
     snap: Option<([f64; 5], Option<Coord>)>,
     /// The side-by-side map's last render (texture and labels) and what it was drawn for, so it
     /// redraws only when that map, the project or the view changes.
-    split: Option<([f64; 10], egui::TextureHandle, Vec<PlacedLabel>)>,
+    pub(crate) split: [Option<([f64; 10], egui::TextureHandle, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
     /// The picture an identified feature carries (a photo's thumbnail, a `data:image/…` value):
     /// a hash of the value, and its texture (or why it couldn't be read).
     picture: Option<(u64, Result<egui::TextureHandle, String>)>,
@@ -426,9 +426,14 @@ pub struct MapView {
     pub(crate) gpu_target: std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>,
     /// The last side-by-side map's GPU scene (its key, buffers and labels), when the second
     /// map rendered on the GPU.
-    pub(crate) split_gpu: Option<([f64; 10], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>,
-    /// The split map's offscreen MSAA target (its own slot — main and split differ in size).
-    pub(crate) gpu_target_split: std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>,
+    pub(crate) split_gpu: [Option<([f64; 10], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
+    /// Each other view's offscreen MSAA target (their own — the views differ in size).
+    pub(crate) gpu_target_split: [std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>; crate::mapviews::MAX_VIEWS],
+    /// The active map's camera as the linked views last followed it (its index, centre and
+    /// resolution), so they follow it as it moves.
+    pub(crate) linked_from: Option<(usize, [f64; 3])>,
+    /// The pointer's place over another view (its slot and longitude/latitude), for linked cursors.
+    pub(crate) side_pointer: Option<(usize, Coord)>,
     pub(crate) render_state: Option<egui_wgpu::RenderState>,
     /// The GPU map backend, for now gated on the RUSTGIS_GPU environment variable.
     pub gpu_enabled: bool,
@@ -502,7 +507,7 @@ impl Default for MapView {
             toasts_made: 0,
             camera_moved: false,
             snap: None,
-            split: None,
+            split: Default::default(),
             picture: None,
             pictures: Default::default(),
             attribution: Vec::new(),
@@ -524,9 +529,11 @@ impl Default for MapView {
             gpu_renderer: None,
             gpu_frame: None,
             gpu_target: std::sync::Arc::new(std::sync::Mutex::new(None)),
-            split_gpu: None,
+            split_gpu: Default::default(),
             gpu_turn_declined: None,
-            gpu_target_split: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            gpu_target_split: Default::default(),
+            linked_from: None,
+            side_pointer: None,
             render_state: None,
             gpu_enabled: std::env::var_os("RUSTGIS_GPU").is_some(),
             gpu_errors: std::sync::Arc::new(GpuErrors::default()),
@@ -554,8 +561,8 @@ impl MapView {
         if self.project.is_some_and(|p| p != opened) {
             self.invalidate();
             self.texture = None;
-            self.split = None;
-            self.split_gpu = None;
+            self.split = Default::default();
+            self.split_gpu = Default::default();
             self.live_rev = None;
             self.gpu_turn_declined = None;
             self.vertex_unplaced_said.clear();
@@ -642,8 +649,8 @@ impl MapView {
         self.gpu_frame = None;
         // (No live GPU scene is left to keep the tile key for.)
         self.live_rev = None;
-        self.split_gpu = None;
-        for target in [&self.gpu_target, &self.gpu_target_split] {
+        self.split_gpu = Default::default();
+        for target in std::iter::once(&self.gpu_target).chain(&self.gpu_target_split) {
             *target.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
         self.invalidate();
@@ -901,14 +908,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     crate::graphicformat::follow(app, ui.ctx());
     animate(app, ui);
     crate::radial::escape(app, ui);
-    // Side by side: the other map on the right, following this one when views are linked.
-    if let Some(other) = split_map(app).filter(|i| *i != app.session.project.active_map) {
-        let full = ui.available_rect_before_wrap();
-        let right = Rect::from_min_max(pos2(full.center().x + 1.0, full.min.y), full.max);
-        split_view(app, ui, other, right, &t);
-        let mut left = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(full.min, pos2(full.center().x - 1.0, full.max.y))));
-        main_view(app, &mut left, &t);
-        ui.allocate_rect(full, Sense::hover());
+    // Two to four maps at once, each in its view; the active one is the one worked on.
+    if crate::mapviews::show(app, ui, &t) {
         return;
     }
     main_view(app, ui, &t);
@@ -937,113 +938,8 @@ fn animate(app: &mut RustGisApp, ui: &mut Ui) {
     ui.ctx().request_repaint();
 }
 
-/// The second map of a side-by-side view: drawn read-only at its own (or the linked) camera.
-fn split_view(app: &mut RustGisApp, ui: &mut Ui, other: usize, rect: Rect, t: &Tokens) {
-    let (w, h) = (rect.width() as f64, rect.height() as f64);
-    if w < 4.0 || h < 4.0 {
-        return;
-    }
-    let ppp = ui.ctx().pixels_per_point();
-    let revision = app.session.revision;
-    let Some(m) = app.session.project.maps.get_mut(other) else { return };
-    let view = View { width: w, height: h, pixels_per_point: ppp as f64, camera: m.camera, sky: true };
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, c32(m.palette().0));
-    let key = [
-        other as f64,
-        revision as f64,
-        m.camera.center.x,
-        m.camera.center.y,
-        m.camera.res,
-        m.camera.bearing,
-        m.camera.pitch,
-        w,
-        h,
-        f64::from(ppp),
-    ];
-    let gpu_ok = app.map.gpu_enabled
-        && !m.projection.is_globe()
-        && m.camera.bearing == 0.0
-        && m.camera.pitch == 0.0
-        && m.view.effects.is_none()
-        && m.view.color_vision == rustgis_engine::map::view::ColorVision::Normal;
-    // Fresh GPU scene? Keep it. Stale? Rebuild. Either way `rendered_gpu` tracks whether the
-    // split map draws from `split_gpu` this frame.
-    let mut rendered_gpu = gpu_ok && app.map.split_gpu.as_ref().is_some_and(|(k, _, _)| *k == key);
-    if gpu_ok && !rendered_gpu {
-        if app.map.gpu_renderer.is_none()
-            && let Some(rs) = &app.map.render_state
-        {
-            app.map.gpu_renderer = Some(std::sync::Arc::new(crate::mapgpu::GpuMapRenderer::new(rs)));
-        }
-        if let (Some(r), Some(rs)) = (&app.map.gpu_renderer, &app.map.render_state)
-            && let Some(rustgis_engine::render::RenderOutput::Gpu(scene)) =
-                rustgis_engine::render::render_backend(m, &view, rustgis_engine::render::Backend::Gpu)
-        {
-            // None = the scene exceeds the device's limits: the CPU path below renders it.
-            if let Some(bufs) = crate::mapgpu::SceneBuffers::from_scene(&rs.device, &rs.queue, r, &scene, m.camera, [w, h], ppp) {
-                app.map.split_gpu = Some((key, std::sync::Arc::new(bufs), scene.labels));
-                rendered_gpu = true;
-            }
-        }
-    }
-    if !rendered_gpu {
-        app.map.split_gpu = None;
-        if app.map.split.as_ref().is_none_or(|(k, _, _)| *k != key)
-            && let Some(r) = rustgis_engine::render::render(m, &view)
-        {
-            let img = egui::ColorImage::from_rgba_premultiplied([r.pixmap.width() as usize, r.pixmap.height() as usize], r.pixmap.data());
-            match app.map.split.take() {
-                Some((_, mut tex, _)) => {
-                    tex.set(img, egui::TextureOptions::LINEAR);
-                    app.map.split = Some((key, tex, r.labels));
-                }
-                None => app.map.split = Some((key, ui.ctx().load_texture("split_map", img, egui::TextureOptions::LINEAR), r.labels)),
-            }
-        }
-    }
-    if let (Some((_, bufs, labels)), Some(gr)) = (&app.map.split_gpu, &app.map.gpu_renderer) {
-        painter.add(egui_wgpu::Callback::new_paint_callback(
-            rect,
-            crate::mapgpu::SceneCallback {
-                renderer: gr.clone(),
-                buffers: bufs.clone(),
-                target: app.map.gpu_target_split.clone(),
-                uv: Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                live: None,
-                repaint: None,
-            },
-        ));
-        for l in labels {
-            draw_label(&painter, l, pos2(rect.min.x + l.x, rect.min.y + l.y));
-        }
-    } else if let Some((_, tex, labels)) = &app.map.split {
-        painter.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        for l in labels {
-            draw_label(&painter, l, pos2(rect.min.x + l.x, rect.min.y + l.y));
-        }
-    }
-    painter.line_segment([rect.left_top(), rect.left_bottom()], Stroke::new(2.0, t.border_strong));
-    let name = app.session.project.maps.get(other).map(|m| m.name.clone()).unwrap_or_default();
-    painter.text(rect.left_top() + vec2(10.0, 10.0), Align2::LEFT_TOP, name, semibold(12.0), t.text);
-    // Linked cursors: the pointer's place on the main map, shown on this one.
-    if app.ws.link_cursors
-        && let Some(c) = app.map.pointer_lonlat
-        && let Some(m) = app.session.project.maps.get(other)
-        && let Some(mc) = m.to_map(c)
-    {
-        let (x, y) = m.camera.to_screen(mc, w, h);
-        let p = pos2(rect.min.x + x as f32, rect.min.y + y as f32);
-        if rect.contains(p) {
-            let red = Color32::from_rgb(0xE0, 0x30, 0x30);
-            painter.line_segment([p - vec2(10.0, 0.0), p + vec2(10.0, 0.0)], Stroke::new(1.5, red));
-            painter.line_segment([p - vec2(0.0, 10.0), p + vec2(0.0, 10.0)], Stroke::new(1.5, red));
-        }
-    }
-}
-
 /// Draws the interactive map and its active tool controls before dispatching pointer gestures.
-fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let t = *t;
     let rect = ui.available_rect_before_wrap();
     crate::xray::update(app, ui, rect);
@@ -2288,7 +2184,7 @@ fn label_class_name(app: &RustGisApp, layer: u32, class: u32) -> Option<String> 
 
 /// Paints a label (on the map, or a moved one's preview), keeping callouts below text and curved
 /// glyph halos below ink.
-fn draw_label(p: &egui::Painter, l: &PlacedLabel, at: Pos2) {
+pub(crate) fn draw_label(p: &egui::Painter, l: &PlacedLabel, at: Pos2) {
     // A callout's line, from its feature to the edge of the text, under the text (its halo
     // under the line, so it shows over the map).
     if let Some([x0, y0, x1, y1]) = l.collide.callout {
@@ -5586,12 +5482,6 @@ pub fn confirm_delete(app: &mut RustGisApp, ctx: &egui::Context) {
     }
 }
 
-/// The map shown side by side, while its name finds one (a deleted or renamed map's doesn't).
-pub(crate) fn split_map(app: &RustGisApp) -> Option<usize> {
-    let n = app.ws.split.as_deref()?;
-    app.session.project.maps.iter().position(|m| m.name.eq_ignore_ascii_case(n))
-}
-
 /// Deletes a map (`map.remove`); the popup goes with the active map, even behind an open layout.
 pub(crate) fn delete_map(app: &mut RustGisApp, name: &str) {
     let p = &app.session.project;
@@ -6180,7 +6070,12 @@ mod tests {
         let ran_out = |app: &RustGisApp| app.map.gpu_errors.note(&Error::OutOfMemory { source: source() });
         ran_out(&app);
         leave_gpu_if_out_of_memory(&mut app);
-        assert!(!app.map.gpu_enabled && app.map.gpu_renderer.is_none() && app.map.gpu_frame.is_none() && app.map.split_gpu.is_none());
+        assert!(
+            !app.map.gpu_enabled
+                && app.map.gpu_renderer.is_none()
+                && app.map.gpu_frame.is_none()
+                && app.map.split_gpu.iter().all(Option::is_none)
+        );
         assert_eq!(app.session.notices.len(), before + 1);
         assert!(format!("{:?}", app.session.notices.last().unwrap()).contains("ran out of memory"));
         // Said once; on the CPU already, running out (egui's own textures) is said as another

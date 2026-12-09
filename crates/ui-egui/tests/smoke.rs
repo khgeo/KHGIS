@@ -6243,3 +6243,76 @@ fn geology_poster_classes_take_a_fill_style_and_a_stroke_colour() {
     assert_eq!(stroke, rustgis_engine::map::Rgba::rgb(0xC0, 0x39, 0x2B));
     assert!(width > 0.0, "a stroke colour given draws a line: {width}");
 }
+
+/// View › Map Views: four maps at once (copies of the active one made for those missing), each
+/// moved in its own view and, linked, moving the others; a click makes a view's map the active
+/// one, its header tilts it to 3D, makes it a location map or closes it.
+#[test]
+fn four_map_views_move_together_and_each_works_in_its_own_view() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness();
+    let out = h.state_mut().run("ui.mapViews", json!({"count": 4})).unwrap();
+    let views: Vec<String> = out["maps"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert_eq!(views.len(), 4, "{out}");
+    let active = h.state().session.map().name.clone();
+    assert_eq!(views[0], active, "the active map stays in the first view");
+    h.state_mut().run("view.linkViews", json!({"on": true})).unwrap();
+    h.run_steps(4);
+    // Each view's header: its 3D switch, in view order.
+    let tilt = |h: &egui_kittest::Harness<'_, RustGisApp>| -> Vec<egui::Rect> {
+        h.get_all_by_label("3D")
+            .filter(|n| n.accesskit_node().role() != Role::Label)
+            .filter_map(|n| n.accesskit_node().bounding_box())
+            .map(|b| egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32)))
+            .collect()
+    };
+    let heads = tilt(&h);
+    assert_eq!(heads.len(), 4, "four views, each with its header");
+    let map =
+        |h: &egui_kittest::Harness<'_, RustGisApp>, n: &str| h.state().session.project.maps.iter().find(|m| m.name == *n).unwrap().clone();
+    // Dragging the second view moves its map, and the linked active map with it.
+    let (before, before_active) = (map(&h, &views[1]).camera.center, map(&h, &active).camera.center);
+    let at = egui::pos2(heads[1].min.x + 60.0, heads[1].max.y + 120.0);
+    drag(&mut h, at, at + egui::vec2(-120.0, 40.0), 1);
+    let (after, after_active) = (map(&h, &views[1]).camera.center, map(&h, &active).camera.center);
+    assert_ne!(after, before, "the second view's map moved");
+    assert_ne!(after_active, before_active, "the active map followed it");
+    assert!((map(&h, &views[1]).center_lonlat().x - map(&h, &active).center_lonlat().x).abs() < 1e-6);
+    assert_eq!(h.state().session.map().name, active, "dragging doesn't change the active map");
+    // A click in the third view makes its map the active one.
+    let heads = tilt(&h);
+    h.event(egui::Event::PointerMoved(egui::pos2(heads[2].min.x + 60.0, heads[2].max.y + 120.0)));
+    h.step();
+    let p = egui::pos2(heads[2].min.x + 60.0, heads[2].max.y + 120.0);
+    let button =
+        |pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(button(true));
+    h.event(button(false));
+    h.run_steps(4);
+    assert_eq!(h.state().session.map().name, views[2], "clicked, its map is the active one");
+    // The fourth view as a location map: zoomed out from the others.
+    h.state_mut().run("view.linkViews", json!({"map": views[3], "mode": "locator"})).unwrap();
+    h.state_mut().run("map.goToXY", json!({"lon": 104.9, "lat": 11.55, "scale": 2_000_000})).unwrap();
+    h.run_steps(3);
+    let ratio = map(&h, &views[3]).scale() / map(&h, &views[2]).scale();
+    assert!((ratio / 12.0 - 1.0).abs() < 0.02, "a location map zoomed out 12 times: {ratio}");
+    // 3D from its header.
+    let heads = tilt(&h);
+    h.get_all_by_label("3D").nth(1).unwrap().click();
+    h.run_steps(3);
+    assert!(map(&h, &views[1]).camera.pitch > 0.0, "tilted to 3D");
+    assert_eq!(tilt(&h).len(), 4, "{heads:?}");
+    // Closing a view leaves three.
+    let last = tilt(&h)[3];
+    h.get_all_by_label("✕")
+        .find(|n| n.accesskit_node().bounding_box().is_some_and(|b| (b.y0 as f32 - last.min.y).abs() < 8.0 && b.x0 as f32 > last.max.x))
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert_eq!(tilt(&h).len(), 3, "three views left");
+    // And one map again.
+    h.state_mut().run("ui.mapViews", json!({"count": 1})).unwrap();
+    h.run_steps(3);
+    assert!(h.query_all_by_label("3D").next().is_none(), "one map, no view headers");
+}

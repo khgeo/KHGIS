@@ -2694,8 +2694,38 @@ fn view_tab(app: &mut RustGisApp, ui: &mut Ui) {
     });
     group(ui, "Link", |ui| {
         col(ui, |ui| {
-            let split = crate::mapview::split_map(app).is_some();
-            small(ui, app, "pane_right", "Side by Side", "Show a second map beside this one.", "ui.splitView", Value::Null, split);
+            small_menu(ui, app, "pane_right", "Map Views", "Show two to four maps at once, each in its own view.", |ui, app| {
+                ui.set_min_width(crate::widgets::MENU_MIN_W);
+                let n = crate::mapviews::slots(app).len().max(1);
+                let arrange = app.ws.view_arrange;
+                use crate::mapviews::Arrange;
+                for (label, count, how) in [
+                    ("One map", 1, Arrange::Auto),
+                    ("Two, side by side", 2, Arrange::Columns),
+                    ("Two, one above the other", 2, Arrange::Rows),
+                    ("Three", 3, Arrange::Auto),
+                    ("Four, in a grid", 4, Arrange::Auto),
+                ] {
+                    let on = n == count && (count != 2 || arrange == how || (how == Arrange::Columns && arrange == Arrange::Auto));
+                    if ui.selectable_label(on, tl!(label)).clicked() {
+                        let a = match how {
+                            Arrange::Auto => "auto",
+                            Arrange::Columns => "columns",
+                            Arrange::Rows => "rows",
+                        };
+                        let _ = app.run("ui.mapViews", json!({"count": count, "arrange": a}));
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                ui.label(
+                    egui::RichText::new(tl!(
+                        "Missing maps are made as copies of this one. Each view's header picks its map, its link, and 3D."
+                    ))
+                    .small()
+                    .weak(),
+                );
+            });
             small(ui, app, "zoom_full", "Link Views", "Maps move together.", "view.linkViews", Value::Null, app.session.project.link_views);
             small(
                 ui,

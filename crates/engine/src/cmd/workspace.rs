@@ -70,13 +70,26 @@ const MAX_PROFILED_LINES: usize = 50;
 pub fn commands() -> Vec<C> {
     vec![
         C::new("view.linkViews", "Link Views", "View › Link", |s, p| {
-            s.project.link_views = b(p, "on").unwrap_or(!s.project.link_views);
+            // One map's link: how it follows the others.
+            if let Some(mode) = p.get("mode").and_then(Value::as_str) {
+                let link = rustgis_map::ViewLink::parse(mode).ok_or_else(|| format!("no link mode '{mode}': full, centre, locator or off"))?;
+                let i = match p.get("map").and_then(Value::as_str) {
+                    Some(n) => s.project.maps.iter().position(|m| m.name.eq_ignore_ascii_case(n)).ok_or_else(|| format!("no map '{n}'"))?,
+                    None => s.project.active_map,
+                };
+                s.project.maps[i].link = link;
+                // Asked for a link, the views are linked.
+                s.project.link_views = b(p, "on").unwrap_or(s.project.link_views || link != rustgis_map::ViewLink::Off);
+            } else {
+                s.project.link_views = b(p, "on").unwrap_or(!s.project.link_views);
+            }
             if s.project.link_views {
                 s.sync_linked_views();
             }
-            Ok(json!({"linked": s.project.link_views}))
+            let links: serde_json::Map<String, Value> = s.project.maps.iter().map(|m| (m.name.clone(), json!(m.link.name()))).collect();
+            Ok(json!({"linked": s.project.link_views, "links": links}))
         }).roles(&[]).effects(crate::policy::Effects::NONE)
-        .params(r#"{"on"?: bool}"#),
+        .params(r#"{"on"?: bool, "map"?: name (default: the active map), "mode"?: "full" (moves and zooms with the others) | "centre" (moves, own scale) | "locator" (a location map: moves, zoomed out, with their extent) | "off"}"#),
         C::new("project.thumbnail", "Create Thumbnail", "Publish › Thumbnail", |s, p| {
             let t = thumbnail(s, p)?;
             s.project.thumbnail = t;

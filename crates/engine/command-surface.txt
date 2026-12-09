@@ -680,6 +680,6 @@ time.unbind layer?
 tool.set tool
 topology.rules add? remove? clear?
 topology.validate toleranceM?
-view.linkViews on?
+view.linkViews on? map? mode?
 zarr.reduce layer? path url variable? index? stat above? start? end? months? minValid? name? crs? anonymous?
 zarr.series lon lat layer? path url variable? index? start? end? crs? anonymous?

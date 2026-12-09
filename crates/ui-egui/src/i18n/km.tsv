@@ -235,6 +235,7 @@ Close All	បិទទាំងអស់
 Close all panes	បិទផ្ទាំងទាំងអស់
 Close Others	បិទផ្សេងទៀត
 Close table	បិទតារាង
+Close this view	បិទទិដ្ឋភាពនេះ
 Close {name}	បិទ {name}
 Closest	ជិតបំផុត
 Code	កូដ
@@ -472,6 +473,7 @@ Forget Saved Keys	បំភ្លេចសោដែលបានរក្សា�
 Forget Saved Password	បំភ្លេចពាក្យសម្ងាត់ដែលបានរក្សាទុក
 Format	ទម្រង់
 Found: {names}. An agent works on this map through KHGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › KHGIS › Agent work. It asks you before each action.	បានរកឃើញ៖ {names}។ ភ្នាក់ងារធ្វើការលើផែនទីនេះតាមរយៈឧបករណ៍របស់ KHGIS និងឧបករណ៍ផ្ទាល់ខ្លួន (វេប ស្គ្រីប ឯកសារ) ក្នុងថតផ្ទាល់ខ្លួន ដែលរក្សាទុកក្នុង Documents › KHGIS › Agent work។ វាសួរអ្នកមុនសកម្មភាពនីមួយៗ។
+Four, in a grid	បួន ជាក្រឡា
 France	បារាំង
 Freehand	គូរដោយដៃ
 From	ពី
@@ -534,6 +536,7 @@ Homepage	គេហទំព័រ
 How dark the slopes turned from the sun are: lower is softer	កម្រិតងងឹតនៃជម្រាលដែលបែរចេញពីព្រះអាទិត្យ៖ ទាប គឺស្រាលជាង
 How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
 How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer	កម្លាំងនៃពន្លឺ និងម្លប់លើផែនទី៖ ទាប រក្សាពណ៌ផ្ទាល់របស់ផែនទី ស្រាល និងប្រផេះជាង
+How this view follows the others	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត
 Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
@@ -656,6 +659,7 @@ Lines	បន្ទាត់
 Link	តំណ
 Link Cursors	ភ្ជាប់ទស្សន៍ទ្រនិច
 Link Views	ភ្ជាប់ទិដ្ឋភាព
+Linked	ភ្ជាប់
 List by data source	រៀបតាមប្រភពទិន្នន័យ
 List by drawing order	រៀបតាមលំដាប់គូរ
 List by selection	រៀបតាមការជ្រើសរើស
@@ -671,6 +675,7 @@ Locate	កំណត់ទីតាំង
 Locate the GeoLibre runner	ស្វែងរកកម្មវិធីដំណើរការ GeoLibre
 Locate…	ស្វែងរក…
 Location	ទីតាំង
+Location map	ផែនទីទីតាំង
 Locator	អ្នកកំណត់ទីតាំង
 Lock	ចាក់សោ
 Log In to {name}…	ចូលទៅ {name}…
@@ -685,6 +690,7 @@ Major Rivers	ទន្លេធំៗ
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
 Map	ផែនទី
+Map Views	ទិដ្ឋភាពផែនទី
 Map\nFrame	ស៊ុម\nផែនទី
 Map File	ឯកសារផែនទី
 Map Frames	ស៊ុមផែនទី
@@ -726,6 +732,7 @@ Min %	អប្បបរមា %
 Min must be less than Max	អប្បបរមាត្រូវតូចជាងអតិបរមា
 Minimum distance	ចម្ងាយអប្បបរមា
 minimum distance	ចម្ងាយអប្បបរមា
+Missing maps are made as copies of this one. Each view's header picks its map, its link, and 3D.	ផែនទីដែលខ្វះ ត្រូវបានបង្កើតជាច្បាប់ចម្លងនៃផែនទីនេះ។ ក្បាលទិដ្ឋភាពនីមួយៗ ជ្រើសផែនទី ការភ្ជាប់ និង 3D របស់វា។
 Mobile Map	ផែនទីទូរស័ព្ទ
 Model	ម៉ូដែល
 Model\nBuilder	អ្នកបង្កើត\nម៉ូដែល
@@ -740,6 +747,7 @@ Move Down	ផ្លាស់ចុះក្រោម
 Move down	ផ្លាស់ចុះក្រោម
 Move Label	ផ្លាស់ស្លាក
 Move Left	ផ្លាស់ទៅឆ្វេង
+Move only	រំកិលតែប៉ុណ្ណោះ
 Move Right	ផ្លាស់ទៅស្ដាំ
 Move To Bottom	ផ្លាស់ទៅក្រោមបំផុត
 Move To Top	ផ្លាស់ទៅលើបំផុត
@@ -747,6 +755,9 @@ Move To {group}	ផ្លាស់ទៅ {group}
 Move Up	ផ្លាស់ឡើងលើ
 Move up	ផ្លាស់ឡើងលើ
 Move, Rotate, Scale…	ផ្លាស់ទី បង្វិល ប្ដូរទំហំ…
+Moves and zooms with the other views.	រំកិល និងពង្រីកបង្រួមជាមួយទិដ្ឋភាពផ្សេងទៀត។
+Moves with the other views at its own scale.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត តាមមាត្រដ្ឋានរបស់វាផ្ទាល់។
+Moves with the other views, zoomed out, showing the active map's extent.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត ដោយបង្រួម ហើយបង្ហាញវិសាលភាពនៃផែនទីសកម្ម។
 Name	ឈ្មោះ
 Navigate	រុករក
 Navigation	ការរុករក
@@ -795,6 +806,7 @@ None	គ្មាន
 North	ជើង
 North\nArrow	ព្រួញ\nទិសខាងជើង
 Not a colour: use #RRGGBB, rgb(…), hsl(…) or a CSS name	មិនមែនជាពណ៌ទេ៖ ប្រើ #RRGGBB, rgb(…), hsl(…) ឬឈ្មោះពណ៌ CSS
+Not linked	មិនភ្ជាប់
 Not loaded	មិនបានផ្ទុក
 Not recognised	មិនស្គាល់
 Not sandboxed	មិនស្ថិតក្នុងប្រអប់សុវត្ថិភាព
@@ -813,6 +825,7 @@ Offset	គម្លាត
 Offset down	គម្លាតចុះក្រោម
 Offset right	គម្លាតទៅស្ដាំ
 one date	កាលបរិច្ឆេទមួយ
+One map	ផែនទីមួយ
 Opacity	ភាពស្រអាប់
 Open	បើក
 Open a .rgis project	បើកគម្រោង .rgis
@@ -1075,6 +1088,7 @@ Show Map	បង្ហាញផែនទី
 Show or hide	បង្ហាញ ឬលាក់
 Show or hide the group's layers	បង្ហាញ ឬលាក់ស្រទាប់របស់ក្រុម
 Show source layers	បង្ហាញស្រទាប់ប្រភព
+Show two to four maps at once, each in its own view.	បង្ហាញផែនទីពីរ ដល់បួនក្នុងពេលតែមួយ ម្នាក់ៗក្នុងទិដ្ឋភាពរបស់វា។
 Side by Side	ចំហៀងគ្នា
 Sign in to choose a model.	ចូលគណនី ដើម្បីជ្រើសម៉ូដែល។
 Sign-in cancelled.	ការចូលគណនីត្រូវបានបោះបង់។
@@ -1122,6 +1136,7 @@ Start-up	ការចាប់ផ្ដើម
 Starter (typical values)	តម្លៃចាប់ផ្ដើម (តម្លៃធម្មតា)
 Statistics	ស្ថិតិ
 Status	ស្ថានភាព
+Stays where it is.	នៅដដែល។
 Std. Dev.	គម្លាតស្តង់ដារ
 Step back	ថយក្រោយមួយជំហាន
 Step forward	ទៅមុខមួយជំហាន
@@ -1175,6 +1190,7 @@ The assistant follows a skill's instructions when it uses it. Whatever they say,
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
+The map in this view	ផែនទីក្នុងទិដ្ឋភាពនេះ
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
 The most certain pixels of each class train a random forest on every feature compared, which classifies the image again: usually more accurate	ភីកសែលដែលប្រាកដជាងគេនៃថ្នាក់នីមួយៗ បណ្ដុះបណ្ដាល Random Forest លើគ្រប់លក្ខណៈដែលប្រៀបធៀប ហើយចាត់ថ្នាក់រូបភាពម្ដងទៀត៖ ជាធម្មតាត្រឹមត្រូវជាង
 The reply stopped before completion; no actions were run.	ចម្លើយបានឈប់មុនពេលបញ្ចប់ គ្មានសកម្មភាពណាត្រូវបានដំណើរការទេ។
@@ -1195,6 +1211,7 @@ This image: {when} · {b} optical, {r} radar, {i} index, {m} metric and {o} othe
 This map has no layers yet.	ផែនទីនេះមិនទាន់មានស្រទាប់ទេ។
 This plugin can:	កម្មវិធីបន្ថែមនេះអាច៖
 This request uses an unsupported capability. Check the parameter and change the request.	សំណើនេះប្រើសមត្ថភាពដែលមិនគាំទ្រ។ សូមពិនិត្យប៉ារ៉ាម៉ែត្រ ហើយកែសំណើ។
+Three	បី
 Through the year	ពេញមួយឆ្នាំ
 Thumbnail	រូបតូច
 Tick two classes or more, and what to compare.	ធីកថ្នាក់ពីរ ឬច្រើន និងអ្វីដែលត្រូវប្រៀបធៀប។
@@ -1202,6 +1219,7 @@ Tile layer has changed; search again	ស្រទាប់ក្រឡាបា�
 Tile Layer Properties	លក្ខណសម្បត្តិស្រទាប់ក្រឡា
 Tiles	ក្រឡា
 Tiles of {size} px	ក្រឡា {size} px
+Tilt this view to see it in 3D (and back to flat)	ផ្អៀងទិដ្ឋភាពនេះ ដើម្បីមើលជា 3D (និងត្រឡប់ទៅរាបស្មើវិញ)
 Tilt-shift	ផ្អៀង-រំកិល
 Time	ពេលវេលា
 Time\nSeries	ស៊េរី\nពេលវេលា
@@ -1229,6 +1247,8 @@ Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
 Turn Off	បិទ
 Turned further, clockwise	បង្វិលបន្ថែម តាមទ្រនិចនាឡិកា
+Two, one above the other	ពីរ មួយលើមួយក្រោម
+Two, side by side	ពីរ ទន្ទឹមគ្នា
 Type	ប្រភេទ
 Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
 Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
@@ -1241,6 +1261,7 @@ Uninstall	លុបចេញ
 Uninstalled {id}.	បានលុប {id}។
 Unique Values	តម្លៃមិនដូចគ្នា
 United States	សហរដ្ឋអាមេរិក
+Unlink all views	ផ្ដាច់ទិដ្ឋភាពទាំងអស់
 Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
 Untitled	គ្មានចំណងជើង
 Update	ធ្វើបច្ចុប្បន្នភាព

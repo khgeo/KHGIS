@@ -4319,15 +4319,37 @@ impl Session {
 
     /// Moves every other map to the active map's centre and scale (View › Link Views).
     pub fn sync_linked_views(&mut self) {
-        let (c, scale, active) = (self.map().center_lonlat(), self.scale(), self.project.active_map);
+        self.sync_views_from(self.project.active_map);
+    }
+
+    /// Moves the other maps after map `src`, each as its link says ([`rustgis_map::ViewLink`]):
+    /// to its centre and scale, its centre only, or its centre zoomed out as a location map. A
+    /// map not linked, or a globe, stays; one not linked leads none either, and a location map
+    /// leads the others' centres only.
+    pub fn sync_views_from(&mut self, src: usize) {
+        use rustgis_map::{LOCATOR_ZOOM, ViewLink};
+        let Some(from) = self.project.maps.get(src) else { return };
+        if from.link == ViewLink::Off {
+            return;
+        }
+        let (c, from_link) = (from.center_lonlat(), from.link);
+        // A location map leads at the scale it stands for.
+        let scale = if from_link == ViewLink::Locator { from.scale() / LOCATOR_ZOOM } else { from.scale() };
         for (i, m) in self.project.maps.iter_mut().enumerate() {
-            if i == active || m.projection.is_globe() {
+            if i == src || m.projection.is_globe() || m.link == ViewLink::Off {
                 continue;
             }
-            if let Some(mc) = m.to_map(c) {
-                m.camera.center = mc;
-                m.set_scale(scale);
+            let Some(mc) = m.to_map(c) else { continue };
+            // Its own scale is kept as a scale, not a resolution (which, in Web Mercator, means a
+            // different scale at another latitude).
+            let own = m.scale();
+            m.camera.center = mc;
+            match (m.link, from_link) {
+                (_, ViewLink::Locator) | (ViewLink::Centre, _) => m.set_scale(own),
+                (ViewLink::Locator, _) => m.set_scale(scale * LOCATOR_ZOOM),
+                _ => m.set_scale(scale),
             }
+            m.camera.clamp();
         }
     }
 

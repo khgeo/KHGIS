@@ -67939,3 +67939,40 @@ fn a_tree_of_ones_own_design_stands_on_its_layer() {
     // Rice by its stage's name.
     assert!(s.run("layer.modelLayer", &json!({"design": {"plant": "rice", "growth": "milk"}})).is_ok());
 }
+
+#[test]
+fn linked_views_follow_each_map_s_link_full_centre_locator_or_off() {
+    let mut s = world();
+    for n in ["Satellite", "Admin", "Location", "Free"] {
+        s.run("map.new", &json!({"name": n})).unwrap();
+    }
+    s.run("map.activate", &json!({"name": "World"})).unwrap();
+    s.run("view.linkViews", &json!({"map": "Admin", "mode": "centre"})).unwrap();
+    s.run("view.linkViews", &json!({"map": "Location", "mode": "locator"})).unwrap();
+    let out = s.run("view.linkViews", &json!({"map": "Free", "mode": "off"})).unwrap();
+    assert_eq!(out["linked"], true);
+    assert_eq!(out["links"]["Location"], "locator");
+    assert!(s.run("view.linkViews", &json!({"map": "Free", "mode": "sideways"})).is_err());
+    let admin_scale = s.project.maps.iter().find(|m| m.name == "Admin").unwrap().scale();
+    let free = s.project.maps.iter().find(|m| m.name == "Free").unwrap().center_lonlat();
+    s.run("map.goToXY", &json!({"lon": 104.9, "lat": 11.55, "scale": 500_000})).unwrap();
+    let m = |s: &Session, n: &str| s.project.maps.iter().find(|m| m.name == n).unwrap().clone();
+    let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.01;
+    let sat = m(&s, "Satellite");
+    assert!((sat.center_lonlat().x - 104.9).abs() < 1e-6 && near(sat.scale(), 500_000.0));
+    let admin = m(&s, "Admin");
+    assert!((admin.center_lonlat().y - 11.55).abs() < 1e-6 && near(admin.scale(), admin_scale), "centre only");
+    let loc = m(&s, "Location");
+    assert!((loc.center_lonlat().x - 104.9).abs() < 1e-6 && near(loc.scale(), 500_000.0 * rustgis_map::LOCATOR_ZOOM));
+    assert_eq!(m(&s, "Free").center_lonlat(), free, "not linked");
+    // Moved from the location map, the others take its centre and keep their scales.
+    let i = s.project.maps.iter().position(|m| m.name == "Location").unwrap();
+    let mc = s.project.maps[i].to_map(rustgis_geom::Coord::new(103.0, 13.0)).unwrap();
+    s.project.maps[i].camera.center = mc;
+    s.sync_views_from(i);
+    let world = m(&s, "World");
+    assert!((world.center_lonlat().x - 103.0).abs() < 1e-6 && near(world.scale(), 500_000.0));
+    // Saved with the project.
+    let reopened: rustgis_map::Map = serde_json::from_value(serde_json::to_value(m(&s, "Location")).unwrap()).unwrap();
+    assert_eq!(reopened.link, rustgis_map::ViewLink::Locator);
+}

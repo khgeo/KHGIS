@@ -596,9 +596,19 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 
 ## Views and tools
 
-- **Side by Side** shows a second project map beside the active one (add another map first);
-  **Link Views** keeps maps at the same place and scale, and **Link Cursors** marks the
-  pointer's place on the other map.
+- **Map Views** (View › Link) shows two to four project maps at once: two side by side or one
+  above the other, three as one large view and two beside it, or four in a 2 × 2 grid
+  (`ui.mapViews`, with `count`, `maps` and `arrange`: `auto`, `columns` or `rows`). Missing maps
+  are made as copies of the active one, to change view by view (say imagery in one, the
+  administrative boundaries in another). Each view is dragged and scrolled on its own; a click in a
+  view makes its map the active one, which the tools, Layers and Contents work on, outlined in the
+  accent colour. Each view's header picks its map, its link and **3D** (tilts it), and ✕ closes it.
+  **Side by Side** (`ui.splitView`) is two maps side by side.
+- **Link Views** moves the maps together, each as its link says (`view.linkViews` with `map` and
+  `mode`): **Linked** (moves and zooms with the others), **Move only** (keeps its own scale),
+  **Location map** (moves with them zoomed out 12 times and outlines the active map's extent in
+  red) or **Not linked**. The links are saved with the project. **Link Cursors** marks the
+  pointer's place on the other views.
 - **Browser View** shows the project's maps, layouts, tables, styles, tasks, models, folders and
   offline areas as cards (double-click to open); **Item Pop-ups** add hover details.
 - **Pane Sets** (View › Workspace) save the left pane, open right-hand pane tabs, active pane
