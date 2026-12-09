@@ -12513,6 +12513,8 @@ mod new_project_keeps_view_tests {
         app.run("map.goToXY", json!({"lon": 104.9, "lat": 11.55, "scale": 50_000})).unwrap();
         app.ui.siteplan.site = "Old site".into();
         let (camera, tiles) = (app.session.map().camera, app.session.map().tiles.len());
+        // Nothing unsaved to ask about first.
+        app.session.mark_saved();
         app.run_by_user("project.new", Value::Null).unwrap();
         assert_eq!(app.session.map().camera, camera);
         assert_eq!(app.session.map().tiles.len(), tiles);
