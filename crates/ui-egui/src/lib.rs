@@ -4013,6 +4013,9 @@ impl RustGisApp {
         rslab::follow_project(self);
         self.ui.siteplan = siteplan::State::default();
         geelulc::follow_project(self);
+        // A route's places were the old project's (its mode and settings stay).
+        self.ui.nav.points.clear();
+        self.ui.nav.picking = None;
         // A deletion asked for in the old project never reaches a namesake in the new one.
         self.map.deleting = None;
         self.map.cancel_sketch();
