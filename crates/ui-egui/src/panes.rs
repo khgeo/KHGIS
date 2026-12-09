@@ -2809,6 +2809,30 @@ fn layers_menu(app: &mut RustGisApp, ui: &mut Ui, picked: &[u32], reorder: bool)
     if ui.button(tl!("Zoom To Layers")).clicked() {
         act(app, ui, "layer.zoomTo", Value::Null);
     }
+    // Each in a view of its own, moving together, over the other layers shown that aren't
+    // images (points, lines, areas) and the tile layers.
+    if (2..=crate::mapviews::MAX_VIEWS).contains(&picked.len())
+        && ui
+            .button(tl!("Compare in Map Views"))
+            .on_hover_text(tl!("Each of these layers in a view of its own, side by side, moving together"))
+            .clicked()
+    {
+        let m = app.session.map();
+        let over: Vec<String> = m
+            .layers
+            .iter()
+            .filter(|l| l.visible && !l.is_raster() && !picked.contains(&l.id))
+            .map(|l| l.name.clone())
+            .chain(m.tiles.iter().filter(|t| t.visible).map(|t| t.name.clone()))
+            .collect();
+        let views: Vec<Vec<String>> = picked
+            .iter()
+            .filter_map(|id| m.layer(*id))
+            .map(|l| std::iter::once(l.name.clone()).chain(over.iter().cloned()).collect())
+            .collect();
+        let _ = app.run("ui.mapViews", crate::mapviews::compare_params(&views, 0));
+        ui.close();
+    }
     ui.separator();
     // "Layers", not "Selected": the selection a bare word means is of features, and the next
     // two items are about that one.

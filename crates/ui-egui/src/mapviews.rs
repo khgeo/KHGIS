@@ -1,8 +1,12 @@
 //! Map views: two to four project maps at once, side by side or in a grid (View › Map Views),
 //! each moved and zoomed in its own view and, while View › Link Views is on, following the others
-//! as its link says: with them, at its own scale, or as a location map showing their extent. The
-//! active map is the one worked on (its tools, Layers and Contents); a click in another view makes
-//! that map the active one.
+//! as its link says: with them, at its own scale, or as a location map showing their extent.
+//!
+//! A view can also show only some of its map's layers (and tile layers), so one map can fill all
+//! four: imagery in one, the true-colour image in another, NDVI and MNDWI in the others (LEE RS
+//! Lab › Compare in 4 views). Views of one map move together. The view worked in is the active
+//! one: its map is the active map, shown with the map's own layers (the Layers panel's ticks); a
+//! click in another view makes it the active one, its layers becoming the map's.
 
 use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use rustgis_engine::map::{Globe, Projection, ViewLink};
@@ -45,16 +49,28 @@ impl Arrange {
     }
 }
 
-/// The maps shown, by index in view order, while there are two or more: names a deleted or
-/// renamed map left are dropped, and the active map, if not among them, takes the first view.
-pub(crate) fn slots(app: &mut RustGisApp) -> Vec<usize> {
+/// A view: its map, by name, and the layers it shows (map and tile layers, by name), or none for
+/// the map as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ViewSpec {
+    pub map: String,
+    pub layers: Option<Vec<String>>,
+}
+
+impl ViewSpec {
+    pub fn of(map: &str) -> ViewSpec {
+        ViewSpec { map: map.to_string(), layers: None }
+    }
+}
+
+/// The views shown, as (map index, layers) in view order, while there are two or more: views of a
+/// deleted or renamed map are dropped, and the active map, if in none, takes the active view.
+pub(crate) fn slots(app: &mut RustGisApp) -> Vec<(usize, Option<Vec<String>>)> {
     let maps = &app.session.project.maps;
-    let mut out: Vec<usize> = Vec::new();
-    for n in &app.ws.views {
-        if let Some(i) = maps.iter().position(|m| m.name.eq_ignore_ascii_case(n))
-            && !out.contains(&i)
-        {
-            out.push(i);
+    let mut out: Vec<(usize, Option<Vec<String>>)> = Vec::new();
+    for v in &app.ws.views {
+        if let Some(i) = maps.iter().position(|m| m.name.eq_ignore_ascii_case(&v.map)) {
+            out.push((i, v.layers.clone()));
         }
     }
     out.truncate(MAX_VIEWS);
@@ -62,9 +78,94 @@ pub(crate) fn slots(app: &mut RustGisApp) -> Vec<usize> {
         return Vec::new();
     }
     let active = app.session.project.active_map;
-    if !out.contains(&active) {
-        out[0] = active;
-        app.ws.views = out.iter().map(|&i| maps[i].name.clone()).collect();
+    let mut k = app.ws.active_view.min(out.len() - 1);
+    if out[k].0 != active {
+        match out.iter().position(|s| s.0 == active) {
+            Some(j) => k = j,
+            None => out[k] = (active, None),
+        }
+    }
+    let specs: Vec<ViewSpec> = out.iter().map(|(i, l)| ViewSpec { map: maps[*i].name.clone(), layers: l.clone() }).collect();
+    if specs != app.ws.views {
+        app.ws.views = specs;
+    }
+    app.ws.active_view = k;
+    out
+}
+
+/// The names of the layers and tile layers map `m` shows now.
+fn shown_names(m: &rustgis_engine::map::Map) -> Vec<String> {
+    m.layers
+        .iter()
+        .filter(|l| l.visible)
+        .map(|l| l.name.clone())
+        .chain(m.tiles.iter().filter(|t| t.visible).map(|t| t.name.clone()))
+        .collect()
+}
+
+/// Shows on the active map just the layers and tile layers `names` (by the commands, so Undo and
+/// the Layers panel follow).
+fn apply_shown(app: &mut RustGisApp, names: &[String]) {
+    let has = |n: &str| names.iter().any(|x| x.eq_ignore_ascii_case(n));
+    let m = app.session.map();
+    let show: Vec<u32> = m.layers.iter().filter(|l| !l.visible && has(&l.name)).map(|l| l.id).collect();
+    let hide: Vec<u32> = m.layers.iter().filter(|l| l.visible && !has(&l.name)).map(|l| l.id).collect();
+    let tiles: Vec<(usize, bool)> =
+        m.tiles.iter().enumerate().filter(|(_, t)| t.visible != has(&t.name)).map(|(i, t)| (i, has(&t.name))).collect();
+    for (ids, on) in [(show, true), (hide, false)] {
+        if !ids.is_empty() {
+            let _ = app.run("layer.visibility", json!({"layer": ids, "visible": on}));
+        }
+    }
+    for (i, on) in tiles {
+        let _ = app.run("map.setTiles", json!({"index": i, "visible": on}));
+    }
+}
+
+/// Makes view `k` the one worked in: the view left keeps showing what the map shows now, and
+/// view `k`'s map becomes the active map, showing its layers.
+pub(crate) fn activate_view(app: &mut RustGisApp, k: usize) {
+    let slots = slots(app);
+    let (Some(&(to, ref layers)), Some(&(from, _))) = (slots.get(k), slots.get(app.ws.active_view)) else { return };
+    if k == app.ws.active_view {
+        return;
+    }
+    let layers = layers.clone();
+    let shared = slots.iter().filter(|s| s.0 == from).count() > 1;
+    if let Some(v) = app.ws.views.get_mut(app.ws.active_view)
+        && (shared || v.layers.is_some())
+    {
+        v.layers = app.session.project.maps.get(from).map(shown_names);
+    }
+    if to != from {
+        let name = app.session.project.maps[to].name.clone();
+        let _ = app.run("map.activate", json!({"name": name}));
+    }
+    app.ws.active_view = k;
+    if let Some(names) = layers {
+        apply_shown(app, &names);
+    }
+}
+
+/// Runs `f` on map `m` with only the layers and tile layers `names` visible (all as they are for
+/// none), then puts their visibility back.
+fn with_layers<R>(m: &mut rustgis_engine::map::Map, names: Option<&[String]>, f: impl FnOnce(&mut rustgis_engine::map::Map) -> R) -> R {
+    let Some(names) = names else { return f(m) };
+    let has = |n: &str| names.iter().any(|x| x.eq_ignore_ascii_case(n));
+    let layers: Vec<bool> = m.layers.iter().map(|l| l.visible).collect();
+    let tiles: Vec<bool> = m.tiles.iter().map(|t| t.visible).collect();
+    for l in &mut m.layers {
+        l.visible = has(&l.name);
+    }
+    for t in &mut m.tiles {
+        t.visible = has(&t.name);
+    }
+    let out = f(m);
+    for (l, v) in m.layers.iter_mut().zip(layers) {
+        l.visible = v;
+    }
+    for (t, v) in m.tiles.iter_mut().zip(tiles) {
+        t.visible = v;
     }
     out
 }
@@ -107,6 +208,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
         return false;
     }
     let active = app.session.project.active_map;
+    let av = app.ws.active_view;
     // Linked, the others follow the active map as it moves.
     if app.session.project.link_views {
         let c = app.session.map().camera;
@@ -119,15 +221,15 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     let full = ui.available_rect_before_wrap();
     let rects = rects(full, slots.len(), app.ws.view_arrange);
     let hovered = ui.ctx().pointer_hover_pos();
-    if !hovered.is_some_and(|p| rects.iter().enumerate().any(|(k, r)| slots[k] != active && r.contains(p))) {
+    if !hovered.is_some_and(|p| rects.iter().enumerate().any(|(k, r)| k != av && r.contains(p))) {
         app.map.side_pointer = None;
     }
-    for (k, (&i, &r)) in slots.iter().zip(&rects).enumerate() {
-        if i != active {
-            side_view(app, ui, k, i, r, t);
+    for (k, ((i, layers), &r)) in slots.iter().zip(&rects).enumerate() {
+        if k != av {
+            side_view(app, ui, k, *i, layers.as_deref(), r, t);
         }
     }
-    let Some(k) = slots.iter().position(|&i| i == active) else { return false };
+    let k = av;
     let mut main = ui.new_child(egui::UiBuilder::new().max_rect(rects[k]));
     crate::mapview::main_view(app, &mut main, t);
     let r = rects[k];
@@ -138,8 +240,8 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     {
         cursor(ui, app, active, r, c);
     }
-    for (k, (&i, &r)) in slots.iter().zip(&rects).enumerate() {
-        header(app, ui, k, i, r, t);
+    for (k, ((i, layers), &r)) in slots.iter().zip(&rects).enumerate() {
+        header(app, ui, k, *i, layers.as_deref(), k == av, r, t);
     }
     ui.painter().rect_stroke(r.shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
     ui.allocate_rect(full, Sense::hover());
@@ -148,7 +250,7 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
 
 /// A map other than the active one, in view `slot`: drawn at its own camera, moved by dragging,
 /// zoomed by scrolling or a double click; a click makes it the active map.
-fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect: Rect, t: &Tokens) {
+fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Option<&[String]>, rect: Rect, t: &Tokens) {
     let (w, h) = (rect.width() as f64, rect.height() as f64);
     if w < 4.0 || h < 4.0 {
         return;
@@ -193,13 +295,12 @@ fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect:
         ui.ctx().request_repaint();
     }
     if resp.clicked() && !resp.double_clicked() {
-        let name = app.session.project.maps[other].name.clone();
-        let _ = app.run("map.activate", json!({"name": name}));
+        activate_view(app, slot);
     }
-    draw(app, ui, slot, other, rect);
+    draw(app, ui, slot, other, layers, rect);
     // Over a location map, the active map's extent.
     let active = app.session.project.active_map;
-    if app.session.project.maps.get(other).is_some_and(|m| m.link == ViewLink::Locator) {
+    if other != active && app.session.project.maps.get(other).is_some_and(|m| m.link == ViewLink::Locator) {
         extent_box(app, ui, active, other, rect, t);
     }
     if app.ws.link_cursors {
@@ -216,7 +317,7 @@ fn side_view(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect:
 
 /// Draws map `other` into `rect`: on the graphics card when it can, else a picture, each kept
 /// until the map, the project or the view changes.
-fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect: Rect) {
+fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, layers: Option<&[String]>, rect: Rect) {
     let (w, h) = (rect.width() as f64, rect.height() as f64);
     let ppp = ui.ctx().pixels_per_point();
     let revision = app.session.revision;
@@ -235,6 +336,13 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect: Rect
         w,
         h,
         f64::from(ppp),
+        // What it shows.
+        layers.map_or(-1.0, |l| {
+            use std::hash::{Hash, Hasher};
+            let mut hs = std::collections::hash_map::DefaultHasher::new();
+            l.hash(&mut hs);
+            (hs.finish() % (1 << 50)) as f64
+        }),
     ];
     let gpu_ok = app.map.gpu_enabled
         && !m.projection.is_globe()
@@ -251,7 +359,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect: Rect
         }
         if let (Some(r), Some(rs)) = (&app.map.gpu_renderer, &app.map.render_state)
             && let Some(rustgis_engine::render::RenderOutput::Gpu(scene)) =
-                rustgis_engine::render::render_backend(m, &view, rustgis_engine::render::Backend::Gpu)
+                with_layers(m, layers, |m| rustgis_engine::render::render_backend(m, &view, rustgis_engine::render::Backend::Gpu))
         {
             // None = the scene exceeds the device's limits: the CPU path below renders it.
             if let Some(bufs) = crate::mapgpu::SceneBuffers::from_scene(&rs.device, &rs.queue, r, &scene, m.camera, [w, h], ppp) {
@@ -263,7 +371,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, slot: usize, other: usize, rect: Rect
     if !rendered_gpu {
         app.map.split_gpu[slot] = None;
         if app.map.split[slot].as_ref().is_none_or(|(k, _, _)| *k != key)
-            && let Some(r) = rustgis_engine::render::render(m, &view)
+            && let Some(r) = with_layers(m, layers, |m| rustgis_engine::render::render(m, &view))
         {
             let img = egui::ColorImage::from_rgba_premultiplied([r.pixmap.width() as usize, r.pixmap.height() as usize], r.pixmap.data());
             match app.map.split[slot].take() {
@@ -360,15 +468,20 @@ const LINKS: [(ViewLink, &str, &str); 4] = [
     (ViewLink::Off, "Not linked", "Stays where it is."),
 ];
 
-/// A view's header at its top left: its map (another can be picked), its link, 3D (tilted) and
-/// a close button.
-fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, rect: Rect, t: &Tokens) {
+/// A view's header at its top left: its map (another can be picked), the layers it shows, its
+/// link, 3D (tilted) and a close button.
+#[expect(clippy::too_many_arguments, reason = "a view is drawn from its slot, map, layers and place")]
+fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Option<&[String]>, worked_in: bool, rect: Rect, t: &Tokens) {
     let Some(m) = app.session.project.maps.get(map) else { return };
     let (name, link, pitch) = (m.name.clone(), m.link, m.camera.pitch);
     let names: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
+    // The layers it can show: the map's, then its tile layers; and what it shows now.
+    let all: Vec<String> = m.layers.iter().map(|l| l.name.clone()).chain(m.tiles.iter().map(|t| t.name.clone())).collect();
+    let shown: Vec<String> = if worked_in { shown_names(m) } else { layers.map_or_else(|| shown_names(m), <[String]>::to_vec) };
     let at = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2((rect.width() - 16.0).max(10.0), 30.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let mut close = false;
+    let mut pick: Option<Option<Vec<String>>> = None;
     egui::Frame::NONE
         .fill(t.pane.gamma_multiply(0.92))
         .stroke(Stroke::new(1.0, t.border))
@@ -379,7 +492,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, rect: Rect
                 ui.spacing_mut().item_spacing.x = 4.0;
                 egui::ComboBox::from_id_salt(("map_view_map", slot))
                     .selected_text(egui::RichText::new(&name).font(semibold(12.0)))
-                    .width(130.0)
+                    .width(120.0)
                     .show_ui(ui, |ui| {
                         for n in &names {
                             if ui.selectable_label(n.eq_ignore_ascii_case(&name), n).clicked() && !n.eq_ignore_ascii_case(&name) {
@@ -389,12 +502,52 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, rect: Rect
                     })
                     .response
                     .on_hover_text(tl!("The map in this view"));
-                let shown = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
+                // The layers shown: one picked shows it alone; ticks show several.
+                let one = match shown.as_slice() {
+                    [one] => one.clone(),
+                    _ if layers.is_none() || worked_in => tl!("All layers").to_string(),
+                    _ => crate::i18n::fmt("{n} layers", &[("n", &shown.len().to_string())]),
+                };
+                let button = ui.button(format!("{one} ⏷")).on_hover_text(tl!("The layers this view shows"));
+                egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                    ui.set_min_width(200.0);
+                    ui.label(egui::RichText::new(tl!("Show only")).small().weak());
+                    egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_only", slot)).show(ui, |ui| {
+                        for n in &all {
+                            if ui.selectable_label(shown.len() == 1 && shown[0] == *n, n).clicked() {
+                                pick = Some(Some(vec![n.clone()]));
+                            }
+                        }
+                    });
+                    ui.separator();
+                    ui.label(egui::RichText::new(tl!("Or several")).small().weak());
+                    egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_ticks", slot)).show(ui, |ui| {
+                        for n in &all {
+                            let mut on = shown.contains(n);
+                            if ui.checkbox(&mut on, n).changed() {
+                                let mut next = shown.clone();
+                                if on {
+                                    next.push(n.clone());
+                                } else {
+                                    next.retain(|x| x != n);
+                                }
+                                pick = Some(Some(next));
+                            }
+                        }
+                    });
+                    if !worked_in {
+                        ui.separator();
+                        if ui.selectable_label(layers.is_none(), tl!("As the map shows them")).clicked() {
+                            pick = Some(None);
+                        }
+                    }
+                });
+                let shown_link = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
                 let linked = app.session.project.link_views;
-                let label = if linked { tl!(shown).to_string() } else { tl!("Not linked").to_string() };
+                let label = if linked { tl!(shown_link).to_string() } else { tl!("Not linked").to_string() };
                 egui::ComboBox::from_id_salt(("map_view_link", slot))
                     .selected_text(label)
-                    .width(110.0)
+                    .width(96.0)
                     .show_ui(ui, |ui| {
                         for (l, n, tip) in LINKS {
                             if ui.selectable_label(linked && l == link, tl!(n)).on_hover_text(tl!(tip)).clicked() {
@@ -407,7 +560,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, rect: Rect
                         }
                     })
                     .response
-                    .on_hover_text(tl!("How this view follows the others"));
+                    .on_hover_text(tl!("How this view follows the others (views of one map always move together)"));
                 if ui.selectable_label(pitch > 0.0, "3D").on_hover_text(tl!("Tilt this view to see it in 3D (and back to flat)")).clicked()
                     && let Some(m) = app.session.project.maps.get_mut(map)
                 {
@@ -419,90 +572,148 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, rect: Rect
                 }
             });
         });
-    if close {
-        let mut names: Vec<String> = app.ws.views.clone();
-        names.retain(|n| !n.eq_ignore_ascii_case(&name));
-        let _ = app.run("ui.mapViews", json!({"maps": names}));
-    }
-}
-
-/// Shows map `name` in view `slot` (swapping places with it if it is in another view).
-fn put_map(app: &mut RustGisApp, slot: usize, name: &str) {
-    let mut views = app.ws.views.clone();
-    if slot >= views.len() {
-        return;
-    }
-    if let Some(j) = views.iter().position(|v| v.eq_ignore_ascii_case(name)) {
-        views.swap(slot, j);
-    } else {
-        let was_active =
-            app.session.project.maps.get(app.session.project.active_map).is_some_and(|m| m.name.eq_ignore_ascii_case(&views[slot]));
-        views[slot] = name.to_string();
-        if was_active {
-            let _ = app.run("map.activate", json!({"name": name}));
+    if let Some(next) = pick {
+        if worked_in {
+            // The view worked in shows what the map shows: its layers change.
+            apply_shown(app, &next.unwrap_or_default());
+        } else if let Some(v) = app.ws.views.get_mut(slot) {
+            v.layers = next;
         }
     }
-    app.ws.views = views;
+    if close {
+        let mut views = app.ws.views.clone();
+        if slot < views.len() {
+            views.remove(slot);
+        }
+        let keep = app.ws.active_view;
+        let _ = set_views(app, views, Some(if keep > slot { keep - 1 } else { keep }));
+    }
 }
 
-/// `ui.mapViews`: shows `count` maps (1 to 4) in views, or the `maps` named; `count` fills the
-/// views with the maps shown, then the project's other maps, then copies of the active map.
-/// `arrange`: auto (2 side by side, 3 as one large and two, 4 in a grid), columns or rows.
+/// Shows map `name` in view `slot` (all its layers); in the view worked in, it becomes the active map.
+fn put_map(app: &mut RustGisApp, slot: usize, name: &str) {
+    let Some(v) = app.ws.views.get_mut(slot) else { return };
+    *v = ViewSpec::of(name);
+    if slot == app.ws.active_view {
+        let _ = app.run("map.activate", json!({"name": name}));
+    }
+}
+
+/// Shows `views` (fewer than two: one map, as ever), keeping the view worked in where it can.
+fn set_views(app: &mut RustGisApp, views: Vec<ViewSpec>, worked_in: Option<usize>) -> Result<(), String> {
+    if views.len() > MAX_VIEWS {
+        return Err(format!("at most {MAX_VIEWS} map views"));
+    }
+    let active = app.session.project.maps.get(app.session.project.active_map).map(|m| m.name.clone()).unwrap_or_default();
+    if views.len() < 2 {
+        app.ws.views = Vec::new();
+        app.ws.active_view = 0;
+        return Ok(());
+    }
+    // The view asked for is worked in; else the active map's, else the first.
+    let k = match worked_in {
+        Some(k) => k.min(views.len() - 1),
+        None => views.iter().position(|v| v.map.eq_ignore_ascii_case(&active)).unwrap_or(0),
+    };
+    if !views[k].map.eq_ignore_ascii_case(&active) {
+        app.run("map.activate", json!({"name": views[k].map}))?;
+    }
+    let layers = views[k].layers.clone();
+    app.ws.views = views;
+    app.ws.active_view = k;
+    if let Some(names) = layers {
+        apply_shown(app, &names);
+    }
+    app.map.linked_from = None;
+    Ok(())
+}
+
+/// The `ui.mapViews` parameters that show views of the active map, each with only the layers
+/// it names: how a tool sets up a comparison (LEE RS Lab's imagery, true colour, NDVI and MNDWI;
+/// layers picked in the Layers panel). `worked_in` is the view whose layers the map then shows.
+pub(crate) fn compare_params(views: &[Vec<String>], worked_in: usize) -> Value {
+    let views: Vec<Value> = views.iter().map(|l| json!({"layers": l})).collect();
+    json!({"views": views, "active": worked_in, "arrange": "auto"})
+}
+
+/// What `ui.mapViews` answers: the views (map and layers), the view worked in, the arrangement.
+fn listing(app: &mut RustGisApp) -> Value {
+    let shown = slots(app);
+    let views: Vec<Value> = shown.iter().map(|(i, l)| json!({"map": app.session.project.maps[*i].name, "layers": l})).collect();
+    let names: Vec<&Value> = views.iter().map(|v| &v["map"]).collect();
+    json!({"maps": names, "views": views, "active": app.ws.active_view, "arrange": app.ws.view_arrange.name(), "linked": app.session.project.link_views})
+}
+
+/// `ui.mapViews`: shows `count` maps (1 to 4) in views, the `maps` named, or `views`, each a map
+/// and the layers it shows; `count` fills the views with those shown, then the project's other
+/// maps, then copies of the active map. `arrange`: auto (2 side by side, 3 as one large and two,
+/// 4 in a grid), columns or rows.
 pub(crate) fn command(app: &mut RustGisApp, p: &Value) -> Result<Value, String> {
     if let Some(a) = p.get("arrange").and_then(Value::as_str) {
         app.ws.view_arrange = Arrange::parse(a).ok_or_else(|| format!("no arrangement '{a}': auto, columns or rows"))?;
     }
     let maps = &app.session.project.maps;
     let active = maps[app.session.project.active_map].name.clone();
-    if let Some(list) = p.get("maps").and_then(Value::as_array) {
+    let find =
+        |n: &str| maps.iter().find(|m| m.name.eq_ignore_ascii_case(n)).map(|m| m.name.clone()).ok_or_else(|| format!("no map '{n}'"));
+    if let Some(list) = p.get("views").and_then(Value::as_array) {
         let mut views = Vec::new();
+        for v in list {
+            let map = match v.get("map").and_then(Value::as_str) {
+                Some(n) => find(n)?,
+                None => active.clone(),
+            };
+            let layers =
+                v.get("layers").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect());
+            views.push(ViewSpec { map, layers });
+        }
+        let worked_in = p.get("active").and_then(Value::as_u64).map(|k| k as usize);
+        set_views(app, views, worked_in)?;
+    } else if let Some(list) = p.get("maps").and_then(Value::as_array) {
+        let mut views: Vec<ViewSpec> = Vec::new();
         for n in list.iter().filter_map(Value::as_str) {
-            let m = maps.iter().find(|m| m.name.eq_ignore_ascii_case(n)).ok_or_else(|| format!("no map '{n}'"))?;
-            if !views.contains(&m.name) {
-                views.push(m.name.clone());
+            let m = find(n)?;
+            if !views.iter().any(|v| v.map == m) {
+                views.push(ViewSpec::of(&m));
             }
         }
-        if views.len() > MAX_VIEWS {
-            return Err(format!("at most {MAX_VIEWS} map views"));
-        }
-        // The active map stays active when shown, else the first shown is.
-        if let Some(first) = views.first().filter(|_| !views.iter().any(|v| v.eq_ignore_ascii_case(&active))).cloned() {
-            app.run("map.activate", json!({"name": first}))?;
-        }
-        app.ws.views = if views.len() < 2 { Vec::new() } else { views };
+        set_views(app, views, None)?;
     } else if p.get("count").is_some() || p.get("arrange").is_none() {
         let count = p.get("count").and_then(Value::as_u64).unwrap_or(2) as usize;
         if !(1..=MAX_VIEWS).contains(&count) {
             return Err(format!("count is 1 to {MAX_VIEWS}"));
         }
-        let mut views: Vec<String> = slots(app).iter().map(|&i| app.session.project.maps[i].name.clone()).collect();
-        if views.is_empty() {
-            views.push(active.clone());
+        if count == 1 {
+            set_views(app, Vec::new(), None)?;
+            return Ok(listing(app));
         }
-        // Fewer: the active map stays.
+        let shown = slots(app);
+        let mut views: Vec<ViewSpec> = shown.iter().zip(&app.ws.views).map(|(_, v)| v.clone()).collect();
+        if views.is_empty() {
+            views.push(ViewSpec::of(&active));
+        }
+        // Fewer: the view worked in stays.
         while views.len() > count {
-            let drop = views.iter().rposition(|v| !v.eq_ignore_ascii_case(&active)).unwrap_or(views.len() - 1);
+            let keep = app.ws.active_view;
+            let drop = (0..views.len()).rev().find(|&i| i != keep).unwrap_or(views.len() - 1);
             views.remove(drop);
         }
         for m in &app.session.project.maps {
             if views.len() >= count {
                 break;
             }
-            if !views.iter().any(|v| v.eq_ignore_ascii_case(&m.name)) {
-                views.push(m.name.clone());
+            if !views.iter().any(|v| v.map.eq_ignore_ascii_case(&m.name)) {
+                views.push(ViewSpec::of(&m.name));
             }
         }
         // Then copies of the active map, to change (its layers, its basemap) view by view.
         while views.len() < count {
             let made = app.run("map.duplicate", json!({"map": active}))?;
             let n = made.get("name").and_then(Value::as_str).map(str::to_string).ok_or("no map made")?;
-            views.push(n);
+            views.push(ViewSpec::of(&n));
             app.run("map.activate", json!({"name": active}))?;
         }
-        app.ws.views = if views.len() < 2 { Vec::new() } else { views };
+        set_views(app, views, None)?;
     }
-    let shown = slots(app);
-    app.map.linked_from = None;
-    let names: Vec<String> = shown.iter().map(|&i| app.session.project.maps[i].name.clone()).collect();
-    Ok(json!({"maps": names, "arrange": app.ws.view_arrange.name(), "linked": app.session.project.link_views}))
+    Ok(listing(app))
 }

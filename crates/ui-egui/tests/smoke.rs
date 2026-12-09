@@ -6316,3 +6316,46 @@ fn four_map_views_move_together_and_each_works_in_its_own_view() {
     h.run_steps(3);
     assert!(h.query_all_by_label("3D").next().is_none(), "one map, no view headers");
 }
+
+/// Views of one map, each with its own layers: the view worked in shows the map's layers (its
+/// Layers panel ticks), and a click on another makes its layers the map's while the one left
+/// keeps showing what it showed. LEE RS Lab compares its image in views this way.
+#[test]
+fn views_of_one_map_show_their_own_layers_and_rs_lab_compares_its_image() {
+    let mut h = harness();
+    let names: Vec<String> = h.state().session.map().layers.iter().filter(|l| !l.is_raster()).take(2).map(|l| l.name.clone()).collect();
+    let (a, b) = (names[0].clone(), names[1].clone());
+    h.state_mut().run("ui.mapViews", json!({"views": [{"layers": [a]}, {"layers": [b]}], "arrange": "columns"})).unwrap();
+    let shown = |h: &egui_kittest::Harness<'_, RustGisApp>, n: &str| h.state().session.map().layer_by_name(n).unwrap().visible;
+    assert!(shown(&h, &a) && !shown(&h, &b), "the first view is worked in: the map shows its layer");
+    h.run_steps(4);
+    // A click in the right half: the second view's layers become the map's.
+    let p = egui::pos2(1100.0, 500.0);
+    h.event(egui::Event::PointerMoved(p));
+    h.step();
+    let button =
+        |pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+    h.event(button(true));
+    h.event(button(false));
+    h.run_steps(4);
+    assert!(shown(&h, &b) && !shown(&h, &a), "worked in, the second view's layer shows on the map");
+    let out = h.state_mut().run("ui.mapViews", json!({"arrange": "columns"})).unwrap();
+    assert_eq!(out["active"], 1);
+    let left: Vec<String> = out["views"][0]["layers"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
+    assert!(left.contains(&a) && !left.contains(&b), "the view left keeps its layer: {out}");
+    assert_eq!(out["maps"][0], out["maps"][1], "both views are of one map");
+    // LEE RS Lab: imagery and the image side by side (a one-band image has no NDVI or MNDWI).
+    let grid = "bmNvbHMgMgpucm93cyAyCnhsbGNvcm5lciAwCnlsbGNvcm5lciAwCmNlbGxzaXplIDEKTk9EQVRBX3ZhbHVlIC05OTk5CjEgMgozIDQK";
+    let id =
+        h.state_mut().run("layer.addDataBytes", json!({"fileName": "scene.asc", "data": grid})).unwrap()["layer"].as_u64().unwrap() as u32;
+    let image = h.state().session.map().layer(id).unwrap().name.clone();
+    h.state_mut().run("ui.rsLabViews", json!({"image": image})).unwrap();
+    h.run_steps(8);
+    let out = h.state_mut().run("ui.mapViews", json!({"arrange": "auto"})).unwrap();
+    let views = out["views"].as_array().unwrap();
+    assert_eq!(views.len(), 2, "{out}");
+    let first: Vec<&str> = views[0]["layers"].as_array().unwrap().iter().filter_map(|v| v.as_str()).collect();
+    assert!(first.iter().any(|n| n.contains("Imagery")), "imagery in the first view: {out}");
+    assert_eq!(out["active"], 1, "the image's view is worked in");
+    assert!(shown(&h, &image) && !shown(&h, &a), "the map shows the image");
+}

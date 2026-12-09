@@ -2327,6 +2327,75 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
+/// Shows the lab's image in four map views that move together, for training and checking a
+/// classification: satellite imagery, the image (true colour, or its band combination), NDVI and
+/// MNDWI, with the training polygons, validation points and study area over each. The indices
+/// are made first when missing (a six-band image); without them, the class map (if any) takes
+/// their place. The image's view is worked in. Each view's header picks other layers.
+pub(crate) fn compare_in_views(app: &mut RustGisApp) {
+    let image = app.ui.rslab.image.clone();
+    if image.is_empty() || app.session.map().layer_by_name(&image).is_none() {
+        return say(app, false, tl!("Pick an image first.").to_string());
+    }
+    // Satellite imagery: the map's, or Esri World Imagery added under the rest.
+    let is_imagery = |n: &str| {
+        let n = n.to_lowercase();
+        n.contains("imagery") || n.contains("satellite")
+    };
+    let mut imagery = app.session.map().tiles.iter().find(|t| !t.overlay && is_imagery(&t.name)).map(|t| t.name.clone());
+    if imagery.is_none()
+        && let Some((name, url, attribution, max_zoom)) = rustgis_engine::sample::WEB_BASEMAPS.iter().find(|b| b.0.contains("Imagery"))
+        && app
+            .run("map.addTiles", json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster"}))
+            .is_ok()
+    {
+        imagery = Some(name.to_string());
+    }
+    let st = &app.ui.rslab;
+    let exists = |n: &String| !n.is_empty() && app.session.map().layer_by_name(n).is_some();
+    let over: Vec<String> = [&st.area_layer, &st.training, &st.reference].into_iter().filter(|n| exists(n)).cloned().collect();
+    let with = |first: Vec<String>| -> Vec<String> { first.into_iter().chain(over.iter().cloned()).collect() };
+    let six = band_count(app, &image) >= 6;
+    let mut steps = Vec::new();
+    let mut views = vec![with(imagery.into_iter().collect()), with(vec![image.clone()])];
+    if six {
+        for idx in ["NDVI", "MNDWI"] {
+            let out = format!("{image}_{idx}");
+            if app.session.map().layer_by_name(&out).is_none()
+                && let Some((_, _, expr)) = INDICES.iter().find(|i| i.0 == idx)
+            {
+                steps.push(makes(
+                    "raster.function",
+                    json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}),
+                    &out,
+                ));
+            }
+            views.push(with(vec![out]));
+        }
+    } else if exists(&st.class_map) {
+        views.push(with(vec![st.class_map.clone()]));
+    }
+    // Once the indices are there, the views (each index in a view of its own).
+    steps.push(step("ui.mapViews", crate::mapviews::compare_params(&views, 1)));
+    let done =
+        tl!("Four views: imagery, the image, NDVI and MNDWI. Click a view to work in it; its header picks other layers.").to_string();
+    start_chain(app, tl!("Map views").to_string(), steps, done);
+}
+
+/// The button that compares the lab's image in map views ([`compare_in_views`]).
+pub(crate) fn compare_button(app: &mut RustGisApp, ui: &mut Ui) {
+    let has = !app.ui.rslab.image.is_empty();
+    if ui
+        .add_enabled(has, egui::Button::new(tl!("Compare in 4 views")))
+        .on_hover_text(tl!(
+            "Imagery, the image, NDVI and MNDWI side by side, moving together, with the training and validation layers over each"
+        ))
+        .clicked()
+    {
+        compare_in_views(app);
+    }
+}
+
 /// An index: its name, what it shows, and its formula over bands 1–6 (Blue … SWIR2).
 const INDICES: &[(&str, &str, &str)] = &[
     ("NDVI", "Vegetation", "(b4 - b3) / (b4 + b3)"),
@@ -2535,6 +2604,7 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         });
+        compare_button(app, ui);
         heading(ui, "Band math (your own formula)");
         ui.add_enabled_ui(has, |ui| {
             ui.horizontal(|ui| {
@@ -2747,6 +2817,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             .default_open(false)
             .show(ui, |ui| band_combo_ui(app, ui, &image, "cls"));
         crate::rsclasses::classes_ui(app, ui);
+        compare_button(app, ui);
     });
     let image = app.ui.rslab.image.clone();
     let bands: Vec<usize> = (1..=band_count(app, &image)).collect();

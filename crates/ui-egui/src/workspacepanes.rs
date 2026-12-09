@@ -59,7 +59,9 @@ pub struct WorkspaceState {
     /// The maps shown in map views (View › Map Views), by name in view order, while two to four
     /// are: a deleted or renamed map's name drops out of them (undoing that brings it back), and
     /// deleting other maps doesn't move them. Read them through `mapviews::slots`.
-    pub views: Vec<String>,
+    pub views: Vec<crate::mapviews::ViewSpec>,
+    /// The view worked in (its map the active one, shown with the map's own layers).
+    pub active_view: usize,
     /// How the map views share the room.
     pub view_arrange: crate::mapviews::Arrange,
     pub playing: Option<(f64, usize)>,

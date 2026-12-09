@@ -6375,6 +6375,13 @@ impl RustGisApp {
             }
             // Two to four maps at once, each in its own view (View › Map Views).
             "ui.mapViews" => return mapviews::command(self, p),
+            // LEE RS Lab's comparison: imagery, the image, NDVI and MNDWI in four linked views.
+            "ui.rsLabViews" => {
+                if let Some(image) = p.get("image").and_then(Value::as_str) {
+                    self.ui.rslab.image = image.to_string();
+                }
+                rslab::compare_in_views(self);
+            }
             "ui.paneSet" => {
                 if let Some(n) = p.get("save").and_then(Value::as_str) {
                     self.ui.pane_sets.retain(|x| x.0 != n);

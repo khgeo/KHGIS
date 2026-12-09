@@ -70,6 +70,7 @@ All	ទាំងអស់
 All categories	ប្រភេទទាំងអស់
 All classes	ថ្នាក់ទាំងអស់
 All files	ឯកសារទាំងអស់
+All layers	ស្រទាប់ទាំងអស់
 Allow ChatGPT plan use when signing in. If your workspace doesn't permit it, ask its admin or choose an API key provider.	សូមអនុញ្ញាតការប្រើគម្រោង ChatGPT ពេលចូលគណនី។ ប្រសិនបើកន្លែងធ្វើការរបស់អ្នកមិនអនុញ្ញាត សូមសួរអ្នកគ្រប់គ្រង ឬជ្រើសអ្នកផ្ដល់ API key។
 Allow Feature Selection	អនុញ្ញាតការជ្រើសធាតុ
 Altitude	រយៈកម្ពស់
@@ -91,6 +92,7 @@ Archiving	ការរក្សាបណ្ណសារ
 Area	ផ្ទៃក្រឡា
 Arrange	រៀបលំដាប់
 Arrow	ព្រួញ
+As the map shows them	ដូចដែលផែនទីបង្ហាញ
 At both ends	នៅចុងទាំងពីរ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
 At intervals	តាមចន្លោះ
@@ -248,6 +250,8 @@ Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
 Command Search	ស្វែងរកពាក្យបញ្ជា
 Common scales	មាត្រដ្ឋានទូទៅ
 Compare	ប្រៀបធៀប
+Compare in 4 views	ប្រៀបធៀបក្នុងទិដ្ឋភាព 4
+Compare in Map Views	ប្រៀបធៀបក្នុងទិដ្ឋភាពផែនទី
 Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
 Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
 Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
@@ -378,6 +382,7 @@ Each class of the training polygons (Supervised: training data) is saved with it
 Each feature's difference counted in its spread within a class (from the training pixels, else typical): reflectance, dB and indices weigh alike	ភាពខុសគ្នានៃលក្ខណៈនីមួយៗ គិតជាការប្រែប្រួលក្នុងថ្នាក់ (ពីភីកសែលបណ្ដុះបណ្ដាល បើគ្មានទេ តម្លៃធម្មតា)៖ ការឆ្លុះ dB និងសន្ទស្សន៍ មានទម្ងន់ស្មើគ្នា
 Each index's and radar band's maximum, minimum, mean, amplitude, standard deviation and 20th and 80th percentiles through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល គម្លាតស្តង់ដារ និងភាគរយទី ២០ និង ៨០ នៃសន្ទស្សន៍ និងបណ្ដុំរលករ៉ាដានីមួយៗ ពេញមួយឆ្នាំ
 Each index's maximum, minimum, mean, amplitude and standard deviation through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល និងគម្លាតស្តង់ដារ នៃសន្ទស្សន៍នីមួយៗ ពេញមួយឆ្នាំ
+Each of these layers in a view of its own, side by side, moving together	ស្រទាប់នីមួយៗក្នុងទិដ្ឋភាពរបស់វា ទន្ទឹមគ្នា រំកិលជាមួយគ្នា
 Each signature a class	ហត្ថលេខានីមួយៗជាថ្នាក់មួយ
 East	កើត
 Edges	គែម
@@ -473,6 +478,7 @@ Forget Saved Keys	បំភ្លេចសោដែលបានរក្សា�
 Forget Saved Password	បំភ្លេចពាក្យសម្ងាត់ដែលបានរក្សាទុក
 Format	ទម្រង់
 Found: {names}. An agent works on this map through KHGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › KHGIS › Agent work. It asks you before each action.	បានរកឃើញ៖ {names}។ ភ្នាក់ងារធ្វើការលើផែនទីនេះតាមរយៈឧបករណ៍របស់ KHGIS និងឧបករណ៍ផ្ទាល់ខ្លួន (វេប ស្គ្រីប ឯកសារ) ក្នុងថតផ្ទាល់ខ្លួន ដែលរក្សាទុកក្នុង Documents › KHGIS › Agent work។ វាសួរអ្នកមុនសកម្មភាពនីមួយៗ។
+Four views: imagery, the image, NDVI and MNDWI. Click a view to work in it; its header picks other layers.	ទិដ្ឋភាពបួន៖ រូបភាពផ្កាយរណប រូបភាព NDVI និង MNDWI។ ចុចលើទិដ្ឋភាពមួយ ដើម្បីធ្វើការក្នុងវា ក្បាលរបស់វាជ្រើសស្រទាប់ផ្សេងទៀត។
 Four, in a grid	បួន ជាក្រឡា
 France	បារាំង
 Freehand	គូរដោយដៃ
@@ -537,6 +543,7 @@ How dark the slopes turned from the sun are: lower is softer	កម្រិត�
 How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
 How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer	កម្លាំងនៃពន្លឺ និងម្លប់លើផែនទី៖ ទាប រក្សាពណ៌ផ្ទាល់របស់ផែនទី ស្រាល និងប្រផេះជាង
 How this view follows the others	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត
+How this view follows the others (views of one map always move together)	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត (ទិដ្ឋភាពនៃផែនទីតែមួយ តែងតែរំកិលជាមួយគ្នា)
 Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
@@ -547,6 +554,7 @@ Image Classification	ចំណាត់ថ្នាក់រូបភាព
 Imagery	រូបភាពផ្កាយរណប
 Imagery Sharing	ការចែករំលែករូបភាព
 Imagery Tools	ឧបករណ៍រូបភាព
+Imagery, the image, NDVI and MNDWI side by side, moving together, with the training and validation layers over each	រូបភាពផ្កាយរណប រូបភាព NDVI និង MNDWI ទន្ទឹមគ្នា រំកិលជាមួយគ្នា ដោយមានស្រទាប់បណ្ដុះបណ្ដាល និងផ្ទៀងផ្ទាត់នៅលើនីមួយៗ
 Image…	រូបភាព…
 Imperial	ខ្នាតអង់គ្លេស
 Import	នាំចូល
@@ -690,6 +698,7 @@ Major Rivers	ទន្លេធំៗ
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
 Map	ផែនទី
+Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
 Map\nFrame	ស៊ុម\nផែនទី
 Map File	ឯកសារផែនទី
@@ -841,6 +850,7 @@ Optical bands	បណ្ដុំរលកអុបទិក
 Options	ជម្រើស
 Or	ឬ
 Or run, for Claude Code or Codex:	ឬដំណើរការ សម្រាប់ Claude Code ឬ Codex៖
+Or several	ឬច្រើន
 Ortho Mapping	ការធ្វើផែនទីអ័រតូ
 Out Beyond	ក្រៅហួស
 Outdent	ថយបន្ទាត់
@@ -870,6 +880,7 @@ Paste Layers	បិទភ្ជាប់ស្រទាប់
 Pause	ផ្អាក
 Performance	ដំណើរការ
 Pick a single layer.	ជ្រើសស្រទាប់តែមួយ។
+Pick an image first.	សូមជ្រើសរូបភាពជាមុនសិន។
 Picture	រូបភាព
 Pie	ចំណិត
 Pie Chart	គំនូសតាងចំណិត
@@ -1085,6 +1096,7 @@ Show Layers	បង្ហាញស្រទាប់
 Show legend	បង្ហាញតារាងសម្គាល់
 Show legend and source layers	បង្ហាញតារាងសម្គាល់ និងស្រទាប់ប្រភព
 Show Map	បង្ហាញផែនទី
+Show only	បង្ហាញតែ
 Show or hide	បង្ហាញ ឬលាក់
 Show or hide the group's layers	បង្ហាញ ឬលាក់ស្រទាប់របស់ក្រុម
 Show source layers	បង្ហាញស្រទាប់ប្រភព
@@ -1190,6 +1202,7 @@ The assistant follows a skill's instructions when it uses it. Whatever they say,
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
+The layers this view shows	ស្រទាប់ដែលទិដ្ឋភាពនេះបង្ហាញ
 The map in this view	ផែនទីក្នុងទិដ្ឋភាពនេះ
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
 The most certain pixels of each class train a random forest on every feature compared, which classifies the image again: usually more accurate	ភីកសែលដែលប្រាកដជាងគេនៃថ្នាក់នីមួយៗ បណ្ដុះបណ្ដាល Random Forest លើគ្រប់លក្ខណៈដែលប្រៀបធៀប ហើយចាត់ថ្នាក់រូបភាពម្ដងទៀត៖ ជាធម្មតាត្រឹមត្រូវជាង
@@ -1354,6 +1367,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {name} is larger than {mb} MB	{name} ធំជាង {mb} MB
 {name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} ដំណើរការជាកម្មវិធីនៅលើកុំព្យូទ័ររបស់អ្នក៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ ឬ rustgis-cli។
 {n} features compared by {method}	លក្ខណៈ {n} ប្រៀបធៀបដោយ{method}
+{n} layers	ស្រទាប់ {n}
 {n} periods ({list})	{n} រយៈពេល ({list})
 {shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ

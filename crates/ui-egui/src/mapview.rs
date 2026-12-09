@@ -376,7 +376,7 @@ pub struct MapView {
     snap: Option<([f64; 5], Option<Coord>)>,
     /// The side-by-side map's last render (texture and labels) and what it was drawn for, so it
     /// redraws only when that map, the project or the view changes.
-    pub(crate) split: [Option<([f64; 10], egui::TextureHandle, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
+    pub(crate) split: [Option<([f64; 11], egui::TextureHandle, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
     /// The picture an identified feature carries (a photo's thumbnail, a `data:image/…` value):
     /// a hash of the value, and its texture (or why it couldn't be read).
     picture: Option<(u64, Result<egui::TextureHandle, String>)>,
@@ -426,7 +426,7 @@ pub struct MapView {
     pub(crate) gpu_target: std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>,
     /// The last side-by-side map's GPU scene (its key, buffers and labels), when the second
     /// map rendered on the GPU.
-    pub(crate) split_gpu: [Option<([f64; 10], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
+    pub(crate) split_gpu: [Option<([f64; 11], std::sync::Arc<crate::mapgpu::SceneBuffers>, Vec<PlacedLabel>)>; crate::mapviews::MAX_VIEWS],
     /// Each other view's offscreen MSAA target (their own — the views differ in size).
     pub(crate) gpu_target_split: [std::sync::Arc<std::sync::Mutex<Option<crate::mapgpu::SceneTarget>>>; crate::mapviews::MAX_VIEWS],
     /// The active map's camera as the linked views last followed it (its index, centre and

@@ -604,6 +604,15 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
   view makes its map the active one, which the tools, Layers and Contents work on, outlined in the
   accent colour. Each view's header picks its map, its link and **3D** (tilts it), and ✕ closes it.
   **Side by Side** (`ui.splitView`) is two maps side by side.
+- A view can show only some of its map's layers and tile layers (its header's layers button:
+  **Show only** one, or tick several), so one map can fill every view; views of one map always
+  move together. The view worked in shows the map's own layers (the Layers panel's ticks): a click
+  on another view makes its layers the map's, and the view left keeps showing what it showed
+  (`ui.mapViews` with `views`: `[{"map"?, "layers"?: [names]}]` and `active`, the view worked in).
+  With two to four layers picked, the Layers panel's **Compare in Map Views** puts each in a view of
+  its own over the other layers shown. **LEE RS Lab › Compare in 4 views** (in Classify and in
+  Enhance's indices; `ui.rsLabViews`) shows satellite imagery, the image, NDVI and MNDWI (made
+  when missing) with the study area, training polygons and validation points over each.
 - **Link Views** moves the maps together, each as its link says (`view.linkViews` with `map` and
   `mode`): **Linked** (moves and zooms with the others), **Move only** (keeps its own scale),
   **Location map** (moves with them zoomed out 12 times and outlines the active map's extent in
