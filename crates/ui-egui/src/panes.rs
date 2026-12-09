@@ -6961,7 +6961,13 @@ fn class_symbol_menu(
             let resp = crate::widgets::color_button(ui, &mut c);
             if resp.changed() {
                 crate::widgets::one_step_per_press(app, &resp);
-                run_class_style(app, with("outline", json!(rgba(c).hex8())));
+                let mut q = with("outline", json!(rgba(c).hex8()));
+                // A colour given to a class drawn with no line (as the Geology Poster's units):
+                // a thin line, so the colour shows.
+                if sym.stroke_width <= 0.0 {
+                    q["outlineWidth"] = json!(0.26);
+                }
+                run_class_style(app, q);
             }
             ui.end_row();
         }

@@ -6188,3 +6188,58 @@ fn a_class_symbol_settings_keep_open_for_their_lists_and_colour_codes() {
     h.run_steps(4);
     assert_eq!(unique(&h).1, 1, "one class's outline is the colour typed");
 }
+
+/// On the Geology Poster's units (their fills a colour and a rock symbol, no line between them)
+/// a class's Symbol settings still work: a fill style picked is that class's, and a stroke colour
+/// given draws a line.
+#[test]
+fn geology_poster_classes_take_a_fill_style_and_a_stroke_colour() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT;
+    // Tall enough for the first of its classes to be on screen.
+    let mut h = harness_with_size(egui::vec2(1400.0, 1700.0));
+    let added = h.state_mut().run("khgis.geology", json!({})).unwrap();
+    let geo = added["layer"].as_str().unwrap().to_string();
+    h.state_mut().run("khgis.geologyPoster", json!({"layout": false, "geology": geo, "style": "chersky"})).unwrap();
+    h.state_mut().run("layer.select", json!({"layer": geo})).unwrap();
+    h.state_mut().run("ui.pane.symbology", json!(null)).unwrap();
+    h.run_steps(6);
+    let class = |h: &egui_kittest::Harness<'_, RustGisApp>| {
+        let l = h.state().session.map().layer_by_name(&geo).unwrap();
+        let order = l.renderer.class_order();
+        match &l.renderer {
+            rustgis_engine::map::Renderer::Unique { classes, class_fills, .. } => {
+                let (k, sym) = &classes[order[0]];
+                (k.clone(), class_fills.get(k).cloned().unwrap_or_default(), sym.stroke, sym.stroke_width)
+            }
+            _ => panic!("unique"),
+        }
+    };
+    let (key, before, ..) = class(&h);
+    h.get_all_by_label("…").next().unwrap().click();
+    h.run_steps(3);
+    h.get_all_by_label("Fill style").find(|n| n.accesskit_node().role() == Role::ComboBox).unwrap().click();
+    h.run_steps(3);
+    h.get_by_label("Horizontal").click();
+    h.run_steps(3);
+    let (k2, after, ..) = class(&h);
+    assert_eq!(k2, key);
+    assert!(after != before && !after.is_empty(), "the class's fill style is Horizontal");
+    if h.query_by_label("Symbol settings").is_none() {
+        h.get_all_by_label("…").next().unwrap().click();
+        h.run_steps(3);
+    }
+    h.get_all_by_role(Role::ColorWell).last().unwrap().click();
+    h.run_steps(3);
+    h.get_by_label("Code").click();
+    h.run_steps(2);
+    let key_ev = |key, modifiers| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+    h.event(key_ev(egui::Key::A, egui::Modifiers::COMMAND));
+    h.event(egui::Event::Text("#C0392B".into()));
+    h.run_steps(2);
+    h.event(key_ev(egui::Key::Enter, egui::Modifiers::NONE));
+    h.run_steps(4);
+    let (_, _, stroke, width) = class(&h);
+    assert_eq!(stroke, rustgis_engine::map::Rgba::rgb(0xC0, 0x39, 0x2B));
+    assert!(width > 0.0, "a stroke colour given draws a line: {width}");
+}

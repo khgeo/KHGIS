@@ -1043,13 +1043,21 @@ fn edit_button_hsva(ui: &mut Ui, hsva: &mut egui::ecolor::Hsva) -> Response {
         }
         // The colour's code, to read, copy or type.
         let text_id = popup_id.with("code");
-        ui.horizontal(|ui| {
+        // Its label, field and buttons on one centred line.
+        ui.horizontal_centered(|ui| {
             let label = ui.label(tl!("Code"));
             let editing = ui.memory(|m| m.has_focus(text_id));
             let mut text =
                 if editing { ui.data(|d| d.get_temp::<String>(text_id)).unwrap_or_else(|| code_of(*hsva)) } else { code_of(*hsva) };
             let edit = ui
-                .add(egui::TextEdit::singleline(&mut text).id(text_id).desired_width(120.0).font(egui::TextStyle::Monospace))
+                .add(
+                    egui::TextEdit::singleline(&mut text)
+                        .id(text_id)
+                        .desired_width(120.0)
+                        .font(egui::TextStyle::Monospace)
+                        .align(Align2::CENTER_CENTER)
+                        .min_size(vec2(0.0, ui.spacing().interact_size.y)),
+                )
                 .labelled_by(label.id);
             let typed = edit.has_focus() || edit.lost_focus();
             if typed {
