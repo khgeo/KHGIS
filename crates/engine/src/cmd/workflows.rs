@@ -556,6 +556,7 @@ pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
     ("dl.classify", "Deep Learning", super::deeplearning::classify_work),
     ("embeddings.similarity", "Satellite Embedding Similarity", super::embeddings::similarity_work),
     ("embeddings.change", "Satellite Embedding Change", super::embeddings::change_work),
+    ("pc.process", "Point Cloud Studio", super::pointcloud::process_work),
 ];
 
 /// `command` and what it is called, when it makes its raster on another thread from the app (see

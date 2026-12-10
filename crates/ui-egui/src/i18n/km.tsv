@@ -6,8 +6,12 @@
 (filtered)	(បានត្រង)
 (from its fields)	(ពីវាលរបស់វា)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
+1. Sources	១. ប្រភព
+2. Classify	២. ចាត់ថ្នាក់
 2D density	ដង់ស៊ីតេ 2D
+3. Extract	៣. ទាញយក
 3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
+4. Run	៤. ដំណើរការ
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
@@ -31,6 +35,8 @@ Abyss	ជ្រៅងងឹត
 Across (x)	ផ្ដេក (x)
 Add	បន្ថែម
 Add a layer with features to chart its attributes.	បន្ថែមស្រទាប់ដែលមានធាតុ ដើម្បីគូរក្រាហ្វិកលក្ខណៈរបស់វា។
+Add Classified Cloud…	បន្ថែមពពកដែលបានចាត់ថ្នាក់…
+Add Cloud…	បន្ថែមពពកចំណុច…
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add the chart to the layout in view as a picture	បន្ថែមក្រាហ្វិកទៅប្លង់ដែលកំពុងមើល ជារូបភាព
 Add\nData	បន្ថែម\nទិន្នន័យ
@@ -158,6 +164,7 @@ Boundaries…	ព្រំដែន…
 Bounding\nGeometry	ធរណីមាត្រ\nព័ទ្ធជុំវិញ
 Boxplot	ក្រាហ្វិកប្រអប់
 Brightness	ពន្លឺ
+Bring drone, SLAM and mobile-mapping clouds together, classify them and extract roads, curbs, manholes, buildings, trees and poles: the base of a digital twin.	ប្រមូលពពកចំណុចពីដ្រូន SLAM និងការគូសផែនទីចល័តមកជាមួយគ្នា ចាត់ថ្នាក់ និងទាញយកផ្លូវ គែមផ្លូវ រន្ធលូ អគារ ដើមឈើ និងបង្គោល៖ មូលដ្ឋាននៃកូនភ្លោះឌីជីថល។
 Browse	រុករក
 Browse it in the Browser	រុករកវាក្នុងអ្នករុករក
 Browse Plugins	រុករកកម្មវិធីបន្ថែម
@@ -170,7 +177,9 @@ Buffer	តំបន់ជុំវិញ
 Buffer {distance}	តំបន់ជុំវិញ {distance}
 Buffer {distance} Here	តំបន់ជុំវិញ {distance} នៅទីនេះ
 Build	បង្កើត
+Buildings	អគារ
 Built in	មានស្រាប់
+By rules	តាមច្បាប់
 By\nAttributes	តាម\nលក្ខណៈ
 By\nLocation	តាម\nទីតាំង
 By Coordinates…	តាមកូអរដោនេ…
@@ -225,6 +234,7 @@ Circle	រង្វង់
 Circular barplot	ក្រាហ្វិករបាររង្វង់
 Circular packing	ការវេចខ្ចប់រង្វង់
 Cities	ទីក្រុង
+City model (CityJSON)	ម៉ូដែលទីក្រុង (CityJSON)
 Class	ថ្នាក់
 Class color	ពណ៌ថ្នាក់
 Class name	ឈ្មោះថ្នាក់
@@ -233,6 +243,9 @@ Classes	ថ្នាក់
 Classic	បុរាណ
 Classification\nTools	ឧបករណ៍\nចំណាត់ថ្នាក់
 Classification\nWizard	អ្នកជំនួយ\nចំណាត់ថ្នាក់
+Classified clouds to learn from: classify part of a survey by rules, correct it in your point cloud editor, then train on it.	ពពកដែលបានចាត់ថ្នាក់សម្រាប់រៀន៖ ចាត់ថ្នាក់ផ្នែកមួយនៃការស្ទង់តាមច្បាប់ កែវាក្នុងកម្មវិធីកែពពកចំណុច រួចបង្ហាត់លើវា។
+Classified points (LAZ)	ចំណុចដែលបានចាត់ថ្នាក់ (LAZ)
+Classifies with a model trained before	ចាត់ថ្នាក់ដោយម៉ូដែលដែលបានបង្ហាត់ពីមុន
 Classify	ចាត់ថ្នាក់
 Classify with library	ចាត់ថ្នាក់ជាមួយបណ្ណាល័យ
 Clear	សម្អាត
@@ -321,6 +334,7 @@ Create	បង្កើត
 Create Hosted\nImagery	បង្កើតរូបភាព\nលើម៉ាស៊ីនមេ
 Create Thumbnail	បង្កើតរូបតូច
 Crosses and ticks	សញ្ញាបូក និងសញ្ញាគូស
+Curbs	គែមផ្លូវ
 Current date	កាលបរិច្ឆេទបច្ចុប្បន្ន
 Current Project	គម្រោងបច្ចុប្បន្ន
 Current scale ({scale})	មាត្រដ្ឋានបច្ចុប្បន្ន ({scale})
@@ -403,6 +417,7 @@ Drawing	គំនូរ
 Drawing Effects	បែបផែនគំនូរ
 Drawing Order	លំដាប់គូរ
 Drawn on the page and in every export	គូរលើទំព័រ និងក្នុងការនាំចេញគ្រប់ប្រភេទ
+Drone	ដ្រូន
 Drop this field	ដកវាលនេះចេញ
 Duplicate	ចម្លងស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
@@ -415,6 +430,7 @@ Each index's and radar band's maximum, minimum, mean, amplitude, standard deviat
 Each index's maximum, minimum, mean, amplitude and standard deviation through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល និងគម្លាតស្តង់ដារ នៃសន្ទស្សន៍នីមួយៗ ពេញមួយឆ្នាំ
 Each of these layers in a view of its own, side by side, moving together	ស្រទាប់នីមួយៗក្នុងទិដ្ឋភាពរបស់វា ទន្ទឹមគ្នា រំកិលជាមួយគ្នា
 Each signature a class	ហត្ថលេខានីមួយៗជាថ្នាក់មួយ
+Each tile is read with this much around it: wider than half the largest building	ក្រឡានីមួយៗត្រូវបានអានជាមួយផ្នែកជុំវិញប៉ុណ្ណេះ៖ ធំជាងពាក់កណ្ដាលអគារធំបំផុត
 East	កើត
 Edge bundling	ការចងគែម
 Edges	គែម
@@ -499,6 +515,8 @@ Find Tools	ស្វែងរកឧបករណ៍
 Finished: {tool}	បានបញ្ចប់៖ {tool}
 First-Person	ទស្សនៈផ្ទាល់ខ្លួន
 First-Person Navigation	ការរុករកទស្សនៈផ្ទាល់ខ្លួន
+Fit onto the first	ផ្គុំលើប្រភពទីមួយ
+Fits this cloud onto the first source (point-to-plane ICP): for a SLAM walk or a drive placed only roughly	ផ្គុំពពកនេះលើប្រភពទីមួយ (ICP ចំណុចទៅប្លង់)៖ សម្រាប់ការដើរ SLAM ឬការបើកបរដែលដាក់ទីតាំងប្រហាក់ប្រហែល
 Fixed	ថេរ
 Flip Line	ត្រឡប់ទិសបន្ទាត់
 Flow	លំហូរ
@@ -519,6 +537,7 @@ Freehand	គូរដោយដៃ
 From	ពី
 From Service…	ពីសេវាកម្ម…
 From symbol	ពីនិមិត្តសញ្ញា
+from the files	ពីឯកសារ
 from the name	តាមឈ្មោះ
 From URL…	ពី URL…
 Full Extent	វិសាលភាពពេញ
@@ -548,6 +567,7 @@ Grassland / shrubland	វាលស្មៅ / ព្រៃគុម្ពោត
 Graticule	ក្រឡាចត្រង្គរយៈទទឹង-បណ្ដោយ
 Green	បៃតង
 Grid	ក្រឡាចត្រង្គ
+Ground, road, curb, manhole, building, vegetation and pole by their shape and height	ដី ផ្លូវ គែមផ្លូវ រន្ធលូ អគារ រុក្ខជាតិ និងបង្គោល តាមរាង និងកម្ពស់
 Ground\nTo Grid	ដី\nទៅក្រឡា
 Group	ក្រុម
 Grouped barplot	ក្រាហ្វិករបារជាក្រុម
@@ -650,7 +670,9 @@ Join	ភ្ជាប់
 Jul	កក្កដា
 Jun	មិថុនា
 Jun–Oct	មិថុនា–តុលា
+Keep classes	រក្សាថ្នាក់ដើម
 Keep Tool	រក្សាឧបករណ៍
+Keeps the classes the clouds came with	រក្សាថ្នាក់ដែលមកជាមួយពពកចំណុច
 Kept: {where}	រក្សាទុកនៅ៖ {where}
 Keyboard\nShortcuts	ផ្លូវកាត់\nក្ដារចុច
 Keyboard Shortcuts	ផ្លូវកាត់ក្ដារចុច
@@ -668,6 +690,8 @@ Labeling Properties…	លក្ខណសម្បត្តិស្លាក…
 Labels	ស្លាក
 Landscape	ផ្ដេក
 Language	ភាសា
+Large clouds are worked a tile at a time on every core	ពពកធំៗត្រូវបានដំណើរការម្ដងមួយក្រឡា លើគ្រប់ស្នូល
+LAS, LAZ, E57, PLY, XYZ, PTS, CSV or TXT	LAS, LAZ, E57, PLY, XYZ, PTS, CSV ឬ TXT
 Lasso	ខ្សែរង្វិល
 Lasso (draw)	ខ្សែរង្វិល (គូរ)
 Last map render time	ពេលគូរផែនទីចុងក្រោយ
@@ -742,6 +766,7 @@ Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
+Manholes	រន្ធលូ
 Map	ផែនទី
 Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
@@ -760,6 +785,8 @@ Mapping	ការធ្វើផែនទី
 Maps	ផែនទី
 Maps move together.	ផែនទីផ្លាស់ទីជាមួយគ្នា។
 Mar	មីនា
+Margin	រឹម
+Mark noise (birds, dust, multipath)	សម្គាល់សំឡេងរំខាន (បក្សី ធូលី ការឆ្លុះច្រើនផ្លូវ)
 Mark the pointer's place on the other views	សម្គាល់ទីតាំងព្រួញលើទិដ្ឋភាពផ្សេងទៀត
 Mark {n}	សញ្ញា {n}
 Markers	សញ្ញាចំណាំ
@@ -791,6 +818,7 @@ minimum distance	ចម្ងាយអប្បបរមា
 Missing maps are made as copies of this one. Each view's header picks its map, its layers, its link, and 3D.	ផែនទីដែលខ្វះ ត្រូវបានបង្កើតជាច្បាប់ចម្លងនៃផែនទីនេះ។ ក្បាលទិដ្ឋភាពនីមួយៗ ជ្រើសផែនទី ស្រទាប់ ការភ្ជាប់ និង 3D របស់វា។
 Missing maps are made as copies of this one. Each view's header picks its map, its link, and 3D.	ផែនទីដែលខ្វះ ត្រូវបានបង្កើតជាច្បាប់ចម្លងនៃផែនទីនេះ។ ក្បាលទិដ្ឋភាពនីមួយៗ ជ្រើសផែនទី ការភ្ជាប់ និង 3D របស់វា។
 Mobile Map	ផែនទីទូរស័ព្ទ
+Mobile mapping	ការគូសផែនទីចល័ត
 Model	ម៉ូដែល
 Model\nBuilder	អ្នកបង្កើត\nម៉ូដែល
 ModelBuilder	អ្នកបង្កើតម៉ូដែល
@@ -887,6 +915,7 @@ Offset down	គម្លាតចុះក្រោម
 Offset right	គម្លាតទៅស្ដាំ
 one date	កាលបរិច្ឆេទមួយ
 One map	ផែនទីមួយ
+One point a cube of this size (0 keeps every point)	មួយចំណុចក្នុងគូបទំហំនេះ (0 រក្សាគ្រប់ចំណុច)
 Opacity	ភាពស្រអាប់
 Open	បើក
 Open a .rgis project	បើកគម្រោង .rgis
@@ -960,7 +989,11 @@ Plugin registry	បញ្ជីកម្មវិធីបន្ថែម
 Plugins	កម្មវិធីបន្ថែម
 PNG image	រូបភាព PNG
 Point	ចំណុច
+Point Cloud Studio	ស្ទូឌីយោពពកចំណុច
+Point Cloud Studio reads and writes files on this computer: it needs the desktop app.	ស្ទូឌីយោពពកចំណុចអាន និងសរសេរឯកសារលើកុំព្យូទ័រនេះ៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ។
+Point Cloud Studio: classify clouds and extract roads, curbs, manholes, buildings and trees	ស្ទូឌីយោពពកចំណុច៖ ចាត់ថ្នាក់ពពកចំណុច និងទាញយកផ្លូវ គែមផ្លូវ រន្ធលូ អគារ និងដើមឈើ
 Points	ចំណុច
+Poles	បង្គោល
 Polygon	ពហុកោណ
 Polygon (draw)	ពហុកោណ (គូរ)
 Polygon layer	ស្រទាប់ពហុកោណ
@@ -1050,6 +1083,7 @@ Remove	ដកចេញ
 Remove All	ដកចេញទាំងអស់
 Remove from Favourites	ដកចេញពីចំណូលចិត្ត
 Remove From Group	ដកចេញពីក្រុម
+Remove this source	ដកប្រភពនេះចេញ
 Remove {name}	ដក {name} ចេញ
 Removed {id}.	បានដក {id}។
 Rename…	ប្ដូរឈ្មោះ…
@@ -1068,20 +1102,24 @@ Reset Interface Scale	កំណត់ទំហំផ្ទាំងឡើងវ�
 Reset Moved	កំណត់ការផ្លាស់ទីឡើងវិញ
 Reshape	កែរាង
 Results	លទ្ធផល
+Results in	លទ្ធផលនៅក្នុង
 Retry	ព្យាយាមម្ដងទៀត
 Review messages and failed network requests	ពិនិត្យសារ និងសំណើបណ្ដាញដែលបរាជ័យ
 Ribbon	ខ្សែបូ
 Ridgeline	ខ្សែជួរភ្នំ
+Roads	ផ្លូវ
 Rotate 90°	បង្វិល 90°
 Rotation	ការបង្វិល
 Rulers	បន្ទាត់វាស់
 Run	ដំណើរការ
 Run All Steps	ដំណើរការជំហានទាំងអស់
+Run Point Cloud Studio	ដំណើរការស្ទូឌីយោពពកចំណុច
 Run {name}	ដំណើរការ {name}
 Running…	កំពុងដំណើរការ…
 KHGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	KHGIS មិនបានបិទត្រឹមត្រូវកាលពីលើកមុន ដូច្នេះវាបានចាប់ផ្ដើមជាមួយអាត្លាសពិភពលោក ជំនួសគម្រោងចាប់ផ្ដើមរបស់អ្នក។ សូមបើកគម្រោងពីម៉ឺនុយគម្រោង នៅពេលអ្នករួចរាល់។
 KHGIS plugin	កម្មវិធីបន្ថែម KHGIS
 KHGIS project	គម្រោង KHGIS
+Runs in the background: its progress and Cancel are in the Workflows pane	ដំណើរការនៅផ្ទៃខាងក្រោយ៖ វឌ្ឍនភាព និងការបោះបង់ មាននៅក្នុងផ្ទាំងលំហូរការងារ
 Sankey	សាំគី
 Satellite Embeddings…	Embeddings ផ្កាយរណប…
 Saturation	កម្រិតពណ៌ឆ្អែត
@@ -1093,6 +1131,7 @@ Save as {name}	រក្សាទុកជា {name}
 Save changes to {name}?	រក្សាទុកការផ្លាស់ប្ដូរទៅ {name}?
 Save every signature as a CSV file, to keep or share	រក្សាទុកហត្ថលេខាទាំងអស់ជាឯកសារ CSV ដើម្បីរក្សាទុក ឬចែករំលែក
 Save Layout File	រក្សាទុកឯកសារប្លង់
+Save model as	រក្សាម៉ូដែលជា
 Save PNG…	រក្សាទុក PNG…
 Save profile points	រក្សាទុកចំណុចប្រវត្តិរូប
 Save project	រក្សាទុកគម្រោង
@@ -1154,6 +1193,7 @@ Share As	ចែករំលែកជា
 Shared	ចែករំលែក
 Shared Items	ធាតុចែករំលែក
 Shared Vertices	ចំណុចកំពូលរួម
+Shift	រំកិល
 Shift+drag	Shift+អូស
 Shortcuts	ផ្លូវកាត់
 Show All Columns	បង្ហាញជួរឈរទាំងអស់
@@ -1181,6 +1221,7 @@ Size (mm)	ទំហំ (មម)
 Skill (SKILL.md or .zip)	ជំនាញ (SKILL.md ឬ .zip)
 Skills	ជំនាញ
 Skills for the AI Assistant: {names}	ជំនាញសម្រាប់ជំនួយការ AI៖ {names}
+SLAM	SLAM
 Small scales	មាត្រដ្ឋានតូច
 Snap	ស្អិតភ្ជាប់
 Snapping	ការស្អិតភ្ជាប់
@@ -1217,6 +1258,7 @@ Start	ចាប់ផ្ដើម
 Start angle	មុំចាប់ផ្ដើម
 Start With	ចាប់ផ្ដើមជាមួយ
 Start-up	ការចាប់ផ្ដើម
+Started: the results go in a new folder in {folder}, and the layers are added when it finishes.	បានចាប់ផ្ដើម៖ លទ្ធផលនឹងនៅក្នុងថតថ្មីមួយក្នុង {folder} ហើយស្រទាប់ត្រូវបានបន្ថែមពេលវាបញ្ចប់។
 Starter (typical values)	តម្លៃចាប់ផ្ដើម (តម្លៃធម្មតា)
 Statistics	ស្ថិតិ
 Status	ស្ថានភាព
@@ -1269,12 +1311,16 @@ Tasks	កិច្ចការ
 Templates	គំរូ
 Temporal metrics	រង្វាស់ពេលវេលា
 Terrain	ដីភ្នំ
+Terrain model cell	ក្រឡាម៉ូដែលដី
+Terrestrial	ស្កេនលើដី
 Test	សាកល្បង
 Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
 The active layer's attributes, as the R Graph Gallery draws them.	លក្ខណៈនៃស្រទាប់សកម្ម ដូចដែល R Graph Gallery គូរ។
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
+The clouds' coordinate system, when their files don't say (Makkah: 32637, UTM zone 37N)	ប្រព័ន្ធកូអរដោនេនៃពពក ពេលឯកសារមិនបញ្ជាក់ (Makkah៖ 32637, UTM តំបន់ 37N)
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
+The ground filter sees through buildings up to this wide	តម្រងដីមើលឆ្លងកាត់អគារដែលទូលាយរហូតដល់ប៉ុណ្ណេះ
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
 The layers this view shows	ស្រទាប់ដែលទិដ្ឋភាពនេះបង្ហាញ
@@ -1295,6 +1341,7 @@ The views move and zoom together	ទិដ្ឋភាពរំកិល និ�
 The whole page: click or drag to look at another part	ទំព័រទាំងមូល៖ ចុច ឬអូស ដើម្បីមើលផ្នែកផ្សេង
 Theme	ស្បែក
 Thermal	កម្ដៅ
+Thin to	ស្រាវឱ្យនៅ
 Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
 this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ
 This image: {when} · {b} band, {i} index and {m} metric features	រូបភាពនេះ៖ {when} · លក្ខណៈ​បណ្ដុំរលក {b} សន្ទស្សន៍ {i} និងរង្វាស់ពេលវេលា {m}
@@ -1306,6 +1353,7 @@ Three	បី
 Through the year	ពេញមួយឆ្នាំ
 Thumbnail	រូបតូច
 Tick two classes or more, and what to compare.	ធីកថ្នាក់ពីរ ឬច្រើន និងអ្វីដែលត្រូវប្រៀបធៀប។
+Tile	ក្រឡា
 Tile layer has changed; search again	ស្រទាប់ក្រឡាបានផ្លាស់ប្ដូរ សូមស្វែងរកម្ដងទៀត
 Tile Layer Properties	លក្ខណសម្បត្តិស្រទាប់ក្រឡា
 Tiles	ក្រឡា
@@ -1330,11 +1378,14 @@ Tools you run appear here.	ឧបករណ៍ដែលអ្នកដំណើ�
 Topology	ទូប៉ូឡូស៊ី
 Topology Options…	ជម្រើសទូប៉ូឡូស៊ី…
 Trace	តាមដាន
+Train AI	បង្ហាត់ AI
 Train And Classify	បណ្ដុះបណ្ដាល និងចាត់ថ្នាក់
 Training polygons	ពហុកោណបណ្ដុះបណ្ដាល
+Trains a random forest on clouds someone classified (one corrected area) and classifies the rest the same way	បង្ហាត់ព្រៃចៃដន្យ (random forest) លើពពកដែលបានចាត់ថ្នាក់ (តំបន់កែតម្រូវមួយ) ហើយចាត់ថ្នាក់ផ្នែកដែលនៅសល់តាមរបៀបដូចគ្នា
 Transparency	ភាពថ្លា
 Treemap	ផែនទីដើមឈើ
 Trend Analysis	ការវិភាគនិន្នាការ
+Try a Sample Street	សាកល្បងផ្លូវគំរូ
 Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
 Turn Off	បិទ
@@ -1362,6 +1413,7 @@ Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ
 Updates:	ការធ្វើបច្ចុប្បន្នភាព៖
 Use	ប្រើ
 Use a Single Stroke	ប្រើខ្សែតែមួយ
+Use AI model	ប្រើម៉ូដែល AI
 Use Current View	ប្រើទិដ្ឋភាពបច្ចុប្បន្ន
 Use each feature's line color	ប្រើពណ៌បន្ទាត់របស់ធាតុនីមួយៗ
 Use each feature's line width	ប្រើទទឹងបន្ទាត់របស់ធាតុនីមួយៗ
@@ -1411,6 +1463,7 @@ Wetland	ដីសើម
 What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	អ្វីដែល KHGIS បើកនៅពេលចាប់ផ្ដើម៖ គំរូអាត្លាសពិភពលោក ផែនទីទទេ គម្រោងដែលអ្នកជ្រើស ឬគម្រោងចុងក្រោយដែលបានបើក ឬរក្សាទុក។
 Whitebox and GeoLibre tools	ឧបករណ៍ Whitebox និង GeoLibre
 Whole Map, Dark and Glowing	ផែនទីទាំងមូល ងងឹត និងភ្លឺចែងចាំង
+Widest building	អគារទូលាយបំផុត
 Width	ទទឹង
 Windows	ផ្ទាំងបង្អួច
 Wireframe	គ្រោងខ្សែ
@@ -1427,6 +1480,7 @@ World Atlas	អាត្លាសពិភពលោក
 World Countries	ប្រទេសលើពិភពលោក
 Worldview	ទស្សនៈពិភពលោក
 Write a plugin	សរសេរកម្មវិធីបន្ថែម
+Writes a drone and a mobile-mapping cloud of a made-up street (in UTM 37N) to try the tools on	សរសេរពពកចំណុចដ្រូន និងការគូសផែនទីចល័តនៃផ្លូវសាកល្បងមួយ (ក្នុង UTM 37N) ដើម្បីសាកល្បងឧបករណ៍
 X (mm)	X (មម)
 XY Table To Point…	តារាង XY ទៅជាចំណុច…
 Y (mm)	Y (មម)

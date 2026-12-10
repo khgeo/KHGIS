@@ -1,0 +1,21 @@
+[package]
+name = "rustgis-pointcloud"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RustGIS: point clouds (drone, SLAM, mobile mapping): formats, alignment, ground, classification (rules and a trainable random forest), feature extraction, rasters, digital-twin export and a tiled pipeline for large data"
+
+[lints]
+workspace = true
+
+[dependencies]
+rustgis-data = { workspace = true }
+rustgis-analysis = { workspace = true }
+laz = { workspace = true }
+roxmltree = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+log = { workspace = true }
+
+[dev-dependencies]

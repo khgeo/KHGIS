@@ -798,6 +798,28 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 p.rect(x, 20.0 - h, 3.0, *h, Some(if i == 3 { accent } else { p.tint(120) }), None, 0.5);
             }
         }
+        "point_cloud" => {
+            // A cloud of dots over the ground, a building's corner picked out in the accent.
+            p.line(&[(2.0, 20.0), (22.0, 20.0)], 1.2, ink);
+            for (x, y) in [
+                (4.0, 17.0),
+                (7.0, 18.0),
+                (10.0, 17.5),
+                (13.0, 18.0),
+                (17.0, 17.5),
+                (20.0, 18.0),
+                (5.0, 14.0),
+                (8.0, 12.5),
+                (6.0, 9.0),
+                (9.0, 7.0),
+                (11.0, 10.0),
+            ] {
+                p.circle(x, y, 1.1, Some(p.tint(150)), None);
+            }
+            for (x, y) in [(15.0, 5.0), (18.0, 5.0), (21.0, 5.0), (15.0, 9.0), (15.0, 13.0), (21.0, 9.0), (21.0, 13.0)] {
+                p.circle(x, y, 1.2, Some(accent), None);
+            }
+        }
         "chart_gallery" => {
             // A pie with a slice pulled out, beside small bars: the gallery's many kinds.
             p.circle(8.5, 9.0, 6.5, Some(p.tint(120)), Some((1.2, ink)));
@@ -1994,6 +2016,7 @@ pub const ALL: &[&str] = &[
     "stats",
     "chart",
     "chart_gallery",
+    "point_cloud",
     "colorbar",
     "layout_profile",
     "count",

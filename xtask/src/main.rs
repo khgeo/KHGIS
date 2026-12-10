@@ -43,6 +43,7 @@ const LAYERS: &[(&str, u8)] = &[
     ("render", 3),
     ("geolibre", 3),
     ("qgis", 3),
+    ("pointcloud", 3),
     ("plugins", 3),
     ("engine", 4),
     ("assistant", 5),

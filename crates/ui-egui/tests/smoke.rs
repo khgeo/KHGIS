@@ -6394,3 +6394,16 @@ fn the_chart_gallery_previews_a_chart_of_the_active_layer() {
     assert_eq!(h.state().ui.chart.kind, rustgis_engine::render::plots::PlotKind::Treemap);
     assert!(h.state().ui.chart.preview_shown(), "{:?}", h.state().ui.chart.error_text());
 }
+
+/// Point Cloud Studio opens with its four steps, Run waiting for a source.
+#[test]
+fn point_cloud_studio_opens_with_its_steps() {
+    let mut h = harness_with_size(egui::vec2(1400.0, 1100.0));
+    h.state_mut().run("ui.pane.pointClouds", json!({})).unwrap();
+    h.run_steps(4);
+    for heading in ["1. Sources", "2. Classify", "3. Extract", "4. Run"] {
+        assert!(h.query_by_label(heading).is_some(), "{heading}");
+    }
+    assert!(h.query_by_label("Run Point Cloud Studio").is_some());
+    assert!(h.query_by_label("Try a Sample Street").is_some());
+}

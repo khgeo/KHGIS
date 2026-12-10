@@ -2161,7 +2161,7 @@ fn add_geodatabase(s: &mut Session, p: &Value, path: &str) -> CmdResult {
 /// Opens a file through its format's reader. A Shapefile CRS override is applied before any
 /// conversion in both whole-file and streamed paths; the source file is never rewritten.
 /// DBF picks with geometry follow the full Shapefile import path.
-fn add_data(s: &mut Session, p: &Value) -> CmdResult {
+pub(crate) fn add_data(s: &mut Session, p: &Value) -> CmdResult {
     let path = s_req(p, "path")?;
     #[cfg(not(target_arch = "wasm32"))]
     if Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("dbf")) {

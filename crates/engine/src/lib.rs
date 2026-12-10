@@ -58,6 +58,7 @@ pub use rustgis_data as data;
 pub use rustgis_geom as geom;
 pub use rustgis_map as map;
 pub use rustgis_plugins as plugins;
+pub use rustgis_pointcloud as pointcloud;
 pub use rustgis_render as render;
 
 use std::path::PathBuf;

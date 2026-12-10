@@ -5363,6 +5363,7 @@ dependencies = [
  "rustgis-geom",
  "rustgis-map",
  "rustgis-plugins",
+ "rustgis-pointcloud",
  "rustgis-qgis",
  "rustgis-render",
  "rustls",
@@ -5471,6 +5472,20 @@ dependencies = [
  "wasmi",
  "wat",
  "zip",
+]
+
+[[package]]
+name = "rustgis-pointcloud"
+version = "0.8.0"
+dependencies = [
+ "base64 0.23.1",
+ "laz",
+ "log",
+ "roxmltree",
+ "rustgis-analysis",
+ "rustgis-data",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -189,6 +189,43 @@ gdp_md IS NULL
 "OR" = 1          -- double quotes name a field, even a keyword
 ```
 
+## Point Cloud Studio
+
+Point Cloud Studio (the toolbar's point cloud button, or View › Panels; `ui.pane.pointClouds`)
+brings drone, SLAM and mobile-mapping clouds into one place and turns them into the classified
+base a digital twin is built on (`pc.process`, which runs in the background with its progress
+and Cancel in the Workflows pane):
+
+1. **Sources**: LAS, LAZ (COPC too), E57 (every scan, placed by its pose), PLY, XYZ, PTS, CSV or
+   TXT. Each has its sensor (drone, SLAM, mobile mapping, terrestrial), a shift and a turn for a
+   cloud in local coordinates, and **Fit onto the first**, which fits it onto the first source by
+   point-to-plane ICP (a SLAM walk or a drive placed only to within a metre or two). The answer
+   says how far each was moved and the fit's RMS before and after.
+2. **Classify**: **By rules** finds the ground (a morphological filter, SMRF), then the road
+   surface between curbs (a step of 6 to 35 cm), curbs, manhole covers (a round or square patch of
+   another brightness in the road), buildings, vegetation by height, and poles; noise (birds, dust,
+   multipath) is marked as class 7. **Train AI** trains a random forest on clouds someone
+   classified (classify one area by rules, correct it in a point cloud editor, train on it) and
+   classifies the rest the same way, classes of your own included (LAS 1.4 user classes 64 and up),
+   saving the model to use again with **Use AI model**. **Keep classes** keeps what the clouds came
+   with.
+3. **Extract**: building footprints with their height, roof and ground levels; road surfaces
+   and centre lines with their widths; curb lines with their step; manholes with their diameter;
+   trees with their height and crown (and crown outlines); poles with their height.
+4. **Run**: the results go in a new folder, *Point cloud results*, in the folder chosen:
+   `features.gpkg` (a table a feature kind), `dtm.tif`, `dsm.tif` and `ndsm.tif`, the classified
+   points as LAZ tiles in `classified/` with a sample in `classified-preview.laz`, and
+   `city-model.city.json`, a CityJSON 2.0 model (terrain, LoD1 buildings, roads, trees, poles,
+   manholes and curbs) for digital-twin tools. The layers are added to the map when it finishes.
+
+Clouds larger than memory are worked a tile at a time (250 m by default, read with a 25 m
+margin so features on a tile's edge are whole; widen it past half the largest building), each
+on every core; the ground filter sees through buildings up to **Widest building** (40 m; raise
+it for large complexes). A drone survey alone shows no curbs or manholes, so those are left out
+for it. Clouds whose files don't say their coordinate system take the **EPSG** code given (for
+Makkah, 32637: UTM zone 37N). **Try a Sample Street** writes a drone and a mobile-mapping cloud of
+a made-up street to try it on (`pc.sample`); `pc.info` reads what a cloud's header says.
+
 ## Chart Gallery
 
 The Chart Gallery (the toolbar's chart button, or View › Panels; `ui.pane.charts`) draws the

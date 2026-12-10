@@ -68133,3 +68133,58 @@ fn chart_plot_draws_the_gallery_s_kinds_of_a_layer() {
     assert!(out.get("png").is_none() && std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
     let _ = std::fs::remove_file(&path);
 }
+
+/// Point Cloud Studio: the sample street's drone and vehicle clouds, fitted, classified and
+/// extracted; the layers added, the results put in a folder of their own, and nothing left of
+/// the work's staging.
+#[test]
+fn pc_process_turns_two_street_clouds_into_layers() {
+    let dir = std::env::temp_dir().join(format!("khgis-pc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = world();
+    let folder = dir.display().to_string();
+    let sample = s.run("pc.sample", &json!({"folder": folder, "spacing": 0.15})).unwrap();
+    let paths: Vec<String> = sample["paths"].as_array().unwrap().iter().map(|p| p.as_str().unwrap().to_string()).collect();
+    let info = s.run("pc.info", &json!({"paths": paths})).unwrap();
+    assert_eq!(info["files"][0]["format"], "LAZ");
+    assert_eq!(info["files"][1]["epsg"], 32637);
+    let before = s.map().layers.len();
+    let out = s
+        .run(
+            "pc.process",
+            &json!({"sources": [paths[0], {"path": paths[1], "sensor": "mobile"}], "folder": dir.join("out").display().to_string(), "tile": 120, "rasterCell": 1.0}),
+        )
+        .unwrap();
+    let pc = &out["pointCloud"];
+    assert!(pc["fits"][0]["rmsAfter"].as_f64().unwrap() < pc["fits"][0]["rmsBefore"].as_f64().unwrap(), "{pc}");
+    let count =
+        |layer: &str| pc["features"].as_array().unwrap().iter().find(|f| f["layer"] == layer).map_or(0, |f| f["count"].as_u64().unwrap());
+    assert_eq!(count("Buildings"), 4, "{pc}");
+    assert!(count("Trees") >= 5 && count("Curbs") >= 2 && count("Manholes") >= 2, "{pc}");
+    assert!(s.map().layers.len() > before + 8);
+    let names: Vec<String> = s.map().layers.iter().map(|l| l.name.clone()).collect();
+    for want in ["DTM", "DSM", "nDSM", "Buildings", "Trees", "Curbs", "Manholes", "Classified points"] {
+        assert!(names.iter().any(|n| n == want), "{want} in {names:?}");
+    }
+    // Held in UTM 37N, where the street is.
+    let buildings = s.map().layer_by_name("Buildings").unwrap();
+    assert_eq!(buildings.dataset.coord_crs(), rustgis_data::raster::Crs::Epsg(32637));
+    let results = dir.join("out").join("Point cloud results");
+    for f in ["features.gpkg", "dtm.tif", "city-model.city.json", "classified-preview.laz"] {
+        assert!(results.join(f).is_file(), "{f}");
+    }
+    let staging = std::fs::read_dir(dir.join("out"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+        .count();
+    assert_eq!(staging, 0);
+    // A second run makes a folder of its own.
+    s.run(
+        "pc.process",
+        &json!({"sources": [paths[0]], "folder": dir.join("out").display().to_string(), "extract": ["buildings"], "cityjson": false}),
+    )
+    .unwrap();
+    assert!(dir.join("out").join("Point cloud results 2").join("features.gpkg").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}

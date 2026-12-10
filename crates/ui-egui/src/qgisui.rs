@@ -491,6 +491,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
         (RightPane::Charts, "Chart Gallery", "ui.pane.charts"),
+        (RightPane::PointClouds, "Point Cloud Studio", "ui.pane.pointClouds"),
         (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
         (RightPane::SitePlanner, "Site Planner", "ui.pane.sitePlanner"),
         (RightPane::Models3d, "3D Models", "ui.pane.models3d"),
@@ -1034,6 +1035,16 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
             let charts = app.ui.right == Some(RightPane::Charts);
             button(ui, app, "chart_gallery", "Chart Gallery: charts of the layer's attributes", "ui.pane.charts", Value::Null, charts);
+            let clouds = app.ui.right == Some(RightPane::PointClouds);
+            button(
+                ui,
+                app,
+                "point_cloud",
+                "Point Cloud Studio: classify clouds and extract roads, curbs, manholes, buildings and trees",
+                "ui.pane.pointClouds",
+                Value::Null,
+                clouds,
+            );
             let gee = app.ui.right == Some(RightPane::GeeLulc);
             button(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null, gee);
             let models = app.ui.right == Some(RightPane::Models3d);

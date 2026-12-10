@@ -456,6 +456,9 @@ offline.remove name
 offline.sync name
 osm.download bbox? view? preset? tags? url? name? answer?
 overture.add theme type? release? bbox? tiles? files?
+pc.info paths
+pc.process sources folder classify? model? train? saveModel? trees? extract? tile? margin? thin? denoise? groundCell? maxBuilding? curb? radius? rasterCell? cityjson? writePoints? epsg? name? ran?
+pc.sample folder spacing?
 pg.addLayer table where? limit? name? crs?
 pg.connect connection? host? port? database? user? password? sslmode?
 pg.discardEdits layer?

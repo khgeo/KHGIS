@@ -120,12 +120,19 @@ pub(super) fn long_commands(boundaries: bool) {
                     "nir": {"href": "https://example.org/nir.tif", "type": "image/tiff; application=geotiff; profile=cloud-optimized", "eo:bands": [{"common_name": "nir"}]}}},
                 "index": "ndvi", "bbox": [10.0, 45.0, 10.02, 45.02]}),
         ),
+        // A sparse made-up street: few points, every step of the pipeline.
+        ("pc.process", json!({"sources": [out("street.las")], "folder": out("clouds"), "tile": 200, "rasterCell": 4.0})),
     ];
     // A mosaic's input read from a file, and a file where it writes its own: Cancel keeps both.
     {
         use base64::Engine;
         std::fs::write(out("tile.tif"), base64::engine::general_purpose::STANDARD.decode(&data).unwrap()).unwrap();
         std::fs::write(out("mosaic.tif"), b"before").unwrap();
+    }
+    {
+        let street = rustgis_pointcloud::synth::street(if boundaries { 3.0 } else { 1.0 }, false, 1);
+        let crs = [rustgis_pointcloud::las::Vlr::for_epsg(rustgis_pointcloud::synth::EPSG, false)];
+        rustgis_pointcloud::las::write_file(std::path::Path::new(&out("street.las")), &street, &crs).unwrap();
     }
     // Every command that runs in the background is here, and only those.
     /// Keeps the shared fixture list in step with the production registry.

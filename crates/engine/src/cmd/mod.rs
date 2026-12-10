@@ -50,6 +50,7 @@ pub mod notebook;
 pub mod pg;
 pub mod planting;
 pub mod plugins;
+pub mod pointcloud;
 pub mod portals;
 pub mod poster;
 pub mod presentation;
@@ -158,6 +159,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(topo::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
+    v.extend(pointcloud::commands());
     v.extend(bivariate::commands());
     v.extend(bombsoil::commands());
     v.extend(themes::commands());

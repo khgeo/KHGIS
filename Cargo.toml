@@ -26,6 +26,7 @@ rustgis-plugins = { path = "crates/plugins" }
 rustgis-tiles = { path = "crates/tiles" }
 rustgis-assistant = { path = "crates/assistant" }
 rustgis-keychain = { path = "crates/keychain" }
+rustgis-pointcloud = { path = "crates/pointcloud" }
 
 # foundation
 thiserror = "2"
@@ -181,6 +182,10 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.rustgis-render]
+opt-level = 2
+
+# Point clouds run millions of points through neighbour searches: unoptimised, tests crawl.
+[profile.dev.package.rustgis-pointcloud]
 opt-level = 2
 
 [profile.release]

@@ -86,6 +86,7 @@ mod mapviews;
 mod markerimages;
 mod markerpick;
 mod nightsky;
+mod pcpane;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod geelulc;
 mod matchcount;
@@ -1115,6 +1116,8 @@ pub enum RightPane {
     RsLab,
     /// The Chart Gallery: charts of the active layer's attributes (`chartpane`).
     Charts,
+    /// Point Cloud Studio: clouds classified and turned into map features (`pcpane`).
+    PointClouds,
     /// 3D Models: choose a model (built in, or Rupa 3D Studio's) and place it by clicking (`modelspane`).
     Models3d,
     /// GEE LULC Toolkit: land cover on Google Earth Engine through the GEE bridge (`geelulc`).
@@ -1388,6 +1391,8 @@ pub struct UiState {
     pub rslab: rslab::State,
     /// The Chart Gallery's choices and preview.
     pub chart: chartpane::State,
+    /// Point Cloud Studio's sources and settings.
+    pub pc: pcpane::State,
     /// The Site Planner panel: its settings and last plan.
     pub siteplan: siteplan::State,
     /// The GEE LULC Toolkit panel: its choices, results and the request to the GEE bridge.
@@ -1631,6 +1636,7 @@ impl Default for UiState {
             khdata: Default::default(),
             rslab: Default::default(),
             chart: Default::default(),
+            pc: Default::default(),
             siteplan: Default::default(),
             gee: Default::default(),
             models3d: Default::default(),
@@ -4809,6 +4815,7 @@ impl RustGisApp {
                 }
             }
             "ui.pane.models3d" => toggle_right(&mut self.ui, RightPane::Models3d),
+            "ui.pane.pointClouds" => toggle_right(&mut self.ui, RightPane::PointClouds),
             // With "step" (0 Setup, 1 Data … 6 Map, 7 Auto LULC), the panel opened on that tab.
             "ui.pane.geeLulc" if p.get("step").is_some() => {
                 self.ui.gee.step = p["step"].as_u64().unwrap_or(0).min(7) as usize;
