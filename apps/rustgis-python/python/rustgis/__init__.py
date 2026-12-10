@@ -49,7 +49,7 @@ PathLike = Union[str, "os.PathLike[str]"]
 
 
 # The guide's page of loss codes (rustgis_data::loss::GUIDE), an entry for each code.
-_LOSS_GUIDE = "https://rustgis.app/user-guide/loss-codes/"
+_LOSS_GUIDE = "https://khgeo.github.io/KHGIS/docs/user-guide/loss-codes/"
 
 
 class DataLossWarning(UserWarning):

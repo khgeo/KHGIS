@@ -1312,7 +1312,10 @@
           "shaded-relief-generalize",
           "shaded-relief-neutral",
           "fill-tiling",
-          "raster-screen-shapes"
+          "raster-screen-shapes",
+          "point-spikes",
+          "point-pulse",
+          "contour-colors"
         ],
         "type": "string"
       },
@@ -1460,7 +1463,10 @@
     "shaded-relief-generalize",
     "shaded-relief-neutral",
     "fill-tiling",
-    "raster-screen-shapes"
+    "raster-screen-shapes",
+    "point-spikes",
+    "point-pulse",
+    "contour-colors"
   ],
   "x-rustgis-reads-format": 2,
   "x-rustgis-writes-format": 2

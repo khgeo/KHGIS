@@ -612,7 +612,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
                 let to = if m.camera.pitch > 0.0 { 0.0 } else { 55.0 };
                 m.camera.set_pitch(to);
             }
-            if ui.small_button("✕").on_hover_text(tl!("Close this view")).clicked() {
+            if ui.small_button("×").on_hover_text(tl!("Close this view")).clicked() {
                 close = true;
             }
         });

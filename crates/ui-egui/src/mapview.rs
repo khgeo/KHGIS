@@ -4129,7 +4129,6 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
         }
     }
     north_arrow(p, rect, t, bearing, pitch);
-    light_switch(app, ui, p, rect, t);
     crate::xray::paint(app, p, rect, t);
     // Attribution.
     map_info(app, ui, p, rect, t);
@@ -4323,107 +4322,6 @@ fn scale_bar(app: &RustGisApp, p: &egui::Painter, rect: Rect, t: &Tokens) {
         regular(10.5),
         t.text,
     );
-}
-
-/// Dawn, Day, Dusk and Night beside the north arrow while the basemap is a KHGIS map style that
-/// takes a light: a click changes the light (`map.styleBasemap`). Folded (the first time), it is
-/// one button naming the light that opens the four; open, a small ‹ at its end folds it again.
-/// Hidden, it isn't drawn: the basemap menus bring it back.
-fn light_switch(app: &mut RustGisApp, ui: &Ui, p: &egui::Painter, rect: Rect, t: &Tokens) {
-    use crate::LightSwitch;
-    use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LIGHTS};
-    if app.ui.light_switch == LightSwitch::Hidden {
-        return;
-    }
-    let now = app
-        .session
-        .map()
-        .tiles
-        .iter()
-        .find(|l| !l.overlay && l.draws())
-        .and_then(|l| khgis_styles::parse(&l.url))
-        .and_then(|(_, light, _)| light);
-    let Some(now) = now else { return };
-    // Too narrow a map keeps its corner for the map.
-    if rect.width() < 360.0 {
-        return;
-    }
-    let font = regular(12.5);
-    let arrow = north_arrow_rect(rect);
-    let mut set = None;
-    if app.ui.light_switch == LightSwitch::Folded {
-        let name = LIGHTS.iter().find(|(id, _)| *id == now).map_or("Day", |l| l.1);
-        let g = p.layout_no_wrap(tl!(name).to_string(), font, t.text);
-        let chip = Rect::from_min_size(pos2(arrow.max.x + 10.0, arrow.center().y - 14.0), vec2(g.size().x + 42.0, 28.0));
-        let resp = ui
-            .interact(chip, egui::Id::unique("map_light_chip"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tl!("The map style's light: click for Dawn, Day, Dusk and Night"));
-        p.rect_filled(chip, CornerRadius::same(14), if resp.hovered() { t.hover } else { t.ribbon.gamma_multiply(0.95) });
-        p.rect_stroke(chip, CornerRadius::same(14), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        // The light's sun (a moon at night).
-        let c = pos2(chip.min.x + 16.0, chip.center().y);
-        let (disc, ring) = match now {
-            "dawn" => (Color32::from_rgb(0xF6, 0xA6, 0x7C), Color32::from_rgb(0xE0, 0x7A, 0x5F)),
-            "dusk" => (Color32::from_rgb(0xF2, 0x8C, 0x38), Color32::from_rgb(0xB8, 0x5A, 0x2A)),
-            "night" => (Color32::from_rgb(0xE8, 0xE4, 0xC8), Color32::from_rgb(0x9A, 0x96, 0x80)),
-            _ => (Color32::from_rgb(0xF7, 0xC9, 0x3E), Color32::from_rgb(0xD9, 0xA0, 0x1C)),
-        };
-        p.circle_filled(c, 6.5, disc);
-        p.circle_stroke(c, 6.5, Stroke::new(1.0, ring));
-        if now == "night" {
-            let bg = if resp.hovered() { t.hover } else { t.ribbon };
-            p.circle_filled(c + vec2(3.2, -2.4), 5.4, bg);
-        }
-        p.galley(pos2(chip.min.x + 28.0, chip.center().y - g.size().y / 2.0), g, t.text);
-        if resp.clicked() {
-            set = Some(LightSwitch::Open);
-        }
-    } else {
-        let names: Vec<(&str, std::sync::Arc<egui::Galley>)> =
-            LIGHTS.iter().map(|(id, name)| (*id, p.layout_no_wrap(tl!(name).to_string(), font.clone(), t.text))).collect();
-        let (pad, gap, fold) = (10.0, 2.0, 22.0);
-        let width: f32 = names.iter().map(|(_, g)| g.size().x + 2.0 * pad).sum::<f32>() + gap * (names.len() as f32 - 1.0) + 8.0 + fold;
-        let bar = Rect::from_min_size(pos2(arrow.max.x + 10.0, arrow.center().y - 15.0), vec2(width, 30.0));
-        p.rect_filled(bar, CornerRadius::same(8), t.ribbon.gamma_multiply(0.95));
-        p.rect_stroke(bar, CornerRadius::same(8), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-        let mut x = bar.min.x + 4.0;
-        for (id, g) in names {
-            let seg = Rect::from_min_size(pos2(x, bar.min.y + 3.0), vec2(g.size().x + 2.0 * pad, 24.0));
-            x = seg.max.x + gap;
-            let resp =
-                ui.interact(seg, egui::Id::unique(("map_light", id)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            let on = id == now;
-            if on {
-                p.rect_filled(seg, CornerRadius::same(6), t.accent);
-            } else if resp.hovered() {
-                p.rect_filled(seg, CornerRadius::same(6), t.accent.gamma_multiply(0.18));
-            }
-            let color = if on { Color32::WHITE } else { t.text };
-            p.galley_with_override_text_color(seg.center() - g.size() / 2.0, g, color);
-            if resp.clicked() && !on {
-                let _ = app.run("map.styleBasemap", json!({"light": id}));
-                set = Some(LightSwitch::Folded);
-            }
-        }
-        // Folds it to one button.
-        let f = Rect::from_min_size(pos2(x, bar.min.y + 3.0), vec2(fold - 2.0, 24.0));
-        let resp = ui
-            .interact(f, egui::Id::unique("map_light_fold"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tl!("Fold the light switch"));
-        if resp.hovered() {
-            p.rect_filled(f, CornerRadius::same(6), t.hover);
-        }
-        p.text(f.center(), Align2::CENTER_CENTER, "‹", regular(15.0), t.text_dim);
-        if resp.clicked() {
-            set = Some(LightSwitch::Folded);
-        }
-    }
-    if let Some(v) = set {
-        app.ui.light_switch = v;
-        app.save_pref("light_switch", v.pref());
-    }
 }
 
 /// The map's sources at its bottom right. A click folds them to a small ⓘ button, and a click on

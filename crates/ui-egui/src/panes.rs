@@ -2044,13 +2044,62 @@ fn visibility_box(ui: &Ui, cb: Rect, visible: bool, t: &Tokens) {
 /// it (`map.selectTiles`: the Selected in Layers pop-up mode identifies it); its checkbox
 /// shows or hides it; right-click zooms to it (known bounds, an archive or GeoTIFF), sets its
 /// opacity, moves it up or down (not with `reorder` off: the list is filtered), or removes it.
+/// The width of a basemap row's light switch.
+const LIGHT_CHIP_W: f32 = 74.0;
+
+/// The light switch on a basemap row: its sun (a moon at night) and the light's name; a click
+/// opens Dawn, Day, Dusk and Night. Answers the light picked.
+fn light_chip(ui: &mut Ui, chip: Rect, now: &str, i: usize, t: &Tokens) -> Option<&'static str> {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles::LIGHTS;
+    let resp = ui
+        .interact(chip, egui::Id::unique(("tile_light", i)), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tl!("The map style's light: Dawn, Day, Dusk or Night"));
+    let name = LIGHTS.iter().find(|(id, _)| *id == now).map_or("Day", |l| l.1);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!(name)));
+    let p = ui.painter();
+    p.rect_filled(chip, CornerRadius::same(11), if resp.hovered() { t.hover } else { t.pane });
+    p.rect_stroke(chip, CornerRadius::same(11), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let c = pos2(chip.min.x + 12.0, chip.center().y);
+    let (disc, ring) = match now {
+        "dawn" => (egui::Color32::from_rgb(0xF6, 0xA6, 0x7C), egui::Color32::from_rgb(0xE0, 0x7A, 0x5F)),
+        "dusk" => (egui::Color32::from_rgb(0xF2, 0x8C, 0x38), egui::Color32::from_rgb(0xB8, 0x5A, 0x2A)),
+        "night" => (egui::Color32::from_rgb(0xE8, 0xE4, 0xC8), egui::Color32::from_rgb(0x9A, 0x96, 0x80)),
+        _ => (egui::Color32::from_rgb(0xF7, 0xC9, 0x3E), egui::Color32::from_rgb(0xD9, 0xA0, 0x1C)),
+    };
+    p.circle_filled(c, 5.5, disc);
+    p.circle_stroke(c, 5.5, Stroke::new(1.0, ring));
+    if now == "night" {
+        p.circle_filled(c + vec2(2.8, -2.0), 4.6, if resp.hovered() { t.hover } else { t.pane });
+    }
+    p.text(pos2(chip.min.x + 22.0, chip.center().y), Align2::LEFT_CENTER, tl!(name), regular(11.5), t.text);
+    p.text(pos2(chip.max.x - 8.0, chip.center().y), Align2::RIGHT_CENTER, "▼", regular(8.0), t.text_dim);
+    let mut picked = None;
+    egui::Popup::menu(&resp).show(|ui| {
+        for (id, n) in LIGHTS {
+            if ui.selectable_label(id == now, tl!(n)).clicked() {
+                picked = Some(id);
+            }
+        }
+    });
+    picked.filter(|p| *p != now)
+}
+
 fn tile_row(app: &mut RustGisApp, ui: &mut Ui, i: usize, moves: [bool; 2], reorder: bool, tile: &TileLayer, t: &Tokens) -> Rect {
     let mut shown = if tile.overlay { format!("{} · {}", tile.name, tl!("overlay")) } else { tile.name.clone() };
     let disk = disk_note(app, None, Some(i));
     if let Some((note, _, _)) = disk.as_ref().filter(|(note, _, _)| !note.is_empty()) {
         shown = format!("{shown}  {note}");
     }
-    let name = row_name(ui, shown.clone(), regular(12.5), ui.available_width() - NAME_X - 8.0);
+    // A KHGIS map style's light (Dawn, Day, Dusk, Night), switched at the row's right end: the
+    // basemap's, as `map.styleBasemap` changes it.
+    let light = {
+        use rustgis_engine::render::rustgis_tiles::khgis_styles;
+        let base = app.session.map().tiles.iter().position(|l| !l.overlay && l.draws());
+        (base == Some(i)).then(|| khgis_styles::parse(&tile.url).and_then(|(_, light, _)| light)).flatten()
+    };
+    let chip_w = if light.is_some() { LIGHT_CHIP_W + 6.0 } else { 0.0 };
+    let name = row_name(ui, shown.clone(), regular(12.5), ui.available_width() - NAME_X - 8.0 - chip_w);
     let sense = crate::widgets::reorder_sense(ui, reorder);
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), name.row_h), sense);
     // Named for screen readers as a layer's row is.
@@ -2113,7 +2162,14 @@ fn tile_row(app: &mut RustGisApp, ui: &mut Ui, i: usize, moves: [bool; 2], reord
     let elided = name.elided;
     name.paint(ui, r, x, color);
     let mut action: Option<(&str, Value)> = None;
-    if cb_resp.clicked() {
+    if let Some(now) = light {
+        let chip = Rect::from_min_size(pos2(r.max.x - LIGHT_CHIP_W - 6.0, cy - 11.0), vec2(LIGHT_CHIP_W, 22.0));
+        if let Some(to) = light_chip(ui, chip, now, i, t) {
+            action = Some(("map.styleBasemap", json!({"light": to})));
+        }
+    }
+    if action.is_some() {
+    } else if cb_resp.clicked() {
         action = Some(("map.setTiles", json!({"index": i, "visible": !tile.visible})));
     } else if ar_resp.is_some_and(|a| a.clicked()) {
         action = Some(("map.expandTiles", json!({"index": i})));

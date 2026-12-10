@@ -6306,7 +6306,7 @@ fn four_map_views_move_together_and_each_works_in_its_own_view() {
     assert_eq!(tilt(&h).len(), 4, "{heads:?}");
     // Closing a view leaves three.
     let last = tilt(&h)[3];
-    h.get_all_by_label("✕")
+    h.get_all_by_label("×")
         .find(|n| n.accesskit_node().bounding_box().is_some_and(|b| (b.y0 as f32 - last.min.y).abs() < 8.0 && b.x0 as f32 > last.max.x))
         .unwrap()
         .click();

@@ -9625,6 +9625,10 @@ const MAX_STEP_BYTES: usize = 4 << 20;
 /// `record_tests::every_optional_layer_is_classified` fails until it is placed here or there.
 const DEFAULTS_TO_ACTIVE_LAYER: &[&str] = &[
     "edit.addPoint",
+    // Spikes, a point cloud and a pulsing glow of the selected point layer.
+    "layer.spikes",
+    "layer.pointCloud",
+    "layer.pulse",
     // The raster it drapes is the selected one when it isn't the DEM.
     "map.relief3d",
     // 3D Relief's shading of the selected layer, as 3D Relief.
