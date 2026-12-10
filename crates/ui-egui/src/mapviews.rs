@@ -54,6 +54,9 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut RustGisApp) {
     );
 }
 
+/// The height of a view's header strip, above its map.
+const HEADER_H: f32 = 32.0;
+
 /// The most maps shown at once.
 pub const MAX_VIEWS: usize = 4;
 
@@ -257,7 +260,11 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
         }
     }
     let full = ui.available_rect_before_wrap();
-    let rects = rects(full, slots.len(), app.ws.view_arrange);
+    // Each view: its header strip on top, its map below it, so the header never covers the
+    // map's own controls (north arrow, map style, zoom buttons).
+    let whole = rects(full, slots.len(), app.ws.view_arrange);
+    let heads: Vec<Rect> = whole.iter().map(|r| Rect::from_min_size(r.min, vec2(r.width(), HEADER_H.min(r.height())))).collect();
+    let rects: Vec<Rect> = whole.iter().map(|r| Rect::from_min_max(pos2(r.min.x, (r.min.y + HEADER_H).min(r.max.y)), r.max)).collect();
     let hovered = ui.ctx().pointer_hover_pos();
     if !hovered.is_some_and(|p| rects.iter().enumerate().any(|(k, r)| k != av && r.contains(p))) {
         app.map.side_pointer = None;
@@ -278,10 +285,10 @@ pub(crate) fn show(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) -> bool {
     {
         cursor(ui, app, active, r, c);
     }
-    for (k, ((i, layers), &r)) in slots.iter().zip(&rects).enumerate() {
-        header(app, ui, k, *i, layers.as_deref(), k == av, r, t);
+    for (k, ((i, layers), &h)) in slots.iter().zip(&heads).enumerate() {
+        header(app, ui, k, *i, layers.as_deref(), k == av, h, t);
     }
-    ui.painter().rect_stroke(r.shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(whole[k].shrink(1.0), 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
     ui.allocate_rect(full, Sense::hover());
     true
 }
@@ -506,7 +513,7 @@ const LINKS: [(ViewLink, &str, &str); 4] = [
     (ViewLink::Off, "Not linked", "Stays where it is."),
 ];
 
-/// A view's header at its top left: its map (another can be picked), the layers it shows, its
+/// A view's header strip over its map: its map (another can be picked), the layers it shows, its
 /// link, 3D (tilted) and a close button.
 #[expect(clippy::too_many_arguments, reason = "a view is drawn from its slot, map, layers and place")]
 fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Option<&[String]>, worked_in: bool, rect: Rect, t: &Tokens) {
@@ -516,100 +523,100 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
     // The layers it can show: the map's, then its tile layers; and what it shows now.
     let all: Vec<String> = m.layers.iter().map(|l| l.name.clone()).chain(m.tiles.iter().map(|t| t.name.clone())).collect();
     let shown: Vec<String> = if worked_in { shown_names(m) } else { layers.map_or_else(|| shown_names(m), <[String]>::to_vec) };
-    let at = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2((rect.width() - 16.0).max(10.0), 30.0));
+    // The strip: the pane's colour, tinted for the view worked in, a line under it.
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 0.0, if worked_in { t.accent.gamma_multiply(0.12) } else { t.pane });
+    p.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, t.border));
+    let at = Rect::from_min_max(rect.min + vec2(6.0, 2.0), rect.max - vec2(6.0, 2.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    child.set_clip_rect(rect);
     let mut close = false;
     let mut pick: Option<Option<Vec<String>>> = None;
-    egui::Frame::NONE
-        .fill(t.pane.gamma_multiply(0.92))
-        .stroke(Stroke::new(1.0, t.border))
-        .corner_radius(6.0)
-        .inner_margin(egui::Margin::symmetric(6, 2))
-        .show(&mut child, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                egui::ComboBox::from_id_salt(("map_view_map", slot))
-                    .selected_text(egui::RichText::new(&name).font(semibold(12.0)))
-                    .width(120.0)
-                    .show_ui(ui, |ui| {
-                        for n in &names {
-                            if ui.selectable_label(n.eq_ignore_ascii_case(&name), n).clicked() && !n.eq_ignore_ascii_case(&name) {
-                                put_map(app, slot, n);
-                            }
+    egui::Frame::NONE.show(&mut child, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            egui::ComboBox::from_id_salt(("map_view_map", slot))
+                .selected_text(egui::RichText::new(&name).font(semibold(12.0)))
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for n in &names {
+                        if ui.selectable_label(n.eq_ignore_ascii_case(&name), n).clicked() && !n.eq_ignore_ascii_case(&name) {
+                            put_map(app, slot, n);
                         }
-                    })
-                    .response
-                    .on_hover_text(tl!("The map in this view"));
-                // The layers shown: one picked shows it alone; ticks show several.
-                let one = match shown.as_slice() {
-                    [one] => one.clone(),
-                    _ if layers.is_none() || worked_in => tl!("All layers").to_string(),
-                    _ => crate::i18n::fmt("{n} layers", &[("n", &shown.len().to_string())]),
-                };
-                let button = ui.button(format!("{one} ▼")).on_hover_text(tl!("The layers this view shows"));
-                egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    ui.set_min_width(200.0);
-                    ui.label(egui::RichText::new(tl!("Show only")).small().weak());
-                    egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_only", slot)).show(ui, |ui| {
-                        for n in &all {
-                            if ui.selectable_label(shown.len() == 1 && shown[0] == *n, n).clicked() {
-                                pick = Some(Some(vec![n.clone()]));
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.label(egui::RichText::new(tl!("Or several")).small().weak());
-                    egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_ticks", slot)).show(ui, |ui| {
-                        for n in &all {
-                            let mut on = shown.contains(n);
-                            if ui.checkbox(&mut on, n).changed() {
-                                let mut next = shown.clone();
-                                if on {
-                                    next.push(n.clone());
-                                } else {
-                                    next.retain(|x| x != n);
-                                }
-                                pick = Some(Some(next));
-                            }
-                        }
-                    });
-                    if !worked_in {
-                        ui.separator();
-                        if ui.selectable_label(layers.is_none(), tl!("As the map shows them")).clicked() {
-                            pick = Some(None);
+                    }
+                })
+                .response
+                .on_hover_text(tl!("The map in this view"));
+            // The layers shown: one picked shows it alone; ticks show several.
+            let one = match shown.as_slice() {
+                [one] => one.clone(),
+                _ if layers.is_none() || worked_in => tl!("All layers").to_string(),
+                _ => crate::i18n::fmt("{n} layers", &[("n", &shown.len().to_string())]),
+            };
+            let button = ui.button(format!("{one} ▼")).on_hover_text(tl!("The layers this view shows"));
+            egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                ui.set_min_width(200.0);
+                ui.label(egui::RichText::new(tl!("Show only")).small().weak());
+                egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_only", slot)).show(ui, |ui| {
+                    for n in &all {
+                        if ui.selectable_label(shown.len() == 1 && shown[0] == *n, n).clicked() {
+                            pick = Some(Some(vec![n.clone()]));
                         }
                     }
                 });
-                let shown_link = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
-                let linked = app.session.project.link_views;
-                let label = if linked { tl!(shown_link).to_string() } else { tl!("Not linked").to_string() };
-                egui::ComboBox::from_id_salt(("map_view_link", slot))
-                    .selected_text(label)
-                    .width(96.0)
-                    .show_ui(ui, |ui| {
-                        for (l, n, tip) in LINKS {
-                            if ui.selectable_label(linked && l == link, tl!(n)).on_hover_text(tl!(tip)).clicked() {
-                                let _ = app.run("view.linkViews", json!({"map": name, "mode": l.name(), "on": true}));
+                ui.separator();
+                ui.label(egui::RichText::new(tl!("Or several")).small().weak());
+                egui::ScrollArea::vertical().max_height(260.0).id_salt(("map_view_ticks", slot)).show(ui, |ui| {
+                    for n in &all {
+                        let mut on = shown.contains(n);
+                        if ui.checkbox(&mut on, n).changed() {
+                            let mut next = shown.clone();
+                            if on {
+                                next.push(n.clone());
+                            } else {
+                                next.retain(|x| x != n);
                             }
+                            pick = Some(Some(next));
                         }
-                        ui.separator();
-                        if ui.selectable_label(!linked, tl!("Unlink all views")).clicked() {
-                            let _ = app.run("view.linkViews", json!({"on": false}));
-                        }
-                    })
-                    .response
-                    .on_hover_text(tl!("How this view follows the others (views of one map always move together)"));
-                if ui.selectable_label(pitch > 0.0, "3D").on_hover_text(tl!("Tilt this view to see it in 3D (and back to flat)")).clicked()
-                    && let Some(m) = app.session.project.maps.get_mut(map)
-                {
-                    let to = if m.camera.pitch > 0.0 { 0.0 } else { 55.0 };
-                    m.camera.set_pitch(to);
-                }
-                if ui.small_button("✕").on_hover_text(tl!("Close this view")).clicked() {
-                    close = true;
+                    }
+                });
+                if !worked_in {
+                    ui.separator();
+                    if ui.selectable_label(layers.is_none(), tl!("As the map shows them")).clicked() {
+                        pick = Some(None);
+                    }
                 }
             });
+            let shown_link = LINKS.iter().find(|l| l.0 == link).map_or("", |l| l.1);
+            let linked = app.session.project.link_views;
+            let label = if linked { tl!(shown_link).to_string() } else { tl!("Not linked").to_string() };
+            egui::ComboBox::from_id_salt(("map_view_link", slot))
+                .selected_text(label)
+                .width(96.0)
+                .show_ui(ui, |ui| {
+                    for (l, n, tip) in LINKS {
+                        if ui.selectable_label(linked && l == link, tl!(n)).on_hover_text(tl!(tip)).clicked() {
+                            let _ = app.run("view.linkViews", json!({"map": name, "mode": l.name(), "on": true}));
+                        }
+                    }
+                    ui.separator();
+                    if ui.selectable_label(!linked, tl!("Unlink all views")).clicked() {
+                        let _ = app.run("view.linkViews", json!({"on": false}));
+                    }
+                })
+                .response
+                .on_hover_text(tl!("How this view follows the others (views of one map always move together)"));
+            if ui.selectable_label(pitch > 0.0, "3D").on_hover_text(tl!("Tilt this view to see it in 3D (and back to flat)")).clicked()
+                && let Some(m) = app.session.project.maps.get_mut(map)
+            {
+                let to = if m.camera.pitch > 0.0 { 0.0 } else { 55.0 };
+                m.camera.set_pitch(to);
+            }
+            if ui.small_button("✕").on_hover_text(tl!("Close this view")).clicked() {
+                close = true;
+            }
         });
+    });
     if let Some(next) = pick {
         if worked_in {
             // The view worked in shows what the map shows: its layers change.
