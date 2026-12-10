@@ -191,8 +191,8 @@ KHGIS comes in two channels, as QGIS does:
 build follows Dev and a release follows Stable, so installing one from the other channel moves
 to that channel. On Windows, **Download and Install** downloads the installer, checks it and
 installs it when KHGIS closes. The installers aren't signed yet: Windows SmartScreen asks the
-first time (**More info › Run anyway**), and on a Mac the first start is right-click KHGIS ›
-**Open**.
+first time (**More info › Run anyway**), and on a Mac the first start is blocked until you choose
+**System Settings › Privacy & Security › Open Anyway**.
 
 ## The ribbon
 

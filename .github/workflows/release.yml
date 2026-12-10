@@ -423,7 +423,7 @@ jobs:
           notes="Nightly Dev build of $(echo "$GITHUB_SHA" | cut -c1-7) on main: the newest tools, less tested than a release.
 
           Windows: run the *-windows-x86_64-setup.exe. If SmartScreen says \"Windows protected your PC\", choose More info › Run anyway.
-          macOS: open the .dmg (aarch64 for Apple Silicon, x86_64 for Intel) and drag KHGIS to Applications. The first time, right-click KHGIS › Open.
+          macOS: open the .dmg (aarch64 for Apple Silicon, x86_64 for Intel) and drag KHGIS to Applications. The first time macOS blocks it: System Settings › Privacy & Security › Open Anyway.
 
           Help › Check for Updates › Dev (nightly) updates to the next one."
           gh release create "v$DEV" dist/* --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
