@@ -5486,6 +5486,7 @@ dependencies = [
  "rustgis-data",
  "serde",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]

@@ -359,7 +359,7 @@ pub(crate) fn process_work(_: &Session, p: &Value) -> Result<super::workflows::W
                 {
                     let gpkg = dir.join("features.gpkg");
                     let target = rustgis_data::io::GpkgTable { mode: rustgis_data::io::GpkgMode::AddTable, name: Some(l.name.to_string()) };
-                    rustgis_data::source::gpkg::write_table_in(&ds, &gpkg, crs.unwrap_or(Crs::LonLat), &target)
+                    rustgis_data::source::gpkg::write_table_in_at(&ds, &gpkg, crs.unwrap_or(Crs::LonLat), &target, r.surveyed)
                         .map_err(|e| format!("{}: {e}", gpkg.display()))?;
                 }
                 ctl.check().map_err(|e| e.to_string())?;

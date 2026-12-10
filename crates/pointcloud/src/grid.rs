@@ -247,7 +247,8 @@ pub fn outline(labels: &[u32], part: u32, g: &Grid, tolerance: f64) -> Vec<Vec<R
     let inside =
         |c: i64, r: i64| c >= 0 && r >= 0 && c < w as i64 && r < h as i64 && labels.get(r as usize * w + c as usize) == Some(&part);
     // Edges between corners (column, row), the inside on their left.
-    let mut next: std::collections::HashMap<(i64, i64), Vec<(i64, i64)>> = std::collections::HashMap::new();
+    // Ordered, so the same cells always trace the same rings from the same corners.
+    let mut next: std::collections::BTreeMap<(i64, i64), Vec<(i64, i64)>> = std::collections::BTreeMap::new();
     let mut edges = 0usize;
     for r in 0..h as i64 {
         for c in 0..w as i64 {
@@ -294,6 +295,10 @@ pub fn outline(labels: &[u32], part: u32, g: &Grid, tolerance: f64) -> Vec<Vec<R
                 0
             };
             let to = outs.swap_remove(pick.min(outs.len() - 1));
+            // Corners used up leave, so finding the next ring's start stays quick.
+            if outs.is_empty() {
+                next.remove(&at);
+            }
             used += 1;
             prev_dir = (to.0 - at.0, at.1 - to.1);
             at = to;

@@ -146,6 +146,8 @@ pub struct Outcome {
     pub preview: Option<String>,
     pub epsg: Option<u16>,
     pub wkt: Option<String>,
+    /// The newest creation date the sources give (seconds since 1970): the survey's date.
+    pub surveyed: Option<i64>,
     /// Each fitted source: its name, the RMS before and after (m), the share that overlapped and
     /// how far the fit moved its centre (m).
     pub fits: Vec<(String, f64, f64, f64, [f64; 3])>,
@@ -281,7 +283,7 @@ impl Tiler {
                     n => got += n,
                 }
             }
-            for rec in buf.get(..got - got % RECORD).unwrap_or(&[]).chunks_exact(RECORD) {
+            for rec in buf.get(..got - got % RECORD).unwrap_or(&[]).as_chunks::<RECORD>().0 {
                 if let Some(p) = unrecord(rec, rgb) {
                     pc.push(p);
                 }
@@ -354,6 +356,7 @@ fn run_in(o: &Options, out: &Path, scratch: &Path, threads: usize, ctl: &Ctl) ->
     for s in &o.sources {
         let r = CloudReader::open(Path::new(&s.path))?;
         let i = r.info();
+        outcome.surveyed = outcome.surveyed.max(i.created);
         rgb |= i.rgb || i.format != "LAS" && i.format != "LAZ";
         if crs.is_empty() && !i.crs.is_empty() {
             crs = i.crs.clone();

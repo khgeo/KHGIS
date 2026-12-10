@@ -45,6 +45,8 @@ pub struct Info {
     pub wkt: Option<String>,
     /// E57's scans, with their points.
     pub scans: Vec<(String, u64)>,
+    /// When the file says it was made (seconds since 1970), LAS and LAZ.
+    pub created: Option<i64>,
 }
 
 impl CloudReader {
@@ -76,6 +78,7 @@ impl CloudReader {
                 epsg: Vlr::epsg(&r.header.vlrs),
                 wkt: Vlr::wkt(&r.header.vlrs),
                 scans: Vec::new(),
+                created: r.header.created_secs(),
             },
             Inner::E57(r) => Info { format: "E57", count: Some(r.count), scans: r.scans(), ..Info::default() },
             Inner::Ply(r) => Info { format: "PLY", count: Some(r.count), ..Info::default() },

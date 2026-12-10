@@ -91,9 +91,7 @@ fn ground_parts(pc: &mut PointCloud, p: &RuleParams, report: &mut RuleReport) ->
     let cell = if p.ground_cell.is_finite() && p.ground_cell > 0.0 { p.ground_cell } else { 0.25 };
     let mut z = Grid::new(b[0], b[1], b[3], b[4], cell);
     let mut cnt = vec![0u32; z.v.len()];
-    for v in &mut z.v {
-        *v = 0.0;
-    }
+    z.v.fill(0.0);
     for &i in &ground {
         if let Some(k) = z.index(pc.x[i], pc.y[i])
             && let (Some(s), Some(c)) = (z.v.get_mut(k), cnt.get_mut(k))

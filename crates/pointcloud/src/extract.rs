@@ -335,9 +335,7 @@ fn curbs(pc: &PointCloud, b: [f64; 6], dtm: &Grid) -> Layer {
     // The ground's highest and lowest within 0.5 m, for each line's step.
     let mut zg = g.clone();
     let mut zc = vec![0u32; g.v.len()];
-    for v in &mut zg.v {
-        *v = 0.0;
-    }
+    zg.v.fill(0.0);
     for i in 0..pc.len() {
         if class::is_ground(pc.class.get(i).copied().unwrap_or(0))
             && let Some(k) = g.index(pc.x[i], pc.y[i])

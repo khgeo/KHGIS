@@ -81,6 +81,44 @@ pub struct Header {
     pub bounds: [f64; 6],
     pub vlrs: Vec<Vlr>,
     pub software: String,
+    /// The file's creation date (year, day of the year), when its header gives one.
+    pub created: Option<(u16, u16)>,
+}
+
+/// Days since 1970 of a year's day (1 = 1 January), by the civil calendar (Hinnant's algorithm).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+impl Header {
+    /// The creation date as seconds since 1970 (its midnight, UTC).
+    pub fn created_secs(&self) -> Option<i64> {
+        let (y, d) = self.created?;
+        (1970..=9999).contains(&y).then(|| (days_from_civil(i64::from(y), 1, 1) + i64::from(d.max(1)) - 1) * 86_400)
+    }
+}
+
+/// Today as (year, day of the year), for a header's creation date.
+fn today() -> (u16, u16) {
+    let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let days = secs.div_euclid(86_400);
+    // Civil from days (Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let day = days - days_from_civil(y, 1, 1) + 1;
+    (y.clamp(1970, 9999) as u16, day.clamp(1, 366) as u16)
 }
 
 impl Header {
@@ -160,6 +198,10 @@ pub fn read_header<R: Read + Seek>(r: &mut R) -> Result<Header> {
     let offset = [f(155)?, f(163)?, f(171)?];
     let bounds = [f(187)?, f(203)?, f(219)?, f(179)?, f(195)?, f(211)?];
     let software = text_at(&b, 58, 32);
+    let created = match (u16_at(&b, 90), u16_at(&b, 92)) {
+        (Some(d), Some(y)) if y > 0 && (1..=366).contains(&d) => Some((y, d)),
+        _ => None,
+    };
     // The records.
     let mut vlrs = Vec::new();
     let mut at = u64::from(header_size);
@@ -204,7 +246,7 @@ pub fn read_header<R: Read + Seek>(r: &mut R) -> Result<Header> {
             at = at.saturating_add(60).saturating_add(len);
         }
     }
-    Ok(Header { version, format, compressed, record_len, header_size, point_offset, count, scale, offset, bounds, vlrs, software })
+    Ok(Header { version, format, compressed, record_len, header_size, point_offset, count, scale, offset, bounds, vlrs, software, created })
 }
 
 fn read_up_to<R: Read>(r: &mut R, buf: &mut [u8]) -> Result<usize> {
@@ -358,6 +400,8 @@ pub struct LasWriter<W: Write + Seek + Send + Sync + 'static> {
     rec: Vec<u8>,
     /// Points whose coordinates don't fit the file's integers (too far from its offset), left out.
     pub skipped: u64,
+    /// The creation date written: (year, day of the year).
+    pub created: (u16, u16),
 }
 
 const SCALE: f64 = 0.001;
@@ -417,6 +461,7 @@ impl<W: Write + Seek + Send + Sync + 'static> LasWriter<W> {
             bounds: [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
             rec: vec![0u8; usize::from(record_len)],
             skipped: 0,
+            created: today(),
         })
     }
 
@@ -512,6 +557,8 @@ impl<W: Write + Seek + Send + Sync + 'static> LasWriter<W> {
         put(&mut h, 24, &[1, 4]);
         put(&mut h, 26, b"KHGIS");
         put(&mut h, 58, b"KHGIS point cloud");
+        put(&mut h, 90, &self.created.1.to_le_bytes());
+        put(&mut h, 92, &self.created.0.to_le_bytes());
         put(&mut h, 94, &375u16.to_le_bytes());
         let offset_to_points: u64 = 375 + self.vlrs.iter().map(|v| 54 + v.data.len() as u64).sum::<u64>();
         put(&mut h, 96, &(offset_to_points as u32).to_le_bytes());
@@ -598,6 +645,10 @@ mod tests {
             assert_eq!(r.header.count, 2000);
             assert_eq!(r.header.compressed, name.ends_with(".laz"));
             assert_eq!(Vlr::epsg(&r.header.vlrs), Some(32648));
+            // Dated today: its midnight, within a day of now.
+            let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap().as_secs() as i64;
+            let made = r.header.created_secs().unwrap();
+            assert!((0..86_400).contains(&(now - made)), "{made} {now}");
             let mut back = PointCloud::default();
             while r.read_into(700, &mut back, None).unwrap() > 0 {}
             assert_eq!(back.len(), 2000);
@@ -609,6 +660,13 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn calendar_days() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2026, 1, 1), 20_454);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
     }
 
     #[test]

@@ -80,7 +80,7 @@ impl Tree {
         }
         let n = b.len() / 15;
         let mut t = Tree::default();
-        for c in b.chunks_exact(15) {
+        for c in b.as_chunks::<15>().0 {
             let f = u16::from_le_bytes(c.get(0..2)?.try_into().ok()?);
             let th = f32::from_le_bytes(c.get(2..6)?.try_into().ok()?);
             let l = u32::from_le_bytes(c.get(6..10)?.try_into().ok()?);

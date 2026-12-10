@@ -239,7 +239,6 @@ fn rotation(a: f64, b: f64, g: f64, t: [f64; 3]) -> [[f64; 4]; 3] {
 }
 
 /// Solves a 6×6 system by Gaussian elimination with partial pivoting.
-#[expect(clippy::needless_range_loop, reason = "elimination reads two rows at once")]
 fn solve6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
     for c in 0..6 {
         let p = (c..6).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))?;
@@ -248,20 +247,18 @@ fn solve6(mut a: [[f64; 6]; 6], mut b: [f64; 6]) -> Option<[f64; 6]> {
         }
         a.swap(c, p);
         b.swap(c, p);
-        for r in c + 1..6 {
-            let f = a[r][c] / a[c][c];
-            for k in c..6 {
-                a[r][k] -= f * a[c][k];
+        let (pivot, pb) = (a[c], b[c]);
+        for (row, rb) in a.iter_mut().zip(b.iter_mut()).skip(c + 1) {
+            let f = row[c] / pivot[c];
+            for (v, p) in row.iter_mut().zip(pivot).skip(c) {
+                *v -= f * p;
             }
-            b[r] -= f * b[c];
+            *rb -= f * pb;
         }
     }
     let mut x = [0.0; 6];
     for r in (0..6).rev() {
-        let mut v = b[r];
-        for k in r + 1..6 {
-            v -= a[r][k] * x[k];
-        }
+        let v = b[r] - a[r].iter().zip(&x).skip(r + 1).map(|(p, q)| p * q).sum::<f64>();
         x[r] = v / a[r][r];
     }
     x.iter().all(|v| v.is_finite()).then_some(x)

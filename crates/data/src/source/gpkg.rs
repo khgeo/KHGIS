@@ -824,8 +824,15 @@ pub fn write_in(ds: &crate::Dataset, path: &Path, crs: Crs) -> Result<()> {
 /// As [`write_in`], the table placed as `target` says: in a new file, or added to (or replacing
 /// a table of) the GeoPackage at `path` when it exists, its other tables left as they were.
 pub fn write_table_in(ds: &crate::Dataset, path: &Path, crs: Crs, target: &GpkgTable) -> Result<GpkgWritten> {
+    write_table_in_at(ds, path, crs, target, None)
+}
+
+/// As [`write_table_in`], the table's `last_change` set to `at` (seconds since 1970) when given,
+/// for data whose date is its source's (a survey's): the same sources then write the same bytes.
+/// `SOURCE_DATE_EPOCH` still comes first.
+pub fn write_table_in_at(ds: &crate::Dataset, path: &Path, crs: Crs, target: &GpkgTable, at: Option<i64>) -> Result<GpkgWritten> {
     let name = target.name.as_deref().unwrap_or(&ds.name);
-    let pinned = pinned_time()?;
+    let pinned = pinned_time()?.or(at.filter(|t| (0..=253_402_300_799).contains(t)));
     if let Some(replace) = into_existing(path, target)? {
         return add::write_features(path, name, table_kind(ds), &ds.fields, crs, replace, pinned, &mut |put| put(&ds.features));
     }

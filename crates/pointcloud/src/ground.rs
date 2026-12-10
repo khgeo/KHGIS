@@ -147,9 +147,7 @@ pub fn classify(pc: &mut PointCloud, p: &GroundParams, ctl: &Ctl) -> Result<Grou
 pub fn terrain(pc: &PointCloud, b: [f64; 6], cell: f64) -> Grid {
     let mut sum = Grid::new(b[0], b[1], b[3], b[4], cell);
     let mut cnt = vec![0u32; sum.v.len()];
-    for v in &mut sum.v {
-        *v = 0.0;
-    }
+    sum.v.fill(0.0);
     for i in 0..pc.len() {
         if !class::is_ground(pc.class.get(i).copied().unwrap_or(0)) {
             continue;
