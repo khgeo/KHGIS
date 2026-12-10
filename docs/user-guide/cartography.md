@@ -588,6 +588,24 @@ its own copy of the ramp it uses, so layer files, map files and packages keep th
 projects that don't have the ramp, and deleting a ramp from the project leaves layers that use
 it unchanged.
 
+### Geo-Intelligence styles
+
+Cambodia › Geo-Intelligence Style (and the Layer Styling panel's Auto Style menu) makes the whole
+map dark and glowing at once, as command centres and data-visualisation studios draw it
+(`map.geointStyle` with `theme`: `neon`, `hologram`, `gold` or `night-vision`; `layers`, `glow`,
+`tilt` and `basemap`). It sets the **Abyss** basemap (deep navy, a teal grid); draws each vector
+layer in the theme's colours, each class its own, with an outer glow; blends points and lines with
+Screen, so where they overlap they add up to brighter light; draws polygons as faint glass with
+bright edges and labels in light ink with a dark halo; and gives each one-band raster the
+matching relief look. **Tilted to 3D** also tilts the map to 55°. Each part is an ordinary setting,
+and Undo puts the map back in one step.
+
+Six relief looks for dark maps join the others (`raster.reliefLook`): **Neon Gold Contours**
+(gold contour lines on black), **Hologram** (mint contours over a navy-to-violet relief), **LiDAR
+Heights** (the Turbo colours of a point cloud by height, lit), **Paper Cut** (green-to-orange
+layers with Tanaka's light and shadow on every contour, as cut paper), **Night Vision** (greens)
+and **Cyber Cyan** (fine cyan contours on navy).
+
 ## Diagrams
 
 A diagram draws a small chart on each feature from **several numeric fields**, over the renderer's

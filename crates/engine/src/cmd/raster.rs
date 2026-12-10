@@ -42,7 +42,7 @@ pub fn commands() -> Vec<C> {
             r#"{"layer"?, "type": "stretch"|"rgb"|"classify"|"unique"|"colormap"|"shadedRelief", "band"?: 1.., "ramp"?, "invert"?: bool, "classes"?: 1..32, "method"?, "azimuth"?, "altitude"?, "zFactor"?, "shadow"?: 0..1 (shadedRelief: how dark the shadows the terrain casts are; left out, kept; 0 casts none), "sky"?: 0..1 (shadedRelief: how much the share of the sky each cell sees dims its ambient light; left out, kept; 0 leaves it whole), "fill"?: 0..1 (shadedRelief: a fill light from the side opposite the sun that lightens the slopes turned toward it; left out, kept; 0 has none), "ambient"?: 0..1|null (shadedRelief: the share of the colour a slope turned fully from the sun keeps; left out, kept; null, the default: 0.25, or 0.5 balanced), "balanced"?: bool (shadedRelief: flat ground keeps the ramp's colour and slopes facing the sun brighten, up to 1.3; left out, kept; false, the default, lights as before), "shadowSoftness"?: 0.5..15|null (shadedRelief: how soft the edges of its cast shadows are, as half the sun's apparent size in degrees; left out, kept; outside 0.5 to 15, refused; null, the default: 5), "aerial"?: 0..1|null (shadedRelief: aerial perspective, low ground on the layer's stretch lit with less contrast and hazed toward #ECECEC, the more the lower; left out, kept; outside 0 to 1, refused; null or 0, the default: none), "terrain"?: -1..1|null (shadedRelief: terrain type, each cell's gradient g reshaped for the sun's light only as tan 30° × (g / tan 30°)^(1 − 0.5 × terrain), steepened at most 8 times: above 0 gentle relief shows, below 0 steep ground stands out; cast shadows, sky, fill light and rock keep the ground's slope; left out, kept; outside -1 to 1, refused; null or 0, the default: lit as before), "flats"?: {"amount"?: 0..1, "size"?: 1..32} | false (shadedRelief: flat ground's detail, each cell's direct light moved by its height above the mean within size cells around it, 40 per unit of height (a metre on most DEMs) within 80, times amount, fading out by 4° of slope; best on a terrain model, as a surface model's trees and roads show too; left out, kept; an object's missing keys keep the current one's, or 1 and 6; amount 0, false or null: none, the default; outside, refused), "rock"?: {"from"?: 0..90, "to"?: 0..90, "color"?: #RRGGBB} | false (shadedRelief: steep slopes tinted toward a rock colour before the light, from the ground's own slope in degrees, without the Z factor: the ramp below from, the colour above to, blended between; left out, kept; an object's missing keys keep the current rock's, or 25, 40 and #B2ACA4; false or null removes it), "grey"?: bool (shadedRelief without its colour ramp), "neutral"?: bool (shadedRelief grey: flat ground mid grey, slopes from the sun darker and toward it lighter, lit as balanced, for an Overlay blend over another layer, as 3D Relief uses it; left out, kept; false, the default: on white)}"#,
         ),
         C::new("raster.reliefLook", "Relief Look", "Style › Rendering", relief_look).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
+            r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass, and for dark maps neon-gold, hologram, lidar-turbo, paper-cut, night-vision, cyber-cyan; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
         ),
         C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
             r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none)}"#,
@@ -1024,11 +1024,12 @@ pub(crate) fn add_named_bytes_read(
 const SCREEN_TYPES: &str = "halftone, hatch, hexagons, hexDots, hexLines, hexTiles, cubeLines or cells";
 
 /// The relief looks (the 30 of "Styling shaded relief", Cartography., p. 455, in its order, row by
-/// row, then hexagon and cell screens of KHGIS's own): an id, a name, and a recipe of an elevation
+/// row, then hexagon and cell screens of KHGIS's own, then six geospatial-intelligence looks for
+/// dark maps (before the last screen, stained glass): neon contours, a hologram, LiDAR heights, paper cut, night vision and cyber cyan): an id, a name, and a recipe of an elevation
 /// layer's style. `type` is the renderer, `ramp`
 /// its colours low to high (or "grey", a Shaded Relief without a ramp), `light` a Shaded Relief's
 /// lighting (raster.symbology's keys), and `tint`, `contours` and `screen` raster.reliefStyle's.
-pub const RELIEF_LOOKS: [(&str, &str, &str); 35] = [
+pub const RELIEF_LOOKS: [(&str, &str, &str); 41] = [
     (
         "lilac-contours",
         "Lilac Contours",
@@ -1190,6 +1191,36 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 35] = [
         "cube-lines",
         "Cube Lines",
         r##"{"type":"shadedRelief","ramp":"grey","light":{"zFactor":1.5,"ambient":0.25},"screen":{"type":"cubeLines","size":8,"angle":0,"ink":"#111111","paper":"#FFFFFF"}}"##,
+    ),
+    (
+        "neon-gold",
+        "Neon Gold Contours",
+        r##"{"type":"stretch","ramp":["#04060A","#0A0F16"],"contours":{"lines":32,"width":1.1,"light":"#FFC83D","uniform":true,"index":5}}"##,
+    ),
+    (
+        "hologram",
+        "Hologram",
+        r##"{"type":"shadedRelief","ramp":["#06142A","#14305A","#3A1F5C","#6B2448"],"light":{"ambient":0.35,"shadow":0.3},"contours":{"lines":36,"width":0.8,"light":"#5CFFC8","uniform":true,"index":5}}"##,
+    ),
+    (
+        "lidar-turbo",
+        "LiDAR Heights",
+        r##"{"type":"shadedRelief","ramp":["#30123B","#4686FB","#1AE4B6","#A2FC3C","#FABA39","#E4460A","#7A0403"],"light":{"balanced":true,"ambient":0.45,"zFactor":2,"shadow":0.45}}"##,
+    ),
+    (
+        "paper-cut",
+        "Paper Cut",
+        r##"{"type":"stretch","ramp":["#1B7F6A","#4FAE57","#A9D046","#F1E04C","#F6AE3A","#EC7A2C","#C9471F"],"contours":{"lines":40,"width":1.8,"light":"#FFF7DC","shadow":"#2B1A0A"}}"##,
+    ),
+    (
+        "night-vision",
+        "Night Vision",
+        r##"{"type":"shadedRelief","ramp":["#020A04","#0E3A18","#3FA64A","#B8FF9A"],"light":{"zFactor":1.5,"ambient":0.2,"shadow":0.5},"contours":{"lines":20,"width":0.5,"light":"#7CFF7C","uniform":true}}"##,
+    ),
+    (
+        "cyber-cyan",
+        "Cyber Cyan",
+        r##"{"type":"shadedRelief","ramp":["#020814","#0A2440","#0F4D6E"],"light":{"ambient":0.3,"shadow":0.4},"contours":{"lines":50,"width":0.45,"light":"#22E4FF","uniform":true,"index":5}}"##,
     ),
     (
         "stained-glass",

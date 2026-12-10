@@ -67976,3 +67976,35 @@ fn linked_views_follow_each_map_s_link_full_centre_locator_or_off() {
     let reopened: rustgis_map::Map = serde_json::from_value(serde_json::to_value(m(&s, "Location")).unwrap()).unwrap();
     assert_eq!(reopened.link, rustgis_map::ViewLink::Locator);
 }
+
+#[test]
+fn geoint_style_makes_the_map_dark_and_glowing() {
+    let mut s = world();
+    assert!(s.run("map.geointStyle", &json!({"theme": "sepia"})).is_err());
+    let out = s.run("map.geointStyle", &json!({"theme": "neon", "tilt": true})).unwrap();
+    assert_eq!(s.map().basemap, rustgis_map::Basemap::Abyss);
+    assert!(s.map().camera.pitch > 50.0, "tilted");
+    let styled = out["styled"].as_array().unwrap();
+    assert!(!styled.is_empty(), "{out}");
+    for l in s.map().layers.iter().filter(|l| l.visible && !l.is_raster()) {
+        assert!(l.draw_extras.glow.is_some(), "{} glows", l.name);
+        let sym = l.renderer.base_symbol();
+        match l.geometry_type() {
+            rustgis_data::GeometryType::Polygon => {
+                assert_eq!(sym.fill.a(), 34, "{}: faint glass", l.name);
+                assert_eq!(l.blend, rustgis_map::effects::Blend::Normal);
+            }
+            _ => assert_eq!(l.blend, rustgis_map::effects::Blend::Screen, "{}: adds up", l.name),
+        }
+    }
+    // Undone in one step.
+    s.run("edit.undo", &json!({})).unwrap();
+    assert_ne!(s.map().basemap, rustgis_map::Basemap::Abyss);
+    // No glow, flat, one layer named.
+    let name = s.map().layers.iter().find(|l| !l.is_raster()).unwrap().name.clone();
+    let out = s.run("map.geointStyle", &json!({"theme": "night-vision", "layers": [name], "glow": 0, "basemap": false})).unwrap();
+    assert_eq!(out["styled"].as_array().unwrap().len(), 1);
+    assert!(s.map().layer_by_name(&name).unwrap().draw_extras.glow.is_none());
+    assert!(s.run("map.geointStyle", &json!({"layers": ["Nowhere"]})).is_err());
+    assert!(s.run("map.basemap", &json!({"name": "abyss"})).is_ok());
+}

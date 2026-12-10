@@ -23,6 +23,7 @@ About	អំពី
 About plugins	អំពីកម្មវិធីបន្ថែម
 About KHGIS	អំពី KHGIS
 About KHGIS.	អំពី KHGIS។
+Abyss	ជ្រៅងងឹត
 Add	បន្ថែម
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add\nData	បន្ថែម\nទិន្នន័យ
@@ -305,6 +306,7 @@ Customize	ប្ដូរតាមបំណង
 Customize keyboard shortcuts.	ប្ដូរផ្លូវកាត់ក្ដារចុចតាមបំណង។
 Cut	កាត់
 Cut Polygon	កាត់ពហុកោណ
+Cyber Cyan	ស៊ីបឺខៀវ
 Dash	ដាច់ៗ
 Dash-dot	ដាច់-ចុច
 Dashed	ដាច់ៗ
@@ -492,6 +494,8 @@ Full size	ទំហំពេញ
 Function	មុខងារ
 Function Editor	កម្មវិធីកែមុខងារ
 Gamma	ហ្គាម៉ា
+Geo-Intelligence Style (Dark, Glowing)	រចនាប័ទ្មភូមិព័ត៌មានឆ្លាតវៃ (ងងឹត ភ្លឺចែងចាំង)
+Geo-Intelligence Style: {n} layers styled	រចនាប័ទ្មភូមិព័ត៌មានឆ្លាតវៃ៖ បានរចនាស្រទាប់ {n}
 Geocode Addresses…	កំណត់ទីតាំងអាសយដ្ឋាន…
 Geodata Service	សេវាទិន្នន័យភូមិសាស្ត្រ
 GeoLibre Project…	គម្រោង GeoLibre…
@@ -502,6 +506,7 @@ Georeference	ចងកូអរដោនេ
 Global	សកល
 Globe	ផែនដីមូល
 Go to {coordinate}	ទៅកាន់ {coordinate}
+Gold Contours	ខ្សែវណ្ឌវង្កមាស
 GPU\nRendering	ការគូរ\nដោយ GPU
 Graduated Colors	ពណ៌តាមកម្រិត
 Graphics	ក្រាហ្វិក
@@ -531,6 +536,8 @@ Hide values (no data)	លាក់តម្លៃ (គ្មានទិន្�
 Hide values inside a range	លាក់តម្លៃក្នុងជួរ
 Hide values outside a range	លាក់តម្លៃក្រៅជួរ
 History	ប្រវត្តិ
+Hologram	ហូឡូក្រាម
+Hologram, Tilted to 3D	ហូឡូក្រាម ផ្អៀងជា 3D
 Home	ទំព័រដើម
 Home › Add	ទំព័រដើម › បន្ថែម
 Home › Add › Add Data	ទំព័រដើម › បន្ថែម › បន្ថែមទិន្នន័យ
@@ -657,6 +664,7 @@ Level 1	កម្រិត ១
 Level 1 class: tick or clear all of its signatures	ថ្នាក់កម្រិត ១៖ ធីក ឬដកធីកហត្ថលេខាទាំងអស់របស់វា
 Level 2	កម្រិត ២
 Library	បណ្ណាល័យ
+LiDAR Heights	កម្ពស់ LiDAR
 Light and Shadow	ពន្លឺ និងស្រមោល
 Lighting	ពន្លឺ
 Line	បន្ទាត់
@@ -777,6 +785,9 @@ Navigator	អ្នករុករក
 NDVI, NDWI, MNDWI, NDBI, NBR, SAVI and EVI, of each period	NDVI, NDWI, MNDWI, NDBI, NBR, SAVI និង EVI នៃរយៈពេលនីមួយៗ
 Neatline	បន្ទាត់ស៊ុម
 Needs two or more numeric fields.	ត្រូវការវាលលេខពីរ ឬច្រើនជាងនេះ។
+Neon City	ទីក្រុងនីអុង
+Neon City, Tilted to 3D	ទីក្រុងនីអុង ផ្អៀងជា 3D
+Neon Gold Contours	ខ្សែវណ្ឌវង្កមាសនីអុង
 Network Analysis	ការវិភាគបណ្ដាញ
 New	ថ្មី
 New\nLayout	ប្លង់\nថ្មី
@@ -796,6 +807,7 @@ New Relationship…	ទំនាក់ទំនងថ្មី…
 Next	បន្ទាប់
 Next Coordinate Format	ទម្រង់កូអរដោនេបន្ទាប់
 Next Page	ទំព័របន្ទាប់
+Night Vision	ការមើលពេលយប់
 No	ទេ
 No bookmarks yet	មិនទាន់មានចំណាំ
 No Fill	គ្មានការបំពេញ
@@ -874,6 +886,7 @@ Pan Layout (drag the page; Space or the middle button pans with any tool)	រំ
 Pan/Zoom\nMap	រំកិល/ពង្រីក\nផែនទី
 Pane Sets	សំណុំផ្ទាំង
 Panel	ផ្ទាំង
+Paper Cut	ក្រដាសកាត់
 Parent folder	ថតមេ
 Paste	បិទភ្ជាប់
 Paste Group	បិទភ្ជាប់ក្រុម
@@ -1332,6 +1345,7 @@ West	លិច
 Wetland	ដីសើម
 What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	អ្វីដែល KHGIS បើកនៅពេលចាប់ផ្ដើម៖ គំរូអាត្លាសពិភពលោក ផែនទីទទេ គម្រោងដែលអ្នកជ្រើស ឬគម្រោងចុងក្រោយដែលបានបើក ឬរក្សាទុក។
 Whitebox and GeoLibre tools	ឧបករណ៍ Whitebox និង GeoLibre
+Whole Map, Dark and Glowing	ផែនទីទាំងមូល ងងឹត និងភ្លឺចែងចាំង
 Width	ទទឹង
 Windows	ផ្ទាំងបង្អួច
 Wireframe	គ្រោងខ្សែ

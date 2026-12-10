@@ -825,6 +825,7 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "symbology", "USGS-like Colours", "map.topoStyle", json!({"palette": "usgs", "lang": lang()}));
         menu_item(ui, app, "symbology", "Monochrome Print", "map.topoStyle", json!({"palette": "mono", "lang": lang()}));
     });
+    submenu_row(ui, "symbology", tl!("Geo-Intelligence Style (Dark, Glowing)"), |ui| geoint_menu(ui, app));
     submenu_row(ui, "graticule", tl!("Topographic Sheet Index"), |ui| {
         menu_item(ui, app, "graticule", "1:250 000 (JOG)", "khgis.sheetIndex", json!({"series": "250k", "lang": lang()}));
         menu_item(ui, app, "graticule", "1:100 000", "khgis.sheetIndex", json!({"series": "100k", "lang": lang()}));
@@ -2201,4 +2202,16 @@ mod tool_audit {
         let handled = cmd.starts_with("ui.") && (listed || arm);
         assert!(handled, "the tool runs {cmd}, which no command is");
     }
+}
+
+/// The Geo-Intelligence Style themes (`map.geointStyle`): the whole map dark and glowing, flat or
+/// tilted to 3D. Also in the Layer Styling panel's Auto Style menu.
+pub(crate) fn geoint_menu(ui: &mut Ui, app: &mut RustGisApp) {
+    ui.set_min_width(240.0);
+    for (theme, label) in [("neon", "Neon City"), ("hologram", "Hologram"), ("gold", "Gold Contours"), ("night-vision", "Night Vision")] {
+        menu_item(ui, app, "symbology", label, "map.geointStyle", json!({"theme": theme}));
+    }
+    ui.separator();
+    menu_item(ui, app, "globe_view", "Neon City, Tilted to 3D", "map.geointStyle", json!({"theme": "neon", "tilt": true}));
+    menu_item(ui, app, "globe_view", "Hologram, Tilted to 3D", "map.geointStyle", json!({"theme": "hologram", "tilt": true}));
 }

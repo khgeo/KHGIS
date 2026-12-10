@@ -366,6 +366,7 @@ map.exportBlock path texture?
 map.exportOrbit path frames? turn? width? height? dpi? speed?
 map.extent
 map.findPlace query provider? url? limit? go?
+map.geointStyle theme? layers? glow? tilt? basemap?
 map.goToLink url
 map.goToXY lon x lat y crs? position? scale? bearing? pitch?
 map.graticule on? type? crs? onTop? color?

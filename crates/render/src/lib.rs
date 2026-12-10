@@ -8370,7 +8370,7 @@ struct Space {
 /// The space around the globe for `view`: the interactive view's starry sky, or for exports a
 /// light space (a blank basemap's paper colour; dark on the Midnight basemap) without stars.
 fn space(view: &View, map: &Map) -> Space {
-    let dark = view.sky || map.basemap == rustgis_map::Basemap::Midnight;
+    let dark = view.sky || matches!(map.basemap, rustgis_map::Basemap::Midnight | rustgis_map::Basemap::Abyss);
     let paper = map.blank_paper().filter(|_| !dark);
     Space { dark, stars: view.sky && map.view.effects.stars, atmosphere: map.body().is_earth(), paper }
 }

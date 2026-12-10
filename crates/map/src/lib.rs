@@ -80,10 +80,12 @@ pub enum Basemap {
     Ocean,
     Atlas,
     Blank,
+    /// Deep navy with a teal grid: for neon and glowing styles (`map.geointStyle`).
+    Abyss,
 }
 
 impl Basemap {
-    pub const ALL: [Basemap; 5] = [Basemap::Paper, Basemap::Midnight, Basemap::Ocean, Basemap::Atlas, Basemap::Blank];
+    pub const ALL: [Basemap; 6] = [Basemap::Paper, Basemap::Midnight, Basemap::Abyss, Basemap::Ocean, Basemap::Atlas, Basemap::Blank];
     pub fn label(self) -> &'static str {
         match self {
             Basemap::Paper => "Paper",
@@ -91,6 +93,7 @@ impl Basemap {
             Basemap::Ocean => "Ocean",
             Basemap::Atlas => "Atlas",
             Basemap::Blank => "Blank",
+            Basemap::Abyss => "Abyss",
         }
     }
     pub fn code(self) -> &'static str {
@@ -100,6 +103,7 @@ impl Basemap {
             Basemap::Ocean => "ocean",
             Basemap::Atlas => "atlas",
             Basemap::Blank => "blank",
+            Basemap::Abyss => "abyss",
         }
     }
     pub fn from_code(s: &str) -> Option<Basemap> {
@@ -121,6 +125,9 @@ impl Basemap {
                 (Rgba::rgb(0xB5, 0xD5, 0xE6), Rgba::rgb(0xDC, 0xE8, 0xC8), Rgba::rgb(0xA8, 0xB4, 0x90), Rgba::new(0x60, 0x80, 0x90, 50))
             }
             Basemap::Blank => (Rgba::rgb(0xFF, 0xFF, 0xFF), Rgba::rgb(0xFF, 0xFF, 0xFF), Rgba::new(0, 0, 0, 0), Rgba::new(0, 0, 0, 0)),
+            Basemap::Abyss => {
+                (Rgba::rgb(0x03, 0x07, 0x10), Rgba::rgb(0x08, 0x12, 0x22), Rgba::rgb(0x16, 0x3C, 0x55), Rgba::new(0x22, 0xC8, 0xB4, 55))
+            }
         }
     }
 }

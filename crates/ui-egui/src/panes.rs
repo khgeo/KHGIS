@@ -5303,9 +5303,21 @@ fn symbology(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                         ui.close();
                     }
                 }
+                ui.separator();
+                ui.label(egui::RichText::new(tl!("Whole Map, Dark and Glowing")).weak());
+                for (theme, label) in [("neon", "Neon City"), ("hologram", "Hologram"), ("gold", "Gold Contours"), ("night-vision", "Night Vision")] {
+                    if ui.button(tl!(label)).clicked() {
+                        run = Some(("map.geointStyle", json!({"theme": theme})));
+                        ui.close();
+                    }
+                }
             });
             let Some((id, params)) = run else { return };
             match app.run_by_user(id, params) {
+                Ok(v) if id == "map.geointStyle" => {
+                    let n = v["styled"].as_array().map_or(0, Vec::len).to_string();
+                    app.session.notify(crate::i18n::fmt("Geo-Intelligence Style: {n} layers styled", &[("n", n.as_str())]), false);
+                }
                 Ok(v) if id == "map.topoStyle" => {
                     let n = v["styled"].as_array().map_or(0, Vec::len).to_string();
                     app.session.notify(crate::i18n::fmt("Topographic map: {n} layers styled", &[("n", n.as_str())]), false);

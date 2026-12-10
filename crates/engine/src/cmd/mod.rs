@@ -25,6 +25,7 @@ pub mod extensions;
 pub mod field;
 pub(crate) mod field_changes;
 pub mod geocode;
+pub mod geoint;
 pub mod geolibre;
 pub mod gp;
 pub mod gpkg;
@@ -154,6 +155,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(portals::commands());
     v.extend(khgis::commands());
     v.extend(topo::commands());
+    v.extend(geoint::commands());
     v.extend(bivariate::commands());
     v.extend(bombsoil::commands());
     v.extend(themes::commands());
