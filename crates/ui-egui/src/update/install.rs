@@ -24,13 +24,13 @@ const REPAINT: std::time::Duration = std::time::Duration::from_millis(100);
 /// The note Install and Restart leaves in the `updates` folder for the next start.
 const PENDING: &str = "installing.txt";
 /// How long the installer may still be at work after KHGIS closes: it waits up to 30 s for each
-/// of `rustgis.exe` and `rustgis-cli.exe` to be free (`packaging/windows/rustgis.nsi`), then
+/// of `KHGIS.exe` and `rustgis-cli.exe` to be free (`packaging/windows/rustgis.nsi`), then
 /// installs.
 const INSTALLER_WAIT: std::time::Duration = std::time::Duration::from_secs(2 * 60);
 
-/// The name of this computer's installer in a release: `RustGIS-<version>-windows-<arch>-setup.exe`.
+/// The name of this computer's installer in a release: `KHGIS-<version>-windows-<arch>-setup.exe`.
 pub(crate) fn installer_name(version: &str, arch: &str) -> String {
-    format!("RustGIS-{version}-windows-{arch}-setup.exe")
+    format!("KHGIS-{version}-windows-{arch}-setup.exe")
 }
 
 /// The release's installer for this computer and its checksums, when it has both.
@@ -108,7 +108,8 @@ pub(crate) fn setup_install() -> Option<PathBuf> {
 
 /// Whether `dir` holds an install made by `setup.exe`.
 pub(crate) fn setup_install_in(dir: &Path) -> bool {
-    dir.join("uninstall.exe").is_file() && dir.join("rustgis.exe").is_file()
+    // KHGIS.exe; rustgis.exe in installs from before the rename.
+    dir.join("uninstall.exe").is_file() && (dir.join("KHGIS.exe").is_file() || dir.join("rustgis.exe").is_file())
 }
 
 /// The arguments the installer runs with when KHGIS closes: silently (`/S`), opening KHGIS
@@ -296,24 +297,24 @@ mod tests {
     #[test]
     fn the_installer_for_this_computer_and_the_checksums_are_found() {
         let r = release(&[
-            "RustGIS-0.6.0-windows-aarch64-setup.exe",
-            "RustGIS-0.6.0-windows-x86_64-setup.exe",
-            "RustGIS-0.6.0-windows-x86_64.msi",
+            "KHGIS-0.6.0-windows-aarch64-setup.exe",
+            "KHGIS-0.6.0-windows-x86_64-setup.exe",
+            "KHGIS-0.6.0-windows-x86_64.msi",
             "SHA256SUMS",
         ]);
         let (installer, sums) = assets_for(&r, "x86_64").unwrap();
-        assert_eq!((installer.name.as_str(), sums.name.as_str()), ("RustGIS-0.6.0-windows-x86_64-setup.exe", "SHA256SUMS"));
-        assert_eq!(assets_for(&r, "aarch64").unwrap().0.name, "RustGIS-0.6.0-windows-aarch64-setup.exe");
+        assert_eq!((installer.name.as_str(), sums.name.as_str()), ("KHGIS-0.6.0-windows-x86_64-setup.exe", "SHA256SUMS"));
+        assert_eq!(assets_for(&r, "aarch64").unwrap().0.name, "KHGIS-0.6.0-windows-aarch64-setup.exe");
         // No installer for this computer, or no checksums: nothing to install.
         assert!(assets_for(&r, "riscv64").is_none());
-        assert!(assets_for(&release(&["RustGIS-0.6.0-windows-x86_64-setup.exe"]), "x86_64").is_none());
+        assert!(assets_for(&release(&["KHGIS-0.6.0-windows-x86_64-setup.exe"]), "x86_64").is_none());
     }
 
     #[test]
     fn an_installer_runs_only_when_it_matches_the_release_checksum() {
         let bytes = b"installer";
         let hash = sha256(bytes);
-        let name = "RustGIS-0.6.0-windows-x86_64-setup.exe";
+        let name = "KHGIS-0.6.0-windows-x86_64-setup.exe";
         let sums = format!("{}  other.exe\n{hash}  {name}\n", "0".repeat(64));
         assert_eq!(verify(bytes, name, &sums), Ok(()));
         // The binary-mode marker and upper-case hex are read too.
@@ -347,7 +348,7 @@ mod tests {
     #[test]
     fn a_saved_installer_is_checked_again_before_it_runs() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("RustGIS-0.6.0-windows-x86_64-setup.exe");
+        let path = dir.path().join("KHGIS-0.6.0-windows-x86_64-setup.exe");
         std::fs::write(&path, b"installer").unwrap();
         let sha = sha256(b"installer");
         assert_eq!(still_checked(&path, &sha), Ok(()));
@@ -363,7 +364,7 @@ mod tests {
         // Nothing was installed.
         assert_eq!(last_install_in(dir.path(), "0.6.0"), None);
         // The version installed is this one: it arrived, and the installer is cleared.
-        std::fs::write(dir.path().join("RustGIS-0.6.0-windows-x86_64-setup.exe"), b"x").unwrap();
+        std::fs::write(dir.path().join("KHGIS-0.6.0-windows-x86_64-setup.exe"), b"x").unwrap();
         std::fs::write(dir.path().join(PENDING), "0.6.0\n").unwrap();
         assert_eq!(last_install_in(dir.path(), "0.6.0"), Some(Ok("0.6.0".into())));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
@@ -371,7 +372,7 @@ mod tests {
         assert_eq!(last_install_in(dir.path(), "0.6.0"), None);
         // Still the old version, right after Install and Restart: the installer may still be
         // waiting, so the note and the installer stay for the KHGIS it opens.
-        std::fs::write(dir.path().join("RustGIS-0.6.0-windows-x86_64-setup.exe"), b"x").unwrap();
+        std::fs::write(dir.path().join("KHGIS-0.6.0-windows-x86_64-setup.exe"), b"x").unwrap();
         std::fs::write(dir.path().join(PENDING), "0.6.0").unwrap();
         assert_eq!(last_install_in(dir.path(), "0.5.0"), None);
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
@@ -391,7 +392,7 @@ mod tests {
     #[test]
     fn earlier_installers_are_cleared() {
         let dir = tempfile::tempdir().unwrap();
-        for n in ["RustGIS-0.5.0-windows-x86_64-setup.exe", PENDING, "keep.exe"] {
+        for n in ["KHGIS-0.5.0-windows-x86_64-setup.exe", PENDING, "keep.exe"] {
             std::fs::write(dir.path().join(n), b"x").unwrap();
         }
         clear(dir.path(), &[&dir.path().join("keep.exe")]);
@@ -402,7 +403,7 @@ mod tests {
     #[test]
     fn an_installer_already_saved_is_not_written_again() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("RustGIS-0.6.0-windows-x86_64-setup.exe");
+        let path = dir.path().join("KHGIS-0.6.0-windows-x86_64-setup.exe");
         save(&path, b"installer", &sha256(b"installer")).unwrap();
         let written = std::fs::metadata(&path).unwrap().modified().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20)); // test-wait: separate timestamps to detect an unwanted installer rewrite
@@ -418,7 +419,7 @@ mod tests {
     fn a_download_keeps_the_update_another_copy_has_set() {
         let dir = tempfile::tempdir().unwrap();
         let set = installer_name("0.6.0", std::env::consts::ARCH);
-        for n in ["RustGIS-0.5.0-windows-x86_64-setup.exe", set.as_str()] {
+        for n in ["KHGIS-0.5.0-windows-x86_64-setup.exe", set.as_str()] {
             std::fs::write(dir.path().join(n), b"x").unwrap();
         }
         std::fs::write(dir.path().join(PENDING), "0.6.0\n").unwrap();

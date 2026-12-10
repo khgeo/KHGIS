@@ -1,6 +1,6 @@
 ; setup.exe installer (NSIS 3), built by package.sh. A per-user install that needs no admin
-; rights, in %LOCALAPPDATA%\Programs\RustGIS: a Start menu shortcut, rustgis-cli on the user's
-; PATH, .rgis/.rgisx projects opened by RustGIS and RustGIS offered under Open with for .geojson.
+; rights, in %LOCALAPPDATA%\Programs\KHGIS: a Start menu shortcut, rustgis-cli on the user's
+; PATH, .rgis/.rgisx projects opened by KHGIS and KHGIS offered under Open with for .geojson.
 ; Defines passed with -D: VERSION, VERSION4 (four numbers), STAGE (the folder holding the exes,
 ; LICENSE, THIRD-PARTY-LICENSES.txt and path.ps1), ICON, SIDEBAR (a 164x314 BMP) and OUTFILE.
 
@@ -9,7 +9,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel user
 ManifestDPIAware true
 
-!define APP "RustGIS"
+!define APP "KHGIS"
 !define PUBLISHER "Open Geospatial Solutions"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
 
@@ -24,7 +24,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} ${VERSION} setup"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "Copyright the RustGIS contributors. Apache-2.0."
+VIAddVersionKey "LegalCopyright" "Copyright the KHGIS and RustGIS contributors. Apache-2.0."
 
 !include "MUI2.nsh"
 !include "WinMessages.nsh"
@@ -35,7 +35,7 @@ VIAddVersionKey "LegalCopyright" "Copyright the RustGIS contributors. Apache-2.0
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDEBAR}"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "${SIDEBAR}"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\rustgis.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\KHGIS.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${APP}"
 
 !insertmacro MUI_PAGE_WELCOME
@@ -61,7 +61,7 @@ VIAddVersionKey "LegalCopyright" "Copyright the RustGIS contributors. Apache-2.0
 
 ; RustGIS's Download and Install (Help › Check for Updates) runs this installer as RustGIS
 ; closes: `/S /RELAUNCH /D=<its folder>`, and winget runs it silently too. A program can't be
-; replaced while it runs, so a silent install waits for each one it replaces (rustgis.exe, and
+; replaced while it runs, so a silent install waits for each one it replaces (KHGIS.exe, and
 ; rustgis-cli.exe a terminal may be running) to be released, for up to 30 seconds each. Still
 ; running then, nothing is installed (exit code 2): a silent install would skip the locked files
 ; and still record the new version. RustGIS's next start says the update didn't arrive. Run
@@ -92,15 +92,15 @@ VIAddVersionKey "LegalCopyright" "Copyright the RustGIS contributors. Apache-2.0
 Section "Install"
   SetOutPath "$INSTDIR"
   ; Both before any file is written: either one still running installs nothing.
-  !insertmacro WaitForFree "rustgis.exe" app
+  !insertmacro WaitForFree "KHGIS.exe" app
   !insertmacro WaitForFree "rustgis-cli.exe" cli
-  File "${STAGE}\rustgis.exe"
+  File "${STAGE}\KHGIS.exe"
   File "${STAGE}\rustgis-cli.exe"
   File /oname=LICENSE.txt "${STAGE}\LICENSE"
   File "${STAGE}\THIRD-PARTY-LICENSES.txt"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\rustgis.exe"
+  CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\KHGIS.exe"
 
   ; rustgis-cli from any new terminal.
   InitPluginsDir
@@ -112,9 +112,9 @@ Section "Install"
   !insertmacro RefreshEnvironment
 
   ; Projects open in RustGIS; GeoJSON lists it under Open with.
-  WriteRegStr HKCU "Software\Classes\RustGIS.Project" "" "RustGIS project"
-  WriteRegStr HKCU "Software\Classes\RustGIS.Project\DefaultIcon" "" '"$INSTDIR\rustgis.exe",0'
-  WriteRegStr HKCU "Software\Classes\RustGIS.Project\shell\open\command" "" '"$INSTDIR\rustgis.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\RustGIS.Project" "" "KHGIS project"
+  WriteRegStr HKCU "Software\Classes\RustGIS.Project\DefaultIcon" "" '"$INSTDIR\KHGIS.exe",0'
+  WriteRegStr HKCU "Software\Classes\RustGIS.Project\shell\open\command" "" '"$INSTDIR\KHGIS.exe" "%1"'
   WriteRegStr HKCU "Software\Classes\.rgis" "" "RustGIS.Project"
   WriteRegStr HKCU "Software\Classes\.rgisx" "" "RustGIS.Project"
   WriteRegStr HKCU "Software\Classes\.geojson\OpenWithProgids" "RustGIS.Project" ""
@@ -125,7 +125,7 @@ Section "Install"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${PUBLISHER}"
-  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" '"$INSTDIR\rustgis.exe",0'
+  WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" '"$INSTDIR\KHGIS.exe",0'
   WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" "https://rustgis.app"
   WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -141,7 +141,7 @@ Section "Install"
   ClearErrors
   ${GetOptions} $R0 "/RELAUNCH" $R1
   IfErrors +2
-    Exec '"$INSTDIR\rustgis.exe"'
+    Exec '"$INSTDIR\KHGIS.exe"'
 SectionEnd
 
 Section "Uninstall"
@@ -166,7 +166,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\RustGIS.Project"
   !insertmacro RefreshShell
 
-  Delete "$INSTDIR\rustgis.exe"
+  Delete "$INSTDIR\KHGIS.exe"
   Delete "$INSTDIR\rustgis-cli.exe"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"

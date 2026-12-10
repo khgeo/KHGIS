@@ -43,7 +43,7 @@ logo() { "$bin/rustgis-cli$exe" logo "$1" --size "$2"; }
 # The licence notices of the crates in the binaries (`cargo xtask notices`), shipped with LICENSE.
 notices="$root/THIRD-PARTY-LICENSES.txt"
 [ -f "$notices" ] || { echo "missing $notices: run cargo xtask notices" >&2; exit 1; }
-name="RustGIS-$version-$os-$arch"
+name="KHGIS-$version-$os-$arch"
 
 case "$os" in
   linux)
@@ -188,7 +188,7 @@ SPEC
       # which appimagetool makes with its bundled zsyncmake. zsyncmake writes into the current
       # folder, so run it from dist/.
       repo="${GITHUB_REPOSITORY:-opengeos/RustGIS}"
-      update="gh-releases-zsync|${repo%%/*}|${repo#*/}|latest|RustGIS-*-linux-$arch.AppImage.zsync"
+      update="gh-releases-zsync|${repo%%/*}|${repo#*/}|latest|KHGIS-*-linux-$arch.AppImage.zsync"
       (cd "$dist" && ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$t/appimagetool" --no-appstream \
         --runtime-file "$t/runtime" -u "$update" "$a" "$name.AppImage")
       [ -f "$dist/$name.AppImage.zsync" ] || { echo "appimagetool wrote no $name.AppImage.zsync" >&2; exit 1; }
@@ -197,7 +197,7 @@ SPEC
 
   macos)
     app="$work/KHGIS.app"
-    dmg="$dist/${name/RustGIS/KHGIS}.dmg"
+    dmg="$dist/$name.dmg"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     cp "$bin/rustgis" "$app/Contents/MacOS/rustgis"
     # Bundle versions must be dot-separated numbers: drop a pre-release suffix (0.2.0-rc.1).
@@ -281,7 +281,9 @@ SPEC
     # Portable zip: unzip anywhere and run, no installer or admin rights.
     d="$work/$name"
     mkdir -p "$d"
-    cp "$bin/rustgis.exe" "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/README.md" "$d/"
+    # The app is KHGIS.exe; the command line tool keeps its name, rustgis-cli.exe.
+    cp "$bin/rustgis.exe" "$d/KHGIS.exe"
+    cp "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/README.md" "$d/"
     sed "s/@VERSION@/$version/g" "$root/packaging/windows/README-portable.txt" > "$d/README.txt"
     (cd "$work" && 7z a -tzip -bso0 "$dist/$name-portable.zip" "$name")
 
@@ -291,7 +293,8 @@ SPEC
     case "$arch" in x86_64) instarch=x64 ;; aarch64) instarch=arm64 ;; *) instarch="$arch" ;; esac
     s="$work/installer"
     mkdir -p "$s"
-    cp "$bin/rustgis.exe" "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/packaging/windows/path.ps1" "$s/"
+    cp "$bin/rustgis.exe" "$s/KHGIS.exe"
+    cp "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$root/packaging/windows/path.ps1" "$s/"
     "$bin/rustgis-cli.exe" logo "$s/rustgis.ico"
     "$bin/rustgis-cli.exe" logo "$s/sidebar.bmp" --size 128 --canvas 164x314
     "$bin/rustgis-cli.exe" logo "$s/banner.bmp" --size 44 --canvas 493x58 --at 440,7
@@ -339,7 +342,8 @@ SPEC
     # self-signed sideload build.
     m="$work/msix"
     mkdir -p "$m/Assets"
-    cp "$bin/rustgis.exe" "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$m/"
+    cp "$bin/rustgis.exe" "$m/KHGIS.exe"
+    cp "$bin/rustgis-cli.exe" "$root/LICENSE" "$notices" "$m/"
     logo "$m/Assets/Square44x44Logo.png" 44
     logo "$m/Assets/Square150x150Logo.png" 150
     logo "$m/Assets/StoreLogo.png" 50

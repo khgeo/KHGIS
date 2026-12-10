@@ -141,7 +141,7 @@ sudo dnf install "./$asset"
 includes both executables, unlike macOS's separate CLI archive.
 
 ```bash
-asset="RustGIS-${version}-linux-${arch}.tar.gz"
+asset="KHGIS-${version}-linux-${arch}.tar.gz"
 fetch_checked "$asset"
 mkdir -p "$HOME/.local/opt/rustgis/$version" "$HOME/.local/bin"
 tar -xzf "$asset" -C "$HOME/.local/opt/rustgis/$version" --strip-components=1
@@ -157,7 +157,7 @@ an existing entry. GUI-launched MCP clients may not inherit shell configuration;
 a full executable path in MCP configuration avoids that problem.
 
 The alternative Linux AppImage is
-`RustGIS-${version}-linux-${arch}.AppImage`. Verify it with `fetch_checked`,
+`KHGIS-${version}-linux-${arch}.AppImage`. Verify it with `fetch_checked`,
 then `chmod +x` and run it. For an agent needing a conventional `rustgis-cli`
 on PATH, prefer the package or tarball route above.
 
@@ -165,7 +165,7 @@ on PATH, prefer the package or tarball route above.
 for the current user without writing to system-wide `/Applications`:
 
 ```bash
-dmg="RustGIS-${version}-macos-${arch}.dmg"
+dmg="KHGIS-${version}-macos-${arch}.dmg"
 cli="rustgis-cli-${version}-macos-${arch}.tar.gz"
 fetch_checked "$dmg"
 fetch_checked "$cli"
@@ -197,12 +197,12 @@ $ErrorActionPreference = 'Stop'
 $release = Invoke-RestMethod 'https://api.github.com/repos/opengeos/RustGIS/releases/latest'
 $version = $release.tag_name -replace '^v', ''
 $arch = 'x86_64'
-$arm = "RustGIS-$version-windows-aarch64-portable.zip"
+$arm = "KHGIS-$version-windows-aarch64-portable.zip"
 $os = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 if ($os -eq 'Arm64' -and ($release.assets.name -contains $arm)) {
   $arch = 'aarch64'
 }
-$name = "RustGIS-$version-windows-$arch-portable.zip"
+$name = "KHGIS-$version-windows-$arch-portable.zip"
 $asset = $release.assets | Where-Object name -eq $name
 $manifest = $release.assets | Where-Object name -eq 'SHA256SUMS'
 if (!$asset -or !$manifest) { throw 'Release asset or SHA256SUMS is missing' }
@@ -220,20 +220,20 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ine $expected) { throw 'Checksum
 $destination = Join-Path $env:LOCALAPPDATA "Programs\RustGIS-portable\$version"
 if (Test-Path $destination) { throw 'Destination exists; inspect it before updating' }
 Expand-Archive $zip -DestinationPath $destination
-$bin = Join-Path $destination "RustGIS-$version-windows-$arch"
+$bin = Join-Path $destination "KHGIS-$version-windows-$arch"
 $env:Path = "$bin;$env:Path"
 & (Join-Path $bin 'rustgis-cli.exe') commands
 if ($LASTEXITCODE -ne 0) { throw 'KHGIS CLI failed' }
-Start-Process (Join-Path $bin 'rustgis.exe')
+Start-Process (Join-Path $bin 'KHGIS.exe')
 ```
 
 Use `$bin\rustgis-cli.exe` as the MCP command if the client does not inherit the
 updated PATH. For a permanent per-user PATH entry, preserve the existing value
 and avoid duplicates, or let the per-user installer manage it. The alternative
-`RustGIS-<version>-windows-<arch>-setup.exe` installs into
-`%LOCALAPPDATA%\Programs\RustGIS`. Verify its checksum before launching its
+`KHGIS-<version>-windows-<arch>-setup.exe` installs into
+`%LOCALAPPDATA%\Programs\KHGIS`. Verify its checksum before launching its
 installer. For authorized all-user deployment, the verified MSI uses
-`msiexec /i RustGIS-<version>-windows-<arch>.msi /qn` (`<arch>` is `x86_64` or
+`msiexec /i KHGIS-<version>-windows-<arch>.msi /qn` (`<arch>` is `x86_64` or
 `aarch64`).
 Do not sideload the unsigned release-page MSIX; use the Microsoft Store for
 that package. Windows installers may show a SmartScreen unknown-publisher
@@ -369,7 +369,7 @@ run it, or use stdio.
 
 1. Launch the installed KHGIS desktop app in the user's graphical session,
    or keep the existing window and project. On Linux use `rustgis`; on macOS
-   open RustGIS.app; on Windows use its Start menu entry or `rustgis.exe`.
+   open RustGIS.app; on Windows use its Start menu entry or `KHGIS.exe`.
 2. In KHGIS, open **Command Search (Ctrl+K)** and run **MCP Relay**
    (`ui.mcpRelay`), or tick **Let your Agents Control KHGIS** in the AI
    Assistant's settings, which also allows file and network access. If the

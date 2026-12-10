@@ -1,6 +1,6 @@
-RustGIS @VERSION@ (portable)
+KHGIS @VERSION@ (portable)
 
-Unzip this folder anywhere and run rustgis.exe. No installation or admin rights
+Unzip this folder anywhere and run KHGIS.exe. No installation or admin rights
 are needed. rustgis-cli.exe is the command line tool: run it from a terminal in
 this folder, or add the folder to your PATH.
 

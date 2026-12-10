@@ -55,7 +55,7 @@ jobs:
           fi
 
           release=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)
-          archive="RustGIS-${VERSION#v}-linux-x86_64.tar.gz"
+          archive="KHGIS-${VERSION#v}-linux-x86_64.tar.gz"
           if ! jq -e --arg archive "$archive" \
             '.isDraft == false and ([.assets[] | select(.state == "uploaded").name] | contains([$archive, "SHA256SUMS"]))' \
             <<<"$release" >/dev/null; then

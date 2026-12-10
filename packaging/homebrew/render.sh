@@ -27,12 +27,12 @@ sha() {
   echo "$h"
 }
 
-dmg_arm="$(sha "RustGIS-$version-macos-aarch64.dmg")"
-dmg_intel="$(sha "RustGIS-$version-macos-x86_64.dmg")"
+dmg_arm="$(sha "KHGIS-$version-macos-aarch64.dmg")"
+dmg_intel="$(sha "KHGIS-$version-macos-x86_64.dmg")"
 cli_mac_arm="$(sha "rustgis-cli-$version-macos-aarch64.tar.gz")"
 cli_mac_intel="$(sha "rustgis-cli-$version-macos-x86_64.tar.gz")"
-cli_linux_arm="$(sha "RustGIS-$version-linux-aarch64.tar.gz")"
-cli_linux_intel="$(sha "RustGIS-$version-linux-x86_64.tar.gz")"
+cli_linux_arm="$(sha "KHGIS-$version-linux-aarch64.tar.gz")"
+cli_linux_intel="$(sha "KHGIS-$version-linux-x86_64.tar.gz")"
 
 mkdir -p "$tap/Casks" "$tap/Formula"
 releases="https://github.com/$repo/releases/download/v#{version}"
@@ -51,7 +51,7 @@ cask "rustgis" do
   sha256 arm:   "$dmg_arm",
          intel: "$dmg_intel"
 
-  url "$releases/RustGIS-#{version}-macos-#{arch}.dmg"
+  url "$releases/KHGIS-#{version}-macos-#{arch}.dmg"
   name "RustGIS"
   desc "GIS platform"
   homepage "https://rustgis.app/"
@@ -94,11 +94,11 @@ class RustgisCli < Formula
 
   on_linux do
     on_arm do
-      url "$releases/RustGIS-#{version}-linux-aarch64.tar.gz"
+      url "$releases/KHGIS-#{version}-linux-aarch64.tar.gz"
       sha256 "$cli_linux_arm"
     end
     on_intel do
-      url "$releases/RustGIS-#{version}-linux-x86_64.tar.gz"
+      url "$releases/KHGIS-#{version}-linux-x86_64.tar.gz"
       sha256 "$cli_linux_intel"
     end
   end
