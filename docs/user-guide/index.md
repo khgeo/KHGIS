@@ -182,7 +182,7 @@ version and system; the diagnostics go when you paste them and submit.
 KHGIS comes in two channels, as QGIS does:
 
 - **Stable**: the releases on [GitHub](https://github.com/khgeo/KHGIS/releases), for classes and
-  work. Windows: `KHGIS-…-windows-x86_64-setup.exe` (or the `.msi` for a whole lab);
+  work. Windows: the `…-windows-x86_64-setup.exe` (or the `.msi` for a whole lab);
   macOS: the `.dmg` (`aarch64` for Apple Silicon, `x86_64` for Intel).
 - **Dev (nightly)**: the newest code, built every night that it changed and published as a
   pre-release named `…-dev.<date>`. New tools arrive here first; they are less tested.
