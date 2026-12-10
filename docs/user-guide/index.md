@@ -177,6 +177,23 @@ share. **Report on GitHub…** copies it too and opens a new bug report with the
 filled in; paste the diagnostics into its logs field. Opening the form sends GitHub only the
 version and system; the diagnostics go when you paste them and submit.
 
+## Installing and updating
+
+KHGIS comes in two channels, as QGIS does:
+
+- **Stable**: the releases on [GitHub](https://github.com/khgeo/KHGIS/releases), for classes and
+  work. Windows: `KHGIS-…-windows-x86_64-setup.exe` (or the `.msi` for a whole lab);
+  macOS: the `.dmg` (`aarch64` for Apple Silicon, `x86_64` for Intel).
+- **Dev (nightly)**: the newest code, built every night that it changed and published as a
+  pre-release named `…-dev.<date>`. New tools arrive here first; they are less tested.
+
+**Help › Check for Updates** offers the newest build of the channel chosen at its top: a Dev
+build follows Dev and a release follows Stable, so installing one from the other channel moves
+to that channel. On Windows, **Download and Install** downloads the installer, checks it and
+installs it when KHGIS closes. The installers aren't signed yet: Windows SmartScreen asks the
+first time (**More info › Run anyway**), and on a Mac the first start is right-click KHGIS ›
+**Open**.
+
 ## The ribbon
 
 | Tab | Groups |

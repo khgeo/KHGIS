@@ -8,6 +8,14 @@ on:
   # `release` event, so it builds the same packages and keeps them as workflow
   # artifacts only.
   workflow_dispatch:
+  # A Dev build (dev-build.yml): built as a release is, with the version it is given
+  # (0.8.1-dev.202612101900), and published as a pre-release of that tag at the commit built.
+  workflow_call:
+    inputs:
+      dev-version:
+        description: The Dev build's version, written into Cargo.toml before building.
+        type: string
+        required: true
 
 # Read-only by default; only the release-only publish job can write.
 permissions:
@@ -58,7 +66,15 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
+          DEV: ${{ inputs.dev-version }}
         run: |
+          # A Dev build carries its own version, so the app reports it and Check for Updates
+          # compares it: written into [workspace.package], and the lockfile's own crates with it.
+          if [ -n "$DEV" ]; then
+            perl -pi -e 's/^version = "[^"]*"/version = "$ENV{DEV}"/ if !$done && /^version = / && ($done = 1)' Cargo.toml
+            cargo update --workspace --offline || cargo update --workspace
+            TAG="v$DEV"
+          fi
           # The version in [workspace.package]. A pre-release tag (v0.2.0-rc.1) needs the same
           # pre-release version in Cargo.toml.
           crate="$(awk '/^\[/ { s = ($0 == "[workspace.package]") } s && /^version *=/ { gsub(/.*= *"|".*/, ""); print; exit }' Cargo.toml)"
@@ -290,6 +306,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           tar xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$RUNNER_TEMP/bin" trunk
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Dev version
+        if: inputs.dev-version != ''
+        env:
+          DEV: ${{ inputs.dev-version }}
+        run: |
+          perl -pi -e 's/^version = "[^"]*"/version = "$ENV{DEV}"/ if !$done && /^version = / && ($done = 1)' Cargo.toml
+          cargo update --workspace --offline || cargo update --workspace
       - name: Build the static app
         working-directory: apps/rustgis-web
         run: trunk build --release --locked --public-url ./
@@ -298,8 +321,10 @@ jobs:
       - name: Package
         env:
           TAG: ${{ github.event.release.tag_name }}
+          DEV: ${{ inputs.dev-version }}
         run: |
           set -euo pipefail
+          [ -n "$DEV" ] && TAG="v$DEV"
           crate="$(awk '/^\[/ { s = ($0 == "[workspace.package]") } s && /^version *=/ { gsub(/.*= *"|".*/, ""); print; exit }' Cargo.toml)"
           version="${TAG:-$crate}"
           version="${version#v}"
@@ -319,6 +344,9 @@ jobs:
   notices:
     name: Third-party notices
     runs-on: ubuntu-latest
+    # A Dev build ships the notices as committed even when they are behind: the next release
+    # needs them current.
+    continue-on-error: ${{ inputs.dev-version != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
@@ -368,3 +396,40 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # A Dev build: published as a pre-release of its own tag at the commit built (Help › Check for
+  # Updates offers it on the Dev channel; the latest release, which Stable follows, never is one).
+  # The newest few stay; older Dev builds and their tags are removed.
+  publish-dev:
+    name: Publish the Dev build
+    if: inputs.dev-version != ''
+    needs: checksums
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEV: ${{ inputs.dev-version }}
+          KEEP: 3
+        run: |
+          set -euo pipefail
+          notes="Nightly Dev build of $(echo "$GITHUB_SHA" | cut -c1-7) on main: the newest tools, less tested than a release.
+
+          Windows: run the *-windows-x86_64-setup.exe. If SmartScreen says \"Windows protected your PC\", choose More info › Run anyway.
+          macOS: open the .dmg (aarch64 for Apple Silicon, x86_64 for Intel) and drag KHGIS to Applications. The first time, right-click KHGIS › Open.
+
+          Help › Check for Updates › Dev (nightly) updates to the next one."
+          gh release create "v$DEV" dist/* --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "KHGIS Dev $DEV" --notes "$notes"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.prerelease and (.tag_name | test("-dev\\.")))] | sort_by(.created_at) | reverse | .['"$KEEP"':][] | .tag_name' |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          done

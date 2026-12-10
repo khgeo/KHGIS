@@ -367,6 +367,7 @@ Density	ដង់ស៊ីតេ
 Desktop and command line only	សម្រាប់កុំព្យូទ័រ និងបន្ទាត់ពាក្យបញ្ជាតែប៉ុណ្ណោះ
 Details	ព័ត៌មានលម្អិត
 Details…	ព័ត៌មានលម្អិត…
+Dev (nightly)	អភិវឌ្ឍន៍ (រៀងរាល់យប់)
 Deviations	គម្លាត
 Diagnostic\nMonitor	ម៉ូនីទ័រ\nវិនិច្ឆ័យ
 Diagnostic Monitor	ម៉ូនីទ័រវិនិច្ឆ័យ
@@ -1042,6 +1043,7 @@ Refresh every connection's lists	ផ្ទុកបញ្ជីនៃការ�
 Related\nData	ទិន្នន័យ\nពាក់ព័ន្ធ
 Related Report	របាយការណ៍ពាក់ព័ន្ធ
 Relationship	ទំនាក់ទំនង
+Releases only: the version for classes and work	តែកំណែចេញផ្សាយ៖ កំណែសម្រាប់ថ្នាក់រៀន និងការងារ
 Reload	ផ្ទុកឡើងវិញ
 Reload Themes	ផ្ទុកស្បែកឡើងវិញ
 Remove	ដកចេញ
@@ -1200,6 +1202,7 @@ Split the widest class	បំបែកថ្នាក់ធំបំផុត
 SQL	SQL
 SQL Pane	ផ្ទាំង SQL
 Squares	ការ៉េ
+Stable	ស្ថិរភាព
 STAC Search	ស្វែងរក STAC
 STAC Search…	ស្វែងរក STAC…
 Stack another marker on top	ដាក់សញ្ញាមួយទៀតពីលើ
@@ -1279,6 +1282,7 @@ The map in this view	ផែនទីក្នុងទិដ្ឋភាពន�
 The map style's light: Dawn, Day, Dusk or Night	ពន្លឺនៃរចនាប័ទ្មផែនទី៖ ព្រលឹម ថ្ងៃ ល្ងាច ឬយប់
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
 The most certain pixels of each class train a random forest on every feature compared, which classifies the image again: usually more accurate	ភីកសែលដែលប្រាកដជាងគេនៃថ្នាក់នីមួយៗ បណ្ដុះបណ្ដាល Random Forest លើគ្រប់លក្ខណៈដែលប្រៀបធៀប ហើយចាត់ថ្នាក់រូបភាពម្ដងទៀត៖ ជាធម្មតាត្រឹមត្រូវជាង
+The newest code, built each night it changed: new tools first, less tested	កូដថ្មីបំផុត បង្កើតរៀងរាល់យប់ដែលវាផ្លាស់ប្ដូរ៖ ឧបករណ៍ថ្មីមុនគេ តែសាកល្បងតិចជាង
 The reply stopped before completion; no actions were run.	ចម្លើយបានឈប់មុនពេលបញ្ចប់ គ្មានសកម្មភាពណាត្រូវបានដំណើរការទេ។
 The saved sign-in changed. Select your account again.	ការចូលគណនីដែលបានរក្សាទុកបានផ្លាស់ប្ដូរ។ សូមជ្រើសគណនីរបស់អ្នកម្ដងទៀត។
 The sign-in expired or was revoked. Sign in again.	ការចូលគណនីបានផុតកំណត់ ឬត្រូវបានដកហូត។ សូមចូលម្ដងទៀត។
@@ -1355,6 +1359,7 @@ Untitled	គ្មានចំណងជើង
 Up (y)	បញ្ឈរ (y)
 Update	ធ្វើបច្ចុប្បន្នភាព
 Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ {version}
+Updates:	ការធ្វើបច្ចុប្បន្នភាព៖
 Use	ប្រើ
 Use a Single Stroke	ប្រើខ្សែតែមួយ
 Use Current View	ប្រើទិដ្ឋភាពបច្ចុប្បន្ន

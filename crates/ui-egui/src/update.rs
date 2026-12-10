@@ -13,6 +13,8 @@ mod install;
 
 /// The latest release, as JSON naming its tag and page.
 const LATEST: &str = "https://api.github.com/repos/khgeo/KHGIS/releases/latest";
+/// Every release, newest first, pre-releases too: the Dev channel's nightly builds are among them.
+const ALL_RELEASES: &str = "https://api.github.com/repos/khgeo/KHGIS/releases?per_page=30";
 /// Every release, for when the check can't reach GitHub.
 const RELEASES: &str = "https://github.com/khgeo/KHGIS/releases";
 /// The release JSON is a few kilobytes (some tens with long notes); anything far larger isn't it.
@@ -20,10 +22,34 @@ const MAX_BYTES: usize = 1024 * 1024;
 /// The release notes shown, at most: the rest is on the release page.
 const MAX_NOTES: usize = 20_000;
 
+/// Which builds Check for Updates offers: the releases, or also the nightly Dev builds (made
+/// from the newest code each night that it changed, as QGIS's nightly builds are).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Channel {
+    Stable,
+    Dev,
+}
+
+impl Channel {
+    /// A Dev build follows Dev, a release follows the releases: installing one from the other
+    /// channel moves to that channel, with nothing to remember.
+    pub fn of(version: &str) -> Self {
+        if version.contains("-dev.") { Channel::Dev } else { Channel::Stable }
+    }
+}
+
+impl Default for Channel {
+    fn default() -> Self {
+        Channel::of(env!("CARGO_PKG_VERSION"))
+    }
+}
+
 /// The Check for Updates window.
 #[derive(Default)]
 pub struct UpdateState {
     pub open: bool,
+    /// The builds offered: Stable (releases) or Dev (nightly builds too).
+    pub channel: Channel,
     /// Start a check on the next frame (commands have no egui context to repaint with).
     start: bool,
     pending: Option<Slot<Result<Vec<u8>, String>>>,
@@ -147,9 +173,29 @@ pub struct Release {
     pub assets: Vec<Asset>,
 }
 
+/// Reads GitHub's reply for a channel: the latest release (Stable), or the newest of a list of
+/// releases and pre-releases (Dev), drafts left out.
+pub fn parse_for(channel: Channel, body: &[u8]) -> Result<Release, String> {
+    if channel == Channel::Stable {
+        return parse_release(body);
+    }
+    let v: Value = serde_json::from_slice(body).map_err(|_| "GitHub's reply isn't a list of releases".to_string())?;
+    let list = v.as_array().ok_or("GitHub's reply isn't a list of releases")?;
+    list.iter()
+        .filter(|r| !r.get("draft").and_then(Value::as_bool).unwrap_or(false))
+        .filter_map(|r| release_of(r).ok())
+        .reduce(|a, b| if is_newer(&b.version, &a.version) { b } else { a })
+        .ok_or_else(|| "GitHub has no release yet".to_string())
+}
+
 /// Reads GitHub's latest-release JSON.
 pub fn parse_release(body: &[u8]) -> Result<Release, String> {
     let v: Value = serde_json::from_slice(body).map_err(|_| "GitHub's reply isn't a release".to_string())?;
+    release_of(&v)
+}
+
+/// One release of GitHub's JSON.
+fn release_of(v: &Value) -> Result<Release, String> {
     let tag =
         v.get("tag_name").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).ok_or("GitHub's reply names no release")?;
     // A tag that isn't a version can't be compared: saying "up to date" would be a guess.
@@ -251,7 +297,7 @@ fn link_end(s: &str) -> Option<usize> {
 /// aid, read by development builds only (released ones don't have it), and only for a local
 /// address (`http://127.0.0.1:…`, `http://localhost:…`): it can't send the check, and the
 /// installer it names, anywhere else.
-fn latest_url() -> String {
+fn latest_url(channel: Channel) -> String {
     #[cfg(not(target_arch = "wasm32"))]
     if let Ok(url) = std::env::var("RUSTGIS_UPDATE_RELEASE") {
         let url = url.trim();
@@ -265,7 +311,10 @@ fn latest_url() -> String {
             log::warn!("RUSTGIS_UPDATE_RELEASE={url} is ignored: only a release served on this computer (http://127.0.0.1) is");
         }
     }
-    LATEST.to_string()
+    match channel {
+        Channel::Stable => LATEST.to_string(),
+        Channel::Dev => ALL_RELEASES.to_string(),
+    }
 }
 
 /// Whether `url` is plain HTTP to this computer, as `RUSTGIS_UPDATE_RELEASE` must be.
@@ -361,11 +410,12 @@ pub fn show(app: &mut RustGisApp, ctx: &egui::Context) {
     }
     // A check asked for while one is running waits for that one rather than sending another.
     if std::mem::take(&mut app.update.start) && app.update.pending.is_none() && !cfg!(target_arch = "wasm32") {
-        app.update.pending = Some(crate::pluginsui::fetch(app, &latest_url(), MAX_BYTES, Some(ctx.clone())));
+        app.update.pending = Some(crate::pluginsui::fetch(app, &latest_url(app.update.channel), MAX_BYTES, Some(ctx.clone())));
     }
     if let Some(r) = app.update.pending.as_ref().and_then(crate::pluginsui::take) {
         app.update.pending = None;
-        app.update.result = Some(r.and_then(|body| parse_release(&body)));
+        let channel = app.update.channel;
+        app.update.result = Some(r.and_then(|body| parse_for(channel, &body)));
     }
     #[cfg(not(target_arch = "wasm32"))]
     let landed = match &app.update.install {
@@ -401,6 +451,21 @@ pub fn show(app: &mut RustGisApp, ctx: &egui::Context) {
                 ui.label(tl!("The web app always runs the latest release: reload the page to get it."));
                 return;
             }
+            // Stable: the releases. Dev: the nightly builds of the newest code too.
+            ui.horizontal(|ui| {
+                ui.label(tl!("Updates:"));
+                let before = app.update.channel;
+                ui.selectable_value(&mut app.update.channel, Channel::Stable, tl!("Stable"))
+                    .on_hover_text(tl!("Releases only: the version for classes and work"));
+                ui.selectable_value(&mut app.update.channel, Channel::Dev, tl!("Dev (nightly)"))
+                    .on_hover_text(tl!("The newest code, built each night it changed: new tools first, less tested"));
+                if app.update.channel != before {
+                    // The other channel's check, not the one under way.
+                    app.update.pending = None;
+                    again = true;
+                }
+            });
+            ui.add_space(4.0);
             match &app.update.result {
                 None => {
                     ui.horizontal(|ui| {
@@ -609,6 +674,27 @@ pub fn show(app: &mut RustGisApp, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dev_channel_offers_the_newest_build_and_stable_only_releases() {
+        assert_eq!(Channel::of("0.8.1-dev.202612101900"), Channel::Dev);
+        assert_eq!(Channel::of("0.8.0"), Channel::Stable);
+        let list = br#"[
+            {"tag_name":"v0.8.1-dev.202612091900","html_url":"https://github.com/khgeo/KHGIS/releases/tag/a","prerelease":true},
+            {"tag_name":"v0.8.1-dev.202612111900","html_url":"https://github.com/khgeo/KHGIS/releases/tag/b","prerelease":true},
+            {"tag_name":"v0.9.0","html_url":"https://github.com/khgeo/KHGIS/releases/tag/c","draft":true},
+            {"tag_name":"v0.8.0","html_url":"https://github.com/khgeo/KHGIS/releases/tag/d"},
+            {"tag_name":"nightly","html_url":"https://github.com/khgeo/KHGIS/releases/tag/e"}
+        ]"#;
+        let r = parse_for(Channel::Dev, list).unwrap();
+        assert_eq!(r.version, "0.8.1-dev.202612111900", "the newest, not the draft");
+        assert!(is_newer(&r.version, "0.8.1-dev.202612091900") && is_newer(&r.version, "0.8.0"));
+        // A release after the dev builds of its version is newer than all of them.
+        assert!(is_newer("0.8.1", "0.8.1-dev.202612111900"));
+        assert!(parse_for(Channel::Dev, b"[]").is_err());
+        assert!(parse_for(Channel::Dev, br#"{"tag_name":"v1.0.0"}"#).is_err());
+        assert_eq!(parse_for(Channel::Stable, br#"{"tag_name":"v0.8.0"}"#).unwrap().version, "0.8.0");
+    }
 
     #[test]
     fn versions_compare_by_number_with_pre_releases_first() {

@@ -1,0 +1,64 @@
+name: Dev build
+
+# KHGIS's nightly Dev build, as QGIS's nightly builds: each night that main changed, the
+# installers of the newest code (Windows setup.exe and .msi, macOS .dmg, Linux packages) are
+# built by release.yml and published as a pre-release, v<next patch>-dev.<UTC time>. Help ›
+# Check for Updates › Dev (nightly) offers it; the Stable channel only sees releases.
+# Run it by hand (Actions › Dev build › Run workflow) for a build now.
+
+on:
+  schedule:
+    # 19:23 UTC: 02:23 in Cambodia, while nobody is working.
+    - cron: "23 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version
+    # Forks don't run the schedule.
+    if: github.repository == 'khgeo/KHGIS' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          crate="$(awk '/^\[/ { s = ($0 == "[workspace.package]") } s && /^version *=/ { gsub(/.*= *"|".*/, ""); print; exit }' Cargo.toml)"
+          IFS=. read -r major minor patch <<< "${crate%%-*}"
+          # After release 0.8.0 the Dev builds are 0.8.1-dev.…: newer than it, older than 0.8.1.
+          version="$major.$minor.$((patch + 1))-dev.$(date -u +%Y%m%d%H%M)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A night without changes builds nothing: the newest Dev build is of this commit.
+          last="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '[.[] | select(.prerelease and (.tag_name | test("-dev\\.")))][0].target_commitish // ""')"
+          if [ "$EVENT" = schedule ] && [ "$last" = "$GITHUB_SHA" ]; then
+            echo "main is unchanged since the last Dev build ($last): nothing to build."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Dev build $version of $GITHUB_SHA"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      dev-version: ${{ needs.version.outputs.version }}
+    secrets: inherit

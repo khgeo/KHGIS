@@ -176,8 +176,8 @@ plugins folder, or the browser's localStorage in the web app. They are not sent 
 KHGIS, and uninstalling a plugin erases them (for a development folder, see
 [Plugins](plugins.md)).
 
-On the desktop, **Help › Check for Updates** contacts GitHub's latest-release API only when
-you ask. It does not upload your project. On Windows, **Download and Install** then downloads
+On the desktop, **Help › Check for Updates** contacts GitHub's latest-release API (on the Dev channel, its list of
+releases) only when you ask. It does not upload your project. On Windows, **Download and Install** then downloads
 the release's installer and its `SHA256SUMS` from GitHub's release downloads, only when you
 choose it. The web app checks its own site for service-worker
 updates when it loads and returns to view, and fetches app icons from `assets.rustgis.app`.
