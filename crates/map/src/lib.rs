@@ -257,6 +257,13 @@ pub struct Layer {
     /// Polygons drawn extruded.
     #[serde(default)]
     pub extrusion: Option<effects::Extrusion>,
+    /// Points raised above the ground by a value, on stems, in a tilted view: data spikes, or a
+    /// LiDAR point cloud by height (`layer.spikes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spikes: Option<effects::Spikes>,
+    /// A slow glow breathing round each point on screen (`layer.pulse`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pulse: Option<effects::GlowPulse>,
     /// Points drawn as 3D models (trees, street lights, cars) standing on them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<models::PointModel>,
@@ -471,6 +478,8 @@ impl Layer {
             display_filters: _,
             aggregation: _,
             extrusion: _,
+            spikes: _,
+            pulse: _,
             model: _,
             line_strokes: _,
             fill_layers: _,
@@ -732,6 +741,8 @@ impl Layer {
             hidden_classes: symbology::HiddenClasses::default(),
             aggregation: None,
             extrusion: None,
+            spikes: None,
+            pulse: None,
             model: None,
             line_strokes: Vec::new(),
             fill_layers: Vec::new(),
@@ -4467,6 +4478,8 @@ impl Layer {
             hidden_classes: _,
             aggregation: _,
             extrusion: _,
+            spikes: _,
+            pulse: _,
             model: _,
             line_strokes: _,
             fill_layers: _,

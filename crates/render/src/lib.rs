@@ -3861,6 +3861,8 @@ pub fn gpu_may_turn(map: &Map, view: &View) -> bool {
             && !faded.contains_key(&l.id)
             && l.mask.is_none()
             && l.raster_mask.is_none()
+            // Spikes' stems and values are drawn on the CPU.
+            && l.spikes.is_none()
             && l.blend == rustgis_map::effects::Blend::Normal
             && map.swipe.is_none_or(|(id, _)| id != l.id)
             && map.xray.is_none_or(|(id, _)| id != l.id)
@@ -4370,7 +4372,7 @@ fn stands_up(map: &Map, layer: &rustgis_map::Layer) -> bool {
         && !layer.graphics
         && layer.mask.is_none()
         && layer.raster_mask.is_none()
-        && layer.blend == rustgis_map::effects::Blend::Normal
+        && (layer.blend == rustgis_map::effects::Blend::Normal || layer.spikes.is_some())
         && map.swipe.is_none_or(|(id, _)| id != layer.id)
         && map.xray.is_none_or(|(id, _)| id != layer.id)
         // Marks and turned markers stay on the ground, drawn as the flat map draws them.
@@ -4396,16 +4398,31 @@ pub struct UprightMarker {
     /// Its layer's and groups' opacity, for an image marker, which has no colour to carry it.
     pub opacity: f32,
     pub selected: bool,
+    /// How far it is raised above the ground (map units): a data spike's or a LiDAR return's
+    /// height (`Layer::spikes`); 0 standing on it.
+    pub rise: f64,
+    /// A stem drawn from the ground up to it.
+    pub stem: bool,
+    /// Its value, written over it.
+    pub label: Option<String>,
 }
 
 impl UprightMarker {
+    /// Where its foot is on the ground in a tilted view, for its stem (as [`Self::place`] gives
+    /// the marker's place).
+    pub fn foot(&self, cam: &Camera, w: f64, h: f64) -> Option<(f64, f64)> {
+        let (u, v) = cam.ground_px(self.at);
+        let up = (self.height / cam.res.max(1e-9)).clamp(-1e7, 1e7);
+        cam.project_raised(u, v, up, w, h).filter(|(x, y)| x.is_finite() && y.is_finite())
+    }
+
     /// Where it stands in a tilted `w × h` view of `cam` (logical px), how much bigger or
     /// smaller than its symbol it is drawn there (above or below 1), and how far it has faded
     /// into the fog (0 to 1); `None` behind the camera or past the view's reach.
     pub fn place(&self, cam: &Camera, w: f64, h: f64) -> Option<(f64, f64, f64, f64)> {
         let k = cam.depth_scale(self.at, h).filter(|k| *k * rustgis_map::camera::FAR >= 1.0)?;
         let (u, v) = cam.ground_px(self.at);
-        let up = (self.height / cam.res.max(1e-9)).clamp(-1e7, 1e7);
+        let up = ((self.height + self.rise) / cam.res.max(1e-9)).clamp(-1e7, 1e7);
         let (x, y) = cam.project_raised(u, v, up, w, h).filter(|(x, y)| x.is_finite() && y.is_finite())?;
         // Fog from halfway to the reach, as on the ground.
         let far = rustgis_map::camera::FAR;
@@ -4468,6 +4485,8 @@ fn upright_markers_with(map: &mut Map, view: &View, margin: f64, env: &Env) -> V
         return Vec::new();
     }
     let scale = map.ground_res_at(&view.camera) / rustgis_geom::PIXEL_M;
+    // Metres on the ground to a map unit at the view's centre, for spikes' heights.
+    let map_m_per_unit = map.ground_res_at(&view.camera) / view.camera.res.max(1e-12);
     let (flat, key) = (map.flat(), map.projection.code());
     let cull = view.camera.extent(view.width, view.height).padded(margin.clamp(CULL_MARGIN, 4.0), 0.0);
     // The view's centre in longitude/latitude from the map's own coordinates (Web Mercator or
@@ -4498,6 +4517,22 @@ fn upright_markers_with(map: &mut Map, view: &View, margin: f64, env: &Env) -> V
         let styler = layer.styler_with(env.at_scale(Some(scale)));
         let name: std::sync::Arc<str> = layer.name.as_str().into();
         let mut here: Vec<(f64, UprightMarker)> = Vec::new();
+        // Raised (data spikes, a point cloud): metres from its column, in map units at the view.
+        let spikes = layer.spikes.as_ref().map(|sp| {
+            let per_unit = (map_m_per_unit).max(1e-12);
+            let col = sp.column(&layer.dataset);
+            // Values are written over the taller spikes only (a quarter of the tallest and up),
+            // so the low ones don't crowd the view with numbers.
+            let least = sp.label.then(|| {
+                col.map_or(sp.height.abs(), |i| {
+                    (0..layer.dataset.features.len())
+                        .filter_map(|r| layer.dataset.value(r, i).as_f64())
+                        .filter(|v| v.is_finite())
+                        .fold(0.0_f64, |a, v| a.max(v.abs()))
+                }) * 0.25
+            });
+            (col, sp.height, sp.factor.clamp(0.0, rustgis_map::effects::Spikes::MAX_FACTOR) / per_unit, sp.stem, least)
+        });
         // Boxes in longitude/latitude for the view distance, from the dataset's own coordinates:
         // none is drawn when they can't be converted, as `within_view_distance` draws none.
         let to_lonlat = clip.and_then(|_| layer.dataset.lonlat_conversion().ok());
@@ -4553,7 +4588,15 @@ fn upright_markers_with(map: &mut Map, view: &View, margin: f64, env: &Env) -> V
                 }
                 // On terrain, standing on the ground (its height in map units there).
                 let height = ground.as_ref().and_then(|g| g.height(*c).map(|m| (m / g.per_unit(*c)).clamp(-1e9, 1e9))).unwrap_or(0.0);
-                here.push((k, UprightMarker { layer: name.clone(), at: *c, height, symbol, opacity, selected }));
+                let (rise, stem, label) = match &spikes {
+                    Some((col, fixed, per, stem, label)) => {
+                        let m = col.and_then(|i| layer.dataset.value(row, i).as_f64()).filter(|v| v.is_finite()).unwrap_or(*fixed);
+                        let text = label.filter(|least| m.abs() >= *least).map(|_| spike_value(m));
+                        ((m * per).clamp(-1e9, 1e9), *stem, text)
+                    }
+                    None => (0.0, false, None),
+                };
+                here.push((k, UprightMarker { layer: name.clone(), at: *c, height, symbol, opacity, selected, rise, stem, label }));
             }
         }
         here.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -4617,6 +4660,22 @@ fn foggy_picture_marker(
     true
 }
 
+/// A spike's value as written over it: short, as 19.0M, 345k, 2450 or 12.5.
+fn spike_value(m: f64) -> String {
+    let a = m.abs();
+    if a >= 1e9 {
+        format!("{:.1}G", m / 1e9)
+    } else if a >= 1e6 {
+        format!("{:.1}M", m / 1e6)
+    } else if a >= 1e4 {
+        format!("{:.0}k", m / 1e3)
+    } else if a >= 100.0 {
+        format!("{m:.0}")
+    } else {
+        format!("{m:.1}")
+    }
+}
+
 /// The point markers of a tilted view, stood up over its ground and extrusions.
 fn markers_tilted(map: &mut Map, view: &View, pm: &mut Canvas, env: &Env) {
     let (_, fog) = tilt_sky(map);
@@ -4633,6 +4692,31 @@ fn markers_tilted(map: &mut Map, view: &View, pm: &mut Canvas, env: &Env) {
             continue;
         }
         let halo = m.selected.then_some(SELECTION);
+        // A spike's stem from its foot on the ground up to it, in its colour.
+        if m.stem
+            && let Some((fx, fy)) = m.foot(&view.camera, view.width, view.height)
+        {
+            let c = if s.fill.a() > 0 { s.fill } else { s.stroke };
+            let mut pb = PathBuilder::new();
+            pb.move_to(fx as f32 * ppp, fy as f32 * ppp);
+            pb.line_to(x, y);
+            if let Some(path) = pb.finish() {
+                let w = (1.2 * k as f32).clamp(0.6, 3.0) * ppp;
+                pm.stroke_path(
+                    &path,
+                    &paint(c.with_alpha((f32::from(c.a()) * 0.85) as u8), 1.0),
+                    &tiny_skia::Stroke { width: w, ..Default::default() },
+                    Transform::identity(),
+                    None,
+                );
+            }
+        }
+        if let Some(text) = &m.label {
+            let px = (9.0 * k as f32).clamp(7.0, 14.0) * ppp;
+            let lift = (s.size.max(1.0) * 0.5 + 3.0) * ppp + px * 0.5;
+            let c = if s.fill.a() > 0 { s.fill } else { s.stroke };
+            text::text_at(pm, text, x, y - lift, px, c.with_alpha(255), false, text::Align::Center, false);
+        }
         // An image takes the layer's opacity here; a shape has it in its colours. In the fog it
         // fades into it as a shape's colours do.
         if let Marker::Picture(p) = s.marker {

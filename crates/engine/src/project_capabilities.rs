@@ -203,6 +203,9 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("shaded-relief-neutral", command_sets_neutral),
     ("fill-tiling", command_sets_tiling_fill),
     ("raster-screen-shapes", command_sets_screen_shape),
+    ("point-spikes", command_raises_points),
+    ("point-pulse", command_pulses_points),
+    ("contour-colors", command_colours_contours),
     ("layout-publication-crs", command_gives_publication_crs),
 ];
 
@@ -268,6 +271,55 @@ fn screen_is_shaped(kind: rustgis_map::raster::ScreenKind) -> bool {
 
 /// Whether a layer prints through a hexagon or cell screen ([`screen_is_shaped`]): an older reader
 /// couldn't read its style.
+/// A saved command that raises points on spikes or as a point cloud.
+fn command_raises_points(id: &str, params: &Value) -> bool {
+    match id {
+        "layer.spikes" => params.get("on").and_then(Value::as_bool) != Some(false),
+        "layer.pointCloud" => true,
+        "map.geointStyle" => params.get("spikes").is_some_and(Value::is_string),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_raises_points)),
+        _ => false,
+    }
+}
+
+/// A saved command that sets points breathing with a glow.
+fn command_pulses_points(id: &str, params: &Value) -> bool {
+    match id {
+        "layer.pulse" => params.get("on").and_then(Value::as_bool) != Some(false),
+        "map.geointStyle" => params.get("pulse").and_then(Value::as_bool) == Some(true),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_pulses_points)),
+        _ => false,
+    }
+}
+
+/// Illuminated contours coloured by height or glowing (#geoint): an older reader draws them in
+/// one colour without the glow.
+fn colours_contours(layer: &Layer) -> bool {
+    layer.raster.as_ref().and_then(|r| r.style.contours.as_ref()).is_some_and(|c| !c.colors.is_empty() || c.glow)
+}
+
+/// A saved command that colours contours by height or makes them glow.
+fn command_colours_contours(id: &str, params: &Value) -> bool {
+    let colours = |c: &Value| {
+        c.get("colors").is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty())) || c.get("glow").and_then(Value::as_bool) == Some(true)
+    };
+    match id {
+        "raster.reliefStyle" => params.get("contours").is_some_and(colours),
+        "raster.reliefLook" | "map.geointStyle" => {
+            let want = match id {
+                "map.geointStyle" => return true,
+                _ => params.get("look").and_then(Value::as_str).unwrap_or(""),
+            };
+            crate::cmd::raster::RELIEF_LOOKS.iter().any(|(i, n, recipe)| {
+                (i.eq_ignore_ascii_case(want.trim()) || n.eq_ignore_ascii_case(want.trim()))
+                    && serde_json::from_str::<Value>(recipe).ok().and_then(|r| r.get("contours").map(colours)).unwrap_or(false)
+            })
+        }
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_colours_contours)),
+        _ => false,
+    }
+}
+
 fn sets_screen_shape(layer: &Layer) -> bool {
     layer.raster.as_ref().and_then(|r| r.style.screen).is_some_and(|s| screen_is_shaped(s.kind))
 }
@@ -1433,6 +1485,11 @@ fn layer_capabilities(layer: &Layer) -> Vec<&'static str> {
         // A geometric tiling fill: an older reader would leave it out and save the layer so.
         (layer.has_tiling_fills(), "fill-tiling"),
         (sets_screen_shape(layer), "raster-screen-shapes"),
+        // Points raised in 3D, or breathing with a glow: an older reader would draw them flat
+        // and still, and save them so.
+        (layer.spikes.is_some(), "point-spikes"),
+        (layer.pulse.is_some(), "point-pulse"),
+        (colours_contours(layer), "contour-colors"),
         (layer.size_by.is_some(), super::SIZE_BY_CAPABILITY),
         (layer.has_picture_markers(), "picture-markers"),
         (layer.any_picture(svg_picture), "svg-markers"),
@@ -1475,7 +1532,11 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
     let (mut crisp, mut bed, mut walls_top, mut soft, mut aerial, mut terrain_type, mut flats, mut generalize) =
         (false, false, false, false, false, false, false, false);
     let (mut neutral, mut tiling, mut screens) = (false, false, false);
+    let (mut spikes, mut pulse, mut contour_colors) = (false, false, false);
     for map in maps {
+        spikes |= map.layers.iter().any(|l| l.spikes.is_some());
+        pulse |= map.layers.iter().any(|l| l.pulse.is_some());
+        contour_colors |= map.layers.iter().any(colours_contours);
         tiling |= map.layers.iter().any(Layer::has_tiling_fills);
         screens |= map.layers.iter().any(sets_screen_shape);
         offline_area_id |= map.offline_area_id.is_some();
@@ -1550,6 +1611,9 @@ fn map_capabilities<'a>(maps: impl IntoIterator<Item = &'a Map>) -> Vec<&'static
         (neutral, "shaded-relief-neutral"),
         (tiling, "fill-tiling"),
         (screens, "raster-screen-shapes"),
+        (spikes, "point-spikes"),
+        (pulse, "point-pulse"),
+        (contour_colors, "contour-colors"),
         (legends, "normalized-legend-urls"),
         (sized, super::SIZE_BY_CAPABILITY),
         (pictures, "picture-markers"),
@@ -2072,6 +2136,9 @@ mod tests {
             (&["layout-table-look"], "layout.update", json!({"element": 1, "header": false})),
             (&["layout-scale-bar-details"], "layout.update", json!({"element": 1, "subdivisions": 2})),
             (&["blank-paper"], "map.basemap", json!({"name": "blank", "color": "#112233"})),
+            (&["point-spikes"], "layer.spikes", json!({"field": "height"})),
+            (&["point-pulse"], "layer.pulse", json!({"period": 2})),
+            (&["contour-colors"], "raster.reliefStyle", json!({"contours": {"glow": true}})),
             (&["layout-frame-border"], "layout.update", json!({"element": 1, "border": {}})),
             (&["layout-section"], "layout.update", json!({"element": 1, "section": {"name": "A", "y": 0}})),
             (&["layout-profile"], "layout.import", json!({"text": profile_layout})),

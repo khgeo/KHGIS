@@ -600,8 +600,20 @@ bright edges and labels in light ink with a dark halo; and gives each one-band r
 matching relief look. **Tilted to 3D** also tilts the map to 55°. Each part is an ordinary setting,
 and Undo puts the map back in one step.
 
+The same menu raises the active point layer as **3D spikes** (`layer.spikes`: each point on a
+stem above the ground by a numeric field, metres times `factor`, its value written over it with
+`label`; the map tilts to see them), shows a LiDAR survey (.las or .laz) as a **3D point cloud**
+(`layer.pointCloud`: each return at its `z` height, coloured by it on the Turbo ramp, small, on
+Abyss, tilted), and sets points **breathing with a glow** (`layer.pulse` with a `period` in seconds
+and a `color`; on the map view only, not in exports). `map.geointStyle` takes `spikes` (a field)
+and `pulse` too. Spikes and point clouds show in a tilted view; flat, the points lie on the map.
+
+Illuminated contours can be **coloured by height** (`raster.reliefStyle`'s contours with
+`colors`, low to high, over the band's whole range) and **glow** (`glow`: a soft light three times
+the line's width round it).
+
 Six relief looks for dark maps join the others (`raster.reliefLook`): **Neon Gold Contours**
-(gold contour lines on black), **Hologram** (mint contours over a navy-to-violet relief), **LiDAR
+(gold contour lines on black), **Hologram** (glowing contours coloured by height, blue to orange, over a navy-to-violet relief), **LiDAR
 Heights** (the Turbo colours of a point cloud by height, lit), **Paper Cut** (green-to-orange
 layers with Tanaka's light and shadow on every contour, as cut paper), **Night Vision** (greens)
 and **Cyber Cyan** (fine cyan contours on navy).

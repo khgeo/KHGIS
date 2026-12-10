@@ -68008,3 +68008,84 @@ fn geoint_style_makes_the_map_dark_and_glowing() {
     assert!(s.run("map.geointStyle", &json!({"layers": ["Nowhere"]})).is_err());
     assert!(s.run("map.basemap", &json!({"name": "abyss"})).is_ok());
 }
+
+#[test]
+fn points_rise_as_spikes_and_a_point_cloud_and_pulse() {
+    let mut s = world();
+    let cities = s.map().layer_by_name("Cities").unwrap().id;
+    // Raised by their population, labelled, the map tilted.
+    let out = s.run("layer.spikes", &json!({"layer": cities, "field": "pop_max", "label": true})).unwrap();
+    assert!(out["factor"].as_f64().unwrap() > 0.0 && out["tallest"].as_f64().unwrap() > 1e6, "{out}");
+    let l = s.map().layer(cities).unwrap();
+    assert!(l.spikes.as_ref().is_some_and(|x| x.stem && x.label));
+    assert!(s.map().camera.pitch > 50.0, "tilted to see them");
+    s.run("map.goToXY", &json!({"lon": 105.0, "lat": 15.0, "scale": 30_000_000})).unwrap();
+    let view = rustgis_render::View { width: 320.0, height: 200.0, pixels_per_point: 1.0, camera: s.map().camera, sky: true };
+    let up = rustgis_render::upright_markers(s.map_mut(), &view, 0.0);
+    assert!(up.iter().any(|m| m.rise > 0.0 && m.stem && m.label.is_some()), "raised on stems, with their values");
+    let raised = rustgis_render::render(s.map_mut(), &view).unwrap().pixmap.data().to_vec();
+    s.run("layer.spikes", &json!({"layer": cities, "on": false})).unwrap();
+    let flat = rustgis_render::render(s.map_mut(), &view).unwrap().pixmap.data().to_vec();
+    assert_ne!(raised, flat, "the spikes draw");
+    assert!(s.run("layer.spikes", &json!({"layer": cities, "field": "name"})).is_err(), "not numeric");
+    assert!(s.run("layer.spikes", &json!({"layer": "Countries"})).is_err(), "not points");
+    // Saved, and said needed.
+    s.run("layer.spikes", &json!({"layer": cities, "height": 50_000, "factor": 2})).unwrap();
+    let requires = serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    assert!(requires.as_array().is_some_and(|r| r.contains(&json!("point-spikes"))), "{requires}");
+    // A point cloud from a height field.
+    s.run("edit.enable", &json!({"on": true})).unwrap();
+    s.run("edit.addField", &json!({"layer": cities, "name": "z", "type": "double"})).unwrap();
+    s.run("edit.calculateField", &json!({"layer": cities, "field": "z", "expression": "pop_max / 1000"})).unwrap();
+    s.run("edit.enable", &json!({"on": false})).unwrap();
+    let out = s.run("layer.pointCloud", &json!({"layer": cities})).unwrap();
+    assert_eq!(out["field"], "z");
+    let l = s.map().layer(cities).unwrap();
+    assert!(matches!(l.renderer, rustgis_map::Renderer::Graduated { .. }), "coloured by height");
+    assert!(l.spikes.as_ref().is_some_and(|x| !x.stem && x.field.as_deref() == Some("z")));
+    assert_eq!(s.map().basemap, rustgis_map::Basemap::Abyss);
+    // Breathing with a glow.
+    s.run("layer.pulse", &json!({"layer": cities, "period": 1.5, "color": "#22E4FF"})).unwrap();
+    assert_eq!(s.map().layer(cities).unwrap().pulse.map(|p| p.period), Some(1.5));
+    assert!(s.run("layer.pulse", &json!({"layer": cities, "period": 99})).is_err());
+    s.run("layer.pulse", &json!({"layer": cities, "on": false})).unwrap();
+    assert!(s.map().layer(cities).unwrap().pulse.is_none());
+    // The style with spikes and pulsing.
+    let mut s = world();
+    s.run("map.geointStyle", &json!({"theme": "neon", "spikes": "pop_max", "pulse": true})).unwrap();
+    let l = s.map().layer_by_name("Cities").unwrap();
+    assert!(l.spikes.is_some() && l.pulse.is_some());
+    assert!(s.run("map.geointStyle", &json!({"spikes": "nowhere"})).is_err());
+}
+
+#[test]
+fn contours_colour_by_height_and_glow() {
+    let mut s = with_raster();
+    let id = s.map().layers.first().map(|l| l.id).unwrap();
+    s.run("layer.zoomTo", &json!({"layer": id})).unwrap();
+    let draw = |s: &mut Session| {
+        let view = rustgis_render::View { width: 160.0, height: 120.0, pixels_per_point: 1.0, camera: s.map().camera, sky: false };
+        rustgis_render::render(s.map_mut(), &view).unwrap().pixmap.data().to_vec()
+    };
+    // A one-band look with contours, then plain white ones.
+    s.run("raster.reliefLook", &json!({"layer": id, "look": "neon-gold"})).unwrap();
+    s.run(
+        "raster.reliefStyle",
+        &json!({"layer": id, "contours": {"lines": 12, "uniform": true, "light": "#FFFFFF", "glow": false, "colors": []}}),
+    )
+    .unwrap();
+    let plain = draw(&mut s);
+    s.run("raster.reliefStyle", &json!({"layer": id, "contours": {"colors": ["#0000FF", "#FF0000"]}})).unwrap();
+    let coloured = draw(&mut s);
+    assert_ne!(plain, coloured, "coloured by height");
+    s.run("raster.reliefStyle", &json!({"layer": id, "contours": {"glow": true}})).unwrap();
+    assert_ne!(coloured, draw(&mut s), "glowing");
+    let c = s.map().layer(id).and_then(|l| l.raster.as_ref()).and_then(|r| r.style.contours.clone()).unwrap();
+    assert_eq!(c.colors.len(), 2);
+    assert!(c.glow);
+    assert_eq!(c.color_at(0.0), rustgis_map::Rgba::rgb(0, 0, 255));
+    assert_eq!(c.color_at(1.0), rustgis_map::Rgba::rgb(255, 0, 0));
+    let requires = serde_json::to_value(&s.project).unwrap()["requires"].clone();
+    assert!(requires.as_array().is_some_and(|r| r.contains(&json!("contour-colors"))), "{requires}");
+    assert!(s.run("raster.reliefStyle", &json!({"layer": id, "contours": {"colors": ["teal-ish"]}})).is_err());
+}

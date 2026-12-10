@@ -432,6 +432,25 @@ impl TiltDrape {
             if x < rect.min.x - reach || y < rect.min.y - reach || x > rect.max.x + reach || y > rect.max.y + reach {
                 continue;
             }
+            // A spike's stem from its foot up to it.
+            if m.stem
+                && let Some((fx, fy)) = m.foot(cam, w, h)
+            {
+                let foot = pos2(rect.min.x + fx as f32, rect.min.y + fy as f32);
+                let c = if s.fill.a() > 0 { s.fill } else { s.stroke };
+                let d = pos2(x, y) - foot;
+                let len = d.length();
+                if len > 0.5 {
+                    let n = egui::vec2(-d.y, d.x) / len * (0.6 * k as f32).clamp(0.3, 1.5);
+                    let col = c32(c);
+                    let i0 = mesh.vertices.len() as u32;
+                    for p in [foot + n, foot - n, pos2(x, y) - n, pos2(x, y) + n] {
+                        mesh.colored_vertex(p, col);
+                    }
+                    mesh.add_triangle(i0, i0 + 1, i0 + 2);
+                    mesh.add_triangle(i0, i0 + 2, i0 + 3);
+                }
+            }
             let outline = render::marker_outline(s.marker, x, y, r);
             if m.selected {
                 ring(&mut mesh, (x, y), &outline, 1.75, c32(render::SELECTION));

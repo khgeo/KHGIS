@@ -45,7 +45,7 @@ pub fn commands() -> Vec<C> {
             r#"{"layer"?, "look"?: a look's id or name (the 30 of the classic relief styles and 5 hexagon and cell screens: lilac-contours, hex-cubes, sepia-contours, soft-meadow, dramatic-grey, line-screen, pastel-sun, charcoal, drainage-sketch, red-earth, deep-forest, blue-lines, misty-lilac, bold-waves, heat-relief, golden-contours, silver, yellow-black, olive-dusk, inferno-glow, ink-sketch, raised-lake, yellow-relief, cream-contours, snow, earth-contours, ochre, graphite, clean-contours, blue-dots, honeycomb, hex-halftone, hex-lines, cube-lines, stained-glass, and for dark maps neon-gold, hologram, lidar-turbo, paper-cut, night-vision, cyber-cyan; left out, lists them) — an elevation layer's colours, lighting, light and shade, contours and screen at once, each changed afterwards as any other setting}"#,
         ),
         C::new("raster.reliefStyle", "Relief Style", "Style › Rendering", relief_style).when(need_raster).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none)}"#,
+            r#"{"layer"?, "preset"?: "swiss"|"gyger"|"sunrise"|"dusk"|"none" (a Shaded Relief's light and shade in colour: Imhof's Swiss warm yellow and blue-grey, Gyger's yellow-green and dark green, a sunrise's pinks, a dusk's; none: as the ramp is lit; another raster style becomes a Shaded Relief first), "light"?: #RRGGBB (slopes facing the sun move toward it), "shadow"?: #RRGGBB (slopes turned from it toward it), "strength"?: 0..1 (how far, at most; left out: the preset's, or 0.7), "contours"?: "tanaka"|"soft"|{"interval"?: number (the band's units; left out: a round one giving about 25 contours), "width"?: 0.1..8 (points, where a contour faces the light squarely), "light"?: #RRGGBB, "shadow"?: #RRGGBB, "lines"?: 2..200 (in place of interval: a round one giving about this many), "uniform"?: bool (plain contours: every line in light, its full width), "colors"?: [#RRGGBB] (up to 16, low to high: each contour coloured by its height in place of light), "glow"?: bool (a soft glow round each line, as neon), "index"?: 0..50 (every so many drawn twice as wide; 0: none)}|false (illuminated contours, Tanaka's method, over a one-band style: light where the slope faces the sun, dark where it turns away, wider the more squarely; tanaka: white and black, soft: pale and dark green-grey, as bathymetry; false or null: none), "screen"?: {"type": "halftone"|"hatch"|"hexagons"|"hexDots"|"hexLines"|"hexTiles"|"cubeLines"|"cells", "size"?: 1.5..64 (a cell's width, points), "angle"?: degrees, "ink"?: #RRGGBB, "paper"?: #RRGGBB}|false (the picture printed through a screen: dots, lines, hexagons, a honeycomb or cubes in line in ink on paper, larger where it is darker; hexagon cubes or a hexagon mosaic of its colours; or stained-glass cells of its colours with lead lines in ink; keeps to the map; false or null: none)}"#,
         ),
         C::new("raster.stretch", "Stretch Type", "Style › Rendering", stretch).inputs(stretch_inputs).roles(&[]).effects(crate::policy::Effects::NONE)
         .when(need_raster)
@@ -1195,12 +1195,12 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 41] = [
     (
         "neon-gold",
         "Neon Gold Contours",
-        r##"{"type":"stretch","ramp":["#04060A","#0A0F16"],"contours":{"lines":32,"width":1.1,"light":"#FFC83D","uniform":true,"index":5}}"##,
+        r##"{"type":"stretch","ramp":["#04060A","#0A0F16"],"contours":{"lines":32,"width":1.1,"light":"#FFC83D","uniform":true,"index":5,"glow":true}}"##,
     ),
     (
         "hologram",
         "Hologram",
-        r##"{"type":"shadedRelief","ramp":["#06142A","#14305A","#3A1F5C","#6B2448"],"light":{"ambient":0.35,"shadow":0.3},"contours":{"lines":36,"width":0.8,"light":"#5CFFC8","uniform":true,"index":5}}"##,
+        r##"{"type":"shadedRelief","ramp":["#06142A","#14305A","#3A1F5C","#6B2448"],"light":{"ambient":0.35,"shadow":0.3},"contours":{"lines":36,"width":0.8,"light":"#5CFFC8","uniform":true,"index":5,"glow":true,"colors":["#3D6BFF","#3DA9FF","#5CFFC8","#C9FF4D","#FFE45C","#FF9A3D"]}}"##,
     ),
     (
         "lidar-turbo",
@@ -1215,12 +1215,12 @@ pub const RELIEF_LOOKS: [(&str, &str, &str); 41] = [
     (
         "night-vision",
         "Night Vision",
-        r##"{"type":"shadedRelief","ramp":["#020A04","#0E3A18","#3FA64A","#B8FF9A"],"light":{"zFactor":1.5,"ambient":0.2,"shadow":0.5},"contours":{"lines":20,"width":0.5,"light":"#7CFF7C","uniform":true}}"##,
+        r##"{"type":"shadedRelief","ramp":["#020A04","#0E3A18","#3FA64A","#B8FF9A"],"light":{"zFactor":1.5,"ambient":0.2,"shadow":0.5},"contours":{"lines":20,"width":0.5,"light":"#7CFF7C","uniform":true,"glow":true}}"##,
     ),
     (
         "cyber-cyan",
         "Cyber Cyan",
-        r##"{"type":"shadedRelief","ramp":["#020814","#0A2440","#0F4D6E"],"light":{"ambient":0.3,"shadow":0.4},"contours":{"lines":50,"width":0.45,"light":"#22E4FF","uniform":true,"index":5}}"##,
+        r##"{"type":"shadedRelief","ramp":["#020814","#0A2440","#0F4D6E"],"light":{"ambient":0.3,"shadow":0.4},"contours":{"lines":50,"width":0.45,"light":"#22E4FF","uniform":true,"index":5,"glow":true}}"##,
     ),
     (
         "stained-glass",
@@ -1349,13 +1349,15 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
             }
             let stats = band.first().and_then(|b| r.bands.get(*b)).map(|b| (b.stats.min, b.stats.max));
             let auto = stats.map_or(10.0, |(lo, hi)| rustgis_map::raster::IlluminatedContours::nice_interval(hi - lo, 25.0));
-            let base = current.contours.unwrap_or(rustgis_map::raster::IlluminatedContours {
+            let base = current.contours.clone().unwrap_or(rustgis_map::raster::IlluminatedContours {
                 interval: auto,
                 width: 1.6,
                 light: rustgis_map::Rgba::rgb(255, 255, 255),
                 shadow: rustgis_map::Rgba::rgb(0, 0, 0),
                 uniform: false,
                 index: 0,
+                colors: Vec::new(),
+                glow: false,
             });
             Some(Some(match v {
                 Value::String(n) => {
@@ -1388,6 +1390,19 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                             .filter(|x| (0.1..=rustgis_map::raster::IlluminatedContours::MAX_WIDTH).contains(x))
                             .ok_or("contours' width is 0.1 to 8 points")?,
                     };
+                    // Coloured by height: a list of colours, low to high (empty: the light colour).
+                    let colors = match v.get("colors") {
+                        None | Some(Value::Null) => base.colors.clone(),
+                        Some(Value::Array(a)) if a.len() <= rustgis_map::raster::IlluminatedContours::MAX_COLORS => a
+                            .iter()
+                            .map(|c| {
+                                c.as_str()
+                                    .and_then(rustgis_map::Rgba::from_hex)
+                                    .ok_or_else(|| format!("contours' colors: '{c}' is not a colour"))
+                            })
+                            .collect::<Result<Vec<_>, _>>()?,
+                        Some(_) => return Err("contours' colors is a list of up to 16 colours, low to high".into()),
+                    };
                     rustgis_map::raster::IlluminatedContours {
                         interval,
                         width,
@@ -1395,6 +1410,8 @@ fn relief_style(s: &mut Session, p: &Value) -> CmdResult {
                         shadow: s.get_color(v, "shadow")?.unwrap_or(base.shadow),
                         uniform: b(v, "uniform").unwrap_or(base.uniform),
                         index,
+                        colors,
+                        glow: b(v, "glow").unwrap_or(base.glow),
                     }
                 }
                 _ => return Err("contours is \"tanaka\", \"soft\", an object or false".into()),

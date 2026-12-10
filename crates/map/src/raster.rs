@@ -2119,7 +2119,7 @@ impl ReliefTint {
 /// its width (points, at most `width`) following how squarely it faces or turns away (the cosine
 /// of the angle between the sun's azimuth and the slope's), so a planimetric map takes on light and
 /// shade. The sun is the style's Shaded Relief's, else from the north-west.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct IlluminatedContours {
     pub interval: f64,
     pub width: f64,
@@ -2132,6 +2132,13 @@ pub struct IlluminatedContours {
     /// contours; 0, the default: none.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub index: u32,
+    /// Each contour coloured by its height along these colours (low to high, evenly spaced) in
+    /// place of `light`: a hologram's rainbow of lines. Empty: `light`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<Rgba>,
+    /// A soft glow round each line, three times its width, as neon tubes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub glow: bool,
 }
 
 fn is_zero_u32(n: &u32) -> bool {
@@ -2142,6 +2149,21 @@ impl IlluminatedContours {
     /// The widest a contour is drawn (points), and the share of it one along the light keeps.
     pub const MAX_WIDTH: f64 = 8.0;
     pub const ALONG_THE_LIGHT: f64 = 0.2;
+    /// Most colours a contour ramp takes.
+    pub const MAX_COLORS: usize = 16;
+
+    /// The colour at `t` (0 low to 1 high) along `colors`: `light` without them.
+    pub fn color_at(&self, t: f64) -> Rgba {
+        match self.colors.len() {
+            0 => self.light,
+            1 => self.colors[0],
+            n => {
+                let x = t.clamp(0.0, 1.0) * (n - 1) as f64;
+                let i = (x.floor() as usize).min(n - 2);
+                self.colors[i].lerp(self.colors[i + 1], x - i as f64)
+            }
+        }
+    }
     /// Most contours across a band's range: a finer interval is widened to this.
     pub const MAX_LINES: f64 = 400.0;
     /// Tanaka's white and black, and a soft pair for water (as bathymetry is often drawn).

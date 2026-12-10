@@ -2214,4 +2214,26 @@ pub(crate) fn geoint_menu(ui: &mut Ui, app: &mut RustGisApp) {
     ui.separator();
     menu_item(ui, app, "globe_view", "Neon City, Tilted to 3D", "map.geointStyle", json!({"theme": "neon", "tilt": true}));
     menu_item(ui, app, "globe_view", "Hologram, Tilted to 3D", "map.geointStyle", json!({"theme": "hologram", "tilt": true}));
+    ui.separator();
+    // On the active point layer.
+    let layer = app.session.active_layer;
+    menu_item(
+        ui,
+        app,
+        "extrusion_base",
+        "Raise Points as 3D Spikes (Active Layer)",
+        "layer.spikes",
+        json!({"layer": layer, "label": true}),
+    );
+    menu_item(ui, app, "local_scene", "3D Point Cloud (LiDAR, Active Layer)", "layer.pointCloud", json!({"layer": layer}));
+    let (raised, pulsing) =
+        layer.and_then(|id| app.session.map().layer(id)).map_or((false, false), |l| (l.spikes.is_some(), l.pulse.is_some()));
+    if pulsing {
+        menu_item(ui, app, "close", "Stop the Pulsing Glow (Active Layer)", "layer.pulse", json!({"layer": layer, "on": false}));
+    } else {
+        menu_item(ui, app, "dark", "Pulsing Glow on Points (Active Layer)", "layer.pulse", json!({"layer": layer}));
+    }
+    if raised {
+        menu_item(ui, app, "close", "Lay the Points Flat Again (Active Layer)", "layer.spikes", json!({"layer": layer, "on": false}));
+    }
 }

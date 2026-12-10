@@ -701,10 +701,12 @@ fn draw_with(
     if let (Some(tint), Some((_, altitude, _))) = (style.relief_tint, relief) {
         tint_relief(&mut lay, shade, &tint, altitude, threads);
     }
-    if let Some(c) = style.contours.filter(|_| style.renderer.bands().len() == 1) {
+    if let Some(c) = style.contours.as_ref().filter(|_| style.renderer.bands().len() == 1) {
         let azimuth = relief.map_or(315.0, |(a, _, _)| a) - view.camera.bearing;
         let width = c.width.clamp(0.1, IlluminatedContours::MAX_WIDTH) * view.pixels_per_point / k.max(1e-6);
-        illuminate_contours(&mut lay, vals, nb, bw, &c, width, azimuth, threads);
+        // Coloured by height over the band's whole range, so a line keeps its colour as the view moves.
+        let range = bands.first().and_then(|b| r.bands.get(*b)).map(|b| (b.stats.min, b.stats.max));
+        illuminate_contours(&mut lay, vals, nb, bw, c, width, azimuth, range, threads);
     }
     if let Some(sc) = style.screen {
         // The cells keep to the map: their phase is the map's position, in this picture's pixels.
@@ -780,6 +782,7 @@ fn illuminate_contours(
     c: &IlluminatedContours,
     width: f64,
     azimuth: f64,
+    range: Option<(f64, f64)>,
     threads: usize,
 ) {
     let bh = lay.height() as usize;
@@ -816,9 +819,18 @@ fn illuminate_contours(
             let dist = (e - n * interval).abs() / g;
             let index = c.index > 0 && (n as i64).rem_euclid(i64::from(c.index)) == 0;
             let half = if index { half * 2.0 } else { half };
-            if dist > half + 1.0 {
+            // Glowing, a line lights three times its width round it, faintly.
+            let reach = if c.glow { half * 3.0 } else { half };
+            if dist > reach + 1.0 {
                 continue;
             }
+            // Its colour: by its height along the colours given, else the light colour.
+            let (lo, hi) = range.filter(|(a, b)| a.is_finite() && b.is_finite() && b > a).unwrap_or((lo, hi));
+            let lit = if c.colors.is_empty() || hi.partial_cmp(&lo) != Some(std::cmp::Ordering::Greater) {
+                c.light
+            } else {
+                c.color_at((n * interval - lo) / (hi - lo))
+            };
             // Where contours crowd (steep ground seen from afar), they fade rather than run into a
             // smudge: gone closer than twice their width apart, whole from four times (an index
             // contour's neighbours are those of its own kind, further apart).
@@ -834,9 +846,18 @@ fn illuminate_contours(
             } else {
                 half * (IlluminatedContours::ALONG_THE_LIGHT + (1.0 - IlluminatedContours::ALONG_THE_LIGHT) * facing.abs())
             };
+            let colour = if c.uniform || facing >= 0.0 { lit.0 } else { c.shadow.0 };
+            if c.glow {
+                // Fading out from the line's edge to three times its width.
+                let t = 1.0 - ((dist - w) / (reach - w).max(1e-6)).clamp(0.0, 1.0);
+                let glow = 0.45 * t * t * fade;
+                if glow > 0.0 {
+                    mix_premultiplied(px, colour, glow);
+                }
+            }
             let cover = (w + 0.5 - dist).clamp(0.0, 1.0) * fade;
             if cover > 0.0 {
-                mix_premultiplied(px, if c.uniform || facing >= 0.0 { c.light.0 } else { c.shadow.0 }, cover);
+                mix_premultiplied(px, colour, cover);
             }
         }
     });

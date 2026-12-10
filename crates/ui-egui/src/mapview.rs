@@ -1726,6 +1726,7 @@ pub(crate) fn main_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     overlays(app, ui, &painter, rect, &t);
     // Ripples from a pulsing time layer's features as the slider reaches them.
     crate::pulse::paint(app, ui, &painter, rect);
+    crate::pulse::paint_glow(app, ui, &painter, rect);
     popup(app, ui, rect);
 }
 

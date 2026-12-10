@@ -4,6 +4,7 @@
 (expression)	(កន្សោម)
 (filtered)	(បានត្រង)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
+3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
@@ -638,6 +639,7 @@ Lasso	ខ្សែរង្វិល
 Lasso (draw)	ខ្សែរង្វិល (គូរ)
 Last map render time	ពេលគូរផែនទីចុងក្រោយ
 Last Project	គម្រោងចុងក្រោយ
+Lay the Points Flat Again (Active Layer)	ដាក់ចំណុចរាបស្មើវិញ (ស្រទាប់សកម្ម)
 Layer	ស្រទាប់
 Layer\nTemplates	គំរូ\nស្រទាប់
 Layer Blend	ការលាយស្រទាប់
@@ -954,6 +956,7 @@ Proportional Symbols	និមិត្តសញ្ញាតាមសមាម�
 Publication Layout	ប្លង់បោះពុម្ពផ្សាយ
 Publish	បោះពុម្ពផ្សាយ
 Publish › Output	បោះពុម្ពផ្សាយ › លទ្ធផល
+Pulsing Glow on Points (Active Layer)	ពន្លឺភ្លឹបភ្លែតលើចំណុច (ស្រទាប់សកម្ម)
 Python environment failed: {error}	បរិស្ថាន Python បរាជ័យ៖ {error}
 Python environment not prepared	បរិស្ថាន Python មិនទាន់រៀបចំ
 Python environment ready	បរិស្ថាន Python រួចរាល់
@@ -964,6 +967,7 @@ Quick actions	សកម្មភាពរហ័ស
 Quick Analysis	ការវិភាគរហ័ស
 Radius	កាំ
 Rain	ភ្លៀង
+Raise Points as 3D Spikes (Active Layer)	លើកចំណុចជាបង្គោល 3D (ស្រទាប់សកម្ម)
 Raise Priority	បង្កើនអាទិភាព
 Range	ជួរ
 Raster	រ៉ាស្ទ័រ
@@ -1173,6 +1177,7 @@ STL 3D Model…	ម៉ូដែល 3D STL…
 Stop MCP relay	បញ្ឈប់ MCP relay
 Stop Playing (the Finished Map)	ឈប់ចាក់ (ផែនទីបញ្ចប់)
 Stop Recording	បញ្ឈប់ការកត់ត្រា
+Stop the Pulsing Glow (Active Layer)	បញ្ឈប់ពន្លឺភ្លឹបភ្លែត (ស្រទាប់សកម្ម)
 Strength	កម្លាំង
 Stretch	ការពង្រីកពណ៌
 Stretch\nType	ប្រភេទ\nការពង្រីកពណ៌

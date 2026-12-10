@@ -293,7 +293,9 @@ layer.outdent layer?
 layer.outline layer? color? width? dash? join?
 layer.paste map? group? to?
 layer.pasteStyle layer? style
+layer.pointCloud layer? field? factor? ramp? size? tilt?
 layer.priority layer? value
+layer.pulse layer? on? period? color?
 layer.ramp layer? ramp
 layer.referenceScale layer? scale
 layer.reloadData layer? discardEdits?
@@ -310,6 +312,7 @@ layer.selectable layer? on?
 layer.shadow layer? on? color? offsetX? offsetY? blur?
 layer.sizeBy layer? field? min? max? minSize? maxSize? scaling?
 layer.sortByGeometry
+layer.spikes layer? on? field? height? factor? stem? label? tilt?
 layer.strokeLevels layer? on
 layer.swipe layer? position? off?
 layer.symbolBy layer? size? fill? stroke? strokeWidth? angle?

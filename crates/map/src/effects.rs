@@ -131,6 +131,61 @@ pub struct Aggregation {
     pub heatmap: bool,
 }
 
+/// Points raised above the ground in a tilted view (`layer.spikes`): each by a value in metres
+/// (a field's, else the point's `z` field, else `height`) times `factor`, on a stem down to the
+/// ground, with its value written over the top if `label`. Without stems, a point cloud: a
+/// LiDAR survey's returns at their heights. Flat, the points lie on the map as ever.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spikes {
+    /// Metres from this numeric field; none: the `z` field, else `height`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(default)]
+    pub height: f64,
+    /// Heights are multiplied by this (exaggeration).
+    #[serde(default = "one")]
+    pub factor: f64,
+    /// A line from the ground up to the point.
+    #[serde(default = "yes")]
+    pub stem: bool,
+    /// The value written over the point.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub label: bool,
+}
+
+impl Default for Spikes {
+    fn default() -> Self {
+        Spikes { field: None, height: 0.0, factor: 1.0, stem: true, label: false }
+    }
+}
+
+impl Spikes {
+    /// Most a spike's metres are multiplied by.
+    pub const MAX_FACTOR: f64 = 100_000.0;
+    /// The column of `ds` its heights come from: its field, else a `z` field.
+    pub fn column(&self, ds: &rustgis_data::Dataset) -> Option<usize> {
+        match &self.field {
+            Some(f) => ds.field_index(f),
+            None => ds.field_index("z").or_else(|| ds.field_index("Z")),
+        }
+    }
+}
+
+/// A glow breathing round each point on screen, each a little out of step with its neighbours
+/// (`layer.pulse`): drawn over the map view only, not in exports.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GlowPulse {
+    /// Seconds for one breath, in and out.
+    pub period: f64,
+    /// The glow's colour; none: each point's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::Rgba>,
+}
+
+impl GlowPulse {
+    pub const PERIODS: std::ops::RangeInclusive<f64> = 0.3..=20.0;
+}
+
 /// How polygons rise above the map, drawn as an oblique 2.5D view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Extrusion {

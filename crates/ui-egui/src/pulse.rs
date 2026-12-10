@@ -112,6 +112,49 @@ pub(crate) fn paint(app: &RustGisApp, ui: &Ui, p: &Painter, rect: Rect) {
     }
 }
 
+/// Draws the glow breathing round each point of the layers set pulsing (`layer.pulse`), each a
+/// little out of step with its neighbours, and asks for the next frame while any is on screen.
+pub(crate) fn paint_glow(app: &RustGisApp, ui: &Ui, p: &Painter, rect: Rect) {
+    let m = app.session.map();
+    let now = ui.input(|i| i.time);
+    let scale = m.scale();
+    let mut drawn = 0usize;
+    for l in m.layers.iter().filter(|l| l.visible && l.pulse.is_some() && l.in_scale_range(scale)) {
+        let Some(pulse) = l.pulse else { continue };
+        let styler = l.styler(Some(scale));
+        let factor = l.size_factor(scale);
+        let period = pulse.period.clamp(0.3, 20.0);
+        for row in 0..l.dataset.features.len() {
+            if drawn >= MOST {
+                break;
+            }
+            let Some(g) = l.dataset.features.geometry(row) else { continue };
+            let Ok(ll) = l.dataset.geometry_to_lonlat(g) else { continue };
+            let Geometry::Point(c) = ll.as_ref() else { continue };
+            let Some(at) = crate::mapview::lonlat_to_screen(app, rect, *c) else { continue };
+            if !rect.expand(30.0).contains(at) {
+                continue;
+            }
+            drawn += 1;
+            let sym = styler.symbol(row);
+            let colour = pulse.color.unwrap_or(if sym.fill.a() > 0 { sym.fill } else { sym.stroke });
+            // Out of step by a phase of its own (golden-ratio steps spread them evenly).
+            let phase = (row as f64 * 0.618_034).fract();
+            let s = (0.5 + 0.5 * ((now / period + phase) * std::f64::consts::TAU).sin()) as f32;
+            let r0 = (sym.size * factor * 4.0 / 3.0 / 2.0).max(2.0);
+            let c = crate::theme::c32(colour);
+            for (grow, alpha) in [(2.6, 0.10), (1.9, 0.18), (1.35, 0.30)] {
+                let r = r0 * (1.0 + (grow - 1.0) * (0.55 + 0.45 * s));
+                let a = (alpha * (0.35 + 0.65 * s) * 255.0) as u8;
+                p.circle_filled(at, r, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a));
+            }
+        }
+    }
+    if drawn > 0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    }
+}
+
 /// One ripple, `k` of the way through (0 to 1): a ring growing to three times the feature's size
 /// and fading, over a brief flash at its heart.
 fn ripple(p: &Painter, at: egui::Pos2, r0: f32, k: f32, color: Color32) {
