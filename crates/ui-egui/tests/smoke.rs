@@ -1498,7 +1498,8 @@ fn settle(h: &mut egui_kittest::Harness<'_, RustGisApp>) {
 /// than fit above the map. The last one created (a layout) is active.
 fn crowded_view_tabs() -> egui_kittest::Harness<'static, RustGisApp> {
     let mut h = harness();
-    h.set_size(egui::vec2(900.0, 600.0));
+    // Room for the tab strip's Map Views button beside the tabs as well.
+    h.set_size(egui::vec2(1020.0, 600.0));
     for i in 1..=9 {
         h.state_mut().run("map.new", json!({"name": format!("Tab Map {i}")})).unwrap();
     }
@@ -6358,4 +6359,20 @@ fn views_of_one_map_show_their_own_layers_and_rs_lab_compares_its_image() {
     assert!(first.iter().any(|n| n.contains("Imagery")), "imagery in the first view: {out}");
     assert_eq!(out["active"], 1, "the image's view is worked in");
     assert!(shown(&h, &image) && !shown(&h, &a), "the map shows the image");
+}
+
+/// Map Views is at the right end of the map tabs: its menu shows four maps in a grid and back.
+#[test]
+fn the_map_tabs_map_views_button_shows_four_views() {
+    let mut h = harness();
+    h.get_by_label("Map Views").click();
+    h.run_steps(3);
+    h.get_by_label("Four, in a grid").click();
+    h.run_steps(4);
+    assert_eq!(h.query_all_by_label("3D").count(), 4, "four views, each with its header");
+    h.get_by_label("Map Views").click();
+    h.run_steps(3);
+    h.get_by_label("One map").click();
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("3D").count(), 0, "one map again");
 }

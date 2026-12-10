@@ -447,6 +447,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     // Flat, globe (global scene) or local scene, and the celestial body the map is on.
     submenu_row(ui, "globe_view", tl!("Map View: 2D, Globe or Local Scene"), |ui| crate::ribbon::view_mode_menu(ui, app));
     submenu_row(ui, "planet", tl!("Celestial Body"), |ui| crate::ribbon::body_menu(ui, app));
+    submenu_row(ui, "pane_right", tl!("Map Views (2 to 4 Maps at Once)"), |ui| crate::mapviews::menu(ui, app));
     menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);

@@ -5145,7 +5145,8 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     ui.painter().rect_filled(r, 0.0, t.tab_strip);
     ui.painter().line_segment([pos2(r.min.x, r.max.y - 0.5), pos2(r.max.x, r.max.y - 0.5)], Stroke::new(1.0, t.border));
     // The tabs take the strip but the New Map button's room and the gaps around it.
-    let room = (r.width() - 6.0 - 4.0 - NEW_TAB_W - 4.0).max(60.0);
+    let views_w = map_views_button_w(ui);
+    let room = (r.width() - 6.0 - 4.0 - NEW_TAB_W - 4.0 - views_w - 8.0).max(60.0);
     let p = &app.session.project;
     let model = model_tab_name(app);
     let in_view = if app.mb.shown() { (2, 0) } else { app.session.active_layout.map_or((0, p.active_map), |i| (1, i)) };
@@ -5187,9 +5188,41 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if resp.on_hover_text(tl!("New Map")).clicked() {
         let _ = app.run("map.new", Value::Null);
     }
+    // At the strip's right end: two to four maps at once.
+    let vr = Rect::from_min_size(pos2(r.max.x - views_w - 6.0, r.min.y + 4.0), vec2(views_w, 22.0));
+    map_views_button(app, ui, t, vr);
     if close.is_some() {
         app.map.deleting = close;
     }
+}
+
+/// The width of the map tabs' Map Views button.
+fn map_views_button_w(ui: &Ui) -> f32 {
+    let text = ui.painter().layout_no_wrap(tl!("Map Views").to_string(), regular(13.0), Color32::WHITE);
+    text.size().x + 16.0 + 6.0 + 18.0 + 8.0
+}
+
+/// The Map Views button at the right end of the map tabs: its menu shows one to four maps at once
+/// (`crate::mapviews::menu`); highlighted while two or more are shown.
+fn map_views_button(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, vr: Rect) {
+    let on = crate::mapviews::slots(app).len() >= 2;
+    let resp = ui.interact(vr, egui::Id::unique("maptab_views"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Map Views")));
+    if on || resp.hovered() {
+        ui.painter().rect_filled(vr, CornerRadius::same(4), if on { t.accent.gamma_multiply(0.16) } else { t.hover });
+    }
+    let fg = if on { t.accent } else { t.text_dim };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(vr.min.x + 12.0, vr.center().y), vec2(16.0, 16.0)),
+        "pane_right",
+        t.icon,
+        t.accent,
+    );
+    ui.painter().text(pos2(vr.min.x + 24.0, vr.center().y), Align2::LEFT_CENTER, tl!("Map Views"), regular(13.0), fg);
+    ui.painter().text(pos2(vr.max.x - 8.0, vr.center().y), Align2::RIGHT_CENTER, "▼", regular(9.0), fg);
+    let resp = resp.on_hover_text(tl!("Show two to four maps at once, side by side or in a grid, moving together"));
+    egui::Popup::menu(&resp).show(|ui| crate::mapviews::menu(ui, app));
 }
 
 /// The view tabs in a row: maps, layouts, then ModelBuilder. The one in view scrolls into sight

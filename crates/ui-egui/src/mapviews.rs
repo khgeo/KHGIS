@@ -16,6 +16,44 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 use crate::theme::{Tokens, c32, semibold};
 
+/// The Map Views menu (the map tabs' Map Views button, View › Map Views, the ribbon): one to
+/// four views and how they're arranged, then Link Views and Link Cursors.
+pub(crate) fn menu(ui: &mut Ui, app: &mut RustGisApp) {
+    ui.set_min_width(crate::widgets::MENU_MIN_W);
+    let n = slots(app).len().max(1);
+    let arrange = app.ws.view_arrange;
+    for (label, count, how) in [
+        ("One map", 1, Arrange::Auto),
+        ("Two, side by side", 2, Arrange::Columns),
+        ("Two, one above the other", 2, Arrange::Rows),
+        ("Three", 3, Arrange::Auto),
+        ("Four, in a grid", 4, Arrange::Auto),
+    ] {
+        let on = n == count && (count != 2 || arrange == how || (how == Arrange::Columns && arrange == Arrange::Auto));
+        if ui.selectable_label(on, tl!(label)).clicked() {
+            let _ = app.run("ui.mapViews", json!({"count": count, "arrange": how.name()}));
+            ui.close();
+        }
+    }
+    ui.separator();
+    let mut linked = app.session.project.link_views;
+    if ui.checkbox(&mut linked, tl!("Link Views")).on_hover_text(tl!("The views move and zoom together")).changed() {
+        let _ = app.run("view.linkViews", json!({"on": linked}));
+    }
+    let mut cursors = app.ws.link_cursors;
+    if ui.checkbox(&mut cursors, tl!("Link Cursors")).on_hover_text(tl!("Mark the pointer's place on the other views")).changed() {
+        let _ = app.run("ui.linkCursors", Value::Null);
+    }
+    ui.separator();
+    ui.label(
+        egui::RichText::new(tl!(
+            "Missing maps are made as copies of this one. Each view's header picks its map, its layers, its link, and 3D."
+        ))
+        .small()
+        .weak(),
+    );
+}
+
 /// The most maps shown at once.
 pub const MAX_VIEWS: usize = 4;
 
@@ -508,7 +546,7 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, slot: usize, map: usize, layers: Op
                     _ if layers.is_none() || worked_in => tl!("All layers").to_string(),
                     _ => crate::i18n::fmt("{n} layers", &[("n", &shown.len().to_string())]),
                 };
-                let button = ui.button(format!("{one} ⏷")).on_hover_text(tl!("The layers this view shows"));
+                let button = ui.button(format!("{one} ▼")).on_hover_text(tl!("The layers this view shows"));
                 egui::Popup::menu(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.set_min_width(200.0);
                     ui.label(egui::RichText::new(tl!("Show only")).small().weak());

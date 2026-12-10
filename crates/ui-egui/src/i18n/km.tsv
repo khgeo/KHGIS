@@ -700,6 +700,7 @@ Manage Edits	គ្រប់គ្រងការកែ
 Map	ផែនទី
 Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
+Map Views (2 to 4 Maps at Once)	ទិដ្ឋភាពផែនទី (ផែនទី 2 ដល់ 4 ក្នុងពេលតែមួយ)
 Map\nFrame	ស៊ុម\nផែនទី
 Map File	ឯកសារផែនទី
 Map Frames	ស៊ុមផែនទី
@@ -714,6 +715,7 @@ Mapping	ការធ្វើផែនទី
 Maps	ផែនទី
 Maps move together.	ផែនទីផ្លាស់ទីជាមួយគ្នា។
 Mar	មីនា
+Mark the pointer's place on the other views	សម្គាល់ទីតាំងព្រួញលើទិដ្ឋភាពផ្សេងទៀត
 Mark {n}	សញ្ញា {n}
 Markers	សញ្ញាចំណាំ
 Marks	សញ្ញា
@@ -741,6 +743,7 @@ Min %	អប្បបរមា %
 Min must be less than Max	អប្បបរមាត្រូវតូចជាងអតិបរមា
 Minimum distance	ចម្ងាយអប្បបរមា
 minimum distance	ចម្ងាយអប្បបរមា
+Missing maps are made as copies of this one. Each view's header picks its map, its layers, its link, and 3D.	ផែនទីដែលខ្វះ ត្រូវបានបង្កើតជាច្បាប់ចម្លងនៃផែនទីនេះ។ ក្បាលទិដ្ឋភាពនីមួយៗ ជ្រើសផែនទី ស្រទាប់ ការភ្ជាប់ និង 3D របស់វា។
 Missing maps are made as copies of this one. Each view's header picks its map, its link, and 3D.	ផែនទីដែលខ្វះ ត្រូវបានបង្កើតជាច្បាប់ចម្លងនៃផែនទីនេះ។ ក្បាលទិដ្ឋភាពនីមួយៗ ជ្រើសផែនទី ការភ្ជាប់ និង 3D របស់វា។
 Mobile Map	ផែនទីទូរស័ព្ទ
 Model	ម៉ូដែល
@@ -1101,6 +1104,7 @@ Show or hide	បង្ហាញ ឬលាក់
 Show or hide the group's layers	បង្ហាញ ឬលាក់ស្រទាប់របស់ក្រុម
 Show source layers	បង្ហាញស្រទាប់ប្រភព
 Show two to four maps at once, each in its own view.	បង្ហាញផែនទីពីរ ដល់បួនក្នុងពេលតែមួយ ម្នាក់ៗក្នុងទិដ្ឋភាពរបស់វា។
+Show two to four maps at once, side by side or in a grid, moving together	បង្ហាញផែនទីពីរ ដល់បួនក្នុងពេលតែមួយ ទន្ទឹមគ្នា ឬជាក្រឡា រំកិលជាមួយគ្នា
 Side by Side	ចំហៀងគ្នា
 Sign in to choose a model.	ចូលគណនី ដើម្បីជ្រើសម៉ូដែល។
 Sign-in cancelled.	ការចូលគណនីត្រូវបានបោះបង់។
@@ -1214,6 +1218,7 @@ The start-up project {path} didn't open: {error}	គម្រោងចាប់�
 The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
 The starters are typical values. Signatures from your own image fit it far better (and keep how much each class varies), and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន (ហើយរក្សាកម្រិតប្រែប្រួលនៃថ្នាក់នីមួយៗ) ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
+The views move and zoom together	ទិដ្ឋភាពរំកិល និងពង្រីកបង្រួមជាមួយគ្នា
 The whole page: click or drag to look at another part	ទំព័រទាំងមូល៖ ចុច ឬអូស ដើម្បីមើលផ្នែកផ្សេង
 Theme	ស្បែក
 Thermal	កម្ដៅ

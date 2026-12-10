@@ -596,7 +596,8 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 
 ## Views and tools
 
-- **Map Views** (View › Link) shows two to four project maps at once: two side by side or one
+- **Map Views** (the button at the right end of the map tabs; View › Map Views in the QGIS-style
+  layout; View › Link on the ribbon) shows two to four project maps at once: two side by side or one
   above the other, three as one large view and two beside it, or four in a 2 × 2 grid
   (`ui.mapViews`, with `count`, `maps` and `arrange`: `auto`, `columns` or `rows`). Missing maps
   are made as copies of the active one, to change view by view (say imagery in one, the
