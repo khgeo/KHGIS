@@ -6376,3 +6376,21 @@ fn the_map_tabs_map_views_button_shows_four_views() {
     h.run_steps(3);
     assert_eq!(h.query_all_by_label("3D").count(), 0, "one map again");
 }
+
+/// The Chart Gallery: a chart picked by family, its fields filled, previewed; another picked
+/// draws in its place.
+#[test]
+fn the_chart_gallery_previews_a_chart_of_the_active_layer() {
+    let mut h = harness_with_size(egui::vec2(1400.0, 1300.0));
+    let countries = h.state().session.map().layer_by_name("Countries").unwrap().id;
+    h.state_mut().session.active_layer = Some(countries);
+    h.state_mut().run("ui.pane.charts", json!({"kind": "boxplot"})).unwrap();
+    h.run_steps(4);
+    assert!(h.query_by_label("Charts of Countries").is_some(), "the pane names the layer");
+    assert!(h.state().ui.chart.roles.contains_key("y"), "a numeric field filled in for y");
+    assert!(h.state().ui.chart.preview_shown(), "a preview drawn: {:?}", h.state().ui.chart.error_text());
+    h.get_by_label("Treemap").click();
+    h.run_steps(4);
+    assert_eq!(h.state().ui.chart.kind, rustgis_engine::render::plots::PlotKind::Treemap);
+    assert!(h.state().ui.chart.preview_shown(), "{:?}", h.state().ui.chart.error_text());
+}

@@ -31,6 +31,8 @@ cache.empty
 cache.emptyIndexes
 cache.fill
 catalog.search url query? bbox? start? bboxCrs? text? connection? anonymous?
+chart.kinds
+chart.plot layer? kind x? y? group? size? value? label? source? target? fields? statistic? bins? most? title? dark? palette? width? height? scale? path?
 connection.browse id node? probe? answer? documents?
 connection.cancelToken id
 connection.duplicate id name?

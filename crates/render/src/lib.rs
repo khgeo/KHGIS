@@ -33,6 +33,7 @@ mod native_tiles;
 mod pattern_fill;
 pub mod pdf;
 mod picture;
+pub mod plots;
 pub mod png;
 mod point_marks;
 pub mod post;

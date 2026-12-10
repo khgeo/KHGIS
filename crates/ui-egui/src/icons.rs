@@ -798,6 +798,21 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 p.rect(x, 20.0 - h, 3.0, *h, Some(if i == 3 { accent } else { p.tint(120) }), None, 0.5);
             }
         }
+        "chart_gallery" => {
+            // A pie with a slice pulled out, beside small bars: the gallery's many kinds.
+            p.circle(8.5, 9.0, 6.5, Some(p.tint(120)), Some((1.2, ink)));
+            let (cx, cy, r) = (9.8f32, 7.7f32, 6.5f32);
+            let mut wedge = vec![(cx, cy)];
+            for k in 0..=8 {
+                let a = -std::f32::consts::FRAC_PI_2 + k as f32 * std::f32::consts::FRAC_PI_2 / 8.0;
+                wedge.push((cx + r * a.cos(), cy + r * a.sin()));
+            }
+            p.fill(&wedge, accent);
+            p.line(&[(3.0, 21.0), (21.0, 21.0)], 1.3, ink);
+            for (i, h) in [5.0, 9.0, 7.0].iter().enumerate() {
+                p.rect(12.0 + i as f32 * 3.2, 20.0 - h, 2.4, *h, Some(if i == 1 { accent } else { ink }), None, 0.4);
+            }
+        }
         "count" => {
             p.polygon_shape(&[(3.0, 6.0), (14.0, 3.0), (20.0, 12.0), (11.0, 20.0), (3.0, 16.0)], 50);
             for (x, y) in [(7.0, 8.0), (11.0, 12.0), (8.0, 15.0), (14.0, 8.0)] {
@@ -1978,6 +1993,7 @@ pub const ALL: &[&str] = &[
     "simplify",
     "stats",
     "chart",
+    "chart_gallery",
     "colorbar",
     "layout_profile",
     "count",

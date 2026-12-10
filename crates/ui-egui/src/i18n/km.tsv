@@ -1,9 +1,12 @@
 # km interface catalog: English<TAB>translation (Khmer). Untranslated strings show in English.
+ items	 ធាតុ
 (0: classify every pixel)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល)
 (0: classify every pixel; 3 is usual)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល; 3 ជាតម្លៃធម្មតា)
 (expression)	(កន្សោម)
 (filtered)	(បានត្រង)
+(from its fields)	(ពីវាលរបស់វា)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
+2D density	ដង់ស៊ីតេ 2D
 3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
@@ -25,8 +28,11 @@ About plugins	អំពីកម្មវិធីបន្ថែម
 About KHGIS	អំពី KHGIS
 About KHGIS.	អំពី KHGIS។
 Abyss	ជ្រៅងងឹត
+Across (x)	ផ្ដេក (x)
 Add	បន្ថែម
+Add a layer with features to chart its attributes.	បន្ថែមស្រទាប់ដែលមានធាតុ ដើម្បីគូរក្រាហ្វិកលក្ខណៈរបស់វា។
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
+Add the chart to the layout in view as a picture	បន្ថែមក្រាហ្វិកទៅប្លង់ដែលកំពុងមើល ជារូបភាព
 Add\nData	បន្ថែម\nទិន្នន័យ
 Add ({n})	បន្ថែម ({n})
 Add a circle.	បន្ថែមរង្វង់។
@@ -88,6 +94,7 @@ Apply	អនុវត្ត
 Apply to the selected layer	អនុវត្តលើស្រទាប់ដែលបានជ្រើស
 Approve agents' actions without asking	យល់ព្រមសកម្មភាពភ្នាក់ងារដោយមិនសួរ
 Apr	មេសា
+Arc diagram	ដ្យាក្រាមធ្នូ
 ArcGIS Portal…	ArcGIS Portal…
 Archive	បណ្ណសារ
 Archiving	ការរក្សាបណ្ណសារ
@@ -98,6 +105,7 @@ As the map shows them	ដូចដែលផែនទីបង្ហាញ
 At both ends	នៅចុងទាំងពីរ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
 At intervals	តាមចន្លោះ
+At most	យ៉ាងច្រើន
 At the end	នៅចុងបញ្ចប់
 At the start	នៅដើម
 At vertices	នៅចំណុចកំពូល
@@ -128,9 +136,11 @@ Bands are read by name: Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar fo
 Banner	បដា
 Bar	របារ
 Bar Chart	គំនូសតាងរបារ
+Barplot	ក្រាហ្វិករបារ
 Basemap	ផែនទីមូលដ្ឋាន
 Basemaps	ផែនទីមូលដ្ឋាន
 Bearing	ទិស
+Beeswarm	ហ្វូងឃ្មុំ
 Before	មុន
 Bind To Time Slider	ភ្ជាប់ទៅអូសពេលវេលា
 Blank	ទទេ
@@ -146,6 +156,7 @@ Bookmarks Pane	ផ្ទាំងចំណាំ
 Both	ទាំងពីរ
 Boundaries…	ព្រំដែន…
 Bounding\nGeometry	ធរណីមាត្រ\nព័ទ្ធជុំវិញ
+Boxplot	ក្រាហ្វិកប្រអប់
 Brightness	ពន្លឺ
 Browse	រុករក
 Browse it in the Browser	រុករកវាក្នុងអ្នករុករក
@@ -154,6 +165,7 @@ Browse this folder below	រុករកថតនេះខាងក្រោម
 Browser	អ្នករុករក
 Browser\nPane	ផ្ទាំង\nរុករក
 Browser View	ទិដ្ឋភាពរុករក
+Bubble	ពពុះ
 Buffer	តំបន់ជុំវិញ
 Buffer {distance}	តំបន់ជុំវិញ {distance}
 Buffer {distance} Here	តំបន់ជុំវិញ {distance} នៅទីនេះ
@@ -189,6 +201,10 @@ Change the map's coordinate system	ប្ដូរប្រព័ន្ធកូ
 Change the project (add layers, edit features, change symbology)	កែគម្រោង (បន្ថែមស្រទាប់ កែធាតុ ប្ដូរនិមិត្តសញ្ញា)
 Character	តួអក្សរ
 Chart Frame	ស៊ុមគំនូសតាង
+Chart Gallery	វិចិត្រសាលក្រាហ្វិក
+Chart Gallery: charts of the layer's attributes	វិចិត្រសាលក្រាហ្វិក៖ ក្រាហ្វិកនៃលក្ខណៈស្រទាប់
+Chart saved: {path}	បានរក្សាទុកក្រាហ្វិក៖ {path}
+Charts of {layer}	ក្រាហ្វិកនៃ {layer}
 ChatGPT plan use is unavailable for this account or workspace.	ការប្រើគម្រោង ChatGPT មិនមានសម្រាប់គណនី ឬកន្លែងធ្វើការនេះទេ។
 ChatGPT sign-in failed. Check the connection and local settings, then try again.	ការចូល ChatGPT បរាជ័យ។ សូមពិនិត្យការតភ្ជាប់ និងការកំណត់មូលដ្ឋាន រួចព្យាយាមម្ដងទៀត។
 ChatGPT usage is temporarily unavailable. Keep your sign-in and try again later.	ការប្រើ ChatGPT មិនអាចប្រើបានបណ្ដោះអាសន្ន។ សូមរក្សាការចូលគណនី ហើយព្យាយាមម្ដងទៀតនៅពេលក្រោយ។
@@ -204,7 +220,10 @@ Choose Connection…	ជ្រើសការតភ្ជាប់…
 Choose Layers	ជ្រើសស្រទាប់
 Choose Project…	ជ្រើសគម្រោង…
 Choose S3 connection…	ជ្រើសការតភ្ជាប់ S3…
+Chord diagram	ដ្យាក្រាមខ្សែ
 Circle	រង្វង់
+Circular barplot	ក្រាហ្វិករបាររង្វង់
+Circular packing	ការវេចខ្ចប់រង្វង់
 Cities	ទីក្រុង
 Class	ថ្នាក់
 Class color	ពណ៌ថ្នាក់
@@ -248,6 +267,7 @@ Color Ramps	ជម្រាលពណ៌
 Color scheme	គម្រោងពណ៌
 Color Vision	ការមើលឃើញពណ៌
 Colorbar	របារពណ៌
+Colours	ពណ៌
 Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
 Command Search	ស្វែងរកពាក្យបញ្ជា
 Common scales	មាត្រដ្ឋានទូទៅ
@@ -260,6 +280,7 @@ Compares the shape of the spectra: shade and brightness don't matter. Best to st
 Completed	បានបញ្ចប់
 Confidence layer	ស្រទាប់ភាពជឿជាក់
 Confirm uninstall	បញ្ជាក់ការលុបចេញ
+Connected scatter	ចំណុចរាយភ្ជាប់
 Connections	ការតភ្ជាប់
 Connections you add are listed here	ការតភ្ជាប់ដែលអ្នកបន្ថែមត្រូវបានរាយនៅទីនេះ
 Constant	ថេរ
@@ -291,6 +312,8 @@ Copy the colour's code	ចម្លងកូដពណ៌
 Corner radius	កាំជ្រុង
 Corners	ជ្រុង
 Corrections	ការកែតម្រូវ
+Correlation	ទំនាក់ទំនង
+Correlogram	ក្រាហ្វិកទំនាក់ទំនង
 Couldn't load the plugin registry: {error}	មិនអាចផ្ទុកបញ្ជីកម្មវិធីបន្ថែម៖ {error}
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
 Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
@@ -339,6 +362,8 @@ Delete every saved signature: only the starters stay	លុបហត្ថលេ
 Delete selected rows	លុបជួរដែលបានជ្រើស
 Delete this signature	លុបហត្ថលេខានេះ
 Delimited Text…	អត្ថបទមានសញ្ញាបំបែក…
+Dendrogram	ដេនដ្រូក្រាម
+Density	ដង់ស៊ីតេ
 Desktop and command line only	សម្រាប់កុំព្យូទ័រ និងបន្ទាត់ពាក្យបញ្ជាតែប៉ុណ្ណោះ
 Details	ព័ត៌មានលម្អិត
 Details…	ព័ត៌មានលម្អិត…
@@ -357,11 +382,13 @@ Display Filters	តម្រងបង្ហាញ
 Display Filters ({n})	តម្រងបង្ហាញ ({n})
 Dissolve	រំលាយ
 Distance	ចម្ងាយ
+Distribution	ការបែងចែក
 Domains	ដែន
 Don't Save	កុំរក្សាទុក
 Dotted	ចុចៗ
 Double-click	ចុចពីរដង
 Double-click to add	ចុចពីរដងដើម្បីបន្ថែម
+Doughnut	នំដូណាត់
 Download\nMap	ទាញយក\nផែនទី
 Download it again and load it.	ទាញយកវាម្ដងទៀត ហើយផ្ទុកវា។
 Download the GeoLibre runner	ទាញយកកម្មវិធីដំណើរការ GeoLibre
@@ -388,6 +415,7 @@ Each index's maximum, minimum, mean, amplitude and standard deviation through th
 Each of these layers in a view of its own, side by side, moving together	ស្រទាប់នីមួយៗក្នុងទិដ្ឋភាពរបស់វា ទន្ទឹមគ្នា រំកិលជាមួយគ្នា
 Each signature a class	ហត្ថលេខានីមួយៗជាថ្នាក់មួយ
 East	កើត
+Edge bundling	ការចងគែម
 Edges	គែម
 Edit	កែសម្រួល
 Edit\nVertices	កែ\nចំណុចកំពូល
@@ -414,6 +442,7 @@ Erase	លុបចេញ
 Error Inspector (validate)	អ្នកត្រួតពិនិត្យកំហុស (ផ្ទៀងផ្ទាត់)
 Every editing tool.	ឧបករណ៍កែសម្រួលទាំងអស់។
 Every {n} min	រៀងរាល់ {n} នាទី
+Evolution	ការវិវត្ត
 Existing Template	គំរូដែលមានស្រាប់
 Explode	បំបែកជាផ្នែក
 Export	នាំចេញ
@@ -471,6 +500,7 @@ First-Person	ទស្សនៈផ្ទាល់ខ្លួន
 First-Person Navigation	ការរុករកទស្សនៈផ្ទាល់ខ្លួន
 Fixed	ថេរ
 Flip Line	ត្រឡប់ទិសបន្ទាត់
+Flow	លំហូរ
 Fog	អ័ព្ទ
 Folder Connections	ការតភ្ជាប់ថត
 folder connections need the desktop app	ការតភ្ជាប់ថតត្រូវការកម្មវិធីកុំព្យូទ័រ
@@ -519,9 +549,11 @@ Green	បៃតង
 Grid	ក្រឡាចត្រង្គ
 Ground\nTo Grid	ដី\nទៅក្រឡា
 Group	ក្រុម
+Grouped barplot	ក្រាហ្វិករបារជាក្រុម
 Halo	រង្វង់ព័ទ្ធអក្សរ
 Hash marks	សញ្ញាគូស
 Haze	អ័ព្ទស្រាល
+Heatmap	ផែនទីកម្ដៅ
 Height	កម្ពស់
 Help	ជំនួយ
 Help › Help	ជំនួយ › ជំនួយ
@@ -672,6 +704,7 @@ Lighting	ពន្លឺ
 Line	បន្ទាត់
 Line color	ពណ៌បន្ទាត់
 Line Of Sight From Here	ខ្សែមើលឃើញពីទីនេះ
+Line plot	ក្រាហ្វិកបន្ទាត់
 Line width	ទទឹងបន្ទាត់
 Lines	បន្ទាត់
 Link	តំណ
@@ -699,6 +732,7 @@ Lock	ចាក់សោ
 Log In to {name}…	ចូលទៅ {name}…
 Log In…	ចូល…
 Log Out	ចាកចេញ
+Lollipop	ស្ករគ្រាប់
 Long dash	ដាច់វែង
 Look for this class	រកថ្នាក់នេះ
 Lower Priority	បន្ថយអាទិភាព
@@ -889,7 +923,9 @@ Pan/Zoom\nMap	រំកិល/ពង្រីក\nផែនទី
 Pane Sets	សំណុំផ្ទាំង
 Panel	ផ្ទាំង
 Paper Cut	ក្រដាសកាត់
+Parallel	ស្របគ្នា
 Parent folder	ថតមេ
+Part of a whole	ផ្នែកនៃទាំងមូល
 Paste	បិទភ្ជាប់
 Paste Group	បិទភ្ជាប់ក្រុម
 Paste Groups	បិទភ្ជាប់ក្រុម
@@ -901,6 +937,7 @@ Pick a single layer.	ជ្រើសស្រទាប់តែមួយ។
 Pick an image first.	សូមជ្រើសរូបភាពជាមុនសិន។
 Picture	រូបភាព
 Pie	ចំណិត
+Pie chart	ក្រាហ្វិកនំ
 Pie Chart	គំនូសតាងចំណិត
 Pitch	ការផ្អៀង
 Pixel Editor	កម្មវិធីកែភីកសែល
@@ -957,6 +994,8 @@ Publication Layout	ប្លង់បោះពុម្ពផ្សាយ
 Publish	បោះពុម្ពផ្សាយ
 Publish › Output	បោះពុម្ពផ្សាយ › លទ្ធផល
 Pulsing Glow on Points (Active Layer)	ពន្លឺភ្លឹបភ្លែតលើចំណុច (ស្រទាប់សកម្ម)
+Put on Layout	ដាក់លើប្លង់
+Put on Layout: {error}	ដាក់លើប្លង់៖ {error}
 Python environment failed: {error}	បរិស្ថាន Python បរាជ័យ៖ {error}
 Python environment not prepared	បរិស្ថាន Python មិនទាន់រៀបចំ
 Python environment ready	បរិស្ថាន Python រួចរាល់
@@ -970,6 +1009,7 @@ Rain	ភ្លៀង
 Raise Points as 3D Spikes (Active Layer)	លើកចំណុចជាបង្គោល 3D (ស្រទាប់សកម្ម)
 Raise Priority	បង្កើនអាទិភាព
 Range	ជួរ
+Ranking	ចំណាត់ថ្នាក់
 Raster	រ៉ាស្ទ័រ
 Raster\nAnalysis	វិភាគ\nរ៉ាស្ទ័រ
 Raster\nInformation	ព័ត៌មាន\nរ៉ាស្ទ័រ
@@ -1029,6 +1069,7 @@ Results	លទ្ធផល
 Retry	ព្យាយាមម្ដងទៀត
 Review messages and failed network requests	ពិនិត្យសារ និងសំណើបណ្ដាញដែលបរាជ័យ
 Ribbon	ខ្សែបូ
+Ridgeline	ខ្សែជួរភ្នំ
 Rotate 90°	បង្វិល 90°
 Rotation	ការបង្វិល
 Rulers	បន្ទាត់វាស់
@@ -1039,6 +1080,7 @@ Running…	កំពុងដំណើរការ…
 KHGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	KHGIS មិនបានបិទត្រឹមត្រូវកាលពីលើកមុន ដូច្នេះវាបានចាប់ផ្ដើមជាមួយអាត្លាសពិភពលោក ជំនួសគម្រោងចាប់ផ្ដើមរបស់អ្នក។ សូមបើកគម្រោងពីម៉ឺនុយគម្រោង នៅពេលអ្នករួចរាល់។
 KHGIS plugin	កម្មវិធីបន្ថែម KHGIS
 KHGIS project	គម្រោង KHGIS
+Sankey	សាំគី
 Satellite Embeddings…	Embeddings ផ្កាយរណប…
 Saturation	កម្រិតពណ៌ឆ្អែត
 Save	រក្សាទុក
@@ -1049,8 +1091,10 @@ Save as {name}	រក្សាទុកជា {name}
 Save changes to {name}?	រក្សាទុកការផ្លាស់ប្ដូរទៅ {name}?
 Save every signature as a CSV file, to keep or share	រក្សាទុកហត្ថលេខាទាំងអស់ជាឯកសារ CSV ដើម្បីរក្សាទុក ឬចែករំលែក
 Save Layout File	រក្សាទុកឯកសារប្លង់
+Save PNG…	រក្សាទុក PNG…
 Save profile points	រក្សាទុកចំណុចប្រវត្តិរូប
 Save project	រក្សាទុកគម្រោង
+Save the chart as a picture	រក្សាទុកក្រាហ្វិកជារូបភាព
 Save to GeoPackage…	រក្សាទុកទៅ GeoPackage…
 Save to PostGIS…	រក្សាទុកទៅ PostGIS…
 Save training classes	រក្សាទុកថ្នាក់បណ្ដុះបណ្ដាល
@@ -1063,6 +1107,7 @@ Scale\nBar	របារ\nមាត្រដ្ឋាន
 Scale ×2	ទំហំ ×2
 Scale ×½	ទំហំ ×½
 Scaled by sum	ប្ដូរទំហំតាមផលបូក
+Scatter	ចំណុចរាយ
 Scene	ទិដ្ឋភាព
 Script	ស្គ្រីប
 Search	ស្វែងរក
@@ -1150,6 +1195,7 @@ Spectral angle for optical bands alone, standardized distance when radar, indice
 Spectral indices	សន្ទស្សន៍វិសាលគម
 Spectral library (no training)	បណ្ណាល័យវិសាលគម (គ្មានបណ្ដុះបណ្ដាល)
 Speed Display	បង្ហាញល្បឿន
+Spider / Radar	ពីងពាង / រ៉ាដា
 Split the widest class	បំបែកថ្នាក់ធំបំផុត
 SQL	SQL
 SQL Pane	ផ្ទាំង SQL
@@ -1158,6 +1204,8 @@ STAC Search	ស្វែងរក STAC
 STAC Search…	ស្វែងរក STAC…
 Stack another marker on top	ដាក់សញ្ញាមួយទៀតពីលើ
 Stack another stroke on top	ដាក់ខ្សែមួយទៀតពីលើ
+Stacked area	ផ្ទៃជាន់គ្នា
+Stacked barplot	ក្រាហ្វិករបារជាន់គ្នា
 Standalone Tables	តារាងឯករាជ្យ
 Standardized distance	ចម្ងាយស្តង់ដារ
 standardized distance	ចម្ងាយស្តង់ដារ
@@ -1178,6 +1226,7 @@ Stop MCP relay	បញ្ឈប់ MCP relay
 Stop Playing (the Finished Map)	ឈប់ចាក់ (ផែនទីបញ្ចប់)
 Stop Recording	បញ្ឈប់ការកត់ត្រា
 Stop the Pulsing Glow (Active Layer)	បញ្ឈប់ពន្លឺភ្លឹបភ្លែត (ស្រទាប់សកម្ម)
+Streamchart	ក្រាហ្វិកស្ទ្រីម
 Strength	កម្លាំង
 Stretch	ការពង្រីកពណ៌
 Stretch\nType	ប្រភេទ\nការពង្រីកពណ៌
@@ -1220,6 +1269,7 @@ Terrain	ដីភ្នំ
 Test	សាកល្បង
 Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
+The active layer's attributes, as the R Graph Gallery draws them.	លក្ខណៈនៃស្រទាប់សកម្ម ដូចដែល R Graph Gallery គូរ។
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
@@ -1279,6 +1329,7 @@ Trace	តាមដាន
 Train And Classify	បណ្ដុះបណ្ដាល និងចាត់ថ្នាក់
 Training polygons	ពហុកោណបណ្ដុះបណ្ដាល
 Transparency	ភាពថ្លា
+Treemap	ផែនទីដើមឈើ
 Trend Analysis	ការវិភាគនិន្នាការ
 Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
@@ -1301,6 +1352,7 @@ United States	សហរដ្ឋអាមេរិក
 Unlink all views	ផ្ដាច់ទិដ្ឋភាពទាំងអស់
 Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
 Untitled	គ្មានចំណងជើង
+Up (y)	បញ្ឈរ (y)
 Update	ធ្វើបច្ចុប្បន្នភាព
 Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ {version}
 Use	ប្រើ
@@ -1323,11 +1375,13 @@ Viewshed from a point	តំបន់មើលឃើញពីចំណុចម�
 Viewshed {radius}	តំបន់មើលឃើញ {radius}
 Viewshed {radius} Here	តំបន់មើលឃើញ {radius} នៅទីនេះ
 Vignette	ស្រមោលជ្រុង
+Violin	វីយ៉ូឡុង
 Visibility Analysis	ការវិភាគការមើលឃើញ
 Visibility Range	ជួរមើលឃើញ
 Visible	មើលឃើញ
 Visual Effect	បែបផែនរូបភាព
 Volume	មាឌ
+Waffle	វ៉ាហ្វល
 Waiting for your answer	កំពុងរង់ចាំចម្លើយរបស់អ្នក
 Walls	ជញ្ជាំង
 Want more basemaps?	ចង់បានផែនទីមូលដ្ឋានច្រើនទៀតទេ?
@@ -1358,6 +1412,7 @@ Wireframe	គ្រោងខ្សែ
 With the field	ជាមួយវាល
 With the line	ជាមួយបន្ទាត់
 Withdrawn	បានដកចេញ
+Wordcloud	ពពកពាក្យ
 Workflow	លំហូរការងារ
 Workflow Manager	អ្នកគ្រប់គ្រងលំហូរការងារ
 Workflows	លំហូរការងារ

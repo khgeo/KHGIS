@@ -1,0 +1,120 @@
+//! Charts of a layer's attributes (the Chart Gallery): `chart.plot` draws one of the gallery's
+//! kinds (distribution, correlation, ranking, part of a whole, evolution, flow) as a PNG, and
+//! `chart.kinds` lists them with the fields each takes.
+
+use base64::Engine;
+use rustgis_render::plots::{self, PlotKind, PlotSpec, Stat};
+use serde_json::{Value, json};
+
+use super::{b, f, ps};
+use crate::{CmdResult, CommandSpec as C, Session};
+
+pub fn commands() -> Vec<C> {
+    vec![
+        C::new("chart.plot", "Chart", "Analyze › Charts", plot).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).view().params(
+            r##"{"layer"?: name|id (default: the active one), "kind": "histogram"|"density"|"boxplot"|"violin"|"ridgeline"|"beeswarm"|"scatter"|"bubble"|"connectedScatter"|"density2d"|"heatmap"|"correlogram"|"bar"|"lollipop"|"circularBar"|"radar"|"parallel"|"wordcloud"|"table"|"groupedBar"|"stackedBar"|"pie"|"doughnut"|"treemap"|"waffle"|"dendrogram"|"circlePacking"|"line"|"area"|"stackedArea"|"stream"|"sankey"|"chord"|"arc"|"network"|"edgeBundling" (chart.kinds lists each with the fields it takes), "x"?: field, "y"?: field, "group"?: field, "size"?: field, "value"?: field, "label"?: field, "source"?: field, "target"?: field, "fields"?: [field] (compared: radar, parallel, correlogram, dendrogram, table), "statistic"?: "count"|"sum"|"mean"|"median"|"min"|"max" (what a category measures of value; default count, or sum with a value), "bins"?: 2..200 (histogram), "most"?: 1..200 (categories, features or places drawn, the rest gathered or left out; default 30), "title"?: text, "dark"?: bool, "palette"?: "gallery"|"viridis"|"magma"|"set2"|"neon"|"earth", "width"?: points (default 640), "height"?: points (default 420), "scale"?: pixels to the point 1..4 (default 2), "path"?: a .png file to write (desktop; without it the PNG comes back as base64)} → the chart: features left out for lacking a value, categories gathered past most, and a sample's size said"##,
+        ),
+        C::new("chart.kinds", "Chart Kinds", "Analyze › Charts", kinds).roles(&[]).effects(crate::policy::Effects::NONE).view().params("{}"),
+    ]
+}
+
+fn kinds(_s: &mut Session, _p: &Value) -> CmdResult {
+    let list: Vec<Value> = PlotKind::all()
+        .map(|k| {
+            let roles: Vec<Value> = k.roles().iter().map(|(r, needed, ty)| json!({"role": r.name(), "needed": needed, "type": match ty { '#' => "number", '@' => "category", _ => "any" }})).collect();
+            json!({"kind": k.id(), "name": k.name(), "family": k.family(), "what": k.what(), "fields": roles})
+        })
+        .collect();
+    Ok(json!({"kinds": list, "families": plots::FAMILIES}))
+}
+
+/// The spec `p` asks for.
+pub fn spec_of(p: &Value) -> Result<PlotSpec, String> {
+    let kind = ps(p, "kind").ok_or("which kind of chart: chart.kinds lists them")?;
+    let kind = PlotKind::parse(kind).ok_or_else(|| format!("no chart kind '{kind}': chart.kinds lists them"))?;
+    let mut s = PlotSpec::new(kind);
+    let field = |k: &str| ps(p, k).filter(|v| !v.trim().is_empty()).map(str::to_string);
+    s.x = field("x");
+    s.y = field("y");
+    s.group = field("group");
+    s.size = field("size");
+    s.value = field("value");
+    s.label = field("label");
+    s.source = field("source");
+    s.target = field("target");
+    s.fields = p
+        .get("fields")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    if let Some(st) = ps(p, "statistic") {
+        s.stat = Stat::parse(st).ok_or_else(|| format!("no statistic '{st}': count, sum, mean, median, min or max"))?;
+    }
+    if p.get("bins").is_some_and(|v| !v.is_null()) {
+        s.bins = f(p, "bins").filter(|v| (2.0..=plots::MAX_BINS as f64).contains(v)).ok_or("bins is 2 to 200")? as usize;
+    }
+    if p.get("most").is_some_and(|v| !v.is_null()) {
+        s.most = f(p, "most").filter(|v| (1.0..=200.0).contains(v)).ok_or("most is 1 to 200")? as usize;
+    }
+    s.title = ps(p, "title").map(str::to_string);
+    s.dark = b(p, "dark").unwrap_or(false);
+    if let Some(pal) = ps(p, "palette") {
+        if !plots::PALETTES.iter().any(|(n, _)| n.eq_ignore_ascii_case(pal)) {
+            return Err(format!("no palette '{pal}': gallery, viridis, magma, set2, neon or earth"));
+        }
+        s.palette = pal.to_ascii_lowercase();
+    }
+    Ok(s)
+}
+
+fn plot(s: &mut Session, p: &Value) -> CmdResult {
+    let spec = spec_of(p)?;
+    let id = s.layer_id(p)?;
+    let size = |k: &str, d: f64| -> Result<f32, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(d as f32),
+            Some(_) => {
+                f(p, k).filter(|v| (100.0..=4000.0).contains(v)).map(|v| v as f32).ok_or_else(|| format!("{k} is 100 to 4000 points"))
+            }
+        }
+    };
+    let (w, h) = (size("width", 640.0)?, size("height", 420.0)?);
+    let scale = match p.get("scale") {
+        None | Some(Value::Null) => 2.0,
+        Some(_) => f(p, "scale").filter(|v| (1.0..=4.0).contains(v)).ok_or("scale is 1 to 4")? as f32,
+    };
+    let layer = s.map().layer(id).ok_or("no such layer")?;
+    let name = layer.name.clone();
+    let (pm, notes) = plots::picture(layer, &spec, w, h, scale)?;
+    let png = pm.encode_png().map_err(|e| format!("the chart's PNG: {e}"))?;
+    // Said, as anything left out is.
+    if notes.skipped > 0 {
+        s.notify(format!("Chart of '{name}': {} features left out, without the values it needs", notes.skipped), false);
+    }
+    if notes.gathered > 0 {
+        s.notify(
+            format!(
+                "Chart of '{name}': {} categories or features past the {} drawn, gathered in Other or left out",
+                notes.gathered, spec.most
+            ),
+            false,
+        );
+    }
+    if notes.sampled {
+        s.notify(format!("Chart of '{name}': drawn from a sample of {} features spread through the layer", notes.rows), false);
+    }
+    let mut out = json!({"kind": spec.kind.id(), "layer": name, "width": pm.width(), "height": pm.height(), "features": notes.rows, "skipped": notes.skipped, "gathered": notes.gathered, "sampled": notes.sampled});
+    match ps(p, "path") {
+        Some(path) => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                std::fs::write(path, &png).map_err(|e| format!("{path}: {e}"))?;
+                out["path"] = json!(path);
+            }
+            #[cfg(target_arch = "wasm32")]
+            return Err(format!("{path}: the browser saves a chart from the Chart Gallery's Save button"));
+        }
+        None => out["png"] = json!(base64::engine::general_purpose::STANDARD.encode(&png)),
+    }
+    Ok(out)
+}

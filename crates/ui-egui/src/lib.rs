@@ -25,6 +25,7 @@ mod bombsoilui;
 mod bookmarkpane;
 mod brush;
 mod catalogsui;
+mod chartpane;
 mod chrome;
 mod comets;
 mod completion;
@@ -1112,6 +1113,8 @@ pub enum RightPane {
     Plugin,
     /// LEE RS Lab: imagery search, enhancement, classification and change (`rslab`).
     RsLab,
+    /// The Chart Gallery: charts of the active layer's attributes (`chartpane`).
+    Charts,
     /// 3D Models: choose a model (built in, or Rupa 3D Studio's) and place it by clicking (`modelspane`).
     Models3d,
     /// GEE LULC Toolkit: land cover on Google Earth Engine through the GEE bridge (`geelulc`).
@@ -1383,6 +1386,8 @@ pub struct UiState {
     pub khdata: khdata::State,
     /// LEE RS Lab, the built-in remote sensing lab.
     pub rslab: rslab::State,
+    /// The Chart Gallery's choices and preview.
+    pub chart: chartpane::State,
     /// The Site Planner panel: its settings and last plan.
     pub siteplan: siteplan::State,
     /// The GEE LULC Toolkit panel: its choices, results and the request to the GEE bridge.
@@ -1625,6 +1630,7 @@ impl Default for UiState {
             portals: Default::default(),
             khdata: Default::default(),
             rslab: Default::default(),
+            chart: Default::default(),
             siteplan: Default::default(),
             gee: Default::default(),
             models3d: Default::default(),
@@ -4793,6 +4799,15 @@ impl RustGisApp {
                 self.ui.open_right(RightPane::RsLab);
             }
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),
+            // With "kind", the gallery opened on that chart.
+            "ui.pane.charts" => {
+                if let Some(k) = p.get("kind").and_then(Value::as_str).and_then(rustgis_engine::render::plots::PlotKind::parse) {
+                    self.ui.chart.kind = k;
+                    self.ui.open_right(RightPane::Charts);
+                } else {
+                    toggle_right(&mut self.ui, RightPane::Charts);
+                }
+            }
             "ui.pane.models3d" => toggle_right(&mut self.ui, RightPane::Models3d),
             // With "step" (0 Setup, 1 Data … 6 Map, 7 Auto LULC), the panel opened on that tab.
             "ui.pane.geeLulc" if p.get("step").is_some() => {

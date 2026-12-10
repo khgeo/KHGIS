@@ -68089,3 +68089,47 @@ fn contours_colour_by_height_and_glow() {
     assert!(requires.as_array().is_some_and(|r| r.contains(&json!("contour-colors"))), "{requires}");
     assert!(s.run("raster.reliefStyle", &json!({"layer": id, "contours": {"colors": ["teal-ish"]}})).is_err());
 }
+
+#[test]
+fn chart_plot_draws_the_gallery_s_kinds_of_a_layer() {
+    let mut s = world();
+    let kinds = s.run("chart.kinds", &json!({})).unwrap();
+    assert_eq!(kinds["kinds"].as_array().unwrap().len(), 36);
+    let png = |out: &Value| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, out["png"].as_str().unwrap()).unwrap();
+    let out = s
+        .run(
+            "chart.plot",
+            &json!({"layer": "Countries", "kind": "bar", "x": "continent", "value": "pop_est", "width": 400, "height": 300, "scale": 1}),
+        )
+        .unwrap();
+    assert_eq!(&png(&out)[1..4], b"PNG");
+    assert_eq!((out["width"].as_u64(), out["height"].as_u64()), (Some(400), Some(300)));
+    for (kind, extra) in [
+        ("histogram", json!({"x": "pop_est"})),
+        ("boxplot", json!({"y": "pop_est", "group": "continent"})),
+        ("pie", json!({"x": "continent"})),
+        ("treemap", json!({"x": "name", "value": "pop_est", "group": "continent"})),
+        ("sankey", json!({"source": "continent", "target": "name", "most": 20})),
+    ] {
+        let mut p = extra.clone();
+        p["layer"] = json!("Countries");
+        p["kind"] = json!(kind);
+        assert!(s.run("chart.plot", &p).is_ok(), "{kind}");
+    }
+    // What it lacks, said; what it leaves out, said.
+    assert!(s.run("chart.plot", &json!({"layer": "Countries", "kind": "scatter", "x": "pop_est"})).unwrap_err().contains("y"));
+    assert!(s.run("chart.plot", &json!({"layer": "Countries", "kind": "spiral"})).is_err());
+    assert!(s.run("chart.plot", &json!({"layer": "Countries", "kind": "bar", "x": "continent", "statistic": "mode"})).is_err());
+    let mark = s.notice_mark();
+    s.run("chart.plot", &json!({"layer": "Countries", "kind": "bar", "x": "name", "most": 10})).unwrap();
+    assert!(
+        s.notices_since(mark).iter().any(|n| n.text.contains("gathered")),
+        "{:?}",
+        s.notices_since(mark).iter().map(|n| &n.text).collect::<Vec<_>>()
+    );
+    // Written to a file.
+    let path = std::env::temp_dir().join(format!("khgis-chart-{}.png", std::process::id()));
+    let out = s.run("chart.plot", &json!({"layer": "Countries", "kind": "pie", "x": "continent", "path": path.to_str().unwrap()})).unwrap();
+    assert!(out.get("png").is_none() && std::fs::read(&path).unwrap().starts_with(b"\x89PNG"));
+    let _ = std::fs::remove_file(&path);
+}

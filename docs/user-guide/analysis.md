@@ -189,6 +189,35 @@ gdp_md IS NULL
 "OR" = 1          -- double quotes name a field, even a keyword
 ```
 
+## Chart Gallery
+
+The Chart Gallery (the toolbar's chart button, or View › Panels; `ui.pane.charts`) draws the
+active layer's attributes as the [R Graph Gallery](https://r-graph-gallery.com/) sorts its
+charts, 36 kinds in six families (`chart.plot` with `kind`; `chart.kinds` lists them with the
+fields each takes):
+
+| Family | Charts |
+|---|---|
+| Distribution | Histogram, Density, Boxplot, Violin, Ridgeline, Beeswarm |
+| Correlation | Scatter (with its trend line), Bubble, Connected scatter, 2D density (hexagons), Heatmap, Correlogram |
+| Ranking | Barplot, Lollipop, Circular barplot, Spider / Radar, Parallel, Wordcloud, Table |
+| Part of a whole | Grouped and Stacked barplot, Pie chart, Doughnut, Treemap, Waffle, Dendrogram, Circular packing |
+| Evolution | Line plot (a time series with a date field across), Area, Stacked area, Streamchart |
+| Flow | Sankey, Chord diagram, Arc diagram, Network, Edge bundling (from a source and a target field) |
+
+Picking a chart fills its fields with ones that suit it (numbers where it needs numbers,
+categories where it needs categories); each can be changed, with what a category measures (the
+count of its features, or the sum, mean, median, least or most of a value field), how many
+categories are drawn (the rest gathered in Other), the colours (gallery, viridis, magma, set2,
+neon, earth), a dark ground and a title. The preview follows each change. **Save PNG** writes the
+chart (`path`; in the browser, a download), and **Put on Layout** adds it to the layout in view as
+a picture. Features without the values a chart needs are left out and the categories gathered
+are said, and a layer of more than 200,000 features is charted from an even sample of them, which
+the chart and a notice say.
+
+The gallery's maps are KHGIS's own: choropleths (graduated symbology), bubble maps (Graduated
+Circles), hexagon grids (Data › DGGS), pie and bar diagrams on the map, and flows drawn as lines.
+
 ## Geoprocessing tools
 
 <figure markdown="span">

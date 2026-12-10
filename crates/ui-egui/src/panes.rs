@@ -172,6 +172,7 @@ fn right_title(pane: RightPane) -> (&'static str, &'static str) {
         // Its tab says whose panel it is (see `right_name`).
         RightPane::Plugin => ("Plugin", "ui.pane.plugin"),
         RightPane::RsLab => ("LEE RS Lab", "ui.pane.rslab"),
+        RightPane::Charts => ("Chart Gallery", "ui.pane.charts"),
         RightPane::Models3d => ("3D Models", "ui.pane.models3d"),
         RightPane::GeeLulc => ("GEE LULC", "ui.pane.geeLulc"),
         RightPane::SitePlanner => ("Site Planner", "ui.pane.sitePlanner"),
@@ -194,7 +195,7 @@ fn right_name(app: &RustGisApp, pane: RightPane) -> String {
 }
 
 /// Every right pane, for the QGIS layout's saved dock arrangement.
-pub(crate) const RIGHT_PANES: [RightPane; 32] = [
+pub(crate) const RIGHT_PANES: [RightPane; 33] = [
     RightPane::Geoprocessing,
     RightPane::Symbology,
     RightPane::History,
@@ -224,6 +225,7 @@ pub(crate) const RIGHT_PANES: [RightPane; 32] = [
     RightPane::WebData,
     RightPane::Plugin,
     RightPane::RsLab,
+    RightPane::Charts,
     RightPane::Models3d,
     RightPane::GeeLulc,
     RightPane::SitePlanner,
@@ -302,6 +304,7 @@ fn right_contents(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Token
             RightPane::Plugin => crate::pluginpanel::show(app, ui, t),
             RightPane::WebData => web_data(app, ui),
             RightPane::RsLab => crate::rslab::pane(app, ui),
+            RightPane::Charts => crate::chartpane::pane(app, ui),
             RightPane::GeeLulc => crate::geelulc::pane(app, ui),
             RightPane::SitePlanner => crate::siteplan::pane(app, ui),
             RightPane::Models3d => crate::modelspane::pane(app, ui, t),
