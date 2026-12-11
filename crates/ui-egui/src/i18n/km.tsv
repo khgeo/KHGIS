@@ -194,6 +194,7 @@ Averaged {n} positions: {lat}, {lon} (spread ± {m} m)	មធ្យមនៃ {n}
 Averaging… {s} s left	កំពុងគណនាមធ្យម… នៅសល់ {s} វិនាទី
 Azimuth	ទិសអាស៊ីមុត
 Back to One Map	ត្រឡប់ទៅផែនទីតែមួយ
+Back to the Course's Tools	ត្រឡប់ទៅឧបករណ៍នៃមុខវិជ្ជា
 Back to the map	ត្រឡប់ទៅផែនទី
 Back to the Map	ត្រឡប់ទៅផែនទី
 Back to tools	ត្រឡប់ទៅឧបករណ៍
@@ -1586,6 +1587,7 @@ Sync	ធ្វើសមកាលកម្ម
 Table	តារាង
 Table Frame	ស៊ុមតារាង
 Tables	តារាង
+Take Photo	ថតរូប
 Take this bound out	ដកព្រំនេះចេញ
 Tap a class, move the map until the cross is on a place of that class, then Add. Add several of each class, in different places.	ចុចលើថ្នាក់មួយ រំកិលផែនទីរហូតដល់សញ្ញាបូកស្ថិតលើកន្លែងនៃថ្នាក់នោះ រួចចុច បន្ថែម។ បន្ថែមច្រើនសម្រាប់ថ្នាក់នីមួយៗ នៅកន្លែងផ្សេងៗគ្នា។
 Tap a tool: its form opens here. Results are added to the map as new layers.	ចុចឧបករណ៍មួយ៖ ទម្រង់របស់វាបើកនៅទីនេះ។ លទ្ធផលត្រូវបានបន្ថែមទៅផែនទីជាស្រទាប់ថ្មី។
@@ -1857,7 +1859,6 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 ±{m} m: fair	±{m} ម៖ មធ្យម
 ±{m} m: good	±{m} ម៖ ល្អ
 ±{m} m: poor, wait or go outside	±{m} ម៖ ខ្សោយ រង់ចាំ ឬចេញទៅខាងក្រៅ
-◀ The Course's Tools	◀ ឧបករណ៍នៃមុខវិជ្ជា
 ✓ Photo ready	✓ រូបថតរួចរាល់
 ✓ The area is set.	✓ តំបន់ត្រូវបានកំណត់។
 ＋ Add field	＋ បន្ថែមវាល
@@ -3357,4 +3358,3 @@ Show the light switch beside the north arrow	បង្ហាញប៊ូតុ�
 The map style's light: click for Dawn, Day, Dusk and Night	ពន្លឺរបស់រចនាប័ទ្មផែនទី៖ ចុចដើម្បីជ្រើស ព្រលឹម ថ្ងៃ ល្ងាច ឬ យប់
 Fold the light switch	បត់ប៊ូតុងពន្លឺ
 Click to hide the map's sources	ចុចដើម្បីលាក់ប្រភពផែនទី
-📷 Take Photo	📷 ថតរូប

@@ -467,7 +467,7 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
     ui.add(egui::TextEdit::multiline(&mut st.notes).desired_rows(2).desired_width(w).hint_text(tl!("Notes")));
     ui.horizontal_wrapped(|ui| {
         let can = app.services.pick_photo.is_some() && app.ui.phone.gps.photo_pending.is_none();
-        if ui.add_enabled(can, egui::Button::new(tl!("📷 Take Photo")).min_size(Vec2::new(TALL * 3.0, TALL - 6.0))).clicked()
+        if ui.add_enabled(can, egui::Button::new(tl!("Take Photo")).min_size(Vec2::new(TALL * 3.0, TALL - 6.0))).clicked()
             && let Some(pick) = &app.services.pick_photo
         {
             let slot: Slot<Result<String, String>> = Default::default();

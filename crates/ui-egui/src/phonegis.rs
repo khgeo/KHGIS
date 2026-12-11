@@ -172,7 +172,7 @@ const GROUPS: [(&str, &[&str]); 6] = [
 fn tools(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     if app.gp.tool.is_some() || app.ui.phone.gis.all {
-        if big(ui, tl!("◀ The Course's Tools"), false, true) {
+        if big(ui, tl!("Back to the Course's Tools"), false, true) {
             app.gp.tool = None;
             app.ui.phone.gis.all = false;
             return;
