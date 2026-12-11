@@ -419,6 +419,10 @@ pub struct State {
     pub phone_step: usize,
     pub phone_class: usize,
     pub(crate) phone_auto: bool,
+    /// The phone's Classify step: clustering (true) or training areas (false).
+    pub phone_unsupervised: bool,
+    /// The phone's Layout step: who made the map (the lab's credit when empty).
+    pub phone_author: String,
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
@@ -433,6 +437,8 @@ impl Default for State {
             phone_step: 0,
             phone_class: 0,
             phone_auto: false,
+            phone_unsupervised: false,
+            phone_author: String::new(),
             area_kind: 0,
             bbox: [104.7, 11.4, 105.1, 11.7],
             drawing: false,
@@ -2828,7 +2834,6 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         compare_button(app, ui);
     });
     let image = app.ui.rslab.image.clone();
-    let bands: Vec<usize> = (1..=band_count(app, &image)).collect();
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
     // Each method's steps show done only when that method made the class map.
@@ -2849,16 +2854,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             }
             ui.add(egui::DragValue::new(&mut st.classes).range(2.0..=30.0).speed(0.05).fixed_decimals(0));
             if action(ui, &t, "Run clustering", false, !image.is_empty()).clicked() {
-                let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
-                let out = fresh(app, &format!("{image}_{method}{k}"));
-                app.ui.rslab.class_map = out.clone();
-                app.ui.rslab.class_map_from = "clusters".into();
-                app.ui.rslab.clusters = None;
-                let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
-                // Then each cluster's area, spectrum and hint, for labelling them.
-                let steps = vec![makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, &image)];
-                let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
-                start_chain(app, tl!("Clustering").to_string(), steps, done);
+                run_clustering(app, &image);
             }
         });
         crate::rsclasses::clusters_ui(app, ui);
@@ -2947,6 +2943,22 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     accuracy_section(app, ui, &rs, &t);
+}
+
+/// Groups the pixels of `image` by the unsupervised method chosen (K-means or ISODATA), then works
+/// out each cluster's area, spectrum and hint, for naming them.
+pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
+    let bands: Vec<usize> = (1..=band_count(app, image)).collect();
+    let st = &app.ui.rslab;
+    let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
+    let out = fresh(app, &format!("{image}_{method}{k}"));
+    app.ui.rslab.class_map = out.clone();
+    app.ui.rslab.class_map_from = "clusters".into();
+    app.ui.rslab.clusters = None;
+    let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
+    let steps = vec![makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)];
+    let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
+    start_chain(app, tl!("Clustering").to_string(), steps, done);
 }
 
 /// Classifies `image` with the classifier chosen, from the training polygons (or land cover map)

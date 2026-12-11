@@ -10,8 +10,12 @@
 //! 3. **Train**: tap a class, move the map so the cross is on a place of that class, and Add: a
 //!    square of 3 × 3 pixels goes in the training layer with that class.
 //! 4. **Classify**: a classifier and its result, the training accuracy and each class's area.
+//! 4. Or **unsupervised**: K-means or ISODATA groups the pixels, then each group is named.
 //! 5. **Compare**: the image, NDVI, MNDWI and the class map in views that move together.
-//! 6. **Save**: the map as a picture, the class map as a GeoTIFF, the training areas as a layer.
+//! 6. **Layout**: the lab's A4 map sheet of the map (title, legend, scale bar, north arrow, inset,
+//!    sources and who made it), and the PDF report with the class areas.
+//! 7. **Save**: the map as a picture, the layout as a PDF, the class map as a GeoTIFF, the
+//!    training areas as a layer.
 
 use egui::{RichText, Ui, Vec2};
 use serde_json::{Value, json};
@@ -20,15 +24,25 @@ use crate::RustGisApp;
 use crate::rslab::{self, Dataset};
 
 /// The steps, as their chips say them.
-const STEPS: [&str; 6] = ["1 Image", "2 Look", "3 Train", "4 Classify", "5 Compare", "6 Save"];
+const STEPS: [&str; 7] = ["1 Image", "2 Look", "3 Train", "4 Classify", "5 Compare", "6 Layout", "7 Save"];
 /// A finger's height.
 const TALL: f32 = 44.0;
 /// The training layer the phone adds to (the desktop pane's too).
 const TRAINING: &str = "training";
+/// The credit on the lab's map layouts.
+const LAB: &str = "Geoinformatics and Research Lab, RUPP";
 
 /// Whether the map's cross is wanted: training areas go where it is.
 pub fn wants_cross(app: &RustGisApp) -> bool {
     app.ui.rslab.phone_step == 2
+}
+
+/// A step's label with Khmer numerals in Khmer (a catalog entry other panes share may keep 4).
+fn numerals(label: &str) -> String {
+    if !crate::khdata::khmer() {
+        return label.to_string();
+    }
+    label.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x17E0 + d)).unwrap_or(c)).collect()
 }
 
 fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
@@ -53,7 +67,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         ui.horizontal(|ui| {
             for (i, label) in STEPS.iter().enumerate() {
                 let on = app.ui.rslab.phone_step == i;
-                let text = RichText::new(tl!(label)).size(15.0).color(if on { t.accent_text } else { t.text });
+                let text = RichText::new(numerals(tl!(label))).size(15.0).color(if on { t.accent_text } else { t.text });
                 let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TALL, TALL - 6.0));
                 if ui.add(chip).clicked() {
                     app.ui.rslab.phone_step = i;
@@ -71,6 +85,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             2 => train_step(app, ui),
             3 => classify_step(app, ui),
             4 => compare_step(app, ui),
+            5 => layout_step(app, ui),
             _ => save_step(app, ui),
         }
         ui.add_space(6.0);
@@ -335,8 +350,74 @@ pub fn add_training(app: &mut RustGisApp) {
     }
 }
 
+/// Two chips, the one on drawn checked; true when the second is clicked.
+fn two_chips(ui: &mut Ui, first: &str, second: &str, on_second: bool) -> Option<bool> {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        for (i, label) in [first, second].into_iter().enumerate() {
+            let on = on_second == (i == 1);
+            let text = RichText::new(label).size(15.0).color(if on { t.accent_text } else { t.text });
+            let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TALL * 2.5, TALL - 6.0));
+            if ui.add(chip).clicked() {
+                picked = Some(i == 1);
+            }
+        }
+    });
+    picked
+}
+
 fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     let Some(image) = image_or_say(app, ui) else { return };
+    if let Some(u) = two_chips(ui, tl!("With Training Areas"), tl!("Unsupervised"), app.ui.rslab.phone_unsupervised) {
+        app.ui.rslab.phone_unsupervised = u;
+    }
+    if app.ui.rslab.phone_unsupervised {
+        unsupervised(app, ui, &image);
+    } else {
+        supervised(app, ui, &image);
+    }
+    let class_map = app.ui.rslab.class_map.clone();
+    let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    if classified {
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(egui::Button::new(tl!("Class Areas")).min_size(Vec2::new(TALL * 3.0, TALL - 4.0))).clicked() {
+                rslab::run_one(app, "Class areas", "raster.classAreas", json!({"layer": class_map}), "", Some("areas"));
+            }
+            // Specks of one pixel or a few taken into the class around them.
+            let b = egui::Button::new(tl!("Clean Up")).min_size(Vec2::new(TALL * 3.0, TALL - 4.0));
+            if ui.add_enabled(!rslab::busy(app) && !class_map.ends_with("_clean"), b).clicked() {
+                let out = format!("{class_map}_clean");
+                let p = json!({"layer": class_map, "minPixels": 8, "majority": 3, "name": out});
+                rslab::run_one(app, "Cleaning up", "raster.sieve", p, &out, Some("sieve"));
+                app.ui.rslab.class_map = out;
+            }
+        });
+        if let Some(v) = rslab::result(app, "areas").cloned() {
+            areas(ui, &v);
+        }
+        note(ui, tl!("Next: 5 Compare to check it against the image, then 6 Layout for a map sheet."));
+    }
+}
+
+fn unsupervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
+    note(ui, tl!("No training needed: the computer groups pixels that look alike; then you choose a class for each group."));
+    if let Some(i) = two_chips(ui, "K-means", "ISODATA", app.ui.rslab.unsupervised == "isodata") {
+        app.ui.rslab.unsupervised = if i { "isodata" } else { "kmeans" };
+    }
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tl!("Groups")).size(15.0));
+        let st = &mut app.ui.rslab;
+        ui.add(egui::Slider::new(&mut st.classes, 2.0..=20.0).integer());
+    });
+    if big(ui, tl!("Group the Pixels"), true, !rslab::busy(app)) {
+        rslab::run_clustering(app, image);
+    }
+    crate::rsclasses::clusters_ui(app, ui);
+}
+
+fn supervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     let counts = trained(app);
     let ready = counts.len() >= 2;
     if !ready {
@@ -359,21 +440,12 @@ fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
         app.ui.rslab.training = TRAINING.into();
         app.ui.rslab.class_field = "name".into();
         app.ui.rslab.training_from_map = false;
-        rslab::run_supervised(app, &image);
+        rslab::run_supervised(app, image);
     }
-    let class_map = app.ui.rslab.class_map.clone();
-    let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
-    if let Some(v) = rslab::result(app, "training").cloned() {
+    if app.ui.rslab.class_map_from == "supervised"
+        && let Some(v) = rslab::result(app, "training").cloned()
+    {
         rslab::training_result(ui, &v);
-    }
-    if classified {
-        if ui.add(egui::Button::new(tl!("Class Areas")).min_size(Vec2::new(TALL * 3.0, TALL - 4.0))).clicked() {
-            rslab::run_one(app, "Class areas", "raster.classAreas", json!({"layer": class_map}), "", Some("areas"));
-        }
-        if let Some(v) = rslab::result(app, "areas").cloned() {
-            areas(ui, &v);
-        }
-        note(ui, tl!("Next: 5 Compare to check it against the image."));
     }
 }
 
@@ -411,9 +483,92 @@ fn compare_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
+/// The lab's A4 map layout of the map, titled and credited as the Layout step says; it opens in
+/// place of the map.
+pub fn make_layout(app: &mut RustGisApp) {
+    let author = app.ui.rslab.phone_author.trim();
+    let author = if author.is_empty() { LAB.to_string() } else { format!("{author} · {LAB}") };
+    let q = json!({"lang": crate::khdata::lang(), "title": app.ui.rslab.title.clone(), "author": author});
+    match app.run("khgis.autoLayout", q) {
+        Ok(_) => rslab::say(app, true, tl!("Map layout made: it shows in place of the map. Save it as PDF in 7 Save.").to_string()),
+        Err(e) => rslab::say(app, false, e),
+    }
+}
+
+/// The open layout's name, if one is open.
+fn open_layout(app: &RustGisApp) -> Option<String> {
+    app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).map(|l| l.name.clone())
+}
+
+fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
+    let km = crate::khdata::khmer();
+    let place = rslab::area(app).map(|a| a.place).unwrap_or_default();
+    let year: String = app.ui.rslab.image.split('_').nth(1).map(|d| d.chars().take(4).collect()).unwrap_or_default();
+    let class_map = app.ui.rslab.class_map.clone();
+    let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    if app.ui.rslab.title.is_empty() {
+        app.ui.rslab.title = rslab::auto_title(&place, &year, classified, km);
+    }
+    note(
+        ui,
+        tl!(
+            "An A4 map sheet of the map as it shows now: title, legend, scale bar, north arrow, inset and sources. Hide the layers it shouldn't have first (Layers on the map)."
+        ),
+    );
+    ui.label(RichText::new(tl!("Title")).size(15.0));
+    ui.add(
+        egui::TextEdit::singleline(&mut app.ui.rslab.title).desired_width(ui.available_width().min(360.0)).font(egui::TextStyle::Heading),
+    );
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(egui::Button::new(tl!("Image title")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
+            app.ui.rslab.title = rslab::auto_title(&place, &year, false, km);
+        }
+        if ui.add(egui::Button::new(tl!("Land cover title")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
+            app.ui.rslab.title = rslab::auto_title(&place, &year, true, km);
+        }
+    });
+    ui.label(RichText::new(tl!("Made by")).size(15.0));
+    ui.add(
+        egui::TextEdit::singleline(&mut app.ui.rslab.phone_author)
+            .desired_width(ui.available_width().min(360.0))
+            .hint_text(tl!("Your name, group and class")),
+    );
+    if big(ui, tl!("Make the Map Layout"), true, true) {
+        make_layout(app);
+    }
+    match open_layout(app) {
+        Some(_) => {
+            if big(ui, tl!("Back to the Map"), false, true) {
+                let _ = app.run("layout.close", Value::Null);
+            }
+        }
+        None => {
+            if let Some(last) = app.session.project.layouts.last().map(|l| l.name.clone())
+                && big(ui, tl!("See the Map Layout"), false, true)
+            {
+                let _ = app.run("layout.activate", json!({"name": last}));
+            }
+        }
+    }
+    ui.add_space(6.0);
+    if big(ui, tl!("PDF Report"), false, classified) {
+        crate::rstools::report(app);
+    }
+    note(ui, tl!("An A4 report: the map, legend, class areas (table and chart), accuracy and change, saved as PDF"));
+}
+
 fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
     note(ui, tl!("Saved to the phone's downloads, to share or hand in."));
-    if big(ui, tl!("Save the Map as a Picture"), true, true) {
+    if let Some(name) = open_layout(app) {
+        note(ui, &crate::i18n::fmt("The map layout {name} is open.", &[("name", &name)]));
+        if big(ui, tl!("Save the Layout as PDF"), true, true) {
+            let _ = app.run("ui.exportLayout", json!({"format": "pdf"}));
+        }
+        if big(ui, tl!("Save the Layout as a Picture"), false, true) {
+            let _ = app.run("ui.exportLayout", json!({"format": "png"}));
+        }
+    }
+    if big(ui, tl!("Save the Map as a Picture"), open_layout(app).is_none(), true) {
         let _ = app.run("ui.exportMap", Value::Null);
     }
     let class_map = app.ui.rslab.class_map.clone();

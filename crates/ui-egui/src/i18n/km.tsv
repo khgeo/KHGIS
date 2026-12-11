@@ -16,7 +16,8 @@
 3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
 4. Run	៤. ដំណើរការ
 5 Compare	៥ ប្រៀបធៀប
-6 Save	៦ រក្សាទុក
+6 Layout	៦ ប្លង់ផែនទី
+7 Save	៧ រក្សាទុក
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
@@ -97,6 +98,7 @@ Allow ChatGPT plan use when signing in. If your workspace doesn't permit it, ask
 Allow Feature Selection	អនុញ្ញាតការជ្រើសធាតុ
 Altitude	រយៈកម្ពស់
 Always allow	អនុញ្ញាតជានិច្ច
+An A4 map sheet of the map as it shows now: title, legend, scale bar, north arrow, inset and sources. Hide the layers it shouldn't have first (Layers on the map).	ផែនទី A4 នៃផែនទីដូចដែលវាបង្ហាញឥឡូវ៖ ចំណងជើង តារាងសញ្ញា របារមាត្រដ្ឋាន ព្រួញទិសខាងជើង ផែនទីតូច និងប្រភព។ សូមលាក់ស្រទាប់ដែលមិនត្រូវការជាមុនសិន (ស្រទាប់ លើផែនទី)។
 An agent on this computer asks to:	ភ្នាក់ងារនៅលើកុំព្យូទ័រនេះស្នើសុំ៖
 Analysis	ការវិភាគ
 Analyze	វិភាគ
@@ -140,6 +142,7 @@ Autosave	រក្សាទុកស្វ័យប្រវត្តិ
 Azimuth	ទិសអាស៊ីមុត
 Back to One Map	ត្រឡប់ទៅផែនទីតែមួយ
 Back to the map	ត្រឡប់ទៅផែនទី
+Back to the Map	ត្រឡប់ទៅផែនទី
 Back to tools	ត្រឡប់ទៅឧបករណ៍
 Backdrop	ផ្ទៃខាងក្រោយ
 Background	ផ្ទៃខាងក្រោយ
@@ -259,6 +262,7 @@ Classified points (LAZ)	ចំណុចដែលបានចាត់ថ្ន�
 Classifies with a model trained before	ចាត់ថ្នាក់ដោយម៉ូដែលដែលបានបង្ហាត់ពីមុន
 Classify	ចាត់ថ្នាក់
 Classify with library	ចាត់ថ្នាក់ជាមួយបណ្ណាល័យ
+Clean Up	សម្អាត
 Clear	សម្អាត
 Clear\nLimits	សម្អាត\nដែនកំណត់
 Clear Filters	សម្អាតតម្រង
@@ -585,7 +589,9 @@ Grid	ក្រឡាចត្រង្គ
 Ground, road, curb, manhole, building, vegetation and pole by their shape and height	ដី ផ្លូវ គែមផ្លូវ រន្ធលូ អគារ រុក្ខជាតិ និងបង្គោល តាមរាង និងកម្ពស់
 Ground\nTo Grid	ដី\nទៅក្រឡា
 Group	ក្រុម
+Group the Pixels	ដាក់ភីកសែលជាក្រុម
 Grouped barplot	ក្រាហ្វិករបារជាក្រុម
+Groups	ក្រុម
 Halo	រង្វង់ព័ទ្ធអក្សរ
 Hash marks	សញ្ញាគូស
 Haze	អ័ព្ទស្រាល
@@ -778,6 +784,7 @@ Lollipop	ស្ករគ្រាប់
 Long dash	ដាច់វែង
 Look for this class	រកថ្នាក់នេះ
 Lower Priority	បន្ថយអាទិភាព
+Made by	រៀបចំដោយ
 Magnifier	កែវពង្រីក
 Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
@@ -785,6 +792,7 @@ Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
 Manholes	រន្ធលូ
 Map	ផែនទី
+Map layout made: it shows in place of the map. Save it as PDF in 7 Save.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។ រក្សាទុកជា PDF ក្នុង ៧ រក្សាទុក។
 Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
 Map Views (2 to 4 Maps at Once)	ទិដ្ឋភាពផែនទី (ផែនទី 2 ដល់ 4 ក្នុងពេលតែមួយ)
@@ -890,6 +898,7 @@ New Relationship…	ទំនាក់ទំនងថ្មី…
 Next	បន្ទាប់
 Next Coordinate Format	ទម្រង់កូអរដោនេបន្ទាប់
 Next Page	ទំព័របន្ទាប់
+Next: 5 Compare to check it against the image, then 6 Layout for a map sheet.	បន្ទាប់៖ ៥ ប្រៀបធៀប ដើម្បីពិនិត្យវាជាមួយរូបភាព រួច ៦ ប្លង់ផែនទី សម្រាប់សន្លឹកផែនទី។
 Next: 5 Compare to check it against the image.	បន្ទាប់៖ ៥ ប្រៀបធៀប ដើម្បីពិនិត្យវាជាមួយរូបភាព។
 Night Vision	ការមើលពេលយប់
 No	ទេ
@@ -910,6 +919,7 @@ No relationships yet	មិនទាន់មានទំនាក់ទំន�
 No standalone tables	គ្មានតារាងឯករាជ្យ
 No styles yet	មិនទាន់មានរចនាប័ទ្ម
 No ticked signature has these values.	គ្មានហត្ថលេខាដែលបានធីក មានតម្លៃទាំងនេះទេ។
+No training needed: the computer groups pixels that look alike; then you choose a class for each group.	មិនត្រូវការបណ្ដុះបណ្ដាលទេ៖ កុំព្យូទ័រដាក់ភីកសែលដែលស្រដៀងគ្នាជាក្រុម រួចអ្នកជ្រើសថ្នាក់សម្រាប់ក្រុមនីមួយៗ។
 No {format} here	គ្មាន {format} នៅទីនេះ
 NoData	គ្មានទិន្នន័យ
 None	គ្មាន
@@ -983,6 +993,7 @@ Paste Groups	បិទភ្ជាប់ក្រុម
 Paste Layer	បិទភ្ជាប់ស្រទាប់
 Paste Layers	បិទភ្ជាប់ស្រទាប់
 Pause	ផ្អាក
+PDF Report	របាយការណ៍ PDF
 Performance	ដំណើរការ
 Pick a single layer.	ជ្រើសស្រទាប់តែមួយ។
 Pick an image first.	សូមជ្រើសរូបភាពជាមុនសិន។
@@ -1159,6 +1170,8 @@ Save profile points	រក្សាទុកចំណុចប្រវត្ត
 Save project	រក្សាទុកគម្រោង
 Save the chart as a picture	រក្សាទុកក្រាហ្វិកជារូបភាព
 Save the Class Map (GeoTIFF)	រក្សាទុកផែនទីថ្នាក់ (GeoTIFF)
+Save the Layout as a Picture	រក្សាទុកប្លង់ជារូបភាព
+Save the Layout as PDF	រក្សាទុកប្លង់ជា PDF
 Save the Map as a Picture	រក្សាទុកផែនទីជារូបភាព
 Save the Project	រក្សាទុកគម្រោង
 Save the Training Areas	រក្សាទុកតំបន់បណ្ដុះបណ្ដាល
@@ -1188,6 +1201,7 @@ Search results © OpenStreetMap contributors	លទ្ធផលស្វែង�
 Search the map	ស្វែងរកលើផែនទី
 Searches the dates, picks the clearest, masks its clouds and adds it to the map, clipped to the area.	ស្វែងរកតាមកាលបរិច្ឆេទ ជ្រើសរូបច្បាស់បំផុត បិទពពករបស់វា ហើយបន្ថែមវាទៅផែនទី កាត់តាមតំបន់។
 Searching places…	កំពុងស្វែងរកទីកន្លែង…
+See the Map Layout	មើលប្លង់ផែនទី
 Select	ជ្រើសរើស
 Select a field	ជ្រើសវាល
 Select All	ជ្រើសទាំងអស់
@@ -1356,6 +1370,7 @@ The indices ticked below, of each period	សន្ទស្សន៍ដែលប
 The layer's strokes	ខ្សែរបស់ស្រទាប់
 The layers this view shows	ស្រទាប់ដែលទិដ្ឋភាពនេះបង្ហាញ
 The map in this view	ផែនទីក្នុងទិដ្ឋភាពនេះ
+The map layout {name} is open.	ប្លង់ផែនទី {name} កំពុងបើក។
 The map style's light: Dawn, Day, Dusk or Night	ពន្លឺនៃរចនាប័ទ្មផែនទី៖ ព្រលឹម ថ្ងៃ ល្ងាច ឬយប់
 The mean of the {n} points of the spectral profile on this image (Identify a pixel to add one)	មធ្យមនៃចំណុច {n} របស់ប្រវត្តិរូបវិសាលគមលើរូបភាពនេះ (កំណត់អត្តសញ្ញាណភីកសែល ដើម្បីបន្ថែម)
 The most certain pixels of each class train a random forest on every feature compared, which classifies the image again: usually more accurate	ភីកសែលដែលប្រាកដជាងគេនៃថ្នាក់នីមួយៗ បណ្ដុះបណ្ដាល Random Forest លើគ្រប់លក្ខណៈដែលប្រៀបធៀប ហើយចាត់ថ្នាក់រូបភាពម្ដងទៀត៖ ជាធម្មតាត្រឹមត្រូវជាង
@@ -1436,6 +1451,7 @@ Uninstalled {id}.	បានលុប {id}។
 Unique Values	តម្លៃមិនដូចគ្នា
 United States	សហរដ្ឋអាមេរិក
 Unlink all views	ផ្ដាច់ទិដ្ឋភាពទាំងអស់
+Unsupervised	មិនមានការត្រួតពិនិត្យ
 Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
 Untitled	គ្មានចំណងជើង
 Up (y)	បញ្ឈរ (y)
@@ -1501,6 +1517,7 @@ Windows	ផ្ទាំងបង្អួច
 Wireframe	គ្រោងខ្សែ
 With the field	ជាមួយវាល
 With the line	ជាមួយបន្ទាត់
+With Training Areas	ជាមួយតំបន់បណ្ដុះបណ្ដាល
 Withdrawn	បានដកចេញ
 Wordcloud	ពពកពាក្យ
 Workflow	លំហូរការងារ
@@ -1516,6 +1533,7 @@ Writes a drone and a mobile-mapping cloud of a made-up street (in UTM 37N) to tr
 X (mm)	X (មម)
 XY Table To Point…	តារាង XY ទៅជាចំណុច…
 Y (mm)	Y (មម)
+Your name, group and class	ឈ្មោះ ក្រុម និងថ្នាក់របស់អ្នក
 Your skills are kept in the skills folder of the app's settings folder. Shared skills (~/.agents/skills) are off until you turn them on.	ជំនាញរបស់អ្នកត្រូវបានរក្សាទុកក្នុងថត skills នៃថតការកំណត់របស់កម្មវិធី។ ជំនាញចែករំលែក (~/.agents/skills) ត្រូវបានបិទ រហូតដល់អ្នកបើកវា។
 Yours	របស់អ្នក
 Z factor	កត្តា Z

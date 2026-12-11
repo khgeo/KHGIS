@@ -2193,7 +2193,7 @@ mod tests {
     fn rs_lab_sheet_draws_each_step_and_adds_training_at_the_cross() {
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
-        for step in 0..6 {
+        for step in 0..7 {
             app.ui.rslab.phone_step = step;
             frame(&mut app, &ctx, Sheet::RsLab);
             assert_eq!(sheet(&ctx), Sheet::RsLab);
@@ -2210,7 +2210,20 @@ mod tests {
         assert_eq!(ds.features.len(), 3);
         let k = ds.fields.iter().position(|f| f.name == "name").expect("its name field");
         assert_eq!(ds.value(0, k).to_string(), class);
-        for step in 0..6 {
+        for step in 0..7 {
+            app.ui.rslab.phone_step = step;
+            frame(&mut app, &ctx, Sheet::RsLab);
+        }
+        // Unsupervised: its choices draw in place of the classifiers.
+        app.ui.rslab.phone_unsupervised = true;
+        app.ui.rslab.phone_step = 3;
+        frame(&mut app, &ctx, Sheet::RsLab);
+        // Layout: the lab's sheet, credited to the student and the lab, opens in place of the map.
+        app.ui.rslab.title = "Land cover".into();
+        app.ui.rslab.phone_author = "Dara, Geo A1".into();
+        rustgis_ui_egui::rslabphone::make_layout(&mut app);
+        assert!(app.session.active_layout.is_some(), "{:?}", app.ui.rslab.log);
+        for step in [5, 6] {
             app.ui.rslab.phone_step = step;
             frame(&mut app, &ctx, Sheet::RsLab);
         }

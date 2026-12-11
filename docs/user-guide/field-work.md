@@ -36,8 +36,8 @@ desktop's on a phone. `?lab` opens it on the RS Lab sheet, a link to give studen
 
 ## LEE RS Lab on a phone
 
-For students with a phone and no computer, the **RS Lab** sheet does the lab's first class in six
-steps, with buttons a finger can hit. The map stays above the sheet.
+For students with a phone and no computer, the **RS Lab** sheet does the lab's first classes in
+seven steps, with buttons a finger can hit. The map stays above the sheet.
 
 1. **Image**: choose the study area (Cambodia, a province, district or commune, the map's view or a
    layer), the dates and the most cloud, then **Get the Clearest Image**: it searches Sentinel-2,
@@ -47,12 +47,23 @@ steps, with buttons a finger can hit. The map stays above the sheet.
 3. **Train**: tap a class, move the map until the cross is on a place of that class, and tap
    **Add … Here**: a square of 3 × 3 pixels goes in the *training* layer. Add at least three of each
    of two classes or more; **Undo** takes the last one off.
-4. **Classify**: Random Forest, Maximum Likelihood, Minimum Distance or k-Nearest Neighbours, with
-   the training accuracy and, with **Class Areas**, each class's area.
+4. **Classify**, two ways:
+   - **With Training Areas**: Random Forest, Maximum Likelihood, Minimum Distance or k-Nearest
+     Neighbours, with the training accuracy.
+   - **Unsupervised**: K-means or ISODATA groups the pixels into the number of groups chosen, with
+     no training; then choose a class for each group (groups given the same class are merged).
+
+   **Class Areas** gives each class's area, and **Clean Up** takes specks of a few pixels into the
+   class around them.
 5. **Compare**: the image, NDVI, MNDWI and the class map in views that move together. **Back to One
    Map** ends it.
-6. **Save**: the map as a picture, the class map as a GeoTIFF, the training areas and the project,
-   to the phone's downloads.
+6. **Layout**: the lab's A4 map sheet of the map as it shows: the title (**Image title** and
+   **Land cover title** write one from the area and the year), the legend, scale bar, north arrow,
+   inset and sources, and **Made by** with the student's name, group and class beside the lab's
+   credit. It opens in place of the map; **Back to the Map** returns. **PDF Report** makes the A4
+   report with the class areas as a table and chart.
+7. **Save**: the layout as a PDF or a picture, the map as a picture, the class map as a GeoTIFF, the
+   training areas and the project, to the phone's downloads.
 
 The work runs in the phone's browser, so a phone with 3 GB of memory or more is best; a small area
 (a commune or district) keeps it quick on older phones. The desktop's LEE RS Lab pane has every

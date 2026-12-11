@@ -812,7 +812,7 @@ mod tests {
         held.screen = Vec2::new(411.0, 1600.0);
         provider(&mut held, "custom", "");
         assert_eq!(setup(&held.app), Setup::Missing);
-        assert_eq!(bar(&mut held), ["Add Data", "Capture", "More"]);
+        assert_eq!(bar(&mut held), ["Add Data", "Capture", "RS Lab", "More"]);
         assert!(!strip_shown(&held.app, &held.ctx));
         // The only trace: a row in More, which opens the settings.
         held.raise(Sheet::More, "More");
@@ -823,7 +823,7 @@ mod tests {
         // Set up: its button on the bar, and no row in More.
         provider(&mut held, "custom", "test");
         assert_eq!(setup(&held.app), Setup::Ready);
-        assert_eq!(bar(&mut held), ["Add Data", "Capture", "Assistant", "More"]);
+        assert_eq!(bar(&mut held), ["Add Data", "Capture", "RS Lab", "Assistant", "More"]);
         held.raise(Sheet::More, "More");
         assert!(held.find("Set Up the Assistant").is_none());
         // The extension off: none of it, and its sheet is lowered.
@@ -831,7 +831,7 @@ mod tests {
         crate::run(&mut held.app, "extension.disable", json!({"id": "assistant"}));
         held.frame(Vec::new());
         assert_eq!(sheet(&held.ctx), Sheet::None);
-        assert_eq!(bar(&mut held), ["Add Data", "Capture", "More"]);
+        assert_eq!(bar(&mut held), ["Add Data", "Capture", "RS Lab", "More"]);
         provider(&mut held, "custom", "");
         held.raise(Sheet::More, "More");
         assert!(held.find("Set Up the Assistant").is_none());
@@ -853,10 +853,10 @@ mod tests {
         assert_eq!(held.app.session.map().camera, camera);
         // ModelBuilder in the map's place has its own buttons there: Layers is on the bar then.
         crate::run(&mut held.app, "ui.modelBuilder", json!({}));
-        assert_eq!(bar(&mut held), ["Layers", "Add Data", "Capture", "Assistant", "More"]);
+        assert_eq!(bar(&mut held), ["Layers", "Add Data", "Capture", "RS Lab", "Assistant", "More"]);
         let back = held.find("Back to the map").unwrap().center();
         held.touch(&[back]);
-        assert_eq!(bar(&mut held), ["Add Data", "Capture", "Assistant", "More"]);
+        assert_eq!(bar(&mut held), ["Add Data", "Capture", "RS Lab", "Assistant", "More"]);
         // The bar's Assistant raises its sheet and lowers it.
         let button = on_bar(&mut held, "Assistant");
         held.touch(&[button]);
