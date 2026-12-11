@@ -6,12 +6,17 @@
 (filtered)	(បានត្រង)
 (from its fields)	(ពីវាលរបស់វា)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
+1 Image	១ រូបភាព
 1. Sources	១. ប្រភព
+2 Look	២ មើល
 2. Classify	២. ចាត់ថ្នាក់
 2D density	ដង់ស៊ីតេ 2D
+3 Train	៣ បណ្ដុះបណ្ដាល
 3. Extract	៣. ទាញយក
 3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
 4. Run	៤. ដំណើរការ
+5 Compare	៥ ប្រៀបធៀប
+6 Save	៦ រក្សាទុក
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
@@ -37,8 +42,11 @@ Add	បន្ថែម
 Add a layer with features to chart its attributes.	បន្ថែមស្រទាប់ដែលមានធាតុ ដើម្បីគូរក្រាហ្វិកលក្ខណៈរបស់វា។
 Add Classified Cloud…	បន្ថែមពពកដែលបានចាត់ថ្នាក់…
 Add Cloud…	បន្ថែមពពកចំណុច…
+Add Here	បន្ថែមនៅទីនេះ
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add the chart to the layout in view as a picture	បន្ថែមក្រាហ្វិកទៅប្លង់ដែលកំពុងមើល ជារូបភាព
+Add training areas of two classes or more in 3 Train first.	សូមបន្ថែមតំបន់បណ្ដុះបណ្ដាលនៃថ្នាក់ពីរ ឬច្រើនជាងនេះ ក្នុង ៣ បណ្ដុះបណ្ដាល ជាមុនសិន។
+Add {class} Here	បន្ថែម {class} នៅទីនេះ
 Add\nData	បន្ថែម\nទិន្នន័យ
 Add ({n})	បន្ថែម ({n})
 Add a circle.	បន្ថែមរង្វង់។
@@ -111,6 +119,7 @@ As the map shows them	ដូចដែលផែនទីបង្ហាញ
 At both ends	នៅចុងទាំងពីរ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
 At intervals	តាមចន្លោះ
+At least 3 areas of each of 2 classes or more: then 4 Classify.	យ៉ាងតិច ៣ តំបន់ សម្រាប់ថ្នាក់នីមួយៗ នៃថ្នាក់ ២ ឬច្រើនជាងនេះ៖ បន្ទាប់មក ៤ ចាត់ថ្នាក់។
 At most	យ៉ាងច្រើន
 At the end	នៅចុងបញ្ចប់
 At the start	នៅដើម
@@ -129,6 +138,7 @@ Automatic	ស្វ័យប្រវត្តិ
 Automatic (system language)	ស្វ័យប្រវត្តិ (ភាសាប្រព័ន្ធ)
 Autosave	រក្សាទុកស្វ័យប្រវត្តិ
 Azimuth	ទិសអាស៊ីមុត
+Back to One Map	ត្រឡប់ទៅផែនទីតែមួយ
 Back to the map	ត្រឡប់ទៅផែនទី
 Back to tools	ត្រឡប់ទៅឧបករណ៍
 Backdrop	ផ្ទៃខាងក្រោយ
@@ -236,6 +246,7 @@ Circular packing	ការវេចខ្ចប់រង្វង់
 Cities	ទីក្រុង
 City model (CityJSON)	ម៉ូដែលទីក្រុង (CityJSON)
 Class	ថ្នាក់
+Class Areas	ផ្ទៃនៃថ្នាក់
 Class color	ពណ៌ថ្នាក់
 Class name	ឈ្មោះថ្នាក់
 Class {n} up to	ថ្នាក់ {n} រហូតដល់
@@ -287,6 +298,7 @@ Common scales	មាត្រដ្ឋានទូទៅ
 Compare	ប្រៀបធៀប
 Compare in 4 views	ប្រៀបធៀបក្នុងទិដ្ឋភាព 4
 Compare in Map Views	ប្រៀបធៀបក្នុងទិដ្ឋភាពផែនទី
+Compare in Views	ប្រៀបធៀបក្នុងទិដ្ឋភាព
 Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
 Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
 Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
@@ -423,6 +435,7 @@ Duplicate	ចម្លងស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
 Dynamic Picture	រូបភាពថាមវន្ត
 e.g. 0, 255, -9999	ឧ. 0, 255, -9999
+Each adds a layer: green is plants (NDVI), blue is water (NDWI, MNDWI), red is buildings (NDBI).	នីមួយៗបន្ថែមស្រទាប់មួយ៖ បៃតងគឺរុក្ខជាតិ (NDVI) ខៀវគឺទឹក (NDWI, MNDWI) ក្រហមគឺអគារ (NDBI)។
 Each class of the training polygons (Supervised: training data) is saved with its mean and spread in every feature; its Level 1 class is read from its name	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល ត្រូវបានរក្សាទុកជាមួយមធ្យម និងការប្រែប្រួលក្នុងគ្រប់លក្ខណៈ ថ្នាក់កម្រិត ១ អានពីឈ្មោះ
 Each class of the training polygons (Supervised: training data) is saved with its mean spectrum	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល (មានការត្រួតពិនិត្យ៖ ទិន្នន័យបណ្ដុះបណ្ដាល) ត្រូវបានរក្សាទុកជាមួយវិសាលគមមធ្យម
 Each feature's difference counted in its spread within a class (from the training pixels, else typical): reflectance, dB and indices weigh alike	ភាពខុសគ្នានៃលក្ខណៈនីមួយៗ គិតជាការប្រែប្រួលក្នុងថ្នាក់ (ពីភីកសែលបណ្ដុះបណ្ដាល បើគ្មានទេ តម្លៃធម្មតា)៖ ការឆ្លុះ dB និងសន្ទស្សន៍ មានទម្ងន់ស្មើគ្នា
@@ -454,6 +467,7 @@ Empty	ទទេ
 Enable Lighting	បើកពន្លឺ
 Enabled	បានបើក
 Enhancement	ការធ្វើឲ្យប្រសើរ
+Enough to classify: 4 Classify.	គ្រប់គ្រាន់ដើម្បីចាត់ថ្នាក់៖ ៤ ចាត់ថ្នាក់។
 Environments	បរិស្ថាន
 Erase	លុបចេញ
 Error Inspector (validate)	អ្នកត្រួតពិនិត្យកំហុស (ផ្ទៀងផ្ទាត់)
@@ -554,6 +568,7 @@ Geometry	ធរណីមាត្រ
 Geoprocessing	ដំណើរការភូមិសាស្ត្រ
 Geoprocessing history.	ប្រវត្តិដំណើរការភូមិសាស្ត្រ។
 Georeference	ចងកូអរដោនេ
+Get the Clearest Image	យករូបភាពច្បាស់បំផុត
 Global	សកល
 Globe	ផែនដីមូល
 Go to {coordinate}	ទៅកាន់ {coordinate}
@@ -612,6 +627,7 @@ IDW\nInterpolation	ការប៉ាន់ស្មាន\nIDW
 Illumination	ការបំភ្លឺ
 Image Analysis	ការវិភាគរូបភាព
 Image Classification	ចំណាត់ថ្នាក់រូបភាព
+Image: {name}. Next: 2 Look.	រូបភាព៖ {name}។ បន្ទាប់៖ ២ មើល។
 Imagery	រូបភាពផ្កាយរណប
 Imagery Sharing	ការចែករំលែករូបភាព
 Imagery Tools	ឧបករណ៍រូបភាព
@@ -639,6 +655,7 @@ In the middle	នៅកណ្ដាល
 Indent	ចូលបន្ទាត់
 Indices	សន្ទស្សន៍
 Indices ({n} ticked)	សន្ទស្សន៍ (ធីក {n})
+Indices need the six-band image from 1 Image.	សន្ទស្សន៍ត្រូវការរូបភាពប្រាំមួយប៊ែន ពី ១ រូបភាព។
 Infographics	ព័ត៌មានក្រាហ្វិក
 Information	ព័ត៌មាន
 Insert	បញ្ចូល
@@ -827,6 +844,7 @@ Modify	កែប្រែ
 Modular	ម៉ូឌុល
 More	ច្រើនទៀត
 More basemaps:	ផែនទីមូលដ្ឋានច្រើនទៀត៖
+Most cloud	ពពកច្រើនបំផុត
 Mouse wheel	កង់កណ្ដុរ
 Move Down	ផ្លាស់ចុះក្រោម
 Move down	ផ្លាស់ចុះក្រោម
@@ -872,10 +890,13 @@ New Relationship…	ទំនាក់ទំនងថ្មី…
 Next	បន្ទាប់
 Next Coordinate Format	ទម្រង់កូអរដោនេបន្ទាប់
 Next Page	ទំព័របន្ទាប់
+Next: 5 Compare to check it against the image.	បន្ទាប់៖ ៥ ប្រៀបធៀប ដើម្បីពិនិត្យវាជាមួយរូបភាព។
 Night Vision	ការមើលពេលយប់
 No	ទេ
 No bookmarks yet	មិនទាន់មានចំណាំ
+No clear image of the area in these dates: try more months, or a higher cloud limit.	គ្មានរូបភាពច្បាស់នៃតំបន់ក្នុងកាលបរិច្ឆេទទាំងនេះទេ៖ សាកល្បងខែច្រើនជាងនេះ ឬកម្រិតពពកខ្ពស់ជាងនេះ។
 No Fill	គ្មានការបំពេញ
+No image yet: get one in 1 Image.	មិនទាន់មានរូបភាពទេ៖ យកមួយក្នុង ១ រូបភាព។
 No layers match	គ្មានស្រទាប់ត្រូវគ្នា
 No mask	គ្មានរបាំង
 No models are available for this account.	គ្មានម៉ូដែលសម្រាប់គណនីនេះទេ។
@@ -1110,6 +1131,7 @@ Ridgeline	ខ្សែជួរភ្នំ
 Roads	ផ្លូវ
 Rotate 90°	បង្វិល 90°
 Rotation	ការបង្វិល
+RS Lab	RS Lab
 Rulers	បន្ទាត់វាស់
 Run	ដំណើរការ
 Run All Steps	ដំណើរការជំហានទាំងអស់
@@ -1136,12 +1158,17 @@ Save PNG…	រក្សាទុក PNG…
 Save profile points	រក្សាទុកចំណុចប្រវត្តិរូប
 Save project	រក្សាទុកគម្រោង
 Save the chart as a picture	រក្សាទុកក្រាហ្វិកជារូបភាព
+Save the Class Map (GeoTIFF)	រក្សាទុកផែនទីថ្នាក់ (GeoTIFF)
+Save the Map as a Picture	រក្សាទុកផែនទីជារូបភាព
+Save the Project	រក្សាទុកគម្រោង
+Save the Training Areas	រក្សាទុកតំបន់បណ្ដុះបណ្ដាល
 Save to GeoPackage…	រក្សាទុកទៅ GeoPackage…
 Save to PostGIS…	រក្សាទុកទៅ PostGIS…
 Save training classes	រក្សាទុកថ្នាក់បណ្ដុះបណ្ដាល
 Saved keys	សោដែលបានរក្សាទុក
 Saved keys unavailable	សោដែលបានរក្សាទុកមិនអាចប្រើបាន
 Saved password	ពាក្យសម្ងាត់ដែលបានរក្សាទុក
+Saved to the phone's downloads, to share or hand in.	រក្សាទុកក្នុងថតទាញយករបស់ទូរសព្ទ ដើម្បីចែករំលែក ឬប្រគល់។
 Saved View	ទិដ្ឋភាពដែលបានរក្សាទុក
 Saved {path}	បានរក្សាទុក {path}
 Scale\nBar	របារ\nមាត្រដ្ឋាន
@@ -1159,6 +1186,7 @@ Search places for “{query}”	ស្វែងរកទីកន្លែងស
 Search plugins	ស្វែងរកកម្មវិធីបន្ថែម
 Search results © OpenStreetMap contributors	លទ្ធផលស្វែងរក © អ្នករួមចំណែក OpenStreetMap
 Search the map	ស្វែងរកលើផែនទី
+Searches the dates, picks the clearest, masks its clouds and adds it to the map, clipped to the area.	ស្វែងរកតាមកាលបរិច្ឆេទ ជ្រើសរូបច្បាស់បំផុត បិទពពករបស់វា ហើយបន្ថែមវាទៅផែនទី កាត់តាមតំបន់។
 Searching places…	កំពុងស្វែងរកទីកន្លែង…
 Select	ជ្រើសរើស
 Select a field	ជ្រើសវាល
@@ -1175,6 +1203,7 @@ Selected Features: {n}	ធាតុដែលបានជ្រើស៖ {n}
 Selected only	តែដែលបានជ្រើស
 Selection	ការជ្រើសរើស
 Sentinel-2 Explorer…	កម្មវិធីរុករក Sentinel-2…
+Sentinel-2 image	រូបភាព Sentinel-2
 Sep	កញ្ញា
 Sepia	ពណ៌ត្នោតចាស់
 Set Filter	កំណត់តម្រង
@@ -1305,6 +1334,7 @@ Table	តារាង
 Table Frame	ស៊ុមតារាង
 Tables	តារាង
 Take this bound out	ដកព្រំនេះចេញ
+Tap a class, move the map until the cross is on a place of that class, then Add. Add several of each class, in different places.	ចុចលើថ្នាក់មួយ រំកិលផែនទីរហូតដល់សញ្ញាបូកស្ថិតលើកន្លែងនៃថ្នាក់នោះ រួចចុច បន្ថែម។ បន្ថែមច្រើនសម្រាប់ថ្នាក់នីមួយៗ នៅកន្លែងផ្សេងៗគ្នា។
 Task	កិច្ចការ
 Task Item	ធាតុកិច្ចការ
 Tasks	កិច្ចការ
@@ -1320,6 +1350,7 @@ The active layer's attributes, as the R Graph Gallery draws them.	លក្ខ�
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
 The clouds' coordinate system, when their files don't say (Makkah: 32637, UTM zone 37N)	ប្រព័ន្ធកូអរដោនេនៃពពក ពេលឯកសារមិនបញ្ជាក់ (Makkah៖ 32637, UTM តំបន់ 37N)
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
+The cross isn't on the Earth: move the map.	សញ្ញាបូកមិននៅលើផែនដីទេ៖ សូមរំកិលផែនទី។
 The ground filter sees through buildings up to this wide	តម្រងដីមើលឆ្លងកាត់អគារដែលទូលាយរហូតដល់ប៉ុណ្ណេះ
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
@@ -1408,6 +1439,7 @@ Unlink all views	ផ្ដាច់ទិដ្ឋភាពទាំងអស់
 Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
 Untitled	គ្មានចំណងជើង
 Up (y)	បញ្ឈរ (y)
+Up to four maps that move together: the image, NDVI, MNDWI and the class map. Turn the phone sideways for more room.	ផែនទីរហូតដល់បួនដែលរំកិលជាមួយគ្នា៖ រូបភាព NDVI MNDWI និងផែនទីថ្នាក់។ បង្វិលទូរសព្ទផ្ដេក ដើម្បីមានកន្លែងច្រើនជាងនេះ។
 Update	ធ្វើបច្ចុប្បន្នភាព
 Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ {version}
 Updates:	ការធ្វើបច្ចុប្បន្នភាព៖
@@ -1511,6 +1543,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
+✓ The area is set.	✓ តំបន់ត្រូវបានកំណត់។
 ＋ Add field	＋ បន្ថែមវាល
 About {app}	អំពី {app}
 Built on KHGIS (Apache License 2.0)	បង្កើតលើ KHGIS (អាជ្ញាប័ណ្ណ Apache 2.0)

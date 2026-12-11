@@ -286,11 +286,11 @@ pub(crate) fn makes(command: &str, params: Value, layer: &str) -> Step {
 pub(crate) struct Chain {
     /// An image to put above the other imagery and filled areas when the run ends.
     place: Option<String>,
-    title: String,
+    pub(crate) title: String,
     steps: std::collections::VecDeque<Step>,
     waiting: Option<(Step, u32)>,
-    done: usize,
-    total: usize,
+    pub(crate) done: usize,
+    pub(crate) total: usize,
     finished: String,
     /// The downloads tried again after a dropped connection (each is, once).
     retried: Vec<String>,
@@ -414,6 +414,11 @@ pub struct State {
     pub relief_strength: f64,
     /// The 3D block's walls.
     pub relief_walls: [u8; 3],
+    /// The phone's steps (`rslabphone`): the step shown, the class training areas are added as,
+    /// and whether Get the Clearest Image waits for its search to download the first date.
+    pub phone_step: usize,
+    pub phone_class: usize,
+    pub(crate) phone_auto: bool,
     /// Answers kept to show: training, pca, crossTab, accuracy, areas, merge, sieve.
     pub results: Vec<(&'static str, Value)>,
     pub log: Vec<(bool, String)>,
@@ -425,6 +430,9 @@ impl Default for State {
     fn default() -> Self {
         State {
             step: 0,
+            phone_step: 0,
+            phone_class: 0,
+            phone_auto: false,
             area_kind: 0,
             bbox: [104.7, 11.4, 105.1, 11.7],
             drawing: false,
@@ -2397,7 +2405,7 @@ pub(crate) fn compare_button(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// An index: its name, what it shows, and its formula over bands 1–6 (Blue … SWIR2).
-const INDICES: &[(&str, &str, &str)] = &[
+pub(crate) const INDICES: &[(&str, &str, &str)] = &[
     ("NDVI", "Vegetation", "(b4 - b3) / (b4 + b3)"),
     ("GNDVI", "Chlorophyll", "(b4 - b2) / (b4 + b2)"),
     ("SAVI", "Vegetation on bare soil", "1.5 * (b4 - b3) / (b4 + b3 + 0.5)"),
@@ -2794,7 +2802,7 @@ pub(crate) fn feature_stack(app: &mut RustGisApp, image: &str, six: bool, count:
 /// A classifier: id (as `raster.classifySupervised` takes it), name, and its option (name,
 /// default, least, most).
 type Option4 = Option<(&'static str, f64, f64, f64)>;
-const CLASSIFIERS: &[(&str, &str, Option4)] = &[
+pub(crate) const CLASSIFIERS: &[(&str, &str, Option4)] = &[
     ("randomForest", "Random Forest", Some(("Number of trees", 50.0, 5.0, 300.0))),
     ("knn", "k-Nearest Neighbours", Some(("k neighbours", 5.0, 1.0, 25.0))),
     ("maxLikelihood", "Maximum Likelihood", None),
@@ -2932,31 +2940,38 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             crate::rstools::wand_ui(app, ui);
         }
         if action(ui, &t, "Classify", ready && !classified, ready).clicked() {
-            let st = &app.ui.rslab;
-            let out = fresh(app, &format!("{image}_{}", st.method));
-            let mut p = json!({"layer": image, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
-            if st.training_from_map {
-                p["trainingRaster"] = json!(st.training_map);
-            } else {
-                p["training"] = json!(st.training);
-                p["classField"] = json!(st.class_field);
-            }
-            app.ui.rslab.class_map = out.clone();
-            app.ui.rslab.class_map_from = "supervised".into();
-            // Then the classes drawn in the class list's colours (by name).
-            let by_name: serde_json::Map<String, Value> =
-                app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
-            let mut first = makes("raster.classifySupervised", p, &out);
-            first.keep = Some("training");
-            let steps = vec![first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))];
-            let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
-            start_chain(app, tl!("Classifying").to_string(), steps, done);
+            run_supervised(app, &image);
         }
         if let Some(v) = result(app, "training").cloned() {
             training_result(ui, &v);
         }
     });
     accuracy_section(app, ui, &rs, &t);
+}
+
+/// Classifies `image` with the classifier chosen, from the training polygons (or land cover map)
+/// chosen, then draws the classes in the class list's colours.
+pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
+    let bands: Vec<usize> = (1..=band_count(app, image)).collect();
+    let st = &app.ui.rslab;
+    let out = fresh(app, &format!("{image}_{}", st.method));
+    let mut p = json!({"layer": image, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
+    if st.training_from_map {
+        p["trainingRaster"] = json!(st.training_map);
+    } else {
+        p["training"] = json!(st.training);
+        p["classField"] = json!(st.class_field);
+    }
+    app.ui.rslab.class_map = out.clone();
+    app.ui.rslab.class_map_from = "supervised".into();
+    // Then the classes drawn in the class list's colours (by name).
+    let by_name: serde_json::Map<String, Value> =
+        app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
+    let mut first = makes("raster.classifySupervised", p, &out);
+    first.keep = Some("training");
+    let steps = vec![first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))];
+    let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
+    start_chain(app, tl!("Classifying").to_string(), steps, done);
 }
 
 pub(crate) fn training_result(ui: &mut Ui, v: &Value) {

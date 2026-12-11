@@ -69,6 +69,13 @@ enum Sheet {
     More,
     /// The AI Assistant's conversation, or its settings until it is set up.
     Assistant,
+    /// LEE RS Lab's steps for a phone (`rustgis_ui_egui::rslabphone`).
+    RsLab,
+}
+
+/// Raises LEE RS Lab's sheet: for a link that opens the app straight in the lab.
+pub fn open_rs_lab(ctx: &egui::Context) {
+    set_sheet(ctx, Sheet::RsLab);
 }
 
 /// The sheet shown, kept in egui's memory: the interface has no state of its own in the app.
@@ -213,7 +220,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             }
             Sheet::Capture => capture_rows(app, &ctx),
             // As tall as its height, not its rows: the conversation scrolls.
-            Sheet::Assistant | Sheet::None => 0,
+            Sheet::Assistant | Sheet::RsLab | Sheet::None => 0,
         };
         let spacing = ui.spacing().item_spacing.y;
         let groups = if shown == Sheet::More { MORE_GROUPS } else { 0 };
@@ -221,6 +228,8 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         let share = if ctx.egui_wants_keyboard_input() { TYPING_SHARE } else { SHEET_SHARE };
         let height = match shown {
             Sheet::Assistant => ui.available_height() * assistant::height(&ctx).share().max(share),
+            // Half the screen: the map above stays in sight, the cross on it for training.
+            Sheet::RsLab => ui.available_height() * if ctx.egui_wants_keyboard_input() { TYPING_SHARE } else { 0.5 },
             _ => wanted.min(ui.available_height() * share),
         };
         let margin = egui::Margin::symmetric(8, SHEET_MARGIN as i8);
@@ -231,6 +240,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 Sheet::More => more(app, ui, &t),
                 Sheet::Capture => capture(app, ui, &t),
                 Sheet::Assistant => assistant::show(app, ui, &t),
+                Sheet::RsLab => rustgis_ui_egui::rslabphone::sheet(app, ui),
                 Sheet::None => {}
             },
         );
@@ -313,6 +323,13 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             if let Some(snapped) = state.snap {
                 edit::draw_snap(app, &painter, snapped, map.center(), &t);
             }
+            cross(ui.painter(), map.center(), &t);
+        }
+        // Training areas go where the cross is.
+        if shown == Sheet::RsLab
+            && rustgis_ui_egui::rslabphone::wants_cross(app)
+            && let Some((map, _)) = app.map.view_rect
+        {
             cross(ui.painter(), map.center(), &t);
         }
     });
@@ -425,7 +442,7 @@ fn bar_buttons(app: &RustGisApp) -> Vec<Sheet> {
         buttons.push(Sheet::Layers);
     }
     // Add Data has no sheet of its own.
-    buttons.extend([Sheet::None, Sheet::Capture]);
+    buttons.extend([Sheet::None, Sheet::Capture, Sheet::RsLab]);
     if assistant::setup(app) == assistant::Setup::Ready {
         buttons.push(Sheet::Assistant);
     }
@@ -445,6 +462,7 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, shown: Sheet) {
                 Sheet::None => ("add_data", tl!("Add Data")),
                 Sheet::Capture => ("vertices", tl!("Capture")),
                 Sheet::Assistant => ("assistant", tl!("Assistant")),
+                Sheet::RsLab => ("satellite", tl!("RS Lab")),
                 Sheet::More => ("command", tl!("More")),
             };
             let on = button != Sheet::None && shown == button;
@@ -2154,7 +2172,7 @@ mod tests {
     fn every_sheet_draws_for_the_sample_and_for_an_empty_map() {
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
-        for shown in [Sheet::None, Sheet::Layers, Sheet::Capture, Sheet::More, Sheet::Assistant] {
+        for shown in [Sheet::None, Sheet::Layers, Sheet::Capture, Sheet::More, Sheet::Assistant, Sheet::RsLab] {
             frame(&mut app, &ctx, shown);
             assert_eq!(sheet(&ctx), shown);
         }
@@ -2167,6 +2185,35 @@ mod tests {
         }
         assert!(app.session.map().layers.is_empty());
         frame(&mut app, &ctx, Sheet::Layers);
+    }
+
+    /// LEE RS Lab on a phone: every step draws, with no image and with one, and Train adds
+    /// squares of the class chosen where the cross is.
+    #[test]
+    fn rs_lab_sheet_draws_each_step_and_adds_training_at_the_cross() {
+        let ctx = egui::Context::default();
+        let mut app = RustGisApp::with_sample();
+        for step in 0..6 {
+            app.ui.rslab.phone_step = step;
+            frame(&mut app, &ctx, Sheet::RsLab);
+            assert_eq!(sheet(&ctx), Sheet::RsLab);
+        }
+        app.ui.rslab.phone_step = 2;
+        assert!(rustgis_ui_egui::rslabphone::wants_cross(&app));
+        app.ui.rslab.phone_class = 1;
+        let class = app.ui.rslab.class_list[1].name.clone();
+        for _ in 0..3 {
+            rustgis_ui_egui::rslabphone::add_training(&mut app);
+        }
+        let layer = app.session.map().layer_by_name("training").expect("the training layer");
+        let ds = &layer.dataset;
+        assert_eq!(ds.features.len(), 3);
+        let k = ds.fields.iter().position(|f| f.name == "name").expect("its name field");
+        assert_eq!(ds.value(0, k).to_string(), class);
+        for step in 0..6 {
+            app.ui.rslab.phone_step = step;
+            frame(&mut app, &ctx, Sheet::RsLab);
+        }
     }
 
     #[test]

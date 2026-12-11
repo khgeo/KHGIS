@@ -5614,6 +5614,7 @@ dependencies = [
  "rustgis-engine",
  "rustgis-qgis",
  "rustgis-ui-egui",
+ "rustgis-ui-touch",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",

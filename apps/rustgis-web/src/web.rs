@@ -102,6 +102,15 @@ fn worth_logging(metadata: &log::Metadata<'_>) -> bool {
     !tiny_skia || metadata.level() <= log::Level::Error
 }
 
+/// Whether the page is on a phone: a touch screen no wider than a phone held upright or sideways.
+fn phone_screen() -> bool {
+    let Some(w) = web_sys::window() else { return false };
+    let touch = w.navigator().max_touch_points() > 0;
+    let width = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1024.0);
+    let height = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(768.0);
+    touch && width.min(height) <= 600.0
+}
+
 pub fn start() {
     log::set_max_level(log::LevelFilter::Info);
     log::set_boxed_logger(Box::new(Logger(eframe::WebLogger::new(log::LevelFilter::Info)))).ok();
@@ -168,6 +177,16 @@ pub fn start() {
                     };
                     if let Err(e) = app.start(&start) {
                         log::warn!("start-up: {e}");
+                    }
+                    // On a phone (a narrow touch screen), or with `?phone`: KHGIS Lite, the touch
+                    // interface with LEE RS Lab's phone steps (`?lab` opens on them). `?desktop` keeps
+                    // the desktop's; its More › Desktop Interface switches at any time.
+                    if !embedded && (flag(&q, "phone") || flag(&q, "lab") || (!flag(&q, "desktop") && phone_screen())) {
+                        app.chrome = Some(rustgis_ui_touch::chrome);
+                        app.touch = app.chrome;
+                        if flag(&q, "lab") {
+                            rustgis_ui_touch::open_rs_lab(&cc.egui_ctx);
+                        }
                     }
                     // `?gpu` (or `?gpu=0`) turns the GPU map on (off) for this visit.
                     if let Some(v) = param(&q, "gpu").or_else(|| flag(&q, "gpu").then(String::new)) {

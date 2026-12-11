@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 rustgis-ui-egui = { workspace = true }
+# The phone interface, on a phone's screen (`?phone`, `?desktop`).
+rustgis-ui-touch = { workspace = true }
 # The GeoLibre tools, run in the browser by geolibre-rust's WASI runner.
 rustgis-engine = { workspace = true, features = ["geolibre", "qgis"] }
 # QGIS algorithms through a KHGIS QGIS bridge service.

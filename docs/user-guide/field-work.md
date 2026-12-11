@@ -22,12 +22,41 @@ and a bar of large buttons under it.
 | **Add Data** | Opens files with the system's picker (Android's Files, iOS's document picker) |
 | **Capture** | Adds and edits features at the cross in the middle of the map |
 | **Assistant** | The [AI Assistant](assistant.md#on-a-phone), once it is set up |
+| **RS Lab** | [LEE RS Lab on a phone](#lee-rs-lab-on-a-phone): a satellite image, indices, a classification and its comparison, in six steps |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
 heading, tap the map above it, or use Android's Back. Pinch the map to zoom. **Use the Desktop
 Interface**, in the More sheet, brings back the ribbon and panes; **Touch Interface**, on the View
 tab (or Use the Touch Interface in Command Search), returns to the phone's interface.
+
+In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
+600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
+desktop's on a phone. `?lab` opens it on the RS Lab sheet, a link to give students.
+
+## LEE RS Lab on a phone
+
+For students with a phone and no computer, the **RS Lab** sheet does the lab's first class in six
+steps, with buttons a finger can hit. The map stays above the sheet.
+
+1. **Image**: choose the study area (Cambodia, a province, district or commune, the map's view or a
+   layer), the dates and the most cloud, then **Get the Clearest Image**: it searches Sentinel-2,
+   picks the clearest date, masks its clouds and adds it to the map, clipped to the area.
+2. **Look**: true and false colour band combinations, and the indices NDVI, NDWI, MNDWI, NDBI,
+   SAVI and NDMI, each as a layer.
+3. **Train**: tap a class, move the map until the cross is on a place of that class, and tap
+   **Add … Here**: a square of 3 × 3 pixels goes in the *training* layer. Add at least three of each
+   of two classes or more; **Undo** takes the last one off.
+4. **Classify**: Random Forest, Maximum Likelihood, Minimum Distance or k-Nearest Neighbours, with
+   the training accuracy and, with **Class Areas**, each class's area.
+5. **Compare**: the image, NDVI, MNDWI and the class map in views that move together. **Back to One
+   Map** ends it.
+6. **Save**: the map as a picture, the class map as a GeoTIFF, the training areas and the project,
+   to the phone's downloads.
+
+The work runs in the phone's browser, so a phone with 3 GB of memory or more is best; a small area
+(a commune or district) keeps it quick on older phones. The desktop's LEE RS Lab pane has every
+other step and option.
 
 ## Opening data
 

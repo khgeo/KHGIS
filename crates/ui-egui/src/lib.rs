@@ -87,6 +87,7 @@ mod markerimages;
 mod markerpick;
 mod nightsky;
 mod pcpane;
+pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod geelulc;
 mod matchcount;
