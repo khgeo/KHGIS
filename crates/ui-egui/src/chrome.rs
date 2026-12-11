@@ -1950,6 +1950,9 @@ pub fn command_search(app: &mut RustGisApp, ctx: &egui::Context) {
         ui.separator();
         let ql = q.to_lowercase();
         let mut hits: Vec<(String, String, String)> = Vec::new();
+        // The ids whose English name is the query: one typed in English finds its command first
+        // when the interface is in another language too.
+        let mut named: std::collections::HashSet<String> = std::collections::HashSet::new();
         // Geoprocessing tools first when the query names one (a few dozen at most: the GeoLibre
         // suite has a thousand).
         for tool in rustgis_engine::analysis::tools() {
@@ -1992,6 +1995,9 @@ pub fn command_search(app: &mut RustGisApp, ctx: &egui::Context) {
                 && app.session.extensions().blocks(c.id).is_none()
                 && command_matches(c.id, c.label, c.location, &ql)
             {
+                if c.label.to_lowercase() == ql {
+                    named.insert(c.id.to_string());
+                }
                 hits.push((c.id.to_string(), tl!(c.label).to_string(), crate::i18n::location(c.location)));
             }
         }
@@ -2036,6 +2042,9 @@ pub fn command_search(app: &mut RustGisApp, ctx: &egui::Context) {
                 continue;
             }
             if command_matches(id, label, loc, &ql) {
+                if label.to_lowercase() == ql {
+                    named.insert(id.to_string());
+                }
                 hits.push((id.into(), tl!(label).into(), crate::i18n::location(loc)));
             }
         }
@@ -2043,7 +2052,7 @@ pub fn command_search(app: &mut RustGisApp, ctx: &egui::Context) {
         // matched only by its ribbon location ("Annotate" before Original Image Grid). The sort
         // is stable: the rest keep their order.
         if !ql.is_empty() {
-            hits.sort_by_key(|h| h.1.to_lowercase() != ql);
+            hits.sort_by_key(|h| h.1.to_lowercase() != ql && !named.contains(&h.0));
         }
         // The ribbon location is dropped when the palette is too narrow to show it.
         let show_loc = width >= 400.0;
@@ -2414,6 +2423,27 @@ mod tests {
         crate::i18n::set_current(previous);
         assert_eq!(labels, [true; 3]);
         assert!(location, "the Zoom In command is searchable by its translated ribbon location");
+    }
+
+    /// A command's English name typed with the interface in another language (here Spanish; the
+    /// web app starts in Khmer, where the smoke test types "Add Data") runs that command first,
+    /// ahead of others that only contain it.
+    #[test]
+    fn command_search_runs_the_command_named_in_english_in_another_language() {
+        let previous = crate::i18n::current();
+        crate::i18n::set_current(crate::i18n::lang_from_tag("es").unwrap());
+        let mut app = RustGisApp::with_sample();
+        let before = app.session.map().camera;
+        app.ui.command_search = Some("Zoom In".into());
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(800.0, 600.0))
+            .build_ui_state(|ui, app: &mut RustGisApp| command_search(app, ui.ctx()), app);
+        h.run();
+        h.key_press(Key::Enter);
+        h.run();
+        crate::i18n::set_current(previous);
+        assert!(h.state().ui.command_search.is_none());
+        assert_ne!(h.state().session.map().camera, before, "Zoom In ran");
     }
 
     #[test]
