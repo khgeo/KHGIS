@@ -5,7 +5,7 @@
 //! and target of a flow.
 
 // Charts index parallel columns (values, places, colours) by row and node.
-#![expect(clippy::needless_range_loop, reason = "the charts index several parallel columns by row and node")]
+#![allow(clippy::needless_range_loop, reason = "the charts index several parallel columns by row and node")]
 
 mod draw;
 mod flow;
