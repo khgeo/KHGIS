@@ -19,7 +19,7 @@ use crate::RustGisApp;
 pub(crate) const TALL: f32 = 44.0;
 
 /// The courses: id (for `?lab=`) and chip label.
-pub const COURSES: [(&str, &str); 4] = [("carto", "Carto"), ("gis", "GIS"), ("rs", "RS Lab"), ("gee", "GEE")];
+pub const COURSES: [(&str, &str); 5] = [("carto", "Carto"), ("gps", "GPS"), ("gis", "GIS"), ("rs", "RS"), ("gee", "GEE")];
 
 /// The labs' choices and steps; `course` indexes [`COURSES`].
 #[derive(Default)]
@@ -28,6 +28,9 @@ pub struct State {
     pub carto: Carto,
     pub gis: crate::phonegis::State,
     pub gee: crate::phonegee::State,
+    pub gps: crate::phonegps::State,
+    /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
+    pub open_capture: bool,
 }
 
 /// The Cartography lab's choices.
@@ -87,7 +90,11 @@ pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
 
 /// Whether the map's cross is wanted (RS Lab's training areas go where it is).
 pub fn wants_cross(app: &RustGisApp) -> bool {
-    COURSES.get(app.ui.phone.course).is_some_and(|c| c.0 == "rs") && crate::rslabphone::wants_cross(app)
+    match COURSES.get(app.ui.phone.course).map_or("", |c| c.0) {
+        "rs" => crate::rslabphone::wants_cross(app),
+        "gps" => crate::phonegps::wants_cross(app),
+        _ => false,
+    }
 }
 
 /// The Labs sheet: the course chips, then the course's steps.
@@ -98,6 +105,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     }
     ui.separator();
     match COURSES.get(app.ui.phone.course).map_or("carto", |c| c.0) {
+        "gps" => crate::phonegps::sheet(app, ui),
         "gis" => crate::phonegis::sheet(app, ui),
         "rs" => crate::rslabphone::sheet(app, ui),
         "gee" => crate::phonegee::sheet(app, ui),

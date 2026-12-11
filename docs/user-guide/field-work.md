@@ -22,7 +22,7 @@ and a bar of large buttons under it.
 | **Add Data** | Opens files with the system's picker (Android's Files, iOS's document picker) |
 | **Capture** | Adds and edits features at the cross in the middle of the map |
 | **Assistant** | The [AI Assistant](assistant.md#on-a-phone), once it is set up |
-| **Labs** | The courses' labs: [Carto](#cartography-lab), [GIS](#gis-lab), [RS Lab](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger |
+| **Labs** | The courses' labs: [Carto](#cartography-lab), [GPS](#gps-lab), [GIS](#gis-lab), [RS](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
@@ -32,7 +32,7 @@ tab (or Use the Touch Interface in Command Search), returns to the phone's inter
 
 In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
 600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
-desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=carto`, `?lab=gis`, `?lab=rs` or
+desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=carto`, `?lab=gps`, `?lab=gis`, `?lab=rs` or
 `?lab=gee` on one course's lab: links to give students.
 
 ## LEE RS Lab on a phone
@@ -93,6 +93,32 @@ other step and option.
    the legend, scale bar and north arrow or grid, the sources, who made it, at most 7 layers and
    7 classes, layers named for readers, and labels; each item not done says how to do it.
 7. **Save**: the layout as a PDF or a picture, the map as a picture, and the project.
+
+## GPS lab
+
+**GPS** on the Labs sheet, for the Cartography course's field work, surveys and land cover
+validation. In the browser, KHGIS asks for the phone's position when **Start GPS** is tapped
+(allow it when the browser asks; it needs the site's https address). Without a position (a
+computer), the map's cross in the middle stands in.
+
+1. **GPS**: the position in decimal degrees, degrees-minutes-seconds, UTM and MGRS, its accuracy
+   (good under 5 m, fair under 15 m), the GPS height, and the ground's elevation from a 90 m
+   elevation model (**Elevation Here**, through Open-Meteo); **Copy Coordinates**, **Open in Google
+   Maps**, and **Average for 30 Seconds**, a steadier position for the next point.
+2. **Collect**: a point, a line or an area, at the GPS position or the map's cross, with a name,
+   notes and a photo from the phone's camera (kept small, inside the feature). Lines and areas take
+   **Add Vertex** taps, or **Walk it**, a vertex every few metres walked; their length or area shows
+   as they grow. They go in the layers GPS Points, GPS Lines and GPS Areas, with the time,
+   accuracy, coordinates, elevation, length or area. **More** opens Capture, for any layer with its
+   form, editing and recording a track.
+3. **Validate**: land cover validation in the field. **Make Validation Points** picks random points
+   in each class of the RS lab's class map; the lab leads to the nearest one not yet checked (its
+   distance and bearing, with an arrow), and a tap on a class records what is really there. The
+   agreement so far shows as you go, and **Accuracy Report** gives the overall accuracy and kappa.
+4. **Go To**: a place by its coordinates (latitude, longitude; UTM; or MGRS) or at the cross: its
+   distance and bearing from the GPS position, and directions in Google Maps.
+5. **Save**: each GPS layer and the validation points as GeoJSON or KML (with their photos), CSV or a
+   zipped Shapefile, the map and the project.
 
 ## GIS lab
 

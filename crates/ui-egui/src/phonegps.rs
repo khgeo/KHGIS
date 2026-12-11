@@ -1,0 +1,940 @@
+//! The GPS lab on a phone (KHGIS Lite): the phone's position, field data collection (points,
+//! lines and areas with names, notes and photos), land cover validation in the field, going to
+//! a place, and saving what was collected. For the Cartography course's field work and any survey.
+//!
+//! Positions come from the phone (the browser's geolocation, a phone app's GPS) through
+//! `RustGisApp::locate` and `RustGisApp::position`; with none (a computer), the map's cross
+//! stands in. Collected features go in three layers, made the first time they are needed:
+//! GPS Points, GPS Lines and GPS Areas, each with its name, notes, time, accuracy, elevation and
+//! photo.
+
+use egui::{RichText, Ui, Vec2};
+use rustgis_engine::geom::Coord;
+use serde_json::{Value, json};
+
+use crate::phonelabs::{TALL, big, chips, heading, log, note, steps};
+use crate::{RustGisApp, Slot};
+
+const STEPS: [&str; 5] = ["1 GPS", "2 Collect", "3 Validate", "4 Go To", "5 Save"];
+
+/// The layers collected into: kind, layer template, English and Khmer names.
+const LAYERS: [(&str, &str, &str); 3] =
+    [("points", "GPS Points", "ចំណុច GPS"), ("lines", "GPS Lines", "ខ្សែ GPS"), ("polygons", "GPS Areas", "ផ្ទៃ GPS")];
+
+/// The validation points' layer.
+const VALIDATION: &str = "Validation points";
+
+/// How long Average Position collects positions.
+const AVERAGE_SECONDS: f64 = 30.0;
+
+/// The lab's choices and work under way.
+pub struct State {
+    pub step: usize,
+    /// 0 point, 1 line, 2 area.
+    pub kind: usize,
+    /// Where a vertex goes: the phone's position (true) or the map's cross.
+    pub gps: bool,
+    pub name: String,
+    pub notes: String,
+    /// The line or area being collected, in longitude/latitude.
+    pub vertices: Vec<(f64, f64)>,
+    /// Adding a vertex every [`State::every`] metres walked.
+    pub walking: bool,
+    pub every: f64,
+    pub photo: Option<String>,
+    photo_pending: Option<Slot<Result<String, String>>>,
+    /// The DEM's elevation at the position, and where it was asked.
+    pub elevation: Option<(f64, f64, f64)>,
+    elevation_pending: Option<((f64, f64), Slot<Result<Vec<u8>, String>>)>,
+    /// Average Position: when it started and the positions so far; its answer.
+    average: Option<web_time::Instant>,
+    avg_fixes: Vec<(f64, f64)>,
+    /// How many of `RustGisApp::fixes` were taken last frame (the touch interface empties it
+    /// after each frame; a desktop never does).
+    fixes_seen: usize,
+    pub averaged: Option<(f64, f64, usize, f64)>,
+    pub target: Option<(f64, f64, String)>,
+    pub goto_text: String,
+    pub per_class: f64,
+    pub vrow: Option<usize>,
+    pub log: Vec<(bool, String)>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            step: 0,
+            kind: 0,
+            gps: true,
+            name: String::new(),
+            notes: String::new(),
+            vertices: Vec::new(),
+            walking: false,
+            every: 10.0,
+            photo: None,
+            photo_pending: None,
+            elevation: None,
+            elevation_pending: None,
+            average: None,
+            avg_fixes: Vec::new(),
+            fixes_seen: 0,
+            averaged: None,
+            target: None,
+            goto_text: String::new(),
+            per_class: 10.0,
+            vrow: None,
+            log: Vec::new(),
+        }
+    }
+}
+
+fn gps_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
+    &mut app.ui.phone.gps.log
+}
+
+/// Whether the map's cross is wanted: collecting at the cross, or setting a target there.
+pub fn wants_cross(app: &RustGisApp) -> bool {
+    let st = &app.ui.phone.gps;
+    (st.step == 1 && !st.gps) || st.step == 3
+}
+
+/// The phone's position, when it has one.
+fn here(app: &RustGisApp) -> Option<(f64, f64, Option<f64>)> {
+    app.position.map(|f| (f.lon, f.lat, f.accuracy))
+}
+
+/// The map's cross, in longitude/latitude.
+fn cross(app: &RustGisApp) -> Option<(f64, f64)> {
+    let map = app.session.map();
+    map.to_lonlat(map.camera.center).map(|c| (c.x, c.y))
+}
+
+/// Where a new vertex or point goes: the averaged position (when one was just taken), the
+/// phone's, or the cross; with its accuracy.
+fn place(app: &RustGisApp) -> Option<(f64, f64, Option<f64>)> {
+    let st = &app.ui.phone.gps;
+    if !st.gps {
+        return cross(app).map(|(x, y)| (x, y, None));
+    }
+    if let Some((x, y, _, spread)) = st.averaged {
+        return Some((x, y, Some(spread)));
+    }
+    here(app)
+}
+
+pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
+    let mut step = app.ui.phone.gps.step;
+    steps(ui, &STEPS, &mut step);
+    app.ui.phone.gps.step = step;
+    status(app, ui);
+    egui::ScrollArea::vertical().id_salt("phone_gps").auto_shrink([false, true]).show(ui, |ui| {
+        match step {
+            0 => position(app, ui),
+            1 => collect(app, ui),
+            2 => validate(app, ui),
+            3 => goto(app, ui),
+            _ => save(app, ui),
+        }
+        ui.add_space(6.0);
+        log(ui, &app.ui.phone.gps.log);
+    });
+}
+
+/// The GPS line: on or off, and how good the position is.
+fn status(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    ui.horizontal_wrapped(|ui| {
+        let on = app.locate;
+        let label = if on { tl!("GPS On") } else { tl!("Start GPS") };
+        let b = egui::Button::new(RichText::new(label).size(15.0).color(if on { t.accent_text } else { t.text }))
+            .fill(if on { t.checked } else { t.input })
+            .min_size(Vec2::new(TALL * 2.2, TALL - 8.0));
+        if ui.add(b).clicked() {
+            app.locate = !on;
+        }
+        match here(app) {
+            Some((_, _, acc)) => {
+                let (text, colour) = match acc {
+                    Some(a) if a <= 5.0 => (crate::i18n::fmt("±{m} m: good", &[("m", &format!("{a:.0}"))]), t.green),
+                    Some(a) if a <= 15.0 => (crate::i18n::fmt("±{m} m: fair", &[("m", &format!("{a:.0}"))]), t.amber),
+                    Some(a) => (crate::i18n::fmt("±{m} m: poor, wait or go outside", &[("m", &format!("{a:.0}"))]), t.red),
+                    None => (tl!("Position found").to_string(), t.text_dim),
+                };
+                ui.label(RichText::new(format!("● {text}")).size(14.0).color(colour));
+            }
+            None if on => {
+                ui.spinner();
+                ui.label(RichText::new(tl!("Finding the position… (allow it when the browser asks)")).size(13.0).weak());
+            }
+            None => {
+                ui.label(RichText::new(tl!("No GPS: the map's cross is used")).size(13.0).weak());
+            }
+        }
+    });
+}
+
+/// Degrees as degrees, minutes and seconds, with N/S or E/W.
+pub(crate) fn dms(v: f64, lat: bool) -> String {
+    let hemi = match (lat, v >= 0.0) {
+        (true, true) => 'N',
+        (true, false) => 'S',
+        (false, true) => 'E',
+        (false, false) => 'W',
+    };
+    let a = v.abs();
+    let mut d = a.floor();
+    let mut m = ((a - d) * 60.0).floor();
+    let mut s = ((a - d) * 60.0 - m) * 60.0;
+    if s >= 59.995 {
+        s = 0.0;
+        m += 1.0;
+    }
+    if m >= 60.0 {
+        m = 0.0;
+        d += 1.0;
+    }
+    format!("{d:.0}°{m:02.0}′{s:05.2}″{hemi}")
+}
+
+fn position(app: &mut RustGisApp, ui: &mut Ui) {
+    let Some((lon, lat, acc)) = here(app).or_else(|| cross(app).map(|(x, y)| (x, y, None))) else { return };
+    heading(ui, if here(app).is_some() { tl!("My position") } else { tl!("The map's cross") });
+    let c = Coord::new(lon, lat);
+    let rows: Vec<(&str, String)> = vec![
+        (tl!("Latitude"), format!("{lat:.6}°")),
+        (tl!("Longitude"), format!("{lon:.6}°")),
+        (tl!("Degrees, minutes, seconds"), format!("{} {}", dms(lat, true), dms(lon, false))),
+        ("UTM", rustgis_engine::geom::utm::format_utm(c).unwrap_or_default()),
+        ("MGRS", rustgis_engine::geom::utm::format_mgrs(c).unwrap_or_default()),
+    ];
+    egui::Grid::new("phone_gps_pos").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+        for (label, value) in rows {
+            ui.label(RichText::new(label).size(14.0).weak());
+            ui.label(RichText::new(value).size(15.0).strong());
+            ui.end_row();
+        }
+        if let Some(a) = acc {
+            ui.label(RichText::new(tl!("Accuracy")).size(14.0).weak());
+            ui.label(RichText::new(format!("± {a:.1} m")).size(15.0).strong());
+            ui.end_row();
+        }
+        if let Some((h, ha)) = app.altitude.filter(|_| here(app).is_some()) {
+            ui.label(RichText::new(tl!("GPS height")).size(14.0).weak());
+            let pm = ha.map(|a| format!(" ± {a:.0}")).unwrap_or_default();
+            ui.label(RichText::new(format!("{h:.0}{pm} m")).size(15.0).strong());
+            ui.end_row();
+        }
+        if let Some((x, y, e)) = app.ui.phone.gps.elevation
+            && (x - lon).abs() < 0.002
+            && (y - lat).abs() < 0.002
+        {
+            ui.label(RichText::new(tl!("Ground elevation (DEM)")).size(14.0).weak());
+            ui.label(RichText::new(format!("{e:.0} m")).size(15.0).strong());
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        let w = Vec2::new(TALL * 3.2, TALL - 6.0);
+        if ui.add(egui::Button::new(tl!("Go to My Position")).min_size(w)).clicked() {
+            zoom_to(app, lon, lat, 0.004);
+        }
+        if ui.add(egui::Button::new(tl!("Elevation Here")).min_size(w)).clicked() {
+            ask_elevation(app, lon, lat);
+        }
+        if ui.add(egui::Button::new(tl!("Copy Coordinates")).min_size(w)).clicked() {
+            ui.ctx().copy_text(format!("{lat:.6}, {lon:.6}"));
+            app.ui.phone.gps.log.push((true, tl!("The coordinates are copied.").to_string()));
+        }
+        if ui.add(egui::Button::new(tl!("Open in Google Maps")).min_size(w)).clicked() {
+            app.ui.open_url = Some(format!("https://www.google.com/maps/search/?api=1&query={lat:.6},{lon:.6}"));
+        }
+    });
+    heading(ui, tl!("Average position"));
+    note(
+        ui,
+        tl!(
+            "Stand still: KHGIS averages the phone's positions for 30 seconds, a steadier place than one reading. The next point collected uses it."
+        ),
+    );
+    match (app.ui.phone.gps.average, app.ui.phone.gps.averaged) {
+        (Some(since), _) => {
+            let left = (AVERAGE_SECONDS - since.elapsed().as_secs_f64()).max(0.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(crate::i18n::fmt("Averaging… {s} s left", &[("s", &format!("{left:.0}"))]));
+            });
+        }
+        (None, Some((x, y, n, spread))) => {
+            note(
+                ui,
+                &crate::i18n::fmt(
+                    "Averaged {n} positions: {lat}, {lon} (spread ± {m} m)",
+                    &[("n", &n.to_string()), ("lat", &format!("{y:.6}")), ("lon", &format!("{x:.6}")), ("m", &format!("{spread:.1}"))],
+                ),
+            );
+            if big(ui, tl!("Forget the Average"), false, true) {
+                app.ui.phone.gps.averaged = None;
+            }
+        }
+        (None, None) => {
+            if big(ui, tl!("Average for 30 Seconds"), false, app.locate) {
+                app.ui.phone.gps.average = Some(web_time::Instant::now());
+                app.ui.phone.gps.avg_fixes.clear();
+            }
+        }
+    }
+}
+
+fn zoom_to(app: &mut RustGisApp, lon: f64, lat: f64, d: f64) {
+    let _ = app.run("map.zoomToExtent", json!({"extent": [lon - d, lat - d, lon + d, lat + d]}));
+    app.map.invalidate();
+}
+
+/// Asks Open-Meteo's elevation service (Copernicus 90 m DEM) for the ground's height.
+fn ask_elevation(app: &mut RustGisApp, lon: f64, lat: f64) {
+    let url = format!("https://api.open-meteo.com/v1/elevation?latitude={lat:.6}&longitude={lon:.6}");
+    let slot: Slot<Result<Vec<u8>, String>> = Default::default();
+    match &app.services.fetch {
+        Some(fetch) => fetch(&url, slot.clone()),
+        None => {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let out = slot.clone();
+                crate::work_off_frame("khgis-elevation", &slot, move || {
+                    let req = rustgis_assistant::HttpRequest { method: "GET", url, headers: Vec::new(), body: None };
+                    let r = rustgis_assistant::http::send_timeout(&req, std::time::Duration::from_secs(30))
+                        .map(|r| r.body)
+                        .map_err(|e| e.to_string());
+                    *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                });
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err("no network here".into()));
+            }
+        }
+    }
+    app.ui.phone.gps.elevation_pending = Some(((lon, lat), slot));
+}
+
+/// The elevation in Open-Meteo's answer.
+pub(crate) fn elevation_in(body: &[u8]) -> Option<f64> {
+    let v: Value = serde_json::from_slice(body).ok()?;
+    v["elevation"].as_array()?.first()?.as_f64().filter(|e| e.is_finite())
+}
+
+/// Lands answers and follows the walk, every frame.
+pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
+    let st = &mut app.ui.phone.gps;
+    let elevation =
+        st.elevation_pending.as_ref().and_then(|(at, slot)| slot.lock().unwrap_or_else(|e| e.into_inner()).take().map(|r| (*at, r)));
+    if let Some((at, r)) = elevation {
+        st.elevation_pending = None;
+        match r.ok().and_then(|b| elevation_in(&b)) {
+            Some(e) => {
+                st.elevation = Some((at.0, at.1, e));
+                st.log.push((true, crate::i18n::fmt("Ground elevation: {m} m", &[("m", &format!("{e:.0}"))])));
+            }
+            None => st.log.push((false, tl!("The elevation service didn't answer: check the internet connection.").to_string())),
+        }
+        ctx.request_repaint();
+    }
+    let photo = st.photo_pending.as_ref().and_then(|slot| slot.lock().unwrap_or_else(|e| e.into_inner()).take());
+    if let Some(r) = photo {
+        st.photo_pending = None;
+        match r {
+            Ok(url) => {
+                st.photo = Some(url);
+                st.log.push((true, tl!("Photo taken: it goes with the next feature added.").to_string()));
+            }
+            Err(e) => st.log.push((false, e)),
+        }
+    }
+    // The positions that came since the last frame.
+    let from = if app.fixes.len() < st.fixes_seen { 0 } else { st.fixes_seen };
+    st.fixes_seen = app.fixes.len();
+    if st.average.is_some() {
+        st.avg_fixes.extend(app.fixes.iter().skip(from).map(|f| (f.lon, f.lat)));
+    }
+    if let Some(since) = st.average {
+        if since.elapsed().as_secs_f64() >= AVERAGE_SECONDS {
+            st.average = None;
+            let fixes = std::mem::take(&mut st.avg_fixes);
+            match average(&fixes) {
+                Some(a) => st.averaged = Some(a),
+                None => st.log.push((false, tl!("No position arrived while averaging: is the GPS on?").to_string())),
+            }
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+    }
+    // Walking a line or area: a vertex every so many metres.
+    let st = &app.ui.phone.gps;
+    if st.walking
+        && st.step == 1
+        && let Some((x, y, _)) = here(app)
+    {
+        let far = st
+            .vertices
+            .last()
+            .is_none_or(|&(px, py)| rustgis_engine::geom::wgs84_distance_m(Coord::new(px, py), Coord::new(x, y)) >= st.every);
+        if far {
+            app.ui.phone.gps.vertices.push((x, y));
+        }
+    }
+}
+
+/// The mean of positions in longitude/latitude, their count and their spread (the root mean
+/// square distance from the mean, in metres).
+pub(crate) fn average(fixes: &[(f64, f64)]) -> Option<(f64, f64, usize, f64)> {
+    if fixes.is_empty() {
+        return None;
+    }
+    let n = fixes.len() as f64;
+    let (x, y) = fixes.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
+    let (x, y) = (x / n, y / n);
+    let m = Coord::new(x, y);
+    let var = fixes.iter().map(|&(a, b)| rustgis_engine::geom::wgs84_distance_m(m, Coord::new(a, b)).powi(2)).sum::<f64>() / n;
+    Some((x, y, fixes.len(), var.sqrt()))
+}
+
+/// The layer a kind collects into, made (with its fields) when it isn't on the map.
+fn ensure_layer(app: &mut RustGisApp, kind: usize) -> Option<String> {
+    let (template, en, km) = *LAYERS.get(kind)?;
+    let name = if crate::khdata::khmer() { km } else { en };
+    if app.session.map().layer_by_name(name).is_none() {
+        app.run("layer.template", json!({"template": template, "name": name})).map_err(|e| app.ui.phone.gps.log.push((false, e))).ok()?;
+        let mut fields = vec![("time", "text"), ("accuracy_m", "double"), ("photo", "text")];
+        if kind == 0 {
+            fields.splice(1..1, [("lon", "double"), ("lat", "double"), ("elevation_m", "double")]);
+        } else {
+            fields.push(if kind == 1 { ("length_m", "double") } else { ("area_ha", "double") });
+        }
+        for (f, ty) in fields {
+            let _ = app.run("edit.addField", json!({"layer": name, "name": f, "type": ty}));
+        }
+    }
+    if !app.session.map().editing.settings.enabled {
+        let _ = app.run("edit.enable", json!({"on": true}));
+    }
+    Some(name.to_string())
+}
+
+/// Now, as people write it: 2026-12-11 14:05.
+fn now_text() -> String {
+    let ms = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) + 7 * 3600;
+    let days = ms.div_euclid(86_400);
+    let secs = ms.rem_euclid(86_400);
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", secs / 3600, secs % 3600 / 60)
+}
+
+/// The calendar day of a count of days since 1970-01-01 (Howard Hinnant's algorithm).
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+const KINDS: [&str; 3] = ["Point", "Line", "Area"];
+
+fn collect(app: &mut RustGisApp, ui: &mut Ui) {
+    let kinds: Vec<(usize, &str)> = KINDS.iter().enumerate().map(|(i, k)| (i, tl!(k))).collect();
+    if let Some(k) = chips(ui, &kinds, app.ui.phone.gps.kind, false)
+        && k != app.ui.phone.gps.kind
+    {
+        app.ui.phone.gps.kind = k;
+        app.ui.phone.gps.vertices.clear();
+        app.ui.phone.gps.walking = false;
+    }
+    let sources = [(true, tl!("At my GPS position")), (false, tl!("At the map's cross"))];
+    if let Some(g) = chips(ui, &sources, app.ui.phone.gps.gps, false) {
+        app.ui.phone.gps.gps = g;
+    }
+    if app.ui.phone.gps.gps && here(app).is_none() {
+        note(ui, tl!("Start GPS above, or collect at the map's cross (move the map under it)."));
+    }
+    let st = &mut app.ui.phone.gps;
+    let w = ui.available_width().min(360.0);
+    ui.add(egui::TextEdit::singleline(&mut st.name).desired_width(w).hint_text(tl!("Name (e.g. school, rice field, well)")));
+    ui.add(egui::TextEdit::multiline(&mut st.notes).desired_rows(2).desired_width(w).hint_text(tl!("Notes")));
+    ui.horizontal_wrapped(|ui| {
+        let can = app.services.pick_photo.is_some() && app.ui.phone.gps.photo_pending.is_none();
+        if ui.add_enabled(can, egui::Button::new(tl!("📷 Take Photo")).min_size(Vec2::new(TALL * 3.0, TALL - 6.0))).clicked()
+            && let Some(pick) = &app.services.pick_photo
+        {
+            let slot: Slot<Result<String, String>> = Default::default();
+            pick(slot.clone());
+            app.ui.phone.gps.photo_pending = Some(slot);
+        }
+        if app.ui.phone.gps.photo.is_some() {
+            ui.label(RichText::new(tl!("✓ Photo ready")).size(14.0));
+            if ui.small_button("✕").clicked() {
+                app.ui.phone.gps.photo = None;
+            }
+        }
+    });
+    let kind = app.ui.phone.gps.kind;
+    let at = place(app);
+    if kind == 0 {
+        if big(ui, tl!("Add Point"), true, at.is_some()) {
+            add_point(app);
+        }
+    } else {
+        let n = app.ui.phone.gps.vertices.len();
+        let pts: Vec<Coord> = app.ui.phone.gps.vertices.iter().map(|&(x, y)| Coord::new(x, y)).collect();
+        let measure = if kind == 1 {
+            crate::i18n::fmt(
+                "{n} vertices, {m} m long",
+                &[("n", &n.to_string()), ("m", &format!("{:.0}", rustgis_engine::geom::wgs84_length_m(&pts)))],
+            )
+        } else {
+            let mut ring = pts.clone();
+            if let Some(&first) = ring.first() {
+                ring.push(first);
+            }
+            let area = if n >= 3 { rustgis_engine::geom::wgs84_ring_perimeter_area_m2(&ring).1.abs() / 1e4 } else { 0.0 };
+            crate::i18n::fmt("{n} vertices, {ha} ha", &[("n", &n.to_string()), ("ha", &format!("{area:.3}"))])
+        };
+        heading(ui, &measure);
+        ui.horizontal_wrapped(|ui| {
+            let s = Vec2::new(TALL * 2.6, TALL);
+            if ui.add_enabled(at.is_some(), egui::Button::new(RichText::new(tl!("Add Vertex")).size(15.0)).min_size(s)).clicked()
+                && let Some((x, y, _)) = at
+            {
+                app.ui.phone.gps.vertices.push((x, y));
+            }
+            if ui.add_enabled(n > 0, egui::Button::new(tl!("Undo Vertex")).min_size(s)).clicked() {
+                app.ui.phone.gps.vertices.pop();
+            }
+        });
+        let st = &mut app.ui.phone.gps;
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut st.walking, RichText::new(tl!("Walk it: a vertex every")).size(14.0));
+            ui.add(egui::Slider::new(&mut st.every, 2.0..=50.0).suffix(" m").integer());
+        });
+        if st.walking && !app.locate {
+            app.locate = true;
+        }
+        let enough = if kind == 1 { n >= 2 } else { n >= 3 };
+        let label = if kind == 1 { tl!("Finish the Line") } else { tl!("Finish the Area") };
+        if big(ui, label, true, enough) {
+            finish(app);
+        }
+    }
+    ui.add_space(4.0);
+    for (i, (_, en, km)) in LAYERS.iter().enumerate() {
+        let name = if crate::khdata::khmer() { km } else { en };
+        if let Some(l) = app.session.map().layer_by_name(name) {
+            let n = l.dataset.features.len();
+            if n > 0 {
+                note(ui, &format!("{name}: {n}"));
+            }
+            let _ = i;
+        }
+    }
+    ui.add_space(4.0);
+    if big(ui, tl!("More: Any Layer, Forms, Tracks"), false, true) {
+        app.ui.phone.open_capture = true;
+    }
+    note(ui, tl!("Capture adds to any layer with its form, moves and deletes features, and records a track of where you walk."));
+}
+
+/// The attributes every collected feature has.
+fn attributes(app: &RustGisApp, acc: Option<f64>) -> serde_json::Map<String, Value> {
+    let st = &app.ui.phone.gps;
+    let mut a = serde_json::Map::new();
+    a.insert("name".into(), json!(st.name.trim()));
+    a.insert("notes".into(), json!(st.notes.trim()));
+    a.insert("time".into(), json!(now_text()));
+    if let Some(acc) = acc {
+        a.insert("accuracy_m".into(), json!((acc * 10.0).round() / 10.0));
+    }
+    if let Some(p) = &st.photo {
+        a.insert("photo".into(), json!(p));
+    }
+    a
+}
+
+fn add_point(app: &mut RustGisApp) {
+    let Some((x, y, acc)) = place(app) else { return };
+    let Some(layer) = ensure_layer(app, 0) else { return };
+    let mut a = attributes(app, acc);
+    a.insert("lon".into(), json!((x * 1e7).round() / 1e7));
+    a.insert("lat".into(), json!((y * 1e7).round() / 1e7));
+    if let Some((ex, ey, e)) = app.ui.phone.gps.elevation
+        && (ex - x).abs() < 0.002
+        && (ey - y).abs() < 0.002
+    {
+        a.insert("elevation_m".into(), json!(e.round()));
+    }
+    let geometry = json!({"type": "Point", "coordinates": [x, y]});
+    if crate::phonelabs::run(app, gps_log, "edit.addFeature", json!({"layer": layer, "geometry": geometry, "attributes": a})).is_some() {
+        let st = &mut app.ui.phone.gps;
+        st.log.push((true, crate::i18n::fmt("Point added to {layer}.", &[("layer", &layer)])));
+        st.photo = None;
+        st.averaged = None;
+        st.name.clear();
+        st.notes.clear();
+    }
+}
+
+fn finish(app: &mut RustGisApp) {
+    let kind = app.ui.phone.gps.kind;
+    let Some(layer) = ensure_layer(app, kind) else { return };
+    let pts: Vec<[f64; 2]> = app.ui.phone.gps.vertices.iter().map(|&(x, y)| [x, y]).collect();
+    let coords: Vec<Coord> = pts.iter().map(|p| Coord::new(p[0], p[1])).collect();
+    let acc = here(app).and_then(|h| h.2);
+    let mut a = attributes(app, acc);
+    let geometry = if kind == 1 {
+        a.insert("length_m".into(), json!(rustgis_engine::geom::wgs84_length_m(&coords).round()));
+        json!({"type": "LineString", "coordinates": pts})
+    } else {
+        let mut ring = pts.clone();
+        if let Some(&first) = ring.first() {
+            ring.push(first);
+        }
+        let ring_c: Vec<Coord> = ring.iter().map(|p| Coord::new(p[0], p[1])).collect();
+        let ha = rustgis_engine::geom::wgs84_ring_perimeter_area_m2(&ring_c).1.abs() / 1e4;
+        a.insert("area_ha".into(), json!((ha * 1e4).round() / 1e4));
+        json!({"type": "Polygon", "coordinates": [ring]})
+    };
+    if crate::phonelabs::run(app, gps_log, "edit.addFeature", json!({"layer": layer, "geometry": geometry, "attributes": a})).is_some() {
+        let st = &mut app.ui.phone.gps;
+        st.log.push((true, crate::i18n::fmt("Added to {layer}.", &[("layer", &layer)])));
+        st.vertices.clear();
+        st.walking = false;
+        st.photo = None;
+        st.name.clear();
+        st.notes.clear();
+    }
+}
+
+/// The validation points: (row, id, map class, reference class, lon, lat).
+fn validation_rows(app: &RustGisApp) -> Vec<(usize, String, String, String, f64, f64)> {
+    let Some(l) = app.session.map().layer_by_name(VALIDATION) else { return Vec::new() };
+    let ds = &l.dataset;
+    let k = |n: &str| ds.fields.iter().position(|f| f.name == n);
+    let (Some(id), Some(map), Some(rf)) = (k("id"), k("map_class"), k("ref_class")) else { return Vec::new() };
+    (0..ds.features.len())
+        .filter_map(|r| {
+            let g = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.get(r)?.geometry.as_ref())?;
+            let c = g.extent().center();
+            Some((r, ds.value(r, id).to_string(), ds.value(r, map).to_string(), ds.value(r, rf).to_string(), c.x, c.y))
+        })
+        .collect()
+}
+
+fn validate(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        tl!(
+            "Check a land cover map on the ground: KHGIS picks random points in each class; go to each, look, and record what is really there. The map's accuracy follows."
+        ),
+    );
+    let class_map = app.ui.rslab.class_map.clone();
+    let has_map = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    if !has_map {
+        note(ui, tl!("First make a class map in the RS lab (4 Classify), or with Land cover in GEE downloaded as a GeoTIFF."));
+    }
+    let rows = validation_rows(app);
+    if rows.is_empty() {
+        let st = &mut app.ui.phone.gps;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tl!("Points per class")).size(15.0));
+            ui.add(egui::Slider::new(&mut st.per_class, 3.0..=50.0).integer());
+        });
+        if big(ui, tl!("Make Validation Points"), true, has_map) {
+            let p = json!({"layer": class_map, "perClass": app.ui.phone.gps.per_class.round() as u64, "name": VALIDATION});
+            if crate::phonelabs::run(app, gps_log, "raster.samplePoints", p).is_some() {
+                let _ = app.run("layer.symbology", json!({"layer": VALIDATION, "type": "unique", "field": "map_class"}));
+                app.ui.phone.gps.log.push((true, tl!("Validation points made: go to each one.").to_string()));
+            }
+        }
+        return;
+    }
+    let done = rows.iter().filter(|r| !r.3.trim().is_empty()).count();
+    heading(ui, &crate::i18n::fmt("{done} of {n} points checked", &[("done", &done.to_string()), ("n", &rows.len().to_string())]));
+    // The point to check: the one picked, else the nearest not yet checked.
+    let from = place(app).map(|(x, y, _)| (x, y)).or_else(|| cross(app));
+    let current = app
+        .ui
+        .phone
+        .gps
+        .vrow
+        .and_then(|r| rows.iter().find(|x| x.0 == r))
+        .or_else(|| {
+            let todo = rows.iter().filter(|r| r.3.trim().is_empty());
+            match from {
+                Some((x, y)) => todo.min_by(|a, b| {
+                    let da = rustgis_engine::geom::wgs84_distance_m(Coord::new(x, y), Coord::new(a.4, a.5));
+                    let db = rustgis_engine::geom::wgs84_distance_m(Coord::new(x, y), Coord::new(b.4, b.5));
+                    da.total_cmp(&db)
+                }),
+                None => todo.min_by_key(|r| r.0),
+            }
+        })
+        .cloned();
+    if let Some((row, id, map_class, refc, x, y)) = current {
+        ui.label(
+            RichText::new(crate::i18n::fmt("Point {id}: the map says {class}", &[("id", &id), ("class", &map_class)])).size(16.0).strong(),
+        );
+        if !refc.trim().is_empty() {
+            note(ui, &crate::i18n::fmt("Recorded: {class}", &[("class", &refc)]));
+        }
+        if let Some((fx, fy)) = from {
+            direction(ui, (fx, fy), (x, y));
+        }
+        ui.horizontal_wrapped(|ui| {
+            let s = Vec2::new(TALL * 2.6, TALL - 6.0);
+            if ui.add(egui::Button::new(tl!("Show on Map")).min_size(s)).clicked() {
+                zoom_to(app, x, y, 0.003);
+            }
+            if ui.add(egui::Button::new(tl!("Skip")).min_size(s)).clicked() {
+                let next = rows.iter().filter(|r| r.3.trim().is_empty() && r.0 > row).map(|r| r.0).next();
+                app.ui.phone.gps.vrow = next.or_else(|| rows.iter().find(|r| r.3.trim().is_empty() && r.0 != row).map(|r| r.0));
+            }
+        });
+        heading(ui, tl!("What is really there?"));
+        let classes: Vec<String> = app.ui.rslab.class_list.iter().map(|c| c.name.clone()).collect();
+        let mut names: Vec<String> = classes;
+        for r in &rows {
+            if !names.contains(&r.2) && !r.2.is_empty() {
+                names.push(r.2.clone());
+            }
+        }
+        let items: Vec<(usize, &str)> = names.iter().enumerate().map(|(i, n)| (i, tl_raw!(n.as_str()))).collect();
+        if let Some(i) = chips(ui, &items, usize::MAX, false)
+            && let Some(class) = names.get(i)
+        {
+            if !app.session.map().editing.settings.enabled {
+                let _ = app.run("edit.enable", json!({"on": true}));
+            }
+            let p = json!({"layer": VALIDATION, "row": row, "field": "ref_class", "value": class});
+            if crate::phonelabs::run(app, gps_log, "edit.setValue", p).is_some() {
+                let agree = class == &map_class;
+                app.ui.phone.gps.log.push((
+                    agree,
+                    if agree {
+                        crate::i18n::fmt("Point {id}: {class}, as the map says.", &[("id", &id), ("class", class)])
+                    } else {
+                        crate::i18n::fmt("Point {id}: {class}, the map says {map}.", &[("id", &id), ("class", class), ("map", &map_class)])
+                    },
+                ));
+                app.ui.phone.gps.vrow = None;
+            }
+        }
+    } else {
+        note(ui, tl!("Every point is checked."));
+    }
+    if done > 0 {
+        let agree = rows.iter().filter(|r| !r.3.trim().is_empty() && r.3 == r.2).count();
+        heading(
+            ui,
+            &crate::i18n::fmt(
+                "Agreement so far: {p}% of {n}",
+                &[("p", &format!("{:.0}", 100.0 * agree as f64 / done as f64)), ("n", &done.to_string())],
+            ),
+        );
+        if has_map && big(ui, tl!("Accuracy Report"), false, true) {
+            let p = json!({"layer": class_map, "reference": VALIDATION, "classField": "ref_class"});
+            if let Some(v) = crate::phonelabs::run(app, gps_log, "raster.accuracy", p) {
+                let line = crate::i18n::fmt(
+                    "Overall accuracy {oa}%, kappa {k}",
+                    &[
+                        ("oa", &format!("{:.1}", v["overall"].as_f64().unwrap_or(0.0) * 100.0)),
+                        ("k", &format!("{:.3}", v["kappa"].as_f64().unwrap_or(0.0))),
+                    ],
+                );
+                app.ui.phone.gps.log.push((true, line));
+            }
+        }
+    }
+}
+
+/// Distance and direction from `from` to `to`: metres or km, the compass bearing, and an arrow
+/// (north up, as the map is).
+fn direction(ui: &mut Ui, from: (f64, f64), to: (f64, f64)) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let (d, az, _) = rustgis_engine::geom::wgs84_inverse(Coord::new(from.0, from.1), Coord::new(to.0, to.1));
+    if !d.is_finite() {
+        return;
+    }
+    let az = (az + 360.0) % 360.0;
+    let dist = if d >= 1000.0 { format!("{:.2} km", d / 1000.0) } else { format!("{d:.0} m") };
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(56.0), egui::Sense::hover());
+        let c = r.center();
+        ui.painter().circle_stroke(c, 26.0, egui::Stroke::new(1.5, t.border));
+        ui.painter().text(egui::pos2(c.x, r.top() + 2.0), egui::Align2::CENTER_TOP, "N", egui::FontId::proportional(10.0), t.text_dim);
+        let a = (az as f32).to_radians();
+        let dir = Vec2::new(a.sin(), -a.cos());
+        let tip = c + dir * 22.0;
+        let tail = c - dir * 14.0;
+        let side = Vec2::new(-dir.y, dir.x) * 7.0;
+        ui.painter().line_segment([tail, tip], egui::Stroke::new(3.0, t.accent));
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![tip, tip - dir * 10.0 + side, tip - dir * 10.0 - side],
+            t.accent,
+            egui::Stroke::NONE,
+        ));
+        ui.vertical(|ui| {
+            let arrived = d < 10.0;
+            let head = if arrived { tl!("You are there").to_string() } else { dist };
+            ui.label(RichText::new(head).size(20.0).strong().color(if arrived { t.green } else { t.text }));
+            ui.label(
+                RichText::new(crate::i18n::fmt("Bearing {deg}° ({dir})", &[("deg", &format!("{az:.0}")), ("dir", compass(az))])).size(14.0),
+            );
+        });
+    });
+}
+
+/// The compass point of a bearing.
+pub(crate) fn compass(az: f64) -> &'static str {
+    const POINTS: [&str; 8] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    POINTS[(((az % 360.0 + 360.0) % 360.0 + 22.5) / 45.0) as usize % 8]
+}
+
+/// "lat, lon" in degrees (either order of N/S/E/W letters aside), or a UTM or MGRS reference.
+pub(crate) fn parse_place(text: &str) -> Option<(f64, f64)> {
+    let t = text.trim();
+    let nums: Vec<f64> =
+        t.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).filter_map(|s| s.parse().ok()).collect();
+    if nums.len() == 2 && t.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).count() == 2 {
+        let (lat, lon) = (nums[0], nums[1]);
+        if (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon) {
+            return Some((lon, lat));
+        }
+    }
+    if let Ok(c) = rustgis_engine::geom::utm::parse_utm(t) {
+        return Some((c.x, c.y));
+    }
+    if let Ok(c) = rustgis_engine::geom::utm::parse_mgrs(t).and_then(|m| m.centre()) {
+        return Some((c.x, c.y));
+    }
+    None
+}
+
+fn goto(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        tl!(
+            "Type a place's coordinates (latitude, longitude, as 11.5564, 104.9282; or UTM, or MGRS), or move the map so the cross is on it."
+        ),
+    );
+    let st = &mut app.ui.phone.gps;
+    ui.add(egui::TextEdit::singleline(&mut st.goto_text).desired_width(ui.available_width().min(360.0)).hint_text("11.5564, 104.9282"));
+    ui.horizontal_wrapped(|ui| {
+        let s = Vec2::new(TALL * 3.2, TALL - 4.0);
+        let parsed = parse_place(&app.ui.phone.gps.goto_text);
+        if ui.add_enabled(parsed.is_some(), egui::Button::new(tl!("Go to These Coordinates")).min_size(s)).clicked()
+            && let Some((x, y)) = parsed
+        {
+            app.ui.phone.gps.target = Some((x, y, app.ui.phone.gps.goto_text.trim().to_string()));
+            zoom_to(app, x, y, 0.004);
+        }
+        if ui.add(egui::Button::new(tl!("Target at the Cross")).min_size(s)).clicked()
+            && let Some((x, y)) = cross(app)
+        {
+            app.ui.phone.gps.target = Some((x, y, format!("{y:.6}, {x:.6}")));
+        }
+    });
+    if !app.ui.phone.gps.goto_text.trim().is_empty() && parse_place(&app.ui.phone.gps.goto_text).is_none() {
+        note(ui, tl!("Not coordinates KHGIS can read."));
+    }
+    let Some((x, y, label)) = app.ui.phone.gps.target.clone() else { return };
+    heading(ui, &crate::i18n::fmt("Target: {place}", &[("place", &label)]));
+    match here(app) {
+        Some((hx, hy, _)) => direction(ui, (hx, hy), (x, y)),
+        None => note(ui, tl!("Start GPS to see how far it is and which way to go.")),
+    }
+    ui.horizontal_wrapped(|ui| {
+        let s = Vec2::new(TALL * 3.0, TALL - 6.0);
+        if ui.add(egui::Button::new(tl!("Show on Map")).min_size(s)).clicked() {
+            zoom_to(app, x, y, 0.004);
+        }
+        if ui.add(egui::Button::new(tl!("Directions (Google Maps)")).min_size(s)).clicked() {
+            app.ui.open_url = Some(format!("https://www.google.com/maps/dir/?api=1&destination={y:.6},{x:.6}"));
+        }
+        if ui.add(egui::Button::new(tl!("Clear Target")).min_size(s)).clicked() {
+            app.ui.phone.gps.target = None;
+        }
+    });
+}
+
+fn save(app: &mut RustGisApp, ui: &mut Ui) {
+    note(ui, tl!("Saved to the phone's downloads. GeoJSON and KML keep the photos inside; KML opens in Google Earth; CSV opens in Excel."));
+    let mut names: Vec<String> =
+        LAYERS.iter().map(|(_, en, km)| if crate::khdata::khmer() { km.to_string() } else { en.to_string() }).collect();
+    names.push(VALIDATION.into());
+    for name in names {
+        let Some(n) = app.session.map().layer_by_name(&name).map(|l| l.dataset.features.len()) else { continue };
+        heading(ui, &format!("{name} ({n})"));
+        let formats = [("geojson", "GeoJSON"), ("kml", "KML"), ("csv", "CSV"), ("shp", "Shapefile (zip)")];
+        if let Some(f) = chips(ui, &formats, "", false) {
+            crate::phonelabs::run(app, gps_log, "ui.exportLayer", json!({"layer": name, "format": f}));
+        }
+    }
+    crate::phonelabs::save_common(app, ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coordinates_read_and_written() {
+        assert_eq!(dms(11.5564, true), "11°33′23.04″N");
+        assert_eq!(dms(-0.5, false), "0°30′00.00″W");
+        assert_eq!(parse_place("11.5564, 104.9282"), Some((104.9282, 11.5564)));
+        assert_eq!(parse_place("11.5564 104.9282"), Some((104.9282, 11.5564)));
+        assert!(parse_place("48P 492000 1277000").is_some());
+        assert_eq!(parse_place("hello"), None);
+        assert_eq!(parse_place("100, 200"), None);
+        assert_eq!(compass(0.0), "N");
+        assert_eq!(compass(350.0), "N");
+        assert_eq!(compass(135.0), "SE");
+        assert_eq!(civil(20_433), (2025, 12, 11));
+    }
+
+    #[test]
+    fn averaging_positions() {
+        assert!(average(&[]).is_none());
+        let (x, y, n, spread) = average(&[(104.0, 11.0), (104.0002, 11.0), (104.0001, 11.0)]).unwrap();
+        assert_eq!(n, 3);
+        assert!((x - 104.0001).abs() < 1e-9 && (y - 11.0).abs() < 1e-12);
+        assert!(spread > 5.0 && spread < 30.0, "{spread}");
+        assert_eq!(elevation_in(br#"{"elevation":[12.0]}"#), Some(12.0));
+        assert_eq!(elevation_in(b"oops"), None);
+    }
+
+    #[test]
+    fn collecting_points_lines_and_areas() {
+        let mut app = RustGisApp::with_sample();
+        app.ui.phone.gps.gps = false;
+        app.ui.phone.gps.name = "Well".into();
+        add_point(&mut app);
+        let l = app.session.map().layer_by_name("GPS Points").expect("the points layer");
+        assert_eq!(l.dataset.features.len(), 1);
+        let k = l.dataset.fields.iter().position(|f| f.name == "name").unwrap();
+        assert_eq!(l.dataset.value(0, k).to_string(), "Well");
+        assert!(app.ui.phone.gps.name.is_empty());
+        for kind in [1, 2] {
+            app.ui.phone.gps.kind = kind;
+            app.ui.phone.gps.vertices = vec![(104.90, 11.55), (104.91, 11.55), (104.91, 11.56)];
+            finish(&mut app);
+            assert!(app.ui.phone.gps.vertices.is_empty(), "{:?}", app.ui.phone.gps.log);
+        }
+        let area = app.session.map().layer_by_name("GPS Areas").expect("the areas layer");
+        let k = area.dataset.fields.iter().position(|f| f.name == "area_ha").unwrap();
+        let ha = area.dataset.value(0, k).as_f64().unwrap();
+        assert!(ha > 50.0 && ha < 70.0, "{ha}");
+    }
+}

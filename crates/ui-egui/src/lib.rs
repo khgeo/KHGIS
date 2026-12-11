@@ -89,6 +89,7 @@ mod nightsky;
 mod pcpane;
 pub mod phonegee;
 pub mod phonegis;
+pub mod phonegps;
 pub mod phonelabs;
 pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
@@ -662,6 +663,9 @@ pub struct Services {
     /// Asks the device's camera for a photo (a phone's shell): the photo arrives in
     /// [`RustGisApp::photos`]. `None` where there is no camera to ask.
     pub take_photo: Option<Box<dyn Fn() -> Result<(), String>>>,
+    /// A photo from the browser's camera or gallery (the web app on a phone), made small (a JPEG
+    /// some 800 pixels wide) and answered as a `data:` URL, to keep in a feature's photo field.
+    pub pick_photo: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
     /// Offers bytes as a download named `file_name`; success means submission to the host's
     /// download mechanism. Browsers do not expose confirmation that the file was saved. The bytes
     /// may be shared with what the session holds (a raster layer's file), so they aren't copied
@@ -1828,6 +1832,9 @@ pub struct RustGisApp {
     /// The selected live fix for the marker and capture cross, if positioning is on and a fix
     /// has arrived.
     pub position: Option<rustgis_engine::platform::Fix>,
+    /// The height the device's position gives, in metres above the WGS 84 ellipsoid, and its
+    /// accuracy, when the system says (the web app on a phone).
+    pub altitude: Option<(f64, Option<f64>)>,
     /// Every fix the shell reported since an interface last took them, in arrival order (at most
     /// [`FIXES_KEPT`]). A track or average needs each, including those that arrived together after
     /// the app was out of sight.
@@ -2213,6 +2220,7 @@ impl RustGisApp {
             last_run: rustgis_engine::problem_report::LastRun::NotReported,
             locate: false,
             position: None,
+            altitude: None,
             fixes: std::collections::VecDeque::new(),
             keep_locating: false,
             photos: Vec::new(),
@@ -8152,6 +8160,7 @@ impl RustGisApp {
         rslab::poll(self, ctx);
         geelulc::poll(self, ctx);
         phonegee::poll(self, ctx);
+        phonegps::poll(self, ctx);
         modelspane::poll(self);
         leelab::poll(self, ctx);
         rstools::poll(self, ctx);

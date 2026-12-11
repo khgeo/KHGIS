@@ -319,7 +319,7 @@ pub fn start() {
                     } else {
                         None
                     };
-                    Ok(Box::new(WebShell { app, inbox, notes, dirty, embed, taken, taken_print: None }))
+                    Ok(Box::new(WebShell { app, inbox, notes, dirty, embed, taken, taken_print: None, geo: None }))
                 }),
             )
             .await;
@@ -388,6 +388,8 @@ struct WebShell {
     /// [`RustGisApp::shortcuts_fingerprint`] and [`RustGisApp::script_find_keys`] when `taken`
     /// was last filled.
     taken_print: Option<(u64, FindChords)>,
+    /// The device's position, watched while the app asks for it.
+    geo: Option<crate::geo::Watch>,
 }
 
 /// The app's Ctrl (⌘) shortcuts as (Alt, Shift, key), [`RustGisApp::command_keys`], and the Script
@@ -540,6 +542,7 @@ impl eframe::App for WebShell {
         if let Some(embed) = &mut self.embed {
             embed.exchange(&mut self.app, ctx);
         }
+        crate::geo::follow(&mut self.app, &mut self.geo, ctx);
         self.app.logic(ctx);
         self.dirty.set(self.app.session.dirty());
         self.follow_keys(ctx);
@@ -1374,6 +1377,18 @@ fn services(
         save_project: None,
         // The browser's camera isn't asked yet (a phone's shell asks its own).
         take_photo: None,
+        // The browser's own camera or gallery, through a file chooser for pictures.
+        pick_photo: Some(Box::new({
+            let ctx = ctx.clone();
+            move |slot| {
+                let ctx = ctx.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = crate::geo::take_photo().await;
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                    ctx.request_repaint();
+                });
+            }
+        })),
         // The browser gives egui's own fields its typing: no text field of its own is needed.
         enter_text: None,
         // A text field's Paste: the page reads the clipboard (Firefox and Safari show a Paste

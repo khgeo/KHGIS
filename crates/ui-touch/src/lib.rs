@@ -118,6 +118,10 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
     if takes_back(app, &ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::BrowserBack)) {
         set_sheet(&ctx, Sheet::None);
     }
+    // The GPS lab's More: the Capture sheet.
+    if std::mem::take(&mut app.ui.phone.open_capture) {
+        set_sheet(&ctx, Sheet::Capture);
+    }
     let shown = sheet(&ctx);
     // Each position the shell reported goes to the average and the track being taken; while a
     // track is being recorded, positions keep coming with the app out of sight.
@@ -2238,12 +2242,13 @@ mod tests {
         use rustgis_ui_egui::{phonegee, phonelabs};
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
-        for (course, n) in [(0, 7), (1, 6), (3, 5)] {
+        for (course, n) in [(0, 7), (1, 5), (2, 6), (4, 5)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
                     0 => app.ui.phone.carto.step = step,
-                    1 => app.ui.phone.gis.step = step,
+                    1 => app.ui.phone.gps.step = step,
+                    2 => app.ui.phone.gis.step = step,
                     _ => app.ui.phone.gee.step = step,
                 }
                 frame(&mut app, &ctx, Sheet::RsLab);
@@ -2252,7 +2257,13 @@ mod tests {
         }
         assert!(phonelabs::set_course(&mut app, "carto"));
         assert!(!phonelabs::set_course(&mut app, "history"));
-        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["Carto", "GIS", "RS Lab", "GEE"]);
+        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["Carto", "GPS", "GIS", "RS", "GEE"]);
+        // The GPS lab's More opens the Capture sheet.
+        app.ui.phone.open_capture = true;
+        frame(&mut app, &ctx, Sheet::RsLab);
+        frame(&mut app, &ctx, sheet(&ctx));
+        assert_eq!(sheet(&ctx), Sheet::Capture);
+        assert!(!app.ui.phone.open_capture);
         // On a map without them, the World Atlas layers the exercises use are added, once.
         let mut empty = RustGisApp::with_sample();
         run(&mut empty, "project.new", Value::Null);
@@ -2276,7 +2287,7 @@ mod tests {
         app.ui.phone.carto.step = 5;
         frame(&mut app, &ctx, Sheet::RsLab);
         // GIS: the tools step with a tool open draws its form.
-        app.ui.phone.course = 1;
+        app.ui.phone.course = 2;
         app.ui.phone.gis.step = 2;
         app.gp.open(Some("buffer"), &app.session);
         frame(&mut app, &ctx, Sheet::RsLab);
@@ -2286,7 +2297,7 @@ mod tests {
         // GEE: a lab picked takes its own dates; with no answer the result step says so.
         phonegee::choose(&mut app, 4);
         assert_eq!(app.ui.phone.gee.start_b, "2025-09-15");
-        app.ui.phone.course = 3;
+        app.ui.phone.course = 4;
         app.ui.phone.gee.step = 3;
         frame(&mut app, &ctx, Sheet::RsLab);
     }
