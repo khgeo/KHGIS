@@ -44,6 +44,8 @@ pub struct State {
     /// What is still to fetch: (theme index, its request).
     queue: Vec<usize>,
     waiting: Option<(usize, Answer)>,
+    /// Which of [`OVERPASS_SERVERS`] is asked: the next one after one that failed.
+    server: usize,
     /// The area's layer name and its box, while loading.
     area: Option<(String, [f64; 4])>,
     pub log: Vec<(bool, String)>,
@@ -66,6 +68,7 @@ impl Default for State {
             dem: true,
             queue: Vec::new(),
             waiting: None,
+            server: 0,
             area: None,
             log: Vec::new(),
             then_layout: false,
@@ -154,6 +157,53 @@ pub(crate) fn bbox(f: &Value) -> Option<[f64; 4]> {
     (b[0] < b[2]).then_some(b)
 }
 
+/// OpenStreetMap's Overpass servers, tried in turn when one is busy or down (HTTP 502, 504 or 429
+/// on a province's worth of features is common in the afternoon); all answer web pages.
+const OVERPASS_SERVERS: [&str; 4] = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
+
+/// Whether a failed request is worth asking another server: the server busy, down or slow,
+/// not a refusal of the request itself.
+fn try_another(e: &str) -> bool {
+    let e = e.to_lowercase();
+    ["http 429", "http 500", "http 502", "http 503", "http 504", "timed out", "timeout", "failed to fetch", "network", "connection"]
+        .iter()
+        .any(|k| e.contains(k))
+}
+
+/// Mapzen's terrain tiles (SRTM and other sources, about 30 to 90 m; on AWS open data, readable
+/// by web pages) as GeoTIFFs in Web Mercator, 512 pixels a side: the tiles covering a box at the
+/// finest zoom from 7 to 12 that needs at most nine of them.
+fn terrain_tiles(b: [f64; 4]) -> Vec<String> {
+    let tile = |lon: f64, lat: f64, z: u32| {
+        let n = f64::from(1u32 << z);
+        let lat = lat.clamp(-85.05, 85.05).to_radians();
+        let x = ((lon + 180.0) / 360.0 * n).floor().clamp(0.0, n - 1.0) as u32;
+        let y = ((1.0 - lat.tan().asinh() / std::f64::consts::PI) / 2.0 * n).floor().clamp(0.0, n - 1.0) as u32;
+        (x, y)
+    };
+    let mut best = Vec::new();
+    for z in 7..=12u32 {
+        let (x0, y0) = tile(b[0], b[3], z);
+        let (x1, y1) = tile(b[2], b[1], z);
+        let count = (x1 - x0 + 1) * (y1 - y0 + 1);
+        if count > 9 && !best.is_empty() {
+            break;
+        }
+        best = (y0..=y1)
+            .flat_map(|y| (x0..=x1).map(move |x| format!("https://s3.amazonaws.com/elevation-tiles-prod/geotiff/{z}/{x}/{y}.tif")))
+            .collect();
+        if count > 9 {
+            break;
+        }
+    }
+    best
+}
+
 fn fetch(url: &str) -> Answer {
     let slot: Answer = Slot::default();
     let land = slot.clone();
@@ -217,14 +267,23 @@ pub fn load(app: &mut RustGisApp) -> Result<(), String> {
     st.area = Some((area_name.clone(), b));
     if st.dem {
         // AWS serves the Copernicus tiles without the header a browser needs before it will let
-        // a page read another site's files, so in the browser every tile fails once the download
-        // starts: `layer.addUrl` returns at once and the layers would sit there empty. Say so
-        // instead of adding them. The desktop app is not subject to that rule and reads them.
+        // a page read another site's files, so in the browser the elevation comes from the
+        // terrain tiles of AWS open data, which do let web pages read them (coarser: about 90 m
+        // at a province's size). The desktop app is not subject to that rule and reads Copernicus.
         if cfg!(target_arch = "wasm32") {
-            app.ui.khdata.log.push((
-                false,
-                tl!("Elevation needs the desktop app: the Copernicus server does not allow web pages to read its files.").to_string(),
-            ));
+            let name =
+                if khmer() { "រយៈកម្ពស់ (Terrain Tiles)".to_string() } else { "Elevation (Terrain Tiles)".to_string() };
+            let tiles = terrain_tiles(b);
+            let mut added = 0;
+            for url in tiles {
+                match app.run("layer.addUrl", json!({"url": url, "name": name})) {
+                    Ok(_) => added += 1,
+                    Err(e) => app.ui.khdata.log.push((false, e)),
+                }
+            }
+            if added > 0 {
+                app.ui.khdata.log.push((true, crate::i18n::fmt("{name}: {n} tiles", &[("name", &name), ("n", &added.to_string())])));
+            }
         } else {
             for url in dem_tiles(b) {
                 let name = if khmer() {
@@ -267,7 +326,8 @@ fn next(app: &mut RustGisApp) {
     }
     let i = st.queue.remove(0);
     let tags = THEMES[i].3;
-    match rustgis_engine::render::rustgis_tiles::overpass::Query::new(b, None, Some(tags)).and_then(|q| q.url(None)) {
+    let server = OVERPASS_SERVERS.get(st.server).copied();
+    match rustgis_engine::render::rustgis_tiles::overpass::Query::new(b, None, Some(tags)).and_then(|q| q.url(server)) {
         Ok(url) => st.waiting = Some((i, fetch(&url))),
         Err(e) => {
             st.log.push((false, format!("{}: {e}", THEMES[i].1)));
@@ -311,6 +371,16 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
                 n += app.session.map().layers.iter().find(|l| l.name == lname).map_or(0, |l| l.dataset.features.len());
             }
             app.ui.khdata.log.push((true, crate::i18n::fmt("{theme}: {n} features", &[("theme", theme), ("n", &n.to_string())])));
+        }
+        // A busy or failing server: the same theme from the next one, which the rest then use.
+        Err(e) if try_another(&e) && app.ui.khdata.server + 1 < OVERPASS_SERVERS.len() => {
+            let st = &mut app.ui.khdata;
+            st.server += 1;
+            st.queue.insert(0, i);
+            st.log.push((
+                true,
+                crate::i18n::fmt("{theme}: the server is busy ({error}); trying another", &[("theme", theme), ("error", &e)]),
+            ));
         }
         Err(e) => app.ui.khdata.log.push((false, format!("{theme}: {e}"))),
     }
@@ -451,7 +521,11 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     }
     ui.add_space(6.0);
     ui.label(
-        egui::RichText::new(tl!("Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA)."))
+        egui::RichText::new(if cfg!(target_arch = "wasm32") {
+            tl!("Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).")
+        } else {
+            tl!("Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA).")
+        })
             .small()
             .color(t.text_dim),
     );
@@ -460,6 +534,19 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terrain_tiles_cover_the_box_in_at_most_nine() {
+        // Kandal-sized: fine zoom; Cambodia-sized: coarse.
+        let small = terrain_tiles([104.7, 11.2, 105.3, 11.8]);
+        let big = terrain_tiles([102.3, 10.4, 107.6, 14.7]);
+        assert!(!small.is_empty() && small.len() <= 9, "{small:?}");
+        assert!(!big.is_empty() && big.len() <= 9, "{big:?}");
+        let zoom = |u: &str| u.split('/').nth_back(2).and_then(|z| z.parse::<u32>().ok()).unwrap();
+        assert!(zoom(&small[0]) > zoom(&big[0]));
+        assert!(small[0].starts_with("https://s3.amazonaws.com/elevation-tiles-prod/geotiff/"));
+        assert!(try_another("HTTP 502") && try_another("the request timed out") && !try_another("HTTP 400"));
+    }
 
     #[test]
     fn provinces_and_districts_are_bundled() {

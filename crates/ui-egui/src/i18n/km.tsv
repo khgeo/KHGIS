@@ -1502,6 +1502,7 @@ Solid	ជាប់
 Source	ប្រភព
 Source coordinate system	ប្រព័ន្ធកូអរដោនេប្រភព
 Sources	ប្រភព
+Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).	ប្រភព៖ ព្រំដែនពី geoBoundaries និងធាតុពី OpenStreetMap (© អ្នករួមចំណែក OpenStreetMap, ODbL); រយៈកម្ពស់ពី Terrain Tiles នៃទិន្នន័យបើកចំហ AWS (Mapzen; SRTM និងផ្សេងៗ)។
 South	ត្បូង
 Spectral Analysis	ការវិភាគវិសាលគម
 spectral angle	មុំវិសាលគម
@@ -1846,6 +1847,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {lab}: sent to Earth Engine	{lab}៖ បានផ្ញើទៅ Earth Engine
 {name} is larger than {mb} MB	{name} ធំជាង {mb} MB
 {name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} ដំណើរការជាកម្មវិធីនៅលើកុំព្យូទ័ររបស់អ្នក៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ ឬ rustgis-cli។
+{name}: {n} tiles	{name}៖ {n} ផ្ទាំង
 {n} features compared by {method}	លក្ខណៈ {n} ប្រៀបធៀបដោយ{method}
 {n} features, {f} fields, {kind}	{n} ធាតុ {f} វាល {kind}
 {n} layers	ស្រទាប់ {n}
@@ -1854,6 +1856,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {n} vertices, {ha} ha	{n} កំពូល {ha} ហិកតា
 {n} vertices, {m} m long	{n} កំពូល វែង {m} ម
 {shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
+{theme}: the server is busy ({error}); trying another	{theme}៖ ម៉ាស៊ីនមេរវល់ ({error}) កំពុងសាកល្បងម៉ាស៊ីនផ្សេង
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
 ±{m} m: fair	±{m} ម៖ មធ្យម
