@@ -19,9 +19,9 @@ use crate::RustGisApp;
 pub(crate) const TALL: f32 = 44.0;
 
 /// The courses: id (for `?lab=`) and chip label.
-pub const COURSES: [(&str, &str); 4] = [("rs", "RS Lab"), ("carto", "Cartography"), ("gis", "GIS"), ("gee", "GEE")];
+pub const COURSES: [(&str, &str); 4] = [("carto", "Carto"), ("gis", "GIS"), ("rs", "RS Lab"), ("gee", "GEE")];
 
-/// The labs' choices and steps.
+/// The labs' choices and steps; `course` indexes [`COURSES`].
 #[derive(Default)]
 pub struct State {
     pub course: usize,
@@ -87,7 +87,7 @@ pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
 
 /// Whether the map's cross is wanted (RS Lab's training areas go where it is).
 pub fn wants_cross(app: &RustGisApp) -> bool {
-    app.ui.phone.course == 0 && crate::rslabphone::wants_cross(app)
+    COURSES.get(app.ui.phone.course).is_some_and(|c| c.0 == "rs") && crate::rslabphone::wants_cross(app)
 }
 
 /// The Labs sheet: the course chips, then the course's steps.
@@ -97,11 +97,11 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         app.ui.phone.course = i;
     }
     ui.separator();
-    match app.ui.phone.course {
-        1 => carto(app, ui),
-        2 => crate::phonegis::sheet(app, ui),
-        3 => crate::phonegee::sheet(app, ui),
-        _ => crate::rslabphone::sheet(app, ui),
+    match COURSES.get(app.ui.phone.course).map_or("carto", |c| c.0) {
+        "gis" => crate::phonegis::sheet(app, ui),
+        "rs" => crate::rslabphone::sheet(app, ui),
+        "gee" => crate::phonegee::sheet(app, ui),
+        _ => carto(app, ui),
     }
 }
 
@@ -334,13 +334,37 @@ fn carto(app: &mut RustGisApp, ui: &mut Ui) {
 /// OpenStreetMap themes), as the Cambodia Data pane loads it; the World Atlas sample is there
 /// to practise on.
 pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
-    note(
-        ui,
-        tl!("The World Atlas sample (Countries, Cities, Rivers, Lakes) is on the map to practise on. Or load a province of Cambodia:"),
-    );
+    heading(ui, tl!("World Atlas"));
+    note(ui, tl!("Countries, Cities, Rivers and Lakes of the world: the GIS exercises use them."));
+    let missing = !world_missing(app).is_empty();
+    if big(ui, tl!("Add the World Atlas Layers"), false, missing) {
+        add_world(app);
+    }
+    heading(ui, tl!("Cambodia"));
+    note(ui, tl!("A province or district: its boundaries and, from OpenStreetMap, roads, water, schools, health facilities and villages."));
     crate::khdata::pane(app, ui);
     ui.add_space(4.0);
     note(ui, tl!("Your own files (GeoJSON, Shapefile, GeoPackage, CSV, KML): Add Data at the bottom."));
+}
+
+/// The World Atlas sample's layers, bottom to top: the name `layer.addSample` takes, and the
+/// layer it adds.
+const WORLD: [(&str, &str); 4] = [("countries", "Countries"), ("lakes", "Lakes"), ("rivers", "Rivers"), ("cities", "Cities")];
+
+/// The World Atlas layers not on the map.
+pub fn world_missing(app: &RustGisApp) -> Vec<&'static str> {
+    WORLD.iter().filter(|(_, title)| app.session.map().layer_by_name(title).is_none()).map(|(id, _)| *id).collect()
+}
+
+/// Adds the World Atlas layers not on the map yet, and shows the world.
+pub fn add_world(app: &mut RustGisApp) {
+    for id in world_missing(app) {
+        if let Err(e) = app.run("layer.addSample", json!({"name": id})) {
+            app.ui.phone.carto.log.push((false, e));
+        }
+    }
+    let _ = app.run("map.zoomToExtent", json!({"extent": [-180.0, -60.0, 180.0, 80.0]}));
+    app.map.invalidate();
 }
 
 /// Twelve colours a map often wants, as #RRGGBB.

@@ -22,7 +22,7 @@ and a bar of large buttons under it.
 | **Add Data** | Opens files with the system's picker (Android's Files, iOS's document picker) |
 | **Capture** | Adds and edits features at the cross in the middle of the map |
 | **Assistant** | The [AI Assistant](assistant.md#on-a-phone), once it is set up |
-| **Labs** | The courses' labs: [RS Lab](#lee-rs-lab-on-a-phone), [Cartography](#cartography-lab), [GIS](#gis-lab) and [GEE](#gee-lab), in steps sized for a finger |
+| **Labs** | The courses' labs: [Carto](#cartography-lab), [GIS](#gis-lab), [RS Lab](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
@@ -32,7 +32,7 @@ tab (or Use the Touch Interface in Command Search), returns to the phone's inter
 
 In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
 600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
-desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=rs`, `?lab=carto`, `?lab=gis` or
+desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=carto`, `?lab=gis`, `?lab=rs` or
 `?lab=gee` on one course's lab: links to give students.
 
 ## LEE RS Lab on a phone
@@ -72,11 +72,11 @@ other step and option.
 
 ## Cartography lab
 
-For the Cartography course: map layer styling and map layout design, in seven steps.
+**Carto** on the Labs sheet, for the Cartography course: map layer styling and map layout design, in seven steps.
 
-1. **Data**: the World Atlas sample (Countries, Cities, Rivers, Lakes) is there to practise on; or
-   load a province or district of Cambodia (boundaries, roads, water, schools, health, villages),
-   as the Cambodia Data pane does.
+1. **Data**: **Add the World Atlas Layers** (Countries, Cities, Rivers, Lakes) to practise on, which
+   the GIS exercises use; or load a province or district of Cambodia (boundaries, roads, water,
+   schools, health, villages), as the Cambodia Data pane does.
 2. **Symbols**: pick a layer, then **Single Colour** (a fill from twelve colours and an outline),
    **Categories** (by a field, with a colour ramp), **Graduated** (a number field, 3 to 9 classes
    by natural breaks, quantile, equal interval or standard deviation, and a colour ramp) or

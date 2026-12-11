@@ -3717,10 +3717,12 @@ impl RustGisApp {
                 false
             }
             (Some(false), _) => false,
-            // KHGIS starts on its Cambodia home map, in Khmer when the interface is.
+            // KHGIS starts on Cambodia: the basemap and the view of the country, no layers yet
+            // (Backstage's Cambodia card has the provinces and districts), in Khmer when the
+            // interface is.
             (None, StartWith::Sample) => {
                 let khmer = self.chosen_lang().code() == "km";
-                self.run("project.cambodia", serde_json::json!({"khmer": khmer}))?;
+                self.run("project.cambodia", serde_json::json!({"khmer": khmer, "layers": false}))?;
                 self.session.mark_saved();
                 self.ui.backstage = false;
                 false

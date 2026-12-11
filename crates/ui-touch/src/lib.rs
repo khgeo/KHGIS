@@ -2194,6 +2194,7 @@ mod tests {
     fn rs_lab_sheet_draws_each_step_and_adds_training_at_the_cross() {
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
+        assert!(rustgis_ui_egui::phonelabs::set_course(&mut app, "rs"));
         for step in 0..7 {
             app.ui.rslab.phone_step = step;
             frame(&mut app, &ctx, Sheet::RsLab);
@@ -2237,12 +2238,12 @@ mod tests {
         use rustgis_ui_egui::{phonegee, phonelabs};
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
-        for (course, n) in [(1, 7), (2, 6), (3, 5)] {
+        for (course, n) in [(0, 7), (1, 6), (3, 5)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
-                    1 => app.ui.phone.carto.step = step,
-                    2 => app.ui.phone.gis.step = step,
+                    0 => app.ui.phone.carto.step = step,
+                    1 => app.ui.phone.gis.step = step,
                     _ => app.ui.phone.gee.step = step,
                 }
                 frame(&mut app, &ctx, Sheet::RsLab);
@@ -2251,6 +2252,15 @@ mod tests {
         }
         assert!(phonelabs::set_course(&mut app, "carto"));
         assert!(!phonelabs::set_course(&mut app, "history"));
+        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["Carto", "GIS", "RS Lab", "GEE"]);
+        // On a map without them, the World Atlas layers the exercises use are added, once.
+        let mut empty = RustGisApp::with_sample();
+        run(&mut empty, "project.new", Value::Null);
+        assert_eq!(phonelabs::world_missing(&empty).len(), 4);
+        phonelabs::add_world(&mut empty);
+        phonelabs::add_world(&mut empty);
+        assert!(phonelabs::world_missing(&empty).is_empty());
+        assert_eq!(empty.session.map().layers.len(), 4);
         // Cartography: a graduated map of the countries, its layout and the check.
         run(
             &mut app,
@@ -2266,7 +2276,7 @@ mod tests {
         app.ui.phone.carto.step = 5;
         frame(&mut app, &ctx, Sheet::RsLab);
         // GIS: the tools step with a tool open draws its form.
-        app.ui.phone.course = 2;
+        app.ui.phone.course = 1;
         app.ui.phone.gis.step = 2;
         app.gp.open(Some("buffer"), &app.session);
         frame(&mut app, &ctx, Sheet::RsLab);

@@ -289,6 +289,12 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
         app.ui.phone.gis.exercise = i;
     }
     let Some(e) = EXERCISES.get(app.ui.phone.gis.exercise) else { return };
+    if !crate::phonelabs::world_missing(app).is_empty() {
+        note(ui, tl!("These exercises use the World Atlas layers (Countries, Cities, Rivers, Lakes)."));
+        if big(ui, tl!("Add the World Atlas Layers"), true, true) {
+            crate::phonelabs::add_world(app);
+        }
+    }
     heading(ui, tl!(e.goal));
     for (i, (what, tool)) in e.steps.iter().enumerate() {
         ui.label(RichText::new(format!("{}. {}", crate::phonelabs::numerals(&(i + 1).to_string()), tl!(what))).size(15.0));

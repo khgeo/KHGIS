@@ -496,7 +496,7 @@ profile.autoComplete layer samples? points
 profile.create layer points samples?
 profile.crossSection layer samples? points at? width?
 project.addFolder path
-project.cambodia khmer?
+project.cambodia khmer? layers?
 project.clearLog
 project.connections
 project.coordinateSystem crs? fromFirstLayer?

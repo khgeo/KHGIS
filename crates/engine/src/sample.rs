@@ -511,6 +511,18 @@ pub fn cambodia_project(khmer: bool) -> Project {
 
 #[cfg(test)]
 mod cambodia_tests {
+    /// KHGIS starts on Cambodia's view and basemap alone; the Cambodia card has the layers.
+    #[test]
+    fn cambodia_without_its_layers_keeps_the_view_and_basemap() {
+        let mut s = crate::Session::new(super::world_project());
+        s.run("project.cambodia", &serde_json::json!({"layers": false})).unwrap();
+        assert!(s.map().layers.is_empty());
+        assert_eq!(s.map().tiles.len(), 1);
+        assert_eq!(s.map().camera, super::cambodia_project(false).maps[0].camera);
+        s.run("project.cambodia", &serde_json::json!({})).unwrap();
+        assert_eq!(s.map().layers.len(), 4);
+    }
+
     #[test]
     fn the_cambodia_project_has_provinces_districts_and_imagery() {
         for khmer in [false, true] {

@@ -49,6 +49,7 @@ A map is finished when a reader understands it without you. Check yours:	ផែ�
 A map layout	ប្លង់ផែនទី
 A north arrow	ព្រួញទិសខាងជើង
 A north arrow, or a grid of latitude and longitude	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
+A province or district: its boundaries and, from OpenStreetMap, roads, water, schools, health facilities and villages.	ខេត្ត ឬស្រុក៖ ព្រំដែនរបស់វា និងពី OpenStreetMap ផ្លូវ ទឹក សាលារៀន មណ្ឌលសុខភាព និងភូមិ។
 A scale bar	របារមាត្រដ្ឋាន
 A Sentinel-2 median of the dates, clouds masked: true and false colour.	រូបភាព Sentinel-2 មធ្យមភាគ (median) នៃកាលបរិច្ឆេទ បិទពពក៖ ពណ៌ពិត និងពណ៌មិនពិត។
 A spectral signature is how a surface (water, forest, rice, soil…) looks in each band, to radar and through the year. Tick the classes to look for: each pixel takes the one it is most like.	ហត្ថលេខាវិសាលគម គឺរបៀបដែលផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) មើលឃើញក្នុងបណ្ដុំរលកនីមួយៗ ចំពោះរ៉ាដា និងពេញមួយឆ្នាំ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវាដូចជាងគេ។
@@ -74,6 +75,7 @@ Add Data	បន្ថែមទិន្នន័យ
 Add Here	បន្ថែមនៅទីនេះ
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add the chart to the layout in view as a picture	បន្ថែមក្រាហ្វិកទៅប្លង់ដែលកំពុងមើល ជារូបភាព
+Add the World Atlas Layers	បន្ថែមស្រទាប់អាត្លាសពិភពលោក
 Add training areas of two classes or more in 3 Train first.	សូមបន្ថែមតំបន់បណ្ដុះបណ្ដាលនៃថ្នាក់ពីរ ឬច្រើនជាងនេះ ក្នុង ៣ បណ្ដុះបណ្ដាល ជាមុនសិន។
 Add {class} Here	បន្ថែម {class} នៅទីនេះ
 Add\nData	បន្ថែម\nទិន្នន័យ
@@ -252,6 +254,7 @@ Cancel	បោះបង់
 Cap	ចុងបន្ទាត់
 Capture	ប្រមូលទិន្នន័យ
 Capture To Clipboard	ថតទុកក្នុងក្ដារតម្បៀតខ្ទាស់
+Carto	គំនូសផែនទី
 Cartography	គំនូសផែនទី
 Cast Shadow	បញ្ចាំងស្រមោល
 Cast shadows	ស្រមោល
@@ -406,6 +409,7 @@ Count the schools in each district, then map the count.	រាប់សាលា
 Count the selected cities in 2 Table.	រាប់ទីក្រុងដែលបានជ្រើស ក្នុង ២ តារាង។
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
 Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
+Countries, Cities, Rivers and Lakes of the world: the GIS exercises use them.	ប្រទេស ទីក្រុង ទន្លេ និងបឹងនៃពិភពលោក៖ លំហាត់ GIS ប្រើវា។
 Create	បង្កើត
 Create Hosted\nImagery	បង្កើតរូបភាព\nលើម៉ាស៊ីនមេ
 Create Thumbnail	បង្កើតរូបតូច
@@ -1568,6 +1572,7 @@ The whole page: click or drag to look at another part	ទំព័រទាំ�
 The World Atlas sample (Countries, Cities, Rivers, Lakes) is on the map to practise on. Or load a province of Cambodia:	គំរូអាត្លាសពិភពលោក (Countries, Cities, Rivers, Lakes) នៅលើផែនទីសម្រាប់ហាត់។ ឬផ្ទុកខេត្តមួយនៃកម្ពុជា៖
 Theme	ស្បែក
 Thermal	កម្ដៅ
+These exercises use the World Atlas layers (Countries, Cities, Rivers, Lakes).	លំហាត់ទាំងនេះប្រើស្រទាប់អាត្លាសពិភពលោក (Countries, Cities, Rivers, Lakes)។
 Thin to	ស្រាវឱ្យនៅ
 Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
 this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ

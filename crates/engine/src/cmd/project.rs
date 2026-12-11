@@ -14,7 +14,7 @@ pub fn commands() -> Vec<C> {
         // that manage `dirty` and the history themselves.
         C::new("project.new", "New Project", "Project", new).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).key("Mod+N").view().params(r#"{"name"?: string, "keep"?: bool (keep the map's basemap, where it looks and its projection; false by default, the app's New Project true)}"#),
         C::new("project.sample", "World Atlas Sample", "Project", sample).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).view(),
-        C::new("project.cambodia", "Cambodia", "Project", cambodia).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).view().params(r#"{"khmer"?: bool (names and layer titles in Khmer)}"#),
+        C::new("project.cambodia", "Cambodia", "Project", cambodia).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces)).view().params(r#"{"khmer"?: bool (names and layer titles in Khmer), "layers"?: bool (the provinces, districts, Tonle Sap and national boundary; default true; false: the basemap and the view of Cambodia alone, as KHGIS starts)}"#),
         C::new("project.open", "Open Project", "Project", open).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces).with(crate::policy::Effect::Files)).key("Mod+O").view().params(r#"{"path": string}"#),
         C::new("project.openText", "Open Project (from text)", "Project", open_text).roles(&[crate::ParamRole { key: "text", role: crate::Role::Document(crate::Document::Project) }]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Replaces).with(crate::policy::Effect::Network)).view().params(r#"{"text": project JSON, "fileName"?: string, "package"?: "true for package contents: never restore saved layer secrets"}"#),
         C::new("project.save", "Save Project", "Project", save).inputs(save_inputs).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files)).key("Mod+S").view().params(r#"{"path"?: string}"#),
@@ -739,7 +739,11 @@ fn sample(s: &mut Session, _: &Value) -> CmdResult {
 /// `project.cambodia`: KHGIS's home map of Cambodia (provinces, districts, satellite imagery).
 fn cambodia(s: &mut Session, p: &Value) -> CmdResult {
     let khmer = p.get("khmer").and_then(Value::as_bool).unwrap_or(false);
-    reset(s, crate::sample::cambodia_project(khmer));
+    let mut project = crate::sample::cambodia_project(khmer);
+    if p.get("layers").and_then(Value::as_bool) == Some(false) {
+        project.map_mut().layers.clear();
+    }
+    reset(s, project);
     let provinces = s.map().layers.iter().find(|l| l.labels.enabled).map(|l| l.id);
     s.active_layer = provinces;
     s.path = None;
