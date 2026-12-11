@@ -22,7 +22,7 @@ and a bar of large buttons under it.
 | **Add Data** | Opens files with the system's picker (Android's Files, iOS's document picker) |
 | **Capture** | Adds and edits features at the cross in the middle of the map |
 | **Assistant** | The [AI Assistant](assistant.md#on-a-phone), once it is set up |
-| **RS Lab** | [LEE RS Lab on a phone](#lee-rs-lab-on-a-phone): a satellite image, indices, a classification and its comparison, in six steps |
+| **Labs** | The courses' labs: [RS Lab](#lee-rs-lab-on-a-phone), [Cartography](#cartography-lab), [GIS](#gis-lab) and [GEE](#gee-lab), in steps sized for a finger |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
@@ -32,7 +32,8 @@ tab (or Use the Touch Interface in Command Search), returns to the phone's inter
 
 In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
 600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
-desktop's on a phone. `?lab` opens it on the RS Lab sheet, a link to give students.
+desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=rs`, `?lab=carto`, `?lab=gis` or
+`?lab=gee` on one course's lab: links to give students.
 
 ## LEE RS Lab on a phone
 
@@ -68,6 +69,72 @@ seven steps, with buttons a finger can hit. The map stays above the sheet.
 The work runs in the phone's browser, so a phone with 3 GB of memory or more is best; a small area
 (a commune or district) keeps it quick on older phones. The desktop's LEE RS Lab pane has every
 other step and option.
+
+## Cartography lab
+
+For the Cartography course: map layer styling and map layout design, in seven steps.
+
+1. **Data**: the World Atlas sample (Countries, Cities, Rivers, Lakes) is there to practise on; or
+   load a province or district of Cambodia (boundaries, roads, water, schools, health, villages),
+   as the Cambodia Data pane does.
+2. **Symbols**: pick a layer, then **Single Colour** (a fill from twelve colours and an outline),
+   **Categories** (by a field, with a colour ramp), **Graduated** (a number field, 3 to 9 classes
+   by natural breaks, quantile, equal interval or standard deviation, and a colour ramp) or
+   **Proportional** symbols; transparency; and **Auto Style**, which draws a layer as a topographic
+   map does from its name. A raster takes a colour ramp.
+3. **Labels**: on or off, the field, the size, and dark-on-light, light-on-dark or water colours.
+4. **Basemap**: the web basemaps (shaded relief, light grey, imagery, OpenStreetMap…) and the ones
+   KHGIS draws itself, and a grid of latitude and longitude.
+5. **Layout**: the paper (A4, A3, A2, Letter) and its orientation, the style (Classic, Banner,
+   Panel, Editorial, Modular, Poster, Edge, each described), the locator map (a globe, the region
+   or none), and the title, subtitle, sources and who made it. **Make the Map Layout** builds the
+   sheet with legend, scale bar, north arrow or grid; it shows in place of the map.
+6. **Check**: a cartographic checklist of the map: a layout, a title saying what, where and when,
+   the legend, scale bar and north arrow or grid, the sources, who made it, at most 7 layers and
+   7 classes, layers named for readers, and labels; each item not done says how to do it.
+7. **Save**: the layout as a PDF or a picture, the map as a picture, and the project.
+
+## GIS lab
+
+For the GIS course: data, attributes, geoprocessing and analysis, in six steps.
+
+1. **Data**: as in the Cartography lab.
+2. **Table**: a layer's first 50 rows (scroll sideways for more fields), the count, sum, mean,
+   minimum, maximum and standard deviation of a number field, and **Select by attributes** with a
+   condition such as `continent = 'Asia'`.
+3. **Tools**: the course's tools by kind (Proximity: Buffer, Near; Overlay: Clip, Intersect,
+   Union, Erase, Dissolve, Spatial Join; Selection; Statistics: Count Points in Polygons, Summary
+   Statistics, Calculate Geometry, Zonal Statistics; Surfaces: Kernel Density, IDW; Geometry), each
+   opening the desktop's own form; **Find Any Tool** searches all of them.
+4. **Exercises**: questions to answer with the World Atlas sample (cities near rivers, population
+   by continent, cities per country, each city's country, where cities crowd), each step's tool
+   opening filled in; and the Cambodia workflows (flood exposure, school and health access, schools
+   per district) in one tap, each saying the tools it chains.
+5. **Map**: the Cartography lab's symbols, and a quick map layout.
+6. **Save**: a layer as GeoJSON, a zipped Shapefile, KML or CSV; the layout, the map and the
+   project.
+
+## GEE lab
+
+For the Applied GIS and Remote Sensing course, whose work runs in Google Earth Engine's Code Editor
+on a computer. On a phone, the GEE lab runs ready-made Earth Engine labs through the
+[KHGIS GEE bridge](https://github.com/khgeo/KHGIS/tree/main/packaging/gee-bridge), so students need
+no Earth Engine account:
+
+1. **Area**: the study area, as in RS Lab.
+2. **Lab**: a cloud-free Sentinel-2 image; NDVI with its figures; NDVI through the year (MODIS);
+   vegetation change between two periods; a flood map from Sentinel-1 radar; land surface
+   temperature (Landsat); rainfall with each month's (CHIRPS); land cover with each class's area
+   (ESA WorldCover); elevation, slope and hillshade; forest loss by year (Hansen); night-time
+   lights (VIIRS); or **your own formula** on Sentinel-2's bands (NDVI, NDWI, MNDWI, NDBI, EVI to
+   start from).
+3. **Run**: the dates (before and after for change and floods), the most cloud, and the lab's own
+   choices; **Run on Earth Engine**. A GeoTIFF of the result can be downloaded too.
+4. **Result**: the layers on the map, drawn by Earth Engine at every zoom, with their figures,
+   chart, class areas and legends; and a quick map layout.
+5. **Code**: the same lab as Earth Engine Code Editor JavaScript, with the student's area and
+   dates in it and comments on each part, to read on the phone, copy, and run in the Code Editor
+   on a computer.
 
 ## Opening data
 

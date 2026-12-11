@@ -6,27 +6,54 @@
 (filtered)	(បានត្រង)
 (from its fields)	(ពីវាលរបស់វា)
 0° crosses the line square	0° កាត់បន្ទាត់កែង
+1 Area	១ តំបន់
 1 Image	១ រូបភាព
 1. Sources	១. ប្រភព
+2 Lab	២ មេរៀន
 2 Look	២ មើល
+2 Symbols	២ និមិត្តសញ្ញា
+2 Table	២ តារាង
 2. Classify	២. ចាត់ថ្នាក់
 2D density	ដង់ស៊ីតេ 2D
+3 Labels	៣ ស្លាក
+3 Run	៣ ដំណើរការ
+3 Tools	៣ ឧបករណ៍
 3 Train	៣ បណ្ដុះបណ្ដាល
 3. Extract	៣. ទាញយក
 3D Point Cloud (LiDAR, Active Layer)	ពពកចំណុច 3D (LiDAR ស្រទាប់សកម្ម)
+4 Basemap	៤ ផែនទីផ្ទៃក្រោយ
+4 Exercises	៤ លំហាត់
+4 Result	៤ លទ្ធផល
 4. Run	៤. ដំណើរការ
+5 Code	៥ កូដ
 5 Compare	៥ ប្រៀបធៀប
+5 Layout	៥ ប្លង់ផែនទី
+6 Check	៦ ពិនិត្យ
 6 Layout	៦ ប្លង់ផែនទី
+6 Save	៦ រក្សាទុក
 7 Save	៧ រក្សាទុក
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
+A condition on the fields, as pop_est > 100000000 or continent = 'Asia'.	លក្ខខណ្ឌលើវាល ដូចជា pop_est > 100000000 ឬ continent = 'Asia'។
 A CSV with a name column and a column a band (Blue, Green, Red, NIR, SWIR1, SWIR2 or B02, B03…)	CSV ដែលមានជួរឈរឈ្មោះ និងជួរឈរមួយសម្រាប់បណ្ដុំរលកនីមួយៗ (Blue, Green, Red, NIR, SWIR1, SWIR2 ឬ B02, B03…)
 A CSV with a name column, an optional group (Level 1) column, and a column a feature (Blue, Red, NIR, SWIR1, VV, VH, wet_NDVI, m03:ndvi, …)	CSV ដែលមានជួរឈរឈ្មោះ ជួរឈរក្រុម (កម្រិត ១) ជាជម្រើស និងជួរឈរមួយក្នុងមួយលក្ខណៈ (Blue, Red, NIR, SWIR1, VV, VH, wet_NDVI, m03:ndvi, …)
+A district or commune runs in seconds; a province or the whole country takes longer and shows coarser figures.	ស្រុក ឬឃុំ ដំណើរការក្នុងរយៈពេលប៉ុន្មានវិនាទី ខេត្ត ឬប្រទេសទាំងមូល ចំណាយពេលយូរជាង ហើយតួលេខមិនសូវលម្អិត។
+A finished map sheet of the map as it shows now. Hide the layers it shouldn't have first (Layers on the map).	សន្លឹកផែនទីពេញលេញ នៃផែនទីដូចដែលវាបង្ហាញឥឡូវ។ សូមលាក់ស្រទាប់ដែលមិនត្រូវការជាមុនសិន (ស្រទាប់ លើផែនទី)។
 A globe scene.	ទិដ្ឋភាពលើពិភពលោកជាផែនដីមូល។
+A heat map of the world's cities.	ផែនទីកំដៅ នៃទីក្រុងនានាលើពិភពលោក។
+A layer as a file	ស្រទាប់ជាឯកសារ
+A legend	តារាងសញ្ញា
 A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទាំងស្គ្រីប
+A map is finished when a reader understands it without you. Check yours:	ផែនទីមួយបញ្ចប់ នៅពេលអ្នកអានយល់វាដោយគ្មានអ្នកពន្យល់។ ពិនិត្យផែនទីរបស់អ្នក៖
+A map layout	ប្លង់ផែនទី
+A north arrow	ព្រួញទិសខាងជើង
+A north arrow, or a grid of latitude and longitude	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
+A scale bar	របារមាត្រដ្ឋាន
+A Sentinel-2 median of the dates, clouds masked: true and false colour.	រូបភាព Sentinel-2 មធ្យមភាគ (median) នៃកាលបរិច្ឆេទ បិទពពក៖ ពណ៌ពិត និងពណ៌មិនពិត។
 A spectral signature is how a surface (water, forest, rice, soil…) looks in each band, to radar and through the year. Tick the classes to look for: each pixel takes the one it is most like.	ហត្ថលេខាវិសាលគម គឺរបៀបដែលផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) មើលឃើញក្នុងបណ្ដុំរលកនីមួយៗ ចំពោះរ៉ាដា និងពេញមួយឆ្នាំ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវាដូចជាងគេ។
 A spectral signature is how bright a surface (water, forest, rice, soil…) is in each band. Tick the classes to look for: each pixel takes the one its spectrum is most like.	ហត្ថលេខាវិសាលគម គឺកម្រិតភ្លឺនៃផ្ទៃមួយ (ទឹក ព្រៃ ស្រូវ ដី…) ក្នុងបណ្ដុំរលកនីមួយៗ។ ធីកថ្នាក់ដែលត្រូវរក៖ ភីកសែលនីមួយៗយកថ្នាក់ដែលវិសាលគមរបស់វាដូចជាងគេ។
+A title: what, where and when	ចំណងជើង៖ អ្វី នៅឯណា និងពេលណា
 A2 landscape sheet	ក្រដាស A2 ផ្ដេក
 A2 portrait sheet	ក្រដាស A2 បញ្ឈរ
 A3 landscape sheet	ក្រដាស A3 ផ្ដេក
@@ -43,6 +70,7 @@ Add	បន្ថែម
 Add a layer with features to chart its attributes.	បន្ថែមស្រទាប់ដែលមានធាតុ ដើម្បីគូរក្រាហ្វិកលក្ខណៈរបស់វា។
 Add Classified Cloud…	បន្ថែមពពកដែលបានចាត់ថ្នាក់…
 Add Cloud…	បន្ថែមពពកចំណុច…
+Add Data	បន្ថែមទិន្នន័យ
 Add Here	បន្ថែមនៅទីនេះ
 Add signatures from your image	បន្ថែមហត្ថលេខាពីរូបភាពរបស់អ្នក
 Add the chart to the layout in view as a picture	បន្ថែមក្រាហ្វិកទៅប្លង់ដែលកំពុងមើល ជារូបភាព
@@ -96,6 +124,8 @@ All files	ឯកសារទាំងអស់
 All layers	ស្រទាប់ទាំងអស់
 Allow ChatGPT plan use when signing in. If your workspace doesn't permit it, ask its admin or choose an API key provider.	សូមអនុញ្ញាតការប្រើគម្រោង ChatGPT ពេលចូលគណនី។ ប្រសិនបើកន្លែងធ្វើការរបស់អ្នកមិនអនុញ្ញាត សូមសួរអ្នកគ្រប់គ្រង ឬជ្រើសអ្នកផ្ដល់ API key។
 Allow Feature Selection	អនុញ្ញាតការជ្រើសធាតុ
+Also download the result as a GeoTIFF (slower)	ទាញយកលទ្ធផលជា GeoTIFF ផងដែរ (យឺតជាង)
+Also look: does the eye go to the main subject first? Are colours easy to tell apart, and dark for more? Is there white space around the parts?	មើលផងដែរ៖ តើភ្នែកមើលទៅប្រធានបទសំខាន់មុនគេទេ? តើពណ៌ងាយបែងចែក ហើយពណ៌ងងឹតសម្រាប់តម្លៃច្រើនទេ? តើមានចន្លោះទំនេរជុំវិញផ្នែកនីមួយៗទេ?
 Altitude	រយៈកម្ពស់
 Always allow	អនុញ្ញាតជានិច្ច
 An A4 map sheet of the map as it shows now: title, legend, scale bar, north arrow, inset and sources. Hide the layers it shouldn't have first (Layers on the map).	ផែនទី A4 នៃផែនទីដូចដែលវាបង្ហាញឥឡូវ៖ ចំណងជើង តារាងសញ្ញា របារមាត្រដ្ឋាន ព្រួញទិសខាងជើង ផែនទីតូច និងប្រភព។ សូមលាក់ស្រទាប់ដែលមិនត្រូវការជាមុនសិន (ស្រទាប់ លើផែនទី)។
@@ -114,15 +144,18 @@ Arc diagram	ដ្យាក្រាមធ្នូ
 ArcGIS Portal…	ArcGIS Portal…
 Archive	បណ្ណសារ
 Archiving	ការរក្សាបណ្ណសារ
+Are most capital cities in high- or low-income countries?	តើរាជធានីភាគច្រើន ស្ថិតនៅក្នុងប្រទេសចំណូលខ្ពស់ ឬទាប?
 Area	ផ្ទៃក្រឡា
 Arrange	រៀបលំដាប់
 Arrow	ព្រួញ
 As the map shows them	ដូចដែលផែនទីបង្ហាញ
+Assistant	ជំនួយការ
 At both ends	នៅចុងទាំងពីរ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
 At intervals	តាមចន្លោះ
 At least 3 areas of each of 2 classes or more: then 4 Classify.	យ៉ាងតិច ៣ តំបន់ សម្រាប់ថ្នាក់នីមួយៗ នៃថ្នាក់ ២ ឬច្រើនជាងនេះ៖ បន្ទាប់មក ៤ ចាត់ថ្នាក់។
 At most	យ៉ាងច្រើន
+At most 7 classes	មិនលើស ៧ ថ្នាក់
 At the end	នៅចុងបញ្ចប់
 At the start	នៅដើម
 At vertices	នៅចំណុចកំពូល
@@ -135,6 +168,7 @@ Attribution	ប្រភពឯកសារយោង
 Aug	សីហា
 Auto	ស្វ័យប្រវត្តិ
 Auto Cache	ឃ្លាំងសម្ងាត់ស្វ័យប្រវត្តិ
+Auto Style draws a layer as a topographic map draws it (roads, rivers, schools, boundaries…), from its name.	រចនាស្វ័យប្រវត្តិ គូរស្រទាប់ដូចផែនទីសណ្ឋានដី (ផ្លូវ ទន្លេ សាលារៀន ព្រំដែន…) តាមឈ្មោះរបស់វា។
 Autofill Fields	បំពេញវាលស្វ័យប្រវត្តិ
 Automatic	ស្វ័យប្រវត្តិ
 Automatic (system language)	ស្វ័យប្រវត្តិ (ភាសាប្រព័ន្ធ)
@@ -155,6 +189,7 @@ Bands are read by name: Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar fo
 Banner	បដា
 Bar	របារ
 Bar Chart	គំនូសតាងរបារ
+Bare / sparse vegetation	ដីទំនេរ / រុក្ខជាតិស្ដើង
 Barplot	ក្រាហ្វិករបារ
 Basemap	ផែនទីមូលដ្ឋាន
 Basemaps	ផែនទីមូលដ្ឋាន
@@ -168,6 +203,7 @@ Blank Map	ផែនទីទទេ
 Blend: {mode}	លាយ៖ {mode}
 Block Feature Selection	រារាំងការជ្រើសធាតុ
 Blue	ខៀវ
+Blue–red	ខៀវ–ក្រហម
 Bold	ដិត
 Bold label text.	អក្សរស្លាកដិត។
 Bookmarks	ចំណាំ
@@ -178,6 +214,7 @@ Bounding\nGeometry	ធរណីមាត្រ\nព័ទ្ធជុំវិ�
 Boxplot	ក្រាហ្វិកប្រអប់
 Brightness	ពន្លឺ
 Bring drone, SLAM and mobile-mapping clouds together, classify them and extract roads, curbs, manholes, buildings, trees and poles: the base of a digital twin.	ប្រមូលពពកចំណុចពីដ្រូន SLAM និងការគូសផែនទីចល័តមកជាមួយគ្នា ចាត់ថ្នាក់ និងទាញយកផ្លូវ គែមផ្លូវ រន្ធលូ អគារ ដើមឈើ និងបង្គោល៖ មូលដ្ឋាននៃកូនភ្លោះឌីជីថល។
+Brown–green	ត្នោត–បៃតង
 Browse	រុករក
 Browse it in the Browser	រុករកវាក្នុងអ្នករុករក
 Browse Plugins	រុករកកម្មវិធីបន្ថែម
@@ -187,6 +224,10 @@ Browser\nPane	ផ្ទាំង\nរុករក
 Browser View	ទិដ្ឋភាពរុករក
 Bubble	ពពុះ
 Buffer	តំបន់ជុំវិញ
+Buffer the health facilities, then select the villages outside.	បង្កើតតំបន់ជុំវិញមណ្ឌលសុខភាព រួចជ្រើសភូមិនៅខាងក្រៅ។
+Buffer the rivers and water, then select the villages inside.	បង្កើតតំបន់ជុំវិញទន្លេ និងប្រភពទឹក រួចជ្រើសភូមិនៅខាងក្នុង។
+Buffer the rivers by 50 km.	បង្កើតតំបន់ជុំវិញទន្លេ ៥០ គ.ម។
+Buffer the schools, then select the villages outside (inverted).	បង្កើតតំបន់ជុំវិញសាលារៀន រួចជ្រើសភូមិនៅខាងក្រៅ (បញ្ច្រាស)។
 Buffer {distance}	តំបន់ជុំវិញ {distance}
 Buffer {distance} Here	តំបន់ជុំវិញ {distance} នៅទីនេះ
 Build	បង្កើត
@@ -203,14 +244,18 @@ Calculate	គណនា
 Calculate\nGeometry	គណនា\nធរណីមាត្រ
 Calculate field	គណនាវាល
 Calculate field values.	គណនាតម្លៃវាល។
+Cambodia: one-tap workflows	កម្ពុជា៖ ដំណើរការចុចតែម្ដង
 Camera	កាមេរ៉ា
 Camera Effect	បែបផែនកាមេរ៉ា
 Can't read this folder	មិនអាចអានថតនេះ
 Cancel	បោះបង់
 Cap	ចុងបន្ទាត់
+Capture	ប្រមូលទិន្នន័យ
 Capture To Clipboard	ថតទុកក្នុងក្ដារតម្បៀតខ្ទាស់
+Cartography	គំនូសផែនទី
 Cast Shadow	បញ្ចាំងស្រមោល
 Cast shadows	ស្រមោល
+Categories	ប្រភេទ
 Category	ប្រភេទ
 Celestial Bodies	រូបកាយសេឡេស្ទាល
 Celestial Body	រូបកាយសេឡេស្ទាល
@@ -218,6 +263,7 @@ Celestial body: {body}	រូបកាយសេឡេស្ទាល៖ {body}
 Cell size	ទំហំក្រឡា
 Center Map Here	ដាក់ផែនទីកណ្ដាលនៅទីនេះ
 Chain raster functions.	ភ្ជាប់មុខងាររ៉ាស្ទ័រជាខ្សែ។
+Change counted from	រាប់ការប្រែប្រួលចាប់ពី
 Change Detection	ការរកឃើញបម្រែបម្រួល
 Change the map's coordinate system	ប្ដូរប្រព័ន្ធកូអរដោនេរបស់ផែនទី
 Change the project (add layers, edit features, change symbology)	កែគម្រោង (បន្ថែមស្រទាប់ កែធាតុ ប្ដូរនិមិត្តសញ្ញា)
@@ -236,6 +282,7 @@ Check the integration's client, permissions, workspace policy and route configur
 Chersky 2025 (grey-cream paper, crosses)	ឆឺស្គី ២០២៥ (ក្រដាសប្រផេះក្រែម សញ្ញាបូក)
 Chersky 2025 (smooth relief, rock symbols)	ឆឺស្គី ២០២៥ (ដីទន់រលោង និមិត្តសញ្ញាថ្ម)
 China	ចិន
+CHIRPS rainfall total and each month's, as a chart.	បរិមាណទឹកភ្លៀងសរុប CHIRPS និងប្រចាំខែ ជាក្រាហ្វិក។
 Choose a field	ជ្រើសវាល
 Choose an account	ជ្រើសគណនី
 Choose Connection…	ជ្រើសការតភ្ជាប់…
@@ -247,6 +294,8 @@ Circle	រង្វង់
 Circular barplot	ក្រាហ្វិករបាររង្វង់
 Circular packing	ការវេចខ្ចប់រង្វង់
 Cities	ទីក្រុង
+Cities near rivers	ទីក្រុងនៅជិតទន្លេ
+Cities per country	ចំនួនទីក្រុងក្នុងប្រទេសនីមួយៗ
 City model (CityJSON)	ម៉ូដែលទីក្រុង (CityJSON)
 Class	ថ្នាក់
 Class Areas	ផ្ទៃនៃថ្នាក់
@@ -289,20 +338,24 @@ Close table	បិទតារាង
 Close this view	បិទទិដ្ឋភាពនេះ
 Close {name}	បិទ {name}
 Closest	ជិតបំផុត
+Cloud-free image	រូបភាពគ្មានពពក
 Code	កូដ
 Color	ពណ៌
 Color Ramps	ជម្រាលពណ៌
 Color scheme	គម្រោងពណ៌
 Color Vision	ការមើលឃើញពណ៌
 Colorbar	របារពណ៌
+Colour ramp	ជួរពណ៌
 Colours	ពណ៌
 Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
 Command Search	ស្វែងរកពាក្យបញ្ជា
 Common scales	មាត្រដ្ឋានទូទៅ
 Compare	ប្រៀបធៀប
+Compare all four classifiers (accuracy of each)	ប្រៀបធៀបវិធីចាត់ថ្នាក់ទាំងបួន (ភាពត្រឹមត្រូវនៃនីមួយៗ)
 Compare in 4 views	ប្រៀបធៀបក្នុងទិដ្ឋភាព 4
 Compare in Map Views	ប្រៀបធៀបក្នុងទិដ្ឋភាពផែនទី
 Compare in Views	ប្រៀបធៀបក្នុងទិដ្ឋភាព
+Compare it with the countries' population in 2 Table.	ប្រៀបធៀបវាជាមួយចំនួនប្រជាជនរបស់ប្រទេស ក្នុង ២ តារាង។
 Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
 Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
 Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
@@ -320,9 +373,11 @@ Contrast	កម្រិតពណ៌ផ្ទុយ
 Convert	បំប្លែង
 Convert To Annotation	បំប្លែងជាចំណារពន្យល់
 Convert…	បំប្លែង…
+Coolest	ត្រជាក់បំផុត
 Coordinate	កូអរដោនេ
 Coordinate system	ប្រព័ន្ធកូអរដោនេ
 Coordinate System…	ប្រព័ន្ធកូអរដោនេ…
+Copernicus 30 m elevation, slope and hillshade, with their figures.	រយៈកម្ពស់ Copernicus 30 ម ជម្រាល និងស្រមោលភ្នំ ជាមួយតួលេខ។
 Copy	ចម្លង
 Copy / Cut / Paste features	ចម្លង / កាត់ / បិទភ្ជាប់ធាតុ
 Copy Address	ចម្លងអាសយដ្ឋាន
@@ -337,6 +392,7 @@ Copy it as CSS: rgb(…) or rgba(…)	ចម្លងជា CSS៖ rgb(…) ឬ 
 Copy Layer	ចម្លងស្រទាប់
 Copy Path	ចម្លងផ្លូវឯកសារ
 Copy sign-in link	ចម្លងតំណចូលគណនី
+Copy the Code	ចម្លងកូដ
 Copy the colour's code	ចម្លងកូដពណ៌
 Corner radius	កាំជ្រុង
 Corners	ជ្រុង
@@ -344,11 +400,16 @@ Corrections	ការកែតម្រូវ
 Correlation	ទំនាក់ទំនង
 Correlogram	ក្រាហ្វិកទំនាក់ទំនង
 Couldn't load the plugin registry: {error}	មិនអាចផ្ទុកបញ្ជីកម្មវិធីបន្ថែម៖ {error}
+Count	ចំនួន
+Count the cities in each country.	រាប់ទីក្រុងក្នុងប្រទេសនីមួយៗ។
+Count the schools in each district, then map the count.	រាប់សាលារៀនក្នុងស្រុកនីមួយៗ រួចធ្វើផែនទីចំនួននោះ។
+Count the selected cities in 2 Table.	រាប់ទីក្រុងដែលបានជ្រើស ក្នុង ២ តារាង។
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
 Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
 Create	បង្កើត
 Create Hosted\nImagery	បង្កើតរូបភាព\nលើម៉ាស៊ីនមេ
 Create Thumbnail	បង្កើតរូបតូច
+Cropland	ដីដាំដំណាំ
 Crosses and ticks	សញ្ញាបូក និងសញ្ញាគូស
 Curbs	គែមផ្លូវ
 Current date	កាលបរិច្ឆេទបច្ចុប្បន្ន
@@ -373,6 +434,7 @@ Data Source	ប្រភពទិន្នន័យ
 Data Sources	ប្រភពទិន្នន័យ
 Data you add is listed here	ទិន្នន័យដែលអ្នកបន្ថែមត្រូវបានរាយនៅទីនេះ
 Database…	មូលដ្ឋានទិន្នន័យ…
+Dates	កាលបរិច្ឆេទ
 Dec	ធ្នូ
 decimal degrees	ដឺក្រេទសភាគ
 Dec–Feb	ធ្នូ–កុម្ភៈ
@@ -393,6 +455,7 @@ Delete selected rows	លុបជួរដែលបានជ្រើស
 Delete this signature	លុបហត្ថលេខានេះ
 Delimited Text…	អត្ថបទមានសញ្ញាបំបែក…
 Dendrogram	ដេនដ្រូក្រាម
+Dense vegetation (NDVI > 0.6)	រុក្ខជាតិក្រាស់ (NDVI > 0.6)
 Density	ដង់ស៊ីតេ
 Desktop and command line only	សម្រាប់កុំព្យូទ័រ និងបន្ទាត់ពាក្យបញ្ជាតែប៉ុណ្ណោះ
 Details	ព័ត៌មានលម្អិត
@@ -440,14 +503,19 @@ Dynamic\nText	អត្ថបទ\nថាមវន្ត
 Dynamic Picture	រូបភាពថាមវន្ត
 e.g. 0, 255, -9999	ឧ. 0, 255, -9999
 Each adds a layer: green is plants (NDVI), blue is water (NDWI, MNDWI), red is buildings (NDBI).	នីមួយៗបន្ថែមស្រទាប់មួយ៖ បៃតងគឺរុក្ខជាតិ (NDVI) ខៀវគឺទឹក (NDWI, MNDWI) ក្រហមគឺអគារ (NDBI)។
+Each city's country	ប្រទេសនៃទីក្រុងនីមួយៗ
 Each class of the training polygons (Supervised: training data) is saved with its mean and spread in every feature; its Level 1 class is read from its name	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល ត្រូវបានរក្សាទុកជាមួយមធ្យម និងការប្រែប្រួលក្នុងគ្រប់លក្ខណៈ ថ្នាក់កម្រិត ១ អានពីឈ្មោះ
 Each class of the training polygons (Supervised: training data) is saved with its mean spectrum	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល (មានការត្រួតពិនិត្យ៖ ទិន្នន័យបណ្ដុះបណ្ដាល) ត្រូវបានរក្សាទុកជាមួយវិសាលគមមធ្យម
+Each exercise asks a question of the data. Tap Open Tool: its form opens filled in, ready to run.	លំហាត់នីមួយៗសួរសំណួរមួយពីទិន្នន័យ។ ចុច បើកឧបករណ៍៖ ទម្រង់របស់វាបើកដោយបំពេញរួច ត្រៀមដំណើរការ។
 Each feature's difference counted in its spread within a class (from the training pixels, else typical): reflectance, dB and indices weigh alike	ភាពខុសគ្នានៃលក្ខណៈនីមួយៗ គិតជាការប្រែប្រួលក្នុងថ្នាក់ (ពីភីកសែលបណ្ដុះបណ្ដាល បើគ្មានទេ តម្លៃធម្មតា)៖ ការឆ្លុះ dB និងសន្ទស្សន៍ មានទម្ងន់ស្មើគ្នា
 Each index's and radar band's maximum, minimum, mean, amplitude, standard deviation and 20th and 80th percentiles through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល គម្លាតស្តង់ដារ និងភាគរយទី ២០ និង ៨០ នៃសន្ទស្សន៍ និងបណ្ដុំរលករ៉ាដានីមួយៗ ពេញមួយឆ្នាំ
 Each index's maximum, minimum, mean, amplitude and standard deviation through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល និងគម្លាតស្តង់ដារ នៃសន្ទស្សន៍នីមួយៗ ពេញមួយឆ្នាំ
+Each lab is one Earth Engine script. Tap one, set its dates, run it, then read its code.	មេរៀននីមួយៗគឺជាស្គ្រីប Earth Engine មួយ។ ចុចមួយ កំណត់កាលបរិច្ឆេទ ដំណើរការ រួចអានកូដរបស់វា។
 Each of these layers in a view of its own, side by side, moving together	ស្រទាប់នីមួយៗក្នុងទិដ្ឋភាពរបស់វា ទន្ទឹមគ្នា រំកិលជាមួយគ្នា
 Each signature a class	ហត្ថលេខានីមួយៗជាថ្នាក់មួយ
 Each tile is read with this much around it: wider than half the largest building	ក្រឡានីមួយៗត្រូវបានអានជាមួយផ្នែកជុំវិញប៉ុណ្ណេះ៖ ធំជាងពាក់កណ្ដាលអគារធំបំផុត
+Earth Engine is working… (up to a few minutes for a large area)	Earth Engine កំពុងដំណើរការ… (រហូតដល់ប៉ុន្មាននាទី សម្រាប់តំបន់ធំ)
+Earth Engine runs on Google's computers: the phone only sends the study area and shows the results. No Earth Engine account is needed.	Earth Engine ដំណើរការលើកុំព្យូទ័ររបស់ Google៖ ទូរសព្ទគ្រាន់តែផ្ញើតំបន់សិក្សា ហើយបង្ហាញលទ្ធផល។ មិនត្រូវការគណនី Earth Engine ទេ។
 East	កើត
 Edge bundling	ការចងគែម
 Edges	គែម
@@ -465,6 +533,7 @@ Edits the project	កែគម្រោង
 Edit…	កែ…
 Effects	បែបផែន
 Elevation	រយៈកម្ពស់
+Elevation and slope	រយៈកម្ពស់ និងជម្រាល
 Elevation, slope, land surface temperature, Satellite Embedding axes	រយៈកម្ពស់ ជម្រាល សីតុណ្ហភាពផ្ទៃដី អ័ក្ស Satellite Embedding
 Ellipse	រាងពងក្រពើ
 Empty	ទទេ
@@ -473,8 +542,10 @@ Enabled	បានបើក
 Enhancement	ការធ្វើឲ្យប្រសើរ
 Enough to classify: 4 Classify.	គ្រប់គ្រាន់ដើម្បីចាត់ថ្នាក់៖ ៤ ចាត់ថ្នាក់។
 Environments	បរិស្ថាន
+Equal interval	ចន្លោះស្មើគ្នា
 Erase	លុបចេញ
 Error Inspector (validate)	អ្នកត្រួតពិនិត្យកំហុស (ផ្ទៀងផ្ទាត់)
+ESA WorldCover 2021 (10 m) and each class's area.	ESA WorldCover 2021 (10 ម) និងផ្ទៃនៃថ្នាក់នីមួយៗ។
 Every editing tool.	ឧបករណ៍កែសម្រួលទាំងអស់។
 Every {n} min	រៀងរាល់ {n} នាទី
 Evolution	ការវិវត្ត
@@ -519,6 +590,8 @@ Feature Layer	ស្រទាប់ធាតុ
 Features	ធាតុ
 Feb	កុម្ភៈ
 Fetch map tiles, data and web services from addresses it chooses	ទាញយកក្រឡាផែនទី ទិន្នន័យ និងសេវាវេប ពីអាសយដ្ឋានដែលវាជ្រើស
+Few layers: 1 to 7 shown	ស្រទាប់តិច៖ បង្ហាញ ១ ដល់ ៧
+Fewer classes in 2 Symbols: 4 to 6 read best.	ថ្នាក់តិចជាងនេះ ក្នុង ២ និមិត្តសញ្ញា៖ ៤ ដល់ ៦ អានបានល្អបំផុត។
 Field	វាល
 Fields	វាល
 Fields of the World	វាលស្រែនៃពិភពលោក
@@ -526,9 +599,11 @@ File bridge only	តែស្ពានឯកសារប៉ុណ្ណោះ
 File name	ឈ្មោះឯកសារ
 file path	ផ្លូវឯកសារ
 Fill	បំពេញ
+Fill colour	ពណ៌បំពេញ
 Film grain	គ្រាប់ខ្សែភាពយន្ត
 Filter layers	ត្រងស្រទាប់
 Filter rows…	ត្រងជួរ…
+Find Any Tool	ស្វែងរកឧបករណ៍ណាមួយ
 Find Tools	ស្វែងរកឧបករណ៍
 Finished: {tool}	បានបញ្ចប់៖ {tool}
 First-Person	ទស្សនៈផ្ទាល់ខ្លួន
@@ -537,6 +612,8 @@ Fit onto the first	ផ្គុំលើប្រភពទីមួយ
 Fits this cloud onto the first source (point-to-plane ICP): for a SLAM walk or a drive placed only roughly	ផ្គុំពពកនេះលើប្រភពទីមួយ (ICP ចំណុចទៅប្លង់)៖ សម្រាប់ការដើរ SLAM ឬការបើកបរដែលដាក់ទីតាំងប្រហាក់ប្រហែល
 Fixed	ថេរ
 Flip Line	ត្រឡប់ទិសបន្ទាត់
+Flood map (radar)	ផែនទីទឹកជំនន់ (រ៉ាដា)
+Flooded	លិចទឹក
 Flow	លំហូរ
 Fog	អ័ព្ទ
 Folder Connections	ការតភ្ជាប់ថត
@@ -544,9 +621,14 @@ folder connections need the desktop app	ការតភ្ជាប់ថតត�
 Folders	ថត
 Follow the System	តាមប្រព័ន្ធ
 Font	ពុម្ពអក្សរ
+Forest in 2000	ព្រៃឈើឆ្នាំ ២០០០
+Forest loss	ការបាត់បង់ព្រៃឈើ
+Forest loss (ha) by year	ការបាត់បង់ព្រៃឈើ (ហិកតា) តាមឆ្នាំ
+Forest: canopy at least	ព្រៃ៖ គម្របដើមឈើយ៉ាងតិច
 Forget Saved Keys	បំភ្លេចសោដែលបានរក្សាទុក
 Forget Saved Password	បំភ្លេចពាក្យសម្ងាត់ដែលបានរក្សាទុក
 Format	ទម្រង់
+Formula	រូបមន្ត
 Found: {names}. An agent works on this map through KHGIS's tools and with its own (web, scripts, files) in a folder of its own, kept in Documents › KHGIS › Agent work. It asks you before each action.	បានរកឃើញ៖ {names}។ ភ្នាក់ងារធ្វើការលើផែនទីនេះតាមរយៈឧបករណ៍របស់ KHGIS និងឧបករណ៍ផ្ទាល់ខ្លួន (វេប ស្គ្រីប ឯកសារ) ក្នុងថតផ្ទាល់ខ្លួន ដែលរក្សាទុកក្នុង Documents › KHGIS › Agent work។ វាសួរអ្នកមុនសកម្មភាពនីមួយៗ។
 Four views: imagery, the image, NDVI and MNDWI. Click a view to work in it; its header picks other layers.	ទិដ្ឋភាពបួន៖ រូបភាពផ្កាយរណប រូបភាព NDVI និង MNDWI។ ចុចលើទិដ្ឋភាពមួយ ដើម្បីធ្វើការក្នុងវា ក្បាលរបស់វាជ្រើសស្រទាប់ផ្សេងទៀត។
 Four, in a grid	បួន ជាក្រឡា
@@ -563,6 +645,7 @@ Full size	ទំហំពេញ
 Function	មុខងារ
 Function Editor	កម្មវិធីកែមុខងារ
 Gamma	ហ្គាម៉ា
+GEE	GEE
 Geo-Intelligence Style (Dark, Glowing)	រចនាប័ទ្មភូមិព័ត៌មានឆ្លាតវៃ (ងងឹត ភ្លឺចែងចាំង)
 Geo-Intelligence Style: {n} layers styled	រចនាប័ទ្មភូមិព័ត៌មានឆ្លាតវៃ៖ បានរចនាស្រទាប់ {n}
 Geocode Addresses…	កំណត់ទីតាំងអាសយដ្ឋាន…
@@ -573,6 +656,8 @@ Geoprocessing	ដំណើរការភូមិសាស្ត្រ
 Geoprocessing history.	ប្រវត្តិដំណើរការភូមិសាស្ត្រ។
 Georeference	ចងកូអរដោនេ
 Get the Clearest Image	យករូបភាពច្បាស់បំផុត
+GIS	GIS
+Give every city its country's income group.	ផ្ដល់ក្រុមចំណូលនៃប្រទេស ទៅទីក្រុងនីមួយៗ។
 Global	សកល
 Globe	ផែនដីមូល
 Go to {coordinate}	ទៅកាន់ {coordinate}
@@ -585,7 +670,9 @@ Graphics Layer	ស្រទាប់ក្រាហ្វិក
 Grassland / shrubland	វាលស្មៅ / ព្រៃគុម្ពោត
 Graticule	ក្រឡាចត្រង្គរយៈទទឹង-បណ្ដោយ
 Green	បៃតង
+Grey	ប្រផេះ
 Grid	ក្រឡាចត្រង្គ
+Grid of Latitude and Longitude	ក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
 Ground, road, curb, manhole, building, vegetation and pole by their shape and height	ដី ផ្លូវ គែមផ្លូវ រន្ធលូ អគារ រុក្ខជាតិ និងបង្គោល តាមរាង និងកម្ពស់
 Ground\nTo Grid	ដី\nទៅក្រឡា
 Group	ក្រុម
@@ -593,12 +680,14 @@ Group the Pixels	ដាក់ភីកសែលជាក្រុម
 Grouped barplot	ក្រាហ្វិករបារជាក្រុម
 Groups	ក្រុម
 Halo	រង្វង់ព័ទ្ធអក្សរ
+Hansen forest in 2000 and the area lost each year since, as a chart.	ព្រៃឈើ Hansen ឆ្នាំ ២០០០ និងផ្ទៃដែលបាត់បង់ជារៀងរាល់ឆ្នាំ ជាក្រាហ្វិក។
 Hash marks	សញ្ញាគូស
 Haze	អ័ព្ទស្រាល
 Heatmap	ផែនទីកម្ដៅ
 Height	កម្ពស់
 Help	ជំនួយ
 Help › Help	ជំនួយ › ជំនួយ
+Herbaceous wetland	ដីសើមស្មៅ
 Hexagons	ឆកោណ
 Hidden columns: {n}	ជួរឈរលាក់៖ {n}
 Hide Column	លាក់ជួរឈរ
@@ -607,9 +696,11 @@ Hide Layers	លាក់ស្រទាប់
 Hide legend	លាក់តារាងសម្គាល់
 Hide legend and source layers	លាក់តារាងសម្គាល់ និងស្រទាប់ប្រភព
 Hide source layers	លាក់ស្រទាប់ប្រភព
+Hide the layers the map doesn't need (Layers on the map).	លាក់ស្រទាប់ដែលផែនទីមិនត្រូវការ (ស្រទាប់ លើផែនទី)។
 Hide values (no data)	លាក់តម្លៃ (គ្មានទិន្នន័យ)
 Hide values inside a range	លាក់តម្លៃក្នុងជួរ
 Hide values outside a range	លាក់តម្លៃក្រៅជួរ
+Highest	ខ្ពស់បំផុត
 History	ប្រវត្តិ
 Hologram	ហូឡូក្រាម
 Hologram, Tilted to 3D	ហូឡូក្រាម ផ្អៀងជា 3D
@@ -621,7 +712,10 @@ Home › Inspect › Measure	ទំព័រដើម › ត្រួតពិ�
 Home › Navigate	ទំព័រដើម › រុករក
 Home › Navigate › Bookmarks	ទំព័រដើម › រុករក › ចំណាំ
 Homepage	គេហទំព័រ
+Hottest	ក្ដៅបំផុត
 How dark the slopes turned from the sun are: lower is softer	កម្រិតងងឹតនៃជម្រាលដែលបែរចេញពីព្រះអាទិត្យ៖ ទាប គឺស្រាលជាង
+How many cities are within 50 km of a river? What share of all cities is that?	តើមានទីក្រុងប៉ុន្មាន នៅក្នុងចម្ងាយ ៥០ គ.ម ពីទន្លេ? ស្មើនឹងប៉ុន្មានភាគរយនៃទីក្រុងទាំងអស់?
+How many people live on each continent?	តើមានមនុស្សប៉ុន្មាននាក់ រស់នៅលើទ្វីបនីមួយៗ?
 How much nearer the best class was than the next (0–100): low values show where to check or add training	ថ្នាក់ល្អបំផុតនៅជិតជាងថ្នាក់បន្ទាប់ប៉ុណ្ណា (0–100)៖ តម្លៃទាប បង្ហាញកន្លែងត្រូវពិនិត្យ ឬបន្ថែមការបណ្ដុះបណ្ដាល
 How strongly the light and shade show on the map: lower keeps the map's own colours, softer and greyer	កម្លាំងនៃពន្លឺ និងម្លប់លើផែនទី៖ ទាប រក្សាពណ៌ផ្ទាល់របស់ផែនទី ស្រាល និងប្រផេះជាង
 How this view follows the others	របៀបដែលទិដ្ឋភាពនេះដើរតាមទិដ្ឋភាពផ្សេងទៀត
@@ -638,6 +732,7 @@ Imagery	រូបភាពផ្កាយរណប
 Imagery Sharing	ការចែករំលែករូបភាព
 Imagery Tools	ឧបករណ៍រូបភាព
 Imagery, the image, NDVI and MNDWI side by side, moving together, with the training and validation layers over each	រូបភាពផ្កាយរណប រូបភាព NDVI និង MNDWI ទន្ទឹមគ្នា រំកិលជាមួយគ្នា ដោយមានស្រទាប់បណ្ដុះបណ្ដាល និងផ្ទៀងផ្ទាត់នៅលើនីមួយៗ
+Images used	រូបភាពដែលបានប្រើ
 Image…	រូបភាព…
 Imperial	ខ្នាតអង់គ្លេស
 Import	នាំចូល
@@ -690,6 +785,7 @@ Item Pop-ups	ផ្ទាំងលេចព័ត៌មាន
 Jan	មករា
 Jobs	ការងារ
 Join	ភ្ជាប់
+Join the countries' fields to the cities in them.	ភ្ជាប់វាលរបស់ប្រទេស ទៅទីក្រុងដែលនៅក្នុងវា។
 Jul	កក្កដា
 Jun	មិថុនា
 Jun–Oct	មិថុនា–តុលា
@@ -707,10 +803,19 @@ Label Class	ថ្នាក់ស្លាក
 Label Placement	ការដាក់ស្លាក
 Label Range	ជួរស្លាក
 Label size	ទំហំស្លាក
+Label with	ស្លាកដោយ
 Labeling	ការដាក់ស្លាក
 Labeling Pane	ផ្ទាំងដាក់ស្លាក
 Labeling Properties…	លក្ខណសម្បត្តិស្លាក…
 Labels	ស្លាក
+Labels Off	ស្លាកបិទ
+Labels On	ស្លាកបើក
+Labels on the main features	ស្លាកលើធាតុសំខាន់ៗ
+Labels: dark text with a light halo reads on any background. Water names in blue italic, places upright.	ស្លាក៖ អក្សរងងឹតមានគែមភ្លឺ អានបាននៅលើផ្ទៃក្រោយណាក៏ដោយ។ ឈ្មោះទឹកជាពណ៌ខៀវទ្រេត ទីកន្លែងជាអក្សរត្រង់។
+Labs	មេរៀនអនុវត្ត
+Land surface temperature	សីតុណ្ហភាពផ្ទៃដី
+Landsat 8 and 9 surface temperature in °C: hot and cool places.	សីតុណ្ហភាពផ្ទៃ Landsat 8 និង 9 គិតជា °C៖ កន្លែងក្ដៅ និងត្រជាក់។
+Landsat images	រូបភាព Landsat
 Landscape	ផ្ដេក
 Language	ភាសា
 Large clouds are worked a tile at a time on every core	ពពកធំៗត្រូវបានដំណើរការម្ដងមួយក្រឡា លើគ្រប់ស្នូល
@@ -727,6 +832,7 @@ Layer File	ឯកសារស្រទាប់
 Layer From\nSelection	ស្រទាប់ពី\nការជ្រើសរើស
 Layer Templates	គំរូស្រទាប់
 Layers	ស្រទាប់
+Layers named for readers	ស្រទាប់មានឈ្មោះសម្រាប់អ្នកអាន
 Layout	ប្លង់
 Layout\nFile	ឯកសារ\nប្លង់
 Layout File…	ឯកសារប្លង់…
@@ -763,6 +869,7 @@ List by data source	រៀបតាមប្រភពទិន្នន័យ
 List by drawing order	រៀបតាមលំដាប់គូរ
 List by selection	រៀបតាមការជ្រើសរើស
 Lit	មានពន្លឺ
+Load a province in 1 Data first (with its villages and the theme the workflow needs). Each runs the tools named, then maps the result.	ផ្ទុកខេត្តមួយក្នុង ១ ទិន្នន័យ ជាមុនសិន (ជាមួយភូមិ និងប្រធានបទដែលដំណើរការត្រូវការ)។ នីមួយៗដំណើរការឧបករណ៍ដែលបានរៀបរាប់ រួចធ្វើផែនទីលទ្ធផល។
 Load All Features	ផ្ទុកធាតុទាំងអស់
 Load Whitebox and GeoLibre tools	ផ្ទុកឧបករណ៍ Whitebox និង GeoLibre
 Loaded {id}.	បានផ្ទុក {id}។
@@ -776,6 +883,7 @@ Locate…	ស្វែងរក…
 Location	ទីតាំង
 Location map	ផែនទីទីតាំង
 Locator	អ្នកកំណត់ទីតាំង
+Locator map	ផែនទីទីតាំង
 Lock	ចាក់សោ
 Log In to {name}…	ចូលទៅ {name}…
 Log In…	ចូល…
@@ -783,16 +891,26 @@ Log Out	ចាកចេញ
 Lollipop	ស្ករគ្រាប់
 Long dash	ដាច់វែង
 Look for this class	រកថ្នាក់នេះ
+Lost 2001-2023	បាត់បង់ ២០០១-២០២៣
 Lower Priority	បន្ថយអាទិភាព
+Lowest	ទាបបំផុត
+Lowest {lo}, highest {hi} {unit}	ទាបបំផុត {lo} ខ្ពស់បំផុត {hi} {unit}
 Made by	រៀបចំដោយ
 Magnifier	កែវពង្រីក
 Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
+Make a density surface of the cities.	បង្កើតផ្ទៃដង់ស៊ីតេនៃទីក្រុង។
+Make one in 5 Layout.	បង្កើតមួយក្នុង ៥ ប្លង់ផែនទី។
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
+Mangroves	ព្រៃកោងកាង
 Manholes	រន្ធលូ
 Map	ផែនទី
+Map layout	ប្លង់ផែនទី
+Map layout made: it shows in place of the map.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។
 Map layout made: it shows in place of the map. Save it as PDF in 7 Save.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។ រក្សាទុកជា PDF ក្នុង ៧ រក្សាទុក។
+Map the cities by the joined income group in 5 Map (categories).	ធ្វើផែនទីទីក្រុងតាមក្រុមចំណូលដែលបានភ្ជាប់ ក្នុង ៥ ផែនទី (ប្រភេទ)។
+Map the count as graduated colours in 5 Map.	ធ្វើផែនទីចំនួនជាពណ៌តាមកម្រិត ក្នុង ៥ ផែនទី។
 Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
 Map Views (2 to 4 Maps at Once)	ទិដ្ឋភាពផែនទី (ផែនទី 2 ដល់ 4 ក្នុងពេលតែមួយ)
@@ -824,6 +942,12 @@ Max %	អតិបរមា %
 May	ឧសភា
 MCP relay · {n} attached	MCP relay · ភ្ជាប់ {n}
 Mean	មធ្យម
+Mean elevation	រយៈកម្ពស់មធ្យម
+Mean NDVI of the study area (MODIS, 16 days)	NDVI មធ្យមនៃតំបន់សិក្សា (MODIS ១៦ ថ្ងៃ)
+Mean night-time radiance (nW/cm²/sr)	ពន្លឺពេលយប់មធ្យម (nW/cm²/sr)
+Mean radiance	ពន្លឺមធ្យម
+Mean rainfall	ទឹកភ្លៀងមធ្យម
+Mean slope	ជម្រាលមធ្យម
 Measure	វាស់
 Measure Area	វាស់ផ្ទៃក្រឡា
 Measure Distance	វាស់ចម្ងាយ
@@ -849,9 +973,12 @@ Model\nBuilder	អ្នកបង្កើត\nម៉ូដែល
 ModelBuilder	អ្នកបង្កើតម៉ូដែល
 Models	ម៉ូដែល
 Modify	កែប្រែ
+MODIS NDVI every 16 days as a chart: the crops' seasons.	MODIS NDVI រៀងរាល់ ១៦ ថ្ងៃ ជាក្រាហ្វិក៖ រដូវដំណាំ។
 Modular	ម៉ូឌុល
+Monthly rainfall (mm)	ទឹកភ្លៀងប្រចាំខែ (mm)
 More	ច្រើនទៀត
 More basemaps:	ផែនទីមូលដ្ឋានច្រើនទៀត៖
+More than 7 classes are hard to tell apart: 4 to 6 read best.	ច្រើនជាង ៧ ថ្នាក់ពិបាកបែងចែក៖ ៤ ដល់ ៦ អានបានល្អបំផុត។
 Most cloud	ពពកច្រើនបំផុត
 Mouse wheel	កង់កណ្ដុរ
 Move Down	ផ្លាស់ចុះក្រោម
@@ -870,9 +997,17 @@ Moves and zooms with the other views.	រំកិល និងពង្រី�
 Moves with the other views at its own scale.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត តាមមាត្រដ្ឋានរបស់វាផ្ទាល់។
 Moves with the other views, zoomed out, showing the active map's extent.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត ដោយបង្រួម ហើយបង្ហាញវិសាលភាពនៃផែនទីសកម្ម។
 Name	ឈ្មោះ
+Natural breaks	ការបែងចែកធម្មជាតិ
+Natural Earth; OpenStreetMap	Natural Earth; OpenStreetMap
 Navigate	រុករក
 Navigation	ការរុករក
 Navigator	អ្នករុករក
+NDVI after minus before: where vegetation was lost or gained, in hectares.	NDVI ក្រោយ ដក មុន៖ កន្លែងដែលរុក្ខជាតិបាត់បង់ ឬកើនឡើង គិតជាហិកតា។
+NDVI from Sentinel-2, its mean, range and the area of dense vegetation.	NDVI ពី Sentinel-2 មធ្យម ចន្លោះ និងផ្ទៃរុក្ខជាតិក្រាស់។
+NDVI max	NDVI អតិបរមា
+NDVI mean	NDVI មធ្យម
+NDVI min	NDVI អប្បបរមា
+NDVI through the year	NDVI ពេញមួយឆ្នាំ
 NDVI, NDWI, MNDWI, NDBI, NBR, SAVI and EVI, of each period	NDVI, NDWI, MNDWI, NDBI, NBR, SAVI និង EVI នៃរយៈពេលនីមួយៗ
 Neatline	បន្ទាត់ស៊ុម
 Needs two or more numeric fields.	ត្រូវការវាលលេខពីរ ឬច្រើនជាងនេះ។
@@ -900,12 +1035,15 @@ Next Coordinate Format	ទម្រង់កូអរដោនេបន្ទា
 Next Page	ទំព័របន្ទាប់
 Next: 5 Compare to check it against the image, then 6 Layout for a map sheet.	បន្ទាប់៖ ៥ ប្រៀបធៀប ដើម្បីពិនិត្យវាជាមួយរូបភាព រួច ៦ ប្លង់ផែនទី សម្រាប់សន្លឹកផែនទី។
 Next: 5 Compare to check it against the image.	បន្ទាប់៖ ៥ ប្រៀបធៀប ដើម្បីពិនិត្យវាជាមួយរូបភាព។
+Next: Choose a Lab	បន្ទាប់៖ ជ្រើសមេរៀន
 Night Vision	ការមើលពេលយប់
+Night-time lights	ពន្លឺពេលយប់
 No	ទេ
 No bookmarks yet	មិនទាន់មានចំណាំ
 No clear image of the area in these dates: try more months, or a higher cloud limit.	គ្មានរូបភាពច្បាស់នៃតំបន់ក្នុងកាលបរិច្ឆេទទាំងនេះទេ៖ សាកល្បងខែច្រើនជាងនេះ ឬកម្រិតពពកខ្ពស់ជាងនេះ។
 No Fill	គ្មានការបំពេញ
 No image yet: get one in 1 Image.	មិនទាន់មានរូបភាពទេ៖ យកមួយក្នុង ១ រូបភាព។
+No layer of this kind on the map yet: add data in 1 Data.	មិនទាន់មានស្រទាប់ប្រភេទនេះនៅលើផែនទីទេ៖ បន្ថែមទិន្នន័យក្នុង ១ ទិន្នន័យ។
 No layers match	គ្មានស្រទាប់ត្រូវគ្នា
 No mask	គ្មានរបាំង
 No models are available for this account.	គ្មានម៉ូដែលសម្រាប់គណនីនេះទេ។
@@ -916,6 +1054,7 @@ No plugin panel is open.	គ្មានផ្ទាំងកម្មវិធ�
 No plugins match.	គ្មានកម្មវិធីបន្ថែមត្រូវគ្នា។
 No project opened or saved yet	មិនទាន់មានគម្រោងបានបើក ឬរក្សាទុកនៅឡើយ
 No relationships yet	មិនទាន់មានទំនាក់ទំនង
+No result yet: run a lab in 3 Run.	មិនទាន់មានលទ្ធផលទេ៖ ដំណើរការមេរៀនក្នុង ៣ ដំណើរការ។
 No standalone tables	គ្មានតារាងឯករាជ្យ
 No styles yet	មិនទាន់មានរចនាប័ទ្ម
 No ticked signature has these values.	គ្មានហត្ថលេខាដែលបានធីក មានតម្លៃទាំងនេះទេ។
@@ -938,6 +1077,7 @@ Nothing found	រកមិនឃើញអ្វីទេ
 Nothing matches.	គ្មានអ្វីត្រូវគ្នា។
 Nov	វិច្ឆិកា
 Now	ឥឡូវ
+Number field	វាលលេខ
 Oct	តុលា
 Off	បិទ
 Offline	ក្រៅបណ្ដាញ
@@ -955,7 +1095,9 @@ Open folder	បើកថត
 Open In Geoprocessing…	បើកក្នុងដំណើរការភូមិសាស្ត្រ…
 Open in Tool	បើកក្នុងឧបករណ៍
 Open project	បើកគម្រោង
+Open the Code Editor	បើក Code Editor
 Open the task's steps	បើកជំហាននៃកិច្ចការ
+Open Tool: {tool}	បើកឧបករណ៍៖ {tool}
 Open…	បើក…
 Optical	អុបទិក
 Optical bands	បណ្ដុំរលកអុបទិក
@@ -971,6 +1113,7 @@ Outline color	ពណ៌គែម
 Outline width	ទទឹងគែម
 Output	លទ្ធផល
 overlay	ស្រទាប់ត្រួត
+Overlay	ត្រួតស្រទាប់
 Package	កញ្ចប់
 Pad	គម្លាត
 Padding	គម្លាតខាងក្នុង
@@ -983,6 +1126,7 @@ Pan Layout (drag the page; Space or the middle button pans with any tool)	រំ
 Pan/Zoom\nMap	រំកិល/ពង្រីក\nផែនទី
 Pane Sets	សំណុំផ្ទាំង
 Panel	ផ្ទាំង
+Paper	ក្រដាស
 Paper Cut	ក្រដាសកាត់
 Parallel	ស្របគ្នា
 Parent folder	ថតមេ
@@ -995,6 +1139,7 @@ Paste Layers	បិទភ្ជាប់ស្រទាប់
 Pause	ផ្អាក
 PDF Report	របាយការណ៍ PDF
 Performance	ដំណើរការ
+Permanent water bodies	ផ្ទៃទឹកអចិន្ត្រៃយ៍
 Pick a single layer.	ជ្រើសស្រទាប់តែមួយ។
 Pick an image first.	សូមជ្រើសរូបភាពជាមុនសិន។
 Picture	រូបភាព
@@ -1031,6 +1176,7 @@ Polygon (draw)	ពហុកោណ (គូរ)
 Polygon layer	ស្រទាប់ពហុកោណ
 Polygons	ពហុកោណ
 Populated Places	ទីតាំងមានប្រជាជន
+Population by continent	ប្រជាជនតាមទ្វីប
 Portal	វិបផតថល
 Portrait	បញ្ឈរ
 Position (mm)	ទីតាំង (មម)
@@ -1055,8 +1201,12 @@ Project\nPackage	កញ្ចប់\nគម្រោង
 Project Template	គំរូគម្រោង
 Projection	ចំណោល
 Properties	លក្ខណសម្បត្តិ
+Proportional	សមាមាត្រ
 Proportional Symbols	និមិត្តសញ្ញាតាមសមាមាត្រ
+Proximity	ភាពជិត
 Publication Layout	ប្លង់បោះពុម្ពផ្សាយ
+Publication layouts add a north arrow for a small area and a grid for a large one: make the layout again.	ប្លង់បោះពុម្ពបន្ថែមព្រួញទិសខាងជើងសម្រាប់តំបន់តូច និងក្រឡាចត្រង្គសម្រាប់តំបន់ធំ៖ បង្កើតប្លង់ម្ដងទៀត។
+Publication layouts add one: make the layout again.	ប្លង់បោះពុម្ពបន្ថែមមួយ៖ បង្កើតប្លង់ម្ដងទៀត។
 Publish	បោះពុម្ពផ្សាយ
 Publish › Output	បោះពុម្ពផ្សាយ › លទ្ធផល
 Pulsing Glow on Points (Active Layer)	ពន្លឺភ្លឹបភ្លែតលើចំណុច (ស្រទាប់សកម្ម)
@@ -1067,11 +1217,15 @@ Python environment not prepared	បរិស្ថាន Python មិនទា�
 Python environment ready	បរិស្ថាន Python រួចរាល់
 Python script	ស្គ្រីប Python
 QGIS Project…	គម្រោង QGIS…
+Quick Map Layout	ប្លង់ផែនទីរហ័ស
 Quick\nAccess	ការចូល\nរហ័ស
 Quick actions	សកម្មភាពរហ័ស
 Quick Analysis	ការវិភាគរហ័ស
+Radar images after	រូបភាពរ៉ាដាក្រោយ
+Radar images before	រូបភាពរ៉ាដាមុន
 Radius	កាំ
 Rain	ភ្លៀង
+Rainfall	ទឹកភ្លៀង
 Raise Points as 3D Spikes (Active Layer)	លើកចំណុចជាបង្គោល 3D (ស្រទាប់សកម្ម)
 Raise Priority	បង្កើនអាទិភាព
 Range	ជួរ
@@ -1087,7 +1241,9 @@ Raster layer	ស្រទាប់រ៉ាស្ទ័រ
 Read	អាន
 Read and write files on this computer	អាន និងសរសេរឯកសារនៅលើកុំព្យូទ័រនេះ
 read as reflectance × 10,000	អានជាការឆ្លុះ × 10,000
+Read Its Code	អានកូដរបស់វា
 Read the map's layers and features	អានស្រទាប់ និងធាតុរបស់ផែនទី
+Read the new table's sums.	អានផលបូកនៃតារាងថ្មី។
 Reading in place…	កំពុងអាននៅនឹងកន្លែង…
 Reading the file's layers…	កំពុងអានស្រទាប់របស់ឯកសារ…
 Reads and writes files	អាន និងសរសេរឯកសារ
@@ -1105,6 +1261,7 @@ refined by a random forest ({p}% on its training pixels)	កែលម្អដ�
 Reflectance in each band (and each period of a time series)	ការឆ្លុះក្នុងបណ្ដុំរលកនីមួយៗ (និងរយៈពេលនីមួយៗនៃស៊េរីពេលវេលា)
 Refresh	ផ្ទុកឡើងវិញ
 Refresh every connection's lists	ផ្ទុកបញ្ជីនៃការតភ្ជាប់ទាំងអស់ឡើងវិញ
+Region	តំបន់
 Related\nData	ទិន្នន័យ\nពាក់ព័ន្ធ
 Related Report	របាយការណ៍ពាក់ព័ន្ធ
 Relationship	ទំនាក់ទំនង
@@ -1118,6 +1275,7 @@ Remove From Group	ដកចេញពីក្រុម
 Remove this source	ដកប្រភពនេះចេញ
 Remove {name}	ដក {name} ចេញ
 Removed {id}.	បានដក {id}។
+Rename layers whose names are file names: their names show in the legend.	ប្ដូរឈ្មោះស្រទាប់ដែលមានឈ្មោះជាឈ្មោះឯកសារ៖ ឈ្មោះរបស់វាបង្ហាញក្នុងតារាងសញ្ញា។
 Rename…	ប្ដូរឈ្មោះ…
 Rendering	ការគូរ
 Repair\nSource	ជួសជុល\nប្រភព
@@ -1145,6 +1303,7 @@ Rotation	ការបង្វិល
 RS Lab	RS Lab
 Rulers	បន្ទាត់វាស់
 Run	ដំណើរការ
+Run a lab first: its code shows here, with your area and dates in it.	ដំណើរការមេរៀនមួយជាមុនសិន៖ កូដរបស់វាបង្ហាញនៅទីនេះ ជាមួយតំបន់ និងកាលបរិច្ឆេទរបស់អ្នក។
 Run All Steps	ដំណើរការជំហានទាំងអស់
 Run Point Cloud Studio	ដំណើរការស្ទូឌីយោពពកចំណុច
 Run {name}	ដំណើរការ {name}
@@ -1205,17 +1364,20 @@ See the Map Layout	មើលប្លង់ផែនទី
 Select	ជ្រើសរើស
 Select a field	ជ្រើសវាល
 Select All	ជ្រើសទាំងអស់
+Select by attributes	ជ្រើសតាមលក្ខណៈ
 Select By\nAttributes	ជ្រើសតាម\nលក្ខណៈ
 Select By\nLocation	ជ្រើសតាម\nទីតាំង
 Select every feature.	ជ្រើសធាតុទាំងអស់។
 Select None	មិនជ្រើសអ្វីទាំងអស់
 Select options	ជម្រើសនៃការជ្រើសរើស
 Select rows with a SQL expression.	ជ្រើសជួរដោយកន្សោម SQL។
+Select the cities in the buffer.	ជ្រើសទីក្រុងនៅក្នុងតំបន់ជុំវិញ។
 Selectable	អាចជ្រើសបាន
 Selected	បានជ្រើស
 Selected Features: {n}	ធាតុដែលបានជ្រើស៖ {n}
 Selected only	តែដែលបានជ្រើស
 Selection	ការជ្រើសរើស
+Sentinel-1 radar before and during a flood: the flooded area, through clouds.	រ៉ាដា Sentinel-1 មុន និងអំឡុងទឹកជំនន់៖ ផ្ទៃដែលលិចទឹក ឆ្លងកាត់ពពក។
 Sentinel-2 Explorer…	កម្មវិធីរុករក Sentinel-2…
 Sentinel-2 image	រូបភាព Sentinel-2
 Sep	កញ្ញា
@@ -1257,6 +1419,8 @@ Sign in to choose a model.	ចូលគណនី ដើម្បីជ្រើ�
 Sign-in cancelled.	ការចូលគណនីត្រូវបានបោះបង់។
 Sign-in timed out. Start again and allow the browser to reach this computer's loopback address.	ការចូលគណនីអស់ពេល។ សូមចាប់ផ្ដើមម្ដងទៀត ហើយអនុញ្ញាតឲ្យកម្មវិធីរុករកចូលដល់អាសយដ្ឋាន loopback របស់កុំព្យូទ័រនេះ។
 Simplify	សម្រួល
+Single Colour	ពណ៌តែមួយ
+Single colour for one kind of thing; categories for kinds (names, types); graduated colours for amounts per area; proportional circles for counts at places.	ពណ៌តែមួយ សម្រាប់វត្ថុប្រភេទតែមួយ ប្រភេទ សម្រាប់ប្រភេទផ្សេងៗ (ឈ្មោះ ប្រភេទ) ពណ៌តាមកម្រិត សម្រាប់បរិមាណក្នុងមួយផ្ទៃ រង្វង់សមាមាត្រ សម្រាប់ចំនួននៅទីកន្លែង។
 Single image	រូបភាពតែមួយ
 Single Symbol	និមិត្តសញ្ញាតែមួយ
 Size	ទំហំ
@@ -1272,6 +1436,7 @@ Snow	ព្រិល
 Solid	ជាប់
 Source	ប្រភព
 Source coordinate system	ប្រព័ន្ធកូអរដោនេប្រភព
+Sources	ប្រភព
 South	ត្បូង
 Spectral Analysis	ការវិភាគវិសាលគម
 spectral angle	មុំវិសាលគម
@@ -1294,6 +1459,7 @@ Stack another stroke on top	ដាក់ខ្សែមួយទៀតពីល�
 Stacked area	ផ្ទៃជាន់គ្នា
 Stacked barplot	ក្រាហ្វិករបារជាន់គ្នា
 Standalone Tables	តារាងឯករាជ្យ
+Standard deviation	គម្លាតស្តង់ដារ
 Standardized distance	ចម្ងាយស្តង់ដារ
 standardized distance	ចម្ងាយស្តង់ដារ
 Stars	ផ្កាយ
@@ -1304,6 +1470,7 @@ Start-up	ការចាប់ផ្ដើម
 Started: the results go in a new folder in {folder}, and the layers are added when it finishes.	បានចាប់ផ្ដើម៖ លទ្ធផលនឹងនៅក្នុងថតថ្មីមួយក្នុង {folder} ហើយស្រទាប់ត្រូវបានបន្ថែមពេលវាបញ្ចប់។
 Starter (typical values)	តម្លៃចាប់ផ្ដើម (តម្លៃធម្មតា)
 Statistics	ស្ថិតិ
+Statistics of a field	ស្ថិតិនៃវាលមួយ
 Status	ស្ថានភាព
 Stays where it is.	នៅដដែល។
 Std. Dev.	គម្លាតស្តង់ដារ
@@ -1324,17 +1491,21 @@ Strokes	ខ្សែ
 Strokes for	ខ្សែសម្រាប់
 Style	រចនាប័ទ្ម
 Style Items	ធាតុរចនាប័ទ្ម
+Style the result, then make a quick map layout. The Cartography lab has every option.	រចនាលទ្ធផល រួចបង្កើតប្លង់ផែនទីរហ័ស។ មេរៀនគំនូសផែនទីមានជម្រើសទាំងអស់។
 Style › Drawing	រចនាប័ទ្ម › គំនូរ
 Styles	រចនាប័ទ្ម
 Subreport	របាយការណ៍រង
 Subtypes	ប្រភេទរង
 Suitability Modeler	អ្នកធ្វើម៉ូដែលភាពសមស្រប
+Sum	ផលបូក
+Sum the population of the countries by continent.	បូកចំនួនប្រជាជននៃប្រទេសតាមទ្វីប។
 Summarize\nWithin	សង្ខេប\nក្នុង
 Summary\nStatistics	ស្ថិតិ\nសង្ខេប
 Supplemental Page	ទំព័របន្ថែម
 Supplemental Page After	ទំព័របន្ថែមខាងក្រោយ
 Surface	ផ្ទៃ
 Surface: {layer}	ផ្ទៃ៖ {layer}
+Surfaces	ផ្ទៃ
 SVG (vector)	SVG (វ៉ិចទ័រ)
 Swipe	អូសប្រៀបធៀប
 Switch	ប្ដូរ
@@ -1349,6 +1520,7 @@ Table Frame	ស៊ុមតារាង
 Tables	តារាង
 Take this bound out	ដកព្រំនេះចេញ
 Tap a class, move the map until the cross is on a place of that class, then Add. Add several of each class, in different places.	ចុចលើថ្នាក់មួយ រំកិលផែនទីរហូតដល់សញ្ញាបូកស្ថិតលើកន្លែងនៃថ្នាក់នោះ រួចចុច បន្ថែម។ បន្ថែមច្រើនសម្រាប់ថ្នាក់នីមួយៗ នៅកន្លែងផ្សេងៗគ្នា។
+Tap a tool: its form opens here. Results are added to the map as new layers.	ចុចឧបករណ៍មួយ៖ ទម្រង់របស់វាបើកនៅទីនេះ។ លទ្ធផលត្រូវបានបន្ថែមទៅផែនទីជាស្រទាប់ថ្មី។
 Task	កិច្ចការ
 Task Item	ធាតុកិច្ចការ
 Tasks	កិច្ចការ
@@ -1360,14 +1532,22 @@ Terrestrial	ស្កេនលើដី
 Test	សាកល្បង
 Text	អត្ថបទ
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
+Texts	អត្ថបទ
 The active layer's attributes, as the R Graph Gallery draws them.	លក្ខណៈនៃស្រទាប់សកម្ម ដូចដែល R Graph Gallery គូរ។
+The area is set.	តំបន់ត្រូវបានកំណត់។
 The assistant follows a skill's instructions when it uses it. Whatever they say, its commands that need your approval still ask.	ជំនួយការធ្វើតាមការណែនាំរបស់ជំនាញនៅពេលប្រើវា។ ទោះជាការណែនាំនិយាយយ៉ាងណាក៏ដោយ ពាក្យបញ្ជាដែលត្រូវការការយល់ព្រមពីអ្នក នៅតែសួរអ្នក។
+The basemap sits under your layers: pale ones (light grey, shaded relief) let your symbols stand out; imagery suits land cover.	ផែនទីផ្ទៃក្រោយនៅក្រោមស្រទាប់របស់អ្នក៖ ពណ៌ស្រាល (ប្រផេះស្រាល ស្រមោលភ្នំ) ធ្វើឱ្យនិមិត្តសញ្ញាលេចធ្លោ រូបភាពផ្កាយរណបសមនឹងគម្របដី។
 The clouds' coordinate system, when their files don't say (Makkah: 32637, UTM zone 37N)	ប្រព័ន្ធកូអរដោនេនៃពពក ពេលឯកសារមិនបញ្ជាក់ (Makkah៖ 32637, UTM តំបន់ 37N)
+The code is copied.	កូដត្រូវបានចម្លង។
 The colour of the block's sides under the map: lighter for a softer block, the paper's colour to hide them	ពណ៌នៃជ្រុងប្លុកនៅក្រោមផែនទី៖ ភ្លឺជាង សម្រាប់ប្លុកស្រាល ពណ៌ក្រដាស ដើម្បីលាក់វា
 The cross isn't on the Earth: move the map.	សញ្ញាបូកមិននៅលើផែនដីទេ៖ សូមរំកិលផែនទី។
+The data's sources	ប្រភពទិន្នន័យ
+The first {shown} of {n} rows.	ជួរ {shown} ដំបូង ក្នុងចំណោម {n}។
+The GEE bridge is older than this lab: run its deploy command again (packaging/gee-bridge/README.md) to add the GEE Lab's recipes.	ស្ពាន GEE ចាស់ជាងមេរៀននេះ៖ ដំណើរការពាក្យបញ្ជាដាក់ឱ្យប្រើម្ដងទៀត (packaging/gee-bridge/README.md) ដើម្បីបន្ថែមមេរៀន GEE។
 The ground filter sees through buildings up to this wide	តម្រងដីមើលឆ្លងកាត់អគារដែលទូលាយរហូតដល់ប៉ុណ្ណេះ
 The indices ticked below, of each period	សន្ទស្សន៍ដែលបានធីកខាងក្រោម នៃរយៈពេលនីមួយៗ
 The layer's strokes	ខ្សែរបស់ស្រទាប់
+The layers are on the map (Layers, top right): Earth Engine draws them at every zoom.	ស្រទាប់នៅលើផែនទី (ស្រទាប់ ខាងស្ដាំលើ)៖ Earth Engine គូរវានៅគ្រប់កម្រិតពង្រីក។
 The layers this view shows	ស្រទាប់ដែលទិដ្ឋភាពនេះបង្ហាញ
 The map in this view	ផែនទីក្នុងទិដ្ឋភាពនេះ
 The map layout {name} is open.	ប្លង់ផែនទី {name} កំពុងបើក។
@@ -1385,6 +1565,7 @@ The starters are typical values. Signatures from your own image fit it far bette
 The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 The views move and zoom together	ទិដ្ឋភាពរំកិល និងពង្រីកបង្រួមជាមួយគ្នា
 The whole page: click or drag to look at another part	ទំព័រទាំងមូល៖ ចុច ឬអូស ដើម្បីមើលផ្នែកផ្សេង
+The World Atlas sample (Countries, Cities, Rivers, Lakes) is on the map to practise on. Or load a province of Cambodia:	គំរូអាត្លាសពិភពលោក (Countries, Cities, Rivers, Lakes) នៅលើផែនទីសម្រាប់ហាត់។ ឬផ្ទុកខេត្តមួយនៃកម្ពុជា៖
 Theme	ស្បែក
 Thermal	កម្ដៅ
 Thin to	ស្រាវឱ្យនៅ
@@ -1392,6 +1573,8 @@ Third-party licences	អាជ្ញាប័ណ្ណភាគីទីបី
 this build can't download plugins	កំណែនេះមិនអាចទាញយកកម្មវិធីបន្ថែមបានទេ
 This image: {when} · {b} band, {i} index and {m} metric features	រូបភាពនេះ៖ {when} · លក្ខណៈ​បណ្ដុំរលក {b} សន្ទស្សន៍ {i} និងរង្វាស់ពេលវេលា {m}
 This image: {when} · {b} optical, {r} radar, {i} index, {m} metric and {o} other features	រូបភាពនេះ៖ {when} · លក្ខណៈ​អុបទិក {b} រ៉ាដា {r} សន្ទស្សន៍ {i} រង្វាស់ពេលវេលា {m} និងផ្សេងៗ {o}
+This is the lab's Earth Engine script, with your area and dates. Read it line by line: comments (//) say what each part does. On a computer, paste it into the Code Editor and press Run.	នេះជាស្គ្រីប Earth Engine នៃមេរៀន ជាមួយតំបន់ និងកាលបរិច្ឆេទរបស់អ្នក។ អានវាម្ដងមួយបន្ទាត់៖ ការពន្យល់ (//) ប្រាប់ពីតួនាទីនៃផ្នែកនីមួយៗ។ នៅលើកុំព្យូទ័រ បិទភ្ជាប់វាក្នុង Code Editor ហើយចុច Run។
+This layer has no field of this kind.	ស្រទាប់នេះគ្មានវាលប្រភេទនេះទេ។
 This map has no layers yet.	ផែនទីនេះមិនទាន់មានស្រទាប់ទេ។
 This plugin can:	កម្មវិធីបន្ថែមនេះអាច៖
 This request uses an unsupported capability. Check the parameter and change the request.	សំណើនេះប្រើសមត្ថភាពដែលមិនគាំទ្រ។ សូមពិនិត្យប៉ារ៉ាម៉ែត្រ ហើយកែសំណើ។
@@ -1429,17 +1612,22 @@ Train And Classify	បណ្ដុះបណ្ដាល និងចាត់ថ
 Training polygons	ពហុកោណបណ្ដុះបណ្ដាល
 Trains a random forest on clouds someone classified (one corrected area) and classifies the rest the same way	បង្ហាត់ព្រៃចៃដន្យ (random forest) លើពពកដែលបានចាត់ថ្នាក់ (តំបន់កែតម្រូវមួយ) ហើយចាត់ថ្នាក់ផ្នែកដែលនៅសល់តាមរបៀបដូចគ្នា
 Transparency	ភាពថ្លា
+Tree cover	គម្របដើមឈើ
 Treemap	ផែនទីដើមឈើ
 Trend Analysis	ការវិភាគនិន្នាការ
 Try a Sample Street	សាកល្បងផ្លូវគំរូ
 Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
+Turn labels on in 3 Labels.	បើកស្លាកក្នុង ៣ ស្លាក។
 Turn Off	បិទ
 Turned further, clockwise	បង្វិលបន្ថែម តាមទ្រនិចនាឡិកា
 Two, one above the other	ពីរ មួយលើមួយក្រោម
 Two, side by side	ពីរ ទន្ទឹមគ្នា
 Type	ប្រភេទ
 Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
+Type one in 5 Layout, then make the layout again.	វាយមួយក្នុង ៥ ប្លង់ផែនទី រួចបង្កើតប្លង់ម្ដងទៀត។
+Type them in 5 Layout (who made the data, and when).	វាយវាក្នុង ៥ ប្លង់ផែនទី (អ្នកណាបង្កើតទិន្នន័យ និងពេលណា)។
+Type your name in 5 Layout.	វាយឈ្មោះរបស់អ្នកក្នុង ៥ ប្លង់ផែនទី។
 Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
 Unbind From Time Slider	ផ្ដាច់ពីអូសពេលវេលា
 Unclassified	មិនបានចាត់ថ្នាក់
@@ -1468,6 +1656,8 @@ Use each feature's line width	ប្រើទទឹងបន្ទាត់រ�
 Use the Layer's Strokes	ប្រើខ្សែរបស់ស្រទាប់
 USGS Quad 3D (low sun, long shadows)	ផែនទី USGS បែប 3D (ព្រះអាទិត្យទាប ស្រមោលវែង)
 USGS Quad 3D (pale sheet, floating map)	ផែនទី USGS បែប 3D (ក្រដាសស្រាល ផែនទីអណ្តែត)
+Vegetation (NDVI)	រុក្ខជាតិ (NDVI)
+Vegetation change	ការប្រែប្រួលរុក្ខជាតិ
 Version {version}	កំណែ {version}
 Video…	វីដេអូ…
 View	ទិដ្ឋភាព
@@ -1480,6 +1670,7 @@ Viewshed from a point	តំបន់មើលឃើញពីចំណុចម�
 Viewshed {radius}	តំបន់មើលឃើញ {radius}
 Viewshed {radius} Here	តំបន់មើលឃើញ {radius} នៅទីនេះ
 Vignette	ស្រមោលជ្រុង
+VIIRS night lights: towns, growth and power, month by month.	ពន្លឺពេលយប់ VIIRS៖ ទីប្រជុំជន កំណើន និងអគ្គិសនី ប្រចាំខែ។
 Violin	វីយ៉ូឡុង
 Visibility Analysis	ការវិភាគការមើលឃើញ
 Visibility Range	ជួរមើលឃើញ
@@ -1509,7 +1700,16 @@ Welcome to KHGIS	សូមស្វាគមន៍មកកាន់ KHGIS
 West	លិច
 Wetland	ដីសើម
 What KHGIS opens with: the World Atlas sample, a blank map, a project you choose, or the last project opened or saved.	អ្វីដែល KHGIS បើកនៅពេលចាប់ផ្ដើម៖ គំរូអាត្លាសពិភពលោក ផែនទីទទេ គម្រោងដែលអ្នកជ្រើស ឬគម្រោងចុងក្រោយដែលបានបើក ឬរក្សាទុក។
+What, where, when: Population of Asia, 2024	អ្វី នៅឯណា ពេលណា៖ ប្រជាជនអាស៊ី ឆ្នាំ២០២៤
+Where cities crowd	កន្លែងដែលទីក្រុងប្រមូលផ្ដុំ
+Which continent has the most people, and how many?	តើទ្វីបណាមានមនុស្សច្រើនជាងគេ ហើយប៉ុន្មាន?
+Which countries have the most cities in the sample?	តើប្រទេសណាមានទីក្រុងច្រើនជាងគេក្នុងគំរូ?
+Which of the world's cities lie within 50 km of a major river?	តើទីក្រុងណាខ្លះលើពិភពលោក ស្ថិតក្នុងចម្ងាយ ៥០ គ.ម ពីទន្លេធំ?
+Which regions have the densest cities?	តើតំបន់ណាមានទីក្រុងក្រាស់ជាងគេ?
+Which three countries have the most cities?	តើប្រទេសបីណាមានទីក្រុងច្រើនជាងគេ?
 Whitebox and GeoLibre tools	ឧបករណ៍ Whitebox និង GeoLibre
+White–blue	ស–ខៀវ
+Who made the map	អ្នកបង្កើតផែនទី
 Whole Map, Dark and Glowing	ផែនទីទាំងមូល ងងឹត និងភ្លឺចែងចាំង
 Widest building	អគារទូលាយបំផុត
 Width	ទទឹង
@@ -1528,12 +1728,15 @@ World	ពិភពលោក
 World Atlas	អាត្លាសពិភពលោក
 World Countries	ប្រទេសលើពិភពលោក
 Worldview	ទស្សនៈពិភពលោក
+Write a band formula on Sentinel-2 (B2 blue, B3 green, B4 red, B8 NIR, B11 SWIR) and map it.	សរសេររូបមន្តប៊ែនលើ Sentinel-2 (B2 ខៀវ B3 បៃតង B4 ក្រហម B8 NIR B11 SWIR) ហើយធ្វើផែនទីវា។
 Write a plugin	សរសេរកម្មវិធីបន្ថែម
 Writes a drone and a mobile-mapping cloud of a made-up street (in UTM 37N) to try the tools on	សរសេរពពកចំណុចដ្រូន និងការគូសផែនទីចល័តនៃផ្លូវសាកល្បងមួយ (ក្នុង UTM 37N) ដើម្បីសាកល្បងឧបករណ៍
 X (mm)	X (មម)
 XY Table To Point…	តារាង XY ទៅជាចំណុច…
 Y (mm)	Y (មម)
 Your name, group and class	ឈ្មោះ ក្រុម និងថ្នាក់របស់អ្នក
+Your own files (GeoJSON, Shapefile, GeoPackage, CSV, KML): Add Data at the bottom.	ឯកសាររបស់អ្នក (GeoJSON, Shapefile, GeoPackage, CSV, KML)៖ បន្ថែមទិន្នន័យ នៅខាងក្រោម។
+Your own formula	រូបមន្តរបស់អ្នក
 Your skills are kept in the skills folder of the app's settings folder. Shared skills (~/.agents/skills) are off until you turn them on.	ជំនាញរបស់អ្នកត្រូវបានរក្សាទុកក្នុងថត skills នៃថតការកំណត់របស់កម្មវិធី។ ជំនាញចែករំលែក (~/.agents/skills) ត្រូវបានបិទ រហូតដល់អ្នកបើកវា។
 Yours	របស់អ្នក
 Z factor	កត្តា Z
@@ -1553,14 +1756,20 @@ Zoom To Layer	ពង្រីកទៅស្រទាប់
 Zoom To Layers	ពង្រីកទៅស្រទាប់
 Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {agent} was stopped by you.	{agent} ត្រូវបានអ្នកបញ្ឈប់។
+{done} of {n} done	បានធ្វើ {done} ក្នុងចំណោម {n}
+{lab} is on the map.	{lab} នៅលើផែនទី។
+{lab}: sent to Earth Engine	{lab}៖ បានផ្ញើទៅ Earth Engine
 {name} is larger than {mb} MB	{name} ធំជាង {mb} MB
 {name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} ដំណើរការជាកម្មវិធីនៅលើកុំព្យូទ័ររបស់អ្នក៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ ឬ rustgis-cli។
 {n} features compared by {method}	លក្ខណៈ {n} ប្រៀបធៀបដោយ{method}
+{n} features, {f} fields, {kind}	{n} ធាតុ {f} វាល {kind}
 {n} layers	ស្រទាប់ {n}
 {n} periods ({list})	{n} រយៈពេល ({list})
+{n} selected	បានជ្រើស {n}
 {shown} of {total} plugins	{shown} ក្នុងចំណោម {total} កម្មវិធីបន្ថែម
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
+◀ The Course's Tools	◀ ឧបករណ៍នៃមុខវិជ្ជា
 ✓ The area is set.	✓ តំបន់ត្រូវបានកំណត់។
 ＋ Add field	＋ បន្ថែមវាល
 About {app}	អំពី {app}

@@ -77,7 +77,7 @@ pub(crate) enum Look {
 const STYLE_WAIT: std::time::Duration = std::time::Duration::from_secs(900);
 
 /// A request under way: its tool and the bridge's answer.
-type Answer = Slot<Result<HttpResponse, rustgis_assistant::Error>>;
+pub(crate) type Answer = Slot<Result<HttpResponse, rustgis_assistant::Error>>;
 
 /// The panel's choices, results and the request under way.
 pub struct State {
@@ -414,7 +414,7 @@ fn base(app: &RustGisApp) -> String {
 }
 
 /// A request to the bridge: `GET path`, or `POST path` with a JSON body.
-fn send(app: &RustGisApp, ctx: &egui::Context, path: &str, body: Option<Value>) -> Answer {
+pub(crate) fn send(app: &RustGisApp, ctx: &egui::Context, path: &str, body: Option<Value>) -> Answer {
     let slot: Answer = Default::default();
     let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
     if !app.ui.gee.token.trim().is_empty() {
@@ -454,7 +454,7 @@ fn send(app: &RustGisApp, ctx: &egui::Context, path: &str, body: Option<Value>) 
 }
 
 /// The bridge's answer as `Ok(value)` or the error it said.
-fn answer(r: Result<HttpResponse, rustgis_assistant::Error>) -> Result<Value, String> {
+pub(crate) fn answer(r: Result<HttpResponse, rustgis_assistant::Error>) -> Result<Value, String> {
     let r = r.map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_slice(&r.body).map_err(|_| {
         crate::i18n::fmt("The bridge answered {status}, not KHGIS's GEE bridge: check its address", &[("status", &r.status.to_string())])
@@ -479,7 +479,7 @@ fn run_tool(app: &mut RustGisApp, ctx: &egui::Context, tool: &str, params: Value
 }
 
 /// The study area as GeoJSON: the boundary chosen, or the box.
-fn aoi(app: &RustGisApp) -> Result<(Value, String), String> {
+pub(crate) fn aoi(app: &RustGisApp) -> Result<(Value, String), String> {
     let a = area(app)?;
     let g = match a.shape.as_ref().and_then(|f| f.get("geometry")).cloned() {
         // x and y only: Earth Engine refuses a boundary whose points carry a height.
@@ -526,7 +526,7 @@ fn stack_params(app: &RustGisApp) -> Result<Value, String> {
 }
 
 /// A GeoTIFF from the bridge's answer added as a layer (read through the bridge's proxy).
-fn add_file(app: &mut RustGisApp, f: &Value) -> Option<String> {
+pub(crate) fn add_file(app: &mut RustGisApp, f: &Value) -> Option<String> {
     let (name, url) = (f["name"].as_str()?, f["url"].as_str()?);
     let name = crate::rslab::fresh(app, name);
     let proxied = format!("{}/proxy?u={}", base(app), urlencode(url));

@@ -29,7 +29,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-BRIDGE_VERSION = 1
+BRIDGE_VERSION = 2
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
@@ -624,7 +624,22 @@ def tool_auto(p):
             "scale": scale}
 
 
-TOOLS = {"stack": tool_stack, "samples": tool_samples, "classify": tool_classify, "signatures": tool_signatures, "auto": tool_auto}
+def tool_recipe(p):
+    """A ready-made lab of the phone's GEE Lab (recipes.py): map tiles, figures, a chart or table,
+    and the work as Code Editor JavaScript."""
+    import recipes
+    g = p.get("aoi")
+    if isinstance(g, dict) and g.get("type") == "Feature":
+        g = g.get("geometry")
+    try:
+        bbox = recipes.bbox_of(flat(g) if isinstance(g, dict) else {})
+        return recipes.run(p, ee(), _aoi(p), _tiles, _file, bbox)
+    except recipes.Refused as e:
+        raise Refused(str(e)) from None
+
+
+TOOLS = {"stack": tool_stack, "samples": tool_samples, "classify": tool_classify, "signatures": tool_signatures, "auto": tool_auto,
+         "recipe": tool_recipe}
 
 
 def run(body):

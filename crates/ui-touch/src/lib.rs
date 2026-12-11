@@ -69,11 +69,12 @@ enum Sheet {
     More,
     /// The AI Assistant's conversation, or its settings until it is set up.
     Assistant,
-    /// LEE RS Lab's steps for a phone (`rustgis_ui_egui::rslabphone`).
+    /// The courses' labs for a phone (`rustgis_ui_egui::phonelabs`): RS Lab, Cartography, GIS
+    /// and GEE.
     RsLab,
 }
 
-/// Raises LEE RS Lab's sheet: for a link that opens the app straight in the lab.
+/// Raises the Labs sheet: for a link that opens the app straight in a course's lab.
 pub fn open_rs_lab(ctx: &egui::Context) {
     set_sheet(ctx, Sheet::RsLab);
 }
@@ -240,7 +241,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 Sheet::More => more(app, ui, &t),
                 Sheet::Capture => capture(app, ui, &t),
                 Sheet::Assistant => assistant::show(app, ui, &t),
-                Sheet::RsLab => rustgis_ui_egui::rslabphone::sheet(app, ui),
+                Sheet::RsLab => rustgis_ui_egui::phonelabs::sheet(app, ui),
                 Sheet::None => {}
             },
         );
@@ -327,7 +328,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         }
         // Training areas go where the cross is.
         if shown == Sheet::RsLab
-            && rustgis_ui_egui::rslabphone::wants_cross(app)
+            && rustgis_ui_egui::phonelabs::wants_cross(app)
             && let Some((map, _)) = app.map.view_rect
         {
             cross(ui.painter(), map.center(), &t);
@@ -462,7 +463,7 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, shown: Sheet) {
                 Sheet::None => ("add_data", tl!("Add Data")),
                 Sheet::Capture => ("vertices", tl!("Capture")),
                 Sheet::Assistant => ("assistant", tl!("Assistant")),
-                Sheet::RsLab => ("satellite", tl!("RS Lab")),
+                Sheet::RsLab => ("satellite", tl!("Labs")),
                 Sheet::More => ("command", tl!("More")),
             };
             let on = button != Sheet::None && shown == button;
@@ -2227,6 +2228,57 @@ mod tests {
             app.ui.rslab.phone_step = step;
             frame(&mut app, &ctx, Sheet::RsLab);
         }
+    }
+
+    /// Every course's lab draws each of its steps, on the sample; Cartography makes its layout
+    /// and checks it, GIS opens an exercise's tool filled in, GEE takes a lab's own dates.
+    #[test]
+    fn every_course_lab_draws_each_step() {
+        use rustgis_ui_egui::{phonegee, phonelabs};
+        let ctx = egui::Context::default();
+        let mut app = RustGisApp::with_sample();
+        for (course, n) in [(1, 7), (2, 6), (3, 5)] {
+            app.ui.phone.course = course;
+            for step in 0..n {
+                match course {
+                    1 => app.ui.phone.carto.step = step,
+                    2 => app.ui.phone.gis.step = step,
+                    _ => app.ui.phone.gee.step = step,
+                }
+                frame(&mut app, &ctx, Sheet::RsLab);
+                assert_eq!(sheet(&ctx), Sheet::RsLab);
+            }
+        }
+        assert!(phonelabs::set_course(&mut app, "carto"));
+        assert!(!phonelabs::set_course(&mut app, "history"));
+        // Cartography: a graduated map of the countries, its layout and the check.
+        run(
+            &mut app,
+            "layer.symbology",
+            json!({"layer": "Countries", "type": "graduated", "field": "pop_est", "classes": 5, "ramp": "Viridis"}),
+        );
+        app.ui.phone.carto.title = "Population of the world, 2024".into();
+        app.ui.phone.carto.author = "Dara".into();
+        phonelabs::make_layout(&mut app);
+        assert!(app.session.active_layout.is_some(), "{:?}", app.ui.phone.carto.log);
+        let checks = phonelabs::checks(&app);
+        assert!(checks.iter().take(5).all(|c| c.0), "{checks:?}");
+        app.ui.phone.carto.step = 5;
+        frame(&mut app, &ctx, Sheet::RsLab);
+        // GIS: the tools step with a tool open draws its form.
+        app.ui.phone.course = 2;
+        app.ui.phone.gis.step = 2;
+        app.gp.open(Some("buffer"), &app.session);
+        frame(&mut app, &ctx, Sheet::RsLab);
+        app.ui.phone.gis.all = true;
+        app.gp.tool = None;
+        frame(&mut app, &ctx, Sheet::RsLab);
+        // GEE: a lab picked takes its own dates; with no answer the result step says so.
+        phonegee::choose(&mut app, 4);
+        assert_eq!(app.ui.phone.gee.start_b, "2025-09-15");
+        app.ui.phone.course = 3;
+        app.ui.phone.gee.step = 3;
+        frame(&mut app, &ctx, Sheet::RsLab);
     }
 
     #[test]

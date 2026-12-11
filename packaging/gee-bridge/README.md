@@ -9,6 +9,11 @@ answers with the tables, points and GeoTIFFs, which KHGIS adds as layers.
 The service holds no data between requests, and Earth Engine runs under its credentials, so
 students using KHGIS online need no Earth Engine account of their own.
 
+KHGIS's phone **GEE lab** (Applied GIS and RS) runs its ready-made labs through the same service:
+the `recipe` tool (`recipes.py`) answers with map tiles, figures, a chart or table, and the lab as
+Code Editor JavaScript with the student's choices in it. A bridge deployed before it answers
+"tool is one of …": run the deploy command below again.
+
 ## On this computer
 
 ```sh

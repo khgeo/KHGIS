@@ -87,6 +87,9 @@ mod markerimages;
 mod markerpick;
 mod nightsky;
 mod pcpane;
+pub mod phonegee;
+pub mod phonegis;
+pub mod phonelabs;
 pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod geelulc;
@@ -1390,6 +1393,8 @@ pub struct UiState {
     pub khdata: khdata::State,
     /// LEE RS Lab, the built-in remote sensing lab.
     pub rslab: rslab::State,
+    /// KHGIS Lite's labs on a phone (`phonelabs`): the course shown and each lab's choices.
+    pub phone: phonelabs::State,
     /// The Chart Gallery's choices and preview.
     pub chart: chartpane::State,
     /// Point Cloud Studio's sources and settings.
@@ -1636,6 +1641,7 @@ impl Default for UiState {
             portals: Default::default(),
             khdata: Default::default(),
             rslab: Default::default(),
+            phone: Default::default(),
             chart: Default::default(),
             pc: Default::default(),
             siteplan: Default::default(),
@@ -8143,6 +8149,7 @@ impl RustGisApp {
         bombsoilui::poll(self, ctx);
         rslab::poll(self, ctx);
         geelulc::poll(self, ctx);
+        phonegee::poll(self, ctx);
         modelspane::poll(self);
         leelab::poll(self, ctx);
         rstools::poll(self, ctx);

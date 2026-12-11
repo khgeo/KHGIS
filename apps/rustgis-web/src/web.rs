@@ -181,10 +181,13 @@ pub fn start() {
                     // On a phone (a narrow touch screen), or with `?phone`: KHGIS Lite, the touch
                     // interface with LEE RS Lab's phone steps (`?lab` opens on them). `?desktop` keeps
                     // the desktop's; its More › Desktop Interface switches at any time.
-                    if !embedded && (flag(&q, "phone") || flag(&q, "lab") || (!flag(&q, "desktop") && phone_screen())) {
+                    // `?lab` opens on the Labs sheet; `?lab=carto` (`rs`, `gis`, `gee`) on that course's.
+                    let lab = param(&q, "lab").filter(|l| !l.is_empty()).or_else(|| flag(&q, "lab").then(|| "rs".to_string()));
+                    if !embedded && (flag(&q, "phone") || lab.is_some() || (!flag(&q, "desktop") && phone_screen())) {
                         app.chrome = Some(rustgis_ui_touch::chrome);
                         app.touch = app.chrome;
-                        if flag(&q, "lab") {
+                        if let Some(course) = lab {
+                            rustgis_ui_egui::phonelabs::set_course(&mut app, &course);
                             rustgis_ui_touch::open_rs_lab(&cc.egui_ctx);
                         }
                     }

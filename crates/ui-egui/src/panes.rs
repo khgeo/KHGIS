@@ -1104,7 +1104,7 @@ fn basemap_name(app: &RustGisApp) -> String {
 }
 
 /// The basemaps to choose from: KHGIS's own map styles, web basemaps, then those KHGIS draws.
-fn basemap_menu(app: &mut RustGisApp, ui: &mut Ui, current: &str) {
+pub(crate) fn basemap_menu(app: &mut RustGisApp, ui: &mut Ui, current: &str) {
     use rustgis_engine::render::rustgis_tiles::khgis_styles::{self, LANGS, LIGHTS};
     ui.label(egui::RichText::new(tl!("KHGIS Map Styles")).small().weak());
     let showing = app.session.map().tiles.iter().find(|x| !x.overlay).and_then(|x| khgis_styles::parse(&x.url));
@@ -4489,7 +4489,7 @@ fn tool_matches(q: &str, tool: &rustgis_engine::analysis::ToolSpec) -> bool {
         })
 }
 
-fn geoprocessing(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+pub(crate) fn geoprocessing(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let Some(spec) = app.gp.tool.and_then(rustgis_engine::analysis::tool) else {
         // Tool finder, under the tool running, if one is.
         let running = app.gp.web_run.is_some() || app.gp.qgis_run.is_some() || app.gp.plugin_run.is_some();
@@ -5183,7 +5183,7 @@ pub fn tool_icon(id: &str) -> &'static str {
 // ---------------------------------------------------------------------------------------------
 // Symbology
 
-fn ramp_swatch(ui: &mut Ui, ramp: &Ramp, w: f32, selected: bool, t: &Tokens) -> egui::Response {
+pub(crate) fn ramp_swatch(ui: &mut Ui, ramp: &Ramp, w: f32, selected: bool, t: &Tokens) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(w, 18.0), Sense::click());
     paint_ramp(ui.painter(), r, ramp);
     ui.painter().rect_stroke(

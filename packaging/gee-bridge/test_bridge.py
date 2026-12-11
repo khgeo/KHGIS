@@ -59,5 +59,37 @@ class Arithmetic(unittest.TestCase):
         self.assertIn("skipped", b.olofsson([[0, 0, 0], [0, 1, 0], [0, 0, 5]], [{"class_code": 1, "sum": 1.0}, {"class_code": 2, "sum": 1.0}]))
 
 
+class Recipes(unittest.TestCase):
+    def test_every_recipes_code_has_its_choices_filled_in(self):
+        import recipes as r
+        for name in r.RECIPES:
+            q = r.choices({"recipe": name, "start": "2025-02-01", "end": "2025-04-30", "cloud": 20})
+            js = r.code(name, q, [104.7, 11.4, 105.0, 11.7])
+            self.assertNotIn("%(", js, name)
+            self.assertIn("ee.Geometry.Rectangle([104.7, 11.4, 105.0, 11.7])", js, name)
+        q = r.choices({"recipe": "ndvi", "start": "2025-02-01", "end": "2025-04-30", "cloud": 20})
+        self.assertIn("filterDate('2025-02-01', '2025-04-30')", r.code("ndvi", q, [0, 0, 1, 1]))
+        with self.assertRaises(r.Refused):
+            r.choices({"recipe": "nope"})
+        with self.assertRaises(r.Refused):
+            r.choices({"recipe": "ndvi", "start": "31/01/2025"})
+
+    def test_formulas_take_bands_and_arithmetic_only(self):
+        import recipes as r
+        self.assertEqual(r.check_formula(" (B8 - B4) / (B8 + B4) "), "(B8 - B4) / (B8 + B4)")
+        self.assertEqual(r.check_formula("B8A > 0.3 ? 1 : 0"), "B8A > 0.3 ? 1 : 0")
+        for bad in ("ee.Image(1)", "B8 - X", "B8; print(1)", "", "B4\nB8"):
+            with self.assertRaises(r.Refused, msg=bad):
+                r.check_formula(bad)
+
+    def test_months_and_the_areas_box(self):
+        import recipes as r
+        self.assertEqual(r.months("2024-11-15", "2025-01-31"),
+                         [("2024-11-01", "2024-12-01"), ("2024-12-01", "2025-01-01"), ("2025-01-01", "2025-02-01")])
+        self.assertEqual(len(r.months("2000-01-01", "2025-12-31")), 48)
+        g = {"type": "MultiPolygon", "coordinates": [[[[104.8, 11.5], [105.1, 11.4], [104.9, 11.9], [104.8, 11.5]]]]}
+        self.assertEqual(r.bbox_of(g), [104.8, 11.4, 105.1, 11.9])
+
+
 if __name__ == "__main__":
     unittest.main()
