@@ -625,7 +625,7 @@ fn validation_rows(app: &RustGisApp) -> Vec<(usize, String, String, String, f64,
     let (Some(id), Some(map), Some(rf)) = (k("id"), k("map_class"), k("ref_class")) else { return Vec::new() };
     (0..ds.features.len())
         .filter_map(|r| {
-            let g = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.get(r)?.geometry.as_ref())?;
+            let g = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r))?;
             let c = g.extent().center();
             Some((r, ds.value(r, id).to_string(), ds.value(r, map).to_string(), ds.value(r, rf).to_string(), c.x, c.y))
         })
