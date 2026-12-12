@@ -553,10 +553,12 @@ pub struct Start {
 /// `[minLon, minLat, maxLon, maxLat]`.
 pub const CAMBODIA_VIEW: [f64; 4] = [102.0, 9.9, 108.2, 15.3];
 
-/// The basemap KHGIS opens with when Start-up › Basemap was never set: the Standard map style in
-/// Day light.
+/// The basemap KHGIS opens with when Start-up › Basemap was never set: Esri's shaded relief, ready
+/// tiles that pan and zoom quickly on any computer or phone (the KHGIS map styles are drawn on the
+/// device, with hill shading and contours, and are slower).
 pub fn default_start_basemap() -> Value {
-    serde_json::json!({"style": rustgis_engine::render::rustgis_tiles::khgis_styles::url("standard", Some("day"), None)})
+    let (name, url, attribution, max_zoom) = rustgis_engine::sample::WEB_BASEMAPS[0];
+    serde_json::json!({"tiles": {"url": url, "name": name, "attribution": attribution, "kind": "raster", "maxZoom": max_zoom, "id": "esri-relief"}})
 }
 
 /// What KHGIS opens with: Settings › Start-up › Start With (#377).
@@ -2383,8 +2385,7 @@ impl RustGisApp {
             Some(v) => parse_extent(&v),
             None => khgis.then_some(CAMBODIA_VIEW),
         };
-        // Never set: the Standard map style in Day light (an empty value saved keeps the start
-        // project's own).
+        // Never set: Esri's shaded relief (an empty value saved keeps the start project's own).
         self.ui.start_basemap = match self.services.load_pref.as_ref().and_then(|load| load("start_basemap")) {
             Some(v) => serde_json::from_str::<Value>(&v).ok().filter(Value::is_object),
             None => khgis.then(default_start_basemap),
@@ -5176,8 +5177,8 @@ impl RustGisApp {
                     )),
                 };
                 // `"basemap"`: a KHGIS map style (`{"style", "light"?, "lang"?}` or its address), a
-                // drawn basemap's code, `"view"` (the map's basemap now), `"default"` (Standard,
-                // Day) or `null` (the start project's own).
+                // drawn basemap's code, `"view"` (the map's basemap now), `"default"` (Esri Shaded
+                // Relief) or `null` (the start project's own).
                 let basemap = match p.get("basemap") {
                     None => None,
                     Some(Value::Null) => Some(None),

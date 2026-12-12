@@ -4521,6 +4521,12 @@ fn start_basemap_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let label = format!("{}\n{current}", tl!("Basemap"));
     big_menu(ui, app, "basemap", &label, "The basemap the map opens with.", move |ui, app| {
         let parsed = style.as_deref().and_then(khgis_styles::parse);
+        let relief = saved.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str) == Some("esri-relief");
+        if ui.add(egui::Button::selectable(relief, tl!("Esri Shaded Relief (fast)"))).clicked() {
+            let _ = app.run("ui.startup", json!({"basemap": "default"}));
+            ui.close();
+        }
+        ui.separator();
         for (id, name, lights, _) in khgis_styles::listed() {
             let on = parsed.is_some_and(|s| s.0 == id);
             if ui.add(egui::Button::selectable(on, tl!(name))).clicked() {

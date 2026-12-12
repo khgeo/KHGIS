@@ -28,10 +28,11 @@ and a bar of large buttons under it.
 Under **Layers**, when the screen has room, are **Zoom In**, **Zoom Out** and **Full Extent** (every
 layer, or Cambodia on an empty map).
 
-In a browser on a phone the map starts on Esri's shaded relief, a tile basemap that pans and zooms
-quickly; the KHGIS map styles (Standard and the rest) are drawn on the phone itself, with hill
-shading and contours, and move more slowly. The Carto lab's Basemap step has **Fast Basemap: Esri
-Shaded Relief** to go back to it.
+KHGIS starts on Esri's shaded relief, on the desktop, in the browser and on a phone: a tile
+basemap that pans and zooms quickly. The KHGIS map styles (Standard and the rest) are drawn on the
+device itself, with hill shading and contours, and move more slowly, most of all on a phone. The
+Carto lab's Basemap step has **Fast Basemap: Esri Shaded Relief** to go back to it, and Settings ›
+Start-up › Basemap chooses another to start with.
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
 heading, tap the map above it, or use Android's Back. Pinch the map to zoom. **Use the Desktop
@@ -146,14 +147,23 @@ For the GIS course: data, attributes, geoprocessing and analysis, in six steps.
 1. **Data**: as in the Cartography lab.
 2. **Table**: a layer's first 50 rows (scroll sideways for more fields), the count, sum, mean,
    minimum, maximum and standard deviation of a number field, and **Select by attributes** with a
-   condition such as `continent = 'Asia'`.
+   condition such as `continent = 'Asia'`. **Edit the Table** changes the data:
+   - tap a cell, type its new value and **Set Value**;
+   - **Add Field** (text, whole number, decimal or date);
+   - the **Field Calculator** fills a field with an [expression](expressions.md) for every
+     feature, or only the selected ones, with buttons that add the fields and operators
+     (`"TOTPOP" / "AREA"`, `round("T_LIT15", 0)`);
+   - **Calculate Geometry** adds area (km² or ha) and perimeter, length, or longitude and latitude;
+   - **Delete Field** (tapped twice), **Delete Selected Features** and **Undo**.
 3. **Tools**: the course's tools by kind (Proximity: Buffer, Near; Overlay: Clip, Intersect,
    Union, Erase, Dissolve, Spatial Join; Selection; Statistics: Count Points in Polygons, Summary
    Statistics, Calculate Geometry, Zonal Statistics; Surfaces: Kernel Density, IDW; Geometry), each
    opening the desktop's own form; **Find Any Tool** searches all of them.
 4. **Exercises**: questions to answer with the World Atlas sample (cities near rivers, population
-   by continent, cities per country, each city's country, where cities crowd), each step's tool
-   opening filled in; and the Cambodia workflows (flood exposure, school and health access, schools
+   by continent, cities per country, each city's country, where cities crowd) and with the
+   [built-in Cambodian data](#built-in-cambodian-data) (people in protected areas, villages adding
+   up to provinces, where literacy is low, density by hand), each step's tool opening filled in;
+   and the Cambodia workflows (flood exposure, school and health access, schools
    per district) in one tap, each saying the tools it chains.
 5. **Map**: the Cartography lab's symbols, and a quick map layout.
 6. **Save**: a layer as GeoJSON, a zipped Shapefile, KML or CSV; the layout, the map and the
@@ -180,6 +190,24 @@ no Earth Engine account:
 5. **Code**: the same lab as Earth Engine Code Editor JavaScript, with the student's area and
    dates in it and comments on each part, to read on the phone, copy, and run in the Code Editor
    on a computer.
+
+## Built-in Cambodian data
+
+KHGIS carries these, ready to map and analyse without a network: in the Cambodia data pane (and
+the labs' Data step) under **Built-in Data**, in the Cambodia menu's **Built-in Data**, and as
+commands.
+
+| Data | Command | What it holds |
+| --- | --- | --- |
+| General Population Census of Cambodia 2008 (National Institute of Statistics): 24 provinces, 193 districts, 1,621 communes and 14,073 villages | `khgis.census {"level": "province"\|"district"\|"commune"\|"village", "field"?, "province"?}` | Every census field: households, population by sex and age, religion, marital status, literacy and school attendance, education, disability, work by sector and unemployment, housing tenure, lighting, cooking fuel, toilets and drinking water. Each field's alias says what it holds (`T_LIT15`: literacy rate, 15 and over, %). Codes to join on (`PROV_CODE`, `DIST_CODE`, `COMM_CODE`, `VILL_CODE`) and Khmer names (`name_km`) where the 2024 boundaries share the unit. Mapped by density (areas) or population (villages), or the field chosen. |
+| Protected areas of the Ministry of Environment (2018): 50 areas | `khgis.protectedAreas` | `Name_E`, `PA_TYPE` (National Park, Wildlife Sanctuary, Multiple Use Area, Protected Landscape, Natural Heritage Park, Ramsar) with `type_km`, and `Decree_ha`, coloured by type. |
+| Geology of Cambodia (2006) | `khgis.geology` | 22 units, with Khmer names. |
+
+**Census field to map** picks the field the census layers are coloured by. Villages come for the
+province chosen in the pane, or all of them. The census boundaries are those of 2008 (Tboung
+Khmum was then part of Kampong Cham) and are simplified to about 60 m; the protected areas to
+about 40 m. In a browser the census is downloaded beside the app the first time it is asked for
+(about 2 MB, and 5 MB more for the villages): if it says it is downloading, tap again in a moment.
 
 ## Opening data
 

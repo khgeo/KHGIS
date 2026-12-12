@@ -598,7 +598,7 @@ fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
         ui.close();
     }
     if menu_row(ui, "refresh", tl!("Reset to KHGIS Defaults"), "", true)
-        .on_hover_text(tl!("Cambodia, the Standard map style in Day light, on Cambodia's view"))
+        .on_hover_text(tl!("Cambodia, Esri's shaded relief, on Cambodia's view"))
         .clicked()
     {
         run(app, json!({"project": "sample", "extent": crate::CAMBODIA_VIEW, "basemap": "default"}));
@@ -624,6 +624,12 @@ fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let basemap = app.ui.start_basemap.clone();
     let style_now = basemap.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).and_then(khgis_styles::parse);
     submenu_row(ui, "basemap", tl!("Basemap"), |ui| {
+        let relief = basemap.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str) == Some("esri-relief");
+        if menu_row(ui, if relief { "single" } else { "" }, tl!("Esri Shaded Relief (fast)"), "", true).clicked() {
+            run(app, json!({"basemap": "default"}));
+            ui.close();
+        }
+        ui.separator();
         for (id, name, lights, _) in khgis_styles::listed() {
             // A style with lights opens in the light chosen for it, else Day.
             let on = style_now.is_some_and(|s| s.0 == id);
@@ -821,6 +827,15 @@ fn cambodia_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)", "ui.pane.geeLulc", Value::Null);
     menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks", "ui.pane.sitePlanner", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}));
+    submenu_row(ui, "table", tl!("Built-in Data"), |ui| {
+        menu_item(ui, app, "graduated", "Census 2008: Provinces", "khgis.census", json!({"level": "province", "lang": lang()}));
+        menu_item(ui, app, "graduated", "Census 2008: Districts", "khgis.census", json!({"level": "district", "lang": lang()}));
+        menu_item(ui, app, "graduated", "Census 2008: Communes", "khgis.census", json!({"level": "commune", "lang": lang()}));
+        menu_item(ui, app, "proportional", "Census 2008: Villages", "khgis.census", json!({"level": "village", "lang": lang()}));
+        ui.separator();
+        menu_item(ui, app, "unique", "Protected Areas (2018)", "khgis.protectedAreas", json!({"lang": lang()}));
+        menu_item(ui, app, "relief", "Geology of Cambodia (2006)", "khgis.geology", json!({"lang": lang()}));
+    });
     ui.separator();
     submenu_row(ui, "symbology", tl!("Topographic Map Style"), |ui| {
         menu_item(ui, app, "symbology", "Swiss Colours", "map.topoStyle", json!({"palette": "swiss", "lang": lang()}));

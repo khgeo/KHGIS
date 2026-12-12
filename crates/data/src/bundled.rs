@@ -16,10 +16,23 @@ pub enum Bundle {
     CambodiaCommunes,
     /// Natural Earth's 1:10m countries, zlib-compressed GeoJSON.
     WorldCountries,
+    /// The census of 2008 by province, district and commune: zlib-compressed JSON of three
+    /// GeoJSON collections. Fetched in the browser only when first asked for.
+    CambodiaCensus,
+    /// The census of 2008's 14,073 villages, zlib-compressed GeoJSON. Fetched in the browser only
+    /// when first asked for.
+    CambodiaVillages,
 }
 
 impl Bundle {
-    pub const ALL: [Bundle; 3] = [Bundle::CambodiaGeology, Bundle::CambodiaCommunes, Bundle::WorldCountries];
+    pub const ALL: [Bundle; 5] =
+        [Bundle::CambodiaGeology, Bundle::CambodiaCommunes, Bundle::WorldCountries, Bundle::CambodiaCensus, Bundle::CambodiaVillages];
+
+    /// Fetched only once something asks for it ([`not_ready`] asks), not as the app starts: data a
+    /// phone shouldn't download until it is used.
+    pub fn on_demand(self) -> bool {
+        matches!(self, Bundle::CambodiaCensus | Bundle::CambodiaVillages)
+    }
 
     /// Its file, in the app's `data/` folder.
     pub fn file(self) -> &'static str {
@@ -27,6 +40,8 @@ impl Bundle {
             Bundle::CambodiaGeology => "cambodia_geology_2006.geojson.zz",
             Bundle::CambodiaCommunes => "cambodia_adm3.geojson.zz",
             Bundle::WorldCountries => "ne_10m_admin_0_countries.geojson.zz",
+            Bundle::CambodiaCensus => "cambodia_census_2008.json.zz",
+            Bundle::CambodiaVillages => "cambodia_villages_2008.geojson.zz",
         }
     }
 
@@ -36,6 +51,8 @@ impl Bundle {
             Bundle::CambodiaGeology => "the built-in geology of Cambodia",
             Bundle::CambodiaCommunes => "the built-in communes of Cambodia",
             Bundle::WorldCountries => "the detailed world outline",
+            Bundle::CambodiaCensus => "the built-in census of 2008",
+            Bundle::CambodiaVillages => "the built-in villages of the 2008 census",
         }
     }
 
@@ -44,18 +61,52 @@ impl Bundle {
             Bundle::CambodiaGeology => 0,
             Bundle::CambodiaCommunes => 1,
             Bundle::WorldCountries => 2,
+            Bundle::CambodiaCensus => 3,
+            Bundle::CambodiaVillages => 4,
         }
     }
 }
 
-static READY: [OnceLock<Vec<u8>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
-static FAILED: Mutex<[Option<String>; 3]> = Mutex::new([None, None, None]);
+static READY: [OnceLock<Vec<u8>>; 5] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];
+static FAILED: Mutex<[Option<String>; 5]> = Mutex::new([None, None, None, None, None]);
+/// The on-demand datasets asked for and not yet being fetched, and those being fetched.
+static WANTED: Mutex<[bool; 5]> = Mutex::new([false; 5]);
+static FETCHING: Mutex<[bool; 5]> = Mutex::new([false; 5]);
+
+/// The on-demand datasets asked for since the last call, now marked as being fetched: the
+/// browser app fetches each and hands it over with [`provide`] or [`fail`].
+pub fn take_wanted() -> Vec<Bundle> {
+    let (Ok(mut wanted), Ok(mut fetching)) = (WANTED.lock(), FETCHING.lock()) else { return Vec::new() };
+    let mut out = Vec::new();
+    for b in Bundle::ALL {
+        let i = b.index();
+        if wanted.get(i).copied().unwrap_or(false) {
+            if let Some(w) = wanted.get_mut(i) {
+                *w = false;
+            }
+            if let Some(f) = fetching.get_mut(i) {
+                *f = true;
+            }
+            out.push(b);
+        }
+    }
+    out
+}
+
+fn done_fetching(b: Bundle) {
+    if let Ok(mut f) = FETCHING.lock()
+        && let Some(slot) = f.get_mut(b.index())
+    {
+        *slot = false;
+    }
+}
 
 /// Hands over a dataset's bytes once fetched. The first one given stays.
 pub fn provide(b: Bundle, bytes: Vec<u8>) {
     if let Some(slot) = READY.get(b.index()) {
         let _ = slot.set(bytes);
     }
+    done_fetching(b);
 }
 
 /// Says a dataset couldn't be fetched, and why.
@@ -65,6 +116,7 @@ pub fn fail(b: Bundle, why: impl Into<String>) {
     {
         *slot = Some(why.into());
     }
+    done_fetching(b);
 }
 
 /// The dataset's bytes, once they have come.
@@ -77,6 +129,23 @@ pub fn get(b: Bundle) -> Option<&'static [u8]> {
 pub fn not_ready(b: Bundle) -> Option<String> {
     if get(b).is_some() {
         return None;
+    }
+    if b.on_demand() {
+        // Asked for: fetched now (again, after a failure), unless already on its way.
+        let fetching = FETCHING.lock().ok().and_then(|f| f.get(b.index()).copied()).unwrap_or(false);
+        if !fetching {
+            let failed = FAILED.lock().ok().and_then(|mut f| f.get_mut(b.index()).and_then(Option::take));
+            if let Ok(mut w) = WANTED.lock()
+                && let Some(slot) = w.get_mut(b.index())
+            {
+                *slot = true;
+            }
+            return Some(match failed {
+                Some(why) => format!("{} couldn't be downloaded ({why}): downloading it again, try again in a moment", b.title()),
+                None => format!("{} is downloading: try again in a moment", b.title()),
+            });
+        }
+        return Some(format!("{} is still downloading: try again in a moment", b.title()));
     }
     let failed = FAILED.lock().ok().and_then(|f| f.get(b.index()).cloned().flatten());
     Some(match failed {
@@ -98,6 +167,22 @@ mod tests {
         provide(b, vec![1, 2, 3]);
         assert_eq!(get(b), Some(&[1u8, 2, 3][..]));
         assert_eq!(not_ready(b), None);
-        assert_eq!(Bundle::ALL.iter().map(|b| b.file()).collect::<std::collections::BTreeSet<_>>().len(), 3);
+        assert_eq!(Bundle::ALL.iter().map(|b| b.file()).collect::<std::collections::BTreeSet<_>>().len(), 5);
+    }
+
+    #[test]
+    fn an_on_demand_bundle_is_fetched_when_asked_for() {
+        let b = Bundle::CambodiaVillages;
+        assert!(take_wanted().is_empty());
+        assert!(not_ready(b).is_some_and(|m| m.contains("is downloading")));
+        assert_eq!(take_wanted(), vec![b]);
+        // Asked again while on its way: not fetched twice.
+        assert!(not_ready(b).is_some_and(|m| m.contains("still downloading")));
+        assert!(take_wanted().is_empty());
+        fail(b, "offline");
+        assert!(not_ready(b).is_some_and(|m| m.contains("couldn't be downloaded (offline)")));
+        assert_eq!(take_wanted(), vec![b]);
+        provide(b, vec![9]);
+        assert_eq!(not_ready(b), None);
     }
 }

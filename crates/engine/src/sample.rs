@@ -354,6 +354,8 @@ fn unpacked(text: &'static std::sync::OnceLock<String>, bundle: rustgis_data::bu
     #[cfg(not(target_arch = "wasm32"))]
     let zlib = Some(match bundle {
         rustgis_data::bundled::Bundle::CambodiaGeology => CAMBODIA_GEOLOGY_ZLIB,
+        rustgis_data::bundled::Bundle::CambodiaCensus => CAMBODIA_CENSUS_ZLIB,
+        rustgis_data::bundled::Bundle::CambodiaVillages => CAMBODIA_VILLAGES_ZLIB,
         _ => CAMBODIA_COMMUNES_ZLIB,
     });
     #[cfg(target_arch = "wasm32")]
@@ -388,6 +390,47 @@ const CAMBODIA_GEOLOGY_ZLIB: &[u8] = include_bytes!("../data/cambodia_geology_20
 pub fn cambodia_geology() -> &'static str {
     static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     unpacked(&TEXT, rustgis_data::bundled::Bundle::CambodiaGeology, 32 << 20)
+}
+
+/// The General Population Census of Cambodia 2008 (National Institute of Statistics) by province
+/// (24), district (193) and commune (1,621), every field the census GIS data has, simplified to
+/// some 60 m, in degrees, with `name_km` from the 2024 boundaries where a unit's code and name
+/// match: one JSON object of three GeoJSON collections keyed province, district and commune,
+/// zlib-compressed (7.1 MB in 1.9 MB). The browser app fetches it when first asked for.
+#[cfg(not(target_arch = "wasm32"))]
+const CAMBODIA_CENSUS_ZLIB: &[u8] = include_bytes!("../data/cambodia_census_2008.json.zz");
+/// The census of 2008's 14,073 villages as points, with every census field and the codes of
+/// their commune, district and province, zlib-compressed (27.9 MB of GeoJSON in 4.7 MB). The
+/// browser app fetches it when first asked for.
+#[cfg(not(target_arch = "wasm32"))]
+const CAMBODIA_VILLAGES_ZLIB: &[u8] = include_bytes!("../data/cambodia_villages_2008.geojson.zz");
+/// Cambodia's 50 protected areas under the Ministry of Environment (2018), simplified to some
+/// 40 m, zlib-compressed (376 kB in 115 kB): small enough to carry in the browser app too.
+const CAMBODIA_PROTECTED_AREAS_ZLIB: &[u8] = include_bytes!("../data/cambodia_protected_areas_2018.geojson.zz");
+
+/// The census of 2008's provinces, districts and communes (see [`CAMBODIA_CENSUS_ZLIB`]): unpacked
+/// when first asked for, then kept; empty in the browser until it has been fetched.
+pub fn cambodia_census() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    unpacked(&TEXT, rustgis_data::bundled::Bundle::CambodiaCensus, 32 << 20)
+}
+
+/// The census of 2008's villages as GeoJSON: unpacked when first asked for, then kept; empty in
+/// the browser until it has been fetched.
+pub fn cambodia_villages() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    unpacked(&TEXT, rustgis_data::bundled::Bundle::CambodiaVillages, 64 << 20)
+}
+
+/// The protected areas (2018) as GeoJSON: unpacked when first asked for, then kept.
+pub fn cambodia_protected_areas() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(CAMBODIA_PROTECTED_AREAS_ZLIB, 4 << 20)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .unwrap_or_default()
+    })
 }
 
 /// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom).

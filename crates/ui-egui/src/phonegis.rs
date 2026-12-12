@@ -20,6 +20,18 @@ pub struct State {
     pub all: bool,
     pub exercise: usize,
     pub log: Vec<(bool, String)>,
+    /// The table cell being edited: its row and field.
+    pub cell: Option<(usize, String)>,
+    pub value: String,
+    /// Add Field: its name and type (0 text, 1 whole number, 2 decimal, 3 date).
+    pub new_field: String,
+    pub new_type: usize,
+    /// The field calculator: the field it fills and its expression.
+    pub calc_field: String,
+    pub expression: String,
+    /// The field Delete Field takes away, once tapped a second time.
+    pub doomed: String,
+    pub confirm: bool,
 }
 
 fn gis_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
@@ -70,9 +82,23 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.label(RichText::new(name).strong());
             }
             ui.end_row();
-            for row in &rows {
-                for v in row {
-                    ui.label(v);
+            // A cell tapped opens for editing below the table.
+            for (r, row) in rows.iter().enumerate() {
+                for (k, v) in row.iter().enumerate() {
+                    let on = app.ui.phone.gis.cell.as_ref().is_some_and(|(cr, cf)| *cr == r && Some(cf) == names.get(k));
+                    if ui.selectable_label(on, v).clicked()
+                        && let Some(name) = names.get(k)
+                    {
+                        app.ui.phone.gis.cell = Some((r, name.clone()));
+                        app.ui.phone.gis.value = app
+                            .session
+                            .map()
+                            .layer_by_name(&layer)
+                            .map(|l| l.dataset.value(r, k))
+                            .filter(|v| !v.is_null())
+                            .map(ToString::to_string)
+                            .unwrap_or_default();
+                    }
                 }
                 ui.end_row();
             }
@@ -81,6 +107,7 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
     if n > shown {
         note(ui, &crate::i18n::fmt("The first {shown} of {n} rows.", &[("shown", &shown.to_string()), ("n", &n.to_string())]));
     }
+    edit_table(app, ui, &layer);
     heading(ui, tl!("Statistics of a field"));
     let numeric = fields(app, &layer, true);
     let mut f = std::mem::take(&mut app.ui.phone.gis.field);
@@ -134,6 +161,169 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 const TALL2: f32 = 38.0;
+
+/// Editing the table: a tapped cell's value, Add Field, the field calculator, Calculate Geometry,
+/// Delete Field, deleting the selected features, and Undo.
+fn edit_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
+    heading(ui, tl!("Edit the Table"));
+    let all = fields(app, layer, false);
+    // The tapped cell.
+    match app.ui.phone.gis.cell.clone() {
+        Some((row, field)) if all.contains(&field) => {
+            note(ui, &crate::i18n::fmt("Row {row}, field {field}:", &[("row", &(row + 1).to_string()), ("field", &field)]));
+            ui.add(egui::TextEdit::singleline(&mut app.ui.phone.gis.value).desired_width(ui.available_width().min(360.0)));
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(egui::Button::new(tl!("Set Value")).min_size(Vec2::new(TALL2 * 2.0, TALL2))).clicked() {
+                    let text = app.ui.phone.gis.value.trim().to_string();
+                    let value = if text.is_empty() { Value::Null } else { Value::String(text) };
+                    let p = json!({"layer": layer, "row": row, "field": field, "value": value});
+                    if crate::phonelabs::run(app, gis_log, "edit.setValue", p).is_some() {
+                        app.ui.phone.gis.log.push((true, tl!("Value set").to_string()));
+                    }
+                }
+                if ui.add(egui::Button::new(tl!("Close")).min_size(Vec2::new(TALL2 * 2.0, TALL2))).clicked() {
+                    app.ui.phone.gis.cell = None;
+                }
+            });
+        }
+        _ => note(ui, tl!("Tap a cell of the table to change its value.")),
+    }
+
+    // Add Field.
+    ui.add_space(4.0);
+    ui.label(RichText::new(tl!("Add Field")).strong());
+    ui.add(
+        egui::TextEdit::singleline(&mut app.ui.phone.gis.new_field)
+            .desired_width(ui.available_width().min(360.0))
+            .hint_text(tl!("New field's name, as density")),
+    );
+    let types = [(0, tl!("Text")), (1, tl!("Whole Number")), (2, tl!("Decimal")), (3, tl!("Date"))];
+    if let Some(t) = chips(ui, &types, app.ui.phone.gis.new_type, false) {
+        app.ui.phone.gis.new_type = t;
+    }
+    let name = app.ui.phone.gis.new_field.trim().to_string();
+    if big(ui, tl!("Add Field"), false, !name.is_empty()) {
+        let ty = ["text", "integer", "double", "date"][app.ui.phone.gis.new_type.min(3)];
+        if crate::phonelabs::run(app, gis_log, "edit.addField", json!({"layer": layer, "name": name, "type": ty})).is_some() {
+            app.ui.phone.gis.log.push((true, crate::i18n::fmt("Field {name} added", &[("name", &name)])));
+            app.ui.phone.gis.calc_field = name;
+            app.ui.phone.gis.new_field.clear();
+        }
+    }
+
+    // The field calculator.
+    ui.add_space(4.0);
+    ui.label(RichText::new(tl!("Field Calculator")).strong());
+    note(ui, tl!("Fills a field with an expression for every feature, or only the selected ones."));
+    let mut target = std::mem::take(&mut app.ui.phone.gis.calc_field);
+    field_pick(ui, &all, &mut target);
+    app.ui.phone.gis.calc_field = target.clone();
+    ui.add(
+        egui::TextEdit::multiline(&mut app.ui.phone.gis.expression)
+            .desired_rows(2)
+            .desired_width(ui.available_width().min(360.0))
+            .hint_text("TOTPOP / $area * 1000000"),
+    );
+    // Fields and operators a finger can add to the expression.
+    let mut pieces: Vec<String> = all.iter().map(|f| format!("\"{f}\"")).collect();
+    pieces.extend(["+", "-", "*", "/", "(", ")", "round(", "$area", "$length", "concat("].map(str::to_string));
+    egui::ScrollArea::horizontal().id_salt("phone_gis_calc_pieces").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            for piece in &pieces {
+                if ui.add(egui::Button::new(piece.as_str()).min_size(Vec2::new(TALL2, TALL2))).clicked() {
+                    let e = &mut app.ui.phone.gis.expression;
+                    if !e.is_empty() && !e.ends_with([' ', '(']) {
+                        e.push(' ');
+                    }
+                    e.push_str(piece);
+                }
+            }
+        });
+    });
+    note(ui, tl!("Examples: \"TOTPOP\" / \"AREA\", round(\"T_LIT15\", 0), \"MALES\" + \"FEMALES\", concat(\"NAME\", ' village')."));
+    let selected = app.session.map().layer_by_name(layer).map_or(0, |l| l.selection.len());
+    if selected > 0 {
+        note(ui, &crate::i18n::fmt("Only the {n} selected features are calculated.", &[("n", &selected.to_string())]));
+    }
+    let expr = app.ui.phone.gis.expression.trim().to_string();
+    if big(ui, tl!("Calculate"), true, !target.is_empty() && !expr.is_empty()) {
+        let p = json!({"layer": layer, "field": target, "expression": expr});
+        if let Some(r) = crate::phonelabs::run(app, gis_log, "edit.calculateField", p) {
+            let n = r.get("rows").and_then(Value::as_u64).unwrap_or(0);
+            app.ui.phone.gis.log.push((true, crate::i18n::fmt("{n} rows calculated", &[("n", &n.to_string())])));
+        }
+    }
+
+    // Calculate Geometry: each a new field (or the one already there, overwritten).
+    let kind = app.session.map().layer_by_name(layer).map(|l| l.geometry_type());
+    let props: &[(&str, &str, &str, &str)] = match kind {
+        Some(rustgis_engine::data::GeometryType::Polygon) => &[
+            ("area", "km2", "area_km2", "Area (km²)"),
+            ("area", "ha", "area_ha", "Area (ha)"),
+            ("perimeter", "km", "perim_km", "Perimeter (km)"),
+        ],
+        Some(rustgis_engine::data::GeometryType::Polyline) => {
+            &[("length", "km", "length_km", "Length (km)"), ("length", "m", "length_m", "Length (m)")]
+        }
+        Some(rustgis_engine::data::GeometryType::Point) => &[("x", "deg", "lon", "Longitude"), ("y", "deg", "lat", "Latitude")],
+        _ => &[],
+    };
+    if !props.is_empty() {
+        ui.add_space(4.0);
+        ui.label(RichText::new(tl!("Calculate Geometry")).strong());
+        ui.horizontal_wrapped(|ui| {
+            for (property, unit, field, label) in props {
+                if ui.add(egui::Button::new(tl!(label)).min_size(Vec2::new(TALL2 * 2.0, TALL2))).clicked() {
+                    let exists = all.iter().any(|f| f.eq_ignore_ascii_case(field));
+                    let p = json!({"layer": layer, "field": field, "create": !exists, "overwrite": exists, "property": property,
+                        "unit": unit, "scope": "all"});
+                    if crate::phonelabs::run(app, gis_log, "edit.calculateGeometry", p).is_some() {
+                        app.ui.phone.gis.log.push((true, crate::i18n::fmt("Field {name} calculated", &[("name", field)])));
+                    }
+                }
+            }
+        });
+    }
+
+    // Delete Field, on a second tap.
+    ui.add_space(4.0);
+    ui.label(RichText::new(tl!("Delete Field")).strong());
+    let mut doomed = std::mem::take(&mut app.ui.phone.gis.doomed);
+    if field_pick(ui, &all, &mut doomed) {
+        app.ui.phone.gis.confirm = false;
+    }
+    app.ui.phone.gis.doomed = doomed.clone();
+    let confirm = app.ui.phone.gis.confirm;
+    let label =
+        if confirm { crate::i18n::fmt("Tap again to delete {name}", &[("name", &doomed)]) } else { tl!("Delete Field").to_string() };
+    if big(ui, &label, false, !doomed.is_empty()) {
+        if confirm {
+            if crate::phonelabs::run(app, gis_log, "edit.deleteField", json!({"layer": layer, "field": doomed})).is_some() {
+                app.ui.phone.gis.log.push((true, crate::i18n::fmt("Field {name} deleted", &[("name", &doomed)])));
+                app.ui.phone.gis.doomed.clear();
+            }
+            app.ui.phone.gis.confirm = false;
+        } else {
+            app.ui.phone.gis.confirm = true;
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        if selected > 0
+            && ui
+                .add(
+                    egui::Button::new(crate::i18n::fmt("Delete {n} Selected Features", &[("n", &selected.to_string())]))
+                        .min_size(Vec2::new(TALL2, TALL2)),
+                )
+                .clicked()
+            && crate::phonelabs::run(app, gis_log, "edit.delete", Value::Null).is_some()
+        {
+            app.ui.phone.gis.cell = None;
+        }
+        if ui.add(egui::Button::new(tl!("Undo")).min_size(Vec2::new(TALL2 * 2.0, TALL2))).clicked() {
+            let _ = crate::phonelabs::run(app, gis_log, "edit.undo", Value::Null);
+        }
+    });
+}
 
 /// Count, sum, mean, min, max and standard deviation; none for no values.
 pub(crate) fn stats(v: &[f64]) -> Option<[f64; 6]> {
@@ -208,9 +398,20 @@ struct Exercise {
     goal: &'static str,
     steps: &'static [(&'static str, Option<(&'static str, &'static str)>)],
     question: &'static str,
+    /// On the built-in census and protected areas of Cambodia, not the World Atlas.
+    cambodia: bool,
 }
 
-const EXERCISES: [Exercise; 5] = [
+/// The built-in Cambodian layers the Cambodia exercises use, added in English so the tools' forms
+/// find them by name.
+const CAMBODIA_LAYERS: [(&str, &str, &str); 4] = [
+    ("Census 2008 - Provinces", "khgis.census", r#"{"level": "province", "lang": "en"}"#),
+    ("Census 2008 - Districts", "khgis.census", r#"{"level": "district", "field": "T_LIT15", "lang": "en"}"#),
+    ("Census 2008 - Villages", "khgis.census", r#"{"level": "village", "lang": "en"}"#),
+    ("Protected Areas 2018", "khgis.protectedAreas", r#"{"lang": "en"}"#),
+];
+
+const EXERCISES: [Exercise; 9] = [
     Exercise {
         title: "Cities near rivers",
         goal: "Which of the world's cities lie within 50 km of a major river?",
@@ -226,6 +427,7 @@ const EXERCISES: [Exercise; 5] = [
             ("Count the selected cities in 2 Table.", None),
         ],
         question: "How many cities are within 50 km of a river? What share of all cities is that?",
+        cambodia: false,
     },
     Exercise {
         title: "Population by continent",
@@ -238,6 +440,7 @@ const EXERCISES: [Exercise; 5] = [
             ("Read the new table's sums.", None),
         ],
         question: "Which continent has the most people, and how many?",
+        cambodia: false,
     },
     Exercise {
         title: "Cities per country",
@@ -250,6 +453,7 @@ const EXERCISES: [Exercise; 5] = [
             ("Map the count as graduated colours in 5 Map.", None),
         ],
         question: "Which three countries have the most cities?",
+        cambodia: false,
     },
     Exercise {
         title: "Each city's country",
@@ -262,6 +466,7 @@ const EXERCISES: [Exercise; 5] = [
             ("Map the cities by the joined income group in 5 Map (categories).", None),
         ],
         question: "Are most capital cities in high- or low-income countries?",
+        cambodia: false,
     },
     Exercise {
         title: "Where cities crowd",
@@ -271,6 +476,61 @@ const EXERCISES: [Exercise; 5] = [
             ("Compare it with the countries' population in 2 Table.", None),
         ],
         question: "Which regions have the densest cities?",
+        cambodia: false,
+    },
+    Exercise {
+        title: "People in protected areas",
+        goal: "How many people lived in each protected area in 2008?",
+        steps: &[
+            (
+                "Join each village to the protected area it lies in.",
+                Some((
+                    "spatialJoin",
+                    r#"{"target": "Census 2008 - Villages", "join": "Protected Areas 2018", "output": "Villages in protected areas"}"#,
+                )),
+            ),
+            (
+                "Sum the villages' population by protected area.",
+                Some(("summaryStatistics", r#"{"input": "Villages in protected areas", "field": "TOTPOP", "case": "Name_E"}"#)),
+            ),
+            ("Read the sums in the new table.", None),
+        ],
+        question: "Which protected area had the most people living in it? Which type of protected area holds more villages?",
+        cambodia: true,
+    },
+    Exercise {
+        title: "Villages add up to provinces",
+        goal: "Do the villages' populations add up to each province's?",
+        steps: &[
+            (
+                "Sum the villages' population by province code.",
+                Some(("summaryStatistics", r#"{"input": "Census 2008 - Villages", "field": "TOTPOP", "case": "PROV_CODE"}"#)),
+            ),
+            ("Compare the sums with TOTPOP of Census 2008 - Provinces in 2 Table.", None),
+        ],
+        question: "Which province has the most people? Do the sums match the provinces' totals?",
+        cambodia: true,
+    },
+    Exercise {
+        title: "Where literacy is low",
+        goal: "Which districts had a literacy rate under 70% in 2008?",
+        steps: &[
+            ("In 2 Table, choose Census 2008 - Districts and select T_LIT15 < 70.", None),
+            ("Look at T_LIT15 with Statistics of a field, then map the districts in 5 Map (graduated colours).", None),
+        ],
+        question: "How many districts are under 70%? Are they near the borders or the cities?",
+        cambodia: true,
+    },
+    Exercise {
+        title: "Density by hand",
+        goal: "Work out population density yourself with the field calculator.",
+        steps: &[
+            ("In 2 Table, choose Census 2008 - Provinces and add a decimal field named my_density.", None),
+            ("Calculate my_density as \"TOTPOP\" / \"AREA\" (AREA is in km²).", None),
+            ("Compare it with the census's own DENSITY field.", None),
+        ],
+        question: "Which province is the densest? Does your density match the census's?",
+        cambodia: true,
     },
 ];
 
@@ -289,7 +549,20 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
         app.ui.phone.gis.exercise = i;
     }
     let Some(e) = EXERCISES.get(app.ui.phone.gis.exercise) else { return };
-    if !crate::phonelabs::world_missing(app).is_empty() {
+    if e.cambodia {
+        let missing: Vec<_> = CAMBODIA_LAYERS.iter().filter(|(name, _, _)| app.session.map().layer_by_name(name).is_none()).collect();
+        if !missing.is_empty() {
+            note(ui, tl!("This exercise uses the built-in census of 2008 and protected areas of Cambodia."));
+            if big(ui, tl!("Add the Census and Protected Areas"), true, true) {
+                for (_, id, p) in missing {
+                    if let Ok(p) = serde_json::from_str::<Value>(p) {
+                        let _ = crate::phonelabs::run(app, gis_log, id, p);
+                    }
+                }
+                let _ = app.run("map.zoomToExtent", json!({"extent": crate::CAMBODIA_VIEW}));
+            }
+        }
+    } else if !crate::phonelabs::world_missing(app).is_empty() {
         note(ui, tl!("These exercises use the World Atlas layers (Countries, Cities, Rivers, Lakes)."));
         if big(ui, tl!("Add the World Atlas Layers"), true, true) {
             crate::phonelabs::add_world(app);
@@ -383,6 +656,51 @@ mod tests {
                 assert!(rustgis_engine::analysis::tool(id).is_some(), "{id} is a tool");
             }
         }
+    }
+
+    #[test]
+    fn the_table_is_edited_on_a_phone() {
+        let mut app = RustGisApp::with_sample();
+        let layer = app
+            .session
+            .map()
+            .layers
+            .iter()
+            .find(|l| l.geometry_type() == rustgis_engine::data::GeometryType::Polygon)
+            .map(|l| l.name.clone())
+            .expect("a polygon layer");
+        let ctx = egui::Context::default();
+        let draw = |app: &mut RustGisApp| {
+            ctx.run_ui(egui::RawInput::default(), |ui| edit_table(app, ui, &layer)).textures_delta.clear();
+        };
+        draw(&mut app);
+        // The commands its buttons run: add a field, calculate it and the area, set a cell, delete.
+        for (id, p) in [
+            ("edit.addField", json!({"layer": layer, "name": "twice", "type": "double"})),
+            ("edit.calculateField", json!({"layer": layer, "field": "twice", "expression": "2 * 3"})),
+            (
+                "edit.calculateGeometry",
+                json!({"layer": layer, "field": "area_km2", "create": true, "overwrite": false,
+                "property": "area", "unit": "km2", "scope": "all"}),
+            ),
+            ("edit.setValue", json!({"layer": layer, "row": 0, "field": "twice", "value": "7.5"})),
+        ] {
+            app.run(id, p.clone()).unwrap_or_else(|e| panic!("{id} {p}: {e}"));
+        }
+        let l = app.session.map().layer_by_name(&layer).unwrap();
+        let k = l.dataset.fields.iter().position(|f| f.name == "twice").unwrap();
+        assert_eq!(l.dataset.value(0, k).as_f64(), Some(7.5));
+        assert_eq!(l.dataset.value(1, k).as_f64(), Some(6.0));
+        let a = l.dataset.fields.iter().position(|f| f.name == "area_km2").unwrap();
+        assert!(l.dataset.value(0, a).as_f64().is_some_and(|v| v > 0.0));
+        app.ui.phone.gis.cell = Some((0, "twice".into()));
+        app.ui.phone.gis.doomed = "twice".into();
+        app.ui.phone.gis.confirm = true;
+        draw(&mut app);
+        app.run("edit.deleteField", json!({"layer": layer, "field": "twice"})).unwrap();
+        assert!(!app.session.map().layer_by_name(&layer).unwrap().dataset.fields.iter().any(|f| f.name == "twice"));
+        // A cell of a deleted field no longer opens.
+        draw(&mut app);
     }
 
     #[test]

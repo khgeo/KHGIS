@@ -24,7 +24,32 @@ pub(crate) fn fetch_all(ctx: egui::Context) {
             }
             ctx.request_repaint();
         }
+        // Then the datasets fetched only once something asks for them (the census), looked for
+        // twice a second.
+        loop {
+            for b in bundled::take_wanted() {
+                match fetch(b.file()).await {
+                    Ok(bytes) => bundled::provide(b, bytes),
+                    Err(why) => {
+                        log::warn!("{}: {why}", b.file());
+                        bundled::fail(b, why);
+                    }
+                }
+                ctx.request_repaint();
+            }
+            sleep_ms(500).await;
+        }
     });
+}
+
+/// Waits `ms` milliseconds without holding the page.
+async fn sleep_ms(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
 /// One file of `data/`, beside the page.

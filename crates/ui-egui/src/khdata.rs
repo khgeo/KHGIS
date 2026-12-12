@@ -57,6 +57,8 @@ pub struct State {
     pub flood_km: f64,
     pub school_km: f64,
     pub health_km: f64,
+    /// The census field the built-in census layers are mapped by.
+    pub census_field: String,
 }
 
 impl Default for State {
@@ -76,6 +78,7 @@ impl Default for State {
             flood_km: 1.0,
             school_km: 3.0,
             health_km: 5.0,
+            census_field: "DENSITY".into(),
         }
     }
 }
@@ -455,6 +458,89 @@ fn workflows(app: &mut RustGisApp, ui: &mut Ui, busy: bool) {
     });
 }
 
+/// The census fields offered for mapping: (field, label).
+pub(crate) const CENSUS_FIELDS: [(&str, &str); 12] = [
+    ("DENSITY", "Population density"),
+    ("TOTPOP", "Population"),
+    ("HH_TOT", "Households"),
+    ("AVG_HS", "Average household size"),
+    ("URBAN", "Urban population (%)"),
+    ("SEXRATIO", "Sex ratio"),
+    ("POPBL15", "Population under 15"),
+    ("DEPENDENCY", "Dependency ratio"),
+    ("T_LIT15", "Literacy rate (%)"),
+    ("T_ATTEND", "School attendance (%)"),
+    ("T_PRIMSEC", "Working in farming (%)"),
+    ("T_UER", "Unemployment rate (%)"),
+];
+
+/// Built-in data: the census of 2008 at each level, the protected areas and the geology, added
+/// without a network (the browser fetches the census beside the app the first time).
+fn built_in(app: &mut RustGisApp, ui: &mut Ui) {
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(tl!("Built-in Data")).strong());
+    let field = app.ui.khdata.census_field.clone();
+    let shown = CENSUS_FIELDS.iter().find(|f| f.0 == field).map_or(field.clone(), |f| tl!(f.1).to_string());
+    egui::ComboBox::from_label(tl!("Census field to map")).selected_text(shown).width(220.0).show_ui(ui, |ui| {
+        for (f, label) in CENSUS_FIELDS {
+            if ui.selectable_label(app.ui.khdata.census_field == f, tl!(label)).clicked() {
+                app.ui.khdata.census_field = f.to_string();
+            }
+        }
+    });
+    let province = app.ui.khdata.province.clone();
+    let mut clicked = None;
+    ui.horizontal_wrapped(|ui| {
+        for (level, label) in
+            [("province", "Census 2008: Provinces"), ("district", "Census 2008: Districts"), ("commune", "Census 2008: Communes")]
+        {
+            if ui.button(tl!(label)).clicked() {
+                clicked = Some(("khgis.census", json!({"level": level, "field": field, "lang": lang()})));
+            }
+        }
+        // Villages: the chosen province's, or all 14,073.
+        let label = if province.is_empty() {
+            tl!("Census 2008: Villages (all)").to_string()
+        } else {
+            crate::i18n::fmt("Census 2008: Villages of {province}", &[("province", &province)])
+        };
+        if ui.button(label).clicked() {
+            let mut p = json!({"level": "village", "lang": lang()});
+            if !province.is_empty() {
+                p["province"] = json!(province);
+            }
+            if field != "DENSITY" && field != "URBAN" {
+                p["field"] = json!(field);
+            }
+            clicked = Some(("khgis.census", p));
+        }
+        if ui.button(tl!("Protected Areas (2018)")).clicked() {
+            clicked = Some(("khgis.protectedAreas", json!({"lang": lang()})));
+        }
+        if ui.button(tl!("Geology of Cambodia (2006)")).clicked() {
+            clicked = Some(("khgis.geology", json!({"lang": lang()})));
+        }
+    });
+    if let Some((id, p)) = clicked {
+        match app.run(id, p) {
+            Ok(r) => {
+                let name = r.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
+                let _ = app.run("layer.zoomTo", json!({"layer": name}));
+                app.map.invalidate();
+                app.ui.khdata.log.push((true, crate::i18n::fmt("{name} added", &[("name", &name)])));
+            }
+            Err(e) => app.ui.khdata.log.push((false, e)),
+        }
+    }
+    ui.label(
+        egui::RichText::new(tl!(
+            "Census: General Population Census of Cambodia 2008, National Institute of Statistics. Protected areas: Ministry of Environment, 2018."
+        ))
+        .small()
+        .weak(),
+    );
+}
+
 /// The pane.
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
@@ -516,6 +602,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
         });
     }
     workflows(app, ui, busy);
+    built_in(app, ui);
     for (ok, line) in &app.ui.khdata.log {
         ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
     }

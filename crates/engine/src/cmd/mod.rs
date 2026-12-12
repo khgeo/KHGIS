@@ -5,6 +5,7 @@ pub mod bivariate;
 pub(crate) mod block_model;
 pub mod bombsoil;
 pub mod catalogs;
+pub mod census;
 pub mod chart;
 pub mod circles;
 pub mod clipboard;
@@ -157,6 +158,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(portals::commands());
     v.extend(khgis::commands());
     v.extend(topo::commands());
+    v.extend(census::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

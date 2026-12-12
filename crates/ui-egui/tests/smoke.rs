@@ -2591,11 +2591,11 @@ fn start_up_basemap() {
     app.start(&blank_start).unwrap();
     assert!(app.session.map().tiles.is_empty());
     assert_ne!(app.session.map().basemap.code(), "midnight");
-    // The default is Standard in Day light.
+    // The default is Esri Shaded Relief.
     app.run("ui.startup", json!({"basemap": "default"})).unwrap();
     let mut app = RustGisApp::with_sample().with_services(services());
     app.start(&blank_start).unwrap();
-    assert_eq!(app.session.map().tiles.first().map(|t| t.name.as_str()), Some("Standard (Day)"));
+    assert_eq!(app.session.map().tiles.first().map(|t| t.name.as_str()), Some("Esri Shaded Relief"));
     // A shell's own start (a file on the command line, `?blank`) keeps its basemap.
     let mut app = RustGisApp::with_sample().with_services(services());
     app.start(&rustgis_ui_egui::Start { blank: Some(true), ..Default::default() }).unwrap();
