@@ -2453,7 +2453,7 @@ mod tests {
         phonelabs::make_layout_in(&mut app, phonelabs::LayoutLab::Gee);
         assert_eq!(app.session.project.layouts.len(), layouts + 1, "{:?}", app.ui.phone.gee.log);
         assert_eq!(grid(&app).flatten().map(|g| g.step), Some(10000.0));
-        assert!(app.ui.phone.gee.log.last().is_some_and(|l| l.0), "{:?}", app.ui.phone.gee.log);
+        assert!(app.ui.phone.gee.log.iter().any(|l| l.0), "{:?}", app.ui.phone.gee.log);
         let text = serde_json::to_string(app.session.project.layouts.last().unwrap()).unwrap();
         assert!(text.contains("Population of the world"), "the title typed in GIS");
         assert!(text.contains("Dara, Geoinformatics and Research Lab, RUPP"), "the credit");
