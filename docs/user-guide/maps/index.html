@@ -1,0 +1,3037 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/maps/">
+      
+      
+      
+      
+        <link rel="prev" href="../shapefile-encoding/">
+      
+      
+        <link rel="next" href="../cartography/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Maps and Basemaps - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Maps and Basemaps
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#navigating" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Navigating
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Navigating">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#coordinate-readouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Coordinate readouts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Directions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#basemaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Basemaps
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Basemaps">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reloading-a-local-tile-archive-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reloading a local tile archive (desktop)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-worlds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Other worlds
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#worldview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Worldview
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#projections" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Projections
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Projections">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#finding-a-coordinate-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Finding a coordinate system
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-projects-coordinate-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The project's coordinate system
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#globe" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Globe
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#view-effects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        View effects
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#navigating" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Navigating
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Navigating">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#coordinate-readouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Coordinate readouts
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#directions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Directions
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#basemaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Basemaps
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Basemaps">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reloading-a-local-tile-archive-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reloading a local tile archive (desktop)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-worlds" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Other worlds
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#worldview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Worldview
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#projections" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Projections
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Projections">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#finding-a-coordinate-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Finding a coordinate system
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-projects-coordinate-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The project's coordinate system
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#globe" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Globe
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#view-effects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        View effects
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="maps-and-basemaps">Maps and Basemaps<a class="headerlink" href="#maps-and-basemaps" title="Permanent link">&para;</a></h1>
+<p>A project holds one or more maps (<strong>Home › Project › New Map</strong>), each with its own layers, basemap,
+projection, bookmarks and view settings. Maps open as tabs above the map view. In the Browser,
+right-click a map to rename, duplicate or delete it; the project always keeps at least one map.
+For selecting, grouping, reordering and copying layers between maps, see
+<a href="../#the-window">The window</a>.</p>
+<h2 id="navigating">Navigating<a class="headerlink" href="#navigating" title="Permanent link">&para;</a></h2>
+<p>Drag to pan and scroll to zoom; <span class="keys"><kbd class="key-home">Home</kbd></span> (or <strong>Full Extent</strong>) shows all the data. <strong>Home › Navigate</strong>
+has fixed zoom steps, <strong>Previous</strong> and <strong>Next</strong> extents, <strong>Bookmarks</strong> (the World Atlas has World,
+Europe, Africa, Americas and East Asia), and <strong>Locate</strong>: <strong>By Coordinates…</strong> pans to a longitude
+(X) and latitude (Y), each in decimal degrees or degrees, minutes and seconds (<code>-74.006</code> or
+<code>74°0'22"W</code>; <code>40.7128</code> or <code>40°42'46"N</code>; an N or S in the longitude is refused, not swapped), or on
+the Earth's map to a UTM or MGRS grid reference in place of both (<code>18north 583959 4507351</code>,
+<code>18TWL8395907350</code>). On a flat map of the Earth, <strong>Coordinates in</strong> also offers the map's own
+system and each layer's projected system: X and Y are then an easting and a northing there,
+starting at the map's center. The position box (and the search box) also reads an easting and a
+northing followed by their system, as the right-click menu copies them in map coordinates
+(<code>2600000 mE  1200000 mN  EPSG:2056</code>, <code>2600000 1200000 EPSG:2056</code>; the system as a code, <code>Web
+Mercator</code>, a projection preset, or <code>map</code> for the map's own). A system in degrees is refused there,
+as degrees go without a system, latitude first, and so are numbers that read as degrees typed
+before a projected system with no unit written (<code>46.95 7.44 EPSG:2056</code>); with a unit written
+after each number they are the system's. A layer in a projection of the Earth names
+no place on another body's map, nor does another body's projection on the Earth's map (or on a
+third body's: Mars's on the Moon's), and the dialog doesn't offer one. X and Y are an easting and a
+northing: a system counted west or south, or northing first, is refused (and not offered in the
+dialog), and a raster layer gives the system its pixels are in (one with no
+pixels loaded, still opening or unreadable, is refused). A unit written (<code>m</code>, <code>ft</code>, <code>ftUS</code>)
+must be the system's: feet in a system of metres are refused, not read as metres; the search
+box then says why, and <code>map.search</code> returns the reason as <code>positionError</code>. On another body's map, a
+system named by a code is the Earth's and is refused. <code>map.goToXY</code> takes the same: <code>lon</code> and <code>lat</code> as numbers or
+text, or <code>x</code> and <code>y</code> with <code>crs</code> (<code>"map"</code>, a layer's name for the system it was read in, or a
+code such as <code>EPSG:2056</code>; a layer named like a code means the layer), or a <code>position</code> read as the search box reads it, latitude first; two
+bare numbers there are said back as the latitude and longitude they were read as. A place a
+system's formulas don't reach (one that doesn't project back to the same easting and northing)
+is refused. A reference that names no place says why; an
+MGRS reference coarser than a meter (<code>18TWL</code>) goes to the center of its square and says so.
+<strong>By Place or Address…</strong> finds a place or address with a geocoder.
+<strong>New Bookmark…</strong>
+saves the current view under a name, with an optional description of the place. The Bookmarks menu
+removes a bookmark with the button beside it, and exports or imports them as a <code>.rgisbookmarks</code>
+file. Imported bookmarks show the same place on a map in another projection; places that projection
+can't show are skipped. Type a scale in the status bar to jump to it: the map zooms from the whole
+world in past 2:1, close enough for site plans at 1:20 and finds drawings at 1:1 (type <code>2:1</code> for twice
+life size). Beside it are the zoom level, bearing and pitch; click them to face north and look
+straight down again. More navigation tools are under <a href="#view-effects">View effects</a> below.</p>
+<p><strong>Measurement units.</strong> In <strong>Home › Inspect › Measure</strong>, choose <strong>Metric</strong> or <strong>Imperial</strong>.
+The choice is remembered and updates existing distance and area measurements, the live
+map scale bar, elevation profiles, and distance labels and presets for label visibility
+and view clipping. Imperial readouts use feet or miles for length, and square feet, acres
+or square miles for area, according to size. Profile elevations and gain/loss use feet.
+Feet are international feet (0.3048 m).
+Scripts can set <code>ui.measurementUnits={"units":"imperial"}</code> or <code>{"units":"metric"}</code>;
+calling it without <code>units</code> toggles the choice. Distance presets still send metre values
+to commands. Editing tools, geoprocessing tools, directions and layout scale bars have
+their own explicit unit controls.</p>
+<p><strong>Zoom To Layer</strong> in a layer's right-click menu shows that layer's extent instead of the whole
+map. It works for feature and raster data, PMTiles archives, cloud-optimised GeoTIFFs, and service
+tile layers whose capabilities advertise geographic bounds, including WMS. WMS 1.3 geographic
+bounds and WMS 1.1 latitude/longitude bounds are inherited from parent layers when needed and
+saved with the project. Re-add a service layer saved by an older version to retain its bounds.
+Tile layers without known bounds (such as plain XYZ/TMS or MVT templates, styles and MBTiles
+archives) have no <strong>Zoom To Layer</strong> action unless bounds were supplied when adding them. A zoom to a
+place the map's projection doesn't reach (wholly past Web Mercator's 85°, say) doesn't move the
+view to it, and says so.</p>
+<p><strong>Rotating and tilting the map.</strong> Drag with the right mouse button, or hold <span class="keys"><kbd class="key-control">Ctrl</kbd></span> and drag
+with the Pan tool, to turn the map about the centre of the view (to the right turns it clockwise)
+and to tilt it (up tilts it further), as in MapLibre; or hold <span class="keys"><kbd class="key-shift">Shift</kbd></span> and press <span class="keys"><kbd class="key-arrow-left">Left</kbd></span> or <span class="keys"><kbd class="key-arrow-right">Right</kbd></span> to turn it, <span class="keys"><kbd class="key-arrow-up">Up</kbd></span> or <span class="keys"><kbd class="key-arrow-down">Down</kbd></span>
+to tilt it (after a click or a scroll in the
+<a href="../analysis/#the-attribute-table">attribute table</a>, the arrow keys move between its cells
+instead). The north arrow turns with the map to point north and leans back as it tilts; click
+it to face north and look straight down again. The bearing (the compass direction the top of the
+view faces, in degrees clockwise from north) and the pitch (the tilt from looking straight down,
+0 to 85 degrees) work as in MapLibre. They are saved with the project, its bookmarks and bookmark
+files, and exported maps are drawn turned and tilted. A tilted map keeps the scale at the centre
+of the view: nearer ground is larger, farther ground smaller and drawn coarser, fading into fog
+and, past about 72 degrees, a sky above the horizon. Labels stay upright, and those too far away
+to read are left out. Point markers stand upright, facing you, as MapLibre's circles do, smaller
+with distance and fading into the fog, image markers too (aggregated, masked, blended or diagrammed
+point layers, and layers of more than 50,000 points, keep their markers on the ground). Extruded
+layers (Style › Extrusion) stand up in perspective on a tilted map, as in MapLibre: walls lit by the
+way they face and darker toward their foot, roofs at their height, with the labels of extruded
+features on their roofs. While a tilted map moves, the picture drawn last is laid over the ground
+and the extrusions and markers are moved with it, and the map is drawn again once it settles.
+<code>map.setBearing</code> sets the bearing (<code>{"bearing": 90}</code> puts east at the top; <code>{"by": 15}</code> turns it
+further), <code>map.setPitch</code> the pitch (<code>{"pitch": 60}</code>, or <code>{"by": 10}</code>), <code>map.resetNorth</code> faces north
+and looks straight down, and <code>map.goToXY</code> takes a <code>bearing</code> and a <code>pitch</code> too. Page layout map
+frames take their own bearing and pitch (see <a href="../layouts/">Layouts</a>), and the globe turns and tilts
+the same way: tilted, its camera swings back about the centre of view, so the horizon comes into
+sight past the curve of the Earth.</p>
+<figure>
+  <img alt="Countries extruded by population on a map tilted 55° and turned 20°, lit and shaded, with labels on their roofs" src="https://assets.rustgis.app/images/extrusion.webp" />
+<br />
+<figcaption>Countries extruded by population on a map tilted 55°.</figcaption>
+</figure>
+<p><strong>Terrain</strong> gives a tilted map relief, as MapLibre's terrain does: the map is draped over the
+ground's heights, labels and point markers stand on it, and nearer slopes hide what lies behind
+them. While the map moves, the relief is laid on a coarse grid, to keep up; once it settles, and
+in exported maps, on a grid four times finer each way, so a ridge's outline follows the ridge
+(the settled map fades in over the moving one in a quarter of a second). The heights come from a
+DEM raster layer of the project (heights in metres; the layer can stay hidden) or from elevation
+tiles: Terrarium (<code>terrarium</code>, as the free
+<code>https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png</code>) or Mapbox
+Terrain-RGB (<code>mapbox</code>, also MapTiler's). <strong>View › Scene › Terrain</strong> turns it on from the active
+layer (make the DEM the active layer first) and off again; a notice names the layer and says to
+tilt the map. <code>map.terrain</code> sets it: <code>{"layer": "DEM"}</code>, or <code>{}</code> for the active raster layer when
+no terrain is on, or <code>{"tiles": "https://…/{z}/{x}/{y}.png", "encoding": "terrarium"}</code>, with <code>"exaggeration"</code>
+(0 to 20, default 1) to stretch the heights; <code>{"exaggeration": 2}</code> alone changes only that, and
+<code>{"off": true}</code> flattens the map again. Terrain is saved with the project and shows in exported
+maps; a flat (untilted) view, the globe and other projections stay flat, extruded layers are
+not lifted onto the relief yet, and identify and selection still pick on the flat ground.</p>
+<p>A <strong>block diagram</strong> cuts the relief to a box, as geomorphology and soil science figures do:
+<code>map.terrain</code> with <code>"block": {}</code> draws only the ground inside the DEM layer's extent (for a DEM
+in a projection such as UTM, a north-up box between its corners, close to the largest inside
+it for one turned a little; one turned a lot can leave a sliver past its edges), with the map's sky and fog
+around it, and the box's sides facing the eye as walls from the ground's profile down to a flat
+base. <code>"extent": [xmin, ymin, xmax, ymax]</code> gives another box, in the map's units (Web Mercator
+metres, at least 10 a side, not all within ±180 by ±90; needed over elevation tiles, which have no extent of their own; a box
+in degrees, off the world or off the DEM is refused, and the result gives the box cut to as
+numbers, or <code>"layer"</code> while the DEM's data isn't read); <code>"depth"</code> puts the base
+that many metres below the lowest ground in the box (ground with no height, drawn at 0, counts as 0, and a notice says how much of the box has none; default half the box's relief, at least
+100 m; both are stretched by the exaggeration), and <code>"walls": "#RRGGBB"</code> colours the walls
+(default <code>#C8B89A</code>, a sandy brown). The walls are lit by the way they face the light, as extruded
+walls are, darker toward their foot, and outlined. Left out, the block stays as it was, and
+a <code>"block"</code> object changes only the keys it gives: keys left out stay as they were, and <code>null</code> puts one back to its
+default (<code>"extent": null</code> the DEM's extent, <code>"depth": null</code> half the relief, <code>"walls": null</code> <code>#C8B89A</code> with no layer,
+<code>"water": null</code> or <code>false</code> no water in the walls, <code>"shape": null</code> a box, <code>"radius": null</code> the circle's largest);
+the block's <code>"water"</code> is given whole (<code>{depth, field}</code>) each time: <code>{"water": {"depth": 5}}</code> replaces a water that had a field.
+Without a block, the keys left out take the defaults, and <code>"block": true</code> keeps a block as it is, or draws one with them;
+<code>"block": false</code> takes it off. It shows in the settled view and in exported maps (over elevation tiles, the walls once the
+box's tiles are read); while the map
+moves the ground is drawn whole, and labels, markers and extruded features outside the box still
+draw (hide those layers, or clip them to the box). The walls are schematic: say so in the
+figure's caption.</p>
+<p><code>"walls": {"color": "#C8B89A", "layer": "Geology"}</code> colours the walls by a polygon layer, such as
+a geology or soil map: along each wall, the colour the layer's symbology gives the polygon under
+the box's edge at that point (its Unique Values or Graduated Colors classes, so the legend
+matches; the topmost polygon where they overlap, among the features its definition query keeps;
+a fill colour partly transparent is laid over <code>color</code>). The contacts go straight down to the base,
+outlined: only where they cross the box's edge comes from the map, and the walls show no dip or
+thickness. Off every polygon the walls are <code>color</code>, and so is the background of a polygon with
+no solid fill. The hatches and markers of the class's fill layers (Fill Layers) over its topmost
+solid fill, or over <code>color</code> when it has none, are drawn on the wall too, in its plane and in
+perspective, as a geologic block diagram shows its rock units: a hatch's angle is from the
+horizontal (0° gives bedding lines), and a pattern is as big on the wall as on the ground at the
+view's centre (a reference scale grows it as it does on the ground). A pattern too fine to draw
+on a wall shows as its colour mixed over the fill. Gradient and shapeburst fills aren't drawn on
+walls, and a notice says how many of the layer's polygons along them show without theirs. The layer may be hidden, so the walls can show geology while the ground shows soils. It
+must be a polygon layer that holds all its
+features (not one read a view at a time), with a name of its own; it follows the layer's renames,
+and when it is removed, or a project opens without it, the walls are <code>color</code> (said) until a
+polygon layer of that name comes back. A plain <code>"walls": "#RRGGBB"</code> takes the layer off.
+<code>{"walls": {"layer": "Geology"}}</code> keeps the walls' colour, <code>{"walls": {"color": "#806040"}}</code> keeps the layer, and
+<code>{"walls": {"layer": null}}</code> takes the layer off and keeps the colour.</p>
+<p>Soil over rock: <code>"walls": {"layer": "Geology", "top": {"layer": "Soils", "thickness": 150}}</code> adds a
+band along the top of the walls from a second polygon layer. Along each wall the band runs under
+the ground's edge, <code>thickness</code> metres deep (before exaggeration, so it is stretched as the relief
+is), in the solid fill the second layer's symbology gives the polygon under the box's edge there
+(as the walls take theirs; its hatches, markers, gradients and shapebursts are left off, said with
+how many polygons). Off its polygons there is no band, and the rock reaches the ground. In place
+of a number, <code>"thickness": {"field": "depth_m"}</code> takes each polygon's thickness from a numeric
+field of the second layer (metres, before exaggeration): under a polygon with no value over 0
+there is no band, said with how many, and a field the layer no longer has as a number (deleted,
+renamed or turned to text since) gives no band at all, said. The band
+is outlined along the ground and its foot, so the walls' contacts stop there, and two soil classes
+meet at a short line across it. It never reaches below the base: where the ground stands less
+than its thickness over the base it stops there, said. The band is schematic: real soil is a few
+metres deep at most, and a band that shows at the block's scale is far thicker, so give the figure
+a note such as "soil thickness not to scale". It works without a walls layer too, over the walls'
+colour. The top layer is checked, followed and said as the walls layer is (a polygon layer holding
+all its features, with a name of its own; renamed with it; when it is removed, or a project opens
+without it, no band until a layer of that name comes back). <code>"top": false</code> takes the band off, and
+a plain <code>"walls": "#RRGGBB"</code> takes it off with the layer. Only the map view draws the band: a 3D
+model's walls (<code>map.exportBlock</code>) leave it out, said. Saved projects require <code>terrain-block-walls-top</code>.</p>
+<p><code>"shape": "circle"</code> cuts a round block: the largest circle inside the box (the DEM's extent or
+<code>"extent"</code>), centred in it, or a smaller one with <code>"radius"</code> (map units; one larger than the
+box's circle takes the box's). It reads the same at any bearing, which suits a figure that
+turns or an orbit. Only the ground inside the circle is drawn and sets the base, and the wall
+runs round its near half, with everything a box's walls have: colour, a walls layer's units and
+their patterns (which run on round the wall), light and fog. <code>"shape": "box"</code> (the default)
+takes it back to the box. A block kept from before stays round when another key changes, its radius too.</p>
+<p><code>"shape": {"layer": "Bacias", "where": "nome = 'Rio Doce'"}</code> cuts the block to a study area: the
+polygons of a polygon layer that the expression picks (written as a definition query, among the
+rows the layer's own definition query keeps; all of them without <code>"where"</code>). Only the ground
+inside them is drawn and sets the base, the block's box is the one round them (so
+no <code>"extent"</code>), and it works over elevation tiles too. The walls stand along the outline where
+it faces you, a concave outline's hidden where nearer ground or walls stand in front of them,
+with everything a box's walls have; a wall's corner is outlined where the outline turns by more
+than 45°. A <code>"where"</code> that picks no polygon is refused. Each hole is a well: its ground isn't
+drawn, its walls stand along it where they face you (on its far side), and its floor is drawn at
+the base, in the walls' colour in shade. Several polygons each stand as their own block on the
+same base (dissolve touching ones first for one outline). The outline follows the polygons to about a third of the
+finest mesh cell (a ring narrower than that is left out, and said), and is read again when the
+layer is edited. A box kept from before is dropped when the block is cut to polygons.</p>
+<p>With water on the terrain (below), <code>"block": {"water": {"depth": 12}}</code> shows it in the walls'
+section: where the block's edge (a round block's circle too) runs inside a water polygon (the first in the layer's rows where
+they overlap, among the features its definition query keeps), the wall shows a band of water from
+the water's level down to its floor, over the walls' colours, in the water layer's solid fill (the
+topmost of its fill layers; one partly transparent laid over a light blue, as a section is opaque),
+lit as the wall is and darker with depth, half as bright at the full
+depth, with a line at the level and one along the floor as dark as the shore band. A DEM holds the
+water's surface, not its bed, so the depth is given: <code>"depth"</code> in metres for every water body, or
+<code>"field": "prof"</code> names a numeric field of the water layer holding each one's depth (<code>"depth"</code> then
+serves the rows with no value, empty or 0). Both are stretched by the exaggeration, and the floor
+goes no lower than the base. The floor follows the shore: no depth at the shoreline, the full depth
+from about the shore band's width in (a few pixels at the view's centre), so the section shows a
+basin, not a cliff. A water body with no depth, or no level, shows none, and setting the block or
+the water says how many of those its definition query keeps have no value in the field. These depths
+are schematic unless they come from a field: say so in the figure's caption. <code>"water": false</code> in the
+block takes the water out of the walls (the rest of the block stays as it was); while it is there, taking the terrain's water off, or giving
+it a layer without the depth field, is refused. Deleting the depth field keeps the water's own
+<code>depth</code> for all the water, or takes the water out of the walls when there is none, and says so.</p>
+<p>When the bed is measured, <code>"bed": "Bathymetry"</code> in the block's water names a raster layer of the
+bed's heights (metres on the DEM's vertical datum, stretched by the exaggeration as the level is;
+a topo-bathymetric DEM can be named as its own bed, and a raster of depths turns into heights with
+the raster calculator, <code>level − depth</code>). Along each wall's water the floor is then the bed's height,
+read at steps of the bed's cell at the block's centre, longer where that would take more than
+16 384 heights along all the walls' water (read once and kept until the layer, its data or the box
+change), with
+no shore ramp, as the bed reaches the shore itself; where the bed lies above the level there is
+no water. Where the bed has no data (off the raster, its no-data cells) the floor is the field's
+depth or the <code>"depth"</code>, with the ramp, as without a bed, and no water without either; one notice
+says along how many stretches and in how many water bodies. The bed alone is enough, without a
+depth or field. The water's shading runs from the level to the deepest point of each stretch.
+<code>map.terrain</code> refuses a bed that isn't a raster layer, or a name more than one layer has, before
+the terrain changes, and so a new box for the block that moves it off the bed it keeps. The bed's
+footprint is checked against the block's box when its data is there as the command runs; a bed
+still being read gives no floor until it is, and one whose data lands later off the box is kept,
+the frame then saying it has no heights along the walls' water. The bed is kept by name and
+follows its renames; removing it says the walls fall back to the depth or field meanwhile, and so
+does a project that opens without it, and a layer of its name that isn't a raster (renamed or
+added to it) is said by the frame. A bed deeper
+than the block's base is drawn at the base: give the block a larger <code>"depth"</code>. Only the walls show
+the bed: the ground over the water stays flat at its level. Saved projects require
+<code>terrain-block-water-bed</code>.</p>
+<p><strong>Water</strong> on the terrain lies flat: <code>map.terrain</code> with <code>{"water": {"layer": "Lakes"}}</code> names a
+polygon layer of water bodies, and inside each polygon the ground is level, at the lowest height
+of the DEM along its shore, instead of rising and falling with a surface model that is noisy or
+stepped over water (Copernicus GLO-30 is one). <code>"level": "field"</code> takes each polygon's level
+(metres) from a numeric field instead; a row with no value there keeps its shore's. Each part of
+a multipolygon is a water body of its own. A polygon whose shore lies off the DEM, with no level
+given, stays on the ground, and a notice says how many. Shores are read every half DEM cell, up
+to about 4 million heights in all (and one a ring); when the water layer's shores together are
+longer, all of them are read at one wider step, and a notice says how
+many polygons were. A layer read a view at a time (in chunks, by range) can't be the water. <code>{"water": false}</code> takes the water off;
+left out (or <code>null</code>), it stays as it was. The water layer is kept by name, follows its renames, and can stay
+hidden; its own symbology still draws it. A project that opens with a water layer that no longer holds
+its <code>"level"</code> field as a number (the layer's data replaced outside KHGIS, a field renamed other than
+only in case, or turned to text) clears it, as deleting the field does, and says so: its lakes lie at
+their shores' lowest heights.
+So does the block's water <code>"field"</code>: its walls show all the water at the block water's <code>"depth"</code>, or no
+water without one. Rivers stay lines. Over elevation tiles, the levels are
+read again until the tiles along the shores have come. A Shaded Relief layer draws the water's
+cells at their level with the even light of flat ground, flat or tilted: no hillshade, cast
+shadow, sky, fill light or rock on the water, so a semi-transparent water fill over it shows one
+tone. The relief's ramp colours them at the water's level. A tilted view adds a soft sun glint:
+where the flat water would reflect the sun toward the eye, it goes toward white, broad and faint,
+so it shines a little on the sun's side. <code>"glint"</code> sets how much, 0 (none) to 1 (white at the
+brightest point), 0.3 by default. The sun is the first Shaded Relief layer drawn at the view's centre (its azimuth and altitude; shown, within its scale range and its groups'), or from the north-west at 45° without one. A flat view, seen from straight
+above, has no glint. The water is darker along its shore, flat or tilted: a band a few pixels
+wide inside each lake's outline and around its islands, drawn over the water layer's fill,
+toward black at the outline and fading inward, as relief artists draw the edge of a lake.
+<code>"shore"</code> sets how dark it is at the outline, 0 (none) to 1 (black), 0.35 by default. It is
+drawn with the water layer, so it shows only where that layer is drawn.</p>
+<figure>
+  <img alt="Mount Rainier in USGS imagery draped over Terrarium elevation tiles, tilted 65°" src="https://assets.rustgis.app/images/terrain.webp" />
+<br />
+<figcaption>Mount Rainier: USGS imagery draped over Terrarium elevation tiles.</figcaption>
+</figure>
+<p><strong>Export Orbit</strong> (<code>map.exportOrbit</code>, on desktop) writes a turn of the view about its centre as an
+animation: a tilted map with relief reads best when it moves. It turns the bearing by <code>"turn"</code>
+degrees (default 360, once round; negative turns the other way) over <code>"frames"</code> frames (default
+60), keeping the centre, the scale and the pitch, and draws each frame as Export Map draws the
+view, at <code>"width"</code> × <code>"height"</code> points (default 640 × 400) and <code>"dpi"</code> (default 96). A path
+ending in <code>.gif</code> gives an animated GIF that loops, each frame shown for <code>"speed"</code> milliseconds
+(default 50; a GIF keeps times to the hundredth of a second, so 55 shows as 50 or 60); one ending in <code>.zip</code> gives the frames as PNGs (<code>frame_0001.png</code>…), to build a video
+with another tool, since a GIF's 256 colours can band a smooth relief. A turn of 360° stops one
+step short of where it began, so the loop has no frame twice; a part of a turn ends on its last
+bearing. The light of a shaded relief stays with the ground, not the camera. The frames are drawn
+from a copy of the map, so the view doesn't move. The frames count against a limit of 300 million
+pixels in all (170 frames at 1600 × 1100, say), and a size past it is refused.</p>
+<p>In the desktop app, <strong>View › Scene › Export Orbit…</strong> opens a dialog with the frames, the turn,
+the size and a GIF's frame time (an empty box keeps the default); <strong>Export…</strong> checks them and
+only then asks where to write the file. The frames are then drawn in the background, so the window stays free: the status bar
+shows the export, how many frames it has drawn, and <strong>Cancel</strong>, which stops it between frames
+and writes nothing. From a script or the command line the command runs to its end before it
+answers:</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli<span class="w"> </span>run<span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'project.open={"path":"massif.rgis"}'</span><span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'map.setPitch={"pitch":60}'</span><span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'map.exportOrbit={"path":"massif.gif","frames":72,"width":800,"height":500}'</span>
+</code></pre></div>
+<p><strong>Export Block</strong> (<code>map.exportBlock</code>, on desktop) writes a map's block diagram as a 3D model, for
+Blender, a web viewer or a 3D printer's slicer: <code>{"path": "block.glb"}</code> gives binary glTF, one
+file; a path ending in <code>.gltf</code> gives the same model as glTF's JSON with everything embedded. The
+model has three meshes: <strong>Ground</strong>, the ground inside the block's box on the grid the settled view
+lays it on, with the map drawn top down over the box as its texture (its layers, symbology and
+labels, without the scale bar or the credits, at <code>"texture"</code> pixels on the box's longer side,
+default 4096, 256 to 8192); <strong>Walls</strong>, the box's four sides from the ground's edge down to the
+base, in the walls' colour, or, when a polygon layer colours them (<code>"walls": {"layer": …}</code>), each
+side with a picture of the classes, hatches and contacts the map shows on it, unlit and at the
+ground texture's pixel size; and <strong>Base</strong>, flat at the block's base. The texture holds no light:
+the 3D viewer lights the model, so a hillshade layer shown on the map is the one light baked in.
+Units are metres east (x), up (y) and south (z) of the box's south-west corner, scaled as at the
+box's centre, with heights above sea level times the exaggeration; the file's <code>extras</code> give the
+corner's longitude and latitude. The view's sky, fog and shadows aren't in the model, nor the
+water's section on the walls (said). In the desktop app it
+runs in the background, with the export and <strong>Cancel</strong> in the status bar (elevation tiles are
+waited for, up to a minute); from a script or the command line it runs to its end before it
+answers:</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli<span class="w"> </span>run<span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'project.open={"path":"massif.rgis"}'</span><span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'map.exportBlock={"path":"massif.glb","texture":4096}'</span>
+</code></pre></div>
+<p>MapLibre map links carry a view in their address, as
+<code>#zoom/latitude/longitude/bearing/pitch</code> (<code>https://…/#15.5/40.7484/-73.9857/30/60</code>). <strong>Go To Map
+Link</strong> (<code>map.goToLink {"url": …}</code>) takes such a link, or the part after its <code>#</code>, to that place,
+zoom, bearing and pitch, and <code>map.link</code> gives the current view the same way. The web app reads
+one from its own address (see <a href="../../installation/">Installation</a>).</p>
+<p><strong>Manage Bookmarks</strong> (at the foot of the Bookmarks menu, or <strong>View › Windows › Bookmarks</strong>) opens
+the Bookmarks pane: every map's bookmarks, grouped by map (the map in view in the accent colour),
+with a box that filters them by name or description. On each bookmark, <strong>Zoom To</strong> shows its place
+at its scale and <strong>Pan To</strong> centres it at the current scale; a bookmark of another map takes the map
+in view to the same place. <strong>Update</strong> saves the current view into it (only on its own map, in
+view), and <strong>Delete</strong> removes it. The chevron shows its description: click it to write or edit it.
+Double-click a name to rename it, and right-click it to rename, describe, update, move it up or
+down, or delete it. Bookmark edits run <code>bookmark.*</code> commands and undo with <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-z">Z</kbd></span>;
+<strong>Zoom To</strong> and <strong>Pan To</strong> change the view without adding an undo step.</p>
+<p><strong>Home › Navigate › Locate › By Place or Address…</strong> (<code>map.findPlace</code>) looks up a place or an
+address by name with OpenStreetMap's <a href="https://nominatim.org">Nominatim</a> (or a
+<a href="https://photon.komoot.io">Photon</a> server, PDOK's
+<a href="../data/#geocoding-addresses">Locatieserver</a> for Dutch addresses and places, the U.S. Census
+Bureau for U.S. street addresses (desktop/CLI, or a CORS-enabled proxy on the web), or a geocoder of your
+own given by its address) and zooms to the one picked. The search goes to that server over the network; see
+<a href="../data/#geocoding-addresses">Geocoding addresses</a> for whole tables.</p>
+<p>The <strong>search box</strong> at the foot of the left pane searches the map as you type: a latitude and
+longitude (<code>40.7, -74.0</code>, <code>40.7N 74W</code> or <code>40°42'46"N 74°0'21"W</code>; latitude first unless the
+letters or a number past ±90 say otherwise), a UTM position or an MGRS reference (see
+<a href="#coordinate-readouts">Coordinate readouts</a>), the map's layers and bookmarks by name, and the
+values in its layers' attribute tables (the best few per layer, by the feature's name where it has
+one). Places come from Nominatim when you press <span class="keys"><kbd class="key-enter">Enter</kbd></span> on <strong>Search places</strong>, since the public
+servers don't allow searching as you type. The arrow keys move through the list and <span class="keys"><kbd class="key-enter">Enter</kbd></span>
+picks: a layer is zoomed to, a feature selected and zoomed to, and a coordinate or a place is
+marked with a pin until the box is cleared (✕ or <span class="keys"><kbd class="key-escape">Esc</kbd></span>). <code>map.search</code> runs the same search from
+the command line or a script, and goes to a hit with <code>"go"</code>:</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli run --sample --cmd 'map.search={"query":"Tokyo","go":true}'
+</code></pre></div>
+<p><strong>Right-click the map</strong> for a menu about that place. Its first row shows the place in the status
+bar's coordinate format (latitude and longitude as <code>40.712800, -74.006000</code> for decimal degrees);
+click it to copy it. North of 84° N and south of 80° S it gives the polar grid, UPS (see
+<a href="#coordinate-readouts">Coordinate readouts</a>). On the map of another body than the Earth it shows
+and copies the latitude and longitude, and its hover text says why. Below it, <strong>Copy As GeoJSON</strong>
+copies the place as a point feature, <strong>Center Map Here</strong> and <strong>Zoom In Here</strong> move the view, and <strong>Directions To Here</strong> and
+<strong>Directions From Here</strong> open the <a href="#directions">Directions</a> pane. <strong>Quick Analysis</strong> runs a tool
+at the place: a buffer of 500 m, 1 km or 5 km (¼, 1 or 5 miles when the Directions pane is set
+to miles; <code>gp.bufferPoint</code>), a viewshed of 2, 5 or 15 km or a line of sight on an elevation
+raster in the map, and <strong>Open In Geoprocessing…</strong> opens the Buffer tool. <strong>View In Google Maps</strong>
+and <strong>View In Google Earth</strong> open the place in your browser at about the same zoom.</p>
+<h3 id="coordinate-readouts">Coordinate readouts<a class="headerlink" href="#coordinate-readouts" title="Permanent link">&para;</a></h3>
+<p>The status bar shows the pointer's coordinates while it is over the map, and keeps the last
+position (dimmed) when it leaves, so you can move to the status bar and click it. It reads <code>—</code>
+until the pointer has been over the map, and again after you switch to another map or open another
+project. Click the coordinates to step through six formats; the choice is remembered and also
+sets the right-click menu's first row. The same place in each:</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Example</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Map coordinates</td>
+<td><code>1703188 mE  6420339 mN</code></td>
+<td>the default: easting and northing in the map's coordinate system, named beside them in the status bar (here Web Mercator), in its unit (<code>m</code>, <code>ft</code> for international feet, <code>ftUS</code> for US survey feet, no unit for another); whole units at a unit a pixel or more, up to three decimals as you zoom in</td>
+</tr>
+<tr>
+<td>Decimal degrees</td>
+<td><code>15.3000° E  49.8500° N</code></td>
+<td>four decimal places</td>
+</tr>
+<tr>
+<td>DMS</td>
+<td><code>15°18′00.0″ E  49°51′00.0″ N</code></td>
+<td>degrees, minutes and seconds</td>
+</tr>
+<tr>
+<td>UTM</td>
+<td><code>33north 521567 5521996</code></td>
+<td>zone and hemisphere (<code>33south …</code> south of the equator), easting and northing in metres, rounded to the metre</td>
+</tr>
+<tr>
+<td>MGRS</td>
+<td><code>33U WR 21566 21996</code></td>
+<td>zone (two digits: <code>04Q FJ …</code>) and band, the 100 km square, easting and northing within it, truncated to the metre</td>
+</tr>
+<tr>
+<td>Layer coordinates</td>
+<td><code>4701839 mE  2984581 mN</code></td>
+<td>easting and northing in the projected coordinate system the active layer was read in (here ETRS89 / LAEA Europe, EPSG:3035), named beside them, in its unit, as map coordinates are; in decimal degrees for a layer in degrees, on another body's map, with no layer active, or in a system whose axes aren't east, then north (a westing and southing, such as South Africa's Lo grids)</td>
+</tr>
+</tbody>
+</table>
+<p>UTM states the hemisphere, as GeographicLib's <code>GeoConvert -u -l</code> writes it, not the latitude band:
+in plain UTM a letter after the zone is commonly read as the hemisphere, so <code>38S</code> (band S, 32° N
+to 40° N) would be taken for the southern hemisphere, 10,000 km away. Latitude bands are MGRS's.
+UTM and MGRS are on WGS 84, with the zone exceptions for southern Norway (32V) and Svalbard (31X,
+33X, 35X and 37X), and cover 80° S up to 84° N. North of 84° N and south of 80° S the readouts
+use the Universal Polar Stereographic grid (UPS), as NGA defines it (NGA.SIG.0012): the UTM
+readout gives the zone spelled out and the easting and northing rounded to the meter,
+<code>north 2077146 1562481</code>, as GeographicLib writes it, and the MGRS readout gives the polar
+reference, which has no zone number: a letter for the half (Y for western longitudes and Z for
+eastern ones in the north, A and B in the south, with the 0° and 180° meridians in Z and B),
+the 100 km square and the digits, truncated, <code>Z AC 77146 62481</code>. 84° N itself is UPS, 80° S
+itself is UTM. On the map of another body than the Earth the readout shows <em>No UTM here</em>
+(or <em>No MGRS here</em>) rather than a wrong reference, and degrees still read. Map coordinates read in
+degrees on the globe and on another body's map, since the map's projection is computed on the
+Earth's figure; where the map's projection doesn't reach or folds over (the far side of a polar
+or oblique projection), they read <em>No map coordinates here</em>, and the right-click menu's row copies
+latitude and longitude instead. A projection can reach well beyond a national grid's area of use:
+London on a map in LV95 still reads eastings and northings. In map coordinates the right-click
+menu's row copies the system's name after them, <code>2600173 mE  1200272 mN  EPSG:2056</code>, so the copy
+says which system it is in; in layer coordinates, the layer's system's code (<code>… EPSG:3035</code>), so the copy
+pastes back into <strong>Go To XY</strong>'s position box and the search box (a system with no EPSG code is named
+by its name, which they don't read). Where the layer's system doesn't reach, the row copies latitude
+and longitude. Scripts set the format with <code>ui.coordinateFormat={"format":"utm"}</code> (<code>map</code>, <code>layer</code>, <code>decimal</code>,
+<code>dms</code>, <code>utm</code> or <code>mgrs</code>); without <code>format</code> it steps to the next one. A saved format this version
+doesn't know, say from a newer KHGIS, reads in map coordinates with a notice, and stays saved
+until you pick a format.</p>
+<p><code>map.convertPosition</code> gives a place in all of these forms at once, without moving the map, for
+scripts, Python and the AI Assistant. It takes the place as <code>map.goToXY</code> does: <code>lon</code> and <code>lat</code>
+(numbers, or degrees, minutes and seconds), or a <code>position</code> written in any form the search box
+reads, and says what it assumed the same way. It answers with <code>lon</code> and <code>lat</code>, <code>decimal</code> and
+<code>dms</code> as the readout writes them, <code>grid</code> (<code>utm</code>, or <code>ups</code> in the polar areas), the reference in
+<code>utm</code> or <code>ups</code> (whichever <code>grid</code> names; the other is <code>null</code>), the UTM <code>zone</code> and latitude <code>band</code>
+(<code>null</code> in UPS), <code>hemisphere</code>, <code>easting</code> and <code>northing</code> in meters, and <code>mgrs</code> spaced as the
+readout writes it and <code>mgrsCompact</code> in one word. <code>digits</code> (0 to 5, 5 by default) sets the MGRS
+precision, from 100 km to 1 m. As in the readouts, the <code>utm</code> and <code>ups</code> text round to the meter
+while MGRS truncates, so the two can differ by a meter; <code>easting</code> and <code>northing</code> give the place
+to the millimeter (truncated). Every key is always there, <code>null</code> where it has no value; on
+another body's map the grids are <code>null</code>, and <code>note</code> says why.</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli run --cmd 'map.convertPosition={"position":"18TWL8395907350"}'
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="n">s</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="s2">"map.convertPosition"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"lon"</span><span class="p">:</span> <span class="o">-</span><span class="mf">74.006</span><span class="p">,</span> <span class="s2">"lat"</span><span class="p">:</span> <span class="mf">40.7128</span><span class="p">})[</span><span class="s2">"utm"</span><span class="p">]</span>  <span class="c1"># '18north 583959 4507351'</span>
+</code></pre></div>
+<p>The <a href="#navigating">search box</a> takes the same grid references, in any case (polar references have
+their own rules, below):</p>
+<ul>
+<li><strong>MGRS</strong> with or without spaces: <code>33UWR2156621996</code>, <code>33U WR 21566 21996</code>, <code>33UWR 2156 2199</code>,
+  or a 100 km square alone, <code>33UWR</code>; a zone below 10 with or without its leading zero (<code>04QFJ</code>,
+  <code>4QFJ</code>). The digits are an even count from 0 to 10, half for the
+  easting and half for the northing, and the search goes to the middle of the square they name.
+  A 100 km square is also looked for in the attribute tables, since Sentinel-2 tiles are named
+  after them.</li>
+<li><strong>UTM</strong> as the readout writes it, zone and hemisphere: <code>33north 521567 5521996</code>,
+  <code>21south 371625 6170423</code> (also with a space, <code>33 north …</code>); or zone and latitude band:
+  <code>33U 521567 5521996</code>. <code>33N</code> reads as the northern hemisphere when the northing isn't in band
+  N, since both readings agree.
+  <code>S</code> after the zone is always band S (32° N to 40° N), as in <code>11S 384629 3768405</code> (Los
+  Angeles); with a northing outside band S it could mean the southern hemisphere, so it finds
+  nothing: write <code>south</code> instead.</li>
+<li><strong>UPS and polar MGRS</strong>, north of 84° N and south of 80° S, which have no zone number: UPS as
+  the readout writes it, <code>north 2077146 1562481</code> or <code>south 2096454 1452981</code>, or with the half's
+  letter, <code>Z 2077146 1562481</code> or <code>Y, 1735147, 2243078</code>. Polar MGRS has no zone number, so three
+  letters and a few digits look like a word or a code (<code>ATL</code>, <code>Bay 12</code>, the flight <code>BAW1234</code>);
+  search reads one only as a reference is written: as the readout writes it, with a space after
+  the half's letter and the square in capitals, then no digits or two equal groups (<code>Z AC</code>,
+  <code>Z AC 77 62</code>, <code>Z AC 77146 62481</code>; <code>A ST 12</code> is an address), as
+  one word with at least six digits (<code>ZAC7714662481</code>, 100 m or finer), or in capitals before
+  two equal groups of at least three digits (<code>ZAC 771 624</code>, <code>ZAC 77146 62481</code>). A UPS position
+  (<code>north 2077146 1562481</code>, <code>Z 2077146 1562481</code>) and a reference written exactly as the readout
+  writes it (<code>Z AC 77146 62481</code>) are plainly places. Any
+  other polar text may also be a name or a code, so the attribute tables are still searched,
+  their hits come before the polar place, and <strong>Search places</strong> is still offered; with room
+  for one hit (<code>limit: 1</code>), a matching feature is the hit. A UTM zone's position past 84° N or
+  80° S, or a polar letter after a zone number (<code>38ZMB</code>), finds nothing and the list says how UPS
+  is written.</li>
+</ul>
+<p>A reference that doesn't exist (square letters the zone doesn't use, a northing or a square
+outside the band, an odd number of digits, a place outside the zone) finds nothing rather than a
+place somewhere else, and the list says why; <code>map.search</code> returns the reason as <code>gridError</code>, and
+adds <code>"coordinateMayBeText": true</code> when a polar place among its hits may as well be a name or a
+code. A 100 km square written with spaces, such as <code>5 Ave</code>, <code>4K TV</code> or <code>A TO</code>, is as likely
+ordinary text, so one that names no square gives no reason; written as one word, <code>38TMJ</code>, it does. Polar
+MGRS written compactly (<code>ZDA1234512345</code>) may be a code too, so one that names no place gives no
+reason either; written as the readout writes it (<code>Z DA 12345 12345</code>), it does. A UPS position
+after <code>n</code> or <code>s</code> may be a State Plane pair (<code>N 1350000 1350000</code>), so it gives no reason; after
+<code>north</code>, <code>south</code> or the half's letter (<code>Y 2392768 1607232</code>), it does. On the map of
+another body, grid references find nothing.</p>
+<h3 id="directions">Directions<a class="headerlink" href="#directions" title="Permanent link">&para;</a></h3>
+<p><strong>Directions</strong> (Home › Navigate) plans a route between places and follows it turn by turn, with
+the public <a href="https://valhalla.github.io/valhalla/">Valhalla</a> server run by
+<a href="https://www.fossgis.de">FOSSGIS</a> on OpenStreetMap data. Pick <strong>Drive</strong>, <strong>Bike</strong> or <strong>Walk</strong>, then
+set the start and the destination: type an address (<span class="keys"><kbd class="key-enter">Enter</kbd></span> looks it up with Nominatim) or a
+latitude and longitude, press the ⌖ button and click the map, or right-click the map and choose
+<strong>Directions From Here</strong> or <strong>Directions To Here</strong>. <strong>+ Add Stop</strong> adds places on the way (up to
+20 in all), <strong>Swap</strong> reverses the trip, and a drive can avoid tolls, highways or ferries; <strong>Miles</strong>
+gives distances in miles and feet.</p>
+<p>Routes are drawn as soon as every place is set. Between two places the server offers up to two
+other ways, drawn grey: pick one in the list or click it on the map. The steps list each maneuver
+with its arrow, instruction and distance; click one to zoom to it. <strong>Simulate</strong> replays the route
+as a drive the map follows, with the next maneuver and its distance in a banner across the top of
+the map, at 1× to 16× speed (pause, drag the slider to jump along, <strong>End</strong> to stop). <strong>Save as
+Layer</strong> adds the route as a line layer, and its maneuvers as a point layer, to style, export
+(GPX, GeoJSON…) or keep with the project.</p>
+<p>The first time, the pane asks before anything is sent: planning a route sends its places to the
+routing server, and looking a place up sends its name to Nominatim. Travel times don't include
+live traffic, and the public server is shared, so it answers light use only.</p>
+<p><code>map.route</code> plans a route from the command line, a script or the AI Assistant, with places given
+as <code>[lon, lat]</code>, <code>"lat, lon"</code> or a name to look up, and adds it and its steps as layers;
+<code>ui.pane.directions</code> with <code>from</code>, <code>to</code> (and <code>via</code>, <code>mode</code>) opens the pane on a route. <code>map.route</code>
+sends its places to the same public servers (names to Nominatim, at most five a call, a second
+apart; coordinates to FOSSGIS's Valhalla), so the AI Assistant asks before running it:</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli run --sample --cmd 'map.route={"from":"Brandenburg Gate, Berlin","to":"Alexanderplatz, Berlin","mode":"bike"}'
+</code></pre></div>
+<p>On the web, plan routes in the Directions pane; <code>map.route</code> cannot fetch a route or look up
+place names there. On the desktop, its optional <code>url</code> selects another Valhalla server.</p>
+<h2 id="basemaps">Basemaps<a class="headerlink" href="#basemaps" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="A MapLibre style from OpenFreeMap drawn over Paris, with the Basemap gallery listing the built-in basemaps and the web tile layer" src="https://assets.rustgis.app/images/tiles.webp" />
+<br />
+<figcaption>An OpenFreeMap MapLibre style over Paris, and the Basemap gallery.</figcaption>
+</figure>
+<p><strong>Home › Add › Basemap</strong> offers five built-in basemaps drawn from a world outline (Paper, Midnight,
+Ocean, Atlas, Blank), which need no network, and web tile layers over them. On Blank, <strong>Paper
+color</strong> under the basemaps sets the colour the map draws where it would draw white, a tilted view's
+sky included, so a map frame sits on a coloured layout page without a white box around it
+(<code>map.basemap {"name": "blank", "color": "#F1EADF"}</code>). Choosing another basemap takes the paper
+colour off, as that basemap draws its own colours:</p>
+<ul>
+<li><strong>Raster tiles</strong> from an XYZ or TMS template (<code>https://…/{z}/{x}/{y}.png</code>; <code>{-y}</code> for rows
+  from the south, <code>{s}</code> for subdomains, <code>{q}</code> for Bing-style quadkeys) or a WMS through
+  <code>{bbox-epsg-3857}</code>. PNG, JPEG and WebP.</li>
+<li><strong>Vector tiles</strong> (Mapbox Vector Tiles, <code>.pbf</code>) from a template or a TileJSON address, drawn in
+  a built-in style that knows the OpenMapTiles, Protomaps and Shortbread schemas.</li>
+<li><strong>PMTiles archives</strong> (<code>.pmtiles</code>) of raster or vector tiles: a web address, read a tile at a
+  time by byte ranges (the server must allow range requests, and CORS for the web app), or on the
+  desktop a file (<strong>Tile Archive File…</strong>, Add Data, or drop it on the window). Version 3
+  archives are read, uncompressed or with gzip, Brotli or Zstandard. The map moves to what the
+  archive covers once its header is read, unless it covers the whole world, and right-clicking
+  its row in Layers gives
+  <strong>Zoom To Layer</strong>. A vector archive that is a basemap is drawn in the built-in style; any other
+  is drawn with each of its layers in a colour of its own.</li>
+<li><strong>MBTiles files</strong> (<code>.mbtiles</code>) of raster or vector tiles, drawn as PMTiles archives are: on
+  the desktop read in place a tile at a time (<strong>Tile Archive File…</strong>, Add Data, or drop it on the
+  window); in the web app added with Add Data and held in memory for the session (a project keeps
+  the layer, and asks for the file again).</li>
+<li><strong>Map styles</strong>: a MapLibre style document (<code>style.json</code>), with its vector, raster and
+  elevation (<code>raster-dem</code>: Terrarium, Mapbox or custom encoding) sources.
+  KHGIS draws background, fill, line, circle and raster layers, labels with their icons from
+  the style's sprites (SDF icons in their <code>icon-color</code>; the icons of a sprite in the style's
+  list are named <code>&lt;sprite id&gt;:&lt;name&gt;</code>, those of a sprite with the id <code>default</code> just <code>&lt;name&gt;</code>), and
+  fill patterns; it evaluates the style's expressions and zoom functions, <code>image</code> among them (an
+  icon's name when a sprite has it, so <code>coalesce</code> falls back to the next). When the style draws
+  images, a notice says why any are missing: a sprite at an address KHGIS won't fetch, an entry
+  of the list that can't be read, or a sprite whose download failed, which loses only its own
+  icons and patterns and is tried again. From elevation it draws <code>color-relief</code> layers (a
+  <code>color-relief-color</code> that is an <code>interpolate</code> or <code>step</code> on <code>["elevation"]</code>) and <code>hillshade</code>
+  layers (each <code>hillshade-method</code>, lit as the map is drawn, north up; slopes are steepened at
+  small scales so relief stays visible). Its shading follows the style's colours, exaggeration
+  and light rather than matching MapLibre's pixel for pixel. Other <code>color-relief-color</code>
+  expressions aren't drawn, and a notice names the layers skipped. If a style's elevation source can't be read, its relief and
+  hillshade layers are left out with a notice saying why, and the rest is drawn. Labels are placed
+  as MapLibre places them: at points,
+  in the middle of areas, and along lines (street names every <code>symbol-spacing</code>, turned to the
+  street, where it bends less than <code>text-max-angle</code>; shields and one-way arrows), wrapped to
+  <code>text-max-width</code>, the style's later layers first and then by <code>symbol-sort-key</code>, kept apart by
+  <code>text-padding</code> and the <code>*-optional</code>, <code>*-allow-overlap</code> and <code>*-ignore-placement</code> rules. Text
+  along a line is drawn straight rather than curved round its bends. Line patterns and 3D
+  extrusion are not drawn (extrusions draw flat). A label shows the lines of its text
+  that the map's font can draw: a style's "Syria / سوريا" shows as "Syria".
+  A style's root <code>center</code>, <code>zoom</code>, <code>bearing</code> and <code>pitch</code> say where it opens: <code>map.addTiles</code> with
+  <code>"view": true</code> takes the map there once the style has loaded.</li>
+</ul>
+<p>Present PMTiles metadata must be complete, decodable and a JSON object; malformed metadata or a
+stored metadata section over <strong>16 MiB</strong> refuses ordinary loading, repair and reload rather than
+silently losing credits or source-layer information. KHGIS's PMTiles writer enforces the same
+metadata limit. This is not a limit on the archive's total size; absent metadata remains supported.
+MBTiles metadata names and values must be text: unreadable or NULL metadata cells also produce an
+error rather than being silently skipped. Native MBTiles loading, repair and reload refuse more
+than <strong>1,000 metadata rows</strong> rather than silently omitting later rows.</p>
+<p>HTTPS tiles use <a href="../data/#https-certificates">platform certificate trust</a> on desktop and the
+command line, including private CAs trusted by the operating system. The web app uses the browser.</p>
+<p>Tile addresses are checked after filling their placeholders, before cached bytes or network
+requests are used. In the native app, a document on the internet cannot select a local
+destination IP. Explicitly selected self-hosted servers remain supported, including ordinary
+hostnames resolved by local DNS, with local fallback when the same hostname also returns
+public addresses. Native fetchers filter the resolved IPs before connecting,
+using the supplying document's actual connection reach. Native requests refuse
+link-local and unspecified addresses, including those represented by IPv4-mapped IPv6
+addresses or the well-known NAT64 prefix. Public IPv4 destinations under that prefix can pass.
+Document redirects also change the base for relative references.
+IPv4 decoding covers mapped addresses and the well-known <code>64:ff9b::/96</code> prefix. It does not
+inspect destinations behind 6to4 tunnels or custom translation gateways, including the
+<a href="https://www.rfc-editor.org/rfc/rfc8215#section-5">RFC 8215</a> <code>64:ff9b:1::/48</code> prefix, whose
+translation is network-specific. Such routes can hide a private or link-local IPv4 destination
+behind a public-looking IPv6 address; restrictions on those routes require network firewall policy.
+Native redirects are checked at each hop. In the web app, use the final service address:
+tile, style, TileJSON and sprite redirects, including HTTP-to-HTTPS upgrades and CDN hops,
+are refused because the browser hides their destinations from the app. The same browser
+transport refuses redirects for downloads, fonts, archive range reads and HEAD requests for
+file metadata; see
+<a href="../data/#network-downloads">network downloads</a>.
+The web app checks the URL's spelling and normalized address, but cannot inspect resolved IPs.
+A public-looking hostname can reach a private or link-local server if the browser permits it;
+DNS resolution, local-network permissions and certificate trust are controlled by the browser.
+Native tile and document requests, and file downloads through <strong>From URL…</strong>,
+connect directly without an environment HTTP proxy, so a proxy cannot resolve destinations
+beyond these checks. See <a href="../data/#network-downloads">network downloads</a> if your network requires a proxy.</p>
+<p>The gallery's <strong>Web Basemaps</strong> need no API key: the OpenFreeMap vector maps (Liberty, Bright,
+Positron, Dark, Fiord) and USGS Imagery. Choosing one replaces the other web basemaps; tick
+<strong>Stack on the current basemaps</strong> above them to add it over the others instead (clicking one
+that already shows then takes it off). Toggling the checkbox keeps the gallery open so you can
+choose a basemap; choosing one closes it. For many
+more (OpenStreetMap, Esri, NASA and others), follow <strong>Install the Basemaps plugin</strong> under them,
+which opens the Plugin Manager at the
+<a href="https://plugins.rustgis.app/catalog/basemaps/">Basemaps plugin</a>; it adds a tab of public
+basemaps. Add any other with <strong>Add Tile Layer…</strong> at the bottom of the Basemap gallery.
+The gallery lists the map's tile layers: show or hide them, change their opacity and order, or
+remove them. The Layers pane lists them too, at their place in the drawing order: a basemap
+under the map's layers and above the built-in basemap; an overlay (a WMS or WMTS layer, a vector
+tile service, <strong>Overlay</strong> ticked in Add Tile Layer) on top of the map's layers when added, as
+every new layer goes. Drag one, or right-click it and choose <strong>Move up</strong> or <strong>Move down</strong>, to put it
+between the map's layers (above a layer group, never inside one). Tick
+one to show or hide it, and right-click it for <strong>Zoom To Layer</strong> (when its bounds are known), opacity,
+<strong>Blend</strong> mode, order and <strong>Remove</strong>; a WMS or map service layer also has <strong>Draw as</strong>: one picture
+of the view or tiles of a size (see
+<a href="../data-formats/#one-picture-of-the-view-or-tiles">One picture of the view, or tiles</a>).
+A blend mode (Multiply, Screen, Overlay, Darken, Lighten, Difference) combines a tile layer with
+what is drawn beneath it (tile layers, the basemap, and map layers when it's placed over them): stack imagery over a hillshade and set it to Multiply to
+let the terrain show through. Overlays stay over the basemaps; choosing a built-in basemap
+removes the web basemaps but keeps the overlays. Tile layers are saved with the project, and
+their credits are shown in the corner of the map and drawn on exports. A layer's own credit
+(<code>attribution</code>) stands in place of its tiles' (a TileJSON's or an archive's), which show when it
+names none; a MapLibre style keeps its sources' credits beside it.</p>
+<p>Use Explore to click features in vector PMTiles, MBTiles or MVT layers added as data and see
+their source-layer names and attributes in a pop-up. This works with <strong>Topmost Layer</strong> or
+<strong>Visible Layers</strong> pop-up mode, not with catalog basemaps or MapLibre styles; with <strong>Selected in
+Layers</strong>, click a tile layer's row to select it and a click on the map identifies that layer
+alone, whichever it is (a WMS layer too). Tiles are not
+selectable or editable; a tile not yet loaded may need another click once it arrives.
+<strong>Reload</strong> in the Basemap gallery (<code>map.reloadWebLayers</code>) clears cached tiles and styles and
+fetches them again.</p>
+<h3 id="reloading-a-local-tile-archive-desktop">Reloading a local tile archive (desktop)<a class="headerlink" href="#reloading-a-local-tile-archive-desktop" title="Permanent link">&para;</a></h3>
+<p>After changing a PMTiles or MBTiles file on disk,
+right-click its row in Layers and choose <strong>Reload Data</strong> (<strong>Reload Tile Archive</strong> in Command
+Search). CLI, Python, MCP and the Assistant use
+<code>map.reloadTiles={"index":0}</code>; <code>"name"</code> or catalog <code>"id"</code> can select the archive instead.
+No replacement path is accepted. The desktop app also watches the archive (and an MBTiles file's
+<code>-wal</code> and <code>-journal</code>) and marks its row <strong>(changed on disk)</strong> with a notification offering
+<strong>Reload Data</strong>; see <a href="../#reload-data">Changed on disk</a>. KHGIS doesn't reload it until you choose.
+Reload rereads that archive's metadata and tiles without clearing other archives or web layers.
+The layer keeps its name, visibility, opacity, blend, drawing order, source-layer visibility,
+style and other presentation settings; the map's view stays where it is. Undo cannot restore
+file contents that another program has overwritten.</p>
+<p>On the desktop, menu actions and direct attached MCP <code>run_command</code> calls validate reload and
+repair on a background worker; the status bar shows the work and <strong>Cancel</strong>. Only one read runs
+at a time. If its project, map, archive or presentation changes before it lands, the result is
+left unapplied: retry on the intended target. A paused attached batch also rejects its remaining
+commands if the project or selected map changes. Notebook cells, task steps, scripts (the Script
+pane and attached MCP <code>run</code>) and file-bridge scripts validate inline on the window thread, without
+reload status or cancellation during validation.
+Cancelling MBTiles validation also interrupts SQLite queries used to infer missing zoom metadata.
+It cannot preempt a filesystem operation blocked inside the operating system.</p>
+<p>Approval binds the selected archive's owning map, stack position and source route, not just its
+name or index. Retargeting or reordering it requires reviewing the operation again.</p>
+<p>Each operation observes file size and modification time before validation, checks them again
+after validation and immediately before applying the result, and rejects observable changes.
+It also checks file identity and change time where the platform exposes them, plus MBTiles
+<code>-wal</code> and <code>-journal</code> existence and revisions (not the reader-coordination <code>-shm</code> file).
+Metadata that cannot be read is an error, not permission to apply an unchecked result.
+These checks are not an immutable snapshot: a rewrite that leaves the same observations, or a
+write after the final check, may escape detection. Finish writing before reloading or repairing.
+If an archive is reloaded during a map or layout export, the export refuses a mixed-version
+result. Wait for the reload to finish and retry the export.</p>
+<p>Reload first checks that the file can be read. If it is missing, unreadable or invalid, a notice
+explains the failure and the existing layer and retained cached data are left unchanged.
+Finish writing or restore the file, then choose <strong>Reload Data</strong> again. If the file has moved,
+choose <strong>Repair Data Source…</strong> instead and select its new location. Repair also checks the
+replacement before changing the source; cancelling or choosing an unreadable or invalid archive
+leaves the existing source and layer unchanged, so you can retry with a valid file.</p>
+<p>Validation reads one size-bounded raster sample from a fresh MBTiles connection and decodes it
+before dropping retained caches. PMTiles validation checks all reachable index directories, not
+every tile payload. It allows at most <strong>64 MiB stored and 64 MiB decoded index bytes</strong>, <strong>1,048,576
+index entries</strong>, <strong>4,096 unique directories</strong> (including the root), and <strong>four leaf levels</strong>;
+each stored directory read is limited to <strong>16 MiB</strong>. An invalid index or an exceeded validation
+budget is an explicit error without eviction, even if an unusually large index is otherwise valid.
+Validation also refuses a stored tile range over <strong>16 MiB</strong>, or one outside the header's declared
+tile-data section (including a zero-length section with nonempty tile entries). Ordinary loading
+can still draw other tiles from such an archive; reload and repair require the replacement's
+entire index to pass these checks before changing the source or dropping cached data.</p>
+<p>Neither action is available for local archives in the web app, or for remote tile services.
+On Windows, an open MBTiles file may not be replaceable while KHGIS holds it open: reload
+does not bypass that operating-system restriction. Close KHGIS before replacing the file,
+then reopen the project, or write to a different path and use <strong>Repair Data Source…</strong>.</p>
+<p><strong>Source layers.</strong> A vector PMTiles or MBTiles archive lists its source layers (the
+<code>vector_layers</code> its metadata names: <code>water</code>, <code>roads</code>, <code>pois</code>…) under its row in the Layers pane:
+the arrow beside it opens them, each with its own checkbox. Untick one to hide what it draws
+(fills, lines, points and labels, in the default look and in a style given with <code>styleLayers</code>
+alike); Explore's pop-ups then skip its features too. From scripts, <code>map.tiles</code> lists a vector
+archive's <code>sourceLayers</code> once its header is read, and <code>map.setTiles</code> takes <code>"hiddenLayers":
+["roads", …]</code>, the source layers switched off (<code>[]</code> or <code>null</code> shows them all again). Switching one
+off is an edit to undo, and a project keeps which are off.</p>
+<p>Tiles load in the background and the map fills in as they arrive, with coarser tiles standing in
+meanwhile; exports and <code>rustgis-cli</code> wait for them. On the globe and in other projections the
+tiles are reprojected. From scripts: <code>map.addTiles</code>, <code>map.removeTiles</code>, <code>map.setTiles</code>,
+<code>map.zoomToTiles</code> and <code>map.tiles</code>. <code>map.addTiles</code> accepts optional <code>"bounds": [west, south, east,
+north]</code> in longitude/latitude; <code>service.add</code> retains the bounds advertised by map and tile services.
+Explicit bounds must form a finite, ordered geographic rectangle; an invalid value rejects the
+command without adding or replacing a layer. Invalid or malformed bounds in a saved project
+are instead discarded, leaving the project and tile layer usable without that coverage metadata.</p>
+<p><strong>Legends.</strong> A WMS or WMTS layer added from its service has its legend in the Layers pane, as
+ArcGIS Pro's Contents pane shows a map service layer's: the arrow beside it opens the legend under
+the layer, indented as a feature layer's classes are, at the size the service draws it (one wider
+than the pane scrolls across). A WMS layer's legend is the one its service draws from the layer's
+styling (GetLegendGraphic, when the service offers it in PNG or JPEG), else the picture of its
+default style (its <code>LegendURL</code>: the style named <code>default</code>, else its first, inherited from the
+layers above it as WMS has it); when one can't be shown the next is. A WMTS layer's comes from
+its default style, which may give one per range of scales: the one for the map's scale shows,
+and "No legend at this scale" where none is for it. The pictures are fetched when first shown
+and kept (one that couldn't be fetched is asked for again a minute later). Any tile layer can be given one: <code>map.addTiles</code> and <code>map.setTiles</code> take
+<code>"legend"</code> (an address, or a list of addresses and <code>{"url", "minScale", "maxScale"}</code>; <code>null</code> takes
+it away), and <code>map.expandTiles</code> shows or hides it (as <code>layer.expand</code> does a layer's classes: not
+an edit to undo). A project keeps a layer's legends and whether they show.</p>
+<div class="highlight"><pre><span></span><code>rustgis-cli<span class="w"> </span>run<span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'service.add={"url":"https://wms.geo.admin.ch/","layer":"ch.swisstopo.geologie-swissgeocover2d_lines"}'</span><span class="w"> </span>--cmd<span class="w"> </span><span class="s1">'map.tiles={}'</span>
+</code></pre></div>
+<h3 id="other-worlds">Other worlds<a class="headerlink" href="#other-worlds" title="Permanent link">&para;</a></h3>
+<figure>
+  <img alt="Mars on the 3D globe, on the Viking mosaic, with Valles Marineris across the middle" src="https://assets.rustgis.app/images/mars-globe.webp" />
+<br />
+<figcaption>Mars on the globe, on the Viking mosaic: Valles Marineris crosses the middle.</figcaption>
+</figure>
+<p>A map can be on the Moon, Mars or another body instead of the Earth. Pick the body from the
+planet button at the top of the Layers pane, or under <strong>Celestial Bodies</strong> in the Basemap
+gallery: Earth, Moon, Mars, Callisto, Charon, Europa, Ganymede, Io, Mercury, Pluto, Titan and
+Venus. Choosing one closes the gallery and puts one of its basemaps under the map (reopen the
+gallery for the others: Viking, MOLA elevation and hillshade mosaics for Mars, LOLA albedo for
+the Moon, and the USGS Astrogeology mosaics of the rest) and measures on that body: the Measure tools, the scale bar,
+the map scale and layout scale bars use its radius. Coordinates stay longitude and latitude, and
+the map stays a Web Mercator sphere, the size of the body. Off the Earth there is no atmosphere:
+the globe has no glow around it, and a tilted view's sky is the black of space, with no haze
+toward the horizon. Choosing the Earth replaces all non-overlay web tile layers, including
+planetary and custom basemaps, with <strong>USGS Imagery</strong>, keeping overlay tile layers. The body is
+saved with the map.</p>
+<p>The basemaps come from <a href="https://www.openplanetary.org/opm">OpenPlanetaryMap</a> and
+<a href="https://astrogeology.usgs.gov/">USGS Astrogeology</a>. OpenPlanetaryMap's mosaics sit in storage
+that browsers can't read from another site, and USGS serves its mosaics in lon/lat only, so both
+are read through the opengeos tile service (<code>tiles.geolibre.app</code>, shared with GeoLibre), which
+adds what browsers need, reprojects the USGS mosaics and caches the tiles. From scripts:
+<code>map.body={"name": "mars"}</code> (<code>"basemap"</code> picks another of its basemaps, or <code>false</code> adds none, still
+taking other bodies' basemaps off) and <code>map.bodies</code>.</p>
+<figure>
+  <img alt="The Moon's near side on the LOLA hillshaded albedo basemap, its maria dark among the cratered highlands" src="https://assets.rustgis.app/images/moon.webp" />
+<br />
+<figcaption>The Moon's near side on LOLA's hillshaded albedo.</figcaption>
+</figure>
+<h3 id="worldview">Worldview<a class="headerlink" href="#worldview" title="Permanent link">&para;</a></h3>
+<p>The world outline and the World Atlas sample's countries show Natural Earth's default (de facto)
+borders, which are built in, or the borders as one of 31 countries sees them: Natural Earth's
+<a href="https://www.naturalearthdata.com/blog/admin-0-countries-point-of-views/">points of view</a>, from
+Argentina to Vietnam. Choose one in <strong>Settings › Language › Worldview</strong>, set <code>RUSTGIS_WORLDVIEW</code>
+to its code (such as <code>chn</code>, <code>ind</code> or <code>usa</code>), or pass <code>--worldview</code> to <code>rustgis-cli</code>.</p>
+<p>A point of view isn't part of the app: it is downloaded from
+<a href="https://source.coop/opengeos/data/rustgis/worldviews">source.coop</a> when you choose it, and the
+desktop app and the command line keep it in the cache folder, so it is downloaded once; the web
+app downloads it again in each session. <strong>Detail</strong>, at the top of the same menu, sets how much:</p>
+<ul>
+<li><strong>Simplified</strong> (the default): borders at 1:110m, like the built-in ones; about 250 KB.</li>
+<li><strong>Original</strong>: Natural Earth's 1:10m borders with every island and territory; a 3 MB download,
+  10 MB once unpacked, so maps with it draw more slowly. On a flat Web Mercator map the
+  basemap's land outline is drawn simplified to within a pixel at each zoom, which keeps most of
+  that cost away from it; the globe and other projections draw it in full. With the default
+  worldview, this downloads the detailed version of the built-in borders.</li>
+</ul>
+<p><code>rustgis-cli</code> takes <code>--worldview-detail original</code>. The map keeps the borders it shows until the
+download arrives, and says so if it fails. Until
+you choose one, KHGIS shows China's view when the system's time zone is mainland China's
+(such as <code>Asia/Shanghai</code>) or its first locale is <code>zh-CN</code>, downloading it the same way, and the
+default borders everywhere else. Your choice is kept for the next start. An untouched sample
+project switches its countries when the new borders arrive; others keep the layer they have.</p>
+<h2 id="projections">Projections<a class="headerlink" href="#projections" title="Permanent link">&para;</a></h2>
+<p>The flat map is drawn in Web Mercator by default. <strong>View › Projection</strong> switches it to another
+projection. The coordinate system button in the status bar opens the <strong>Coordinate System</strong>
+dialog, as does <strong>Coordinate System…</strong> on the right-click menu of the map's entry at the top of
+the Layers pane (also on the menus of the map's tab and of its entry in the Browser, for the map
+in view). The dialog also takes a projected EPSG code (such as <code>3035</code>, <code>32633</code> for UTM zone
+33N or <code>2056</code> for Switzerland) or an ESRI code, the one <code>.prj</code> files and ArcGIS name (such as
+<code>ESRI:102033</code> for South America Albers Equal Area Conic, or <code>ESRI:54030</code> for World Robinson). A
+code whose projection method KHGIS can't compute is refused with the reason, rather than drawn
+in another projection. The codes are those of the EPSG registry v13.102 and PROJ 9.9.0's ESRI
+codes, so a system added to EPSG recently (such as <code>11476</code>, SIRGAS-Chile 2025 / UTM zone 19S) is
+there too. Projections and datum transformations are computed by
+<a href="https://github.com/opengeos/terrio">terrio-crs</a>, as PROJ 9.9.0 computes them. On the desktop, the
+command line, Python and the phone apps, datum shift grids are read from KHGIS's own grid folder
+(<code>datum-grids</code> in its app data), then from those PROJ and terrio use on the computer
+(<code>TERRIO_GRID_DIR</code>, <code>PROJ_DATA</code>, <code>PROJ_LIB</code>, PROJ's user folder, terrio's download cache), so grids
+installed for PROJ count; a grid a definition names by its path is never read. A datum whose most
+accurate transformation needs a grid that isn't there takes the next PROJ lists (a NAD27 code
+without <code>us_noaa_conus.tif</code>: up to about 10 m off), and says so once.</p>
+<p><strong>Settings › Datum Grids › Download Datum Grids</strong> (off by default, in the desktop and web apps)
+downloads such grids from PROJ's grid server (<code>cdn.proj.org</code>; only PROJ's openly licensed GeoTIFF
+grids, not the server's other files such as deformation models):</p>
+<ul>
+<li>On the desktop, a file read then waits for its systems' grids before its features are placed, up
+  to two minutes in all, and stops waiting when you cancel it; the download goes on. In the web
+  app a read doesn't wait: a layer read before its grid arrives keeps its places until it is
+  opened again.</li>
+<li>Rasters, streamed layers and the map follow a grid as soon as it arrives. A layer opened before
+  keeps its places until it is opened again.</li>
+<li>Each download is said, with its size, and so is each that fails (not tried again until the
+  setting is turned off and on). An answer that isn't a grid file is refused.</li>
+<li>While downloads run, the setting shows settled grids out of the total and received bytes.
+  The desktop counts bytes as they arrive; the browser updates the size when each grid finishes.
+  A final notice counts successfully downloaded grids and their total retained size.</li>
+<li>Turned off, grids already downloaded stay in use, and downloads already under way finish. On a
+  computer, delete the <code>datum-grids</code> folder and start KHGIS again to stop using them (grids
+  installed for PROJ are still used). The web app keeps a grid for the session only.</li>
+<li>Grids are downloaded three at a time, those a file read waits for first: at most 16 each time
+  the setting is turned on, and none is started once 2 GB of grids have been kept; past that, the grid is said
+  to be not downloaded. Turning the setting off drops those not started yet.</li>
+</ul>
+<p>KHGIS supports a subset of Esri's projected systems, checked against
+PROJ at representative points; unsupported codes such as World Miller (<code>ESRI:54003</code>) and the
+two-point oblique Mercators (<code>ESRI:53025</code>, <code>ESRI:54025</code>) are refused as unknown codes. The presets:</p>
+<table>
+<thead>
+<tr>
+<th>Preset</th>
+<th>Kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Equirectangular, Miller</td>
+<td>World, cylindrical</td>
+</tr>
+<tr>
+<td>Mollweide, Lambert Cylindrical Equal Area, Equal Earth, Eckert IV</td>
+<td>World, equal-area</td>
+</tr>
+<tr>
+<td>Robinson, Natural Earth, Winkel Tripel</td>
+<td>World, compromise</td>
+</tr>
+<tr>
+<td>North / South Polar Stereographic</td>
+<td>Polar</td>
+</tr>
+<tr>
+<td>Europe Equal Area (ETRS89 LAEA), USA Contiguous Albers Equal Area</td>
+<td>Regional, equal-area</td>
+</tr>
+<tr>
+<td>Albers Equal Area Conic, Lambert Conformal Conic</td>
+<td>Conic, for a mid-latitude region</td>
+</tr>
+<tr>
+<td>VN-2000 / TM-3 (Vietnam), VN-2000 / UTM zones 48N and 49N</td>
+<td>Vietnam, transverse Mercator</td>
+</tr>
+</tbody>
+</table>
+<p>The world and polar presets take a central meridian, and the two conics also their standard
+parallels: pick the preset in the <strong>Coordinate System</strong> dialog and set <strong>Central meridian</strong> (and
+<strong>First</strong> and <strong>Second standard parallel</strong>) beside it. A Pacific-centred Robinson is
+<code>map.projection {"type": "robinson", "lon_0": 150}</code>, and an Albers for South America
+<code>{"type": "albers", "lon_0": -55, "lat_1": -5, "lat_2": -35}</code>. Without <code>type</code>, the values go to the
+map's current preset. The map saves them in its code (<code>robinson +lon_0=150</code>), which can also be
+typed as it is. <strong>View › Projection</strong> picks a preset in its standard form, and marks the one in
+use whatever its parameters. Meridians run from -180° to 180° and parallels from -89° to 89°.
+Parallels that average within 0.5° of the equator (mirrored, such as -30° and 30°, or both next
+to it) make no cone and are refused, as is a value a preset doesn't take. The two regional grids
+keep their standard definitions. A conic's area of use runs 35° beyond its parallels and 90°
+either side of its meridian.</p>
+<p>For Vietnam, <strong>VN-2000 / TM-3</strong> takes a central meridian (105°E by default), with province
+shortcut buttons in the Coordinate System dialog. A province alias such as <code>vn2000:hanoi</code>
+sets its meridian; scripts can use
+<code>map.projection={"type":"vn2000tm3","lon_0":105.75}</code>. The UTM presets use fixed zones:
+<code>vn2000Utm48</code> (<code>EPSG:3405</code>) and <code>vn2000Utm49</code> (<code>EPSG:3406</code>). These systems include the
+seven-parameter datum shift to WGS 84. A bare <code>VN-2000</code> is ambiguous and is refused: name TM-3
+or a UTM zone.</p>
+<p>Layers are projected on the fly. A feature that crosses the edge of a world projection (the
+meridian opposite its central one, such as 90°E in Equal Earth Americas) is cut there and drawn on
+both sides of the map. Each projection has an area of use: polar projections show
+their hemisphere poleward of 30°, regional ones their region, transverse Mercator (UTM) zones
+30° either side of their meridian, and data outside it isn't drawn. Switching keeps the centre
+and scale, and the choice is saved with the map (<code>map.projection</code> from the command line). A
+raster already in the map's coordinate system draws without being reprojected, and so does a
+vector layer read from a file in it. On a map in another EPSG or ESRI system limited to an area of
+use, a layer is drawn into it by the direct transformation between the two systems (the datum
+shift PROJ picks for the pair, not one through WGS 84), and its vertices are edited and snapped
+where they are drawn; Web Mercator, the globe and world projections draw through
+longitude/latitude. To open every new
+session in a projection, set it in <strong>Settings › Start-up › Projection</strong>. Robinson, Equal
+Earth, Natural Earth, Winkel Tripel and Eckert IV are computed by KHGIS itself on a sphere,
+so EPSG:8857 (Equal Earth) works too. So is the sinusoidal projection, on a sphere or an
+ellipsoid: MODIS rasters, whose GeoTIFFs give it as their own projection, open and draw, and
+World, Sphere and Africa Sinusoidal (<code>ESRI:54008</code>, <code>53008</code>, <code>102011</code>) can be the map's.</p>
+<h3 id="finding-a-coordinate-system">Finding a coordinate system<a class="headerlink" href="#finding-a-coordinate-system" title="Permanent link">&para;</a></h3>
+<p>The coordinate system boxes of the Coordinate System dialog, Project Properties, Define Projection,
+the Shapefile, DXF and CSV imports, the measured grid, <strong>Settings › Start-up › Projection</strong> and the analysis
+environment search as you type. A box finds a system by its code (<code>3035</code>, <code>EPSG:3035</code>,
+<code>esri:102033</code>), by words of its name (<code>lv95</code>, <code>utm 32n wgs</code>), by its projection method (<code>albers</code>,
+<code>oblique mercator</code>) or by its area of use (<code>switzerland</code>), and lists the matches under the box: the
+systems you used last first (the ten last applied, kept between sessions), the map's own
+projections by name where the box sets the map (<code>robinson</code>), then the EPSG and ESRI systems. Among
+equal matches, names whose words begin with the words typed come first (<code>lambert 93</code> finds
+Lambert-93 before ISN93 / Lambert 1993), then WGS 84 and ETRS89 systems, and a plain system before
+its axis-order variants.</p>
+<p>↑/↓ move through the list, Enter or a click takes a system, and Escape closes the list. In a
+dialog, taking a system fills the box, and Apply or OK confirms the dialog; Enter on a code typed in
+full, such as <code>2263</code> or <code>EPSG:2263</code>, takes it and confirms the dialog at once. In the graticule and
+start-up menus a system taken applies at once; in the analysis environment, <strong>Set Coordinate
+System</strong> applies it.</p>
+<p>Enter in an empty box leaves it empty (no system, or the map's own for the measured grid) unless ↑
+or ↓ chose a row. A box for the map, the measured grid or the analysis environment lists projected
+systems only. Text the list doesn't hold, such as WKT or a PROJ string, is used as typed. A system
+is remembered once it is applied or its import starts; <strong>Clear</strong> beside <strong>Recently used</strong> in the
+Coordinate System dialog forgets them all.</p>
+<h3 id="the-projects-coordinate-system">The project's coordinate system<a class="headerlink" href="#the-projects-coordinate-system" title="Permanent link">&para;</a></h3>
+<p>A project can have a coordinate system of its own, set in <strong>Project Properties</strong> (the project
+page's <strong>Project Properties…</strong> button, or <code>project.coordinateSystem</code> from the command line, Python
+or the Assistant). New maps are drawn in it, starting where the active map is looking, and new
+empty layers from <strong>Layer Templates</strong> hold their coordinates in it, so features drawn in them are
+stored in its units. Maps and layers already in the project keep their own systems. A system in
+degrees, or one without an EPSG or ESRI code, can't be a map's projection: new maps then stay in
+Web Mercator, and KHGIS says why. A project without one works as before.</p>
+<p>Tools follow it too. A tool that works in longitude/latitude (on a layer in degrees, or one that
+always does) gives its new layers in the project's system, converted, and with it as their own, so
+they export in it; one with a place the system can't hold (beyond 85.05° in Web Mercator, say)
+stays in longitude/latitude, and the tool says so. A tool that works in its first layer's own
+projected system keeps its output there. Shortest Route, Simulation and Convert Labels to
+Annotation do the same with the layer they make from another. IDW, Kriging, Kernel Density and
+the Geostatistical Wizard make a raster from a layer in degrees, or with no system, in the
+project's when it is projected,
+and say so (<code>crs: "EPSG:4326"</code> still makes it in degrees). An export of a layer with no system of
+its own (one drawn in longitude/latitude, say) is written in the project's system where the format
+can hold one (GeoPackage, Shapefile, FlatGeobuf, GeoParquet), and says so. A geocentric project system holds no map
+coordinates, so outputs and exports stay in longitude/latitude in it.</p>
+<p><strong>While it has none, take it from the first layer added</strong> gives the project the system of the next
+layer added from data (<strong>Home › Add</strong>: a file, a URL, a service, a database; or a map imported, an
+offline map opened, layers pasted) that says what system
+it is in (a raster's, or a file's such as a GeoPackage's or a Shapefile's <code>.prj</code>), and says so; Undo
+takes it back with the layer. A tool's output gives none. A layer that names no system, taken for
+longitude/latitude, gives none, nor does a raster read as WGS 84 because its coordinates look like
+degrees; one that names WGS 84 or another system in degrees gives that, and new maps then stay in
+Web Mercator. A raster read in place gives its system once its pixels have arrived, at the next
+change to the project. The setting and the option are saved with the project;
+an older KHGIS refuses a project that has them (it needs <code>project-crs</code>) rather than saving it
+again without them.</p>
+<p>In the <strong>Coordinate System</strong> dialog, <strong>Use the project's</strong> and <strong>Use the first layer's</strong> pick the
+project's system or that of the map's first layer with one, and Apply draws the map in it.</p>
+<h2 id="globe">Globe<a class="headerlink" href="#globe" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="The World Atlas on the 3D globe, with the View tab open" src="https://assets.rustgis.app/images/globe.webp" />
+<br />
+<figcaption>The World Atlas on the 3D globe.</figcaption>
+</figure>
+<figure>
+  <img alt="KHGIS showing the Earth as a 3D globe with Google Hybrid imagery, among stars" src="../../assets/screenshots/globe.jpg" />
+<br />
+<figcaption>Google Hybrid imagery on the globe, in the live night sky.</figcaption>
+</figure>
+<p><strong>View › Globe</strong> shows the map as a 3D globe seen from space instead of the flat Web Mercator
+map, and back again. Drag to spin the globe, right-drag or Ctrl+drag to turn and tilt it (as
+on the flat map), scroll to zoom, and use <strong>Full Extent</strong> to see the
+whole Earth. On a touch screen, or without a right button, the buttons under the zoom buttons
+tilt and turn the view (hold one to keep going), two fingers twisted turn it, and <strong>Orbit</strong> makes
+a drag turn and tilt the view about its middle instead of moving it. Every layer draws on the globe: vectors are clipped at the horizon and follow great
+circles, rasters are draped onto the sphere, and labels, selection, identify, measuring and
+editing work as on the flat map. The scale stays the same when you switch, and the choice is
+saved with each map in the project (<code>map.projection</code> from the command line).</p>
+<p>While the globe turns or zooms, the map is drawn flat once and laid over the sphere by the
+graphics card, so it moves smoothly whatever the basemap; labels come back, and the map is
+drawn exactly, as soon as it stops.</p>
+<p>The globe hangs in dark space, in the light theme too, with stars around it and now and then a
+shooting star passing behind it. <strong>View › Visual Effect › Stars</strong> turns them off. Exported maps
+and layout map frames print the globe in a light space instead, without stars, so a globe inset
+suits a light page (on the Midnight basemap the space stays dark).</p>
+<p>3D models (the <strong>3D Models</strong> pane) stand on the globe as on the flat map, with their textures;
+tilt the view to see them from the side.</p>
+<figure>
+  <img alt="Mango and cashew trees from Rupa 3D standing on Google Satellite imagery in a tilted view" src="../../assets/screenshots/3d-trees.jpg" />
+<br />
+<figcaption>Trees made in Rupa 3D, placed with the 3D Models pane and seen from the side.</figcaption>
+</figure>
+<h2 id="view-effects">View effects<a class="headerlink" href="#view-effects" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="Dark mode over Europe on the Midnight basemap, with the View tab open" src="https://assets.rustgis.app/images/dark.webp" />
+<br />
+<figcaption>Dark mode on the Midnight basemap.</figcaption>
+</figure>
+<p>The View tab adds effects drawn over the map: <strong>Illumination</strong> (day and night shading for a time,
+with twilight), <strong>Weather</strong> (haze, fog, rain, snow), <strong>Visual Effect</strong> (vignette, edges, the stars around the globe), <strong>Camera
+Effect</strong> (tilt-shift blur, film grain) and <strong>Postprocessing</strong> (brightness, contrast, saturation,
+sepia). The <strong>Color Vision</strong> simulator shows the map as people with protanopia, deuteranopia,
+tritanopia or achromatopsia see it (on screen only; exports are untouched). <strong>View › Display ›
+Graticule</strong> (<code>map.graticule</code>) draws a graticule over the basemap; its arrow picks the type, and
+picking one shows it:</p>
+<ul>
+<li><strong>Latitude and Longitude</strong> (the default): parallels and meridians, more of them as you zoom in.</li>
+<li><strong>Measured Grid</strong>: eastings and northings in a projected coordinate system, at a round interval
+  that suits the scale (about eight lines across the view), as a layout's measured grid draws them.
+  The system is the one chosen under <strong>Measured grid's coordinate system</strong> (found by name or
+  code, see <a href="#finding-a-coordinate-system">Finding a coordinate system</a>; an EPSG code such as
+  <code>2056</code>, WKT or a PROJ string; <code>"crs"</code> in the command); left empty, it is the map's own when the
+  map is projected, else the WGS 84 UTM zone at the centre of the view. A system that can't be read
+  or is geographic is refused, with a message naming it.</li>
+<li><strong>UTM Zones</strong>: the WGS 84 UTM zones and their latitude bands (C to X, 80° S to 84° N), with
+  southern Norway's and Svalbard's wider zones. Once no more than eight zone-and-band areas are in
+  view, each also gets its own eastings and northings, at the same interval in all of them and
+  cut at the zone's edges.</li>
+<li><strong>MGRS</strong>: the Military Grid Reference System's grid (<code>"mgrs"</code> in the command): the same zones
+  and bands as grid zone designations, drawn heavier. Once no more than eight are in view, each gets
+  its own grid at a power of ten that suits the scale, between three and thirty lines across the
+  view: 100 km, then 10 km, 1 km and, zoomed in closest, 100 m (100 km while more than four grid
+  zone designations show). The 100 km lines, the edges of the 100 km squares, stay heavier than the
+  finer ones. Zoomed out, each grid zone designation is named (<code>33U</code>); once the 100 km squares are
+  large enough on the screen, each is named by its letters (<code>VP</code>), with its grid zone designation
+  (<code>33U VP</code>) when more than one is in view. A zone or square cut too small for its name isn't
+  named, and the names aren't drawn on a tilted view. Nothing is drawn yet north of 84° N or south
+  of 80° S, where MGRS uses UPS.</li>
+</ul>
+<p>Only the MGRS grid is labeled on the map; the status bar reads coordinates in UTM or MGRS. Like the
+latitudes and longitudes, they aren't drawn on the copies of the world a flat map shows past
+±180°. The type and system are saved with the map; a project whose measured grid names a system
+this version can't use (one in degrees, or a PROJ string the web app can't read) opens without it,
+and says so.</p>
+<p>Two more settings in the same menu apply to every type, and are saved with the map:</p>
+<ul>
+<li><strong>Draw on top of layers</strong> (<code>"onTop"</code> in the command; off by default, and <code>null</code> goes back to
+  it): by default the grid lines are drawn with the basemap, under the map's layers and web tile
+  layers, so a filled layer hides them. With it on, they are drawn over every layer and tile
+  layer, still under the labels. They then also draw over the highlights of selected features.
+  The MGRS names are labels, so they're drawn over the layers either way, as the layers' own
+  labels are: a filled layer can hide the lines under a name but not the name. They go with the
+  lines when the grid's opacity is 0, and pause with the labels.</li>
+<li><strong>Grid color</strong> (<code>"color"</code>: <code>"#RRGGBB"</code> or <code>"#RRGGBBAA"</code>, with its opacity): the lines' color. By
+  default it is the basemap's own grid color, which is faint; <strong>Default</strong> (<code>null</code> or <code>""</code> in the
+  command) goes back to it. The MGRS names take the same color, fully opaque. Major and minor
+  lines keep their widths.</li>
+</ul>
+<p>Neither setting shows or hides the grid. A project that uses either needs a KHGIS that knows
+it: an older one refuses to open it rather than drop the setting.</p>
+<p><strong>Global</strong> shows a globe; <strong>Local</strong> a flat view centred where you are (azimuthal equidistant;
+not in the web app, which doesn't include that projection).
+<strong>Wireframe</strong> draws polygons as outlines; <strong>Raise Priority</strong> and <strong>Lower Priority</strong> change a
+layer's drawing priority independently of its order. <strong>View Clipping</strong> hides features beyond a
+distance from the centre, and <strong>Speed Display</strong> draws without antialiasing.
+The <strong>Navigator</strong> adds a compass, zoom buttons and a pan
+pad; <strong>Camera</strong> shows and sets the position and scale; the <strong>Magnifier</strong> shows twice the map under
+the pointer. On the Home tab, <strong>First-Person</strong> navigation walks with W A S D and flies up and down
+with Q and E. The interface follows the system's light or dark setting; <strong>View › Display › Dark
+Mode</strong> switches it by hand.</p>
+<p><strong>View › Display › GPU Rendering</strong> (beta) draws supported parts of the flat map on the GPU
+for smoother navigation on large datasets. Unsupported geometry and layer effects fall back
+to the CPU. Raster tiles and opaque vector tile styles can be drawn directly on the GPU on a
+north-up Web Mercator map; translucent or blended tiles use cached pictures during navigation.</p>
+<p>GPU Rendering is off by default and remembered across sessions (<code>ui.map.gpu</code> is the command;
+<code>RUSTGIS_GPU=1</code> forces it on for development). The globe, view effects and colour-vision
+simulation stay on the CPU, and exports are unaffected. A rotated or tilted map uses the GPU
+only when every visible layer can be drawn there: tiles, rasters, terrain, transparency,
+masking, swipe, blending, aggregation, graphics, stacked strokes, fills or labels with icons keep it
+on the CPU. Extrusions use the GPU only on a tilted map. In the desktop app, if the graphics
+card runs out of memory (a card with 2 GB at a large window size, with other programs using it
+too), the map switches to the CPU, with a notice, instead of the app closing; clicking <strong>CPU</strong>
+in the status bar tries the GPU again, as does the next start (the setting stays on); errors
+that follow from running out in the same moment aren't said on their own. Any other error the
+graphics card reports is said once, as the map (or, with the map on the CPU, the window) may
+then be drawn wrongly; so is running out of memory with the map already on the CPU.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../shapefile-encoding/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Shapefile DBF language drivers">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Shapefile DBF language drivers
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../cartography/" class="md-footer__link md-footer__link--next" aria-label="Next: Cartography">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Cartography
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

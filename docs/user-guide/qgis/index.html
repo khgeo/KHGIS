@@ -1,0 +1,2523 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/qgis/">
+      
+      
+      
+      
+        <link rel="prev" href="../assistant/">
+      
+      
+        <link rel="next" href="../../comparison/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>QGIS layout and QGIS plugins - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              QGIS layout and QGIS plugins
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#browser-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Browser panel
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#print-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Print layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-styling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer Styling
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continue-in-qgis-save-as-geopackage-for-qgis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Continue in QGIS: Save As GeoPackage for QGIS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lee-rs-lab" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        LEE RS Lab
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gee-lulc-toolkit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        GEE LULC Toolkit
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="GEE LULC Toolkit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-the-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Running the bridge
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3d-relief-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        3D relief map
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cambodia-3d" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cambodia 3D
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#qgis-plugins-and-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        QGIS plugins and algorithms
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="QGIS plugins and algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connecting-qgis-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Connecting QGIS (desktop)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-a-run-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a run works
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In the browser
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#browser-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Browser panel
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#print-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Print layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layer-styling" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layer Styling
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#continue-in-qgis-save-as-geopackage-for-qgis" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Continue in QGIS: Save As GeoPackage for QGIS
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lee-rs-lab" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        LEE RS Lab
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gee-lulc-toolkit" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        GEE LULC Toolkit
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="GEE LULC Toolkit">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#running-the-bridge" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Running the bridge
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3d-relief-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        3D relief map
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cambodia-3d" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cambodia 3D
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#qgis-plugins-and-algorithms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        QGIS plugins and algorithms
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="QGIS plugins and algorithms">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#connecting-qgis-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Connecting QGIS (desktop)
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#how-a-run-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How a run works
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#in-the-browser" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In the browser
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="qgis-layout-and-qgis-plugins">QGIS layout and QGIS plugins<a class="headerlink" href="#qgis-layout-and-qgis-plugins" title="Permanent link">&para;</a></h1>
+<p>KHGIS opens in a layout QGIS users know: a menu bar, icon toolbars, the <strong>Browser</strong> and
+<strong>Layers</strong> docked on the left, the <strong>Processing Toolbox</strong> on the right and the status bar along
+the bottom. It also runs the Processing algorithms of your own QGIS — QGIS's toolbox and every
+installed QGIS plugin that adds Processing algorithms — on KHGIS's layers.</p>
+<h2 id="the-layout">The layout<a class="headerlink" href="#the-layout" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="KHGIS in the QGIS layout, with the Browser, Layers and Layer Styling panels and Cambodia's geology" src="../../assets/screenshots/geology.jpg" />
+<br />
+<figcaption>The QGIS layout: menus, toolbars, Browser and Layer Styling.</figcaption>
+</figure>
+<figure>
+  <img alt="KHGIS with the ribbon interface on a Google Terrain world map" src="../../assets/screenshots/ribbon.jpg" />
+<br />
+<figcaption>The ribbon, from Settings › Interface.</figcaption>
+</figure>
+<table>
+<thead>
+<tr>
+<th>QGIS</th>
+<th>KHGIS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project, Edit, View, Layer, Settings, Plugins, Vector, Raster, Web, Processing, Help menus</td>
+<td>the same menus, plus <strong>Cambodia</strong> (load a province or district, one-click workflows, A4 map)</td>
+</tr>
+<tr>
+<td>Project, Map Navigation, Attributes, Digitizing, Data Source Manager and Plugins toolbars</td>
+<td>the same toolbars, moved as in QGIS: drag a toolbar by its grip (the dots at its start) between two others, onto another row, or above or below the rows for a row of its own. A row too long for the window goes on over another line, so no button is hidden. Right-click the toolbars (or <strong>View › Toolbars</strong>) to show or hide each, or <strong>Reset Toolbar Positions</strong>. KHGIS remembers where they are</td>
+</tr>
+<tr>
+<td>Browser and Layers panels</td>
+<td>docked on the left; drag the bar between panels to resize. The Layers panel has QGIS's toolbar: Layer Styling, Add Group (with the layers picked), Add Layer, Attribute Table, Expand All, Collapse All and <strong>Remove Layer</strong></td>
+</tr>
+<tr>
+<td>Basemap</td>
+<td>the <strong>Basemap</strong> row at the bottom of the Layers panel: click it to switch between Esri Shaded Relief (the default), Esri World Imagery, Esri World Topographic, Esri Light Gray Canvas, OpenStreetMap and the basemaps KHGIS draws without internet</td>
+</tr>
+<tr>
+<td>Status bar: Coordinate, Scale, Rotation, CRS</td>
+<td>the same, in that order: the pointer's coordinates (click to change their format), the scale (type one or pick it), the rotation in degrees, and the coordinate system (click to change it)</td>
+</tr>
+<tr>
+<td>Dock panels: drag a panel's title to tab it with another, stack it, or move it to the other side</td>
+<td>the same: drag a panel's tab onto another panel's tabs or middle to tab them, onto its top or bottom edge to stack, or to the window's left or right edge; right-click a tab to move it without dragging. KHGIS remembers the arrangement</td>
+</tr>
+<tr>
+<td>Processing Toolbox</td>
+<td>the Tools pane on the right (<strong>Processing › Toolbox</strong>)</td>
+</tr>
+<tr>
+<td>Locator bar</td>
+<td><strong>Command Search</strong> (Ctrl+K), top right</td>
+</tr>
+<tr>
+<td>Layer Styling panel</td>
+<td><strong>Layer › Layer Styling</strong>: the layer at the top, Symbology / Labels / Diagrams / Information down the left (a raster: Symbology / Information), the renderer (Single Symbol, Categorized, Graduated, Proportional Symbols) or a raster's render type in a list</td>
+</tr>
+<tr>
+<td>Feature Attributes form after digitizing</td>
+<td>the same: finishing a point, line or polygon (double-click, right-click or Enter) opens a form with a box for each field; <strong>OK</strong> adds the feature with its values (one step to undo), <strong>Cancel</strong> leaves it out. A text field's <strong>▾</strong> lists the values it already has (the classes of a training layer). <strong>Remember the last values</strong> fills the form with the last ones; <strong>Settings › Suppress Attribute Form After Feature Creation</strong> turns the form off</td>
+</tr>
+<tr>
+<td>Print Layout window</td>
+<td>opening a layout swaps in the layout's own menus (Layout, Edit, View, Add Item, Atlas), QGIS's Layout, Navigation and Actions toolbars along the top, the <strong>Toolbox</strong> down the left (Select/Move Item, Move Item Content, then each item to add) and <strong>Items</strong> over <strong>Item Properties</strong> on the right; <strong>← Back to Map</strong> returns</td>
+</tr>
+</tbody>
+</table>
+<p>Every menu entry and toolbar button runs a KHGIS command, so nothing is lost from the ribbon.
+<strong>View › Toolbars › Ribbon</strong> shows the ribbon below the toolbars at any time.</p>
+<p>The <strong>ខ្មែរ | EN</strong> switch at the top right changes the interface language in one click.</p>
+<p><strong>Settings › Interface</strong> switches between the QGIS layout and the ribbon; KHGIS remembers the
+choice. <strong>Settings › Options…</strong> has the rest of the settings (theme, interface scale, language,
+start-up project, autosave…).</p>
+<h2 id="browser-panel">Browser panel<a class="headerlink" href="#browser-panel" title="Permanent link">&para;</a></h2>
+<p>As QGIS's Browser: a toolbar (<strong>Add Folder…</strong>, <strong>Refresh</strong>, <strong>Collapse All</strong> and a filter) over
+a tree of <strong>Favorites</strong>, <strong>Spatial Bookmarks</strong>, <strong>Project Home</strong>, <strong>Home</strong>, the computer's drives,
+<strong>XYZ Tiles</strong> and the <strong>Project</strong>'s maps and layouts. Folders open in place; a double-click adds
+a file to the map (a Shapefile is listed by its <code>.shp</code> and opens with its <code>.dbf</code>, <code>.shx</code> and
+<code>.prj</code>), opens a project, or adds an XYZ basemap.</p>
+<p>In the web app, <strong>Add Folder…</strong> asks for a folder on the computer (Chrome and Edge; Firefox and
+Safari can't open local folders): it is listed under Favorites, kept for the next visit, and the
+browser asks once per visit to read it again. Right-click a folder to remove it from Favorites.</p>
+<h2 id="print-layout">Print layout<a class="headerlink" href="#print-layout" title="Permanent link">&para;</a></h2>
+<figure>
+  <img alt="A print layout of a geologic map poster of Cambodia, with Khmer and English titles and a legend table" src="../../assets/screenshots/print-layout.jpg" />
+<br />
+<figcaption>A Geologic Map of Cambodia poster in the print layout.</figcaption>
+</figure>
+<p>As QGIS's Layout window: the <strong>Layout</strong> toolbar (Save, Save as Template, Print, Export, Undo,
+Redo), <strong>Navigation</strong> (Zoom Full, Zoom In, Zoom Out, Zoom to 100%) and <strong>Actions</strong> (Raise,
+Lower, Bring to Front, Send to Back, Duplicate, Lock/Unlock, Delete) along the top; the
+<strong>Toolbox</strong> down the left: <strong>Select/Move Item</strong>, <strong>Move Item Content</strong> (pan and zoom the map in a
+map frame), then Add Map, Picture, Label, Dynamic Text, Legend, Scale Bar, North Arrow, Rectangle,
+Ellipse, Arrow, Attribute Table, Chart and Color Bar. On the right, <strong>Items</strong> lists every item,
+the top one first, with a box to show it and a lock; a click selects it, and its settings are in
+<strong>Item Properties</strong> below.</p>
+<p>Every toolbar tool has an icon of its own, and a test keeps it so: a new tool without one, or
+two tools sharing one, fails it.</p>
+<h2 id="layer-styling">Layer Styling<a class="headerlink" href="#layer-styling" title="Permanent link">&para;</a></h2>
+<p><strong>Single Symbol</strong> is laid out as in QGIS: the symbol's preview beside its tree of symbol layers
+(<strong>Fill › Simple Fill</strong>, <strong>Line › Simple Line</strong> or <strong>Marker › Simple Marker</strong>), and the
+properties of the one picked below it. The top node has the symbol's <strong>Color</strong> and <strong>Opacity</strong>;
+the simple layer has its colours, outline width and (points) size and shape. For a polygon, <strong>+</strong>
+stacks a fill on it (a line pattern to start with; change it to a colour, a point pattern, a
+gradient or a shapeburst), <strong>−</strong> removes the one picked, and the arrows move it up or down.</p>
+<p>Below is the symbol gallery: KHGIS's symbols (hatched, outlined, gradient, water, forest… for
+polygons; roads, rivers and dashed lines; coloured markers), searched by name, and <strong>My
+Symbols</strong>: <strong>Save Symbol…</strong> keeps the layer's symbol there for any layer of its kind
+(right-click one to remove it). A click on a symbol styles the layer with it, one step to undo.
+<strong>Advanced</strong> has <strong>No Fill</strong>, data-defined size and colours, and <strong>Import QGIS Style…</strong>. A line's
+stacked strokes and a point's marks are in <strong>Strokes</strong> and <strong>Marks</strong> below.</p>
+<p><strong>Categorized</strong> and <strong>Graduated</strong> list their classes as QGIS does: a checkbox to draw a class
+or not (the one in the header switches every class), its symbol (click to change its colour), its
+value (a Graduated class's range) and its legend label (type to change it). Below are
+<strong>Classify</strong> (the classes again from the data), <strong>+</strong> (Categorized: a value of the field without
+a class, or one typed; Graduated: the widest class split in two), <strong>−</strong> (the class picked by its
+value; a Graduated class is joined to the next) and <strong>Delete All</strong> (Categorized; its features are
+then drawn as all other values). A switched-off class isn't drawn, labelled or picked on the map,
+nor listed in a layout's legend, and goes to QGIS switched off in <strong>Save As GeoPackage for
+QGIS</strong>.</p>
+<p>A raster's <strong>Render type</strong> uses QGIS's names: Multiband color, Paletted/Unique values,
+Singleband pseudocolor (stretched, or in classes), the file's own palette, and Hillshade.
+<strong>Paletted/Unique values</strong> lists its values in a table with their colour and label: click a
+colour to change it, type a label (whole-number classes), and use <strong>Classify</strong> (a colour for
+each value in the band), <strong>+</strong>, <strong>−</strong> (the value picked) and <strong>Delete All</strong> below.</p>
+<p><strong>Layer Rendering</strong> (at the bottom) has the blending mode and opacity, and for a raster its
+brightness, saturation, contrast, gamma and <strong>Invert colors</strong> (QGIS styles bring their
+saturation and inverted colours with them). Diagrams (pie and bar charts of numeric fields) are
+on their own page, as in QGIS.</p>
+<p>At the foot of <strong>Layer Styling</strong> are undo and redo, and <strong>Live update</strong> (on by default), which
+shows every change on the map at once. Turn it off to change the style first and see it on the
+map when you press <strong>Apply</strong>, as in QGIS. A raster's style always shows at once.</p>
+<h2 id="continue-in-qgis-save-as-geopackage-for-qgis">Continue in QGIS: Save As GeoPackage for QGIS<a class="headerlink" href="#continue-in-qgis-save-as-geopackage-for-qgis" title="Permanent link">&para;</a></h2>
+<p><strong>Project › Save As GeoPackage for QGIS…</strong> saves the map as one <code>.gpkg</code> file that QGIS opens and
+keeps working with — on the desktop and in the browser (where it downloads):</p>
+<ul>
+<li>every vector layer as a GeoPackage table, in longitude/latitude (EPSG:4326);</li>
+<li>each layer's style (single symbol, categories, graduated classes, proportional symbols, labels,
+  transparency, scale range) as the table's default style, so the style comes with a layer
+  however it is added in QGIS;</li>
+<li>a class map (a classification, a labelled map, WorldCover: a colour per class value) with its
+  class values, as a GeoPackage gridded coverage that QGIS reads as one band, drawn by QGIS's
+  Paletted/Unique values renderer with each class's colour and name, so its legend, areas and
+  reclassification work in QGIS;</li>
+<li>every other raster layer (a downloaded image, an index) as GeoPackage tiles, drawn as KHGIS
+  shows it, so a false-colour composite looks the same in QGIS; its values stay in KHGIS (export a
+  GeoTIFF with <strong>Layer › Save As</strong> for analysis in QGIS);</li>
+<li>the print layouts, as QGIS print layouts (<strong>Project › Layout Manager</strong> in QGIS): map frames
+  with their extent, grid and extent indicator, text, legend, scale bar, north arrow, pictures,
+  rectangles, ellipses and lines, where they were on the page; tables, charts and colourbars are
+  named in a message, as QGIS has no matching item here;</li>
+<li>a QGIS project inside the GeoPackage with the layers in their order, the XYZ web tile layers
+  (satellite imagery, OpenStreetMap…) and the view.</li>
+</ul>
+<p>In QGIS: <strong>Project › Open From › GeoPackage</strong>, or drag the file into QGIS and open the project
+listed under it in the Browser. QGIS can edit the layers and save the project back into the same
+file. The project finds its layers by the file's name, so name the file as you save it: the
+desktop asks where to save, and the browser asks for the name before it downloads (an untitled
+project is offered a name with the date and time). Don't rename the file afterwards; if the
+browser saved it as <code>name (1).gpkg</code>, rename it back. If QGIS shows <strong>Handle Unavailable
+Layers</strong>, the file was renamed: press <strong>Auto-Find</strong>, then <strong>Apply Changes</strong>. What isn't saved is
+listed in the messages.</p>
+<p>Back in KHGIS, <strong>Project › Open</strong> opens such a GeoPackage as its project (a GeoPackage without one
+has its layers added), on the desktop and in the browser. In the browser's <strong>Browser</strong> panel a
+GeoPackage in a connected folder opens to list its layers and tables, and <strong>QGIS project</strong> at
+the top when one is stored in it: double-click it to open the project, its layers read from the
+GeoPackage.</p>
+<p>KHGIS projects themselves save as <code>.kgis</code> (older <code>.rgis</code> projects still open).</p>
+<h2 id="lee-rs-lab">LEE RS Lab<a class="headerlink" href="#lee-rs-lab" title="Permanent link">&para;</a></h2>
+<p>The <strong>LEE RS Lab</strong> panel (a tab beside Layer Styling; also <strong>Raster › LEE RS Lab</strong> and the
+Cambodia menu) brings the LEE RS Lab QGIS plugin's lessons into KHGIS, so a class can do them in
+the browser with no QGIS installed. Slow steps run in the background on the desktop, with their
+progress and Cancel at the top of the lab; a run of steps (download, merge, clip…) goes one after
+another by itself. Each step is a card: click its title (or the arrow before its number) to fold it to
+its title and back, so a long card, such as the clusters' list, stays out of the way.</p>
+<p><strong>1 Data</strong></p>
+<ul>
+<li><strong>Study area</strong>: a province, district or commune (the 2024 boundaries are bundled: 25
+  provinces, 209 districts and 1,702 communes, named in English and Khmer, so no network is
+  needed to pick one), the map view, or a polygon layer of your own. <em>Clip to the area's shape</em>
+  cuts the image to the boundary, not just its box.</li>
+<li><strong>Datasets</strong> (Microsoft Planetary Computer, no account): Sentinel-2 (10 m), Landsat 8–9 and
+  Landsat 4–7 (30 m), Sentinel-1 radar VV/VH in dB, the Copernicus 30 m DEM (with slope), ESA
+  WorldCover and Esri land cover (10 m, class names filled in), and JRC surface water occurrence.</li>
+<li>Imagery is searched by date and scene cloud cover. <em>Mask clouds and shadows</em> uses Sentinel-2's
+  scene classes (SCL) or Landsat's QA_PIXEL bits. <em>Dates in the composite</em> above 1 makes a median
+  composite of the picked date and the next clearest ones, which fills the clouds.</li>
+<li>Each tile is downloaded clipped to the area, and the tiles merged into one image: six bands of
+  surface reflectance (Blue, Green, Red, NIR, SWIR1, SWIR2) for optical imagery. A large area gets
+  larger cells (at most 2,500 across), and the lab says so.</li>
+<li><strong>Multi-season stack</strong> (Sentinel-2 and Landsat): a median composite of each season of one year
+  (early dry Dec–Feb, late dry Mar–May, wet Jun–Oct) and its NDVI, all in one image with bands
+  named <code>dry1_NIR</code>, <code>wet_NDVI</code>…, ready to classify: rice, other crops and forest differ most
+  between seasons.</li>
+</ul>
+<p><strong>2 Enhance</strong>: band combinations (natural colour, colour infrared, agriculture, urban,
+land/water, vegetation, or any R/G/B); stretches (min–max, percent clip, standard deviation,
+histogram equalization); ten indices (NDVI, GNDVI, SAVI, EVI, NDWI, MNDWI, NDMI, NDBI, BSI, NBR);
+band math with your own formula; spatial filters (mean, median, Gaussian, sharpen, Sobel,
+Laplacian, emboss, minimum, maximum); principal components (with each one's explained
+variance); and a <strong>feature stack</strong> for classification: the image's bands plus NDVI, NDWI, NDBI,
+GLCM texture of the NIR band (contrast, homogeneity, entropy) and another layer (another date,
+radar or elevation).
+<strong>Look at the image</strong>: the <strong>spectral profile tool</strong> (click the map; each click adds that pixel's
+value in every band to a line chart, up to six), a histogram of any band and a <strong>feature space</strong>
+plot (the density of two bands' values against each other).</p>
+<figure>
+  <img alt="A Sentinel-2 multi-season stack of Chheu Teal commune in colour infrared, with the LEE RS Lab's histogram and feature space plot" src="../../assets/screenshots/lee-enhance.jpg" />
+<br />
+<figcaption>2 Enhance: a multi-season Sentinel-2 stack of Chheu Teal commune (Battambang) in colour infrared, with a histogram and a feature space plot.</figcaption>
+</figure>
+<p><img alt="K-means clusters of Kong Pisei district named and merged into classes" src="../../assets/screenshots/lee-classify.jpg" /></p>
+<p><strong>3 Classify</strong></p>
+<ul>
+<li><strong>Classes (legend)</strong>: one class list (id, name, colour) for the whole tab — cluster labelling,
+  the magic wand, classification colours, point labelling and change. Start from a scheme (RS Lab
+  default 6 classes, LULC level 1, Auto 7 from WorldCover, ESA WorldCover's 11), edit, add or
+  remove classes, and save or open the list as CSV.</li>
+<li>Unsupervised: K-means or ISODATA (clusters split and merged between a fewest and most). The
+  clusters are then listed with their area, %, a <strong>hint</strong> read from their spectrum (water,
+  built-up, bare, crop, forest…; from the seasons in a multi-season stack) and a <strong>→ class</strong>
+  box. Click a cluster to zoom to an example pixel of it on imagery (again for another);
+  <strong>Suggest classes from hints</strong> fills the empty boxes; <strong>Split selected cluster into</strong> 2–6
+  re-clusters a mixed one; <strong>Plot cluster spectra</strong> draws their mean spectra; <strong>Create labelled
+  map</strong> merges the clusters into their classes, named and coloured from the list.</li>
+<li><strong>Spectral library (no training).</strong> A spectral signature is how a kind of surface looks to a
+  satellite: its reflectance in each band from blue to shortwave infrared (water is dark
+  everywhere, plants are dark in red and bright in near infrared, soil and built-up areas grow
+  brighter towards the shortwave infrared), its radar backscatter, and how both change through
+  the year. The library keeps signatures by name, colour and <strong>Level 1 class</strong> (Forest,
+  Agriculture, Grassland / shrubland, Wetland, Water, Built-up, Barren, Other), and classifies an
+  image with them without drawing anything:</li>
+<li>Pick the image in step 1. Bands are read by name or wavelength: Blue, Red, NIR, SWIR1,
+     B04, B8A, nir08 for optical bands (stored as reflectance × 10,000 they are read as
+     reflectance); VV, VH (C-band, Sentinel-1) and HH, HV (L-band, ALOS-2 PALSAR, NISAR) for radar,
+     in dB (<code>VV dB</code>), as linear power or as PALSAR's numbers (turned to dB, and said); elevation,
+     slope, LST and the Satellite Embedding's A00–A63. The card says what the image gives.</li>
+<li>Tick the classes to look for, one by one or a whole Level 1 class at once. The chart shows
+     the ticked signatures' <strong>Spectrum</strong>, or an index or radar band <strong>Through the year</strong>: classes
+     whose lines lie close together will be mixed up.</li>
+<li>Under <strong>Compare</strong>, tick what to compare: <strong>Optical bands</strong>, <strong>Radar</strong>, <strong>Indices</strong>,
+     <strong>Temporal metrics</strong> and <strong>Other</strong> values. The defaults are optical bands and radar for one
+     date, and radar, indices and temporal metrics for a time series. <strong>Indices</strong> lists them all:
+     the optical ones of the GEE LULC Toolkit (NDVI, GNDVI, EVI, EVI2, SAVI, MSAVI, OSAVI, ARVI,
+     VARI, GCVI, NDWI, MNDWI, NDMI, AWEI_NSH, AWEI_SH, WRI, NDBI, UI, IBI, BSI, NBR, the
+     tasselled cap's TCB, TCG and TCW, and the red-edge NDRE1, NDRE2 and CIre) and the radar ones
+     (VH/VV and HV/HH in dB, RVI of C- and L-band, RFDI, NDPI), worked out from each period's
+     bands; a few that tell land covers apart best are ticked to begin with (NDVI, NDWI, MNDWI,
+     NDMI, NDBI, BSI, NBR, VH/VV, RVI, HV/HH, RFDI). Ticking every vegetation index weighs
+     vegetation many times over, so tick few.</li>
+<li>Choose how: <strong>Automatic</strong> (the default), <strong>Spectral angle (SAM)</strong>, which compares the shape
+     of optical spectra so shade and brightness don't matter, or <strong>Standardized distance</strong>, which
+     counts each feature's difference in its spread within a class — from the training pixels a
+     signature was saved from, else a typical one (0.03 of reflectance, 1.5 dB of backscatter,
+     0.08 of NDVI…) — so reflectance, decibels and indices weigh alike. <strong>Leave unclassified
+     beyond</strong> an angle (8–15°) or a distance (3 spreads) leaves pixels like no signature black,
+     to show what the library is missing.</li>
+<li>Choose the <strong>Map</strong>: <strong>Level 2</strong> (each signature a class), <strong>Level 1</strong> (their Level 1
+     classes) or <strong>Both</strong> (two maps). <strong>Confidence layer</strong> adds how much nearer the best class was
+     than the next (0–100): low values show where to check or add training. <strong>Refine with a
+     random forest</strong> trains a random forest on the most certain pixels of each class (up to
+     1,500 each), from every feature compared, and classifies the image again: usually the most
+     accurate, as it learns the image's own spread of each class.</li>
+<li><strong>Classify with library</strong>: the class map is named and coloured by the signatures, with each
+     class's share of the image (and each Level 1 class's).</li>
+</ul>
+<p><strong>Time series, indices and temporal metrics.</strong> Many covers look alike on one date and differ
+  through the year: rice is flooded in July (dark to radar, low NDVI), green in September and
+  harvested in November; evergreen forest stays green; deciduous forest browns in the dry season;
+  dry-season rice is green in February. A signature can hold, for each date or season, bands,
+  radar and indices, and the <strong>temporal metrics</strong> of each index and radar band through the
+  year: maximum, minimum, mean, amplitude, standard deviation, and from five periods up the 20th
+  and 80th percentiles. A time series is read from its band names: RS Lab's <strong>multi-season
+  stack</strong> (1 Data: <code>dry1_Red</code>, <code>wet_NDVI</code>, … for Dec–Feb, Mar–May and Jun–Oct) works as it is;
+  so does a stack of dates or months named like <code>2026-03-15_B04</code>, <code>NDVI_2026-03</code>, <code>VH_dB_Jul</code>,
+  <code>NDVI_Mar</code> or <code>September_EVI</code>, and a stack of temporal metrics such as the GEE LULC Toolkit's
+  (<code>blue_p20</code>, <code>NDVI_stdDev</code>). Any date in a month counts as that month, of any year, so a
+  signature saved one year fits the next, and monthly values give the seasons too.</p>
+<p>The library starts with <strong>starter</strong> signatures, typical values for Cambodia's lowlands written
+  to get you going, not measured: water, turbid water, forest, deciduous forest, tree plantation
+  (rubber, cashew), green rice, flooded paddy, shrub/grassland, bare soil, built-up, sand and
+  cloud with reflectance in six bands and C- and L-band backscatter; and a year of monthly NDVI
+  (and Sentinel-1 VH for rice, water, forest, built-up and seasonally flooded land) for the
+  covers that differ by season, with wet-season, dry-season and double-crop rice, upland crop
+  (cassava) and seasonally flooded land too. Signatures from your own image fit it far better —
+  season, haze and sensor all shift a spectrum — so under <strong>Add signatures from your image</strong>:
+  <strong>Save training classes</strong> saves each class of the training polygons (step 4) with its mean and
+  spread in every feature the image gives; <strong>Save profile points</strong> saves the mean of the spectral
+  profile's points on the image (Identify a pixel to add one) under the class name typed, in the
+  <strong>Level 1</strong> class chosen (else read from the name: rice and paddy are Agriculture, …). A saved
+  signature with a starter's name takes its place. <strong>Export CSV…</strong> saves the library (name,
+  colour, group, source, a column a feature and <code>±</code> columns for the spreads) to keep or share,
+  and <strong>Import CSV…</strong> reads one back, or a table of your own (feature columns named Blue, Red,
+  NIR, SWIR1, VV, VH, B02, wet_NDVI, m03:ndvi…). On the desktop the library is kept in KHGIS's
+  data folder for every project; in the browser it lasts until the page closes, so export it.
+  Commands: <code>raster.signatureLibrary</code> and <code>raster.classifyLibrary</code>.
+- Supervised, trained from polygons you draw (<strong>Create training layer</strong>, then Toggle Editing and
+  Add Polygon Feature; when the polygon is finished, type its class in the form's name box) or <strong>from a land cover map</strong> (WorldCover or Esri
+  downloaded in 1 Data): Random Forest (with each band's importance), k-Nearest Neighbours,
+  Maximum Likelihood, Mahalanobis Distance, Minimum Distance, Spectral Angle Mapper and
+  Parallelepiped. <strong>Training signatures</strong> plots each training class's mean spectrum (classes
+  whose lines lie close will be confused). The <strong>magic wand</strong> draws training polygons for you:
+  press a class's button (or type the class) and click the map, <strong>Undo last</strong> takes the last one
+  back, and each button counts its polygons; the pixels around the click that are like it (within the similarity
+  tolerance, in standard deviations of each band) become one polygon of that class. The training accuracy is shown (optimistic: the pixels taught it).
+- Clean-up: a majority filter and a minimum mapping unit (sieve). <strong>Class map to polygons</strong> turns
+  each patch into a polygon with its class and hectares.
+- A classification is drawn in the class list's colours; <strong>Apply class colours</strong> does the same
+  for any class map, and the class areas show as a bar chart.
+- Accuracy: <strong>Generate validation points</strong> with a sample design — Cochran's total for the
+  accuracy expected and its margin, shared out by class area with a minimum per class
+  (recommended), or equally, or a fixed number per class. <strong>Label the points</strong> goes through
+  them one by one: the map zooms to each, a button per class labels it, <strong>Next unlabelled</strong>
+  moves on, and the map's class can be hidden for blind labelling. Then <strong>Compute accuracy</strong>: error matrix, overall accuracy,
+  kappa, user's and producer's accuracy, and area-adjusted estimates with 95 % confidence
+  intervals (Olofsson et al. 2014). Polygons of known classes work as reference too. <strong>Export CSV</strong>
+  saves the error matrix and the figures.</p>
+<figure>
+  <img alt="A K-means classification of Chheu Teal commune labelled as forest, agriculture, built-up and water, with the supervised classification settings" src="../../assets/screenshots/lee-classify.jpg" />
+<br />
+<figcaption>3 Classify: K-means clusters labelled into classes, and the Random Forest settings with the magic wand's class buttons.</figcaption>
+</figure>
+<figure>
+  <img alt="A Random Forest land cover map of Chheu Teal commune with validation points, an error matrix and area-adjusted estimates" src="../../assets/screenshots/lee-accuracy.jpg" />
+<br />
+<figcaption>Accuracy: validation points from Cochran's sample design, the error matrix, kappa and area-adjusted estimates with 95 % confidence intervals.</figcaption>
+</figure>
+<p><strong>4 Change</strong>: two class maps compared from → to: the change map, a Sankey diagram, gains and
+losses per class and the largest changes. Maps numbered differently (WorldCover and a
+classification trained on it) are matched by class name. Image differencing (difference, ratio,
+percent) compares two images or indices.</p>
+<p><img alt="Validation points, the error matrix and area-adjusted estimates" src="../../assets/screenshots/lee-accuracy.jpg" /></p>
+<p><img alt="Five indices made by a script in 5 LEE" src="../../assets/screenshots/lee-scripts.jpg" /></p>
+<p><strong>5 LEE</strong>: Earth-Engine-style scripts, as in LEE RS Lab, run here with no Python installed and
+no account. Ten examples (true colour and NDVI, water with MNDWI and Otsu, terrain, WorldCover
+statistics, land-cover change, burn severity dNBR, Sentinel-1 floods, K-means, surface water, an
+indices pack) load into the editor; <strong>Run script</strong> runs it. The study area of 1 Data is <code>aoi</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="n">s2</span> <span class="o">=</span> <span class="p">(</span><span class="n">lee</span><span class="o">.</span><span class="n">ImageCollection</span><span class="p">(</span><span class="s2">"sentinel-2"</span><span class="p">)</span><span class="o">.</span><span class="n">filterDate</span><span class="p">(</span><span class="s2">"2025-11-01"</span><span class="p">,</span> <span class="s2">"2026-03-31"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">filterMetadata</span><span class="p">(</span><span class="s2">"eo:cloud_cover"</span><span class="p">,</span> <span class="s2">"lt"</span><span class="p">,</span> <span class="mi">30</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="mi">6</span><span class="p">))</span>
+<span class="n">img</span> <span class="o">=</span> <span class="n">s2</span><span class="o">.</span><span class="n">median</span><span class="p">()</span>
+<span class="n">ndvi</span> <span class="o">=</span> <span class="n">img</span><span class="o">.</span><span class="n">normalizedDifference</span><span class="p">(</span><span class="s2">"nir"</span><span class="p">,</span> <span class="s2">"red"</span><span class="p">)</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="s2">"NDVI"</span><span class="p">)</span>
+<span class="n">Map</span><span class="o">.</span><span class="n">addLayer</span><span class="p">(</span><span class="n">ndvi</span><span class="p">,</span> <span class="p">{</span><span class="s2">"min"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"max"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">,</span> <span class="s2">"palette"</span><span class="p">:</span> <span class="s2">"RdYlGn"</span><span class="p">},</span> <span class="s2">"NDVI"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"mean NDVI:"</span><span class="p">,</span> <span class="n">ndvi</span><span class="o">.</span><span class="n">reduceRegion</span><span class="p">(</span><span class="s2">"mean"</span><span class="p">))</span>
+</code></pre></div>
+<p>The language is the part of Python these scripts use: assignments (also <code>d[k] = v</code>), lists,
+dicts, <code>for</code> loops, <code>print</code>, <code>%</code> formatting, <code>round</code>, <code>len</code>, <code>min</code>, <code>max</code>, <code>sum</code>, <code>sorted</code>,
+<code>range</code>. Images: <code>lee.ImageCollection(name)</code> with <code>filterDate</code>, <code>filterBounds</code>,
+<code>filterMetadata("eo:cloud_cover", "lt", n)</code>, <code>limit</code>, <code>select</code>, <code>size</code>, <code>median</code>, <code>mean</code>,
+<code>mosaic</code>, <code>first</code>; <code>lee.Image.load("dem"|"worldcover"|"lulc-annual"|"surface-water", year)</code>;
+<code>lee.Image("a layer")</code>; and on images <code>normalizedDifference</code>, <code>expression</code> (band names in the
+formula), <code>select</code>, <code>rename</code>, <code>+ - * / **</code>, <code>add</code>, <code>subtract</code>, <code>multiply</code>, <code>divide</code>, <code>gt</code>, <code>lt</code>,
+<code>gte</code>, <code>lte</code>, <code>eq</code>, <code>neq</code>, <code>And</code>, <code>Or</code>, <code>Not</code>, <code>updateMask</code>, <code>clip</code>, <code>slope</code>, <code>aspect</code>,
+<code>hillshade</code>, <code>cluster(k=…)</code>, <code>otsu()</code>, <code>reduceRegion("mean"|"median"|"min"|"max"|"sum"|"count"|"stdDev")</code>,
+<code>classAreas()</code>, <code>bandNames()</code> and <code>grid.scale</code>. <code>Map.addLayer(image, vis, name)</code> takes <code>bands</code>,
+<code>min</code>, <code>max</code> and a <code>palette</code> name (ColorBrewer and matplotlib names, <code>_r</code> reversed);
+<code>Map.centerObject(aoi)</code>; <code>Chart.bars(dict, title)</code>; <code>lee.config(scale=30)</code> sets the cell size.
+Images are made only when needed (downloads and steps run in the background, then the script
+runs again from the top, with what it already made, printed or drew kept). <strong>Save…</strong> and <strong>Open…</strong> keep scripts as <code>.py</code> files; <strong>API</strong> lists what scripts can use. Not yet: <code>lambda</code>,
+<code>map</code> over a collection, <code>if</code>, <code>def</code> and <code>import</code>.</p>
+<p><img alt="The A4 layout of Kong Pisei district's land cover" src="../../assets/screenshots/lee-map.jpg" /></p>
+<p><strong>6 Map</strong>: the A4 layout with a title made from the area and the date (in Khmer, e.g.
+<em>ផែនទីការប្រើប្រាស់ដី និងគម្របដី ស្រុក/ខណ្ឌ … ខេត្ត… ឆ្នាំ២០២៥</em>), the <strong>PDF report</strong> (an A4
+page with the map, north arrow, scale bar and legend, the class areas as a table and a bar
+chart, the accuracy and the largest changes, and the data credits, then saved as PDF), the
+<strong>3D relief map</strong> and Cambodia 3D.</p>
+<figure>
+  <img alt="An A4 print layout titled LULC of Chheu Teal commune, 2026, with the land cover map, an overview map, a legend and data sources" src="../../assets/screenshots/lee-map.jpg" />
+<br />
+<figcaption>6 Map: the A4 layout of the land cover map, with an overview, legend, scale bar, graticule and data sources.</figcaption>
+</figure>
+<p>Commands the lab uses, which scripts can use too: <code>raster.process</code> (<code>stack</code>, and <code>merge</code> with
+<code>maskBand</code>/<code>maskValues</code>/<code>maskBits</code>, <code>combine: "median"</code>, <code>nodata</code>, <code>scale</code>, <code>offset</code>,
+<code>decibels</code>), <code>raster.classify</code> (<code>method: "isodata"</code>), <code>raster.classifySupervised</code> (<code>method</code>,
+<code>trainingRaster</code>), <code>raster.filter</code>, <code>raster.pca</code>, <code>raster.texture</code>, <code>raster.sieve</code>,
+<code>raster.crossTab</code>, <code>raster.classAreas</code>, <code>raster.accuracy</code>, <code>raster.samplePoints</code> and
+<code>raster.classNames</code>, <code>raster.magicWand {layer, lon, lat, tolerance, addTo, class}</code> and
+<code>raster.toPolygons</code>; band math also takes comparisons (<code>&gt;</code>, <code>==</code>…, giving 1 or 0), <code>&amp;</code>, <code>|</code>, <code>^</code>
+and <code>sqrt</code>, <code>abs</code>, <code>log</code>, <code>ln</code>, <code>log10</code>, <code>exp</code>, <code>min</code>, <code>max</code>.</p>
+<h2 id="gee-lulc-toolkit">GEE LULC Toolkit<a class="headerlink" href="#gee-lulc-toolkit" title="Permanent link">&para;</a></h2>
+<p>The GEE LULC Toolkit QGIS plugin, built in: <strong>Raster › GEE LULC Toolkit (Google Earth Engine)</strong>,
+the globe button on the data toolbar, or <code>ui.pane.geeLulc</code> (with <code>{"step": n}</code> to open a tab).
+Its tabs are numbered step cards like LEE RS Lab's; the next step has the accent border, a done
+step a green ✓. The study area is LEE RS Lab's, so a commune chosen in one is the area in both.</p>
+<p>The work runs on Google Earth Engine through the <strong>KHGIS GEE bridge</strong> (<code>packaging/gee-bridge</code>), a
+small Python service that runs the plugin's own <code>gee_utils</code> and <code>auto_lulc</code> code unchanged, under
+one Earth Engine service account. Students only need its address (and token, if it has one).</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Setup</td>
+<td>The bridge's address and token, <strong>Connect</strong> (checks <code>/health</code>), and the study area.</td>
+</tr>
+<tr>
+<td>1 Data</td>
+<td>Sentinel-2, Landsat 8/9, Sentinel-1, S2 + S1 fusion or Google Satellite Embedding; dates, cloud cover, median/mean/min/max; vegetation, water, built-up, tasseled cap and red-edge indices, radar ratios, dry/wet percentiles, temporal std, NDVI over time, LST and NASADEM terrain. <strong>Build Stack</strong> adds the stack and a true-colour image.</td>
+</tr>
+<tr>
+<td>2 Samples</td>
+<td>Cochran's sample size from the expected accuracy and margin, a minimum per class, stratified by ESA WorldCover (proportional or equal) or simple random, split into training and validation.</td>
+</tr>
+<tr>
+<td>3 Label</td>
+<td>A point at a time, zoomed and flashed on the Esri imagery basemap: click its class (the toolkit's eight, or LEE RS Lab's list). The WorldCover hint can be hidden for blind labelling.</td>
+</tr>
+<tr>
+<td>4 Classify</td>
+<td>Random Forest, Gradient Tree Boost, CART or SVM (or all four compared), or K-Means, X-Means, Cascade K-Means or LVQ clusters; a 3×3 majority filter, a minimum mapping unit, hole filling and smoothing. The report: overall accuracy and kappa, the error matrix, Olofsson's area-adjusted accuracy and areas with 95 % intervals, band importance and the validation points that disagree.</td>
+</tr>
+<tr>
+<td>5 Signatures</td>
+<td>Class means in every band (a spectral chart) and Jeffries-Matusita separability (under 1.9 in red or plain: worth a look).</td>
+</tr>
+<tr>
+<td>6 Map</td>
+<td>The A4 layout of the class map with the accuracy note, in Khmer or English.</td>
+</tr>
+<tr>
+<td>Auto LULC</td>
+<td>The toolkit's automated hierarchical Random Forest trained on WorldCover 2020/2021: one year, or change between two with the main from → to flows. Its accuracy is agreement with WorldCover, not field-checked.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="running-the-bridge">Running the bridge<a class="headerlink" href="#running-the-bridge" title="Permanent link">&para;</a></h3>
+<p>On this computer: <code>pip install -r packaging/gee-bridge/requirements.txt</code>, <code>earthengine
+authenticate</code>, then <code>python packaging/gee-bridge/khgis_gee_bridge.py --project &lt;project&gt;</code> and
+<strong>Use this computer's bridge</strong>. For the web app and a class, deploy it to Cloud Run with a service
+account registered for Earth Engine; see <code>packaging/gee-bridge/README.md</code>. GeoTIFFs come back as
+Earth Engine download links read through the bridge's <code>/proxy</code>, so large areas are downloaded at
+a coarser scale (the panel says so). Each result is also shown at once as Earth Engine's own map
+tiles, as the toolkit shows it in QGIS: the stack in true colour, clusters and classes in their
+colours, at full resolution however large the area. Those tiles last some hours (Earth Engine's
+map links expire), so the downloaded file is the copy a project keeps.</p>
+<h2 id="3d-relief-map">3D relief map<a class="headerlink" href="#3d-relief-map" title="Permanent link">&para;</a></h2>
+<p><strong>3D relief map</strong> in the LEE RS Lab's <strong>6 Map</strong> step (or <code>map.relief3d</code>) shows a land cover map
+as a printed 3D poster does: the map draped over a DEM and lit by it. The DEM's light and shade
+are laid over the map with an Overlay blend (flat ground mid grey, which keeps the land cover's
+own colours; slopes turned from the sun darker, slopes facing it brighter, with cast shadows and
+the sky's light), so mountains and valleys read through the colours. The ground is raised and
+exaggerated (the relief about 8% of the area's width by default, at most 8 times, or 1 to 20
+times as you set it), with soft brown walls round the area on plain paper, the other layers that
+would draw over the map hidden (the message names them) and the view tilted onto it from the
+south. Pick the map, the DEM and the area: the study area's outline, an AOI layer, or the province or
+district is picked for you; with none, the block is cut to the map's box. With no DEM on the map,
+the button downloads the Copernicus DEM (GLO-30, 30 m) of the area first, then makes the 3D map;
+your own DEM (an SRTM 30 m GeoTIFF, or a finer one) is used when it's there. A DEM much larger
+than the area (all of Cambodia for a province) or finer than needed is cut to the area first, at
+most 3,000 cells across (in the browser at most 500,000 cells, the most it lights with cast
+shadows and sky light), as a layer named "… (3D relief)", the whole DEM hidden: lighting and
+turning the 3D view then stay quick. A land cover map (classes) is never taken as the DEM: given
+the wrong way round, the two are swapped and the message says so. Land cover downloaded in
+<strong>1 Data</strong> (ESA WorldCover, Esri land cover) keeps its product's own colours, and its legend
+lists only the classes the area has (no snow and ice or mangroves inland). Flat land (most of Kampong Cham, say) stays nearly flat even exaggerated; its
+walls show its 3D shape. Then drag with
+<strong>Orbit</strong> on the map to turn it, and <strong>Export Orbit</strong> (GIF) or <strong>Export Block</strong> (glTF) to save it.
+On the map, the 3D buttons are <strong>Tilt: more 3D</strong> and <strong>Orbit</strong>: Orbit's drag turns the view and
+tilts it either way. Undo puts the map back as it was.</p>
+<p>Too dark? Three settings soften it, before the map is made or on one already made (they change
+at once, without lighting the DEM again): <strong>Shade</strong> (how dark the slopes turned from the sun are;
+60% by default, lower for softer valleys), <strong>Strength</strong> (how strongly the light and shade show over
+the map: lower keeps the land cover's own colours, softer and greyer) and <strong>Cast shadows</strong> (the
+shadows the hills throw on the land behind them; off for an even, lighter relief). <strong>Walls</strong> sets
+the colour of the block's sides under the map (a soft soil brown by default; lighter for a softer
+block, the paper's colour to hide them): they belong to the 3D view, not to a layer, so they stay
+when layers are hidden; turn the 3D view off with the terrain button to remove them. The command
+is <code>map.relief3dShade {"shade": 0.4, "strength": 0.7, "shadows": false, "walls": "#D9D2C5"}</code>.</p>
+<p><img alt="Aoral district's 2023 land cover as a 3D relief map, made with 3D relief map in LEE's 6 Map step" src="../../assets/screenshots/lee-relief3d.jpg" /></p>
+<div class="highlight"><pre><span></span><code>map.relief3d {"layer": "LULC 2023", "dem": "Cambodia_SRTM_DEM_30m", "area": "Aoral"}
+</code></pre></div>
+<h2 id="cambodia-3d">Cambodia 3D<a class="headerlink" href="#cambodia-3d" title="Permanent link">&para;</a></h2>
+<p><strong>View › Open in Cambodia 3D</strong> (also in the Cambodia menu and the LEE RS Lab's Map step) opens
+<a href="https://khgeo.github.io/cambodia-3d/">Cambodia 3D</a> on the middle of the map view, up to 4 × 4 km:
+terrain on satellite imagery, with trees, houses, roads and land cover built from it.
+<code>ui.cambodia3d {"bbox": [w, s, e, n]}</code> opens a given area.</p>
+<h2 id="qgis-plugins-and-algorithms">QGIS plugins and algorithms<a class="headerlink" href="#qgis-plugins-and-algorithms" title="Permanent link">&para;</a></h2>
+<p>QGIS plugins are Python programs written for QGIS's own window (PyQt) and API (PyQGIS), so they
+can't run inside KHGIS itself. KHGIS runs <strong>your QGIS</strong> instead, without a window, and uses what
+QGIS plugins add to its Processing toolbox:</p>
+<ul>
+<li>every QGIS algorithm (native, GDAL, GRASS and SAGA when installed…), and</li>
+<li>every algorithm of an installed QGIS plugin whose <code>metadata.txt</code> says
+  <code>hasProcessingProvider=yes</code>.</li>
+</ul>
+<p>A plugin's own dialogs and dock panels stay in QGIS.</p>
+<h3 id="connecting-qgis-desktop">Connecting QGIS (desktop)<a class="headerlink" href="#connecting-qgis-desktop" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Install <a href="https://qgis.org">QGIS</a> (3.22 or later; the LTR is a good choice).</li>
+<li>In KHGIS: <strong>Plugins › QGIS Plugins &amp; Tools… › Connect QGIS</strong>.</li>
+</ol>
+<p>KHGIS finds QGIS in the usual places: <code>C:\Program Files\QGIS …\bin\python-qgis-ltr.bat</code> (or
+<code>python-qgis.bat</code>, or OSGeo4W's) on Windows, <code>/Applications/QGIS*.app/Contents/MacOS/bin/python3</code>
+on macOS, and <code>python3</code> with PyQGIS on Linux. Pick another with <strong>Browse…</strong>, or set
+<code>KHGIS_QGIS_PYTHON</code>. Connecting starts QGIS, loads its plugins and lists every algorithm (this
+takes a few seconds to a minute); the list is kept, so later starts are instant. Connect again
+after installing or updating a QGIS plugin.</p>
+<p>The algorithms appear in the Processing Toolbox under <strong>QGIS › provider › group</strong>, in the
+<strong>Vector</strong> and <strong>Raster</strong> menus under <strong>QGIS Processing</strong>, and in Command Search. Their forms are
+made from QGIS's parameter definitions.</p>
+<p><strong>Install a QGIS plugin</strong> takes a plugin <code>.zip</code> (from <a href="https://plugins.qgis.org">plugins.qgis.org</a>
+or your own) and puts it in your QGIS profile, where QGIS and KHGIS both find it. Plugins run
+Python code on your computer: install only those you trust.</p>
+<h3 id="how-a-run-works">How a run works<a class="headerlink" href="#how-a-run-works" title="Permanent link">&para;</a></h3>
+<p>KHGIS writes the input layers (their selection, if any) to a scratch folder — vector layers as
+GeoJSON in the UTM zone of the data, so distances are in metres, rasters as GeoTIFF or by their
+file — and QGIS runs the algorithm there. Vector outputs come back as layers in
+longitude/latitude, rasters as raster layers, and numbers or reports as messages. The run shows
+its progress and can be cancelled, and it is one undo step.</p>
+<h3 id="in-the-browser">In the browser<a class="headerlink" href="#in-the-browser" title="Permanent link">&para;</a></h3>
+<p>The web app has no QGIS on the computer, so it uses a <strong>KHGIS QGIS bridge service</strong>: the same
+bridge script serving a headless QGIS over HTTPS. <code>packaging/qgis-bridge</code> builds it as a Docker
+image (for Cloud Run or any server), with the QGIS plugins you choose. Enter its address in
+<strong>Plugins › QGIS Plugins &amp; Tools</strong> and <strong>Connect</strong>; the web app reconnects on later visits.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../assistant/" class="md-footer__link md-footer__link--prev" aria-label="Previous: AI Assistant">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                AI Assistant
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../comparison/" class="md-footer__link md-footer__link--next" aria-label="Next: KHGIS vs. other GIS platforms">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                KHGIS vs. other GIS platforms
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

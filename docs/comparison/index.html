@@ -1,0 +1,2192 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/comparison/">
+      
+      
+      
+      
+        <link rel="prev" href="../user-guide/qgis/">
+      
+      
+        <link rel="next" href="./geolibre/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>KHGIS vs. other GIS platforms - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              KHGIS vs. other GIS platforms
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../user-guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../user-guide/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="././" class="md-nav__link md-nav__link--active">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link md-nav__link--active" for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#khgis-and-geolibre" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KHGIS and GeoLibre
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#at-a-glance" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        At a glance
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-and-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data and formats
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#analysis-and-processing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Analysis and processing
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cartography-layout-and-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cartography, layout and output
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#automation-and-extensibility" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Automation and extensibility
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-each-one-is-the-right-choice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where each one is the right choice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-khgis-is-not-the-strongest-option" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where KHGIS is not the strongest option
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        See also
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="khgis-vs-other-gis-platforms">KHGIS vs. other GIS platforms<a class="headerlink" href="#khgis-vs-other-gis-platforms" title="Permanent link">&para;</a></h1>
+<p>How KHGIS compares to its sibling project <strong><a href="https://geolibre.app">GeoLibre</a></strong> and to the GIS
+platforms people most often ask about: <strong>QGIS</strong>, <strong>ArcGIS Pro</strong> and <strong>ArcGIS Online</strong>.</p>
+<p>KHGIS is not trying to replace any of these. It fills a narrower spot: a <strong>free and
+open-source desktop GIS compiled to a single native program</strong>, with a ribbon interface familiar
+from desktop GIS, almost every action available as a scriptable command, and the same app running
+in a browser tab through WebAssembly.</p>
+<div class="admonition note">
+<p class="admonition-title">How to read this</p>
+<p>Comparisons like this age quickly and are written by an interested party. The KHGIS
+column reflects what ships in the <a href="https://github.com/khgeo/KHGIS">current source</a>
+as of <strong>October 2026</strong>; the other columns describe each product's mainstream,
+out-of-the-box behaviour, not what is reachable with every add-on or plugin. The GeoLibre,
+QGIS and ArcGIS columns draw on <a href="https://geolibre.app/comparison/">GeoLibre's own comparison</a>,
+where those products are described in more depth. Found something wrong or out of date?
+Please <a href="https://github.com/khgeo/KHGIS/issues">open an issue</a>.</p>
+</div>
+<p>Coming from QGIS? <a href="qgis/">KHGIS and QGIS</a> goes deeper: the pros and cons of each, how QGIS
+concepts map onto KHGIS, and how to use the two together. Deciding between KHGIS and its
+sibling? <a href="geolibre/">KHGIS and GeoLibre</a> compares the two in detail.</p>
+<h2 id="khgis-and-geolibre">KHGIS and GeoLibre<a class="headerlink" href="#khgis-and-geolibre" title="Permanent link">&para;</a></h2>
+<p>KHGIS and GeoLibre are both <a href="https://github.com/opengeos">opengeos</a> projects, and they share
+more than a maintainer: both can run the suite of over 1,000 GeoLibre and Whitebox
+geoprocessing tools, through an optional desktop runner or WebAssembly in the browser.</p>
+<p>They differ in how they are built and who they suit:</p>
+<ul>
+<li><strong>GeoLibre</strong> is built on web technology (Tauri, React, MapLibre GL JS, DuckDB-WASM, deck.gl).
+  It reaches further: cloud-native formats (GeoParquet, PMTiles, Zarr, STAC), databases, OGC
+  and Esri services, native Android and iOS apps, a Jupyter widget, a Python package and
+  real-time collaboration.</li>
+<li><strong>KHGIS</strong> is written entirely in Rust and draws its own interface on the GPU (egui). It is
+  one native program with no browser engine or JavaScript runtime inside, a ribbon laid
+  out in the order of the work, and an engine whose commands run the
+  same way from the ribbon, <code>rustgis-cli</code>, Python, notebooks, models and the AI Assistant.</li>
+</ul>
+<p>They complement each other rather than compete: GeoLibre is web and mobile first, KHGIS
+desktop first and built for automation and AI agents. If you want the widest data access and the
+most platforms, choose GeoLibre. If you want a compact native desktop GIS with a classic ribbon
+workflow and a scriptable command engine, choose KHGIS. Both work on local files on your
+machine; remote features, such as web data and AI providers, send requests over the network. See
+<a href="geolibre/">KHGIS and GeoLibre</a> for a closer look.</p>
+<h2 id="at-a-glance">At a glance<a class="headerlink" href="#at-a-glance" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>KHGIS</strong></th>
+<th><strong>GeoLibre</strong></th>
+<th><strong>QGIS</strong></th>
+<th><strong>ArcGIS Pro</strong></th>
+<th><strong>ArcGIS Online</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>License</strong></td>
+<td>Apache-2.0, open source</td>
+<td>MIT, open source</td>
+<td>GPL-2.0+, open source</td>
+<td>Proprietary</td>
+<td>Proprietary</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>Free</td>
+<td>Free</td>
+<td>Free</td>
+<td>Paid subscription</td>
+<td>Paid subscription (credit-metered analysis)</td>
+</tr>
+<tr>
+<td><strong>Built with</strong></td>
+<td>Rust (egui, wgpu, tiny-skia)</td>
+<td>TypeScript and Rust (Tauri, React, MapLibre)</td>
+<td>C++ and Python (Qt)</td>
+<td>.NET and C++</td>
+<td>Web (JavaScript)</td>
+</tr>
+<tr>
+<td><strong>Desktop</strong></td>
+<td>Windows, macOS, Linux: one native program</td>
+<td>Windows, macOS, Linux (Tauri)</td>
+<td>Windows, macOS, Linux</td>
+<td>Windows only</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Browser</strong></td>
+<td>WebAssembly app; external programs and live database connections are desktop only</td>
+<td>Full app, nothing to install</td>
+<td>No official browser build</td>
+<td>No</td>
+<td>Yes (the product <em>is</em> the browser app)</td>
+</tr>
+<tr>
+<td><strong>Mobile</strong></td>
+<td>—</td>
+<td>Native Android and iOS apps</td>
+<td>Via QField / Mergin Maps (separate apps)</td>
+<td>—</td>
+<td>Via ArcGIS Field Maps (separate app)</td>
+</tr>
+<tr>
+<td><strong>Interface</strong></td>
+<td>Ribbon, tabs in the order of the work</td>
+<td>Panels and toolbars</td>
+<td>Toolbars and panels</td>
+<td>Ribbon with contextual tab groups</td>
+<td>Web map viewer and apps</td>
+</tr>
+<tr>
+<td><strong>Works offline</strong></td>
+<td>Local data and built-in tools work offline; offline areas sync edits back to the project's source map</td>
+<td>Yes: PWA install, offline areas, desktop build</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Limited (Field Maps offline areas)</td>
+</tr>
+<tr>
+<td><strong>Where your data lives</strong></td>
+<td>Your device</td>
+<td>Your device, processed client-side</td>
+<td>Your device</td>
+<td>Your device / your enterprise geodatabase</td>
+<td>Vendor cloud</td>
+</tr>
+<tr>
+<td><strong>Project file</strong></td>
+<td><code>.rgis</code> (JSON, open)</td>
+<td><code>.geolibre</code> / <code>.geolibre.json</code> (open, documented)</td>
+<td><code>.qgs</code> / <code>.qgz</code> (open)</td>
+<td><code>.aprx</code> (proprietary)</td>
+<td>Web map JSON (hosted)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="data-and-formats">Data and formats<a class="headerlink" href="#data-and-formats" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>KHGIS</strong></th>
+<th><strong>GeoLibre</strong></th>
+<th><strong>QGIS</strong></th>
+<th><strong>ArcGIS Pro</strong></th>
+<th><strong>ArcGIS Online</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Format breadth</strong></td>
+<td>GeoJSON, CSV, Shapefile, GeoPackage (desktop export), GeoParquet, FlatGeobuf, KML/KMZ and GPX in and out; GML, MapInfo MIF, OSM PBF, TopoJSON, CityJSON, DXF, GeoRSS, LandXML, LiDAR and spreadsheets in; File Geodatabase feature classes and tables read natively, with limits; GeoTIFF/COG, ASCII grids and georeferenced PNG/JPEG; WKT out; optional GDAL and DuckDB programs extend access on desktop</td>
+<td>Wide: DuckDB-WASM Spatial plus in-house readers</td>
+<td><strong>Widest</strong>: everything GDAL/OGR reads</td>
+<td>Very wide, plus native Esri formats</td>
+<td>Common upload formats</td>
+</tr>
+<tr>
+<td><strong>Cloud-native data</strong></td>
+<td>GeoParquet, FlatGeobuf, PMTiles and cloud-optimised GeoTIFF read in place, large files and web addresses alike (by address, over HTTP byte ranges: a COG reads only the tiles the view needs, a FlatGeobuf only its index and the features in view, a GeoParquet its footer and the row groups in view, desktop and web), Zarr 2 and 3 stores (the chunks of the step picked, desktop and web), from <code>s3://</code> buckets too (private ones signed with a connection's keys, S3-compatible services by endpoint)</td>
+<td>GeoParquet, FlatGeobuf, PMTiles, COG, Zarr, streamed over HTTP</td>
+<td>GeoParquet, FlatGeobuf, PMTiles, COG, Zarr</td>
+<td>GeoParquet, COG, Zarr</td>
+<td>Hosted layers</td>
+</tr>
+<tr>
+<td><strong>Web maps and tiles</strong></td>
+<td>XYZ/TMS/WMS raster tiles, WMTS, OGC API Tiles, Mapbox Vector Tiles, MapLibre styles</td>
+<td>XYZ, WMS/WFS/WMTS, OGC API, vector tiles, MapLibre styles</td>
+<td>Full OGC support, vector tiles</td>
+<td>Full OGC support</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Coordinate systems</strong></td>
+<td>Rasters in any EPSG code, reprojected on the fly; the map in presets or projected EPSG and ESRI codes</td>
+<td>Reprojects on import, EPSG catalog</td>
+<td>Full PROJ support</td>
+<td>Full support</td>
+<td>Web Mercator focus</td>
+</tr>
+<tr>
+<td><strong>Geocoding</strong></td>
+<td>Place/address search and address tables through Nominatim or Photon (OSM's public servers or your own), PDOK's Locatieserver (the Netherlands), and the U.S. Census Bureau (street addresses; direct access on desktop/CLI)</td>
+<td>Geocoding search and batch geocoding</td>
+<td>Through plugins</td>
+<td>ArcGIS World Geocoder (credits)</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td><strong>Open-data portals</strong></td>
+<td>OpenStreetMap by area (Overpass), administrative boundaries (geoBoundaries), and datasets searched by text on data.gov and CKAN sites, Socrata and ArcGIS Hub</td>
+<td>ArcGIS Hub, Socrata, CKAN, US portals, geoBoundaries, Overpass, Natural Earth</td>
+<td>Through plugins (QuickOSM)</td>
+<td>Living Atlas</td>
+<td>Living Atlas</td>
+</tr>
+<tr>
+<td><strong>STAC, databases, Esri services</strong></td>
+<td>STAC search (Earth Search, Planetary Computer or any STAC API, and <code>?stac=</code> links), footprints, assets and time-series cubes; Overture Maps, Source Cooperative and NASA Earthdata discovery; PostgreSQL/PostGIS, MySQL/MariaDB and SQL Server/Azure SQL read live (desktop), and DuckDB databases through DuckDB (desktop); WMS, WMTS, WFS, WCS, OGC API Features and Tiles, and ArcGIS REST services; CSW catalogue search; Planetary Computer assets signed; Data Sources with favourites, recent sources, grouped named connections and a public-service library</td>
+<td>STAC browser, PostGIS, DuckDB, Iceberg, ArcGIS services, File Geodatabase (desktop)</td>
+<td>STAC, PostGIS, SpatiaLite, Oracle, SQL Server, ArcGIS services</td>
+<td>Enterprise geodatabases, Esri services</td>
+<td>Hosted only</td>
+</tr>
+<tr>
+<td><strong>3D</strong></td>
+<td>A 3D globe; tilted views draped over terrain from a DEM layer or elevation tiles; 2.5D extrusion with lighting and shadows; glTF scene export; LiDAR (LAS/LAZ/COPC) as point layers; geotagged photos as points with thumbnails</td>
+<td>Cesium globe, 3D Tiles, I3S, LiDAR, Gaussian splats</td>
+<td>Point clouds, 3D map view</td>
+<td><strong>Deepest 3D</strong>: scenes, I3S, mesh, LAS</td>
+<td>Scene Viewer</td>
+</tr>
+</tbody>
+</table>
+<h2 id="analysis-and-processing">Analysis and processing<a class="headerlink" href="#analysis-and-processing" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>KHGIS</strong></th>
+<th><strong>GeoLibre</strong></th>
+<th><strong>QGIS</strong></th>
+<th><strong>ArcGIS Pro</strong></th>
+<th><strong>ArcGIS Online</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Geoprocessing tools</strong></td>
+<td>Built-in tools plus the optional <strong>1,000+</strong> GeoLibre/Whitebox suite (the available list comes from the runner)</td>
+<td><strong>1,000+</strong> (GeoLibre and Whitebox)</td>
+<td><strong>1,000+</strong> (native, GDAL, GRASS, SAGA)</td>
+<td><strong>Most mature and complete</strong>, plus paid extensions</td>
+<td>A useful subset, credit-metered</td>
+</tr>
+<tr>
+<td><strong>Where analysis runs</strong></td>
+<td>Your machine; in the browser on WebAssembly</td>
+<td>Your browser (WASM); optional Python sidecar on desktop</td>
+<td>Your machine</td>
+<td>Your machine, or a server</td>
+<td>Vendor cloud</td>
+</tr>
+<tr>
+<td><strong>Vector analysis</strong></td>
+<td>Geodesic buffer, clip, erase, intersect, dissolve, spatial join, summarize within, statistics, selection by location, A5 grids and aggregation; optional GeoLibre vector tools</td>
+<td>Buffer, overlay, dissolve, joins, topology checks</td>
+<td>Comprehensive</td>
+<td>Comprehensive</td>
+<td>Common tools</td>
+</tr>
+<tr>
+<td><strong>Raster analysis</strong></td>
+<td>Raster functions, band math, indices, change detection, classification, viewshed, IDW and ordinary kriging; time-series summaries and trends; optional GeoLibre terrain and hydrology tools</td>
+<td>Hillshade, slope, zonal stats, raster calculator, reclassify</td>
+<td>Comprehensive (GDAL/GRASS/SAGA)</td>
+<td>Comprehensive; Spatial Analyst</td>
+<td>Limited</td>
+</tr>
+<tr>
+<td><strong>Query language</strong></td>
+<td>SQL <code>WHERE</code> clauses for selection and definition queries; DuckDB Spatial queries over files, web addresses and databases in an SQL pane (desktop)</td>
+<td>DuckDB Spatial, PGlite/PostGIS, Sedona, all in the browser</td>
+<td>Virtual layers, PostGIS</td>
+<td>SQL against geodatabases</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Model / batch chaining</strong></td>
+<td>ModelBuilder (a node canvas; models from history), tasks, scripts</td>
+<td>Visual Model Builder, batch runner</td>
+<td>Graphical Model Designer</td>
+<td>ModelBuilder</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Guided workflows</strong></td>
+<td>Suitability, visibility, line of sight, IDW, shortest path on line networks, neighborhood, simulation; driving, cycling and walking directions through Valhalla</td>
+<td>Isochrones, routing, Emerging Hot Spot Analysis</td>
+<td>Plugins and processing providers</td>
+<td>Extensions (Network, Spatial, Geostatistical Analyst)</td>
+<td>Routing services (credits)</td>
+</tr>
+<tr>
+<td><strong>AI / ML</strong></td>
+<td>Pixel classification (k-means, minimum distance, a trainable neural network)</td>
+<td>AI Segmentation (SAM), ONNX object detection</td>
+<td>Via plugins</td>
+<td>Deep-learning toolset</td>
+<td>Pretrained models (credits)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="cartography-layout-and-output">Cartography, layout and output<a class="headerlink" href="#cartography-layout-and-output" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>KHGIS</strong></th>
+<th><strong>GeoLibre</strong></th>
+<th><strong>QGIS</strong></th>
+<th><strong>ArcGIS Pro</strong></th>
+<th><strong>ArcGIS Online</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Renderers</strong></td>
+<td>Single, unique values, graduated, proportional; stacked line strokes and symbol levels; hexagon/square aggregation; blend modes and layer groups; raster stretch, RGB, classify, colormap, shaded relief</td>
+<td>Single, categorized, graduated, rule-based, heatmap, cluster, proportional</td>
+<td><strong>Richest</strong></td>
+<td>Very rich</td>
+<td>Smart-mapping styles</td>
+</tr>
+<tr>
+<td><strong>Labeling</strong></td>
+<td>Collision avoidance, SQL-filtered label classes, per-class placement and scale/distance ranges, annotation</td>
+<td>Data-defined engine</td>
+<td>Best-in-class placement</td>
+<td>Maplex</td>
+<td>Basic</td>
+</tr>
+<tr>
+<td><strong>Print layout</strong></td>
+<td>Publication presets, shaped map frames, legends, colorbars, scale bars, grids, extent indicators, tables, charts and map series; PDF and PNG</td>
+<td>Print Layout with atlas, PNG, PDF, SVG</td>
+<td>Full composer with atlas</td>
+<td>Full layout view with map series</td>
+<td>Basic print</td>
+</tr>
+<tr>
+<td><strong>Reports</strong></td>
+<td>Grouped reports with statistics, charts and subreports; PDF</td>
+<td>—</td>
+<td>Via atlas and plugins</td>
+<td>Reports</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>Presentations</strong></td>
+<td>HTML slideshow and PDF from map, text, image and video pages</td>
+<td>Story maps with presenter view</td>
+<td>Via plugins</td>
+<td>—</td>
+<td>ArcGIS StoryMaps (separate product)</td>
+</tr>
+<tr>
+<td><strong>Standalone export</strong></td>
+<td>Web map page (one HTML file), OGC API Features collections, MapLibre styles, glTF</td>
+<td>Whole project to one offline HTML file</td>
+<td>Via qgis2web</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h2 id="automation-and-extensibility">Automation and extensibility<a class="headerlink" href="#automation-and-extensibility" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>KHGIS</strong></th>
+<th><strong>GeoLibre</strong></th>
+<th><strong>QGIS</strong></th>
+<th><strong>ArcGIS Pro</strong></th>
+<th><strong>ArcGIS Online</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scripting</strong></td>
+<td>Engine commands run headlessly through <code>rustgis-cli</code> and the <code>rustgis</code> Python package; Script pane; UI-only pane/dialog commands stay in the app</td>
+<td>Python console, <code>geolibre</code> Python package</td>
+<td>PyQGIS, <code>qgis_process</code></td>
+<td><code>arcpy</code></td>
+<td>ArcGIS API for Python / JavaScript</td>
+</tr>
+<tr>
+<td><strong>Notebooks</strong></td>
+<td>Built-in notebooks of text and command cells; Jupyter <code>.ipynb</code> in and out</td>
+<td>The whole app as a Jupyter widget</td>
+<td>Bindings, not the UI</td>
+<td>Notebooks drive <code>arcpy</code></td>
+<td>Hosted notebooks</td>
+</tr>
+<tr>
+<td><strong>Plugins</strong></td>
+<td>Permission-controlled WebAssembly plugins on desktop, CLI and web; unsandboxed process/Python plugins on desktop and CLI; a registry, custom ribbon tabs and panels, assistant skills</td>
+<td>TypeScript plugin API, a registry</td>
+<td><strong>Largest</strong>: thousands of Python plugins</td>
+<td>.NET add-ins, Python toolboxes</td>
+<td>App templates</td>
+</tr>
+<tr>
+<td><strong>AI assistant</strong></td>
+<td>Acts through engine commands, with undo for project edits; Anthropic, OpenAI, Gemini, OpenRouter, Ollama or any OpenAI-compatible model; bring your own key or sign in with ChatGPT; also on the command line; MCP for external agents</td>
+<td>Natural-language assistant with undoable operations; bring your own key</td>
+<td>Via plugins</td>
+<td>Copilot features</td>
+<td>AI assistants</td>
+</tr>
+<tr>
+<td><strong>Collaboration</strong></td>
+<td>—</td>
+<td>Real-time (MVP), review comments</td>
+<td>No</td>
+<td>No</td>
+<td>Shared hosted layers</td>
+</tr>
+<tr>
+<td><strong>Self-hosting</strong></td>
+<td>Dockerfile or static build of the web app</td>
+<td>Docker image or static build</td>
+<td>QGIS Server</td>
+<td>ArcGIS Enterprise (paid)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h2 id="where-each-one-is-the-right-choice">Where each one is the right choice<a class="headerlink" href="#where-each-one-is-the-right-choice" title="Permanent link">&para;</a></h2>
+<p><strong>Choose KHGIS when</strong> you want a compact, native desktop GIS that installs as one program, a
+ribbon interface without a licence, engine commands scriptable from
+the command line with the same ids the interface uses, sandboxed WebAssembly plugins, or an AI
+assistant whose project edits use the same undo system as the interface.</p>
+<p><strong>Choose GeoLibre when</strong> you need the widest data access from a browser tab (cloud-native
+formats, STAC, databases, OGC and Esri services), the same app on Android, iOS and in Jupyter,
+real-time collaboration, or its Jupyter widget.</p>
+<p><strong>Choose QGIS when</strong> you need the widest format support through GDAL/OGR, the deepest open-source
+cartography, a mature plugin for a niche task, or heavy local processing of large datasets.</p>
+<p><strong>Choose ArcGIS Pro when</strong> you are in the Esri ecosystem, need enterprise geodatabases and
+versioned editing, the deepest 3D and imagery workflows, or organizational support.</p>
+<p><strong>Choose ArcGIS Online when</strong> the priority is hosted layers, organizational sharing and the
+surrounding Esri app family.</p>
+<p>They also compose: KHGIS reads and writes GeoJSON, CSV, GeoPackage, GeoParquet, Shapefile and GeoTIFF, which every tool above
+opens, and writes MapLibre styles and OGC API Features collections for the web.</p>
+<h2 id="where-khgis-is-not-the-strongest-option">Where KHGIS is not the strongest option<a class="headerlink" href="#where-khgis-is-not-the-strongest-option" title="Permanent link">&para;</a></h2>
+<p>Stated plainly, so the tables above are worth trusting:</p>
+<ul>
+<li><strong>Format breadth.</strong> MySQL/MariaDB and SQL Server/Azure SQL are read only;
+  PostGIS and GeoPackage support table write-back on desktop. Live database connections and
+  DuckDB files are desktop only. The web app doesn't write GeoPackages or FlatGeobufs.
+  The native File Geodatabase reader is 2D and does not read compressed tables,
+  raster fields or sparse row layouts; GDAL can fill these gaps on desktop. DWG and rasters
+  such as JPEG 2000, NetCDF and HDF also need GDAL. SQL queries need DuckDB; both are external programs.</li>
+<li><strong>Coordinate systems.</strong> A file's vector data keeps the file's own coordinates and is drawn
+  in the map's projection on the fly; databases and point clouds are read in longitude/latitude,
+  and analysis tools still work there. There is no full PROJ.</li>
+<li><strong>Editing depth.</strong> Vertex move, insert and delete are supported, but not versioned multi-user
+  database editing. Desktop GeoPackage and PostGIS layers loaded for editing
+  can save back to their source tables with row-conflict checks; other edits stay in the project
+  until exported.</li>
+<li><strong>Specialized analysis.</strong> Built-in spatial joins, overlays (intersect, identity, union,
+  symmetrical difference, update) and shortest paths on line networks are available, but full
+  network datasets and advanced spatial statistics depend on the external suite or another GIS.</li>
+<li><strong>Python.</strong> The <a href="../python/"><code>rustgis</code> package</a> runs commands headlessly, but there is no
+  Python console inside the app. Python process plugins are supported on desktop and CLI, without a sandbox.</li>
+<li><strong>Maturity.</strong> KHGIS is young. Many features are first versions; see the
+  <a href="https://github.com/khgeo/KHGIS/blob/main/ROADMAP.md">roadmap</a>.</li>
+</ul>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../user-guide/">User Guide</a>: what KHGIS does, page by page</li>
+<li><a href="geolibre/">KHGIS and GeoLibre</a>: a closer look at the sibling project</li>
+<li><a href="qgis/">KHGIS and QGIS</a>: a closer look, for QGIS users</li>
+<li><a href="../cli/">Command Line</a>: scripting KHGIS</li>
+<li><a href="https://geolibre.app/comparison/">GeoLibre's comparison</a>: GeoLibre against QGIS, ArcGIS,
+  CARTO, Felt, kepler.gl and Google Earth</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../user-guide/qgis/" class="md-footer__link md-footer__link--prev" aria-label="Previous: QGIS layout and QGIS plugins">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                QGIS layout and QGIS plugins
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="./geolibre/" class="md-footer__link md-footer__link--next" aria-label="Next: KHGIS and GeoLibre">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                KHGIS and GeoLibre
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

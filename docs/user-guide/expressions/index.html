@@ -1,0 +1,2264 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/expressions/">
+      
+      
+      
+      
+        <link rel="prev" href="../analysis/">
+      
+      
+        <link rel="next" href="../loss-codes/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Expressions - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Expressions
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#grammar" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Grammar
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Values
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operators" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Operators
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Functions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Limits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#calculate-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Calculate Field
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workspace/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#grammar" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Grammar
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#values" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Values
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#operators" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Operators
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Functions
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Limits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#calculate-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Calculate Field
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="expressions">Expressions<a class="headerlink" href="#expressions" title="Permanent link">&para;</a></h1>
+<p>One expression language serves every place that reads values from features:</p>
+<ul>
+<li><strong>Select By Attributes</strong>, <strong>Definition Query</strong>, display filters, label classes, attribute
+  constraints and reports use an expression as a condition (a <code>WHERE</code> clause): a feature
+  matches when the expression is true.</li>
+<li><strong>Calculate Field</strong> and calculation attribute rules use an expression as a value, stored in
+  the field after conversion to the field's type.</li>
+<li><a href="../cartography/#symbols-by-expression">Symbols by expression</a> take a value per feature: a
+  marker's size, the fill and outline colours, the outline width and a marker's angle.</li>
+<li><a href="../cartography/#labeling">Labels by expression</a> take a label class's text, size, colour and
+  angle per feature.</li>
+<li><a href="../cartography/">Unique Values</a> can class features by an expression's value instead of a
+  field's.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="n">pop_est</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">100000000</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">continent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'Asia'</span>
+<span class="n">name</span><span class="w"> </span><span class="k">LIKE</span><span class="w"> </span><span class="s1">'S%'</span><span class="w"> </span><span class="k">OR</span><span class="w"> </span><span class="n">iso_a3</span><span class="w"> </span><span class="k">IN</span><span class="w"> </span><span class="p">(</span><span class="s1">'FRA'</span><span class="p">,</span><span class="w"> </span><span class="s1">'DEU'</span><span class="p">,</span><span class="w"> </span><span class="s1">'ITA'</span><span class="p">)</span>
+<span class="ss">"name"</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="s1">' ('</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">to_string</span><span class="p">(</span><span class="n">round</span><span class="p">(</span><span class="n">pop_est</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mi">1</span><span class="n">e6</span><span class="p">))</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="s1">' M)'</span>
+<span class="k">CASE</span><span class="w"> </span><span class="k">WHEN</span><span class="w"> </span><span class="n">pop_est</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="n">e8</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="s1">'large'</span><span class="w"> </span><span class="k">WHEN</span><span class="w"> </span><span class="n">pop_est</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">1</span><span class="n">e7</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="s1">'medium'</span><span class="w"> </span><span class="k">ELSE</span><span class="w"> </span><span class="s1">'small'</span><span class="w"> </span><span class="k">END</span>
+<span class="n">scale_linear</span><span class="p">(</span><span class="n">pop_est</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="n">e9</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">,</span><span class="w"> </span><span class="mi">12</span><span class="p">)</span>
+<span class="n">area</span><span class="p">(</span><span class="s1">'ac'</span><span class="p">)</span><span class="w"> </span><span class="k">BETWEEN</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">zoning</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'R-1'</span>
+</code></pre></div>
+<p>In Select By Attributes, the Layer Properties Query tab and a label class's SQL query, the
+<strong>Functions</strong> and <strong>Variables</strong> menus list the language's catalog in the same list the expression
+box suggests from. The highlighted item's help shows beside the list (below it in a narrow window),
+or the help of the item under the pointer: a function's signature, description and example, or a
+variable's description. The list shows ten items at a time and scrolls to the rest. Up and Down move
+the highlight, Page Up and Page Down scroll a help longer than its box, Enter or a click appends the
+item to the expression, and Escape, Tab or a click elsewhere closes the list; from the keyboard, Tab
+to the menu and press Enter or Space to open it (Space again closes it). While the list is open,
+shortcuts with Ctrl (⌘) still work. A function opens its argument list, or inserts the complete call
+when it takes no arguments.</p>
+<h2 id="grammar">Grammar<a class="headerlink" href="#grammar" title="Permanent link">&para;</a></h2>
+<p>Keywords and function names are not case sensitive. Rules are listed from the loosest binding
+to the tightest; <code>[ x ]</code> is optional, <code>{ x }</code> repeats zero or more times, <code>|</code> separates choices.</p>
+<div class="highlight"><pre><span></span><code><span class="k">expression </span><span class="o">=</span> <span class="k">or </span><span class="p">;</span>
+<span class="k">or         </span><span class="o">=</span> <span class="k">and </span><span class="p">{</span> <span class="s2">"OR"</span> <span class="k">and </span><span class="p">}</span> <span class="p">;</span>
+<span class="k">and        </span><span class="o">=</span> <span class="k">not </span><span class="p">{</span> <span class="s2">"AND"</span> <span class="k">not </span><span class="p">}</span> <span class="p">;</span>
+<span class="k">not        </span><span class="o">=</span> <span class="s2">"NOT"</span> <span class="k">not </span><span class="p">|</span> <span class="k">comparison </span><span class="p">;</span>
+<span class="k">comparison </span><span class="o">=</span> <span class="k">concat </span><span class="p">[</span> <span class="k">compare_op concat</span>
+                    <span class="p">|</span> <span class="s2">"IS"</span> <span class="p">[</span> <span class="s2">"NOT"</span> <span class="p">]</span> <span class="s2">"NULL"</span>
+                    <span class="p">|</span> <span class="p">[</span> <span class="s2">"NOT"</span> <span class="p">]</span> <span class="p">(</span> <span class="s2">"LIKE"</span> <span class="p">|</span> <span class="s2">"ILIKE"</span> <span class="p">)</span> <span class="k">concat</span>
+                    <span class="p">|</span> <span class="p">[</span> <span class="s2">"NOT"</span> <span class="p">]</span> <span class="s2">"IN"</span> <span class="s2">"("</span> <span class="k">expression </span><span class="p">{</span> <span class="s2">","</span> <span class="k">expression </span><span class="p">}</span> <span class="s2">")"</span>
+                    <span class="p">|</span> <span class="p">[</span> <span class="s2">"NOT"</span> <span class="p">]</span> <span class="s2">"BETWEEN"</span> <span class="k">concat </span><span class="s2">"AND"</span> <span class="k">concat </span><span class="p">]</span> <span class="p">;</span>
+<span class="k">compare_op </span><span class="o">=</span> <span class="s2">"="</span> <span class="p">|</span> <span class="s2">"=="</span> <span class="p">|</span> <span class="s2">"&lt;&gt;"</span> <span class="p">|</span> <span class="s2">"!="</span> <span class="p">|</span> <span class="s2">"&lt;"</span> <span class="p">|</span> <span class="s2">"&lt;="</span> <span class="p">|</span> <span class="s2">"&gt;"</span> <span class="p">|</span> <span class="s2">"&gt;="</span> <span class="p">;</span>
+<span class="k">concat     </span><span class="o">=</span> <span class="k">sum </span><span class="p">{</span> <span class="s2">"||"</span> <span class="k">sum </span><span class="p">}</span> <span class="p">;</span>
+<span class="k">sum        </span><span class="o">=</span> <span class="k">product </span><span class="p">{</span> <span class="p">(</span> <span class="s2">"+"</span> <span class="p">|</span> <span class="s2">"-"</span> <span class="p">)</span> <span class="k">product </span><span class="p">}</span> <span class="p">;</span>
+<span class="k">product    </span><span class="o">=</span> <span class="k">unary </span><span class="p">{</span> <span class="p">(</span> <span class="s2">"*"</span> <span class="p">|</span> <span class="s2">"/"</span> <span class="p">|</span> <span class="s2">"%"</span> <span class="p">)</span> <span class="k">unary </span><span class="p">}</span> <span class="p">;</span>
+<span class="k">unary      </span><span class="o">=</span> <span class="p">(</span> <span class="s2">"-"</span> <span class="p">|</span> <span class="s2">"+"</span> <span class="p">)</span> <span class="k">unary </span><span class="p">|</span> <span class="k">power </span><span class="p">;</span>
+<span class="k">power      </span><span class="o">=</span> <span class="k">primary </span><span class="p">[</span> <span class="s2">"^"</span> <span class="k">unary </span><span class="p">]</span> <span class="p">;</span>
+<span class="k">primary    </span><span class="o">=</span> <span class="k">number </span><span class="p">|</span> <span class="k">text </span><span class="p">|</span> <span class="s2">"TRUE"</span> <span class="p">|</span> <span class="s2">"FALSE"</span> <span class="p">|</span> <span class="s2">"NULL"</span>
+           <span class="p">|</span> <span class="k">field </span><span class="p">|</span> <span class="k">variable </span><span class="p">|</span> <span class="k">call </span><span class="p">|</span> <span class="k">case </span><span class="p">|</span> <span class="s2">"("</span> <span class="k">expression </span><span class="s2">")"</span> <span class="p">;</span>
+<span class="k">call       </span><span class="o">=</span> <span class="k">name </span><span class="s2">"("</span> <span class="p">[</span> <span class="k">expression </span><span class="p">{</span> <span class="s2">","</span> <span class="k">expression </span><span class="p">}</span> <span class="p">]</span> <span class="s2">")"</span> <span class="p">;</span>
+<span class="k">case       </span><span class="o">=</span> <span class="s2">"CASE"</span> <span class="p">[</span> <span class="k">expression </span><span class="p">]</span>
+             <span class="s2">"WHEN"</span> <span class="k">expression </span><span class="s2">"THEN"</span> <span class="k">expression</span>
+             <span class="p">{</span> <span class="s2">"WHEN"</span> <span class="k">expression </span><span class="s2">"THEN"</span> <span class="k">expression </span><span class="p">}</span>
+             <span class="p">[</span> <span class="s2">"ELSE"</span> <span class="k">expression </span><span class="p">]</span> <span class="s2">"END"</span> <span class="p">;</span>
+
+<span class="k">number     </span><span class="o">=</span> <span class="k">digits </span><span class="p">[</span> <span class="s2">"."</span> <span class="k">digits </span><span class="p">]</span> <span class="p">[</span> <span class="k">exponent </span><span class="p">]</span> <span class="p">|</span> <span class="s2">"."</span> <span class="k">digits </span><span class="p">[</span> <span class="k">exponent </span><span class="p">]</span> <span class="p">;</span>
+<span class="k">exponent   </span><span class="o">=</span> <span class="p">(</span> <span class="s2">"e"</span> <span class="p">|</span> <span class="s2">"E"</span> <span class="p">)</span> <span class="p">[</span> <span class="s2">"+"</span> <span class="p">|</span> <span class="s2">"-"</span> <span class="p">]</span> <span class="k">digits </span><span class="p">;</span>
+<span class="k">text       </span><span class="o">=</span> <span class="s2">"'"</span> <span class="p">{</span> <span class="k">character </span><span class="p">|</span> <span class="s2">"''"</span> <span class="p">}</span> <span class="s2">"'"</span> <span class="p">;</span>
+<span class="k">field      </span><span class="o">=</span> <span class="k">name </span><span class="p">|</span> <span class="s1">'"'</span> <span class="p">{</span> <span class="k">character </span><span class="p">|</span> <span class="s1">'""'</span> <span class="p">}</span> <span class="s1">'"'</span> <span class="p">|</span> <span class="s2">"!"</span> <span class="p">{</span> <span class="k">character </span><span class="p">}</span> <span class="s2">"!"</span> <span class="p">;</span>
+<span class="k">variable   </span><span class="o">=</span> <span class="s2">"@"</span> <span class="k">name </span><span class="p">|</span> <span class="s2">"$"</span> <span class="k">name </span><span class="p">;</span>
+<span class="k">name       </span><span class="o">=</span> <span class="p">(</span> <span class="k">letter </span><span class="p">|</span> <span class="k">digit </span><span class="p">|</span> <span class="s2">"_"</span> <span class="p">)</span> <span class="p">{</span> <span class="k">letter </span><span class="p">|</span> <span class="k">digit </span><span class="p">|</span> <span class="s2">"_"</span> <span class="p">}</span> <span class="p">;</span>   <span class="cm">(* not starting with a digit *)</span>
+</code></pre></div>
+<p>So <code>a OR b AND c</code> is <code>a OR (b AND c)</code>, <code>NOT a = b</code> is <code>NOT (a = b)</code>, <code>1 + 2 * 3</code> is 7,
+<code>-2 ^ 2</code> is −4 and <code>2 ^ 3 ^ 2</code> is 512 (<code>^</code> groups from the right). A comparison takes one
+operator: write <code>a &lt; b AND b &lt; c</code>, not <code>a &lt; b &lt; c</code>.</p>
+<h2 id="values">Values<a class="headerlink" href="#values" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Write</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>42</code>, <code>3.5</code>, <code>1e6</code>, <code>.5</code></td>
+<td>Numbers. Written in digits only (<code>9007199254740993</code>), a whole number is an exact integer up to 9223372036854775807, and past that a decimal when one holds it exactly. Written with a point or an exponent (<code>9007199254740993.0</code>, <code>1e6</code>), a number is a decimal. Either way, one whose whole-number digits would change (<code>99999999999999999999</code>, <code>9007199254740993.0</code>, <code>1.2345678901234567891e19</code>, <code>1000000000000000.99</code>) is refused, not rounded; digits after the point read as the nearest decimal, as in <code>0.1</code></td>
+</tr>
+<tr>
+<td><code>'text'</code>, <code>'it''s'</code></td>
+<td>Text in single quotes; two quotes stand for one</td>
+</tr>
+<tr>
+<td><code>TRUE</code>, <code>FALSE</code>, <code>NULL</code></td>
+<td>Booleans and the missing value</td>
+</tr>
+<tr>
+<td><code>pop_est</code>, <code>"Pop Est"</code>, <code>!Pop Est!</code></td>
+<td>A field, by name, ignoring letter case; quote a name with spaces, punctuation or the name of a keyword (<code>"OR"</code>, <code>"null"</code>)</td>
+</tr>
+<tr>
+<td><code>@map_scale</code>, <code>$scale</code></td>
+<td>The scale denominator of the map being drawn: set in <a href="../cartography/#symbols-by-expression">symbols</a>, <a href="../cartography/#labeling">labels</a> and Unique Values classes by expression, null in queries and Calculate Field</td>
+</tr>
+<tr>
+<td><code>@page_feature_id</code></td>
+<td>Integer id of the current <a href="../layouts/#map-series">Map Series</a> index feature</td>
+</tr>
+<tr>
+<td><code>@page_name</code></td>
+<td>Text shown as the current Map Series page name, with the same fallback as <code>{pageName}</code></td>
+</tr>
+<tr>
+<td><code>@page_number</code></td>
+<td>Current Map Series page number as an integer, starting at 1</td>
+</tr>
+<tr>
+<td><code>@row_number</code></td>
+<td>The feature's position in the layer, from 1</td>
+</tr>
+<tr>
+<td><code>$id</code></td>
+<td>The feature's id</td>
+</tr>
+<tr>
+<td><code>$area</code>, <code>$perimeter</code></td>
+<td>A polygon's area in square metres (holes subtract) and the length of its rings in metres</td>
+</tr>
+<tr>
+<td><code>$length</code></td>
+<td>A line's length in metres</td>
+</tr>
+</tbody>
+</table>
+<p>The three page variables are available to symbols, labels, definition queries and display filters
+in every map frame on a series page. They are null outside a series page, including in the map
+view, tools and Calculate Field, so <code>$id = @page_feature_id</code> matches no feature there. A definition
+query such as <code>$id = @page_feature_id</code> therefore hides every feature in the map view and the
+Layers pane; to mark a page's feature, style it with Symbols by Expression instead.</p>
+<p>An unknown field, variable or function is an error that names it.</p>
+<h2 id="operators">Operators<a class="headerlink" href="#operators" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+ - * /</code></td>
+<td>Arithmetic; <code>/</code> always divides exactly (<code>7 / 2</code> is 3.5); null for a division by zero</td>
+</tr>
+<tr>
+<td><code>%</code></td>
+<td>Remainder; null for a division by zero</td>
+</tr>
+<tr>
+<td><code>^</code></td>
+<td>Power; null for a division by zero (<code>0 ^ -1</code>) or a result that isn't a finite number (<code>(-8) ^ 0.5</code>)</td>
+</tr>
+<tr>
+<td><code>\|\|</code></td>
+<td>Joins the two values as text; null when either is null</td>
+</tr>
+<tr>
+<td><code>= &lt;&gt; &lt; &lt;= &gt; &gt;=</code></td>
+<td>Comparison; <code>==</code> and <code>!=</code> are also accepted</td>
+</tr>
+<tr>
+<td><code>LIKE</code>, <code>ILIKE</code></td>
+<td>Text pattern: <code>%</code> matches any run of characters, <code>_</code> one character</td>
+</tr>
+<tr>
+<td><code>IN (…)</code></td>
+<td>Equal to one of the values</td>
+</tr>
+<tr>
+<td><code>BETWEEN a AND b</code></td>
+<td><code>&gt;= a AND &lt;= b</code></td>
+</tr>
+<tr>
+<td><code>IS NULL</code>, <code>IS NOT NULL</code></td>
+<td>Whether the value is missing</td>
+</tr>
+<tr>
+<td><code>AND OR NOT</code></td>
+<td>Logic</td>
+</tr>
+</tbody>
+</table>
+<p>Rules shared by all of them:</p>
+<ul>
+<li><strong>Comparing numbers and text.</strong> A number and text that reads as a number compare as numbers
+  (<code>'12' = 12</code> is true). Two texts compare as text, ignoring letter case, even when both read
+  as numbers (<code>name = 'paris'</code> matches <code>Paris</code>; <code>'10' &lt; '9'</code>; <code>LIKE</code> ignores case too).</li>
+<li><strong>Comparing dates.</strong> A date or date-time field compares with text that is a full ISO 8601
+  date (<code>issued &gt;= '2026-01-01'</code>, <code>seen &lt; '2026-03-05T08:00Z'</code>) as a date. A date is its
+  midnight, so <code>seen = '2026-03-05'</code> matches midnight only: use a range for the whole day.
+  Date-times with different offsets compare by instant, and one without a zone as if it were
+  UTC; a date is its UTC midnight, so <code>2026-03-05T01:00+02:00</code> (2026-03-04 at 23:00 UTC) falls
+  before <code>'2026-03-05'</code>. Converting that date-time into a date field keeps the day it shows,
+  2026-03-05. Text that isn't a full date (<code>'2026'</code>) compares as text, against the date's ISO text.
+  A date compares only with text or another date: against a number (<code>issued &gt;= 20260101</code>,
+  <code>issued &gt; year</code>, arithmetic) it's an error, so put the date in quotes, as <code>YYYY-MM-DD</code>. A
+  date written without dashes in quotes (<code>issued &gt;= '20260101'</code>) is an error too; one that
+  comes from a function or a text field (<code>coalesce('20260101')</code>, a <code>YYYYMMDD</code> column) compares
+  as text, so write dates with dashes. Use <code>||</code> to join text.
+  Arithmetic on a date is an error for now, also on one reached through <code>coalesce</code>, <code>nullif</code>,
+  <code>if</code> or <code>CASE</code> (<code>coalesce(issued) + 1</code>), and so are the number functions (<code>abs</code>, <code>round</code>,
+  <code>min</code>, …) given a date.</li>
+<li><strong>Arithmetic</strong> reads text as a number when it is one (<code>'12' + 1</code> is 13). <code>+</code> joins text that
+  isn't (<code>name + ' km'</code>); <code>-</code>, <code>*</code>, <code>/</code> on such text give null.</li>
+<li><strong>Nulls.</strong> Arithmetic with a null gives null. A comparison with a null is <em>unknown</em>: it
+  matches neither <code>pop &gt; 100</code> nor <code>NOT pop &gt; 100</code>; <code>IS NULL</code> tests for it. <code>AND</code> is false when
+  either side is false and <code>OR</code> true when either side is true, whatever the other side is.</li>
+<li><strong>Errors give null</strong>: a division by zero, the square root of a negative number, the logarithm
+  of zero or a negative number, a result too large to represent, a value that isn't a finite
+  number, text that isn't a number in <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code> or <code>^</code> or as a number argument, a clamp
+  whose low bound is above its high bound. Where the result is stored (Calculate Field,
+  calculation attribute rules), a notice says how many rows an error made null, which error,
+  and the first three of those rows.</li>
+<li><strong><code>IN</code></strong> compares with each value as <code>=</code> does; a <code>NULL</code> in the list matches nothing, so
+  <code>x NOT IN (1, NULL)</code> is true for 2.</li>
+<li><strong>As a condition</strong>, a value that isn't true or false counts as true when it is a non-zero
+  number or non-empty text.</li>
+</ul>
+<h2 id="functions">Functions<a class="headerlink" href="#functions" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>if(condition, a[, b])</code></td>
+<td><code>a</code> when the condition is true, otherwise <code>b</code> (or null)</td>
+</tr>
+<tr>
+<td><code>coalesce(a, b, …)</code></td>
+<td>The first value that isn't null</td>
+</tr>
+<tr>
+<td><code>nullif(a, b)</code></td>
+<td>Null when <code>a</code> equals <code>b</code>, otherwise <code>a</code></td>
+</tr>
+<tr>
+<td><code>abs(x)</code></td>
+<td>Absolute value</td>
+</tr>
+<tr>
+<td><code>round(x[, places])</code></td>
+<td>Rounded half away from zero to <code>places</code> decimals (0 by default; negative rounds to tens, hundreds…)</td>
+</tr>
+<tr>
+<td><code>floor(x)</code>, <code>ceil(x)</code></td>
+<td>Rounded down, up</td>
+</tr>
+<tr>
+<td><code>sqrt(x)</code>, <code>exp(x)</code>, <code>ln(x)</code>, <code>log10(x)</code></td>
+<td>Square root, eˣ, natural and base-10 logarithm; null for a negative number (<code>sqrt</code>), when too large to represent (<code>exp</code>), for zero or a negative number (<code>ln</code>, <code>log10</code>)</td>
+</tr>
+<tr>
+<td><code>pi()</code></td>
+<td>π</td>
+</tr>
+<tr>
+<td><code>min(a, b, …)</code>, <code>max(a, b, …)</code></td>
+<td>The smallest, largest number; values that aren't numbers are skipped</td>
+</tr>
+<tr>
+<td><code>clamp(low, x, high)</code></td>
+<td><code>x</code> kept within <code>low</code>…<code>high</code>; null when <code>low</code> is above <code>high</code></td>
+</tr>
+<tr>
+<td><code>scale_linear(x, d0, d1, r0, r1)</code></td>
+<td><code>x</code> mapped from the domain <code>d0</code>…<code>d1</code> to the range <code>r0</code>…<code>r1</code>, clamped to the domain</td>
+</tr>
+<tr>
+<td><code>scale_exp(x, d0, d1, r0, r1, exponent)</code></td>
+<td>As <code>scale_linear</code>, along a curve: 0.5 grows fast then slowly, 2 slowly then fast; null with a negative exponent at the domain's start</td>
+</tr>
+<tr>
+<td><code>to_string(x)</code></td>
+<td><code>x</code> as text</td>
+</tr>
+<tr>
+<td><code>to_int(x)</code>, <code>to_real(x)</code></td>
+<td><code>x</code> as a whole number (cut toward zero), as a decimal number; null if it isn't a number</td>
+</tr>
+<tr>
+<td><code>length(s)</code></td>
+<td>Number of characters</td>
+</tr>
+<tr>
+<td><code>upper(s)</code>, <code>lower(s)</code>, <code>trim(s)</code></td>
+<td>Upper case, lower case, without surrounding spaces</td>
+</tr>
+<tr>
+<td><code>substr(s, start[, length])</code></td>
+<td>Part of <code>s</code> from character <code>start</code> (1 is the first; negative counts from the end); a negative length leaves that many characters off the end</td>
+</tr>
+<tr>
+<td><code>left(s, n)</code>, <code>right(s, n)</code></td>
+<td>The first, last <code>n</code> characters</td>
+</tr>
+<tr>
+<td><code>replace(s, find, with)</code></td>
+<td>Every <code>find</code> in <code>s</code> replaced by <code>with</code></td>
+</tr>
+<tr>
+<td><code>concat(a, b, …)</code></td>
+<td>The values joined as text, nulls skipped</td>
+</tr>
+<tr>
+<td><code>color_rgb(r, g, b)</code>, <code>color_rgba(r, g, b, a)</code></td>
+<td>A colour as the text <code>'r,g,b'</code> or <code>'r,g,b,a'</code>, each channel 0–255</td>
+</tr>
+<tr>
+<td><code>area([unit])</code></td>
+<td>A polygon's area in <code>'m2'</code> (the default), <code>'km2'</code>, <code>'ha'</code>, <code>'ac'</code>, <code>'ft2'</code> or <code>'mi2'</code></td>
+</tr>
+<tr>
+<td><code>perimeter([unit])</code></td>
+<td>The length of a polygon's rings in <code>'m'</code> (the default), <code>'km'</code>, <code>'ft'</code> or <code>'mi'</code></td>
+</tr>
+<tr>
+<td><code>line_length([unit])</code></td>
+<td>A line's length, in the same units as <code>perimeter</code></td>
+</tr>
+</tbody>
+</table>
+<p>Areas and lengths are measured on the WGS 84 ellipsoid, as
+<a href="../editing/">Calculate Geometry</a> in the attribute table measures them, whatever
+the layer's coordinate system (with the same
+<a href="../analysis/#geoprocessing-tools">exception</a> for a ring winding around a pole; a ring with a
+full-turn edge, such as a globe-wide band, counts its whole parallels there too). On a feature with no geometry, or coordinates that aren't
+longitudes and latitudes, they are null. Measuring another kind of layer (<code>$area</code> on lines), or a
+unit that isn't one of those, is an error.
+An area expression is also refused if the layer contains a ring through both poles
+whose winding exceeds one whole surface. The error counts the affected rings and features;
+it does not store an impossible area or silently replace it with null. Perimeter expressions,
+ordinary polar caps and whole-world rectangles still work. Attribute rules check only the edited rows, so an unrelated ambiguous feature does not block a clean-row edit. Geometry edits that would invalidate a saved area filter, symbol or label expression are refused and rolled back.</p>
+<p>Saved display expressions are checked against the layer’s fields separately from current area values. When an opened project or refreshed layer contains an ambiguous area, the affected features’ area values are unavailable and a counted notice explains this; the expressions are retained and clean features still evaluate normally. Attribute-only edits can retain that existing geometry; new or changed geometry must pass the display check. Area constraints also guard archive restoration. An unrelated field deletion does not discard a valid area expression or rule, and source repair still checks its fields. Unique Values validates the rows kept by the definition query. Streamed display expressions report affected features once per installed window, with a count scoped to the decoded window. Interactive streamed area queries retain clean matches and report unavailable areas among decoded features, including rows their query omits. Full-resolution streamed exports still stop at the first ambiguous decoded chunk and state the scope of that count.</p>
+<p>Report filters are retained when a report is imported or fitted to another layer with the
+required fields. Building a report whose filter uses an ambiguous area returns a counted error
+instead of dropping the filter and listing every record.</p>
+<p>Live expression editors check fields and syntax while typing, so a retained area clause does
+not claim that clean features have lost their labels. <strong>Check</strong> and <strong>Apply</strong> still validate
+the data and report an ambiguous area.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<p>A number too large to represent (<code>1e999</code>) is an error. An expression is at most 10,000 characters and nests at most 64 levels: each parenthesis,
+function call, <code>NOT</code>, sign before something other than a number, <code>^</code> and <code>CASE</code> counts (a
+<code>CASE</code> two). One chain of <code>AND</code>, <code>OR</code>, <code>||</code>, <code>+</code>/<code>-</code> or <code>*</code>/<code>/</code>/<code>%</code>, and the arms of one
+<code>CASE</code>, take at most 256 terms; a function at most 32 arguments; an <code>IN</code> list as many as fit.
+Text an expression makes is cut at 64 KiB, and a <code>LIKE</code> pattern longer than 10,000 characters
+matches nothing. A <code>LIKE</code> that would take more than about 16 million steps to match (a very long
+text against a pattern of many <code>%</code>s) is unknown.</p>
+<h2 id="calculate-field">Calculate Field<a class="headerlink" href="#calculate-field" title="Permanent link">&para;</a></h2>
+<p>Calculate Field fills an existing field; it does not create one. If the target field is missing,
+the error points to <strong>Add Field</strong> (<code>edit.addField</code>): create the field first, then calculate it.</p>
+<p>As the expression is typed, a list under the cursor suggests what can go there: the fields
+(quoted when their name needs it: <code>"Pop Est"</code>), the functions, the variables and the keywords
+that start with what's typed, each with its help beside (a function's signature, description
+and example; a field's type). Ctrl+Space opens it with nothing typed (on macOS, where Ctrl+Space
+may switch the input source, type the first letter instead). ↑/↓ move through it, Page Up and
+Page Down scroll a help longer than its box, Enter or Tab take the highlighted item (Enter
+doesn't calculate while the list is open) and Escape closes it. With a screen reader, each item
+the highlight moves to is read with a short form of its help. Inside a quoted field name
+(<code>"Pop</code>) only fields are suggested. Inside a text compared
+with a text, date or date-time field (<code>name = 'Pa</code>, <code>name LIKE '</code>, <code>name IN ('Lima', '</code>), the list
+suggests that field's values that start with what's typed, and the one taken is written with its
+quotes (<code>'Paris'</code>, a <code>'</code> in it doubled), over the closing quote. Where a value goes with nothing
+typed (<code>pop &gt;</code>, <code>name IN ('Lima',</code>), Ctrl+Space lists the field's values first, numbers as they
+are. No null, true or false is suggested (use <code>IS NULL</code>, <code>TRUE</code>, <code>FALSE</code>), nor a value longer than
+100 characters, nor after <code>LIKE</code> a value with <code>%</code> or <code>_</code> (which would match others too), and at most
+50 values show at a time: typing narrows them. The values are read from
+up to 10,000 of the layer's features, evenly spread, so a value few features hold may be missing; a
+streamed layer's come from the features read for the view. The value's help says so when it's
+either. A function taken from the list comes with its brackets, the cursor inside them (after
+them when it takes no arguments).
+While the list is open the expression isn't checked: <code>pop_</code>, with <code>pop_est</code> suggested, is a word
+still being chosen. It is checked once the list closes (an item taken, Escape, the cursor moved
+away, the box left, or nothing matching what's typed), and its error shown then if it's still
+invalid (<code>pop_x</code>: no field named 'pop_x'). Once it reads, a line under the box previews what the
+expression gives in the first three selected rows, or the first three rows when none is selected,
+as the chosen field holds it and the attribute table shows it, with what writing it loses:
+<code>Preview: 2 (fraction dropped) · &lt;Null&gt; (a division by zero) · 6</code>. Only those rows are evaluated,
+and nothing changes until <strong>Calculate</strong> is clicked. On a layer, each previewed row also runs the
+layer's calculation rules and checks (domains, allowed combinations of values, constraint rules) as
+Calculate would. A calculation rule that writes the chosen field overwrites Calculate's result, so
+the preview shows the rule's result, as the field holds it, with what writing that loses (the later
+of two rules wins; what Calculate's own result lost isn't shown then, though Calculate says it; a
+rule that no longer reads is skipped, as Calculate skips it and says so). A
+row the checks would refuse says so in Calculate's words:
+<code>Preview: 15 · 30 · 45 (refused: 45 isn't allowed in v (its domain))</code>. Calculate refuses the whole
+edit when any of its rows is refused, so rows the preview doesn't show can still refuse it. An area
+the edit reads that is ambiguous refuses it too, and the preview doesn't say so, even for a row it
+shows.</p>
+<p>A <code>(</code> typed closes itself, the cursor inside, unless text follows it or it's in a text or a field
+name; so does a <code>'</code> or <code>"</code> where a value can start (at the start, after a space, <code>(</code>, <code>,</code> or an
+operator). A <code>)</code> typed before a <code>)</code> steps over it, as does a quote typed before the one that ends
+its text or name, and Backspace in an empty <code>()</code>, <code>''</code> or <code>""</code> deletes both. Pasting adds nothing.</p>
+<p>Inside a function's brackets, its signature floats by the cursor while no list is open, with the
+argument being typed marked (<code>round(x[, places])</code>) and what the function gives. A list that
+opens hides it, and it comes back when the list closes; Escape with no list open closes it until
+the cursor leaves that call.</p>
+<p>The same list, signature and closing brackets help in the other one-line expression boxes: the
+<strong>By Expression</strong> boxes of a layer's symbol and of a label class, Unique Values' <strong>Expression</strong>,
+a report's <strong>Where</strong>, an attribute rule's expression and the ribbon's <strong>Display Filters</strong> box
+(Style › Drawing Effects). Apart from the rule's, which <strong>Add</strong> applies, and the display filter's,
+which <strong>Set Filter</strong> applies, those boxes apply what's written when they lose focus, and a click
+in the list keeps the focus, so a field taken from it isn't applied half written; while the list
+is open Escape closes it, not the box nor the Display Filters menu.</p>
+<p>Select By Attributes also has a <strong>Values</strong> menu beside the field buttons. It lists the distinct
+values of the field last clicked, or the one a value typed at the cursor would be compared with
+(<code>continent =</code> lists <code>continent</code>), in the same list. Choosing a value adds what the clause takes
+there, so it still reads: the comparison (<code>continent = 'Asia'</code>, the field in double quotes when its
+name needs them, a <code>'</code> in the value doubled) where none is open, or what follows a field button
+just clicked (<code>continent</code> becomes <code>continent = 'Asia'</code>); only the value after <code>=</code>, <code>&lt;&gt;</code>, <code>&lt;</code>, <code>&gt;</code>,
+<code>&lt;=</code>, <code>&gt;=</code>, <code>LIKE</code>, <code>ILIKE</code> (whatever is compared, <code>upper(name) = 'PARIS'</code> too), in a list
+(<code>IN ('Asia', 'Africa')</code>, closed for you) or after <code>BETWEEN</code> (which takes the value for both ends,
+to edit); a list of one after <code>IN</code>; and in place of a text begun and left open. When the field
+came from the cursor, the value goes where the cursor was and the rest of the clause is kept
+(<code>continent = ▮ AND pop_est &gt; 1</code>). After <code>LIKE</code> a value with a <code>%</code> or <code>_</code> isn't added, as the
+suggestions leave it out: it would match more than itself, and the box says to use <code>=</code>. Nor is
+a value that would take the clause past its longest length. The values are read as the
+suggestions' are, once when the list is opened and kept while it stays open, and the help says
+when they come from a sample of the layer or, for a streamed layer, from the features read for the
+view, and how many features have a value not listed (longer than 100 characters, with a
+line break or other control character, or a number too large to write in full). True and false are listed as <code>TRUE</code> and <code>FALSE</code>,
+and a value inside a bracket where one goes is the value alone (<code>continent = ('Asia')</code>), each
+bracket left open closed after it. A field with nothing to list (all null, or only values not
+listed) says so under the buttons.</p>
+<p>They help too in the clause boxes of several lines: Select By Attributes' <strong>Where</strong>, the Layer
+Properties <strong>Query</strong> tab and a label class's SQL query. There the list shows under the cursor's
+line and the signature over the line of its call. While the list is open, Enter takes its item
+rather than break the line or apply the clause, and Escape closes it, not the dialog. In the Query
+tab, Escape with the list or a signature shown closes that and keeps the clause typed; the next
+Escape drops the clause.</p>
+<p>A number goes into a number field as it is: a decimal field keeps every digit of <code>1 / 3</code> (a
+whole number past 2^53 becomes the nearest decimal, as a decimal field holds it). A whole-number
+field holds whole numbers, so a decimal result, or text written as one, loses its fraction toward
+zero (<code>2.7</code> is 2, <code>-2.7</code> is -2), and one past the 64-bit integer range, or not a number (NaN), is
+left empty. Calculate Field, and a calculation attribute rule on each edit it applies to, says how
+many results lost their fraction, how many were past the range and how many weren't numbers. Text
+that doesn't read as a number at all (<code>n/a</code>) is left empty too, for now without a notice. A
+number into a text field is written as KHGIS shows it, to six decimal places.</p>
+<p><strong>Compare codes with different spellings.</strong> With zoning codes in the <code>current</code> and <code>proposed</code>
+fields of the same parcel layer, add a <strong>Text</strong> field named <code>changed</code> and turn editing on.
+Use this expression in <strong>Calculate Field</strong> for <code>changed</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="k">CASE</span>
+<span class="w">  </span><span class="k">WHEN</span><span class="w"> </span><span class="k">current</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">OR</span><span class="w"> </span><span class="n">proposed</span><span class="w"> </span><span class="k">IS</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="s1">'Unknown'</span>
+<span class="w">  </span><span class="k">WHEN</span><span class="w"> </span><span class="k">replace</span><span class="p">(</span><span class="k">current</span><span class="p">,</span><span class="w"> </span><span class="s1">'-'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">replace</span><span class="p">(</span><span class="n">proposed</span><span class="p">,</span><span class="w"> </span><span class="s1">'-'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="w"> </span><span class="k">THEN</span><span class="w"> </span><span class="s1">'No'</span>
+<span class="w">  </span><span class="k">ELSE</span><span class="w"> </span><span class="s1">'Yes'</span>
+<span class="k">END</span>
+</code></pre></div>
+<p>Here <code>N-1</code> and <code>N1</code> both compare as <code>N1</code>, while <code>N-1</code> and <code>N2</code> give <code>Yes</code>.
+Strip hyphens only when they have no meaning in the coding schemes. Select <code>changed = 'Yes'</code>
+to find parcels with a different proposed code.</p>
+<p>Calculate Field also takes the forms its earlier calculator took: a field name with spaces
+written bare (<code>Pop Est * 2</code>) still works when the text isn't a valid expression, and on a layer
+with a field named <code>true</code>, <code>false</code> or <code>null</code> such forms keep reading it as the field (in other
+expressions, quote it: <code>"null"</code>). Text that starts and ends with a quote but holds more quotes
+now reads as an expression: <code>'it''s'</code> is <em>it's</em> and <code>'a' || 'b'</code> is <em>ab</em>, where both were taken
+as the text between the outer quotes.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../analysis/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Analysis">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Analysis
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../loss-codes/" class="md-footer__link md-footer__link--next" aria-label="Next: Data loss codes">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Data loss codes
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>

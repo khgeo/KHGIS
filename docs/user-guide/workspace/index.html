@@ -1,0 +1,2609 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A fast, free and open-source GIS in pure Rust for mapping, analyzing and sharing geospatial data, on the desktop and in the browser">
+      
+      
+        <meta name="author" content="khgeo">
+      
+      
+        <link rel="canonical" href="https://khgeo.github.io/KHGIS/docs/user-guide/workspace/">
+      
+      
+      
+      
+        <link rel="prev" href="../sharing/">
+      
+      
+        <link rel="next" href="../field-work/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/khgis-icon.svg">
+      <meta name="generator" content="zensical-0.1.6">
+    
+    
+      
+        <title>Workspace - KHGIS</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.66234c7e.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KHGIS" class="md-header__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KHGIS
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Workspace
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6m0 10H7c-2.21 0-4-1.79-4-4s1.79-4 4-4h10c2.21 0 4 1.79 4 4s-1.79 4-4 4M7 9c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="None" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M17 7H7a5 5 0 0 0-5 5 5 5 0 0 0 5 5h10a5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 8a3 3 0 0 1-3-3 3 3 0 0 1 3-3 3 3 0 0 1 3 3 3 3 0 0 1-3 3"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KHGIS" class="md-nav__button md-logo" aria-label="KHGIS" data-md-component="logo">
+      
+  <img src="../../assets/khgis-logo.svg" alt="KHGIS">
+
+    </a>
+    KHGIS
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/khgeo/KHGIS" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    khgeo/KHGIS
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../videos/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Video Tutorials
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://khgeo.github.io/KHGIS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web App
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User Guide
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User Guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../web-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Web Data
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data-formats/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Supported Data Formats
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../shapefile-encoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Shapefile DBF language drivers
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../maps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maps and Basemaps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cartography/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cartography
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../editing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Analysis
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../expressions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Expressions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../loss-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Data loss codes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../layouts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Layouts and Reports
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sharing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sharing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Workspace
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Projects
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Projects">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#autosave-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Autosave and recovery
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Session log
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#geolibre-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        GeoLibre projects
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qgis-projects-and-styles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        QGIS projects and styles
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layers-pane-terminology" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layers pane terminology
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#panes-and-command-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panes and command search
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keyboard-shortcuts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Keyboard shortcuts
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#views-and-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Views and tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../field-work/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Field Work
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../assistant/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  AI Assistant
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  QGIS layout and QGIS plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../comparison/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Comparison
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_7">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Comparison
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/geolibre/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and GeoLibre
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../comparison/qgis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  KHGIS and QGIS
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Command Line
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Python
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP Server
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Plugins
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../themes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Themes
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://jgregoriorincon.github.io/30DayMapChallenge-2026/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  30DayMapChallenge
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../i18n/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Languages
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../maintaining/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Maintaining
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acknowledgements/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acknowledgements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  How to Cite
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../sponsor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Sponsor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../privacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Privacy
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/khgeo/KHGIS/issues" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Report Issues
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Projects
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Projects">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#autosave-and-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Autosave and recovery
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#session-log" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Session log
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#geolibre-projects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        GeoLibre projects
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#qgis-projects-and-styles" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        QGIS projects and styles
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layers-pane-terminology" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Layers pane terminology
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#panes-and-command-search" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Panes and command search
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keyboard-shortcuts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Keyboard shortcuts
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#views-and-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Views and tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="workspace">Workspace<a class="headerlink" href="#workspace" title="Permanent link">&para;</a></h1>
+<p>Tools for working across maps and views, and for setting up the app the way you like it.</p>
+<h2 id="projects">Projects<a class="headerlink" href="#projects" title="Permanent link">&para;</a></h2>
+<p><strong>Project › New</strong>, <strong>Open</strong>, <strong>Save</strong> and <strong>Save As</strong> manage <code>.rgis</code> project files; older
+<code>.rgisx</code> projects still open. A project keeps its maps, layers, styles, layouts, tables, tasks,
+models and other project items together. In-memory feature data is saved in the project;
+streamed layers reopen their sources, and file-backed rasters reopen their files. Keep those
+sources accessible when moving a project. See <a href="../data/#project-items">Project items</a> for
+templates, packages and files for individual items.</p>
+<p>A project file holds the features of every layer loaded whole (GeoJSON, KML/KMZ, GPX, and
+Shapefiles of up to 100,000 features), so a project of many such layers grows large. How large a
+project can be saved and opened follows the computer's memory: on the desktop, as much as a
+quarter of it holds open (about 800 MiB of project for every 16 GB), from 512 MiB up to 4 GiB; in
+the web app and a 32-bit build, 512 MiB. Save refuses a project past it, rather than writing one that can't be opened
+again, and Open refuses a larger file, saying its size, the limit, and how much memory a computer
+needs to open it. A project saved on a
+computer with more memory may need one like it to open. A project package (<code>.rgispkg</code>) holds
+at most 1 GiB once unzipped (256 MiB in the web app), its project and its files together, as zip
+archives do here; the package file itself is smaller. <code>gp.env</code> reports the limit as
+<code>projectBytes</code>. A GeoPackage, FlatGeobuf, GeoParquet or Shapefile of more than 100,000 features
+(or any, added with <code>"stream": true</code>) is read in place and stays out of the project file; a
+smaller one is loaded whole.</p>
+<p>A layer kept in the project is saved in the coordinate system it is held in: a layer read from a
+file in its own system (a UTM Shapefile, say) keeps that system and its coordinates to the last
+digit, and opens again held as it was, drawn, edited and exported as before. Layer files, map
+files, project and map packages, autosave and recovery keep them too; a mobile map package that
+simplifies its layers does so in longitude/latitude and saves them there. Such a project, map or layer
+file needs this version or a later one: an older release refuses it, naming
+<code>native-coordinates</code>, rather than read its coordinates as longitude/latitude. Layers in
+longitude/latitude are saved as before and don't need it.</p>
+<p><strong>Open</strong> also accepts a project package (<code>.rgispkg</code>), as do drag-and-drop and the desktop
+command line. A package opens as a new, unsaved project; Save writes a plain <code>.rgis</code> file.
+Opening or creating a project clears undo history; saving does not.</p>
+<p>A project, package, template, map, layer or style file, or a field package brought back, received
+from the internet reaches only the internet: one opened by its web address (<code>?project=</code>), or given
+as text by the AI Assistant, MCP or a plugin. An address it names on this computer or the local network isn't read. A file you
+open from your own disk reaches your own servers as before. Either way, opening a file that names
+such addresses says how many, and names the first three. One that something received from the
+internet named earlier in the session stays held, and the notice says so.</p>
+<p>This version already reads format 2, a newer <code>.rgis</code> format
+(<a href="https://github.com/khgeo/KHGIS/issues/1853">#1853</a>), when the file needs nothing this
+version lacks, and saves it in the format it writes today. A project, package, template, map,
+layer or layout file that needs something this version can't read (what it lists under <code>requires</code>) is
+refused, naming what it needs, rather than opened without it; one of a newer format still asks
+you to update KHGIS.</p>
+<p>A <code>•</code> after the project's name in the title bar means it has unsaved changes. Undoing or redoing
+back to the state you last saved clears it. Before the desktop app discards unsaved changes, it
+asks <strong>Save changes to…?</strong> That happens when you quit or close the window, and when New, Open, the
+World Atlas sample, a template or a project dropped on the window would replace the project:</p>
+<ul>
+<li><strong>Save</strong> saves first and then goes on. A project that was never saved asks where to write it.
+  If you cancel that, or the save fails, nothing is discarded.</li>
+<li><strong>Don't Save</strong> goes on without saving.</li>
+<li><strong>Cancel</strong> (or Escape) goes back to the project.</li>
+</ul>
+<p>Commands don't ask: <code>project.new</code>, <code>project.open</code> and the rest replace the project as they always
+have when a script, a task, the AI Assistant, the command line or an attached agent runs them.
+The browser app asks too when New, Open, the sample or a template would replace the project; its
+<strong>Save</strong> downloads the project (under the name you last saved or opened it as) and then goes on,
+and leaving the page warns about unsaved changes. On macOS,
+<strong>Quit KHGIS</strong> (⌘Q) and the Dock's <strong>Quit</strong> don't ask yet either. With autosave on (the
+default), KHGIS keeps your changes as a <a href="#autosave-and-recovery">recovery copy</a> and offers them
+back the next time it starts; with autosave off, they are lost, so save before you quit.</p>
+<p>Removing layers from the interface (<strong>Layer › Remove Layer</strong>, the Layers panel's Remove button,
+its right-click <strong>Remove</strong>, or Delete in the layer list) asks <strong>Remove the layer …?</strong> first.
+Removing takes the layer out of the project, not its file, and Undo brings it back. Tick
+<strong>Don't ask again</strong> to remove at once from then on, and <strong>Settings › Ask Before Removing Layers</strong>
+to be asked again (<code>ui.confirmRemoveLayer {"ask": true}</code>). Scripts and tools never ask.</p>
+<p>Saving removes recognized credentials from supported layer and video addresses and from
+recognized task, model, notebook and history parameters. Notices count detected removals and
+content that could not be checked. Unrecognized credentials can remain in addresses without a
+notice. Diagnostic logging uses a broader sensitive-name list: a parameter named <code>auth</code> or
+<code>jwt</code> may be hidden in a diagnostic message while remaining in a saved address. Inspect
+shared addresses when a service uses names outside the recognized saved-credential rules.
+The open session keeps its credentials, but a saved workflow or protected source may
+need them again when reopened. User notes, feature data and opaque content are preserved.
+Review addresses and preserved content before sharing a file; see
+<a href="https://github.com/khgeo/KHGIS/blob/main/SECURITY.md#sharing-projects-and-generated-items">Sharing projects and generated items</a>
+for the supported scope.
+A cloud-optimised GeoTIFF's look in its address (<code>#bands=…</code>, <code>#range=…</code>, <code>#dequantize=aef</code>, a data
+cube's fixed range too) is saved; any other <code>#</code> part isn't.</p>
+<h3 id="autosave-and-recovery">Autosave and recovery<a class="headerlink" href="#autosave-and-recovery" title="Permanent link">&para;</a></h3>
+<p>The desktop app keeps a recovery copy of unsaved work. While the project has changes that aren't
+saved, it writes a copy every few minutes (5 by default), and only when something changed since
+the last one. Choose how often, or turn it off, in <strong>Settings › Autosave</strong>
+(<code>ui.autosave={"minutes": 10}</code>; <code>0</code> is off). The copy is written in the background, so a large
+project doesn't hold up the app. It removes recognized layer credentials, as a saved project
+does. It is kept in the <code>recovery</code> folder of the app's
+<a href="../../installation/#settings-data-and-cache-folders">data folder</a>, not beside your project.
+Saving, opening or starting another project, and choosing <strong>Don't Save</strong> when you quit remove it.</p>
+<p>The web app keeps one too, in the browser's own storage for the site (IndexedDB), one copy for
+each open tab, at the same interval. A copy is offered when KHGIS next opens after its tab was
+closed, reloaded or crashed with the work unsaved; the copy of a tab still open elsewhere is not.
+It stays in that browser on that computer only, so a project worth keeping is still saved (or a
+layer exported) to a file. It isn't kept inside another page (<code>?embed</code>) or in a shared preview,
+nor where the browser allows a site no storage (some private windows).</p>
+<p>If KHGIS crashes, is closed by the system or loses power, the next launch asks <strong>Recover unsaved
+work?</strong> and says how old the copy is.</p>
+<ul>
+<li><strong>Recover</strong> opens the work unsaved, under its file's name, so <strong>Save</strong> writes it back to that
+  file. KHGIS warns you if the file was changed after the copy was made. A project that was never
+  saved stays untitled, and <strong>Save</strong> asks where to write it.</li>
+<li><strong>Discard</strong> deletes the copy.</li>
+<li><strong>Later</strong> keeps the copy for the next launch.</li>
+</ul>
+<p>If KHGIS crashes again before you decide, neither copy replaces the other. Up to five are kept
+and offered newest first, one per launch once you recover one. Recovering never replaces a project
+that has unsaved changes of its own: save it first.</p>
+<p>The same choices are commands: <code>ui.recover</code> opens the copy, and <code>ui.recover={"discard": true}</code>
+deletes it. <code>ui.autosave</code> reports the interval and any copy waiting.</p>
+<p>Quitting asks about unsaved changes first (see <a href="#projects">Projects</a>). If KHGIS is quit without
+that answer (on macOS, <strong>Quit</strong> doesn't ask yet), it keeps a last copy of the work instead, and
+the next launch offers it back, saying KHGIS was quit without saving. With autosave off, nothing
+is kept. A second copy of KHGIS running alongside the first doesn't autosave, so it can't
+replace the first one's copy; it says so as it starts. Nor does KHGIS autosave when its settings
+folder can't lock files (some network or synced folders), where it can't tell a second copy apart.
+The browser app doesn't autosave yet; it warns before you leave a page with unsaved changes.</p>
+<h3 id="session-log">Session log<a class="headerlink" href="#session-log" title="Permanent link">&para;</a></h3>
+<p>KHGIS keeps a <strong>log</strong> of the commands run in the session: what was done, when, with what, and
+whether it worked. It is an audit trail of the session, for reviewing work or recalling what was
+run; it runs nothing again by itself, but an entry can be copied back as a Script pane line. Every
+front end goes into it alike: the app, scripts, the AI Assistant, the command line, Python and MCP.</p>
+<p>In the app, the <strong>History</strong> pane has three tabs: <strong>Tool runs</strong>, the tools run on the project (saved
+with it, and each can run again); <strong>This project</strong>, the session log's entries for the project open
+now (two projects of the same name are told apart); and <strong>Session log</strong>, which shows the whole
+session's log newest first: each command with whether it worked, when it started (UTC) and in which
+project, how long it took, its error and its parameters (on one line; all of them on hover). It
+lists the newest 200 that match and says how many there are; type part of a command's id (<code>layer.</code>,
+<code>export</code>) to filter, or tick <strong>Failed only</strong>.</p>
+<p>A right-click on an entry offers <strong>Copy Parameters</strong> and <strong>Copy Command</strong>, the entry as a line for
+the Script pane (<code>gp.run {"tool":"buffer","params":{"input":"Cities","distance":10}}</code>; undo and redo as themselves). A script run offers
+<strong>Copy Script</strong> and <strong>Open in Script Pane</strong> instead, which puts the script in the Script pane in
+place of its own (Ctrl+Z, ⌘+Z on a Mac, brings that back; not while the pane runs one). Where the
+log cut an entry's parameters short or took secrets out of them, copying its command or its
+parameters says so, as it may not run as it ran, and its script can be neither copied nor opened:
+it would run only in part. <strong>Save Log As…</strong> writes the whole log as CSV or JSON Lines, as the
+name's extension says (CSV without one; in the browser it is downloaded as CSV, and the download
+isn't itself an entry in the log, as a saved file is). <strong>Clear Log</strong> empties it and
+<strong>Log Commands</strong> turns it off or on.</p>
+<ul>
+<li><strong>What goes in:</strong> each command that changes the project, and each that names a file, folder,
+  address or connection, reads included (an export, a download, a save, opening a file), plus
+  undo and redo, with the step they took back or brought back. Reading and looking around within
+  the project (listing layers, describing a tool, reading features, moving the view) is left
+  out. A command run by another (a script's lines, a model's steps) is inside its parent's
+  entry. A plugin can't empty the log or turn it off, and reading it (<code>project.log</code>) takes the
+  file permission, since it names the files and addresses the user's commands used.</li>
+<li><strong>Each entry:</strong> <code>at</code> (when it started, in milliseconds since 1970, UTC; for a plugin's command
+  that waited for its downloads, when its last run started), <code>command</code>, <code>params</code>, <code>ok</code>, <code>error</code>
+  when it failed, <code>millis</code>, how long it took, <code>project</code>, the name of the project open when it ran
+  (the one it opened, for a command that opens one), and <code>partial</code>, true when its parameters were
+  cut short or had secrets taken out, and, for what a session plugin's program asked
+  for between the plugin's commands, <code>plugin</code>, that plugin's id (left out of <code>project.log</code> and
+  JSON Lines for other entries; an empty cell in CSV). Such a request's inputs belong to its own
+  entry, even when the next command answers it. New entries also carry
+  <code>rustgis_version</code>, the version that executed the command, and <code>inputs</code>, the local files actually
+  opened by its readers (including sidecars and a script's child commands). SQLite journal/WAL
+  companions and a DuckDB database's <code>.wal</code> present at read time are included too. Each fingerprint has
+  an absolute <code>path</code>, <code>size</code> in bytes, <code>modified_ns</code> (nanoseconds since 1970 UTC, as text), and
+  <code>sha256</code> when cheaply available. KHGIS reuses existing digests or hashes buffers already in
+  memory up to 8 MiB; it never rereads a large input just for the log. Streamed, random-access
+  and larger inputs have <code>sha256: null</code> and a <code>hash_unavailable</code> reason: compare their size and
+  modified time instead, which cannot prove identical content. Unavailable size or modified time
+  is <code>null</code>. Repeated identical observations are combined; different observations of one path
+  can appear separately. Each entry keeps at most 100 fingerprints; <code>inputs_omitted</code> counts
+  those left out (absent or zero when none), and a notice reports the omission. Joined steps
+  share this limit and update one omission notice with the cumulative count. Turning logging off
+  also stops fingerprint collection on background jobs started while it is off. The log captures local reads KHGIS makes; it cannot enumerate files
+  opened internally by another program or include metadata the browser's upload did not supply.
+  GDAL conversions name the original local file, including cache hits; DuckDB conversions name
+  the explicitly supplied local database, when there is one. A later read of a conversion names
+  the original as it was when the conversion was opened, not as it is by then. Conversion caches
+  and temporary GeoPackage copies and reloads of files just exported are excluded. ER Mapper
+  headers include their <code>DataFile</code> beside the header, or, when they name none, GDAL's default
+  (the header's name without <code>.ers</code>) when it is there; observing them never adds a validation
+  requirement to conversion. A folder another program opens (a File Geodatabase read through GDAL)
+  lists the files inside it, up to 1,000 files 8 folders deep and 10,000 files and folders looked at. Where a list can't be complete (a
+  larger folder, a header that couldn't be read, a data file elsewhere or missing, a linked ER Mapper
+  dataset), a fingerprint of that path carries <code>incomplete</code>, saying why, and has no size, time or
+  digest; these marks are kept when an entry's list is cut to 100.
+  Older exported entries lack these optional fields, so their version and inputs are unknown.</li>
+<li><strong>For the session only:</strong> the log is kept in memory, across the projects opened or made in the
+  session, until KHGIS closes or the log is cleared. A saved project, its recovery copy, a
+  package or a template carries none of it, so sharing a project shares no log. Reading, writing
+  out, clearing or switching the log doesn't change the project and is no undo step; undoing a
+  command doesn't take its entry back. Steps that undo takes back as one (a held arrow key
+  nudging an element) are one entry, with the last one's parameters. Each copy of KHGIS (the
+  desktop app, a browser tab, a Python program) keeps its own.</li>
+<li><strong>No secrets:</strong> the parameters lose passwords, keys and tokens as History's Copy as code does, and
+  so does an error's text; a document given as text (a map, a project) or a file's contents in
+  base64 (any text made only of base64's characters, so a long path with no dot too), past 200
+  characters, is kept as its size only (a shorter one is kept, its secrets taken
+  out as any other text's), and an SQL <code>CREATE SECRET</code>'s options as <code>(…)</code>. A secret written
+  as plain words, with no name or address form (a password typed into a note), isn't recognised:
+  look at an exported log before sharing it. Each entry's parameters are clipped to about 4 KB of
+  JSON (a long text is cut, a list keeps its first 100 items), its error to 500 characters and a
+  <code>…</code>, and the log keeps its last 10,000 entries, the oldest dropped first (the pane and an
+  export say how many were dropped, and which: the oldest, or older plugin entries). Plugins' commands take
+  at most 1,000 of those places: past that, a plugin's new entry pushes out an older plugin entry,
+  not one of the user's.</li>
+</ul>
+<p>From scripts: <code>project.log {"since"?, "until"?, "command"?, "failed"?, "limit"?}</code> lists entries,
+newest last (<code>command</code> is an id, or the start of one ending in a dot, <code>layer.</code>; <code>limit</code> is a whole
+number, 100 by default and at most 1,000, with <code>count</code> saying how many match), and
+<code>project.exportLog {"path": "log.csv"}</code> writes it out as CSV (one row an entry, the parameters as a
+JSON column, followed by plugin, project, KHGIS version, inputs as JSON and the count of inputs left out) or JSON Lines (<code>.jsonl</code> or <code>.ndjson</code>), as the path's extension says;
+any other extension (a <code>.json</code>, a project) is refused, whatever <code>format</code> is given.
+<code>project.clearLog</code> empties it (leaving its own entry) and <code>project.logCommands {"on": false}</code> stops
+it (what is there stays).</p>
+<h3 id="geolibre-projects">GeoLibre projects<a class="headerlink" href="#geolibre-projects" title="Permanent link">&para;</a></h3>
+<p><strong>Open</strong> on desktop or <strong>Project › New › GeoLibre Project…</strong> opens a <code>.geolibre</code> or legacy
+<code>.geolibre.json</code> file as a new map in the current project. Existing maps stay in place.
+The same import is available to scripts:</p>
+<div class="highlight"><pre><span></span><code>project.importGeolibre={"path":"watershed.geolibre"}
+project.importGeolibre={"url":"https://example.org/watershed.geolibre"}
+</code></pre></div>
+<p>The command also accepts JSON <code>text</code>, base64 <code>data</code>, and <code>dir</code> for moved local data files.
+An absolute data path is tried first, then its filename under <code>dir</code> (the project's folder by
+default). A desktop project may reference files outside that folder; import projects you trust
+to select those files. Browser imports can use inline GeoJSON and web addresses; local paths need desktop.
+A web app link such as <code>?project=https://example.org/watershed.geolibre</code> imports the same map.
+A GeoLibre project read from the internet (by <code>url</code>, a link, or JSON the AI Assistant, MCP or a
+plugin gives) reaches only the internet, as other <a href="#projects">received projects</a> do.
+This startup link takes precedence over other data/style links so download timing cannot change
+which map receives them.</p>
+<p>The map keeps its view, bookmarks, background, layer visibility and opacity, and supported vector
+styles and field labels. The result includes <code>map</code>, <code>layers</code> and per-layer <code>notes</code>, distinguishing
+approximated presentation from skipped sources. Newer format versions are read as far as possible
+with a note. Unsupported layer kinds and project sections are reported rather than silently lost.</p>
+<p>Colour classes, proportional sizes and the two combined are supported. A combined
+colour-and-size style keeps its classes' colours and sizes each point by its field, by radius as
+GeoLibre does (<strong>Size by</strong> in the Symbology pane); graduated colour class boundaries are
+retained; a proportional size alone uses KHGIS's area scaling. Label halos use KHGIS defaults. Tile overlays draw above feature
+layers, and nested groups become flat folders with inherited visibility and opacity retained.
+Local data paths require a locally opened project or an explicit <code>dir</code>; URL and pasted-text imports cannot read local files without that folder.
+URL data downloaded in the browser fills its reserved layer position when it arrives; wait for
+those downloads before saving. Saving is refused while imported layers are still downloading. Recovery copies retain completed work and omit unfinished layers. A browser import can queue at most 16 whole-file downloads
+(fewer if other downloads are queued, active, or awaiting completion); a larger batch is refused before creating its map.
+Split that project into smaller imports or use the desktop app. Streaming tiles and COGs do
+not consume those download slots. Desktop GeoLibre URL imports wait for each download on the calling thread, which can pause the interface.
+Each request, including a remote MBTiles archive, has a 60-second timeout; download larger archives locally before importing. Zarr sources use their saved variable and dimension indices,
+or the first supported variable when those choices are absent. Imported Zarr stores are read
+one at a time with a 128 MiB download-buffer limit; larger slices must be reduced or opened
+through the desktop data workflow.</p>
+<h3 id="qgis-projects-and-styles">QGIS projects and styles<a class="headerlink" href="#qgis-projects-and-styles" title="Permanent link">&para;</a></h3>
+<p>A QGIS project (<code>.qgs</code>, or a <code>.qgz</code> archive) opens as a new map of the current project: <strong>Open</strong>
+on the desktop, or <strong>Project › New › QGIS Project…</strong> (<code>project.importQgis={"path": "…/towns.qgs"}</code>).
+The QGIS Project picker filters for <code>.qgs</code> and <code>.qgz</code> files on both desktop and web.
+Its layers come in the layer tree's order, each from its file (GeoPackage, Shapefile, GeoJSON,
+GeoTIFF and the other formats KHGIS reads, a SpatiaLite table, a GPX file's waypoints, routes
+or tracks), a CSV of points or WKT geometry, XYZ tiles (raster or vector, from their address),
+an MBTiles file on this computer (raster or vector), a PMTiles archive (raster or vector, a file
+or a web address) or a web service, unchecked layers and groups hidden. A web service's layer
+comes in as <strong>Add Web Data</strong> adds it, from the service: a WMS or WMTS layer; a WFS feature type or
+an OGC API collection, as features in the QGIS layer's style (a filter of the form <code>SELECT * FROM t
+WHERE …</code> becomes its definition query; another query is noted); an ArcGIS feature layer (of a
+feature or map service) as features, a map service's map or one of its layers drawn alone (the whole
+map, noted, when the service doesn't list that layer), an image service's image, or a vector tile
+service's tiles in the service's own style; a WCS coverage, read once over the view the project was
+saved with (all the way round a pole it holds), or whole when the project has no saved view KHGIS
+can use (or no coordinate system its view could be read in), noted either way (QGIS asks for each
+view). A WMTS layer is drawn from the service's Web Mercator tile matrix set where it has one, else
+from one in its own system, noted, as QGIS's choice of set isn't read. An OGC API collection its
+service answers with tiles comes in as tiles, its filter and style noted; one that offers only
+tiles, which a QGIS OGC API Features layer can't name, is left out, noted. Two layers on the same tiles (two map service layers drawn
+as its whole map, say) come in once, noted. A login the layer used (a user name and password, a
+token or key, or QGIS's saved authentication) isn't carried over and is noted: the service is asked
+with the login saved in KHGIS for it, if there is one. Other source settings KHGIS doesn't read
+(a WMS layer's own style, say) are noted by name (the first 32, the rest counted); one with no
+value, which may be a key written on its own, is taken as a login, never named. A service that
+doesn't answer, or doesn't list the layer, leaves that layer out, noted. In the web app, a web
+service's layer is left out, noted: add it with <strong>Home › Add › Add Data › From Service</strong>. On the
+desktop, the import runs in the background, with its progress (layers done of the project's) and
+Cancel: the map comes in once every layer has been read and every service has answered, and a
+cancelled import adds nothing. A service whose login KHGIS keeps is asked with that login, which
+is opened first if it isn't yet (a saved login read, or a choice of connection asked for); one that
+can't be opened leaves the layer out, noted. A memory
+layer comes in empty with its fields, as QGIS opens it (QGIS doesn't save its features). A
+virtual layer that selects every column of one file's layer (<code>SELECT * FROM t</code>, with or without
+a <code>WHERE</code> clause, its fields named with or without the table, or no query) comes in as that
+layer, the clause its filter; another query, or one on a layer that isn't a file's (a memory,
+CSV, database or web layer), is noted. Vector tiles are drawn in KHGIS's colours, noted: QGIS's own vector tile style (and a
+MapLibre style it was made from) isn't read. A PostGIS or SQL Server table isn't connected to on
+import. On the desktop, the notes name a saved connection to its database to log in to and add
+the table from: one already saved, else one made from the project's (without its password, at
+most 16 an import). Undo leaves it saved. A connection by service name, or with values an
+address would have to escape, is noted without one. The layer tree's groups come in
+as <a href="../">layer groups</a>, nested as in QGIS (to eight levels and 2,000 groups; the layers of
+groups past that go in the group holding them), open or closed, each layer in its group with its
+own box; a group drawn as one (a QGIS group layer) takes its visibility range and its
+opacity, the opacity applied to each of its layers. Web tile layers (XYZ, and WMS layers drawn as tiles) can't be in a group and come in
+outside it. The layers draw in the layer tree's order, also when the project sets an order of
+its own (noted). The map takes the project's
+coordinate system and its saved view (or its layers' extent, when that view shows none of them),
+with no basemap and no graticule, as QGIS draws it. A project in degrees (EPSG:4326 and other supported
+longitude/latitude systems) opens in the Equirectangular projection, the plate carrée QGIS draws
+it in; a map QGIS turned keeps its rotation. The project's bookmarks come in at their places (from
+the coordinate system each was saved in), turned as QGIS turns them; their groups are noted. Its
+relations come in as <a href="../editing/#data-design">relationships</a> between the layers that came in; one
+on several pairs of fields relates by the first, noted. A relation to a layer that came in as
+several tables relates to the one table with its field, noted as a guess. It isn't made, and is
+noted, when several of those tables have the field, or when a layer related to itself has its
+two fields in two different tables.
+A layer whose time QGIS reads from a date field (or starts at one) is bound to the
+<a href="#views-and-tools">time slider</a> on that field, the slider left off, as QGIS opens a project with
+its time navigation off: every feature draws until it is turned on; the
+project's own span and steps, when it sets one, are noted. The import is one undo step.
+Relative layer paths resolve from the project's folder on desktop. In the browser, relative
+file sources cannot be resolved and are listed in the import notes.</p>
+<p>Each layer keeps its look:</p>
+<ul>
+<li><strong>Renderers</strong>: single symbol, categorized (as Unique Values, a category's merged values each a
+  class, its "all other values" category the rest; by a field, or by an expression as Unique
+  Values by that <a href="../cartography/">expression</a>, its boolean categories matching true and false;
+  one that can't be read on the layer draws every feature with the first category's symbol
+  that's switched on, or nothing when no category is, noted),
+  graduated (as Graduated Colors, by a field: ranges by an expression are noted and drawn with
+  the first range's symbol), and
+  rule-based: as Unique Values on a field where every rule picks values of that field at every
+  scale (an else rule the rest), else as Unique Values by an
+  <a href="../cartography/">expression</a> that gives each feature the first rule it meets, each rule a class
+  named by its label. A rule's condition is its filter and its parents' (an else rule's: that
+  none of its siblings draws the feature, at their scales), and its scale range, as <code>@map_scale</code>
+  (a rule inside another within both ranges; a switched-off rule takes the rules under it). A
+  top-level else rule draws the rest. QGIS draws a feature that several rules pick with each of
+  their symbols, KHGIS with the first's: the notes say how many such features the layer has. A
+  rule whose filter can't be read on the layer is left out, noted by its label; when none can be,
+  or there are more than 200 rules, or they are too long for one expression, every feature is
+  drawn with the first rule's symbol, noted. Point cluster, displacement and
+  other renderers that wrap one are drawn by the one inside.</li>
+<li><strong>Symbols</strong>: simple fills, lines and markers with their colours, widths in any unit, offsets,
+  caps, joins, dashes and the symbol's opacity; a line's simple lines as stacked strokes, its
+  rendering passes as their levels when the renderer draws in symbol levels; marker and hashed
+  lines as strokes of markers or hash marks, at their places (intervals, vertices, the ends, the
+  middle), turned with the line, their markers' offsets and angles kept; font markers as
+  characters of their font, on points and along lines; raster image and SVG markers as
+  <a href="../cartography/#symbology">image markers</a> of their PNG, JPEG or SVG (embedded in the file, or a
+  file of their own, relative to the project's folder or, in a style, to the style's; an SVG in its
+  layer's fill, outline and outline width where it takes them, as <code>param(fill)</code>), on points
+  (anchored where QGIS anchors them) and along lines; a marker symbol of several layers, or one
+  shifted, turned or anchored off its centre, as a point's marks; a marker angle taken from a
+  field (<code>"field"</code> or <code>- "field"</code>) as the layer's rotation field; a fill symbol of several layers
+  as stacked fills, its brush patterns (horizontal, vertical, diagonal, cross) and line pattern
+  fills as hatch lines, point pattern fills as markers on their grid, gradient and shapeburst
+  fills with their colours or colour ramp, and the fills not drawn yet (dense brushes, SVG, raster
+  and random fills as a tint of their colour).</li>
+<li><strong>Layer settings</strong>: opacity, blending, visibility range, filter (subset string), and the
+  reference scale.</li>
+<li><strong>Diagrams</strong>: pie charts as pie <a href="../cartography/#diagrams">diagrams</a>, their slices in QGIS's order and
+  direction from its start angle, with the categories' colours, the background, outline,
+  opacity and size (fixed, or between two values, which KHGIS takes as the sum of the
+  categories, noted when QGIS sizes by something else). A pie QGIS lays counterclockwise lists
+  its categories in reverse in KHGIS's legend, the order its slices run clockwise; the legend names
+  each category by its field, and a label QGIS gives it otherwise is noted. Sizes and
+  outlines past KHGIS's largest, and diagrams QGIS leaves out where they overlap, are noted.
+  A category by an expression, or on a
+  field the layer hasn't, is left out, noted. Histograms, stacked bars and text diagrams are
+  left out (KHGIS's bar diagrams draw each category's share, QGIS's histograms its value), and
+  scale ranges, distances from the feature and data-defined diagram settings noted.</li>
+<li><strong>Annotations</strong>: each annotation layer, and the project's main one (on top, as "Annotations"),
+  as a <a href="../cartography/#graphics">graphics layer</a>: markers, lines and polygons in their symbol's colours, sizes and widths;
+  point text, rectangle text and text along a line as text graphics, with their font size,
+  colour, weight, slant, letter spacing and alignment; pictures (PNG and JPEG) fitted in their box;
+  a rectangle text's or picture's background and frame as a rectangle. They are taken from the
+  layer's coordinate system to the map's and drawn in their z order. KHGIS centres a text
+  graphic on its point, draws it level and with its own halo, and draws text along a line level
+  at the line's middle, all noted. KHGIS draws a graphics layer's texts after all layers, so a
+  text QGIS draws under a shape, or under a layer above, comes out over it (noted). A picture
+  whose aspect is locked keeps it on the map, as QGIS does; an import keeps at most 64 MiB of
+  pictures as stored (base64, about 48 MiB of PNG or JPEG files), and those past it are left out
+  (noted). SVG pictures, callouts and annotations QGIS
+  keeps switched off are left out, noted.</li>
+<li><strong>Rasters</strong>: singleband grey as a stretch from black to white, singleband pseudocolour as a
+  stretch along its colour map (interpolated), as Classify (discrete) or as Unique Values (exact),
+  paletted as Unique Values, multiband colour as RGB and hillshade as Shaded Relief; with the
+  contrast enhancement's bounds as the stretch (following the view when QGIS works them out from
+  the canvas), brightness, contrast and gamma, bilinear resampling, and the values its
+  transparency, clipping and no-data settings hide as the raster's mask.</li>
+<li><strong>Labels</strong>: simple and rule-based, each rule a label class whose SQL clause is its filter and
+  its parents' (an else rule's: none of its siblings'), with the text's field, size, colour,
+  bold, italic and letter spacing, its font family (drawn in it where it is installed, else in
+  KHGIS's label font), its buffer as a halo of its colour, opacity and size, its background as
+  a rectangle (filled and outlined as its fill symbol says, padded by its size, its corners
+  rounded), its wrapping (its wrap character and length, and how its lines line up, "follow
+  placement", QGIS's default, as the side the label sits on: centred over a point, so a value
+  of several lines comes in centred as QGIS draws it), its placement (Parallel and Curved along lines,
+  around and over points), its repeat distance along lines, its offset from a point (and on a
+  point layer, its distance around the point, as an offset upwards) and its scale range.</li>
+</ul>
+<p>Projects and styles from QGIS 1 and 2 read too: their legend gives the layers' order, and the
+older names of the same settings are read.</p>
+<p>A label's text that is an expression (not only a field) carries over as its class's text
+expression, and its data-defined size (turned from the text's unit into points), colour and
+rotation as its <a href="../cartography/#labeling">expressions</a>; QGIS 2's counterclockwise rotation is
+turned clockwise. Other data-defined label settings are noted by name, and a colour expression
+on see-through text is drawn opaque, noted.</p>
+<p>A symbol's data-defined size, fill and outline colours, outline width and marker angle carry over
+as the layer's <a href="../cartography/#symbols-by-expression">symbol expressions</a>, sizes turned from the
+symbol's unit (millimetres, points, pixels, inches; map units at the reference scale) into points, where KHGIS's <a href="../expressions/">expression language</a> reads them. A marker of several layers
+scales them all with the size one of its layers takes; a marker drawn as marks (several layers,
+or one shifted or turned) leaves its colours and outline widths by expression out, noted, and so
+does a line of several strokes. They apply to every feature, so a layer whose classes set different
+ones (or one with a class switched off) leaves them out, noted. One using a
+function or variable it lacks, or a field the layer hasn't, is noted and left out.</p>
+<p>QGIS filter expressions (a layer's filter, label and renderer rules) carry over: those that are
+SQL (fields compared with values, <code>LIKE</code>, <code>IN</code>, <code>IS NULL</code>, joined by <code>AND</code>, <code>OR</code> and <code>NOT</code>) as
+before, the rest (functions, arithmetic, <code>CASE</code>, <code>@map_scale</code>) as they are, for the
+<a href="../expressions/">expression language</a>, QGIS's map scale (<code>@map_scale</code>, <code>$scale</code>) read as KHGIS's
+(see below), in filters and in data-defined symbol and label settings. One it can't read on the layer (a function or variable it
+lacks, a field the layer hasn't) is noted and left out, as is one measuring with <code>$area</code>,
+<code>$perimeter</code> or <code>$length</code>, which QGIS gives in the project's units. KHGIS matches text ignoring
+letter case (<code>=</code>, <code>IN</code>, <code>LIKE</code>, <code>&lt;</code>, <code>&gt;</code>, <code>BETWEEN</code>), where QGIS's rules, and <code>=</code>, <code>IN</code>, <code>&lt;</code>, <code>&gt;</code> and
+<code>BETWEEN</code> in a GeoPackage's or virtual layer's filter, tell case apart (GDAL's <code>LIKE</code> ignores case in
+a GeoPackage's filter too, SQLite's in a virtual layer's ignores it for ASCII letters). A Shapefile's
+filter, read by OGR SQL, ignores ASCII case in <code>=</code>, <code>IN</code>, <code>&lt;</code>, <code>&gt;</code> and <code>BETWEEN</code> too, and tells it
+apart in <code>LIKE</code>. A layer whose filter or rules compare text that way is noted, as is a <code>NOT IN</code> list
+holding <code>NULL</code>, which QGIS takes as unknown and KHGIS skips. What KHGIS doesn't draw as QGIS does is drawn as
+near as it can, or left out, and said: the import's notes list, layer by layer, what was
+approximated (vector tile styles, text matched ignoring letter case, a memory layer's fields of kinds KHGIS hasn't as text, gradient and shapeburst fills' offsets left out and colour ramps other than gradients drawn from their first colour to their last, SVG, raster and random fills and dense brushes as a tint of their colour,
+raster image and SVG markers whose image KHGIS can't use as circles (one at a web address, which it
+doesn't fetch, on a network share (<code>\\host\share</code>, <code>file://host/share</code>), a relative name with <code>://</code> in it, or kept inside a <code>.qgz</code>; one a field or an expression gives, which KHGIS doesn't evaluate; a file that doesn't open or isn't a PNG, JPEG or SVG; one past
+2 MiB of base64, 2048 × 2048 pixels or as much to draw, an SVG with filters, text, images, animation or links to other files, the images it keeps or the pixels or memory of marker images it decodes
+until it restarts; an SVG of QGIS's own library, which KHGIS doesn't bring),
+custom parameters a style gives an SVG marker left unapplied, an SVG marker in its layer's colours
+as a circle when a field or an expression sets its colours or outline width, image markers of a fixed aspect ratio in their image's own,
+see-through ones opaque and those anchored off their centre along lines centred,
+dashed polygon outlines solid, label halos with sharp corners drawn round and blended ones drawn
+over the map, label backgrounds of other shapes drawn as rectangles, label distances from lines
+and polygons, a distance around points moved straight up, labels wrapped at a shortest line
+length or justified, values outside a graduated renderer's ranges in its first or last class, file options
+such as <code>layerid</code> that KHGIS doesn't read, groups showing one layer at a time as ordinary groups,
+a group layer's opacity applied to each of its layers and its blending mode drawn as Normal, a
+relation on several pairs of fields related by the first, features shown over time from a start date
+alone, events lasting a fixed time shown at their date, a layer accumulating its features over time, features at the very end of a time step) and what was skipped (arrow lines, group layers' draw effects, other data-defined
+settings, draw effects, label callouts, contours and other raster
+renderers KHGIS has no match for, PostGIS and SQL Server tables, WFS and other sources
+KHGIS doesn't read, virtual layers with other queries, histogram, stacked bar and text diagrams, joins, virtual fields, a layer's other styles,
+time from an expression, a fixed range or redrawn as the time changes, a raster's or a service's time, and the project's print layouts, QGIS 3's older annotation balloons, map themes,
+bookmark groups and bookmarks the map's projection doesn't reach, polymorphic relations and its time span and steps). A database
+password in a project never reaches the notes.</p>
+<p>A QGIS layer style (<code>.qml</code>) styles the selected layer the same way, a feature layer or a raster:
+<strong>Import QGIS Style…</strong> in the Symbology pane (<code>style.importQgis={"layer": "Roads", "path":
+"…/roads.qml"}</code>). A raster style that reads a band the raster hasn't is noted and leaves the
+raster as it was. On a raster still loading (a remote file), the bands can't be checked yet: the
+style is applied, noted as unchecked, and a band the file hasn't is drawn from its last band.
+In the desktop app the style file and its raster image and SVG markers' files are read in the
+background, with Cancel: the layer is styled once they are read, and a cancelled import leaves it as it was.</p>
+<p>KHGIS works out a map's scale with the OGC's 0.28 mm screen pixel, QGIS at 96 pixels to the
+inch, so the same view is a larger scale in QGIS; scales from QGIS (reference scales, visibility
+ranges) are multiplied by 0.945 on the way in, so a layer shows at the same zoom in both.</p>
+<h2 id="layers-pane-terminology">Layers pane terminology<a class="headerlink" href="#layers-pane-terminology" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Active layer</strong>: the one layer that commands needing a layer act on, including the
+  Style and Data tabs, attribute table and Zoom To Layer. It is always part of the layer
+  selection. Use "active layer" rather than "current layer" or "selected layer" for this role.</li>
+<li><strong>Layer selection</strong>: the layers picked together in the Layers pane for an action on all
+  of them, such as removing, showing or hiding, moving or grouping. It is kept with the open
+  project's state and is not saved in the project file. Use "layer selection" rather than
+  "multi-select" or "layer set".</li>
+<li><strong>Feature selection</strong>: the features picked in a layer, shown by its count badge and the
+  Selection view. A bare "selection" always means feature selection. Layer selection picks
+  layers, so it is a separate concept.</li>
+</ul>
+<h2 id="panes-and-command-search">Panes and command search<a class="headerlink" href="#panes-and-command-search" title="Permanent link">&para;</a></h2>
+<p>The left pane has tabs for <strong>Layers</strong>, <strong>Browser</strong> and <strong>Data Sources</strong>. Right-hand panes
+such as <strong>Tools</strong>, <strong>Symbology</strong>, <strong>Labeling</strong>, <strong>Format</strong> and <strong>AI Assistant</strong> remain open as
+tabs: select a tab to bring it forward, or its × to close it. Right-click a tab to close it,
+the other panes or all panes; an overflow menu lists tabs that do not fit.</p>
+<p>Right-click a map or layout tab (or its entry in Browser) to <strong>Rename</strong>, <strong>Duplicate</strong>,
+<strong>Move Up</strong>, <strong>Move Down</strong> or <strong>Delete</strong> it. The map's entry at the top of the Layers pane has
+the same menu. A map's menu also pastes copied layers onto it and, for the map in view, has
+<strong>Coordinate System…</strong> (see <a href="../maps/#projections">Projections</a>). Deletion asks for
+confirmation; a project must keep at least one map. Drag a map or layout tab to another place to
+change the order of the maps or the layouts (maps stay before layouts); near the ends of a strip
+whose tabs don't all fit, the tabs scroll. In Browser, drag a map or layout up or down its list
+the same way; near the Browser's top or bottom, the list scrolls, the row you drag is filled, and
+a line across the list shows where it will land. On a touch screen a swipe scrolls the tab
+strips and the Browser's lists; to drag a tab, a row or a layer, hold it until its menu opens,
+then move your finger (the menu closes and the item follows). The map or layout in view stays
+in view, each move is one undo step, and the order is saved with the project. From scripts: <code>map.move</code> and
+<code>layout.move</code>, with the name and the new place (<code>"to"</code>: 0 for the first).</p>
+<p>Click <strong>Command Search</strong> at the right of the title bar or on the Help tab, or press <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-k">K</kbd></span>
+(<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-k">K</kbd></span> on macOS). Search by command name, ID or ribbon location; analysis tools, workflow
+names, plugin commands and plugin panels are searchable too. Click a result, or press Enter to
+run the highlighted one: the first available result, until <span class="keys"><kbd class="key-arrow-up">Up</kbd></span> and <span class="keys"><kbd class="key-arrow-down">Down</kbd></span> move the highlight.
+The first ten available results show a number: <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-1">1</kbd></span> to <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-9">9</kbd></span> and <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-0">0</kbd></span> (<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-1">1</kbd></span> …
+<span class="keys"><kbd class="key-command">Cmd</kbd><span>+</span><kbd class="key-0">0</kbd></span> on macOS) run them directly. Commands that need inputs open their dialog, pane or workflow when one
+is available; unavailable commands stay visible but disabled, with the reason on hover.
+Use scripts or the assistant for parameterized commands without an interactive entry point.</p>
+<h2 id="keyboard-shortcuts">Keyboard shortcuts<a class="headerlink" href="#keyboard-shortcuts" title="Permanent link">&para;</a></h2>
+<p><strong>Settings › Customize › Keyboard Shortcuts</strong> assigns multiple keys to commands and map tools.
+Click <strong>Add…</strong> and press the desired key combination. Escape cancels; <strong>Assign Escape</strong> binds Escape.
+If the combination is already in use, choose <strong>Replace</strong> or <strong>Cancel</strong>.
+Tab, Enter, Space and arrow key bindings can override their usual keyboard navigation actions.
+Click a displayed key to remove it, <strong>Reset {key}</strong> (for example, <strong>Reset Ctrl+T</strong>) to restore a default key, or <strong>Reset All</strong> to restore
+all defaults. These changes are saved as a user preference on this device. Copy, Cut and Paste stay
+fixed. While typing, shortcuts without Ctrl/⌘ are paused, including Shift and Alt combinations. During
+first-person navigation, unmodified shortcuts are paused except Escape, Home and Delete. Browsers may
+reserve some shortcuts. In Command Search, right-click a command and choose <strong>Keyboard Shortcuts</strong>
+to open it in the editor. If saved preferences are unreadable or exceed the supported limits, the
+original value is preserved and edits apply only to the current session. <strong>Reset All</strong> explicitly
+replaces the saved shortcuts with the defaults.</p>
+<p>The macOS native menu keeps some keys, such as ⌘Q. Its forwarded ⌘A remains available for
+Select All, but cannot be assigned to another command.</p>
+<p>Use <strong>Import…</strong> and <strong>Export…</strong> in the editor to back up shortcuts or share them between desktop,
+macOS and browser sessions. Export writes <code>rustgis-shortcuts.json</code>, containing only differences from
+the current defaults. <code>Mod</code> means Ctrl, or ⌘ on macOS, so the same file works across platforms.
+Import merges with your current shortcuts: review the counts of bindings, conflicts and unknown
+commands, plus any skipped native menu bindings and their keys, then choose <strong>Import</strong> or
+<strong>Cancel</strong>. Bindings that conflict with native menu keys are left out, preserving current bindings
+on those keys; the preview and confirmation report their count and keys. The file wins on other
+conflicting keys; unrelated bindings stay unchanged. Unknown command ids are retained and become
+usable when their plugin is installed. Import only files you trust: pressing an imported key runs
+its command with the supplied parameters, which can include file writes or preference changes.
+Inspect shared JSON before importing. Invalid files are rejected without changing shortcuts. Files
+are limited to 100,100 bytes (including version metadata) and 1,000 records. Merged preference data
+must fit 100,000 bytes. If saved preferences are unreadable, use <strong>Reset All</strong> before importing so
+they are not silently overwritten.</p>
+<p>The version 1 file format is:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"rustgis_shortcuts"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"bindings"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="s2">"D"</span><span class="p">,</span><span class="w"> </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tool.set"</span><span class="p">,</span><span class="w"> </span><span class="nt">"params"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"select"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="s2">"T"</span><span class="p">,</span><span class="w"> </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"select.zoomTo"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"keys"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Mod+T"</span><span class="p">,</span><span class="w"> </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"table.open"</span><span class="p">,</span><span class="w"> </span><span class="nt">"remove"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Conflicts count distinct keys whose final imported assignment replaces a different current binding.
+Unknown-command counts cover distinct unknown command IDs among retained imported assignments, excluding
+removals and overwritten records.
+Records apply in file order; the last assignment to a key wins. A removal removes only the named
+command and parameters at that key, so a different user binding is preserved.</p>
+<p>Scripts and UI automation can use these UI-layer commands (the AI Assistant still refuses <code>ui.*</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Parameters and result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ui.shortcuts.set</code></td>
+<td><code>keys</code>, <code>command</code>, optional <code>params</code>; replaces the key's binding. With <code>remove: true</code>, removes only that command and parameters at the key.</td>
+</tr>
+<tr>
+<td><code>ui.shortcuts.reset</code></td>
+<td><code>keys</code> restores that key's default; no parameters resets all shortcuts.</td>
+</tr>
+<tr>
+<td><code>ui.shortcuts.export</code></td>
+<td>No parameters opens Save/download; <code>path</code> writes a desktop file; <code>text: true</code> returns the document as <code>text</code> without a file dialog.</td>
+</tr>
+<tr>
+<td><code>ui.shortcuts.import</code></td>
+<td>No parameters opens a file picker. <code>text</code>, base64 <code>data</code>, or desktop <code>path</code> validates and opens the preview, returning <code>bindings</code>, <code>conflicts</code>, <code>unknown_commands</code>. Pass the same document with <code>confirm: true</code> to merge and save it.</td>
+</tr>
+</tbody>
+</table>
+<p>See the <a href="../#keyboard-shortcuts">keyboard shortcut reference</a> for project, map and editing
+shortcuts, macOS bindings and text-field undo behavior. <strong>Help › Shortcuts</strong> lists the active
+bindings in the app. Feature editing is described in <a href="../editing/">Editing</a>; layout deletion,
+duplication and nudging have their own <a href="../layouts/#layouts">layout shortcuts</a>.</p>
+<h2 id="views-and-tools">Views and tools<a class="headerlink" href="#views-and-tools" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Map Views</strong> (the button at the right end of the map tabs; View › Map Views in the QGIS-style
+  layout; View › Link on the ribbon) shows two to four project maps at once: two side by side or one
+  above the other, three as one large view and two beside it, or four in a 2 × 2 grid
+  (<code>ui.mapViews</code>, with <code>count</code>, <code>maps</code> and <code>arrange</code>: <code>auto</code>, <code>columns</code> or <code>rows</code>). Missing maps
+  are made as copies of the active one, to change view by view (say imagery in one, the
+  administrative boundaries in another). Each view is dragged and scrolled on its own; a click in a
+  view makes its map the active one, which the tools, Layers and Contents work on, outlined in the
+  accent colour. Each view's header picks its map, its link and <strong>3D</strong> (tilts it), and ✕ closes it.
+  <strong>Side by Side</strong> (<code>ui.splitView</code>) is two maps side by side.</li>
+<li>A view can show only some of its map's layers and tile layers (its header's layers button:
+  <strong>Show only</strong> one, or tick several), so one map can fill every view; views of one map always
+  move together. The view worked in shows the map's own layers (the Layers panel's ticks): a click
+  on another view makes its layers the map's, and the view left keeps showing what it showed
+  (<code>ui.mapViews</code> with <code>views</code>: <code>[{"map"?, "layers"?: [names]}]</code> and <code>active</code>, the view worked in).
+  With two to four layers picked, the Layers panel's <strong>Compare in Map Views</strong> puts each in a view of
+  its own over the other layers shown. <strong>LEE RS Lab › Compare in 4 views</strong> (in Classify and in
+  Enhance's indices; <code>ui.rsLabViews</code>) shows satellite imagery, the image, NDVI and MNDWI (made
+  when missing) with the study area, training polygons and validation points over each.</li>
+<li><strong>Link Views</strong> moves the maps together, each as its link says (<code>view.linkViews</code> with <code>map</code> and
+  <code>mode</code>): <strong>Linked</strong> (moves and zooms with the others), <strong>Move only</strong> (keeps its own scale),
+  <strong>Location map</strong> (moves with them zoomed out 12 times and outlines the active map's extent in
+  red) or <strong>Not linked</strong>. The links are saved with the project. <strong>Link Cursors</strong> marks the
+  pointer's place on the other views.</li>
+<li><strong>Browser View</strong> shows the project's maps, layouts, tables, styles, tasks, models, folders and
+  offline areas as cards (double-click to open); <strong>Item Pop-ups</strong> add hover details.</li>
+<li><strong>Pane Sets</strong> (View › Workspace) save the left pane, open right-hand pane tabs, active pane
+  and ribbon tab and bring them back. The <strong>Workflow Manager</strong> tracks jobs (new, in progress,
+  on hold, done) with the area each covers.</li>
+<li><strong>Data Sources</strong> (Home › Add › <strong>Data Sources</strong>) opens the Data Sources pane; <strong>View › Windows ›
+  Data Sources</strong> still shows or hides it. <strong>Home › Add › Add Data › New Connection</strong> lists each
+  kind of connection (PostgreSQL/PostGIS, MySQL/MariaDB and SQL Server are left out in the web
+  app) and opens its form. Saved connections are listed in the pane, not in the Add Data menu.
+  Command Search finds the pane as <strong>Data Sources</strong>.</li>
+<li><strong>Tasks</strong> (Analyze › Tasks, or View › Tasks) steps through a task's instructions: read the current step and do it
+  yourself, with <strong>Show Me</strong> to find where, or click <strong>Run</strong> to have it done.<ul>
+<li><strong>Show Me</strong> points at the step's command:<ul>
+<li>a ribbon button gets its tab opened and is outlined for a few seconds;</li>
+<li>a tool is outlined in the Analyze gallery, or opened, empty, in the Tools pane;</li>
+<li>a symbology step opens the Symbology pane on its layer;</li>
+<li>a command no button runs opens Command Search on its name.</li>
+</ul>
+</li>
+<li><strong>Record Task</strong> (in the pane, or Analyze › Task) turns an exercise into a task: do it once, and
+  each command that changes the project becomes a step. Panes, dialogs and moving the view
+  aren't recorded, and a colour adjusted several times stays one step. <strong>Stop Recording</strong> makes
+  the task, named as typed beside it, and opens it for editing. Opening or creating another
+  project ends a recording without making a task.<ul>
+<li>Undo doesn't remove a recorded step; delete it with Edit Steps.</li>
+<li>A task holds at most 200 steps, and a step's parameters at most 4 MB: add large data to
+  the project before recording.</li>
+<li>Steps keep their parameters as they ran, file paths included (a file you added, say), so
+  check them before sharing a task. A command run on the selected layer names it, so the
+  step replays on that layer whichever is selected then; where two layers share a name it
+  replays on the first, so rename one first (the recording says so). A command holding a password, key or token (a database
+  connection, a signed address) isn't recorded, nor is data added from a download, which is
+  kept for the session only. A plain <code>key</code> parameter that doesn't read as an access key (a
+  field or a lookup key, say) is recorded, and the recording warns that it might be one:
+  delete that step before sharing the task if it is.</li>
+</ul>
+</li>
+<li><strong>Edit Steps</strong> gives each step ▲ ▼ to reorder it, <strong>Edit</strong> for its title and instructions, and
+  <strong>Delete</strong>. A recorded tool's step is named after the tool.</li>
+<li>In the Browser pane, a click on a task opens its steps; <strong>Run All Steps</strong> is in its context
+  menu.</li>
+<li>A task from a file (<code>.rgistask</code>, or inside a project or a package) can't read or write files,
+  use the network, run other software or perform actions reserved to the user. Its built-in analysis tools may still name their output layers with a plain
+  name: one with <code>/</code>, <code>\</code>, <code>.</code> or <code>:</code> (a folder, an extension or a drive) makes the task count
+  as writing files, so write <code>Buffer 1500 m</code> rather than <code>Buffer 1.5 km</code>. GeoLibre and plugin
+  tools' outputs are refused.</li>
+</ul>
+</li>
+<li><strong>Thumbnails</strong> for the project and for each map, from the view or an image.</li>
+<li><strong>Animation</strong>: add keyframes (views), play them, and export the moves as a zip of PNG frames
+  on desktop.</li>
+<li>
+<p><strong>Time Slider</strong> (View › Time) shows data through time, in a timeline docked under the map.</p>
+<p><figure markdown="span">
+  <img alt="The Time Slider under the map at 2018, showing a layer of dated events cumulatively, with a bar for each year" src="https://assets.rustgis.app/images/time-slider.webp" />
+  <figcaption>The Time Slider in cumulative mode: every event up to 2018 is drawn.</figcaption>
+</figure></p>
+<ul>
+<li><strong>Bound to the time slider</strong> (the Time tab of a layer's <a href="../cartography/#layer-properties">Layer Properties</a>,
+  or the bar's <strong>Layers</strong> menu) picks the layer's date field: the one it is bound to already (by
+  a QGIS project's import, say), else the one most of whose values read as dates, or the one
+  chosen in its list. Text dates (<code>2015-03-01</code>,
+  <code>2015-03-01T12:00:00Z</code>, <code>2015/3/1</code>), epoch milliseconds or seconds, and years (<code>1958</code>) all
+  read; times are UTC. Only the features whose date falls in the slider's window draw (and
+  show in the legend). The bar's bars count each step's features.</li>
+<li><strong>Step</strong> is an hour, a day, a month or a year, times a number; the slider starts in steps
+  that suit the data's span. <strong>Show</strong> sets the window: <strong>This step</strong>, <strong>Wide</strong> (a step either
+  side), <strong>Wider</strong> (three either side), or <strong>Cumulative</strong> (everything up to the step).</li>
+<li>Play, pause, step, or click and drag the timeline; <strong>Loop</strong> starts over at the end, and the
+  speed runs from 0.5× to 4× (0.8 s a step at 1×).</li>
+<li>Imagery by date: a tile address with date placeholders (<code>{date:YYYY-MM-DD}</code>, <code>{YYYY}</code>,
+  <code>{MM}</code>, <code>{DD}</code>, <code>{YYYYMMDD}</code>) follows the slider. Add it with <code>map.addTiles</code>, or a
+  cloud-optimised GeoTIFF a file per date with <code>layer.addUrl</code>, giving its <code>start</code> and <code>end</code>.
+  For example NASA GIBS daily MODIS imagery:
+  <code>https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/{date:YYYY-MM-DD}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg</code>.</li>
+<li>A Zarr variable added with <strong>Follow the time slider</strong> (Home › Add › Add Data › Zarr…) shows
+  the step the slider is at; see <a href="../data/#zarr-stores">Zarr stores</a>.</li>
+<li>So does a WMS or WMTS layer with a time dimension, as it is added by default (<strong>Follow the
+  time slider</strong> in Web Data's dialogs; <code>service.add</code> without a <code>"time"</code>): its requests take
+  the step's time, and a slider that is off starts with the layer's times; see
+  <a href="../web-data/#layers-that-change-with-time">Layers that change with time</a>.</li>
+<li>From scripts: <code>time.bind</code> (<code>"layer"</code>, <code>"field"</code>, <code>"start"</code>, <code>"end"</code>, <code>"unit"</code>, <code>"interval"</code>, <code>"show"</code>), <code>time.set</code> (the
+  window: <code>"start"</code>, <code>"end"</code>, <code>"unit"</code>, <code>"interval"</code>, <code>"show"</code>, <code>"speed"</code>, <code>"loop"</code>,
+  <code>"format"</code>…), <code>time.goTo</code> (<code>"date"</code>, or <code>"step"</code> from 0), <code>time.step</code> (<code>"by"</code>, negative goes
+  back), <code>time.fields</code> (a layer's date fields) and <code>time.unbind</code>:
+  <code>rustgis-cli run --cmd 'layer.addData={"path":"quakes.csv"}' --cmd 'time.bind={"layer":"quakes","unit":"year","show":"cumulative"}' --cmd 'time.goTo={"date":"2018"}'</code>.</li>
+<li><strong>Export</strong> on desktop writes the steps as an animated GIF (<code>time.export</code> also writes a zip of PNG
+  frames). The slider, its window and the bindings are saved with the project; the off button
+  turns it off and every feature shows again.</li>
+<li><strong>Time Series</strong>: a Zarr variable's values through time at points clicked on the map, as lines on
+  one chart; see <a href="../data/#zarr-stores">Zarr stores</a>.</li>
+<li><strong>Profile</strong>: elevation profiles along clicked points or selected lines, auto-completed to the
+  raster's edge, or across a line (a cross section), with gain, loss and a chart.</li>
+<li><strong>Infographics</strong> (Home tab) summarise what's in view: counts, totals and top categories.</li>
+<li><strong>Offline</strong>: Download Map takes the data in view into an offline area; open it to edit, then
+  Sync sends changed, new and deleted features back and refreshes it. A feature changed in the
+  map since the last sync and also edited or deleted offline takes the offline version, with a
+  warning naming it (Undo reverts the whole sync, restoring the map's version); an offline edit
+  to a feature since deleted from the map is dropped, with a warning too. <strong>Conflicts</strong> keeps the
+  version that lost each time, by area, until it is dismissed. <strong>Package for the Field</strong>
+  and <strong>Bring Back</strong> carry an area to a phone and its edits back (see <a href="../field-work/">Field Work</a>).
+  <strong>Feature Cache</strong> prepares
+  every layer's geometry for the current projection (Fill, Empty, Cancel, Auto Cache).</li>
+<li><strong>Settings › Customize</strong> chooses the ribbon's tabs and the Quick Access Toolbar's extra
+  buttons. Settings and Help always remain visible. <strong>Help</strong> opens the user guide and the
+  <strong>Diagnostic Monitor</strong> (frame rate, draw time, data size).</li>
+<li><strong>Plugins</strong>: <strong>Plugins › Plugin Manager</strong> installs, updates and removes <a href="../../plugins/">plugins</a>
+  from the registry at <a href="https://plugins.rustgis.app">plugins.rustgis.app</a> or from a file.</li>
+<li><strong>Language</strong>: <strong>Settings › Language</strong> switches the interface among
+  <a href="../../i18n/">22 languages</a> and chooses the <a href="../maps/#worldview">worldview</a> of the built-in
+  borders.</li>
+<li><strong>Theme</strong>: <strong>Settings › Theme</strong> picks the interface colours, spacing and text sizes, from the
+  built-in Light and Dark themes, a theme <a href="../../themes/">file</a> in the desktop app’s themes folder, or
+  <strong>Follow the System</strong> where the platform reports its own theme. <strong>Interface Scale</strong> beside it
+  sets the whole interface from 80% to 200%.</li>
+<li><strong>Autosave</strong>: <strong>Settings › Autosave</strong> sets how often the desktop app keeps a
+  <a href="#autosave-and-recovery">recovery copy</a> of unsaved work, or turns it off.</li>
+<li><strong>Performance</strong>: <strong>Settings › Performance › Threads</strong> sets the most threads one piece of work
+  uses in the desktop app: a tool, a raster read, the drawing of a map's tiles. <strong>Automatic</strong> is
+  the computer's cores, up to 16; fewer keep cores free for other work, and on a computer with
+  more cores a higher setting lets the work use them. It is remembered for the next start and
+  isn't saved with a project (<code>ui.threads={"threads": 8}</code>, <code>null</code> for Automatic; the same as
+  <a href="../analysis/#analysis-workflows"><code>gp.threads</code></a>). The web app runs on one thread.</li>
+<li><strong>Start-up</strong>: <strong>Settings › Start-up</strong> sets what KHGIS opens with: <strong>Start With</strong> the World Atlas
+  sample or a blank map, or, in the desktop app, <strong>Last Project</strong> (the <code>.rgis</code> project last opened
+  or saved) or <strong>Choose Project…</strong> (one you pick once), the <strong>Projection</strong> the map opens in (a
+  preset or a supported projected EPSG or ESRI code, such as <code>3010</code> or <code>ESRI:102033</code>, found by
+  name or code as in <a href="../maps/#finding-a-coordinate-system">Finding a coordinate system</a>), and the
+  <strong>Extent</strong> it opens on (the full extent, or <strong>Use Current View</strong> to keep the view you are looking
+  at). A project opened at start keeps its own projection and view; the Projection and Extent
+  settings apply to the sample and a blank map. If the project no longer opens (moved or deleted), KHGIS starts with the sample
+  and says why. After a crash it starts with the sample too, in case the project is what crashed, and offers
+  back the <a href="#autosave-and-recovery">recovery copy</a> autosave kept of unsaved work, if any;
+  starting <code>rustgis --sample</code> also skips the start-up project. The choices are remembered on this
+  computer, or in this browser for the web app. Opening files from the command line starts a blank
+  map.</li>
+</ul>
+</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../sharing/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Sharing">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Sharing
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../field-work/" class="md-footer__link md-footer__link--next" aria-label="Next: Field Work">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Field Work
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      KHGIS by YAM Sarath (khgeo), built on RustGIS &copy; 2026 Qiusheng Wu
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+    <a href="https://github.com/khgeo/KHGIS" target="_blank" rel="noopener" title="KHGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://github.com/sponsors/giswqs" target="_blank" rel="noopener" title="Sponsor RustGIS on GitHub" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="m241 87.1 15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 165.1v2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7v-2.6C0 91.6 59.6 32 133.1 32 175.8 32 216 52.5 241 87.1"/></svg>
+    </a>
+  
+    
+    
+    
+    
+    <a href="https://buymeacoffee.com/giswqs" target="_blank" rel="noopener" title="Buy the maintainer a coffee" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M152-16c-13.3 0-24 10.7-24 24 0 38.9 23.4 59.4 39.1 73.1l1.1 1C184.5 96.4 192 103.9 192 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C183.5 31.7 176 24.1 176 8c0-13.3-10.7-24-24-24M96 192c-17.7 0-32 14.3-32 32v192c0 53 43 96 96 96h192c41.8 0 77.4-26.7 90.5-64h5.5c70.7 0 128-57.3 128-128s-57.3-128-128-128zm352 192V256c35.3 0 64 28.7 64 64s-28.7 64-64 64M288 8c0-13.3-10.7-24-24-24S240-5.3 240 8c0 38.9 23.4 59.4 39.1 73.1l1.1 1C296.5 96.4 304 103.9 304 120c0 13.3 10.7 24 24 24s24-10.7 24-24c0-38.9-23.4-59.4-39.1-73.1l-1.1-1C295.5 31.7 288 24.1 288 8"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.indexes","navigation.footer","navigation.instant","navigation.top","navigation.tracking","search.highlight","search.share"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.6e080b7b.min.js"></script>
+      
+      
+    
+  </body>
+</html>
