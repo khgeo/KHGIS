@@ -186,6 +186,11 @@ pub fn start() {
                     if !embedded && (flag(&q, "phone") || lab.is_some() || (!flag(&q, "desktop") && phone_screen())) {
                         app.chrome = Some(rustgis_ui_touch::chrome);
                         app.touch = app.chrome;
+                        // A light raster basemap, not the drawn Standard style, unless one was
+                        // chosen at start-up: a phone pans and zooms it quickly.
+                        if app.ui.start_basemap.is_none() {
+                            rustgis_ui_egui::phonelabs::light_basemap(&mut app);
+                        }
                         if let Some(course) = lab {
                             rustgis_ui_egui::phonelabs::set_course(&mut app, &course);
                             rustgis_ui_touch::open_rs_lab(&cc.egui_ctx);

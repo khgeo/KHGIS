@@ -94,6 +94,29 @@ pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
     }
 }
 
+/// Puts Esri's shaded relief (raster tiles) under the map in place of a drawn vector style: on a
+/// phone the Standard style's hill shading and contours, traced from elevation tiles as the map
+/// moves, make panning and zooming slow. Only when the map shows a KHGIS map style (the start-up
+/// default); a basemap the user chose stays.
+pub fn light_basemap(app: &mut RustGisApp) {
+    use rustgis_engine::render::rustgis_tiles::khgis_styles;
+    let styled = app.session.map().tiles.iter().any(|t| !t.overlay && khgis_styles::parse(&t.url).is_some());
+    if !styled {
+        return;
+    }
+    let (name, url, attribution, max_zoom) = rustgis_engine::sample::WEB_BASEMAPS[0];
+    let was_dirty = app.session.dirty();
+    let p = json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true});
+    if app.run("map.addTiles", p).is_ok() {
+        let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
+    }
+    if !was_dirty {
+        app.session.mark_saved();
+    }
+    app.session.clear_history();
+    app.map.invalidate();
+}
+
 /// Opens course `to`'s lab with its own project: the open project is kept for its course, and
 /// `to`'s comes back as it was left, or starts on Cambodia's view with no layers.
 pub fn switch_course(app: &mut RustGisApp, to: usize) {
@@ -618,6 +641,19 @@ fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
             "The basemap sits under your layers: pale ones (light grey, shaded relief) let your symbols stand out; imagery suits land cover."
         ),
     );
+    note(
+        ui,
+        tl!(
+            "On a phone, the tile basemaps (Esri, OpenStreetMap) move fastest; the KHGIS map styles are drawn on the phone itself and are slower."
+        ),
+    );
+    if big(ui, tl!("Fast Basemap: Esri Shaded Relief"), false, true) {
+        let (name, url, attribution, max_zoom) = rustgis_engine::sample::WEB_BASEMAPS[0];
+        let p = json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true});
+        if run(app, carto_log, "map.addTiles", p).is_some() {
+            let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
+        }
+    }
     let current = app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default();
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = Vec2::new(10.0, 9.0);

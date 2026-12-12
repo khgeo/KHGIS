@@ -612,6 +612,7 @@ Faces	ផ្ទៃ
 Factor	កត្តា
 Failed	បរាជ័យ
 Farthest	ឆ្ងាយបំផុត
+Fast Basemap: Esri Shaded Relief	ផែនទីផ្ទៃក្រោយលឿន៖ Esri Shaded Relief
 Favourites	ចំណូលចិត្ត
 Feature	ធាតុ
 Feature\nAnalysis	វិភាគ\nធាតុ
@@ -1145,6 +1146,7 @@ Offline	ក្រៅបណ្ដាញ
 Offset	គម្លាត
 Offset down	គម្លាតចុះក្រោម
 Offset right	គម្លាតទៅស្ដាំ
+On a phone, the tile basemaps (Esri, OpenStreetMap) move fastest; the KHGIS map styles are drawn on the phone itself and are slower.	នៅលើទូរសព្ទ ផែនទីផ្ទៃក្រោយជាផ្ទាំង (Esri, OpenStreetMap) រំកិលលឿនបំផុត រចនាបថផែនទី KHGIS ត្រូវបានគូរនៅលើទូរសព្ទផ្ទាល់ ហើយយឺតជាង។
 one date	កាលបរិច្ឆេទមួយ
 One map	ផែនទីមួយ
 One point a cube of this size (0 keeps every point)	មួយចំណុចក្នុងគូបទំហំនេះ (0 រក្សាគ្រប់ចំណុច)

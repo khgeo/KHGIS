@@ -270,6 +270,18 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         if map && room && layers_button(ui, &t, above, shown == Sheet::Layers) {
             set_sheet(ui.ctx(), if shown == Sheet::Layers { Sheet::None } else { Sheet::Layers });
         }
+        // Zoom in, zoom out and the full extent, under Layers, where there is room for them and a
+        // map (not a layout) shows.
+        if map && app.session.active_layout.is_none() && above.height() >= 4.0 * (TARGET + 8.0) + 16.0 {
+            for (i, (icon, tip)) in
+                [("zoom_in", tl!("Zoom In")), ("zoom_out", tl!("Zoom Out")), ("zoom_full", tl!("Full Extent"))].into_iter().enumerate()
+            {
+                let y = above.min.y + 8.0 + (i as f32 + 1.0) * (TARGET + 8.0) + 6.0;
+                if nav_button(ui, &t, egui::pos2(above.max.x - TARGET - 8.0, y), icon, tip, i) {
+                    navigate(app, i);
+                }
+            }
+        }
         // While capturing, a cross marks the middle of the map: the point goes there, so the
         // map is moved under the cross, which a finger does more exactly than a tap.
         // Where the device is, while its position is shown.
@@ -503,6 +515,33 @@ fn layers_button(ui: &mut Ui, t: &Tokens, map: Rect, on: bool) -> bool {
     let ink = if on { t.accent_text } else { t.icon };
     icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(24.0)), "contents", ink, t.accent);
     response.clicked()
+}
+
+/// A map button a finger's size at `at` (its top-left corner); says whether it was tapped.
+fn nav_button(ui: &mut Ui, t: &Tokens, at: egui::Pos2, icon: &str, tip: &str, n: usize) -> bool {
+    let rect = Rect::from_min_size(at, Vec2::splat(TARGET));
+    let response = ui.interact(rect, egui::Id::unique(("touch_nav_button", n)), Sense::click()).on_hover_text(tip);
+    let fill = if response.is_pointer_button_down_on() { t.pressed } else { t.pane };
+    ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(24.0)), icon, t.icon, t.accent);
+    response.clicked()
+}
+
+/// Zooms in (0), out (1), or to the full extent (2): every layer, or Cambodia on a map without any.
+fn navigate(app: &mut RustGisApp, what: usize) {
+    let r = match what {
+        0 => app.run("map.zoomIn", Value::Null),
+        1 => app.run("map.zoomOut", Value::Null),
+        _ if app.session.map().layers.is_empty() => {
+            let [w, s, e, n] = rustgis_ui_egui::CAMBODIA_VIEW;
+            app.run("map.zoomToExtent", serde_json::json!({"extent": [w, s, e, n]}))
+        }
+        _ => app.run("map.zoomFull", Value::Null),
+    };
+    if let Err(e) = r {
+        app.session.notify(e, true);
+    }
+    app.map.invalidate();
 }
 
 /// One of the bar's buttons, as wide as its column: the icon over the label. Says whether it
@@ -2284,6 +2323,15 @@ mod tests {
         assert!(app.session.active_layout.is_some(), "{:?}", app.ui.phone.carto.log);
         let checks = phonelabs::checks(&app);
         assert!(checks.iter().take(5).all(|c| c.0), "{checks:?}");
+        // The map's zoom buttons: in, out, and the full extent.
+        let scale = app.session.map().camera.scale();
+        navigate(&mut app, 0);
+        assert!(app.session.map().camera.scale() < scale);
+        navigate(&mut app, 2);
+        // The Standard style gives way to Esri's shaded relief on a phone.
+        run(&mut app, "map.styleBasemap", json!({"style": "standard"}));
+        phonelabs::light_basemap(&mut app);
+        assert!(app.session.map().tiles.iter().any(|t| t.name == "Esri Shaded Relief"));
         // The open layout's properties draw: its texts, frame, parts and legend layers.
         app.ui.phone.course = 0;
         app.ui.phone.carto.step = 4;

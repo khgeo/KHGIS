@@ -25,6 +25,14 @@ and a bar of large buttons under it.
 | **Labs** | The courses' labs: [Carto](#cartography-lab), [GPS](#gps-lab), [GIS](#gis-lab), [RS](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
+Under **Layers**, when the screen has room, are **Zoom In**, **Zoom Out** and **Full Extent** (every
+layer, or Cambodia on an empty map).
+
+In a browser on a phone the map starts on Esri's shaded relief, a tile basemap that pans and zooms
+quickly; the KHGIS map styles (Standard and the rest) are drawn on the phone itself, with hill
+shading and contours, and move more slowly. The Carto lab's Basemap step has **Fast Basemap: Esri
+Shaded Relief** to go back to it.
+
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
 heading, tap the map above it, or use Android's Back. Pinch the map to zoom. **Use the Desktop
 Interface**, in the More sheet, brings back the ribbon and panes; **Touch Interface**, on the View
