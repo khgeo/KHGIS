@@ -500,7 +500,7 @@ pub fn make_layout(app: &mut RustGisApp) {
     let author = app.ui.rslab.phone_author.trim();
     let author = if author.is_empty() { LAB.to_string() } else { format!("{author} · {LAB}") };
     let (title, subtitle) = split_title(&app.ui.rslab.title);
-    let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": author});
+    let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": author, "grid": crate::phonelabs::grid_param(app)});
     if let Some(sub) = subtitle {
         q["subtitle"] = json!(sub);
     }

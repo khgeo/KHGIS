@@ -19,7 +19,8 @@ use crate::RustGisApp;
 pub(crate) const TALL: f32 = 44.0;
 
 /// The courses: id (for `?lab=`) and chip label.
-pub const COURSES: [(&str, &str); 5] = [("carto", "Carto"), ("gps", "GPS"), ("gis", "GIS"), ("rs", "RS"), ("gee", "GEE")];
+/// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
+pub const COURSES: [(&str, &str); 4] = [("gis", "GIS"), ("gps", "GPS"), ("rs", "RS"), ("gee", "GEE")];
 
 /// The labs' choices and steps; `course` indexes [`COURSES`].
 #[derive(Default)]
@@ -39,9 +40,8 @@ pub struct State {
     props: Option<(String, Vec<(u32, String)>, String)>,
 }
 
-/// The Cartography lab's choices.
+/// The GIS lab's cartography choices (its Symbols, Labels, Basemap, Layout and Check steps).
 pub struct Carto {
-    pub step: usize,
     pub layer: String,
     /// 0 single colour, 1 categories, 2 graduated, 3 proportional symbols.
     pub kind: usize,
@@ -57,13 +57,18 @@ pub struct Carto {
     pub subtitle: String,
     pub author: String,
     pub sources: String,
-    pub log: Vec<(bool, String)>,
+    /// The layouts' grid: "utm" (a measured grid in the frame's UTM zone, the default), "latlon"
+    /// (a graticule) or "none"; and its interval, in metres for UTM, degrees for latitude and
+    /// longitude, 0 for one the frame chooses.
+    pub grid: &'static str,
+    pub grid_step: f64,
+    /// The interval being typed.
+    pub grid_typed: String,
 }
 
 impl Default for Carto {
     fn default() -> Self {
         Carto {
-            step: 0,
             layer: String::new(),
             kind: 0,
             field: String::new(),
@@ -78,13 +83,20 @@ impl Default for Carto {
             subtitle: String::new(),
             author: String::new(),
             sources: String::new(),
-            log: Vec::new(),
+            grid: "utm",
+            grid_step: 0.0,
+            grid_typed: String::new(),
         }
     }
 }
 
-/// Opens the lab of a course by its id (`rs`, `carto`, `gis`, `gee`); false for another id.
+/// Opens the lab of a course by its id (`gis`, `gps`, `rs`, `gee`; `carto`, the GIS lab's
+/// cartography, opens it on Symbols); false for another id.
 pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
+    if id == "carto" {
+        app.ui.phone.gis.step = crate::phonegis::SYMBOLS;
+        return set_course(app, "gis");
+    }
     match COURSES.iter().position(|c| c.0 == id) {
         Some(i) => {
             app.ui.phone.course = i;
@@ -159,12 +171,11 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         switch_course(app, i);
     }
     ui.separator();
-    match COURSES.get(app.ui.phone.course).map_or("carto", |c| c.0) {
+    match COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0) {
         "gps" => crate::phonegps::sheet(app, ui),
-        "gis" => crate::phonegis::sheet(app, ui),
         "rs" => crate::rslabphone::sheet(app, ui),
         "gee" => crate::phonegee::sheet(app, ui),
-        _ => carto(app, ui),
+        _ => crate::phonegis::sheet(app, ui),
     }
 }
 
@@ -365,33 +376,8 @@ pub(crate) fn save_common(app: &mut RustGisApp, ui: &mut Ui) {
 
 // ------------------------------------------------------------------ Cartography
 
-const CARTO_STEPS: [&str; 7] = ["1 Data", "2 Symbols", "3 Labels", "4 Basemap", "5 Layout", "6 Check", "7 Save"];
-
-fn carto_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
-    &mut app.ui.phone.carto.log
-}
-
-fn carto(app: &mut RustGisApp, ui: &mut Ui) {
-    let mut step = app.ui.phone.carto.step;
-    steps(ui, &CARTO_STEPS, &mut step);
-    app.ui.phone.carto.step = step;
-    egui::ScrollArea::vertical().id_salt("phone_carto").auto_shrink([false, true]).show(ui, |ui| {
-        match step {
-            0 => data_step(app, ui),
-            1 => symbols(app, ui),
-            2 => labels(app, ui),
-            3 => basemap(app, ui),
-            4 => layout(app, ui),
-            5 => check(app, ui),
-            _ => {
-                note(ui, tl!("Saved to the phone's downloads, to share or hand in."));
-                layout_buttons(app, ui, true);
-                save_common(app, ui);
-            }
-        }
-        ui.add_space(6.0);
-        log(ui, &app.ui.phone.carto.log);
-    });
+pub(crate) fn carto_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
+    &mut app.ui.phone.gis.log
 }
 
 /// 1 Data, shared with the GIS lab: Cambodia's data by province or district (boundaries and
@@ -424,7 +410,7 @@ pub fn world_missing(app: &RustGisApp) -> Vec<&'static str> {
 pub fn add_world(app: &mut RustGisApp) {
     for id in world_missing(app) {
         if let Err(e) = app.run("layer.addSample", json!({"name": id})) {
-            app.ui.phone.carto.log.push((false, e));
+            app.ui.phone.gis.log.push((false, e));
         }
     }
     let _ = app.run("map.zoomToExtent", json!({"extent": [-180.0, -60.0, 180.0, 80.0]}));
@@ -588,7 +574,7 @@ fn ramps(ui: &mut Ui, current: &str) -> Option<String> {
     picked
 }
 
-fn labels(app: &mut RustGisApp, ui: &mut Ui) {
+pub(crate) fn labels(app: &mut RustGisApp, ui: &mut Ui) {
     heading(ui, tl!("Layer"));
     let mut layer = std::mem::take(&mut app.ui.phone.carto.layer);
     layer_pick(app, ui, &mut layer, Want::Vector);
@@ -634,7 +620,7 @@ fn labels(app: &mut RustGisApp, ui: &mut Ui) {
     note(ui, tl!("Labels: dark text with a light halo reads on any background. Water names in blue italic, places upright."));
 }
 
-fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
+pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
     note(
         ui,
         tl!(
@@ -668,7 +654,7 @@ fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
 const PAGES: [(&str, &str); 4] = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("letter", "Letter")];
 
-fn layout(app: &mut RustGisApp, ui: &mut Ui) {
+pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui) {
     note(ui, tl!("A finished map sheet of the map as it shows now. Hide the layers it shouldn't have first (Layers on the map)."));
     let c = &mut app.ui.phone.carto;
     heading(ui, tl!("Paper"));
@@ -692,6 +678,12 @@ fn layout(app: &mut RustGisApp, ui: &mut Ui) {
     if let Some(l) = chips(ui, &locators, c.locator, false) {
         c.locator = l;
     }
+    heading(ui, tl!("Grid"));
+    let (kind, step) = (c.grid, c.grid_step);
+    if let Some((k, s)) = grid_chooser(ui, kind, step, &mut c.grid_typed) {
+        c.grid = k;
+        c.grid_step = s;
+    }
     heading(ui, tl!("Texts"));
     let w = ui.available_width().min(360.0);
     for (label, text, hint) in [
@@ -709,11 +701,81 @@ fn layout(app: &mut RustGisApp, ui: &mut Ui) {
     layout_buttons(app, ui, false);
 }
 
-/// The Cartography lab's layout, as chosen in 5 Layout.
+/// The grid the labs' layouts are made with ("grid" of `layout.publication` and
+/// `khgis.autoLayout`): a UTM grid unless another was chosen.
+pub(crate) fn grid_param(app: &RustGisApp) -> Value {
+    let c = &app.ui.phone.carto;
+    match c.grid {
+        "none" => json!("none"),
+        "latlon" if c.grid_step > 0.0 => json!({"type": "graticule", "step": c.grid_step}),
+        "latlon" => json!({"type": "graticule"}),
+        _ => json!({"type": "measured", "step": c.grid_step.max(0.0)}),
+    }
+}
+
+/// The intervals offered for a grid: (value, label), metres for UTM, degrees otherwise.
+fn grid_steps(utm: bool) -> Vec<(f64, String)> {
+    let auto = (0.0, tl!("Auto").to_string());
+    if utm {
+        std::iter::once(auto)
+            .chain([1000.0, 2000.0, 5000.0, 10000.0, 25000.0, 50000.0].map(|m| (m, format!("{} km", m / 1000.0))))
+            .collect()
+    } else {
+        std::iter::once(auto).chain([0.01, 0.05, 0.1, 0.25, 0.5, 1.0].map(|d| (d, format!("{d}°")))).collect()
+    }
+}
+
+/// The grid chooser: its kind (UTM, latitude and longitude, none) and interval, chips and a
+/// typed number. Says what changed: (kind, interval).
+fn grid_chooser(ui: &mut Ui, kind: &str, step: f64, typed: &mut String) -> Option<(&'static str, f64)> {
+    let kinds = [("utm", tl!("UTM (metres)")), ("latlon", tl!("Latitude and longitude")), ("none", tl!("No grid"))];
+    let mut out = None;
+    if let Some(k) = chips(ui, &kinds, kinds.iter().find(|k| k.0 == kind).map_or("utm", |k| k.0), false) {
+        out = Some((k, 0.0));
+    }
+    let kind = out.map_or(kind, |o| o.0);
+    if kind == "none" {
+        return out;
+    }
+    let utm = kind == "utm";
+    ui.label(RichText::new(tl!("Grid interval")).size(14.0));
+    let steps = grid_steps(utm);
+    let labels: Vec<(usize, &str)> = steps.iter().enumerate().map(|(i, s)| (i, s.1.as_str())).collect();
+    let current = steps.iter().position(|s| (s.0 - step).abs() < 1e-9).unwrap_or(usize::MAX);
+    if let Some(i) = chips(ui, &labels, current, false)
+        && let Some(s) = steps.get(i)
+    {
+        out = Some((if utm { "utm" } else { "latlon" }, s.0));
+    }
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::TextEdit::singleline(typed).desired_width(90.0).hint_text(if utm { "km" } else { "°" }));
+        ui.label(if utm { tl!("km") } else { tl!("degrees") });
+        let value: Option<f64> = typed.replace(',', ".").trim().parse().ok().filter(|v: &f64| *v > 0.0 && v.is_finite());
+        if (r.lost_focus() || ui.button(tl!("Set")).clicked())
+            && let Some(v) = value
+        {
+            out = Some((if utm { "utm" } else { "latlon" }, if utm { v * 1000.0 } else { v }));
+            typed.clear();
+        }
+    });
+    out
+}
+
+/// A map frame grid's `layout.update` value for a kind and interval.
+fn grid_update(kind: &str, step: f64) -> Value {
+    match kind {
+        "none" => json!({"grid": false}),
+        "latlon" => json!({"grid": {"type": "graticule", "step": step}}),
+        _ => json!({"grid": {"type": "measured", "step": step, "crs": ""}}),
+    }
+}
+
+/// The GIS lab's layout, as chosen in 8 Layout.
 pub fn make_layout(app: &mut RustGisApp) {
+    let grid = grid_param(app);
     let c = &app.ui.phone.carto;
     let profile = if c.orient.is_empty() { c.page.to_string() } else { format!("{}-{}", c.page, c.orient) };
-    let mut p = json!({"profile": profile, "style": c.style, "locator": c.locator});
+    let mut p = json!({"profile": profile, "style": c.style, "locator": c.locator, "grid": grid});
     let title = c.title.trim();
     p["title"] = json!(if title.is_empty() { "{map}" } else { title });
     if !c.subtitle.trim().is_empty() {
@@ -731,11 +793,11 @@ pub fn make_layout(app: &mut RustGisApp) {
     match app.run("layout.publication", p) {
         Ok(r) => {
             let said: Vec<String> = r["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect();
-            let log = &mut app.ui.phone.carto.log;
+            let log = &mut app.ui.phone.gis.log;
             log.push((true, tl!("Map layout made: it shows in place of the map.").to_string()));
             log.extend(said.into_iter().map(|w| (false, w)));
         }
-        Err(e) => app.ui.phone.carto.log.push((false, e)),
+        Err(e) => app.ui.phone.gis.log.push((false, e)),
     }
 }
 
@@ -751,8 +813,8 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
     let labelled = visible.iter().any(|l| l.labels.enabled);
     let title = !c.title.trim().is_empty();
     vec![
-        (layout.is_some(), tl!("A map layout"), tl!("Make one in 5 Layout.")),
-        (title, tl!("A title: what, where and when"), tl!("Type one in 5 Layout, then make the layout again.")),
+        (layout.is_some(), tl!("A map layout"), tl!("Make one in 8 Layout.")),
+        (title, tl!("A title: what, where and when"), tl!("Type one in 8 Layout, then make the layout again.")),
         (has(&|k| matches!(k, ElementKind::Legend { .. })), tl!("A legend"), tl!("Publication layouts add one: make the layout again.")),
         (
             has(&|k| matches!(k, ElementKind::ScaleBar { .. })),
@@ -761,23 +823,23 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
         ),
         (
             has(&|k| matches!(k, ElementKind::NorthArrow { .. } | ElementKind::MapFrame { grid: Some(_), .. })),
-            tl!("A north arrow, or a grid of latitude and longitude"),
+            tl!("A north arrow, or a grid"),
             tl!("Publication layouts add a north arrow for a small area and a grid for a large one: make the layout again."),
         ),
-        (!c.sources.trim().is_empty(), tl!("The data's sources"), tl!("Type them in 5 Layout (who made the data, and when).")),
-        (!c.author.trim().is_empty(), tl!("Who made the map"), tl!("Type your name in 5 Layout.")),
+        (!c.sources.trim().is_empty(), tl!("The data's sources"), tl!("Type them in 8 Layout (who made the data, and when).")),
+        (!c.author.trim().is_empty(), tl!("Who made the map"), tl!("Type your name in 8 Layout.")),
         (
             (1..=7).contains(&visible.len()),
             tl!("Few layers: 1 to 7 shown"),
             tl!("Hide the layers the map doesn't need (Layers on the map)."),
         ),
         (named, tl!("Layers named for readers"), tl!("Rename layers whose names are file names: their names show in the legend.")),
-        (labelled, tl!("Labels on the main features"), tl!("Turn labels on in 3 Labels.")),
-        (c.classes <= 7.0, tl!("At most 7 classes"), tl!("Fewer classes in 2 Symbols: 4 to 6 read best.")),
+        (labelled, tl!("Labels on the main features"), tl!("Turn labels on in 6 Labels.")),
+        (c.classes <= 7.0, tl!("At most 7 classes"), tl!("Fewer classes in 5 Symbols: 4 to 6 read best.")),
     ]
 }
 
-fn check(app: &mut RustGisApp, ui: &mut Ui) {
+pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     note(ui, tl!("A map is finished when a reader understands it without you. Check yours:"));
     let list = checks(app);
@@ -853,10 +915,10 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
             }
             // The map frame: its scale, zoom and grid.
             let frame = layout.elements.iter().find_map(|e| match &e.kind {
-                ElementKind::MapFrame { scale, grid, .. } => Some((e.id, *scale, grid.is_some())),
+                ElementKind::MapFrame { scale, grid, .. } => Some((e.id, *scale, grid.clone())),
                 _ => None,
             });
-            if let Some((id, scale, grid)) = frame {
+            if let Some((id, scale, grid)) = frame.clone() {
                 heading(ui, tl!("Map frame"));
                 let scratch = app.ui.phone.props.as_mut().map(|p| &mut p.2);
                 ui.horizontal_wrapped(|ui| {
@@ -886,14 +948,30 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                         let _ = app.run("layout.frameZoom", json!({"element": id, "to": "view"}));
                     }
                 });
-                let mut g = grid;
-                if ui.checkbox(&mut g, RichText::new(tl!("Grid of latitude and longitude")).size(14.0)).changed() {
-                    apply.push((id, if g { json!({"grid": {}}) } else { json!({"grid": false}) }));
+                heading(ui, tl!("Grid"));
+                let (kind, step) = match &grid {
+                    Some(g) if g.kind == rustgis_engine::map::layout::GridKind::Measured => ("utm", g.step),
+                    Some(g) => ("latlon", g.step),
+                    None => ("none", 0.0),
+                };
+                let mut typed = std::mem::take(&mut app.ui.phone.carto.grid_typed);
+                if let Some((k, s)) = grid_chooser(ui, kind, step, &mut typed) {
+                    apply.push((id, grid_update(k, s)));
+                    // The next layouts follow.
+                    app.ui.phone.carto.grid = k;
+                    app.ui.phone.carto.grid_step = s;
+                }
+                app.ui.phone.carto.grid_typed = typed;
+                if let Some(g) = &grid {
+                    let mut labels = g.labels;
+                    if ui.checkbox(&mut labels, RichText::new(tl!("Grid labels")).size(14.0)).changed() {
+                        apply.push((id, json!({"grid": {"labels": labels}})));
+                    }
                 }
             }
             // Which parts show.
             heading(ui, tl!("Show"));
-            let main_frame = frame.map(|f| f.0);
+            let main_frame = frame.as_ref().map(|f| f.0);
             for e in &layout.elements {
                 let label = match &e.kind {
                     ElementKind::Legend { .. } => tl!("Legend"),
@@ -929,7 +1007,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
             for (id, mut p) in apply {
                 p["element"] = json!(id);
                 if let Err(e) = app.run("layout.update", p) {
-                    app.ui.phone.carto.log.push((false, e));
+                    app.ui.phone.gis.log.push((false, e));
                 }
             }
         });

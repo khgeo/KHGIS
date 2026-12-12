@@ -10,6 +10,7 @@
 1 GPS	១ GPS
 1 Image	១ រូបភាព
 1. Sources	១. ប្រភព
+10 Save	១០ រក្សាទុក
 2 Collect	២ ប្រមូល
 2 Lab	២ មេរៀន
 2 Look	២ មើល
@@ -33,10 +34,15 @@
 5 Compare	៥ ប្រៀបធៀប
 5 Layout	៥ ប្លង់ផែនទី
 5 Save	៥ រក្សាទុក
+5 Symbols	៥ និមិត្តសញ្ញា
 6 Check	៦ ពិនិត្យ
+6 Labels	៦ ស្លាក
 6 Layout	៦ ប្លង់ផែនទី
 6 Save	៦ រក្សាទុក
+7 Basemap	៧ ផែនទីផ្ទៃក្រោយ
 7 Save	៧ រក្សាទុក
+8 Layout	៨ ប្លង់ផែនទី
+9 Check	៩ ពិនិត្យ
 A .geolibre project as a map	គម្រោង .geolibre ជាផែនទី
 A blank map with a basemap	ផែនទីទទេជាមួយផែនទីមូលដ្ឋាន
 A ChatGPT plan or app usage limit was reached. Review Weekly usage before trying again.	បានដល់ដែនកំណត់ការប្រើគម្រោង ឬកម្មវិធី ChatGPT។ សូមពិនិត្យការប្រើប្រាស់ប្រចាំសប្ដាហ៍ មុនព្យាយាមម្ដងទៀត។
@@ -53,6 +59,7 @@ A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទ�
 A map is finished when a reader understands it without you. Check yours:	ផែនទីមួយបញ្ចប់ នៅពេលអ្នកអានយល់វាដោយគ្មានអ្នកពន្យល់។ ពិនិត្យផែនទីរបស់អ្នក៖
 A map layout	ប្លង់ផែនទី
 A north arrow	ព្រួញទិសខាងជើង
+A north arrow, or a grid	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គ
 A north arrow, or a grid of latitude and longitude	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
 A province or district: its boundaries and, from OpenStreetMap, roads, water, schools, health facilities and villages.	ខេត្ត ឬស្រុក៖ ព្រំដែនរបស់វា និងពី OpenStreetMap ផ្លូវ ទឹក សាលារៀន មណ្ឌលសុខភាព និងភូមិ។
 A scale bar	របារមាត្រដ្ឋាន
@@ -494,6 +501,7 @@ Definition\nQuery	សំណួរ\nកំណត់
 Definition Query	សំណួរកំណត់
 Definition query	សំណួរកំណត់
 Definition Query…	សំណួរកំណត់…
+degrees	ដឺក្រេ
 degrees, minutes and seconds	ដឺក្រេ នាទី និងវិនាទី
 Degrees, minutes, seconds	ដឺក្រេ នាទី វិនាទី
 Delete	លុប
@@ -652,7 +660,7 @@ Features	ធាតុ
 Feb	កុម្ភៈ
 Fetch map tiles, data and web services from addresses it chooses	ទាញយកក្រឡាផែនទី ទិន្នន័យ និងសេវាវេប ពីអាសយដ្ឋានដែលវាជ្រើស
 Few layers: 1 to 7 shown	ស្រទាប់តិច៖ បង្ហាញ ១ ដល់ ៧
-Fewer classes in 2 Symbols: 4 to 6 read best.	ថ្នាក់តិចជាងនេះ ក្នុង ២ និមិត្តសញ្ញា៖ ៤ ដល់ ៦ អានបានល្អបំផុត។
+Fewer classes in 5 Symbols: 4 to 6 read best.	ថ្នាក់តិចជាងនេះ ក្នុង ៥ និមិត្តសញ្ញា៖ ៤ ដល់ ៦ អានបានល្អបំផុត។
 Field	វាល
 Field Calculator	ម៉ាស៊ីនគណនាវាល
 Field {name} added	បានបន្ថែមវាល {name}
@@ -749,6 +757,8 @@ Graticule	ក្រឡាចត្រង្គរយៈទទឹង-បណ្ដ
 Green	បៃតង
 Grey	ប្រផេះ
 Grid	ក្រឡាចត្រង្គ
+Grid interval	គម្លាតក្រឡាចត្រង្គ
+Grid labels	ស្លាកក្រឡាចត្រង្គ
 Grid of Latitude and Longitude	ក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
 Grid of latitude and longitude	ក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
 Ground elevation (DEM)	រយៈកម្ពស់ដី (DEM)
@@ -884,6 +894,7 @@ Keyboard Shortcuts	ផ្លូវកាត់ក្ដារចុច
 Keyboard shortcuts.	ផ្លូវកាត់ក្ដារចុច។
 Kilometers	គីឡូម៉ែត្រ
 Kind	ប្រភេទ
+km	គ.ម
 Label	ស្លាក
 Label Class	ថ្នាក់ស្លាក
 Label Placement	ការដាក់ស្លាក
@@ -911,6 +922,7 @@ Lasso (draw)	ខ្សែរង្វិល (គូរ)
 Last map render time	ពេលគូរផែនទីចុងក្រោយ
 Last Project	គម្រោងចុងក្រោយ
 Latitude	រយៈទទឹង
+Latitude and longitude	រយៈទទឹង និងរយៈបណ្ដោយ
 Lay the Points Flat Again (Active Layer)	ដាក់ចំណុចរាបស្មើវិញ (ស្រទាប់សកម្ម)
 Layer	ស្រទាប់
 Layer\nTemplates	គំរូ\nស្រទាប់
@@ -983,7 +995,7 @@ Log Out	ចាកចេញ
 Lollipop	ស្ករគ្រាប់
 Long dash	ដាច់វែង
 Longitude	រយៈបណ្ដោយ
-Look at T_LIT15 with Statistics of a field, then map the districts in 5 Map (graduated colours).	មើល T_LIT15 ដោយស្ថិតិនៃវាល រួចធ្វើផែនទីស្រុកនៅក្នុង ៥ ផែនទី (ពណ៌តាមថ្នាក់)។
+Look at T_LIT15 with Statistics of a field, then map the districts in 5 Symbols (graduated colours).	មើល T_LIT15 ដោយស្ថិតិនៃវាល រួចធ្វើផែនទីស្រុកនៅក្នុង ៥ និមិត្តសញ្ញា (ពណ៌តាមថ្នាក់)។
 Look for this class	រកថ្នាក់នេះ
 Lost 2001-2023	បាត់បង់ ២០០១-២០២៣
 Lower Priority	បន្ថយអាទិភាព
@@ -994,7 +1006,7 @@ Magnifier	កែវពង្រីក
 Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
 Make a density surface of the cities.	បង្កើតផ្ទៃដង់ស៊ីតេនៃទីក្រុង។
-Make one in 5 Layout.	បង្កើតមួយក្នុង ៥ ប្លង់ផែនទី។
+Make one in 8 Layout.	បង្កើតមួយក្នុង ៨ ប្លង់ផែនទី។
 Make Validation Points	បង្កើតចំណុចផ្ទៀងផ្ទាត់
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
@@ -1005,8 +1017,8 @@ Map frame	ស៊ុមផែនទី
 Map layout	ប្លង់ផែនទី
 Map layout made: it shows in place of the map.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។
 Map layout made: it shows in place of the map. Save it as PDF in 7 Save.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។ រក្សាទុកជា PDF ក្នុង ៧ រក្សាទុក។
-Map the cities by the joined income group in 5 Map (categories).	ធ្វើផែនទីទីក្រុងតាមក្រុមចំណូលដែលបានភ្ជាប់ ក្នុង ៥ ផែនទី (ប្រភេទ)។
-Map the count as graduated colours in 5 Map.	ធ្វើផែនទីចំនួនជាពណ៌តាមកម្រិត ក្នុង ៥ ផែនទី។
+Map the cities by the joined income group in 5 Symbols (categories).	ធ្វើផែនទីទីក្រុងតាមក្រុមចំណូលដែលបានភ្ជាប់ ក្នុង ៥ និមិត្តសញ្ញា (ប្រភេទ)។
+Map the count as graduated colours in 5 Symbols.	ធ្វើផែនទីចំនួនជាពណ៌តាមកម្រិត ក្នុង ៥ និមិត្តសញ្ញា។
 Map views	ទិដ្ឋភាពផែនទី
 Map Views	ទិដ្ឋភាពផែនទី
 Map Views (2 to 4 Maps at Once)	ទិដ្ឋភាពផែនទី (ផែនទី 2 ដល់ 4 ក្នុងពេលតែមួយ)
@@ -1144,6 +1156,7 @@ No bookmarks yet	មិនទាន់មានចំណាំ
 No clear image of the area in these dates: try more months, or a higher cloud limit.	គ្មានរូបភាពច្បាស់នៃតំបន់ក្នុងកាលបរិច្ឆេទទាំងនេះទេ៖ សាកល្បងខែច្រើនជាងនេះ ឬកម្រិតពពកខ្ពស់ជាងនេះ។
 No Fill	គ្មានការបំពេញ
 No GPS: the map's cross is used	គ្មាន GPS៖ ប្រើសញ្ញាបូកលើផែនទី
+No grid	គ្មានក្រឡាចត្រង្គ
 No image yet: get one in 1 Image.	មិនទាន់មានរូបភាពទេ៖ យកមួយក្នុង ១ រូបភាព។
 No layer of this kind on the map yet: add data in 1 Data.	មិនទាន់មានស្រទាប់ប្រភេទនេះនៅលើផែនទីទេ៖ បន្ថែមទិន្នន័យក្នុង ១ ទិន្នន័យ។
 No layers match	គ្មានស្រទាប់ត្រូវគ្នា
@@ -1400,6 +1413,7 @@ Remove From Group	ដកចេញពីក្រុម
 Remove this source	ដកប្រភពនេះចេញ
 Remove {name}	ដក {name} ចេញ
 Removed {id}.	បានដក {id}។
+Rename	ប្ដូរឈ្មោះ
 Rename layers whose names are file names: their names show in the legend.	ប្ដូរឈ្មោះស្រទាប់ដែលមានឈ្មោះជាឈ្មោះឯកសារ៖ ឈ្មោះរបស់វាបង្ហាញក្នុងតារាងសញ្ញា។
 Rename…	ប្ដូរឈ្មោះ…
 Rendering	ការគូរ
@@ -1632,7 +1646,6 @@ Strokes	ខ្សែ
 Strokes for	ខ្សែសម្រាប់
 Style	រចនាប័ទ្ម
 Style Items	ធាតុរចនាប័ទ្ម
-Style the result, then make a quick map layout. The Cartography lab has every option.	រចនាលទ្ធផល រួចបង្កើតប្លង់ផែនទីរហ័ស។ មេរៀនគំនូសផែនទីមានជម្រើសទាំងអស់។
 Style › Drawing	រចនាប័ទ្ម › គំនូរ
 Styles	រចនាប័ទ្ម
 Subreport	របាយការណ៍រង
@@ -1665,8 +1678,10 @@ Take Photo	ថតរូប
 Take this bound out	ដកព្រំនេះចេញ
 Tap a cell of the table to change its value.	ប៉ះក្រឡាមួយនៃតារាង ដើម្បីប្ដូរតម្លៃរបស់វា។
 Tap a class, move the map until the cross is on a place of that class, then Add. Add several of each class, in different places.	ចុចលើថ្នាក់មួយ រំកិលផែនទីរហូតដល់សញ្ញាបូកស្ថិតលើកន្លែងនៃថ្នាក់នោះ រួចចុច បន្ថែម។ បន្ថែមច្រើនសម្រាប់ថ្នាក់នីមួយៗ នៅកន្លែងផ្សេងៗគ្នា។
+Tap a layer's name to rename, move or remove it.	ប៉ះឈ្មោះស្រទាប់ ដើម្បីប្ដូរឈ្មោះ ផ្លាស់ទី ឬដកវាចេញ។
 Tap a tool: its form opens here. Results are added to the map as new layers.	ចុចឧបករណ៍មួយ៖ ទម្រង់របស់វាបើកនៅទីនេះ។ លទ្ធផលត្រូវបានបន្ថែមទៅផែនទីជាស្រទាប់ថ្មី។
 Tap again to delete {name}	ប៉ះម្ដងទៀតដើម្បីលុប {name}
+Tap again to remove	ប៉ះម្ដងទៀតដើម្បីដកចេញ
 Target at the Cross	គោលដៅនៅសញ្ញាបូក
 Target: {place}	គោលដៅ៖ {place}
 Task	កិច្ចការ
@@ -1774,7 +1789,7 @@ Trend Analysis	ការវិភាគនិន្នាការ
 Try a Sample Street	សាកល្បងផ្លូវគំរូ
 Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
-Turn labels on in 3 Labels.	បើកស្លាកក្នុង ៣ ស្លាក។
+Turn labels on in 6 Labels.	បើកស្លាកក្នុង ៦ ស្លាក។
 Turn Off	បិទ
 Turned further, clockwise	បង្វិលបន្ថែម តាមទ្រនិចនាឡិកា
 Two, one above the other	ពីរ មួយលើមួយក្រោម
@@ -1782,9 +1797,9 @@ Two, side by side	ពីរ ទន្ទឹមគ្នា
 Type	ប្រភេទ
 Type a place's coordinates (latitude, longitude, as 11.5564, 104.9282; or UTM, or MGRS), or move the map so the cross is on it.	វាយកូអរដោនេនៃទីកន្លែង (រយៈទទឹង រយៈបណ្ដោយ ដូចជា 11.5564, 104.9282 ឬ UTM ឬ MGRS) ឬរំកិលផែនទីឱ្យសញ្ញាបូកនៅលើវា។
 Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
-Type one in 5 Layout, then make the layout again.	វាយមួយក្នុង ៥ ប្លង់ផែនទី រួចបង្កើតប្លង់ម្ដងទៀត។
-Type them in 5 Layout (who made the data, and when).	វាយវាក្នុង ៥ ប្លង់ផែនទី (អ្នកណាបង្កើតទិន្នន័យ និងពេលណា)។
-Type your name in 5 Layout.	វាយឈ្មោះរបស់អ្នកក្នុង ៥ ប្លង់ផែនទី។
+Type one in 8 Layout, then make the layout again.	វាយមួយក្នុង ៨ ប្លង់ផែនទី រួចបង្កើតប្លង់ម្ដងទៀត។
+Type them in 8 Layout (who made the data, and when).	វាយវាក្នុង ៨ ប្លង់ផែនទី (អ្នកណាបង្កើតទិន្នន័យ និងពេលណា)។
+Type your name in 8 Layout.	វាយឈ្មោះរបស់អ្នកក្នុង ៨ ប្លង់ផែនទី។
 Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
 Unbind From Time Slider	ផ្ដាច់ពីអូសពេលវេលា
 Unclassified	មិនបានចាត់ថ្នាក់
@@ -1815,6 +1830,7 @@ Use each feature's line width	ប្រើទទឹងបន្ទាត់រ�
 Use the Layer's Strokes	ប្រើខ្សែរបស់ស្រទាប់
 USGS Quad 3D (low sun, long shadows)	ផែនទី USGS បែប 3D (ព្រះអាទិត្យទាប ស្រមោលវែង)
 USGS Quad 3D (pale sheet, floating map)	ផែនទី USGS បែប 3D (ក្រដាសស្រាល ផែនទីអណ្តែត)
+UTM (metres)	UTM (ម៉ែត្រ)
 Validation points made: go to each one.	បានបង្កើតចំណុចផ្ទៀងផ្ទាត់៖ ទៅចំណុចនីមួយៗ។
 Value set	បានកំណត់តម្លៃ
 Vegetation (NDVI)	រុក្ខជាតិ (NDVI)
@@ -1949,6 +1965,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {theme}: the server is busy ({error}); trying another	{theme}៖ ម៉ាស៊ីនមេរវល់ ({error}) កំពុងសាកល្បងម៉ាស៊ីនផ្សេង
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
+{w} × {h} mm · {zoom}% · drag an item to move it, pinch to zoom; the Labs' Layout Properties change it	{w} × {h} ម.ម · {zoom}% · អូសធាតុមួយដើម្បីផ្លាស់ទី ច្របិចដើម្បីពង្រីក ហើយលក្ខណៈប្លង់នៅក្នុងមេរៀនអនុវត្តផ្លាស់ប្ដូរវា
 ±{m} m: fair	±{m} ម៖ មធ្យម
 ±{m} m: good	±{m} ម៖ ល្អ
 ±{m} m: poor, wait or go outside	±{m} ម៖ ខ្សោយ រង់ចាំ ឬចេញទៅខាងក្រៅ

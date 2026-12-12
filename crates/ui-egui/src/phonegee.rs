@@ -453,7 +453,7 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
             app,
             gee_log,
             "khgis.autoLayout",
-            json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP"}),
+            json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP", "grid": crate::phonelabs::grid_param(app)}),
         );
     }
     crate::phonelabs::layout_buttons(app, ui, true);

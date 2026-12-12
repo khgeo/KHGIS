@@ -7,7 +7,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("khgis.autoLayout", "Auto Map Layout", "Publish › Layout", auto_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks) | "chersky" (grey-cream paper, dark ink, a graticule of crosses) | "usgs" (pale grey sheet, black ink, degree ticks, the map floating over it), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's), "arrangement"?: as layout.publication (where the locator, north arrow, legend and scale bar sit), "replace"?: a layout's name (the new layout takes its place and name, in one step, so trying styles one after another leaves one layout)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
+            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks) | "chersky" (grey-cream paper, dark ink, a graticule of crosses) | "usgs" (pale grey sheet, black ink, degree ticks, the map floating over it), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's), "arrangement"?: as layout.publication (where the locator, north arrow, legend and scale bar sit), "replace"?: a layout's name (the new layout takes its place and name, in one step, so trying styles one after another leaves one layout), "grid"?: as layout.publication ("none", or a frame grid's options such as {"type": "measured", "step": 1000} for a UTM grid every kilometre; over the preset's)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"|"buildings"] (default all but worship and buildings; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
@@ -490,8 +490,16 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     if let Some(arrangement) = p.get("arrangement").filter(|a| !a.is_null()) {
         params["arrangement"] = arrangement.clone();
     }
-    if let Some(grid) = preset.and_then(|p| p.grid.map(|(style, color)| json!({"style": style, "color": color}))) {
-        params["grid"] = grid;
+    let preset_grid = preset.and_then(|p| p.grid.map(|(style, color)| json!({"style": style, "color": color})));
+    match (p.get("grid").filter(|g| !g.is_null()), preset_grid) {
+        // The grid asked for, over the preset's look.
+        (Some(Value::Object(asked)), Some(Value::Object(mut look))) => {
+            look.extend(asked.clone());
+            params["grid"] = Value::Object(look);
+        }
+        (Some(asked), _) => params["grid"] = asked.clone(),
+        (None, Some(look)) => params["grid"] = look,
+        (None, None) => {}
     }
     let out = s.run("layout.publication", &params)?;
     // A Khmer title in Muol (Khmer OS Muol Light, Khmer OS Muol or Moul) where installed, as
@@ -640,6 +648,29 @@ mod tests {
         let text = serde_json::to_string(&s.project.layouts.last().unwrap()).unwrap();
         assert!(text.contains("ប្រភពទិន្នន័យ"), "Khmer headings");
         assert!(text.contains("geoBoundaries"), "sources found from the layers");
+    }
+
+    #[test]
+    fn an_auto_layout_takes_the_grid_asked_for() {
+        let mut s = Session::new(crate::sample::cambodia_project(true));
+        let grid = |s: &Session| {
+            s.project.layouts.last().and_then(|l| {
+                l.elements.iter().find_map(|e| match &e.kind {
+                    rustgis_map::layout::ElementKind::MapFrame { grid, .. } => Some(grid.clone()),
+                    _ => None,
+                })
+            })
+        };
+        // A UTM grid: a measured one, its interval chosen by the frame, or the one given.
+        s.run("khgis.autoLayout", &json!({"grid": {"type": "measured", "step": 0}})).unwrap();
+        assert_eq!(grid(&s).flatten().map(|g| g.kind), Some(rustgis_map::layout::GridKind::Measured));
+        s.run("khgis.autoLayout", &json!({"grid": {"type": "measured", "step": 50000}})).unwrap();
+        assert_eq!(grid(&s).flatten().map(|g| g.step), Some(50000.0));
+        // Over a preset's look; and none.
+        s.run("khgis.autoLayout", &json!({"preset": "vintage", "grid": {"type": "graticule", "step": 0.5}})).unwrap();
+        assert_eq!(grid(&s).flatten().map(|g| (g.kind, g.step)), Some((rustgis_map::layout::GridKind::Graticule, 0.5)));
+        s.run("khgis.autoLayout", &json!({"grid": "none"})).unwrap();
+        assert!(grid(&s).is_some_and(|g| g.is_none()));
     }
 
     #[test]

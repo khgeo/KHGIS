@@ -641,7 +641,7 @@ fn icon_button(ui: &mut Ui, t: &Tokens, icon: &str, hint: &str) -> bool {
 }
 
 /// A row of the Layers sheet: a feature or raster layer by its id, a tile layer by its place.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Row {
     Layer(u32),
     Tile(usize),
@@ -686,32 +686,36 @@ fn views(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let name = rustgis_ui_egui::i18n::fmt("ModelBuilder: {name}", &[("name", &model)]);
         views.push((name, View::Model, covered));
     }
-    egui::ScrollArea::horizontal().id_salt("touch_views").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.set_min_height(TARGET);
-            for (name, view, on) in views {
-                let text = RichText::new(&name).size(15.0).color(if on { t.accent_text } else { t.text });
-                let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
-                if !ui.add(chip).clicked() || on {
-                    continue;
-                }
-                // As the desktop's tab row does: the view chosen comes out from under ModelBuilder,
-                // and ModelBuilder's chip brings its model back as it was left, over the view now
-                // in sight (`ui.modelBuilder` with no name).
-                app.mb.active = false;
-                match view {
-                    View::Model => run(app, "ui.modelBuilder", Value::Null),
-                    View::Layout => run(app, "layout.activate", json!({"name": name})),
-                    View::Map => {
-                        if app.session.active_layout.is_some() {
-                            run(app, "layout.close", Value::Null);
+    // Swiped sideways: no scroll bar under the chips.
+    egui::ScrollArea::horizontal().id_salt("touch_views").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(
+        ui,
+        |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(TARGET);
+                for (name, view, on) in views {
+                    let text = RichText::new(&name).size(15.0).color(if on { t.accent_text } else { t.text });
+                    let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
+                    if !ui.add(chip).clicked() || on {
+                        continue;
+                    }
+                    // As the desktop's tab row does: the view chosen comes out from under ModelBuilder,
+                    // and ModelBuilder's chip brings its model back as it was left, over the view now
+                    // in sight (`ui.modelBuilder` with no name).
+                    app.mb.active = false;
+                    match view {
+                        View::Model => run(app, "ui.modelBuilder", Value::Null),
+                        View::Layout => run(app, "layout.activate", json!({"name": name})),
+                        View::Map => {
+                            if app.session.active_layout.is_some() {
+                                run(app, "layout.close", Value::Null);
+                            }
+                            run(app, "map.activate", json!({"name": name}));
                         }
-                        run(app, "map.activate", json!({"name": name}));
                     }
                 }
-            }
-        });
-    });
+            });
+        },
+    );
 }
 
 /// The Layers sheet: the project's views ([`views`]), then the active map's layers and its tile
@@ -731,6 +735,11 @@ fn layers(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         ui.label(RichText::new(tl!("This map has no layers yet. Add Data puts one on it.")).color(t.text_dim));
         ui.add_space(8.0);
         return;
+    }
+    if let Some((row, name, _, _)) = rows.iter().find(|r| r.3).cloned() {
+        chosen_layer(app, ui, t, row, &name);
+    } else {
+        ui.label(RichText::new(tl!("Tap a layer's name to rename, move or remove it.")).color(t.text_dim));
     }
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
         for (row, name, visible, chosen) in rows {
@@ -769,6 +778,96 @@ fn layers(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
         }
     });
+}
+
+/// What the Layers sheet's panel for the chosen layer holds between frames: the layer it is for,
+/// the new name being typed, and whether Remove was tapped once.
+#[derive(Clone, Default)]
+struct LayerEdit {
+    row: Option<Row>,
+    name: String,
+    confirm: bool,
+}
+
+/// The panel for the layer chosen in the Layers sheet: rename it, move it up or down, change its
+/// transparency, or remove it (tapped twice).
+fn chosen_layer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, row: Row, name: &str) {
+    let id = egui::Id::unique("touch_layer_edit");
+    let mut edit: LayerEdit = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if edit.row != Some(row) {
+        edit = LayerEdit { row: Some(row), name: name.to_string(), confirm: false };
+    }
+    egui::Frame::new().fill(t.pane).corner_radius(CornerRadius::same(10)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            let field = ui.add(
+                egui::TextEdit::singleline(&mut edit.name)
+                    .desired_width((ui.available_width() - 110.0).max(120.0))
+                    .min_size(Vec2::new(0.0, TARGET - 8.0)),
+            );
+            let renamed = edit.name.trim() != name && !edit.name.trim().is_empty();
+            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.add_enabled(renamed, egui::Button::new(tl!("Rename")).min_size(Vec2::new(96.0, TARGET - 8.0))).clicked()
+                || (enter && renamed)
+            {
+                let new = edit.name.trim().to_string();
+                match row {
+                    Row::Layer(id) => run(app, "layer.rename", json!({"layer": id, "name": new})),
+                    Row::Tile(index) => run(app, "map.setTiles", json!({"index": index, "rename": new})),
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let small = Vec2::new(TARGET, TARGET - 8.0);
+            if ui.add(egui::Button::new(tl!("Move Up")).min_size(small)).clicked() {
+                match row {
+                    Row::Layer(id) => run(app, "layer.moveUp", json!({"layer": id})),
+                    Row::Tile(index) => run(app, "map.setTiles", json!({"index": index, "move": "up"})),
+                }
+            }
+            if ui.add(egui::Button::new(tl!("Move Down")).min_size(small)).clicked() {
+                match row {
+                    Row::Layer(id) => run(app, "layer.moveDown", json!({"layer": id})),
+                    Row::Tile(index) => run(app, "map.setTiles", json!({"index": index, "move": "down"})),
+                }
+            }
+            let remove = if edit.confirm { tl!("Tap again to remove") } else { tl!("Remove") };
+            let button = egui::Button::new(RichText::new(remove).color(if edit.confirm { t.red } else { t.text })).min_size(small);
+            if ui.add(button).clicked() {
+                if edit.confirm {
+                    match row {
+                        // Asked already by the second tap, so not again in a desktop dialog; Undo
+                        // brings it back.
+                        Row::Layer(id) => {
+                            let _ = app.run("layer.remove", json!({"layer": id}));
+                        }
+                        Row::Tile(index) => run(app, "map.removeTiles", json!({"index": index})),
+                    }
+                    edit = LayerEdit::default();
+                } else {
+                    edit.confirm = true;
+                }
+            }
+        });
+        // Transparency, 0 (opaque) to 100.
+        let now = match row {
+            Row::Layer(id) => app.session.map().layer(id).map(|l| l.transparency),
+            Row::Tile(index) => app.session.map().tiles.get(index).map(|t| 100.0 - t.opacity * 100.0),
+        };
+        if let Some(mut value) = now {
+            ui.horizontal(|ui| {
+                ui.label(tl!("Transparency"));
+                let slider = ui.add(egui::Slider::new(&mut value, 0.0..=100.0).suffix(" %").integer());
+                if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+                    match row {
+                        Row::Layer(id) => run(app, "layer.transparency", json!({"layer": id, "value": value.round()})),
+                        Row::Tile(index) => run(app, "map.setTiles", json!({"index": index, "opacity": (100.0 - value.round()) / 100.0})),
+                    }
+                }
+            });
+        }
+    });
+    ui.add_space(6.0);
+    ui.data_mut(|d| d.insert_temp(id, edit));
 }
 
 /// An icon button that shows a state: drawn dim when `on` is false. Says whether it was tapped.
@@ -2281,22 +2380,25 @@ mod tests {
         use rustgis_ui_egui::{phonegee, phonelabs};
         let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
-        for (course, n) in [(0, 7), (1, 5), (2, 6), (4, 5)] {
+        // The labs open on GIS, which holds the cartography steps too.
+        assert_eq!(app.ui.phone.course, 0);
+        for (course, n) in [(0, 10), (1, 5), (3, 5)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
-                    0 => app.ui.phone.carto.step = step,
+                    0 => app.ui.phone.gis.step = step,
                     1 => app.ui.phone.gps.step = step,
-                    2 => app.ui.phone.gis.step = step,
                     _ => app.ui.phone.gee.step = step,
                 }
                 frame(&mut app, &ctx, Sheet::RsLab);
                 assert_eq!(sheet(&ctx), Sheet::RsLab);
             }
         }
+        // `?lab=carto` opens the GIS lab on its Symbols step.
         assert!(phonelabs::set_course(&mut app, "carto"));
+        assert_eq!((app.ui.phone.course, app.ui.phone.gis.step), (0, 4));
         assert!(!phonelabs::set_course(&mut app, "history"));
-        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["Carto", "GPS", "GIS", "RS", "GEE"]);
+        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["GIS", "GPS", "RS", "GEE"]);
         // The GPS lab's More opens the Capture sheet.
         app.ui.phone.open_capture = true;
         frame(&mut app, &ctx, Sheet::RsLab);
@@ -2320,9 +2422,31 @@ mod tests {
         app.ui.phone.carto.title = "Population of the world, 2024".into();
         app.ui.phone.carto.author = "Dara".into();
         phonelabs::make_layout(&mut app);
-        assert!(app.session.active_layout.is_some(), "{:?}", app.ui.phone.carto.log);
+        assert!(app.session.active_layout.is_some(), "{:?}", app.ui.phone.gis.log);
         let checks = phonelabs::checks(&app);
         assert!(checks.iter().take(5).all(|c| c.0), "{checks:?}");
+        // Its grid is UTM unless another was chosen.
+        let grid = |app: &RustGisApp| {
+            let l = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).unwrap();
+            l.elements.iter().find_map(|e| match &e.kind {
+                rustgis_ui_egui::rustgis_engine::map::layout::ElementKind::MapFrame { grid, .. } => Some(grid.clone()),
+                _ => None,
+            })
+        };
+        let utm = grid(&app).flatten().expect("a grid");
+        assert_eq!(utm.kind, rustgis_ui_egui::rustgis_engine::map::layout::GridKind::Measured);
+        app.ui.phone.carto.grid = "latlon";
+        app.ui.phone.carto.grid_step = 0.5;
+        phonelabs::make_layout(&mut app);
+        let g = grid(&app).flatten().expect("a graticule");
+        assert_eq!((g.kind, g.step), (rustgis_ui_egui::rustgis_engine::map::layout::GridKind::Graticule, 0.5));
+        app.ui.phone.carto.grid = "none";
+        phonelabs::make_layout(&mut app);
+        assert!(grid(&app).flatten().is_none());
+        app.ui.phone.carto.grid = "utm";
+        app.ui.phone.carto.grid_step = 10000.0;
+        phonelabs::make_layout(&mut app);
+        assert_eq!(grid(&app).flatten().map(|g| g.step), Some(10000.0));
         // The map's zoom buttons: in, out, and the full extent.
         let scale = app.session.map().camera.scale();
         navigate(&mut app, 0);
@@ -2332,26 +2456,25 @@ mod tests {
         run(&mut app, "map.styleBasemap", json!({"style": "standard"}));
         phonelabs::light_basemap(&mut app);
         assert!(app.session.map().tiles.iter().any(|t| t.name == "Esri Shaded Relief"));
-        // The open layout's properties draw: its texts, frame, parts and legend layers.
+        // The open layout's properties draw: its texts, frame, grid, parts and legend layers.
         app.ui.phone.course = 0;
-        app.ui.phone.carto.step = 4;
+        app.ui.phone.gis.step = 7;
         frame(&mut app, &ctx, Sheet::RsLab);
         // Each course keeps its project: RS starts on Cambodia with no layers, Carto comes back.
         let world = app.session.map().layers.len();
-        phonelabs::switch_course(&mut app, 3);
-        assert_eq!(app.ui.phone.course, 3);
+        phonelabs::switch_course(&mut app, 2);
+        assert_eq!(app.ui.phone.course, 2);
         assert!(app.session.map().layers.is_empty());
         run(&mut app, "layer.addSample", json!({"name": "lakes"}));
         phonelabs::switch_course(&mut app, 0);
         assert_eq!(app.session.map().layers.len(), world);
-        assert!(!app.session.project.layouts.is_empty(), "Carto's layout came back");
-        phonelabs::switch_course(&mut app, 3);
+        assert!(!app.session.project.layouts.is_empty(), "GIS's layout came back");
+        phonelabs::switch_course(&mut app, 2);
         assert_eq!(app.session.map().layers.len(), 1, "RS's lakes came back");
         phonelabs::switch_course(&mut app, 0);
-        app.ui.phone.carto.step = 5;
+        app.ui.phone.gis.step = 8;
         frame(&mut app, &ctx, Sheet::RsLab);
         // GIS: the tools step with a tool open draws its form.
-        app.ui.phone.course = 2;
         app.ui.phone.gis.step = 2;
         app.gp.open(Some("buffer"), &app.session);
         frame(&mut app, &ctx, Sheet::RsLab);
@@ -2361,9 +2484,30 @@ mod tests {
         // GEE: a lab picked takes its own dates; with no answer the result step says so.
         phonegee::choose(&mut app, 4);
         assert_eq!(app.ui.phone.gee.start_b, "2025-09-15");
-        app.ui.phone.course = 4;
+        app.ui.phone.course = 3;
         app.ui.phone.gee.step = 3;
         frame(&mut app, &ctx, Sheet::RsLab);
+    }
+
+    #[test]
+    fn the_chosen_layer_is_renamed_moved_and_removed_from_the_layers_sheet() {
+        let ctx = egui::Context::default();
+        let mut app = RustGisApp::with_sample();
+        let first = app.session.map().layers.first().map(|l| (l.id, l.name.clone())).unwrap();
+        let n = app.session.map().layers.len();
+        run(&mut app, "layer.select", json!({"layer": first.0}));
+        frame(&mut app, &ctx, Sheet::Layers);
+        // The panel's buttons' commands.
+        run(&mut app, "layer.rename", json!({"layer": first.0, "name": "Renamed"}));
+        assert_eq!(app.session.map().layer(first.0).map(|l| l.name.as_str()), Some("Renamed"));
+        run(&mut app, "layer.moveUp", json!({"layer": first.0}));
+        run(&mut app, "layer.transparency", json!({"layer": first.0, "value": 40.0}));
+        assert_eq!(app.session.map().layer(first.0).map(|l| l.transparency), Some(40.0));
+        frame(&mut app, &ctx, Sheet::Layers);
+        app.run("layer.remove", json!({"layer": first.0})).unwrap();
+        assert_eq!(app.session.map().layers.len(), n - 1);
+        // With no layer chosen the sheet says how to choose one.
+        frame(&mut app, &ctx, Sheet::Layers);
     }
 
     #[test]

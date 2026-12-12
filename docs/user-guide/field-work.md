@@ -18,11 +18,11 @@ and a bar of large buttons under it.
 
 | Button | What it does |
 | --- | --- |
-| **Layers** (on the map) | Shows and hides layers, zooms to one, makes one the active layer, and switches between the project's maps and layouts |
+| **Layers** (on the map) | Shows and hides layers, zooms to one, makes one the active layer, and switches between the project's maps and layouts; the layer tapped can be renamed, moved up or down, made more transparent or removed (tapped twice) |
 | **Add Data** | Opens files with the system's picker (Android's Files, iOS's document picker) |
 | **Capture** | Adds and edits features at the cross in the middle of the map |
 | **Assistant** | The [AI Assistant](assistant.md#on-a-phone), once it is set up |
-| **Labs** | The courses' labs: [Carto](#cartography-lab), [GPS](#gps-lab), [GIS](#gis-lab), [RS](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger |
+| **Labs** | The courses' labs: [GIS](#gis-lab) (with cartography), [GPS](#gps-lab), [RS](#lee-rs-lab-on-a-phone) and [GEE](#gee-lab), in steps sized for a finger; they open on GIS |
 | **More** | Full Extent, Undo and Redo, the project, the position, tracks and the rest |
 
 Under **Layers**, when the screen has room, are **Zoom In**, **Zoom Out** and **Full Extent** (every
@@ -31,7 +31,7 @@ layer, or Cambodia on an empty map).
 KHGIS starts on Esri's shaded relief, on the desktop, in the browser and on a phone: a tile
 basemap that pans and zooms quickly. The KHGIS map styles (Standard and the rest) are drawn on the
 device itself, with hill shading and contours, and move more slowly, most of all on a phone. The
-Carto lab's Basemap step has **Fast Basemap: Esri Shaded Relief** to go back to it, and Settings ›
+GIS lab's Basemap step has **Fast Basemap: Esri Shaded Relief** to go back to it, and Settings ›
 Start-up › Basemap chooses another to start with.
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
@@ -41,8 +41,9 @@ tab (or Use the Touch Interface in Command Search), returns to the phone's inter
 
 In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
 600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
-desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=carto`, `?lab=gps`, `?lab=gis`, `?lab=rs` or
-`?lab=gee` on one course's lab: links to give students.
+desktop's on a phone. `?lab` opens it on the Labs sheet at the GIS lab, and `?lab=gps`, `?lab=rs` or `?lab=gee` on another
+course's lab (`?lab=carto` on the GIS lab's Symbols step): links to give students. The labs open on
+GIS each time the page opens or is refreshed.
 
 Each course keeps a project of its own while the phone stays on the page: switching from RS to GIS
 puts RS's layers and layouts away and opens GIS's (on Cambodia's view the first time); switching
@@ -51,7 +52,8 @@ after the page closes.
 
 When a lab's map layout is open, **Layout Properties** edits it in place: each text (title,
 subtitle, sources, credits, with **A−**/**A+** for its size), the map frame's scale (typed, or
-**Zoom In**/**Zoom Out**, **Fit All Layers**, **As the Map Shows**) and its grid, which parts show
+**Zoom In**/**Zoom Out**, **Fit All Layers**, **As the Map Shows**), its grid (UTM in metres,
+latitude and longitude, or none; its interval chosen, typed or Auto; its labels), which parts show
 (legend, north arrow, scale bar, locator map), and which layers the legend lists. Elements also move
 by dragging them on the page, and Undo takes any change back.
 
@@ -90,33 +92,9 @@ The work runs in the phone's browser, so a phone with 3 GB of memory or more is 
 (a commune or district) keeps it quick on older phones. The desktop's LEE RS Lab pane has every
 other step and option.
 
-## Cartography lab
-
-**Carto** on the Labs sheet, for the Cartography course: map layer styling and map layout design, in seven steps.
-
-1. **Data**: **Add the World Atlas Layers** (Countries, Cities, Rivers, Lakes) to practise on, which
-   the GIS exercises use; or load a province or district of Cambodia (boundaries, roads, water,
-   schools, health, villages), as the Cambodia Data pane does.
-2. **Symbols**: pick a layer, then **Single Colour** (a fill from twelve colours and an outline),
-   **Categories** (by a field, with a colour ramp), **Graduated** (a number field, 3 to 9 classes
-   by natural breaks, quantile, equal interval or standard deviation, and a colour ramp) or
-   **Proportional** symbols; transparency; and **Auto Style**, which draws a layer as a topographic
-   map does from its name. A raster takes a colour ramp.
-3. **Labels**: on or off, the field, the size, and dark-on-light, light-on-dark or water colours.
-4. **Basemap**: the web basemaps (shaded relief, light grey, imagery, OpenStreetMap…) and the ones
-   KHGIS draws itself, and a grid of latitude and longitude.
-5. **Layout**: the paper (A4, A3, A2, Letter) and its orientation, the style (Classic, Banner,
-   Panel, Editorial, Modular, Poster, Edge, each described), the locator map (a globe, the region
-   or none), and the title, subtitle, sources and who made it. **Make the Map Layout** builds the
-   sheet with legend, scale bar, north arrow or grid; it shows in place of the map.
-6. **Check**: a cartographic checklist of the map: a layout, a title saying what, where and when,
-   the legend, scale bar and north arrow or grid, the sources, who made it, at most 7 layers and
-   7 classes, layers named for readers, and labels; each item not done says how to do it.
-7. **Save**: the layout as a PDF or a picture, the map as a picture, and the project.
-
 ## GPS lab
 
-**GPS** on the Labs sheet, for the Cartography course's field work, surveys and land cover
+**GPS** on the Labs sheet, for field work in the GIS and Cartography courses, surveys and land cover
 validation. In the browser, KHGIS asks for the phone's position when **Start GPS** is tapped
 (allow it when the browser asks; it needs the site's https address). Without a position (a
 computer), the map's cross in the middle stands in.
@@ -142,9 +120,13 @@ computer), the map's cross in the middle stands in.
 
 ## GIS lab
 
-For the GIS course: data, attributes, geoprocessing and analysis, in six steps.
+For the GIS and Cartography courses: data, attributes, geoprocessing and analysis, then the map
+made of it, in ten steps.
 
-1. **Data**: as in the Cartography lab.
+1. **Data**: **Add the World Atlas Layers** (Countries, Cities, Rivers, Lakes) to practise on, which
+   the exercises use; the [built-in Cambodian data](#built-in-cambodian-data); or load a province
+   or district of Cambodia (boundaries, roads, water, schools, health, villages), as the Cambodia
+   Data pane does.
 2. **Table**: a layer's first 50 rows (scroll sideways for more fields), the count, sum, mean,
    minimum, maximum and standard deviation of a number field, and **Select by attributes** with a
    condition such as `continent = 'Asia'`. **Edit the Table** changes the data:
@@ -165,9 +147,25 @@ For the GIS course: data, attributes, geoprocessing and analysis, in six steps.
    up to provinces, where literacy is low, density by hand), each step's tool opening filled in;
    and the Cambodia workflows (flood exposure, school and health access, schools
    per district) in one tap, each saying the tools it chains.
-5. **Map**: the Cartography lab's symbols, and a quick map layout.
-6. **Save**: a layer as GeoJSON, a zipped Shapefile, KML or CSV; the layout, the map and the
-   project.
+5. **Symbols**: pick a layer (the one the Table step was on), then **Single Colour** (a fill from
+   twelve colours and an outline), **Categories** (by a field, with a colour ramp), **Graduated** (a
+   number field, 3 to 9 classes by natural breaks, quantile, equal interval or standard deviation,
+   and a colour ramp) or **Proportional** symbols; transparency; and **Auto Style**, which draws a
+   layer as a topographic map does from its name. A raster takes a colour ramp.
+6. **Labels**: on or off, the field, the size, and dark-on-light, light-on-dark or water colours.
+7. **Basemap**: the web basemaps (shaded relief, light grey, imagery, OpenStreetMap…) and the ones
+   KHGIS draws itself, and a grid of latitude and longitude on the map.
+8. **Layout**: the paper (A4, A3, A2, Letter) and its orientation, the style (Classic, Banner,
+   Panel, Editorial, Modular, Poster, Edge, each described), the locator map (a globe, the region
+   or none), the **grid** (UTM in metres, the default, latitude and longitude, or none, with its
+   interval: Auto, a choice or typed), and the title, subtitle, sources and who made it. **Make the
+   Map Layout** builds the sheet with legend, scale bar, north arrow and grid; it shows in place of
+   the map. The RS and GEE labs' layouts take the same grid.
+9. **Check**: a cartographic checklist of the map: a layout, a title saying what, where and when,
+   the legend, scale bar and north arrow or grid, the sources, who made it, at most 7 layers and
+   7 classes, layers named for readers, and labels; each item not done says how to do it.
+10. **Save**: a layer as GeoJSON, a zipped Shapefile, KML or CSV; the layout as a PDF or a picture,
+   the map as a picture, and the project.
 
 ## GEE lab
 

@@ -7,7 +7,12 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 use crate::phonelabs::{Want, big, chips, field_pick, fields, heading, layer_pick, layout_buttons, log, note, save_common, steps};
 
-const STEPS: [&str; 6] = ["1 Data", "2 Table", "3 Tools", "4 Exercises", "5 Map", "6 Save"];
+/// Analysis, then the map made of it: the cartography steps (Symbols to Check) are the
+/// cartography course's.
+const STEPS: [&str; 10] =
+    ["1 Data", "2 Table", "3 Tools", "4 Exercises", "5 Symbols", "6 Labels", "7 Basemap", "8 Layout", "9 Check", "10 Save"];
+/// The Symbols step's place in [`STEPS`].
+pub(crate) const SYMBOLS: usize = 4;
 
 /// The lab's choices.
 #[derive(Default)]
@@ -48,7 +53,17 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             1 => table(app, ui),
             2 => tools(app, ui),
             3 => exercises(app, ui),
-            4 => map(app, ui),
+            4 => {
+                carto_layer(app);
+                crate::phonelabs::symbols(app, ui);
+            }
+            5 => {
+                carto_layer(app);
+                crate::phonelabs::labels(app, ui);
+            }
+            6 => crate::phonelabs::basemap(app, ui),
+            7 => crate::phonelabs::layout(app, ui),
+            8 => crate::phonelabs::check(app, ui),
             _ => save(app, ui),
         }
         ui.add_space(6.0);
@@ -450,7 +465,7 @@ const EXERCISES: [Exercise; 9] = [
                 "Count the cities in each country.",
                 Some(("countPoints", r#"{"polygons": "Countries", "points": "Cities", "output": "Cities per country"}"#)),
             ),
-            ("Map the count as graduated colours in 5 Map.", None),
+            ("Map the count as graduated colours in 5 Symbols.", None),
         ],
         question: "Which three countries have the most cities?",
         cambodia: false,
@@ -463,7 +478,7 @@ const EXERCISES: [Exercise; 9] = [
                 "Join the countries' fields to the cities in them.",
                 Some(("spatialJoin", r#"{"target": "Cities", "join": "Countries", "output": "Cities with country"}"#)),
             ),
-            ("Map the cities by the joined income group in 5 Map (categories).", None),
+            ("Map the cities by the joined income group in 5 Symbols (categories).", None),
         ],
         question: "Are most capital cities in high- or low-income countries?",
         cambodia: false,
@@ -516,7 +531,7 @@ const EXERCISES: [Exercise; 9] = [
         goal: "Which districts had a literacy rate under 70% in 2008?",
         steps: &[
             ("In 2 Table, choose Census 2008 - Districts and select T_LIT15 < 70.", None),
-            ("Look at T_LIT15 with Statistics of a field, then map the districts in 5 Map (graduated colours).", None),
+            ("Look at T_LIT15 with Statistics of a field, then map the districts in 5 Symbols (graduated colours).", None),
         ],
         question: "How many districts are under 70%? Are they near the borders or the cities?",
         cambodia: true,
@@ -608,15 +623,11 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
-fn map(app: &mut RustGisApp, ui: &mut Ui) {
-    note(ui, tl!("Style the result, then make a quick map layout. The Cartography lab has every option."));
-    crate::phonelabs::symbols(app, ui);
-    ui.add_space(8.0);
-    heading(ui, tl!("Map layout"));
-    if big(ui, tl!("Quick Map Layout"), true, true) {
-        crate::phonelabs::run(app, gis_log, "khgis.autoLayout", json!({"lang": crate::khdata::lang()}));
+/// The cartography steps start on the layer the analysis steps were on.
+fn carto_layer(app: &mut RustGisApp) {
+    if app.ui.phone.carto.layer.is_empty() || app.session.map().layer_by_name(&app.ui.phone.carto.layer).is_none() {
+        app.ui.phone.carto.layer = app.ui.phone.gis.layer.clone();
     }
-    layout_buttons(app, ui, false);
 }
 
 fn save(app: &mut RustGisApp, ui: &mut Ui) {
