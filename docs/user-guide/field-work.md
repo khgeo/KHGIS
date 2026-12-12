@@ -35,6 +35,17 @@ In a browser the touch interface opens on a phone's screen (a touch screen no wi
 desktop's on a phone. `?lab` opens it on the Labs sheet, and `?lab=carto`, `?lab=gps`, `?lab=gis`, `?lab=rs` or
 `?lab=gee` on one course's lab: links to give students.
 
+Each course keeps a project of its own while the phone stays on the page: switching from RS to GIS
+puts RS's layers and layouts away and opens GIS's (on Cambodia's view the first time); switching
+back to RS brings them back as they were left. Save a project (each lab's Save step) to keep it
+after the page closes.
+
+When a lab's map layout is open, **Layout Properties** edits it in place: each text (title,
+subtitle, sources, credits, with **A−**/**A+** for its size), the map frame's scale (typed, or
+**Zoom In**/**Zoom Out**, **Fit All Layers**, **As the Map Shows**) and its grid, which parts show
+(legend, north arrow, scale bar, locator map), and which layers the legend lists. Elements also move
+by dragging them on the page, and Undo takes any change back.
+
 ## LEE RS Lab on a phone
 
 For students with a phone and no computer, the **RS Lab** sheet does the lab's first classes in

@@ -161,6 +161,7 @@ Are most capital cities in high- or low-income countries?	តើរាជធា�
 Area	ផ្ទៃក្រឡា
 Arrange	រៀបលំដាប់
 Arrow	ព្រួញ
+As the Map Shows	ដូចផែនទីបង្ហាញ
 As the map shows them	ដូចដែលផែនទីបង្ហាញ
 Assistant	ជំនួយការ
 At both ends	នៅចុងទាំងពីរ
@@ -517,6 +518,7 @@ Download the GeoLibre runner	ទាញយកកម្មវិធីដំណើ
 Downloading…	កំពុងទាញយក…
 Downloading… {mb} MB	កំពុងទាញយក… {mb} MB
 Drag / middle-drag	អូស / អូសកណ្ដាល
+Drag an element on the page to move it; Undo takes a change back.	អូសធាតុមួយលើទំព័រដើម្បីផ្លាស់ទីវា ការត្រឡប់វិញ (Undo) លុបការផ្លាស់ប្ដូរវិញ។
 Draw	គូរ
 Draw as: {how}	គូរជា៖ {how}
 Draw strokes in levels	គូរខ្សែតាមកម្រិត
@@ -642,6 +644,7 @@ Finished: {tool}	បានបញ្ចប់៖ {tool}
 First make a class map in the RS lab (4 Classify), or with Land cover in GEE downloaded as a GeoTIFF.	ជាមុនសិន បង្កើតផែនទីថ្នាក់ក្នុងមេរៀន RS (៤ ចាត់ថ្នាក់) ឬជាមួយ គម្របដី ក្នុង GEE ដែលទាញយកជា GeoTIFF។
 First-Person	ទស្សនៈផ្ទាល់ខ្លួន
 First-Person Navigation	ការរុករកទស្សនៈផ្ទាល់ខ្លួន
+Fit All Layers	សមនឹងស្រទាប់ទាំងអស់
 Fit onto the first	ផ្គុំលើប្រភពទីមួយ
 Fits this cloud onto the first source (point-to-plane ICP): for a SLAM walk or a drive placed only roughly	ផ្គុំពពកនេះលើប្រភពទីមួយ (ICP ចំណុចទៅប្លង់)៖ សម្រាប់ការដើរ SLAM ឬការបើកបរដែលដាក់ទីតាំងប្រហាក់ប្រហែល
 Fixed	ថេរ
@@ -712,6 +715,7 @@ Green	បៃតង
 Grey	ប្រផេះ
 Grid	ក្រឡាចត្រង្គ
 Grid of Latitude and Longitude	ក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
+Grid of latitude and longitude	ក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
 Ground elevation (DEM)	រយៈកម្ពស់ដី (DEM)
 Ground elevation: {m} m	រយៈកម្ពស់ដី៖ {m} ម
 Ground, road, curb, manhole, building, vegetation and pole by their shape and height	ដី ផ្លូវ គែមផ្លូវ រន្ធលូ អគារ រុក្ខជាតិ និងបង្គោល តាមរាង និងកម្ពស់
@@ -874,8 +878,10 @@ Layer File	ឯកសារស្រទាប់
 Layer From\nSelection	ស្រទាប់ពី\nការជ្រើសរើស
 Layer Templates	គំរូស្រទាប់
 Layers	ស្រទាប់
+Layers in the legend	ស្រទាប់ក្នុងតារាងសញ្ញា
 Layers named for readers	ស្រទាប់មានឈ្មោះសម្រាប់អ្នកអាន
 Layout	ប្លង់
+Layout Properties	លក្ខណៈប្លង់
 Layout\nFile	ឯកសារ\nប្លង់
 Layout File…	ឯកសារប្លង់…
 Layout name	ឈ្មោះប្លង់
@@ -950,6 +956,7 @@ Manage Edits	គ្រប់គ្រងការកែ
 Mangroves	ព្រៃកោងកាង
 Manholes	រន្ធលូ
 Map	ផែនទី
+Map frame	ស៊ុមផែនទី
 Map layout	ប្លង់ផែនទី
 Map layout made: it shows in place of the map.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។
 Map layout made: it shows in place of the map. Save it as PDF in 7 Save.	ប្លង់ផែនទីត្រូវបានបង្កើត៖ វាបង្ហាញជំនួសផែនទី។ រក្សាទុកជា PDF ក្នុង ៧ រក្សាទុក។
@@ -1063,6 +1070,7 @@ Neon City, Tilted to 3D	ទីក្រុងនីអុង ផ្អៀងជ�
 Neon Gold Contours	ខ្សែវណ្ឌវង្កមាសនីអុង
 Network Analysis	ការវិភាគបណ្ដាញ
 New	ថ្មី
+new scale, e.g. 50000	មាត្រដ្ឋានថ្មី ឧ. 50000
 New\nLayout	ប្លង់\nថ្មី
 New\nMap	ផែនទី\nថ្មី
 New\nNotebook	សៀវភៅកត់ត្រា\nថ្មី
@@ -1113,6 +1121,7 @@ No {format} here	គ្មាន {format} នៅទីនេះ
 NoData	គ្មានទិន្នន័យ
 None	គ្មាន
 North	ជើង
+North arrow	ព្រួញទិសខាងជើង
 North\nArrow	ព្រួញ\nទិសខាងជើង
 Not a colour: use #RRGGBB, rgb(…), hsl(…) or a CSS name	មិនមែនជាពណ៌ទេ៖ ប្រើ #RRGGBB, rgb(…), hsl(…) ឬឈ្មោះពណ៌ CSS
 Not coordinates KHGIS can read.	មិនមែនជាកូអរដោនេដែល KHGIS អានបានទេ។
@@ -1406,6 +1415,7 @@ Saved to the phone's downloads, to share or hand in.	រក្សាទុកក
 Saved to the phone's downloads. GeoJSON and KML keep the photos inside; KML opens in Google Earth; CSV opens in Excel.	រក្សាទុកក្នុងថតទាញយករបស់ទូរសព្ទ។ GeoJSON និង KML រក្សារូបថតនៅខាងក្នុង KML បើកក្នុង Google Earth ហើយ CSV បើកក្នុង Excel។
 Saved View	ទិដ្ឋភាពដែលបានរក្សាទុក
 Saved {path}	បានរក្សាទុក {path}
+Scale bar	របារមាត្រដ្ឋាន
 Scale\nBar	របារ\nមាត្រដ្ឋាន
 Scale ×2	ទំហំ ×2
 Scale ×½	ទំហំ ×½
@@ -1445,6 +1455,7 @@ Sentinel-2 Explorer…	កម្មវិធីរុករក Sentinel-2…
 Sentinel-2 image	រូបភាព Sentinel-2
 Sep	កញ្ញា
 Sepia	ពណ៌ត្នោតចាស់
+Set	កំណត់
 Set Filter	កំណត់តម្រង
 Settings	ការកំណត់
 Settings › Customize	ការកំណត់ › ប្ដូរតាមបំណង
@@ -1464,6 +1475,7 @@ Shared Vertices	ចំណុចកំពូលរួម
 Shift	រំកិល
 Shift+drag	Shift+អូស
 Shortcuts	ផ្លូវកាត់
+Show	បង្ហាញ
 Show All Columns	បង្ហាញជួរឈរទាំងអស់
 Show all values	បង្ហាញតម្លៃទាំងអស់
 Show Group	បង្ហាញក្រុម

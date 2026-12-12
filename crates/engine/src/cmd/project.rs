@@ -397,7 +397,7 @@ pub(crate) fn say_block_layers(s: &mut Session, range: std::ops::Range<usize>) {
 }
 
 /// Replaces project authority, clearing the exchange record, item trust and active connections.
-fn reset(s: &mut Session, p: Project) {
+pub(crate) fn reset(s: &mut Session, p: Project) {
     s.exchange = None;
     super::connections::clear_active();
     s.database_logins.clear_activations();

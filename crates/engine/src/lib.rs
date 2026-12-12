@@ -4039,6 +4039,17 @@ impl Session {
 
     /// The project as it is now is saved: written to its file. A browser download doesn't
     /// count, as the page can't tell whether the browser saved it.
+    /// Exchanges the project for another, as opening one does (the history starts again, the
+    /// layer and layout open are the new project's), and gives back the one it held, with its
+    /// file: the phone's labs keep a project each and come back to it.
+    pub fn exchange_project(&mut self, project: Project, path: Option<PathBuf>) -> (Project, Option<PathBuf>) {
+        let old = (std::mem::take(&mut self.project), self.path.take());
+        cmd::project::reset(self, project);
+        self.path = path;
+        self.mark_saved();
+        old
+    }
+
     pub fn mark_saved(&mut self) {
         self.saved = Some(self.state);
     }

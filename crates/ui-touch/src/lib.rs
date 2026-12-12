@@ -2284,6 +2284,22 @@ mod tests {
         assert!(app.session.active_layout.is_some(), "{:?}", app.ui.phone.carto.log);
         let checks = phonelabs::checks(&app);
         assert!(checks.iter().take(5).all(|c| c.0), "{checks:?}");
+        // The open layout's properties draw: its texts, frame, parts and legend layers.
+        app.ui.phone.course = 0;
+        app.ui.phone.carto.step = 4;
+        frame(&mut app, &ctx, Sheet::RsLab);
+        // Each course keeps its project: RS starts on Cambodia with no layers, Carto comes back.
+        let world = app.session.map().layers.len();
+        phonelabs::switch_course(&mut app, 3);
+        assert_eq!(app.ui.phone.course, 3);
+        assert!(app.session.map().layers.is_empty());
+        run(&mut app, "layer.addSample", json!({"name": "lakes"}));
+        phonelabs::switch_course(&mut app, 0);
+        assert_eq!(app.session.map().layers.len(), world);
+        assert!(!app.session.project.layouts.is_empty(), "Carto's layout came back");
+        phonelabs::switch_course(&mut app, 3);
+        assert_eq!(app.session.map().layers.len(), 1, "RS's lakes came back");
+        phonelabs::switch_course(&mut app, 0);
         app.ui.phone.carto.step = 5;
         frame(&mut app, &ctx, Sheet::RsLab);
         // GIS: the tools step with a tool open draws its form.

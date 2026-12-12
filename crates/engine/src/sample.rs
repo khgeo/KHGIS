@@ -511,6 +511,23 @@ pub fn cambodia_project(khmer: bool) -> Project {
 
 #[cfg(test)]
 mod cambodia_tests {
+    /// A project exchanged for another comes back whole, layers and layouts, with its file.
+    #[test]
+    fn exchanged_projects_come_back_whole() {
+        let mut s = crate::Session::new(super::world_project());
+        let world = s.map().layers.len();
+        s.run("layout.new", &serde_json::json!({"name": "Sheet"})).unwrap();
+        let (kept, path) = s.exchange_project(super::cambodia_project(false), None);
+        assert_eq!(s.map().layers.len(), 4);
+        assert!(s.active_layout.is_none() && path.is_none());
+        let (cambodia, _) = s.exchange_project(kept, Some("world.rgis".into()));
+        assert_eq!(cambodia.maps[0].layers.len(), 4);
+        assert_eq!(s.map().layers.len(), world);
+        assert_eq!(s.project.layouts.len(), 1);
+        assert_eq!(s.path.as_deref(), Some(std::path::Path::new("world.rgis")));
+        assert!(!s.dirty());
+    }
+
     /// KHGIS starts on Cambodia's view and basemap alone; the Cambodia card has the layers.
     #[test]
     fn cambodia_without_its_layers_keeps_the_view_and_basemap() {

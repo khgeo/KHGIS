@@ -31,6 +31,12 @@ pub struct State {
     pub gps: crate::phonegps::State,
     /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
     pub open_capture: bool,
+    /// Each course's project while another course is open, with its file: switching courses
+    /// puts the open one away and brings that course's back, or starts it on Cambodia.
+    projects: Vec<Option<(rustgis_engine::Project, Option<std::path::PathBuf>)>>,
+    /// The layout properties' texts being edited: the layout they are of, and each text
+    /// element's id and text.
+    props: Option<(String, Vec<(u32, String)>, String)>,
 }
 
 /// The Cartography lab's choices.
@@ -88,6 +94,32 @@ pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
     }
 }
 
+/// Opens course `to`'s lab with its own project: the open project is kept for its course, and
+/// `to`'s comes back as it was left, or starts on Cambodia's view with no layers.
+pub fn switch_course(app: &mut RustGisApp, to: usize) {
+    let from = app.ui.phone.course;
+    if from == to || to >= COURSES.len() {
+        return;
+    }
+    let st = &mut app.ui.phone;
+    st.projects.resize_with(COURSES.len(), || None);
+    let back = st.projects.get_mut(to).and_then(Option::take);
+    let fresh = back.is_none();
+    let (project, path) = back.unwrap_or_default();
+    let kept = app.session.exchange_project(project, path);
+    if let Some(slot) = app.ui.phone.projects.get_mut(from) {
+        *slot = Some(kept);
+    }
+    if fresh {
+        let _ = app.run("project.cambodia", json!({"khmer": crate::khdata::khmer(), "layers": false}));
+        app.session.mark_saved();
+    }
+    app.ui.phone.course = to;
+    app.ui.phone.props = None;
+    app.gp.tool = None;
+    app.map.invalidate();
+}
+
 /// Whether the map's cross is wanted (RS Lab's training areas go where it is).
 pub fn wants_cross(app: &RustGisApp) -> bool {
     match COURSES.get(app.ui.phone.course).map_or("", |c| c.0) {
@@ -101,7 +133,7 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     let labels: Vec<(usize, &str)> = COURSES.iter().enumerate().map(|(i, c)| (i, tl!(c.1))).collect();
     if let Some(i) = chips(ui, &labels, app.ui.phone.course, true) {
-        app.ui.phone.course = i;
+        switch_course(app, i);
     }
     ui.separator();
     match COURSES.get(app.ui.phone.course).map_or("carto", |c| c.0) {
@@ -275,6 +307,7 @@ pub(crate) fn layout_buttons(app: &mut RustGisApp, ui: &mut Ui, save: bool) {
     match open_layout(app) {
         Some(name) => {
             note(ui, &crate::i18n::fmt("The map layout {name} is open.", &[("name", &name)]));
+            layout_props(app, ui, !save);
             if save {
                 if big(ui, tl!("Save the Layout as PDF"), true, true) {
                     let _ = app.run("ui.exportLayout", json!({"format": "pdf"}));
@@ -730,4 +763,138 @@ fn check(app: &mut RustGisApp, ui: &mut Ui) {
             "Also look: does the eye go to the main subject first? Are colours easy to tell apart, and dark for more? Is there white space around the parts?"
         ),
     );
+}
+
+// ------------------------------------------------------------------ layout properties
+
+/// The open layout's properties, for a phone: its texts (title, subtitle, sources, credits…), the
+/// map frame's scale and grid, which parts show (legend, north arrow, scale bar, locator), and
+/// which layers the legend lists. Each change is a `layout.update` (or `layout.frameZoom`), so Undo
+/// takes it back.
+pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
+    use rustgis_engine::map::layout::ElementKind;
+    let Some(layout) = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).cloned() else { return };
+    egui::CollapsingHeader::new(RichText::new(tl!("Layout Properties")).size(16.0).strong())
+        .id_salt("phone_layout_props")
+        .default_open(open)
+        .show(ui, |ui| {
+            // The texts, top to bottom, as they read on the page.
+            let mut texts: Vec<(u32, String, f64, f64)> = layout
+                .elements
+                .iter()
+                .filter_map(|e| match &e.kind {
+                    ElementKind::Text { text, size, .. } if !text.trim().is_empty() => Some((e.id, text.clone(), e.y, *size)),
+                    _ => None,
+                })
+                .collect();
+            texts.sort_by(|a, b| a.2.total_cmp(&b.2));
+            let key = format!("{}:{}", layout.name, texts.iter().map(|t| t.0.to_string()).collect::<Vec<_>>().join(","));
+            let fresh = app.ui.phone.props.as_ref().is_none_or(|p| p.0 != key);
+            if fresh {
+                app.ui.phone.props = Some((key, texts.iter().map(|t| (t.0, t.1.clone())).collect(), String::new()));
+            }
+            heading(ui, tl!("Texts"));
+            let w = ui.available_width().min(360.0);
+            let mut apply: Vec<(u32, Value)> = Vec::new();
+            if let Some((_, edits, _)) = app.ui.phone.props.as_mut() {
+                for (id, text) in edits.iter_mut() {
+                    let Some((_, old, _, size)) = texts.iter().find(|t| t.0 == *id) else { continue };
+                    let name = layout.elements.iter().find(|e| e.id == *id).map_or(String::new(), |e| e.name.clone());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(tl_raw!(name.as_str())).size(13.0).weak());
+                        if ui.small_button("A−").clicked() {
+                            apply.push((*id, json!({"size": (size - 1.0).max(4.0)})));
+                        }
+                        if ui.small_button("A+").clicked() {
+                            apply.push((*id, json!({"size": size + 1.0})));
+                        }
+                    });
+                    let r = ui.add(egui::TextEdit::multiline(text).desired_rows(1).desired_width(w));
+                    if r.lost_focus() && text != old {
+                        apply.push((*id, json!({"text": text.clone()})));
+                    }
+                }
+            }
+            // The map frame: its scale, zoom and grid.
+            let frame = layout.elements.iter().find_map(|e| match &e.kind {
+                ElementKind::MapFrame { scale, grid, .. } => Some((e.id, *scale, grid.is_some())),
+                _ => None,
+            });
+            if let Some((id, scale, grid)) = frame {
+                heading(ui, tl!("Map frame"));
+                let scratch = app.ui.phone.props.as_mut().map(|p| &mut p.2);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("1 : {}", crate::phonegee::figure(scale.round()))).size(15.0).strong());
+                    if let Some(s) = scratch {
+                        let r = ui.add(egui::TextEdit::singleline(s).desired_width(110.0).hint_text(tl!("new scale, e.g. 50000")));
+                        let typed: Option<f64> =
+                            s.replace([',', ' '], "").trim_start_matches("1:").trim().parse().ok().filter(|v: &f64| *v >= 1.0);
+                        if (r.lost_focus() || ui.button(tl!("Set")).clicked()) && typed.is_some() {
+                            apply.push((id, json!({"scale": typed})));
+                            s.clear();
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let b = Vec2::new(TALL * 2.2, TALL - 10.0);
+                    if ui.add(egui::Button::new(tl!("Zoom In")).min_size(b)).clicked() {
+                        apply.push((id, json!({"scale": (scale / 2.0).max(1.0)})));
+                    }
+                    if ui.add(egui::Button::new(tl!("Zoom Out")).min_size(b)).clicked() {
+                        apply.push((id, json!({"scale": scale * 2.0})));
+                    }
+                    if ui.add(egui::Button::new(tl!("Fit All Layers")).min_size(b)).clicked() {
+                        let _ = app.run("layout.frameZoom", json!({"element": id, "to": "full"}));
+                    }
+                    if ui.add(egui::Button::new(tl!("As the Map Shows")).min_size(b)).clicked() {
+                        let _ = app.run("layout.frameZoom", json!({"element": id, "to": "view"}));
+                    }
+                });
+                let mut g = grid;
+                if ui.checkbox(&mut g, RichText::new(tl!("Grid of latitude and longitude")).size(14.0)).changed() {
+                    apply.push((id, if g { json!({"grid": {}}) } else { json!({"grid": false}) }));
+                }
+            }
+            // Which parts show.
+            heading(ui, tl!("Show"));
+            let main_frame = frame.map(|f| f.0);
+            for e in &layout.elements {
+                let label = match &e.kind {
+                    ElementKind::Legend { .. } => tl!("Legend"),
+                    ElementKind::NorthArrow { .. } => tl!("North arrow"),
+                    ElementKind::ScaleBar { .. } => tl!("Scale bar"),
+                    ElementKind::MapFrame { .. } if Some(e.id) != main_frame => tl!("Locator map"),
+                    _ => continue,
+                };
+                let mut on = e.visible;
+                if ui.checkbox(&mut on, RichText::new(label).size(14.0)).changed() {
+                    apply.push((e.id, json!({"visible": on})));
+                }
+            }
+            // The legend's layers.
+            if let Some((id, excluded)) = layout.elements.iter().find_map(|e| match &e.kind {
+                ElementKind::Legend { exclude, .. } => Some((e.id, exclude.clone())),
+                _ => None,
+            }) {
+                heading(ui, tl!("Layers in the legend"));
+                let names: Vec<String> = app.session.map().layers.iter().rev().filter(|l| l.visible).map(|l| l.name.clone()).collect();
+                for n in names {
+                    let mut on = !excluded.contains(&n);
+                    if ui.checkbox(&mut on, RichText::new(n.as_str()).size(14.0)).changed() {
+                        let mut ex: Vec<String> = excluded.iter().filter(|x| **x != n).cloned().collect();
+                        if !on {
+                            ex.push(n.clone());
+                        }
+                        apply.push((id, json!({"exclude": ex})));
+                    }
+                }
+            }
+            note(ui, tl!("Drag an element on the page to move it; Undo takes a change back."));
+            for (id, mut p) in apply {
+                p["element"] = json!(id);
+                if let Err(e) = app.run("layout.update", p) {
+                    app.ui.phone.carto.log.push((false, e));
+                }
+            }
+        });
 }

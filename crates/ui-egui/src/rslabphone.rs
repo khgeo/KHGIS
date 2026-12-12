@@ -485,10 +485,25 @@ fn compare_step(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// The lab's A4 map layout of the map, titled and credited as the Layout step says; it opens in
 /// place of the map.
+/// A long title ("Land cover map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026")
+/// split at its first comma into a title and a subtitle, so the title stays on a line or two
+/// over the map instead of running down into it.
+pub(crate) fn split_title(t: &str) -> (String, Option<String>) {
+    let t = t.trim();
+    match t.split_once(',') {
+        Some((head, rest)) if t.chars().count() > 38 && !rest.trim().is_empty() => (head.trim().to_string(), Some(rest.trim().to_string())),
+        _ => (t.to_string(), None),
+    }
+}
+
 pub fn make_layout(app: &mut RustGisApp) {
     let author = app.ui.rslab.phone_author.trim();
     let author = if author.is_empty() { LAB.to_string() } else { format!("{author} · {LAB}") };
-    let q = json!({"lang": crate::khdata::lang(), "title": app.ui.rslab.title.clone(), "author": author});
+    let (title, subtitle) = split_title(&app.ui.rslab.title);
+    let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": author});
+    if let Some(sub) = subtitle {
+        q["subtitle"] = json!(sub);
+    }
     match app.run("khgis.autoLayout", q) {
         Ok(_) => rslab::say(app, true, tl!("Map layout made: it shows in place of the map. Save it as PDF in 7 Save.").to_string()),
         Err(e) => rslab::say(app, false, e),
@@ -538,6 +553,7 @@ fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
     match open_layout(app) {
         Some(_) => {
+            crate::phonelabs::layout_props(app, ui, true);
             if big(ui, tl!("Back to the Map"), false, true) {
                 let _ = app.run("layout.close", Value::Null);
             }
@@ -584,5 +600,18 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
     if big(ui, tl!("Save the Project"), false, true) {
         let _ = app.run("ui.save", Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_titles_split_into_title_and_subtitle() {
+        let (t, s) = split_title("Satellite image map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026");
+        assert_eq!(t, "Satellite image map of Spueu commune");
+        assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
+        assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
     }
 }
