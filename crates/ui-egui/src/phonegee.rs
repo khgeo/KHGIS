@@ -461,10 +461,6 @@ pub(crate) fn lab_title(app: &RustGisApp) -> Option<(&'static str, String)> {
     Some((name, if place.is_empty() { name.to_string() } else { format!("{name}: {place}") }))
 }
 
-fn gee_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
-    &mut app.ui.phone.gee.log
-}
-
 /// A figure as people read it: whole numbers with thousands apart, others to 3 places.
 pub(crate) fn figure(v: f64) -> String {
     if v.abs() >= 100.0 || v.fract() == 0.0 {
