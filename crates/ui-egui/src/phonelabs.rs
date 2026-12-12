@@ -64,6 +64,9 @@ pub struct Carto {
     pub grid_step: f64,
     /// The interval being typed.
     pub grid_typed: String,
+    /// The title a lab last suggested: while the title is still it, another lab's Layout step
+    /// puts in its own.
+    pub suggested: String,
 }
 
 impl Default for Carto {
@@ -86,6 +89,7 @@ impl Default for Carto {
             grid: "utm",
             grid_step: 0.0,
             grid_typed: String::new(),
+            suggested: String::new(),
         }
     }
 }
@@ -654,9 +658,75 @@ pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
 const PAGES: [(&str, &str); 4] = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("letter", "Letter")];
 
-pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui) {
+/// The labs with a map layout. Each shows the one Map Layout page ([`layout`]) as its Layout
+/// step: the same paper, style, locator, grid and texts, kept as the student moves between labs,
+/// with the lab's own title suggestions and log.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LayoutLab {
+    Gis,
+    Rs,
+    Gee,
+}
+
+/// The lab's suggested titles: (button label, title), the first the one filled in when the title
+/// is empty or still another lab's suggestion.
+fn title_suggestions(app: &RustGisApp, lab: LayoutLab) -> Vec<(&'static str, String)> {
+    match lab {
+        LayoutLab::Gis => Vec::new(),
+        LayoutLab::Rs => {
+            let km = crate::khdata::khmer();
+            let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
+            let year: String = app.ui.rslab.image.split('_').nth(1).map(|d| d.chars().take(4).collect()).unwrap_or_default();
+            let class_map = &app.ui.rslab.class_map;
+            let classified = !class_map.is_empty() && app.session.map().layer_by_name(class_map).is_some();
+            let image = (tl!("Image title"), crate::rslab::auto_title(&place, &year, false, km));
+            let cover = (tl!("Land cover title"), crate::rslab::auto_title(&place, &year, true, km));
+            if classified { vec![cover, image] } else { vec![image, cover] }
+        }
+        LayoutLab::Gee => crate::phonegee::lab_title(app).into_iter().collect(),
+    }
+}
+
+/// The one Map Layout page, shown as the Layout step of each lab that has one (GIS 8 Layout, RS 6
+/// Layout, GEE 6 Layout).
+pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     note(ui, tl!("A finished map sheet of the map as it shows now. Hide the layers it shouldn't have first (Layers on the map)."));
+    let suggestions = title_suggestions(app, lab);
     let c = &mut app.ui.phone.carto;
+    // An empty title, or one another lab suggested and nobody changed, takes this lab's.
+    if let Some((_, first)) = suggestions.first()
+        && (c.title.trim().is_empty() || c.title == c.suggested && c.title != *first)
+    {
+        c.title = first.clone();
+        c.suggested = first.clone();
+    }
+    heading(ui, tl!("Texts"));
+    let w = ui.available_width().min(360.0);
+    ui.label(RichText::new(tl!("Title")).size(15.0));
+    ui.add(
+        egui::TextEdit::singleline(&mut c.title)
+            .desired_width(w)
+            .font(egui::TextStyle::Heading)
+            .hint_text(tl!("What, where, when: Population of Asia, 2024")),
+    );
+    if !suggestions.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            for (label, title) in &suggestions {
+                if ui.add(egui::Button::new(*label).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
+                    c.title = title.clone();
+                    c.suggested = title.clone();
+                }
+            }
+        });
+    }
+    for (label, text, hint) in [
+        (tl!("Subtitle"), &mut c.subtitle, ""),
+        (tl!("Sources"), &mut c.sources, tl!("Natural Earth; OpenStreetMap")),
+        (tl!("Made by"), &mut c.author, tl!("Your name, group and class")),
+    ] {
+        ui.label(RichText::new(label).size(15.0));
+        ui.add(egui::TextEdit::singleline(text).desired_width(w).hint_text(hint));
+    }
     heading(ui, tl!("Paper"));
     if let Some(p) = chips(ui, &PAGES, c.page, false) {
         c.page = p;
@@ -684,21 +754,12 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui) {
         c.grid = k;
         c.grid_step = s;
     }
-    heading(ui, tl!("Texts"));
-    let w = ui.available_width().min(360.0);
-    for (label, text, hint) in [
-        (tl!("Title"), &mut c.title, tl!("What, where, when: Population of Asia, 2024")),
-        (tl!("Subtitle"), &mut c.subtitle, ""),
-        (tl!("Sources"), &mut c.sources, tl!("Natural Earth; OpenStreetMap")),
-        (tl!("Made by"), &mut c.author, tl!("Your name, group and class")),
-    ] {
-        ui.label(RichText::new(label).size(15.0));
-        ui.add(egui::TextEdit::singleline(text).desired_width(w).hint_text(hint));
-    }
+    ui.add_space(4.0);
     if big(ui, tl!("Make the Map Layout"), true, true) {
-        make_layout(app);
+        make_layout_in(app, lab);
     }
-    layout_buttons(app, ui, false);
+    // GEE has no Save step: its layout saves here.
+    layout_buttons(app, ui, lab == LayoutLab::Gee);
 }
 
 /// The grid the labs' layouts are made with ("grid" of `layout.publication` and
@@ -770,34 +831,56 @@ fn grid_update(kind: &str, step: f64) -> Value {
     }
 }
 
-/// The GIS lab's layout, as chosen in 8 Layout.
+/// The labs' credit on their map layouts.
+pub(crate) const LAB_CREDIT: &str = "Geoinformatics and Research Lab, RUPP";
+
+/// The Map Layout page's layout, made from the GIS lab.
 pub fn make_layout(app: &mut RustGisApp) {
+    make_layout_in(app, LayoutLab::Gis);
+}
+
+/// The Map Layout page's layout (`khgis.autoLayout`: title, legend, scale bar, north arrow,
+/// locator, the sources found in the map, Khmer or English), made from a lab and said in its log.
+/// It opens in place of the map.
+pub fn make_layout_in(app: &mut RustGisApp, lab: LayoutLab) {
     let grid = grid_param(app);
     let c = &app.ui.phone.carto;
     let profile = if c.orient.is_empty() { c.page.to_string() } else { format!("{}-{}", c.page, c.orient) };
-    let mut p = json!({"profile": profile, "style": c.style, "locator": c.locator, "grid": grid});
-    let title = c.title.trim();
-    p["title"] = json!(if title.is_empty() { "{map}" } else { title });
-    if !c.subtitle.trim().is_empty() {
-        p["subtitle"] = json!(c.subtitle.trim());
+    let author = c.author.trim();
+    let author = if author.is_empty() { LAB_CREDIT.to_string() } else { format!("{author}, {LAB_CREDIT}") };
+    let mut q = json!({
+        "lang": crate::khdata::lang(),
+        "profile": profile,
+        "style": c.style,
+        "locator": c.locator,
+        "grid": grid,
+        "author": author,
+    });
+    // A long title split at its first comma into a title and a subtitle, unless one was typed.
+    let (title, sub) = crate::rslabphone::split_title(&c.title);
+    if !title.is_empty() {
+        q["title"] = json!(title);
+    }
+    match (c.subtitle.trim(), sub) {
+        ("", Some(sub)) => q["subtitle"] = json!(sub),
+        ("", None) => {}
+        (typed, _) => q["subtitle"] = json!(typed),
     }
     if !c.sources.trim().is_empty() {
-        p["sources"] = json!(c.sources.trim());
+        q["sources"] = json!(c.sources.trim());
     }
-    let author = c.author.trim();
-    p["author"] = json!(if author.is_empty() {
-        "Geoinformatics and Research Lab, RUPP".to_string()
-    } else {
-        format!("{author} · Geoinformatics and Research Lab, RUPP")
-    });
-    match app.run("layout.publication", p) {
-        Ok(r) => {
-            let said: Vec<String> = r["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(str::to_string)).collect();
-            let log = &mut app.ui.phone.gis.log;
-            log.push((true, tl!("Map layout made: it shows in place of the map.").to_string()));
-            log.extend(said.into_iter().map(|w| (false, w)));
+    let said: Vec<(bool, String)> = match app.run("khgis.autoLayout", q) {
+        Ok(r) => std::iter::once((true, tl!("Map layout made: it shows in place of the map.").to_string()))
+            .chain(r["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(|w| (false, w.to_string()))))
+            .collect(),
+        Err(e) => vec![(false, e)],
+    };
+    for (ok, line) in said {
+        match lab {
+            LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
+            LayoutLab::Rs => crate::rslab::say(app, ok, line),
+            LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
         }
-        Err(e) => app.ui.phone.gis.log.push((false, e)),
     }
 }
 

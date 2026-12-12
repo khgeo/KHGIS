@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 use crate::phonelabs::{TALL, big, chips, heading, log, note, steps};
 
-const STEPS: [&str; 5] = ["1 Area", "2 Lab", "3 Run", "4 Result", "5 Code"];
+const STEPS: [&str; 6] = ["1 Area", "2 Lab", "3 Run", "4 Result", "5 Code", "6 Layout"];
 
 /// A ready-made lab: id (the bridge's), title, what it shows, and the choices it takes.
 pub(crate) struct Recipe {
@@ -182,7 +182,8 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             1 => pick(app, ui),
             2 => choices(app, ui),
             3 => result(app, ui),
-            _ => code(app, ui),
+            4 => code(app, ui),
+            _ => crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gee),
         }
         ui.add_space(6.0);
         log(ui, &app.ui.phone.gee.log);
@@ -445,18 +446,19 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Read Its Code"), true, true) {
         app.ui.phone.gee.step = 4;
     }
-    if big(ui, tl!("Quick Map Layout"), false, true) {
-        let title = tl!(title).to_string();
-        let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
-        let title = if place.is_empty() { title } else { format!("{title}: {place}") };
-        crate::phonelabs::run(
-            app,
-            gee_log,
-            "khgis.autoLayout",
-            json!({"lang": crate::khdata::lang(), "title": title, "author": "Geoinformatics and Research Lab, RUPP", "grid": crate::phonelabs::grid_param(app)}),
-        );
+    if big(ui, tl!("Map Layout"), false, true) {
+        app.ui.phone.gee.step = 5;
     }
-    crate::phonelabs::layout_buttons(app, ui, true);
+}
+
+/// The title of the last lab run, with its study area: (the lab's name, its title), for the Map
+/// Layout page to suggest.
+pub(crate) fn lab_title(app: &RustGisApp) -> Option<(&'static str, String)> {
+    let v = app.ui.phone.gee.result.as_ref()?;
+    let title = RECIPES.iter().find(|r| Some(r.id) == v["recipe"].as_str())?.title;
+    let name = tl!(title);
+    let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
+    Some((name, if place.is_empty() { name.to_string() } else { format!("{name}: {place}") }))
 }
 
 fn gee_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {

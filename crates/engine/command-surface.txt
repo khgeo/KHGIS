@@ -197,7 +197,7 @@ job.new name description? assigned? viewExtent?
 job.remove job
 job.update job status? assigned? description?
 khgis.areas province?
-khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note? arrangement? replace? grid?
+khgis.autoLayout lang? title? subtitle? profile? style? accent? author? preset? note? arrangement? replace? grid? locator? sources?
 khgis.bombSoil bombs? weight? unit? date? from? to? fertility? fertField? boundary? spacing? mode? minTonnes? outliers? maxFactor? minFactor? legend? layout? animate? title? kicker? sizeTitle? callouts? source? lang?
 khgis.bombSoilPlay stop? speed?
 khgis.census level? field? province? lang?

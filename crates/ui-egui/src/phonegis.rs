@@ -62,7 +62,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
                 crate::phonelabs::labels(app, ui);
             }
             6 => crate::phonelabs::basemap(app, ui),
-            7 => crate::phonelabs::layout(app, ui),
+            7 => crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gis),
             8 => crate::phonelabs::check(app, ui),
             _ => save(app, ui),
         }

@@ -2382,7 +2382,7 @@ mod tests {
         let mut app = RustGisApp::with_sample();
         // The labs open on GIS, which holds the cartography steps too.
         assert_eq!(app.ui.phone.course, 0);
-        for (course, n) in [(0, 10), (1, 5), (3, 5)] {
+        for (course, n) in [(0, 10), (1, 5), (3, 6)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
@@ -2447,6 +2447,16 @@ mod tests {
         app.ui.phone.carto.grid_step = 10000.0;
         phonelabs::make_layout(&mut app);
         assert_eq!(grid(&app).flatten().map(|g| g.step), Some(10000.0));
+        // One Map Layout page for every lab: made from GEE, it keeps the GIS lab's grid and title,
+        // and says so in GEE's log.
+        let layouts = app.session.project.layouts.len();
+        phonelabs::make_layout_in(&mut app, phonelabs::LayoutLab::Gee);
+        assert_eq!(app.session.project.layouts.len(), layouts + 1, "{:?}", app.ui.phone.gee.log);
+        assert_eq!(grid(&app).flatten().map(|g| g.step), Some(10000.0));
+        assert!(app.ui.phone.gee.log.last().is_some_and(|l| l.0), "{:?}", app.ui.phone.gee.log);
+        let text = serde_json::to_string(app.session.project.layouts.last().unwrap()).unwrap();
+        assert!(text.contains("Population of the world"), "the title typed in GIS");
+        assert!(text.contains("Dara, Geoinformatics and Research Lab, RUPP"), "the credit");
         // The map's zoom buttons: in, out, and the full extent.
         let scale = app.session.map().camera.scale();
         navigate(&mut app, 0);

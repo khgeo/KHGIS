@@ -29,8 +29,6 @@ const STEPS: [&str; 7] = ["1 Image", "2 Look", "3 Train", "4 Classify", "5 Compa
 const TALL: f32 = 44.0;
 /// The training layer the phone adds to (the desktop pane's too).
 const TRAINING: &str = "training";
-/// The credit on the lab's map layouts.
-const LAB: &str = "Geoinformatics and Research Lab, RUPP";
 
 /// Whether the map's cross is wanted: training areas go where it is.
 pub fn wants_cross(app: &RustGisApp) -> bool {
@@ -496,18 +494,17 @@ pub(crate) fn split_title(t: &str) -> (String, Option<String>) {
     }
 }
 
+/// The lab's map layout: the one Map Layout page's, with the title and credit typed on the
+/// desktop's RS Lab when the page has none of its own.
 pub fn make_layout(app: &mut RustGisApp) {
-    let author = app.ui.rslab.phone_author.trim();
-    let author = if author.is_empty() { LAB.to_string() } else { format!("{author} · {LAB}") };
-    let (title, subtitle) = split_title(&app.ui.rslab.title);
-    let mut q = json!({"lang": crate::khdata::lang(), "title": title, "author": author, "grid": crate::phonelabs::grid_param(app)});
-    if let Some(sub) = subtitle {
-        q["subtitle"] = json!(sub);
+    let c = &mut app.ui.phone.carto;
+    if !app.ui.rslab.title.trim().is_empty() && (c.title.trim().is_empty() || c.title == c.suggested) {
+        c.title = app.ui.rslab.title.trim().to_string();
     }
-    match app.run("khgis.autoLayout", q) {
-        Ok(_) => rslab::say(app, true, tl!("Map layout made: it shows in place of the map. Save it as PDF in 7 Save.").to_string()),
-        Err(e) => rslab::say(app, false, e),
+    if c.author.trim().is_empty() {
+        c.author = app.ui.rslab.phone_author.trim().to_string();
     }
+    crate::phonelabs::make_layout_in(app, crate::phonelabs::LayoutLab::Rs);
 }
 
 /// The open layout's name, if one is open.
@@ -516,56 +513,9 @@ fn open_layout(app: &RustGisApp) -> Option<String> {
 }
 
 fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
-    let km = crate::khdata::khmer();
-    let place = rslab::area(app).map(|a| a.place).unwrap_or_default();
-    let year: String = app.ui.rslab.image.split('_').nth(1).map(|d| d.chars().take(4).collect()).unwrap_or_default();
+    crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Rs);
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
-    if app.ui.rslab.title.is_empty() {
-        app.ui.rslab.title = rslab::auto_title(&place, &year, classified, km);
-    }
-    note(
-        ui,
-        tl!(
-            "An A4 map sheet of the map as it shows now: title, legend, scale bar, north arrow, inset and sources. Hide the layers it shouldn't have first (Layers on the map)."
-        ),
-    );
-    ui.label(RichText::new(tl!("Title")).size(15.0));
-    ui.add(
-        egui::TextEdit::singleline(&mut app.ui.rslab.title).desired_width(ui.available_width().min(360.0)).font(egui::TextStyle::Heading),
-    );
-    ui.horizontal_wrapped(|ui| {
-        if ui.add(egui::Button::new(tl!("Image title")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
-            app.ui.rslab.title = rslab::auto_title(&place, &year, false, km);
-        }
-        if ui.add(egui::Button::new(tl!("Land cover title")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
-            app.ui.rslab.title = rslab::auto_title(&place, &year, true, km);
-        }
-    });
-    ui.label(RichText::new(tl!("Made by")).size(15.0));
-    ui.add(
-        egui::TextEdit::singleline(&mut app.ui.rslab.phone_author)
-            .desired_width(ui.available_width().min(360.0))
-            .hint_text(tl!("Your name, group and class")),
-    );
-    if big(ui, tl!("Make the Map Layout"), true, true) {
-        make_layout(app);
-    }
-    match open_layout(app) {
-        Some(_) => {
-            crate::phonelabs::layout_props(app, ui, true);
-            if big(ui, tl!("Back to the Map"), false, true) {
-                let _ = app.run("layout.close", Value::Null);
-            }
-        }
-        None => {
-            if let Some(last) = app.session.project.layouts.last().map(|l| l.name.clone())
-                && big(ui, tl!("See the Map Layout"), false, true)
-            {
-                let _ = app.run("layout.activate", json!({"name": last}));
-            }
-        }
-    }
     ui.add_space(6.0);
     if big(ui, tl!("PDF Report"), false, classified) {
         crate::rstools::report(app);

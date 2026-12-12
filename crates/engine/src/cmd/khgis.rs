@@ -7,7 +7,7 @@ use crate::{CmdResult, CommandSpec as C, Session};
 pub fn commands() -> Vec<C> {
     vec![
         C::new("khgis.autoLayout", "Auto Map Layout", "Publish › Layout", auto_layout).roles(&[]).effects(crate::policy::Effects::NONE).params(
-            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks) | "chersky" (grey-cream paper, dark ink, a graticule of crosses) | "usgs" (pale grey sheet, black ink, degree ticks, the map floating over it), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's), "arrangement"?: as layout.publication (where the locator, north arrow, legend and scale bar sit), "replace"?: a layout's name (the new layout takes its place and name, in one step, so trying styles one after another leaves one layout), "grid"?: as layout.publication ("none", or a frame grid's options such as {"type": "measured", "step": 1000} for a UTM grid every kilometre; over the preset's)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
+            r##"{"lang"?: "km"|"en" (the texts' language; default English), "title"?: text (default: the active layer and the map's area), "subtitle"?: text, "profile"?: as layout.publication (default "a4-portrait" for Cambodia-shaped areas, else "a4"), "style"?: as layout.publication (default "panel", or the preset's), "accent"?: "#RRGGBB" (default KHGIS cyan #0891B2, or the preset's), "author"?: text, "preset"?: "california" (1977 Geologic Map of California: white sheet, dark brown ink) | "british" (1969 Geological Map of the British Islands: grey-white sheet, degree ticks) | "vintage" (old atlas: cream paper, sepia ink, graticule with ticks) | "chersky" (grey-cream paper, dark ink, a graticule of crosses) | "usgs" (pale grey sheet, black ink, degree ticks, the map floating over it), the sheet styles of the Geology Poster, "note"?: text (an editorial column's or the footer's note, as layout.publication's), "arrangement"?: as layout.publication (where the locator, north arrow, legend and scale bar sit), "replace"?: a layout's name (the new layout takes its place and name, in one step, so trying styles one after another leaves one layout), "grid"?: as layout.publication ("none", or a frame grid's options such as {"type": "measured", "step": 1000} for a UTM grid every kilometre; over the preset's), "locator"?: as layout.publication (default "inset", the region with the area outlined), "sources"?: text or [text] (the data sources to credit, in place of those found in the map)} → a print-ready A4 layout of the active map: title, subtitle, legend, scale bar, north arrow, a regional inset with the area outlined, the data sources found in the map, and the date, in Khmer or English"##,
         ),
         C::new("khgis.loadArea", "Load Cambodia Area Data", "Home › Add › Cambodia Data", load_area).roles(&[]).effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Network)).params(
             r##"{"province": English name (Kandal, Siem Reap…; khgis.areas lists them), "district"?: English name within it, "themes"?: ["roads"|"water"|"schools"|"health"|"places"|"worship"|"buildings"] (default all but worship and buildings; [] for the boundary only), "lang"?: "km"|"en" (layer names)} → adds the area's boundary (and a province's districts) from the bundled boundaries and zooms to it, then each theme from OpenStreetMap clipped to the area, answering the layers and their counts"##,
@@ -448,7 +448,14 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
     let subtitle = text("subtitle").unwrap_or_else(|| {
         if khmer { "ផែនទីរៀបចំដោយ KHGIS".to_string() } else { "Map prepared with KHGIS".to_string() }
     });
-    let mut srcs = sources(s, khmer);
+    let mut srcs: Vec<String> = match p.get("sources") {
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect(),
+        Some(Value::String(t)) => t.split(';').map(str::trim).filter(|t| !t.is_empty()).map(str::to_string).collect(),
+        _ => Vec::new(),
+    };
+    if srcs.is_empty() {
+        srcs = sources(s, khmer);
+    }
     if srcs.is_empty() {
         srcs.push(if khmer { "ទិន្នន័យរបស់អ្នកប្រើ".to_string() } else { "User data".to_string() });
     }
@@ -481,7 +488,7 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         "sources": srcs,
         "headings": headings,
         "author": author,
-        "locator": "inset",
+        "locator": text("locator").unwrap_or_else(|| "inset".into()),
         "name": if khmer { "ប្លង់ផែនទី" } else { "Map Layout" },
     });
     if let Some(note) = text("note") {
