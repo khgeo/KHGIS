@@ -669,6 +669,10 @@ pub struct Services {
     /// A photo from the browser's camera or gallery (the web app on a phone), made small (a JPEG
     /// some 800 pixels wide) and answered as a `data:` URL, to keep in a feature's photo field.
     pub pick_photo: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
+    /// A picture for a map layout (a logo, a photo) from the phone's files, as base64 of a PNG or
+    /// JPEG: kept as chosen (a logo's transparency with it) up to some 4 MB, else made a PNG of
+    /// at most 1,200 pixels across.
+    pub pick_image: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
     /// Offers bytes as a download named `file_name`; success means submission to the host's
     /// download mechanism. Browsers do not expose confirmation that the file was saved. The bytes
     /// may be shared with what the session holds (a raster layer's file), so they aren't copied

@@ -1395,6 +1395,17 @@ fn services(
                 });
             }
         })),
+        pick_image: Some(Box::new({
+            let ctx = ctx.clone();
+            move |slot| {
+                let ctx = ctx.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = crate::geo::pick_image().await;
+                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                    ctx.request_repaint();
+                });
+            }
+        })),
         // The browser gives egui's own fields its typing: no text field of its own is needed.
         enter_text: None,
         // A text field's Paste: the page reads the clipboard (Firefox and Safari show a Paste

@@ -102,6 +102,45 @@ pub(crate) async fn take_photo() -> Result<String, String> {
     small_jpeg(&bytes).await.map_err(|e| format!("{}: {e:?}", tl("The photo couldn't be read")))
 }
 
+/// A picture for a map layout, as base64: a PNG or JPEG of up to 4 MB as chosen (a logo keeps
+/// its transparency), any other picture made a PNG of at most 1,200 pixels across.
+pub(crate) async fn pick_image() -> Result<String, String> {
+    let file = rfd::AsyncFileDialog::new()
+        .add_filter("Picture", &["png", "jpg", "jpeg", "webp", "gif", "heic", "heif"])
+        .pick_file()
+        .await
+        .ok_or_else(|| tl("No picture was chosen."))?;
+    let bytes = file.read().await;
+    let kept = bytes.starts_with(b"\x89PNG") || bytes.starts_with(&[0xFF, 0xD8, 0xFF]);
+    if kept && bytes.len() <= 4 * 1024 * 1024 {
+        return Ok(base64::engine::general_purpose::STANDARD.encode(&bytes));
+    }
+    small_png(&bytes).await.map_err(|e| format!("{}: {e:?}", tl("The picture couldn't be read")))
+}
+
+async fn small_png(bytes: &[u8]) -> Result<String, wasm_bindgen::JsValue> {
+    let window = web_sys::window().ok_or("no window")?;
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+    let blob = web_sys::Blob::new_with_u8_array_sequence(&parts)?;
+    let options = web_sys::ImageBitmapOptions::new();
+    options.set_resize_width(1200);
+    options.set_resize_quality(web_sys::ResizeQuality::High);
+    let bitmap: web_sys::ImageBitmap =
+        wasm_bindgen_futures::JsFuture::from(window.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &options)?)
+            .await?
+            .dyn_into()?;
+    let (w, h) = (bitmap.width(), bitmap.height());
+    let canvas = web_sys::OffscreenCanvas::new(w.max(1), h.max(1))?;
+    let ctx: web_sys::OffscreenCanvasRenderingContext2d = canvas.get_context("2d")?.ok_or("no 2D canvas")?.dyn_into()?;
+    ctx.draw_image_with_image_bitmap(&bitmap, 0.0, 0.0)?;
+    bitmap.close();
+    let encode = web_sys::ImageEncodeOptions::new();
+    encode.set_type("image/png");
+    let png: web_sys::Blob = wasm_bindgen_futures::JsFuture::from(canvas.convert_to_blob_with_options(&encode)?).await?.dyn_into()?;
+    let buf = wasm_bindgen_futures::JsFuture::from(png.array_buffer()).await?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(js_sys::Uint8Array::new(&buf).to_vec()))
+}
+
 async fn small_jpeg(bytes: &[u8]) -> Result<String, wasm_bindgen::JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
