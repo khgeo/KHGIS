@@ -191,6 +191,47 @@ fn image_step(app: &mut RustGisApp, ui: &mut Ui) {
         ui.add_space(4.0);
         note(ui, &crate::i18n::fmt("Image: {name}. Next: 2 Look.", &[("name", &app.ui.rslab.image)]));
     }
+    seasons(app, ui, area.as_ref().ok().map(|a| a.bbox));
+}
+
+/// The light multi-season stack: one image a season of a year, for crops and forests that differ
+/// by season.
+fn seasons(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
+    ui.add_space(10.0);
+    ui.label(RichText::new(tl!("Multi-season stack")).size(16.0).strong());
+    note(
+        ui,
+        tl!(
+            "One image for each season of a year (3 images a season, 20 m), each season's red, NIR, SWIR1 and NDVI in one image: rice, other crops and forest differ by season, so they classify better."
+        ),
+    );
+    let st = &mut app.ui.rslab;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tl!("Year"));
+        ui.add(egui::DragValue::new(&mut st.season_year).range(2017.0..=2030.0).speed(0.05).fixed_decimals(0));
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (k, name) in ["Early dry (Dec–Feb)", "Late dry (Mar–May)", "Wet (Jun–Oct)"].iter().enumerate() {
+            ui.checkbox(&mut st.seasons[k], tl!(name));
+        }
+    });
+    let km2 = bbox.map(crate::rstools::bbox_km2);
+    let fits = km2.is_some_and(|k| k <= crate::rstools::LIGHT_SEASONS_KM2);
+    let any = app.ui.rslab.seasons.iter().any(|s| *s);
+    if big(ui, tl!("Build Multi-season Stack"), false, fits && any && !crate::rstools::seasons_busy(app)) {
+        crate::rstools::seasons_start_light(app);
+    }
+    match km2 {
+        Some(k) if !fits => note(
+            ui,
+            &crate::i18n::fmt(
+                "This area is {n} km²: the phone's multi-season stack takes up to 600 km² (a commune or a small district). For a larger area use the Seasons lab in GEE.",
+                &[("n", &format!("{k:.0}"))],
+            ),
+        ),
+        Some(_) => note(ui, tl!("It downloads about three times as much as one image: best on Wi-Fi.")),
+        None => {}
+    }
 }
 
 fn image_or_say(app: &RustGisApp, ui: &mut Ui) -> Option<String> {

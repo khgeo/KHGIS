@@ -24,7 +24,7 @@ pub(crate) struct Recipe {
     pub dates: (&'static str, &'static str, &'static str, &'static str),
 }
 
-pub(crate) const RECIPES: [Recipe; 12] = [
+pub(crate) const RECIPES: [Recipe; 13] = [
     Recipe {
         id: "composite",
         title: "Cloud-free image",
@@ -114,6 +114,14 @@ pub(crate) const RECIPES: [Recipe; 12] = [
         dates: ("2024-01-01", "2024-12-31", "", ""),
     },
     Recipe {
+        id: "seasons",
+        title: "Multi-season stack",
+        what: "Sentinel-2 for each season of a year (early dry, late dry, wet), each season's NDVI as red, green and blue: forest, wet-season rice and dry-season crops in their own colours, for any area, even a province.",
+        periods: 0,
+        cloud: true,
+        dates: ("", "", "", ""),
+    },
+    Recipe {
         id: "formula",
         title: "Your own formula",
         what: "Write a band formula on Sentinel-2 (B2 blue, B3 green, B4 red, B8 NIR, B11 SWIR) and map it.",
@@ -135,6 +143,8 @@ pub struct State {
     pub threshold: f64,
     pub canopy: f64,
     pub formula: String,
+    /// The Seasons lab's year.
+    pub year: f64,
     pub palette: &'static str,
     pub download: bool,
     pending: Option<crate::geelulc::Answer>,
@@ -156,6 +166,7 @@ impl Default for State {
             threshold: 0.2,
             canopy: 30.0,
             formula: "(B8 - B4) / (B8 + B4)".into(),
+            year: 2025.0,
             palette: "ndvi",
             download: false,
             pending: None,
@@ -277,6 +288,14 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.add(egui::Slider::new(&mut st.threshold, 0.05..=0.6).fixed_decimals(2));
             });
         }
+        "seasons" => {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tl!("Year")).size(15.0));
+                ui.add(egui::DragValue::new(&mut st.year).range(2018.0..=2030.0).speed(0.05).fixed_decimals(0));
+            });
+            note(ui, tl!("Early dry is December of the year before to February; late dry March to May; wet June to October."));
+            note(ui, tl!("With the GeoTIFF: the 12-band stack (each season's red, NIR, SWIR1, NDVI) to classify in RS Lab."));
+        }
         "forest" => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Forest: canopy at least")).size(15.0));
@@ -329,6 +348,7 @@ pub(crate) fn start(app: &mut RustGisApp, ctx: &egui::Context) {
     let mut p = json!({
         "recipe": r.id, "aoi": g, "cloud": st.cloud.round(), "threshold": st.threshold, "canopy": st.canopy.round(),
         "formula": st.formula, "palette": st.palette, "download": st.download, "place": place,
+        "year": st.year.round(),
     });
     if r.periods >= 1 {
         p["start"] = json!(st.start.trim());

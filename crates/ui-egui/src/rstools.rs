@@ -396,8 +396,48 @@ pub fn seasons_ui(app: &mut RustGisApp, ui: &mut Ui) {
     });
     let busy = !st.season_search.is_empty() || crate::rslab::busy(app);
     if ui.add_enabled(!busy, egui::Button::new(tl!("Build multi-season stack"))).clicked() {
+        app.ui.rslab.season_light = false;
         seasons_start(app);
     }
+}
+
+/// The light stack's largest area, km²: at 20 m, 2.4 million cells of 12 bands, which a phone's
+/// browser holds with its season images while it builds.
+pub(crate) const LIGHT_SEASONS_KM2: f64 = 600.0;
+
+/// A bounding box's area in km² (longitude and latitude in degrees).
+pub(crate) fn bbox_km2(b: [f64; 4]) -> f64 {
+    let lat = ((b[1] + b[3]) / 2.0).to_radians();
+    ((b[2] - b[0]) * 111.32 * lat.cos()).abs() * ((b[3] - b[1]) * 110.57).abs()
+}
+
+/// Whether the seasons' searches or the stack are under way.
+pub(crate) fn seasons_busy(app: &RustGisApp) -> bool {
+    !app.ui.rslab.season_search.is_empty() || crate::rslab::busy(app)
+}
+
+/// The phone's multi-season stack: 3 images a season at 20 m, and only red, NIR, SWIR1 and NDVI of
+/// each season (12 bands, not 21), for an area up to [`LIGHT_SEASONS_KM2`].
+pub(crate) fn seasons_start_light(app: &mut RustGisApp) {
+    let bbox = match crate::rslab::area_bbox(app) {
+        Ok(b) => b,
+        Err(e) => return crate::rslab::say(app, false, e),
+    };
+    let km2 = bbox_km2(bbox);
+    if km2 > LIGHT_SEASONS_KM2 {
+        let msg = crate::i18n::fmt(
+            "This area is {n} km²: the phone's multi-season stack takes up to 600 km² (a commune or a small district). For a larger area use the Seasons lab in GEE.",
+            &[("n", &format!("{km2:.0}"))],
+        );
+        return crate::rslab::say(app, false, msg);
+    }
+    let st = &mut app.ui.rslab;
+    if !matches!(st.dataset, Dataset::Sentinel2 | Dataset::Landsat89 | Dataset::Landsat47) {
+        st.dataset = Dataset::Sentinel2;
+        st.cell = Dataset::Sentinel2.cell();
+    }
+    st.season_light = true;
+    seasons_start(app);
 }
 
 fn seasons_start(app: &mut RustGisApp) {
@@ -449,8 +489,11 @@ fn seasons_build(app: &mut RustGisApp) {
     let found = std::mem::take(&mut app.ui.rslab.season_found);
     let ds = app.ui.rslab.dataset;
     let y = app.ui.rslab.season_year.round() as i64;
-    let per = app.ui.rslab.composite.round().clamp(3.0, 8.0) as usize;
-    let cell = app.ui.rslab.cell;
+    let light = app.ui.rslab.season_light;
+    let per = if light { 3 } else { app.ui.rslab.composite.round().clamp(3.0, 8.0) as usize };
+    let cell = if light { app.ui.rslab.cell.max(20.0) } else { app.ui.rslab.cell };
+    // Each season's NDVI band (1-based), shown as red, green and blue.
+    let mut ndvi_at: Vec<usize> = Vec::new();
     let mut steps = Vec::new();
     let mut layers: Vec<String> = Vec::new();
     let mut names: Vec<String> = Vec::new();
@@ -475,9 +518,24 @@ fn seasons_build(app: &mut RustGisApp) {
             json!({"layer": image, "function": "bandMath", "expression": "(b4 - b3) / (b4 + b3)", "name": ndvi}),
             &ndvi,
         ));
-        names.extend(crate::rslab::BANDS.iter().map(|b| format!("{short}_{b}")));
+        if light {
+            // Red, NIR and SWIR1 (bands 3, 4, 5): what tells crops, forest, water and bare ground
+            // apart by season.
+            let kept = format!("{image}_rns");
+            steps.push(crate::rslab::makes(
+                "raster.process",
+                json!({"layer": image, "operation": "select", "bands": [3, 4, 5], "name": kept}),
+                &kept,
+            ));
+            names.extend(["Red", "NIR", "SWIR1"].iter().map(|b| format!("{short}_{b}")));
+            layers.push(kept.clone());
+            temporary.push(kept);
+        } else {
+            names.extend(crate::rslab::BANDS.iter().map(|b| format!("{short}_{b}")));
+            layers.push(image.clone());
+        }
         names.push(format!("{short}_NDVI"));
-        layers.push(image.clone());
+        ndvi_at.push(names.len());
         layers.push(ndvi.clone());
         temporary.push(image);
         temporary.push(ndvi);
@@ -492,7 +550,7 @@ fn seasons_build(app: &mut RustGisApp) {
     steps.push(crate::rslab::step("layer.remove", json!({"layer": temporary})));
     steps.push(crate::rslab::step(
         "raster.bands",
-        json!({"layer": out, "red": 7, "green": 14.min(names.len()), "blue": 21.min(names.len())}),
+        json!({"layer": out, "red": ndvi_at[0], "green": ndvi_at.get(1).unwrap_or(&ndvi_at[0]), "blue": ndvi_at.last().unwrap_or(&ndvi_at[0])}),
     ));
     steps.push(crate::rslab::step("raster.stretch", json!({"layer": out, "type": "percentClip", "low": 2, "high": 2})));
     let done = crate::i18n::fmt("{name} is ready: the seasons' bands and NDVI, ready to classify.", &[("name", &out)]);

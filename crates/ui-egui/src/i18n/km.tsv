@@ -3469,3 +3469,27 @@ Show the light switch beside the north arrow	បង្ហាញប៊ូតុ�
 The map style's light: click for Dawn, Day, Dusk and Night	ពន្លឺរបស់រចនាប័ទ្មផែនទី៖ ចុចដើម្បីជ្រើស ព្រលឹម ថ្ងៃ ល្ងាច ឬ យប់
 Fold the light switch	បត់ប៊ូតុងពន្លឺ
 Click to hide the map's sources	ចុចដើម្បីលាក់ប្រភពផែនទី
+Draw as	គូរជា
+Class map	ផែនទីថ្នាក់
+Shaded relief	ស្រមោលភ្នំ
+Classes: each range of values one colour, as the legend lists them. 4 to 6 read best.	ថ្នាក់៖ ចន្លោះតម្លៃនីមួយៗមួយពណ៌ ដូចតារាងសម្គាល់បង្ហាញ។ ៤ ទៅ ៦ ថ្នាក់អានងាយជាងគេ។
+Shaded relief draws an elevation model (DEM) as hills lit from the north-west.	ស្រមោលភ្នំគូរគំរូរយៈកម្ពស់ (DEM) ជាភ្នំដែលមានពន្លឺពីទិសពាយ័ព្យ។
+This layer draws with the file's own colours.	ស្រទាប់នេះគូរដោយពណ៌ផ្ទាល់របស់ឯកសារ។
+Invert colours	បញ្ច្រាសពណ៌
+Stretch spreads the values over the colours: 2% clip makes a hazy image clear.	ការពង្រីកពណ៌ចែកតម្លៃលើពណ៌៖ កាត់ 2% ធ្វើឲ្យរូបភាពស្រអាប់ច្បាស់ឡើង។
+2% clip	កាត់ 2%
+Equalize	ស្មើភាព
+A class map draws whole-number values (a land-cover map, say): this layer has none to list.	ផែនទីថ្នាក់គូរតម្លៃជាចំនួនគត់ (ឧ. ផែនទីគម្របដី)៖ ស្រទាប់នេះគ្មានថ្នាក់ត្រូវបង្ហាញទេ។
+Tap a class, then choose its colour or type its name: the legend shows the names.	ចុចលើថ្នាក់មួយ រួចជ្រើសពណ៌ ឬវាយឈ្មោះរបស់វា៖ តារាងសម្គាល់បង្ហាញឈ្មោះទាំងនោះ។
+Soft meadow	វាលស្មៅទន់
+Earth with contours	ដីជាមួយខ្សែវណ្ឌវង្ក
+Dramatic grey	ប្រផេះខ្លាំង
+Deep forest	ព្រៃក្រាស់
+Pastel sun	ថ្ងៃពណ៌ស្រាល
+One image for each season of a year (3 images a season, 20 m), each season's red, NIR, SWIR1 and NDVI in one image: rice, other crops and forest differ by season, so they classify better.	រូបភាពមួយសម្រាប់រដូវនីមួយៗនៃឆ្នាំមួយ (៣ រូបភាពក្នុងមួយរដូវ ២០ ម៉ែត្រ) ដោយយកប៊ែន ក្រហម NIR SWIR1 និង NDVI នៃរដូវនីមួយៗមកផ្គុំក្នុងរូបភាពតែមួយ៖ ស្រូវ ដំណាំផ្សេងៗ និងព្រៃឈើខុសគ្នាតាមរដូវ ដូច្នេះចាត់ថ្នាក់បានល្អជាង។
+Build Multi-season Stack	បង្កើតការផ្គុំច្រើនរដូវ
+This area is {n} km²: the phone's multi-season stack takes up to 600 km² (a commune or a small district). For a larger area use the Seasons lab in GEE.	តំបន់នេះមាន {n} គម²៖ ការផ្គុំច្រើនរដូវលើទូរស័ព្ទទទួលបានរហូតដល់ 600 គម² (ឃុំមួយ ឬស្រុកតូចមួយ)។ សម្រាប់តំបន់ធំជាងនេះ សូមប្រើមន្ទីរពិសោធន៍ Seasons ក្នុង GEE។
+It downloads about three times as much as one image: best on Wi-Fi.	វាទាញយកទិន្នន័យប្រហែលបីដងនៃរូបភាពមួយ៖ ល្អបំផុតពេលប្រើ Wi-Fi។
+Sentinel-2 for each season of a year (early dry, late dry, wet), each season's NDVI as red, green and blue: forest, wet-season rice and dry-season crops in their own colours, for any area, even a province.	Sentinel-2 សម្រាប់រដូវនីមួយៗនៃឆ្នាំមួយ (ប្រាំងដើម ប្រាំងចុង វស្សា) ដោយ NDVI នៃរដូវនីមួយៗជាពណ៌ក្រហម បៃតង និងខៀវ៖ ព្រៃឈើ ស្រូវវស្សា និងដំណាំរដូវប្រាំង មានពណ៌ផ្ទាល់ខ្លួន សម្រាប់តំបន់ណាក៏បាន សូម្បីតែខេត្តមួយ។
+Early dry is December of the year before to February; late dry March to May; wet June to October.	ប្រាំងដើម៖ ពីខែធ្នូនៃឆ្នាំមុន ដល់ខែកុម្ភៈ ប្រាំងចុង៖ ពីខែមីនា ដល់ខែឧសភា វស្សា៖ ពីខែមិថុនា ដល់ខែតុលា។
+With the GeoTIFF: the 12-band stack (each season's red, NIR, SWIR1, NDVI) to classify in RS Lab.	ជាមួយ GeoTIFF៖ ការផ្គុំ ១២ ប៊ែន (ក្រហម NIR SWIR1 NDVI នៃរដូវនីមួយៗ) សម្រាប់ចាត់ថ្នាក់ក្នុង RS Lab។

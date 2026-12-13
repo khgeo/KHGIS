@@ -67,6 +67,9 @@ pub struct Carto {
     /// The title a lab last suggested: while the title is still it, another lab's Layout step
     /// puts in its own.
     pub suggested: String,
+    /// The class map's class being styled (its value), and its name being typed.
+    pub class_value: Option<f64>,
+    pub class_name: String,
 }
 
 impl Default for Carto {
@@ -90,6 +93,8 @@ impl Default for Carto {
             grid_step: 0.0,
             grid_typed: String::new(),
             suggested: String::new(),
+            class_value: None,
+            class_name: String::new(),
         }
     }
 }
@@ -456,11 +461,7 @@ pub(crate) fn symbols(app: &mut RustGisApp, ui: &mut Ui) {
     }
     let raster = app.session.map().layer_by_name(&layer).is_some_and(|l| l.is_raster());
     if raster {
-        heading(ui, tl!("Colour ramp"));
-        if let Some(r) = ramps(ui, &app.ui.phone.carto.ramp) {
-            app.ui.phone.carto.ramp = r.clone();
-            run(app, carto_log, "layer.ramp", json!({"layer": layer, "ramp": r}));
-        }
+        raster_symbols(app, ui, &layer);
     } else {
         note(
             ui,
@@ -556,6 +557,215 @@ pub(crate) fn symbols(app: &mut RustGisApp, ui: &mut Ui) {
         run(app, carto_log, "layer.autoStyle", json!({"layer": layer, "lang": crate::khdata::lang()}));
     }
     note(ui, tl!("Auto Style draws a layer as a topographic map draws it (roads, rivers, schools, boundaries…), from its name."));
+}
+
+/// How a raster layer is drawn, as the phone's choices.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RasterDraw {
+    /// One band through a colour ramp.
+    Ramp,
+    /// One band in classes (5 classes of NDVI, say), each its own colour in the legend.
+    Classes,
+    /// A class map: a colour and a name per value.
+    ClassMap,
+    /// An elevation model's shaded relief.
+    Relief,
+    /// Three bands as red, green and blue.
+    Rgb,
+    /// The file's own colour table.
+    Own,
+}
+
+/// A raster's drawing, band count and classes (value, name, colour) as the Symbols step shows them.
+fn raster_drawn(app: &RustGisApp, layer: &str) -> (RasterDraw, usize, Vec<(f64, String, String)>) {
+    use rustgis_engine::map::raster::RasterRenderer as R;
+    let Some(rl) = app.session.map().layer_by_name(layer).and_then(|l| l.raster.as_ref()) else {
+        return (RasterDraw::Own, 0, Vec::new());
+    };
+    let bands = rl.data.as_ref().map_or(0, |d| d.bands.len());
+    let names: Vec<String> = rl.data.as_ref().and_then(|d| d.bands.first()).map(|b| b.classes.clone()).unwrap_or_default();
+    let draw = match &rl.style.renderer {
+        R::Stretch { .. } => RasterDraw::Ramp,
+        R::Classify { .. } => RasterDraw::Classes,
+        R::UniqueValues { .. } => RasterDraw::ClassMap,
+        R::Rgb { .. } => RasterDraw::Rgb,
+        R::Colormap => RasterDraw::Own,
+        _ => RasterDraw::Relief,
+    };
+    let classes = match &rl.style.renderer {
+        R::UniqueValues { values, .. } => values
+            .iter()
+            .map(|(v, c)| {
+                let name = (v.fract() == 0.0 && *v >= 0.0).then(|| names.get(*v as usize).cloned()).flatten().unwrap_or_default();
+                let [r, g, b, _] = c.0;
+                (*v, name, format!("#{r:02X}{g:02X}{b:02X}"))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    (draw, bands, classes)
+}
+
+/// The relief looks offered on the phone: (look id, name).
+const RELIEF_LOOKS: [(&str, &str); 6] = [
+    ("soft-meadow", "Soft meadow"),
+    ("earth-contours", "Earth with contours"),
+    ("dramatic-grey", "Dramatic grey"),
+    ("deep-forest", "Deep forest"),
+    ("pastel-sun", "Pastel sun"),
+    ("snow", "Snow"),
+];
+
+/// The Symbols step for a raster: band combinations and stretch for an image; for one band a
+/// colour ramp, classes, a class map (each class's colour and name) or shaded relief.
+fn raster_symbols(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
+    let (draw, bands, classes) = raster_drawn(app, layer);
+    if bands >= 3 || draw == RasterDraw::Rgb {
+        heading(ui, tl!("Band combination"));
+        crate::rslab::band_combo_ui(app, ui, layer, "phone-symbols");
+        stretch_buttons(app, ui, layer);
+        return;
+    }
+    heading(ui, tl!("Draw as"));
+    let kinds = [
+        (RasterDraw::Ramp, tl!("Colour ramp")),
+        (RasterDraw::Classes, tl!("Classes")),
+        (RasterDraw::ClassMap, tl!("Class map")),
+        (RasterDraw::Relief, tl!("Shaded relief")),
+    ];
+    if let Some(k) = chips(ui, &kinds, draw, false) {
+        let c = &app.ui.phone.carto;
+        let p = match k {
+            RasterDraw::Classes => {
+                json!({"layer": layer, "type": "classify", "classes": c.classes.round().clamp(3.0, 7.0), "method": c.method})
+            }
+            RasterDraw::ClassMap => json!({"layer": layer, "type": "unique"}),
+            RasterDraw::Relief => json!({"layer": layer, "type": "shadedRelief"}),
+            _ => json!({"layer": layer, "type": "stretch"}),
+        };
+        run(app, carto_log, "raster.symbology", p);
+    }
+    match draw {
+        RasterDraw::Ramp => {
+            heading(ui, tl!("Colour ramp"));
+            if let Some(r) = ramps(ui, &app.ui.phone.carto.ramp) {
+                app.ui.phone.carto.ramp = r.clone();
+                run(app, carto_log, "raster.symbology", json!({"layer": layer, "type": "stretch", "ramp": r}));
+            }
+            invert_button(app, ui, layer);
+            stretch_buttons(app, ui, layer);
+        }
+        RasterDraw::Classes => {
+            note(ui, tl!("Classes: each range of values one colour, as the legend lists them. 4 to 6 read best."));
+            let c = &mut app.ui.phone.carto;
+            let counts = [(3u32, "3"), (4, "4"), (5, "5"), (6, "6"), (7, "7")];
+            let n = c.classes.round().clamp(3.0, 7.0) as u32;
+            let picked_n = chips(ui, &counts, n, false);
+            let methods =
+                [("naturalBreaks", tl!("Natural breaks")), ("quantile", tl!("Quantile")), ("equalInterval", tl!("Equal interval"))];
+            let picked_m = chips(ui, &methods, c.method, false);
+            heading(ui, tl!("Colour ramp"));
+            let picked_r = ramps(ui, &c.ramp);
+            if picked_n.is_some() || picked_m.is_some() || picked_r.is_some() {
+                if let Some(n) = picked_n {
+                    c.classes = n as f64;
+                }
+                if let Some(m) = picked_m {
+                    c.method = m;
+                }
+                if let Some(r) = picked_r {
+                    c.ramp = r;
+                }
+                let p = json!({"layer": layer, "type": "classify", "classes": c.classes, "method": c.method, "ramp": c.ramp});
+                run(app, carto_log, "raster.symbology", p);
+            }
+            invert_button(app, ui, layer);
+        }
+        RasterDraw::ClassMap => class_map(app, ui, layer, &classes),
+        RasterDraw::Relief => {
+            note(ui, tl!("Shaded relief draws an elevation model (DEM) as hills lit from the north-west."));
+            ui.horizontal_wrapped(|ui| {
+                for (id, name) in RELIEF_LOOKS {
+                    if ui.add(egui::Button::new(tl!(name)).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
+                        run(app, carto_log, "raster.reliefLook", json!({"layer": layer, "look": id}));
+                    }
+                }
+            });
+        }
+        RasterDraw::Rgb | RasterDraw::Own => note(ui, tl!("This layer draws with the file's own colours.")),
+    }
+}
+
+/// Inverts a raster's colour ramp (NDVI green for high values, say).
+fn invert_button(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
+    if ui.add(egui::Button::new(tl!("Invert colours")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() {
+        run(app, carto_log, "layer.invertRamp", json!({"layer": layer}));
+    }
+}
+
+/// The stretch: how the values spread over the colours (a hazy image made clear).
+fn stretch_buttons(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
+    heading(ui, tl!("Stretch"));
+    note(ui, tl!("Stretch spreads the values over the colours: 2% clip makes a hazy image clear."));
+    ui.horizontal_wrapped(|ui| {
+        for (label, p) in [
+            ("2% clip", json!({"layer": layer, "type": "percentClip", "low": 2, "high": 2})),
+            ("Min–max", json!({"layer": layer, "type": "minMax"})),
+            ("Standard deviation", json!({"layer": layer, "type": "standardDeviation", "n": 2})),
+            ("Equalize", json!({"layer": layer, "type": "histogramEqualize"})),
+        ] {
+            if ui.add(egui::Button::new(tl!(label)).min_size(Vec2::new(TALL * 2.2, TALL - 8.0))).clicked() {
+                run(app, carto_log, "raster.stretch", p);
+            }
+        }
+    });
+}
+
+/// A class map's classes: tap one, then give it a colour or a name.
+fn class_map(app: &mut RustGisApp, ui: &mut Ui, layer: &str, classes: &[(f64, String, String)]) {
+    if classes.is_empty() {
+        note(ui, tl!("A class map draws whole-number values (a land-cover map, say): this layer has none to list."));
+        return;
+    }
+    note(ui, tl!("Tap a class, then choose its colour or type its name: the legend shows the names."));
+    let mut picked = app.ui.phone.carto.class_value;
+    if picked.is_none_or(|v| !classes.iter().any(|c| c.0 == v)) {
+        picked = None;
+    }
+    for (v, name, colour) in classes {
+        let rgb = crate::rsclasses::parse_hex(colour).unwrap_or([128, 128, 128]);
+        let label = if name.is_empty() { format!("{v}") } else { format!("{v}  {name}") };
+        let chosen = picked == Some(*v);
+        let resp = ui
+            .horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(TALL - 14.0), egui::Sense::hover());
+                ui.painter().rect_filled(r, 4.0, egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+                ui.add(egui::Button::new(RichText::new(label).size(15.0)).selected(chosen).min_size(Vec2::new(TALL * 4.0, TALL - 10.0)))
+            })
+            .inner;
+        if resp.clicked() {
+            picked = Some(*v);
+            app.ui.phone.carto.class_name = name.clone();
+        }
+    }
+    app.ui.phone.carto.class_value = picked;
+    let Some(v) = picked else { return };
+    let key = format!("{v}");
+    let current = classes.iter().find(|c| c.0 == v).map(|c| c.2.clone());
+    heading(ui, tl!("Colour"));
+    if let Some(c) = swatch_row(ui, current.as_deref()) {
+        let name = classes.iter().find(|c| c.0 == v).map(|c| c.1.clone()).unwrap_or_default();
+        run(app, carto_log, "raster.classNames", json!({"layer": layer, "names": {key.clone(): name}, "colors": {key.clone(): c}}));
+    }
+    heading(ui, tl!("Name"));
+    let w = ui.available_width().min(360.0);
+    let resp = ui.add(egui::TextEdit::singleline(&mut app.ui.phone.carto.class_name).desired_width(w));
+    if resp.lost_focus() {
+        let name = app.ui.phone.carto.class_name.trim().to_string();
+        if classes.iter().any(|c| c.0 == v && c.1 != name) {
+            run(app, carto_log, "raster.classNames", json!({"layer": layer, "names": {key: name}}));
+        }
+    }
 }
 
 /// Colour ramps as swatches; the one tapped.
@@ -1094,4 +1304,59 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod raster_style_tests {
+    use super::*;
+
+    /// A class raster of 3 × 3 cells with the values 1, 2 and 3, added to the map.
+    fn add_classes(app: &mut RustGisApp) {
+        use rustgis_engine::data::raster::{ColorHint, Crs, GeoTransform, Raster};
+        let gt = GeoTransform { origin_x: 104.0, origin_y: 12.0, pixel_width: 0.01, pixel_height: -0.01 };
+        let values = vec![1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 1.0];
+        let r = Raster::new("classes", 3, 3, vec![values], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+        app.session.map_mut().add_raster("classes", rustgis_engine::map::RasterLayer::from_path(r, "classes.tif"));
+    }
+
+    fn draw(app: &mut RustGisApp) {
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| raster_symbols(app, ui, "classes"));
+    }
+
+    /// A one-band raster is drawn as a ramp, classes, a class map (whose classes get a colour and
+    /// a name) and shaded relief, each with its own choices on the phone.
+    #[test]
+    fn a_one_band_raster_is_styled_each_way() {
+        let mut app = RustGisApp::with_sample();
+        add_classes(&mut app);
+        draw(&mut app);
+        let kinds = [
+            ("stretch", RasterDraw::Ramp),
+            ("classify", RasterDraw::Classes),
+            ("unique", RasterDraw::ClassMap),
+            ("shadedRelief", RasterDraw::Relief),
+        ];
+        for (kind, want) in kinds {
+            app.run("raster.symbology", json!({"layer": "classes", "type": kind})).unwrap();
+            assert_eq!(raster_drawn(&app, "classes").0, want, "{kind}");
+            draw(&mut app);
+        }
+        app.run("raster.symbology", json!({"layer": "classes", "type": "unique"})).unwrap();
+        let (_, bands, classes) = raster_drawn(&app, "classes");
+        assert_eq!((bands, classes.len()), (1, 3));
+        app.run("raster.classNames", json!({"layer": "classes", "names": {"2": "Rice"}, "colors": {"2": "#FFD700"}})).unwrap();
+        let (_, _, classes) = raster_drawn(&app, "classes");
+        let rice = classes.iter().find(|c| c.0 == 2.0).unwrap();
+        assert_eq!((rice.1.as_str(), rice.2.as_str()), ("Rice", "#FFD700"));
+        app.ui.phone.carto.class_value = Some(2.0);
+        draw(&mut app);
+    }
+
+    #[test]
+    fn a_box_area_is_in_square_kilometres() {
+        // 0.1° × 0.1° at 12° N: about 10.9 × 11.1 km.
+        let km2 = crate::rstools::bbox_km2([104.0, 11.95, 104.1, 12.05]);
+        assert!((km2 - 120.4).abs() < 1.5, "{km2}");
+    }
 }

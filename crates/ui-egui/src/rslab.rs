@@ -364,6 +364,8 @@ pub struct State {
     pub seasons: [bool; 3],
     pub(crate) season_search: Vec<(usize, String, Answer)>,
     pub(crate) season_found: Vec<(usize, Vec<Scene>)>,
+    /// The stack being built is the phone's light one (3 images a season, 20 m, 4 bands a season).
+    pub season_light: bool,
     /// The image the later steps work on.
     pub image: String,
     pub rgb: [u32; 3],
@@ -487,6 +489,7 @@ impl Default for State {
             seasons: [true, true, true],
             season_search: Vec::new(),
             season_found: Vec::new(),
+            season_light: false,
             image: String::new(),
             rgb: [3, 2, 1],
             area_outline: String::new(),

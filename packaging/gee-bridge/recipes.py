@@ -282,6 +282,40 @@ Map.addLayer(lights, {min: 0, max: 40, palette: ['000000', '3b0f70', '8c2981', '
 print(ui.Chart.image.series({imageCollection: viirs, region: aoi, reducer: ee.Reducer.mean(), scale: 500})
   .setOptions({title: 'Mean night-time radiance'}));
 """,
+    "seasons": """
+// Sentinel-2 for each of Cambodia's seasons of one year, clouds and shadows masked (the SCL band).
+function maskS2(img) {
+  var scl = img.select('SCL');
+  var clear = scl.neq(3).and(scl.neq(8)).and(scl.neq(9)).and(scl.neq(10));
+  return img.updateMask(clear).divide(10000).copyProperties(img, ['system:time_start']);
+}
+function season(start, end, cloud) {
+  return ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+    .filterBounds(aoi)
+    .filterDate(start, end)
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', cloud))
+    .map(maskS2)
+    .median().clip(aoi);
+}
+var year = %(year)s;
+var dry1 = season((year - 1) + '-12-01', year + '-03-01', %(cloud)s);  // early dry, Dec-Feb
+var dry2 = season(year + '-03-01', year + '-06-01', %(cloud)s);        // late dry, Mar-May
+var wet = season(year + '-06-01', year + '-11-01', %(wetCloud)s);      // wet, Jun-Oct (cloudier)
+function ndvi(img, name) { return img.normalizedDifference(['B8', 'B4']).rename(name); }
+// Each season's NDVI as red, green and blue: forest is green all year (white), wet-season rice
+// only in the wet season (blue), dry-season rice in the dry seasons (red to yellow), water none (black).
+var ndvis = ndvi(dry1, 'NDVI_dry1').addBands(ndvi(dry2, 'NDVI_dry2')).addBands(ndvi(wet, 'NDVI_wet'));
+Map.addLayer(ndvis, {min: 0, max: 0.8}, 'NDVI by season (R early dry, G late dry, B wet)');
+Map.addLayer(wet, {bands: ['B8', 'B11', 'B4'], min: 0.02, max: 0.45}, 'Wet season (NIR, SWIR1, red)', false);
+print('Mean NDVI by season', ndvis.reduceRegion({
+  reducer: ee.Reducer.mean(), geometry: aoi, scale: 20, bestEffort: true, maxPixels: 1e10}));
+// The multi-season stack to classify: red, NIR, SWIR1 and NDVI of each season (12 bands).
+function bands(img, s) {
+  return img.select(['B4', 'B8', 'B11']).rename([s + '_Red', s + '_NIR', s + '_SWIR1']).addBands(ndvi(img, s + '_NDVI'));
+}
+var stack = bands(dry1, 'dry1').addBands(bands(dry2, 'dry2')).addBands(bands(wet, 'wet'));
+Export.image.toDrive({image: stack.float(), description: 'seasons_' + year, region: aoi, scale: 20, maxPixels: 1e10});
+""",
     "formula": S2_CODE + """
 // Your own formula on the bands (B2 blue, B3 green, B4 red, B8 NIR, B11 and B12 SWIR).
 var result = image.expression('%(formula)s', {
@@ -308,6 +342,7 @@ TITLES = {
     "forest": "Forest loss (Hansen)",
     "lights": "Night-time lights (VIIRS)",
     "formula": "Your own band formula",
+    "seasons": "Multi-season stack (Sentinel-2)",
 }
 
 
@@ -572,6 +607,47 @@ def r_lights(c, p):
     c.stat("Mean radiance", (c.reduce(lights, 500, e.Reducer.mean()) or {}).get("avg_rad"), "nW/cm²/sr")
 
 
+SEASONS = (("Early dry", "dry1"), ("Late dry", "dry2"), ("Wet", "wet"))
+
+
+def season_dates(year):
+    """Cambodia's seasons of a year: early dry (December before to February), late dry (March to
+    May), wet (June to October), as [start, end) dates."""
+    return [("{}-12-01".format(year - 1), "{}-03-01".format(year)), ("{}-03-01".format(year), "{}-06-01".format(year)),
+            ("{}-06-01".format(year), "{}-11-01".format(year))]
+
+
+def r_seasons(c, p):
+    y = p["year"]
+    ndvis, stack = [], []
+    for (label, short), (s, e) in zip(SEASONS, season_dates(y)):
+        cloud = p["wetCloud"] if short == "wet" else p["cloud"]
+        img, n = _s2(c, s, e, cloud)
+        c.stat("{} images ({} to {})".format(label, s, e), n)
+        nd = img.normalizedDifference(["B8", "B4"]).rename("NDVI_" + short)
+        ndvis.append(nd)
+        stack.append(img.select(["B4", "B8", "B11"]).rename([short + "_Red", short + "_NIR", short + "_SWIR1"]).addBands(
+            nd.rename(short + "_NDVI")))
+    rgb = ndvis[0].addBands(ndvis[1]).addBands(ndvis[2])
+    c.layer(rgb, {"bands": ["NDVI_dry1", "NDVI_dry2", "NDVI_wet"], "min": 0, "max": 0.8},
+            "NDVI by season (R early dry, G late dry, B wet)")
+    r = c.reduce(rgb, 20, c.ee.Reducer.mean()) or {}
+    xs, ys = [], []
+    for (label, short) in SEASONS:
+        v = r.get("NDVI_" + short)
+        if v is not None:
+            xs.append(label)
+            ys.append(round(v, 3))
+            c.stat("{} mean NDVI".format(label), v)
+    if xs:
+        c.out["chart"] = {"title": "Mean NDVI by season, {}".format(y), "x": xs, "y": ys, "unit": "NDVI", "kind": "bars"}
+    c.out["notes"].append("White: green all year (forest). Blue: green only in the wet season (wet-season rice). "
+                          "Red to yellow: green in the dry seasons (dry-season rice, irrigated crops). Black: water or bare.")
+    if c.download:
+        full = stack[0].addBands(stack[1]).addBands(stack[2]).toFloat()
+        c.out["files"] += c._file(full, c.aoi, 20, 12, "Multi-season stack {}".format(y), c.out["notes"])
+
+
 def r_formula(c, p):
     s, end = _period(p)
     expr = check_formula(p.get("formula"))
@@ -597,6 +673,7 @@ def r_formula(c, p):
 RECIPES = {
     "composite": r_composite, "ndvi": r_ndvi, "series": r_series, "change": r_change, "flood": r_flood, "lst": r_lst,
     "rain": r_rain, "landcover": r_landcover, "terrain": r_terrain, "forest": r_forest, "lights": r_lights, "formula": r_formula,
+    "seasons": r_seasons,
 }
 
 
@@ -611,6 +688,9 @@ def choices(p):
     q["canopy"] = int(_num(p, "canopy", 30, 1, 100))
     for k, d in (("start", "2025-01-01"), ("end", "2025-12-31"), ("startB", "2025-06-01"), ("endB", "2025-12-31")):
         q[k] = _date(p, k, d)
+    q["year"] = int(_num(p, "year", 2025, 2018, 2035))
+    # The wet season is cloudy: its images are taken up to 80% cloud, their clouds masked.
+    q["wetCloud"] = max(q["cloud"], 80)
     q.setdefault("formula", "(B8 - B4) / (B8 + B4)")
     q["autoRange"] = p.get("min") is None or p.get("max") is None
     for k, d in (("min", 0.0), ("max", 1.0)):
