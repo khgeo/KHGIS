@@ -3770,3 +3770,20 @@ Medium	មធ្យម
 Large	ធំ
 North Arrow	ព្រួញទិសខាងជើង
 Scale Bar	រង្វាស់មាត្រដ្ឋាន
+Draw a polygon	គូរពហុកោណ
+Tap its corners on the map, then Use the Polygon	ចុចជ្រុងរបស់វាលើផែនទី រួចចុច «ប្រើពហុកោណ»
+Draw a polygon on the map: tap its corners, then Use the Polygon.	គូរពហុកោណលើផែនទី៖ ចុចជ្រុងរបស់វា រួចចុច «ប្រើពហុកោណ»។
+Tap the corners on the map	ចុចជ្រុងលើផែនទី
+Use the Polygon	ប្រើពហុកោណ
+{n} corners: {ha} ha ({km2} km²), perimeter {km} km	{n} ជ្រុង៖ {ha} ហិកតា ({km2} គម²) បរិមាត្រ {km} គម
+{n} corners: tap at least 3.	{n} ជ្រុង៖ ចុចយ៉ាងហោចណាស់ ៣។
+Measure on the Map	វាស់លើផែនទី
+Distance	ចម្ងាយ
+Tap Area or Distance, then tap points on the map: the figures show here as you go.	ចុច «ផ្ទៃ» ឬ «ចម្ងាយ» រួចចុចចំណុចលើផែនទី៖ តួលេខបង្ហាញនៅទីនេះពេលអ្នកចុច។
+Points	ចំណុច
+Hectares	ហិកតា
+Square kilometres	គីឡូម៉ែត្រការ៉េ
+Perimeter	បរិមាត្រ
+Kilometres	គីឡូម៉ែត្រ
+Keep as an Area	រក្សាទុកជាផ្ទៃ
+Keep as a Line	រក្សាទុកជាខ្សែ

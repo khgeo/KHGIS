@@ -304,6 +304,8 @@ pub struct State {
     pub area_kind: usize,
     /// The box of a study area by box: west, south, east, north (degrees).
     pub bbox: [f64; 4],
+    /// The study area drawn as a polygon (its corners, longitude and latitude).
+    pub polygon: Vec<[f64; 2]>,
     /// A box is being drawn on the map for the study area.
     pub drawing: bool,
     /// The study area last added to the map, and the date last downloaded: what was done, so
@@ -451,6 +453,7 @@ impl Default for State {
             phone_author: String::new(),
             area_kind: 0,
             bbox: [104.7, 11.4, 105.1, 11.7],
+            polygon: Vec::new(),
             drawing: false,
             area_added: String::new(),
             downloaded: String::new(),
@@ -1129,6 +1132,22 @@ pub(crate) fn area(app: &RustGisApp) -> Result<Area, String> {
                 return Err(tl!("Draw a box on the map, or type its west, south, east and north.").to_string());
             }
             Ok(Area { bbox: st.bbox, short: "box".into(), place: String::new(), shape: None })
+        }
+        5 => {
+            if st.polygon.len() < 3 {
+                return Err(tl!("Draw a polygon on the map: tap its corners, then Use the Polygon.").to_string());
+            }
+            let mut ring: Vec<[f64; 2]> = st.polygon.clone();
+            if let Some(first) = ring.first().copied() {
+                ring.push(first);
+            }
+            let (mut w, mut s, mut e, mut n) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for [x, y] in &ring {
+                (w, s, e, n) = (w.min(*x), s.min(*y), e.max(*x), n.max(*y));
+            }
+            let feature =
+                json!({"type": "Feature", "properties": {"name": "polygon"}, "geometry": {"type": "Polygon", "coordinates": [ring]}});
+            Ok(Area { bbox: [w, s, e, n], short: "polygon".into(), place: String::new(), shape: Some(feature) })
         }
         4 => {
             // The national boundary (ADM0), the Tonle Sap lake inside it.
@@ -1932,6 +1951,7 @@ const AREA_KINDS: &[(usize, &str, &str)] = &[
     ),
     (1, "Map extent", "What the map shows now"),
     (3, "Draw a box", "Drag a box on the map, or type its corners"),
+    (5, "Draw a polygon", "Tap its corners on the map, then Use the Polygon"),
     (2, "Polygon layer", "A polygon layer of your own: its outline"),
 ];
 
@@ -2064,12 +2084,60 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         }
+        5 => polygon_choice(app, ui),
         _ => {}
     }
-    if matches!(app.ui.rslab.area_kind, 0 | 2 | 4) {
+    if matches!(app.ui.rslab.area_kind, 0 | 2 | 4 | 5) {
         ui.checkbox(&mut app.ui.rslab.clip, tl!("Clip to the area's shape"))
             .on_hover_text(tl!("Cut the images to the boundary, not just its box"));
     }
+}
+
+/// Draw a polygon: its corners tapped on the map (the Measure Area tool), its area shown as it
+/// grows, then kept as the study area.
+fn polygon_choice(app: &mut RustGisApp, ui: &mut Ui) {
+    let (pts, _) = app.map.sketch_points();
+    let pts: Vec<rustgis_engine::geom::Coord> = pts.to_vec();
+    let measuring = app.session.tool == rustgis_engine::Tool::MeasureArea;
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(egui::Button::selectable(measuring, tl!("Draw on the Map"))).on_hover_text(tl!("Tap the corners on the map")).clicked() {
+            let _ = app.run("tool.set", json!({"tool": "measureArea"}));
+        }
+        if ui.add_enabled(pts.len() >= 3, egui::Button::new(tl!("Use the Polygon"))).clicked() {
+            app.ui.rslab.polygon = pts.iter().map(|c| [c.x, c.y]).collect();
+            let _ = app.run("tool.set", json!({"tool": "explore"}));
+        }
+        if !app.ui.rslab.polygon.is_empty() && ui.button(tl!("Clear")).clicked() {
+            app.ui.rslab.polygon.clear();
+        }
+    });
+    let shown = if measuring && pts.len() >= 3 { pts.iter().map(|c| [c.x, c.y]).collect() } else { app.ui.rslab.polygon.clone() };
+    if shown.len() >= 3 {
+        let (perimeter, area) = ring_measure(&shown);
+        let area = area.abs();
+        ui.label(egui::RichText::new(crate::i18n::fmt(
+            "{n} corners: {ha} ha ({km2} km²), perimeter {km} km",
+            &[
+                ("n", &shown.len().to_string()),
+                ("ha", &format!("{:.1}", area / 10_000.0)),
+                ("km2", &format!("{:.2}", area / 1e6)),
+                ("km", &format!("{:.2}", perimeter / 1000.0)),
+            ],
+        )));
+    } else if measuring {
+        ui.label(egui::RichText::new(crate::i18n::fmt("{n} corners: tap at least 3.", &[("n", &pts.len().to_string())])).weak());
+    }
+}
+
+/// A ring's perimeter (m) and area (m²) on the WGS 84 ellipsoid; the ring closed if it isn't.
+pub(crate) fn ring_measure(pts: &[[f64; 2]]) -> (f64, f64) {
+    let mut ring: Vec<rustgis_engine::geom::Coord> = pts.iter().map(|p| rustgis_engine::geom::Coord::new(p[0], p[1])).collect();
+    if let (Some(a), Some(b)) = (ring.first().copied(), ring.last().copied())
+        && a != b
+    {
+        ring.push(a);
+    }
+    rustgis_engine::geom::wgs84_ring_perimeter_area_m2(&ring)
 }
 
 /// The study area's key: what it is, so a change since it was added to the map shows.

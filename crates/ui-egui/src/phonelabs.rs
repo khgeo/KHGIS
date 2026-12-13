@@ -199,8 +199,7 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
 
 /// The Labs sheet: the course chips, then the course's steps.
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
-    let labels: Vec<(usize, &str)> = COURSES.iter().enumerate().map(|(i, c)| (i, tl!(c.1))).collect();
-    if let Some(i) = chips(ui, &labels, app.ui.phone.course, true) {
+    if let Some(i) = lab_tabs(ui, app.ui.phone.course) {
         switch_course(app, i);
     }
     let course = COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0);
@@ -213,6 +212,33 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         "report" => crate::phonereport::sheet(app, ui),
         _ => crate::phonegis::sheet(app, ui),
     }
+}
+
+/// The labs as tabs: bolder than a lab's steps, the open one filled with the accent colour, on a
+/// tinted strip; the one tapped.
+fn lab_tabs(ui: &mut Ui, current: usize) -> Option<usize> {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let mut picked = None;
+    egui::Frame::NONE.fill(t.accent.gamma_multiply(0.10)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt("phone_lab_tabs").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (i, (_, name)) in COURSES.iter().enumerate() {
+                    let on = i == current;
+                    let text = RichText::new(tl!(name)).size(15.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
+                    let b = egui::Button::new(text)
+                        .fill(if on { t.accent } else { t.pane })
+                        .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.6)))
+                        .corner_radius(16.0);
+                    if ui.add(b).clicked() {
+                        picked = Some(i);
+                    }
+                }
+            });
+        });
+    });
+    picked
 }
 
 /// The one study area of every lab: its name, and Change (the chooser) and Show on the map. RS

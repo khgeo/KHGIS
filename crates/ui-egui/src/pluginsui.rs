@@ -377,8 +377,13 @@ pub fn restore(app: &mut RustGisApp) {
             &[("n", &kept.len().to_string())],
         ));
     }
+    let any = !list.is_empty();
     restore_list(app, list);
-    // The blocklist, so a pulled plugin isn't loaded again.
+    // The blocklist, so a pulled plugin isn't loaded again: none to check with none installed
+    // (and no warning on a phone that can't reach the registry).
+    if !any {
+        return;
+    }
     let registry = app.plugins.registry_url();
     let slot = fetch(app, &rp::registry::blocklist_url(&registry), 4 << 20, None);
     app.plugins.jobs.push(Job::Blocklist { registry, slot });
