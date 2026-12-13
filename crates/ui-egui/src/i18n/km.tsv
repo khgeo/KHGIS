@@ -3622,3 +3622,113 @@ It downloads about three times as much as one image: best on Wi-Fi.	វាទា
 Sentinel-2 for each season of a year (early dry, late dry, wet), each season's NDVI as red, green and blue: forest, wet-season rice and dry-season crops in their own colours, for any area, even a province.	Sentinel-2 សម្រាប់រដូវនីមួយៗនៃឆ្នាំមួយ (ប្រាំងដើម ប្រាំងចុង វស្សា) ដោយ NDVI នៃរដូវនីមួយៗជាពណ៌ក្រហម បៃតង និងខៀវ៖ ព្រៃឈើ ស្រូវវស្សា និងដំណាំរដូវប្រាំង មានពណ៌ផ្ទាល់ខ្លួន សម្រាប់តំបន់ណាក៏បាន សូម្បីតែខេត្តមួយ។
 Early dry is December of the year before to February; late dry March to May; wet June to October.	ប្រាំងដើម៖ ពីខែធ្នូនៃឆ្នាំមុន ដល់ខែកុម្ភៈ ប្រាំងចុង៖ ពីខែមីនា ដល់ខែឧសភា វស្សា៖ ពីខែមិថុនា ដល់ខែតុលា។
 With the GeoTIFF: the 12-band stack (each season's red, NIR, SWIR1, NDVI) to classify in RS Lab.	ជាមួយ GeoTIFF៖ ការផ្គុំ ១២ ប៊ែន (ក្រហម NIR SWIR1 NDVI នៃរដូវនីមួយៗ) សម្រាប់ចាត់ថ្នាក់ក្នុង RS Lab។
+A Sentinel-2 image was classified in the KHGIS RS Lab from training areas, and each class's area measured.	រូបភាព Sentinel-2 ត្រូវបានចាត់ថ្នាក់ក្នុង KHGIS RS Lab ពីតំបន់បង្ហាត់ ហើយវាស់ផ្ទៃនៃថ្នាក់នីមួយៗ។
+Accuracy of the class map, checked in the field	ភាពត្រឹមត្រូវនៃផែនទីថ្នាក់ ដែលផ្ទៀងផ្ទាត់នៅទីវាល
+Add the Data Sources	បន្ថែមប្រភពទិន្នន័យ
+Added to the report: {title}	បានបន្ថែមទៅរបាយការណ៍៖ {title}
+Area of each class (ha)	ផ្ទៃនៃថ្នាក់នីមួយៗ (ហិកតា)
+Bring the Class Map from RS Lab	នាំយកផែនទីថ្នាក់ពី RS Lab
+Caption: what it shows	ចំណងជើងរង៖ អ្វីដែលវាបង្ហាញ
+Classify {name} in RS Lab	ចាត់ថ្នាក់ {name} ក្នុង RS Lab
+Conclusion	សេចក្ដីសន្និដ្ឋាន
+Cover	ទំព័រមុខ
+Data and methods	ទិន្នន័យ និងវិធីសាស្ត្រ
+Earth Engine result	លទ្ធផល Earth Engine
+Every lab uses this area: RS Lab's image, GEE's labs, the GPS lab's map, the layouts' titles and the report.	មន្ទីរពិសោធន៍ទាំងអស់ប្រើតំបន់នេះ៖ រូបភាព RS Lab មន្ទីរពិសោធន៍ GEE ផែនទី GPS ចំណងជើងប្លង់ និងរបាយការណ៍។
+Field points	ចំណុចទីវាល
+Field points were collected with a phone's GPS and used to check the map's accuracy.	ចំណុចទីវាលត្រូវបានប្រមូលដោយ GPS ទូរស័ព្ទ ហើយប្រើដើម្បីពិនិត្យភាពត្រឹមត្រូវនៃផែនទី។
+Introduction	សេចក្ដីផ្ដើម
+Kappa	Kappa
+Land cover classes	ថ្នាក់គម្របដី
+Land cover of {place}	គម្របដីនៃ {place}
+Make the Report (PDF)	បង្កើតរបាយការណ៍ (PDF)
+Maps were made in KHGIS with a scale bar, north arrow, legend and sources.	ផែនទីត្រូវបានធ្វើក្នុង KHGIS ជាមួយរង្វាស់មាត្រដ្ឋាន ព្រួញទិសខាងជើង តារាងសម្គាល់ និងប្រភព។
+Next: Make the Report	បន្ទាប់៖ បង្កើតរបាយការណ៍
+Next: Write the Texts	បន្ទាប់៖ សរសេរអត្ថបទ
+No layer {name} in that lab.	គ្មានស្រទាប់ {name} ក្នុងមន្ទីរពិសោធន៍នោះទេ។
+No layer {name}.	គ្មានស្រទាប់ {name} ទេ។
+No.	ល.រ
+One a line: author, year, title, where.	មួយបន្ទាត់៖ អ្នកនិពន្ធ ឆ្នាំ ចំណងជើង ទីកន្លែង។
+Overall accuracy	ភាពត្រឹមត្រូវសរុប
+Report made: choose where to save the PDF.	របាយការណ៍បានបង្កើត៖ ជ្រើសកន្លែងរក្សាទុក PDF។
+Report title	ចំណងជើងរបាយការណ៍
+1 Results	1 លទ្ធផល
+2 Texts	2 អត្ថបទ
+3 Make	3 បង្កើត
+Satellite data were processed in Google Earth Engine through the KHGIS GEE lab over the study area.	ទិន្នន័យផ្កាយរណបត្រូវបានដំណើរការក្នុង Google Earth Engine តាមរយៈមន្ទីរពិសោធន៍ KHGIS GEE លើតំបន់សិក្សា។
+Show on the Map	បង្ហាញលើផែនទី
+Study area: {name}	តំបន់សិក្សា៖ {name}
+Study of {place}	ការសិក្សាអំពី {place}
+The data (satellite, dates, field points) and each step, in order.	ទិន្នន័យ (ផ្កាយរណប កាលបរិច្ឆេទ ចំណុចទីវាល) និងជំហាននីមួយៗ តាមលំដាប់។
+The report holds {n} results: remove one in Report, 1 Results, first.	របាយការណ៍មាន {n} លទ្ធផលហើយ៖ សូមលុបមួយចេញក្នុង Report, 1 Results ជាមុនសិន។
+Tick at least one result in 1 Results.	សូមធីកយ៉ាងហោចណាស់លទ្ធផលមួយក្នុង 1 Results។
+What the results show, their limits, what to do next.	អ្វីដែលលទ្ធផលបង្ហាញ ដែនកំណត់ និងអ្វីត្រូវធ្វើបន្ទាប់។
+Why this study: the place, the question, what the reader learns.	ហេតុអ្វីសិក្សានេះ៖ ទីកន្លែង សំណួរ អ្វីដែលអ្នកអានរៀនបាន។
+Write the Methods from the Results	សរសេរវិធីសាស្ត្រពីលទ្ធផល
+figures	តួលេខ
+chart	ក្រាហ្វ
+not chosen	មិនទាន់ជ្រើស
+set	បានកំណត់
+{name} came from GEE: look at it, then train.	{name} មកពី GEE៖ មើលវា រួចបង្ហាត់។
+＋ Add Class Areas to Report	＋ បន្ថែមផ្ទៃថ្នាក់ទៅរបាយការណ៍
+＋ Add to Report	＋ បន្ថែមទៅរបាយការណ៍
+＋ Add to Report keeps the layout (or the map) as a picture for the report in Report.	＋ បន្ថែមទៅរបាយការណ៍ រក្សាប្លង់ (ឬផែនទី) ជារូបភាពសម្រាប់របាយការណ៍ក្នុង Report។
+Every lab's results come here with ＋ Add to Report: maps and layouts as pictures, figures and charts. Tick the ones the report keeps and write a caption under each.	លទ្ធផលពីមន្ទីរពិសោធន៍ទាំងអស់មកទីនេះដោយ ＋ បន្ថែមទៅរបាយការណ៍៖ ផែនទី និងប្លង់ជារូបភាព តួលេខ និងក្រាហ្វ។ ធីកលទ្ធផលដែលរបាយការណ៍រក្សា ហើយសរសេរចំណងជើងរងនៅក្រោមនីមួយៗ។
+No results yet. Add them from the labs: a Map Layout (any lab), GEE's 4 Result, RS Lab's class areas, the GPS lab's accuracy.	មិនទាន់មានលទ្ធផលទេ។ បន្ថែមពីមន្ទីរពិសោធន៍៖ ប្លង់ផែនទី (មន្ទីរណាក៏បាន) GEE 4 Result ផ្ទៃថ្នាក់ RS Lab ភាពត្រឹមត្រូវ GPS។
+An A4 report: a cover, your texts, a table of the {n} results, a page for each (its map, figures, chart and caption), then the conclusion and references, as one PDF.	របាយការណ៍ A4៖ ទំព័រមុខ អត្ថបទរបស់អ្នក តារាងលទ្ធផល {n} ទំព័រមួយសម្រាប់លទ្ធផលនីមួយៗ (ផែនទី តួលេខ ក្រាហ្វ និងចំណងជើងរង) រួចសេចក្ដីសន្និដ្ឋាន និងឯកសារយោង ជា PDF តែមួយ។
+Change	ផ្លាស់ប្ដូរ
+Lab	មន្ទីរពិសោធន៍
+Result	លទ្ធផល
+Chart	ក្រាហ្វ
+References	ឯកសារយោង
+Template	គំរូ
+Class assignment	កិច្ចការថ្នាក់រៀន
+Ministry report	របាយការណ៍ក្រសួង
+Field map	ផែនទីទីវាល
+Number	លេខ
+Choice	ជម្រើស
+Yes / No	បាទ/ចាស / ទេ
+A template sets the paper, style, locator and grid at once; change any of them below.	គំរូកំណត់ក្រដាស រចនាប័ទ្ម ផែនទីទីតាំង និងក្រឡាចត្រង្គក្នុងពេលតែមួយ៖ អាចប្ដូរនីមួយៗខាងក្រោម។
+A title in Khmer	ចំណងជើងជាភាសាខ្មែរ
+Area-adjusted (Olofsson et al. 2014): each class's area corrected for the map's errors, with its 95% confidence interval, as UN-REDD and FAO ask.	កែតម្រូវតាមផ្ទៃ (Olofsson et al. 2014)៖ ផ្ទៃនៃថ្នាក់នីមួយៗ កែតម្រូវតាមកំហុសរបស់ផែនទី ជាមួយចន្លោះទំនុកចិត្ត 95% ដូចដែល UN-REDD និង FAO ទាមទារ។
+Area-adjusted overall accuracy	ភាពត្រឹមត្រូវសរុប (កែតម្រូវតាមផ្ទៃ)
+At one place: the map's cross (a field, a forest)	នៅកន្លែងតែមួយ៖ ខ្វែងលើផែនទី (វាលស្រែ ព្រៃ)
+Change between two dates	ការប្រែប្រួលរវាងកាលបរិច្ឆេទពីរ
+Changed area	ផ្ទៃដែលប្រែប្រួល
+Choices, one a line	ជម្រើស មួយបន្ទាត់មួយ
+Choose where to send the report: your teacher's Telegram group, say.	ជ្រើសកន្លែងផ្ញើរបាយការណ៍៖ ឧ. ក្រុម Telegram របស់គ្រូ។
+Classify two images of different years (or bring a land cover map from GEE): their change shows here, what became what.	ចាត់ថ្នាក់រូបភាពពីរនៃឆ្នាំខុសគ្នា (ឬនាំផែនទីគម្របដីពី GEE)៖ ការប្រែប្រួលបង្ហាញនៅទីនេះ អ្វីក្លាយជាអ្វី។
+Find the Change	រកការប្រែប្រួល
+Keep the Basemap Offline	រក្សាផែនទីមូលដ្ឋានសម្រាប់ប្រើគ្មានអ៊ីនធឺណិត
+Keeping the basemap for offline use…	កំពុងរក្សាផែនទីមូលដ្ឋានសម្រាប់ប្រើគ្មានអ៊ីនធឺណិត…
+Keeps the study area's basemap in this browser: in the field the map shows with no signal. GPS works offline too.	រក្សាផែនទីមូលដ្ឋាននៃតំបន់សិក្សាក្នុងកម្មវិធីរុករកនេះ៖ នៅទីវាលផែនទីបង្ហាញទោះគ្មានសញ្ញា។ GPS ក៏ដំណើរការគ្មានអ៊ីនធឺណិតដែរ។
+Land cover here (for RS Lab)	គម្របដីនៅទីនេះ (សម្រាប់ RS Lab)
+Largest changes (ha)	ការប្រែប្រួលធំបំផុត (ហិកតា)
+Make a Survey Form	បង្កើតទម្រង់អង្កេត
+Make the Form and Collect	បង្កើតទម្រង់ ហើយប្រមូល
+Move the map until the cross is on the place, then Run: its NDVI through the year shows the crop's cycle.	រំកិលផែនទីរហូតខ្វែងនៅលើកន្លែងនោះ រួចចុច Run៖ NDVI ពេញមួយឆ្នាំបង្ហាញវដ្តដំណាំ។
+Must be answered	ត្រូវតែឆ្លើយ
+Offline maps keep a tile basemap (Esri, OpenStreetMap): choose one in GIS, 7 Basemap.	ផែនទីគ្មានអ៊ីនធឺណិតរក្សាផែនទីមូលដ្ឋានជាក្រឡា (Esri, OpenStreetMap)៖ ជ្រើសមួយក្នុង GIS, 7 Basemap។
+Put the place's full name in the title (its province, district or commune).	ដាក់ឈ្មោះពេញនៃទីកន្លែងក្នុងចំណងជើង (ខេត្ត ស្រុក ឬឃុំ)។
+Question (e.g. Water quality)	សំណួរ (ឧ. គុណភាពទឹក)
+Send the Report (Telegram, mail…)	ផ្ញើរបាយការណ៍ (Telegram អ៊ីមែល…)
+Share (Telegram, Facebook…)	ចែករំលែក (Telegram Facebook…)
+Survey name (e.g. Wells of Kandal)	ឈ្មោះការអង្កេត (ឧ. អណ្ដូងនៅកណ្ដាល)
+The title names the study area	ចំណងជើងមានឈ្មោះតំបន់សិក្សា
+This basemap can't be kept offline: choose Esri or OpenStreetMap.	ផែនទីមូលដ្ឋាននេះមិនអាចរក្សាសម្រាប់ប្រើគ្មានអ៊ីនធឺណិតបានទេ៖ ជ្រើស Esri ឬ OpenStreetMap។
+This browser can't share files: the report was downloaded instead.	កម្មវិធីរុករកនេះមិនអាចចែករំលែកឯកសារទេ៖ របាយការណ៍ត្រូវបានទាញយកជំនួសវិញ។
+Write the title in Khmer for Khmer readers: the layout sets it in a Khmer typeface.	សរសេរចំណងជើងជាភាសាខ្មែរសម្រាប់អ្នកអានខ្មែរ៖ ប្លង់ប្រើពុម្ពអក្សរខ្មែរ។
+Yes	បាទ/ចាស
+＋ Question	＋ សំណួរ
+Land cover change: {a} to {b}	ការប្រែប្រួលគម្របដី៖ {a} ទៅ {b}
+user's {u}%, producer's {p}%, {ha} ± {ci} ha	អ្នកប្រើ {u}% អ្នកផលិត {p}% {ha} ± {ci} ហិកតា
+Use the GPS Lab's {n} Field Points	ប្រើចំណុចទីវាល {n} ពី GPS Lab
+{n} training areas from the field points.	តំបន់បង្ហាត់ {n} ពីចំណុចទីវាល។
+{name} is ready: collect with its form.	{name} រួចរាល់៖ ប្រមូលទិន្នន័យដោយទម្រង់របស់វា។
+{n} basemap tiles kept: the map shows here with no signal.	បានរក្សាក្រឡាផែនទីមូលដ្ឋាន {n}៖ ផែនទីបង្ហាញនៅទីនេះទោះគ្មានសញ្ញា។
+Keeping {n} tiles, down to zoom {z}: best on Wi-Fi.	កំពុងរក្សា {n} ក្រឡា ដល់កម្រិតពង្រីក {z}៖ ល្អបំផុតពេលប្រើ Wi-Fi។
+A form for your survey, as KoBo or Survey123: each question a field; choices become a list to tap; required ones must be answered.	ទម្រង់សម្រាប់ការអង្កេតរបស់អ្នក ដូច KoBo ឬ Survey123៖ សំណួរនីមួយៗជាវាល ជម្រើសក្លាយជាបញ្ជីសម្រាប់ចុច សំណួរចាំបាច់ត្រូវតែឆ្លើយ។
+Choose a province (or a district or commune in it) as the study area first.	សូមជ្រើសខេត្ត (ឬស្រុក ឬឃុំក្នុងខេត្តនោះ) ជាតំបន់សិក្សាជាមុនសិន។
+Class areas by commune	ផ្ទៃថ្នាក់តាមឃុំ
+Each commune's hectares of each class: the table officials and reports ask for.	ហិកតានៃថ្នាក់នីមួយៗក្នុងឃុំនីមួយៗ៖ តារាងដែលមន្ត្រី និងរបាយការណ៍ត្រូវការ។
+Measure by Commune	វាស់តាមឃុំ

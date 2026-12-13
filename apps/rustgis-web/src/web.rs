@@ -1358,6 +1358,7 @@ fn services(
     let font_sink = font_inbox.clone();
     let fetch_ctx = ctx.clone();
     let http_ctx = ctx.clone();
+    let tiles_ctx = ctx.clone();
     let (load_pref, save_pref) = if preview && !embedded {
         crate::embed::visit_prefs()
     } else {
@@ -1558,6 +1559,15 @@ fn services(
         })),
         open_options: None,
         download: Some(Box::new(|name: &str, bytes: std::sync::Arc<Vec<u8>>| download(name, &bytes))),
+        share_file: Some(Box::new(|name: &str, bytes: std::sync::Arc<Vec<u8>>| share_file(name, &bytes))),
+        cache_tiles: Some(Box::new(move |urls, slot| {
+            let ctx = tiles_ctx.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let r = cache_tiles(urls).await;
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+                ctx.request_repaint();
+            });
+        })),
         inbox: Some(inbox),
         geolibre_manifests: Some(Box::new(move |slot| crate::geolibre::manifests(slot, gl_list_ctx.clone()))),
         geolibre_run: Some(Box::new(move |job, slot| crate::geolibre::run(job, slot, gl_run_ctx.clone()))),
@@ -1586,6 +1596,58 @@ fn services(
 }
 
 /// Saves bytes through a temporary `<a download>` link.
+/// Offers a file to the phone's share sheet (`navigator.share`): refused where the browser can't
+/// share files, so the caller downloads it instead.
+fn share_file(name: &str, bytes: &[u8]) -> Result<(), String> {
+    let data = js_sys::Uint8Array::from(bytes);
+    let mime = if name.ends_with(".pdf") { "application/pdf" } else { "image/png" };
+    let f = js_sys::Function::new_with_args(
+        "data, name, mime",
+        "const file = new File([data], name, { type: mime });
+         if (!navigator.canShare || !navigator.canShare({ files: [file] })) return false;
+         navigator.share({ files: [file], title: name }).catch(() => {});
+         return true;",
+    );
+    let shared = f
+        .call3(&wasm_bindgen::JsValue::NULL, &data, &wasm_bindgen::JsValue::from_str(name), &wasm_bindgen::JsValue::from_str(mime))
+        .map_err(|e| format!("{e:?}"))?;
+    if shared.as_bool() == Some(true) { Ok(()) } else { Err("this browser can't share files".into()) }
+}
+
+/// The browser cache the phone labs keep basemap tiles in for offline use; `sw.js` answers tiles
+/// from it when the network fails (its TILES).
+const OFFLINE_TILES: &str = "khgis-offline-tiles";
+
+/// Fetches each tile and keeps it in [`OFFLINE_TILES`], eight at a time: how many were kept. A
+/// tile the server refuses (or answers without CORS, which can't be kept) is skipped.
+async fn cache_tiles(urls: Vec<String>) -> Result<usize, String> {
+    let list = js_sys::Array::new();
+    for u in &urls {
+        list.push(&wasm_bindgen::JsValue::from_str(u));
+    }
+    let body = format!(
+        "return (async () => {{
+            if (!self.caches) throw new Error('this browser keeps no offline files');
+            const cache = await caches.open('{OFFLINE_TILES}');
+            let kept = 0;
+            for (let i = 0; i < urls.length; i += 8) {{
+                const done = await Promise.allSettled(urls.slice(i, i + 8).map(async (u) => {{
+                    const r = await fetch(u, {{ mode: 'cors' }});
+                    if (!r.ok) throw new Error(String(r.status));
+                    await cache.put(u, r);
+                }}));
+                kept += done.filter((d) => d.status === 'fulfilled').length;
+            }}
+            return kept;
+        }})();"
+    );
+    let f = js_sys::Function::new_with_args("urls", &body);
+    let promise = f.call1(&wasm_bindgen::JsValue::NULL, &list).map_err(|e| format!("{e:?}"))?;
+    let promise: js_sys::Promise = promise.dyn_into().map_err(|_| "the browser didn't start keeping the tiles".to_string())?;
+    let n = wasm_bindgen_futures::JsFuture::from(promise).await.map_err(|e| e.as_string().unwrap_or_else(|| format!("{e:?}")))?;
+    Ok(n.as_f64().unwrap_or(0.0).max(0.0) as usize)
+}
+
 fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
     let err = |e: wasm_bindgen::JsValue| format!("{e:?}");
     let window = web_sys::window().ok_or("no window")?;

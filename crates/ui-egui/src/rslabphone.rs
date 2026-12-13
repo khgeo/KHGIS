@@ -335,6 +335,11 @@ fn train_step(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, &label, true, class.is_some()) {
         add_training(app);
     }
+    let field = field_points(app).len();
+    if field > 0 && big(ui, &crate::i18n::fmt("Use the GPS Lab's {n} Field Points", &[("n", &field.to_string())]), false, true) {
+        let n = train_from_field(app);
+        rslab::say(app, n > 0, crate::i18n::fmt("{n} training areas from the field points.", &[("n", &n.to_string())]));
+    }
     let counts = trained(app);
     if !counts.is_empty() {
         let text = counts.iter().map(|(n, k)| format!("{} {k}", tl_raw!(n.as_str()))).collect::<Vec<_>>().join(" · ");
@@ -363,6 +368,48 @@ pub fn add_training(app: &mut RustGisApp) {
     let Some(at) = map.to_lonlat(map.camera.center) else {
         return rslab::say(app, false, tl!("The cross isn't on the Earth: move the map.").to_string());
     };
+    if let Err(e) = add_training_at(app, &class, at.x, at.y) {
+        rslab::say(app, false, e);
+    }
+}
+
+/// The GPS lab's points with a land cover class (its `class` field): (class, lon, lat).
+fn field_points(app: &RustGisApp) -> Vec<(String, f64, f64)> {
+    let mut out = Vec::new();
+    for (_, en, km) in crate::phonegps::LAYERS.iter().take(1) {
+        for name in [*en, *km] {
+            let Some(l) = crate::phonelabs::course_layer(app, "gps", name) else { continue };
+            let ds = &l.dataset;
+            let Some(k) = ds.fields.iter().position(|f| f.name == "class") else { continue };
+            for r in 0..ds.features.len() {
+                let class = ds.value(r, k).to_string().trim().to_string();
+                if class.is_empty() {
+                    continue;
+                }
+                let g = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r));
+                if let Some(c) = g.map(|g| g.extent().center()) {
+                    out.push((class, c.x, c.y));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Training squares at the GPS lab's field points, each of its class: how many.
+fn train_from_field(app: &mut RustGisApp) -> usize {
+    let mut n = 0;
+    for (class, x, y) in field_points(app) {
+        if add_training_at(app, &class, x, y).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// A training square of 3 × 3 pixels of `class` at a longitude and latitude.
+fn add_training_at(app: &mut RustGisApp, class: &str, x: f64, y: f64) -> Result<(), String> {
+    let at = rustgis_engine::geom::Coord::new(x, y);
     if app.session.map().layer_by_name(TRAINING).is_none() {
         rslab::now(app, "layer.template", json!({"template": "polygons", "name": TRAINING}));
     }
@@ -383,10 +430,7 @@ pub fn add_training(app: &mut RustGisApp) {
         [at.x - dlon, at.y - dlat],
     ];
     let geometry = json!({"type": "Polygon", "coordinates": [ring]});
-    match app.run("edit.addFeature", json!({"layer": TRAINING, "geometry": geometry, "attributes": {"name": class}})) {
-        Ok(_) => {}
-        Err(e) => rslab::say(app, false, e),
-    }
+    app.run("edit.addFeature", json!({"layer": TRAINING, "geometry": geometry, "attributes": {"name": class}})).map(|_| ())
 }
 
 /// Two chips, the one on drawn checked; true when the second is clicked.
@@ -520,6 +564,206 @@ fn compare_step(app: &mut RustGisApp, ui: &mut Ui) {
     if views >= 2 && big(ui, tl!("Back to One Map"), false, true) {
         let _ = app.run("ui.mapViews", json!({"count": 1}));
     }
+    change_section(app, ui);
+    communes_section(app, ui);
+}
+
+/// Each commune's hectares of each class of `class_map`, in the study area's province (2008
+/// census communes): (commune, [(class, ha)]) for communes with any.
+fn commune_areas(app: &mut RustGisApp, class_map: &str) -> Result<Vec<(String, Vec<(String, f64)>)>, String> {
+    let province = app.ui.rslab.province.clone();
+    if province.is_empty() {
+        return Err(tl!("Choose a province (or a district or commune in it) as the study area first.").to_string());
+    }
+    let km = crate::khdata::khmer();
+    let r = app.run("khgis.census", json!({"level": "commune", "province": province, "lang": if km { "km" } else { "en" }}))?;
+    let zones = r["layer"].as_str().ok_or("no communes")?.to_string();
+    let out = tl!("Class areas by commune").to_string();
+    let v = app.run(
+        "gp.run",
+        json!({"tool": "tabulateArea", "params": {"raster": class_map, "zones": zones, "zoneField": "COMM_NAME", "measure": "Area", "unit": "ha", "output": out}}),
+    )?;
+    let _ = app.run("layer.visibility", json!({"layer": zones, "visible": false}));
+    let table = v["table"].as_str().unwrap_or(&out).to_string();
+    let names: Vec<String> = app
+        .session
+        .map()
+        .layer_by_name(class_map)
+        .and_then(|l| l.raster.as_ref()?.data.as_ref()?.bands.first().map(|b| b.classes.clone()))
+        .unwrap_or_default();
+    let t = app.session.project.tables.iter().find(|t| t.dataset.name == table).ok_or("the table wasn't made")?;
+    let ds = &t.dataset;
+    let mut rows = Vec::new();
+    for r in 0..ds.features.len() {
+        let zone = ds.value(r, 0).to_string();
+        let mut classes = Vec::new();
+        for (k, f) in ds.fields.iter().enumerate().skip(1) {
+            let ha = ds.value(r, k).as_f64().unwrap_or(0.0);
+            if ha <= 0.0 {
+                continue;
+            }
+            let code = f.name.trim_start_matches("class_");
+            let name = code
+                .parse::<usize>()
+                .ok()
+                .and_then(|c| names.get(c))
+                .filter(|n| !n.is_empty())
+                .cloned()
+                .unwrap_or_else(|| code.to_string());
+            classes.push((name, ha));
+        }
+        if !classes.is_empty() {
+            classes.sort_by(|a, b| b.1.total_cmp(&a.1));
+            rows.push((zone, classes));
+        }
+    }
+    Ok(rows)
+}
+
+/// Class areas by commune: each commune's hectares of each class, for the report.
+fn communes_section(app: &mut RustGisApp, ui: &mut Ui) {
+    let class_map = app.ui.rslab.class_map.clone();
+    if class_map.is_empty() || app.session.map().layer_by_name(&class_map).is_none() {
+        return;
+    }
+    ui.add_space(8.0);
+    ui.label(RichText::new(tl!("Class areas by commune")).size(16.0).strong());
+    note(ui, tl!("Each commune's hectares of each class: the table officials and reports ask for."));
+    if big(ui, tl!("Measure by Commune"), false, !rslab::busy(app)) {
+        match commune_areas(app, &class_map) {
+            Ok(rows) => app.ui.rslab.phone_communes = rows,
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
+    let rows = app.ui.rslab.phone_communes.clone();
+    if rows.is_empty() {
+        return;
+    }
+    egui::Grid::new("rs_communes").striped(true).num_columns(2).show(ui, |ui| {
+        for (zone, classes) in rows.iter().take(30) {
+            ui.label(RichText::new(zone).size(13.0).strong());
+            let text = classes.iter().take(4).map(|(c, ha)| format!("{c} {ha:.0} ha")).collect::<Vec<_>>().join(", ");
+            ui.label(RichText::new(text).size(12.0));
+            ui.end_row();
+        }
+    });
+    if crate::phonereport::button(ui) {
+        let figures: Vec<(String, String)> = rows
+            .iter()
+            .take(40)
+            .map(|(z, c)| (z.clone(), c.iter().take(5).map(|(n, ha)| format!("{n} {ha:.0} ha")).collect::<Vec<_>>().join(", ")))
+            .collect();
+        let item =
+            crate::phonereport::Item { lab: "RS".into(), title: tl!("Class areas by commune").to_string(), figures, ..Default::default() };
+        match crate::phonereport::add(app, item) {
+            Ok(l) => rslab::say(app, true, l),
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
+}
+
+/// The class maps on the map (rasters drawn as a class map), for the change between two dates.
+fn class_maps(app: &RustGisApp) -> Vec<String> {
+    use rustgis_engine::map::raster::RasterRenderer as R;
+    app.session
+        .map()
+        .layers
+        .iter()
+        .filter(|l| l.raster.as_ref().is_some_and(|r| matches!(r.style.renderer, R::UniqueValues { .. })))
+        .map(|l| l.name.clone())
+        .collect()
+}
+
+/// Land cover change: two class maps (of two years) crossed, what became what, in hectares.
+fn change_section(app: &mut RustGisApp, ui: &mut Ui) {
+    let maps = class_maps(app);
+    ui.add_space(8.0);
+    ui.label(RichText::new(tl!("Change between two dates")).size(16.0).strong());
+    if maps.len() < 2 {
+        note(
+            ui,
+            tl!("Classify two images of different years (or bring a land cover map from GEE): their change shows here, what became what."),
+        );
+        return;
+    }
+    let st = &mut app.ui.rslab;
+    for (label, pick) in [(tl!("Before"), &mut st.phone_before), (tl!("After"), &mut st.phone_after)] {
+        if !maps.contains(pick) {
+            pick.clear();
+        }
+        ui.label(RichText::new(label).size(14.0));
+        ui.horizontal_wrapped(|ui| {
+            for m in &maps {
+                if ui.add(egui::Button::new(m.as_str()).selected(pick == m)).clicked() {
+                    *pick = m.clone();
+                }
+            }
+        });
+    }
+    let (before, after) = (st.phone_before.clone(), st.phone_after.clone());
+    let ready = !before.is_empty() && !after.is_empty() && before != after;
+    if big(ui, tl!("Find the Change"), true, ready && !rslab::busy(app)) {
+        let out = rslab::fresh(app, "change");
+        rslab::run_one(
+            app,
+            "Land-cover change",
+            "raster.crossTab",
+            json!({"from": before, "to": after, "name": out}),
+            &out,
+            Some("crossTab"),
+        );
+    }
+    let Some(c) = app.ui.rslab.results.iter().find(|r| r.0 == "crossTab").map(|r| r.1.clone()) else { return };
+    let rows = change_rows(&c);
+    note(ui, &crate::i18n::fmt("Changed area: {ha} ha", &[("ha", &format!("{:.1}", c["changedHectares"].as_f64().unwrap_or(0.0)))]));
+    egui::Grid::new("rs_change").striped(true).num_columns(2).show(ui, |ui| {
+        for (t, ha) in rows.iter().take(8) {
+            ui.label(RichText::new(t).size(13.0));
+            ui.label(RichText::new(format!("{ha:.1} ha")).size(13.0).strong());
+            ui.end_row();
+        }
+    });
+    if crate::phonereport::button(ui) {
+        let added = crate::phonereport::picture(app).and_then(|(picture, size)| {
+            let item = crate::phonereport::Item {
+                lab: "RS".into(),
+                title: crate::i18n::fmt("Land cover change: {a} to {b}", &[("a", &before), ("b", &after)]),
+                picture: Some(picture),
+                size,
+                figures: std::iter::once((
+                    tl!("Changed area").to_string(),
+                    format!("{:.1} ha", c["changedHectares"].as_f64().unwrap_or(0.0)),
+                ))
+                .chain(rows.iter().take(10).map(|(t, ha)| (t.clone(), format!("{ha:.1} ha"))))
+                .collect(),
+                chart: Some(crate::phonereport::Chart {
+                    title: tl!("Largest changes (ha)").to_string(),
+                    labels: rows.iter().take(6).map(|r| r.0.clone()).collect(),
+                    values: rows.iter().take(6).map(|r| (r.1 * 10.0).round() / 10.0).collect(),
+                    unit: "ha".into(),
+                }),
+                ..Default::default()
+            };
+            crate::phonereport::add(app, item)
+        });
+        match added {
+            Ok(l) => rslab::say(app, true, l),
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
+}
+
+/// A cross-tabulation's changes, largest first: (from → to, hectares).
+fn change_rows(c: &Value) -> Vec<(String, f64)> {
+    let mut rows: Vec<(String, f64)> = c["matrix"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["fromClass"] != r["toClass"])
+        .filter_map(|r| Some((format!("{} → {}", r["fromClass"].as_str()?, r["toClass"].as_str()?), r["hectares"].as_f64()?)))
+        .collect();
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    rows
 }
 
 /// The lab's A4 map layout of the map, titled and credited as the Layout step says; it opens in
@@ -557,6 +801,15 @@ fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
     crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Rs);
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    if classified && big(ui, tl!("＋ Add Class Areas to Report"), false, true) {
+        match class_areas_item(app, &class_map) {
+            Ok(item) => match crate::phonereport::add(app, item) {
+                Ok(line) => rslab::say(app, true, line),
+                Err(e) => rslab::say(app, false, e),
+            },
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
     ui.add_space(6.0);
     if big(ui, tl!("PDF Report"), false, classified) {
         crate::rstools::report(app);
@@ -594,9 +847,58 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
+/// The class map's areas (a chart and figures) and its accuracy, with the map, as a report item.
+fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phonereport::Item, String> {
+    let v = app.run("raster.classAreas", json!({"layer": class_map}))?;
+    let rows: Vec<Value> = v["classes"].as_array().cloned().unwrap_or_default();
+    let total: f64 = rows.iter().filter_map(|c| c["hectares"].as_f64()).sum();
+    let mut figures = Vec::new();
+    let (mut labels, mut values) = (Vec::new(), Vec::new());
+    for c in &rows {
+        let name = c["class"].as_str().unwrap_or_default().to_string();
+        let ha = c["hectares"].as_f64().unwrap_or(0.0);
+        let pct = if total > 0.0 { ha / total * 100.0 } else { 0.0 };
+        figures.push((name.clone(), format!("{ha:.1} ha ({pct:.1}%)")));
+        labels.push(name);
+        values.push((ha * 10.0).round() / 10.0);
+    }
+    if let Some(a) = app.ui.rslab.results.iter().find(|r| r.0 == "accuracy").map(|r| r.1.clone()) {
+        figures.push((tl!("Overall accuracy").to_string(), format!("{:.1}%", a["overall"].as_f64().unwrap_or(0.0) * 100.0)));
+        figures.push((tl!("Kappa").to_string(), format!("{:.3}", a["kappa"].as_f64().unwrap_or(0.0))));
+    }
+    let (picture, size) = crate::phonereport::picture(app)?;
+    let place = rslab::area(app).map(|a| a.place).unwrap_or_default();
+    let title = if place.is_empty() {
+        tl!("Land cover classes").to_string()
+    } else {
+        crate::i18n::fmt("Land cover of {place}", &[("place", &place)])
+    };
+    Ok(crate::phonereport::Item {
+        lab: "RS".into(),
+        title,
+        picture: Some(picture),
+        size,
+        figures,
+        chart: Some(crate::phonereport::Chart { title: tl!("Area of each class (ha)").to_string(), labels, values, unit: "ha".into() }),
+        ..Default::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_are_listed_largest_first_without_the_unchanged() {
+        let c = json!({"matrix": [
+            {"fromClass": "Forest", "toClass": "Forest", "hectares": 900.0},
+            {"fromClass": "Forest", "toClass": "Cropland", "hectares": 40.0},
+            {"fromClass": "Cropland", "toClass": "Built-up", "hectares": 75.5},
+        ]});
+        let rows = change_rows(&c);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("Cropland → Built-up".to_string(), 75.5));
+    }
 
     #[test]
     fn long_titles_split_into_title_and_subtitle() {

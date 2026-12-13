@@ -20,7 +20,8 @@ pub(crate) const TALL: f32 = 44.0;
 
 /// The courses: id (for `?lab=`) and chip label.
 /// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
-pub const COURSES: [(&str, &str); 4] = [("gis", "GIS"), ("gps", "GPS"), ("rs", "RS"), ("gee", "GEE")];
+/// Report gathers every lab's results into one PDF ([`crate::phonereport`]).
+pub const COURSES: [(&str, &str); 5] = [("gis", "GIS"), ("gps", "GPS"), ("rs", "RS"), ("gee", "GEE"), ("report", "Report")];
 
 /// The labs' choices and steps; `course` indexes [`COURSES`].
 #[derive(Default)]
@@ -30,6 +31,12 @@ pub struct State {
     pub gis: crate::phonegis::State,
     pub gee: crate::phonegee::State,
     pub gps: crate::phonegps::State,
+    pub report: crate::phonereport::State,
+    /// The study area's chooser is open in the bar above the labs.
+    pub area_open: bool,
+    /// The basemap's tiles being kept for offline use (the browser's answer), and what it said.
+    offline: Option<std::sync::Arc<std::sync::Mutex<Option<Result<usize, String>>>>>,
+    offline_said: Option<(bool, String)>,
     /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
     pub open_capture: bool,
     /// Each course's project while another course is open, with its file: switching courses
@@ -179,13 +186,206 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     if let Some(i) = chips(ui, &labels, app.ui.phone.course, true) {
         switch_course(app, i);
     }
+    let course = COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0);
+    area_bar(app, ui, course);
     ui.separator();
-    match COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0) {
+    match course {
         "gps" => crate::phonegps::sheet(app, ui),
         "rs" => crate::rslabphone::sheet(app, ui),
         "gee" => crate::phonegee::sheet(app, ui),
+        "report" => crate::phonereport::sheet(app, ui),
         _ => crate::phonegis::sheet(app, ui),
     }
+}
+
+/// The one study area of every lab: its name, and Change (the chooser) and Show on the map. RS
+/// Lab and GEE choose it in their first step too; it is the same area.
+fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
+    let area = crate::rslab::area(app);
+    ui.horizontal_wrapped(|ui| {
+        let name = match &area {
+            Ok(a) if !a.place.is_empty() => a.place.clone(),
+            Ok(_) => tl!("set").to_string(),
+            Err(_) => tl!("not chosen").to_string(),
+        };
+        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(14.0).strong());
+        let open = app.ui.phone.area_open;
+        if ui.add(egui::Button::new(if open { tl!("Done") } else { tl!("Change") }).selected(open)).clicked() {
+            app.ui.phone.area_open = !open;
+        }
+        if area.is_ok() && course != "report" && ui.button(tl!("Show on the Map")).clicked() {
+            crate::rslab::add_area_to_map(app);
+            if let Ok(a) = &area {
+                let _ = app.run("map.zoomToExtent", json!({"extent": a.bbox}));
+            }
+            app.map.invalidate();
+        }
+    });
+    if app.ui.phone.area_open {
+        crate::rslab::area_choice(app, ui);
+        note(ui, tl!("Every lab uses this area: RS Lab's image, GEE's labs, the GPS lab's map, the layouts' titles and the report."));
+        if app.services.cache_tiles.is_some() {
+            offline(app, ui, area.as_ref().ok().map(|a| a.bbox));
+        }
+    }
+    if let Some((ok, line)) = &app.ui.phone.offline_said {
+        let t = crate::theme::Tokens::get(ui.ctx());
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(13.0).color(if *ok { t.text_dim } else { t.red }));
+    }
+}
+
+/// Most basemap tiles kept offline at once: some 30 to 60 MB.
+pub(crate) const MAX_OFFLINE_TILES: usize = 3000;
+
+/// A tile's column and row at zoom `z` of a longitude and latitude (Web Mercator).
+pub(crate) fn tile_of(lon: f64, lat: f64, z: u8) -> (u32, u32) {
+    let n = f64::from(1u32 << z.min(22));
+    let lat = lat.clamp(-85.05, 85.05).to_radians();
+    let x = ((lon + 180.0) / 360.0 * n).floor().clamp(0.0, n - 1.0);
+    let y = ((1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * n).floor().clamp(0.0, n - 1.0);
+    (x as u32, y as u32)
+}
+
+/// The addresses of a tile template's tiles over `bbox`, zoom by zoom from 8 while they stay
+/// within `most`: the addresses and the deepest zoom kept. A template with other placeholders
+/// (a quadkey, a token) gives none.
+pub(crate) fn tile_urls(template: &str, subdomain: &str, bbox: [f64; 4], min: u8, max: u8, most: usize) -> (Vec<String>, u8) {
+    let mut urls = Vec::new();
+    let mut deepest = 0;
+    for z in min.max(8)..=max.min(19) {
+        let (x0, y0) = tile_of(bbox[0], bbox[3], z);
+        let (x1, y1) = tile_of(bbox[2], bbox[1], z);
+        let count = (x1 - x0 + 1) as usize * (y1 - y0 + 1) as usize;
+        if urls.len() + count > most {
+            break;
+        }
+        let rows = (1u32 << z) - 1;
+        for x in x0..=x1 {
+            for y in y0..=y1 {
+                let u = template
+                    .replace("{z}", &z.to_string())
+                    .replace("{x}", &x.to_string())
+                    .replace("{-y}", &(rows - y).to_string())
+                    .replace("{y}", &y.to_string())
+                    .replace("{s}", subdomain);
+                if u.contains('{') {
+                    return (Vec::new(), 0);
+                }
+                urls.push(u);
+            }
+        }
+        deepest = z;
+    }
+    (urls, deepest)
+}
+
+/// Keep the Basemap Offline: the study area's basemap tiles kept in the browser, so the map shows
+/// in the field with no signal.
+fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
+    if let Some(slot) = &app.ui.phone.offline {
+        let done = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        match done {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tl!("Keeping the basemap for offline use…"));
+                });
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                return;
+            }
+            Some(r) => {
+                app.ui.phone.offline = None;
+                app.ui.phone.offline_said = Some(match r {
+                    Ok(n) => {
+                        (true, crate::i18n::fmt("{n} basemap tiles kept: the map shows here with no signal.", &[("n", &n.to_string())]))
+                    }
+                    Err(e) => (false, e),
+                });
+            }
+        }
+    }
+    let Some(bbox) = bbox else { return };
+    let base: Vec<(String, String, u8, u8)> = app
+        .session
+        .map()
+        .tiles
+        .iter()
+        .filter(|t| t.visible && !t.overlay && t.url.contains("{z}"))
+        .map(|t| {
+            let url = if t.tms { t.url.replace("{y}", "{-y}") } else { t.url.clone() };
+            (url, t.subdomains.first().cloned().unwrap_or_else(|| "a".into()), t.min_zoom, t.max_zoom)
+        })
+        .collect();
+    if base.is_empty() {
+        note(ui, tl!("Offline maps keep a tile basemap (Esri, OpenStreetMap): choose one in GIS, 7 Basemap."));
+        return;
+    }
+    if big(ui, tl!("Keep the Basemap Offline"), false, true) {
+        let most = MAX_OFFLINE_TILES / base.len();
+        let mut urls = Vec::new();
+        let mut deepest = 0;
+        for (t, sub, min, max) in &base {
+            let (u, z) = tile_urls(t, sub, bbox, *min, *max, most);
+            urls.extend(u);
+            deepest = deepest.max(z);
+        }
+        if urls.is_empty() {
+            app.ui.phone.offline_said = Some((false, tl!("This basemap can't be kept offline: choose Esri or OpenStreetMap.").to_string()));
+            return;
+        }
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        if let Some(keep) = &app.services.cache_tiles {
+            keep(urls.clone(), slot.clone());
+        }
+        app.ui.phone.offline = Some(slot);
+        app.ui.phone.offline_said = Some((
+            true,
+            crate::i18n::fmt(
+                "Keeping {n} tiles, down to zoom {z}: best on Wi-Fi.",
+                &[("n", &urls.len().to_string()), ("z", &deepest.to_string())],
+            ),
+        ));
+    }
+    note(ui, tl!("Keeps the study area's basemap in this browser: in the field the map shows with no signal. GPS works offline too."));
+}
+
+/// The index of a course by its id.
+pub(crate) fn course_index(id: &str) -> Option<usize> {
+    COURSES.iter().position(|c| c.0 == id)
+}
+
+/// A copy of a layer of course `id`'s project (the open one's when it is open), by name.
+pub(crate) fn course_layer(app: &RustGisApp, id: &str, name: &str) -> Option<rustgis_engine::map::Layer> {
+    let i = course_index(id)?;
+    if i == app.ui.phone.course {
+        return app.session.map().layer_by_name(name).cloned();
+    }
+    let (project, _) = app.ui.phone.projects.get(i)?.as_ref()?;
+    project.map().layer_by_name(name).cloned()
+}
+
+/// Brings course `id`'s layer `name` into the open project, under a name no layer has: that name.
+pub(crate) fn bring_layer(app: &mut RustGisApp, id: &str, name: &str) -> Result<String, String> {
+    let mut layer = course_layer(app, id, name).ok_or_else(|| crate::i18n::fmt("No layer {name} in that lab.", &[("name", name)]))?;
+    let fresh = crate::rslab::fresh(app, name);
+    layer.name = fresh.clone();
+    app.session.map_mut().add_layer(layer);
+    app.map.invalidate();
+    Ok(fresh)
+}
+
+/// Opens course `to`'s lab with a copy of the open project's layer `name` on its map: its name
+/// there.
+pub(crate) fn carry_layer(app: &mut RustGisApp, to: &str, name: &str) -> Result<String, String> {
+    let mut layer =
+        app.session.map().layer_by_name(name).cloned().ok_or_else(|| crate::i18n::fmt("No layer {name}.", &[("name", name)]))?;
+    let i = course_index(to).ok_or("no such lab")?;
+    switch_course(app, i);
+    let fresh = crate::rslab::fresh(app, name);
+    layer.name = fresh.clone();
+    app.session.map_mut().add_layer(layer);
+    app.map.invalidate();
+    Ok(fresh)
 }
 
 // ------------------------------------------------------------------ shared widgets
@@ -358,6 +558,9 @@ pub(crate) fn layout_buttons(app: &mut RustGisApp, ui: &mut Ui, save: bool) {
                 if big(ui, tl!("Save the Layout as a Picture"), false, true) {
                     let _ = app.run("ui.exportLayout", json!({"format": "png"}));
                 }
+                if app.services.share_file.is_some() && big(ui, tl!("Share (Telegram, Facebook…)"), false, true) {
+                    share_layout(app);
+                }
             }
             if big(ui, tl!("Back to the Map"), false, true) {
                 let _ = app.run("layout.close", Value::Null);
@@ -370,6 +573,23 @@ pub(crate) fn layout_buttons(app: &mut RustGisApp, ui: &mut Ui, save: bool) {
                 let _ = app.run("layout.activate", json!({"name": last}));
             }
         }
+    }
+}
+
+/// The open layout as a picture, through the phone's share sheet; downloaded where the browser
+/// can't share files.
+pub(crate) fn share_layout(app: &mut RustGisApp) {
+    let Some(li) = app.session.active_layout else { return };
+    let name = format!("{}.png", open_layout(app).unwrap_or_else(|| "map".into()));
+    match rustgis_engine::cmd::layout::layout_bytes(&mut app.session, li, false, 200.0, false) {
+        Ok(png) => {
+            let bytes = std::sync::Arc::new(png);
+            let shared = app.services.share_file.as_ref().map(|share| share(&name, bytes.clone()));
+            if !matches!(shared, Some(Ok(()))) {
+                app.download_bytes(&name, (*bytes).clone());
+            }
+        }
+        Err(e) => app.session.notify(e, true),
     }
 }
 
@@ -866,6 +1086,17 @@ pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
+/// A layout template: name, page, orientation, style, locator, grid, grid interval.
+type Template = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, f64);
+
+/// Layout templates.
+const TEMPLATES: [Template; 4] = [
+    ("Class assignment", "a4", "portrait", "classic", "inset", "utm", 0.0),
+    ("Ministry report", "a4", "landscape", "panel", "inset", "utm", 0.0),
+    ("Poster", "a3", "portrait", "poster", "globe", "none", 0.0),
+    ("Field map", "a3", "landscape", "edge", "inset", "utm", 1000.0),
+];
+
 const PAGES: [(&str, &str); 4] = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("letter", "Letter")];
 
 /// The labs with a map layout. Each shows the one Map Layout page ([`layout`]) as its Layout
@@ -937,6 +1168,17 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
         ui.label(RichText::new(label).size(15.0));
         ui.add(egui::TextEdit::singleline(text).desired_width(w).hint_text(hint));
     }
+    heading(ui, tl!("Template"));
+    ui.horizontal_wrapped(|ui| {
+        for (i, (name, ..)) in TEMPLATES.iter().enumerate() {
+            if ui.add(egui::Button::new(tl!(name)).min_size(Vec2::new(TALL * 2.6, TALL - 8.0))).clicked() {
+                let (_, page, orient, style, locator, grid, step) = TEMPLATES[i];
+                (c.page, c.orient, c.style, c.locator, c.grid, c.grid_step) = (page, orient, style, locator, grid, step);
+                c.grid_typed.clear();
+            }
+        }
+    });
+    note(ui, tl!("A template sets the paper, style, locator and grid at once; change any of them below."));
     heading(ui, tl!("Paper"));
     if let Some(p) = chips(ui, &PAGES, c.page, false) {
         c.page = p;
@@ -970,6 +1212,29 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     }
     // GEE has no Save step: its layout saves here.
     layout_buttons(app, ui, lab == LayoutLab::Gee);
+    if crate::phonereport::button(ui) {
+        let title = app.ui.phone.carto.title.clone();
+        let name = match lab {
+            LayoutLab::Gis => "GIS",
+            LayoutLab::Rs => "RS",
+            LayoutLab::Gee => "GEE",
+        };
+        let said = crate::phonereport::add_picture(app, name, &title);
+        match said {
+            Ok(line) => layout_say(app, lab, true, line),
+            Err(e) => layout_say(app, lab, false, e),
+        }
+    }
+    note(ui, tl!("＋ Add to Report keeps the layout (or the map) as a picture for the report in Report."));
+}
+
+/// A line in the log of the lab the Map Layout page is shown in.
+fn layout_say(app: &mut RustGisApp, lab: LayoutLab, ok: bool, line: String) {
+    match lab {
+        LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
+        LayoutLab::Rs => crate::rslab::say(app, ok, line),
+        LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
+    }
 }
 
 /// The grid the labs' layouts are made with ("grid" of `layout.publication` and
@@ -1086,11 +1351,7 @@ pub fn make_layout_in(app: &mut RustGisApp, lab: LayoutLab) {
         Err(e) => vec![(false, e)],
     };
     for (ok, line) in said {
-        match lab {
-            LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
-            LayoutLab::Rs => crate::rslab::say(app, ok, line),
-            LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
-        }
+        layout_say(app, lab, ok, line);
     }
 }
 
@@ -1105,7 +1366,7 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
         visible.iter().all(|l| !l.name.contains('✂') && !l.name.to_lowercase().starts_with("layer") && !l.name.contains(".geojson"));
     let labelled = visible.iter().any(|l| l.labels.enabled);
     let title = !c.title.trim().is_empty();
-    vec![
+    let mut out = vec![
         (layout.is_some(), tl!("A map layout"), tl!("Make one in 8 Layout.")),
         (title, tl!("A title: what, where and when"), tl!("Type one in 8 Layout, then make the layout again.")),
         (has(&|k| matches!(k, ElementKind::Legend { .. })), tl!("A legend"), tl!("Publication layouts add one: make the layout again.")),
@@ -1129,7 +1390,25 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
         (named, tl!("Layers named for readers"), tl!("Rename layers whose names are file names: their names show in the legend.")),
         (labelled, tl!("Labels on the main features"), tl!("Turn labels on in 6 Labels.")),
         (c.classes <= 7.0, tl!("At most 7 classes"), tl!("Fewer classes in 5 Symbols: 4 to 6 read best.")),
-    ]
+    ];
+    // The study area named in the title, and in Khmer a Khmer title.
+    let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
+    if !place.is_empty() {
+        let first = place.split(',').next().unwrap_or(&place).trim();
+        out.push((
+            c.title.contains(first),
+            tl!("The title names the study area"),
+            tl!("Put the place's full name in the title (its province, district or commune)."),
+        ));
+    }
+    if crate::khdata::khmer() && title {
+        out.push((
+            c.title.chars().any(|ch| ('\u{1780}'..='\u{17FF}').contains(&ch)),
+            tl!("A title in Khmer"),
+            tl!("Write the title in Khmer for Khmer readers: the layout sets it in a Khmer typeface."),
+        ));
+    }
+    out
 }
 
 pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {
@@ -1363,5 +1642,21 @@ mod raster_style_tests {
         // 0.1° × 0.1° at 12° N: about 10.9 × 11.1 km.
         let km2 = crate::rstools::bbox_km2([104.0, 11.95, 104.1, 12.05]);
         assert!((km2 - 120.4).abs() < 1.5, "{km2}");
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    #[test]
+    fn tiles_are_found_by_place_and_zoom() {
+        // Phnom Penh at zoom 10.
+        assert_eq!(tile_of(104.92, 11.56, 10), (810, 478));
+        let (urls, z) = tile_urls("https://t.example/{z}/{y}/{x}.png", "a", [104.8, 11.5, 105.0, 11.7], 0, 18, 300);
+        assert!(z >= 12 && !urls.is_empty() && urls.len() <= 300, "{z} {}", urls.len());
+        assert!(urls[0].starts_with("https://t.example/8/"));
+        let (quad, _) = tile_urls("https://t.example/{q}.png?z={z}", "a", [104.8, 11.5, 105.0, 11.7], 0, 18, 300);
+        assert!(quad.is_empty());
     }
 }

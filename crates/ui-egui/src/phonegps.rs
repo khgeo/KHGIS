@@ -18,7 +18,7 @@ use crate::{RustGisApp, Slot};
 const STEPS: [&str; 5] = ["1 GPS", "2 Collect", "3 Validate", "4 Go To", "5 Save"];
 
 /// The layers collected into: kind, layer template, English and Khmer names.
-const LAYERS: [(&str, &str, &str); 3] =
+pub(crate) const LAYERS: [(&str, &str, &str); 3] =
     [("points", "GPS Points", "ចំណុច GPS"), ("lines", "GPS Lines", "ខ្សែ GPS"), ("polygons", "GPS Areas", "ផ្ទៃ GPS")];
 
 /// The validation points' layer.
@@ -42,6 +42,12 @@ pub struct State {
     pub walking: bool,
     pub every: f64,
     pub photo: Option<String>,
+    /// The land cover class of the next point (RS Lab's classes), for training and checking.
+    pub class: Option<String>,
+    /// The survey form being made: its name, kind (point, line, area) and questions.
+    pub form_name: String,
+    pub form_kind: usize,
+    pub form: Vec<Question>,
     photo_pending: Option<Slot<Result<String, String>>>,
     /// The DEM's elevation at the position, and where it was asked.
     pub elevation: Option<(f64, f64, f64)>,
@@ -57,6 +63,8 @@ pub struct State {
     pub goto_text: String,
     pub per_class: f64,
     pub vrow: Option<usize>,
+    /// The last accuracy report (raster.accuracy's answer), for the report.
+    pub accuracy: Option<serde_json::Value>,
     pub log: Vec<(bool, String)>,
 }
 
@@ -72,6 +80,10 @@ impl Default for State {
             walking: false,
             every: 10.0,
             photo: None,
+            class: None,
+            form_name: String::new(),
+            form_kind: 0,
+            form: vec![Question::default()],
             photo_pending: None,
             elevation: None,
             elevation_pending: None,
@@ -83,6 +95,7 @@ impl Default for State {
             goto_text: String::new(),
             per_class: 10.0,
             vrow: None,
+            accuracy: None,
             log: Vec::new(),
         }
     }
@@ -465,6 +478,9 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
     let w = ui.available_width().min(360.0);
     ui.add(egui::TextEdit::singleline(&mut st.name).desired_width(w).hint_text(tl!("Name (e.g. school, rice field, well)")));
     ui.add(egui::TextEdit::multiline(&mut st.notes).desired_rows(2).desired_width(w).hint_text(tl!("Notes")));
+    if st.kind == 0 {
+        class_pick(app, ui);
+    }
     ui.horizontal_wrapped(|ui| {
         let can = app.services.pick_photo.is_some() && app.ui.phone.gps.photo_pending.is_none();
         if ui.add_enabled(can, egui::Button::new(tl!("Take Photo")).min_size(Vec2::new(TALL * 3.0, TALL - 6.0))).clicked()
@@ -544,6 +560,9 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("More: Any Layer, Forms, Tracks"), false, true) {
         app.ui.phone.open_capture = true;
     }
+    egui::CollapsingHeader::new(RichText::new(tl!("Make a Survey Form")).size(15.0).strong())
+        .id_salt("gps_form")
+        .show(ui, |ui| form_builder(app, ui));
     note(ui, tl!("Capture adds to any layer with its form, moves and deletes features, and records a track of where you walk."));
 }
 
@@ -560,12 +579,41 @@ fn attributes(app: &RustGisApp, acc: Option<f64>) -> serde_json::Map<String, Val
     if let Some(p) = &st.photo {
         a.insert("photo".into(), json!(p));
     }
+    if let Some(c) = st.class.as_ref().filter(|_| st.kind == 0) {
+        a.insert("class".into(), json!(c));
+    }
     a
+}
+
+/// The land cover class of the next point: RS Lab's classes, so the points train or check its
+/// map (ground truth).
+fn class_pick(app: &mut RustGisApp, ui: &mut Ui) {
+    let names: Vec<String> = app.ui.rslab.class_list.iter().map(|c| c.name.clone()).collect();
+    if names.is_empty() {
+        return;
+    }
+    ui.label(RichText::new(tl!("Land cover here (for RS Lab)")).size(14.0));
+    let st = &mut app.ui.phone.gps;
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(egui::Button::new(tl!("None")).selected(st.class.is_none())).clicked() {
+            st.class = None;
+        }
+        for n in &names {
+            let on = st.class.as_deref() == Some(n.as_str());
+            if ui.add(egui::Button::new(tl_raw!(n.as_str())).selected(on).min_size(Vec2::new(TALL * 1.6, TALL - 12.0))).clicked() {
+                st.class = Some(n.clone());
+            }
+        }
+    });
 }
 
 fn add_point(app: &mut RustGisApp) {
     let Some((x, y, acc)) = place(app) else { return };
     let Some(layer) = ensure_layer(app, 0) else { return };
+    let has_class = app.session.map().layer_by_name(&layer).is_some_and(|l| l.dataset.fields.iter().any(|f| f.name == "class"));
+    if app.ui.phone.gps.class.is_some() && !has_class {
+        let _ = app.run("edit.addField", json!({"layer": layer, "name": "class", "type": "text"}));
+    }
     let mut a = attributes(app, acc);
     a.insert("lon".into(), json!((x * 1e7).round() / 1e7));
     a.insert("lat".into(), json!((y * 1e7).round() / 1e7));
@@ -643,6 +691,18 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
     let has_map = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
     if !has_map {
         note(ui, tl!("First make a class map in the RS lab (4 Classify), or with Land cover in GEE downloaded as a GeoTIFF."));
+        // The class map made in RS Lab, brought here to check in the field.
+        if !class_map.is_empty()
+            && crate::phonelabs::course_layer(app, "rs", &class_map).is_some()
+            && big(ui, tl!("Bring the Class Map from RS Lab"), true, true)
+        {
+            match crate::phonelabs::bring_layer(app, "rs", &class_map) {
+                Ok(name) => {
+                    app.ui.phone.gps.log.push((true, crate::i18n::fmt("{name} is on the map.", &[("name", &name)])));
+                }
+                Err(e) => app.ui.phone.gps.log.push((false, e)),
+            }
+        }
     }
     let rows = validation_rows(app);
     if rows.is_empty() {
@@ -754,7 +814,41 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
                     ],
                 );
                 app.ui.phone.gps.log.push((true, line));
+                app.ui.phone.gps.accuracy = Some(v);
             }
+        }
+        if let Some(v) = app.ui.phone.gps.accuracy.clone() {
+            let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
+            egui::Grid::new("gps_accuracy").striped(true).num_columns(2).show(ui, |ui| {
+                for (l, val) in accuracy_figures(&v, &pct) {
+                    ui.label(RichText::new(l).size(13.0));
+                    ui.label(RichText::new(val).size(13.0).strong());
+                    ui.end_row();
+                }
+            });
+            note(
+                ui,
+                tl!(
+                    "Area-adjusted (Olofsson et al. 2014): each class's area corrected for the map's errors, with its 95% confidence interval, as UN-REDD and FAO ask."
+                ),
+            );
+        }
+        if let Some(v) = app.ui.phone.gps.accuracy.clone()
+            && crate::phonereport::button(ui)
+        {
+            let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
+            let figures = accuracy_figures(&v, &pct);
+            let item = crate::phonereport::Item {
+                lab: "GPS".into(),
+                title: tl!("Accuracy of the class map, checked in the field").to_string(),
+                figures,
+                ..Default::default()
+            };
+            let said = crate::phonereport::add(app, item);
+            app.ui.phone.gps.log.push(match said {
+                Ok(s) => (true, s),
+                Err(e) => (false, e),
+            });
         }
     }
 }
@@ -885,6 +979,164 @@ fn save(app: &mut RustGisApp, ui: &mut Ui) {
     crate::phonelabs::save_common(app, ui);
 }
 
+/// An accuracy report's figures: overall, kappa, area-adjusted overall, and for each class its
+/// user's and producer's accuracy and its area-adjusted estimate with the 95% interval.
+fn accuracy_figures(v: &Value, pct: &dyn Fn(&str) -> String) -> Vec<(String, String)> {
+    let mut out = vec![
+        (tl!("Overall accuracy").to_string(), pct("overall")),
+        (tl!("Kappa").to_string(), format!("{:.3}", v["kappa"].as_f64().unwrap_or(0.0))),
+        (tl!("Area-adjusted overall accuracy").to_string(), pct("weightedOverall")),
+        (tl!("Field points").to_string(), v["samples"].to_string()),
+    ];
+    let at = |k: &str, i: usize| v[k].get(i).and_then(Value::as_f64).unwrap_or(0.0);
+    for (i, c) in v["classes"].as_array().into_iter().flatten().enumerate() {
+        let name = c.as_str().unwrap_or_default();
+        out.push((
+            name.to_string(),
+            crate::i18n::fmt(
+                "user's {u}%, producer's {p}%, {ha} ± {ci} ha",
+                &[
+                    ("u", &format!("{:.0}", at("users", i) * 100.0)),
+                    ("p", &format!("{:.0}", at("producers", i) * 100.0)),
+                    ("ha", &format!("{:.0}", at("estimatedHectares", i))),
+                    ("ci", &format!("{:.0}", at("ci95Hectares", i))),
+                ],
+            ),
+        ));
+    }
+    out
+}
+
+/// A survey form's question: its name, its kind, its choices (one a line) and whether it must
+/// be answered.
+#[derive(Clone, Debug, Default)]
+pub struct Question {
+    pub name: String,
+    /// 0 text, 1 number, 2 one of the choices, 3 yes or no, 4 a date.
+    pub kind: usize,
+    pub choices: String,
+    pub required: bool,
+}
+
+const QUESTION_KINDS: [&str; 5] = ["Text", "Number", "Choice", "Yes / No", "Date"];
+
+/// A field name from a question: letters, digits and underscores.
+pub(crate) fn field_name(question: &str) -> String {
+    let mut out: String = question
+        .trim()
+        .chars()
+        .map(|c| if c.is_alphanumeric() || ('\u{1780}'..='\u{17FF}').contains(&c) { c.to_ascii_lowercase() } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("_");
+    out.truncate(40);
+    if out.is_empty() || out.starts_with(|c: char| c.is_ascii_digit()) {
+        out.insert_str(0, "q_");
+    }
+    out
+}
+
+/// The survey form builder: questions of a kind each, made into a layer whose form the Capture
+/// sheet shows (choices as a list, required answers marked).
+fn form_builder(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        tl!(
+            "A form for your survey, as KoBo or Survey123: each question a field; choices become a list to tap; required ones must be answered."
+        ),
+    );
+    let st = &mut app.ui.phone.gps;
+    let w = ui.available_width().min(360.0);
+    ui.add(egui::TextEdit::singleline(&mut st.form_name).desired_width(w).hint_text(tl!("Survey name (e.g. Wells of Kandal)")));
+    let kinds: Vec<(usize, &str)> = KINDS.iter().enumerate().map(|(i, k)| (i, tl!(k))).collect();
+    if let Some(k) = chips(ui, &kinds, st.form_kind, false) {
+        st.form_kind = k;
+    }
+    let mut remove = None;
+    let n = st.form.len();
+    for (i, q) in st.form.iter_mut().enumerate() {
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{}.", i + 1)).size(15.0));
+            ui.add(egui::TextEdit::singleline(&mut q.name).desired_width(w - 60.0).hint_text(tl!("Question (e.g. Water quality)")));
+            if n > 1 && ui.small_button("✕").clicked() {
+                remove = Some(i);
+            }
+        });
+        let qk: Vec<(usize, &str)> = QUESTION_KINDS.iter().enumerate().map(|(i, k)| (i, tl!(k))).collect();
+        if let Some(k) = chips(ui, &qk, q.kind, false) {
+            q.kind = k;
+        }
+        if q.kind == 2 {
+            ui.add(egui::TextEdit::multiline(&mut q.choices).desired_rows(3).desired_width(w).hint_text(tl!("Choices, one a line")));
+        }
+        ui.checkbox(&mut q.required, tl!("Must be answered"));
+    }
+    if let Some(i) = remove {
+        st.form.remove(i);
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(egui::Button::new(tl!("＋ Question")).min_size(Vec2::new(TALL * 2.5, TALL - 8.0))).clicked() && st.form.len() < 40 {
+            st.form.push(Question::default());
+        }
+    });
+    let ready = !st.form_name.trim().is_empty() && st.form.iter().any(|q| !q.name.trim().is_empty());
+    if big(ui, tl!("Make the Form and Collect"), true, ready) {
+        match make_form(app) {
+            Ok(name) => {
+                app.ui.phone.gps.log.push((true, crate::i18n::fmt("{name} is ready: collect with its form.", &[("name", &name)])));
+                app.ui.phone.open_capture = true;
+            }
+            Err(e) => app.ui.phone.gps.log.push((false, e)),
+        }
+    }
+}
+
+/// Makes the survey form's layer: its name.
+fn make_form(app: &mut RustGisApp) -> Result<String, String> {
+    let st = &app.ui.phone.gps;
+    let template = LAYERS.get(st.form_kind).map_or("points", |l| l.0);
+    let name = crate::rslab::fresh(app, st.form_name.trim());
+    let questions: Vec<Question> = st.form.iter().filter(|q| !q.name.trim().is_empty()).cloned().collect();
+    app.run("layer.template", json!({"template": template, "name": name}))?;
+    let mut used: Vec<String> = Vec::new();
+    for q in &questions {
+        let mut field = field_name(&q.name);
+        while used.contains(&field) {
+            field.push('2');
+        }
+        used.push(field.clone());
+        let ty = match q.kind {
+            1 => "double",
+            4 => "date",
+            _ => "text",
+        };
+        app.run("edit.addField", json!({"layer": name, "name": field, "type": ty}))?;
+        let coded: Vec<Value> = match q.kind {
+            2 => q.choices.lines().map(str::trim).filter(|c| !c.is_empty()).take(100).map(|c| json!([c, c])).collect(),
+            3 => vec![json!([tl!("Yes"), tl!("Yes")]), json!([tl!("No"), tl!("No")])],
+            _ => Vec::new(),
+        };
+        if !coded.is_empty() {
+            app.run("data.domain", json!({"layer": name, "field": field, "coded": coded}))?;
+        }
+        if q.required {
+            let rule = json!({"layer": name, "name": format!("{field} required"), "kind": "constraint", "expression": format!("\"{field}\" IS NOT NULL")});
+            app.run("data.attributeRule", rule)?;
+        }
+    }
+    for (f, ty) in [("time", "text"), ("photo", "text")] {
+        let _ = app.run("edit.addField", json!({"layer": name, "name": f, "type": ty}));
+    }
+    let _ = app.run("layer.select", json!({"layer": name}));
+    if !app.session.map().editing.settings.enabled {
+        let _ = app.run("edit.enable", json!({"on": true}));
+    }
+    Ok(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -936,5 +1188,33 @@ mod tests {
         let k = area.dataset.fields.iter().position(|f| f.name == "area_ha").unwrap();
         let ha = area.dataset.value(0, k).as_f64().unwrap();
         assert!(ha > 50.0 && ha < 70.0, "{ha}");
+    }
+
+    #[test]
+    fn questions_become_field_names() {
+        assert_eq!(field_name("Water quality?"), "water_quality");
+        assert_eq!(field_name("  2 wells "), "q_2_wells");
+        assert_eq!(field_name("គុណភាពទឹក"), "គុណភាពទឹក");
+        assert_eq!(field_name("!!"), "q_");
+    }
+
+    /// A survey form becomes a layer with a field for each question, its choices a list and its
+    /// required answers a rule.
+    #[test]
+    fn a_survey_form_makes_its_layer() {
+        let mut app = RustGisApp::with_sample();
+        let st = &mut app.ui.phone.gps;
+        st.form_name = "Wells".into();
+        st.form = vec![
+            Question { name: "Water quality".into(), kind: 2, choices: "Good\nSalty\nDirty".into(), required: true },
+            Question { name: "Depth (m)".into(), kind: 1, ..Default::default() },
+            Question { name: "Used".into(), kind: 3, ..Default::default() },
+        ];
+        let name = make_form(&mut app).unwrap();
+        let l = app.session.map().layer_by_name(&name).unwrap();
+        let fields: Vec<&str> = l.dataset.fields.iter().map(|f| f.name.as_str()).collect();
+        for f in ["water_quality", "depth_m", "used", "time", "photo"] {
+            assert!(fields.contains(&f), "{f} in {fields:?}");
+        }
     }
 }

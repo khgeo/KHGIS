@@ -2382,12 +2382,15 @@ mod tests {
         let mut app = RustGisApp::with_sample();
         // The labs open on GIS, which holds the cartography steps too.
         assert_eq!(app.ui.phone.course, 0);
-        for (course, n) in [(0, 10), (1, 5), (3, 6)] {
+        // The study area's chooser, above every lab.
+        app.ui.phone.area_open = true;
+        for (course, n) in [(0, 10), (1, 5), (3, 6), (4, 3)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
                     0 => app.ui.phone.gis.step = step,
                     1 => app.ui.phone.gps.step = step,
+                    4 => app.ui.phone.report.step = step,
                     _ => app.ui.phone.gee.step = step,
                 }
                 frame(&mut app, &ctx, Sheet::RsLab);
@@ -2398,7 +2401,7 @@ mod tests {
         assert!(phonelabs::set_course(&mut app, "carto"));
         assert_eq!((app.ui.phone.course, app.ui.phone.gis.step), (0, 4));
         assert!(!phonelabs::set_course(&mut app, "history"));
-        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["GIS", "GPS", "RS", "GEE"]);
+        assert_eq!(phonelabs::COURSES.map(|c| c.1), ["GIS", "GPS", "RS", "GEE", "Report"]);
         // The GPS lab's More opens the Capture sheet.
         app.ui.phone.open_capture = true;
         frame(&mut app, &ctx, Sheet::RsLab);

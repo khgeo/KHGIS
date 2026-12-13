@@ -145,10 +145,14 @@ pub struct State {
     pub formula: String,
     /// The Seasons lab's year.
     pub year: f64,
+    /// NDVI through the year at one place (the map's cross), not over the study area.
+    pub at_cross: bool,
     pub palette: &'static str,
     pub download: bool,
     pending: Option<crate::geelulc::Answer>,
     pub result: Option<Value>,
+    /// The result's downloaded files (layers), to carry to RS Lab.
+    pub files: Vec<String>,
     pub log: Vec<(bool, String)>,
 }
 
@@ -167,10 +171,12 @@ impl Default for State {
             canopy: 30.0,
             formula: "(B8 - B4) / (B8 + B4)".into(),
             year: 2025.0,
+            at_cross: false,
             palette: "ndvi",
             download: false,
             pending: None,
             result: None,
+            files: Vec::new(),
             log: Vec::new(),
         }
     }
@@ -288,6 +294,12 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.add(egui::Slider::new(&mut st.threshold, 0.05..=0.6).fixed_decimals(2));
             });
         }
+        "series" => {
+            ui.checkbox(&mut st.at_cross, RichText::new(tl!("At one place: the map's cross (a field, a forest)")).size(14.0));
+            if st.at_cross {
+                note(ui, tl!("Move the map until the cross is on the place, then Run: its NDVI through the year shows the crop's cycle."));
+            }
+        }
         "seasons" => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Year")).size(15.0));
@@ -345,6 +357,23 @@ pub(crate) fn start(app: &mut RustGisApp, ctx: &egui::Context) {
     };
     let st = &app.ui.phone.gee;
     let Some(r) = RECIPES.get(st.recipe) else { return };
+    // One place: a square of 250 m (one MODIS cell) at the map's cross.
+    let (g, place) = match (r.id, st.at_cross) {
+        ("series", true) => {
+            let map = app.session.map();
+            match map.to_lonlat(map.camera.center) {
+                Some(c) => {
+                    let (dy, dx) = (0.00113, 0.00113 / c.y.to_radians().cos().max(0.05));
+                    let ring =
+                        [[c.x - dx, c.y - dy], [c.x + dx, c.y - dy], [c.x + dx, c.y + dy], [c.x - dx, c.y + dy], [c.x - dx, c.y - dy]];
+                    (json!({"type": "Polygon", "coordinates": [ring]}), format!("{:.5}, {:.5}", c.y, c.x))
+                }
+                None => (g, place),
+            }
+        }
+        _ => (g, place),
+    };
+    let st = &app.ui.phone.gee;
     let mut p = json!({
         "recipe": r.id, "aoi": g, "cloud": st.cloud.round(), "threshold": st.threshold, "canopy": st.canopy.round(),
         "formula": st.formula, "palette": st.palette, "download": st.download, "place": place,
@@ -396,8 +425,11 @@ fn landed(app: &mut RustGisApp, v: Value) {
             app.ui.phone.gee.log.push((false, e));
         }
     }
+    app.ui.phone.gee.files.clear();
     for f in v["files"].as_array().cloned().unwrap_or_default() {
-        crate::geelulc::add_file(app, &f);
+        if let Some(name) = crate::geelulc::add_file(app, &f) {
+            app.ui.phone.gee.files.push(name);
+        }
     }
     if let Some(b) = bounds {
         let _ = app.run("map.zoomToExtent", json!({"extent": b}));
@@ -469,6 +501,71 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Map Layout"), false, true) {
         app.ui.phone.gee.step = 5;
     }
+    if crate::phonereport::button(ui) {
+        let said = add_to_report(app, &v);
+        app.ui.phone.gee.log.push(match said {
+            Ok(s) => (true, s),
+            Err(e) => (false, e),
+        });
+    }
+    // A downloaded image, classified in RS Lab.
+    let files: Vec<String> = app.ui.phone.gee.files.iter().filter(|f| crate::rslab::layer_ready(app, f)).cloned().collect();
+    for f in files {
+        let raster = app.session.map().layer_by_name(&f).is_some_and(|l| l.is_raster());
+        if raster && big(ui, &crate::i18n::fmt("Classify {name} in RS Lab", &[("name", &f)]), false, true) {
+            match crate::phonelabs::carry_layer(app, "rs", &f) {
+                Ok(name) => {
+                    app.ui.rslab.image = name.clone();
+                    app.ui.rslab.phone_step = 1;
+                    crate::rslab::say(app, true, crate::i18n::fmt("{name} came from GEE: look at it, then train.", &[("name", &name)]));
+                }
+                Err(e) => app.ui.phone.gee.log.push((false, e)),
+            }
+            return;
+        }
+    }
+}
+
+/// The lab's result as a report item: the map's view, its figures, its class areas and its chart.
+fn add_to_report(app: &mut RustGisApp, v: &Value) -> Result<String, String> {
+    let title = lab_title(app).map_or_else(|| tl!("Earth Engine result").to_string(), |t| t.1);
+    let (picture, size) = crate::phonereport::picture(app)?;
+    let mut figures: Vec<(String, String)> = v["stats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| {
+            let value = s["value"].as_f64().map(figure).unwrap_or_default();
+            (
+                tl!(s["label"].as_str().unwrap_or_default()).to_string(),
+                format!("{value} {}", s["unit"].as_str().unwrap_or_default()).trim().to_string(),
+            )
+        })
+        .collect();
+    for row in v["table"].as_array().into_iter().flatten() {
+        figures.push((
+            tl!(row["name"].as_str().unwrap_or_default()).to_string(),
+            format!("{} ha ({:.1}%)", figure(row["ha"].as_f64().unwrap_or(0.0)), row["percent"].as_f64().unwrap_or(0.0)),
+        ));
+    }
+    let chart = v.get("chart").filter(|c| c.is_object()).map(|c| crate::phonereport::Chart {
+        title: tl!(c["title"].as_str().unwrap_or_default()).to_string(),
+        labels: c["x"].as_array().into_iter().flatten().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string)).collect(),
+        values: c["y"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect(),
+        unit: c["unit"].as_str().unwrap_or_default().to_string(),
+    });
+    let notes: Vec<String> = v["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    let item = crate::phonereport::Item {
+        lab: "GEE".into(),
+        title,
+        picture: Some(picture),
+        size,
+        figures,
+        chart,
+        caption: notes.join(" "),
+        ..Default::default()
+    };
+    crate::phonereport::add(app, item)
 }
 
 /// The title of the last lab run, with its study area: (the lab's name, its title), for the Map
