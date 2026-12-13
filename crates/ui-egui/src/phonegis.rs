@@ -120,7 +120,7 @@ pub(crate) fn layer_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
     let shown = n.min(50);
     let names: Vec<String> = ds.fields.iter().map(|f| f.name.clone()).collect();
     let order = sorted_rows(ds, app.ui.phone.gis.sort.as_ref());
-    let selected_rows: Vec<usize> = l.selection.iter().copied().collect();
+    let selected_rows: Vec<usize> = l.selection.to_vec();
     let rows: Vec<(usize, Vec<String>)> = order
         .iter()
         .take(shown)
