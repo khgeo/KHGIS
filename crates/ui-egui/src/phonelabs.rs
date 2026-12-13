@@ -34,6 +34,9 @@ pub struct State {
     pub report: crate::phonereport::State,
     /// The study area's chooser is open in the bar above the labs.
     pub area_open: bool,
+    /// The phone keeps a panel under the map (the labs when no other is up): the screen is always
+    /// the map and a panel, sized by the grip between them. On in the app, off under tests.
+    pub keep_panel: bool,
     /// The basemap's tiles being kept for offline use (the browser's answer), and what it said.
     offline: Option<std::sync::Arc<std::sync::Mutex<Option<Result<usize, String>>>>>,
     offline_said: Option<(bool, String)>,

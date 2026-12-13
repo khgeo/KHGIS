@@ -2376,6 +2376,7 @@ impl RustGisApp {
         self.ui.sharp_tiles = self.services.load_pref.as_ref().and_then(|load| load("sharp_tiles")).is_none_or(|v| v != "off");
         rustgis_engine::render::rustgis_tiles::template::set_sharp(self.ui.sharp_tiles);
         self.ui.map_info = self.services.load_pref.as_ref().and_then(|load| load("map_info")).is_none_or(|v| v != "off");
+        self.ui.phone.keep_panel = khgis && self.services.load_pref.as_ref().and_then(|load| load("keep_panel")).is_none_or(|v| v != "off");
         self.ui.light_switch = self
             .services
             .load_pref

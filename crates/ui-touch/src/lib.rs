@@ -94,6 +94,15 @@ fn sheet(ctx: &egui::Context) -> Sheet {
     ctx.data(|d| d.get_temp(egui::Id::unique("touch_sheet"))).unwrap_or_default()
 }
 
+/// The sheet shown: the one raised, or with none raised the labs, while the phone keeps a panel
+/// under the map.
+fn shown_sheet(app: &RustGisApp, ctx: &egui::Context) -> Sheet {
+    match sheet(ctx) {
+        Sheet::None if app.ui.phone.keep_panel => Sheet::RsLab,
+        s => s,
+    }
+}
+
 fn set_sheet(ctx: &egui::Context, sheet: Sheet) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("touch_sheet"), sheet));
 }
@@ -132,7 +141,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
     if std::mem::take(&mut app.ui.phone.open_capture) {
         set_sheet(&ctx, Sheet::Capture);
     }
-    let shown = sheet(&ctx);
+    let shown = shown_sheet(app, &ctx);
     // Each position the shell reported goes to the average and the track being taken; while a
     // track is being recorded, positions keep coming with the app out of sight.
     track::take(app, &ctx);
@@ -212,7 +221,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             .show(ui, |ui| assistant::strip(app, ui, &t));
     }
     // Lowered by the strip's Stop or its Show: read again.
-    let shown = sheet(&ctx);
+    let shown = shown_sheet(app, &ctx);
     if shown != Sheet::None {
         // As tall as its rows, up to its share of the window: a longer list scrolls.
         let rows = match shown {
@@ -290,7 +299,8 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         app.map_view(ui);
         // With a sheet up, a tap on the map above it lowers the sheet and does nothing to the
         // map. It senses taps alone, so a drag or a pinch moves the map as ever.
-        if shown != Sheet::None && map {
+        // With a panel always kept, a tap goes to the map instead.
+        if shown != Sheet::None && map && !app.ui.phone.keep_panel {
             let pinched = pinched(ui);
             if ui.interact(above, egui::Id::unique("touch_dismiss"), Sense::click()).clicked() && !pinched {
                 set_sheet(ui.ctx(), Sheet::None);
@@ -2758,6 +2768,21 @@ mod tests {
                 assert_eq!(sheet(&held.ctx), Sheet::None, "{title}");
             }
         }
+    }
+
+    #[test]
+    fn with_a_panel_kept_the_labs_show_when_no_sheet_is_up_and_a_tap_goes_to_the_map() {
+        let mut held = Held::new();
+        held.app.ui.phone.keep_panel = true;
+        set_sheet(&held.ctx, Sheet::None);
+        held.frame(Vec::new());
+        assert_eq!(shown_sheet(&held.app, &held.ctx), Sheet::RsLab);
+        run(&mut held.app, "tool.set", json!({"tool": "measure"}));
+        held.raise(Sheet::Layers, "Layers");
+        let at = egui::pos2(200.0, 150.0);
+        held.touch(&[at]);
+        assert_eq!(sheet(&held.ctx), Sheet::Layers, "the sheet stays");
+        assert_eq!(held.app.map.sketch_len(), 1, "the tap measured");
     }
 
     #[test]
