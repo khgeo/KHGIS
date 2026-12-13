@@ -433,10 +433,15 @@ pub fn cambodia_protected_areas() -> &'static str {
     })
 }
 
-/// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom).
+/// The id of the basemap KHGIS starts on (the first of [`WEB_BASEMAPS`], Google Satellite).
+pub const DEFAULT_BASEMAP_ID: &str = "google-satellite";
+
+/// The web basemaps the Layers panel offers: (name, tile address, credit, most detailed zoom), the
+/// one KHGIS starts on first.
 /// Google's are its public map tiles, as QGIS users add them as XYZ Tiles; they come under
 /// Google's terms of service.
 pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 11] = [
+    ("Google Satellite", "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", "Imagery © Google", 20),
     (
         "Esri Shaded Relief",
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
@@ -462,7 +467,6 @@ pub const WEB_BASEMAPS: [(&str, &str, &str, u8); 11] = [
         16,
     ),
     ("OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors", 19),
-    ("Google Satellite", "https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", "Imagery © Google", 20),
     ("Google Hybrid", "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", "Imagery and map data © Google", 20),
     ("Google Roads", "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", "Map data © Google", 20),
     ("Google Terrain", "https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}", "Map data © Google", 20),
@@ -479,14 +483,14 @@ pub fn cambodia_project(khmer: bool) -> Project {
     let mut p = Project::new(if khmer { "កម្ពុជា" } else { "Cambodia" });
     let map = p.map_mut();
     map.name = if khmer { "កម្ពុជា".into() } else { "Cambodia".into() };
-    // The basemap: Esri's shaded relief, the land's shape in soft grey (the Layers panel's
-    // Basemap row switches it to imagery, topographic, OpenStreetMap or a drawn one).
+    // The basemap: Google's satellite imagery (the Layers panel's Basemap row switches it to
+    // shaded relief, topographic, OpenStreetMap or a drawn one).
     map.basemap = rustgis_map::Basemap::Blank;
     let (name, url, attribution, max_zoom) = WEB_BASEMAPS[0];
     let mut relief = rustgis_map::tiles::TileLayer::new(name, rustgis_map::tiles::TileKind::Raster, url);
     relief.attribution = attribution.into();
     relief.max_zoom = max_zoom;
-    relief.id = "esri-relief".into();
+    relief.id = DEFAULT_BASEMAP_ID.into();
     map.tiles.push(relief);
 
     let mut add = |name: &str, text: &str| read_geojson(text, name).ok().map(|(ds, _)| map.add_dataset(ds));
@@ -588,10 +592,11 @@ mod cambodia_tests {
         for khmer in [false, true] {
             let p = super::cambodia_project(khmer);
             let m = &p.maps[0];
-            // Tonle Sap, districts, provinces and the national boundary, on Esri's shaded relief.
+            // Tonle Sap, districts, provinces and the national boundary, on Google Satellite.
             assert_eq!(m.layers.len(), 4);
             assert_eq!(m.tiles.len(), 1);
-            assert_eq!(m.tiles[0].id, "esri-relief");
+            assert_eq!(m.tiles[0].id, super::DEFAULT_BASEMAP_ID);
+            assert_eq!(m.tiles[0].name, "Google Satellite");
             assert!(!m.tiles[0].overlay);
             let provinces = m.layers.iter().find(|l| l.labels.enabled).unwrap();
             assert_eq!(provinces.dataset.features.len(), 25);

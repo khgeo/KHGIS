@@ -106,6 +106,10 @@ measures.
 - **Ribbon placement** follows the
   [ribbon guidelines](docs/contributing.md#ribbon-guidelines): the tab's purpose, one button per
   destination, labels that say what happens, and what a ribbon pull request states.
+- **Both desktop layouts**: a tool added to the ribbon also goes in the QGIS-style menus
+  (`qgisui.rs`, `qgislayout.rs`; the ribbon's extras gathered in `qgismore.rs`), the QGIS layout
+  being the default; share the ribbon's menu content (`pub(crate)` `*_choices`/`*_menu` functions)
+  instead of copying it.
 - **Never break wasm**: everything below `apps/` must build for `wasm32-unknown-unknown`
   (CI runs `cargo build --target wasm32-unknown-unknown -p rustgis-web` with warnings as errors;
   the Zstandard decoder in `rustgis-data` is C, so this needs clang). Use `web_time`, not

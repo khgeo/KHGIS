@@ -710,7 +710,7 @@ fn home_tab(app: &mut RustGisApp, ui: &mut Ui) {
 /// The Web Data menu: public web services and catalogs, the ones covering the world in one
 /// alphabetical list (a service fits one place, where a list by topic would leave it in several).
 /// Services covering one country go in a submenu named after it.
-fn web_data_menu(ui: &mut Ui, app: &mut RustGisApp) {
+pub(crate) fn web_data_menu(ui: &mut Ui, app: &mut RustGisApp) {
     let svc = |id: &str| json!({"service": id});
     let pane = |name: &str| json!({"name": name});
     menu_item(ui, app, "", "ArcGIS Portal…", "ui.searchOpenData", svc("arcgis-portal"));
@@ -1428,6 +1428,33 @@ fn publication_style_buttons(app: &mut RustGisApp, ui: &mut Ui, profile: &rustgi
     }
 }
 
+/// New Layout › Publication Layout: a finished sheet or figure of the map view, its texts to fill
+/// in on the page.
+pub(crate) fn publication_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    // A sheet on each page size; its styles under each orientation, so the list stays as short as
+    // the sizes (a figure leaves the style to its caption).
+    for (id, label, w, h) in rustgis_engine::map::layout::PAGES {
+        submenu(ui, &page_label(label, *w, *h), |ui| {
+            if let Some(portrait) = publication_sheet(id, "portrait") {
+                ui.label(egui::RichText::new(tl!("Portrait")).small().weak());
+                publication_style_buttons(app, ui, portrait);
+            }
+            if let Some(landscape) = publication_sheet(id, "landscape") {
+                ui.separator();
+                ui.label(egui::RichText::new(tl!("Landscape")).small().weak());
+                publication_style_buttons(app, ui, landscape);
+            }
+        });
+    }
+    ui.separator();
+    for profile in rustgis_engine::cmd::layout::PUBLICATION_PROFILES.iter().filter(|p| !p.sheet) {
+        if ui.button(profile_label(profile)).clicked() {
+            publication_layout(app, profile, None);
+            ui.close();
+        }
+    }
+}
+
 fn project_group(app: &mut RustGisApp, ui: &mut Ui) {
     group(ui, "Project", |ui| {
         big(ui, app, "new_map", "New\nMap", "Add a new map to the project.", "map.new", Value::Null, false, false);
@@ -1446,30 +1473,7 @@ fn project_group(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
             // A finished sheet or figure of the map view, its texts to fill in on the page.
-            submenu(ui, tl!("Publication Layout"), |ui| {
-                // A sheet on each page size, as listed above; its styles under each orientation, so
-                // the list stays as short as the sizes (a figure leaves the style to its caption).
-                for (id, label, w, h) in rustgis_engine::map::layout::PAGES {
-                    submenu(ui, &page_label(label, *w, *h), |ui| {
-                        if let Some(portrait) = publication_sheet(id, "portrait") {
-                            ui.label(egui::RichText::new(tl!("Portrait")).small().weak());
-                            publication_style_buttons(app, ui, portrait);
-                        }
-                        if let Some(landscape) = publication_sheet(id, "landscape") {
-                            ui.separator();
-                            ui.label(egui::RichText::new(tl!("Landscape")).small().weak());
-                            publication_style_buttons(app, ui, landscape);
-                        }
-                    });
-                }
-                ui.separator();
-                for profile in rustgis_engine::cmd::layout::PUBLICATION_PROFILES.iter().filter(|p| !p.sheet) {
-                    if ui.button(profile_label(profile)).clicked() {
-                        publication_layout(app, profile, None);
-                        ui.close();
-                    }
-                }
-            });
+            submenu(ui, tl!("Publication Layout"), |ui| publication_menu(app, ui));
             ui.separator();
             if ui.button(tl!("Blank Letter page")).clicked() {
                 let _ = app.run("layout.new", json!({"template": "blank"}));
@@ -4438,7 +4442,14 @@ fn threads_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let setting = threads::setting();
     let label = format!("{}\n{}", tl!("Threads"), threads_label(setting));
     let tip = "The most threads a tool, a raster read or a map drawing uses: fewer keep cores free for other work.";
-    big_menu(ui, app, "settings", &label, tip, move |ui, app| {
+    big_menu(ui, app, "settings", &label, tip, threads_choices);
+}
+
+/// Settings › Threads' choices, in a menu.
+pub(crate) fn threads_choices(ui: &mut Ui, app: &mut RustGisApp) {
+    use rustgis_engine::data::threads;
+    let setting = threads::setting();
+    {
         if ui.add(egui::Button::selectable(setting.is_none(), threads_label(None))).clicked() {
             let _ = app.run("ui.threads", json!({"threads": null}));
             ui.close();
@@ -4458,7 +4469,7 @@ fn threads_menu(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.close();
             }
         }
-    });
+    }
 }
 
 /// An interval's name: "Off" or "Every 5 min".
@@ -4471,37 +4482,50 @@ fn autosave_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let minutes = app.autosave.minutes;
     let label = format!("{}\n{}", tl!("Autosave"), autosave_interval(minutes));
     let tip = "How often KHGIS keeps a copy of unsaved work, to offer it back after a crash.";
-    big_menu(ui, app, "save", &label, tip, move |ui, app| {
-        for m in crate::autosave::CHOICES {
-            if ui.add(egui::Button::selectable(minutes == m, autosave_interval(m))).clicked() {
-                let _ = app.run("ui.autosave", json!({"minutes": m}));
-                ui.close();
-            }
+    big_menu(ui, app, "save", &label, tip, autosave_choices);
+}
+
+/// Settings › Autosave's choices, in a menu.
+pub(crate) fn autosave_choices(ui: &mut Ui, app: &mut RustGisApp) {
+    let minutes = app.autosave.minutes;
+    for m in crate::autosave::CHOICES {
+        if ui.add(egui::Button::selectable(minutes == m, autosave_interval(m))).clicked() {
+            let _ = app.run("ui.autosave", json!({"minutes": m}));
+            ui.close();
         }
-    });
+    }
 }
 
 /// Shows the actual drawn theme, including built-in fallback, and file-loading diagnostics.
 fn theme_menu(app: &mut RustGisApp, ui: &mut Ui) {
     // The browser reports prefers-color-scheme; winit reports nothing on Linux.
     let system = ui.ctx().system_theme().is_some();
-    let (follows, current) = app.theme_shown(system);
+    let (_, current) = app.theme_shown(system);
     let label = format!("{}\n{current}", tl!("Theme"));
-    let themes: Vec<String> = app.themes.iter().map(|t| t.name.clone()).collect();
-    // The drawn theme is marked: a saved name whose file stopped loading is not drawn.
-    let drawn = app.drawn().map(|t| t.name.clone());
-    let fallback = drawn.is_none().then(|| app.current_theme().name);
-    let errors = app.theme_errors.clone();
-    let notes = app.theme_notes.clone();
-    // The browser has no settings folder to read theme files from or write one to.
-    let folder = crate::theme::Theme::user_dir().is_some();
+    // The drawn theme is marked (a saved name whose file stopped loading is not drawn); the
+    // browser has no settings folder to read theme files from or write one to.
     big_menu(
         ui,
         app,
         "dark",
         &label,
         "The interface colours, spacing and text sizes: a built-in theme or a file from the themes folder.",
-        move |ui, app| {
+        theme_choices,
+    );
+}
+
+/// Settings › Theme's choices, in a menu.
+pub(crate) fn theme_choices(ui: &mut Ui, app: &mut RustGisApp) {
+    let system = ui.ctx().system_theme().is_some();
+    let (follows, _) = app.theme_shown(system);
+    let themes: Vec<String> = app.themes.iter().map(|t| t.name.clone()).collect();
+    let drawn = app.drawn().map(|t| t.name.clone());
+    let fallback = drawn.is_none().then(|| app.current_theme().name);
+    let errors = app.theme_errors.clone();
+    let notes = app.theme_notes.clone();
+    let folder = crate::theme::Theme::user_dir().is_some();
+    {
+        {
             let mut follow = ui.add_enabled(system, egui::Button::selectable(follows, tl!("Follow the System")));
             if !system {
                 follow = follow.on_disabled_hover_text(tl!("This platform does not report the system theme"));
@@ -4542,8 +4566,8 @@ fn theme_menu(app: &mut RustGisApp, ui: &mut Ui) {
                     ui.label(egui::RichText::new(note).color(tokens.text_dim).small());
                 }
             }
-        },
-    );
+        }
+    }
 }
 
 /// Runs a UI command; `run` reports a failure itself.
@@ -4555,16 +4579,19 @@ fn run_notified(app: &mut RustGisApp, id: &str, params: Value) {
 fn scale_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let current = format!("{}%", (app.ui.interface_scale * 100.0).round() as i32);
     let label = format!("{}\n{current}", tl!("Interface Scale"));
-    big_menu(ui, app, "zoom_full", &label, "The size of the menu, the panes and the text drawn in them.", move |ui, app| {
-        for percent in [80, 90, 100, 110, 125, 150, 175, 200] {
-            let factor = percent as f32 / 100.0;
-            let picked = (app.ui.interface_scale - factor).abs() < 0.001;
-            if ui.add(egui::Button::selectable(picked, format!("{percent}%"))).clicked() {
-                run_notified(app, "ui.scale", json!({ "factor": factor }));
-                ui.close();
-            }
+    big_menu(ui, app, "zoom_full", &label, "The size of the menu, the panes and the text drawn in them.", scale_choices);
+}
+
+/// Settings › Interface Scale's choices, in a menu.
+pub(crate) fn scale_choices(ui: &mut Ui, app: &mut RustGisApp) {
+    for percent in [80, 90, 100, 110, 125, 150, 175, 200] {
+        let factor = percent as f32 / 100.0;
+        let picked = (app.ui.interface_scale - factor).abs() < 0.001;
+        if ui.add(egui::Button::selectable(picked, format!("{percent}%"))).clicked() {
+            run_notified(app, "ui.scale", json!({ "factor": factor }));
+            ui.close();
         }
-    });
+    }
 }
 
 /// Settings › Start-up › Start With: the World Atlas sample, an empty project, or (in the
@@ -4650,8 +4677,9 @@ fn start_basemap_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let label = format!("{}\n{current}", tl!("Basemap"));
     big_menu(ui, app, "basemap", &label, "The basemap the map opens with.", move |ui, app| {
         let parsed = style.as_deref().and_then(khgis_styles::parse);
-        let relief = saved.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str) == Some("esri-relief");
-        if ui.add(egui::Button::selectable(relief, tl!("Esri Shaded Relief (fast)"))).clicked() {
+        let relief = saved.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str)
+            == Some(rustgis_engine::sample::DEFAULT_BASEMAP_ID);
+        if ui.add(egui::Button::selectable(relief, tl!("Google Satellite (default)"))).clicked() {
             let _ = app.run("ui.startup", json!({"basemap": "default"}));
             ui.close();
         }
@@ -6239,13 +6267,20 @@ fn other_name(ui: &Ui, l: crate::i18n::Lang) -> &'static str {
 /// chosen. Until one is chosen, a system in mainland China shows China's.
 fn worldview_menu(app: &mut RustGisApp, ui: &mut Ui) {
     use crate::worldviewui::name;
-    use rustgis_engine::sample::{self, Detail, View, Worldview};
+    use rustgis_engine::sample;
     let label = match crate::worldviewui::downloading(app) {
         Some(w) => crate::i18n::fmt("{name} (downloading…)", &[("name", name(w))]),
         None => name(sample::worldview()).to_string(),
     };
     let label = format!("{}\n{label}", tl!("Worldview"));
-    big_menu(ui, app, "globe_view", &label, "Whose borders the sample countries and the basemap outline show.", move |ui, app| {
+    big_menu(ui, app, "globe_view", &label, "Whose borders the sample countries and the basemap outline show.", worldview_choices);
+}
+
+/// Settings › Worldview's choices, in a menu.
+pub(crate) fn worldview_choices(ui: &mut Ui, app: &mut RustGisApp) {
+    use crate::worldviewui::name;
+    use rustgis_engine::sample::{self, Detail, View, Worldview};
+    {
         // Looked up only while the menu is open: `auto` reads the system's time zone and locale.
         let wanted = crate::worldviewui::wanted(app);
         ui.label(egui::RichText::new(tl!("Detail")).small().weak());
@@ -6279,7 +6314,7 @@ fn worldview_menu(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         });
-    });
+    }
 }
 
 /// The interface language picker (Settings › Language).

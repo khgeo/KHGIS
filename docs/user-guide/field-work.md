@@ -28,11 +28,11 @@ and a bar of large buttons under it.
 Under **Layers**, when the screen has room, are **Zoom In**, **Zoom Out** and **Full Extent** (every
 layer, or Cambodia on an empty map).
 
-KHGIS starts on Esri's shaded relief, on the desktop, in the browser and on a phone: a tile
+KHGIS starts on Google Satellite, on the desktop, in the browser and on a phone: a tile
 basemap that pans and zooms quickly. The KHGIS map styles (Standard and the rest) are drawn on the
 device itself, with hill shading and contours, and move more slowly, most of all on a phone. The
-GIS lab's Basemap step has **Fast Basemap: Esri Shaded Relief** to go back to it, and Settings ›
-Start-up › Basemap chooses another to start with.
+GIS lab's Basemap step offers the web basemaps (Esri's shaded relief among them), and Settings ›
+Start-up › Basemap chooses another to start with (**Google Satellite (default)** goes back to it).
 
 Each button opens a sheet that rises over the map. To close it, tap its **×**, swipe down on its
 heading, tap the map above it, or use Android's Back. Pinch the map to zoom. **Use the Desktop

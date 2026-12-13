@@ -3898,3 +3898,82 @@ Measured areas	ផ្ទៃដែលបានវាស់
 Row {row} changed.	បានកែជួរទី {row}។
 Kept in {layer}, row {row}: fill in its name and owner in the table.	បានរក្សាទុកក្នុង {layer} ជួរទី {row}៖ សូមបំពេញឈ្មោះ និងម្ចាស់ក្នុងតារាង។
 Sides: length and bearing	ជ្រុង៖ ប្រវែង និងទិសដៅ (Bearing)
+Google Satellite (default)	Google Satellite (លំនាំដើម)
+Cambodia, Google Satellite, on Cambodia's view	កម្ពុជា Google Satellite លើទិដ្ឋភាពកម្ពុជា
+Add DXF Layer…	បន្ថែមស្រទាប់ DXF…
+Add Page: Blank	បន្ថែមទំព័រ៖ ទទេ
+Add Page: Image…	បន្ថែមទំព័រ៖ រូបភាព…
+Add Page: Map (the current view)	បន្ថែមទំព័រ៖ ផែនទី (ទិដ្ឋភាពបច្ចុប្បន្ន)
+Add Page: Video…	បន្ថែមទំព័រ៖ វីដេអូ…
+Annotate	ចំណារពន្យល់
+Archive (Keep Every Edit)	ប័ណ្ណសារ (រក្សាការកែប្រែទាំងអស់)
+Ask Which Layers to Add	សួរថាត្រូវបន្ថែមស្រទាប់ណា
+Below 1:5,000,000 show everything; beyond it only what matches:	ក្រោម 1:5,000,000 បង្ហាញទាំងអស់ លើសពីនោះបង្ហាញតែអ្វីដែលត្រូវ៖
+Browser View (Project Items in Place of the Map)	ទិដ្ឋភាពកម្មវិធីរុករក (ធាតុគម្រោងជំនួសផែនទី)
+Capture Layout to Clipboard	ចាប់យកប្លង់ផែនទីទៅក្ដារតម្បៀតខ្ទាស់
+Capture Map to Clipboard	ចាប់យកផែនទីទៅក្ដារតម្បៀតខ្ទាស់
+Copy Layer Path	ចម្លងផ្លូវស្រទាប់
+Create Thumbnail (Project, From the View)	បង្កើតរូបតូច (គម្រោង ពីទិដ្ឋភាព)
+Data Design (Subtypes, Relationships)	ការរចនាទិន្នន័យ (ប្រភេទរង ទំនាក់ទំនង)
+Download Datum Grids	ទាញយកក្រឡាដាតុម
+Dynamic Text on the Map	អត្ថបទថាមវន្តលើផែនទី
+Elevation Profile	ប្រវត្តិកម្ពស់
+Environments (Extent, Mask, Cell Size)	បរិស្ថាន (វិសាលភាព របាំង ទំហំក្រឡា)
+Export Animation Frames…	នាំចេញស៊ុមចលនា…
+Export Frames…	នាំចេញស៊ុម…
+First-Person Navigation (W A S D)	ការរុករកមនុស្សទីមួយ (W A S D)
+GPU Rendering (Beta)	ការគូរដោយ GPU (សាកល្បង)
+Go to Bookmark	ទៅចំណាំ
+Import Thumbnail…	នាំចូលរូបតូច…
+Interpolation	ការបំពេញតម្លៃ
+Layout Wizard…	ជំនួយការប្លង់ផែនទី…
+Legend Item: Area	ធាតុពន្យល់សញ្ញា៖ ផ្ទៃ
+Legend Item: Point	ធាតុពន្យល់សញ្ញា៖ ចំណុច
+Legend Item: River	ធាតុពន្យល់សញ្ញា៖ ទន្លេ
+Legend Item: Road	ធាតុពន្យល់សញ្ញា៖ ផ្លូវ
+Legend Item: Track	ធាតុពន្យល់សញ្ញា៖ ផ្លូវលំ
+Link Views (Maps Move Together)	ភ្ជាប់ទិដ្ឋភាព (ផែនទីផ្លាស់ទីជាមួយគ្នា)
+Make a report first (New Report)	បង្កើតរបាយការណ៍ជាមុនសិន (របាយការណ៍ថ្មី)
+Map Thumbnail (From the View)	រូបតូចផែនទី (ពីទិដ្ឋភាព)
+Measurement Units	ឯកតារង្វាស់
+Mobile (Touch) Interface	ចំណុចប្រទាក់ទូរស័ព្ទ (ប៉ះ)
+Move Shared Vertices	ផ្លាស់ទីកំពូលរួម
+Navigator (Compass, Zoom Slider, Pan Pad)	ឧបករណ៍រុករក (ត្រីវិស័យ របារពង្រីក បន្ទះរំកិល)
+New Features' Elevation (Z)	កម្ពស់នៃធាតុថ្មី (Z)
+New Layer From Template	ស្រទាប់ថ្មីពីគំរូ
+New Notebook	សៀវភៅកត់ត្រាថ្មី
+New Presentation	បទបង្ហាញថ្មី
+New Report	របាយការណ៍ថ្មី
+New Style From Layer	រចនាប័ទ្មថ្មីពីស្រទាប់
+New Task From History	ភារកិច្ចថ្មីពីប្រវត្តិ
+New Template (a layout page)	គំរូថ្មី (ទំព័រប្លង់)
+No Fill (Outlines Only)	គ្មានការបំពេញ (តែគែម)
+No relationships (Data Design › Relationships)	គ្មានទំនាក់ទំនង (ការរចនាទិន្នន័យ › ទំនាក់ទំនង)
+Presentations	បទបង្ហាញ
+Raise Drawing Priority	បង្កើនអាទិភាពគូរ
+Raster Analysis	ការវិភាគរ៉ាស្ទ័រ
+Refresh Map Series	ធ្វើឱ្យស៊េរីផែនទីថ្មី
+Reload Data	ផ្ទុកទិន្នន័យឡើងវិញ
+Remove Bookmark	លុបចំណាំ
+Remove Last Keyframe	លុបស៊ុមគន្លឹះចុងក្រោយ
+Report Data	ទិន្នន័យរបាយការណ៍
+Report a Problem…	រាយការណ៍បញ្ហា…
+Reports	របាយការណ៍
+Restore Fill	ស្ដារការបំពេញ
+Sample Data	ទិន្នន័យគំរូ
+Save As Presentation File…	រក្សាទុកជាឯកសារបទបង្ហាញ…
+Save As Report File…	រក្សាទុកជាឯកសាររបាយការណ៍…
+Save As Report Template…	រក្សាទុកជាគំរូរបាយការណ៍…
+Select Related Rows	ជ្រើសជួរដែលពាក់ព័ន្ធ
+Shares (Jobs)	ការចែករំលែក (ការងារ)
+Sharp Tiles on HiDPI Displays	ក្រឡាផែនទីច្បាស់លើអេក្រង់ HiDPI
+Subtypes and Relationships…	ប្រភេទរង និងទំនាក់ទំនង…
+Tasks Pane	ផ្ទាំងភារកិច្ច
+Terrain (Drape Over the Active DEM)	សណ្ឋានដី (គ្របលើ DEM សកម្ម)
+Threads	ខ្សែស្រឡាយ
+Topographic Sheet	ផ្ទាំងផែនទីសណ្ឋានដី
+Trace Edges While Drawing	តាមគែមពេលគូរ
+Transform Selected	បំប្លែងអ្វីដែលបានជ្រើស
+Viewshed and Visibility	តំបន់មើលឃើញ និងភាពមើលឃើញ
+Zoom to the World	ពង្រីកទៅពិភពលោក
+Open Data Portals	វិបផតថលទិន្នន័យបើកចំហ

@@ -364,11 +364,14 @@ fn project_menu(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "export_layer", "Export Layer…", "ui.exportLayer", Value::Null);
         menu_item(ui, app, "bookmark_import", "Import Bookmarks…", "ui.openItem", json!({"kind": "bookmarks"}));
         menu_item(ui, app, "bookmark_export", "Export Bookmarks…", "ui.saveItem", json!({"kind": "bookmarks"}));
+        ui.separator();
+        crate::qgismore::exports(app, ui);
     });
     ui.separator();
     menu_item(ui, app, "new_map", "New Map View", "map.new", Value::Null);
     menu_item(ui, app, "new_layout", "New Print Layout", "layout.new", json!({"template": "blank"}));
     menu_item(ui, app, "new_layout", "Cambodia A4 Map Layout", "khgis.autoLayout", json!({"lang": lang()}));
+    crate::qgismore::project(app, ui);
     ui.separator();
     menu_item(ui, app, "crs", "Properties… (Coordinate System)", "ui.dialog", json!({"name": "coordinateSystem"}));
     menu_item(ui, app, "snapping", "Snapping Options", "edit.snapping", Value::Null);
@@ -416,6 +419,8 @@ fn edit_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "union", "Merge Selected Features", "edit.merge", Value::Null);
     menu_item(ui, app, "split", "Multipart to Singleparts", "edit.explode", Value::Null);
     menu_item(ui, app, "history", "Edit Status", "ui.pane.editing", Value::Null);
+    ui.separator();
+    crate::qgismore::edit(app, ui);
 }
 
 fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
@@ -438,6 +443,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     submenu_row(ui, "bookmark", tl!("Spatial Bookmarks"), |ui| {
         menu_item(ui, app, "bookmark_new", "New Spatial Bookmark…", "ui.dialog", json!({"name": "bookmark"}));
         menu_item(ui, app, "bookmark", "Show Spatial Bookmarks", "ui.pane.bookmarks", Value::Null);
+        crate::qgismore::bookmarks(app, ui);
     });
     submenu_row(ui, "graticule", tl!("Decorations"), |ui| {
         let g = app.session.map().graticule;
@@ -452,6 +458,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "explode_layers", "Layer Explorer (Layers Stacked Apart)", "ui.layerExplorer", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);
+    crate::qgismore::view(app, ui);
     ui.separator();
     submenu_row(ui, "pane", tl!("Panels"), |ui| panels(app, ui));
     submenu_row(ui, "pane", tl!("Toolbars"), |ui| {
@@ -508,6 +515,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         let on = app.ui.right_open.contains(&pane);
         check_item(ui, app, on, label, id, Value::Null);
     }
+    crate::qgismore::panels(app, ui);
 }
 
 fn layer_menu(app: &mut RustGisApp, ui: &mut Ui) {
@@ -523,6 +531,8 @@ fn layer_menu(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "add_database", "Add Database Layer…", "ui.dialog", json!({"name": "addDatabase"}));
         menu_item(ui, app, "raster_layer", "Add Zarr Variable…", "ui.addZarr", Value::Null);
         menu_item(ui, app, "add_folder", "Add Folder…", "ui.addFolder", Value::Null);
+        ui.separator();
+        crate::qgismore::add_layer(app, ui);
     });
     menu_item(ui, app, "cambodia", "Add Cambodia Data…", "ui.dialog", json!({"name": "cambodia"}));
     ui.separator();
@@ -538,6 +548,8 @@ fn layer_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "label", "Labeling", "ui.pane.labeling", Value::Null);
     menu_item(ui, app, "layer_properties", "Layer Properties (Details)", "ui.pane.details", Value::Null);
     menu_item(ui, app, "zoom_layer", "Zoom to Layer", "layer.zoomTo", Value::Null);
+    ui.separator();
+    crate::qgismore::layer(app, ui);
 }
 
 fn settings_menu(app: &mut RustGisApp, ui: &mut Ui) {
@@ -546,7 +558,9 @@ fn settings_menu(app: &mut RustGisApp, ui: &mut Ui) {
         let q = app.ui.qgis_layout;
         check_item(ui, app, q, "QGIS Layout (menus and toolbars)", "ui.interface", json!({"style": "qgis"}));
         check_item(ui, app, !q, "Ribbon Layout", "ui.interface", json!({"style": "ribbon"}));
+        crate::qgismore::interface(app, ui);
     });
+    crate::qgismore::settings(app, ui);
     submenu_row(ui, "globe_lang", tl!("Language"), |ui| {
         let current = app.chosen_lang().code();
         for (code, name) in [("en", "English"), ("km", "ខ្មែរ (Khmer)")] {
@@ -599,7 +613,7 @@ fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
         ui.close();
     }
     if menu_row(ui, "refresh", tl!("Reset to KHGIS Defaults"), "", true)
-        .on_hover_text(tl!("Cambodia, Esri's shaded relief, on Cambodia's view"))
+        .on_hover_text(tl!("Cambodia, Google Satellite, on Cambodia's view"))
         .clicked()
     {
         run(app, json!({"project": "sample", "extent": crate::CAMBODIA_VIEW, "basemap": "default"}));
@@ -625,8 +639,9 @@ fn startup_menu(app: &mut RustGisApp, ui: &mut Ui) {
     let basemap = app.ui.start_basemap.clone();
     let style_now = basemap.as_ref().and_then(|b| b.get("style")).and_then(Value::as_str).and_then(khgis_styles::parse);
     submenu_row(ui, "basemap", tl!("Basemap"), |ui| {
-        let relief = basemap.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str) == Some("esri-relief");
-        if menu_row(ui, if relief { "single" } else { "" }, tl!("Esri Shaded Relief (fast)"), "", true).clicked() {
+        let relief = basemap.as_ref().and_then(|b| b.get("tiles")).and_then(|t| t.get("id")).and_then(Value::as_str)
+            == Some(rustgis_engine::sample::DEFAULT_BASEMAP_ID);
+        if menu_row(ui, if relief { "single" } else { "" }, tl!("Google Satellite (default)"), "", true).clicked() {
             run(app, json!({"basemap": "default"}));
             ui.close();
         }
@@ -748,7 +763,7 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
     if raster {
         menu_item(ui, app, "satellite", "LEE RS Lab…", "ui.pane.rslab", Value::Null);
         menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)…", "ui.pane.geeLulc", Value::Null);
-        ui.separator();
+        crate::qgismore::raster(app, ui);
     } else {
         menu_item(ui, app, "site_planner", "Site Planner: Land Lots and Car Parks…", "ui.pane.sitePlanner", Value::Null);
         ui.separator();
@@ -806,6 +821,7 @@ fn web_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "osm", "OpenStreetMap…", "ui.dialog", json!({"name": "osm"}));
     menu_item(ui, app, "boundaries", "Administrative Boundaries…", "ui.dialog", json!({"name": "boundaries"}));
     menu_item(ui, app, "directions", "Directions", "ui.pane.directions", Value::Null);
+    submenu_row(ui, "web_data", tl!("Open Data Portals"), |ui| crate::ribbon::web_data_menu(ui, app));
     menu_item(ui, app, "share", "Share…", "ui.share", Value::Null);
 }
 
@@ -814,6 +830,7 @@ fn processing_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "toolbox", "Toolbox", "ui.pane.geoprocessing", Value::Null);
     menu_item(ui, app, "modelbuilder", "Graphical Modeler…", "ui.modelBuilder", Value::Null);
     menu_item(ui, app, "history", "History…", "ui.pane.history", Value::Null);
+    crate::qgismore::processing(app, ui);
     menu_item(ui, app, "python", "Scripts", "ui.pane.script", Value::Null);
     menu_item(ui, app, "run", "Tasks", "ui.pane.tasks", Value::Null);
     ui.separator();
@@ -915,6 +932,7 @@ fn help_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "help", "User Guide", "ui.learn", Value::Null);
     menu_item(ui, app, "command", "Keyboard Shortcuts", "ui.shortcuts", Value::Null);
     menu_item(ui, app, "message_log", "Log Messages", "ui.pane.diagnosticLog", Value::Null);
+    crate::qgismore::help(app, ui);
     #[cfg(not(target_arch = "wasm32"))]
     menu_item(ui, app, "check_updates", "Check for Updates…", "ui.checkUpdate", Value::Null);
     ui.separator();

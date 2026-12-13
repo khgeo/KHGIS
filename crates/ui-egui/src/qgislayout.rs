@@ -137,6 +137,10 @@ fn layout_menu(app: &mut RustGisApp, ui: &mut Ui) {
     menu_item(ui, app, "export", "Export as PDF…", "ui.exportLayout", json!({"format": "pdf"}));
     menu_item(ui, app, "print", "Print…", "ui.printLayout", Value::Null);
     menu_item(ui, app, "save_layout", "Save Layout File…", "ui.saveLayout", Value::Null);
+    menu_item(ui, app, "open", "Import Layout…", "ui.importLayout", Value::Null);
+    if let Some(li) = app.session.active_layout {
+        crate::qgismore::layout_extras(app, ui, li);
+    }
     ui.separator();
     menu_item(ui, app, "close", "Close Layout (Back to Map)", "layout.close", Value::Null);
 }
@@ -238,6 +242,9 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     menu_item(ui, app, "picture", "Add Picture…", "ui.layoutPicture", Value::Null);
+    if let Some(li) = app.session.active_layout {
+        crate::qgismore::layout_topographic(app, ui, li);
+    }
     if menu_row(ui, "explode_layers", tl!("Add Exploded Layers"), "", true).clicked() {
         if let Some(li) = app.session.active_layout
             && let Err(e) = app.run("layout.addExploded", json!({"layout": li}))

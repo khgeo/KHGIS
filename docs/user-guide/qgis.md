@@ -22,7 +22,7 @@ installed QGIS plugin that adds Processing algorithms — on KHGIS's layers.
 | Project, Edit, View, Layer, Settings, Plugins, Vector, Raster, Web, Processing, Help menus | the same menus, plus **Cambodia** (load a province or district, one-click workflows, A4 map) |
 | Project, Map Navigation, Attributes, Digitizing, Data Source Manager and Plugins toolbars | the same toolbars, moved as in QGIS: drag a toolbar by its grip (the dots at its start) between two others, onto another row, or above or below the rows for a row of its own. A row too long for the window goes on over another line, so no button is hidden. Right-click the toolbars (or **View › Toolbars**) to show or hide each, or **Reset Toolbar Positions**. KHGIS remembers where they are |
 | Browser and Layers panels | docked on the left; drag the bar between panels to resize. The Layers panel has QGIS's toolbar: Layer Styling, Add Group (with the layers picked), Add Layer, Attribute Table, Expand All, Collapse All and **Remove Layer** |
-| Basemap | the **Basemap** row at the bottom of the Layers panel: click it to switch between Esri Shaded Relief (the default), Esri World Imagery, Esri World Topographic, Esri Light Gray Canvas, OpenStreetMap and the basemaps KHGIS draws without internet |
+| Basemap | the **Basemap** row at the bottom of the Layers panel: click it to switch between Google Satellite (the default), the other Google maps, Esri Shaded Relief, Esri World Imagery, Esri World Topographic, Esri Light Gray Canvas, OpenStreetMap and the basemaps KHGIS draws without internet |
 | Status bar: Coordinate, Scale, Rotation, CRS | the same, in that order: the pointer's coordinates (click to change their format), the scale (type one or pick it), the rotation in degrees, and the coordinate system (click to change it) |
 | Dock panels: drag a panel's title to tab it with another, stack it, or move it to the other side | the same: drag a panel's tab onto another panel's tabs or middle to tab them, onto its top or bottom edge to stack, or to the window's left or right edge; right-click a tab to move it without dragging. KHGIS remembers the arrangement |
 | Processing Toolbox | the Tools pane on the right (**Processing › Toolbox**) |
@@ -31,7 +31,19 @@ installed QGIS plugin that adds Processing algorithms — on KHGIS's layers.
 | Feature Attributes form after digitizing | the same: finishing a point, line or polygon (double-click, right-click or Enter) opens a form with a box for each field; **OK** adds the feature with its values (one step to undo), **Cancel** leaves it out. A text field's **▾** lists the values it already has (the classes of a training layer). **Remember the last values** fills the form with the last ones; **Settings › Suppress Attribute Form After Feature Creation** turns the form off |
 | Print Layout window | opening a layout swaps in the layout's own menus (Layout, Edit, View, Add Item, Atlas), QGIS's Layout, Navigation and Actions toolbars along the top, the **Toolbox** down the left (Select/Move Item, Move Item Content, then each item to add) and **Items** over **Item Properties** on the right; **← Back to Map** returns |
 
-Every menu entry and toolbar button runs a KHGIS command, so nothing is lost from the ribbon.
+Every menu entry and toolbar button runs a KHGIS command, and the ribbon's tools are in the menus
+too: **Project** (Publication Layout, Layout Wizard, Import Layout, Reports, Presentations, New
+Notebook, Thumbnail; Import/Export adds Capture Map to Clipboard and the report, presentation and
+animation exports), **Edit** (Transform Selected, Move Shared Vertices, Trace Edges, new features'
+elevation, Dynamic Text), **View** (Navigation, Display, Animation, Browser View, Layer Explorer,
+more Panels, bookmarks to go to or remove), **Layer** (DXF, Sample Data, New Layer From Template,
+Copy Layer Path, Reload Data, Drawing, Display Filters, Styles, Data), **Raster** (Raster Analysis,
+Rotation, Export Raster), **Web** (Open Data Portals), **Processing** (Environments, Tasks,
+Workflow Manager), **Settings** (Measurement Units, Theme, Interface Scale, Threads, Autosave,
+Datum Grids, Sharp Tiles, the Mobile interface) and **Help** (Command Search, Diagnostic Monitor,
+Report a Problem). The layout designer's **Add Item** has the Topographic Sheet (margin,
+declination, sheet index, legend items) and Exploded Layers; its **Layout** menu Capture Layout to
+Clipboard and Refresh Map Series.
 **View › Toolbars › Ribbon** shows the ribbon below the toolbars at any time.
 
 The **ខ្មែរ | EN** switch at the top right changes the interface language in one click.
