@@ -91,6 +91,7 @@ pub mod phonegee;
 pub mod phonegis;
 pub mod phonegps;
 pub mod phonelabs;
+pub mod phonereport;
 pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
 mod geelulc;

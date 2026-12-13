@@ -561,7 +561,7 @@ fn seasons_build(app: &mut RustGisApp) {
 // ------------------------------------------------------------------------------------ report
 
 /// A table as CSV text: a header and rows.
-fn csv(header: &[&str], rows: &[Vec<String>]) -> String {
+pub(crate) fn csv(header: &[&str], rows: &[Vec<String>]) -> String {
     let q = |s: &str| if s.contains([',', '"', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() };
     let mut out = header.join(",");
     for r in rows {
@@ -572,7 +572,7 @@ fn csv(header: &[&str], rows: &[Vec<String>]) -> String {
 }
 
 /// A table the layout's table and chart can read: a layer (its rows put at `at`, the layer hidden).
-fn add_table(app: &mut RustGisApp, name: &str, text: String, at: (f64, f64)) -> Result<(), String> {
+pub(crate) fn add_table(app: &mut RustGisApp, name: &str, text: String, at: (f64, f64)) -> Result<(), String> {
     if app.session.map().layer_by_name(name).is_some() {
         let _ = app.run("layer.remove", json!({"layer": name}));
     }

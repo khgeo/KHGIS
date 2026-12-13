@@ -557,6 +557,15 @@ fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
     crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Rs);
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
+    if classified && big(ui, tl!("＋ Add Class Areas to Report"), false, true) {
+        match class_areas_item(app, &class_map) {
+            Ok(item) => match crate::phonereport::add(app, item) {
+                Ok(line) => rslab::say(app, true, line),
+                Err(e) => rslab::say(app, false, e),
+            },
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
     ui.add_space(6.0);
     if big(ui, tl!("PDF Report"), false, classified) {
         crate::rstools::report(app);
@@ -605,4 +614,41 @@ mod tests {
         assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
         assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
     }
+}
+
+/// The class map's areas (a chart and figures) and its accuracy, with the map, as a report item.
+fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phonereport::Item, String> {
+    let v = app.run("raster.classAreas", json!({"layer": class_map}))?;
+    let rows: Vec<Value> = v["classes"].as_array().cloned().unwrap_or_default();
+    let total: f64 = rows.iter().filter_map(|c| c["hectares"].as_f64()).sum();
+    let mut figures = Vec::new();
+    let (mut labels, mut values) = (Vec::new(), Vec::new());
+    for c in &rows {
+        let name = c["class"].as_str().unwrap_or_default().to_string();
+        let ha = c["hectares"].as_f64().unwrap_or(0.0);
+        let pct = if total > 0.0 { ha / total * 100.0 } else { 0.0 };
+        figures.push((name.clone(), format!("{ha:.1} ha ({pct:.1}%)")));
+        labels.push(name);
+        values.push((ha * 10.0).round() / 10.0);
+    }
+    if let Some(a) = app.ui.rslab.results.iter().find(|r| r.0 == "accuracy").map(|r| r.1.clone()) {
+        figures.push((tl!("Overall accuracy").to_string(), format!("{:.1}%", a["overall"].as_f64().unwrap_or(0.0) * 100.0)));
+        figures.push((tl!("Kappa").to_string(), format!("{:.3}", a["kappa"].as_f64().unwrap_or(0.0))));
+    }
+    let (picture, size) = crate::phonereport::picture(app)?;
+    let place = rslab::area(app).map(|a| a.place).unwrap_or_default();
+    let title = if place.is_empty() {
+        tl!("Land cover classes").to_string()
+    } else {
+        crate::i18n::fmt("Land cover of {place}", &[("place", &place)])
+    };
+    Ok(crate::phonereport::Item {
+        lab: "RS".into(),
+        title,
+        picture: Some(picture),
+        size,
+        figures,
+        chart: Some(crate::phonereport::Chart { title: tl!("Area of each class (ha)").to_string(), labels, values, unit: "ha".into() }),
+        ..Default::default()
+    })
 }

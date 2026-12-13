@@ -20,7 +20,8 @@ pub(crate) const TALL: f32 = 44.0;
 
 /// The courses: id (for `?lab=`) and chip label.
 /// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
-pub const COURSES: [(&str, &str); 4] = [("gis", "GIS"), ("gps", "GPS"), ("rs", "RS"), ("gee", "GEE")];
+/// Report gathers every lab's results into one PDF ([`crate::phonereport`]).
+pub const COURSES: [(&str, &str); 5] = [("gis", "GIS"), ("gps", "GPS"), ("rs", "RS"), ("gee", "GEE"), ("report", "Report")];
 
 /// The labs' choices and steps; `course` indexes [`COURSES`].
 #[derive(Default)]
@@ -30,6 +31,9 @@ pub struct State {
     pub gis: crate::phonegis::State,
     pub gee: crate::phonegee::State,
     pub gps: crate::phonegps::State,
+    pub report: crate::phonereport::State,
+    /// The study area's chooser is open in the bar above the labs.
+    pub area_open: bool,
     /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
     pub open_capture: bool,
     /// Each course's project while another course is open, with its file: switching courses
@@ -179,13 +183,84 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     if let Some(i) = chips(ui, &labels, app.ui.phone.course, true) {
         switch_course(app, i);
     }
+    let course = COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0);
+    area_bar(app, ui, course);
     ui.separator();
-    match COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0) {
+    match course {
         "gps" => crate::phonegps::sheet(app, ui),
         "rs" => crate::rslabphone::sheet(app, ui),
         "gee" => crate::phonegee::sheet(app, ui),
+        "report" => crate::phonereport::sheet(app, ui),
         _ => crate::phonegis::sheet(app, ui),
     }
+}
+
+/// The one study area of every lab: its name, and Change (the chooser) and Show on the map. RS
+/// Lab and GEE choose it in their first step too; it is the same area.
+fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
+    let area = crate::rslab::area(app);
+    ui.horizontal_wrapped(|ui| {
+        let name = match &area {
+            Ok(a) if !a.place.is_empty() => a.place.clone(),
+            Ok(_) => tl!("set").to_string(),
+            Err(_) => tl!("not chosen").to_string(),
+        };
+        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(14.0).strong());
+        let open = app.ui.phone.area_open;
+        if ui.add(egui::Button::new(if open { tl!("Done") } else { tl!("Change") }).selected(open)).clicked() {
+            app.ui.phone.area_open = !open;
+        }
+        if area.is_ok() && course != "report" && ui.button(tl!("Show on the Map")).clicked() {
+            crate::rslab::add_area_to_map(app);
+            if let Ok(a) = &area {
+                let _ = app.run("map.zoomToExtent", json!({"extent": a.bbox}));
+            }
+            app.map.invalidate();
+        }
+    });
+    if app.ui.phone.area_open {
+        crate::rslab::area_choice(app, ui);
+        note(ui, tl!("Every lab uses this area: RS Lab's image, GEE's labs, the GPS lab's map, the layouts' titles and the report."));
+    }
+}
+
+/// The index of a course by its id.
+pub(crate) fn course_index(id: &str) -> Option<usize> {
+    COURSES.iter().position(|c| c.0 == id)
+}
+
+/// A copy of a layer of course `id`'s project (the open one's when it is open), by name.
+pub(crate) fn course_layer(app: &RustGisApp, id: &str, name: &str) -> Option<rustgis_engine::map::Layer> {
+    let i = course_index(id)?;
+    if i == app.ui.phone.course {
+        return app.session.map().layer_by_name(name).cloned();
+    }
+    let (project, _) = app.ui.phone.projects.get(i)?.as_ref()?;
+    project.map().layer_by_name(name).cloned()
+}
+
+/// Brings course `id`'s layer `name` into the open project, under a name no layer has: that name.
+pub(crate) fn bring_layer(app: &mut RustGisApp, id: &str, name: &str) -> Result<String, String> {
+    let mut layer = course_layer(app, id, name).ok_or_else(|| crate::i18n::fmt("No layer {name} in that lab.", &[("name", name)]))?;
+    let fresh = crate::rslab::fresh(app, name);
+    layer.name = fresh.clone();
+    app.session.map_mut().add_layer(layer);
+    app.map.invalidate();
+    Ok(fresh)
+}
+
+/// Opens course `to`'s lab with a copy of the open project's layer `name` on its map: its name
+/// there.
+pub(crate) fn carry_layer(app: &mut RustGisApp, to: &str, name: &str) -> Result<String, String> {
+    let mut layer =
+        app.session.map().layer_by_name(name).cloned().ok_or_else(|| crate::i18n::fmt("No layer {name}.", &[("name", name)]))?;
+    let i = course_index(to).ok_or("no such lab")?;
+    switch_course(app, i);
+    let fresh = crate::rslab::fresh(app, name);
+    layer.name = fresh.clone();
+    app.session.map_mut().add_layer(layer);
+    app.map.invalidate();
+    Ok(fresh)
 }
 
 // ------------------------------------------------------------------ shared widgets
@@ -970,6 +1045,29 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     }
     // GEE has no Save step: its layout saves here.
     layout_buttons(app, ui, lab == LayoutLab::Gee);
+    if crate::phonereport::button(ui) {
+        let title = app.ui.phone.carto.title.clone();
+        let name = match lab {
+            LayoutLab::Gis => "GIS",
+            LayoutLab::Rs => "RS",
+            LayoutLab::Gee => "GEE",
+        };
+        let said = crate::phonereport::add_picture(app, name, &title);
+        match said {
+            Ok(line) => layout_say(app, lab, true, line),
+            Err(e) => layout_say(app, lab, false, e),
+        }
+    }
+    note(ui, tl!("＋ Add to Report keeps the layout (or the map) as a picture for the report in Report."));
+}
+
+/// A line in the log of the lab the Map Layout page is shown in.
+fn layout_say(app: &mut RustGisApp, lab: LayoutLab, ok: bool, line: String) {
+    match lab {
+        LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
+        LayoutLab::Rs => crate::rslab::say(app, ok, line),
+        LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
+    }
 }
 
 /// The grid the labs' layouts are made with ("grid" of `layout.publication` and
@@ -1086,11 +1184,7 @@ pub fn make_layout_in(app: &mut RustGisApp, lab: LayoutLab) {
         Err(e) => vec![(false, e)],
     };
     for (ok, line) in said {
-        match lab {
-            LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
-            LayoutLab::Rs => crate::rslab::say(app, ok, line),
-            LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
-        }
+        layout_say(app, lab, ok, line);
     }
 }
 

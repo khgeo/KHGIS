@@ -57,6 +57,8 @@ pub struct State {
     pub goto_text: String,
     pub per_class: f64,
     pub vrow: Option<usize>,
+    /// The last accuracy report (raster.accuracy's answer), for the report.
+    pub accuracy: Option<serde_json::Value>,
     pub log: Vec<(bool, String)>,
 }
 
@@ -83,6 +85,7 @@ impl Default for State {
             goto_text: String::new(),
             per_class: 10.0,
             vrow: None,
+            accuracy: None,
             log: Vec::new(),
         }
     }
@@ -643,6 +646,18 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
     let has_map = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
     if !has_map {
         note(ui, tl!("First make a class map in the RS lab (4 Classify), or with Land cover in GEE downloaded as a GeoTIFF."));
+        // The class map made in RS Lab, brought here to check in the field.
+        if !class_map.is_empty()
+            && crate::phonelabs::course_layer(app, "rs", &class_map).is_some()
+            && big(ui, tl!("Bring the Class Map from RS Lab"), true, true)
+        {
+            match crate::phonelabs::bring_layer(app, "rs", &class_map) {
+                Ok(name) => {
+                    app.ui.phone.gps.log.push((true, crate::i18n::fmt("{name} is on the map.", &[("name", &name)])));
+                }
+                Err(e) => app.ui.phone.gps.log.push((false, e)),
+            }
+        }
     }
     let rows = validation_rows(app);
     if rows.is_empty() {
@@ -754,7 +769,29 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
                     ],
                 );
                 app.ui.phone.gps.log.push((true, line));
+                app.ui.phone.gps.accuracy = Some(v);
             }
+        }
+        if let Some(v) = app.ui.phone.gps.accuracy.clone()
+            && crate::phonereport::button(ui)
+        {
+            let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
+            let figures = vec![
+                (tl!("Overall accuracy").to_string(), pct("overall")),
+                (tl!("Kappa").to_string(), format!("{:.3}", v["kappa"].as_f64().unwrap_or(0.0))),
+                (tl!("Field points").to_string(), v["samples"].to_string()),
+            ];
+            let item = crate::phonereport::Item {
+                lab: "GPS".into(),
+                title: tl!("Accuracy of the class map, checked in the field").to_string(),
+                figures,
+                ..Default::default()
+            };
+            let said = crate::phonereport::add(app, item);
+            app.ui.phone.gps.log.push(match said {
+                Ok(s) => (true, s),
+                Err(e) => (false, e),
+            });
         }
     }
 }
