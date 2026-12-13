@@ -508,6 +508,7 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
             Err(e) => (false, e),
         });
     }
+    crate::phonelabs::qgis_buttons(app, ui, |app| &mut app.ui.phone.gee.log);
     // A downloaded image, classified in RS Lab.
     let files: Vec<String> = app.ui.phone.gee.files.iter().filter(|f| crate::rslab::layer_ready(app, f)).cloned().collect();
     for f in files {

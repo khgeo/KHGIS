@@ -45,8 +45,9 @@ const CACHED = new Set(SHELL.concat(EXTRA).map(urlOf));
 // The basemap tiles kept for offline use, by the page; not named with PREFIX, so a new deploy
 // keeps them. Must match OFFLINE_TILES in src/web.rs.
 const TILES = "khgis-offline-tiles";
-// A tile's address: …/z/x/y or …/z/y/x, with an image or tile extension or none.
-const TILE = /\/\d{1,2}\/\d+\/\d+(\.(png|jpe?g|webp|pbf|mvt))?(\?|$)/;
+// A tile's address: …/z/x/y or …/z/y/x, with an image or tile extension or none; or x, y and z
+// in its query (Google's).
+const TILE = /\/\d{1,2}\/\d+\/\d+(\.(png|jpe?g|webp|pbf|mvt))?(\?|$)|[?&]x=\d+&y=\d+&z=\d+/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

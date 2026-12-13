@@ -66,8 +66,9 @@ impl Default for State {
         State {
             province: String::new(),
             district: String::new(),
-            themes: vec![true, true, true, true, true, false, false],
-            dem: true,
+            // Nothing ticked: the user chooses what to download.
+            themes: vec![false; THEMES.len()],
+            dem: false,
             queue: Vec::new(),
             waiting: None,
             server: 0,
@@ -248,25 +249,93 @@ pub fn load(app: &mut RustGisApp) -> Result<(), String> {
         None => (p.0.clone(), p.1.clone(), p.3.clone()),
     };
     let area_name = if khmer() && !km.is_empty() { km.clone() } else { en.clone() };
+    let subs = if unit.is_none() {
+        let n = if khmer() { "ស្រុក/ខណ្ឌ" } else { "Districts" };
+        Some((n.to_string(), districts(&p.0).into_iter().map(|d| d.3).collect()))
+    } else {
+        None
+    };
+    load_unit(app, &area_name, feature, subs)
+}
+
+/// The phone labs' load: the study area they share (the country, a province, a district or a
+/// commune, or a box), with the units inside it, then the data ticked.
+pub fn load_study_area(app: &mut RustGisApp) -> Result<(), String> {
+    let a = crate::rslab::area(app)?;
+    let st = &app.ui.rslab;
+    let feature = a.shape.clone().unwrap_or_else(|| {
+        let [w, s, e, n] = a.bbox;
+        json!({"type": "Feature", "properties": {"name": a.short}, "geometry": {"type": "Polygon", "coordinates": [[[w, s], [e, s], [e, n], [w, n], [w, s]]]}})
+    });
+    let km = khmer();
+    let subs: Option<(String, Vec<Value>)> = match st.area_kind {
+        4 => Some((if km { "ខេត្ត/រាជធានី" } else { "Provinces" }.to_string(), provinces().into_iter().map(|p| p.3).collect())),
+        0 if st.district.is_empty() => {
+            Some((if km { "ស្រុក/ខណ្ឌ" } else { "Districts" }.to_string(), districts(&st.province).into_iter().map(|d| d.3).collect()))
+        }
+        0 if st.commune.is_empty() => Some((
+            if km { "ឃុំ/សង្កាត់" } else { "Communes" }.to_string(),
+            communes(&st.province, &st.district).into_iter().map(|c| c.3).collect(),
+        )),
+        _ => None,
+    };
+    let name = if a.place.is_empty() { a.short.clone() } else { a.place.clone() };
+    load_unit(app, &name, feature, subs)
+}
+
+/// Most km² the buildings are downloaded for: a province's buildings are too many for a phone,
+/// and for the Overpass servers.
+const MAX_BUILDINGS_KM2: f64 = 1500.0;
+
+/// Most km² OpenStreetMap's features are downloaded for: the largest province (Mondulkiri, some
+/// 14,700 km² in its box's terms, more) and not the whole country.
+const MAX_OSM_KM2: f64 = 40_000.0;
+
+/// Loads an area: its boundary, the units inside it (a layer named `subs.0`), then the data ticked.
+fn load_unit(app: &mut RustGisApp, area_name: &str, feature: Value, subs: Option<(String, Vec<Value>)>) -> Result<(), String> {
+    let area_name = area_name.to_string();
     let b = bbox(&feature).ok_or("the area has no shape")?;
-    // The area, then its districts (for a province).
     let fc = json!({"type": "FeatureCollection", "features": [feature]});
     add_geojson(app, &area_name, &fc)?;
     let _ = app.run("layer.noFill", json!({"layer": area_name}));
     let _ = app.run("layer.outline", json!({"layer": area_name, "color": "#22D3EE", "width": 2.2}));
-    if unit.is_none() {
-        let ds: Vec<Value> = districts(&p.0).into_iter().map(|d| d.3).collect();
-        let n = if khmer() { format!("ស្រុក/ខណ្ឌ · {area_name}") } else { format!("Districts · {area_name}") };
-        let fc = json!({"type": "FeatureCollection", "features": ds});
+    if let Some((kind, units)) = subs.filter(|s| !s.1.is_empty()) {
+        let n = format!("{kind} · {area_name}");
+        let fc = json!({"type": "FeatureCollection", "features": units});
         if add_geojson(app, &n, &fc).is_ok() {
             let _ = app.run("layer.noFill", json!({"layer": n}));
             let _ = app.run("layer.outline", json!({"layer": n, "color": "#CFFAFE88", "width": 0.8}));
+            let _ = app.run("labels.field", json!({"layer": n, "field": if khmer() { "name_km" } else { "name" }}));
+            let _ = app.run("labels.enable", json!({"layer": n, "on": true}));
         }
     }
     let _ = app.run("layer.zoomTo", json!({"layer": area_name}));
+    let km2 = crate::rstools::bbox_km2(b);
     let st = &mut app.ui.khdata;
     st.log = vec![(true, crate::i18n::fmt("Added {name}", &[("name", &area_name)]))];
     st.queue = (0..THEMES.len()).filter(|i| st.themes.get(*i).copied().unwrap_or(false)).collect();
+    // OpenStreetMap's features for the whole country are too many for one request.
+    if km2 > MAX_OSM_KM2 && !st.queue.is_empty() {
+        st.queue.clear();
+        st.log.push((
+            false,
+            tl!("OpenStreetMap data loads for a province or smaller: choose one for roads, water, schools and the rest.").to_string(),
+        ));
+    }
+    // Buildings only for a district or smaller: a province has hundreds of thousands.
+    if km2 > MAX_BUILDINGS_KM2
+        && let Some(i) = THEMES.iter().position(|t| t.0 == "buildings")
+        && st.queue.contains(&i)
+    {
+        st.queue.retain(|q| *q != i);
+        st.log.push((
+            false,
+            crate::i18n::fmt(
+                "Buildings: the area is {n} km², too large (up to 1,500 km², a district): choose a district or commune for them.",
+                &[("n", &format!("{km2:.0}"))],
+            ),
+        ));
+    }
     st.area = Some((area_name.clone(), b));
     if st.dem {
         // AWS serves the Copernicus tiles without the header a browser needs before it will let
@@ -541,6 +610,59 @@ fn built_in(app: &mut RustGisApp, ui: &mut Ui) {
     );
 }
 
+/// The phone labs' data: the study area they share (chosen above the labs, or here), then the data
+/// to load for it, none ticked until the user ticks it.
+pub fn phone_pane(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    crate::rslab::area_choice(app, ui);
+    let area = crate::rslab::area(app);
+    match &area {
+        Ok(a) if !a.place.is_empty() => {
+            ui.label(egui::RichText::new(format!("✓ {}", a.place)).color(t.text_dim));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            ui.label(egui::RichText::new(e).color(t.text_dim));
+        }
+    }
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(tl!("Data to load")).strong());
+    ui.label(
+        egui::RichText::new(tl!("The boundary and the units inside it always load; tick what else you need.")).small().color(t.text_dim),
+    );
+    for (i, (_, en, km, _)) in THEMES.iter().enumerate() {
+        let text = if khmer() { km.to_string() } else { en.to_string() };
+        if let Some(on) = app.ui.khdata.themes.get_mut(i) {
+            ui.checkbox(on, text);
+        }
+    }
+    ui.checkbox(&mut app.ui.khdata.dem, tl!("Elevation (Copernicus 30 m)"));
+    let busy = app.ui.khdata.waiting.is_some() || app.ui.khdata.area.is_some();
+    if crate::phonelabs::big(ui, tl!("Load Data"), true, !busy && area.is_ok())
+        && let Err(e) = load_study_area(app)
+    {
+        app.ui.khdata.log.push((false, e));
+    }
+    if busy {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            let left = app.ui.khdata.queue.len() + usize::from(app.ui.khdata.waiting.is_some());
+            ui.label(crate::i18n::fmt("Downloading… {n} left", &[("n", &left.to_string())]));
+        });
+    }
+    for (ok, line) in &app.ui.khdata.log {
+        ui.label(egui::RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).color(if *ok { t.text_dim } else { t.red }));
+    }
+    built_in(app, ui);
+    ui.label(
+        egui::RichText::new(tl!(
+            "Sources: Cambodia's official administrative boundaries of 2024 (bundled) and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others)."
+        ))
+        .small()
+        .color(t.text_dim),
+    );
+}
+
 /// The pane.
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
@@ -563,14 +685,14 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     });
     let ds = districts(&app.ui.khdata.province);
     let whole = tl!("Whole province").to_string();
-    let current = if app.ui.khdata.district.is_empty() { whole.clone() } else { app.ui.khdata.district.clone() };
+    let current = ds.iter().find(|d| d.0 == app.ui.khdata.district).map(|d| label(&d.0, &d.1)).unwrap_or_else(|| whole.clone());
     ui.add_enabled_ui(!ds.is_empty(), |ui| {
         egui::ComboBox::from_label(tl!("District")).selected_text(current).width(220.0).show_ui(ui, |ui| {
             if ui.selectable_label(app.ui.khdata.district.is_empty(), &whole).clicked() {
                 app.ui.khdata.district.clear();
             }
             for d in &ds {
-                if ui.selectable_label(app.ui.khdata.district == d.0, &d.0).clicked() {
+                if ui.selectable_label(app.ui.khdata.district == d.0, label(&d.0, &d.1)).clicked() {
                     app.ui.khdata.district = d.0.clone();
                 }
             }
@@ -609,9 +731,9 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     ui.add_space(6.0);
     ui.label(
         egui::RichText::new(if cfg!(target_arch = "wasm32") {
-            tl!("Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).")
+            tl!("Sources: Cambodia's official administrative boundaries of 2024 (bundled) and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).")
         } else {
-            tl!("Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA).")
+            tl!("Sources: Cambodia's official administrative boundaries of 2024 (bundled) and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA).")
         })
             .small()
             .color(t.text_dim),
@@ -621,6 +743,25 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The phone labs load the study area with the units inside it, and nothing else unless ticked:
+    /// the country with its provinces, a district with its communes.
+    #[test]
+    fn the_study_area_loads_with_its_units_and_nothing_ticked() {
+        let mut app = RustGisApp::with_sample();
+        assert!(app.ui.khdata.themes.iter().all(|t| !t) && !app.ui.khdata.dem, "nothing ticked at first");
+        app.ui.rslab.area_kind = 4;
+        load_study_area(&mut app).unwrap();
+        assert!(app.session.map().layers.iter().any(|l| l.name.starts_with("Provinces · ") && l.dataset.features.len() == 25));
+        let d = districts("Kandal").into_iter().next().unwrap();
+        app.ui.rslab.area_kind = 0;
+        app.ui.rslab.province = "Kandal".into();
+        app.ui.rslab.district = d.0.clone();
+        load_study_area(&mut app).unwrap();
+        let communes = app.session.map().layers.iter().find(|l| l.name.starts_with("Communes · ")).map(|l| l.dataset.features.len());
+        assert!(communes.is_some_and(|n| n > 3), "{communes:?}");
+        assert!(app.ui.khdata.area.is_none() && app.ui.khdata.waiting.is_none(), "nothing to download");
+    }
 
     #[test]
     fn terrain_tiles_cover_the_box_in_at_most_nine() {
