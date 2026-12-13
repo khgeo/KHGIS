@@ -1559,6 +1559,7 @@ fn services(
         })),
         open_options: None,
         download: Some(Box::new(|name: &str, bytes: std::sync::Arc<Vec<u8>>| download(name, &bytes))),
+        share_file: Some(Box::new(|name: &str, bytes: std::sync::Arc<Vec<u8>>| share_file(name, &bytes))),
         cache_tiles: Some(Box::new(move |urls, slot| {
             let ctx = tiles_ctx.clone();
             wasm_bindgen_futures::spawn_local(async move {
@@ -1595,6 +1596,24 @@ fn services(
 }
 
 /// Saves bytes through a temporary `<a download>` link.
+/// Offers a file to the phone's share sheet (`navigator.share`): refused where the browser can't
+/// share files, so the caller downloads it instead.
+fn share_file(name: &str, bytes: &[u8]) -> Result<(), String> {
+    let data = js_sys::Uint8Array::from(bytes);
+    let mime = if name.ends_with(".pdf") { "application/pdf" } else { "image/png" };
+    let f = js_sys::Function::new_with_args(
+        "data, name, mime",
+        "const file = new File([data], name, { type: mime });
+         if (!navigator.canShare || !navigator.canShare({ files: [file] })) return false;
+         navigator.share({ files: [file], title: name }).catch(() => {});
+         return true;",
+    );
+    let shared = f
+        .call3(&wasm_bindgen::JsValue::NULL, &data, &wasm_bindgen::JsValue::from_str(name), &wasm_bindgen::JsValue::from_str(mime))
+        .map_err(|e| format!("{e:?}"))?;
+    if shared.as_bool() == Some(true) { Ok(()) } else { Err("this browser can't share files".into()) }
+}
+
 /// The browser cache the phone labs keep basemap tiles in for offline use; `sw.js` answers tiles
 /// from it when the network fails (its TILES).
 const OFFLINE_TILES: &str = "khgis-offline-tiles";

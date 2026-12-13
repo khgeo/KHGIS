@@ -817,15 +817,27 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
                 app.ui.phone.gps.accuracy = Some(v);
             }
         }
+        if let Some(v) = app.ui.phone.gps.accuracy.clone() {
+            let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
+            egui::Grid::new("gps_accuracy").striped(true).num_columns(2).show(ui, |ui| {
+                for (l, val) in accuracy_figures(&v, &pct) {
+                    ui.label(RichText::new(l).size(13.0));
+                    ui.label(RichText::new(val).size(13.0).strong());
+                    ui.end_row();
+                }
+            });
+            note(
+                ui,
+                tl!(
+                    "Area-adjusted (Olofsson et al. 2014): each class's area corrected for the map's errors, with its 95% confidence interval, as UN-REDD and FAO ask."
+                ),
+            );
+        }
         if let Some(v) = app.ui.phone.gps.accuracy.clone()
             && crate::phonereport::button(ui)
         {
             let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
-            let figures = vec![
-                (tl!("Overall accuracy").to_string(), pct("overall")),
-                (tl!("Kappa").to_string(), format!("{:.3}", v["kappa"].as_f64().unwrap_or(0.0))),
-                (tl!("Field points").to_string(), v["samples"].to_string()),
-            ];
+            let figures = accuracy_figures(&v, &pct);
             let item = crate::phonereport::Item {
                 lab: "GPS".into(),
                 title: tl!("Accuracy of the class map, checked in the field").to_string(),
@@ -965,6 +977,34 @@ fn save(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     crate::phonelabs::save_common(app, ui);
+}
+
+/// An accuracy report's figures: overall, kappa, area-adjusted overall, and for each class its
+/// user's and producer's accuracy and its area-adjusted estimate with the 95% interval.
+fn accuracy_figures(v: &Value, pct: &dyn Fn(&str) -> String) -> Vec<(String, String)> {
+    let mut out = vec![
+        (tl!("Overall accuracy").to_string(), pct("overall")),
+        (tl!("Kappa").to_string(), format!("{:.3}", v["kappa"].as_f64().unwrap_or(0.0))),
+        (tl!("Area-adjusted overall accuracy").to_string(), pct("weightedOverall")),
+        (tl!("Field points").to_string(), v["samples"].to_string()),
+    ];
+    let at = |k: &str, i: usize| v[k].get(i).and_then(Value::as_f64).unwrap_or(0.0);
+    for (i, c) in v["classes"].as_array().into_iter().flatten().enumerate() {
+        let name = c.as_str().unwrap_or_default();
+        out.push((
+            name.to_string(),
+            crate::i18n::fmt(
+                "user's {u}%, producer's {p}%, {ha} ± {ci} ha",
+                &[
+                    ("u", &format!("{:.0}", at("users", i) * 100.0)),
+                    ("p", &format!("{:.0}", at("producers", i) * 100.0)),
+                    ("ha", &format!("{:.0}", at("estimatedHectares", i))),
+                    ("ci", &format!("{:.0}", at("ci95Hectares", i))),
+                ],
+            ),
+        ));
+    }
+    out
 }
 
 /// A survey form's question: its name, its kind, its choices (one a line) and whether it must

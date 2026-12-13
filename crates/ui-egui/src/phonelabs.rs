@@ -558,6 +558,9 @@ pub(crate) fn layout_buttons(app: &mut RustGisApp, ui: &mut Ui, save: bool) {
                 if big(ui, tl!("Save the Layout as a Picture"), false, true) {
                     let _ = app.run("ui.exportLayout", json!({"format": "png"}));
                 }
+                if app.services.share_file.is_some() && big(ui, tl!("Share (Telegram, Facebook…)"), false, true) {
+                    share_layout(app);
+                }
             }
             if big(ui, tl!("Back to the Map"), false, true) {
                 let _ = app.run("layout.close", Value::Null);
@@ -570,6 +573,23 @@ pub(crate) fn layout_buttons(app: &mut RustGisApp, ui: &mut Ui, save: bool) {
                 let _ = app.run("layout.activate", json!({"name": last}));
             }
         }
+    }
+}
+
+/// The open layout as a picture, through the phone's share sheet; downloaded where the browser
+/// can't share files.
+pub(crate) fn share_layout(app: &mut RustGisApp) {
+    let Some(li) = app.session.active_layout else { return };
+    let name = format!("{}.png", open_layout(app).unwrap_or_else(|| "map".into()));
+    match rustgis_engine::cmd::layout::layout_bytes(&mut app.session, li, false, 200.0, false) {
+        Ok(png) => {
+            let bytes = std::sync::Arc::new(png);
+            let shared = app.services.share_file.as_ref().map(|share| share(&name, bytes.clone()));
+            if !matches!(shared, Some(Ok(()))) {
+                app.download_bytes(&name, (*bytes).clone());
+            }
+        }
+        Err(e) => app.session.notify(e, true),
     }
 }
 
@@ -1066,6 +1086,15 @@ pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
+/// Layout templates: (name, page, orientation, style, locator, grid, grid interval).
+#[allow(clippy::type_complexity)]
+const TEMPLATES: [(&str, &str, &str, &str, &str, &str, f64); 4] = [
+    ("Class assignment", "a4", "portrait", "classic", "inset", "utm", 0.0),
+    ("Ministry report", "a4", "landscape", "panel", "inset", "utm", 0.0),
+    ("Poster", "a3", "portrait", "poster", "globe", "none", 0.0),
+    ("Field map", "a3", "landscape", "edge", "inset", "utm", 1000.0),
+];
+
 const PAGES: [(&str, &str); 4] = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("letter", "Letter")];
 
 /// The labs with a map layout. Each shows the one Map Layout page ([`layout`]) as its Layout
@@ -1137,6 +1166,17 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
         ui.label(RichText::new(label).size(15.0));
         ui.add(egui::TextEdit::singleline(text).desired_width(w).hint_text(hint));
     }
+    heading(ui, tl!("Template"));
+    ui.horizontal_wrapped(|ui| {
+        for (i, (name, ..)) in TEMPLATES.iter().enumerate() {
+            if ui.add(egui::Button::new(tl!(name)).min_size(Vec2::new(TALL * 2.6, TALL - 8.0))).clicked() {
+                let (_, page, orient, style, locator, grid, step) = TEMPLATES[i];
+                (c.page, c.orient, c.style, c.locator, c.grid, c.grid_step) = (page, orient, style, locator, grid, step);
+                c.grid_typed.clear();
+            }
+        }
+    });
+    note(ui, tl!("A template sets the paper, style, locator and grid at once; change any of them below."));
     heading(ui, tl!("Paper"));
     if let Some(p) = chips(ui, &PAGES, c.page, false) {
         c.page = p;
@@ -1324,7 +1364,7 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
         visible.iter().all(|l| !l.name.contains('✂') && !l.name.to_lowercase().starts_with("layer") && !l.name.contains(".geojson"));
     let labelled = visible.iter().any(|l| l.labels.enabled);
     let title = !c.title.trim().is_empty();
-    vec![
+    let mut out = vec![
         (layout.is_some(), tl!("A map layout"), tl!("Make one in 8 Layout.")),
         (title, tl!("A title: what, where and when"), tl!("Type one in 8 Layout, then make the layout again.")),
         (has(&|k| matches!(k, ElementKind::Legend { .. })), tl!("A legend"), tl!("Publication layouts add one: make the layout again.")),
@@ -1348,7 +1388,25 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
         (named, tl!("Layers named for readers"), tl!("Rename layers whose names are file names: their names show in the legend.")),
         (labelled, tl!("Labels on the main features"), tl!("Turn labels on in 6 Labels.")),
         (c.classes <= 7.0, tl!("At most 7 classes"), tl!("Fewer classes in 5 Symbols: 4 to 6 read best.")),
-    ]
+    ];
+    // The study area named in the title, and in Khmer a Khmer title.
+    let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
+    if !place.is_empty() {
+        let first = place.split(',').next().unwrap_or(&place).trim();
+        out.push((
+            c.title.contains(first),
+            tl!("The title names the study area"),
+            tl!("Put the place's full name in the title (its province, district or commune)."),
+        ));
+    }
+    if crate::khdata::khmer() && title {
+        out.push((
+            c.title.chars().any(|ch| ('\u{1780}'..='\u{17FF}').contains(&ch)),
+            tl!("A title in Khmer"),
+            tl!("Write the title in Khmer for Khmer readers: the layout sets it in a Khmer typeface."),
+        ));
+    }
+    out
 }
 
 pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {

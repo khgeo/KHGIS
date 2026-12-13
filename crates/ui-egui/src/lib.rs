@@ -674,6 +674,9 @@ pub struct Services {
     /// may be shared with what the session holds (a raster layer's file), so they aren't copied
     /// to be offered.
     pub download: Option<Box<dyn Fn(&str, Arc<Vec<u8>>) -> Result<(), String>>>,
+    /// The web app on a phone: shares a file through the phone's share sheet (Telegram, Facebook,
+    /// mail), when the browser can; an error when it can't.
+    pub share_file: Option<Box<dyn Fn(&str, Arc<Vec<u8>>) -> Result<(), String>>>,
     /// The web app: keeps map tiles for offline use (the browser's cache, which the app's service
     /// worker answers from when there is no network), the number kept or why none in the slot.
     #[expect(clippy::type_complexity, reason = "the slot is read where it is made")]

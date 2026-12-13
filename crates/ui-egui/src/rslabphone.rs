@@ -564,6 +564,111 @@ fn compare_step(app: &mut RustGisApp, ui: &mut Ui) {
     if views >= 2 && big(ui, tl!("Back to One Map"), false, true) {
         let _ = app.run("ui.mapViews", json!({"count": 1}));
     }
+    change_section(app, ui);
+}
+
+/// The class maps on the map (rasters drawn as a class map), for the change between two dates.
+fn class_maps(app: &RustGisApp) -> Vec<String> {
+    use rustgis_engine::map::raster::RasterRenderer as R;
+    app.session
+        .map()
+        .layers
+        .iter()
+        .filter(|l| l.raster.as_ref().is_some_and(|r| matches!(r.style.renderer, R::UniqueValues { .. })))
+        .map(|l| l.name.clone())
+        .collect()
+}
+
+/// Land cover change: two class maps (of two years) crossed, what became what, in hectares.
+fn change_section(app: &mut RustGisApp, ui: &mut Ui) {
+    let maps = class_maps(app);
+    ui.add_space(8.0);
+    ui.label(RichText::new(tl!("Change between two dates")).size(16.0).strong());
+    if maps.len() < 2 {
+        note(
+            ui,
+            tl!("Classify two images of different years (or bring a land cover map from GEE): their change shows here, what became what."),
+        );
+        return;
+    }
+    let st = &mut app.ui.rslab;
+    for (label, pick) in [(tl!("Before"), &mut st.phone_before), (tl!("After"), &mut st.phone_after)] {
+        if !maps.contains(pick) {
+            pick.clear();
+        }
+        ui.label(RichText::new(label).size(14.0));
+        ui.horizontal_wrapped(|ui| {
+            for m in &maps {
+                if ui.add(egui::Button::new(m.as_str()).selected(pick == m)).clicked() {
+                    *pick = m.clone();
+                }
+            }
+        });
+    }
+    let (before, after) = (st.phone_before.clone(), st.phone_after.clone());
+    let ready = !before.is_empty() && !after.is_empty() && before != after;
+    if big(ui, tl!("Find the Change"), true, ready && !rslab::busy(app)) {
+        let out = rslab::fresh(app, "change");
+        rslab::run_one(
+            app,
+            "Land-cover change",
+            "raster.crossTab",
+            json!({"from": before, "to": after, "name": out}),
+            &out,
+            Some("crossTab"),
+        );
+    }
+    let Some(c) = app.ui.rslab.results.iter().find(|r| r.0 == "crossTab").map(|r| r.1.clone()) else { return };
+    let rows = change_rows(&c);
+    note(ui, &crate::i18n::fmt("Changed area: {ha} ha", &[("ha", &format!("{:.1}", c["changedHectares"].as_f64().unwrap_or(0.0)))]));
+    egui::Grid::new("rs_change").striped(true).num_columns(2).show(ui, |ui| {
+        for (t, ha) in rows.iter().take(8) {
+            ui.label(RichText::new(t).size(13.0));
+            ui.label(RichText::new(format!("{ha:.1} ha")).size(13.0).strong());
+            ui.end_row();
+        }
+    });
+    if crate::phonereport::button(ui) {
+        let added = crate::phonereport::picture(app).and_then(|(picture, size)| {
+            let item = crate::phonereport::Item {
+                lab: "RS".into(),
+                title: crate::i18n::fmt("Land cover change: {a} to {b}", &[("a", &before), ("b", &after)]),
+                picture: Some(picture),
+                size,
+                figures: std::iter::once((
+                    tl!("Changed area").to_string(),
+                    format!("{:.1} ha", c["changedHectares"].as_f64().unwrap_or(0.0)),
+                ))
+                .chain(rows.iter().take(10).map(|(t, ha)| (t.clone(), format!("{ha:.1} ha"))))
+                .collect(),
+                chart: Some(crate::phonereport::Chart {
+                    title: tl!("Largest changes (ha)").to_string(),
+                    labels: rows.iter().take(6).map(|r| r.0.clone()).collect(),
+                    values: rows.iter().take(6).map(|r| (r.1 * 10.0).round() / 10.0).collect(),
+                    unit: "ha".into(),
+                }),
+                ..Default::default()
+            };
+            crate::phonereport::add(app, item)
+        });
+        match added {
+            Ok(l) => rslab::say(app, true, l),
+            Err(e) => rslab::say(app, false, e),
+        }
+    }
+}
+
+/// A cross-tabulation's changes, largest first: (from → to, hectares).
+fn change_rows(c: &Value) -> Vec<(String, f64)> {
+    let mut rows: Vec<(String, f64)> = c["matrix"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["fromClass"] != r["toClass"])
+        .filter_map(|r| Some((format!("{} → {}", r["fromClass"].as_str()?, r["toClass"].as_str()?), r["hectares"].as_f64()?)))
+        .collect();
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    rows
 }
 
 /// The lab's A4 map layout of the map, titled and credited as the Layout step says; it opens in
@@ -687,6 +792,18 @@ fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phon
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_are_listed_largest_first_without_the_unchanged() {
+        let c = json!({"matrix": [
+            {"fromClass": "Forest", "toClass": "Forest", "hectares": 900.0},
+            {"fromClass": "Forest", "toClass": "Cropland", "hectares": 40.0},
+            {"fromClass": "Cropland", "toClass": "Built-up", "hectares": 75.5},
+        ]});
+        let rows = change_rows(&c);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("Cropland → Built-up".to_string(), 75.5));
+    }
 
     #[test]
     fn long_titles_split_into_title_and_subtitle() {

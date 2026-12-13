@@ -145,6 +145,8 @@ pub struct State {
     pub formula: String,
     /// The Seasons lab's year.
     pub year: f64,
+    /// NDVI through the year at one place (the map's cross), not over the study area.
+    pub at_cross: bool,
     pub palette: &'static str,
     pub download: bool,
     pending: Option<crate::geelulc::Answer>,
@@ -169,6 +171,7 @@ impl Default for State {
             canopy: 30.0,
             formula: "(B8 - B4) / (B8 + B4)".into(),
             year: 2025.0,
+            at_cross: false,
             palette: "ndvi",
             download: false,
             pending: None,
@@ -291,6 +294,12 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.add(egui::Slider::new(&mut st.threshold, 0.05..=0.6).fixed_decimals(2));
             });
         }
+        "series" => {
+            ui.checkbox(&mut st.at_cross, RichText::new(tl!("At one place: the map's cross (a field, a forest)")).size(14.0));
+            if st.at_cross {
+                note(ui, tl!("Move the map until the cross is on the place, then Run: its NDVI through the year shows the crop's cycle."));
+            }
+        }
         "seasons" => {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(tl!("Year")).size(15.0));
@@ -348,6 +357,23 @@ pub(crate) fn start(app: &mut RustGisApp, ctx: &egui::Context) {
     };
     let st = &app.ui.phone.gee;
     let Some(r) = RECIPES.get(st.recipe) else { return };
+    // One place: a square of 250 m (one MODIS cell) at the map's cross.
+    let (g, place) = match (r.id, st.at_cross) {
+        ("series", true) => {
+            let map = app.session.map();
+            match map.to_lonlat(map.camera.center) {
+                Some(c) => {
+                    let (dy, dx) = (0.00113, 0.00113 / c.y.to_radians().cos().max(0.05));
+                    let ring =
+                        [[c.x - dx, c.y - dy], [c.x + dx, c.y - dy], [c.x + dx, c.y + dy], [c.x - dx, c.y + dy], [c.x - dx, c.y - dy]];
+                    (json!({"type": "Polygon", "coordinates": [ring]}), format!("{:.5}, {:.5}", c.y, c.x))
+                }
+                None => (g, place),
+            }
+        }
+        _ => (g, place),
+    };
+    let st = &app.ui.phone.gee;
     let mut p = json!({
         "recipe": r.id, "aoi": g, "cloud": st.cloud.round(), "threshold": st.threshold, "canopy": st.canopy.round(),
         "formula": st.formula, "palette": st.palette, "download": st.download, "place": place,

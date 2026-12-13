@@ -3552,3 +3552,50 @@ Lab	មន្ទីរពិសោធន៍
 Result	លទ្ធផល
 Chart	ក្រាហ្វ
 References	ឯកសារយោង
+Template	គំរូ
+Class assignment	កិច្ចការថ្នាក់រៀន
+Ministry report	របាយការណ៍ក្រសួង
+Field map	ផែនទីទីវាល
+Number	លេខ
+Choice	ជម្រើស
+Yes / No	បាទ/ចាស / ទេ
+A template sets the paper, style, locator and grid at once; change any of them below.	គំរូកំណត់ក្រដាស រចនាប័ទ្ម ផែនទីទីតាំង និងក្រឡាចត្រង្គក្នុងពេលតែមួយ៖ អាចប្ដូរនីមួយៗខាងក្រោម។
+A title in Khmer	ចំណងជើងជាភាសាខ្មែរ
+Area-adjusted (Olofsson et al. 2014): each class's area corrected for the map's errors, with its 95% confidence interval, as UN-REDD and FAO ask.	កែតម្រូវតាមផ្ទៃ (Olofsson et al. 2014)៖ ផ្ទៃនៃថ្នាក់នីមួយៗ កែតម្រូវតាមកំហុសរបស់ផែនទី ជាមួយចន្លោះទំនុកចិត្ត 95% ដូចដែល UN-REDD និង FAO ទាមទារ។
+Area-adjusted overall accuracy	ភាពត្រឹមត្រូវសរុប (កែតម្រូវតាមផ្ទៃ)
+At one place: the map's cross (a field, a forest)	នៅកន្លែងតែមួយ៖ ខ្វែងលើផែនទី (វាលស្រែ ព្រៃ)
+Change between two dates	ការប្រែប្រួលរវាងកាលបរិច្ឆេទពីរ
+Changed area	ផ្ទៃដែលប្រែប្រួល
+Choices, one a line	ជម្រើស មួយបន្ទាត់មួយ
+Choose where to send the report: your teacher's Telegram group, say.	ជ្រើសកន្លែងផ្ញើរបាយការណ៍៖ ឧ. ក្រុម Telegram របស់គ្រូ។
+Classify two images of different years (or bring a land cover map from GEE): their change shows here, what became what.	ចាត់ថ្នាក់រូបភាពពីរនៃឆ្នាំខុសគ្នា (ឬនាំផែនទីគម្របដីពី GEE)៖ ការប្រែប្រួលបង្ហាញនៅទីនេះ អ្វីក្លាយជាអ្វី។
+Find the Change	រកការប្រែប្រួល
+Keep the Basemap Offline	រក្សាផែនទីមូលដ្ឋានសម្រាប់ប្រើគ្មានអ៊ីនធឺណិត
+Keeping the basemap for offline use…	កំពុងរក្សាផែនទីមូលដ្ឋានសម្រាប់ប្រើគ្មានអ៊ីនធឺណិត…
+Keeps the study area's basemap in this browser: in the field the map shows with no signal. GPS works offline too.	រក្សាផែនទីមូលដ្ឋាននៃតំបន់សិក្សាក្នុងកម្មវិធីរុករកនេះ៖ នៅទីវាលផែនទីបង្ហាញទោះគ្មានសញ្ញា។ GPS ក៏ដំណើរការគ្មានអ៊ីនធឺណិតដែរ។
+Land cover here (for RS Lab)	គម្របដីនៅទីនេះ (សម្រាប់ RS Lab)
+Largest changes (ha)	ការប្រែប្រួលធំបំផុត (ហិកតា)
+Make a Survey Form	បង្កើតទម្រង់អង្កេត
+Make the Form and Collect	បង្កើតទម្រង់ ហើយប្រមូល
+Move the map until the cross is on the place, then Run: its NDVI through the year shows the crop's cycle.	រំកិលផែនទីរហូតខ្វែងនៅលើកន្លែងនោះ រួចចុច Run៖ NDVI ពេញមួយឆ្នាំបង្ហាញវដ្តដំណាំ។
+Must be answered	ត្រូវតែឆ្លើយ
+Offline maps keep a tile basemap (Esri, OpenStreetMap): choose one in GIS, 7 Basemap.	ផែនទីគ្មានអ៊ីនធឺណិតរក្សាផែនទីមូលដ្ឋានជាក្រឡា (Esri, OpenStreetMap)៖ ជ្រើសមួយក្នុង GIS, 7 Basemap។
+Put the place's full name in the title (its province, district or commune).	ដាក់ឈ្មោះពេញនៃទីកន្លែងក្នុងចំណងជើង (ខេត្ត ស្រុក ឬឃុំ)។
+Question (e.g. Water quality)	សំណួរ (ឧ. គុណភាពទឹក)
+Send the Report (Telegram, mail…)	ផ្ញើរបាយការណ៍ (Telegram អ៊ីមែល…)
+Share (Telegram, Facebook…)	ចែករំលែក (Telegram Facebook…)
+Survey name (e.g. Wells of Kandal)	ឈ្មោះការអង្កេត (ឧ. អណ្ដូងនៅកណ្ដាល)
+The title names the study area	ចំណងជើងមានឈ្មោះតំបន់សិក្សា
+This basemap can't be kept offline: choose Esri or OpenStreetMap.	ផែនទីមូលដ្ឋាននេះមិនអាចរក្សាសម្រាប់ប្រើគ្មានអ៊ីនធឺណិតបានទេ៖ ជ្រើស Esri ឬ OpenStreetMap។
+This browser can't share files: the report was downloaded instead.	កម្មវិធីរុករកនេះមិនអាចចែករំលែកឯកសារទេ៖ របាយការណ៍ត្រូវបានទាញយកជំនួសវិញ។
+Write the title in Khmer for Khmer readers: the layout sets it in a Khmer typeface.	សរសេរចំណងជើងជាភាសាខ្មែរសម្រាប់អ្នកអានខ្មែរ៖ ប្លង់ប្រើពុម្ពអក្សរខ្មែរ។
+Yes	បាទ/ចាស
+＋ Question	＋ សំណួរ
+Land cover change: {a} to {b}	ការប្រែប្រួលគម្របដី៖ {a} ទៅ {b}
+user's {u}%, producer's {p}%, {ha} ± {ci} ha	អ្នកប្រើ {u}% អ្នកផលិត {p}% {ha} ± {ci} ហិកតា
+Use the GPS Lab's {n} Field Points	ប្រើចំណុចទីវាល {n} ពី GPS Lab
+{n} training areas from the field points.	តំបន់បង្ហាត់ {n} ពីចំណុចទីវាល។
+{name} is ready: collect with its form.	{name} រួចរាល់៖ ប្រមូលទិន្នន័យដោយទម្រង់របស់វា។
+{n} basemap tiles kept: the map shows here with no signal.	បានរក្សាក្រឡាផែនទីមូលដ្ឋាន {n}៖ ផែនទីបង្ហាញនៅទីនេះទោះគ្មានសញ្ញា។
+Keeping {n} tiles, down to zoom {z}: best on Wi-Fi.	កំពុងរក្សា {n} ក្រឡា ដល់កម្រិតពង្រីក {z}៖ ល្អបំផុតពេលប្រើ Wi-Fi។
+A form for your survey, as KoBo or Survey123: each question a field; choices become a list to tap; required ones must be answered.	ទម្រង់សម្រាប់ការអង្កេតរបស់អ្នក ដូច KoBo ឬ Survey123៖ សំណួរនីមួយៗជាវាល ជម្រើសក្លាយជាបញ្ជីសម្រាប់ចុច សំណួរចាំបាច់ត្រូវតែឆ្លើយ។

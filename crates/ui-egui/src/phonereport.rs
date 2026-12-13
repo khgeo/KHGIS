@@ -288,6 +288,25 @@ fn make(app: &mut RustGisApp, ui: &mut Ui) {
             Err(e) => app.ui.phone.report.log.push((false, e)),
         }
     }
+    if app.services.share_file.is_some() && big(ui, tl!("Send the Report (Telegram, mail…)"), false, on > 0) {
+        let sent = build(app).and_then(|name| {
+            let i = rustgis_engine::cmd::report::index(&app.session, &json!({"report": name}))?;
+            let (pdf, _) = rustgis_engine::cmd::report::report_bytes(&mut app.session, i, 150.0, true)?;
+            let file = format!("{name}.pdf");
+            let bytes = std::sync::Arc::new(pdf);
+            match app.services.share_file.as_ref().map(|share| share(&file, bytes.clone())) {
+                Some(Ok(())) => Ok(tl!("Choose where to send the report: your teacher's Telegram group, say.").to_string()),
+                _ => {
+                    app.download_bytes(&file, (*bytes).clone());
+                    Ok(tl!("This browser can't share files: the report was downloaded instead.").to_string())
+                }
+            }
+        });
+        app.ui.phone.report.log.push(match sent {
+            Ok(s) => (true, s),
+            Err(e) => (false, e),
+        });
+    }
     if on == 0 {
         note(ui, tl!("Tick at least one result in 1 Results."));
     }
