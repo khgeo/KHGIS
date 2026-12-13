@@ -845,6 +845,7 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Save the Project"), false, true) {
         let _ = app.run("ui.save", Value::Null);
     }
+    crate::phonelabs::qgis_buttons(app, ui, |app| &mut app.ui.rslab.log);
 }
 
 /// The class map's areas (a chart and figures) and its accuracy, with the map, as a report item.

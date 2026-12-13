@@ -3732,3 +3732,21 @@ Choose a province (or a district or commune in it) as the study area first.	ស�
 Class areas by commune	ផ្ទៃថ្នាក់តាមឃុំ
 Each commune's hectares of each class: the table officials and reports ask for.	ហិកតានៃថ្នាក់នីមួយៗក្នុងឃុំនីមួយៗ៖ តារាងដែលមន្ត្រី និងរបាយការណ៍ត្រូវការ។
 Measure by Commune	វាស់តាមឃុំ
+Cambodia: country, province, district, commune	កម្ពុជា៖ ប្រទេស ខេត្ត ស្រុក ឃុំ
+Cambodia's 2024 boundaries, bundled: the whole country (the Tonle Sap inside it), or one province, district or commune	ព្រំដែនរដ្ឋបាលកម្ពុជា ឆ្នាំ ២០២៤ (មានស្រាប់)៖ ប្រទេសទាំងមូល (រួមទាំងបឹងទន្លេសាប) ឬខេត្ត ស្រុក ឬឃុំមួយ
+Whole country (Cambodia)	ប្រទេសទាំងមូល (កម្ពុជា)
+The boundary and the units inside it always load; tick what else you need.	ព្រំដែន និងឯកតារដ្ឋបាលក្នុងនោះ ផ្ទុកជានិច្ច៖ ធីកទិន្នន័យផ្សេងទៀតដែលអ្នកត្រូវការ។
+Sources: Cambodia's official administrative boundaries of 2024 (bundled) and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).	ប្រភព៖ ព្រំដែនរដ្ឋបាលផ្លូវការរបស់កម្ពុជា ឆ្នាំ ២០២៤ (មានស្រាប់) និងទិន្នន័យពី OpenStreetMap (© អ្នករួមចំណែក OpenStreetMap, ODbL)៖ រយៈកម្ពស់ពី Terrain Tiles នៃ AWS open data (Mapzen; SRTM និងផ្សេងៗ)។
+Sources: Cambodia's official administrative boundaries of 2024 (bundled) and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from Copernicus GLO-30 (© ESA).	ប្រភព៖ ព្រំដែនរដ្ឋបាលផ្លូវការរបស់កម្ពុជា ឆ្នាំ ២០២៤ (មានស្រាប់) និងទិន្នន័យពី OpenStreetMap (© អ្នករួមចំណែក OpenStreetMap, ODbL)៖ រយៈកម្ពស់ពី Copernicus GLO-30 (© ESA)។
+The study area (the country, a province, a district or a commune, 2024 boundaries) and the units inside it; from OpenStreetMap, the roads, water, schools and other data you tick.	តំបន់សិក្សា (ប្រទេស ខេត្ត ស្រុក ឬឃុំ ព្រំដែន ២០២៤) និងឯកតាក្នុងនោះ៖ ពី OpenStreetMap ផ្លូវ ទឹក សាលារៀន និងទិន្នន័យផ្សេងទៀតដែលអ្នកធីក។
+OpenStreetMap data loads for a province or smaller: choose one for roads, water, schools and the rest.	ទិន្នន័យ OpenStreetMap ផ្ទុកសម្រាប់ខេត្ត ឬតូចជាងនេះ៖ សូមជ្រើសខេត្តមួយសម្រាប់ផ្លូវ ទឹក សាលារៀន និងផ្សេងៗ។
+Buildings: the area is {n} km², too large (up to 1,500 km², a district): choose a district or commune for them.	អគារ៖ តំបន់មាន {n} គម² ធំពេក (រហូតដល់ 1,500 គម² គឺស្រុកមួយ)៖ សូមជ្រើសស្រុក ឬឃុំសម្រាប់អគារ។
+Basemap to keep offline	ផែនទីមូលដ្ឋានសម្រាប់ប្រើគ្មានអ៊ីនធឺណិត
+The map's basemap	ផែនទីមូលដ្ឋានបច្ចុប្បន្ន
+Offline maps keep a tile basemap (Esri, Google, OpenStreetMap): choose one above.	ផែនទីគ្មានអ៊ីនធឺណិតរក្សាផែនទីមូលដ្ឋានជាក្រឡា (Esri, Google, OpenStreetMap)៖ ជ្រើសមួយខាងលើ។
+This basemap can't be kept offline: choose Google, Esri or OpenStreetMap above.	ផែនទីមូលដ្ឋាននេះមិនអាចរក្សាសម្រាប់ប្រើគ្មានអ៊ីនធឺណិតបានទេ៖ ជ្រើស Google, Esri ឬ OpenStreetMap ខាងលើ។
+Offline map	ផែនទីគ្មានអ៊ីនធឺណិត
+For QGIS	សម្រាប់ QGIS
+Save for QGIS (GeoPackage)	រក្សាទុកសម្រាប់ QGIS (GeoPackage)
+Send for QGIS (Telegram, mail…)	ផ្ញើសម្រាប់ QGIS (Telegram អ៊ីមែល…)
+{file}: the data, styles, layouts and a QGIS project in one file. In QGIS: Project › Open From › GeoPackage. Keep its name: the project finds its layers by it.	{file}៖ ទិន្នន័យ រចនាប័ទ្ម ប្លង់ និងគម្រោង QGIS ក្នុងឯកសារតែមួយ។ ក្នុង QGIS៖ Project › Open From › GeoPackage។ រក្សាឈ្មោះវា៖ គម្រោងរកស្រទាប់តាមឈ្មោះនោះ។

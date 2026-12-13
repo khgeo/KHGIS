@@ -142,7 +142,15 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     status(app, ui);
     egui::ScrollArea::vertical().id_salt("phone_gps").auto_shrink([false, true]).show(ui, |ui| {
         match step {
-            0 => position(app, ui),
+            0 => {
+                position(app, ui);
+                if app.services.cache_tiles.is_some() {
+                    ui.add_space(8.0);
+                    heading(ui, tl!("Offline map"));
+                    let bbox = crate::rslab::area(app).ok().map(|a| a.bbox);
+                    crate::phonelabs::offline(app, ui, bbox);
+                }
+            }
             1 => collect(app, ui),
             2 => validate(app, ui),
             3 => goto(app, ui),

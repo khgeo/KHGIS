@@ -37,6 +37,8 @@ pub struct State {
     /// The basemap's tiles being kept for offline use (the browser's answer), and what it said.
     offline: Option<std::sync::Arc<std::sync::Mutex<Option<Result<usize, String>>>>>,
     offline_said: Option<(bool, String)>,
+    /// The basemap kept offline: 0 the map's own, else one of [`OFFLINE_BASEMAPS`] (index + 1).
+    offline_pick: usize,
     /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
     pub open_capture: bool,
     /// Each course's project while another course is open, with its file: switching courses
@@ -234,8 +236,11 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
     }
 }
 
-/// Most basemap tiles kept offline at once: some 30 to 60 MB.
-pub(crate) const MAX_OFFLINE_TILES: usize = 3000;
+/// Most basemap tiles kept offline at once: some 40 to 100 MB.
+pub(crate) const MAX_OFFLINE_TILES: usize = 4000;
+
+/// The basemaps offered for offline use besides the map's own (names in `WEB_BASEMAPS`).
+const OFFLINE_BASEMAPS: [&str; 5] = ["Google Satellite", "Google Hybrid", "Esri World Imagery", "OpenStreetMap", "Esri World Topographic"];
 
 /// A tile's column and row at zoom `z` of a longitude and latitude (Web Mercator).
 pub(crate) fn tile_of(lon: f64, lat: f64, z: u8) -> (u32, u32) {
@@ -281,7 +286,7 @@ pub(crate) fn tile_urls(template: &str, subdomain: &str, bbox: [f64; 4], min: u8
 
 /// Keep the Basemap Offline: the study area's basemap tiles kept in the browser, so the map shows
 /// in the field with no signal.
-fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
+pub(crate) fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
     if let Some(slot) = &app.ui.phone.offline {
         let done = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
         match done {
@@ -305,22 +310,46 @@ fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
         }
     }
     let Some(bbox) = bbox else { return };
-    let base: Vec<(String, String, u8, u8)> = app
-        .session
-        .map()
-        .tiles
-        .iter()
-        .filter(|t| t.visible && !t.overlay && t.url.contains("{z}"))
-        .map(|t| {
-            let url = if t.tms { t.url.replace("{y}", "{-y}") } else { t.url.clone() };
-            (url, t.subdomains.first().cloned().unwrap_or_else(|| "a".into()), t.min_zoom, t.max_zoom)
-        })
-        .collect();
+    heading(ui, tl!("Basemap to keep offline"));
+    let mut picks: Vec<(usize, &str)> = vec![(0, tl!("The map's basemap"))];
+    picks.extend(OFFLINE_BASEMAPS.iter().enumerate().map(|(i, n)| (i + 1, tl!(n))));
+    if let Some(p) = chips(ui, &picks, app.ui.phone.offline_pick, false) {
+        app.ui.phone.offline_pick = p;
+    }
+    let chosen = app
+        .ui
+        .phone
+        .offline_pick
+        .checked_sub(1)
+        .and_then(|i| OFFLINE_BASEMAPS.get(i))
+        .and_then(|n| rustgis_engine::sample::WEB_BASEMAPS.iter().find(|b| b.0 == *n).map(|b| (b.0, b.1, b.2, b.3)));
+    let base: Vec<(String, String, u8, u8)> = match chosen {
+        Some((_, url, _, max)) => vec![(url.to_string(), "a".into(), 0, max)],
+        None => app
+            .session
+            .map()
+            .tiles
+            .iter()
+            .filter(|t| t.visible && !t.overlay && t.url.contains("{z}"))
+            .map(|t| {
+                let url = if t.tms { t.url.replace("{y}", "{-y}") } else { t.url.clone() };
+                (url, t.subdomains.first().cloned().unwrap_or_else(|| "a".into()), t.min_zoom, t.max_zoom)
+            })
+            .collect(),
+    };
     if base.is_empty() {
-        note(ui, tl!("Offline maps keep a tile basemap (Esri, OpenStreetMap): choose one in GIS, 7 Basemap."));
+        note(ui, tl!("Offline maps keep a tile basemap (Esri, Google, OpenStreetMap): choose one above."));
         return;
     }
     if big(ui, tl!("Keep the Basemap Offline"), false, true) {
+        // The basemap kept is the one the map shows.
+        if let Some((name, url, attribution, max_zoom)) = chosen {
+            let p = json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true});
+            if app.run("map.addTiles", p).is_ok() {
+                let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
+            }
+            app.map.invalidate();
+        }
         let most = MAX_OFFLINE_TILES / base.len();
         let mut urls = Vec::new();
         let mut deepest = 0;
@@ -330,7 +359,8 @@ fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
             deepest = deepest.max(z);
         }
         if urls.is_empty() {
-            app.ui.phone.offline_said = Some((false, tl!("This basemap can't be kept offline: choose Esri or OpenStreetMap.").to_string()));
+            app.ui.phone.offline_said =
+                Some((false, tl!("This basemap can't be kept offline: choose Google, Esri or OpenStreetMap above.").to_string()));
             return;
         }
         let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -594,6 +624,48 @@ pub(crate) fn share_layout(app: &mut RustGisApp) {
 }
 
 /// The common saves: the map as a picture, the project.
+/// Saves the lab's project as one GeoPackage QGIS opens: every layer's data, its styles, the
+/// print layouts and a QGIS project inside (Project › Open From › GeoPackage), downloaded or, with
+/// `share`, through the phone's share sheet. What it said.
+pub(crate) fn save_for_qgis(app: &mut RustGisApp, share: bool) -> Result<String, String> {
+    let place = crate::rslab::area(app).map(|a| a.short).unwrap_or_default();
+    let lab = COURSES.get(app.ui.phone.course).map_or("GIS", |c| c.1);
+    let date = crate::stacui::days_ago(0);
+    let stem = rustgis_engine::qgispkg::title_file(&format!("KHGIS {lab} {place} {date}"));
+    let file = format!("{stem}.gpkg");
+    let pkg = rustgis_engine::qgispkg::save(&app.session, &file)?;
+    for n in pkg.notices {
+        app.session.notify(n, false);
+    }
+    let bytes = std::sync::Arc::new(pkg.bytes);
+    let shared = share && matches!(app.services.share_file.as_ref().map(|s| s(&file, bytes.clone())), Some(Ok(())));
+    if !shared {
+        app.download_bytes(&file, (*bytes).clone());
+    }
+    Ok(crate::i18n::fmt(
+        "{file}: the data, styles, layouts and a QGIS project in one file. In QGIS: Project › Open From › GeoPackage. Keep its name: the project finds its layers by it.",
+        &[("file", &file)],
+    ))
+}
+
+/// Save for QGIS (and Share for QGIS): their answer in `log`.
+pub(crate) fn qgis_buttons(app: &mut RustGisApp, ui: &mut Ui, log: fn(&mut RustGisApp) -> &mut Vec<(bool, String)>) {
+    heading(ui, tl!("For QGIS"));
+    let mut said = None;
+    if big(ui, tl!("Save for QGIS (GeoPackage)"), false, true) {
+        said = Some(save_for_qgis(app, false));
+    }
+    if app.services.share_file.is_some() && big(ui, tl!("Send for QGIS (Telegram, mail…)"), false, true) {
+        said = Some(save_for_qgis(app, true));
+    }
+    if let Some(r) = said {
+        log(app).push(match r {
+            Ok(s) => (true, s),
+            Err(e) => (false, e),
+        });
+    }
+}
+
 pub(crate) fn save_common(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Save the Map as a Picture"), open_layout(app).is_none(), true) {
         let _ = app.run("ui.exportMap", Value::Null);
@@ -601,6 +673,15 @@ pub(crate) fn save_common(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Save the Project"), false, true) {
         let _ = app.run("ui.save", Value::Null);
     }
+    let log: fn(&mut RustGisApp) -> &mut Vec<(bool, String)> = match COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0) {
+        "gps" => gps_log,
+        _ => carto_log,
+    };
+    qgis_buttons(app, ui, log);
+}
+
+fn gps_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
+    &mut app.ui.phone.gps.log
 }
 
 // ------------------------------------------------------------------ Cartography
@@ -620,8 +701,13 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
         add_world(app);
     }
     heading(ui, tl!("Cambodia"));
-    note(ui, tl!("A province or district: its boundaries and, from OpenStreetMap, roads, water, schools, health facilities and villages."));
-    crate::khdata::pane(app, ui);
+    note(
+        ui,
+        tl!(
+            "The study area (the country, a province, a district or a commune, 2024 boundaries) and the units inside it; from OpenStreetMap, the roads, water, schools and other data you tick."
+        ),
+    );
+    crate::khdata::phone_pane(app, ui);
     ui.add_space(4.0);
     note(ui, tl!("Your own files (GeoJSON, Shapefile, GeoPackage, CSV, KML): Add Data at the bottom."));
 }

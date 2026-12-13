@@ -1925,8 +1925,11 @@ pub(crate) fn now(app: &mut RustGisApp, command: &str, p: Value) -> Option<Value
 
 /// The ways to choose a study area, in the order shown: (kind, label, what it is).
 const AREA_KINDS: &[(usize, &str, &str)] = &[
-    (0, "Province / district / commune", "One of Cambodia's 2024 provinces, districts or communes, bundled"),
-    (4, "Whole Cambodia", "The national boundary, the Tonle Sap inside it"),
+    (
+        0,
+        "Cambodia: country, province, district, commune",
+        "Cambodia's 2024 boundaries, bundled: the whole country (the Tonle Sap inside it), or one province, district or commune",
+    ),
     (1, "Map extent", "What the map shows now"),
     (3, "Draw a box", "Drag a box on the map, or type its corners"),
     (2, "Polygon layer", "A polygon layer of your own: its outline"),
@@ -1935,7 +1938,9 @@ const AREA_KINDS: &[(usize, &str, &str)] = &[
 pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         for &(k, label, tip) in AREA_KINDS {
-            if ui.add(egui::Button::selectable(app.ui.rslab.area_kind == k, tl!(label))).on_hover_text(tl!(tip)).clicked() {
+            // The whole country is the top of Cambodia's levels.
+            let on = app.ui.rslab.area_kind == k || (k == 0 && app.ui.rslab.area_kind == 4);
+            if ui.add(egui::Button::selectable(on, tl!(label))).on_hover_text(tl!(tip)).clicked() && !on {
                 app.ui.rslab.area_kind = k;
                 app.ui.rslab.drawing = k == 3 && app.ui.rslab.drawing;
             }
@@ -1943,19 +1948,32 @@ pub(crate) fn area_choice(app: &mut RustGisApp, ui: &mut Ui) {
     });
     ui.add_space(2.0);
     match app.ui.rslab.area_kind {
-        0 => {
+        0 | 4 => {
             let provs = crate::khdata::provinces();
             let mut changed_district = false;
             {
                 let st = &mut app.ui.rslab;
-                let current = provs
-                    .iter()
-                    .find(|p| p.0 == st.province)
-                    .map(|p| crate::khdata::label(&p.0, &p.1))
-                    .unwrap_or_else(|| tl!("Choose…").to_string());
+                let country = tl!("Whole country (Cambodia)").to_string();
+                let current = if st.area_kind == 4 {
+                    country.clone()
+                } else {
+                    provs
+                        .iter()
+                        .find(|p| p.0 == st.province)
+                        .map(|p| crate::khdata::label(&p.0, &p.1))
+                        .unwrap_or_else(|| tl!("Choose…").to_string())
+                };
                 egui::ComboBox::from_label(tl!("Province")).selected_text(current).width(200.0).truncate().show_ui(ui, |ui| {
+                    if ui.selectable_label(st.area_kind == 4, &country).clicked() {
+                        st.area_kind = 4;
+                        st.province.clear();
+                        st.district.clear();
+                        st.commune.clear();
+                        st.communes = None;
+                    }
                     for p in &provs {
-                        if ui.selectable_label(st.province == p.0, crate::khdata::label(&p.0, &p.1)).clicked() {
+                        if ui.selectable_label(st.area_kind == 0 && st.province == p.0, crate::khdata::label(&p.0, &p.1)).clicked() {
+                            st.area_kind = 0;
                             st.province = p.0.clone();
                             st.district.clear();
                             st.commune.clear();
