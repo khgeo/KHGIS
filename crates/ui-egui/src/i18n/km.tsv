@@ -3858,3 +3858,8 @@ One for each layer the frame shows	មួយសម្រាប់ស្រទា
 Switch to the mobile (touch) interface; its More › Use the Desktop Interface comes back	ប្តូរទៅចំណុចប្រទាក់ទូរស័ព្ទ (ប៉ះ)៖ ម៉ឺនុយ More › Use the Desktop Interface ត្រឡប់មកវិញ
 Back to the Desktop Interface	ត្រឡប់ទៅចំណុចប្រទាក់កុំព្យូទ័រ
 Close the Layer Explorer	បិទកម្មវិធីរុករកស្រទាប់
+Drag a corner to move it; each side's length shows along it.	អូសជ្រុងដើម្បីផ្លាស់ទី៖ ប្រវែងជ្រុងនីមួយៗបង្ហាញតាមបណ្ដោយវា។
+Undo Last Point	លុបចំណុចចុងក្រោយ
+Use as the Study Area	ប្រើជាតំបន់សិក្សា
+The polygon is the study area of every lab now.	ពហុកោណនេះជាតំបន់សិក្សានៃមន្ទីរពិសោធន៍ទាំងអស់ឥឡូវនេះ។
+Kept in the layer {layer}: it shows on the map and in the Map Layout.	បានរក្សាក្នុងស្រទាប់ {layer}៖ វាបង្ហាញលើផែនទី និងក្នុងប្លង់ផែនទី។

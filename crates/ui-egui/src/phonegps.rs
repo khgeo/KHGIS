@@ -1080,12 +1080,34 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             },
         );
     }
+    note(ui, tl!("Drag a corner to move it; each side's length shows along it."));
     let enough = if area_on { pts.len() >= 3 } else { pts.len() >= 2 };
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(!pts.is_empty(), egui::Button::new(tl!("Undo Last Point"))).clicked() {
+            app.map.undo_sketch_point();
+        }
+        if area_on && ui.add_enabled(enough, egui::Button::new(tl!("Use as the Study Area"))).clicked() {
+            app.ui.rslab.polygon = pts.clone();
+            app.ui.rslab.area_kind = 5;
+            app.ui.phone.gps.log.push((true, tl!("The polygon is the study area of every lab now.").to_string()));
+        }
+    });
     if big(ui, if area_on { tl!("Keep as an Area") } else { tl!("Keep as a Line") }, false, enough) {
+        let kind = if area_on { 2 } else { 1 };
         let st = &mut app.ui.phone.gps;
-        st.kind = if area_on { 2 } else { 1 };
+        st.kind = kind;
         st.vertices = pts.iter().map(|p| (p[0], p[1])).collect();
         finish(app);
+        // A map layer like any other: labelled with its size, it goes into the Map Layout too.
+        if let Some(layer) = ensure_layer(app, kind) {
+            let field = if area_on { "area_ha" } else { "length_m" };
+            let _ = app.run("labels.field", json!({"layer": layer, "field": field}));
+            let _ = app.run("labels.enable", json!({"layer": layer, "on": true}));
+            app.ui.phone.gps.log.push((
+                true,
+                crate::i18n::fmt("Kept in the layer {layer}: it shows on the map and in the Map Layout.", &[("layer", &layer)]),
+            ));
+        }
         let _ = app.run("tool.set", json!({"tool": if area_on { "measureArea" } else { "measure" }}));
     }
 }
