@@ -24,6 +24,8 @@ type_complexity = "allow"
 [dependencies]
 rustgis-engine = { workspace = true, features = ["geolibre", "pdf", "qgis"] }
 rustgis-ui-egui = { workspace = true }
+# The touch interface, to switch to from the status bar.
+rustgis-ui-touch = { workspace = true }
 # The ChatGPT sign-in, given the keychain at start-up.
 rustgis-assistant = { workspace = true }
 rustgis-keychain = { workspace = true }

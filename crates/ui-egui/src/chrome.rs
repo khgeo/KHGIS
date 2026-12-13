@@ -415,6 +415,15 @@ pub fn status_bar(app: &mut RustGisApp, ui: &mut Ui) {
             ui.painter().line_segment([pos2(r.min.x - 10.0, r.min.y), pos2(r.max.x + 10.0, r.min.y)], Stroke::new(1.0, t.border));
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing = vec2(10.0, 0.0);
+                // Desktop or mobile: the touch interface, where the shell has one.
+                if app.touch.is_some() {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+                    icons::paint(ui.painter(), rect, "phone", if resp.hovered() { t.accent } else { t.text_dim }, t.accent);
+                    if resp.on_hover_text(tl!("Switch to the mobile (touch) interface; its More › Use the Desktop Interface comes back")).clicked() {
+                        let _ = app.run("ui.touchInterface", Value::Null);
+                    }
+                    sep(ui, &t);
+                }
                 if let Some(jump) = &mut app.ui.history_jump {
                     let action = if jump.command == "edit.undo" { tl_raw!("Undo") } else { tl_raw!("Redo") };
                     ui.label(crate::i18n::fmt(
@@ -1514,6 +1523,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.checkUpdate", "Check for Updates…", "Help › Help"),
     ("ui.reportProblem", "Report a Problem", "Help › Help"),
     ("ui.touchInterface", "Use the Touch Interface", "View › Interface"),
+    ("ui.layerExplorer", "Layer Explorer", "View › Scene"),
 ];
 
 /// Command Search's interactive entry points. These collect input without changing the engine API.

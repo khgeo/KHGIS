@@ -1348,6 +1348,28 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.cursor(4.0, 3.0, 1.15);
         }
         // Site Planner: a grey street cross between four green lots, a white house on each.
+        // Layer Explorer and exploded layer diagrams: three slabs stacked apart, the top one lit.
+        "explode_layers" => {
+            for (i, y) in [17.0f32, 11.5, 6.0].into_iter().enumerate() {
+                let slab = [(12.0, y - 4.0), (21.0, y), (12.0, y + 4.0), (3.0, y)];
+                let fill = if i == 2 { p.acc } else { p.acc.gamma_multiply(0.35 + 0.2 * i as f32) };
+                p.fill(&slab, fill);
+                p.closed(&slab, 1.1, ink);
+            }
+        }
+        // The touch interface: a phone, its screen and button.
+        "phone" => {
+            p.rect(7.0, 2.5, 10.0, 19.0, None, Some((1.4, ink)), 2.0);
+            p.rect(8.6, 5.0, 6.8, 12.5, Some(p.acc.gamma_multiply(0.5)), None, 0.5);
+            p.line(&[(11.0, 19.5), (13.0, 19.5)], 1.2, ink);
+        }
+        // The desktop interface: a screen on its stand.
+        "desktop" => {
+            p.rect(2.5, 4.0, 19.0, 12.5, None, Some((1.4, ink)), 1.5);
+            p.rect(4.2, 5.7, 15.6, 9.1, Some(p.acc.gamma_multiply(0.5)), None, 0.5);
+            p.line(&[(12.0, 16.5), (12.0, 19.5)], 1.4, ink);
+            p.line(&[(8.0, 20.0), (16.0, 20.0)], 1.4, ink);
+        }
         // Isometric view: a cube drawn isometrically (its three visible edges equal), its top lit.
         "isometric" => {
             let (top, left, right) = (

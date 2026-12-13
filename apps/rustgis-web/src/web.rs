@@ -182,6 +182,10 @@ pub fn start() {
                     // interface with the courses' labs (`?lab` opens on them). `?desktop` keeps
                     // the desktop's; its More › Desktop Interface switches at any time.
                     // `?lab` opens on the Labs sheet at the GIS lab; `?lab=gps` (`rs`, `gee`; `carto`, the GIS lab's cartography) on that course's.
+                    // The touch interface to switch to from the desktop's status bar, on any screen.
+                    if !embedded {
+                        app.touch = Some(rustgis_ui_touch::chrome);
+                    }
                     let lab = param(&q, "lab").filter(|l| !l.is_empty()).or_else(|| flag(&q, "lab").then(|| "gis".to_string()));
                     if !embedded && (flag(&q, "phone") || lab.is_some() || (!flag(&q, "desktop") && phone_screen())) {
                         app.chrome = Some(rustgis_ui_touch::chrome);

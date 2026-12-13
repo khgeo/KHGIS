@@ -410,6 +410,15 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   zone's. From a command: `layout.update={"element":1,"grid":{"type":"measured","mgrs":true}}`. A
   project with MGRS labels on a graticule or naming another system (a hand-edited file) opens with
   them off, and says so.
+- **Exploded Layers** (*Publish › Map Surrounds*, `layout.addExploded`) adds an exploded layer
+  diagram: the map frame's layers around its centre, each on a slab stacked apart in an oblique
+  view, the whole map as the bottom slab, each slab's number and name beside it, and the map, radius
+  and credits under it. It follows its frame: moved or zoomed, the frame's new centre is drawn. Its
+  properties (or `layout.setExploded`) give the radius (half the frame's narrower side on the ground
+  unless given), the layer spacing, view angle and rotation, circle or square slabs, the whole map
+  and aerial imagery under it, the guides, and the numbers and names; `"layers"` or `"slabs"` choose
+  what each slab shows (one for each layer the frame shows unless given). The Layer Explorer in the
+  map view ([maps](maps.md#layer-explorer)) makes one with Add to Layout.
 - **Topographic and military sheets**: a legend's **Look** in its properties is **Standard**
   (symbol, then label) or **Topographic** (`"look":"topographic"`): each label at the left, led
   by dots to its symbol at the right, the columns sharing the width evenly, as on a topographic or

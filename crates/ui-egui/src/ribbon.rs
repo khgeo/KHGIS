@@ -2414,6 +2414,17 @@ fn view_tab(app: &mut RustGisApp, ui: &mut Ui) {
             on,
             false,
         );
+        big(
+            ui,
+            app,
+            "explode_layers",
+            "Layer\nExplorer",
+            "See the map's layers around a place stacked apart, layer by layer, and turn, tilt and spread them; add the diagram to a layout.",
+            "ui.layerExplorer",
+            Value::Null,
+            app.ws.explode.open,
+            false,
+        );
         // Trees, crops and Rupa 3D Studio's models, placed by clicking.
         let models = app.ui.right == Some(RightPane::Models3d);
         big(
@@ -3857,6 +3868,12 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
             let desc = "Add a raster's profile beside the map frame, along one of its section lines.";
             if small(ui, app, "layout_profile", "Profile", desc, "ui.menu", Value::Null, false).clicked() {
                 add(app, json!({"kind": "profile"}));
+            }
+            let desc = "Add an exploded layer diagram: the map frame's layers around its centre, each on a slab stacked apart, the whole map at the bottom.";
+            if small(ui, app, "explode_layers", "Exploded Layers", desc, "ui.menu", Value::Null, false).clicked()
+                && let Err(e) = app.run("layout.addExploded", json!({"layout": li}))
+            {
+                app.session.notify(e, true);
             }
         });
     });

@@ -2,6 +2,7 @@
 
 mod chart;
 mod colorbar;
+mod exploded;
 mod frame;
 mod legend;
 mod north;
@@ -18,6 +19,7 @@ use crate::widgets::Dragged;
 use chart::*;
 use colorbar::*;
 use egui::{Color32, Ui, vec2};
+use exploded::*;
 use frame::*;
 use legend::*;
 use north::*;
@@ -402,6 +404,7 @@ pub(super) fn properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li:
                     ElementKind::Table { .. } => table_look(app, ui, li, &e, &update),
                     ElementKind::Rectangle { .. } | ElementKind::Ellipse { .. } => shape_rows(app, ui, li, &e, &update),
                     ElementKind::Line { .. } => line_rows(app, ui, li, &e, &update),
+                    ElementKind::Exploded(_) => exploded_rows(app, ui, li, &e),
                     _ => {}
                 }
                 // A legend's, colorbar's, table's or chart's ink (#2257), on and off as a background

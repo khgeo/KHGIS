@@ -17,6 +17,7 @@ use crate::{Camera, Layer, Map, Rgba};
 mod chart;
 mod colorbar;
 mod elements;
+mod exploded;
 mod frame;
 mod grid;
 mod legend;
@@ -32,6 +33,7 @@ mod text;
 pub use chart::*;
 pub use colorbar::*;
 pub use elements::*;
+pub use exploded::*;
 pub use frame::*;
 pub use grid::*;
 pub use legend::*;
@@ -769,6 +771,7 @@ impl Layout {
                 // dropped.
                 ElementKind::Picture { source, .. } if source.as_deref().is_some_and(|s| !picture_source_kept(s)) => *source = None,
                 ElementKind::Profile(p) => cut |= p.clamp(),
+                ElementKind::Exploded(x) => cut |= x.clamp(),
                 _ => {}
             }
             // A map frame draws its map and its paper itself: a background on one (a hand-edited

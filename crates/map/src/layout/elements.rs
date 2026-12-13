@@ -403,6 +403,8 @@ pub enum ElementKind {
     },
     /// A raster's profile along a section line of a map frame, beside the frame (#2863 part 2).
     Profile(Profile),
+    /// An exploded layer diagram of a map frame's map: its layers stacked apart on slabs.
+    Exploded(Exploded),
 }
 
 pub(super) fn rows() -> usize {
@@ -566,6 +568,7 @@ impl ElementKind {
             ElementKind::Ellipse { .. } => "ellipse",
             ElementKind::Line { .. } => "line",
             ElementKind::Profile(_) => "profile",
+            ElementKind::Exploded(_) => "exploded",
         }
     }
     pub fn label(&self) -> &'static str {
@@ -583,6 +586,7 @@ impl ElementKind {
             ElementKind::Ellipse { .. } => "Ellipse",
             ElementKind::Line { .. } => "Line",
             ElementKind::Profile(_) => "Profile",
+            ElementKind::Exploded(_) => "Exploded Layers",
         }
     }
     /// Whether an element of this kind takes a background (#2257): all but a map frame, which
@@ -602,6 +606,7 @@ impl ElementKind {
                 | ElementKind::Table { .. }
                 | ElementKind::Chart { .. }
                 | ElementKind::Profile(_)
+                | ElementKind::Exploded(_)
         )
     }
 
@@ -625,7 +630,8 @@ impl ElementKind {
             | ElementKind::Colorbar { color, .. }
             | ElementKind::Table { color, .. }
             | ElementKind::Chart { color, .. }
-            | ElementKind::Profile(Profile { color, .. }) => *color,
+            | ElementKind::Profile(Profile { color, .. })
+            | ElementKind::Exploded(Exploded { color, .. }) => *color,
             _ => None,
         }
     }
@@ -637,7 +643,8 @@ impl ElementKind {
             | ElementKind::Colorbar { color, .. }
             | ElementKind::Table { color, .. }
             | ElementKind::Chart { color, .. }
-            | ElementKind::Profile(Profile { color, .. }) => Some(color),
+            | ElementKind::Profile(Profile { color, .. })
+            | ElementKind::Exploded(Exploded { color, .. }) => Some(color),
             _ => None,
         }
     }
@@ -664,6 +671,11 @@ impl ElementKind {
         matches!(self, ElementKind::MapFrame { sections, .. } if !sections.is_empty())
     }
 
+    /// Whether it is an exploded layer diagram.
+    pub fn is_exploded(&self) -> bool {
+        matches!(self, ElementKind::Exploded(_))
+    }
+
     /// Whether it is a profile (#2863 part 2).
     pub fn is_profile(&self) -> bool {
         matches!(self, ElementKind::Profile(_))
@@ -678,7 +690,8 @@ impl ElementKind {
             | ElementKind::Colorbar { frame, .. }
             | ElementKind::Table { frame, .. }
             | ElementKind::Chart { frame, .. }
-            | ElementKind::Profile(Profile { frame, .. }) => Some(*frame),
+            | ElementKind::Profile(Profile { frame, .. })
+            | ElementKind::Exploded(Exploded { frame, .. }) => Some(*frame),
             _ => None,
         }
     }

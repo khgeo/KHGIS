@@ -15,6 +15,8 @@ pub struct WorkspaceState {
     pub radial: crate::radial::RadialState,
     /// The X-ray lens.
     pub xray: crate::xray::XrayState,
+    /// The Layer Explorer: the map's layers stacked apart in place of the map.
+    pub explode: crate::explodeview::ExplodeState,
     pub task: String,
     pub task_step: usize,
     /// The steps recorded so far while Record Task is on.

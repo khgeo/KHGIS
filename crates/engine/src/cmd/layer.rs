@@ -7830,6 +7830,11 @@ fn references_follow_layer(s: &mut Session, old: &str, new: &str) {
                 }
                 ElementKind::Colorbar { frame, layer: Some(layer), .. } if frames.contains(frame) => replace(layer),
                 ElementKind::Profile(p) if frames.contains(&p.frame) => replace(&mut p.layer),
+                ElementKind::Exploded(x) if frames.contains(&x.frame) => {
+                    for l in x.slabs.iter_mut().flat_map(|s| s.layers.iter_mut()) {
+                        replace(l);
+                    }
+                }
                 ElementKind::Text { text, .. } if texts_read_this_map => {
                     match renamed_statistics(text, rustgis_map::layout::MAX_TEXT_CHARS, braces, &mut replace) {
                         Renamed::To(renamed) => *text = renamed,
@@ -8013,6 +8018,9 @@ fn layouts_follow_removal(s: &mut Session, names: &[String]) {
                 }
                 ElementKind::Colorbar { frame, layer: Some(layer), .. } if frames.contains(frame) => vec![layer],
                 ElementKind::Profile(p) if frames.contains(&p.frame) => vec![&p.layer],
+                ElementKind::Exploded(x) if frames.contains(&x.frame) => {
+                    x.slabs.iter().flat_map(|s| s.layers.iter().map(String::as_str)).collect()
+                }
                 ElementKind::Text { text, .. } if texts_read_this_map => {
                     rustgis_map::layout::stat_tokens(text).iter().map(|t| t.layer).collect()
                 }

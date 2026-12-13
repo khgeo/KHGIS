@@ -814,6 +814,8 @@ fn main() -> eframe::Result {
     app.watch_files = true;
     // Settings › Start-up; `--sample` still opens the sample.
     let blank = if args.iter().any(|a| a == "--sample") { Some(false) } else { (!files.is_empty()).then_some(true) };
+    // The touch interface, to switch to and back (the status bar's phone, View › Interface).
+    app.touch = Some(rustgis_ui_touch::chrome);
     if let Err(e) = app.start(&rustgis_ui_egui::Start { blank, after_crash: unclean, ..Default::default() }) {
         log::warn!("start-up: {e}");
     }

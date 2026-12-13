@@ -1,0 +1,25 @@
+{
+  "format": 2,
+  "name": "Exploded",
+  "requires": ["layout-element-ink", "layout-exploded"],
+  "active_map": 0,
+  "maps": [
+    {
+      "name": "Map",
+      "layers": [],
+      "basemap": "Paper",
+      "camera": {"center": {"x": 0, "y": 0}, "res": 30000}
+    }
+  ],
+  "layouts": [
+    {
+      "name": "Site",
+      "width": 297,
+      "height": 210,
+      "elements": [
+        {"id": 1, "name": "Map", "x": 10, "y": 10, "w": 140, "h": 190, "kind": {"MapFrame": {"map": "Map", "center": {"x": 0, "y": 0}, "scale": 1000000}}},
+        {"id": 2, "name": "Exploded Layers", "x": 160, "y": 10, "w": 127, "h": 190, "kind": {"Exploded": {"frame": 1, "radius": 5000, "slabs": [{"name": "Roads", "layers": ["Roads"]}], "shape": "square", "spacing": 0.6, "tilt": 35, "rotation": -45, "imagery": true, "color": [34, 51, 68, 255]}}}
+      ]
+    }
+  ]
+}

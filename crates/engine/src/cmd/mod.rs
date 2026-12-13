@@ -22,6 +22,7 @@ pub mod earthdata;
 pub mod edit;
 pub mod effects;
 pub mod embeddings;
+pub mod exploded;
 pub mod exports;
 pub mod extensions;
 pub mod field;
@@ -163,6 +164,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(census::commands());
     v.extend(tabletools::commands());
     v.extend(topomargin::commands());
+    v.extend(exploded::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

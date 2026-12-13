@@ -2124,6 +2124,12 @@ fn more(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         if copies::folder().is_some_and(|f| f.is_dir()) {
             copies_row(app, ui, t, &ctx);
         }
+        // The map's layers stacked apart around the map's centre, in the map's place.
+        let exploring = app.ws.explode.open;
+        if row(ui, t, "explode_layers", if exploring { tl!("Close the Layer Explorer") } else { tl!("Layer Explorer") }) {
+            set_sheet(ui.ctx(), Sheet::None);
+            let _ = app.run("ui.layerExplorer", serde_json::Value::Null);
+        }
         // The whole of KHGIS is still there, for a tablet or a job the touch interface has no
         // button for yet. View › Touch Interface (`ui.touchInterface`) brings this one back.
         if row(ui, t, "pane", tl!("Use the Desktop Interface")) {

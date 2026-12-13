@@ -23,6 +23,7 @@ mod chart;
 mod colorbar;
 mod coverage;
 mod dynamic_text;
+mod exploded;
 mod frame;
 mod grid;
 mod legend;
@@ -40,6 +41,7 @@ pub use chart::*;
 pub use colorbar::*;
 pub use coverage::*;
 pub use dynamic_text::*;
+pub use exploded::*;
 pub use frame::*;
 pub use grid::*;
 pub use legend::*;
@@ -718,6 +720,26 @@ fn draw_page(
                         chart(&mut pm, r, &data, &look, color.unwrap_or(INK), ppp, layout.decimal_comma)
                     }
                     None => placeholder(&mut pm, r, "Chart", ppp),
+                }
+            }
+            ElementKind::Exploded(xp) => {
+                let drawn = frame(xp.frame).and_then(|&(_, mi, cam, fw, fh)| {
+                    let m = maps.get_mut(mi)?;
+                    draw_exploded(m, xp, (cam, fw, fh), (r.width(), r.height(), ppp as f32), true).ok()
+                });
+                match drawn {
+                    Some((pic, late)) => {
+                        pending.frames |= late;
+                        pm.draw_pixmap(
+                            r.x().round() as i32,
+                            r.y().round() as i32,
+                            pic.as_ref(),
+                            &PixmapPaint::default(),
+                            Transform::identity(),
+                            None,
+                        );
+                    }
+                    None => placeholder(&mut pm, r, "Exploded Layers", ppp),
                 }
             }
             ElementKind::Profile(p) => {

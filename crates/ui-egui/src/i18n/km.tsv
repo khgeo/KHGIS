@@ -3812,3 +3812,49 @@ Every point's coordinates	កូអរដោនេនៃចំណុចនីម
 7 Layout	៧ ប្លង់ផែនទី
 8 Check	៨ ពិនិត្យ
 9 Save	៩ រក្សាទុក
+Square	ការេ
+Spin	បង្វិល
+Exploded	បំបែកស្រទាប់
+Add to Layout	បន្ថែមទៅប្លង់ផែនទី
+View angle	មុំមើល
+Slabs	បន្ទះ
+Layer spacing	គម្លាតស្រទាប់
+Layer Explorer	កម្មវិធីរុករកស្រទាប់
+Layer\nExplorer	រុករក\nស្រទាប់
+LAYER EXPLORER	កម្មវិធីរុករកស្រទាប់
+A map, layer by layer.	ផែនទីមួយ ស្រទាប់ម្តងមួយ។
+Unpack the layers of {map} around a place.	បំបែកស្រទាប់នៃ {map} ជុំវិញទីតាំងមួយ។
+01 / STUDY AREA	០១ / តំបន់សិក្សា
+02 / VISIBLE LAYERS	០២ / ស្រទាប់ដែលបង្ហាញ
+03 / DIAGRAM SETTINGS	០៣ / ការកំណត់ដ្យាក្រាម
+04 / MOTION	០៤ / ចលនា
+Use the Map's Centre	ប្រើចំណុចកណ្តាលផែនទី
+The place in the middle of the map view, and a radius a third of the view	ទីតាំងនៅកណ្តាលទិដ្ឋភាពផែនទី និងកាំមួយភាគបីនៃទិដ្ឋភាព
+The map shows no layers: turn some on in the Contents.	ផែនទីមិនបង្ហាញស្រទាប់ទេ៖ សូមបើកស្រទាប់ខ្លះក្នុងមាតិកា។
+The whole map, all together	ផែនទីទាំងមូល រួមគ្នា
+The map as a whole as the bottom slab, with its basemap	ផែនទីទាំងមូលជាបន្ទះខាងក្រោម ជាមួយផែនទីមូលដ្ឋាន
+Aerial imagery base	រូបភាពពីលើអាកាសជាមូលដ្ឋាន
+Esri World Imagery under the whole map's slab	Esri World Imagery នៅក្រោមបន្ទះផែនទីទាំងមូល
+Alignment guides & labels	បន្ទាត់តម្រង់ និងស្លាក
+Spread the stack out again from closed	លាតគំនរចេញម្តងទៀតពីបិទ
+A new layout with the map and this diagram beside it, which follows the map frame	ប្លង់ផែនទីថ្មីមួយ មានផែនទី និងដ្យាក្រាមនេះនៅក្បែរ ដែលធ្វើតាមស៊ុមផែនទី
+Hide Settings	លាក់ការកំណត់
+All together	ទាំងអស់រួមគ្នា
+Turn on a layer to explore it	បើកស្រទាប់មួយដើម្បីរុករកវា
+radius	កាំ
+RADIUS	កាំ
+{n}. {name} — click to lift it out	{n}. {name} — ចុចដើម្បីលើកវាចេញ
+Site plan	ប្លង់ទីតាំង
+Drag to turn and tilt · Scroll to spread · Click a slab to lift it · Double-click for the site plan	អូសដើម្បីបង្វិល និងផ្អៀង · រំកិលដើម្បីលាត · ចុចបន្ទះដើម្បីលើកវា · ចុចពីរដងសម្រាប់ប្លង់ទីតាំង
+See the map's layers around a place stacked apart, layer by layer, and turn, tilt and spread them; add the diagram to a layout.	មើលស្រទាប់ផែនទីជុំវិញទីតាំងមួយ ដាក់ជាជាន់ៗដាច់ពីគ្នា ស្រទាប់ម្តងមួយ ហើយបង្វិល ផ្អៀង និងលាតពួកវា បន្ថែមដ្យាក្រាមទៅប្លង់ផែនទី។
+Exploded Layers	ស្រទាប់បំបែក
+Add an exploded layer diagram: the map frame's layers around its centre, each on a slab stacked apart, the whole map at the bottom.	បន្ថែមដ្យាក្រាមស្រទាប់បំបែក៖ ស្រទាប់នៃស៊ុមផែនទីជុំវិញចំណុចកណ្តាល នីមួយៗលើបន្ទះដាច់ពីគ្នា ផែនទីទាំងមូលនៅខាងក្រោម។
+Radius (m)	កាំ (ម)
+The frame's	របស់ស៊ុម
+Half the frame's narrower side on the ground	ពាក់កណ្តាលជ្រុងតូចជាងនៃស៊ុមលើដី
+Alignment guides	បន្ទាត់តម្រង់
+Numbers and names	លេខ និងឈ្មោះ
+One for each layer the frame shows	មួយសម្រាប់ស្រទាប់នីមួយៗដែលស៊ុមបង្ហាញ
+Switch to the mobile (touch) interface; its More › Use the Desktop Interface comes back	ប្តូរទៅចំណុចប្រទាក់ទូរស័ព្ទ (ប៉ះ)៖ ម៉ឺនុយ More › Use the Desktop Interface ត្រឡប់មកវិញ
+Back to the Desktop Interface	ត្រឡប់ទៅចំណុចប្រទាក់កុំព្យូទ័រ
+Close the Layer Explorer	បិទកម្មវិធីរុករកស្រទាប់

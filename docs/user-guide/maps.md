@@ -526,6 +526,26 @@ rustgis-cli run --sample --cmd 'map.route={"from":"Brandenburg Gate, Berlin","to
 On the web, plan routes in the Directions pane; `map.route` cannot fetch a route or look up
 place names there. On the desktop, its optional `url` selects another Valhalla server.
 
+### Layer Explorer
+
+**View › Scene › Layer Explorer** shows the map's layers around a place in the map's place, layer
+by layer: each layer the map shows on a slab of its own (on white), stacked apart in an oblique
+view, with the whole map (its basemap included) as the bottom slab, as architects and planners draw
+a site. It opens on the centre of the map view, a third of the view around it.
+
+- **Drag** turns the stack (left and right) and tilts it (up and down); **scroll** spreads the slabs
+  apart or closes them up. Pointing at a slab brings it forward and fades the others; **click** one
+  to lift it out of the stack, and again to put it back. **Double-click** switches to the **Site
+  plan**, the whole map from straight above (also the switch over the diagram).
+- At the side: the study area (Use the Map's Centre, and the **Radius**), the layers stacked (untick
+  one to leave it out; The whole map, all together), and the look: **Layer spacing**, **View angle**
+  (90° straight down), **Rotation**, a circle or square **Shape**, **Aerial imagery base** (Esri World
+  Imagery under the whole map), and **Alignment guides & labels** (dashed lines down the slabs' edges,
+  and each slab's number and name). **Explode** spreads the stack again from closed; **Spin** turns it.
+- **Add to Layout** makes a layout of the map with the diagram beside it ([Exploded Layers](layouts.md)),
+  which follows its map frame. **Back to the Map** closes the explorer. On a narrow screen the settings
+  open under the diagram.
+
 ## Basemaps
 
 <figure markdown="span">

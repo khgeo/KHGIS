@@ -94,6 +94,7 @@ pub mod phonelabs;
 pub mod phonereport;
 pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
+mod explodeview;
 mod geelulc;
 mod matchcount;
 mod measure_units;
@@ -6307,6 +6308,7 @@ impl RustGisApp {
             },
             "ui.pane.jobs" => toggle_right(&mut self.ui, RightPane::Jobs),
             "ui.pane.profile" => toggle_right(&mut self.ui, RightPane::Profile),
+            "ui.layerExplorer" => explodeview::toggle(self),
             "ui.pane.timeSeries" => toggle_right(&mut self.ui, RightPane::TimeSeries),
             "ui.pane.diagnostics" => toggle_right(&mut self.ui, RightPane::Diagnostics),
             "ui.pane.diagnosticLog" => toggle_right(&mut self.ui, RightPane::DiagnosticLog),
@@ -8560,7 +8562,7 @@ impl RustGisApp {
         if self.ui.backstage {
             backstage::show(self, ui);
         } else if let Some(chrome) = self.chrome {
-            chrome(self, ui);
+            phone_frame(self, ui, chrome);
         } else {
             if self.ui.qgis_layout {
                 qgisui::top(self, ui);
@@ -12601,4 +12603,31 @@ mod new_project_keeps_view_tests {
         assert!(app.ui.siteplan.site.is_empty(), "the tools start afresh");
         assert_eq!(keep_view(json!({"keep": false})), json!({"keep": false}));
     }
+}
+/// The touch interface drawn by `chrome`: the whole window on a phone, and in a phone-sized
+/// screen in the middle of a wide window (switched to from the desktop interface), with the way
+/// back to the desktop beside it.
+fn phone_frame(app: &mut RustGisApp, ui: &mut egui::Ui, chrome: Chrome) {
+    let full = ui.max_rect();
+    if full.width() < 1000.0 || app.touch.is_none() {
+        chrome(app, ui);
+        return;
+    }
+    let t = theme::Tokens::get(ui.ctx());
+    let backdrop = if t.dark { egui::Color32::from_rgb(0x12, 0x13, 0x16) } else { egui::Color32::from_rgb(0xDD, 0xDF, 0xE3) };
+    ui.painter().rect_filled(full, 0.0, backdrop);
+    let h = (full.height() - 40.0).max(300.0);
+    let w = (h * 0.47).clamp(360.0, 460.0);
+    let screen = egui::Rect::from_center_size(full.center(), egui::vec2(w, h));
+    let bezel = screen.expand(10.0);
+    ui.painter().rect_filled(bezel.translate(egui::vec2(0.0, 6.0)), 34.0, egui::Color32::from_black_alpha(40));
+    ui.painter().rect_filled(bezel, 34.0, egui::Color32::from_rgb(0x1B, 0x1C, 0x20));
+    let back = egui::Rect::from_min_size(full.min + egui::vec2(16.0, 14.0), egui::vec2(220.0, 30.0));
+    let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(back).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    if bar.button(tl!("Back to the Desktop Interface")).clicked() {
+        app.chrome = None;
+    }
+    let mut phone = ui.new_child(egui::UiBuilder::new().max_rect(screen).layout(egui::Layout::top_down(egui::Align::Min)));
+    phone.set_clip_rect(screen);
+    chrome(app, &mut phone);
 }

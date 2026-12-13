@@ -183,6 +183,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("layout-legend-subtitle", command_uses_legend_subtitle),
     ("layout-legend-nested-sizes", command_uses_legend_nested_sizes),
     ("layout-legend-topographic", command_uses_legend_topographic),
+    ("layout-exploded", command_uses_exploded),
     ("layout-legend-order", command_uses_legend_order),
     ("layout-picture-source", command_uses_picture_source),
     ("layout-scale-bar-details", command_uses_scale_bar_details),
@@ -762,6 +763,17 @@ fn command_uses_legend_topographic(id: &str, params: &Value) -> bool {
         }
         "layout.import" | "report.existingTemplate" => imported_layout_uses(params, &["\"look\""], legend_topographic_features),
         "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_uses_legend_topographic)),
+        _ => false,
+    }
+}
+
+/// A layout command that adds, changes or brings in an exploded layer diagram: an older reader
+/// has neither command, nor the kind `Exploded` of a layout file.
+fn command_uses_exploded(id: &str, params: &Value) -> bool {
+    match id {
+        "layout.addExploded" | "layout.setExploded" => true,
+        "layout.import" | "report.existingTemplate" => imported_layout_uses(params, &["\"Exploded\""], |e| e.kind.is_exploded()),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_uses_exploded)),
         _ => false,
     }
 }
@@ -1788,6 +1800,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (elements().any(legend_subtitle_features), "layout-legend-subtitle"),
         (elements().any(legend_nested_sizes_features), "layout-legend-nested-sizes"),
         (elements().any(legend_topographic_features), "layout-legend-topographic"),
+        (elements().any(|e| e.kind.is_exploded()), "layout-exploded"),
         (elements().any(legend_orders_layers), "layout-legend-order"),
         (elements().any(pictures_with_files), "layout-picture-source"),
         (elements().any(bar_details), "layout-scale-bar-details"),
@@ -2171,6 +2184,8 @@ mod tests {
             (&["layout-legend-counts"], "layout.update", json!({"element": 1, "showCounts": true})),
             (&["layout-legend-nested-sizes"], "layout.update", json!({"element": 1, "sizes": "nested"})),
             (&["layout-legend-topographic"], "layout.update", json!({"element": 1, "look": "topographic"})),
+            (&["layout-exploded"], "layout.addExploded", json!({})),
+            (&["layout-exploded"], "layout.setExploded", json!({"element": 2, "tilt": 30})),
             (&["layout-legend-subtitle"], "layout.update", json!({"element": 1, "subtitle": "a"})),
             (&["layout-legend-order"], "layout.update", json!({"element": 1, "layerOrder": ["a"]})),
             (&["layout-picture-source"], "layout.update", json!({"element": 1, "path": "logo.png"})),

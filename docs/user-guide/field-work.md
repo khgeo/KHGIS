@@ -39,6 +39,10 @@ heading, tap the map above it, or use Android's Back. Pinch the map to zoom. **U
 Interface**, in the More sheet, brings back the ribbon and panes; **Touch Interface**, on the View
 tab (or Use the Touch Interface in Command Search), returns to the phone's interface.
 
+The desktop app and a browser on a computer can switch to it too: the **phone** at the left of the
+status bar opens the touch interface, in a phone-sized screen in the middle of a wide window, with
+**Back to the Desktop Interface** at the top left (or More › Use the Desktop Interface).
+
 In a browser the touch interface opens on a phone's screen (a touch screen no wider than about
 600 pixels across); add `?phone` to the address to have it on any screen, or `?desktop` to keep the
 desktop's on a phone. `?lab` opens it on the Labs sheet at the GIS lab, and `?lab=gps`, `?lab=rs` or `?lab=gee` on another

@@ -908,6 +908,11 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     crate::graphicformat::follow(app, ui.ctx());
     animate(app, ui);
     crate::radial::escape(app, ui);
+    // The Layer Explorer in the map's place.
+    if app.ws.explode.open {
+        crate::explodeview::show(app, ui, &t);
+        return;
+    }
     // Two to four maps at once, each in its view; the active one is the one worked on.
     if crate::mapviews::show(app, ui, &t) {
         return;
