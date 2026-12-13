@@ -802,6 +802,18 @@ impl MapView {
         self.sketch_done = false;
     }
 
+    /// The measurements kept since last asked, taken off the map (the phone files them in its
+    /// GPS layers, which draw them).
+    pub fn take_measurements(&mut self) -> Vec<(Vec<Coord>, bool)> {
+        std::mem::take(&mut self.measured)
+    }
+
+    /// A finished shape's points put in the sketch to be changed (a kept area's corners).
+    pub fn load_sketch(&mut self, pts: Vec<Coord>) {
+        self.sketch = pts;
+        self.sketch_done = true;
+    }
+
     /// The measurements kept on the map cleared.
     pub fn clear_measurements(&mut self) {
         self.measured.clear();
@@ -3312,9 +3324,12 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
     if let Some((_, DragKind::SketchVertex(i))) = app.map.drag {
         if let Some(p) = resp.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos()))
             && let Some(c) = screen_to_lonlat(app, rect, p)
-            && let Some(v) = app.map.sketch.get_mut(i)
         {
-            *v = c;
+            // It snaps to features' corners and edges when snapping is on.
+            let c = snapped(app, c);
+            if let Some(v) = app.map.sketch.get_mut(i) {
+                *v = c;
+            }
         }
         if resp.drag_stopped() {
             app.map.drag = None;
@@ -3827,6 +3842,12 @@ fn side_middle_at(screen: &[Pos2], closed: bool, at: Pos2, reach: f32) -> Option
 /// A measurement's labels: each side's length along it and, for an area, its size in the middle,
 /// in white with a dark halo (no box), readable on imagery.
 fn measure_labels(app: &RustGisApp, p: &egui::Painter, pts: &[Coord], screen: &[Pos2], closed: bool) {
+    side_labels(app, p, pts, screen, closed);
+    area_label(app, p, pts, screen, closed);
+}
+
+/// Each side's length along it.
+fn side_labels(app: &RustGisApp, p: &egui::Painter, pts: &[Coord], screen: &[Pos2], closed: bool) {
     let body = app.session.map().body();
     let imperial = app.ui.measurement_imperial;
     let n = pts.len();
@@ -3841,7 +3862,14 @@ fn measure_labels(app: &RustGisApp, p: &egui::Painter, pts: &[Coord], screen: &[
         let m = if body.is_earth() { wgs84_length_m(&[*ca, *cb]) } else { body.length(geodesic_length_m(&[*ca, *cb])) };
         side_label(p, *sa, *sb, &crate::measure_units::distance(m, imperial));
     }
-    if closed && n >= 3 {
+}
+
+/// An area's size in its middle.
+fn area_label(app: &RustGisApp, p: &egui::Painter, pts: &[Coord], screen: &[Pos2], closed: bool) {
+    let body = app.session.map().body();
+    let imperial = app.ui.measurement_imperial;
+    let n = pts.len();
+    if closed && n >= 3 && screen.len() == n {
         let mut ring = pts.to_vec();
         ring.push(pts[0]);
         #[expect(clippy::disallowed_methods, reason = "another body measures on its sphere, scaled by `Body`")]
@@ -4214,6 +4242,36 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
             p.circle_stroke(s, pulse, Stroke::new(3.5, Color32::WHITE));
             p.circle_stroke(s, pulse, Stroke::new(2.0, Color32::from_rgb(0xff, 0x00, 0xff)));
             ui.ctx().request_repaint();
+        }
+    }
+    // The phone's GPS lines and areas: each side's length along it (their areas are the layers'
+    // own labels, so they print in layouts too).
+    for name in crate::phonegps::measured_layer_names() {
+        let Some(l) = app.session.map().layer_by_name(name).filter(|l| l.visible) else { continue };
+        let ds = &l.dataset;
+        let mut shapes: Vec<(Vec<Coord>, bool)> = Vec::new();
+        for r in 0..ds.features.len().min(300) {
+            match l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r)) {
+                Some(rustgis_engine::data::Geometry::Polygon(polys)) => {
+                    for ring in polys.iter().flat_map(|p| p.first()) {
+                        let mut ring = ring.clone();
+                        if ring.len() > 1 && ring.first() == ring.last() {
+                            ring.pop();
+                        }
+                        shapes.push((ring, true));
+                    }
+                }
+                Some(rustgis_engine::data::Geometry::Line(parts)) => shapes.extend(parts.iter().map(|p| (p.clone(), false))),
+                _ => {}
+            }
+        }
+        for (pts, closed) in shapes {
+            let placed: Vec<Option<Pos2>> = pts.iter().map(|c| lonlat_to_screen(app, rect, *c)).collect();
+            if placed.iter().any(Option::is_none) || !placed.iter().flatten().any(|s| rect.contains(*s)) {
+                continue;
+            }
+            let screen: Vec<Pos2> = placed.into_iter().flatten().collect();
+            side_labels(app, p, &pts, &screen, closed);
         }
     }
     // Measurements kept on the map, each with its sides' lengths and its area.

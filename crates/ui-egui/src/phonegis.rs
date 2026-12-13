@@ -37,6 +37,8 @@ pub struct State {
     /// The field Delete Field takes away, once tapped a second time.
     pub doomed: String,
     pub confirm: bool,
+    /// The table's order: a field and whether it goes from the largest down.
+    pub sort: Option<(String, bool)>,
 }
 
 fn gis_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
@@ -75,6 +77,35 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
     let mut layer = std::mem::take(&mut app.ui.phone.gis.layer);
     layer_pick(app, ui, &mut layer, Want::Vector);
     app.ui.phone.gis.layer = layer.clone();
+    layer_table(app, ui, &layer);
+}
+
+/// The rows of a layer in the table's order: by the sort field (numbers as numbers), else as
+/// stored.
+fn sorted_rows(ds: &rustgis_engine::data::Dataset, sort: Option<&(String, bool)>) -> Vec<usize> {
+    let mut rows: Vec<usize> = (0..ds.features.len()).collect();
+    if let Some((field, down)) = sort
+        && let Some(k) = ds.fields.iter().position(|f| &f.name == field)
+    {
+        rows.sort_by(|&a, &b| {
+            let (va, vb) = (ds.value(a, k), ds.value(b, k));
+            let o = match (va.as_f64(), vb.as_f64()) {
+                (Some(x), Some(y)) => x.total_cmp(&y),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                _ => va.to_string().cmp(&vb.to_string()),
+            };
+            if *down { o.reverse() } else { o }
+        });
+    }
+    rows
+}
+
+/// A layer's attribute table, as the GIS lab shows it: the rows (tap a heading to sort, a cell to
+/// select its feature and change its value), editing, statistics, selecting by attributes,
+/// zooming to the selection, and the table sent as CSV.
+pub(crate) fn layer_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
+    let layer = layer.to_string();
     let Some(l) = app.session.map().layer_by_name(&layer) else { return };
     let ds = &l.dataset;
     let n = ds.features.len();
@@ -88,21 +119,53 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
     // The first rows: a phone shows a few columns at a time, scrolled sideways.
     let shown = n.min(50);
     let names: Vec<String> = ds.fields.iter().map(|f| f.name.clone()).collect();
-    let rows: Vec<Vec<String>> =
-        (0..shown).map(|r| (0..names.len()).map(|k| ds.value(r, k).to_string().chars().take(28).collect()).collect()).collect();
-    egui::ScrollArea::both().id_salt("phone_gis_table").max_height(240.0).show(ui, |ui| {
-        egui::Grid::new("phone_gis_rows").striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
+    let order = sorted_rows(ds, app.ui.phone.gis.sort.as_ref());
+    let selected_rows: Vec<usize> = l.selection.iter().copied().collect();
+    let rows: Vec<(usize, Vec<String>)> = order
+        .iter()
+        .take(shown)
+        .map(|&r| (r, (0..names.len()).map(|k| ds.value(r, k).to_string().chars().take(28).collect()).collect()))
+        .collect();
+    egui::ScrollArea::both().id_salt(("phone_gis_table", &layer)).max_height(240.0).show(ui, |ui| {
+        egui::Grid::new(("phone_gis_rows", &layer)).striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
+            ui.label(RichText::new("#").strong());
+            // A heading tapped sorts by it; tapped again, the other way.
             for name in &names {
-                ui.label(RichText::new(name).strong());
+                let mark = match &app.ui.phone.gis.sort {
+                    Some((f, down)) if f == name => {
+                        if *down {
+                            " ▼"
+                        } else {
+                            " ▲"
+                        }
+                    }
+                    _ => "",
+                };
+                if ui.add(egui::Button::new(RichText::new(format!("{name}{mark}")).strong()).frame(false)).clicked() {
+                    let s = &mut app.ui.phone.gis.sort;
+                    *s = match s.take() {
+                        Some((f, false)) if &f == name => Some((f, true)),
+                        Some((f, true)) if &f == name => None,
+                        _ => Some((name.clone(), false)),
+                    };
+                }
             }
             ui.end_row();
-            // A cell tapped opens for editing below the table.
-            for (r, row) in rows.iter().enumerate() {
+            // A cell tapped selects its feature on the map and opens for editing below.
+            for (r, row) in &rows {
+                let r = *r;
+                let picked = selected_rows.contains(&r);
+                ui.label(RichText::new((r + 1).to_string()).weak().strong().color(if picked {
+                    egui::Color32::from_rgb(0x00, 0xA0, 0xE0)
+                } else {
+                    ui.visuals().weak_text_color()
+                }));
                 for (k, v) in row.iter().enumerate() {
                     let on = app.ui.phone.gis.cell.as_ref().is_some_and(|(cr, cf)| *cr == r && Some(cf) == names.get(k));
-                    if ui.selectable_label(on, v).clicked()
+                    if ui.selectable_label(on || picked, v).clicked()
                         && let Some(name) = names.get(k)
                     {
+                        let _ = app.run("select.rows", json!({"layer": layer, "rows": [r]}));
                         app.ui.phone.gis.cell = Some((r, name.clone()));
                         app.ui.phone.gis.value = app
                             .session
@@ -168,10 +231,47 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.add(egui::Button::new(tl!("Zoom to Layer")).min_size(Vec2::new(TALL2, TALL2))).clicked() {
             let _ = app.run("layer.zoomTo", json!({"layer": layer}));
         }
+        let any = app.session.map().layer_by_name(&layer).is_some_and(|l| !l.selection.is_empty());
+        if ui.add_enabled(any, egui::Button::new(tl!("Zoom to Selected")).min_size(Vec2::new(TALL2, TALL2))).clicked() {
+            let _ = app.run("select.zoomTo", Value::Null);
+        }
         if ui.add(egui::Button::new(tl!("Clear Selection")).min_size(Vec2::new(TALL2, TALL2))).clicked() {
             let _ = app.run("select.clear", Value::Null);
         }
+        if ui.add(egui::Button::new(tl!("Send as CSV")).min_size(Vec2::new(TALL2, TALL2))).clicked() {
+            share_csv(app, &layer);
+        }
     });
+}
+
+/// A layer's table as CSV (with each feature's centre as lon and lat), through the phone's share
+/// sheet, or downloaded.
+fn share_csv(app: &mut RustGisApp, layer: &str) {
+    let Some(l) = app.session.map().layer_by_name(layer) else { return };
+    let ds = &l.dataset;
+    let mut header: Vec<&str> = ds.fields.iter().map(|f| f.name.as_str()).collect();
+    header.extend(["centre_lon", "centre_lat"]);
+    let rows: Vec<Vec<String>> = (0..ds.features.len())
+        .map(|r| {
+            let mut row: Vec<String> = (0..ds.fields.len())
+                .map(|k| {
+                    let v = ds.value(r, k);
+                    if v.is_null() { String::new() } else { v.to_string() }
+                })
+                .collect();
+            let c = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r)).map(|g| g.extent().center());
+            row.extend(c.map_or([String::new(), String::new()], |c| [format!("{:.7}", c.x), format!("{:.7}", c.y)]));
+            row
+        })
+        .collect();
+    // A byte-order mark, so Excel reads Khmer as UTF-8.
+    let text = format!("\u{feff}{}", crate::rstools::csv(&header, &rows));
+    let file = format!("{}.csv", rustgis_engine::qgispkg::title_file(layer));
+    let bytes = std::sync::Arc::new(text.into_bytes());
+    let shared = matches!(app.services.share_file.as_ref().map(|s| s(&file, bytes.clone())), Some(Ok(())));
+    if !shared {
+        app.download_bytes(&file, (*bytes).clone());
+    }
 }
 
 const TALL2: f32 = 30.0;

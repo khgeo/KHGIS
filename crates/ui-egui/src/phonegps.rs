@@ -73,6 +73,10 @@ pub struct State {
     pub add_zone: u8,
     pub add_en: [f64; 2],
     pub add_ll: [f64; 2],
+    /// A kept area or line whose corners are being changed: its layer and row.
+    pub editing: Option<(String, usize)>,
+    /// The kept measurements' table shows lines (true) or areas.
+    pub table_lines: bool,
 }
 
 impl Default for State {
@@ -108,6 +112,8 @@ impl Default for State {
             add_zone: 48,
             add_en: [0.0, 0.0],
             add_ll: [0.0, 0.0],
+            editing: None,
+            table_lines: false,
         }
     }
 }
@@ -437,13 +443,25 @@ fn ensure_layer(app: &mut RustGisApp, kind: usize) -> Option<String> {
     let name = if crate::khdata::khmer() { km } else { en };
     if app.session.map().layer_by_name(name).is_none() {
         app.run("layer.template", json!({"template": template, "name": name})).map_err(|e| app.ui.phone.gps.log.push((false, e))).ok()?;
-        let mut fields = vec![("time", "text"), ("accuracy_m", "double"), ("photo", "text")];
-        if kind == 0 {
-            fields.splice(1..1, [("lon", "double"), ("lat", "double"), ("elevation_m", "double")]);
-        } else {
-            fields.push(if kind == 1 { ("length_m", "double") } else { ("area_ha", "double") });
-        }
-        for (f, ty) in fields {
+    }
+    let mut fields = vec![("time", "text"), ("accuracy_m", "double"), ("photo", "text")];
+    match kind {
+        0 => fields.splice(1..1, [("lon", "double"), ("lat", "double"), ("elevation_m", "double")]).for_each(drop),
+        1 => fields.extend([("length_m", "double"), ("length_text", "text")]),
+        _ => fields.extend([
+            ("area_ha", "double"),
+            ("area_m2", "double"),
+            ("perimeter_m", "double"),
+            ("land_title", "text"),
+            ("owner", "text"),
+            ("area_text", "text"),
+        ]),
+    }
+    // Fields a layer made by an earlier version lacks are added.
+    let have: Vec<String> =
+        app.session.map().layer_by_name(name).map(|l| l.dataset.fields.iter().map(|f| f.name.to_lowercase()).collect()).unwrap_or_default();
+    for (f, ty) in fields {
+        if !have.iter().any(|h| h == f) {
             let _ = app.run("edit.addField", json!({"layer": name, "name": f, "type": ty}));
         }
     }
@@ -664,19 +682,8 @@ fn finish(app: &mut RustGisApp) {
     let coords: Vec<Coord> = pts.iter().map(|p| Coord::new(p[0], p[1])).collect();
     let acc = here(app).and_then(|h| h.2);
     let mut a = attributes(app, acc);
-    let geometry = if kind == 1 {
-        a.insert("length_m".into(), json!(rustgis_engine::geom::wgs84_length_m(&coords).round()));
-        json!({"type": "LineString", "coordinates": pts})
-    } else {
-        let mut ring = pts.clone();
-        if let Some(&first) = ring.first() {
-            ring.push(first);
-        }
-        let ring_c: Vec<Coord> = ring.iter().map(|p| Coord::new(p[0], p[1])).collect();
-        let ha = rustgis_engine::geom::wgs84_ring_perimeter_area_m2(&ring_c).1.abs() / 1e4;
-        a.insert("area_ha".into(), json!((ha * 1e4).round() / 1e4));
-        json!({"type": "Polygon", "coordinates": [ring]})
-    };
+    a.extend(shape_figures(&coords, kind == 2));
+    let geometry = shape_geometry(&pts, kind == 2);
     if crate::phonelabs::run(app, gps_log, "edit.addFeature", json!({"layer": layer, "geometry": geometry, "attributes": a})).is_some() {
         let st = &mut app.ui.phone.gps;
         st.log.push((true, crate::i18n::fmt("Added to {layer}.", &[("layer", &layer)])));
@@ -686,6 +693,95 @@ fn finish(app: &mut RustGisApp) {
         st.name.clear();
         st.notes.clear();
     }
+}
+
+/// A line's or an area's GeoJSON geometry from its points (an area's ring closed).
+fn shape_geometry(pts: &[[f64; 2]], area: bool) -> Value {
+    if area {
+        let mut ring = pts.to_vec();
+        if let Some(&first) = ring.first() {
+            ring.push(first);
+        }
+        json!({"type": "Polygon", "coordinates": [ring]})
+    } else {
+        json!({"type": "LineString", "coordinates": pts})
+    }
+}
+
+/// A line's or an area's measured fields: length, or area (m², ha, as on a land title) and
+/// perimeter, and the text its label shows.
+fn shape_figures(coords: &[Coord], area: bool) -> serde_json::Map<String, Value> {
+    let mut a = serde_json::Map::new();
+    if area {
+        let mut ring = coords.to_vec();
+        if let Some(&first) = ring.first() {
+            ring.push(first);
+        }
+        let (perimeter, m2) = rustgis_engine::geom::wgs84_ring_perimeter_area_m2(&ring);
+        let m2 = m2.abs();
+        a.insert("area_ha".into(), json!((m2).round() / 1e4));
+        a.insert("area_m2".into(), json!((m2 * 100.0).round() / 100.0));
+        a.insert("perimeter_m".into(), json!((perimeter * 100.0).round() / 100.0));
+        a.insert("land_title".into(), json!(land_title_area(m2)));
+        a.insert("area_text".into(), json!(format!("{} m²\n{:.4} ha", thousands(m2), m2 / 1e4)));
+    } else {
+        let m = rustgis_engine::geom::wgs84_length_m(coords);
+        a.insert("length_m".into(), json!((m * 100.0).round() / 100.0));
+        a.insert("length_text".into(), json!(format!("{} m", thousands(m))));
+    }
+    a
+}
+
+/// The GPS lines' and areas' layers, by both their names: the map writes their sides' lengths.
+pub(crate) fn measured_layer_names() -> [&'static str; 4] {
+    [LAYERS[1].1, LAYERS[1].2, LAYERS[2].1, LAYERS[2].2]
+}
+
+/// A measurement filed as a feature of the GPS lines' or areas' layer, with its figures, labelled
+/// with its size (in the map and in layouts): its row's place in the table, or the change of a
+/// kept one's corners (`editing`).
+fn save_measurement(app: &mut RustGisApp, pts: &[[f64; 2]], area: bool, editing: Option<(String, usize)>) -> bool {
+    let kind = if area { 2 } else { 1 };
+    let Some(layer) = ensure_layer(app, kind) else { return false };
+    let coords: Vec<Coord> = pts.iter().map(|p| Coord::new(p[0], p[1])).collect();
+    let figures = shape_figures(&coords, area);
+    let geometry = shape_geometry(pts, area);
+    let ok = match editing.filter(|(l, _)| *l == layer) {
+        Some((_, row)) => {
+            let done = crate::phonelabs::run(app, gps_log, "edit.setGeometry", json!({"layer": layer, "row": row, "geometry": geometry}));
+            if done.is_some() {
+                for (field, value) in figures {
+                    let _ = app.run("edit.setValue", json!({"layer": layer, "row": row, "field": field, "value": value}));
+                }
+                app.ui.phone.gps.log.push((true, crate::i18n::fmt("Row {row} changed.", &[("row", &(row + 1).to_string())])));
+            }
+            done.is_some()
+        }
+        None => {
+            let mut a = serde_json::Map::new();
+            a.insert("time".into(), json!(now_text()));
+            a.extend(figures);
+            let done =
+                crate::phonelabs::run(app, gps_log, "edit.addFeature", json!({"layer": layer, "geometry": geometry, "attributes": a}));
+            if done.is_some() {
+                let n = app.session.map().layer_by_name(&layer).map_or(0, |l| l.dataset.features.len());
+                app.ui.phone.gps.log.push((
+                    true,
+                    crate::i18n::fmt(
+                        "Kept in {layer}, row {row}: fill in its name and owner in the table.",
+                        &[("layer", &layer), ("row", &n.to_string())],
+                    ),
+                ));
+            }
+            done.is_some()
+        }
+    };
+    if ok {
+        let field = if area { "area_text" } else { "length_text" };
+        let _ = app.run("labels.field", json!({"layer": layer, "field": field}));
+        let _ = app.run("labels.enable", json!({"layer": layer, "on": true}));
+    }
+    ok
 }
 
 /// The validation points: (row, id, map class, reference class, lon, lat).
@@ -1046,10 +1142,25 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
         if (area_on || line_on) && ui.button(tl!("Stop")).clicked() {
             let _ = app.run("tool.set", json!({"tool": "explore"}));
         }
+        // Corners snap to features' corners and edges (other kept areas, the GIS layers).
+        let snap = app.session.map().editing.snapping.enabled;
+        if ui.add(egui::Button::new(tl!("🧲 Snap")).selected(snap)).clicked() {
+            let _ = app.run("edit.snapping", json!({"on": !snap, "vertex": true, "edge": true, "end": true}));
+        }
     });
+    // A measurement finished and left by a new tap is filed in the table.
+    for (shape, area) in app.map.take_measurements() {
+        let pts: Vec<[f64; 2]> = shape.iter().map(|c| [c.x, c.y]).collect();
+        save_measurement(app, &pts, area, None);
+    }
     if !area_on && !line_on {
+        kept_table(app, ui);
         note(ui, tl!("Tap Area or Distance, then tap points on the map: the figures show here as you go."));
         return;
+    }
+    let editing = app.ui.phone.gps.editing.clone();
+    if let Some((layer, row)) = &editing {
+        note(ui, &crate::i18n::fmt("Changing the corners of {layer}, row {row}.", &[("layer", layer), ("row", &(row + 1).to_string())]));
     }
     let pts: Vec<[f64; 2]> = app.map.sketch_points().0.iter().map(|c| [c.x, c.y]).collect();
     let mut rows: Vec<(String, String)> = vec![(tl!("Points").to_string(), pts.len().to_string())];
@@ -1110,24 +1221,131 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.phone.gps.log.push((true, tl!("The polygon is the study area of every lab now.").to_string()));
         }
     });
-    if big(ui, if area_on { tl!("Keep as an Area") } else { tl!("Keep as a Line") }, false, enough) {
-        let kind = if area_on { 2 } else { 1 };
-        let st = &mut app.ui.phone.gps;
-        st.kind = kind;
-        st.vertices = pts.iter().map(|p| (p[0], p[1])).collect();
-        finish(app);
-        // A map layer like any other: labelled with its size, it goes into the Map Layout too.
-        if let Some(layer) = ensure_layer(app, kind) {
-            let field = if area_on { "area_ha" } else { "length_m" };
-            let _ = app.run("labels.field", json!({"layer": layer, "field": field}));
-            let _ = app.run("labels.enable", json!({"layer": layer, "on": true}));
-            app.ui.phone.gps.log.push((
-                true,
-                crate::i18n::fmt("Kept in the layer {layer}: it shows on the map and in the Map Layout.", &[("layer", &layer)]),
-            ));
+    let keep = match (&editing, area_on) {
+        (Some(_), _) => tl!("Save the Corners"),
+        (None, true) => tl!("Keep as an Area"),
+        (None, false) => tl!("Keep as a Line"),
+    };
+    ui.horizontal_wrapped(|ui| {
+        if big(ui, keep, true, enough) && save_measurement(app, &pts, area_on, editing.clone()) {
+            app.ui.phone.gps.editing = None;
+            app.map.cancel_sketch();
         }
-        let _ = app.run("tool.set", json!({"tool": if area_on { "measureArea" } else { "measure" }}));
+        if editing.is_some() && big(ui, tl!("Cancel"), false, true) {
+            app.ui.phone.gps.editing = None;
+            app.map.cancel_sketch();
+        }
+    });
+    kept_table(app, ui);
+}
+
+/// The kept measurements' attribute table (the GIS lab's own: sort, edit, add fields, calculate,
+/// select, send as CSV), a kept one's corners opened to change, and the table added to the
+/// report.
+fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
+    egui::CollapsingHeader::new(RichText::new(tl!("Table of Kept Measurements")).size(13.5).strong())
+        .id_salt("gps_measure_table")
+        .show(ui, |ui| {
+            let lines = app.ui.phone.gps.table_lines;
+            ui.horizontal(|ui| {
+                if ui.add(egui::Button::new(tl!("Areas")).selected(!lines)).clicked() {
+                    app.ui.phone.gps.table_lines = false;
+                }
+                if ui.add(egui::Button::new(tl!("Lines")).selected(lines)).clicked() {
+                    app.ui.phone.gps.table_lines = true;
+                }
+            });
+            let kind = if lines { 1 } else { 2 };
+            let (_, en, km) = LAYERS[kind];
+            let Some(layer) = [en, km].into_iter().find(|n| app.session.map().layer_by_name(n).is_some()) else {
+                note(ui, tl!("Nothing kept yet: measure, then Keep, or tap the map again after Finish."));
+                return;
+            };
+            note(ui, tl!("Tap a row to select it on the map; tap a heading to sort. Add fields (owner, land use, plot number…) under Edit the Table."));
+            crate::phonegis::layer_table(app, ui, layer);
+            let picked: Vec<usize> = app.session.map().layer_by_name(layer).map(|l| l.selection.clone()).unwrap_or_default();
+            ui.horizontal_wrapped(|ui| {
+                if let [row] = picked[..]
+                    && ui.button(crate::i18n::fmt("Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked()
+                {
+                    let shape = app.session.map().layer_by_name(layer).and_then(|l| {
+                        match l.lonlat_cache().get(row).and_then(Option::as_ref).or(l.dataset.features.geometry(row))? {
+                            rustgis_engine::data::Geometry::Polygon(p) => {
+                                let mut ring = p.first()?.first()?.clone();
+                                if ring.len() > 1 && ring.first() == ring.last() {
+                                    ring.pop();
+                                }
+                                Some(ring)
+                            }
+                            rustgis_engine::data::Geometry::Line(parts) => parts.first().cloned(),
+                            _ => None,
+                        }
+                    });
+                    if let Some(shape) = shape {
+                        let _ = app.run("tool.set", json!({"tool": if lines { "measure" } else { "measureArea" }}));
+                        app.map.load_sketch(shape);
+                        app.ui.phone.gps.editing = Some((layer.to_string(), row));
+                    }
+                }
+                if crate::phonereport::button(ui) {
+                    let said = report_table(app, layer, lines);
+                    app.ui.phone.gps.log.push(match said {
+                        Ok(s) => (true, s),
+                        Err(e) => (false, e),
+                    });
+                }
+            });
+        });
+}
+
+/// The kept measurements as a table in the report: each one's name, owner and size.
+fn report_table(app: &mut RustGisApp, layer: &str, lines: bool) -> Result<String, String> {
+    let l = app.session.map().layer_by_name(layer).ok_or("no kept measurements")?;
+    let ds = &l.dataset;
+    let get = |r: usize, f: &str| {
+        ds.fields
+            .iter()
+            .position(|x| x.name.eq_ignore_ascii_case(f))
+            .map(|k| ds.value(r, k))
+            .filter(|v| !v.is_null())
+            .map(|v| v.to_string())
+            .unwrap_or_default()
+    };
+    let header: Vec<String> = if lines {
+        [tl!("No."), tl!("Name"), tl!("Length (m)")].map(str::to_string).to_vec()
+    } else {
+        [tl!("No."), tl!("Name"), tl!("Owner"), tl!("Area (m²)"), tl!("Area (ha)"), tl!("As on a land title"), tl!("Perimeter (m)")]
+            .map(str::to_string)
+            .to_vec()
+    };
+    let rows: Vec<Vec<String>> = (0..ds.features.len())
+        .map(|r| {
+            let mut row = vec![(r + 1).to_string(), get(r, "name")];
+            if lines {
+                row.push(get(r, "length_m"));
+            } else {
+                row.extend([get(r, "owner"), get(r, "area_m2"), get(r, "area_ha"), get(r, "land_title"), get(r, "perimeter_m")]);
+            }
+            row
+        })
+        .collect();
+    if rows.is_empty() {
+        return Err(tl!("Nothing kept yet: measure, then Keep, or tap the map again after Finish.").to_string());
     }
+    let mut figures = vec![(tl!("Count").to_string(), rows.len().to_string())];
+    let total = |f: &str| (0..ds.features.len()).filter_map(|r| get(r, f).parse::<f64>().ok()).sum::<f64>();
+    if lines {
+        figures.push((tl!("Total length").to_string(), format!("{} m", thousands(total("length_m")))));
+    } else {
+        let m2 = total("area_m2");
+        figures.push((tl!("Total area").to_string(), format!("{} m² ({:.4} ha)", thousands(m2), m2 / 1e4)));
+    }
+    // The map with the measurements, as the result's picture.
+    let (picture, size) = crate::phonereport::picture(app).map_or((None, (0, 0)), |(p, s)| (Some(p), s));
+    let title = if lines { tl!("Measured lines") } else { tl!("Measured areas") }.to_string();
+    let item =
+        crate::phonereport::Item { lab: "GPS".into(), title, picture, size, figures, table: Some((header, rows)), ..Default::default() };
+    crate::phonereport::add(app, item)
 }
 
 /// A measurement's points, each one's coordinates typed in to move it (UTM, as Cambodia's land
@@ -1174,6 +1392,22 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
                 ui.end_row();
             }
         });
+        // Each side: its length and bearing, as a surveyor's plan gives them.
+        if pts.len() >= 2 {
+            ui.label(RichText::new(tl!("Sides: length and bearing")).size(13.5).strong());
+            let n = pts.len();
+            let count = if area && n >= 3 { n } else { n - 1 };
+            egui::Grid::new("gps_measure_sides").striped(true).num_columns(3).show(ui, |ui| {
+                for k in 0..count {
+                    let (a, b) = (pts[k], pts[(k + 1) % n]);
+                    let m = rustgis_engine::geom::wgs84_length_m(&[Coord::new(a[0], a[1]), Coord::new(b[0], b[1])]);
+                    ui.label(format!("{}–{}", k + 1, (k + 1) % n + 1));
+                    ui.label(RichText::new(format!("{m:.2} m")).strong());
+                    ui.label(format!("{:.1}°", bearing(a, b)));
+                    ui.end_row();
+                }
+            });
+        }
         // A point typed in: from a land title, a survey sheet or another GPS.
         ui.label(RichText::new(tl!("Add a point by its coordinates")).size(13.5).strong());
         let st = &mut app.ui.phone.gps;
@@ -1228,6 +1462,15 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
             None => {}
         }
     });
+}
+
+/// The compass bearing from `a` to `b` (lon, lat), degrees from north, clockwise.
+fn bearing(a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (la, lb) = (a[1].to_radians(), b[1].to_radians());
+    let dl = (b[0] - a[0]).to_radians();
+    let y = dl.sin() * lb.cos();
+    let x = la.cos() * lb.sin() - la.sin() * lb.cos() * dl.cos();
+    y.atan2(x).to_degrees().rem_euclid(360.0)
 }
 
 /// An area as Cambodia's land titles write it: hectares, ares (100 m²) and centiares (m²).

@@ -32,6 +32,8 @@ pub struct Item {
     pub figures: Vec<(String, String)>,
     /// A chart: its title, the bars' or points' labels and values, and its unit.
     pub chart: Option<Chart>,
+    /// A table: its headings and rows (the kept measurements, say).
+    pub table: Option<(Vec<String>, Vec<Vec<String>>)>,
     /// What the student writes under it.
     pub caption: String,
     /// In the report.
@@ -382,7 +384,13 @@ pub fn build(app: &mut RustGisApp) -> Result<String, String> {
             json!({"kind": "text", "text": format!("{}, {}", it.lab, it.date), "size": 8, "x": x0, "y": y + 10.0, "w": w, "h": 5}),
         )?;
         y += 17.0;
-        let room_for_rest = if it.chart.is_some() || !it.figures.is_empty() { 95.0 } else { 30.0 };
+        let room_for_rest = if it.table.is_some() {
+            135.0
+        } else if it.chart.is_some() || !it.figures.is_empty() {
+            95.0
+        } else {
+            30.0
+        };
         if let Some(pic) = &it.picture {
             let (x, py, pw, ph) = fit(it.size, x0, y, w, bottom - y - room_for_rest);
             el(app, &layout, json!({"kind": "picture", "image": pic, "x": x, "y": py, "w": pw, "h": ph}))?;
@@ -402,6 +410,26 @@ pub fn build(app: &mut RustGisApp) -> Result<String, String> {
             let text = it.figures.iter().map(|(l, v)| format!("{l}: {v}")).collect::<Vec<_>>().join("\n");
             let h = (it.figures.len() as f64 * 5.0 + 2.0).min(bottom - y);
             el(app, &layout, json!({"kind": "text", "text": text, "size": 9, "wrap": true, "x": x0, "y": y, "w": half, "h": h}))?;
+            if it.table.is_some() {
+                y += h + 3.0;
+            }
+        }
+        if let Some((head, rows)) = &it.table {
+            let tname = format!("{} {}", tl!("Table"), i + 1);
+            let head: Vec<&str> = head.iter().map(String::as_str).collect();
+            crate::rstools::add_table(app, &tname, crate::rstools::csv(&head, rows), (104.92, 11.56))?;
+            // A table reads its layer through a map frame: one hidden on the page.
+            let f = app.run("layout.addFrame", json!({"layout": layout, "x": PAGE.0, "y": PAGE.1, "w": 10, "h": 10}))?;
+            if let Some(id) = f["element"].as_u64() {
+                app.run("layout.update", json!({"layout": layout, "element": id, "visible": false}))?;
+            }
+            let shown = rows.len().clamp(1, 30);
+            let h = ((shown + 1) as f64 * 5.5).min(bottom - y).max(12.0);
+            el(
+                app,
+                &layout,
+                json!({"kind": "table", "layer": tname, "fields": head, "rows": shown, "textSize": 8, "x": x0, "y": y, "w": w, "h": h}),
+            )?;
         }
         if let Some(c) = &it.chart {
             let tname = format!("{} {}", tl!("Chart"), i + 1);

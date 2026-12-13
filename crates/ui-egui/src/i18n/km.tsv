@@ -3878,3 +3878,23 @@ Clear Kept Measurements ({n})	សម្អាតការវាស់ដែល�
 Layer Explorer (Layers Stacked Apart)	កម្មវិធីរុករកស្រទាប់ (ស្រទាប់ដាក់ដាច់ពីគ្នា)
 Layer Explorer: the map's layers stacked apart, to turn, tilt and spread	កម្មវិធីរុករកស្រទាប់៖ ស្រទាប់ផែនទីដាក់ដាច់ពីគ្នា ដើម្បីបង្វិល ផ្អៀង និងលាត
 Add Exploded Layers	បន្ថែមស្រទាប់បំបែក
+Zoom to Selected	ពង្រីកទៅជួរដែលបានជ្រើស
+Send as CSV	ផ្ញើជា CSV
+🧲 Snap	🧲 ភ្ជាប់ (Snap)
+Changing the corners of {layer}, row {row}.	កំពុងកែជ្រុងនៃ {layer} ជួរទី {row}។
+Save the Corners	រក្សាទុកជ្រុង
+Table of Kept Measurements	តារាងការវាស់ដែលរក្សាទុក
+Areas	ផ្ទៃ
+Nothing kept yet: measure, then Keep, or tap the map again after Finish.	មិនទាន់មានអ្វីរក្សាទុកទេ៖ វាស់ រួចចុច រក្សាទុក ឬចុចលើផែនទីម្ដងទៀតក្រោយពេលបញ្ចប់។
+Tap a row to select it on the map; tap a heading to sort. Add fields (owner, land use, plot number…) under Edit the Table.	ចុចជួរដើម្បីជ្រើសវានៅលើផែនទី៖ ចុចក្បាលជួរឈរដើម្បីតម្រៀប។ បន្ថែមវាល (ម្ចាស់ ការប្រើប្រាស់ដី លេខក្បាលដី…) នៅក្រោម កែតារាង។
+Change the Corners of Row {row}	កែជ្រុងនៃជួរទី {row}
+Owner	ម្ចាស់
+Area (m²)	ផ្ទៃក្រឡា (m²)
+Perimeter (m)	បរិមាត្រ (m)
+Total length	ប្រវែងសរុប
+Total area	ផ្ទៃក្រឡាសរុប
+Measured lines	ខ្សែដែលបានវាស់
+Measured areas	ផ្ទៃដែលបានវាស់
+Row {row} changed.	បានកែជួរទី {row}។
+Kept in {layer}, row {row}: fill in its name and owner in the table.	បានរក្សាទុកក្នុង {layer} ជួរទី {row}៖ សូមបំពេញឈ្មោះ និងម្ចាស់ក្នុងតារាង។
+Sides: length and bearing	ជ្រុង៖ ប្រវែង និងទិសដៅ (Bearing)
