@@ -362,6 +362,26 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         }
+        // The Layer Explorer, under Basemap: the layers stacked apart in the map's place, and the
+        // map back (a phone's explorer has no Back button of its own).
+        let exploring = app.ws.explode.open;
+        let explorer_at = egui::pos2(basemap_at.x, basemap_at.y + MAP_BUTTON + MAP_GAP);
+        if map
+            && app.session.active_layout.is_none()
+            && above.height() >= 6.0 * (MAP_BUTTON + MAP_GAP) + 16.0
+            && nav_button(
+                ui,
+                &t,
+                explorer_at,
+                if exploring { "map" } else { "explode_layers" },
+                if exploring { tl!("Close the Layer Explorer") } else { tl!("Layer Explorer") },
+                4,
+            )
+        {
+            ctx.data_mut(|d| d.insert_temp(popup_id, false));
+            let _ = app.run("ui.layerExplorer", Value::Null);
+            app.map.invalidate();
+        }
         // While capturing, a cross marks the middle of the map: the point goes there, so the
         // map is moved under the cross, which a finger does more exactly than a tap.
         // Where the device is, while its position is shown.

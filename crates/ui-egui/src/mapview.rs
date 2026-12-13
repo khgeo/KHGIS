@@ -4488,6 +4488,20 @@ fn navigation(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, 
         }
         y += 38.0;
     }
+    // The Layer Explorer: the map's layers stacked apart, in the map's place (Back to the Map
+    // in its panel returns).
+    let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+    if y + 32.0 <= rect.max.y - 60.0 {
+        let resp = ui.interact(r, egui::Id::unique(("nav", "ui.layerExplorer")), Sense::click());
+        p.rect_filled(r, CornerRadius::same(8), if resp.hovered() { t.hover } else { t.ribbon });
+        p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        icons::paint(p, r.shrink(6.0), "explode_layers", t.icon, t.accent);
+        if resp.on_hover_text(tl!("Layer Explorer")).clicked() {
+            let _ = app.run("ui.layerExplorer", Value::Null);
+            app.map.popup = None;
+        }
+        y += 38.0;
+    }
     view_3d_buttons(app, ui, p, rect, t, y + 8.0);
 }
 
