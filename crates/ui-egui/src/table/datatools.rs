@@ -559,12 +559,12 @@ fn extract_tab(app: &mut RustGisApp, ui: &mut Ui, key: ViewKey, fields: &[String
     let what = EXTRACT.get(st.what).map_or("first", |e| e.0);
     match what {
         "first" | "last" => {
-            ui.add(egui::DragValue::new(&mut st.count).range(1..=1000).prefix(tl!("characters: ")));
+            ui.add(egui::DragValue::new(&mut st.count).range(1..=1000).prefix(format!("{} ", tl!("characters:"))));
         }
         "range" => {
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut st.start).range(0..=10_000).prefix(tl!("from: ")));
-                ui.add(egui::DragValue::new(&mut st.count).range(1..=1000).prefix(tl!("characters: ")));
+                ui.add(egui::DragValue::new(&mut st.start).range(0..=10_000).prefix(format!("{} ", tl!("from:"))));
+                ui.add(egui::DragValue::new(&mut st.count).range(1..=1000).prefix(format!("{} ", tl!("characters:"))));
             });
         }
         "before" | "after" | "between" => {

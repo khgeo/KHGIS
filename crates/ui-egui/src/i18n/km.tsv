@@ -335,7 +335,7 @@ Change the map's coordinate system	ប្ដូរប្រព័ន្ធកូ
 Change the project (add layers, edit features, change symbology)	កែគម្រោង (បន្ថែមស្រទាប់ កែធាតុ ប្ដូរនិមិត្តសញ្ញា)
 Character	តួអក្សរ
 Characters from a position	តួអក្សរពីទីតាំងមួយ
-characters: 	តួអក្សរ៖ 
+characters:	តួអក្សរ៖
 Chart Frame	ស៊ុមគំនូសតាង
 Chart Gallery	វិចិត្រសាលក្រាហ្វិក
 Chart Gallery: charts of the layer's attributes	វិចិត្រសាលក្រាហ្វិក៖ ក្រាហ្វិកនៃលក្ខណៈស្រទាប់
@@ -775,7 +775,7 @@ From symbol	ពីនិមិត្តសញ្ញា
 from the files	ពីឯកសារ
 from the name	តាមឈ្មោះ
 From URL…	ពី URL…
-from: 	ពី៖ 
+from:	ពី៖
 Full Extent	វិសាលភាពពេញ
 Full size	ទំហំពេញ
 Function	មុខងារ
