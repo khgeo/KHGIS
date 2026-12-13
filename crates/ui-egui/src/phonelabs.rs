@@ -1199,15 +1199,13 @@ pub(crate) fn labels(app: &mut RustGisApp, ui: &mut Ui) {
 /// current one checked; whether one was chosen.
 pub fn basemap_choices(app: &mut RustGisApp, ui: &mut Ui) -> bool {
     let current = app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default();
-    let before = (app.session.map().basemap.clone(), current.clone());
+    let before = (app.session.map().basemap, current.clone());
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = Vec2::new(8.0, 6.0);
         crate::panes::basemap_menu(app, ui, &current);
     });
-    let after = (
-        app.session.map().basemap.clone(),
-        app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default(),
-    );
+    let after =
+        (app.session.map().basemap, app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default());
     before != after
 }
 
