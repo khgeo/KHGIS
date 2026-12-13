@@ -1319,9 +1319,9 @@ mod raster_style_tests {
         app.session.map_mut().add_raster("classes", rustgis_engine::map::RasterLayer::from_path(r, "classes.tif"));
     }
 
-    fn draw(app: &mut RustGisApp) {
-        let ctx = egui::Context::default();
+    fn draw(ctx: &egui::Context, app: &mut RustGisApp) {
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| raster_symbols(app, ui, "classes"));
+        // No renderer here takes the frame's textures.
         out.textures_delta.clear();
     }
 
@@ -1329,9 +1329,10 @@ mod raster_style_tests {
     /// a name) and shaded relief, each with its own choices on the phone.
     #[test]
     fn a_one_band_raster_is_styled_each_way() {
+        let ctx = egui::Context::default();
         let mut app = RustGisApp::with_sample();
         add_classes(&mut app);
-        draw(&mut app);
+        draw(&ctx, &mut app);
         let kinds = [
             ("stretch", RasterDraw::Ramp),
             ("classify", RasterDraw::Classes),
@@ -1341,7 +1342,7 @@ mod raster_style_tests {
         for (kind, want) in kinds {
             app.run("raster.symbology", json!({"layer": "classes", "type": kind})).unwrap();
             assert_eq!(raster_drawn(&app, "classes").0, want, "{kind}");
-            draw(&mut app);
+            draw(&ctx, &mut app);
         }
         app.run("raster.symbology", json!({"layer": "classes", "type": "unique"})).unwrap();
         let (_, bands, classes) = raster_drawn(&app, "classes");
@@ -1351,7 +1352,10 @@ mod raster_style_tests {
         let rice = classes.iter().find(|c| c.0 == 2.0).unwrap();
         assert_eq!((rice.1.as_str(), rice.2.as_str()), ("Rice", "#FFD700"));
         app.ui.phone.carto.class_value = Some(2.0);
-        draw(&mut app);
+        draw(&ctx, &mut app);
+        // The swatches' textures, freed with the app, are dropped here too.
+        drop(app);
+        ctx.tex_manager().write().take_delta().clear();
     }
 
     #[test]
