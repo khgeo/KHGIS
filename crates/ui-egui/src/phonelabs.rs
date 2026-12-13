@@ -1086,9 +1086,11 @@ pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
-/// Layout templates: (name, page, orientation, style, locator, grid, grid interval).
-#[allow(clippy::type_complexity)]
-const TEMPLATES: [(&str, &str, &str, &str, &str, &str, f64); 4] = [
+/// A layout template: name, page, orientation, style, locator, grid, grid interval.
+type Template = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, f64);
+
+/// Layout templates.
+const TEMPLATES: [Template; 4] = [
     ("Class assignment", "a4", "portrait", "classic", "inset", "utm", 0.0),
     ("Ministry report", "a4", "landscape", "panel", "inset", "utm", 0.0),
     ("Poster", "a3", "portrait", "poster", "globe", "none", 0.0),

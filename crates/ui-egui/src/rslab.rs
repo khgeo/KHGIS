@@ -422,6 +422,8 @@ pub struct State {
     /// The phone's change: the class maps before and after.
     pub phone_before: String,
     pub phone_after: String,
+    /// Class areas by commune: (commune, [(class, ha)]).
+    pub phone_communes: Vec<(String, Vec<(String, f64)>)>,
     pub phone_class: usize,
     pub(crate) phone_auto: bool,
     /// The phone's Classify step: clustering (true) or training areas (false).
@@ -442,6 +444,7 @@ impl Default for State {
             phone_step: 0,
             phone_before: String::new(),
             phone_after: String::new(),
+            phone_communes: Vec::new(),
             phone_class: 0,
             phone_auto: false,
             phone_unsupervised: false,

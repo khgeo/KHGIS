@@ -3599,3 +3599,7 @@ Use the GPS Lab's {n} Field Points	ប្រើចំណុចទីវាល {n
 {n} basemap tiles kept: the map shows here with no signal.	បានរក្សាក្រឡាផែនទីមូលដ្ឋាន {n}៖ ផែនទីបង្ហាញនៅទីនេះទោះគ្មានសញ្ញា។
 Keeping {n} tiles, down to zoom {z}: best on Wi-Fi.	កំពុងរក្សា {n} ក្រឡា ដល់កម្រិតពង្រីក {z}៖ ល្អបំផុតពេលប្រើ Wi-Fi។
 A form for your survey, as KoBo or Survey123: each question a field; choices become a list to tap; required ones must be answered.	ទម្រង់សម្រាប់ការអង្កេតរបស់អ្នក ដូច KoBo ឬ Survey123៖ សំណួរនីមួយៗជាវាល ជម្រើសក្លាយជាបញ្ជីសម្រាប់ចុច សំណួរចាំបាច់ត្រូវតែឆ្លើយ។
+Choose a province (or a district or commune in it) as the study area first.	សូមជ្រើសខេត្ត (ឬស្រុក ឬឃុំក្នុងខេត្តនោះ) ជាតំបន់សិក្សាជាមុនសិន។
+Class areas by commune	ផ្ទៃថ្នាក់តាមឃុំ
+Each commune's hectares of each class: the table officials and reports ask for.	ហិកតានៃថ្នាក់នីមួយៗក្នុងឃុំនីមួយៗ៖ តារាងដែលមន្ត្រី និងរបាយការណ៍ត្រូវការ។
+Measure by Commune	វាស់តាមឃុំ
