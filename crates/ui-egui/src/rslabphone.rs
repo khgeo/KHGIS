@@ -26,7 +26,8 @@ use crate::rslab::{self, Dataset};
 /// The steps, as their chips say them.
 const STEPS: [&str; 7] = ["1 Image", "2 Look", "3 Train", "4 Classify", "5 Compare", "6 Layout", "7 Save"];
 /// A finger's height.
-const TALL: f32 = 44.0;
+/// The lab's buttons' height: the phone labs' own.
+const TALL: f32 = crate::phonelabs::TALL;
 /// The training layer the phone adds to (the desktop pane's too).
 const TRAINING: &str = "training";
 
@@ -35,44 +36,21 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
     app.ui.rslab.phone_step == 2
 }
 
-/// A step's label with Khmer numerals in Khmer (a catalog entry other panes share may keep 4).
-fn numerals(label: &str) -> String {
-    if !crate::khdata::khmer() {
-        return label.to_string();
-    }
-    label.chars().map(|c| c.to_digit(10).and_then(|d| char::from_u32(0x17E0 + d)).unwrap_or(c)).collect()
-}
-
 fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
-    let t = crate::theme::Tokens::get(ui.ctx());
-    let text = RichText::new(label).size(16.0).color(if main && enabled { egui::Color32::WHITE } else { t.text });
-    let mut b = egui::Button::new(text).min_size(Vec2::new(ui.available_width().min(360.0), TALL));
-    if main && enabled {
-        b = b.fill(t.accent);
-    }
-    ui.add_enabled(enabled, b).clicked()
+    crate::phonelabs::big(ui, label, main, enabled)
 }
 
 fn note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(14.0).weak());
+    crate::phonelabs::note(ui, text);
 }
 
 /// The RS Lab sheet's contents.
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     // The steps, as chips a finger can hit.
-    egui::ScrollArea::horizontal().id_salt("rslab_phone_steps").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            for (i, label) in STEPS.iter().enumerate() {
-                let on = app.ui.rslab.phone_step == i;
-                let text = RichText::new(numerals(tl!(label))).size(15.0).color(if on { t.accent_text } else { t.text });
-                let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TALL, TALL - 6.0));
-                if ui.add(chip).clicked() {
-                    app.ui.rslab.phone_step = i;
-                }
-            }
-        });
-    });
+    let mut step = app.ui.rslab.phone_step;
+    crate::phonelabs::steps(ui, &STEPS, &mut step);
+    app.ui.rslab.phone_step = step;
     progress(app, ui);
     auto_download(app);
     ui.add_space(4.0);

@@ -175,7 +175,7 @@ fn table(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
-const TALL2: f32 = 38.0;
+const TALL2: f32 = 30.0;
 
 /// Editing the table: a tapped cell's value, Add Field, the field calculator, Calculate Geometry,
 /// Delete Field, deleting the selected features, and Undo.

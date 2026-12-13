@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 
 /// A finger's height: compact, as a phone's own apps are.
-pub(crate) const TALL: f32 = 36.0;
+pub(crate) const TALL: f32 = 34.0;
 
 /// The courses: id (for `?lab=`) and chip label.
 /// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
@@ -429,12 +429,18 @@ pub(crate) fn carry_layer(app: &mut RustGisApp, to: &str, name: &str) -> Result<
 /// A wide button a finger can hit; `main` fills it with the accent colour.
 pub(crate) fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
     let t = crate::theme::Tokens::get(ui.ctx());
-    let text = RichText::new(label).size(14.5).color(if main && enabled { egui::Color32::WHITE } else { t.text });
-    let mut b = egui::Button::new(text).min_size(Vec2::new(ui.available_width().min(320.0), TALL));
+    let text = RichText::new(label).size(14.0).color(if main && enabled { egui::Color32::WHITE } else { t.text });
+    // As wide as its words, a main one a little wider: compact, as a phone's own buttons.
+    let wide = if main { ui.available_width().min(220.0) } else { 0.0 };
+    let mut b = egui::Button::new(text).min_size(Vec2::new(wide, TALL - 6.0));
     if main && enabled {
         b = b.fill(t.accent);
     }
-    ui.add_enabled(enabled, b).clicked()
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = Vec2::new(12.0, 4.0);
+        ui.add_enabled(enabled, b).clicked()
+    })
+    .inner
 }
 
 pub(crate) fn note(ui: &mut Ui, text: &str) {
