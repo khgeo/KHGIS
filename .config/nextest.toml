@@ -11,6 +11,9 @@
 retries = 2
 # Report every failing test in one run, not only the first.
 fail-fast = false
+# A test still running after 10 minutes is stopped and named, so a hang (one platform's) fails
+# its test, not the whole job hours later with no name.
+slow-timeout = { period = "60s", terminate-after = 10 }
 
 [profile.ci.junit]
 # target/nextest/ci/junit.xml: the report flaky-tests.sh reads (`<flakyFailure>` or `<flakyError>`
