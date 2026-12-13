@@ -49,6 +49,7 @@ pub struct Chart {
 }
 
 /// The report's texts and the results gathered.
+#[derive(Default)]
 pub struct State {
     pub step: usize,
     pub items: Vec<Item>,
@@ -60,22 +61,6 @@ pub struct State {
     pub conclusion: String,
     pub references: String,
     pub log: Vec<(bool, String)>,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        State {
-            step: 0,
-            items: Vec::new(),
-            open: None,
-            title: String::new(),
-            intro: String::new(),
-            methods: String::new(),
-            conclusion: String::new(),
-            references: String::new(),
-            log: Vec::new(),
-        }
-    }
 }
 
 /// A PNG's width and height, from its header.

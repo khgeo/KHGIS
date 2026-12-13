@@ -603,19 +603,6 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn long_titles_split_into_title_and_subtitle() {
-        let (t, s) = split_title("Satellite image map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026");
-        assert_eq!(t, "Satellite image map of Spueu commune");
-        assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
-        assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
-    }
-}
-
 /// The class map's areas (a chart and figures) and its accuracy, with the map, as a report item.
 fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phonereport::Item, String> {
     let v = app.run("raster.classAreas", json!({"layer": class_map}))?;
@@ -651,4 +638,17 @@ fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phon
         chart: Some(crate::phonereport::Chart { title: tl!("Area of each class (ha)").to_string(), labels, values, unit: "ha".into() }),
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_titles_split_into_title_and_subtitle() {
+        let (t, s) = split_title("Satellite image map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026");
+        assert_eq!(t, "Satellite image map of Spueu commune");
+        assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
+        assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
+    }
 }
