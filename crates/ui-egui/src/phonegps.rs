@@ -1153,7 +1153,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
                         let ce = ui.add(egui::DragValue::new(&mut e).speed(0.5).max_decimals(2).prefix("E ")).changed();
                         let cn = ui.add(egui::DragValue::new(&mut n).speed(0.5).max_decimals(2).prefix("N ")).changed();
                         if ce || cn {
-                            moved = rustgis_engine::geom::from_utm(u.zone, u.band >= 'N', e, n);
+                            moved = rustgis_engine::geom::utm::from_utm(u.zone, u.band >= 'N', e, n);
                         }
                     } else {
                         ui.label("");
@@ -1189,7 +1189,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
                 ui.add(egui::DragValue::new(&mut st.add_en[0]).speed(1.0).max_decimals(2).prefix("E "));
                 ui.add(egui::DragValue::new(&mut st.add_en[1]).speed(1.0).max_decimals(2).prefix("N "));
                 if ui.button(tl!("Add (UTM)")).clicked() {
-                    add = Some(rustgis_engine::geom::from_utm(st.add_zone, true, st.add_en[0], st.add_en[1]));
+                    add = Some(rustgis_engine::geom::utm::from_utm(st.add_zone, true, st.add_en[0], st.add_en[1]));
                 }
             });
         }
