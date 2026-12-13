@@ -9,8 +9,8 @@ use crate::phonelabs::{Want, big, chips, field_pick, fields, heading, layer_pick
 
 /// Analysis, then the map made of it: the cartography steps (Symbols to Check) are the
 /// cartography course's.
-const STEPS: [&str; 10] =
-    ["1 Data", "2 Table", "3 Tools", "4 Exercises", "5 Symbols", "6 Labels", "7 Basemap", "8 Layout", "9 Check", "10 Save"];
+/// The basemap is chosen with the map's own Basemap button, in every lab.
+const STEPS: [&str; 9] = ["1 Data", "2 Table", "3 Tools", "4 Exercises", "5 Symbols", "6 Labels", "7 Layout", "8 Check", "9 Save"];
 /// The Symbols step's place in [`STEPS`].
 pub(crate) const SYMBOLS: usize = 4;
 
@@ -61,9 +61,8 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
                 carto_layer(app);
                 crate::phonelabs::labels(app, ui);
             }
-            6 => crate::phonelabs::basemap(app, ui),
-            7 => crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gis),
-            8 => crate::phonelabs::check(app, ui),
+            6 => crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gis),
+            7 => crate::phonelabs::check(app, ui),
             _ => save(app, ui),
         }
         ui.add_space(6.0);

@@ -1079,7 +1079,7 @@ Magnifier	កែវពង្រីក
 Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
 Make a density surface of the cities.	បង្កើតផ្ទៃដង់ស៊ីតេនៃទីក្រុង។
-Make one in 8 Layout.	បង្កើតមួយក្នុង ៨ ប្លង់ផែនទី។
+Make one in 7 Layout.	បង្កើតមួយក្នុង ៧ ប្លង់ផែនទី។
 Make the Grouped Table	បង្កើតតារាងជាក្រុម
 Make the Unpivoted Table	បង្កើតតារាង Unpivot
 Make Validation Points	បង្កើតចំណុចផ្ទៀងផ្ទាត់
@@ -1918,9 +1918,9 @@ Two, side by side	ពីរ ទន្ទឹមគ្នា
 Type	ប្រភេទ
 Type a place's coordinates (latitude, longitude, as 11.5564, 104.9282; or UTM, or MGRS), or move the map so the cross is on it.	វាយកូអរដោនេនៃទីកន្លែង (រយៈទទឹង រយៈបណ្ដោយ ដូចជា 11.5564, 104.9282 ឬ UTM ឬ MGRS) ឬរំកិលផែនទីឱ្យសញ្ញាបូកនៅលើវា។
 Type numbers separated by commas	វាយលេខបំបែកដោយក្បៀស
-Type one in 8 Layout, then make the layout again.	វាយមួយក្នុង ៨ ប្លង់ផែនទី រួចបង្កើតប្លង់ម្ដងទៀត។
-Type them in 8 Layout (who made the data, and when).	វាយវាក្នុង ៨ ប្លង់ផែនទី (អ្នកណាបង្កើតទិន្នន័យ និងពេលណា)។
-Type your name in 8 Layout.	វាយឈ្មោះរបស់អ្នកក្នុង ៨ ប្លង់ផែនទី។
+Type one in 7 Layout, then make the layout again.	វាយមួយក្នុង ៧ ប្លង់ផែនទី រួចបង្កើតប្លង់ម្ដងទៀត។
+Type them in 7 Layout (who made the data, and when).	វាយវាក្នុង ៧ ប្លង់ផែនទី (អ្នកណាបង្កើតទិន្នន័យ និងពេលណា)។
+Type your name in 7 Layout.	វាយឈ្មោះរបស់អ្នកក្នុង ៧ ប្លង់ផែនទី។
 Unavailable: {reason}	មិនអាចប្រើបាន៖ {reason}
 Unbind From Time Slider	ផ្ដាច់ពីអូសពេលវេលា
 Unclassified	មិនបានចាត់ថ្នាក់
@@ -3809,3 +3809,6 @@ As on a land title	តាមប័ណ្ណកម្មសិទ្ធិដី�
 {ha} ha {a} a {ca} ca	{ha} ហិកតា {a} អា {ca} សង់ទីអា
 Last point	ចំណុចចុងក្រោយ
 Every point's coordinates	កូអរដោនេនៃចំណុចនីមួយៗ
+7 Layout	៧ ប្លង់ផែនទី
+8 Check	៨ ពិនិត្យ
+9 Save	៩ រក្សាទុក

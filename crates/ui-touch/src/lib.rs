@@ -48,7 +48,7 @@ const GRIP: f32 = 18.0;
 /// The least and the most of the window a sheet sized by its grip takes.
 const GRIP_SHARE: (f32, f32) = (0.18, 0.88);
 /// The bar's height: an icon over its label.
-const BAR: f32 = 64.0;
+const BAR: f32 = 48.0;
 /// The most of the window's height a sheet takes, so the map stays in view above it.
 const SHEET_SHARE: f32 = 0.55;
 /// The most a sheet takes while the soft keyboard is wanted: what is typed in matters more than
@@ -632,11 +632,11 @@ fn bar_button(ui: &mut Ui, t: &Tokens, icon: &str, label: &str, on: bool) -> boo
     if on || response.is_pointer_button_down_on() {
         ui.painter().rect_filled(rect.shrink(4.0), CornerRadius::same(8), if on { t.checked } else { t.pressed });
     }
-    let side = 26.0;
-    let at = Rect::from_center_size(rect.center() - Vec2::new(0.0, 9.0), Vec2::splat(side));
+    let side = 20.0;
+    let at = Rect::from_center_size(rect.center() - Vec2::new(0.0, 7.0), Vec2::splat(side));
     icons::paint(ui.painter(), at, icon, if on { t.accent_text } else { t.icon }, t.accent);
     let ink = if on { t.accent_text } else { t.text };
-    ui.painter().text(rect.center() + Vec2::new(0.0, 19.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.0), ink);
+    ui.painter().text(rect.center() + Vec2::new(0.0, 14.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(11.0), ink);
     response.clicked()
 }
 
@@ -2463,7 +2463,7 @@ mod tests {
         assert_eq!(app.ui.phone.course, 0);
         // The study area's chooser, above every lab.
         app.ui.phone.area_open = true;
-        for (course, n) in [(0, 10), (1, 5), (3, 6), (4, 3)] {
+        for (course, n) in [(0, 9), (1, 5), (3, 6), (4, 3)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {
@@ -2550,7 +2550,7 @@ mod tests {
         assert!(app.session.map().tiles.iter().any(|t| t.name == "Esri Shaded Relief"));
         // The open layout's properties draw: its texts, frame, grid, parts and legend layers.
         app.ui.phone.course = 0;
-        app.ui.phone.gis.step = 7;
+        app.ui.phone.gis.step = 6;
         frame(&mut app, &ctx, Sheet::RsLab);
         // Each course keeps its project: RS starts on Cambodia with no layers, Carto comes back.
         let world = app.session.map().layers.len();
@@ -2564,7 +2564,7 @@ mod tests {
         phonelabs::switch_course(&mut app, 2);
         assert_eq!(app.session.map().layers.len(), 1, "RS's lakes came back");
         phonelabs::switch_course(&mut app, 0);
-        app.ui.phone.gis.step = 8;
+        app.ui.phone.gis.step = 7;
         frame(&mut app, &ctx, Sheet::RsLab);
         // GIS: the tools step with a tool open draws its form.
         app.ui.phone.gis.step = 2;

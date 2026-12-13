@@ -1209,37 +1209,6 @@ pub fn basemap_choices(app: &mut RustGisApp, ui: &mut Ui) -> bool {
     before != after
 }
 
-pub(crate) fn basemap(app: &mut RustGisApp, ui: &mut Ui) {
-    note(
-        ui,
-        tl!(
-            "The basemap sits under your layers: pale ones (light grey, shaded relief) let your symbols stand out; imagery suits land cover."
-        ),
-    );
-    note(
-        ui,
-        tl!(
-            "On a phone, the tile basemaps (Esri, OpenStreetMap) move fastest; the KHGIS map styles are drawn on the phone itself and are slower."
-        ),
-    );
-    if big(ui, tl!("Fast Basemap: Esri Shaded Relief"), false, true) {
-        let (name, url, attribution, max_zoom) = rustgis_engine::sample::WEB_BASEMAPS[0];
-        let p = json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true});
-        if run(app, carto_log, "map.addTiles", p).is_some() {
-            let _ = app.run("map.basemap", json!({"name": "blank", "keepTiles": true}));
-        }
-    }
-    let current = app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default();
-    ui.scope(|ui| {
-        ui.spacing_mut().button_padding = Vec2::new(10.0, 9.0);
-        crate::panes::basemap_menu(app, ui, &current);
-    });
-    ui.add_space(6.0);
-    if big(ui, tl!("Grid of Latitude and Longitude"), false, true) {
-        run(app, carto_log, "map.graticule", json!({}));
-    }
-}
-
 const STYLES: [&str; 7] = ["classic", "banner", "panel", "editorial", "modular", "poster", "edge"];
 /// A layout template: name, page, orientation, style, locator, grid, grid interval.
 type Template = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, f64);
@@ -1283,7 +1252,7 @@ fn title_suggestions(app: &RustGisApp, lab: LayoutLab) -> Vec<(&'static str, Str
     }
 }
 
-/// The one Map Layout page, shown as the Layout step of each lab that has one (GIS 8 Layout, RS 6
+/// The one Map Layout page, shown as the Layout step of each lab that has one (GIS 7 Layout, RS 6
 /// Layout, GEE 6 Layout).
 pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     note(ui, tl!("A finished map sheet of the map as it shows now. Hide the layers it shouldn't have first (Layers on the map)."));
@@ -1696,8 +1665,8 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
     let labelled = visible.iter().any(|l| l.labels.enabled);
     let title = !c.title.trim().is_empty();
     let mut out = vec![
-        (layout.is_some(), tl!("A map layout"), tl!("Make one in 8 Layout.")),
-        (title, tl!("A title: what, where and when"), tl!("Type one in 8 Layout, then make the layout again.")),
+        (layout.is_some(), tl!("A map layout"), tl!("Make one in 7 Layout.")),
+        (title, tl!("A title: what, where and when"), tl!("Type one in 7 Layout, then make the layout again.")),
         (has(&|k| matches!(k, ElementKind::Legend { .. })), tl!("A legend"), tl!("Publication layouts add one: make the layout again.")),
         (
             has(&|k| matches!(k, ElementKind::ScaleBar { .. })),
@@ -1709,8 +1678,8 @@ pub fn checks(app: &RustGisApp) -> Vec<(bool, &'static str, &'static str)> {
             tl!("A north arrow, or a grid"),
             tl!("Publication layouts add a north arrow for a small area and a grid for a large one: make the layout again."),
         ),
-        (!c.sources.trim().is_empty(), tl!("The data's sources"), tl!("Type them in 8 Layout (who made the data, and when).")),
-        (!c.author.trim().is_empty(), tl!("Who made the map"), tl!("Type your name in 8 Layout.")),
+        (!c.sources.trim().is_empty(), tl!("The data's sources"), tl!("Type them in 7 Layout (who made the data, and when).")),
+        (!c.author.trim().is_empty(), tl!("Who made the map"), tl!("Type your name in 7 Layout.")),
         (
             (1..=7).contains(&visible.len()),
             tl!("Few layers: 1 to 7 shown"),
