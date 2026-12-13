@@ -3977,3 +3977,17 @@ Transform Selected	បំប្លែងអ្វីដែលបានជ្រ�
 Viewshed and Visibility	តំបន់មើលឃើញ និងភាពមើលឃើញ
 Zoom to the World	ពង្រីកទៅពិភពលោក
 Open Data Portals	វិបផតថលទិន្នន័យបើកចំហ
+📷 Photo for Row {row}	📷 រូបថតសម្រាប់ជួរទី {row}
+🗎 Plot Sheet of Row {row} (PDF)	🗎 សន្លឹកក្បាលដីនៃជួរទី {row} (PDF)
+Send as KML	ផ្ញើជា KML
+Photo kept with row {row}.	បានរក្សាទុករូបថតជាមួយជួរទី {row}។
+That row has no area to draw.	ជួរនោះគ្មានផ្ទៃដើម្បីគូរទេ។
+Plot {row}	ក្បាលដីទី {row}
+Plot sheet	សន្លឹកក្បាលដី
+Corner	ជ្រុង
+Side	ជ្រុងខាង
+Bearing (°)	ទិសដៅ (°)
+corners	ជ្រុង
+sides	ជ្រុងខាង
+Made	បង្កើតនៅ
+Plot sheet made: {name}. It is also in Map Layout, to change.	បានបង្កើតសន្លឹកក្បាលដី៖ {name}។ វាក៏មាននៅក្នុង ប្លង់ផែនទី (Map Layout) ដើម្បីកែប្រែផងដែរ។

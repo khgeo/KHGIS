@@ -148,6 +148,47 @@ pub(crate) fn label(en: &str, km: &str) -> String {
     if khmer() && !km.is_empty() { format!("{km} ({en})") } else { en.to_string() }
 }
 
+/// Whether a GeoJSON feature (a polygon or multipolygon) holds the place, holes left out.
+pub(crate) fn contains(f: &Value, lon: f64, lat: f64) -> bool {
+    if !bbox(f).is_some_and(|b| lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]) {
+        return false;
+    }
+    let ring_has = |ring: &Value| {
+        let pts: Vec<(f64, f64)> =
+            ring.as_array().into_iter().flatten().filter_map(|c| Some((c.get(0)?.as_f64()?, c.get(1)?.as_f64()?))).collect();
+        let mut inside = false;
+        let n = pts.len();
+        for i in 0..n {
+            let (a, b) = (pts[i], pts[(i + n - 1) % n]);
+            if (a.1 > lat) != (b.1 > lat) && lon < (b.0 - a.0) * (lat - a.1) / (b.1 - a.1) + a.0 {
+                inside = !inside;
+            }
+        }
+        inside
+    };
+    let polygon_has = |rings: &Value| {
+        let rings = rings.as_array().map(Vec::as_slice).unwrap_or_default();
+        rings.first().is_some_and(&ring_has) && !rings.iter().skip(1).any(&ring_has)
+    };
+    let g = &f["geometry"];
+    match g["type"].as_str() {
+        Some("Polygon") => polygon_has(&g["coordinates"]),
+        Some("MultiPolygon") => g["coordinates"].as_array().into_iter().flatten().any(polygon_has),
+        _ => false,
+    }
+}
+
+/// The province, district and commune (2024 boundaries) a place is in, as the app's language
+/// names them: none where it is outside Cambodia; a commune left empty until the communes have
+/// come (in the browser).
+pub(crate) fn place_of(lon: f64, lat: f64) -> Option<(String, String, String)> {
+    let name = |en: &str, km: &str| if khmer() && !km.is_empty() { km.to_string() } else { en.to_string() };
+    let p = provinces().into_iter().find(|p| contains(&p.3, lon, lat))?;
+    let d = districts(&p.0).into_iter().find(|d| contains(&d.3, lon, lat));
+    let c = d.as_ref().and_then(|d| communes(&p.0, &d.0).into_iter().find(|c| contains(&c.3, lon, lat)));
+    Some((name(&p.0, &p.1), d.as_ref().map(|d| name(&d.0, &d.1)).unwrap_or_default(), c.map(|c| name(&c.0, &c.1)).unwrap_or_default()))
+}
+
 /// The box round a GeoJSON feature's coordinates.
 pub(crate) fn bbox(f: &Value) -> Option<[f64; 4]> {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -790,6 +831,14 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_place_in_phnom_penh_is_found_in_its_province() {
+        let (province, district, _) = super::place_of(104.9282, 11.5564).expect("in Cambodia");
+        assert!(province.contains("Phnom Penh"), "{province}");
+        assert!(!district.is_empty());
+        assert!(super::place_of(100.5, 13.75).is_none(), "Bangkok is outside");
+    }
 
     /// The phone labs load the study area with the units inside it, and nothing else unless ticked:
     /// the country with its provinces, a district with its communes.

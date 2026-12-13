@@ -77,6 +77,8 @@ pub struct State {
     pub editing: Option<(String, usize)>,
     /// The kept measurements' table shows lines (true) or areas.
     pub table_lines: bool,
+    /// The kept row the photo being taken goes to (its layer and row), not the next feature.
+    pub photo_row: Option<(String, usize)>,
 }
 
 impl Default for State {
@@ -114,6 +116,7 @@ impl Default for State {
             add_ll: [0.0, 0.0],
             editing: None,
             table_lines: false,
+            photo_row: None,
         }
     }
 }
@@ -384,7 +387,9 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         match r {
             Ok(url) => {
                 st.photo = Some(url);
-                st.log.push((true, tl!("Photo taken: it goes with the next feature added.").to_string()));
+                if st.photo_row.is_none() {
+                    st.log.push((true, tl!("Photo taken: it goes with the next feature added.").to_string()));
+                }
             }
             Err(e) => st.log.push((false, e)),
         }
@@ -456,6 +461,9 @@ fn ensure_layer(app: &mut RustGisApp, kind: usize) -> Option<String> {
             ("owner", "text"),
             ("area_text", "text"),
         ]),
+    }
+    if kind > 0 {
+        fields.extend([("province", "text"), ("district", "text"), ("commune", "text")]);
     }
     // Fields a layer made by an earlier version lacks are added.
     let have: Vec<String> =
@@ -744,7 +752,17 @@ fn save_measurement(app: &mut RustGisApp, pts: &[[f64; 2]], area: bool, editing:
     let kind = if area { 2 } else { 1 };
     let Some(layer) = ensure_layer(app, kind) else { return false };
     let coords: Vec<Coord> = pts.iter().map(|p| Coord::new(p[0], p[1])).collect();
-    let figures = shape_figures(&coords, area);
+    let mut figures = shape_figures(&coords, area);
+    // Where it is: the province, district and commune round its middle, filled in for you.
+    if !coords.is_empty() {
+        let n = coords.len() as f64;
+        let (x, y) = coords.iter().fold((0.0, 0.0), |(x, y), c| (x + c.x / n, y + c.y / n));
+        if let Some((province, district, commune)) = crate::khdata::place_of(x, y) {
+            figures.insert("province".into(), json!(province));
+            figures.insert("district".into(), json!(district));
+            figures.insert("commune".into(), json!(commune));
+        }
+    }
     let geometry = shape_geometry(pts, area);
     let ok = match editing.filter(|(l, _)| *l == layer) {
         Some((_, row)) => {
@@ -1243,6 +1261,16 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
 /// select, send as CSV), a kept one's corners opened to change, and the table added to the
 /// report.
 fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
+    // A photo taken for a kept row goes into that row.
+    if app.ui.phone.gps.photo_row.is_some() && app.ui.phone.gps.photo.is_some() {
+        let (layer, row) = app.ui.phone.gps.photo_row.take().unwrap_or_default();
+        let photo = app.ui.phone.gps.photo.take();
+        if crate::phonelabs::run(app, gps_log, "edit.setValue", json!({"layer": layer, "row": row, "field": "photo", "value": photo}))
+            .is_some()
+        {
+            app.ui.phone.gps.log.push((true, crate::i18n::fmt("Photo kept with row {row}.", &[("row", &(row + 1).to_string())])));
+        }
+    }
     egui::CollapsingHeader::new(RichText::new(tl!("Table of Kept Measurements")).size(13.5).strong())
         .id_salt("gps_measure_table")
         .show(ui, |ui| {
@@ -1287,6 +1315,27 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
                         app.ui.phone.gps.editing = Some((layer.to_string(), row));
                     }
                 }
+                if let [row] = picked[..] {
+                    let can = app.services.pick_photo.is_some() && app.ui.phone.gps.photo_pending.is_none();
+                    if ui.add_enabled(can, egui::Button::new(crate::i18n::fmt("📷 Photo for Row {row}", &[("row", &(row + 1).to_string())]))).clicked()
+                        && let Some(pick) = &app.services.pick_photo
+                    {
+                        let slot: Slot<Result<String, String>> = Default::default();
+                        pick(slot.clone());
+                        app.ui.phone.gps.photo_pending = Some(slot);
+                        app.ui.phone.gps.photo_row = Some((layer.to_string(), row));
+                    }
+                    if !lines && ui.button(crate::i18n::fmt("🗎 Plot Sheet of Row {row} (PDF)", &[("row", &(row + 1).to_string())])).clicked() {
+                        let said = plot_sheet(app, layer, row);
+                        app.ui.phone.gps.log.push(match said {
+                            Ok(s) => (true, s),
+                            Err(e) => (false, e),
+                        });
+                    }
+                }
+                if ui.button(tl!("Send as KML")).clicked() {
+                    share_kml(app, layer);
+                }
                 if crate::phonereport::button(ui) {
                     let said = report_table(app, layer, lines);
                     app.ui.phone.gps.log.push(match said {
@@ -1296,6 +1345,142 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         });
+}
+
+/// The kept lines or areas as KML (Google Earth, Google My Maps, Avenza Maps, Locus and most GPS
+/// apps open it), through the phone's share sheet, or downloaded.
+fn share_kml(app: &mut RustGisApp, layer: &str) {
+    let Some(l) = app.session.map().layer_by_name(layer) else { return };
+    let ds = &l.dataset;
+    let name = ds.fields.iter().position(|f| f.name == "name");
+    match rustgis_engine::data::interop::to_kml(ds, name) {
+        Ok(text) => {
+            let file = format!("{}.kml", rustgis_engine::qgispkg::title_file(layer));
+            let bytes = std::sync::Arc::new(text.into_bytes());
+            let shared = matches!(app.services.share_file.as_ref().map(|s| s(&file, bytes.clone())), Some(Ok(())));
+            if !shared {
+                app.download_bytes(&file, (*bytes).clone());
+            }
+        }
+        Err(e) => app.ui.phone.gps.log.push((false, e.to_string())),
+    }
+}
+
+/// One A4 sheet for a kept area, as a land plot's plan: its map with a north arrow and scale bar,
+/// where it is, its owner, its size (m², ha, as on a land title) and perimeter, its corners' UTM
+/// coordinates and its sides' lengths and bearings; a layout (to change in Map Layout) sent as a
+/// PDF.
+fn plot_sheet(app: &mut RustGisApp, layer: &str, row: usize) -> Result<String, String> {
+    let (ring, get) = {
+        let l = app.session.map().layer_by_name(layer).ok_or("no kept areas")?;
+        let ds = &l.dataset;
+        let ring = match l.lonlat_cache().get(row).and_then(Option::as_ref).or(ds.features.geometry(row)) {
+            Some(rustgis_engine::data::Geometry::Polygon(p)) => p.first().and_then(|p| p.first()).cloned().unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let get: std::collections::HashMap<String, String> = ds
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(k, f)| {
+                (f.name.to_lowercase(), Some(ds.value(row, k)).filter(|v| !v.is_null()).map(|v| v.to_string()).unwrap_or_default())
+            })
+            .collect();
+        (ring, get)
+    };
+    let mut pts: Vec<[f64; 2]> = ring.iter().map(|c| [c.x, c.y]).collect();
+    if pts.len() > 1 && pts.first() == pts.last() {
+        pts.pop();
+    }
+    if pts.len() < 3 {
+        return Err(tl!("That row has no area to draw.").to_string());
+    }
+    let field = |k: &str| get.get(k).cloned().unwrap_or_default();
+    let name = Some(field("name"))
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| crate::i18n::fmt("Plot {row}", &[("row", &(row + 1).to_string())]));
+    let r = app.run(
+        "layout.new",
+        json!({"name": format!("{} {}", tl!("Plot sheet"), name), "page": "a4", "orientation": "portrait", "template": "blank"}),
+    )?;
+    let li = r["layout"].as_u64().ok_or("no layout")? as usize;
+    let layout = r["name"].as_str().unwrap_or_default().to_string();
+    let el = |app: &mut RustGisApp, mut p: Value| {
+        p["layout"] = json!(layout);
+        app.run("layout.addElement", p).map(|_| ())
+    };
+    el(app, json!({"kind": "text", "text": name, "size": 18, "bold": true, "wrap": true, "x": 15, "y": 12, "w": 180, "h": 10}))?;
+    let place: Vec<String> = ["commune", "district", "province"].iter().map(|k| field(k)).filter(|t| !t.is_empty()).collect();
+    let mut sub = place.join(", ");
+    if !field("owner").is_empty() {
+        sub = format!("{}: {}\n{sub}", tl!("Owner"), field("owner"));
+    }
+    el(app, json!({"kind": "text", "text": sub, "size": 10, "wrap": true, "x": 15, "y": 23, "w": 180, "h": 10}))?;
+    // The map: the plot filling the frame, with the north arrow and scale bar.
+    let f = app.run("layout.addFrame", json!({"layout": layout, "x": 15, "y": 35, "w": 180, "h": 120}))?;
+    let frame = f["element"].as_u64().ok_or("no map frame")?;
+    let _ = app.run("select.rows", json!({"layer": layer, "rows": [row]}));
+    app.run("layout.frameZoom", json!({"layout": layout, "element": frame, "to": "selection"}))?;
+    let _ = app.run("select.clear", Value::Null);
+    el(app, json!({"kind": "northArrow", "x": 180, "y": 38, "w": 12, "h": 16}))?;
+    el(app, json!({"kind": "scaleBar", "x": 18, "y": 145, "w": 60, "h": 8}))?;
+    // Its size.
+    let figures = [
+        (tl!("Area"), format!("{} m²", field("area_m2"))),
+        (tl!("Hectares"), format!("{} ha", field("area_ha"))),
+        (tl!("As on a land title"), field("land_title")),
+        (tl!("Perimeter"), format!("{} m", field("perimeter_m"))),
+    ];
+    let text = figures.iter().map(|(l, v)| format!("{l}: {v}")).collect::<Vec<_>>().join("\n");
+    el(app, json!({"kind": "text", "text": text, "size": 10, "wrap": true, "x": 15, "y": 158, "w": 180, "h": 22}))?;
+    // Its corners (UTM, as on a survey plan) and sides.
+    let corners: Vec<Vec<String>> = pts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let u = rustgis_engine::geom::to_utm(Coord::new(p[0], p[1]));
+            vec![
+                (i + 1).to_string(),
+                u.as_ref().map(|u| format!("{}{}", u.zone, u.band)).unwrap_or_default(),
+                u.as_ref().map(|u| format!("{:.2}", u.easting)).unwrap_or_default(),
+                u.as_ref().map(|u| format!("{:.2}", u.northing)).unwrap_or_default(),
+            ]
+        })
+        .collect();
+    let n = pts.len();
+    let sides: Vec<Vec<String>> = (0..n)
+        .map(|k| {
+            let (a, b) = (pts[k], pts[(k + 1) % n]);
+            let m = rustgis_engine::geom::wgs84_length_m(&[Coord::new(a[0], a[1]), Coord::new(b[0], b[1])]);
+            vec![format!("{}-{}", k + 1, (k + 1) % n + 1), format!("{m:.2}"), format!("{:.1}", bearing(a, b))]
+        })
+        .collect();
+    let corner_head = [tl!("Corner"), tl!("Zone"), "E", "N"];
+    let side_head = [tl!("Side"), tl!("Length (m)"), tl!("Bearing (°)")];
+    let shown = n.min(30);
+    let h = ((shown + 1) as f64 * 5.0).min(100.0);
+    for (tname, head, rows, x, w) in [
+        (format!("{name} {}", tl!("corners")), &corner_head[..], &corners, 15.0, 100.0),
+        (format!("{name} {}", tl!("sides")), &side_head[..], &sides, 120.0, 75.0),
+    ] {
+        crate::rstools::add_table(app, &tname, crate::rstools::csv(head, rows), (pts[0][0], pts[0][1]))?;
+        el(
+            app,
+            json!({"kind": "table", "frame": frame, "layer": tname, "fields": head, "rows": shown, "textSize": 8, "x": x, "y": 183, "w": w, "h": h}),
+        )?;
+    }
+    el(
+        app,
+        json!({"kind": "text", "text": format!("{}: {}   KHGIS", tl!("Made"), now_text()), "size": 7, "x": 15, "y": 285, "w": 180, "h": 4}),
+    )?;
+    // Sent as a PDF.
+    let pdf = rustgis_engine::cmd::layout::layout_bytes(&mut app.session, li, true, 200.0, false)?;
+    let file = format!("{}.pdf", rustgis_engine::qgispkg::title_file(&layout));
+    let bytes = std::sync::Arc::new(pdf);
+    if !matches!(app.services.share_file.as_ref().map(|s| s(&file, bytes.clone())), Some(Ok(()))) {
+        app.download_bytes(&file, (*bytes).clone());
+    }
+    Ok(crate::i18n::fmt("Plot sheet made: {name}. It is also in Map Layout, to change.", &[("name", &layout)]))
 }
 
 /// The kept measurements as a table in the report: each one's name, owner and size.
@@ -1639,6 +1824,31 @@ fn make_form(app: &mut RustGisApp) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kept area is filed with its figures and where it is, makes a plot sheet and goes out as
+    /// KML.
+    #[test]
+    fn a_kept_area_has_its_place_and_makes_a_plot_sheet() {
+        let mut app = RustGisApp::with_sample();
+        // About 50 m by 50 m in Phnom Penh.
+        let pts = [[104.9280, 11.5560], [104.92846, 11.5560], [104.92846, 11.55645], [104.9280, 11.55645]];
+        assert!(save_measurement(&mut app, &pts, true, None), "{:?}", app.ui.phone.gps.log);
+        let layer = LAYERS[2].1;
+        let l = app.session.map().layer_by_name(layer).unwrap();
+        let ds = &l.dataset;
+        let v = |f: &str| ds.value(0, ds.fields.iter().position(|x| x.name == f).unwrap()).to_string();
+        assert!(v("province").contains("Phnom Penh"), "{}", v("province"));
+        let m2: f64 = v("area_m2").parse().unwrap();
+        assert!((2_000.0..3_000.0).contains(&m2), "{m2}");
+        assert!(v("land_title").contains("ha"));
+        let layouts = app.session.project.layouts.len();
+        let said = plot_sheet(&mut app, layer, 0);
+        assert!(said.is_ok(), "{said:?}");
+        assert_eq!(app.session.project.layouts.len(), layouts + 1);
+        share_kml(&mut app, layer);
+        assert!((bearing([104.0, 11.0], [104.0, 11.1]) - 0.0).abs() < 1e-6);
+        assert!((bearing([104.0, 11.0], [104.1, 11.0]) - 90.0).abs() < 0.1);
+    }
 
     #[test]
     fn coordinates_read_and_written() {
