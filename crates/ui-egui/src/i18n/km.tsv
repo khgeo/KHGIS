@@ -3991,3 +3991,9 @@ corners	ជ្រុង
 sides	ជ្រុងខាង
 Made	បង្កើតនៅ
 Plot sheet made: {name}. It is also in Map Layout, to change.	បានបង្កើតសន្លឹកក្បាលដី៖ {name}។ វាក៏មាននៅក្នុង ប្លង់ផែនទី (Map Layout) ដើម្បីកែប្រែផងដែរ។
+🗺 Add to Map Layout	🗺 បន្ថែមទៅប្លង់ផែនទី
+Side lengths	ប្រវែងជ្រុង
+Measured land plots	ក្បាលដីដែលបានវាស់
+The map layout could not be made.	មិនអាចបង្កើតប្លង់ផែនទីបានទេ។
+table	តារាង
+Added to the map layout {name}: it shows in place of the map; change it in GIS › 7 Layout.	បានបន្ថែមទៅប្លង់ផែនទី {name}៖ វាបង្ហាញនៅកន្លែងផែនទី៖ កែប្រែវានៅ GIS › 7 ប្លង់។

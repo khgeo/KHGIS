@@ -1333,6 +1333,13 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
                         });
                     }
                 }
+                if ui.button(tl!("🗺 Add to Map Layout")).clicked() {
+                    let said = to_layout(app, layer, lines);
+                    app.ui.phone.gps.log.push(match said {
+                        Ok(s) => (true, s),
+                        Err(e) => (false, e),
+                    });
+                }
                 if ui.button(tl!("Send as KML")).clicked() {
                     share_kml(app, layer);
                 }
@@ -1345,6 +1352,142 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         });
+}
+
+/// Every kept area's and line's sides as lines with their lengths (GeoJSON), so the lengths print
+/// in a layout too (the map draws them over the shapes; a layout prints layers).
+fn sides_geojson(app: &RustGisApp) -> Option<String> {
+    let mut features = Vec::new();
+    for name in measured_layer_names() {
+        let Some(l) = app.session.map().layer_by_name(name).filter(|l| l.visible) else { continue };
+        let ds = &l.dataset;
+        for r in 0..ds.features.len() {
+            let (pts, closed) = match l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r)) {
+                Some(rustgis_engine::data::Geometry::Polygon(p)) => {
+                    let mut ring = p.first().and_then(|p| p.first()).cloned().unwrap_or_default();
+                    if ring.len() > 1 && ring.first() == ring.last() {
+                        ring.pop();
+                    }
+                    (ring, true)
+                }
+                Some(rustgis_engine::data::Geometry::Line(parts)) => (parts.first().cloned().unwrap_or_default(), false),
+                _ => continue,
+            };
+            let n = pts.len();
+            let count = if closed && n >= 3 { n } else { n.saturating_sub(1) };
+            for k in 0..count {
+                let (a, b) = (pts[k], pts[(k + 1) % n]);
+                let m = rustgis_engine::geom::wgs84_length_m(&[a, b]);
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": {"length_m": (m * 100.0).round() / 100.0, "length_text": crate::measure_units::distance(m, false)},
+                    "geometry": {"type": "LineString", "coordinates": [[a.x, a.y], [b.x, b.y]]},
+                }));
+            }
+        }
+    }
+    (!features.is_empty()).then(|| json!({"type": "FeatureCollection", "features": features}).to_string())
+}
+
+/// The kept measurements put on the Map Layout page (the one of GIS 7 Layout, RS and GEE's
+/// Layout): the map zoomed to them, their sides' lengths as a layer that prints, a title naming
+/// where they are, the layout made, and their table on the map's lower-left corner. The GIS lab's
+/// Layout step opens, to change the texts, paper and style.
+fn to_layout(app: &mut RustGisApp, layer: &str, lines: bool) -> Result<String, String> {
+    // The sides' lengths, as a layer drawn without lines (the shapes' edges show), labelled along.
+    let sides = tl!("Side lengths").to_string();
+    if app.session.map().layer_by_name(&sides).is_some() {
+        let _ = app.run("layer.remove", json!({"layer": sides}));
+    }
+    if let Some(text) = sides_geojson(app) {
+        app.run("layer.addDataText", json!({"fileName": "sides.geojson", "text": text, "name": sides}))?;
+        let _ = app.run("layer.color", json!({"layer": sides, "color": "#FFFFFF00"}));
+        let _ = app.run("labels.field", json!({"layer": sides, "field": "length_text"}));
+        let _ = app.run("labels.enable", json!({"layer": sides, "on": true}));
+        let _ = app.run("labels.placement", json!({"layer": sides, "position": "parallel"}));
+    }
+    app.run("layer.zoomTo", json!({"layer": layer}))?;
+    // A title naming what and where, unless one was typed.
+    let place = {
+        let l = app.session.map().layer_by_name(layer).ok_or("no kept measurements")?;
+        let ds = &l.dataset;
+        let field = |f: &str| {
+            ds.fields
+                .iter()
+                .position(|x| x.name == f)
+                .and_then(|k| (0..ds.features.len()).map(|r| ds.value(r, k)).find(|v| !v.is_null() && !v.to_string().trim().is_empty()))
+                .map(|v| v.to_string())
+        };
+        ["commune", "district", "province"].iter().filter_map(|f| field(f)).collect::<Vec<_>>().join(", ")
+    };
+    let what = if lines { tl!("Measured lines") } else { tl!("Measured land plots") };
+    let title = if place.is_empty() { what.to_string() } else { format!("{what}, {place}") };
+    let c = &mut app.ui.phone.carto;
+    if c.title.trim().is_empty() || c.title == c.suggested {
+        c.title = title.clone();
+        c.suggested = title;
+    }
+    crate::phonelabs::make_layout_in(app, crate::phonelabs::LayoutLab::Gis);
+    let li = app.session.active_layout.ok_or_else(|| tl!("The map layout could not be made.").to_string())?;
+    // Their table, on the map's lower-left corner, on white.
+    let frame = app.session.project.layouts.get(li).and_then(|l| {
+        l.elements
+            .iter()
+            .find(|e| matches!(e.kind, rustgis_engine::map::layout::ElementKind::MapFrame { .. }))
+            .map(|e| (e.id, e.x, e.y, e.w, e.h))
+    });
+    let layout_name = app.session.project.layouts.get(li).map(|l| l.name.clone()).unwrap_or_default();
+    if let Some((frame, x, y, w, h)) = frame {
+        let l = app.session.map().layer_by_name(layer).ok_or("no kept measurements")?;
+        let ds = &l.dataset;
+        let get = |r: usize, f: &str| {
+            ds.fields
+                .iter()
+                .position(|x| x.name == f)
+                .map(|k| ds.value(r, k))
+                .filter(|v| !v.is_null())
+                .map(|v| v.to_string())
+                .unwrap_or_default()
+        };
+        let head: Vec<&str> = if lines {
+            vec![tl!("No."), tl!("Name"), tl!("Length (m)")]
+        } else {
+            vec![tl!("No."), tl!("Name"), tl!("Owner"), tl!("Area (m²)"), tl!("As on a land title")]
+        };
+        let rows: Vec<Vec<String>> = (0..ds.features.len())
+            .map(|r| {
+                let mut row = vec![(r + 1).to_string(), get(r, "name")];
+                if lines {
+                    row.push(get(r, "length_m"));
+                } else {
+                    row.extend([get(r, "owner"), get(r, "area_m2"), get(r, "land_title")]);
+                }
+                row
+            })
+            .collect();
+        let tname = format!("{} {}", what, tl!("table"));
+        crate::rstools::add_table(app, &tname, crate::rstools::csv(&head, &rows), (104.92, 11.56))?;
+        let shown = rows.len().clamp(1, 15);
+        let th = ((shown + 1) as f64 * 4.5).min(h * 0.6);
+        let tw = (w * 0.6).min(115.0);
+        let r = app.run(
+            "layout.addElement",
+            json!({"layout": layout_name, "kind": "table", "frame": frame, "layer": tname, "fields": head, "rows": shown, "textSize": 7,
+                   "x": x + 3.0, "y": y + h - th - 3.0, "w": tw, "h": th}),
+        )?;
+        if let Some(id) = r["element"].as_u64() {
+            let _ = app.run("layout.update", json!({"layout": layout_name, "element": id, "background": {"padding": 1.5}}));
+        }
+    }
+    // The GIS lab's Layout step, to change it (the same page RS and GEE show).
+    if let Some(gis) = crate::phonelabs::COURSES.iter().position(|c| c.0 == "gis") {
+        crate::phonelabs::switch_course(app, gis);
+        app.ui.phone.gis.step = 6;
+    }
+    Ok(crate::i18n::fmt(
+        "Added to the map layout {name}: it shows in place of the map; change it in GIS › 7 Layout.",
+        &[("name", &layout_name)],
+    ))
 }
 
 /// The kept lines or areas as KML (Google Earth, Google My Maps, Avenza Maps, Locus and most GPS
@@ -1846,6 +1989,17 @@ mod tests {
         assert!(said.is_ok(), "{said:?}");
         assert_eq!(app.session.project.layouts.len(), layouts + 1);
         share_kml(&mut app, layer);
+        // On the Map Layout page: the sides' lengths as a layer that prints, and the table.
+        let said = to_layout(&mut app, layer, false);
+        assert!(said.is_ok(), "{said:?}");
+        assert!(app.session.map().layer_by_name(tl!("Side lengths")).is_some_and(|l| l.dataset.features.len() == 4));
+        let li = app.session.active_layout.expect("the layout is open");
+        assert!(
+            app.session.project.layouts[li]
+                .elements
+                .iter()
+                .any(|e| matches!(e.kind, rustgis_engine::map::layout::ElementKind::Table { .. }))
+        );
         assert!((bearing([104.0, 11.0], [104.0, 11.1]) - 0.0).abs() < 1e-6);
         assert!((bearing([104.0, 11.0], [104.1, 11.0]) - 90.0).abs() < 0.1);
     }
