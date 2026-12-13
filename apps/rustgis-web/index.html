@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>KHGIS</title>
-  <link rel="icon" href="khgis-logo.svg?v=2">
+  <link rel="icon" href="khgis-logo.svg?v=3">
   <!-- Installable as an app (docs/installation.md › Install the web app). -->
   <link data-trunk rel="copy-file" href="manifest.webmanifest" />
   <link data-trunk rel="copy-file" href="khgis-logo.svg" />
@@ -21,7 +21,7 @@
   <link data-trunk rel="copy-file" href="../../crates/render/data/ne_10m_admin_0_countries.geojson.zz" data-target-path="data" />
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#e4e8ee">
-  <link rel="apple-touch-icon" href="khgis-logo.svg?v=2">
+  <link rel="apple-touch-icon" href="khgis-logo.svg?v=3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -35,8 +35,8 @@
       height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: block; }
     #rustgis_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 14px; color: #4a5563; font: 14px system-ui, sans-serif; pointer-events: none; }
-    #rustgis_loading img { width: 96px; height: 96px; animation: spin 6s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    /* The emblem turns its own ring and peaks, and its globe brightens and darkens (in the SVG). */
+    #rustgis_loading img { width: 128px; height: 128px; }
     #rustgis_local { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
       box-sizing: border-box; color: #2b313b; font: 14px/1.5 system-ui, sans-serif; }
     #rustgis_local[hidden] { display: none; }

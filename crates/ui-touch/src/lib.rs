@@ -325,6 +325,43 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             }
         }
+        // Basemap, under them: the basemaps listed beside the buttons, for every lab's map.
+        let basemap_at = egui::pos2(above.max.x - MAP_BUTTON - 8.0, above.min.y + 8.0 + 4.0 * (MAP_BUTTON + MAP_GAP) + 4.0);
+        let popup_id = egui::Id::unique("touch_basemaps");
+        if map && app.session.active_layout.is_none() && above.height() >= 5.0 * (MAP_BUTTON + MAP_GAP) + 16.0 {
+            if nav_button(ui, &t, basemap_at, "basemap", tl!("Basemap"), 3) {
+                let open = ctx.data(|d| d.get_temp::<bool>(popup_id)).unwrap_or(false);
+                ctx.data_mut(|d| d.insert_temp(popup_id, !open));
+            }
+            if ctx.data(|d| d.get_temp::<bool>(popup_id)).unwrap_or(false) {
+                let width = 230.0_f32.min(above.width() - MAP_BUTTON - 32.0).max(140.0);
+                let at = egui::pos2(basemap_at.x - width - 8.0, above.min.y + 8.0);
+                let height = (above.height() - 16.0).max(80.0);
+                let mut close = false;
+                egui::Area::new(egui::Id::unique("touch_basemaps_area")).fixed_pos(at).order(egui::Order::Foreground).show(&ctx, |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_width(width);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(tl!("Basemap")).strong().color(t.text));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.small_button("✕").clicked() {
+                                    close = true;
+                                }
+                            });
+                        });
+                        egui::ScrollArea::vertical().max_height(height - 40.0).show(ui, |ui| {
+                            if rustgis_ui_egui::phonelabs::basemap_choices(app, ui) {
+                                close = true;
+                            }
+                        });
+                    });
+                });
+                if close {
+                    ctx.data_mut(|d| d.insert_temp(popup_id, false));
+                    app.map.invalidate();
+                }
+            }
+        }
         // While capturing, a cross marks the middle of the map: the point goes there, so the
         // map is moved under the cross, which a finger does more exactly than a tap.
         // Where the device is, while its position is shown.
