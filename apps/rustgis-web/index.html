@@ -8,6 +8,7 @@
   <!-- Installable as an app (docs/installation.md › Install the web app). -->
   <link data-trunk rel="copy-file" href="manifest.webmanifest" />
   <link data-trunk rel="copy-file" href="khgis-logo.svg" />
+  <link data-trunk rel="copy-file" href="khgis-loading.svg" />
   <link data-trunk rel="copy-file" href="khgis-icon.svg" />
   <link data-trunk rel="copy-file" href="oauth-callback.html" />
   <link data-trunk rel="copy-file" href="../../LICENSE" />
@@ -52,7 +53,7 @@
 </head>
 <body>
   <canvas id="rustgis_canvas"></canvas>
-  <div id="rustgis_loading"><img src="khgis-logo.svg" alt=""><div>Loading KHGIS&hellip;</div></div>
+  <div id="rustgis_loading"><img src="khgis-loading.svg" alt=""><div>Loading KHGIS&hellip;</div></div>
   <div id="rustgis_local" role="alert" hidden><div>
     <h1>KHGIS needs a web server</h1>
     <p>Browsers do not let a page opened as a local file start the app. In this folder, run:</p>
