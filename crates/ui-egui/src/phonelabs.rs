@@ -1321,7 +1321,8 @@ mod raster_style_tests {
 
     fn draw(app: &mut RustGisApp) {
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(egui::RawInput::default(), |ui| raster_symbols(app, ui, "classes"));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| raster_symbols(app, ui, "classes"));
+        out.textures_delta.clear();
     }
 
     /// A one-band raster is drawn as a ramp, classes, a class map (whose classes get a colour and
