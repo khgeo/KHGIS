@@ -124,7 +124,9 @@ pub(in crate::cmd::layout) fn tells_legend_fit(kind: &ElementKind, p: &Value) ->
     let watched = *columns > 1 || *text_size != rustgis_map::layout::LEGEND_TEXT_PT || fit.kept() != LegendFit::Manual;
     let refitted =
         ["w", "h", "title", "allClasses", "hideOther", "exclude", "layerOrder", "labels", "classLabels"].iter().any(|k| given(k));
-    ["columns", "showNoData", "labels", "classLabels", "fit", "showLayerNames", "showCounts", "subtitle", "sizes"].iter().any(|k| given(k))
+    ["columns", "showNoData", "labels", "classLabels", "fit", "showLayerNames", "showCounts", "subtitle", "sizes", "look"]
+        .iter()
+        .any(|k| given(k))
         || p.get("textSize").is_some()
         || (watched && refitted)
 }
@@ -153,6 +155,7 @@ pub(in crate::cmd::layout) fn say_legend_fit(s: &mut Session, li: usize, id: u32
         show_counts,
         subtitle,
         sizes,
+        look,
         ..
     } = &e.kind
     else {
@@ -169,6 +172,7 @@ pub(in crate::cmd::layout) fn say_legend_fit(s: &mut Session, li: usize, id: u32
     let show_counts = show_counts.shown();
     let layer_order = layer_order.clone();
     let sizes = *sizes;
+    let look = *look;
     let found = shown
         .and_then(|(name, center, scale)| Some((s.project.maps.iter_mut().find(|m| m.name.eq_ignore_ascii_case(&name))?, center, scale)));
     let Some((map, center, scale)) = found else {
@@ -188,6 +192,7 @@ pub(in crate::cmd::layout) fn say_legend_fit(s: &mut Session, li: usize, id: u32
         class_labels: &class_labels,
         show_counts,
         sizes,
+        look,
     };
     let measured = if fit == LegendFit::Manual {
         let n = rustgis_map::layout::legend_columns_in_range(columns);
@@ -304,6 +309,15 @@ pub(crate) fn legend_subtitle_param(p: &Value) -> Result<Option<String>, String>
     given_name(p, "subtitle", "text")?
         .map(|t| crate::cmd::within("subtitle", "a legend's subtitle", t, rustgis_map::layout::MAX_LEGEND_SUBTITLE_CHARS))
         .transpose()
+}
+
+/// The refusal for `look` on an element other than a legend.
+pub(in crate::cmd::layout) const ONLY_LEGEND_LOOK: &str = "only legends take look";
+
+/// The `"look"` a legend is given, a name (`null` is not given): the one reader the commands and
+/// the `layout-legend-topographic` capability check share.
+pub(crate) fn legend_look_param(p: &Value) -> Result<Option<rustgis_map::layout::LegendLook>, String> {
+    given_choice(p, "look", rustgis_map::layout::LegendLook::from_name, "standard or topographic")
 }
 
 /// The refusal for `sizes` on an element other than a legend.

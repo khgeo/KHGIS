@@ -339,6 +339,9 @@ pub(in crate::cmd::layout) fn add_element(s: &mut Session, p: &Value) -> CmdResu
     if kind != "legend" && gives(p, "sizes") {
         return Err(ONLY_LEGEND_SIZES.into());
     }
+    if kind != "legend" && gives(p, "look") {
+        return Err(ONLY_LEGEND_LOOK.into());
+    }
     if legend_names_param(p)?.is_some() && kind != "legend" {
         return Err(ONLY_LEGEND_NAMES.into());
     }
@@ -471,6 +474,7 @@ pub(in crate::cmd::layout) fn add_element(s: &mut Session, p: &Value) -> CmdResu
             let show_counts = legend_counts_param(p)?.map_or(FeatureCounts::Hidden, FeatureCounts::from_shown);
             let subtitle = legend_subtitle_param(p)?.unwrap_or_default();
             let sizes = legend_sizes_param(p)?.unwrap_or_default();
+            let look = legend_look_param(p)?.unwrap_or_default();
             (
                 "Legend",
                 place(p, l, (pw - 70.0, 45.0, 60.0, 80.0))?,
@@ -492,6 +496,7 @@ pub(in crate::cmd::layout) fn add_element(s: &mut Session, p: &Value) -> CmdResu
                     show_counts,
                     subtitle,
                     sizes,
+                    look,
                 },
             )
         }
@@ -1074,6 +1079,7 @@ const ADD_LEGEND_KEYS: &[&str] = &[
     "showLayerNames",
     "showCounts",
     "sizes",
+    "look",
     "color",
 ];
 

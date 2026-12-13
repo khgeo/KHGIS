@@ -182,6 +182,7 @@ const COMMAND_CAPABILITIES: &[(&str, CommandCheck)] = &[
     ("layout-legend-counts", command_uses_legend_counts),
     ("layout-legend-subtitle", command_uses_legend_subtitle),
     ("layout-legend-nested-sizes", command_uses_legend_nested_sizes),
+    ("layout-legend-topographic", command_uses_legend_topographic),
     ("layout-legend-order", command_uses_legend_order),
     ("layout-picture-source", command_uses_picture_source),
     ("layout-scale-bar-details", command_uses_scale_bar_details),
@@ -749,6 +750,25 @@ fn command_uses_legend_nested_sizes(id: &str, params: &Value) -> bool {
 /// Whether a layout element is a legend that draws sizes nested.
 fn legend_nested_sizes_features(e: &rustgis_map::layout::Element) -> bool {
     e.kind.legend_nested_sizes_features()
+}
+
+/// A layout command that lays a legend out as a topographic sheet's: an older reader ignores
+/// `look`, and a legend saved with it, drawing the standard rows. `"standard"` and `null` ask for
+/// what it draws.
+fn command_uses_legend_topographic(id: &str, params: &Value) -> bool {
+    match id {
+        "layout.addElement" | "layout.update" => {
+            crate::cmd::layout::legend_look_param(params) == Ok(Some(rustgis_map::layout::LegendLook::Topographic))
+        }
+        "layout.import" | "report.existingTemplate" => imported_layout_uses(params, &["\"look\""], legend_topographic_features),
+        "script.run" => params.get("script").and_then(Value::as_str).is_some_and(|s| script_uses(s, command_uses_legend_topographic)),
+        _ => false,
+    }
+}
+
+/// Whether a layout element is a legend laid out as a topographic sheet's.
+fn legend_topographic_features(e: &rustgis_map::layout::Element) -> bool {
+    e.kind.legend_topographic_features()
 }
 
 /// Whether a layout element is a legend with a subtitle.
@@ -1767,6 +1787,7 @@ fn layout_capabilities(layouts: &[rustgis_map::layout::Layout]) -> Vec<&'static 
         (elements().any(legend_counts_features), "layout-legend-counts"),
         (elements().any(legend_subtitle_features), "layout-legend-subtitle"),
         (elements().any(legend_nested_sizes_features), "layout-legend-nested-sizes"),
+        (elements().any(legend_topographic_features), "layout-legend-topographic"),
         (elements().any(legend_orders_layers), "layout-legend-order"),
         (elements().any(pictures_with_files), "layout-picture-source"),
         (elements().any(bar_details), "layout-scale-bar-details"),
@@ -2149,6 +2170,7 @@ mod tests {
             (&["layout-legend-class-labels"], "layout.update", json!({"element": 1, "classLabels": {"a": {"x": "X"}}})),
             (&["layout-legend-counts"], "layout.update", json!({"element": 1, "showCounts": true})),
             (&["layout-legend-nested-sizes"], "layout.update", json!({"element": 1, "sizes": "nested"})),
+            (&["layout-legend-topographic"], "layout.update", json!({"element": 1, "look": "topographic"})),
             (&["layout-legend-subtitle"], "layout.update", json!({"element": 1, "subtitle": "a"})),
             (&["layout-legend-order"], "layout.update", json!({"element": 1, "layerOrder": ["a"]})),
             (&["layout-picture-source"], "layout.update", json!({"element": 1, "path": "logo.png"})),

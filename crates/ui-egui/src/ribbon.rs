@@ -3525,6 +3525,117 @@ fn share_groups(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
+/// What the Topographic group's menu was last given: sheet number, contour interval, magnetic
+/// declination, its year, and the label of a legend item.
+#[derive(Clone, Default)]
+struct TopoForm {
+    sheet: String,
+    contour: String,
+    magnetic: String,
+    year: String,
+    label: String,
+}
+
+/// The Topographic group of the Layout ribbon: a topographic sheet's whole margin in one go, or
+/// its parts one at a time (a declination diagram, an adjoining sheets index, a hand-made legend
+/// line), each made of layout elements to move, restyle or delete.
+fn topographic_group(app: &mut RustGisApp, ui: &mut Ui, li: usize) {
+    let key = egui::Id::unique("topo-margin-form");
+    let mut form: TopoForm = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let lang = if crate::khdata::khmer() { "km" } else { "en" };
+    let run = |app: &mut RustGisApp, cmd: &str, p: Value| {
+        if let Err(e) = app.run(cmd, p) {
+            app.session.notify(e, true);
+        }
+    };
+    let number = |t: &str| t.trim().parse::<f64>().ok();
+    let base = |form: &TopoForm| {
+        let mut p = json!({"layout": li, "lang": lang});
+        if let Some(m) = number(&form.magnetic) {
+            p["magnetic"] = json!(m);
+        }
+        if !form.year.trim().is_empty() {
+            p["year"] = json!(form.year.trim());
+        }
+        p
+    };
+    let fields = |ui: &mut Ui, form: &mut TopoForm| {
+        egui::Grid::new("topo-margin-fields").num_columns(2).show(ui, |ui| {
+            ui.label(tl!("Sheet number"));
+            ui.add(egui::TextEdit::singleline(&mut form.sheet).hint_text("5933").desired_width(90.0));
+            ui.end_row();
+            ui.label(tl!("Contour interval (m)"));
+            ui.add(egui::TextEdit::singleline(&mut form.contour).hint_text("20").desired_width(90.0));
+            ui.end_row();
+            ui.label(tl!("Magnetic declination (°, east +)"));
+            ui.add(egui::TextEdit::singleline(&mut form.magnetic).hint_text("-0.7").desired_width(90.0));
+            ui.end_row();
+            ui.label(tl!("Declination year"));
+            ui.add(egui::TextEdit::singleline(&mut form.year).hint_text("2026").desired_width(90.0));
+            ui.end_row();
+        });
+    };
+    let desc = "Lay out a topographic sheet's margin under the map: a legend with dotted leaders, the scale, a declination diagram, the adjoining sheets and the projection notes.";
+    big_form_menu(ui, app, "legend", "Sheet\nMargin", desc, |ui, app| {
+        fields(ui, &mut form);
+        ui.separator();
+        if ui.button(tl!("Lay Out the Margin")).clicked() {
+            let mut p = base(&form);
+            if !form.sheet.trim().is_empty() {
+                p["sheet"] = json!(form.sheet.trim());
+            }
+            if let Some(c) = number(&form.contour) {
+                p["contour"] = json!(c);
+            }
+            run(app, "layout.topoSheet", p);
+            ui.close();
+        }
+    });
+    col(ui, |ui| {
+        let desc = "Add a declination diagram: true north, grid north and magnetic north with the angles between them.";
+        small_form_menu(ui, app, "north_arrow", "Declination", desc, |ui, app| {
+            fields(ui, &mut form);
+            if ui.button(tl!("Add Declination Diagram")).clicked() {
+                run(app, "layout.declination", base(&form));
+                ui.close();
+            }
+        });
+        let desc = "Add an index of the eight sheets around this one.";
+        small_form_menu(ui, app, "graticule", "Adjoining Sheets", desc, |ui, app| {
+            ui.horizontal(|ui| {
+                ui.label(tl!("Sheet number"));
+                ui.add(egui::TextEdit::singleline(&mut form.sheet).hint_text("5933").desired_width(90.0));
+            });
+            let ok = !form.sheet.trim().is_empty();
+            if ui.add_enabled(ok, egui::Button::new(tl!("Add Sheet Index"))).clicked() {
+                run(app, "layout.sheetIndex", json!({"layout": li, "center": form.sheet.trim(), "lang": lang}));
+                ui.close();
+            }
+        });
+        let desc = "Draw one legend line by hand: a label, a dotted leader and a symbol, stacked under the last one.";
+        small_form_menu(ui, app, "legend", "Legend Item", desc, |ui, app| {
+            ui.horizontal(|ui| {
+                ui.label(tl!("Label"));
+                ui.add(egui::TextEdit::singleline(&mut form.label).desired_width(140.0));
+            });
+            let ok = !form.label.trim().is_empty();
+            for (name, symbol) in [
+                ("Road", json!({"kind": "line", "color": "#C0392B", "width": 0.8, "casing": "#000000"})),
+                ("Track", json!({"kind": "line", "color": "#000000", "width": 0.35, "dash": [1.5, 1.0]})),
+                ("River", json!({"kind": "line", "color": "#2E86C1", "width": 0.5})),
+                ("Area", json!({"kind": "fill", "color": "#B9DDA8", "outline": "#4D7A3A"})),
+                ("Point", json!({"kind": "point", "color": "#000000"})),
+            ] {
+                if ui.add_enabled(ok, egui::Button::new(tl!(name))).clicked() {
+                    run(app, "layout.legendItem", json!({"layout": li, "label": form.label.trim(), "symbol": symbol}));
+                    form.label.clear();
+                }
+            }
+        });
+    });
+    ui.data_mut(|d| d.insert_temp(key, form));
+}
+
 /// The selected layout element if it's a map frame, else the layout's first frame.
 pub(crate) fn layout_frame(app: &RustGisApp) -> Option<u32> {
     let l = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i))?;
@@ -3749,6 +3860,7 @@ fn layout_groups(app: &mut RustGisApp, ui: &mut Ui) {
             }
         });
     });
+    group(ui, "Topographic", |ui| topographic_group(app, ui, li));
     group(ui, "Shapes", |ui| {
         // In the middle of the page, ready to be moved and sized.
         let (pw, ph) = (layout.width, layout.height);

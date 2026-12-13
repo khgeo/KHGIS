@@ -261,6 +261,78 @@ impl<'de> Deserialize<'de> for LegendSizes {
     }
 }
 
+/// How a legend lays out its rows.
+///
+/// `Invalid` is what a file's unknown name or wrong kind of value is read as; it is never kept:
+/// [`Layout::clamp`] sends it to the default, and a save leaves it out, as it does the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LegendLook {
+    /// The swatch, then its label.
+    #[default]
+    Standard,
+    /// As a topographic or military map sheet's legend: a layer's name as a heading, each label on
+    /// the left led by a dotted line to its symbol at the right, a line's symbol drawn long enough
+    /// to show its pattern.
+    Topographic,
+    /// A value read from a file that is not a name; repaired to the default on load.
+    #[doc(hidden)]
+    Invalid,
+}
+
+impl LegendLook {
+    pub const ALL: [LegendLook; 2] = [LegendLook::Standard, LegendLook::Topographic];
+
+    /// What the Format pane calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            LegendLook::Standard | LegendLook::Invalid => "Standard",
+            LegendLook::Topographic => "Topographic",
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            LegendLook::Standard | LegendLook::Invalid => "standard",
+            LegendLook::Topographic => "topographic",
+        }
+    }
+
+    /// `standard` or `topographic` in any case, trimmed.
+    pub fn from_name(s: &str) -> Option<LegendLook> {
+        let s = s.trim();
+        LegendLook::ALL.into_iter().find(|v| v.code().eq_ignore_ascii_case(s))
+    }
+
+    /// This value, or the default where it is [`LegendLook::Invalid`].
+    pub fn kept(self) -> LegendLook {
+        if self == LegendLook::Invalid { LegendLook::default() } else { self }
+    }
+
+    /// Whether a save leaves it out: standard, or a value that is not a name.
+    pub fn is_standard(&self) -> bool {
+        self.kept() == LegendLook::Standard
+    }
+}
+
+impl Serialize for LegendLook {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.kept().code())
+    }
+}
+
+impl<'de> Deserialize<'de> for LegendLook {
+    /// A name as [`LegendLook::from_name`] reads it; null as the default; anything else as
+    /// `Invalid`, so the read never fails and `Layout::clamp` repairs it.
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<LegendLook, D::Error> {
+        let v: Option<serde_json::Value> = Deserialize::deserialize(d)?;
+        Ok(match v {
+            None | Some(serde_json::Value::Null) => LegendLook::default(),
+            Some(serde_json::Value::String(s)) => LegendLook::from_name(&s).unwrap_or(LegendLook::Invalid),
+            Some(_) => LegendLook::Invalid,
+        })
+    }
+}
+
 /// Whether a legend shows each layer's name over the layer's classes.
 ///
 /// `Invalid` is what a file's value that is not `true` or `false` is read as; it is never kept:

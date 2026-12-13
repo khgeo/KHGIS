@@ -169,6 +169,10 @@ pub enum ElementKind {
         /// before keep their bytes.
         #[serde(default, skip_serializing_if = "LegendSizes::is_rows")]
         sizes: LegendSizes,
+        /// How it lays out its rows: standard, or as a topographic map sheet's legend. Left out
+        /// when standard, so layouts saved before keep their bytes.
+        #[serde(default, skip_serializing_if = "LegendLook::is_standard")]
+        look: LegendLook,
     },
     /// The colour scale of a raster layer in a frame's map: a gradient bar for a stretch, steps
     /// for classes, a block per value for unique values and colour tables (#326).
@@ -502,6 +506,11 @@ impl ElementKind {
     /// for.
     pub fn legend_nested_sizes_features(&self) -> bool {
         matches!(self, ElementKind::Legend { sizes: LegendSizes::Nested, .. })
+    }
+
+    /// Whether this is a legend laid out as a topographic map sheet's.
+    pub fn legend_topographic_features(&self) -> bool {
+        matches!(self, ElementKind::Legend { look: LegendLook::Topographic, .. })
     }
 
     /// Whether this is a scale bar with any of the details set: subdivisions, divisions before

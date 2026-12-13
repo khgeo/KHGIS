@@ -2073,6 +2073,7 @@ pub(in crate::cmd::layout) fn publication(s: &mut Session, p: &Value) -> CmdResu
                     show_counts: Default::default(),
                     subtitle: Default::default(),
                     sizes: Default::default(),
+                    look: Default::default(),
                 },
             );
         }

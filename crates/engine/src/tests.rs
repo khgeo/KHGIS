@@ -14308,6 +14308,7 @@ fn a_manual_legend_that_overflows_still_warns_and_a_fitted_one_does_not() {
         class_labels: &NO_CLASS_LABELS,
         show_counts: false,
         sizes: Default::default(),
+        look: Default::default(),
     };
     // A box as wide as its rows at 9 points, and half-way between their heights at 9 and at 4.
     let (big, small) = (legend_sizes(&mut s, frame, &at(9.0))[0], legend_sizes(&mut s, frame, &at(4.0))[0]);
@@ -14362,6 +14363,7 @@ fn a_fit_that_cannot_make_a_legend_fit_says_so() {
         class_labels: &NO_CLASS_LABELS,
         show_counts: false,
         sizes: Default::default(),
+        look: Default::default(),
     };
     let (big, small) = (legend_sizes(&mut s, frame, &at(9.0)), legend_sizes(&mut s, frame, &at(4.0)));
     // A box less than half as tall as its rows in six columns at 4 points: no fit makes them fit.
@@ -14443,6 +14445,7 @@ fn a_report_says_the_fitted_legends_on_its_layouts_that_no_longer_fit() {
         class_labels: &NO_CLASS_LABELS,
         show_counts: false,
         sizes: Default::default(),
+        look: Default::default(),
     };
     let point = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[2.35,48.85]}}]}"#;
     let added = json!({"fileName": "extra.geojson", "text": point, "name": "Extra"});
@@ -14510,6 +14513,7 @@ fn a_fitted_legend_that_no_longer_fits_says_so_at_export() {
         class_labels: &NO_CLASS_LABELS,
         show_counts: false,
         sizes: Default::default(),
+        look: Default::default(),
     };
     let point = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[2.35,48.85]}}]}"#;
     let added = json!({"fileName": "extra.geojson", "text": point, "name": "Extra"});

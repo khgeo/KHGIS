@@ -3752,3 +3752,23 @@ Send for QGIS (Telegram, mail…)	ផ្ញើសម្រាប់ QGIS (Telegr
 {file}: the data, styles, layouts and a QGIS project in one file. In QGIS: Project › Open From › GeoPackage. Keep its name: the project finds its layers by it.	{file}៖ ទិន្នន័យ រចនាប័ទ្ម ប្លង់ និងគម្រោង QGIS ក្នុងឯកសារតែមួយ។ ក្នុង QGIS៖ Project › Open From › GeoPackage។ រក្សាឈ្មោះវា៖ គម្រោងរកស្រទាប់តាមឈ្មោះនោះ។
 Downloading the built-in data… {s} s	កំពុងទាញយកទិន្នន័យមានស្រាប់… {s} វិនាទី
 The built-in data didn't come: check the connection and try again.	ទិន្នន័យមានស្រាប់មិនបានមកដល់ទេ៖ សូមពិនិត្យការតភ្ជាប់ ហើយសាកល្បងម្ដងទៀត។
+Standard: each symbol, then its label. Topographic: as a topographic or military map sheet's legend, each label led by dots to its symbol at the right	ស្តង់ដារ៖ និមិត្តសញ្ញានីមួយៗ រួចស្លាករបស់វា។ សណ្ឋានដី៖ ដូចតារាងពន្យល់សញ្ញានៃផ្ទាំងផែនទីសណ្ឋានដី ឬផែនទីយោធា ស្លាកនីមួយៗមានខ្សែចំណុចនាំទៅនិមិត្តសញ្ញារបស់វានៅខាងស្តាំ
+Topographic	សណ្ឋានដី
+Sheet\nMargin	គែម\nផ្ទាំង
+Lay out a topographic sheet's margin under the map: a legend with dotted leaders, the scale, a declination diagram, the adjoining sheets and the projection notes.	រៀបគែមផ្ទាំងផែនទីសណ្ឋានដីនៅក្រោមផែនទី៖ តារាងពន្យល់សញ្ញាមានខ្សែចំណុច មាត្រដ្ឋាន ដ្យាក្រាមទិសខាងជើង ផ្ទាំងជាប់គ្នា និងកំណត់ចំណាំប្រូជិចសិន។
+Sheet number	លេខផ្ទាំង
+Contour interval (m)	ចន្លោះខ្សែកម្រិតកម្ពស់ (ម)
+Magnetic declination (°, east +)	ភាពលម្អៀងម៉ាញេទិក (°, កើត +)
+Declination year	ឆ្នាំនៃភាពលម្អៀង
+Lay Out the Margin	រៀបគែមផ្ទាំង
+Declination	ទិសខាងជើង
+Add a declination diagram: true north, grid north and magnetic north with the angles between them.	បន្ថែមដ្យាក្រាមទិសខាងជើង៖ ជើងពិត ជើងក្រឡា និងជើងម៉ាញេទិក ព្រមទាំងមុំរវាងពួកវា។
+Add Declination Diagram	បន្ថែមដ្យាក្រាមទិសខាងជើង
+Adjoining Sheets	ផ្ទាំងជាប់គ្នា
+Add an index of the eight sheets around this one.	បន្ថែមសន្ទស្សន៍នៃផ្ទាំងទាំងប្រាំបីជុំវិញផ្ទាំងនេះ។
+Add Sheet Index	បន្ថែមសន្ទស្សន៍ផ្ទាំង
+Legend Item	ធាតុពន្យល់សញ្ញា
+Draw one legend line by hand: a label, a dotted leader and a symbol, stacked under the last one.	គូរបន្ទាត់ពន្យល់សញ្ញាមួយដោយដៃ៖ ស្លាក ខ្សែចំណុច និងនិមិត្តសញ្ញា ដាក់នៅក្រោមបន្ទាត់មុន។
+Road	ផ្លូវ
+Track	ផ្លូវលំ
+River	ទន្លេ

@@ -1,7 +1,7 @@
 //! The legend: its rows, columns, sizes and the wait for service legend pictures.
 
 use super::*;
-use rustgis_map::layout::{ClassLabels, LegendSizes};
+use rustgis_map::layout::{ClassLabels, LegendLook, LegendSizes};
 
 /// Each visible layer's legend for what it draws at a scale denominator (#207), by layer id; a
 /// layer that draws nothing there isn't listed. The scale is the one the renderer draws the frame
@@ -216,6 +216,8 @@ pub(super) struct LegendOptions<'a> {
     pub(super) text_size: f64,
     /// How a point layer's rows of sizes are drawn (#3347).
     pub(super) sizes: LegendSizes,
+    /// How its rows are laid out: standard, or as a topographic sheet's legend.
+    pub(super) look: LegendLook,
 }
 
 /// How many times the default a legend of `text_size` points draws its text, rows, swatches and
@@ -353,6 +355,19 @@ impl RowSizes {
             })
             .collect();
         RowSizes { size, heights, texts }
+    }
+
+    /// These measures as `look` lays the rows out: a topographic legend's label rows wider by the
+    /// least dotted leader and the long symbol after them ([`TOPO_LEADER`], [`TOPO_SWATCH`]).
+    pub(super) fn looked(mut self, rows: &[LegendRow], look: LegendLook) -> Self {
+        if look.kept() == LegendLook::Topographic {
+            for (row, width) in rows.iter().zip(&mut self.texts) {
+                if matches!(row, LegendRow::Plain(..) | LegendRow::Class(..)) {
+                    *width += (TOPO_LEADER + TOPO_SWATCH) * self.size;
+                }
+            }
+        }
+        self
     }
 
     /// These measures as a box `room` points wide draws the rows: a legend picture wider than it,
@@ -738,6 +753,13 @@ pub(super) const LEGEND_INDENT: f32 = 6.0;
 pub(super) const LEGEND_LABEL_INDENT: f32 = 12.0;
 /// A legend swatch's width, in points.
 pub(super) const LEGEND_SWATCH: f32 = 16.0;
+/// A topographic legend's line and polygon symbol, in points at the default size: long enough to
+/// show a dashed line's pattern.
+pub(super) const TOPO_SWATCH: f32 = 3.0 * LEGEND_SWATCH;
+/// The shortest dotted leader between a topographic legend's label and its symbol, in points.
+pub(super) const TOPO_LEADER: f32 = 14.0;
+/// The space between a topographic leader's dots, in points.
+const TOPO_DOT_STEP: f32 = 2.4;
 /// The room between a legend's columns, in points.
 pub(super) const LEGEND_COLUMN_GAP: f32 = 10.0;
 
@@ -808,13 +830,24 @@ pub(super) fn beyond(measured: f32, room: f32, size: f32) -> bool {
 /// no rows always fit. At most 11 sizes are tried ([`largest_fitting`]), in at most
 /// [`MAX_LEGEND_COLUMNS`] columns each: 66 layouts, whatever is asked. The rows' point symbols are
 /// measured once, and their heights and texts once a size tried ([`Trials`]).
+#[cfg(test)]
 pub(super) fn fit_legend(
     rows: &[LegendRow],
     (columns, fit): (usize, LegendFit),
     (room_w, room_h): (f32, f32),
     (scale, text_size): (f64, f64),
 ) -> Fitted {
-    fit_measured(rows, &symbol_sides(rows, scale), (columns, fit), (room_w, room_h), text_size).0
+    fit_legend_looked(rows, (columns, fit), (room_w, room_h), (scale, text_size, LegendLook::Standard))
+}
+
+/// [`fit_legend`] of a legend laid out as `look` lays it out.
+pub(super) fn fit_legend_looked(
+    rows: &[LegendRow],
+    (columns, fit): (usize, LegendFit),
+    (room_w, room_h): (f32, f32),
+    (scale, text_size, look): (f64, f64, LegendLook),
+) -> Fitted {
+    fit_measured(rows, &symbol_sides(rows, scale), (columns, fit), (room_w, room_h), (text_size, look)).0
 }
 
 /// [`fit_legend`] of `rows` beside their point symbols' `sides` ([`symbol_sides`]), and the rows'
@@ -824,12 +857,12 @@ fn fit_measured(
     sides: &[f32],
     (columns, fit): (usize, LegendFit),
     (room_w, room_h): (f32, f32),
-    text_size: f64,
+    (text_size, look): (f64, LegendLook),
 ) -> (Fitted, RowSizes) {
     let safe = |v: f32| if v.is_nan() { 0.0 } else { v.max(0.0) };
     let n = legend_columns_in_range(columns);
     let text_size = layout_text_in_range(text_size, LEGEND_TEXT_PT);
-    let mut trials = Trials { rows, sides, room: (safe(room_w), safe(room_h)), sizes: Vec::new() };
+    let mut trials = Trials { rows, sides, room: (safe(room_w), safe(room_h)), sizes: Vec::new(), look };
     let fitted = match fit.kept() {
         LegendFit::Manual | LegendFit::Invalid => trials.at(n, text_size),
         LegendFit::AdjustSize => largest_fitting(text_size, |pt| {
@@ -852,6 +885,7 @@ struct Trials<'m, 'a> {
     sides: &'m [f32],
     room: (f32, f32),
     sizes: Vec<RowSizes>,
+    look: LegendLook,
 }
 
 impl Trials<'_, '_> {
@@ -876,7 +910,7 @@ impl Trials<'_, '_> {
     fn take(&mut self, size: f32) -> RowSizes {
         match self.sizes.iter().position(|s| s.size.to_bits() == size.to_bits()) {
             Some(k) => self.sizes.swap_remove(k),
-            None => RowSizes::of(self.rows, self.sides, size).narrowed(self.rows, self.room.0),
+            None => RowSizes::of(self.rows, self.sides, size).looked(self.rows, self.look).narrowed(self.rows, self.room.0),
         }
     }
 
@@ -1192,13 +1226,13 @@ pub(super) fn legend_missing(
     let (opts, columns, sizes, starts, fitted) = match fit.kept() {
         LegendFit::Manual | LegendFit::Invalid => {
             let columns = legend_columns_in_range(columns);
-            let sizes = RowSizes::of(&rows, &sides, opts.size);
+            let sizes = RowSizes::of(&rows, &sides, opts.size).looked(&rows, opts.look);
             let m = Measured::new(&rows, &sides, &sizes);
             let starts = drawn_starts(m, columns, balanced(m, columns).1, room_h);
             (opts, columns, sizes, starts, None)
         }
         _ => {
-            let (fitted, sizes) = fit_measured(&rows, &sides, (columns, fit), (r.width() / ppp, room_h), opts.text_size);
+            let (fitted, sizes) = fit_measured(&rows, &sides, (columns, fit), (r.width() / ppp, room_h), (opts.text_size, opts.look));
             let starts = fitted.starts.clone();
             (LegendOptions { size: fitted.size, text_size: fitted.text_size, ..opts }, fitted.columns, sizes, starts, Some(fitted))
         }
@@ -1208,9 +1242,18 @@ pub(super) fn legend_missing(
     let across = across(m, &starts) * ppp;
     let close_up = if across > r.width() { r.width() / across } else { 1.0 };
     let mut x = r.x();
+    // A topographic legend's columns share the box's width evenly, so its leaders line up.
+    let topographic = opts.look.kept() == LegendLook::Topographic;
+    let even = (r.width() - gap * ppp * close_up * (starts.len().saturating_sub(1)) as f32) / starts.len().max(1) as f32;
     for (k, part) in m.parts(&starts).enumerate() {
         // The last has the rest of the box's width.
-        let right = if k + 1 < starts.len() { x + widest(part) * ppp * close_up } else { r.right() };
+        let right = if k + 1 == starts.len() {
+            r.right()
+        } else if topographic {
+            x + even.max(widest(part) * ppp * close_up)
+        } else {
+            x + widest(part) * ppp * close_up
+        };
         let Some(column) = Rect::from_ltrb(x, y, right, r.bottom()) else { break };
         // The room left of it that holds nothing: none at the box's edge, the gap between columns
         // as drawn after it.
@@ -1287,6 +1330,12 @@ pub(super) fn legend_column(
         {
             break;
         }
+        if opts.look.kept() == LegendLook::Topographic
+            && let Some(()) = topographic_row(pm, (r, y, height, sw), row, (lead, map, opts), dark, ppp)
+        {
+            y += height;
+            continue;
+        }
         match row {
             LegendRow::Plain(l, name) => {
                 let s = l.renderer.symbol_for(&l.dataset, 0);
@@ -1335,6 +1384,67 @@ pub(super) fn legend_column(
         }
         y += height;
     }
+}
+
+/// A topographic legend's label row `row` at `y` in the column `r`, `height` pixels high, its point
+/// symbols `sw` wide: its label at the left (a class's indented under its layer's heading), a
+/// dotted leader, and its symbol at the column's right edge, a line's or polygon's
+/// [`TOPO_SWATCH`] long. `None` for a row it doesn't draw this way (a heading, sizes, a picture),
+/// which the standard layout draws.
+fn topographic_row(
+    pm: &mut Canvas,
+    (r, y, height, sw): (Rect, f32, f32, f32),
+    row: &LegendRow,
+    (lead, map, opts): (f32, &Map, &LegendOptions),
+    dark: Rgba,
+    ppp: f32,
+) -> Option<()> {
+    let size = opts.size;
+    let (l, label, sym, indent, pt) = match row {
+        LegendRow::Plain(l, name) => {
+            let s = l.renderer.symbol_for(&l.dataset, 0);
+            (*l, name.as_ref(), (s, l.line_strokes.as_slice(), l.fill_layers.as_slice()), 0.0, LEGEND_NAME_PT)
+        }
+        LegendRow::Class(l, en) => {
+            (*l, en.label.as_str(), (en.symbol, row_strokes(l, en), row_fills(l, en)), LEGEND_INDENT, LEGEND_LABEL_PT)
+        }
+        _ => return None,
+    };
+    let point = l.geometry_type() == GeometryType::Point;
+    let wide = if point { sw } else { TOPO_SWATCH * size * ppp };
+    let gap = 3.0 * size * ppp;
+    let tx = r.x() + indent * size * ppp;
+    let mid = y + height / 2.0;
+    text::text_at(pm, label, tx, mid, pt * size * 1.33 * ppp, dark, false, text::Align::Left, false);
+    let text_end = tx + text::measure(label, pt * size * ppp, false);
+    let sx = (r.right() - wide).max(text_end + gap);
+    // The leader: dots from after the label to before the symbol, on the text's baseline.
+    let step = TOPO_DOT_STEP * size * ppp;
+    let dot = (0.45 * size * ppp).max(0.5);
+    let (from, to) = (text_end + gap, sx - gap);
+    if to > from + step {
+        let mut pb = PathBuilder::new();
+        let base = mid + pt * size * ppp * 0.42;
+        let mut x = from;
+        while x <= to {
+            pb.push_circle(x, base, dot);
+            x += step;
+        }
+        if let Some(path) = pb.finish() {
+            pm.fill_path(&path, &paint(dark, 1.0), tiny_skia::FillRule::Winding, Transform::identity(), None);
+        }
+    }
+    let across = if point { LEGEND_SWATCH * size * ppp } else { wide };
+    swatch(
+        pm,
+        (sx, y, wide, height),
+        l,
+        (&sym.0, sym.1, sym.2),
+        map.layer_opacity(l),
+        opts.scale,
+        (ppp, across, (gap.min(lead.max(gap)), 0.0)),
+    );
+    Some(())
 }
 
 /// The pixels a legend picture's pixel takes in the legend `r`: a pixel a point, narrowed to fit
@@ -1434,6 +1544,7 @@ pub fn legend_sizes_in_columns_mm<const N: usize>(
         class_labels,
         show_counts: false,
         sizes: Default::default(),
+        look: Default::default(),
     };
     sizes_asked_mm(map, scale, &asked)
 }
@@ -1453,6 +1564,7 @@ pub struct LegendAsked<'a> {
     pub class_labels: &'a ClassLabels,
     pub show_counts: bool,
     pub sizes: LegendSizes,
+    pub look: LegendLook,
 }
 
 /// The columns and text size a legend's fit draws its rows at, and whether they are still wider
@@ -1480,6 +1592,7 @@ fn asked_rows<T>(map: &mut Map, scale: f64, asked: &LegendAsked, with: impl FnOn
         class_labels,
         show_counts,
         sizes,
+        look,
     } = *asked;
     let env = Env::default();
     let drawn = if all_classes { None } else { Some(complete_shown_legends(map, scale, show_no_data, exclude, &mut None, &env)?) };
@@ -1500,6 +1613,7 @@ fn asked_rows<T>(map: &mut Map, scale: f64, asked: &LegendAsked, with: impl FnOn
         size,
         text_size,
         sizes,
+        look,
     };
     Some(with(&legend_rows(map, drawn.as_deref(), &opts)))
 }
@@ -1529,7 +1643,7 @@ fn asked_measures<T>(map: &mut Map, scale: f64, asked: &LegendAsked, with: impl 
     let size = legend_size(asked.text_size);
     asked_rows(map, scale, asked, |rows| {
         let sides = symbol_sides(rows, scale);
-        let sizes = RowSizes::of(rows, &sides, size);
+        let sizes = RowSizes::of(rows, &sides, size).looked(rows, asked.look);
         with(Measured::new(rows, &sides, &sizes))
     })
 }
@@ -1554,7 +1668,7 @@ pub fn legend_fitted_mm(
 ) -> Option<LegendFitted> {
     let room = ((room_mm.0 * PT_PER_MM) as f32, (room_mm.1 * PT_PER_MM) as f32);
     asked_rows(map, scale, asked, |rows| {
-        let f = fit_legend(rows, (columns, fit), room, (scale, asked.text_size));
+        let f = fit_legend_looked(rows, (columns, fit), room, (scale, asked.text_size, asked.look));
         LegendFitted { columns: f.columns, text_size: f.text_size, too_wide: f.too_wide, too_tall: f.too_tall }
     })
 }

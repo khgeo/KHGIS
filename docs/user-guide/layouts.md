@@ -410,6 +410,30 @@ Layouts open as tabs next to the maps; while one is open, its groups lead the Pu
   zone's. From a command: `layout.update={"element":1,"grid":{"type":"measured","mgrs":true}}`. A
   project with MGRS labels on a graticule or naming another system (a hand-edited file) opens with
   them off, and says so.
+- **Topographic and military sheets**: a legend's **Look** in its properties is **Standard**
+  (symbol, then label) or **Topographic** (`"look":"topographic"`): each label at the left, led
+  by dots to its symbol at the right, the columns sharing the width evenly, as on a topographic or
+  military map sheet. *Publish › Topographic* builds the rest of such a sheet's margin out of
+  ordinary layout elements, each one to move, restyle or delete afterwards:
+  - **Sheet Margin** (`layout.topoSheet`) makes room under the first map frame (a share of the
+    page's height, 0.3 unless `"share"` says otherwise) and lays out there the legend in the
+    topographic look, the scale as a ratio over an alternating bar in kilometres, the contour
+    interval, a declination diagram, the adjoining sheets index (with a sheet number), the
+    projection, datum, UTM grid and print date, and the producer (Geoinformatics and Research Lab
+    unless `"producer"` names another). The legend, scale bar and north arrow the layout had are
+    replaced; in Khmer the texts are in Khmer.
+  - **Declination** (`layout.declination`) draws true north (a star), grid north (GN) and
+    magnetic north (MN, a half arrow) with the angles between them and notes under it. The grid
+    convergence is worked out at the first frame's centre for its UTM zone; the magnetic
+    declination is the one typed in (east positive; KHGIS has no geomagnetic model), with its
+    year. Angles under 10° are drawn at 10° and the notes say they are not to scale.
+  - **Adjoining Sheets** (`layout.sheetIndex`) draws the three-by-three index around a sheet
+    number such as 5933 (the first two digits counting east, the last two north), this sheet's
+    cell outlined heavier; `"sheets"` gives the nine numbers instead.
+  - **Legend Item** (`layout.legendItem`) draws one legend line by hand, like a symbol drawn in
+    an illustration program: the label, a dotted leader and a road, track, river, area or point
+    symbol (or any line, fill, point or text symbol with its colour, width, dash, casing and
+    outline), each new one stacked under the last.
 - **Map surrounds**: north arrow, scale bar, legend, colorbar, table frame (a layer's attribute table) and
   chart frame (a bar chart of a numeric field), plus a neatline or backdrop. A north arrow's
   properties pick its **Style** (classic arrow, compass rose, triangle or star) and its **Fill**

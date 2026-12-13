@@ -672,8 +672,10 @@ impl Layout {
                     show_counts,
                     subtitle,
                     sizes,
+                    look,
                     ..
                 } => {
+                    *look = look.kept();
                     let end = subtitle.char_indices().nth(MAX_LEGEND_SUBTITLE_CHARS).map_or(subtitle.len(), |(i, _)| i);
                     cut |= end < subtitle.len();
                     subtitle.truncate(end);

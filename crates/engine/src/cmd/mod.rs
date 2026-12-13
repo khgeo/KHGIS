@@ -88,6 +88,7 @@ pub mod tile_export;
 pub mod tiles;
 pub mod time;
 pub mod topo;
+pub mod topomargin;
 pub mod view;
 pub mod webdata;
 pub mod whole;
@@ -161,6 +162,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(topo::commands());
     v.extend(census::commands());
     v.extend(tabletools::commands());
+    v.extend(topomargin::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

@@ -5,7 +5,7 @@ use crate::RustGisApp;
 use crate::widgets::Dragged;
 use egui::{Ui, vec2};
 use rustgis_engine::map::Drawn;
-use rustgis_engine::map::layout::{Element, ElementKind, Layout, LegendFit, LegendSizes, MAX_LEGEND_COLUMNS};
+use rustgis_engine::map::layout::{Element, ElementKind, Layout, LegendFit, LegendLook, LegendSizes, MAX_LEGEND_COLUMNS};
 use rustgis_engine::render::layout::{class_row_labels, has_class_rows, legend_lists, legend_place};
 use serde_json::{Value, json};
 
@@ -23,6 +23,7 @@ pub(super) fn legend_property_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize,
         show_layer_names,
         show_counts,
         sizes,
+        look,
         ..
     } = &e.kind
     else {
@@ -30,6 +31,23 @@ pub(super) fn legend_property_rows(app: &mut RustGisApp, ui: &mut Ui, li: usize,
     };
     let id = e.id;
     let drag_key = |field: &str| number_key(li, id, field);
+    let input_label = ui.label(tl!("Look"));
+    let current = look.kept();
+    egui::ComboBox::from_id_salt(("legend_look", id))
+        .selected_text(tl!(current.label()))
+        .show_ui(ui, |ui| {
+            for v in LegendLook::ALL {
+                if ui.selectable_label(current == v, tl!(v.label())).clicked() && current != v {
+                    update(app, json!({"look": v.code()}));
+                }
+            }
+        })
+        .response
+        .labelled_by(input_label.id)
+        .on_hover_text(tl!(
+            "Standard: each symbol, then its label. Topographic: as a topographic or military map sheet's legend, each label led by dots to its symbol at the right"
+        ));
+    ui.end_row();
     let input_label = ui.label(tl!("Title"));
     if let Some(tt) = text_field(app, ui, (li, id, "title"), title, false, input_label.id) {
         update(app, json!({"title": tt}));

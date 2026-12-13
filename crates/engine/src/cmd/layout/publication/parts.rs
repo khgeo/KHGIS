@@ -173,6 +173,7 @@ impl PublicationLegend {
                     class_labels: &rustgis_map::layout::ClassLabels::NONE,
                     show_counts: false,
                     sizes: Default::default(),
+                    look: Default::default(),
                 };
                 [legend_size_asked_mm(map, scale, &asked, columns)?; PUBLICATION_LEGEND_COLUMNS]
             }

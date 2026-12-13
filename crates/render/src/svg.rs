@@ -527,6 +527,7 @@ mod tests {
                 show_counts: Default::default(),
                 subtitle: Default::default(),
                 sizes: Default::default(),
+                look: Default::default(),
             },
         );
         assert_eq!(picture_dpi(&layout, 600.0, |e| !written_as_svg(e)), 600.0);
@@ -576,6 +577,7 @@ mod tests {
                 show_counts: Default::default(),
                 subtitle: Default::default(),
                 sizes: Default::default(),
+                look: Default::default(),
             },
         );
         let info = PageInfo::default();
