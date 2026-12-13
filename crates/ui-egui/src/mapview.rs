@@ -314,6 +314,12 @@ pub struct MapView {
     radius_imperial: bool,
     /// A finished measurement stays on screen until the next click.
     sketch_done: bool,
+    /// Measurements finished and kept on the map while another is drawn: each one's points and
+    /// whether it is an area.
+    measured: Vec<(Vec<Coord>, bool)>,
+    /// The view before a measurement's vertex was grabbed (the map zooms in on it while it is
+    /// dragged), given back when it is let go.
+    drag_camera: Option<rustgis_engine::map::Camera>,
     /// The next click splits the selected lines there (Editing pane › Split).
     pub split_mode: bool,
     /// The vertex chosen with the Edit Vertices tool (layer, row, vertex): Delete removes it.
@@ -480,6 +486,8 @@ impl Default for MapView {
             radius_text: String::new(),
             radius_imperial: false,
             sketch_done: false,
+            measured: Vec::new(),
+            drag_camera: None,
             split_mode: false,
             vertex: None,
             vertex_owner: None,
@@ -763,6 +771,42 @@ impl MapView {
     }
     /// The unfinished sketch's vertices (longitude/latitude), and whether it is finished (a
     /// measurement left on screen).
+    /// A sketch point moved to `c` (a measurement's corner typed in as coordinates).
+    pub fn set_sketch_point(&mut self, i: usize, c: Coord) {
+        if let Some(v) = self.sketch.get_mut(i) {
+            *v = c;
+        }
+    }
+
+    /// A point added to the sketch at `c` (typed in as coordinates); a finished measurement kept
+    /// first. `area`: the measurement is an area.
+    pub fn push_sketch_point(&mut self, c: Coord, area: bool) {
+        if self.sketch_done {
+            self.keep_measurement(area);
+        }
+        self.sketch.push(c);
+    }
+
+    /// The measurements kept on the map: each one's points and whether it is an area.
+    pub fn measurements(&self) -> &[(Vec<Coord>, bool)] {
+        &self.measured
+    }
+
+    /// The finished measurement kept on the map, so another can be drawn (more than one area at
+    /// once); the sketch cleared. `area`: it is an area.
+    pub fn keep_measurement(&mut self, area: bool) {
+        let pts = std::mem::take(&mut self.sketch);
+        if pts.len() >= if area { 3 } else { 2 } {
+            self.measured.push((pts, area));
+        }
+        self.sketch_done = false;
+    }
+
+    /// The measurements kept on the map cleared.
+    pub fn clear_measurements(&mut self) {
+        self.measured.clear();
+    }
+
     /// Takes the sketch's last point off (a measurement's Undo Last Point), the sketch open again.
     pub fn undo_sketch_point(&mut self) {
         self.sketch.pop();
@@ -3199,7 +3243,23 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                     .map(|(i, _)| i)
             })
             .flatten();
-        let kind = if let Some(i) = vertex {
+        // Or a side's middle grabbed: a vertex is added there and moves.
+        let inserted = (vertex.is_none() && matches!(tool, Tool::Measure | Tool::MeasureArea) && !middle)
+            .then(|| {
+                let screen: Vec<Pos2> = app.map.sketch.iter().filter_map(|c| lonlat_to_screen(app, rect, *c)).collect();
+                (screen.len() == app.map.sketch.len()).then(|| side_middle_at(&screen, tool == Tool::MeasureArea, origin, 16.0)).flatten()
+            })
+            .flatten()
+            .and_then(|k| {
+                let c = screen_to_lonlat(app, rect, origin)?;
+                app.map.sketch.insert(k + 1, c);
+                Some(k + 1)
+            });
+        let kind = if let Some(i) = vertex.or(inserted) {
+            // The map zooms in on the grabbed vertex, so where it lands shows clearly; the view
+            // comes back when it is let go.
+            app.map.drag_camera = Some(app.session.map().camera);
+            zoom(app, 2.5, (origin.x - rect.min.x) as f64, (origin.y - rect.min.y) as f64, w, h);
             DragKind::SketchVertex(i)
         } else if let Some((layer, row)) = grabbed {
             DragKind::Text { layer, row, origin }
@@ -3258,6 +3318,32 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
         }
         if resp.drag_stopped() {
             app.map.drag = None;
+            if let Some(camera) = app.map.drag_camera.take() {
+                app.session.map_mut().camera = camera;
+            }
+        } else if let Some(p) = resp.interact_pointer_pos() {
+            // Near the map's edge the view follows the vertex.
+            let edge = 36.0;
+            let push = vec2(
+                if p.x < rect.min.x + edge {
+                    -6.0
+                } else if p.x > rect.max.x - edge {
+                    6.0
+                } else {
+                    0.0
+                },
+                if p.y < rect.min.y + edge {
+                    -6.0
+                } else if p.y > rect.max.y - edge {
+                    6.0
+                } else {
+                    0.0
+                },
+            );
+            if push != vec2(0.0, 0.0) {
+                // The map moves under the vertex: the vertex towards the edge, the map the other way.
+                pan(app, -push.x as f64, -push.y as f64, w, h);
+            }
         }
         ui.ctx().request_repaint();
         return;
@@ -3630,13 +3716,26 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             }
             // Dragged shapes ignore plain clicks.
             Tool::Graphic(s) if !vertex_shape(Tool::Graphic(s)) => {}
-            Tool::Measure
-            | Tool::MeasureArea
-            | Tool::CreateLine
-            | Tool::CreatePolygon
-            | Tool::CutPolygon
-            | Tool::Reshape
-            | Tool::Graphic(_) => {
+            Tool::Measure | Tool::MeasureArea => {
+                let screen: Vec<Pos2> = app.map.sketch.iter().filter_map(|c| lonlat_to_screen(app, rect, *c)).collect();
+                let whole = screen.len() == app.map.sketch.len();
+                let closed = tool == Tool::MeasureArea;
+                if whole && screen.iter().any(|s| (*s - p).length() <= 14.0) {
+                    // A tap on a vertex adds nothing: vertices are dragged.
+                } else if let Some(k) = whole.then(|| side_middle_at(&screen, closed, p, 14.0)).flatten() {
+                    app.map.sketch.insert(k + 1, c);
+                } else {
+                    if app.map.sketch_done {
+                        // A finished measurement stays on the map; a new one starts.
+                        app.map.keep_measurement(tool == Tool::MeasureArea);
+                    }
+                    let dup = app.map.sketch.last().and_then(|l| lonlat_to_screen(app, rect, *l)).is_some_and(|s| (s - p).length() < 3.0);
+                    if !dup {
+                        add_vertex(app, tool, c);
+                    }
+                }
+            }
+            Tool::CreateLine | Tool::CreatePolygon | Tool::CutPolygon | Tool::Reshape | Tool::Graphic(_) => {
                 if app.map.sketch_done {
                     app.map.cancel_sketch();
                 }
@@ -3707,31 +3806,102 @@ fn finish_sketch(app: &mut RustGisApp) {
     }
 }
 
-/// A side's length on a dark pill along it, upright, when the side is long enough on screen.
-fn side_label(p: &egui::Painter, a: Pos2, b: Pos2, text: &str, len: f32) {
-    let galley = p.layout_no_wrap(text.to_string(), semibold(11.5), Color32::WHITE);
-    let size = galley.size();
-    if len < size.x + 16.0 {
+/// A shape's sides on screen: each pair of neighbouring points, and for an area the closing one.
+fn sides(screen: &[Pos2], closed: bool) -> Vec<(Pos2, Pos2)> {
+    let n = screen.len();
+    let count = if closed && n >= 3 { n } else { n.saturating_sub(1) };
+    (0..count).filter_map(|k| Some((*screen.get(k)?, *screen.get((k + 1) % n)?))).collect()
+}
+
+/// The point on screen within `reach` of a shape's side's middle, if any: the side's index (a
+/// vertex inserted after it).
+fn side_middle_at(screen: &[Pos2], closed: bool, at: Pos2, reach: f32) -> Option<usize> {
+    sides(screen, closed)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, (a, b))| (*b - *a).length() > 40.0)
+        .map(|(k, (a, b))| (k, (a + (b - a) / 2.0 - at).length()))
+        .filter(|(_, d)| *d <= reach)
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .map(|(k, _)| k)
+}
+
+/// A measurement's labels: each side's length along it and, for an area, its size in the middle,
+/// in white with a dark halo (no box), readable on imagery.
+fn measure_labels(app: &RustGisApp, p: &egui::Painter, pts: &[Coord], screen: &[Pos2], closed: bool) {
+    let body = app.session.map().body();
+    let imperial = app.ui.measurement_imperial;
+    let n = pts.len();
+    if n < 2 || screen.len() != n {
+        return;
+    }
+    let count = if closed && n >= 3 { n } else { n - 1 };
+    for k in 0..count {
+        let (a, b) = (k, (k + 1) % n);
+        let (Some(sa), Some(sb), Some(ca), Some(cb)) = (screen.get(a), screen.get(b), pts.get(a), pts.get(b)) else { continue };
+        #[expect(clippy::disallowed_methods, reason = "another body measures on its sphere, scaled by `Body`")]
+        let m = if body.is_earth() { wgs84_length_m(&[*ca, *cb]) } else { body.length(geodesic_length_m(&[*ca, *cb])) };
+        side_label(p, *sa, *sb, &crate::measure_units::distance(m, imperial));
+    }
+    if closed && n >= 3 {
+        let mut ring = pts.to_vec();
+        ring.push(pts[0]);
+        #[expect(clippy::disallowed_methods, reason = "another body measures on its sphere, scaled by `Body`")]
+        let area = if body.is_earth() { wgs84_ring_perimeter_area_m2(&ring).1 } else { body.area(geodesic_ring_area_m2(&ring)) }.abs();
+        let text = format!("{}\n{:.4} ha", crate::measure_units::area(area, imperial), area / 1e4);
+        let centre = screen_centroid(screen);
+        halo_text(p, centre, &text, 14.0, 0.0);
+    }
+}
+
+/// A polygon's centroid on screen (its vertices' mean when it has no area).
+fn screen_centroid(pts: &[Pos2]) -> Pos2 {
+    let n = pts.len();
+    let (mut a, mut cx, mut cy) = (0.0f32, 0.0f32, 0.0f32);
+    for i in 0..n {
+        let (p, q) = (pts[i], pts[(i + 1) % n]);
+        let cross = p.x * q.y - q.x * p.y;
+        a += cross;
+        cx += (p.x + q.x) * cross;
+        cy += (p.y + q.y) * cross;
+    }
+    if a.abs() < 1.0 {
+        let s = pts.iter().fold(vec2(0.0, 0.0), |s, p| s + p.to_vec2());
+        return (s / n.max(1) as f32).to_pos2();
+    }
+    pos2(cx / (3.0 * a), cy / (3.0 * a))
+}
+
+/// Text in white with a dark halo, centred on `at`, turned by `angle` (radians).
+fn halo_text(p: &egui::Painter, at: Pos2, text: &str, size: f32, angle: f32) {
+    let galley = p.layout(text.to_string(), semibold(size), Color32::WHITE, f32::INFINITY);
+    let half = galley.size() / 2.0;
+    let (sin, cos) = angle.sin_cos();
+    let rot = |v: egui::Vec2| vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+    let top_left = at - rot(half);
+    let halo = Color32::from_black_alpha(220);
+    for (dx, dy) in [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5), (-1.1, -1.1), (1.1, 1.1), (-1.1, 1.1), (1.1, -1.1)] {
+        p.add(egui::epaint::TextShape::new(top_left + vec2(dx, dy), galley.clone(), halo).with_override_text_color(halo).with_angle(angle));
+    }
+    p.add(egui::epaint::TextShape::new(top_left, galley, Color32::WHITE).with_angle(angle));
+}
+
+/// A side's length along it, upright, a little off the line, when the side is long enough.
+fn side_label(p: &egui::Painter, a: Pos2, b: Pos2, text: &str) {
+    let len = (b - a).length();
+    if len < 8.0 * text.chars().count() as f32 + 16.0 {
         return;
     }
     let mut angle = (b - a).angle();
-    // Upright: never upside down.
     if angle > std::f32::consts::FRAC_PI_2 {
         angle -= std::f32::consts::PI;
     } else if angle < -std::f32::consts::FRAC_PI_2 {
         angle += std::f32::consts::PI;
     }
+    // Above the line as read.
     let (sin, cos) = angle.sin_cos();
-    let rot = |v: egui::Vec2| vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
-    let mid = a + (b - a) / 2.0;
-    let half = size / 2.0 + vec2(6.0, 3.0);
-    let corners: Vec<Pos2> = [vec2(-half.x, -half.y), vec2(half.x, -half.y), vec2(half.x, half.y), vec2(-half.x, half.y)]
-        .into_iter()
-        .map(|v| mid + rot(v))
-        .collect();
-    p.add(egui::Shape::convex_polygon(corners, Color32::from_black_alpha(185), Stroke::NONE));
-    let top_left = mid - rot(size / 2.0);
-    p.add(egui::epaint::TextShape::new(top_left, galley, Color32::WHITE).with_angle(angle));
+    let up = vec2(sin, -cos) * 11.0;
+    halo_text(p, a + (b - a) / 2.0 + up, text, 12.0, angle);
 }
 
 /// Adds a clicked vertex to the sketch: along the edge from the last vertex when Trace finds one,
@@ -4048,6 +4218,26 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
             ui.ctx().request_repaint();
         }
     }
+    // Measurements kept on the map, each with its sides' lengths and its area.
+    if !app.map.measured.is_empty() {
+        let color = Color32::from_rgb(0xE5, 0x6A, 0x1A);
+        for (pts, area) in app.map.measured.clone() {
+            let placed: Vec<Option<Pos2>> = pts.iter().map(|c| lonlat_to_screen(app, rect, *c)).collect();
+            if placed.iter().any(Option::is_none) {
+                continue;
+            }
+            let screen: Vec<Pos2> = placed.into_iter().flatten().collect();
+            if area {
+                p.add(egui::Shape::closed_line(screen.clone(), Stroke::new(2.0, color)));
+            } else {
+                p.add(egui::Shape::line(screen.clone(), Stroke::new(2.0, color)));
+            }
+            for s in &screen {
+                p.circle_filled(*s, 3.5, color);
+            }
+            measure_labels(app, p, &pts, &screen, area);
+        }
+    }
     // Sketch.
     if !app.map.sketch.is_empty() && !previewed {
         let mut pts: Vec<Coord> = app.map.sketch.clone();
@@ -4075,25 +4265,25 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
             }
         }
         let measuring = matches!(tool, Tool::Measure | Tool::MeasureArea);
-        // A measurement's vertices are larger: they can be dragged.
+        // A measurement's vertices are larger: they can be dragged; between them, a hollow dot
+        // adds a vertex when tapped or dragged.
         let dot = if measuring { 6.0 } else { 3.5 };
+        if measuring && all_visible {
+            let kept = app.map.sketch.len().min(screen.len());
+            for (a, b) in sides(&screen[..kept], closed) {
+                let m = a + (b - a) / 2.0;
+                if (b - a).length() > 40.0 {
+                    p.circle_filled(m, 4.5, Color32::from_white_alpha(150));
+                    p.circle_stroke(m, 4.5, Stroke::new(1.2, color));
+                }
+            }
+        }
         for s in &screen {
             p.circle_filled(*s, dot, Color32::WHITE);
             p.circle_stroke(*s, dot, Stroke::new(1.8, color));
         }
-        if measuring && all_visible && pts.len() >= 2 {
-            // Each side's length, along it.
-            let body = app.session.map().body();
-            let n = pts.len();
-            let sides = if closed && n >= 3 { n } else { n - 1 };
-            for k in 0..sides {
-                let (a, b) = (k, (k + 1) % n);
-                let (Some(sa), Some(sb), Some(ca), Some(cb)) = (screen.get(a), screen.get(b), pts.get(a), pts.get(b)) else { continue };
-                let d = *sb - *sa;
-                #[expect(clippy::disallowed_methods, reason = "another body measures on its sphere, scaled by `Body`")]
-                let m = if body.is_earth() { wgs84_length_m(&[*ca, *cb]) } else { body.length(geodesic_length_m(&[*ca, *cb])) };
-                side_label(p, *sa, *sb, &crate::measure_units::distance(m, app.ui.measurement_imperial), d.length());
-            }
+        if measuring && all_visible {
+            measure_labels(app, p, &pts, &screen, closed);
         }
         if matches!(tool, Tool::Measure | Tool::MeasureArea) && pts.len() >= 2 {
             // On the map's body: the Earth measures on the WGS 84 ellipsoid, so the panel agrees

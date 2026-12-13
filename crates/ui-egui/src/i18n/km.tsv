@@ -3858,8 +3858,20 @@ One for each layer the frame shows	មួយសម្រាប់ស្រទា
 Switch to the mobile (touch) interface; its More › Use the Desktop Interface comes back	ប្តូរទៅចំណុចប្រទាក់ទូរស័ព្ទ (ប៉ះ)៖ ម៉ឺនុយ More › Use the Desktop Interface ត្រឡប់មកវិញ
 Back to the Desktop Interface	ត្រឡប់ទៅចំណុចប្រទាក់កុំព្យូទ័រ
 Close the Layer Explorer	បិទកម្មវិធីរុករកស្រទាប់
-Drag a corner to move it; each side's length shows along it.	អូសជ្រុងដើម្បីផ្លាស់ទី៖ ប្រវែងជ្រុងនីមួយៗបង្ហាញតាមបណ្ដោយវា។
 Undo Last Point	លុបចំណុចចុងក្រោយ
 Use as the Study Area	ប្រើជាតំបន់សិក្សា
 The polygon is the study area of every lab now.	ពហុកោណនេះជាតំបន់សិក្សានៃមន្ទីរពិសោធន៍ទាំងអស់ឥឡូវនេះ។
 Kept in the layer {layer}: it shows on the map and in the Map Layout.	បានរក្សាក្នុងស្រទាប់ {layer}៖ វាបង្ហាញលើផែនទី និងក្នុងប្លង់ផែនទី។
+Drag a corner to move it (the map zooms in while it moves); tap a hollow dot between two corners to add one there. After Finish, a new tap starts another measurement and the last one stays on the map.	អូសជ្រុងដើម្បីផ្លាស់ទី (ផែនទីពង្រីកពេលកំពុងអូស)៖ ចុចចំណុចប្រហោងរវាងជ្រុងពីរ ដើម្បីបន្ថែមជ្រុងថ្មីនៅទីនោះ។ ក្រោយពេលបញ្ចប់ ការចុចថ្មីចាប់ផ្ដើមការវាស់មួយទៀត ហើយការវាស់មុននៅតែលើផែនទី។
+Acres	អា (Acre)
+UTM	UTM
+Latitude, Longitude	រយៈទទឹង រយៈបណ្ដោយ
+Add a point by its coordinates	បន្ថែមចំណុចតាមកូអរដោនេ
+Zone	តំបន់ (Zone)
+Add (UTM)	បន្ថែម (UTM)
+Lat	រយៈទទឹង
+Lon	រយៈបណ្ដោយ
+Add (Lat, Lon)	បន្ថែម (រយៈទទឹង រយៈបណ្ដោយ)
+Those coordinates are not a place: check the numbers and the zone.	កូអរដោនេទាំងនោះមិនមែនជាទីតាំងទេ៖ សូមពិនិត្យលេខ និងតំបន់ (Zone)។
+Add My Position	បន្ថែមទីតាំងរបស់ខ្ញុំ
+Clear Kept Measurements ({n})	សម្អាតការវាស់ដែលរក្សាទុក ({n})

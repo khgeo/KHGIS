@@ -66,6 +66,13 @@ pub struct State {
     /// The last accuracy report (raster.accuracy's answer), for the report.
     pub accuracy: Option<serde_json::Value>,
     pub log: Vec<(bool, String)>,
+    /// How a measurement's points are written and typed: 0 UTM, 1 latitude and longitude, 2 both.
+    pub coord_mode: usize,
+    /// A point to add by its coordinates: UTM zone (47 or 48 in Cambodia), easting, northing,
+    /// latitude, longitude.
+    pub add_zone: u8,
+    pub add_en: [f64; 2],
+    pub add_ll: [f64; 2],
 }
 
 impl Default for State {
@@ -97,6 +104,10 @@ impl Default for State {
             vrow: None,
             accuracy: None,
             log: Vec::new(),
+            coord_mode: 0,
+            add_zone: 48,
+            add_en: [0.0, 0.0],
+            add_ll: [0.0, 0.0],
         }
     }
 }
@@ -1049,6 +1060,7 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             (tl!("Area").to_string(), format!("{} m²", thousands(area))),
             (tl!("Hectares").to_string(), format!("{:.4} ha", area / 1e4)),
             (tl!("Square kilometres").to_string(), format!("{:.4} km²", area / 1e6)),
+            (tl!("Acres").to_string(), format!("{:.3} ac", area / 4_046.856_422_4)),
             (tl!("As on a land title").to_string(), land_title_area(area)),
             (tl!("Perimeter").to_string(), format!("{} m", thousands(perimeter))),
         ]);
@@ -1070,21 +1082,27 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             ui.end_row();
         }
     });
-    if pts.len() > 1 {
-        egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(13.5)).id_salt("gps_measure_points").show(
-            ui,
-            |ui| {
-                for (i, p) in pts.iter().enumerate() {
-                    ui.label(RichText::new(format!("{}. {}", i + 1, place_text(p[0], p[1]))).size(12.5));
-                }
-            },
-        );
-    }
-    note(ui, tl!("Drag a corner to move it; each side's length shows along it."));
+    coordinates(app, ui, &pts, area_on);
+    note(
+        ui,
+        tl!(
+            "Drag a corner to move it (the map zooms in while it moves); tap a hollow dot between two corners to add one there. After Finish, a new tap starts another measurement and the last one stays on the map."
+        ),
+    );
     let enough = if area_on { pts.len() >= 3 } else { pts.len() >= 2 };
     ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(!pts.is_empty(), egui::Button::new(tl!("Undo Last Point"))).clicked() {
             app.map.undo_sketch_point();
+        }
+        // A corner where the phone is, for walking a field's edge.
+        if let Some((lon, lat, _)) = here(app) {
+            if ui.button(tl!("Add My Position")).clicked() {
+                app.map.push_sketch_point(Coord::new(lon, lat), area_on);
+            }
+        }
+        let kept = app.map.measurements().len();
+        if kept > 0 && ui.button(crate::i18n::fmt("Clear Kept Measurements ({n})", &[("n", &kept.to_string())])).clicked() {
+            app.map.clear_measurements();
         }
         if area_on && ui.add_enabled(enough, egui::Button::new(tl!("Use as the Study Area"))).clicked() {
             app.ui.rslab.polygon = pts.clone();
@@ -1110,6 +1128,106 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
         }
         let _ = app.run("tool.set", json!({"tool": if area_on { "measureArea" } else { "measure" }}));
     }
+}
+
+/// A measurement's points, each one's coordinates typed in to move it (UTM, as Cambodia's land
+/// documents give them, or latitude and longitude), and a point added by its coordinates.
+fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) {
+    egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(13.5)).id_salt("gps_measure_points").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            for (i, l) in [tl!("UTM"), tl!("Latitude, Longitude"), tl!("Both")].into_iter().enumerate() {
+                if ui.add(egui::Button::new(l).selected(app.ui.phone.gps.coord_mode == i)).clicked() {
+                    app.ui.phone.gps.coord_mode = i;
+                }
+            }
+        });
+        let mode = app.ui.phone.gps.coord_mode;
+        let (utm, dd) = (mode != 1, mode != 0);
+        egui::Grid::new("gps_measure_coords").striped(true).num_columns(1 + 2 * (utm as usize + dd as usize)).show(ui, |ui| {
+            for (i, p) in pts.iter().enumerate() {
+                ui.label(RichText::new(format!("{}.", i + 1)).size(13.0));
+                let mut moved = None;
+                if utm {
+                    if let Some(u) = rustgis_engine::geom::to_utm(Coord::new(p[0], p[1])) {
+                        let (mut e, mut n) = (u.easting, u.northing);
+                        let ce = ui.add(egui::DragValue::new(&mut e).speed(0.5).max_decimals(2).prefix("E ")).changed();
+                        let cn = ui.add(egui::DragValue::new(&mut n).speed(0.5).max_decimals(2).prefix("N ")).changed();
+                        if ce || cn {
+                            moved = rustgis_engine::geom::from_utm(u.zone, u.band >= 'N', e, n);
+                        }
+                    } else {
+                        ui.label("");
+                        ui.label("");
+                    }
+                }
+                if dd {
+                    let (mut lat, mut lon) = (p[1], p[0]);
+                    let cl = ui.add(egui::DragValue::new(&mut lat).speed(0.000_005).max_decimals(7).range(-90.0..=90.0)).changed();
+                    let co = ui.add(egui::DragValue::new(&mut lon).speed(0.000_005).max_decimals(7).range(-180.0..=180.0)).changed();
+                    if cl || co {
+                        moved = Some(Coord::new(lon, lat));
+                    }
+                }
+                if let Some(c) = moved {
+                    app.map.set_sketch_point(i, c);
+                }
+                ui.end_row();
+            }
+        });
+        // A point typed in: from a land title, a survey sheet or another GPS.
+        ui.label(RichText::new(tl!("Add a point by its coordinates")).size(13.5).strong());
+        let st = &mut app.ui.phone.gps;
+        let mut add = None;
+        if utm {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(tl!("Zone"));
+                for z in [47u8, 48] {
+                    if ui.add(egui::Button::new(format!("{z}N")).selected(st.add_zone == z)).clicked() {
+                        st.add_zone = z;
+                    }
+                }
+                ui.add(egui::DragValue::new(&mut st.add_en[0]).speed(1.0).max_decimals(2).prefix("E "));
+                ui.add(egui::DragValue::new(&mut st.add_en[1]).speed(1.0).max_decimals(2).prefix("N "));
+                if ui.button(tl!("Add (UTM)")).clicked() {
+                    add = Some(rustgis_engine::geom::from_utm(st.add_zone, true, st.add_en[0], st.add_en[1]));
+                }
+            });
+        }
+        if dd {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut st.add_ll[0])
+                        .speed(0.0001)
+                        .max_decimals(7)
+                        .range(-90.0..=90.0)
+                        .prefix(format!("{} ", tl!("Lat"))),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut st.add_ll[1])
+                        .speed(0.0001)
+                        .max_decimals(7)
+                        .range(-180.0..=180.0)
+                        .prefix(format!("{} ", tl!("Lon"))),
+                );
+                if ui.button(tl!("Add (Lat, Lon)")).clicked() {
+                    let [lat, lon] = st.add_ll;
+                    add = Some(Some(Coord::new(lon, lat)).filter(|_| lat != 0.0 || lon != 0.0));
+                }
+            });
+        }
+        match add {
+            Some(Some(c)) => {
+                app.map.push_sketch_point(c, area);
+                // The map goes to the point, about 200 m across.
+                let d = 0.001;
+                let _ = app.run("map.zoomToExtent", json!({"extent": [c.x - d, c.y - d, c.x + d, c.y + d]}));
+            }
+            Some(None) => {
+                app.ui.phone.gps.log.push((false, tl!("Those coordinates are not a place: check the numbers and the zone.").to_string()))
+            }
+            None => {}
+        }
+    });
 }
 
 /// An area as Cambodia's land titles write it: hectares, ares (100 m²) and centiares (m²).

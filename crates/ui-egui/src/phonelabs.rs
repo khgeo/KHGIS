@@ -139,7 +139,7 @@ pub fn set_course(app: &mut RustGisApp, id: &str) -> bool {
     }
 }
 
-/// Puts Esri's shaded relief (raster tiles) under the map in place of a drawn vector style: on a
+/// Puts Google's satellite imagery (raster tiles) under the map in place of a drawn vector style: on a
 /// phone the Standard style's hill shading and contours, traced from elevation tiles as the map
 /// moves, make panning and zooming slow. Only when the map shows a KHGIS map style (the start-up
 /// default); a basemap the user chose stays.
@@ -149,7 +149,8 @@ pub fn light_basemap(app: &mut RustGisApp) {
     if !styled {
         return;
     }
-    let (name, url, attribution, max_zoom) = rustgis_engine::sample::WEB_BASEMAPS[0];
+    let basemaps = rustgis_engine::sample::WEB_BASEMAPS;
+    let (name, url, attribution, max_zoom) = basemaps.iter().find(|b| b.0 == "Google Satellite").copied().unwrap_or(basemaps[0]);
     let was_dirty = app.session.dirty();
     let p = json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true});
     if app.run("map.addTiles", p).is_ok() {

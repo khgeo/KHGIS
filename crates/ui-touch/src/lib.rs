@@ -2550,10 +2550,10 @@ mod tests {
         navigate(&mut app, 0);
         assert!(app.session.map().camera.scale() < scale);
         navigate(&mut app, 2);
-        // The Standard style gives way to Esri's shaded relief on a phone.
+        // The Standard style gives way to Google satellite imagery on a phone.
         run(&mut app, "map.styleBasemap", json!({"style": "standard"}));
         phonelabs::light_basemap(&mut app);
-        assert!(app.session.map().tiles.iter().any(|t| t.name == "Esri Shaded Relief"));
+        assert!(app.session.map().tiles.iter().any(|t| t.name == "Google Satellite"));
         // The open layout's properties draw: its texts, frame, grid, parts and legend layers.
         app.ui.phone.course = 0;
         app.ui.phone.gis.step = 6;
