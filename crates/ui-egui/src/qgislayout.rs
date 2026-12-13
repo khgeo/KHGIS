@@ -238,6 +238,14 @@ fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     menu_item(ui, app, "picture", "Add Picture…", "ui.layoutPicture", Value::Null);
+    if menu_row(ui, "explode_layers", tl!("Add Exploded Layers"), "", true).clicked() {
+        if let Some(li) = app.session.active_layout
+            && let Err(e) = app.run("layout.addExploded", json!({"layout": li}))
+        {
+            app.session.notify(e, true);
+        }
+        ui.close();
+    }
     ui.separator();
     if menu_row(ui, "", tl!("Add Map Grid"), "", true).clicked() {
         add(app, json!({"kind": "grid"}));

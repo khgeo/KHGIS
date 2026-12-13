@@ -3875,3 +3875,6 @@ Add (Lat, Lon)	បន្ថែម (រយៈទទឹង រយៈបណ្ដ�
 Those coordinates are not a place: check the numbers and the zone.	កូអរដោនេទាំងនោះមិនមែនជាទីតាំងទេ៖ សូមពិនិត្យលេខ និងតំបន់ (Zone)។
 Add My Position	បន្ថែមទីតាំងរបស់ខ្ញុំ
 Clear Kept Measurements ({n})	សម្អាតការវាស់ដែលរក្សាទុក ({n})
+Layer Explorer (Layers Stacked Apart)	កម្មវិធីរុករកស្រទាប់ (ស្រទាប់ដាក់ដាច់ពីគ្នា)
+Layer Explorer: the map's layers stacked apart, to turn, tilt and spread	កម្មវិធីរុករកស្រទាប់៖ ស្រទាប់ផែនទីដាក់ដាច់ពីគ្នា ដើម្បីបង្វិល ផ្អៀង និងលាត
+Add Exploded Layers	បន្ថែមស្រទាប់បំបែក

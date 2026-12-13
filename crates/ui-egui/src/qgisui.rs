@@ -449,6 +449,7 @@ fn view_menu(app: &mut RustGisApp, ui: &mut Ui) {
     submenu_row(ui, "planet", tl!("Celestial Body"), |ui| crate::ribbon::body_menu(ui, app));
     submenu_row(ui, "pane_right", tl!("Map Views (2 to 4 Maps at Once)"), |ui| crate::mapviews::menu(ui, app));
     menu_item(ui, app, "models_3d", "3D Models (Place Trees, Crops and Rupa 3D Models)", "ui.pane.models3d", Value::Null);
+    menu_item(ui, app, "explode_layers", "Layer Explorer (Layers Stacked Apart)", "ui.layerExplorer", Value::Null);
     menu_item(ui, app, "landscape_3d", "Open in Cambodia 3D (Landscape, Trees, Houses)", "ui.cambodia3d", json!({}));
     menu_item(ui, app, "time_slider", "Temporal Controller", "ui.timeSlider", Value::Null);
     ui.separator();
@@ -1065,6 +1066,16 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             let models = app.ui.right == Some(RightPane::Models3d);
             button(ui, app, "models_3d", "3D Models: place trees, crops and Rupa 3D models", "ui.pane.models3d", Value::Null, models);
             button(ui, app, "landscape_3d", "Open in Cambodia 3D", "ui.cambodia3d", json!({}), false);
+            let exploring = app.ws.explode.open;
+            button(
+                ui,
+                app,
+                "explode_layers",
+                "Layer Explorer: the map's layers stacked apart, to turn, tilt and spread",
+                "ui.layerExplorer",
+                Value::Null,
+                exploring,
+            );
         }
         "plugins" => {
             let tb = app.ui.right == Some(RightPane::Geoprocessing);
