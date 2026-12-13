@@ -1084,8 +1084,7 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
     let enough = if area_on { pts.len() >= 3 } else { pts.len() >= 2 };
     ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(!pts.is_empty(), egui::Button::new(tl!("Undo Last Point"))).clicked() {
-            app.map.sketch.pop();
-            app.map.sketch_done = false;
+            app.map.undo_sketch_point();
         }
         if area_on && ui.add_enabled(enough, egui::Button::new(tl!("Use as the Study Area"))).clicked() {
             app.ui.rslab.polygon = pts.clone();

@@ -763,6 +763,12 @@ impl MapView {
     }
     /// The unfinished sketch's vertices (longitude/latitude), and whether it is finished (a
     /// measurement left on screen).
+    /// Takes the sketch's last point off (a measurement's Undo Last Point), the sketch open again.
+    pub fn undo_sketch_point(&mut self) {
+        self.sketch.pop();
+        self.sketch_done = false;
+    }
+
     pub fn sketch_points(&self) -> (&[Coord], bool) {
         (&self.sketch, self.sketch_done)
     }
@@ -3711,7 +3717,7 @@ fn side_label(p: &egui::Painter, a: Pos2, b: Pos2, text: &str, len: f32) {
         angle += std::f32::consts::PI;
     }
     let (sin, cos) = angle.sin_cos();
-    let rot = |v: Vec2| vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+    let rot = |v: egui::Vec2| vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
     let mid = a + (b - a) / 2.0;
     let half = size / 2.0 + vec2(6.0, 3.0);
     let corners: Vec<Pos2> = [vec2(-half.x, -half.y), vec2(half.x, -half.y), vec2(half.x, half.y), vec2(-half.x, half.y)]
