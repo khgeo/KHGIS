@@ -669,6 +669,10 @@ pub struct Services {
     /// A photo from the browser's camera or gallery (the web app on a phone), made small (a JPEG
     /// some 800 pixels wide) and answered as a `data:` URL, to keep in a feature's photo field.
     pub pick_photo: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
+    /// A picture for a map layout (a logo, a photo) from the phone's files, as base64 of a PNG or
+    /// JPEG: kept as chosen (a logo's transparency with it) up to some 4 MB, else made a PNG of
+    /// at most 1,200 pixels across.
+    pub pick_image: Option<Box<dyn Fn(Slot<Result<String, String>>)>>,
     /// Offers bytes as a download named `file_name`; success means submission to the host's
     /// download mechanism. Browsers do not expose confirmation that the file was saved. The bytes
     /// may be shared with what the session holds (a raster layer's file), so they aren't copied
@@ -2375,7 +2379,8 @@ impl RustGisApp {
         self.session.tidy_new_layer_names = pref("tidy_layer_names");
         self.ui.sharp_tiles = self.services.load_pref.as_ref().and_then(|load| load("sharp_tiles")).is_none_or(|v| v != "off");
         rustgis_engine::render::rustgis_tiles::template::set_sharp(self.ui.sharp_tiles);
-        self.ui.map_info = self.services.load_pref.as_ref().and_then(|load| load("map_info")).is_none_or(|v| v != "off");
+        // The map's sources fold to an "i" until opened.
+        self.ui.map_info = self.services.load_pref.as_ref().and_then(|load| load("map_info")).is_some_and(|v| v == "on");
         self.ui.phone.keep_panel = khgis && self.services.load_pref.as_ref().and_then(|load| load("keep_panel")).is_none_or(|v| v != "off");
         self.ui.light_switch = self
             .services

@@ -82,6 +82,13 @@ pub struct Carto {
     /// The class map's class being styled (its value), and its name being typed.
     pub class_value: Option<f64>,
     pub class_name: String,
+    /// Items added to the open layout: where (a corner), how big, a text's words, a picture
+    /// being chosen, and the items added (to remove the last).
+    pub item_at: &'static str,
+    pub item_size: &'static str,
+    pub item_text: String,
+    pub picture_pending: Option<crate::Slot<Result<String, String>>>,
+    pub added: Vec<u64>,
 }
 
 impl Default for Carto {
@@ -107,6 +114,11 @@ impl Default for Carto {
             suggested: String::new(),
             class_value: None,
             class_name: String::new(),
+            item_at: "topRight",
+            item_size: "medium",
+            item_text: String::new(),
+            picture_pending: None,
+            added: Vec::new(),
         }
     }
 }
@@ -187,8 +199,7 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
 
 /// The Labs sheet: the course chips, then the course's steps.
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
-    let labels: Vec<(usize, &str)> = COURSES.iter().enumerate().map(|(i, c)| (i, tl!(c.1))).collect();
-    if let Some(i) = chips(ui, &labels, app.ui.phone.course, true) {
+    if let Some(i) = lab_tabs(ui, app.ui.phone.course) {
         switch_course(app, i);
     }
     let course = COURSES.get(app.ui.phone.course).map_or("gis", |c| c.0);
@@ -201,6 +212,33 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         "report" => crate::phonereport::sheet(app, ui),
         _ => crate::phonegis::sheet(app, ui),
     }
+}
+
+/// The labs as tabs: bolder than a lab's steps, the open one filled with the accent colour, on a
+/// tinted strip; the one tapped.
+fn lab_tabs(ui: &mut Ui, current: usize) -> Option<usize> {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let mut picked = None;
+    egui::Frame::NONE.fill(t.accent.gamma_multiply(0.10)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
+        egui::ScrollArea::horizontal().id_salt("phone_lab_tabs").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (i, (_, name)) in COURSES.iter().enumerate() {
+                    let on = i == current;
+                    let text = RichText::new(tl!(name)).size(15.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
+                    let b = egui::Button::new(text)
+                        .fill(if on { t.accent } else { t.pane })
+                        .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.6)))
+                        .corner_radius(16.0);
+                    if ui.add(b).clicked() {
+                        picked = Some(i);
+                    }
+                }
+            });
+        });
+    });
+    picked
 }
 
 /// The one study area of every lab: its name, and Change (the chooser) and Show on the map. RS
@@ -1315,6 +1353,7 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     }
     // GEE has no Save step: its layout saves here.
     layout_buttons(app, ui, lab == LayoutLab::Gee);
+    add_items(app, ui, lab);
     if crate::phonereport::button(ui) {
         let title = app.ui.phone.carto.title.clone();
         let name = match lab {
@@ -1329,6 +1368,179 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
         }
     }
     note(ui, tl!("＋ Add to Report keeps the layout (or the map) as a picture for the report in Report."));
+}
+
+/// A box on the open layout's page at a corner (or the middle), its width and height `w` × `h`
+/// mm, 8 mm in from the page's edges: x, y.
+fn item_box(page: (f64, f64), at: &str, w: f64, h: f64) -> (f64, f64) {
+    let m = 8.0;
+    let (pw, ph) = page;
+    match at {
+        "topLeft" => (m, m),
+        "topRight" => (pw - m - w, m),
+        "bottomLeft" => (m, ph - m - h),
+        "bottomRight" => (pw - m - w, ph - m - h),
+        _ => ((pw - w) / 2.0, (ph - h) / 2.0),
+    }
+}
+
+/// Add to the Layout: a logo or other picture, a text, a north arrow, a scale bar, a legend or a
+/// frame round the page, placed at a corner; the last one added taken off again.
+fn add_items(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
+    let Some(li) = app.session.active_layout else { return };
+    let Some(page) = app.session.project.layouts.get(li).map(|l| (l.width, l.height)) else { return };
+    let name = open_layout(app).unwrap_or_default();
+    // A picture chosen: placed.
+    let picked = app.ui.phone.carto.picture_pending.as_ref().and_then(|s| s.lock().unwrap_or_else(|e| e.into_inner()).take());
+    if let Some(r) = picked {
+        app.ui.phone.carto.picture_pending = None;
+        let said = r.and_then(|image| {
+            let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &image).map_err(|e| e.to_string())?;
+            let (pw, ph) = crate::phonereport::png_size(&bytes).or_else(|| jpeg_size(&bytes)).unwrap_or((1, 1));
+            let c = &app.ui.phone.carto;
+            let w = match c.item_size {
+                "small" => 20.0,
+                "large" => 60.0,
+                _ => 35.0,
+            };
+            let h = w * f64::from(ph) / f64::from(pw.max(1));
+            let (x, y) = item_box(page, c.item_at, w, h);
+            let r =
+                app.run("layout.addElement", json!({"layout": name, "kind": "picture", "image": image, "x": x, "y": y, "w": w, "h": h}))?;
+            if let Some(id) = r["element"].as_u64() {
+                app.ui.phone.carto.added.push(id);
+            }
+            Ok(tl!("Picture added to the layout.").to_string())
+        });
+        match said {
+            Ok(l) => layout_say(app, lab, true, l),
+            Err(e) => layout_say(app, lab, false, e),
+        }
+    }
+    heading(ui, tl!("Add to the Layout"));
+    let c = &mut app.ui.phone.carto;
+    let corners = [
+        ("topLeft", tl!("Top left")),
+        ("topRight", tl!("Top right")),
+        ("middle", tl!("Middle")),
+        ("bottomLeft", tl!("Bottom left")),
+        ("bottomRight", tl!("Bottom right")),
+    ];
+    if let Some(a) = chips(ui, &corners, c.item_at, false) {
+        c.item_at = a;
+    }
+    let sizes = [("small", tl!("Small")), ("medium", tl!("Medium")), ("large", tl!("Large"))];
+    if let Some(z) = chips(ui, &sizes, c.item_size, false) {
+        c.item_size = z;
+    }
+    ui.add(
+        egui::TextEdit::singleline(&mut c.item_text)
+            .desired_width(ui.available_width().min(320.0))
+            .hint_text(tl!("A text: a note, a credit, a date")),
+    );
+    let (at, size, text) = (c.item_at, c.item_size, c.item_text.trim().to_string());
+    let k = match size {
+        "small" => 0.7,
+        "large" => 1.5,
+        _ => 1.0,
+    };
+    let mut add: Option<Value> = None;
+    let choosing = app.ui.phone.carto.picture_pending.is_some();
+    ui.horizontal_wrapped(|ui| {
+        let b = |ui: &mut Ui, label: &str, on: bool| ui.add_enabled(on, egui::Button::new(RichText::new(label).size(13.5))).clicked();
+        if b(ui, tl!("Logo or Picture"), app.services.pick_image.is_some() && !choosing)
+            && let Some(pick) = &app.services.pick_image
+        {
+            let slot: crate::Slot<Result<String, String>> = Default::default();
+            pick(slot.clone());
+            app.ui.phone.carto.picture_pending = Some(slot);
+        }
+        if b(ui, tl!("Text"), !text.is_empty()) {
+            let (w, h) = (90.0 * k, 9.0 * k);
+            let (x, y) = item_box(page, at, w, h);
+            let align = if at.ends_with("Right") {
+                "right"
+            } else if at == "middle" {
+                "center"
+            } else {
+                "left"
+            };
+            add =
+                Some(json!({"kind": "text", "text": text, "size": 11.0 * k, "wrap": true, "align": align, "x": x, "y": y, "w": w, "h": h}));
+        }
+        if b(ui, tl!("North Arrow"), true) {
+            let s = 14.0 * k;
+            let (x, y) = item_box(page, at, s, s * 1.4);
+            add = Some(json!({"kind": "northArrow", "x": x, "y": y, "w": s, "h": s * 1.4}));
+        }
+        if b(ui, tl!("Scale Bar"), true) {
+            let (w, h) = (60.0 * k, 10.0 * k);
+            let (x, y) = item_box(page, at, w, h);
+            add = Some(json!({"kind": "scaleBar", "x": x, "y": y, "w": w, "h": h}));
+        }
+        if b(ui, tl!("Legend"), true) {
+            let (w, h) = (50.0 * k, 50.0 * k);
+            let (x, y) = item_box(page, at, w, h);
+            add = Some(json!({"kind": "legend", "x": x, "y": y, "w": w, "h": h}));
+        }
+        if b(ui, tl!("Frame round the Page"), true) {
+            add = Some(json!({"kind": "rectangle", "width": 1.2 * k}));
+        }
+    });
+    if choosing {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(tl!("Choose the picture…"));
+        });
+    }
+    if let Some(mut p) = add {
+        p["layout"] = json!(name);
+        match app.run("layout.addElement", p) {
+            Ok(r) => {
+                if let Some(id) = r["element"].as_u64() {
+                    app.ui.phone.carto.added.push(id);
+                }
+            }
+            Err(e) => layout_say(app, lab, false, e),
+        }
+    }
+    let last = app.ui.phone.carto.added.last().copied();
+    if let Some(id) = last
+        && ui.add(egui::Button::new(RichText::new(tl!("Remove the Last Item")).size(13.5))).clicked()
+    {
+        app.ui.phone.carto.added.pop();
+        if let Err(e) = app.run("layout.removeElement", json!({"layout": name, "element": id})) {
+            layout_say(app, lab, false, e);
+        }
+    }
+    note(
+        ui,
+        tl!(
+            "Choose a corner and a size, then what to add: a logo, a text, a north arrow, a scale bar, a legend. Remove the Last Item takes one off again."
+        ),
+    );
+}
+
+/// A JPEG's width and height, from its start-of-frame marker.
+fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
+    if !b.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut i = 2;
+    while i + 9 < b.len() {
+        if *b.get(i)? != 0xFF {
+            return None;
+        }
+        let marker = *b.get(i + 1)?;
+        let len = usize::from(u16::from_be_bytes([*b.get(i + 2)?, *b.get(i + 3)?]));
+        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            let h = u16::from_be_bytes([*b.get(i + 5)?, *b.get(i + 6)?]);
+            let w = u16::from_be_bytes([*b.get(i + 7)?, *b.get(i + 8)?]);
+            return Some((u32::from(w), u32::from(h)));
+        }
+        i += 2 + len;
+    }
+    None
 }
 
 /// A line in the log of the lab the Map Layout page is shown in.
@@ -1751,6 +1963,31 @@ mod raster_style_tests {
 #[cfg(test)]
 mod offline_tests {
     use super::*;
+
+    #[test]
+    fn items_go_to_the_corners_and_pictures_keep_their_shape() {
+        assert_eq!(item_box((297.0, 210.0), "topRight", 35.0, 20.0), (254.0, 8.0));
+        assert_eq!(item_box((297.0, 210.0), "bottomLeft", 35.0, 20.0), (8.0, 182.0));
+        // A JPEG's size from its start of frame.
+        let jpeg = [0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0xE0, 0x02, 0x80, 0x03, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(jpeg_size(&jpeg), Some((640, 480)));
+    }
+
+    /// A logo, a text and a north arrow are added to the open layout, and the last one taken off.
+    #[test]
+    fn items_are_added_to_the_layout() {
+        let mut app = RustGisApp::with_sample();
+        make_layout(&mut app);
+        let li = app.session.active_layout.unwrap();
+        let before = app.session.project.layouts[li].elements.len();
+        let name = open_layout(&app).unwrap();
+        let png = base64::Engine::encode(
+            &base64::engine::general_purpose::STANDARD,
+            rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 20.0).unwrap(),
+        );
+        app.run("layout.addElement", json!({"layout": name, "kind": "picture", "image": png, "x": 8, "y": 8, "w": 30, "h": 20})).unwrap();
+        assert_eq!(app.session.project.layouts[li].elements.len(), before + 1);
+    }
 
     #[test]
     fn tiles_are_found_by_place_and_zoom() {

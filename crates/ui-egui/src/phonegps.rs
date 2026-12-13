@@ -568,6 +568,10 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("More: Any Layer, Forms, Tracks"), false, true) {
         app.ui.phone.open_capture = true;
     }
+    egui::CollapsingHeader::new(RichText::new(tl!("Measure on the Map")).size(15.0).strong())
+        .id_salt("gps_measure")
+        .default_open(true)
+        .show(ui, |ui| measure(app, ui));
     egui::CollapsingHeader::new(RichText::new(tl!("Make a Survey Form")).size(15.0).strong())
         .id_salt("gps_form")
         .show(ui, |ui| form_builder(app, ui));
@@ -1015,6 +1019,110 @@ fn accuracy_figures(v: &Value, pct: &dyn Fn(&str) -> String) -> Vec<(String, Str
     out
 }
 
+/// Measure on the map, by tapping: an area (its corners) or a distance (its points), shown as it
+/// grows, in m², hectares, km² and the perimeter, or metres and kilometres; kept as a feature of
+/// the GPS lab's areas or lines.
+fn measure(app: &mut RustGisApp, ui: &mut Ui) {
+    let tool = app.session.tool;
+    let (area_on, line_on) = (tool == rustgis_engine::Tool::MeasureArea, tool == rustgis_engine::Tool::Measure);
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(egui::Button::new(tl!("Area")).selected(area_on)).clicked() {
+            let _ = app.run("tool.set", json!({"tool": "measureArea"}));
+        }
+        if ui.add(egui::Button::new(tl!("Distance")).selected(line_on)).clicked() {
+            let _ = app.run("tool.set", json!({"tool": "measure"}));
+        }
+        if (area_on || line_on) && ui.button(tl!("Stop")).clicked() {
+            let _ = app.run("tool.set", json!({"tool": "explore"}));
+        }
+    });
+    if !area_on && !line_on {
+        note(ui, tl!("Tap Area or Distance, then tap points on the map: the figures show here as you go."));
+        return;
+    }
+    let pts: Vec<[f64; 2]> = app.map.sketch_points().0.iter().map(|c| [c.x, c.y]).collect();
+    let mut rows: Vec<(String, String)> = vec![(tl!("Points").to_string(), pts.len().to_string())];
+    if area_on && pts.len() >= 3 {
+        let (perimeter, area) = crate::rslab::ring_measure(&pts);
+        let area = area.abs();
+        rows.extend([
+            (tl!("Area").to_string(), format!("{} m²", thousands(area))),
+            (tl!("Hectares").to_string(), format!("{:.4} ha", area / 1e4)),
+            (tl!("Square kilometres").to_string(), format!("{:.4} km²", area / 1e6)),
+            (tl!("As on a land title").to_string(), land_title_area(area)),
+            (tl!("Perimeter").to_string(), format!("{} m", thousands(perimeter))),
+        ]);
+    } else if line_on && pts.len() >= 2 {
+        let coords: Vec<Coord> = pts.iter().map(|p| Coord::new(p[0], p[1])).collect();
+        let m = rustgis_engine::geom::wgs84_length_m(&coords);
+        rows.extend([
+            (tl!("Length").to_string(), format!("{} m", thousands(m))),
+            (tl!("Kilometres").to_string(), format!("{:.3} km", m / 1000.0)),
+        ]);
+    }
+    if let Some(last) = pts.last() {
+        rows.push((tl!("Last point").to_string(), place_text(last[0], last[1])));
+    }
+    egui::Grid::new("gps_measure_grid").striped(true).num_columns(2).show(ui, |ui| {
+        for (l, v) in &rows {
+            ui.label(RichText::new(l).size(13.5));
+            ui.label(RichText::new(v).size(14.0).strong());
+            ui.end_row();
+        }
+    });
+    if pts.len() > 1 {
+        egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(13.5)).id_salt("gps_measure_points").show(
+            ui,
+            |ui| {
+                for (i, p) in pts.iter().enumerate() {
+                    ui.label(RichText::new(format!("{}. {}", i + 1, place_text(p[0], p[1]))).size(12.5));
+                }
+            },
+        );
+    }
+    let enough = if area_on { pts.len() >= 3 } else { pts.len() >= 2 };
+    if big(ui, if area_on { tl!("Keep as an Area") } else { tl!("Keep as a Line") }, false, enough) {
+        let st = &mut app.ui.phone.gps;
+        st.kind = if area_on { 2 } else { 1 };
+        st.vertices = pts.iter().map(|p| (p[0], p[1])).collect();
+        finish(app);
+        let _ = app.run("tool.set", json!({"tool": if area_on { "measureArea" } else { "measure" }}));
+    }
+}
+
+/// An area as Cambodia's land titles write it: hectares, ares (100 m²) and centiares (m²).
+fn land_title_area(m2: f64) -> String {
+    let m2 = m2.round().max(0.0) as u64;
+    let (ha, rest) = (m2 / 10_000, m2 % 10_000);
+    crate::i18n::fmt(
+        "{ha} ha {a} a {ca} ca",
+        &[("ha", &ha.to_string()), ("a", &(rest / 100).to_string()), ("ca", &(rest % 100).to_string())],
+    )
+}
+
+/// A place as latitude and longitude and its UTM coordinates (zone 48 north for most of
+/// Cambodia).
+fn place_text(lon: f64, lat: f64) -> String {
+    let ll = format!("{:.6}° {}, {:.6}° {}", lat.abs(), if lat >= 0.0 { "N" } else { "S" }, lon.abs(), if lon >= 0.0 { "E" } else { "W" });
+    match rustgis_engine::geom::to_utm(Coord::new(lon, lat)) {
+        Some(u) => format!("{ll}\nUTM {u}"),
+        None => ll,
+    }
+}
+
+/// A whole number with thousands separated by commas.
+fn thousands(v: f64) -> String {
+    let s = format!("{:.0}", v.abs());
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if v < 0.0 { format!("-{out}") } else { out }
+}
+
 /// A survey form's question: its name, its kind, its choices (one a line) and whether it must
 /// be answered.
 #[derive(Clone, Debug, Default)]
@@ -1196,6 +1304,22 @@ mod tests {
         let k = area.dataset.fields.iter().position(|f| f.name == "area_ha").unwrap();
         let ha = area.dataset.value(0, k).as_f64().unwrap();
         assert!(ha > 50.0 && ha < 70.0, "{ha}");
+    }
+
+    #[test]
+    fn an_area_is_written_as_on_a_land_title() {
+        assert_eq!(land_title_area(12_540.4), "1 ha 25 a 40 ca");
+        assert!(place_text(104.92, 11.56).contains("UTM 48"));
+    }
+
+    #[test]
+    fn big_numbers_are_grouped_and_a_square_is_measured() {
+        assert_eq!(thousands(1234567.4), "1,234,567");
+        assert_eq!(thousands(999.0), "999");
+        // A square of 0.001° at the equator: about 111 m a side.
+        let (p, a) = crate::rslab::ring_measure(&[[0.0, 0.0], [0.001, 0.0], [0.001, 0.001], [0.0, 0.001]]);
+        assert!((a.abs() - 12_300.0).abs() < 200.0, "{a}");
+        assert!((p - 444.0).abs() < 5.0, "{p}");
     }
 
     #[test]

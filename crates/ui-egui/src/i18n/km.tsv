@@ -3772,3 +3772,40 @@ Draw one legend line by hand: a label, a dotted leader and a symbol, stacked und
 Road	ផ្លូវ
 Track	ផ្លូវលំ
 River	ទន្លេ
+Picture added to the layout.	បានបន្ថែមរូបភាពទៅប្លង់។
+Add to the Layout	បន្ថែមទៅប្លង់
+Top left	ខាងលើឆ្វេង
+Top right	ខាងលើស្ដាំ
+Bottom left	ខាងក្រោមឆ្វេង
+Bottom right	ខាងក្រោមស្ដាំ
+A text: a note, a credit, a date	អត្ថបទ៖ កំណត់សម្គាល់ ការផ្ដល់កិត្តិយស កាលបរិច្ឆេទ
+Logo or Picture	ឡូហ្គោ ឬរូបភាព
+Frame round the Page	ស៊ុមជុំវិញទំព័រ
+Choose the picture…	ជ្រើសរូបភាព…
+Remove the Last Item	លុបធាតុចុងក្រោយចេញ
+Choose a corner and a size, then what to add: a logo, a text, a north arrow, a scale bar, a legend. Remove the Last Item takes one off again.	ជ្រើសជ្រុង និងទំហំ រួចជ្រើសអ្វីត្រូវបន្ថែម៖ ឡូហ្គោ អត្ថបទ ព្រួញទិសខាងជើង រង្វាស់មាត្រដ្ឋាន តារាងសម្គាល់។ «លុបធាតុចុងក្រោយចេញ» ដកវាចេញវិញ។
+Middle	កណ្ដាល
+Small	តូច
+Medium	មធ្យម
+Large	ធំ
+North Arrow	ព្រួញទិសខាងជើង
+Scale Bar	រង្វាស់មាត្រដ្ឋាន
+Draw a polygon	គូរពហុកោណ
+Tap its corners on the map, then Use the Polygon	ចុចជ្រុងរបស់វាលើផែនទី រួចចុច «ប្រើពហុកោណ»
+Draw a polygon on the map: tap its corners, then Use the Polygon.	គូរពហុកោណលើផែនទី៖ ចុចជ្រុងរបស់វា រួចចុច «ប្រើពហុកោណ»។
+Tap the corners on the map	ចុចជ្រុងលើផែនទី
+Use the Polygon	ប្រើពហុកោណ
+{n} corners: {ha} ha ({km2} km²), perimeter {km} km	{n} ជ្រុង៖ {ha} ហិកតា ({km2} គម²) បរិមាត្រ {km} គម
+{n} corners: tap at least 3.	{n} ជ្រុង៖ ចុចយ៉ាងហោចណាស់ ៣។
+Measure on the Map	វាស់លើផែនទី
+Tap Area or Distance, then tap points on the map: the figures show here as you go.	ចុច «ផ្ទៃ» ឬ «ចម្ងាយ» រួចចុចចំណុចលើផែនទី៖ តួលេខបង្ហាញនៅទីនេះពេលអ្នកចុច។
+Hectares	ហិកតា
+Square kilometres	គីឡូម៉ែត្រការ៉េ
+Perimeter	បរិមាត្រ
+Kilometres	គីឡូម៉ែត្រ
+Keep as an Area	រក្សាទុកជាផ្ទៃ
+Keep as a Line	រក្សាទុកជាខ្សែ
+As on a land title	តាមប័ណ្ណកម្មសិទ្ធិដីធ្លី
+{ha} ha {a} a {ca} ca	{ha} ហិកតា {a} អា {ca} សង់ទីអា
+Last point	ចំណុចចុងក្រោយ
+Every point's coordinates	កូអរដោនេនៃចំណុចនីមួយៗ
