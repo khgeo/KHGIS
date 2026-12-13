@@ -62,6 +62,8 @@ pub struct State {
     /// Built-in data asked for while the browser still downloads it: the command, its
     /// parameters and when it was asked, run again until it comes.
     retry: Option<(&'static str, Value, f64)>,
+    /// When it was last asked again.
+    retry_at: f64,
 }
 
 impl Default for State {
@@ -84,6 +86,7 @@ impl Default for State {
             health_km: 5.0,
             census_field: "DENSITY".into(),
             retry: None,
+            retry_at: 0.0,
         }
     }
 }
@@ -417,9 +420,8 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
     // Built-in data waited for: asked again twice a second.
     if let Some((id, p, since)) = app.ui.khdata.retry.clone() {
         let now = ctx.input(|i| i.time);
-        let last = ctx.data(|d| d.get_temp::<f64>(egui::Id::new("khdata_retry"))).unwrap_or(0.0);
-        if now - last >= 0.5 {
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("khdata_retry"), now));
+        if now - app.ui.khdata.retry_at >= 0.5 {
+            app.ui.khdata.retry_at = now;
             app.ui.khdata.retry = Some((id, p.clone(), since));
             add_built_in(app, id, p, now);
         }
