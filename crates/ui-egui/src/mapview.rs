@@ -64,6 +64,8 @@ enum DragKind {
     Label {
         origin: Pos2,
     },
+    /// Moving a measurement's vertex (Measure and Measure Area): its index in the sketch.
+    SketchVertex(usize),
 }
 
 /// Graphic shapes drawn by dragging rather than clicking.
@@ -3173,7 +3175,22 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
             .filter(|hit| crate::graphicformat::selected(app) == Some(*hit));
         // With the Move Label tool, a layer's label grabbed by its text moves; elsewhere the map pans.
         let label = (tool == Tool::MoveLabel && !middle).then(|| label_at(app, rect, origin)).flatten();
-        let kind = if let Some((layer, row)) = grabbed {
+        // A measurement's vertex grabbed moves; the measure follows it.
+        let vertex = (matches!(tool, Tool::Measure | Tool::MeasureArea) && !middle)
+            .then(|| {
+                app.map
+                    .sketch
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, c)| Some((i, (lonlat_to_screen(app, rect, *c)? - origin).length())))
+                    .filter(|(_, d)| *d <= 18.0)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(i, _)| i)
+            })
+            .flatten();
+        let kind = if let Some(i) = vertex {
+            DragKind::SketchVertex(i)
+        } else if let Some((layer, row)) = grabbed {
             DragKind::Text { layer, row, origin }
         } else if let Some(l) = label
             && let Some((layer, feature, class)) = l.collide.source
@@ -3219,6 +3236,20 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 app.map.sketch.push(c);
             }
         }
+    }
+    // A measurement's vertex follows the pointer until let go.
+    if let Some((_, DragKind::SketchVertex(i))) = app.map.drag {
+        if let Some(p) = resp.interact_pointer_pos().or_else(|| ui.input(|i| i.pointer.latest_pos()))
+            && let Some(c) = screen_to_lonlat(app, rect, p)
+            && let Some(v) = app.map.sketch.get_mut(i)
+        {
+            *v = c;
+        }
+        if resp.drag_stopped() {
+            app.map.drag = None;
+        }
+        ui.ctx().request_repaint();
+        return;
     }
     // A dragged graphic follows the pointer: freehand shapes keep every point, the others their
     // two ends.
@@ -3665,6 +3696,33 @@ fn finish_sketch(app: &mut RustGisApp) {
     }
 }
 
+/// A side's length on a dark pill along it, upright, when the side is long enough on screen.
+fn side_label(p: &egui::Painter, a: Pos2, b: Pos2, text: &str, len: f32) {
+    let galley = p.layout_no_wrap(text.to_string(), semibold(11.5), Color32::WHITE);
+    let size = galley.size();
+    if len < size.x + 16.0 {
+        return;
+    }
+    let mut angle = (b - a).angle();
+    // Upright: never upside down.
+    if angle > std::f32::consts::FRAC_PI_2 {
+        angle -= std::f32::consts::PI;
+    } else if angle < -std::f32::consts::FRAC_PI_2 {
+        angle += std::f32::consts::PI;
+    }
+    let (sin, cos) = angle.sin_cos();
+    let rot = |v: Vec2| vec2(v.x * cos - v.y * sin, v.x * sin + v.y * cos);
+    let mid = a + (b - a) / 2.0;
+    let half = size / 2.0 + vec2(6.0, 3.0);
+    let corners: Vec<Pos2> = [vec2(-half.x, -half.y), vec2(half.x, -half.y), vec2(half.x, half.y), vec2(-half.x, half.y)]
+        .into_iter()
+        .map(|v| mid + rot(v))
+        .collect();
+    p.add(egui::Shape::convex_polygon(corners, Color32::from_black_alpha(185), Stroke::NONE));
+    let top_left = mid - rot(size / 2.0);
+    p.add(egui::epaint::TextShape::new(top_left, galley, Color32::WHITE).with_angle(angle));
+}
+
 /// Adds a clicked vertex to the sketch: along the edge from the last vertex when Trace finds one,
 /// and never past the drawn-line limit of Cut Polygon and Reshape (a notice says so).
 fn add_vertex(app: &mut RustGisApp, tool: Tool, c: Coord) {
@@ -4005,9 +4063,26 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
                 }
             }
         }
+        let measuring = matches!(tool, Tool::Measure | Tool::MeasureArea);
+        // A measurement's vertices are larger: they can be dragged.
+        let dot = if measuring { 6.0 } else { 3.5 };
         for s in &screen {
-            p.circle_filled(*s, 3.5, Color32::WHITE);
-            p.circle_stroke(*s, 3.5, Stroke::new(1.5, color));
+            p.circle_filled(*s, dot, Color32::WHITE);
+            p.circle_stroke(*s, dot, Stroke::new(1.8, color));
+        }
+        if measuring && all_visible && pts.len() >= 2 {
+            // Each side's length, along it.
+            let body = app.session.map().body();
+            let n = pts.len();
+            let sides = if closed && n >= 3 { n } else { n - 1 };
+            for k in 0..sides {
+                let (a, b) = (k, (k + 1) % n);
+                let (Some(sa), Some(sb), Some(ca), Some(cb)) = (screen.get(a), screen.get(b), pts.get(a), pts.get(b)) else { continue };
+                let d = *sb - *sa;
+                #[expect(clippy::disallowed_methods, reason = "another body measures on its sphere, scaled by `Body`")]
+                let m = if body.is_earth() { wgs84_length_m(&[*ca, *cb]) } else { body.length(geodesic_length_m(&[*ca, *cb])) };
+                side_label(p, *sa, *sb, &crate::measure_units::distance(m, app.ui.measurement_imperial), d.length());
+            }
         }
         if matches!(tool, Tool::Measure | Tool::MeasureArea) && pts.len() >= 2 {
             // On the map's body: the Earth measures on the WGS 84 ellipsoid, so the panel agrees

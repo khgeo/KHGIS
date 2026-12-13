@@ -3812,3 +3812,8 @@ Every point's coordinates	កូអរដោនេនៃចំណុចនីម
 7 Layout	៧ ប្លង់ផែនទី
 8 Check	៨ ពិនិត្យ
 9 Save	៩ រក្សាទុក
+Drag a corner to move it; each side's length shows along it.	អូសជ្រុងដើម្បីផ្លាស់ទី៖ ប្រវែងជ្រុងនីមួយៗបង្ហាញតាមបណ្ដោយវា។
+Undo Last Point	លុបចំណុចចុងក្រោយ
+Use as the Study Area	ប្រើជាតំបន់សិក្សា
+The polygon is the study area of every lab now.	ពហុកោណនេះជាតំបន់សិក្សានៃមន្ទីរពិសោធន៍ទាំងអស់ឥឡូវនេះ។
+Kept in the layer {layer}: it shows on the map and in the Map Layout.	បានរក្សាក្នុងស្រទាប់ {layer}៖ វាបង្ហាញលើផែនទី និងក្នុងប្លង់ផែនទី។
