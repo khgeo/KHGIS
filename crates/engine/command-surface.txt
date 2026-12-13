@@ -667,10 +667,19 @@ style.importQgis layer? path? text? data?
 style.new layer? name?
 style.remove name
 style.save path
+table.addColumn layer? table? kind field? by? stat? order? classes? name?
+table.clean layer? table? field op find? with? matchCase? wholeCell? text? value? decimals? number?
 table.close
+table.duplicates layer? table? fields? ignoreCase? action?
+table.extract layer? table? field what count? start? delimiter? end? name?
+table.fill layer? table? field direction?
+table.groupBy layer? table? by? aggregates selectedOnly? name?
+table.merge layer? table? fields separator? skipEmpty? name?
 table.open layer?
 table.remove table
+table.split layer? table? field delimiter? at? parts? trim? name?
 table.statistics layer? field index selected?
+table.unpivot layer? table? columns keep? attribute? value? keepEmpty? name?
 task.addStep task? title instructions? command params?
 task.editStep task? step title? instructions?
 task.import path? text? data?

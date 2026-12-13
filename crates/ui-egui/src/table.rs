@@ -2,6 +2,7 @@
 //! with the map) and edit values in place, a layer's or a standalone table's.
 
 mod cursor;
+pub(crate) mod datatools;
 mod dates;
 mod rowmenu;
 
@@ -47,6 +48,8 @@ pub struct TableState {
     keys: Vec<egui::Key>,
     /// Whether the next frame scrolls the current cell into view.
     reveal: bool,
+    /// The Data Tools window's choices.
+    pub(crate) tools: datatools::State,
 }
 
 struct RowOrder {
@@ -177,7 +180,7 @@ fn ask_statistics(app: &mut RustGisApp, asked: Value) {
 /// A table's identity for its view: a live layer, by its instance (so a layer that takes a removed
 /// one's id, after an undo or in another project, starts afresh), or a standalone table's id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum ViewKey {
+pub(crate) enum ViewKey {
     Layer(u64),
     Table(u32),
 }
@@ -409,10 +412,11 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         .frame(egui::Frame::NONE.fill(t.pane))
         .show(ui, |ui| {
             prune_views(app);
+            let tool_fields: Vec<(String, rustgis_engine::data::FieldType)>;
             // Data source: a layer or a standalone table. The header reads it through a short
             // borrow, never a clone, so the toolbar's commands run with no extra reference
             // pinning the rows (an edit would otherwise copy them).
-            let (title, key, table_instance, selected_n, total_n, shown, hidden_n) = {
+            let (title, key, table_instance, selected_n, total_n, shown, hidden_n, quick) = {
                 let (ds, selected_n, title, key, table_instance) = match layer_id.and_then(|id| app.session.map().layer(id)) {
                     Some(l) => (&l.dataset, l.selection.len(), l.name.clone(), ViewKey::Layer(l.instance_id()), None),
                     None => match app.session.table_standalone.and_then(|id| app.session.project.table(id)) {
@@ -431,7 +435,20 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 view.repair(&ds.fields);
                 let shown = view.shown(&ds.fields);
                 let hidden_n = view.hidden_count(&ds.fields);
-                (title, key, table_instance, selected_n, ds.features.len(), shown, hidden_n)
+                // As a spreadsheet's status bar: the current column's count, sum and average over
+                // the selected rows.
+                let quick = match (layer_id.and_then(|id| app.session.map().layer(id)), app.table.current.as_ref().and_then(|c| c.mark(ds)))
+                {
+                    (Some(l), Some((_, Some(field))))
+                        if !l.selection.is_empty() && ds.fields.get(field).is_some_and(|f| f.ty.is_numeric()) =>
+                    {
+                        datatools::quick_sum(ds, field, &l.selection)
+                            .map(|q| (ds.fields.get(field).map(|f| f.display().to_string()).unwrap_or_default(), q))
+                    }
+                    _ => None,
+                };
+                tool_fields = ds.fields.iter().map(|f| (f.name.clone(), f.ty)).collect();
+                (title, key, table_instance, selected_n, ds.features.len(), shown, hidden_n, quick)
             };
             // By what is shown: a stale layer id with a table shown aims nothing at the layer.
             let is_layer = matches!(key, ViewKey::Layer(_));
@@ -456,6 +473,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     .size(11.5)
                     .color(t.text_dim),
                 );
+                if let Some((field, q)) = &quick {
+                    ui.label(egui::RichText::new(format!("{field}: {q}")).size(11.5).color(t.accent))
+                        .on_hover_text(tl!("Of the selected rows, in the current cell's column"));
+                }
                 if hidden_n > 0
                     && ui
                         .add(egui::Button::new(
@@ -508,6 +529,15 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     small(ui, app, "calculate", "", "Calculate field", "ui.dialog", json!({"name": "calculateField", "table": id}), false);
                     ui.add_space(6.0);
                 }
+                if ui
+                    .add(egui::Button::new(egui::RichText::new(tl!("Data Tools")).size(11.5)))
+                    .on_hover_text(tl!(
+                        "Clean, split, extract, compute, find duplicates, group and unpivot, as a spreadsheet or Power Query does"
+                    ))
+                    .clicked()
+                {
+                    datatools::open(&mut app.table.tools, None, None);
+                }
                 ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(160.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(egui::Button::new(tl!("×")).frame(false)).on_hover_text(tl!("Close table")).clicked() {
@@ -557,6 +587,8 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             let mut cancel: Option<(u64, usize)> = None;
             let mut sort_click: Option<usize> = None;
             let mut column_action: Option<(usize, ColumnAction)> = None;
+            // A Data Tools command a column's menu runs.
+            let mut quick_tool: Option<(&str, Value)> = None;
             // A text field to convert to dates ("date") or date-times ("datetime").
             let mut convert: Option<(usize, &str)> = None;
             // A field to show the statistics of.
@@ -634,6 +666,33 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                                             statistics = Some(i);
                                             ui.close();
                                         }
+                                    }
+                                    // Data Tools on this column.
+                                    ui.separator();
+                                    if fd.ty == rustgis_engine::data::FieldType::Text {
+                                        ui.menu_button(tl!("Clean"), |ui| {
+                                            for (op, label) in [
+                                                ("trim", "Trim"),
+                                                ("clean", "Clean"),
+                                                ("upper", "UPPER CASE"),
+                                                ("lower", "lower case"),
+                                                ("proper", "Proper Case"),
+                                                ("latinDigits", "Khmer digits to 0-9"),
+                                            ] {
+                                                if ui.button(tl!(label)).clicked() {
+                                                    quick_tool = Some(("table.clean", json!({"field": fd.name, "op": op})));
+                                                    ui.close();
+                                                }
+                                            }
+                                        });
+                                    }
+                                    if ui.button(tl!("Fill Down")).clicked() {
+                                        quick_tool = Some(("table.fill", json!({"field": fd.name})));
+                                        ui.close();
+                                    }
+                                    if ui.button(tl!("Data Tools…")).clicked() {
+                                        datatools::open(&mut app.table.tools, Some(&fd.name), None);
+                                        ui.close();
                                     }
                                     // The edit commands find a field by name, ignoring case: a
                                     // column whose name finds another one isn't changed by name.
@@ -862,6 +921,12 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 }
                 p
             };
+            if let Some((id, p)) = quick_tool {
+                if let Err(e) = app.run_by_user(id, target(p)) {
+                    app.session.notify(e, true);
+                }
+                app.map.invalidate();
+            }
             if let Some((i, ty, name, copy)) = convert {
                 let params = target(json!({"field": name, "type": ty}));
                 match copy {
@@ -926,6 +991,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                     app.session.notify(e, true);
                 }
             }
+            datatools::window(app, ui.ctx(), key, &tool_fields);
             // Last, so a cell being typed in is kept before the menu's rows act.
             if let Some(at) = menu_row {
                 rowmenu::show(app, key, at);
@@ -1171,6 +1237,63 @@ mod tests {
     /// A value typed into a cell is kept on Enter, and Escape leaves the cell as it was (not the
     /// tool: the shortcuts run first, egui has dropped the focus on Escape by then). The editor
     /// took the focus back every frame, so Enter never ended it and nothing was kept (#1182).
+    #[test]
+    fn the_data_tools_window_draws_each_tab_and_runs_its_commands() {
+        let mut app = RustGisApp::with_sample();
+        let id = app
+            .session
+            .map()
+            .layers
+            .iter()
+            .find(|l| l.dataset.fields.iter().any(|f| f.ty == rustgis_engine::data::FieldType::Text))
+            .map(|l| l.id)
+            .unwrap();
+        app.session.table_layer = Some(id);
+        let (text, number) = {
+            let ds = &app.session.map().layer(id).unwrap().dataset;
+            let text = ds.fields.iter().find(|f| f.ty == rustgis_engine::data::FieldType::Text).map(|f| f.name.clone()).unwrap();
+            let number = ds.fields.iter().find(|f| f.ty.is_numeric()).map(|f| f.name.clone()).unwrap();
+            (text, number)
+        };
+        datatools::open(&mut app.table.tools, Some(&text), None);
+        let mut h = egui_kittest::Harness::builder().with_size(vec2(1400.0, 1000.0)).with_max_steps(64).build_ui_state(
+            |ui, app: &mut RustGisApp| {
+                let ctx = ui.ctx().clone();
+                app.logic(&ctx);
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(3);
+        assert!(h.state().table.tools.open);
+        assert_eq!(h.state().table.tools.field, text, "opened on the column");
+        for tab in [
+            datatools::Tab::Clean,
+            datatools::Tab::Split,
+            datatools::Tab::Extract,
+            datatools::Tab::Column,
+            datatools::Tab::Conditional,
+            datatools::Tab::Duplicates,
+            datatools::Tab::Group,
+            datatools::Tab::Unpivot,
+        ] {
+            h.state_mut().table.tools.tab = tab;
+            h.run_steps(2);
+        }
+        // The window's commands, as its buttons send them.
+        let app = h.state_mut();
+        app.run_by_user("table.clean", json!({"layer": id, "field": text, "op": "upper"})).unwrap();
+        app.run_by_user("table.addColumn", json!({"layer": id, "kind": "rank", "field": number})).unwrap();
+        let r = app.run_by_user("table.groupBy", json!({"layer": id, "by": [text], "aggregates": [{"stat": "count"}]})).unwrap();
+        assert!(r["rows"].as_u64().is_some_and(|n| n > 0));
+        // The summary line of the selected rows in the current column.
+        let ds = &app.session.map().layer(id).unwrap().dataset;
+        let fi = ds.field_index(&number).unwrap();
+        let q = datatools::quick_sum(ds, fi, &[0, 1]).unwrap();
+        assert!(q.contains("Sum") && q.contains("Average"), "{q}");
+        h.run_steps(2);
+    }
+
     #[test]
     fn a_value_typed_into_a_cell_is_kept_on_enter() {
         let mut app = RustGisApp::with_sample();

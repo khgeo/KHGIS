@@ -88,6 +88,32 @@ No format is selected for you. Checking the column and converting run in the bac
 desktop, with progress and **Cancel**. Changing the column while its dialog is open closes the
 dialog, so an old preview can't convert new text.
 
+#### Data Tools: spreadsheet and Power Query work in the table
+
+**Data Tools** in the table's toolbar (or **Data Tools…** in a column's menu, which opens it on that
+column) does the column work you would otherwise take to Excel or Power Query. Each tab previews
+its result on the first rows (before and after) and runs as one step, which **Undo** takes back.
+On a layer with rows selected, the changes that rewrite a column reach only the selected rows, as
+Calculate Field does.
+
+| Tab | What it does | Command |
+| --- | --- | --- |
+| **Clean** | Trim spaces at the ends; **Clean** (takes out non-printing characters and the zero-width spaces Khmer text often carries, and makes runs of spaces one); UPPER, lower and Proper Case; Khmer digits to 0-9 and back; replace values (match case, whole cell); add a prefix or suffix; fill empty cells with a value; round, multiply, add, absolute value. **Fill Down** and **Fill Up** give each empty cell the value above or below it. | `table.clean`, `table.fill` |
+| **Split & Merge** | Split a column at each delimiter, or at the first or last one, into new columns; merge several columns into a new one with a separator. | `table.split`, `table.merge` |
+| **Extract** | A new column of the first or last characters, characters from a position, the text before, after or between delimiters, the digits, the text without digits, the first number (`1,234.5 USD` gives 1234.5, Khmer digits read too) or the length. | `table.extract` |
+| **Add Column** | Rank, running total, percentage of total, a group's statistic for every row (as SUMIF or AVERAGEIF: sum, mean, median, minimum, maximum, count, count distinct, standard deviation), difference from the row above, z-score, scaled 0 to 1, equal-interval or quantile class, row number. All but the classes can work within the groups of another column. | `table.addColumn` |
+| **Conditional Column** | A new column from rules, as IF in a spreadsheet: *if* a column equals, differs, is greater or less, contains, begins with or is empty *then* a value, *else if*…, *otherwise*. The rules become a `CASE WHEN … END` [expression](expressions.md), shown, which Calculate Field runs. | `edit.addField`, `edit.calculateField` |
+| **Duplicates** | Rows that repeat an earlier one in the columns ticked (or all), ignoring case and outer spaces if asked: select them (a layer), flag each row's occurrence (1, 2, 3…) in a new column, or remove the second and later copies. | `table.duplicates` |
+| **Group By** | A new standalone table with a row for each group of the columns ticked, and aggregates: count, sum, mean, median, minimum, maximum, count distinct, standard deviation, first, last, or the distinct values listed. **Pivot Table…** opens the Pivot Table tool for groups down and across. | `table.groupBy` |
+| **Unpivot** | A new standalone table turning the columns ticked into rows (a column per year becomes a row per year, with a name column and a value column); empty cells make no row and are counted. | `table.unpivot` |
+
+A new table opens in the attribute table in place of its input. A result a column's type can't
+hold (a decimal into a whole-number column) is left empty and said in a notice.
+
+With rows selected on a layer, the toolbar shows the current cell's column summed up for them, as a
+spreadsheet's status bar does: count, sum, average, minimum and maximum. The same commands run from
+scripts, the command line, Python and the AI Assistant.
+
 For commands, `format` is optional and defaults to `"iso"`: ISO 8601 (`2026-03-05`;
 `2026-03-05T14:30:00+02:00`, or with a space for the `T`). An explicit numeric pattern uses
 `%Y` (four-digit year), `%m` (month), `%d` (day), `%H` (24-hour clock), `%M` (minute),

@@ -2,9 +2,12 @@
  items	 ធាតុ
 (0: classify every pixel)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល)
 (0: classify every pixel; 3 is usual)	(0៖ ចាត់ថ្នាក់គ្រប់ភីកសែល; 3 ជាតម្លៃធម្មតា)
+(choose)	(ជ្រើសរើស)
 (expression)	(កន្សោម)
 (filtered)	(បានត្រង)
 (from its fields)	(ពីវាលរបស់វា)
+(the whole table)	(តារាងទាំងមូល)
+0-9 to Khmer digits	0-9 ទៅលេខខ្មែរ
 0° crosses the line square	0° កាត់បន្ទាត់កែង
 1 Area	១ តំបន់
 1 GPS	១ GPS
@@ -58,6 +61,9 @@ A legend	តារាងសញ្ញា
 A line for the Script pane	បន្ទាត់សម្រាប់ផ្ទាំងស្គ្រីប
 A map is finished when a reader understands it without you. Check yours:	ផែនទីមួយបញ្ចប់ នៅពេលអ្នកអានយល់វាដោយគ្មានអ្នកពន្យល់។ ពិនិត្យផែនទីរបស់អ្នក៖
 A map layout	ប្លង់ផែនទី
+A new column whose value depends on others, as IF in a spreadsheet: the first rule that holds gives the value.	ជួរឈរថ្មីដែលតម្លៃរបស់វាអាស្រ័យលើជួរឈរផ្សេង ដូច IF ក្នុងសៀវភៅបញ្ជី៖ ច្បាប់ដំបូងដែលត្រូវ ផ្ដល់តម្លៃ។
+A new column: 1 for the first of each value, 2 for the second…	ជួរឈរថ្មី៖ ១ សម្រាប់តម្លៃដំបូង ២ សម្រាប់ទីពីរ…
+A new table with a row for each group, as a pivot table's rows or Power Query's Group By.	តារាងថ្មីមានមួយជួរសម្រាប់ក្រុមនីមួយៗ ដូចជួរនៃ pivot table ឬ Group By របស់ Power Query។
 A north arrow	ព្រួញទិសខាងជើង
 A north arrow, or a grid	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គ
 A north arrow, or a grid of latitude and longitude	ព្រួញទិសខាងជើង ឬក្រឡាចត្រង្គរយៈទទឹង និងរយៈបណ្ដោយ
@@ -77,14 +83,21 @@ About	អំពី
 About plugins	អំពីកម្មវិធីបន្ថែម
 About KHGIS	អំពី KHGIS
 About KHGIS.	អំពី KHGIS។
+Absolute value	តម្លៃដាច់ខាត
 Abyss	ជ្រៅងងឹត
 Accuracy	ភាពត្រឹមត្រូវ
 Accuracy Report	របាយការណ៍ភាពត្រឹមត្រូវ
 Across (x)	ផ្ដេក (x)
 Add	បន្ថែម
 Add a layer with features to chart its attributes.	បន្ថែមស្រទាប់ដែលមានធាតុ ដើម្បីគូរក្រាហ្វិកលក្ខណៈរបស់វា។
+Add a number	បូកលេខមួយ
+Add a prefix	បន្ថែមបុព្វបទ
+Add a Rule	បន្ថែមច្បាប់
+Add a suffix	បន្ថែមបច្ច័យ
+Add an Aggregate	បន្ថែមការសរុប
 Add Classified Cloud…	បន្ថែមពពកដែលបានចាត់ថ្នាក់…
 Add Cloud…	បន្ថែមពពកចំណុច…
+Add Column	បន្ថែមជួរឈរ
 Add Data	បន្ថែមទិន្នន័យ
 Add Field	បន្ថែមវាល
 Add Here	បន្ថែមនៅទីនេះ
@@ -133,6 +146,7 @@ After	ក្រោយ
 Agent threads	ខ្សែសន្ទនាភ្នាក់ងារ
 Agents on this computer that connect (Claude Code, Codex, Cursor and others) work on the map open here, with KHGIS's tools: they can open and save files and use the web. Scripts and plugin management stay off.	ភ្នាក់ងារនៅលើកុំព្យូទ័រនេះដែលតភ្ជាប់ (Claude Code, Codex, Cursor និងផ្សេងៗ) ធ្វើការលើផែនទីដែលបើកនៅទីនេះ ដោយប្រើឧបករណ៍របស់ KHGIS៖ ពួកវាអាចបើក និងរក្សាទុកឯកសារ និងប្រើវេប។ ស្គ្រីប និងការគ្រប់គ្រងកម្មវិធីបន្ថែមនៅតែបិទ។
 Agents then run commands, change files and use the web on this computer without asking you.	បន្ទាប់មក ភ្នាក់ងារដំណើរការពាក្យបញ្ជា កែឯកសារ និងប្រើវេបនៅលើកុំព្យូទ័រនេះ ដោយមិនសួរអ្នក។
+Aggregates	ការសរុប
 Aggregation	ការប្រមូលផ្ដុំ
 Agreement so far: {p}% of {n}	ការស៊ីគ្នារហូតមកដល់ពេលនេះ៖ {p}% នៃ {n}
 AI	AI
@@ -156,6 +170,7 @@ Analysis	ការវិភាគ
 Analyze	វិភាគ
 Analyze › AI	វិភាគ › AI
 Analyze › Workflows	វិភាគ › លំហូរការងារ
+and	និង
 Angle	មុំ
 Animation	ចលនា
 Apply	អនុវត្ត
@@ -175,6 +190,7 @@ As the Map Shows	ដូចផែនទីបង្ហាញ
 As the map shows them	ដូចដែលផែនទីបង្ហាញ
 Assistant	ជំនួយការ
 At both ends	នៅចុងទាំងពីរ
+At each delimiter	នៅសញ្ញាបំបែកនីមួយៗ
 At inner vertices	នៅចំណុចកំពូលខាងក្នុង
 At intervals	តាមចន្លោះ
 At least 3 areas of each of 2 classes or more: then 4 Classify.	យ៉ាងតិច ៣ តំបន់ សម្រាប់ថ្នាក់នីមួយៗ នៃថ្នាក់ ២ ឬច្រើនជាងនេះ៖ បន្ទាប់មក ៤ ចាត់ថ្នាក់។
@@ -182,6 +198,8 @@ At most	យ៉ាងច្រើន
 At most 7 classes	មិនលើស ៧ ថ្នាក់
 At my GPS position	នៅទីតាំង GPS របស់ខ្ញុំ
 At the end	នៅចុងបញ្ចប់
+At the first delimiter	នៅសញ្ញាបំបែកដំបូង
+At the last delimiter	នៅសញ្ញាបំបែកចុងក្រោយ
 At the map's cross	នៅសញ្ញាបូកលើផែនទី
 At the start	នៅដើម
 At vertices	នៅចំណុចកំពូល
@@ -229,6 +247,7 @@ Bearing	ទិស
 Bearing {deg}° ({dir})	ទិស {deg}° ({dir})
 Beeswarm	ហ្វូងឃ្មុំ
 Before	មុន
+begins with	ចាប់ផ្ដើមដោយ
 Bind To Time Slider	ភ្ជាប់ទៅអូសពេលវេលា
 Blank	ទទេ
 Blank Letter page	ទំព័រ Letter ទទេ
@@ -315,6 +334,8 @@ Change Detection	ការរកឃើញបម្រែបម្រួល
 Change the map's coordinate system	ប្ដូរប្រព័ន្ធកូអរដោនេរបស់ផែនទី
 Change the project (add layers, edit features, change symbology)	កែគម្រោង (បន្ថែមស្រទាប់ កែធាតុ ប្ដូរនិមិត្តសញ្ញា)
 Character	តួអក្សរ
+Characters from a position	តួអក្សរពីទីតាំងមួយ
+characters: 	តួអក្សរ៖ 
 Chart Frame	ស៊ុមគំនូសតាង
 Chart Gallery	វិចិត្រសាលក្រាហ្វិក
 Chart Gallery: charts of the layer's attributes	វិចិត្រសាលក្រាហ្វិក៖ ក្រាហ្វិកនៃលក្ខណៈស្រទាប់
@@ -351,6 +372,7 @@ Class color	ពណ៌ថ្នាក់
 Class name	ឈ្មោះថ្នាក់
 Class {n} up to	ថ្នាក់ {n} រហូតដល់
 Classes	ថ្នាក់
+classes	ថ្នាក់
 Classic	បុរាណ
 Classification\nTools	ឧបករណ៍\nចំណាត់ថ្នាក់
 Classification\nWizard	អ្នកជំនួយ\nចំណាត់ថ្នាក់
@@ -359,7 +381,10 @@ Classified points (LAZ)	ចំណុចដែលបានចាត់ថ្ន�
 Classifies with a model trained before	ចាត់ថ្នាក់ដោយម៉ូដែលដែលបានបង្ហាត់ពីមុន
 Classify	ចាត់ថ្នាក់
 Classify with library	ចាត់ថ្នាក់ជាមួយបណ្ណាល័យ
+Clean	សម្អាត
 Clean Up	សម្អាត
+Clean, split, extract, compute, find duplicates, group and unpivot, as a spreadsheet or Power Query does	សម្អាត បំបែក ដកស្រង់ គណនា រកស្ទួន ដាក់ជាក្រុម និង unpivot ដូចសៀវភៅបញ្ជី ឬ Power Query
+Clean: non-printing characters, zero-width spaces, double spaces	សម្អាត៖ តួអក្សរមិនបោះពុម្ព ដកឃ្លាសូន្យ ដកឃ្លាពីរ
 Clear	សម្អាត
 Clear Target	សម្អាតគោលដៅ
 Clear\nLimits	សម្អាត\nដែនកំណត់
@@ -396,6 +421,8 @@ Color Vision	ការមើលឃើញពណ៌
 Colorbar	របារពណ៌
 Colour ramp	ជួរពណ៌
 Colours	ពណ៌
+Column {name} filled	បានបំពេញជួរឈរ {name}
+Columns to turn into rows	ជួរឈរដែលត្រូវប្ដូរជាជួរដេក
 Command\nSearch	ស្វែងរក\nពាក្យបញ្ជា
 Command Search	ស្វែងរកពាក្យបញ្ជា
 Common scales	មាត្រដ្ឋានទូទៅ
@@ -411,6 +438,7 @@ Compared in {bands}	ប្រៀបធៀបក្នុង {bands}
 Compares the reflectance itself: tells dark water from bright sand, but shade matters	ប្រៀបធៀបការឆ្លុះផ្ទាល់៖ បែងចែកទឹកងងឹតពីខ្សាច់ភ្លឺ ប៉ុន្តែម្លប់មានឥទ្ធិពល
 Compares the shape of the spectra: shade and brightness don't matter. Best to start with.	ប្រៀបធៀបរាងវិសាលគម៖ ម្លប់ និងភាពភ្លឺមិនសំខាន់។ ល្អបំផុតសម្រាប់ចាប់ផ្ដើម។
 Completed	បានបញ្ចប់
+Conditional Column	ជួរឈរតាមលក្ខខណ្ឌ
 Confidence layer	ស្រទាប់ភាពជឿជាក់
 Confirm uninstall	បញ្ជាក់ការលុបចេញ
 Connected scatter	ចំណុចរាយភ្ជាប់
@@ -419,6 +447,7 @@ Connections you add are listed here	ការតភ្ជាប់ដែលអ�
 Constant	ថេរ
 Constant height	កម្ពស់ថេរ
 Constant…	ថេរ…
+contains	មាន
 Contingent Values	តម្លៃអាស្រ័យ
 Contrast	កម្រិតពណ៌ផ្ទុយ
 Convert	បំប្លែង
@@ -452,9 +481,12 @@ Correlation	ទំនាក់ទំនង
 Correlogram	ក្រាហ្វិកទំនាក់ទំនង
 Couldn't load the plugin registry: {error}	មិនអាចផ្ទុកបញ្ជីកម្មវិធីបន្ថែម៖ {error}
 Count	ចំនួន
+Count distinct	រាប់តម្លៃខុសៗគ្នា
+Count rows	រាប់ជួរ
 Count the cities in each country.	រាប់ទីក្រុងក្នុងប្រទេសនីមួយៗ។
 Count the schools in each district, then map the count.	រាប់សាលារៀនក្នុងស្រុកនីមួយៗ រួចធ្វើផែនទីចំនួននោះ។
 Count the selected cities in 2 Table.	រាប់ទីក្រុងដែលបានជ្រើស ក្នុង ២ តារាង។
+Count {n} · Sum {sum} · Average {mean} · Min {min} · Max {max}	ចំនួន {n} · ផលបូក {sum} · មធ្យម {mean} · តូចបំផុត {min} · ធំបំផុត {max}
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
 Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
 Countries, Cities, Rivers and Lakes of the world: the GIS exercises use them.	ប្រទេស ទីក្រុង ទន្លេ និងបឹងនៃពិភពលោក៖ លំហាត់ GIS ប្រើវា។
@@ -478,6 +510,8 @@ Dash	ដាច់ៗ
 Dash-dot	ដាច់-ចុច
 Dashed	ដាច់ៗ
 Data	ទិន្នន័យ
+Data Tools	ឧបករណ៍ទិន្នន័យ
+Data Tools…	ឧបករណ៍ទិន្នន័យ…
 Data\nSources	ប្រភព\nទិន្នន័យ
 Data Cubes	គូបទិន្នន័យ
 Data Cubes…	គូបទិន្នន័យ…
@@ -491,6 +525,7 @@ Dates	កាលបរិច្ឆេទ
 Dec	ធ្នូ
 Decimal	ចំនួនទសភាគ
 decimal degrees	ដឺក្រេទសភាគ
+decimals	ខ្ទង់ទសភាគ
 Dec–Feb	ធ្នូ–កុម្ភៈ
 Deep Learning	ការរៀនស៊ីជម្រៅ
 Deep Learning\nTools	ឧបករណ៍\nរៀនស៊ីជម្រៅ
@@ -511,7 +546,9 @@ Delete Field	លុបវាល
 Delete selected rows	លុបជួរដែលបានជ្រើស
 Delete this signature	លុបហត្ថលេខានេះ
 Delete {n} Selected Features	លុបធាតុ {n} ដែលបានជ្រើស
+Deletes the second and later copies; Undo brings them back.	លុបច្បាប់ចម្លងទីពីរ និងបន្ទាប់ៗ ហើយ មិនធ្វើវិញ នាំវាត្រឡប់មកវិញ។
 Delimited Text…	អត្ថបទមានសញ្ញាបំបែក…
+Delimiter	សញ្ញាបំបែក
 Dendrogram	ដេនដ្រូក្រាម
 Dense vegetation (NDVI > 0.6)	រុក្ខជាតិក្រាស់ (NDVI > 0.6)
 Density	ដង់ស៊ីតេ
@@ -526,6 +563,8 @@ Diagnostic\nMonitor	ម៉ូនីទ័រ\nវិនិច្ឆ័យ
 Diagnostic Monitor	ម៉ូនីទ័រវិនិច្ឆ័យ
 Diagnostics	ការវិនិច្ឆ័យ
 Diagram	ដ្យាក្រាម
+Difference from the row above	ភាពខុសគ្នាពីជួរខាងលើ
+Digits only	តែលេខ
 Directions	ទិសដៅ
 Directions (Google Maps)	ផ្លូវទៅ (Google Maps)
 Directions From Here	ទិសដៅពីទីនេះ
@@ -539,6 +578,7 @@ Dissolve	រំលាយ
 Distance	ចម្ងាយ
 Distribution	ការបែងចែក
 Do the villages' populations add up to each province's?	តើប្រជាជននៃភូមិបូកគ្នាស្មើនឹងប្រជាជនរបស់ខេត្តនីមួយៗទេ?
+does not equal	មិនស្មើ
 Domains	ដែន
 Don't Save	កុំរក្សាទុក
 Dotted	ចុចៗ
@@ -562,13 +602,16 @@ Drawn on the page and in every export	គូរលើទំព័រ និង�
 Drone	ដ្រូន
 Drop this field	ដកវាលនេះចេញ
 Duplicate	ចម្លងស្ទួន
+Duplicates	ស្ទួន
 Dynamic\nText	អត្ថបទ\nថាមវន្ត
 Dynamic Picture	រូបភាពថាមវន្ត
 e.g. 0, 255, -9999	ឧ. 0, 255, -9999
 Each adds a layer: green is plants (NDVI), blue is water (NDWI, MNDWI), red is buildings (NDBI).	នីមួយៗបន្ថែមស្រទាប់មួយ៖ បៃតងគឺរុក្ខជាតិ (NDVI) ខៀវគឺទឹក (NDWI, MNDWI) ក្រហមគឺអគារ (NDBI)។
+Each change is one step: Undo (Ctrl+Z) takes it back. With rows selected, column changes reach only them.	ការផ្លាស់ប្ដូរនីមួយៗជាមួយជំហាន៖ មិនធ្វើវិញ (Ctrl+Z) ដកវាវិញ។ ពេលមានជួរបានជ្រើស ការផ្លាស់ប្ដូរជួរឈរប៉ះតែជួរទាំងនោះ។
 Each city's country	ប្រទេសនៃទីក្រុងនីមួយៗ
 Each class of the training polygons (Supervised: training data) is saved with its mean and spread in every feature; its Level 1 class is read from its name	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល ត្រូវបានរក្សាទុកជាមួយមធ្យម និងការប្រែប្រួលក្នុងគ្រប់លក្ខណៈ ថ្នាក់កម្រិត ១ អានពីឈ្មោះ
 Each class of the training polygons (Supervised: training data) is saved with its mean spectrum	ថ្នាក់នីមួយៗនៃពហុកោណបណ្ដុះបណ្ដាល (មានការត្រួតពិនិត្យ៖ ទិន្នន័យបណ្ដុះបណ្ដាល) ត្រូវបានរក្សាទុកជាមួយវិសាលគមមធ្យម
+Each empty cell takes the value above it.	ក្រឡាទទេនីមួយៗយកតម្លៃខាងលើវា។
 Each exercise asks a question of the data. Tap Open Tool: its form opens filled in, ready to run.	លំហាត់នីមួយៗសួរសំណួរមួយពីទិន្នន័យ។ ចុច បើកឧបករណ៍៖ ទម្រង់របស់វាបើកដោយបំពេញរួច ត្រៀមដំណើរការ។
 Each feature's difference counted in its spread within a class (from the training pixels, else typical): reflectance, dB and indices weigh alike	ភាពខុសគ្នានៃលក្ខណៈនីមួយៗ គិតជាការប្រែប្រួលក្នុងថ្នាក់ (ពីភីកសែលបណ្ដុះបណ្ដាល បើគ្មានទេ តម្លៃធម្មតា)៖ ការឆ្លុះ dB និងសន្ទស្សន៍ មានទម្ងន់ស្មើគ្នា
 Each index's and radar band's maximum, minimum, mean, amplitude, standard deviation and 20th and 80th percentiles through the year	អតិបរមា អប្បបរមា មធ្យម ទំហំប្រែប្រួល គម្លាតស្តង់ដារ និងភាគរយទី ២០ និង ៨០ នៃសន្ទស្សន៍ និងបណ្ដុំរលករ៉ាដានីមួយៗ ពេញមួយឆ្នាំ
@@ -601,6 +644,7 @@ Elevation and slope	រយៈកម្ពស់ និងជម្រាល
 Elevation Here	រយៈកម្ពស់នៅទីនេះ
 Elevation, slope, land surface temperature, Satellite Embedding axes	រយៈកម្ពស់ ជម្រាល សីតុណ្ហភាពផ្ទៃដី អ័ក្ស Satellite Embedding
 Ellipse	រាងពងក្រពើ
+Else if	បើមិនដូច្នោះទេ បើ
 Empty	ទទេ
 Enable Lighting	បើកពន្លឺ
 Enabled	បានបើក
@@ -608,6 +652,8 @@ Enhancement	ការធ្វើឲ្យប្រសើរ
 Enough to classify: 4 Classify.	គ្រប់គ្រាន់ដើម្បីចាត់ថ្នាក់៖ ៤ ចាត់ថ្នាក់។
 Environments	បរិស្ថាន
 Equal interval	ចន្លោះស្មើគ្នា
+Equal-interval class	ថ្នាក់គម្លាតស្មើ
+equals	ស្មើ
 Erase	លុបចេញ
 Error Inspector (validate)	អ្នកត្រួតពិនិត្យកំហុស (ផ្ទៀងផ្ទាត់)
 ESA WorldCover 2021 (10 m) and each class's area.	ESA WorldCover 2021 (10 ម) និងផ្ទៃនៃថ្នាក់នីមួយៗ។
@@ -642,6 +688,8 @@ Export To 3D	នាំចេញជា 3D
 Expression	កន្សោម
 Extent	វិសាលភាព
 Extent Indicator	សូចនាករវិសាលភាព
+Extract	ដកស្រង់
+Extract into a New Column	ដកស្រង់ទៅជួរឈរថ្មី
 Extrusion	ការលើកកម្ពស់
 Face Culling	ការលាក់ផ្ទៃ
 Faces	ផ្ទៃ
@@ -673,16 +721,22 @@ File name	ឈ្មោះឯកសារ
 file path	ផ្លូវឯកសារ
 Fill	បំពេញ
 Fill colour	ពណ៌បំពេញ
+Fill Down	បំពេញចុះក្រោម
+Fill empty cells with a value	បំពេញក្រឡាទទេដោយតម្លៃមួយ
+Fill Up	បំពេញឡើងលើ
 Fills a field with an expression for every feature, or only the selected ones.	បំពេញវាលមួយដោយកន្សោម សម្រាប់ធាតុទាំងអស់ ឬតែធាតុដែលបានជ្រើស។
 Film grain	គ្រាប់ខ្សែភាពយន្ត
 Filter layers	ត្រងស្រទាប់
 Filter rows…	ត្រងជួរ…
+Find	រក
 Find Any Tool	ស្វែងរកឧបករណ៍ណាមួយ
 Find Tools	ស្វែងរកឧបករណ៍
 Finding the position… (allow it when the browser asks)	កំពុងស្វែងរកទីតាំង… (អនុញ្ញាតនៅពេលកម្មវិធីរុករកសួរ)
 Finish the Area	បញ្ចប់ផ្ទៃ
 Finish the Line	បញ្ចប់ខ្សែ
 Finished: {tool}	បានបញ្ចប់៖ {tool}
+First	ដំបូង
+First characters	តួអក្សរដំបូង
 First make a class map in the RS lab (4 Classify), or with Land cover in GEE downloaded as a GeoTIFF.	ជាមុនសិន បង្កើតផែនទីថ្នាក់ក្នុងមេរៀន RS (៤ ចាត់ថ្នាក់) ឬជាមួយ គម្របដី ក្នុង GEE ដែលទាញយកជា GeoTIFF។
 First-Person	ទស្សនៈផ្ទាល់ខ្លួន
 First-Person Navigation	ការរុករកទស្សនៈផ្ទាល់ខ្លួន
@@ -690,6 +744,7 @@ Fit All Layers	សមនឹងស្រទាប់ទាំងអស់
 Fit onto the first	ផ្គុំលើប្រភពទីមួយ
 Fits this cloud onto the first source (point-to-plane ICP): for a SLAM walk or a drive placed only roughly	ផ្គុំពពកនេះលើប្រភពទីមួយ (ICP ចំណុចទៅប្លង់)៖ សម្រាប់ការដើរ SLAM ឬការបើកបរដែលដាក់ទីតាំងប្រហាក់ប្រហែល
 Fixed	ថេរ
+Flag Occurrences	សម្គាល់លំដាប់កើតឡើង
 Flip Line	ត្រឡប់ទិសបន្ទាត់
 Flood map (radar)	ផែនទីទឹកជំនន់ (រ៉ាដា)
 Flooded	លិចទឹក
@@ -720,6 +775,7 @@ From symbol	ពីនិមិត្តសញ្ញា
 from the files	ពីឯកសារ
 from the name	តាមឈ្មោះ
 From URL…	ពី URL…
+from: 	ពី៖ 
 Full Extent	វិសាលភាពពេញ
 Full size	ទំហំពេញ
 Function	មុខងារ
@@ -766,9 +822,13 @@ Ground elevation: {m} m	រយៈកម្ពស់ដី៖ {m} ម
 Ground, road, curb, manhole, building, vegetation and pole by their shape and height	ដី ផ្លូវ គែមផ្លូវ រន្ធលូ អគារ រុក្ខជាតិ និងបង្គោល តាមរាង និងកម្ពស់
 Ground\nTo Grid	ដី\nទៅក្រឡា
 Group	ក្រុម
+Group By	ដាក់ជាក្រុមតាម
+Group by	ដាក់ជាក្រុមតាម
+Group statistic (as SUMIF, AVERAGEIF)	ស្ថិតិក្រុម (ដូច SUMIF, AVERAGEIF)
 Group the Pixels	ដាក់ភីកសែលជាក្រុម
 Grouped barplot	ក្រាហ្វិករបារជាក្រុម
 Groups	ក្រុម
+Groups down and across, as a spreadsheet's pivot table: the Pivot Table tool.	ក្រុមចុះក្រោម និងទៅទទឹង ដូច pivot table នៃសៀវភៅបញ្ជី៖ ឧបករណ៍ Pivot Table។
 Halo	រង្វង់ព័ទ្ធអក្សរ
 Hansen forest in 2000 and the area lost each year since, as a chart.	ព្រៃឈើ Hansen ឆ្នាំ ២០០០ និងផ្ទៃដែលបាត់បង់ជារៀងរាល់ឆ្នាំ ជាក្រាហ្វិក។
 Hash marks	សញ្ញាគូស
@@ -817,6 +877,8 @@ Hydraulics (HEC-RAS)	ធារាសាស្ត្រ (HEC-RAS)
 Identify	កំណត់អត្តសញ្ញាណ
 Idle	ទំនេរ
 IDW\nInterpolation	ការប៉ាន់ស្មាន\nIDW
+If	បើ
+Ignore case and spaces at the ends	មិនគិតអក្សរធំតូច និងដកឃ្លានៅចុង
 Illumination	ការបំភ្លឺ
 Image Analysis	ការវិភាគរូបភាព
 Image Classification	ចំណាត់ថ្នាក់រូបភាព
@@ -874,6 +936,12 @@ Invalid: {error}	មិនត្រឹមត្រូវ៖ {error}
 Invert Color Ramp	បញ្ច្រាសជម្រាលពណ៌
 Invert color scheme	បញ្ច្រាសគម្រោងពណ៌
 Invert the selection.	បញ្ច្រាសការជ្រើសរើស។
+is at least	យ៉ាងតិច
+is at most	យ៉ាងច្រើន
+is empty	ទទេ
+is greater than	ធំជាង
+is less than	តូចជាង
+is not empty	មិនទទេ
 It has no code: nothing in it runs.	វាគ្មានកូដទេ៖ គ្មានអ្វីនៅក្នុងវាដំណើរការឡើយ។
 It runs: {program}	វាដំណើរការ៖ {program}
 Item Pop-ups	ផ្ទាំងលេចព័ត៌មាន
@@ -892,6 +960,7 @@ Kept: {where}	រក្សាទុកនៅ៖ {where}
 Keyboard\nShortcuts	ផ្លូវកាត់\nក្ដារចុច
 Keyboard Shortcuts	ផ្លូវកាត់ក្ដារចុច
 Keyboard shortcuts.	ផ្លូវកាត់ក្ដារចុច។
+Khmer digits to 0-9	លេខខ្មែរទៅ 0-9
 Kilometers	គីឡូម៉ែត្រ
 Kind	ប្រភេទ
 km	គ.ម
@@ -919,6 +988,8 @@ Large clouds are worked a tile at a time on every core	ពពកធំៗត្�
 LAS, LAZ, E57, PLY, XYZ, PTS, CSV or TXT	LAS, LAZ, E57, PLY, XYZ, PTS, CSV ឬ TXT
 Lasso	ខ្សែរង្វិល
 Lasso (draw)	ខ្សែរង្វិល (គូរ)
+Last	ចុងក្រោយ
+Last characters	តួអក្សរចុងក្រោយ
 Last map render time	ពេលគូរផែនទីចុងក្រោយ
 Last Project	គម្រោងចុងក្រោយ
 Latitude	រយៈទទឹង
@@ -971,6 +1042,7 @@ Linked	ភ្ជាប់
 List by data source	រៀបតាមប្រភពទិន្នន័យ
 List by drawing order	រៀបតាមលំដាប់គូរ
 List by selection	រៀបតាមការជ្រើសរើស
+List the distinct values	រាយតម្លៃខុសៗគ្នា
 Lit	មានពន្លឺ
 Literacy rate (%)	អត្រាអក្ខរកម្ម (%)
 Load a province in 1 Data first (with its villages and the theme the workflow needs). Each runs the tools named, then maps the result.	ផ្ទុកខេត្តមួយក្នុង ១ ទិន្នន័យ ជាមុនសិន (ជាមួយភូមិ និងប្រធានបទដែលដំណើរការត្រូវការ)។ នីមួយៗដំណើរការឧបករណ៍ដែលបានរៀបរាប់ រួចធ្វើផែនទីលទ្ធផល។
@@ -998,6 +1070,7 @@ Longitude	រយៈបណ្ដោយ
 Look at T_LIT15 with Statistics of a field, then map the districts in 5 Symbols (graduated colours).	មើល T_LIT15 ដោយស្ថិតិនៃវាល រួចធ្វើផែនទីស្រុកនៅក្នុង ៥ និមិត្តសញ្ញា (ពណ៌តាមថ្នាក់)។
 Look for this class	រកថ្នាក់នេះ
 Lost 2001-2023	បាត់បង់ ២០០១-២០២៣
+lower case	អក្សរតូចទាំងអស់
 Lower Priority	បន្ថយអាទិភាព
 Lowest	ទាបបំផុត
 Lowest {lo}, highest {hi} {unit}	ទាបបំផុត {lo} ខ្ពស់បំផុត {hi} {unit}
@@ -1007,6 +1080,8 @@ Major Lakes	បឹងធំៗ
 Major Rivers	ទន្លេធំៗ
 Make a density surface of the cities.	បង្កើតផ្ទៃដង់ស៊ីតេនៃទីក្រុង។
 Make one in 8 Layout.	បង្កើតមួយក្នុង ៨ ប្លង់ផែនទី។
+Make the Grouped Table	បង្កើតតារាងជាក្រុម
+Make the Unpivoted Table	បង្កើតតារាង Unpivot
 Make Validation Points	បង្កើតចំណុចផ្ទៀងផ្ទាត់
 Manage Bookmarks	គ្រប់គ្រងចំណាំ
 Manage Edits	គ្រប់គ្រងការកែ
@@ -1046,6 +1121,8 @@ Marks	សញ្ញា
 Marks for	សញ្ញាសម្រាប់
 Mar–May	មីនា–ឧសភា
 Masking	ការបិទបាំង
+Match case	ត្រូវអក្សរធំតូច
+Match the whole cell	ត្រូវក្រឡាទាំងមូល
 Max	អតិបរមា
 Max %	អតិបរមា %
 May	ឧសភា
@@ -1064,6 +1141,8 @@ Measurement units	ឯកតារង្វាស់
 Measurements so far.	ការវាស់រហូតមកដល់ពេលនេះ។
 Mensuration	ការវាស់វែង
 Merge	បញ្ចូលគ្នា
+Merge Columns	បញ្ចូលជួរឈរ
+Merge into a New Column	បញ្ចូលទៅជួរឈរថ្មី
 Meters	ម៉ែត្រ
 Method	វិធីសាស្ត្រ
 Metric	ខ្នាតម៉ែត្រ
@@ -1106,9 +1185,12 @@ Move, Rotate, Scale…	ផ្លាស់ទី បង្វិល ប្ដូ�
 Moves and zooms with the other views.	រំកិល និងពង្រីកបង្រួមជាមួយទិដ្ឋភាពផ្សេងទៀត។
 Moves with the other views at its own scale.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត តាមមាត្រដ្ឋានរបស់វាផ្ទាល់។
 Moves with the other views, zoomed out, showing the active map's extent.	រំកិលជាមួយទិដ្ឋភាពផ្សេងទៀត ដោយបង្រួម ហើយបង្ហាញវិសាលភាពនៃផែនទីសកម្ម។
+Multiply by	គុណនឹង
 My position	ទីតាំងរបស់ខ្ញុំ
 Name	ឈ្មោះ
 Name (e.g. school, rice field, well)	ឈ្មោះ (ឧ. សាលារៀន វាលស្រែ អណ្ដូង)
+Name column	ជួរឈរឈ្មោះ
+named for you	ដាក់ឈ្មោះឲ្យ
 Natural breaks	ការបែងចែកធម្មជាតិ
 Natural Earth; OpenStreetMap	Natural Earth; OpenStreetMap
 Navigate	រុករក
@@ -1128,8 +1210,12 @@ Neon City, Tilted to 3D	ទីក្រុងនីអុង ផ្អៀងជ�
 Neon Gold Contours	ខ្សែវណ្ឌវង្កមាសនីអុង
 Network Analysis	ការវិភាគបណ្ដាញ
 New	ថ្មី
+New column	ជួរឈរថ្មី
+New field {name}	វាលថ្មី {name}
 New field's name, as density	ឈ្មោះវាលថ្មី ឧ. density
+New fields: {fields}	វាលថ្មី៖ {fields}
 new scale, e.g. 50000	មាត្រដ្ឋានថ្មី ឧ. 50000
+New table {name}: {n} rows	តារាងថ្មី {name}៖ {n} ជួរ
 New\nLayout	ប្លង់\nថ្មី
 New\nMap	ផែនទី\nថ្មី
 New\nNotebook	សៀវភៅកត់ត្រា\nថ្មី
@@ -1200,6 +1286,9 @@ Nov	វិច្ឆិកា
 Now	ឥឡូវ
 Number field	វាលលេខ
 Oct	តុលា
+of	នៃ
+Of the number field	នៃវាលលេខ
+Of the selected rows, in the current cell's column	នៃជួរដែលបានជ្រើស ក្នុងជួរឈរនៃក្រឡាបច្ចុប្បន្ន
 Off	បិទ
 Offline	ក្រៅបណ្ដាញ
 Offset	គម្លាត
@@ -1209,6 +1298,7 @@ On a phone, the tile basemaps (Esri, OpenStreetMap) move fastest; the KHGIS map 
 one date	កាលបរិច្ឆេទមួយ
 One map	ផែនទីមួយ
 One point a cube of this size (0 keeps every point)	មួយចំណុចក្នុងគូបទំហំនេះ (0 រក្សាគ្រប់ចំណុច)
+Only the selected rows	តែជួរដែលបានជ្រើស
 Only the {n} selected features are calculated.	គណនាតែធាតុ {n} ដែលបានជ្រើសប៉ុណ្ណោះ។
 Opacity	ភាពស្រអាប់
 Open	បើក
@@ -1230,6 +1320,7 @@ Or	ឬ
 Or run, for Claude Code or Codex:	ឬដំណើរការ សម្រាប់ Claude Code ឬ Codex៖
 Or several	ឬច្រើន
 Ortho Mapping	ការធ្វើផែនទីអ័រតូ
+Otherwise	បើមិនដូច្នោះ
 Out Beyond	ក្រៅហួស
 Outdent	ថយបន្ទាត់
 Outline	គែមព័ទ្ធ
@@ -1264,6 +1355,7 @@ Paste Layers	បិទភ្ជាប់ស្រទាប់
 Pause	ផ្អាក
 PDF Report	របាយការណ៍ PDF
 People in protected areas	ប្រជាជនក្នុងតំបន់ការពារ
+Percentage of total	ភាគរយនៃសរុប
 Performance	ដំណើរការ
 Perimeter (km)	បរិមាត្រ (គ.ម)
 Permanent water bodies	ផ្ទៃទឹកអចិន្ត្រៃយ៍
@@ -1275,6 +1367,7 @@ Pie	ចំណិត
 Pie chart	ក្រាហ្វិកនំ
 Pie Chart	គំនូសតាងចំណិត
 Pitch	ការផ្អៀង
+Pivot Table…	Pivot Table…
 Pixel Editor	កម្មវិធីកែភីកសែល
 Pixel type	ប្រភេទភីកសែល
 Place	ទីកន្លែង
@@ -1322,6 +1415,7 @@ Prepare	រៀបចំ
 Preparing its Python environment…	កំពុងរៀបចំបរិស្ថាន Python…
 Presentation	បទបង្ហាញ
 Presentation Pane	ផ្ទាំងបទបង្ហាញ
+Preview of the first rows	មើលជាមុនជួរដំបូងៗ
 Previous	មុន
 Previous Page	ទំព័រមុន
 Primary\nSymbology	និមិត្តសញ្ញា\nចម្បង
@@ -1336,6 +1430,7 @@ Project	គម្រោង
 Project\nPackage	កញ្ចប់\nគម្រោង
 Project Template	គំរូគម្រោង
 Projection	ចំណោល
+Proper Case	អក្សរធំដើមពាក្យ
 Properties	លក្ខណសម្បត្តិ
 Proportional	សមាមាត្រ
 Proportional Symbols	និមិត្តសញ្ញាតាមសមាមាត្រ
@@ -1354,6 +1449,7 @@ Python environment not prepared	បរិស្ថាន Python មិនទា�
 Python environment ready	បរិស្ថាន Python រួចរាល់
 Python script	ស្គ្រីប Python
 QGIS Project…	គម្រោង QGIS…
+Quantile class	ថ្នាក់ quantile
 Quick Map Layout	ប្លង់ផែនទីរហ័ស
 Quick\nAccess	ការចូល\nរហ័ស
 Quick actions	សកម្មភាពរហ័ស
@@ -1366,6 +1462,8 @@ Rainfall	ទឹកភ្លៀង
 Raise Points as 3D Spikes (Active Layer)	លើកចំណុចជាបង្គោល 3D (ស្រទាប់សកម្ម)
 Raise Priority	បង្កើនអាទិភាព
 Range	ជួរ
+Rank	ចំណាត់ថ្នាក់
+Rank 1 is the smallest	ចំណាត់ថ្នាក់ ១ ជាតូចបំផុត
 Ranking	ចំណាត់ថ្នាក់
 Raster	រ៉ាស្ទ័រ
 Raster\nAnalysis	វិភាគ\nរ៉ាស្ទ័រ
@@ -1409,6 +1507,7 @@ Reload	ផ្ទុកឡើងវិញ
 Reload Themes	ផ្ទុកស្បែកឡើងវិញ
 Remove	ដកចេញ
 Remove All	ដកចេញទាំងអស់
+Remove Duplicates	លុបស្ទួន
 Remove from Favourites	ដកចេញពីចំណូលចិត្ត
 Remove From Group	ដកចេញពីក្រុម
 Remove this source	ដកប្រភពនេះចេញ
@@ -1420,6 +1519,8 @@ Rename…	ប្ដូរឈ្មោះ…
 Rendering	ការគូរ
 Repair\nSource	ជួសជុល\nប្រភព
 Repair Data Source…	ជួសជុលប្រភពទិន្នន័យ…
+Replace values	ជំនួសតម្លៃ
+Replace with	ជំនួសដោយ
 Report	របាយការណ៍
 Report Pane	ផ្ទាំងរបាយការណ៍
 Report Section	ផ្នែករបាយការណ៍
@@ -1440,7 +1541,9 @@ Ridgeline	ខ្សែជួរភ្នំ
 Roads	ផ្លូវ
 Rotate 90°	បង្វិល 90°
 Rotation	ការបង្វិល
+Row number	លេខជួរ
 Row {row}, field {field}:	ជួរ {row} វាល {field}៖
+Rows that repeat an earlier row in the columns ticked (none ticked: every column).	ជួរដែលដដែលនឹងជួរមុន ក្នុងជួរឈរដែលបានធីក (មិនធីក៖ គ្រប់ជួរឈរ)។
 RS	RS
 RS Lab	RS Lab
 Rulers	បន្ទាត់វាស់
@@ -1449,6 +1552,7 @@ Run a lab first: its code shows here, with your area and dates in it.	ដំណ�
 Run All Steps	ដំណើរការជំហានទាំងអស់
 Run Point Cloud Studio	ដំណើរការស្ទូឌីយោពពកចំណុច
 Run {name}	ដំណើរការ {name}
+Running total	សរុបបន្តបន្ទាប់
 Running…	កំពុងដំណើរការ…
 KHGIS didn't close properly last time, so it started with the World Atlas instead of your start-up project. Open the project from the Project menu when you're ready.	KHGIS មិនបានបិទត្រឹមត្រូវកាលពីលើកមុន ដូច្នេះវាបានចាប់ផ្ដើមជាមួយអាត្លាសពិភពលោក ជំនួសគម្រោងចាប់ផ្ដើមរបស់អ្នក។ សូមបើកគម្រោងពីម៉ឺនុយគម្រោង នៅពេលអ្នករួចរាល់។
 KHGIS plugin	កម្មវិធីបន្ថែម KHGIS
@@ -1490,6 +1594,7 @@ Scale bar	របារមាត្រដ្ឋាន
 Scale\nBar	របារ\nមាត្រដ្ឋាន
 Scale ×2	ទំហំ ×2
 Scale ×½	ទំហំ ×½
+Scaled 0 to 1	ធ្វើមាត្រដ្ឋាន 0 ដល់ 1
 Scaled by sum	ប្ដូរទំហំតាមផលបូក
 Scatter	ចំណុចរាយ
 Scene	ទិដ្ឋភាព
@@ -1512,6 +1617,7 @@ Select All	ជ្រើសទាំងអស់
 Select by attributes	ជ្រើសតាមលក្ខណៈ
 Select By\nAttributes	ជ្រើសតាម\nលក្ខណៈ
 Select By\nLocation	ជ្រើសតាម\nទីតាំង
+Select Duplicates	ជ្រើសស្ទួន
 Select every feature.	ជ្រើសធាតុទាំងអស់។
 Select None	មិនជ្រើសអ្វីទាំងអស់
 Select options	ជម្រើសនៃការជ្រើសរើស
@@ -1526,6 +1632,7 @@ Sentinel-1 radar before and during a flood: the flooded area, through clouds.	�
 Sentinel-2 Explorer…	កម្មវិធីរុករក Sentinel-2…
 Sentinel-2 image	រូបភាព Sentinel-2
 Sep	កញ្ញា
+Separator	សញ្ញាខណ្ឌ
 Sepia	ពណ៌ត្នោតចាស់
 Set	កំណត់
 Set Filter	កំណត់តម្រង
@@ -1590,6 +1697,7 @@ Source coordinate system	ប្រព័ន្ធកូអរដោនេប្�
 Sources	ប្រភព
 Sources: boundaries from geoBoundaries and features from OpenStreetMap (© OpenStreetMap contributors, ODbL); elevation from the Terrain Tiles of AWS open data (Mapzen; SRTM and others).	ប្រភព៖ ព្រំដែនពី geoBoundaries និងធាតុពី OpenStreetMap (© អ្នករួមចំណែក OpenStreetMap, ODbL); រយៈកម្ពស់ពី Terrain Tiles នៃទិន្នន័យបើកចំហ AWS (Mapzen; SRTM និងផ្សេងៗ)។
 South	ត្បូង
+space	ដកឃ្លា
 Spectral Analysis	ការវិភាគវិសាលគម
 spectral angle	មុំវិសាលគម
 Spectral angle (SAM)	មុំវិសាលគម (SAM)
@@ -1599,6 +1707,9 @@ Spectral indices	សន្ទស្សន៍វិសាលគម
 Spectral library (no training)	បណ្ណាល័យវិសាលគម (គ្មានបណ្ដុះបណ្ដាល)
 Speed Display	បង្ហាញល្បឿន
 Spider / Radar	ពីងពាង / រ៉ាដា
+Split & Merge	បំបែក និងបញ្ចូល
+Split Column	បំបែកជួរឈរ
+Split into New Columns	បំបែកទៅជួរឈរថ្មី
 Split the widest class	បំបែកថ្នាក់ធំបំផុត
 SQL	SQL
 SQL Pane	ផ្ទាំង SQL
@@ -1695,6 +1806,9 @@ Terrain model cell	ក្រឡាម៉ូដែលដី
 Terrestrial	ស្កេនលើដី
 Test	សាកល្បង
 Text	អត្ថបទ
+Text after a delimiter	អត្ថបទក្រោយសញ្ញាបំបែក
+Text before a delimiter	អត្ថបទមុនសញ្ញាបំបែក
+Text between delimiters	អត្ថបទរវាងសញ្ញាបំបែក
 Text Symbol	និមិត្តសញ្ញាអត្ថបទ
 Texts	អត្ថបទ
 The active layer's attributes, as the R Graph Gallery draws them.	លក្ខណៈនៃស្រទាប់សកម្ម ដូចដែល R Graph Gallery គូរ។
@@ -1709,6 +1823,7 @@ The coordinates are copied.	កូអរដោនេត្រូវបានច�
 The cross isn't on the Earth: move the map.	សញ្ញាបូកមិននៅលើផែនដីទេ៖ សូមរំកិលផែនទី។
 The data's sources	ប្រភពទិន្នន័យ
 The elevation service didn't answer: check the internet connection.	សេវារយៈកម្ពស់មិនបានឆ្លើយតប៖ ពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត។
+The first number (as a decimal field)	លេខដំបូង (ជាវាលទសភាគ)
 The first {shown} of {n} rows.	ជួរ {shown} ដំបូង ក្នុងចំណោម {n}។
 The GEE bridge is older than this lab: run its deploy command again (packaging/gee-bridge/README.md) to add the GEE Lab's recipes.	ស្ពាន GEE ចាស់ជាងមេរៀននេះ៖ ដំណើរការពាក្យបញ្ជាដាក់ឱ្យប្រើម្ដងទៀត (packaging/gee-bridge/README.md) ដើម្បីបន្ថែមមេរៀន GEE។
 The ground filter sees through buildings up to this wide	តម្រងដីមើលឆ្លងកាត់អគារដែលទូលាយរហូតដល់ប៉ុណ្ណេះ
@@ -1732,10 +1847,12 @@ The start-up project {path} didn't open: {error}	គម្រោងចាប់�
 The start-up project {path} isn't a KHGIS project file.	គម្រោងចាប់ផ្ដើម {path} មិនមែនជាឯកសារគម្រោង KHGIS ទេ។
 The starters are typical values. Signatures from your own image fit it far better (and keep how much each class varies), and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន (ហើយរក្សាកម្រិតប្រែប្រួលនៃថ្នាក់នីមួយៗ) ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
 The starters are typical values. Signatures from your own image fit it far better, and are kept for the next image.	តម្លៃចាប់ផ្ដើម ជាតម្លៃធម្មតា។ ហត្ថលេខាពីរូបភាពផ្ទាល់របស់អ្នក ត្រូវនឹងវាជាងច្រើន ហើយត្រូវបានរក្សាទុកសម្រាប់រូបភាពបន្ទាប់។
+The values are numbers	តម្លៃជាលេខ
 The views move and zoom together	ទិដ្ឋភាពរំកិល និងពង្រីកបង្រួមជាមួយគ្នា
 The whole page: click or drag to look at another part	ទំព័រទាំងមូល៖ ចុច ឬអូស ដើម្បីមើលផ្នែកផ្សេង
 The World Atlas sample (Countries, Cities, Rivers, Lakes) is on the map to practise on. Or load a province of Cambodia:	គំរូអាត្លាសពិភពលោក (Countries, Cities, Rivers, Lakes) នៅលើផែនទីសម្រាប់ហាត់។ ឬផ្ទុកខេត្តមួយនៃកម្ពុជា៖
 Theme	ស្បែក
+then	នោះ
 Thermal	កម្ដៅ
 These exercises use the World Atlas layers (Countries, Cities, Rivers, Lakes).	លំហាត់ទាំងនេះប្រើស្រទាប់អាត្លាសពិភពលោក (Countries, Cities, Rivers, Lakes)។
 Thin to	ស្រាវឱ្យនៅ
@@ -1787,12 +1904,15 @@ Transparency	ភាពថ្លា
 Tree cover	គម្របដើមឈើ
 Treemap	ផែនទីដើមឈើ
 Trend Analysis	ការវិភាគនិន្នាការ
+Trim	កាត់ដកឃ្លា
+Trim spaces at the ends	កាត់ដកឃ្លានៅចុងទាំងពីរ
 Try a Sample Street	សាកល្បងផ្លូវគំរូ
 Trying again…	កំពុងព្យាយាមម្ដងទៀត…
 Turn Labels Off	បិទស្លាក
 Turn labels on in 6 Labels.	បើកស្លាកក្នុង ៦ ស្លាក។
 Turn Off	បិទ
 Turned further, clockwise	បង្វិលបន្ថែម តាមទ្រនិចនាឡិកា
+Turns columns into rows, as Power Query's Unpivot: a column per year becomes a row per year.	ប្ដូរជួរឈរជាជួរដេក ដូច Unpivot របស់ Power Query៖ មួយជួរឈរក្នុងមួយឆ្នាំ ក្លាយជាមួយជួរដេកក្នុងមួយឆ្នាំ។
 Two, one above the other	ពីរ មួយលើមួយក្រោម
 Two, side by side	ពីរ ទន្ទឹមគ្នា
 Type	ប្រភេទ
@@ -1813,6 +1933,7 @@ Uninstalled {id}.	បានលុប {id}។
 Unique Values	តម្លៃមិនដូចគ្នា
 United States	សហរដ្ឋអាមេរិក
 Unlink all views	ផ្ដាច់ទិដ្ឋភាពទាំងអស់
+Unpivot	Unpivot
 Unsupervised	មិនមានការត្រួតពិនិត្យ
 Unsupervised classes (k-means)	ថ្នាក់មិនមានការត្រួតពិនិត្យ (k-means)
 Untitled	គ្មានចំណងជើង
@@ -1821,6 +1942,7 @@ Up to four maps that move together: the image, NDVI, MNDWI and the class map. Tu
 Update	ធ្វើបច្ចុប្បន្នភាព
 Update to {version}	ធ្វើបច្ចុប្បន្នភាពទៅ {version}
 Updates:	ការធ្វើបច្ចុប្បន្នភាព៖
+UPPER CASE	អក្សរធំទាំងអស់
 Urban population (%)	ប្រជាជនទីក្រុង (%)
 Use	ប្រើ
 Use a Single Stroke	ប្រើខ្សែតែមួយ
@@ -1833,6 +1955,7 @@ USGS Quad 3D (low sun, long shadows)	ផែនទី USGS បែប 3D (ព្�
 USGS Quad 3D (pale sheet, floating map)	ផែនទី USGS បែប 3D (ក្រដាសស្រាល ផែនទីអណ្តែត)
 UTM (metres)	UTM (ម៉ែត្រ)
 Validation points made: go to each one.	បានបង្កើតចំណុចផ្ទៀងផ្ទាត់៖ ទៅចំណុចនីមួយៗ។
+Value column	ជួរឈរតម្លៃ
 Value set	បានកំណត់តម្លៃ
 Vegetation (NDVI)	រុក្ខជាតិ (NDVI)
 Vegetation change	ការប្រែប្រួលរុក្ខជាតិ
@@ -1906,6 +2029,8 @@ With the field	ជាមួយវាល
 With the line	ជាមួយបន្ទាត់
 With Training Areas	ជាមួយតំបន់បណ្ដុះបណ្ដាល
 Withdrawn	បានដកចេញ
+Within groups of	ក្នុងក្រុមនៃ
+Without digits	គ្មានលេខ
 Wordcloud	ពពកពាក្យ
 Work out population density yourself with the field calculator.	គណនាដង់ស៊ីតេប្រជាជនដោយខ្លួនឯង ជាមួយម៉ាស៊ីនគណនាវាល។
 Workflow	លំហូរការងារ
@@ -1930,6 +2055,7 @@ Your own formula	រូបមន្តរបស់អ្នក
 Your skills are kept in the skills folder of the app's settings folder. Shared skills (~/.agents/skills) are off until you turn them on.	ជំនាញរបស់អ្នកត្រូវបានរក្សាទុកក្នុងថត skills នៃថតការកំណត់របស់កម្មវិធី។ ជំនាញចែករំលែក (~/.agents/skills) ត្រូវបានបិទ រហូតដល់អ្នកបើកវា។
 Yours	របស់អ្នក
 Z factor	កត្តា Z
+Z-score	Z-score
 Zonal Statistics	ស្ថិតិតាមតំបន់
 Zoom (drag a box to zoom to it; click to zoom in, Alt-click out)	ពង្រីក (អូសប្រអប់ដើម្បីពង្រីកទៅតំបន់នោះ ចុចដើម្បីពង្រីក Alt-ចុចដើម្បីបង្រួម)
 Zoom about the pointer	ពង្រីកជុំវិញទ្រនិចកណ្ដុរ
@@ -1954,6 +2080,9 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {name} is larger than {mb} MB	{name} ធំជាង {mb} MB
 {name} runs as a program on your computer: it needs the desktop app or rustgis-cli.	{name} ដំណើរការជាកម្មវិធីនៅលើកុំព្យូទ័ររបស់អ្នក៖ វាត្រូវការកម្មវិធីកុំព្យូទ័រ ឬ rustgis-cli។
 {name}: {n} tiles	{name}៖ {n} ផ្ទាំង
+{n} cells changed	បានប្ដូរ {n} ក្រឡា
+{n} duplicate rows in {g} groups	ជួរស្ទួន {n} ក្នុង {g} ក្រុម
+{n} empty cells filled	បានបំពេញ {n} ក្រឡាទទេ
 {n} features compared by {method}	លក្ខណៈ {n} ប្រៀបធៀបដោយ{method}
 {n} features, {f} fields, {kind}	{n} ធាតុ {f} វាល {kind}
 {n} layers	ស្រទាប់ {n}

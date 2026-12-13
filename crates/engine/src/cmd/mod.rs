@@ -81,6 +81,7 @@ pub mod stac;
 pub mod stac_area;
 pub mod stac_bands;
 pub mod table_stats;
+pub mod tabletools;
 pub(crate) mod terrain_blocks;
 pub mod themes;
 pub mod tile_export;
@@ -159,6 +160,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(khgis::commands());
     v.extend(topo::commands());
     v.extend(census::commands());
+    v.extend(tabletools::commands());
     v.extend(geoint::commands());
     v.extend(chart::commands());
     v.extend(pointcloud::commands());

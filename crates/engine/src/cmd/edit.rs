@@ -167,14 +167,14 @@ fn add_point(s: &mut Session, p: &Json) -> CmdResult {
 /// What an edit command changes: a layer, or a standalone table (by its position among the
 /// project's tables).
 #[derive(Clone, Copy)]
-enum Target {
+pub(crate) enum Target {
     Layer(u32),
     Table(usize),
 }
 
 /// The layer (`"layer"`, or the active one) or standalone table (`"table"`) the parameters name.
 /// Naming both is refused.
-fn target(s: &Session, p: &Json) -> Result<Target, String> {
+pub(crate) fn target(s: &Session, p: &Json) -> Result<Target, String> {
     if p.get("table").is_none_or(Json::is_null) {
         return s.layer_id(p).map(Target::Layer);
     }
@@ -194,7 +194,7 @@ fn target(s: &Session, p: &Json) -> Result<Target, String> {
 
 /// A synchronous edit's target. Native scoped callers and notebooks need an owned worker result,
 /// which handlers land before reaching here; an unprepared call must never scan live rows.
-fn write_target(s: &Session, p: &Json) -> Result<Target, String> {
+pub(crate) fn write_target(s: &Session, p: &Json) -> Result<Target, String> {
     let target = target(s, p)?;
     #[cfg(not(target_arch = "wasm32"))]
     if matches!(target, Target::Table(_)) && (!s.policy_user() || s.notebook_running) {
@@ -204,7 +204,7 @@ fn write_target(s: &Session, p: &Json) -> Result<Target, String> {
 }
 
 /// The data of `t`.
-fn data(s: &Session, t: Target) -> Result<&Dataset, String> {
+pub(crate) fn data(s: &Session, t: Target) -> Result<&Dataset, String> {
     match t {
         Target::Layer(id) => s.map().layer(id).map(|l| &l.dataset).ok_or_else(|| "no layer".to_string()),
         Target::Table(i) => s.project.tables.get(i).map(|t| &t.dataset).ok_or_else(|| "no such table".to_string()),
@@ -212,7 +212,7 @@ fn data(s: &Session, t: Target) -> Result<&Dataset, String> {
 }
 
 /// The data of `t`, to edit.
-fn data_mut(s: &mut Session, t: Target) -> Result<&mut Dataset, String> {
+pub(crate) fn data_mut(s: &mut Session, t: Target) -> Result<&mut Dataset, String> {
     match t {
         Target::Layer(id) => s.map_mut().layer_mut(id).map(|l| &mut l.dataset).ok_or_else(|| "no layer".to_string()),
         Target::Table(i) => s.project.tables.get_mut(i).map(|t| &mut t.dataset).ok_or_else(|| "no such table".to_string()),
@@ -227,7 +227,7 @@ fn field_of(s: &Session, t: Target, name: &str) -> Result<usize, String> {
 
 /// A table's rows change only while editing is on, as a layer's features do
 /// ([`super::design::apply`]); its fields, as a layer's, change either way.
-fn editing_on(s: &Session) -> Result<(), String> {
+pub(crate) fn editing_on(s: &Session) -> Result<(), String> {
     if s.map().editing.settings.enabled { Ok(()) } else { Err("editing is turned off (Edit › Edit)".into()) }
 }
 
