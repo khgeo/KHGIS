@@ -1095,10 +1095,10 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             app.map.undo_sketch_point();
         }
         // A corner where the phone is, for walking a field's edge.
-        if let Some((lon, lat, _)) = here(app) {
-            if ui.button(tl!("Add My Position")).clicked() {
-                app.map.push_sketch_point(Coord::new(lon, lat), area_on);
-            }
+        if let Some((lon, lat, _)) = here(app)
+            && ui.button(tl!("Add My Position")).clicked()
+        {
+            app.map.push_sketch_point(Coord::new(lon, lat), area_on);
         }
         let kept = app.map.measurements().len();
         if kept > 0 && ui.button(crate::i18n::fmt("Clear Kept Measurements ({n})", &[("n", &kept.to_string())])).clicked() {
@@ -1211,7 +1211,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
                 );
                 if ui.button(tl!("Add (Lat, Lon)")).clicked() {
                     let [lat, lon] = st.add_ll;
-                    add = Some(Some(Coord::new(lon, lat)).filter(|_| lat != 0.0 || lon != 0.0));
+                    add = Some((lat != 0.0 || lon != 0.0).then_some(Coord::new(lon, lat)));
                 }
             });
         }

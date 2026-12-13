@@ -3720,9 +3720,7 @@ fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response, rect: Rect
                 let screen: Vec<Pos2> = app.map.sketch.iter().filter_map(|c| lonlat_to_screen(app, rect, *c)).collect();
                 let whole = screen.len() == app.map.sketch.len();
                 let closed = tool == Tool::MeasureArea;
-                if whole && screen.iter().any(|s| (*s - p).length() <= 14.0) {
-                    // A tap on a vertex adds nothing: vertices are dragged.
-                } else if let Some(k) = whole.then(|| side_middle_at(&screen, closed, p, 14.0)).flatten() {
+                if let Some(k) = whole.then(|| side_middle_at(&screen, closed, p, 10.0)).flatten() {
                     app.map.sketch.insert(k + 1, c);
                 } else {
                     if app.map.sketch_done {
