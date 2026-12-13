@@ -1049,6 +1049,7 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             (tl!("Area").to_string(), format!("{} m²", thousands(area))),
             (tl!("Hectares").to_string(), format!("{:.4} ha", area / 1e4)),
             (tl!("Square kilometres").to_string(), format!("{:.4} km²", area / 1e6)),
+            (tl!("As on a land title").to_string(), land_title_area(area)),
             (tl!("Perimeter").to_string(), format!("{} m", thousands(perimeter))),
         ]);
     } else if line_on && pts.len() >= 2 {
@@ -1059,6 +1060,9 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             (tl!("Kilometres").to_string(), format!("{:.3} km", m / 1000.0)),
         ]);
     }
+    if let Some(last) = pts.last() {
+        rows.push((tl!("Last point").to_string(), place_text(last[0], last[1])));
+    }
     egui::Grid::new("gps_measure_grid").striped(true).num_columns(2).show(ui, |ui| {
         for (l, v) in &rows {
             ui.label(RichText::new(l).size(13.5));
@@ -1066,6 +1070,16 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
             ui.end_row();
         }
     });
+    if pts.len() > 1 {
+        egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(13.5)).id_salt("gps_measure_points").show(
+            ui,
+            |ui| {
+                for (i, p) in pts.iter().enumerate() {
+                    ui.label(RichText::new(format!("{}. {}", i + 1, place_text(p[0], p[1]))).size(12.5));
+                }
+            },
+        );
+    }
     let enough = if area_on { pts.len() >= 3 } else { pts.len() >= 2 };
     if big(ui, if area_on { tl!("Keep as an Area") } else { tl!("Keep as a Line") }, false, enough) {
         let st = &mut app.ui.phone.gps;
@@ -1073,6 +1087,26 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
         st.vertices = pts.iter().map(|p| (p[0], p[1])).collect();
         finish(app);
         let _ = app.run("tool.set", json!({"tool": if area_on { "measureArea" } else { "measure" }}));
+    }
+}
+
+/// An area as Cambodia's land titles write it: hectares, ares (100 m²) and centiares (m²).
+fn land_title_area(m2: f64) -> String {
+    let m2 = m2.round().max(0.0) as u64;
+    let (ha, rest) = (m2 / 10_000, m2 % 10_000);
+    crate::i18n::fmt(
+        "{ha} ha {a} a {ca} ca",
+        &[("ha", &ha.to_string()), ("a", &(rest / 100).to_string()), ("ca", &(rest % 100).to_string())],
+    )
+}
+
+/// A place as latitude and longitude and its UTM coordinates (zone 48 north for most of
+/// Cambodia).
+fn place_text(lon: f64, lat: f64) -> String {
+    let ll = format!("{:.6}° {}, {:.6}° {}", lat.abs(), if lat >= 0.0 { "N" } else { "S" }, lon.abs(), if lon >= 0.0 { "E" } else { "W" });
+    match rustgis_engine::geom::to_utm(Coord::new(lon, lat)) {
+        Some(u) => format!("{ll}\nUTM {u}"),
+        None => ll,
     }
 }
 
@@ -1270,6 +1304,12 @@ mod tests {
         let k = area.dataset.fields.iter().position(|f| f.name == "area_ha").unwrap();
         let ha = area.dataset.value(0, k).as_f64().unwrap();
         assert!(ha > 50.0 && ha < 70.0, "{ha}");
+    }
+
+    #[test]
+    fn an_area_is_written_as_on_a_land_title() {
+        assert_eq!(land_title_area(12_540.4), "1 ha 25 a 40 ca");
+        assert!(place_text(104.92, 11.56).contains("UTM 48"));
     }
 
     #[test]
