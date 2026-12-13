@@ -126,7 +126,9 @@ pub(crate) fn layer_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
         .take(shown)
         .map(|&r| (r, (0..names.len()).map(|k| ds.value(r, k).to_string().chars().take(28).collect()).collect()))
         .collect();
-    egui::ScrollArea::both().id_salt(("phone_gis_table", &layer)).max_height(240.0).show(ui, |ui| {
+    // At least the headings and about five rows, even low in the panel, where the room left is
+    // small (a scroll area would shrink to its 64-point least there).
+    egui::ScrollArea::both().id_salt(("phone_gis_table", &layer)).min_scrolled_height(200.0).max_height(300.0).show(ui, |ui| {
         egui::Grid::new(("phone_gis_rows", &layer)).striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
             ui.label(RichText::new("#").strong());
             // A heading tapped sorts by it; tapped again, the other way.
