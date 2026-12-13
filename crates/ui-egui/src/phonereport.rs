@@ -388,6 +388,11 @@ pub fn build(app: &mut RustGisApp) -> Result<String, String> {
             let tname = format!("{} {}", tl!("Chart"), i + 1);
             let rows: Vec<Vec<String>> = c.labels.iter().zip(&c.values).map(|(l, v)| vec![l.clone(), format!("{v}")]).collect();
             crate::rstools::add_table(app, &tname, crate::rstools::csv(&["label", "value"], &rows), (104.92, 11.56))?;
+            // A chart reads its table through a map frame: one hidden on the page.
+            let f = app.run("layout.addFrame", json!({"layout": layout, "x": PAGE.0, "y": PAGE.1, "w": 10, "h": 10}))?;
+            if let Some(id) = f["element"].as_u64() {
+                app.run("layout.update", json!({"layout": layout, "element": id, "visible": false}))?;
+            }
             let cx = if it.figures.is_empty() { x0 } else { x0 + half + 6.0 };
             let cw = if it.figures.is_empty() { w } else { half };
             el(

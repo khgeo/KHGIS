@@ -34,6 +34,9 @@ pub struct State {
     pub report: crate::phonereport::State,
     /// The study area's chooser is open in the bar above the labs.
     pub area_open: bool,
+    /// The basemap's tiles being kept for offline use (the browser's answer), and what it said.
+    offline: Option<std::sync::Arc<std::sync::Mutex<Option<Result<usize, String>>>>>,
+    offline_said: Option<(bool, String)>,
     /// The GPS lab asked for the touch interface's Capture sheet (taken by `rustgis-ui-touch`).
     pub open_capture: bool,
     /// Each course's project while another course is open, with its file: switching courses
@@ -221,7 +224,129 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
     if app.ui.phone.area_open {
         crate::rslab::area_choice(app, ui);
         note(ui, tl!("Every lab uses this area: RS Lab's image, GEE's labs, the GPS lab's map, the layouts' titles and the report."));
+        if app.services.cache_tiles.is_some() {
+            offline(app, ui, area.as_ref().ok().map(|a| a.bbox));
+        }
     }
+    if let Some((ok, line)) = &app.ui.phone.offline_said {
+        let t = crate::theme::Tokens::get(ui.ctx());
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(13.0).color(if *ok { t.text_dim } else { t.red }));
+    }
+}
+
+/// Most basemap tiles kept offline at once: some 30 to 60 MB.
+pub(crate) const MAX_OFFLINE_TILES: usize = 3000;
+
+/// A tile's column and row at zoom `z` of a longitude and latitude (Web Mercator).
+pub(crate) fn tile_of(lon: f64, lat: f64, z: u8) -> (u32, u32) {
+    let n = f64::from(1u32 << z.min(22));
+    let lat = lat.clamp(-85.05, 85.05).to_radians();
+    let x = ((lon + 180.0) / 360.0 * n).floor().clamp(0.0, n - 1.0);
+    let y = ((1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * n).floor().clamp(0.0, n - 1.0);
+    (x as u32, y as u32)
+}
+
+/// The addresses of a tile template's tiles over `bbox`, zoom by zoom from 8 while they stay
+/// within `most`: the addresses and the deepest zoom kept. A template with other placeholders
+/// (a quadkey, a token) gives none.
+pub(crate) fn tile_urls(template: &str, subdomain: &str, bbox: [f64; 4], min: u8, max: u8, most: usize) -> (Vec<String>, u8) {
+    let mut urls = Vec::new();
+    let mut deepest = 0;
+    for z in min.max(8)..=max.min(19) {
+        let (x0, y0) = tile_of(bbox[0], bbox[3], z);
+        let (x1, y1) = tile_of(bbox[2], bbox[1], z);
+        let count = (x1 - x0 + 1) as usize * (y1 - y0 + 1) as usize;
+        if urls.len() + count > most {
+            break;
+        }
+        let rows = (1u32 << z) - 1;
+        for x in x0..=x1 {
+            for y in y0..=y1 {
+                let u = template
+                    .replace("{z}", &z.to_string())
+                    .replace("{x}", &x.to_string())
+                    .replace("{-y}", &(rows - y).to_string())
+                    .replace("{y}", &y.to_string())
+                    .replace("{s}", subdomain);
+                if u.contains('{') {
+                    return (Vec::new(), 0);
+                }
+                urls.push(u);
+            }
+        }
+        deepest = z;
+    }
+    (urls, deepest)
+}
+
+/// Keep the Basemap Offline: the study area's basemap tiles kept in the browser, so the map shows
+/// in the field with no signal.
+fn offline(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
+    if let Some(slot) = &app.ui.phone.offline {
+        let done = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        match done {
+            None => {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tl!("Keeping the basemap for offline use…"));
+                });
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                return;
+            }
+            Some(r) => {
+                app.ui.phone.offline = None;
+                app.ui.phone.offline_said = Some(match r {
+                    Ok(n) => {
+                        (true, crate::i18n::fmt("{n} basemap tiles kept: the map shows here with no signal.", &[("n", &n.to_string())]))
+                    }
+                    Err(e) => (false, e),
+                });
+            }
+        }
+    }
+    let Some(bbox) = bbox else { return };
+    let base: Vec<(String, String, u8, u8)> = app
+        .session
+        .map()
+        .tiles
+        .iter()
+        .filter(|t| t.visible && !t.overlay && t.url.contains("{z}"))
+        .map(|t| {
+            let url = if t.tms { t.url.replace("{y}", "{-y}") } else { t.url.clone() };
+            (url, t.subdomains.first().cloned().unwrap_or_else(|| "a".into()), t.min_zoom, t.max_zoom)
+        })
+        .collect();
+    if base.is_empty() {
+        note(ui, tl!("Offline maps keep a tile basemap (Esri, OpenStreetMap): choose one in GIS, 7 Basemap."));
+        return;
+    }
+    if big(ui, tl!("Keep the Basemap Offline"), false, true) {
+        let most = MAX_OFFLINE_TILES / base.len();
+        let mut urls = Vec::new();
+        let mut deepest = 0;
+        for (t, sub, min, max) in &base {
+            let (u, z) = tile_urls(t, sub, bbox, *min, *max, most);
+            urls.extend(u);
+            deepest = deepest.max(z);
+        }
+        if urls.is_empty() {
+            app.ui.phone.offline_said = Some((false, tl!("This basemap can't be kept offline: choose Esri or OpenStreetMap.").to_string()));
+            return;
+        }
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+        if let Some(keep) = &app.services.cache_tiles {
+            keep(urls.clone(), slot.clone());
+        }
+        app.ui.phone.offline = Some(slot);
+        app.ui.phone.offline_said = Some((
+            true,
+            crate::i18n::fmt(
+                "Keeping {n} tiles, down to zoom {z}: best on Wi-Fi.",
+                &[("n", &urls.len().to_string()), ("z", &deepest.to_string())],
+            ),
+        ));
+    }
+    note(ui, tl!("Keeps the study area's basemap in this browser: in the field the map shows with no signal. GPS works offline too."));
 }
 
 /// The index of a course by its id.
@@ -1457,5 +1582,21 @@ mod raster_style_tests {
         // 0.1° × 0.1° at 12° N: about 10.9 × 11.1 km.
         let km2 = crate::rstools::bbox_km2([104.0, 11.95, 104.1, 12.05]);
         assert!((km2 - 120.4).abs() < 1.5, "{km2}");
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    #[test]
+    fn tiles_are_found_by_place_and_zoom() {
+        // Phnom Penh at zoom 10.
+        assert_eq!(tile_of(104.92, 11.56, 10), (810, 478));
+        let (urls, z) = tile_urls("https://t.example/{z}/{y}/{x}.png", "a", [104.8, 11.5, 105.0, 11.7], 0, 18, 300);
+        assert!(z >= 12 && !urls.is_empty() && urls.len() <= 300, "{z} {}", urls.len());
+        assert!(urls[0].starts_with("https://t.example/8/"));
+        let (quad, _) = tile_urls("https://t.example/{q}.png?z={z}", "a", [104.8, 11.5, 105.0, 11.7], 0, 18, 300);
+        assert!(quad.is_empty());
     }
 }

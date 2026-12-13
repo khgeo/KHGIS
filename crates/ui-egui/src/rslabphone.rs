@@ -335,6 +335,11 @@ fn train_step(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, &label, true, class.is_some()) {
         add_training(app);
     }
+    let field = field_points(app).len();
+    if field > 0 && big(ui, &crate::i18n::fmt("Use the GPS Lab's {n} Field Points", &[("n", &field.to_string())]), false, true) {
+        let n = train_from_field(app);
+        rslab::say(app, n > 0, crate::i18n::fmt("{n} training areas from the field points.", &[("n", &n.to_string())]));
+    }
     let counts = trained(app);
     if !counts.is_empty() {
         let text = counts.iter().map(|(n, k)| format!("{} {k}", tl_raw!(n.as_str()))).collect::<Vec<_>>().join(" · ");
@@ -363,6 +368,48 @@ pub fn add_training(app: &mut RustGisApp) {
     let Some(at) = map.to_lonlat(map.camera.center) else {
         return rslab::say(app, false, tl!("The cross isn't on the Earth: move the map.").to_string());
     };
+    if let Err(e) = add_training_at(app, &class, at.x, at.y) {
+        rslab::say(app, false, e);
+    }
+}
+
+/// The GPS lab's points with a land cover class (its `class` field): (class, lon, lat).
+fn field_points(app: &RustGisApp) -> Vec<(String, f64, f64)> {
+    let mut out = Vec::new();
+    for (_, en, km) in crate::phonegps::LAYERS.iter().take(1) {
+        for name in [*en, *km] {
+            let Some(l) = crate::phonelabs::course_layer(app, "gps", name) else { continue };
+            let ds = &l.dataset;
+            let Some(k) = ds.fields.iter().position(|f| f.name == "class") else { continue };
+            for r in 0..ds.features.len() {
+                let class = ds.value(r, k).to_string().trim().to_string();
+                if class.is_empty() {
+                    continue;
+                }
+                let g = l.lonlat_cache().get(r).and_then(Option::as_ref).or(ds.features.geometry(r));
+                if let Some(c) = g.map(|g| g.extent().center()) {
+                    out.push((class, c.x, c.y));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Training squares at the GPS lab's field points, each of its class: how many.
+fn train_from_field(app: &mut RustGisApp) -> usize {
+    let mut n = 0;
+    for (class, x, y) in field_points(app) {
+        if add_training_at(app, &class, x, y).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// A training square of 3 × 3 pixels of `class` at a longitude and latitude.
+fn add_training_at(app: &mut RustGisApp, class: &str, x: f64, y: f64) -> Result<(), String> {
+    let at = rustgis_engine::geom::Coord::new(x, y);
     if app.session.map().layer_by_name(TRAINING).is_none() {
         rslab::now(app, "layer.template", json!({"template": "polygons", "name": TRAINING}));
     }
@@ -383,10 +430,7 @@ pub fn add_training(app: &mut RustGisApp) {
         [at.x - dlon, at.y - dlat],
     ];
     let geometry = json!({"type": "Polygon", "coordinates": [ring]});
-    match app.run("edit.addFeature", json!({"layer": TRAINING, "geometry": geometry, "attributes": {"name": class}})) {
-        Ok(_) => {}
-        Err(e) => rslab::say(app, false, e),
-    }
+    app.run("edit.addFeature", json!({"layer": TRAINING, "geometry": geometry, "attributes": {"name": class}})).map(|_| ())
 }
 
 /// Two chips, the one on drawn checked; true when the second is clicked.

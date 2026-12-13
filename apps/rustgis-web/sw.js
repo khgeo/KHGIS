@@ -7,8 +7,10 @@
 // - The app shell (index.html, the hashed .js and .wasm, the manifest) is cached when the worker
 //   installs. Hashed files are served cache-first; the page itself network-first, so a new deploy
 //   is picked up whenever there is a connection.
-// - Every other request (map tiles, the AI Assistant, plugins, data the user opens, analytics) is
-//   left to the browser: the worker never answers or stores it.
+// - Map tiles kept for offline use (the phone labs' Keep the Basemap Offline, which the page stores
+//   in the TILES cache itself) are answered from that cache when the network fails or refuses
+//   them; the worker never stores tiles. Every other request (the AI Assistant, plugins, data the
+//   user opens, analytics) is left to the browser: the worker never answers or stores it.
 // - A new deploy's worker waits until the page asks it to take over (the "new version" notice in
 //   index.html) or every RustGIS window has closed, so the app never changes under the user.
 
@@ -40,6 +42,11 @@ const PAGE = urlOf("index.html");
 // How long the page waits for the network before a cached copy is served instead.
 const PAGE_TIMEOUT_MS = 4000;
 const CACHED = new Set(SHELL.concat(EXTRA).map(urlOf));
+// The basemap tiles kept for offline use, by the page; not named with PREFIX, so a new deploy
+// keeps them. Must match OFFLINE_TILES in src/web.rs.
+const TILES = "khgis-offline-tiles";
+// A tile's address: …/z/x/y or …/z/y/x, with an image or tile extension or none.
+const TILE = /\/\d{1,2}\/\d+\/\d+(\.(png|jpe?g|webp|pbf|mvt))?(\?|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -133,6 +140,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   const key = req.url.split("#")[0];
-  if (!CACHED.has(key)) return;
+  if (!CACHED.has(key)) {
+    if (!TILE.test(key)) return;
+    // A tile: the network first, the offline copy when it fails or refuses it.
+    const kept = () => caches.match(key, { cacheName: TILES });
+    event.respondWith(
+      fetch(req).then(
+        (resp) => (resp.ok ? resp : kept().then((hit) => hit || resp)),
+        () => kept().then((hit) => hit || Response.error()),
+      ),
+    );
+    return;
+  }
   event.respondWith(caches.match(key, { cacheName: CACHE }).then((hit) => hit || fetch(req)));
 });
