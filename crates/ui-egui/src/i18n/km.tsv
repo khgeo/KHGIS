@@ -3750,3 +3750,5 @@ For QGIS	សម្រាប់ QGIS
 Save for QGIS (GeoPackage)	រក្សាទុកសម្រាប់ QGIS (GeoPackage)
 Send for QGIS (Telegram, mail…)	ផ្ញើសម្រាប់ QGIS (Telegram អ៊ីមែល…)
 {file}: the data, styles, layouts and a QGIS project in one file. In QGIS: Project › Open From › GeoPackage. Keep its name: the project finds its layers by it.	{file}៖ ទិន្នន័យ រចនាប័ទ្ម ប្លង់ និងគម្រោង QGIS ក្នុងឯកសារតែមួយ។ ក្នុង QGIS៖ Project › Open From › GeoPackage។ រក្សាឈ្មោះវា៖ គម្រោងរកស្រទាប់តាមឈ្មោះនោះ។
+Downloading the built-in data… {s} s	កំពុងទាញយកទិន្នន័យមានស្រាប់… {s} វិនាទី
+The built-in data didn't come: check the connection and try again.	ទិន្នន័យមានស្រាប់មិនបានមកដល់ទេ៖ សូមពិនិត្យការតភ្ជាប់ ហើយសាកល្បងម្ដងទៀត។

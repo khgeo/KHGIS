@@ -59,6 +59,9 @@ pub struct State {
     pub health_km: f64,
     /// The census field the built-in census layers are mapped by.
     pub census_field: String,
+    /// Built-in data asked for while the browser still downloads it: the command, its
+    /// parameters and when it was asked, run again until it comes.
+    retry: Option<(&'static str, Value, f64)>,
 }
 
 impl Default for State {
@@ -80,6 +83,7 @@ impl Default for State {
             school_km: 3.0,
             health_km: 5.0,
             census_field: "DENSITY".into(),
+            retry: None,
         }
     }
 }
@@ -410,6 +414,17 @@ fn next(app: &mut RustGisApp) {
 
 /// Lands an answer: adds the theme's layers, clipped to the area, and asks for the next.
 pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
+    // Built-in data waited for: asked again twice a second.
+    if let Some((id, p, since)) = app.ui.khdata.retry.clone() {
+        let now = ctx.input(|i| i.time);
+        let last = ctx.data(|d| d.get_temp::<f64>(egui::Id::new("khdata_retry"))).unwrap_or(0.0);
+        if now - last >= 0.5 {
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("khdata_retry"), now));
+            app.ui.khdata.retry = Some((id, p.clone(), since));
+            add_built_in(app, id, p, now);
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    }
     let Some((_, slot)) = &app.ui.khdata.waiting else { return };
     let Some(r) = slot.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -591,15 +606,15 @@ fn built_in(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     if let Some((id, p)) = clicked {
-        match app.run(id, p) {
-            Ok(r) => {
-                let name = r.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
-                let _ = app.run("layer.zoomTo", json!({"layer": name}));
-                app.map.invalidate();
-                app.ui.khdata.log.push((true, crate::i18n::fmt("{name} added", &[("name", &name)])));
-            }
-            Err(e) => app.ui.khdata.log.push((false, e)),
-        }
+        let now = ui.input(|i| i.time);
+        add_built_in(app, id, p, now);
+    }
+    if let Some((_, _, since)) = &app.ui.khdata.retry {
+        let waited = ui.input(|i| i.time) - since;
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(crate::i18n::fmt("Downloading the built-in data… {s} s", &[("s", &format!("{waited:.0}"))]));
+        });
     }
     ui.label(
         egui::RichText::new(tl!(
@@ -661,6 +676,36 @@ pub fn phone_pane(app: &mut RustGisApp, ui: &mut Ui) {
         .small()
         .color(t.text_dim),
     );
+}
+
+/// Most seconds built-in data is waited for in the browser before giving up.
+const BUILT_IN_WAIT: f64 = 120.0;
+
+/// Adds built-in data; in the browser, data still downloading is waited for (asked again each
+/// moment by [`poll`]) instead of said as an error.
+fn add_built_in(app: &mut RustGisApp, id: &'static str, p: Value, now: f64) {
+    match app.run(id, p.clone()) {
+        Ok(r) => {
+            app.ui.khdata.retry = None;
+            let name = r.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
+            let _ = app.run("layer.zoomTo", json!({"layer": name}));
+            app.map.invalidate();
+            app.ui.khdata.log.push((true, crate::i18n::fmt("{name} added", &[("name", &name)])));
+        }
+        Err(e) if e.contains("downloading") => {
+            let since = app.ui.khdata.retry.as_ref().map_or(now, |r| r.2);
+            if now - since > BUILT_IN_WAIT {
+                app.ui.khdata.retry = None;
+                app.ui.khdata.log.push((false, tl!("The built-in data didn't come: check the connection and try again.").to_string()));
+            } else {
+                app.ui.khdata.retry = Some((id, p, since));
+            }
+        }
+        Err(e) => {
+            app.ui.khdata.retry = None;
+            app.ui.khdata.log.push((false, e));
+        }
+    }
 }
 
 /// The pane.

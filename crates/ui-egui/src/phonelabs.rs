@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 use crate::RustGisApp;
 
-/// A finger's height.
-pub(crate) const TALL: f32 = 44.0;
+/// A finger's height: compact, as a phone's own apps are.
+pub(crate) const TALL: f32 = 36.0;
 
 /// The courses: id (for `?lab=`) and chip label.
 /// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
@@ -210,7 +210,13 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
             Ok(_) => tl!("set").to_string(),
             Err(_) => tl!("not chosen").to_string(),
         };
-        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(14.0).strong());
+        // The language, one tap: Khmer and English.
+        let khmer = crate::khdata::khmer();
+        let other = if khmer { "EN" } else { "ខ្មែរ" };
+        if ui.add(egui::Button::new(RichText::new(other).size(13.0))).on_hover_text(tl!("Language")).clicked() {
+            let _ = app.run("ui.language", json!({"code": if khmer { "en" } else { "km" }}));
+        }
+        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(13.5).strong());
         let open = app.ui.phone.area_open;
         if ui.add(egui::Button::new(if open { tl!("Done") } else { tl!("Change") }).selected(open)).clicked() {
             app.ui.phone.area_open = !open;
@@ -423,8 +429,8 @@ pub(crate) fn carry_layer(app: &mut RustGisApp, to: &str, name: &str) -> Result<
 /// A wide button a finger can hit; `main` fills it with the accent colour.
 pub(crate) fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
     let t = crate::theme::Tokens::get(ui.ctx());
-    let text = RichText::new(label).size(16.0).color(if main && enabled { egui::Color32::WHITE } else { t.text });
-    let mut b = egui::Button::new(text).min_size(Vec2::new(ui.available_width().min(360.0), TALL));
+    let text = RichText::new(label).size(14.5).color(if main && enabled { egui::Color32::WHITE } else { t.text });
+    let mut b = egui::Button::new(text).min_size(Vec2::new(ui.available_width().min(320.0), TALL));
     if main && enabled {
         b = b.fill(t.accent);
     }
@@ -432,12 +438,12 @@ pub(crate) fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
 }
 
 pub(crate) fn note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(14.0).weak());
+    ui.label(RichText::new(text).size(13.0).weak());
 }
 
 pub(crate) fn heading(ui: &mut Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.label(RichText::new(text).size(16.0).strong());
+    ui.add_space(3.0);
+    ui.label(RichText::new(text).size(15.0).strong());
 }
 
 /// Chips in a wrapped row (or one scrolling row when `scroll`), `current` drawn checked; the one
@@ -446,10 +452,12 @@ pub(crate) fn chips<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str)], curre
     let t = crate::theme::Tokens::get(ui.ctx());
     let mut picked = None;
     let mut row = |ui: &mut Ui| {
+        ui.spacing_mut().button_padding = Vec2::new(9.0, 3.0);
+        ui.spacing_mut().item_spacing.x = 6.0;
         for (v, label) in items {
             let on = *v == current;
-            let text = RichText::new(numerals(label)).size(15.0).color(if on { t.accent_text } else { t.text });
-            let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TALL, TALL - 6.0));
+            let text = RichText::new(numerals(label)).size(13.5).color(if on { t.accent_text } else { t.text });
+            let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(30.0, TALL - 8.0));
             if ui.add(chip).clicked() {
                 picked = Some(*v);
             }
