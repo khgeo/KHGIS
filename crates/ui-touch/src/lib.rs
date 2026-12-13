@@ -36,7 +36,17 @@ mod photos;
 mod track;
 
 /// The smallest side of anything a finger taps, in points (Android's guidance is 48).
-pub const TARGET: f32 = 48.0;
+/// Compact, as phones' own apps are: 42, a little under Android's 48.
+pub const TARGET: f32 = 42.0;
+/// The map's own buttons (Layers, zoom in and out, full extent): smaller than [`TARGET`], so they
+/// take less of a phone's map; still a fingertip's size, apart from each other.
+const MAP_BUTTON: f32 = 38.0;
+/// The space between the map's buttons.
+const MAP_GAP: f32 = 6.0;
+/// The grip at the sheet's top edge: dragged up or down, it sizes the sheet and the map above it.
+const GRIP: f32 = 18.0;
+/// The least and the most of the window a sheet sized by its grip takes.
+const GRIP_SHARE: (f32, f32) = (0.18, 0.88);
 /// The bar's height: an icon over its label.
 const BAR: f32 = 64.0;
 /// The most of the window's height a sheet takes, so the map stays in view above it.
@@ -229,7 +239,7 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         };
         let spacing = ui.spacing().item_spacing.y;
         let groups = if shown == Sheet::More { MORE_GROUPS } else { 0 };
-        let wanted = (rows + 1) as f32 * (TARGET + spacing) + groups as f32 * (GROUP + spacing) + 2.0 * SHEET_MARGIN;
+        let wanted = (rows + 1) as f32 * (TARGET + spacing) + groups as f32 * (GROUP + spacing) + SHEET_MARGIN + GRIP;
         let share = if ctx.egui_wants_keyboard_input() { TYPING_SHARE } else { SHEET_SHARE };
         let height = match shown {
             Sheet::Assistant => ui.available_height() * assistant::height(&ctx).share().max(share),
@@ -237,18 +247,41 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             Sheet::RsLab => ui.available_height() * if ctx.egui_wants_keyboard_input() { TYPING_SHARE } else { 0.5 },
             _ => wanted.min(ui.available_height() * share),
         };
-        let margin = egui::Margin::symmetric(8, SHEET_MARGIN as i8);
-        egui::Panel::bottom("touch_sheet").resizable(false).exact_size(height).frame(frame.inner_margin(margin)).show(
-            ui,
-            |ui| match shown {
-                Sheet::Layers => layers(app, ui, &t),
-                Sheet::More => more(app, ui, &t),
-                Sheet::Capture => capture(app, ui, &t),
-                Sheet::Assistant => assistant::show(app, ui, &t),
-                Sheet::RsLab => rustgis_ui_egui::phonelabs::sheet(app, ui),
-                Sheet::None => {}
-            },
-        );
+        // The share the user dragged the grip to, while the keyboard isn't wanted.
+        let total = ui.available_height();
+        let grip_id = egui::Id::unique("touch_sheet_share");
+        let dragged = ctx.data(|d| d.get_temp::<f32>(grip_id));
+        let height = match dragged {
+            Some(share) if !ctx.egui_wants_keyboard_input() => total * share,
+            _ => height,
+        };
+        let margin = egui::Margin { left: 8, right: 8, top: GRIP as i8, bottom: SHEET_MARGIN as i8 };
+        let panel =
+            egui::Panel::bottom("touch_sheet").resizable(false).exact_size(height).frame(frame.inner_margin(margin)).show(ui, |ui| {
+                match shown {
+                    Sheet::Layers => layers(app, ui, &t),
+                    Sheet::More => more(app, ui, &t),
+                    Sheet::Capture => capture(app, ui, &t),
+                    Sheet::Assistant => assistant::show(app, ui, &t),
+                    Sheet::RsLab => rustgis_ui_egui::phonelabs::sheet(app, ui),
+                    Sheet::None => {}
+                }
+            });
+        // The grip: a pill along the sheet's top edge; dragged, the sheet and the map resize.
+        let top = panel.response.rect;
+        let grip = Rect::from_min_size(top.min, Vec2::new(top.width(), GRIP));
+        let response =
+            ui.interact(grip, egui::Id::unique("touch_sheet_grip"), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeVertical);
+        let pill = Rect::from_center_size(grip.center(), Vec2::new(44.0, 5.0));
+        ui.painter().rect_filled(pill, CornerRadius::same(3), if response.dragged() { t.accent } else { t.border_strong });
+        if response.dragged() && total > 0.0 {
+            let share = ((height - response.drag_delta().y) / total).clamp(GRIP_SHARE.0, GRIP_SHARE.1);
+            ctx.data_mut(|d| d.insert_temp(grip_id, share));
+            ctx.request_repaint();
+        }
+        if response.double_clicked() {
+            ctx.data_mut(|d| d.remove::<f32>(grip_id));
+        }
     }
     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
         let above = ui.available_rect_before_wrap();
@@ -266,18 +299,18 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         // Layers, at the map's top-right corner (where a desktop's zoom buttons are); on the bar
         // while ModelBuilder, with its own buttons there, is in the map's place.
         // Not on a strip of map too short for it (a full sheet): it comes back as the sheet lowers.
-        let room = above.height() >= TARGET + 16.0;
+        let room = above.height() >= MAP_BUTTON + 16.0;
         if map && room && layers_button(ui, &t, above, shown == Sheet::Layers) {
             set_sheet(ui.ctx(), if shown == Sheet::Layers { Sheet::None } else { Sheet::Layers });
         }
         // Zoom in, zoom out and the full extent, under Layers, where there is room for them and a
         // map (not a layout) shows.
-        if map && app.session.active_layout.is_none() && above.height() >= 4.0 * (TARGET + 8.0) + 16.0 {
+        if map && app.session.active_layout.is_none() && above.height() >= 4.0 * (MAP_BUTTON + MAP_GAP) + 16.0 {
             for (i, (icon, tip)) in
                 [("zoom_in", tl!("Zoom In")), ("zoom_out", tl!("Zoom Out")), ("zoom_full", tl!("Full Extent"))].into_iter().enumerate()
             {
-                let y = above.min.y + 8.0 + (i as f32 + 1.0) * (TARGET + 8.0) + 6.0;
-                if nav_button(ui, &t, egui::pos2(above.max.x - TARGET - 8.0, y), icon, tip, i) {
+                let y = above.min.y + 8.0 + (i as f32 + 1.0) * (MAP_BUTTON + MAP_GAP) + 4.0;
+                if nav_button(ui, &t, egui::pos2(above.max.x - MAP_BUTTON - 8.0, y), icon, tip, i) {
                     navigate(app, i);
                 }
             }
@@ -502,7 +535,7 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, shown: Sheet) {
 /// The Layers button at the top-right corner of `map`, a finger's size, marked while its sheet is
 /// up. Says whether it was tapped.
 fn layers_button(ui: &mut Ui, t: &Tokens, map: Rect, on: bool) -> bool {
-    let rect = Rect::from_min_size(egui::pos2(map.max.x - TARGET - 8.0, map.min.y + 8.0), Vec2::splat(TARGET));
+    let rect = Rect::from_min_size(egui::pos2(map.max.x - MAP_BUTTON - 8.0, map.min.y + 8.0), Vec2::splat(MAP_BUTTON));
     let response = ui.interact(rect, egui::Id::unique("touch_layers_button"), Sense::click()).on_hover_text(tl!("Layers"));
     let fill = if on {
         t.checked
@@ -513,17 +546,17 @@ fn layers_button(ui: &mut Ui, t: &Tokens, map: Rect, on: bool) -> bool {
     };
     ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let ink = if on { t.accent_text } else { t.icon };
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(24.0)), "contents", ink, t.accent);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(20.0)), "contents", ink, t.accent);
     response.clicked()
 }
 
-/// A map button a finger's size at `at` (its top-left corner); says whether it was tapped.
+/// A map button at `at` (its top-left corner); says whether it was tapped.
 fn nav_button(ui: &mut Ui, t: &Tokens, at: egui::Pos2, icon: &str, tip: &str, n: usize) -> bool {
-    let rect = Rect::from_min_size(at, Vec2::splat(TARGET));
+    let rect = Rect::from_min_size(at, Vec2::splat(MAP_BUTTON));
     let response = ui.interact(rect, egui::Id::unique(("touch_nav_button", n)), Sense::click()).on_hover_text(tip);
     let fill = if response.is_pointer_button_down_on() { t.pressed } else { t.pane };
     ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(24.0)), icon, t.icon, t.accent);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(20.0)), icon, t.icon, t.accent);
     response.clicked()
 }
 
@@ -594,8 +627,7 @@ fn heading_row(ui: &mut Ui, t: &Tokens, title: &str, buttons: impl FnOnce(&mut U
             });
         })
         .response;
-    let handle = Rect::from_center_size(egui::pos2(row.rect.center().x, row.rect.min.y + 4.0), Vec2::new(36.0, 4.0));
-    ui.painter().rect_filled(handle, CornerRadius::same(2), t.border_strong);
+    // The sheet's grip, above the heading, draws its handle.
     swiped(ui, &row)
 }
 
