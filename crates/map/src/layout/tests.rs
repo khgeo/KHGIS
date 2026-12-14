@@ -2201,3 +2201,44 @@ fn a_profile_keeps_to_its_frames_side() {
     // Its frame removed, it goes with it.
     assert!(l.remove(f) && l.element(id).is_none());
 }
+
+/// The largest map frame sits at the back: added after a title, it goes under it (over a page
+/// backdrop that covers it), and a click on the title picks the title even when the frame is
+/// brought to the front; a smaller inset map stays over it.
+#[test]
+fn the_main_map_frame_sits_at_the_back() {
+    let frame = |scale: f64| ElementKind::MapFrame {
+        map: "Map".into(),
+        center: Coord::new(0.0, 0.0),
+        scale,
+        shape: FrameShape::Rectangle,
+        grid: None,
+        sections: Vec::new(),
+        extent_of: None,
+        extent_color: INDICATOR_COLOR,
+        extent_width: INDICATOR_WIDTH,
+        border_color: FRAME_BORDER_COLOR,
+        border_width: FRAME_BORDER_WIDTH,
+        bearing: 0.0,
+        pitch: 0.0,
+    };
+    let mut l = Layout::new("Layout", 297.0, 210.0);
+    let backdrop = l.add(
+        "Backdrop",
+        (0.0, 0.0, 297.0, 210.0),
+        ElementKind::Rectangle { fill: Rgba::rgb(250, 250, 240), outline: Rgba::rgb(0, 0, 0), width: 0.0, radius: 0.0, dash: None },
+    );
+    let title = l.add("Title", (20.0, 20.0, 100.0, 12.0), ElementKind::text("Plots", 18.0, Rgba::rgb(0, 0, 0), true));
+    let main = l.add("Map Frame", (10.0, 10.0, 277.0, 190.0), frame(1e6));
+    assert_eq!(l.draw_order(backdrop).map(|o| o.0), Some(0), "the backdrop stays under the map");
+    assert_eq!(l.draw_order(main).map(|o| o.0), Some(1), "the map goes under the title");
+    assert_eq!(l.hit(30.0, 25.0), Some(title));
+    assert_eq!(l.hit(200.0, 150.0), Some(main));
+    assert_eq!(l.hit(292.0, 205.0), Some(backdrop));
+    let inset = l.add("Locator", (220.0, 140.0, 60.0, 50.0), frame(1e8));
+    assert_eq!(l.main_frame(), Some(main));
+    assert_eq!(l.hit(250.0, 160.0), Some(inset), "a smaller map stays over the main one");
+    l.arrange(main, Arrange::Front);
+    assert_eq!(l.hit(30.0, 25.0), Some(title), "brought to the front, the main map still lets the title be picked");
+    assert_eq!(l.hits(30.0, 25.0), vec![title, main, backdrop]);
+}

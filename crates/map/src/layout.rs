@@ -420,8 +420,40 @@ impl Layout {
         self.next_id = id.saturating_add(1);
         // Templates on tiny pages can compute sizes near zero.
         let (w, h) = (finite_or(w, 1.0).clamp(MIN_ELEMENT_MM, 5000.0), finite_or(h, 1.0).clamp(MIN_ELEMENT_MM, 5000.0));
+        let frame = matches!(kind, ElementKind::MapFrame { .. });
         self.elements.push(Element { id, name: name.into(), x, y, w, h, visible: true, locked: false, background: None, kind });
+        // The main map goes to the back, so whatever lies over it can be picked.
+        if frame && self.main_frame() == Some(id) {
+            self.main_frame_to_back();
+        }
         id
+    }
+
+    /// The largest shown map frame: the layout's main map, which everything else sits over.
+    pub fn main_frame(&self) -> Option<u32> {
+        self.elements
+            .iter()
+            .filter(|e| e.visible && matches!(e.kind, ElementKind::MapFrame { .. }))
+            .max_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+            .map(|e| e.id)
+    }
+
+    /// Whether `outer` covers all of `inner` (a page background or panel under a map).
+    fn covers(outer: &Element, inner: &Element) -> bool {
+        const EPS: f64 = 0.01;
+        let (ox, oy, ow, oh) = outer.background_box();
+        ox <= inner.x + EPS && oy <= inner.y + EPS && ox + ow >= inner.x + inner.w - EPS && oy + oh >= inner.y + inner.h - EPS
+    }
+
+    /// Moves the main map frame down the drawing order, to just over the elements that cover all
+    /// of it (a page background or panel) and under every other: titles, legends, scale bars,
+    /// north arrows, insets and pictures over it can then be picked and moved. Never moves it up.
+    pub fn main_frame_to_back(&mut self) {
+        let Some(id) = self.main_frame() else { return };
+        let Some(at) = self.elements.iter().position(|e| e.id == id) else { return };
+        let frame = self.elements.remove(at);
+        let to = self.elements.iter().rposition(|e| Self::covers(e, &frame) && !Self::covers(&frame, e)).map_or(0, |i| i + 1);
+        self.elements.insert(to.min(at), frame);
     }
 
     pub fn element(&self, id: u32) -> Option<&Element> {
@@ -448,13 +480,24 @@ impl Layout {
 
     /// The topmost element at a page point (mm).
     pub fn hit(&self, x: f64, y: f64) -> Option<u32> {
-        self.elements.iter().rev().find(|e| e.visible && e.contains(x, y)).map(|e| e.id)
+        self.hits(x, y).first().copied()
     }
 
     /// Every shown element at a page point (mm), the topmost first: what a click there can pick,
     /// one under another.
+    /// The main map frame comes after every element over it, whatever the drawing order: the
+    /// largest frame never hides the title, legend or anything else on it from a click.
     pub fn hits(&self, x: f64, y: f64) -> Vec<u32> {
-        self.elements.iter().rev().filter(|e| e.visible && e.contains(x, y)).map(|e| e.id).collect()
+        let mut all: Vec<&Element> = self.elements.iter().rev().filter(|e| e.visible && e.contains(x, y)).collect();
+        if let Some(main) = self.main_frame()
+            && let Some(i) = all.iter().position(|e| e.id == main)
+        {
+            let frame = all.remove(i);
+            // Over the elements that cover all of it (backgrounds), under the rest.
+            let at = all.iter().position(|e| Self::covers(e, frame) && !Self::covers(frame, e)).unwrap_or(all.len());
+            all.insert(at, frame);
+        }
+        all.into_iter().map(|e| e.id).collect()
     }
 
     /// The element under `current` at a page point (the topmost again past the bottom one; the
