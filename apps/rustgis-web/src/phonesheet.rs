@@ -160,7 +160,8 @@ pub(crate) fn offer(name: &str, bytes: &[u8]) -> Result<(), String> {
     ] {
         js_sys::Reflect::set(&texts, &k.into(), &v.into()).map_err(|e| format!("{e:?}"))?;
     }
-    let f = js_sys::Reflect::get(&web_sys::window().ok_or("no window")?, &"khgisOffer".into()).map_err(|e| format!("{e:?}"))?;
+    let window: wasm_bindgen::JsValue = web_sys::window().ok_or("no window")?.into();
+    let f = js_sys::Reflect::get(&window, &"khgisOffer".into()).map_err(|e| format!("{e:?}"))?;
     let f: js_sys::Function = f.dyn_into().map_err(|_| "the page's file sheet is missing".to_string())?;
     let args = js_sys::Array::new();
     args.push(&js_sys::Uint8Array::from(bytes));
@@ -268,7 +269,7 @@ impl TypeBox {
         let info = ctx.output(|o| {
             o.events.iter().rev().find_map(|e| match e {
                 egui::output::OutputEvent::Clicked(i) | egui::output::OutputEvent::FocusGained(i)
-                    if i.typ == egui::WidgetType::TextEdit =>
+                    if matches!(i.role, egui::Role::TextInput | egui::Role::MultilineTextInput) =>
                 {
                     Some(i.clone())
                 }
