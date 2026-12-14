@@ -35,6 +35,7 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     seasons_poll(app, ctx);
+    crate::rstemporal::poll(app, ctx);
 }
 
 // ------------------------------------------------------------------------------- magic wand

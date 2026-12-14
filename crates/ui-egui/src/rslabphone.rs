@@ -472,7 +472,7 @@ fn unsupervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
         let st = &mut app.ui.rslab;
         ui.add(egui::Slider::new(&mut st.classes, 2.0..=20.0).integer());
     });
-    rslab::objects_ui(app, ui, image);
+    rslab::objects_ui(app, ui, image, false);
     if big(ui, tl!("Group the Pixels"), true, !rslab::busy(app)) {
         rslab::run_clustering(app, image);
     }
@@ -500,7 +500,7 @@ fn supervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
             }
         }
     });
-    rslab::objects_ui(app, ui, image);
+    rslab::objects_ui(app, ui, image, false);
     if big(ui, tl!("Classify"), true, ready && !rslab::busy(app)) {
         app.ui.rslab.training = TRAINING.into();
         app.ui.rslab.class_field = "name".into();

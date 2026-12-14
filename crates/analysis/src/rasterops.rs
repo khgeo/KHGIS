@@ -458,6 +458,22 @@ pub(crate) fn stored_counting(v: f64, past: &std::sync::atomic::AtomicUsize) -> 
     }
 }
 
+/// A band arithmetic expression (as [`band_math`] takes) checked once, then worked out for one
+/// pixel's band values at a time (`NaN` where a band it reads has none).
+pub struct BandExpr(Expr);
+
+impl BandExpr {
+    /// `expr` over `bands` bands, or why it can't be read.
+    pub fn parse(expr: &str, bands: usize) -> Result<BandExpr, String> {
+        Expr::parse(expr, bands).map(BandExpr)
+    }
+
+    /// The value for one pixel's bands (`b1` first).
+    pub fn eval(&self, values: &[f64]) -> f64 {
+        self.0.eval(values)
+    }
+}
+
 /// A band arithmetic expression over `b1`, `b2`… (+ - * / and parentheses, numbers).
 pub fn band_math(r: &Raster, expr: &str) -> Result<Vec<f32>, String> {
     band_math_reported(r, expr).map(|(cells, _)| cells)

@@ -123,6 +123,7 @@ mod radial;
 mod readjob;
 mod rsclasses;
 mod rslab;
+mod rstemporal;
 mod rstools;
 mod siteplan;
 mod speclibui;

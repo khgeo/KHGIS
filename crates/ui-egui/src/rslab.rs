@@ -368,6 +368,8 @@ pub struct State {
     pub(crate) season_found: Vec<(usize, Vec<Scene>)>,
     /// The stack being built is the phone's light one (3 images a season, 20 m, 4 bands a season).
     pub season_light: bool,
+    /// The temporal stack (1 Data): its metrics, indices and extra bands, and its searches.
+    pub temporal: crate::rstemporal::Temporal,
     /// The image the later steps work on.
     pub image: String,
     pub rgb: [u32; 3],
@@ -516,6 +518,7 @@ impl Default for State {
             season_year: 2025.0,
             seasons: [true, true, true],
             season_search: Vec::new(),
+            temporal: Default::default(),
             season_found: Vec::new(),
             season_light: false,
             image: String::new(),
@@ -2463,6 +2466,10 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
             crate::rstools::seasons_ui(app, ui);
         });
     }
+    // Or: temporal metrics of many dates, with indices, radar and terrain.
+    section(ui, &t, 6, "Or: temporal metrics and extra bands", false, false, |ui| {
+        crate::rstemporal::temporal_ui(app, ui);
+    });
 }
 
 /// Shows the lab's image in four map views that move together, for training and checking a
@@ -2762,7 +2769,7 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
             });
         });
     });
-    section(ui, &t, 4, "Filters and PCA", false, false, |ui| {
+    section(ui, &t, 4, "Filters, PCA and spectral unmixing", false, false, |ui| {
         ui.add_enabled_ui(has, |ui| {
             heading(ui, "Spatial filter");
             ui.horizontal_wrapped(|ui| {
@@ -2959,7 +2966,11 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             .show(ui, |ui| band_combo_ui(app, ui, &image, "cls"));
         crate::rsclasses::classes_ui(app, ui);
         compare_button(app, ui);
-        objects_ui(app, ui, &image);
+    });
+    let objects = app.ui.rslab.objects;
+    section(ui, &t, 3, "Objects: segmentation (OBIA)", false, objects && has, |ui| {
+        let image = app.ui.rslab.image.clone();
+        objects_ui(app, ui, &image, true);
     });
     let image = app.ui.rslab.image.clone();
     let class_map = app.ui.rslab.class_map.clone();
@@ -3172,11 +3183,19 @@ pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
 /// Classify Objects: the image cut into segments (SLIC superpixels) before either classifier, so
 /// each segment takes one class (object-based classification, no salt-and-pepper), with a preview
 /// of the segments.
-pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
+pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, full: bool) {
     let st = &mut app.ui.rslab;
+    if full {
+        ui.label(
+            egui::RichText::new(tl!(
+                "Cut the image into segments of like pixels, by one of four methods; preview them, turn them into polygons, or classify them in 2 and 5 instead of pixels."
+            ))
+            .weak(),
+        );
+    }
     ui.checkbox(&mut st.objects, tl!("Classify objects (segments), not pixels"))
         .on_hover_text(tl!("The image is first cut into segments of like pixels; each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels"));
-    if !st.objects {
+    if !st.objects && !full {
         return;
     }
     ui.horizontal_wrapped(|ui| {
@@ -4341,11 +4360,25 @@ pub(crate) fn composite_steps(
     cell: f64,
     median: bool,
 ) -> Result<(String, Vec<Step>), String> {
+    let image = fresh(app, &format!("lee_{}", ds.short().replace('-', "")));
+    let steps = composite_steps_named(app, ds, chosen, cell, median, &image)?;
+    Ok((image, steps))
+}
+
+/// [`composite_steps`] making the image `image`.
+pub(crate) fn composite_steps_named(
+    app: &RustGisApp,
+    ds: Dataset,
+    chosen: &[Scene],
+    cell: f64,
+    median: bool,
+    image: &str,
+) -> Result<Vec<Step>, String> {
     let a = area(app)?;
     let st = &app.ui.rslab;
     let (w, h, _) = grid(a.bbox, cell.max(ds.cell()));
     let items: Vec<Item> = chosen.iter().flat_map(Scene::parts).collect();
-    let image = fresh(app, &format!("lee_{}", ds.short().replace('-', "")));
+    let image = image.to_string();
     let clip_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
     let mut steps =
@@ -4354,7 +4387,7 @@ pub(crate) fn composite_steps(
     if !classes.is_empty() {
         steps.extend(class_steps(&image, classes));
     }
-    Ok((image, steps))
+    Ok(steps)
 }
 
 #[cfg(test)]

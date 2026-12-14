@@ -66982,6 +66982,18 @@ fn remote_sensing_lab_commands_run_end_to_end() {
         s.run("raster.unmix", &json!({"layer": "img", "training": "training", "classField": "class", "name": "fractions"})).unwrap();
     assert_eq!(unmixed["endmembers"].as_array().unwrap().len(), 2, "{unmixed}");
     assert!(s.run("raster.unmix", &json!({"layer": "img", "endmembers": 5})).is_err());
+    // Temporal metrics across two dates: each band's P20, P80 and spread, and NDVI's mean.
+    let t = s
+        .run(
+            "raster.temporal",
+            &json!({"layers": ["img", "feat"], "metrics": ["p20", "p80", "std"], "indices": [{"name": "NDVI", "expression": "(b2 - b1) / (b2 + b1)"}], "indexMetrics": ["mean"], "name": "tm"}),
+        )
+        .unwrap();
+    assert_eq!(t["dates"], 2);
+    assert_eq!(t["bands"].as_array().unwrap().len(), 7, "{t}");
+    assert_eq!(t["bands"][6], "NDVI_mean");
+    assert!(s.run("raster.temporal", &json!({"layers": ["img"]})).is_err());
+    assert!(s.run("raster.temporal", &json!({"layers": ["img", "feat"], "metrics": ["p200"]})).is_err());
     let sieve = s.run("raster.sieve", &json!({"layer": "knn", "minPixels": 3, "majority": 3})).unwrap();
     assert!(sieve["changed"].as_u64().is_some());
     let change = s.run("raster.crossTab", &json!({"from": "knn", "to": "randomForest"})).unwrap();

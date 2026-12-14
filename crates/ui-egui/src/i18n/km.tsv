@@ -4082,3 +4082,57 @@ Unmix	បំបែកល្បាយ
 Watershed	Watershed (ខ្សែបែងចែកទឹក)
 standard deviations	គម្លាតគំរូ
 {name} is ready: a polygon for each segment.	{name} រួចរាល់៖ ពហុកោណមួយសម្រាប់ផ្នែកនីមួយៗ។
+At most 64 bands: untick some metrics or indices.	យ៉ាងច្រើន ៦៤ ប៊ែន៖ ដោះធីកខ្នាតវាស់ ឬសន្ទស្សន៍ខ្លះចេញ។
+Band math over each date's bands: b1 Blue, b2 Green, b3 Red, b4 NIR, b5 SWIR1, b6 SWIR2	គណិតប៊ែនលើប៊ែននៃកាលបរិច្ឆេទនីមួយៗ៖ b1 ខៀវ b2 បៃតង b3 ក្រហម b4 NIR b5 SWIR1 b6 SWIR2
+Build Temporal Stack	បង្កើតស្តុកតាមពេលវេលា
+Choose Sentinel-2 or Landsat in 2 Imagery and dates for a temporal stack.	ជ្រើស Sentinel-2 ឬ Landsat ក្នុង ២ រូបភាព និងកាលបរិច្ឆេទ សម្រាប់ស្តុកតាមពេលវេលា។
+Custom index	សន្ទស្សន៍ផ្ទាល់ខ្លួន
+Cut the image into segments of like pixels, by one of four methods; preview them, turn them into polygons, or classify them in 2 and 5 instead of pixels.	កាត់រូបភាពជាផ្នែកនៃភីកសែលស្រដៀងគ្នា តាមវិធីមួយក្នុងចំណោមបួន៖ មើលជាមុន បំលែងជាពហុកោណ ឬចាត់ថ្នាក់វាក្នុង ២ និង ៥ ជំនួសភីកសែល។
+Dates used (the clearest)	កាលបរិច្ឆេទដែលប្រើ (ច្បាស់បំផុត)
+Each date is downloaded: more dates, better metrics, a longer download	កាលបរិច្ឆេទនីមួយៗត្រូវទាញយក៖ កាលបរិច្ឆេទច្រើន ខ្នាតវាស់ល្អជាង ការទាញយកយូរជាង
+Filters, PCA and spectral unmixing	តម្រង PCA និងការបំបែកល្បាយវិសាលគម
+Important bands preset (about 25 bands): ticks the needed metrics and indices and drops the rest	កំណត់ប៊ែនសំខាន់ៗ (ប្រហែល ២៥ ប៊ែន)៖ ធីកខ្នាតវាស់ និងសន្ទស្សន៍ដែលត្រូវការ ហើយដកចេញនូវអ្វីផ្សេង
+Median composite (per band)	រូបភាពសមាសមធ្យមភាគ (ប៊ែននីមួយៗ)
+Needs Sentinel-2's red-edge bands, which this lab doesn't download	ត្រូវការប៊ែន red-edge របស់ Sentinel-2 ដែលមន្ទីរពិសោធន៍នេះមិនទាញយក
+No Sentinel-1 dates over the area in that period: the stack is made without radar.	គ្មានកាលបរិច្ឆេទ Sentinel-1 លើតំបន់ក្នុងរយៈពេលនោះ៖ ស្តុកត្រូវបង្កើតដោយគ្មានរ៉ាដា។
+No custom indices.	គ្មានសន្ទស្សន៍ផ្ទាល់ខ្លួន។
+No elevation model over the area: the stack is made without terrain.	គ្មានគំរូកម្ពស់លើតំបន់៖ ស្តុកត្រូវបង្កើតដោយគ្មានទីតាំងដី។
+Objects: segmentation (OBIA)	វត្ថុ៖ ការបែងចែកផ្នែក (OBIA)
+Or: temporal metrics and extra bands	ឬ៖ ខ្នាតវាស់តាមពេលវេលា និងប៊ែនបន្ថែម
+P20 + P80 percentile composites (per band)	រូបភាពសមាសភាគរយ P20 + P80 (ប៊ែននីមួយៗ)
+Per-band StdDev (temporal variability)	គម្លាតគំរូតាមប៊ែន (ការប្រែប្រួលតាមពេលវេលា)
+Searching the dates…	កំពុងស្វែងរកកាលបរិច្ឆេទ…
+Sentinel-1 VV + VH (optical and radar fusion)	Sentinel-1 VV + VH (ការរួមបញ្ចូលអុបទិក និងរ៉ាដា)
+Spectral indices (added as extra bands)	សន្ទស្សន៍វិសាលគម (បន្ថែមជាប៊ែនបន្ថែម)
+Temporal NDVI (mean/std/p20/p80)	NDVI តាមពេលវេលា (mean/std/p20/p80)
+Temporal metrics & extra bands	ខ្នាតវាស់តាមពេលវេលា និងប៊ែនបន្ថែម
+Temporal stack	ស្តុកតាមពេលវេលា
+Terrain: Copernicus DEM elevation + slope	ទីតាំងដី៖ កម្ពស់ Copernicus DEM + ជម្រាល
+Tick Sentinel-1 VV + VH (fusion) first	ធីក Sentinel-1 VV + VH (ការរួមបញ្ចូល) ជាមុនសិន
+{n} bands in the stack	{n} ប៊ែនក្នុងស្តុក
+Built-up, index-based	តំបន់សំណង់ ផ្អែកលើសន្ទស្សន៍
+Brightness (tasselled cap)	ពន្លឺ (tasselled cap)
+Greenness (tasselled cap)	ភាពបៃតង (tasselled cap)
+Wetness (tasselled cap)	សំណើម (tasselled cap)
+Many dates between From and To (2 Imagery and dates), each pixel summed up across them: crops, forest and water differ more through the year than on any one date.	កាលបរិច្ឆេទច្រើនរវាង ពី និង ដល់ (២ រូបភាព និងកាលបរិច្ឆេទ) ភីកសែលនីមួយៗត្រូវសង្ខេបតាមកាលបរិច្ឆេទទាំងនោះ៖ ដំណាំ ព្រៃឈើ និងទឹក ខុសគ្នាច្រើនជាងពេញមួយឆ្នាំ ជាងនៅថ្ងៃណាមួយ។
+The median of Sentinel-1's dates in the same period: radar sees through clouds and tells rice, forest and water apart	មធ្យមភាគនៃកាលបរិច្ឆេទ Sentinel-1 ក្នុងរយៈពេលដូចគ្នា៖ រ៉ាដាមើលឃើញកាត់ពពក និងបែងចែកស្រូវ ព្រៃឈើ និងទឹក
+Only {n} clear date(s) between From and To: a temporal stack needs at least 2. Widen the dates or raise the cloud cover.	មានតែ {n} កាលបរិច្ឆេទច្បាស់ រវាង ពី និង ដល់៖ ស្តុកតាមពេលវេលាត្រូវការយ៉ាងហោចណាស់ ២។ ពង្រីកកាលបរិច្ឆេទ ឬបង្កើនគម្របពពក។
+{name} is ready: {n} dates summed up per pixel, with the extra bands, ready to classify in 3 Classify.	{name} រួចរាល់៖ {n} កាលបរិច្ឆេទត្រូវសង្ខេបតាមភីកសែល ជាមួយប៊ែនបន្ថែម រួចរាល់សម្រាប់ចាត់ថ្នាក់ក្នុង ៣ ចាត់ថ្នាក់។
+Vegetation (no blue band)	រុក្ខជាតិ (គ្មានប៊ែនខៀវ)
+Sparse vegetation	រុក្ខជាតិស្តើង
+Vegetation, soil adjusted	រុក្ខជាតិ កែតម្រូវដី
+Vegetation through haze	រុក្ខជាតិកាត់អ័ព្ទ
+Green cover from visible bands	គម្របបៃតងពីប៊ែនដែលមើលឃើញ
+Green chlorophyll	ក្លរ៉ូភីលបៃតង
+Water (no shadow)	ទឹក (គ្មានស្រមោល)
+Water (with shadow)	ទឹក (មានស្រមោល)
+Water ratio	សមាមាត្រទឹក
+Urban areas	តំបន់ទីក្រុង
+Red edge 1 (crop health)	Red edge 1 (សុខភាពដំណាំ)
+Red edge 2	Red edge 2
+Chlorophyll, red edge	ក្លរ៉ូភីល red edge
+Radar ratio (dB)	សមាមាត្ររ៉ាដា (dB)
+Radar vegetation index	សន្ទស្សន៍រុក្ខជាតិរ៉ាដា
+Radar forest degradation	ការរិចរិលព្រៃឈើ (រ៉ាដា)
+Select all	ជ្រើសទាំងអស់
+Select none	មិនជ្រើសណាមួយ

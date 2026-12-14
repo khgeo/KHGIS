@@ -29,6 +29,11 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layer": raster, "band"?: 1-based (default 1), "window"?: 3..11 (odd; default 5), "measures"?: ["contrast"|"dissimilarity"|"homogeneity"|"entropy"|"asm"|"mean"|"variance"] (default contrast, homogeneity, entropy), "name"?: output, "ran"?: (internal)}"#),
+        C::new("raster.temporal", "Temporal Metrics", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.temporal"))
+            .inputs(temporal_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layers": [rasters, a date each, 2 to 60] (the others put on the first's grid, nearest), "bands"?: [1-based] (default all of the first's; every date needs them), "metrics"?: ["median"|"mean"|"min"|"max"|"std"|"p0".."p100" (a percentile, such as "p20")] (each band's, across the dates; default ["median"]; [] for none), "indices"?: [{"name": text, "expression": band math over each date's own bands, such as "(b4 - b3) / (b4 + b3)", "metrics"?: [as metrics] (this index's own)}] (worked out at every date), "indexMetrics"?: [as metrics] (the indices' without their own; default ["median"]), "minDates"?: n (a pixel with fewer dates with a value has none; default 1), "name"?: output, "ran"?: (internal)} → one raster: a band for each metric of each band, metric by metric ("Blue_p20", "Green_p20"… then "Blue_p80"…), then each index's ("NDVI_mean"), and how many dates"#),
         C::new("raster.unmix", "Spectral Unmixing", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.unmix"))
             .inputs(unmix_inputs)
             .roles(&[])
@@ -159,6 +164,12 @@ fn image_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inp
 
 fn cross_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     super::Inputs::named(input.map(), [ps(p, "from").ok_or("from is required")?, ps(p, "to").ok_or("to is required")?])
+}
+
+fn temporal_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    let names: Vec<&str> =
+        p.get("layers").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    super::Inputs::named(input.map(), names)
 }
 
 fn cva_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -412,6 +423,122 @@ pub(crate) fn cva_work(s: &Session, p: &Value) -> Result<super::workflows::Work,
         }
         let ha = rslab::pixel_hectares(&before);
         let extra = json!({"threshold": cv.threshold, "changedPixels": cv.changed, "changedHectares": cv.changed as f64 * ha});
+        super::workflows::made(res, Some(extra))
+    }))
+}
+
+/// The metrics named at `key` (default only the median; an empty list, none).
+fn stats_param(p: &Value, key: &str) -> Result<Vec<rustgis_analysis::rstemporal::Stat>, String> {
+    use rustgis_analysis::rstemporal::Stat;
+    match p.get(key) {
+        None | Some(Value::Null) => Ok(vec![Stat::Median]),
+        Some(Value::Array(a)) if a.len() <= 20 => a
+            .iter()
+            .map(|v| v.as_str().and_then(Stat::parse).ok_or_else(|| format!("{key}: {v} is not median, mean, min, max, std or p0 to p100")))
+            .collect(),
+        Some(_) => Err(format!("{key} is a list of up to 20 metrics")),
+    }
+}
+
+pub(crate) fn temporal_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    use rustgis_analysis::rasterops::BandExpr;
+    use rustgis_analysis::rstemporal::{Stat, index_at, reduce};
+    let names: Vec<&str> = p
+        .get("layers")
+        .and_then(Value::as_array)
+        .ok_or("layers is required: a raster for each date")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    if !(2..=60).contains(&names.len()) {
+        return Err("give 2 to 60 dates (rasters) in layers".into());
+    }
+    let dates: Vec<std::sync::Arc<Raster>> = names.iter().map(|n| raster_named(s, n)).collect::<Result<_, _>>()?;
+    let first = dates[0].clone();
+    first.require_coordinates()?;
+    let bands: Vec<usize> =
+        if p.get("bands").is_some_and(|v| !v.is_null()) { bands_param(p, &first)? } else { (0..first.band_count()).collect() };
+    for d in &dates {
+        if let Some(b) = bands.iter().find(|b| **b >= d.band_count()) {
+            return Err(format!("{} has no band {}", d.name, b + 1));
+        }
+    }
+    let metrics = stats_param(p, "metrics")?;
+    let index_metrics = stats_param(p, "indexMetrics")?;
+    let mut indices: Vec<(String, String, Vec<Stat>)> = Vec::new();
+    if let Some(list) = p.get("indices").filter(|v| !v.is_null()) {
+        let list = list.as_array().filter(|a| a.len() <= 60).ok_or("indices is a list of up to 60 {name, expression}")?;
+        let least = dates.iter().map(|d| d.band_count()).min().unwrap_or(0);
+        for item in list {
+            let (Some(n), Some(e)) = (item["name"].as_str(), item["expression"].as_str()) else {
+                return Err("each index needs a name and an expression".into());
+            };
+            BandExpr::parse(e, least).map_err(|why| format!("index {n}: {why}"))?;
+            let own = if item.get("metrics").is_some_and(|v| !v.is_null()) { stats_param(item, "metrics")? } else { index_metrics.clone() };
+            if !own.is_empty() {
+                indices.push((n.to_string(), e.to_string(), own));
+            }
+        }
+    }
+    if metrics.is_empty() && indices.is_empty() {
+        return Err("nothing to make: give metrics or indices".into());
+    }
+    let min_dates = uint(p, "minDates").map_or(1, |v| v as usize).clamp(1, dates.len());
+    let out = name(p, format!("{}_temporal", first.name))?;
+    Ok(Box::new(move || {
+        let n = first.width as usize * first.height as usize;
+        let same = |d: &Raster| d.width == first.width && d.height == first.height && d.transform == first.transform && d.crs == first.crs;
+        let resampled = dates.iter().filter(|d| !same(d)).count();
+        // One band of every date, on the first's grid, no value as NODATA.
+        let band_of = |d: &Raster, b: usize| -> Result<Vec<f32>, String> {
+            if same(d) {
+                let data = d.bands.get(b).map(|x| x.data.as_slice()).ok_or("a date lacks a band")?;
+                Ok(data.iter().map(|v| if d.is_valid(*v) { *v } else { NODATA }).collect())
+            } else {
+                rasterops::resample_to(d, b, &first)
+            }
+        };
+        let label =
+            |b: usize| first.bands.get(b).map(|x| x.name.clone()).filter(|x| !x.is_empty()).unwrap_or_else(|| format!("Band {}", b + 1));
+        // Metric by metric, each in the bands' order: the first metric's bands are an image of
+        // their own (Blue, Green, Red… as b1, b2, b3…).
+        let mut per_band: Vec<Vec<Vec<f32>>> = Vec::with_capacity(bands.len());
+        if !metrics.is_empty() {
+            for b in &bands {
+                let series: Vec<Vec<f32>> = dates.iter().map(|d| band_of(d, *b)).collect::<Result<_, _>>()?;
+                per_band.push(reduce(&series, &metrics, n, min_dates)?);
+            }
+        }
+        let mut data: Vec<Vec<f32>> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        for (m, stat) in metrics.iter().enumerate() {
+            for (k, b) in bands.iter().enumerate() {
+                if let Some(band) = per_band.get_mut(k).and_then(|x| x.get_mut(m)) {
+                    names.push(format!("{}_{}", label(*b), stat.label()));
+                    data.push(std::mem::take(band));
+                }
+            }
+        }
+        drop(per_band);
+        for (iname, expr, index_metrics) in &indices {
+            let mut series = Vec::with_capacity(dates.len());
+            for d in &dates {
+                let e = BandExpr::parse(expr, d.band_count())?;
+                let own: Vec<Vec<f32>> = (0..d.band_count()).map(|b| band_of(d, b)).collect::<Result<_, _>>()?;
+                let refs: Vec<&[f32]> = own.iter().map(Vec::as_slice).collect();
+                series.push(index_at(&refs, &e, n)?);
+            }
+            for (stat, band) in index_metrics.iter().zip(reduce(&series, index_metrics, n, min_dates)?) {
+                names.push(format!("{iname}_{}", stat.label()));
+                data.push(band);
+            }
+        }
+        let mut res = rasterops::derive(&first, &out, data)?;
+        for (band, nm) in res.bands.iter_mut().zip(&names) {
+            band.name.clone_from(nm);
+        }
+        let medians = metrics.iter().filter(|m| **m == Stat::Median).count();
+        let extra = json!({"dates": dates.len(), "bands": names, "resampledDates": resampled, "medianBands": medians > 0});
         super::workflows::made(res, Some(extra))
     }))
 }

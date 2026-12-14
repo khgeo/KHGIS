@@ -93,6 +93,7 @@ pub(super) fn long_commands(boundaries: bool) {
         ("raster.segment", json!({"layer": dem, "size": 4})),
         ("raster.unmix", json!({"layer": "scene", "bands": [1, 2], "training": "training", "classField": "class"})),
         ("raster.cva", json!({"before": dem, "after": "dem_later"})),
+        ("raster.temporal", json!({"layers": [dem, "dem_later"], "metrics": ["p20", "p80", "std"]})),
         ("raster.crossTab", json!({"from": dem, "to": "dem_later"})),
         ("imagery.mosaic", json!({"name": "Valley"})),
         ("raster.rasterize", json!({"layer": "Squares", "field": "name", "cellSize": 0.0005, "path": out("burned.tif")})),
