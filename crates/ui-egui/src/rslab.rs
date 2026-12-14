@@ -388,6 +388,18 @@ pub struct State {
     pub objects: bool,
     pub seg_size: f64,
     pub seg_compact: f64,
+    /// The segmentation method (`raster.segment`'s), its scale and shape weight (graph-based and
+    /// multiresolution), and whether a supervised classifier also gets each object's spread, area
+    /// and shape (object features).
+    pub seg_method: &'static str,
+    pub seg_scale: f64,
+    pub seg_shape: f64,
+    pub seg_features: bool,
+    /// Spectral unmixing: how many endmembers found in the image, or the training classes'.
+    pub unmix_count: f64,
+    pub unmix_training: bool,
+    /// Change vector analysis: standard deviations over the mean magnitude that count as change.
+    pub cva_k: f64,
     pub classes: f64,
     pub min_classes: f64,
     pub class_map: String,
@@ -521,6 +533,13 @@ impl Default for State {
             objects: false,
             seg_size: 10.0,
             seg_compact: 10.0,
+            seg_method: "slic",
+            seg_scale: 30.0,
+            seg_shape: 0.1,
+            seg_features: false,
+            unmix_count: 3.0,
+            unmix_training: false,
+            cva_k: 1.0,
             classes: 6.0,
             min_classes: 4.0,
             class_map: String::new(),
@@ -2785,6 +2804,7 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
         if let Some(v) = result(app, "pca").cloned() {
             pca_table(ui, &v);
         }
+        unmix_ui(app, ui, &image, count, has);
     });
     let stacked = image.ends_with("_features");
     section(ui, &t, 5, "Feature stack for classification", has && !stacked, stacked, |ui| {
@@ -2921,6 +2941,8 @@ pub(crate) const CLASSIFIERS: &[(&str, &str, Option4)] = &[
     ("minDistance", "Minimum Distance", None),
     ("sam", "Spectral Angle Mapper", None),
     ("parallelepiped", "Parallelepiped", Some(("Box size (± n std. dev.)", 2.0, 0.5, 5.0))),
+    ("gradientBoosting", "Gradient Boosting", Some(("Rounds", 100.0, 10.0, 500.0))),
+    ("svm", "Support Vector Machine (RBF)", Some(("Penalty C", 10.0, 0.1, 1000.0))),
 ];
 
 pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
@@ -3053,27 +3075,64 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// With Classify Objects on: the step that cuts `image` into segments (each its mean in every band),
 /// and the image to classify then; else none, and `image` itself.
-fn objects_first(app: &RustGisApp, image: &str) -> (Option<Step>, String) {
-    let st = &app.ui.rslab;
-    if !st.objects {
-        return (None, image.to_string());
+/// The segmentation methods: id (as `raster.segment` takes it), name and what each is good for.
+pub(crate) const SEGMENTERS: &[(&str, &str, &str)] = &[
+    ("slic", "SLIC superpixels", "Even segments of about the size given: a quick, general start"),
+    ("felzenszwalb", "Graph-based (Felzenszwalb)", "Segments follow the land's own shapes: large over even ground, small where it is busy"),
+    ("watershed", "Watershed", "Each segment floods out from a low place to the edges: tree crowns, buildings, ponds"),
+    (
+        "multiresolution",
+        "Multiresolution (eCognition-style)",
+        "Small objects merged while they stay alike: fields and plots at the scale chosen",
+    ),
+];
+
+/// The segmentation's parameters for `raster.segment` (the method's own), as the lab has them.
+fn segment_params(st: &RsLab, image: &str, output: &str, name: &str) -> Value {
+    let mut p = json!({"layer": image, "method": st.seg_method, "output": output, "name": name});
+    match st.seg_method {
+        "felzenszwalb" => {
+            p["scale"] = json!(st.seg_scale * 10.0 / 3.0);
+            p["size"] = json!(st.seg_size.round() as u64);
+        }
+        "multiresolution" => {
+            p["scale"] = json!(st.seg_scale);
+            p["shape"] = json!(st.seg_shape);
+        }
+        _ => {
+            p["size"] = json!(st.seg_size.round() as u64);
+            p["compactness"] = json!(st.seg_compact);
+        }
     }
-    let seg = fresh(app, &format!("{image}_objects"));
-    let p = json!({"layer": image, "size": st.seg_size.round() as u64, "compactness": st.seg_compact, "output": "mean", "name": seg});
-    (Some(makes("raster.segment", p, &seg)), seg)
+    p
+}
+
+/// The segmentation step before classifying (when objects are on), the layer then classified and
+/// its band count: each segment's mean, or with `features` (a supervised classifier, which
+/// takes bands of any range) each object's features too.
+fn objects_first(app: &RustGisApp, image: &str, features: bool) -> (Option<Step>, String, usize) {
+    let st = &app.ui.rslab;
+    let bands = band_count(app, image);
+    if !st.objects {
+        return (None, image.to_string(), bands);
+    }
+    let with = features && st.seg_features;
+    let seg = fresh(app, &format!("{image}_{}", if with { "object_features" } else { "objects" }));
+    let p = segment_params(st, image, if with { "features" } else { "mean" }, &seg);
+    (Some(makes("raster.segment", p, &seg)), seg, if with { bands * 2 + 3 } else { bands })
 }
 
 /// Groups the pixels of `image` by the unsupervised method chosen (K-means or ISODATA), then works
 /// out each cluster's area, spectrum and hint, for naming them.
 pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
-    let bands: Vec<usize> = (1..=band_count(app, image)).collect();
     let st = &app.ui.rslab;
     let (k, m, method) = (st.classes.round() as u64, st.min_classes.round() as u64, st.unsupervised);
     let out = fresh(app, &format!("{image}_{method}{k}"));
     app.ui.rslab.class_map = out.clone();
     app.ui.rslab.class_map_from = "clusters".into();
     app.ui.rslab.clusters = None;
-    let (segment, source) = objects_first(app, image);
+    let (segment, source, count) = objects_first(app, image, false);
+    let bands: Vec<usize> = (1..=count).collect();
     let p = json!({"layer": source, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
     let steps: Vec<Step> =
         segment.into_iter().chain([makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)]).collect();
@@ -3084,8 +3143,8 @@ pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
 /// Classifies `image` with the classifier chosen, from the training polygons (or land cover map)
 /// chosen, then draws the classes in the class list's colours.
 pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
-    let bands: Vec<usize> = (1..=band_count(app, image)).collect();
-    let (segment, source) = objects_first(app, image);
+    let (segment, source, count) = objects_first(app, image, true);
+    let bands: Vec<usize> = (1..=count).collect();
     let st = &app.ui.rslab;
     let out = fresh(app, &format!("{image}_{}", st.method));
     let mut p = json!({"layer": source, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
@@ -3116,28 +3175,89 @@ pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
 pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     let st = &mut app.ui.rslab;
     ui.checkbox(&mut st.objects, tl!("Classify objects (segments), not pixels"))
-        .on_hover_text(tl!("The image is first cut into segments of like pixels (SLIC superpixels); each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels"));
+        .on_hover_text(tl!("The image is first cut into segments of like pixels; each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels"));
     if !st.objects {
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label(tl!("Segment size (pixels)"));
-        ui.add(egui::DragValue::new(&mut st.seg_size).range(3.0..=200.0).speed(0.2).fixed_decimals(0));
-        ui.label(tl!("Compactness"));
-        ui.add(egui::DragValue::new(&mut st.seg_compact).range(0.1..=50.0).speed(0.1).fixed_decimals(1))
-            .on_hover_text(tl!("Higher: rounder, more even segments; lower: closer to the image's edges"));
+        ui.label(tl!("Method"));
+        let shown = SEGMENTERS.iter().find(|m| m.0 == st.seg_method).map_or("SLIC superpixels", |m| m.1);
+        egui::ComboBox::from_id_salt("rslab_seg_method").selected_text(tl!(shown)).width(190.0).truncate().show_ui(ui, |ui| {
+            for (id, label, tip) in SEGMENTERS {
+                ui.selectable_value(&mut st.seg_method, *id, tl!(label)).on_hover_text(tl!(tip));
+            }
+        });
     });
-    if ui
-        .add_enabled(!image.is_empty(), egui::Button::new(tl!("Preview the Segments")))
-        .on_hover_text(tl!("The image as its segments' means, to judge their size before classifying"))
-        .clicked()
-    {
-        let (segment, seg) = objects_first(app, image);
-        if let Some(step) = segment {
-            let done = crate::i18n::fmt("{name} is ready: each segment shows its mean.", &[("name", &seg)]);
-            start_chain(app, tl!("Segmenting").to_string(), vec![step], done);
-        }
+    if let Some(m) = SEGMENTERS.iter().find(|m| m.0 == st.seg_method) {
+        ui.label(egui::RichText::new(tl!(m.2)).weak().small());
     }
+    ui.horizontal_wrapped(|ui| match st.seg_method {
+        "multiresolution" => {
+            ui.label(tl!("Scale"));
+            ui.add(egui::DragValue::new(&mut st.seg_scale).range(2.0..=500.0).speed(0.5).fixed_decimals(0))
+                .on_hover_text(tl!("Higher: larger objects"));
+            ui.label(tl!("Shape"));
+            ui.add(egui::DragValue::new(&mut st.seg_shape).range(0.0..=0.9).speed(0.01).fixed_decimals(2))
+                .on_hover_text(tl!("How much the objects' shape counts against their colour: higher, more compact objects"));
+        }
+        "felzenszwalb" => {
+            ui.label(tl!("Scale"));
+            ui.add(egui::DragValue::new(&mut st.seg_scale).range(2.0..=500.0).speed(0.5).fixed_decimals(0))
+                .on_hover_text(tl!("Higher: larger objects"));
+            ui.label(tl!("Least size (pixels across)"));
+            ui.add(egui::DragValue::new(&mut st.seg_size).range(3.0..=200.0).speed(0.2).fixed_decimals(0));
+        }
+        "watershed" => {
+            ui.label(tl!("Marker spacing (pixels)"));
+            ui.add(egui::DragValue::new(&mut st.seg_size).range(3.0..=200.0).speed(0.2).fixed_decimals(0))
+                .on_hover_text(tl!("About the size of the things to separate, such as a tree crown"));
+        }
+        _ => {
+            ui.label(tl!("Segment size (pixels)"));
+            ui.add(egui::DragValue::new(&mut st.seg_size).range(3.0..=200.0).speed(0.2).fixed_decimals(0));
+            ui.label(tl!("Compactness"));
+            ui.add(egui::DragValue::new(&mut st.seg_compact).range(0.1..=50.0).speed(0.1).fixed_decimals(1))
+                .on_hover_text(tl!("Higher: rounder, more even segments; lower: closer to the image's edges"));
+        }
+    });
+    ui.checkbox(&mut st.seg_features, tl!("Also each object's spread, area and shape (supervised)"))
+        .on_hover_text(tl!("Object features: each segment's mean and standard deviation in every band, its area, shape index and elongation, for the supervised classifiers (Random Forest, Gradient Boosting and SVM use them best)"));
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(!image.is_empty(), egui::Button::new(tl!("Preview the Segments")))
+            .on_hover_text(tl!("The image as its segments' means, to judge their size before classifying"))
+            .clicked()
+        {
+            let seg = fresh(app, &format!("{image}_objects"));
+            let p = segment_params(&app.ui.rslab, image, "mean", &seg);
+            let done = crate::i18n::fmt("{name} is ready: each segment shows its mean.", &[("name", &seg)]);
+            start_chain(app, tl!("Segmenting").to_string(), vec![makes("raster.segment", p, &seg)], done);
+        }
+        if ui
+            .add_enabled(!image.is_empty(), egui::Button::new(tl!("Segments to Polygons")))
+            .on_hover_text(tl!(
+                "Each segment as a polygon you can edit, with its area and its mean in every band: field boundaries, plots, crowns"
+            ))
+            .clicked()
+        {
+            segments_to_polygons(app, image);
+        }
+    });
+}
+
+/// The image segmented as the lab has it, then each segment traced as a polygon with its area and
+/// band means.
+pub(crate) fn segments_to_polygons(app: &mut RustGisApp, image: &str) {
+    let seg = fresh(app, &format!("{image}_segments"));
+    let polys = fresh(app, &format!("{image}_objects_polygons"));
+    let p = segment_params(&app.ui.rslab, image, "segments", &seg);
+    let steps = vec![
+        makes("raster.segment", p, &seg),
+        step("raster.toPolygons", json!({"layer": seg, "segments": true, "image": image, "name": polys})),
+        step("layer.remove", json!({"layer": [seg]})),
+    ];
+    let done = crate::i18n::fmt("{name} is ready: a polygon for each segment.", &[("name", &polys)]);
+    start_chain(app, tl!("Segments to polygons").to_string(), steps, done);
 }
 
 pub(crate) fn training_result(ui: &mut Ui, v: &Value) {
@@ -3681,6 +3801,66 @@ pub(crate) fn change_step(app: &mut RustGisApp, ui: &mut Ui) {
             );
         }
     });
+    section(ui, &t, 4, "Change vector analysis (two images)", false, false, |ui| {
+        ui.label(
+            egui::RichText::new(tl!("How much and which way each pixel changed in all bands: a magnitude band, a direction band and a change map by which bands rose or fell."))
+                .weak()
+                .small(),
+        );
+        ui.horizontal(|ui| {
+            ui.label(tl!("Change over the mean by"));
+            ui.add(egui::DragValue::new(&mut app.ui.rslab.cva_k).range(0.0..=5.0).speed(0.05).fixed_decimals(1));
+            ui.label(tl!("standard deviations"));
+        });
+        if ui.add_enabled(ok, egui::Button::new(tl!("Run"))).clicked() {
+            let out = fresh(app, &format!("{before}_cva"));
+            let k = app.ui.rslab.cva_k;
+            run_one(
+                app,
+                "Change vector analysis",
+                "raster.cva",
+                json!({"before": before, "after": after, "threshold": k, "name": out}),
+                &out,
+                None,
+            );
+        }
+    });
+}
+
+/// Spectral unmixing: each pixel's share of vegetation, soil, water and the like (endmembers
+/// found in the image, or the training classes' spectra).
+pub(crate) fn unmix_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, count: usize, has: bool) {
+    heading(ui, "Spectral unmixing");
+    ui.label(
+        egui::RichText::new(tl!(
+            "Each pixel as a mix: a band for each endmember's share (0 to 1), useful where one pixel holds several covers."
+        ))
+        .weak()
+        .small(),
+    );
+    let st = &mut app.ui.rslab;
+    let classes = !st.training.is_empty() && !st.class_field.is_empty();
+    ui.horizontal_wrapped(|ui| {
+        ui.add_enabled(classes, egui::Checkbox::new(&mut st.unmix_training, tl!("The training classes' spectra")))
+            .on_hover_text(tl!("Each class of the training polygons (3 Classify) is an endmember"));
+        if !(classes && st.unmix_training) {
+            ui.label(tl!("Endmembers"));
+            ui.add(egui::DragValue::new(&mut st.unmix_count).range(2.0..=count.max(2) as f64).speed(0.05).fixed_decimals(0))
+                .on_hover_text(tl!("Found in the image automatically: its purest, most different pixels"));
+        }
+    });
+    if ui.add_enabled(has && count >= 2, egui::Button::new(tl!("Unmix"))).clicked() {
+        let st = &app.ui.rslab;
+        let out = fresh(app, &format!("{image}_fractions"));
+        let mut p = json!({"layer": image, "name": out});
+        if classes && st.unmix_training {
+            p["training"] = json!(st.training);
+            p["classField"] = json!(st.class_field);
+        } else {
+            p["endmembers"] = json!((st.unmix_count.round() as usize).clamp(2, count.max(2)));
+        }
+        run_one(app, "Spectral unmixing", "raster.unmix", p, &out, None);
+    }
 }
 
 pub(crate) fn change_result(ui: &mut Ui, v: &Value) {

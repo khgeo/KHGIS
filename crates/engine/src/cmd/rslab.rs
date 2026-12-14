@@ -29,13 +29,16 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layer": raster, "band"?: 1-based (default 1), "window"?: 3..11 (odd; default 5), "measures"?: ["contrast"|"dissimilarity"|"homogeneity"|"entropy"|"asm"|"mean"|"variance"] (default contrast, homogeneity, entropy), "name"?: output, "ran"?: (internal)}"#),
-        C::new("raster.segment", "Segmentation (SLIC)", "Analyze › Image Classification", |s, p| {
-            super::workflows::made_or_ran(s, p, "raster.segment")
-        })
-        .inputs(one_input)
-        .roles(&[])
-        .effects(crate::policy::Effects::NONE)
-        .params(r#"{"layer": raster, "bands"?: [1-based] (default all), "size"?: pixels (a segment's side, about; 3..500, default 10), "compactness"?: 0.01..100 (higher: rounder segments; lower: closer to the image's edges; default 10), "output"?: "mean" (default: each segment's mean in every band, an image to classify as objects)|"segments" (each pixel's segment number), "name"?: output, "ran"?: (internal)} → the segments, and how many"#),
+        C::new("raster.unmix", "Spectral Unmixing", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.unmix"))
+            .inputs(unmix_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster, "bands"?: [1-based] (default all), "endmembers"?: n (2 to the number of bands; found in the image automatically, by ATGP; default 3), "training"?: polygon layer (instead: each class's mean spectrum under its polygons is an endmember), "classField"?: its class field, "name"?: output, "ran"?: (internal)} → a band per endmember with its fraction of each pixel (0 to 1, summing to 1), then the fit's error (RMSE), and the endmembers' spectra"#),
+        C::new("raster.segment", "Segmentation", "Analyze › Image Classification", |s, p| super::workflows::made_or_ran(s, p, "raster.segment"))
+            .inputs(one_input)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster, "bands"?: [1-based] (default all), "method"?: "slic" (default: even superpixels)|"felzenszwalb" (graph-based: segments follow the land, large over even ground)|"watershed" (marker-controlled: tree crowns, buildings)|"multiresolution" (region merging, as eCognition's), "size"?: pixels (slic: a segment's side, about; watershed: the markers' spacing; 3..500, default 10; felzenszwalb: the least segment is size²/4 pixels), "compactness"?: 0.01..100 (slic: higher, rounder segments; default 10), "scale"?: 1..10000 (felzenszwalb and multiresolution: higher, larger segments; default 100 and 30), "shape"?: 0..0.9 (multiresolution: the weight of shape against colour; default 0.1), "output"?: "mean" (default: each segment's mean in every band, an image to classify as objects)|"segments" (each pixel's segment number)|"features" (each band's mean and standard deviation, area in hectares, shape index and elongation of each segment: object features to classify), "name"?: output, "ran"?: (internal)} → the segments, and how many"#),
         C::new("raster.sieve", "Sieve (Minimum Mapping Unit)", "Analyze › Image Classification", |s, p| {
             super::workflows::made_or_ran(s, p, "raster.sieve")
         })
@@ -43,6 +46,11 @@ pub fn commands() -> Vec<C> {
         .roles(&[])
         .effects(crate::policy::Effects::NONE)
         .params(r#"{"layer": class raster, "minPixels"?: n (regions smaller take their neighbours' class; default 8), "majority"?: 0|3|5|7 (a majority filter first; default 0), "name"?: output, "ran"?: (internal)}"#),
+        C::new("raster.cva", "Change Vector Analysis", "Analyze › Change Detection", |s, p| super::workflows::made_or_ran(s, p, "raster.cva"))
+            .inputs(cva_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"before": raster (date 1), "after": raster (date 2, put on before's grid, its bands in the same order), "bands"?: [1-based] (default all both have), "threshold"?: standard deviations over the mean magnitude that count as change (default 1), "name"?: output, "ran"?: (internal)} → bands: the change magnitude, its direction in degrees (bands 1 and 2) and the change map (0 no change, else the sector: 1 + which bands rose, band 1 adding 1, band 2 adding 2, …)"#),
         C::new("raster.crossTab", "From–To Change", "Analyze › Change Detection", |s, p| super::workflows::made_or_ran(s, p, "raster.crossTab"))
             .inputs(cross_inputs)
             .roles(&[])
@@ -73,10 +81,10 @@ pub fn commands() -> Vec<C> {
             .params(r#"{"layer": raster, "lon", "lat": the seed, "tolerance"?: n (how far in standard deviations a pixel's values may be from the seed's; default 1.5), "maxPixels"?: n (default 20000, at most 500000), "bands"?: [1-based] (default all), "addTo"?: polygon layer (the region added to it as a feature), "class"?: text (its classField), "classField"?: field (default "name")} → the region's polygon (GeoJSON) and pixels"#),
         // Runs here: one pass over the raster and its edges; refused past 25 million pixels.
         C::new("raster.toPolygons", "Class Map to Polygons", "Analyze › Image Classification", to_polygons)
-            .inputs(one_input)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layer": class raster, "minPixels"?: n (smaller regions left out; default 1), "name"?: output layer} → a polygon layer: value, class, hectares"#),
+            .inputs(polygons_inputs)
+            .params(r#"{"layer": class raster, "minPixels"?: n (smaller regions left out; default 1), "segments"?: true (a raster of segment numbers, as raster.segment makes: any number of values, each region a polygon), "image"?: raster on its grid (each polygon given its mean of every band, as fields), "name"?: output layer} → a polygon layer: value, class, hectares (and the image's band means)"#),
         C::new("raster.classNames", "Class Names", "Analyze › Image Classification", class_names)
             .inputs(one_input)
             .roles(&[])
@@ -151,6 +159,18 @@ fn image_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inp
 
 fn cross_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     super::Inputs::named(input.map(), [ps(p, "from").ok_or("from is required")?, ps(p, "to").ok_or("to is required")?])
+}
+
+fn cva_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), [ps(p, "before").ok_or("before is required")?, ps(p, "after").ok_or("after is required")?])
+}
+
+fn unmix_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), std::iter::once(raster_name(p)?).chain(ps(p, "training")))
+}
+
+fn polygons_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), std::iter::once(raster_name(p)?).chain(ps(p, "image")))
 }
 
 fn accuracy_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -265,6 +285,10 @@ pub(crate) fn segment_work(s: &Session, p: &Value) -> Result<super::workflows::W
     let r = raster(s, p)?;
     r.require_coordinates()?;
     let bands = all_bands(p, &r)?;
+    let method = ps(p, "method").unwrap_or("slic").to_string();
+    if !["slic", "felzenszwalb", "watershed", "multiresolution"].contains(&method.as_str()) {
+        return Err(format!("unknown method '{method}': slic, felzenszwalb, watershed or multiresolution"));
+    }
     let size = match p.get("size") {
         None | Some(Value::Null) => 10,
         Some(_) => uint(p, "size").filter(|n| (3..=500).contains(n)).ok_or("size is 3 to 500 pixels")? as usize,
@@ -273,27 +297,166 @@ pub(crate) fn segment_work(s: &Session, p: &Value) -> Result<super::workflows::W
         None | Some(Value::Null) => 10.0,
         Some(_) => super::f(p, "compactness").filter(|c| (0.01..=100.0).contains(c)).ok_or("compactness is 0.01 to 100")?,
     };
-    let numbers = match ps(p, "output") {
-        None | Some("mean") => false,
-        Some("segments") => true,
-        Some(o) => return Err(format!("unknown output '{o}': mean or segments")),
-    };
-    let out = name(p, format!("{}_{}", r.name, if numbers { "segments" } else { "objects" }))?;
-    Ok(Box::new(move || {
-        let seg = rslab::slic(&r, &bands, size, compactness)?;
-        let extra = json!({"segments": seg.count, "size": size, "compactness": compactness});
-        if numbers {
-            let res = rasterops::derive(&r, &out, vec![seg.labels])?;
-            return super::workflows::made(res, Some(extra));
-        }
-        let mut res = rasterops::derive(&r, &out, seg.means)?;
-        // The bands keep their names and the image its look (true or false colour).
-        for (band, b) in res.bands.iter_mut().zip(&bands) {
-            if let Some(src) = r.bands.get(*b) {
-                band.name.clone_from(&src.name);
+    let scale = match p.get("scale") {
+        None | Some(Value::Null) => {
+            if method == "multiresolution" {
+                30.0
+            } else {
+                100.0
             }
         }
-        res.color = r.color.clone();
+        Some(_) => super::f(p, "scale").filter(|c| (1.0..=10_000.0).contains(c)).ok_or("scale is 1 to 10000")?,
+    };
+    let shape = match p.get("shape") {
+        None | Some(Value::Null) => 0.1,
+        Some(_) => super::f(p, "shape").filter(|c| (0.0..=0.9).contains(c)).ok_or("shape is 0 to 0.9")?,
+    };
+    let output = ps(p, "output").unwrap_or("mean").to_string();
+    let suffix = match output.as_str() {
+        "mean" => "objects",
+        "segments" => "segments",
+        "features" => "object_features",
+        o => return Err(format!("unknown output '{o}': mean, segments or features")),
+    };
+    let out = name(p, format!("{}_{suffix}", r.name))?;
+    Ok(Box::new(move || {
+        let seg = match method.as_str() {
+            "felzenszwalb" => rustgis_analysis::rsobjects::felzenszwalb(&r, &bands, scale, (size * size / 4).max(1))?,
+            "watershed" => rustgis_analysis::rsobjects::watershed(&r, &bands, size)?,
+            "multiresolution" => rustgis_analysis::rsobjects::multiresolution(&r, &bands, scale, shape)?,
+            _ => rslab::slic(&r, &bands, size, compactness)?,
+        };
+        let extra =
+            json!({"segments": seg.count, "method": method, "size": size, "compactness": compactness, "scale": scale, "shape": shape});
+        match output.as_str() {
+            "segments" => {
+                let res = rasterops::derive(&r, &out, vec![seg.labels])?;
+                super::workflows::made(res, Some(extra))
+            }
+            "features" => {
+                let features = rustgis_analysis::rsobjects::object_features(&r, &bands, &seg)?;
+                let (names, data): (Vec<String>, Vec<Vec<f32>>) = features.into_iter().unzip();
+                let mut res = rasterops::derive(&r, &out, data)?;
+                for (band, n) in res.bands.iter_mut().zip(names) {
+                    band.name = n;
+                }
+                super::workflows::made(res, Some(extra))
+            }
+            _ => {
+                let mut res = rasterops::derive(&r, &out, seg.means)?;
+                // The bands keep their names and the image its look (true or false colour).
+                for (band, b) in res.bands.iter_mut().zip(&bands) {
+                    if let Some(src) = r.bands.get(*b) {
+                        band.name.clone_from(&src.name);
+                    }
+                }
+                res.color = r.color.clone();
+                super::workflows::made(res, Some(extra))
+            }
+        }
+    }))
+}
+
+pub(crate) fn cva_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let before = raster_named(s, ps(p, "before").ok_or("before is required")?)?;
+    let after = raster_named(s, ps(p, "after").ok_or("after is required")?)?;
+    before.require_coordinates()?;
+    after.require_coordinates()?;
+    let both = before.band_count().min(after.band_count());
+    let bands: Vec<usize> = if p.get("bands").is_some_and(|v| !v.is_null()) {
+        let b = bands_param(p, &before)?;
+        if let Some(x) = b.iter().find(|b| **b >= both) {
+            return Err(format!("{} has bands 1 to {both}", if *x >= after.band_count() { &after.name } else { &before.name }));
+        }
+        b
+    } else {
+        (0..both).collect()
+    };
+    if bands.is_empty() {
+        return Err("give at least one band".into());
+    }
+    let k = match p.get("threshold") {
+        None | Some(Value::Null) => 1.0,
+        Some(_) => super::f(p, "threshold").filter(|c| (0.0..=10.0).contains(c)).ok_or("threshold is 0 to 10 standard deviations")?,
+    };
+    let out = name(p, format!("{}_cva", before.name))?;
+    Ok(Box::new(move || {
+        let mut a = Vec::with_capacity(bands.len());
+        let mut b = Vec::with_capacity(bands.len());
+        for band in &bands {
+            let x = before.bands.get(*band).map(|x| x.data.as_slice()).ok_or("before has fewer bands")?;
+            a.push(x.iter().map(|v| if before.is_valid(*v) { *v } else { NODATA }).collect::<Vec<f32>>());
+            // Date 2 on date 1's grid.
+            b.push(rasterops::resample_to(&after, *band, &before)?);
+            if rustgis_analysis::control::stop_requested() {
+                return Err(rustgis_analysis::control::CANCELLED.to_string());
+            }
+        }
+        let cv = rustgis_analysis::rsobjects::change_vector(&a, &b, k)?;
+        let mut res = rasterops::derive(&before, &out, vec![cv.magnitude, cv.direction, cv.change])?;
+        let band_name =
+            |i: usize| before.bands.get(i).map(|x| x.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Band {}", i + 1));
+        for (band, n) in res.bands.iter_mut().zip(["Change magnitude", "Change direction (°)", "Change sector"]) {
+            band.name = n.to_string();
+        }
+        if let Some(band) = res.bands.get_mut(2) {
+            // Each sector named by which bands rose and fell, for the first eight bands.
+            let shown = bands.len().min(8);
+            let mut names = vec!["No change".to_string()];
+            for code in 0..(1usize << shown) {
+                let parts: Vec<String> =
+                    (0..shown).map(|i| format!("{}{}", band_name(bands[i]), if code & (1 << i) != 0 { "+" } else { "−" })).collect();
+                names.push(parts.join(" "));
+            }
+            band.classes = names;
+        }
+        let ha = rslab::pixel_hectares(&before);
+        let extra = json!({"threshold": cv.threshold, "changedPixels": cv.changed, "changedHectares": cv.changed as f64 * ha});
+        super::workflows::made(res, Some(extra))
+    }))
+}
+
+pub(crate) fn unmix_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let bands = all_bands(p, &r)?;
+    let count = match p.get("endmembers") {
+        None | Some(Value::Null) => 3usize.min(bands.len()),
+        Some(_) => uint(p, "endmembers")
+            .filter(|n| *n >= 2 && *n as usize <= bands.len())
+            .ok_or_else(|| format!("endmembers is 2 to {} (no more than the bands)", bands.len()))? as usize,
+    };
+    let polygons = if ps(p, "training").is_some() { Some(training_polygons(s, p)?) } else { None };
+    let out = name(p, format!("{}_fractions", r.name))?;
+    Ok(Box::new(move || {
+        let (ems, names): (Vec<Vec<f64>>, Vec<String>) = match &polygons {
+            Some(polys) => {
+                let samples = rslab::samples_from_polygons(&r, &bands, polys, 5000)?;
+                if samples.len() < 2 {
+                    return Err("the training polygons need at least two classes with pixels under them".into());
+                }
+                samples
+                    .iter()
+                    .map(|(n, px)| {
+                        let d = bands.len();
+                        let m: Vec<f64> =
+                            (0..d).map(|k| px.iter().filter_map(|v| v.get(k)).sum::<f64>() / px.len().max(1) as f64).collect();
+                        (m, n.clone())
+                    })
+                    .unzip()
+            }
+            None => {
+                let ems = rustgis_analysis::rsobjects::endmembers(&r, &bands, count)?;
+                let names = (1..=ems.len()).map(|i| format!("Endmember {i}")).collect();
+                (ems, names)
+            }
+        };
+        let (fractions, rmse) = rustgis_analysis::rsobjects::unmix(&r, &bands, &ems)?;
+        let mut res = rasterops::derive(&r, &out, fractions.into_iter().chain([rmse]).collect())?;
+        for (band, n) in res.bands.iter_mut().zip(names.iter().map(String::as_str).chain(["Error (RMSE)"])) {
+            band.name = n.to_string();
+        }
+        let extra = json!({"endmembers": names.iter().zip(&ems).map(|(n, e)| json!({"name": n, "spectrum": e})).collect::<Vec<_>>()});
         super::workflows::made(res, Some(extra))
     }))
 }
@@ -876,6 +1039,9 @@ fn to_polygons(s: &mut Session, p: &Value) -> CmdResult {
         return Err(format!("{} has {} pixels; this makes polygons of {MOST} at most: resample it first", r.name, w * h));
     }
     let min = uint(p, "minPixels").map_or(1, |v| v as usize).max(1);
+    if p.get("segments").and_then(Value::as_bool) == Some(true) || p.get("image").is_some_and(|v| !v.is_null()) {
+        return segments_to_polygons(s, p, &r, min);
+    }
     let classes = rslab::counts(&r, 0)?;
     let ha = rslab::pixel_hectares(&r);
     let data = r.bands.first().map(|b| b.data.as_slice()).unwrap_or(&[]);
@@ -900,6 +1066,81 @@ fn to_polygons(s: &mut Session, p: &Value) -> CmdResult {
     }
     if small > 0 {
         s.notify(format!("Class map to polygons: {small} region(s) under {min} pixel(s) left out"), false);
+    }
+    let n = features.len();
+    let layer = name(p, format!("{}_polygons", r.name))?;
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
+    out["polygons"] = json!(n);
+    Ok(out)
+}
+
+/// `raster.toPolygons` of segments: every region of every value traced in one pass, with its
+/// hectares and, from `image`, its mean of every band.
+fn segments_to_polygons(s: &mut Session, p: &Value, r: &Raster, min: usize) -> CmdResult {
+    let (w, h) = (r.width as usize, r.height as usize);
+    let image = match ps(p, "image") {
+        Some(n) => {
+            let im = raster_named(s, n)?;
+            if im.width != r.width || im.height != r.height || im.transform != r.transform || im.crs != r.crs {
+                return Err(format!("{} is not on {}'s grid", im.name, r.name));
+            }
+            Some(im)
+        }
+        None => None,
+    };
+    let data: Vec<f32> =
+        r.bands.first().map(|b| b.data.iter().map(|v| if r.is_valid(*v) { *v } else { NODATA }).collect()).unwrap_or_default();
+    let polys = rustgis_analysis::rsobjects::trace_values(&data, w, h);
+    if rustgis_analysis::control::stop_requested() {
+        return Err(rustgis_analysis::control::CANCELLED.to_string());
+    }
+    // Each value's band means from the image.
+    let mut means: std::collections::HashMap<u32, (Vec<f64>, usize)> = std::collections::HashMap::new();
+    let mut band_names = Vec::new();
+    if let Some(im) = &image {
+        band_names =
+            im.bands.iter().enumerate().map(|(i, b)| if b.name.is_empty() { format!("band_{}", i + 1) } else { b.name.clone() }).collect();
+        for (i, v) in data.iter().enumerate() {
+            if *v == NODATA {
+                continue;
+            }
+            let e = means.entry(v.to_bits()).or_insert_with(|| (vec![0.0; im.bands.len()], 0));
+            let mut ok = true;
+            for (k, b) in im.bands.iter().enumerate() {
+                match b.data.get(i).copied().filter(|x| im.is_valid(*x)) {
+                    Some(x) => e.0[k] += f64::from(x),
+                    None => ok = false,
+                }
+            }
+            if ok {
+                e.1 += 1;
+            }
+        }
+    }
+    let ha = rslab::pixel_hectares(r);
+    let mut features = Vec::with_capacity(polys.len());
+    let mut small = 0usize;
+    for (v, poly) in &polys {
+        let area = |ring: &Vec<(f64, f64)>| ring.windows(2).map(|q| q[0].0 * q[1].1 - q[1].0 * q[0].1).sum::<f64>().abs() / 2.0;
+        let px = poly.first().map_or(0.0, area) - poly.iter().skip(1).map(area).sum::<f64>();
+        if (px.round() as usize) < min {
+            small += 1;
+            continue;
+        }
+        let mut props = serde_json::Map::new();
+        props.insert("value".into(), json!(v));
+        props.insert("class".into(), json!(class_label(r, 0, *v)));
+        props.insert("hectares".into(), json!(px * ha));
+        if let Some((sum, n)) = means.get(&v.to_bits()).filter(|m| m.1 > 0) {
+            for (field, total) in band_names.iter().zip(sum) {
+                props.insert(field.clone(), json!(total / *n as f64));
+            }
+        }
+        features.push(json!({"type": "Feature", "properties": props, "geometry": {"type": "Polygon", "coordinates": rings_lonlat(r, poly, 0.0, 0.0)}}));
+    }
+    if small > 0 {
+        s.notify(format!("Segments to polygons: {small} region(s) under {min} pixel(s) left out"), false);
     }
     let n = features.len();
     let layer = name(p, format!("{}_polygons", r.name))?;

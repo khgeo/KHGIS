@@ -487,7 +487,9 @@ fn supervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     }
     ui.label(RichText::new(tl!("Classifier")).size(13.0).strong());
     ui.horizontal_wrapped(|ui| {
-        for (id, label, _) in rslab::CLASSIFIERS.iter().filter(|c| matches!(c.0, "randomForest" | "maxLikelihood" | "minDistance" | "knn"))
+        for (id, label, _) in rslab::CLASSIFIERS
+            .iter()
+            .filter(|c| matches!(c.0, "randomForest" | "gradientBoosting" | "svm" | "maxLikelihood" | "minDistance" | "knn"))
         {
             let on = app.ui.rslab.method == *id;
             if ui.add(egui::Button::selectable(on, RichText::new(tl!(label)).size(12.5)).min_size(Vec2::new(TALL, TALL - 6.0))).clicked() {

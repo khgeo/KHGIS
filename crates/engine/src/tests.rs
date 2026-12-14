@@ -66937,7 +66937,8 @@ fn remote_sensing_lab_commands_run_end_to_end() {
         {"type": "Feature", "properties": {"class": "water"}, "geometry": {"type": "Polygon", "coordinates": [[[104.001, 11.001], [104.008, 11.001], [104.008, 11.019], [104.001, 11.019], [104.001, 11.001]]]}},
         {"type": "Feature", "properties": {"class": "field"}, "geometry": {"type": "Polygon", "coordinates": [[[104.012, 11.001], [104.019, 11.001], [104.019, 11.019], [104.012, 11.019], [104.012, 11.001]]]}}]});
     s.run("layer.addDataText", &json!({"fileName": "training.geojson", "text": training.to_string(), "name": "training"})).unwrap();
-    for method in ["minDistance", "mahalanobis", "maxLikelihood", "sam", "parallelepiped", "knn", "randomForest"] {
+    for method in ["minDistance", "mahalanobis", "maxLikelihood", "sam", "parallelepiped", "knn", "randomForest", "svm", "gradientBoosting"]
+    {
         let out = s
             .run(
                 "raster.classifySupervised",
@@ -66957,6 +66958,29 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(pca["explained"].as_array().unwrap().len(), 2);
     s.run("raster.filter", &json!({"layer": "img", "filter": "gaussian", "size": 5})).unwrap();
     s.run("raster.texture", &json!({"layer": "img", "band": 2, "measures": ["contrast", "entropy"]})).unwrap();
+    // Segmentation by every method, object features, segments to polygons with the band means.
+    for method in ["slic", "felzenszwalb", "watershed", "multiresolution"] {
+        let out = s
+            .run(
+                "raster.segment",
+                &json!({"layer": "img", "method": method, "size": 4, "output": "segments", "name": format!("seg_{method}")}),
+            )
+            .unwrap_or_else(|e| panic!("{method}: {e}"));
+        assert!(out["segments"].as_u64().unwrap() >= 2, "{method}: {out}");
+    }
+    let features =
+        s.run("raster.segment", &json!({"layer": "img", "method": "felzenszwalb", "output": "features", "name": "feat"})).unwrap();
+    assert!(features["segments"].as_u64().unwrap() >= 2);
+    let polys =
+        s.run("raster.toPolygons", &json!({"layer": "seg_felzenszwalb", "segments": true, "image": "img", "name": "objects"})).unwrap();
+    assert!(polys["polygons"].as_u64().unwrap() >= 2, "{polys}");
+    // Change vectors between two dates, and the image unmixed by the training classes.
+    let cva = s.run("raster.cva", &json!({"before": "img", "after": "feat", "bands": [1, 2]})).unwrap();
+    assert!(cva["threshold"].as_f64().is_some(), "{cva}");
+    let unmixed =
+        s.run("raster.unmix", &json!({"layer": "img", "training": "training", "classField": "class", "name": "fractions"})).unwrap();
+    assert_eq!(unmixed["endmembers"].as_array().unwrap().len(), 2, "{unmixed}");
+    assert!(s.run("raster.unmix", &json!({"layer": "img", "endmembers": 5})).is_err());
     let sieve = s.run("raster.sieve", &json!({"layer": "knn", "minPixels": 3, "majority": 3})).unwrap();
     assert!(sieve["changed"].as_u64().is_some());
     let change = s.run("raster.crossTab", &json!({"from": "knn", "to": "randomForest"})).unwrap();

@@ -1,6 +1,7 @@
-//! The remote sensing lab's image analysis (LEE RS Lab in KHGIS): training samples, seven
+//! The remote sensing lab's image analysis (LEE RS Lab in KHGIS): training samples, nine
 //! supervised classifiers (minimum distance, Mahalanobis distance, maximum likelihood, spectral
-//! angle mapper, parallelepiped, k-nearest neighbours, random forest), ISODATA clustering,
+//! angle mapper, parallelepiped, k-nearest neighbours, random forest, support vector machine,
+//! gradient boosting), ISODATA clustering,
 //! spatial filters, the sieve, principal components, GLCM texture, from → to change matrices,
 //! accuracy assessment with area-adjusted estimates and stratified sample points.
 //!
@@ -28,7 +29,7 @@ fn band(r: &Raster, b: usize) -> Result<&[f32], String> {
     r.bands.get(b).map(|b| b.data.as_slice()).ok_or_else(|| format!("{} has no band {}", r.name, b + 1))
 }
 
-fn bands_of<'a>(r: &'a Raster, bands: &[usize]) -> Result<Vec<&'a [f32]>, String> {
+pub(crate) fn bands_of<'a>(r: &'a Raster, bands: &[usize]) -> Result<Vec<&'a [f32]>, String> {
     if bands.is_empty() {
         return Err("give at least one band".into());
     }
@@ -36,7 +37,7 @@ fn bands_of<'a>(r: &'a Raster, bands: &[usize]) -> Result<Vec<&'a [f32]>, String
 }
 
 /// Pixel `i`'s values over the bands into `buf`: false when any is no-data.
-fn pixel_into(r: &Raster, data: &[&[f32]], i: usize, buf: &mut Vec<f64>) -> bool {
+pub(crate) fn pixel_into(r: &Raster, data: &[&[f32]], i: usize, buf: &mut Vec<f64>) -> bool {
     buf.clear();
     for d in data {
         match d.get(i).copied().filter(|v| r.is_valid(*v) && *v != NODATA) {
@@ -48,19 +49,19 @@ fn pixel_into(r: &Raster, data: &[&[f32]], i: usize, buf: &mut Vec<f64>) -> bool
 }
 
 /// A small, fixed random number generator (xorshift64*): the same samples and trees every run.
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
-    fn new(seed: u64) -> Rng {
+    pub(crate) fn new(seed: u64) -> Rng {
         Rng(seed.max(1))
     }
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         if n == 0 { 0 } else { (self.next() % n as u64) as usize }
     }
 }
@@ -178,6 +179,10 @@ pub enum Method {
     Knn(usize),
     /// A random forest of this many trees.
     RandomForest(usize),
+    /// A support vector machine with a Gaussian (RBF) kernel, this its penalty C.
+    Svm(f64),
+    /// Gradient-boosted trees, this many rounds.
+    GradientBoosting(usize),
 }
 
 impl Method {
@@ -191,9 +196,11 @@ impl Method {
             "parallelepiped" => Method::Parallelepiped(option.unwrap_or(2.0).clamp(0.5, 5.0)),
             "knn" => Method::Knn(option.unwrap_or(5.0).clamp(1.0, 25.0) as usize),
             "randomForest" => Method::RandomForest(option.unwrap_or(50.0).clamp(5.0, 300.0) as usize),
+            "svm" => Method::Svm(option.unwrap_or(10.0).clamp(0.01, 1000.0)),
+            "gradientBoosting" => Method::GradientBoosting(option.unwrap_or(100.0).clamp(10.0, 500.0) as usize),
             o => {
                 return Err(format!(
-                    "unknown method '{o}': minDistance, mahalanobis, maxLikelihood, sam, parallelepiped, knn or randomForest"
+                    "unknown method '{o}': minDistance, mahalanobis, maxLikelihood, sam, parallelepiped, knn, randomForest, svm or gradientBoosting"
                 ));
             }
         })
@@ -210,11 +217,284 @@ enum Node {
 #[derive(Clone, Debug)]
 enum Kind {
     Means(Vec<Vec<f64>>),
-    Gauss { means: Vec<Vec<f64>>, inv: Vec<Vec<Vec<f64>>>, logdet: Vec<f64>, likelihood: bool },
+    Gauss {
+        means: Vec<Vec<f64>>,
+        inv: Vec<Vec<Vec<f64>>>,
+        logdet: Vec<f64>,
+        likelihood: bool,
+    },
     Sam(Vec<Vec<f64>>),
-    Boxes { lo: Vec<Vec<f64>>, hi: Vec<Vec<f64>>, means: Vec<Vec<f64>> },
-    Knn { k: usize, scale: Vec<f64>, points: Vec<(Vec<f64>, usize)> },
+    Boxes {
+        lo: Vec<Vec<f64>>,
+        hi: Vec<Vec<f64>>,
+        means: Vec<Vec<f64>>,
+    },
+    Knn {
+        k: usize,
+        scale: Vec<f64>,
+        points: Vec<(Vec<f64>, usize)>,
+    },
     Forest(Vec<Vec<Node>>),
+    /// Random Fourier features of the scaled bands (`omega`, `phase`), a linear SVM per class on them.
+    Svm {
+        mean: Vec<f64>,
+        scale: Vec<f64>,
+        omega: Vec<Vec<f64>>,
+        phase: Vec<f64>,
+        w: Vec<Vec<f64>>,
+    },
+    /// Each round's tree per class (round by round), the learning rate and each class's prior score.
+    Boost {
+        trees: Vec<Vec<RNode>>,
+        rate: f64,
+        prior: Vec<f64>,
+    },
+}
+
+/// A regression tree's node, for gradient boosting.
+#[derive(Clone, Debug)]
+enum RNode {
+    Split { feature: usize, at: f64, left: usize, right: usize },
+    Leaf(f64),
+}
+
+fn rtree(t: &[RNode], p: &[f64]) -> f64 {
+    let mut at = 0;
+    while let Some(n) = t.get(at) {
+        match n {
+            RNode::Leaf(v) => return *v,
+            RNode::Split { feature, at: s, left, right } => at = if p.get(*feature).copied().unwrap_or(0.0) <= *s { *left } else { *right },
+        }
+    }
+    0.0
+}
+
+/// One standard normal number (Box–Muller).
+fn normal(rng: &mut Rng) -> f64 {
+    let u = (rng.below(1 << 30) as f64 + 0.5) / f64::from(1u32 << 30);
+    let v = rng.below(1 << 30) as f64 / f64::from(1u32 << 30);
+    (-2.0 * u.ln()).sqrt() * (std::f64::consts::TAU * v).cos()
+}
+
+/// The training pixels as rows and their classes, at most `per` a class (evenly spread).
+fn rows_of(samples: &[&(String, Vec<Vec<f64>>)], per: usize) -> (Vec<Vec<f64>>, Vec<usize>) {
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    for (ci, c) in samples.iter().enumerate() {
+        for p in thin(c.1.clone(), per) {
+            x.push(p);
+            y.push(ci);
+        }
+    }
+    (x, y)
+}
+
+/// The training rows' mean and 1 / standard deviation of each band.
+fn standardise(x: &[Vec<f64>], d: usize) -> (Vec<f64>, Vec<f64>) {
+    let m = mean(x, d);
+    let scale = (0..d)
+        .map(|i| {
+            let var = x.iter().map(|p| (p.get(i).copied().unwrap_or(0.0) - m[i]).powi(2)).sum::<f64>() / x.len().max(1) as f64;
+            if var > 0.0 { 1.0 / var.sqrt() } else { 1.0 }
+        })
+        .collect();
+    (m, scale)
+}
+
+/// Random Fourier features (Rahimi & Recht 2007) of a scaled pixel: a Gaussian kernel's map.
+fn rff(omega: &[Vec<f64>], phase: &[f64], z: &[f64], out: &mut Vec<f64>) {
+    let k = (2.0 / omega.len().max(1) as f64).sqrt();
+    out.clear();
+    out.extend(omega.iter().zip(phase).map(|(o, b)| k * (o.iter().zip(z).map(|(a, c)| a * c).sum::<f64>() + b).cos()));
+    out.push(1.0);
+}
+
+/// A support vector machine with a Gaussian kernel (γ = 1 / bands, on the scaled bands),
+/// approximated by 256 random Fourier features (Rahimi & Recht 2007, *Random Features for
+/// Large-Scale Kernel Machines*) and trained one class against the rest by Pegasos (Shalev-Shwartz
+/// et al. 2011), the penalty `c` as in LIBSVM's C.
+fn train_svm(samples: &[&(String, Vec<Vec<f64>>)], d: usize, c: f64) -> Result<Kind, String> {
+    const FEATURES: usize = 256;
+    const EPOCHS: usize = 20;
+    let (x, y) = rows_of(samples, 1000);
+    let (mean, scale) = standardise(&x, d);
+    let mut rng = Rng::new(0x5EED_5A11);
+    let gamma = 1.0 / d.max(1) as f64;
+    let omega: Vec<Vec<f64>> = (0..FEATURES).map(|_| (0..d).map(|_| normal(&mut rng) * (2.0 * gamma).sqrt()).collect()).collect();
+    let phase: Vec<f64> = (0..FEATURES).map(|_| rng.below(1 << 30) as f64 / f64::from(1u32 << 30) * std::f64::consts::TAU).collect();
+    let mut buf = Vec::new();
+    let z: Vec<Vec<f64>> = x
+        .iter()
+        .map(|p| {
+            let s: Vec<f64> = p.iter().zip(&mean).zip(&scale).map(|((v, m), k)| (v - m) * k).collect();
+            rff(&omega, &phase, &s, &mut buf);
+            buf.clone()
+        })
+        .collect();
+    let n = z.len().max(1);
+    let lambda = 1.0 / (c * n as f64);
+    let steps = EPOCHS * n;
+    let k = samples.len();
+    crate::control::begin(k);
+    let mut w = Vec::with_capacity(k);
+    for class in 0..k {
+        crate::control::check()?;
+        crate::control::reached(class);
+        let mut wt = vec![0.0f64; FEATURES + 1];
+        let mut avg = vec![0.0f64; FEATURES + 1];
+        let mut taken = 0.0;
+        for t in 1..=steps {
+            if t % 100_000 == 0 {
+                crate::control::check()?;
+            }
+            let i = rng.below(n);
+            let (Some(zi), Some(yi)) = (z.get(i), y.get(i)) else { continue };
+            let label = if *yi == class { 1.0 } else { -1.0 };
+            let eta = 1.0 / (lambda * t as f64);
+            let margin = label * wt.iter().zip(zi).map(|(a, b)| a * b).sum::<f64>();
+            let shrink = 1.0 - eta * lambda;
+            for (a, b) in wt.iter_mut().zip(zi) {
+                *a = *a * shrink + if margin < 1.0 { eta * label * b } else { 0.0 };
+            }
+            // Averaged over the second half: steadier than the last step.
+            if t > steps / 2 {
+                for (a, b) in avg.iter_mut().zip(&wt) {
+                    *a += b;
+                }
+                taken += 1.0;
+            }
+        }
+        w.push(avg.iter().map(|v| v / f64::max(taken, 1.0)).collect());
+    }
+    crate::control::finish();
+    Ok(Kind::Svm { mean, scale, omega, phase, w })
+}
+
+/// Grows one regression tree on the rows `idx` by their gradients `g` and hessians `h` over the
+/// binned bands (`bins`, cut at `cuts`), `depth` levels at most; each band's gain added to
+/// `importance`.
+#[expect(clippy::too_many_arguments, reason = "the tree's inputs, each needed")]
+fn grow_regression(
+    bins: &[Vec<u8>],
+    cuts: &[Vec<f64>],
+    g: &[f64],
+    h: &[f64],
+    idx: Vec<usize>,
+    depth: usize,
+    shrink: f64,
+    importance: &mut [f64],
+) -> Vec<RNode> {
+    const LAMBDA: f64 = 1.0;
+    const MIN_LEAF: usize = 5;
+    let mut nodes = vec![RNode::Leaf(0.0)];
+    let mut stack = vec![(0usize, idx, 0usize)];
+    while let Some((at, rows, level)) = stack.pop() {
+        let (gs, hs): (f64, f64) = rows.iter().fold((0.0, 0.0), |a, i| (a.0 + g[*i], a.1 + h[*i]));
+        let leaf = -gs / (hs + LAMBDA) * shrink;
+        let mut best: Option<(f64, usize, usize)> = None;
+        if level < depth && rows.len() >= 2 * MIN_LEAF {
+            let parent = gs * gs / (hs + LAMBDA);
+            for (f, c) in cuts.iter().enumerate() {
+                let nb = c.len() + 1;
+                let mut hg = vec![0.0f64; nb];
+                let mut hh = vec![0.0f64; nb];
+                let mut hn = vec![0usize; nb];
+                for i in &rows {
+                    let b = bins[*i].get(f).copied().unwrap_or(0) as usize;
+                    hg[b] += g[*i];
+                    hh[b] += h[*i];
+                    hn[b] += 1;
+                }
+                let (mut gl, mut hl, mut nl) = (0.0, 0.0, 0usize);
+                for t in 0..nb.saturating_sub(1) {
+                    gl += hg[t];
+                    hl += hh[t];
+                    nl += hn[t];
+                    let nr = rows.len() - nl;
+                    if nl < MIN_LEAF || nr < MIN_LEAF {
+                        continue;
+                    }
+                    let (gr, hr) = (gs - gl, hs - hl);
+                    let gain = gl * gl / (hl + LAMBDA) + gr * gr / (hr + LAMBDA) - parent;
+                    if gain > best.map_or(1e-9, |b| b.0) {
+                        best = Some((gain, f, t));
+                    }
+                }
+            }
+        }
+        match best {
+            Some((gain, f, t)) => {
+                if let Some(v) = importance.get_mut(f) {
+                    *v += gain;
+                }
+                let (l, r): (Vec<usize>, Vec<usize>) =
+                    rows.into_iter().partition(|i| (bins[*i].get(f).copied().unwrap_or(0) as usize) <= t);
+                let (li, ri) = (nodes.len(), nodes.len() + 1);
+                nodes.push(RNode::Leaf(0.0));
+                nodes.push(RNode::Leaf(0.0));
+                nodes[at] = RNode::Split { feature: f, at: cuts[f].get(t).copied().unwrap_or(0.0), left: li, right: ri };
+                stack.push((li, l, level + 1));
+                stack.push((ri, r, level + 1));
+            }
+            None => nodes[at] = RNode::Leaf(leaf),
+        }
+    }
+    nodes
+}
+
+/// Gradient-boosted trees (Friedman 2001, *Greedy Function Approximation: A Gradient Boosting
+/// Machine*): `rounds` rounds of a depth-4 regression tree per class on the softmax loss's
+/// gradients, each band cut at 32 of its quantiles, learning rate 0.1.
+fn train_boost(samples: &[&(String, Vec<Vec<f64>>)], d: usize, rounds: usize, importance: &mut Vec<f64>) -> Result<Kind, String> {
+    const RATE: f64 = 0.1;
+    const DEPTH: usize = 4;
+    let (x, y) = rows_of(samples, 1500);
+    let k = samples.len();
+    let n = x.len();
+    // Each band's cuts: up to 31 distinct quantiles.
+    let cuts: Vec<Vec<f64>> = (0..d)
+        .map(|f| {
+            let mut v: Vec<f64> = x.iter().filter_map(|p| p.get(f).copied()).collect();
+            v.sort_unstable_by(f64::total_cmp);
+            let mut c: Vec<f64> = (1..32).filter_map(|q| v.get(q * v.len() / 32).copied()).collect();
+            c.dedup();
+            c
+        })
+        .collect();
+    let bins: Vec<Vec<u8>> =
+        x.iter().map(|p| (0..d).map(|f| cuts[f].partition_point(|c| *c < p.get(f).copied().unwrap_or(0.0)) as u8).collect()).collect();
+    let prior: Vec<f64> = (0..k).map(|c| ((y.iter().filter(|v| **v == c).count() as f64 + 1.0) / (n + k) as f64).ln()).collect();
+    let mut score: Vec<Vec<f64>> = vec![prior.clone(); n];
+    let mut trees = Vec::with_capacity(rounds * k);
+    let mut imp = vec![0.0; d];
+    let shrink = (k as f64 - 1.0) / k as f64;
+    crate::control::begin(rounds);
+    for round in 0..rounds {
+        crate::control::check()?;
+        crate::control::reached(round);
+        // Each row's class probabilities.
+        let probs: Vec<Vec<f64>> = score
+            .iter()
+            .map(|s| {
+                let top = s.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                let e: Vec<f64> = s.iter().map(|v| (v - top).exp()).collect();
+                let sum: f64 = e.iter().sum();
+                e.iter().map(|v| v / sum).collect()
+            })
+            .collect();
+        for c in 0..k {
+            let g: Vec<f64> = (0..n).map(|i| probs[i][c] - if y[i] == c { 1.0 } else { 0.0 }).collect();
+            let h: Vec<f64> = (0..n).map(|i| (probs[i][c] * (1.0 - probs[i][c])).max(1e-6)).collect();
+            let t = grow_regression(&bins, &cuts, &g, &h, (0..n).collect(), DEPTH, shrink, &mut imp);
+            for i in 0..n {
+                score[i][c] += RATE * rtree(&t, &x[i]);
+            }
+            trees.push(t);
+        }
+    }
+    crate::control::finish();
+    let total: f64 = imp.iter().sum();
+    *importance = imp.iter().map(|v| if total > 0.0 { v / total } else { 0.0 }).collect();
+    Ok(Kind::Boost { trees, rate: RATE, prior })
 }
 
 /// A trained classifier: the classes (in order: value 1, 2, …) and what it learnt.
@@ -263,7 +543,7 @@ fn covariance(v: &[Vec<f64>], m: &[f64]) -> Vec<Vec<f64>> {
 
 /// The inverse and log-determinant of a symmetric matrix, a little ridge added so a class with
 /// too few or too alike pixels still has one.
-fn invert(c: &[Vec<f64>]) -> (Vec<Vec<f64>>, f64) {
+pub(crate) fn invert(c: &[Vec<f64>]) -> (Vec<Vec<f64>>, f64) {
     let d = c.len();
     let trace: f64 = (0..d).map(|i| c[i][i]).sum::<f64>().abs();
     let ridge = (trace / d.max(1) as f64 * 1e-4).max(1e-9);
@@ -486,6 +766,8 @@ pub fn train(samples: &Samples, method: Method) -> Result<Model, String> {
             importance = imp.iter().map(|v| if total > 0.0 { v / total } else { 0.0 }).collect();
             Kind::Forest(forest)
         }
+        Method::Svm(c) => train_svm(&samples, d, c)?,
+        Method::GradientBoosting(rounds) => train_boost(&samples, d, rounds, &mut importance)?,
     };
     Ok(Model { classes, kind, importance, leaves_unclassified: matches!(method, Method::Parallelepiped(_)) })
 }
@@ -578,6 +860,26 @@ pub fn predict(model: &Model, p: &[f64]) -> Option<usize> {
             }
             votes.iter().enumerate().max_by_key(|v| *v.1).map(|v| v.0)
         }
+        Kind::Svm { mean, scale, omega, phase, w } => {
+            let z: Vec<f64> = p.iter().zip(mean).zip(scale).map(|((v, m), k)| (v - m) * k).collect();
+            let mut f = Vec::with_capacity(omega.len() + 1);
+            rff(omega, phase, &z, &mut f);
+            w.iter()
+                .enumerate()
+                .map(|(i, wc)| (i, wc.iter().zip(&f).map(|(a, b)| a * b).sum::<f64>()))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|x| x.0)
+        }
+        Kind::Boost { trees, rate, prior } => {
+            let k = prior.len().max(1);
+            let mut s = prior.clone();
+            for (i, t) in trees.iter().enumerate() {
+                if let Some(v) = s.get_mut(i % k) {
+                    *v += rate * rtree(t, p);
+                }
+            }
+            s.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|x| x.0)
+        }
     }
 }
 
@@ -589,6 +891,8 @@ pub fn classify(r: &Raster, bands: &[usize], model: &Model) -> Result<Vec<f32>, 
     let cost = match &model.kind {
         Kind::Knn { points, .. } => points.len().saturating_mul(data.len()) / 4 + 1,
         Kind::Forest(t) => t.len() * 2,
+        Kind::Svm { omega, w, .. } => omega.len() * (data.len() + w.len()) / 8 + 1,
+        Kind::Boost { trees, .. } => trees.len(),
         _ => model.classes.len().saturating_mul(data.len() * data.len()).max(1),
     };
     per_index(
@@ -1633,7 +1937,17 @@ pub fn slic(r: &Raster, bands: &[usize], size: usize, compactness: f64) -> Resul
     crate::control::finish();
     // Connected pieces numbered from 1; a piece under a quarter of the size joins the segment
     // beside it it touched first.
-    let min = (step * step / 4).max(1);
+    finish_segments(r, &data, &labels, (step * step / 4).max(1))
+}
+
+/// Regions (each pixel's region, `u32::MAX` where none) into [`Segments`]: connected pieces
+/// numbered from 1, a piece under `min` pixels joined to the segment beside it it touched first,
+/// and each segment's mean in every band of `data`.
+pub(crate) fn finish_segments(r: &Raster, data: &[&[f32]], labels: &[u32], min: usize) -> Result<Segments, String> {
+    let (w, h) = (r.width as usize, r.height as usize);
+    let n = w * h;
+    let d = data.len();
+    let mut buf = Vec::with_capacity(d);
     let mut out: Vec<u32> = new_band(w, h, 0)?;
     let mut next = 0u32;
     let mut stack: Vec<usize> = Vec::new();
@@ -1752,6 +2066,8 @@ mod tests {
             Method::Parallelepiped(3.0),
             Method::Knn(3),
             Method::RandomForest(20),
+            Method::Svm(10.0),
+            Method::GradientBoosting(30),
         ] {
             let model = train(&s, m).unwrap();
             assert_eq!(predict(&model, &[0.06, 0.03]), Some(0), "{m:?}");

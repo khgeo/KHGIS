@@ -540,6 +540,7 @@ raster.classifySupervised layer training? classField? trainingRaster? method? op
 raster.clusterStats layer image bands? examples?
 raster.contours layer interval? band? index? name?
 raster.crossTab from to name? ran?
+raster.cva before after bands? threshold? name? ran?
 raster.detectRoads layer bands? sensitivity? width? minLength? name?
 raster.dra layer? on?
 raster.editPixels layer polygon value? band?
@@ -568,7 +569,7 @@ raster.reliefStyle layer? preset? light? shadow? strength? contours? screen?
 raster.resampling layer? type
 raster.rotation layer? angle
 raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
-raster.segment layer bands? size? compactness? output? name? ran?
+raster.segment layer bands? method? size? compactness? scale? shape? output? name? ran?
 raster.setDefaultStyle fromLayer? layer? ramp? invert? stretch? low? high? n? resampling? reset?
 raster.sieve layer minPixels? majority? name? ran?
 raster.signatureLibrary action? signatures? layer? training? classField? points? name? group? source? csv?
@@ -579,8 +580,9 @@ raster.spotHeights layer radius? rise? most? name?
 raster.stretch layer? type low? high? n? min? max? like?
 raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey? neutral?
 raster.texture layer band? window? measures? name? ran?
-raster.toPolygons layer minPixels? name?
+raster.toPolygons layer minPixels? segments? image? name?
 raster.uniqueValues layer? values
+raster.unmix layer bands? endmembers? training? classField? name? ran?
 raster.zarrInfo path url bbox? variable? anonymous?
 report.activate report
 report.attachments report? field

@@ -4046,3 +4046,39 @@ Preview the Segments	មើលផ្នែកជាមុន
 The image as its segments' means, to judge their size before classifying	រូបភាពជាមធ្យមនៃផ្នែកនីមួយៗ ដើម្បីវាយតម្លៃទំហំមុនចាត់ថ្នាក់
 {name} is ready: each segment shows its mean.	{name} រួចរាល់៖ ផ្នែកនីមួយៗបង្ហាញតម្លៃមធ្យមរបស់វា។
 Segmenting	កំពុងកាត់ជាផ្នែក
+About the size of the things to separate, such as a tree crown	ប្រហែលទំហំនៃវត្ថុដែលត្រូវបំបែក ដូចជាគុម្ពដើមឈើ
+Also each object's spread, area and shape (supervised)	បន្ថែមការរាយប៉ាយ ផ្ទៃក្រឡា និងរាងរបស់វត្ថុនីមួយៗ (មានការត្រួតពិនិត្យ)
+Change over the mean by	ការប្រែប្រួលលើសមធ្យមចំនួន
+Change vector analysis	ការវិភាគវ៉ិចទ័រនៃការប្រែប្រួល
+Change vector analysis (two images)	ការវិភាគវ៉ិចទ័រនៃការប្រែប្រួល (រូបភាពពីរ)
+Each class of the training polygons (3 Classify) is an endmember	ថ្នាក់នីមួយៗនៃពហុកោណហ្វឹកហាត់ (៣ ចាត់ថ្នាក់) ជាសមាសធាតុសុទ្ធមួយ
+Each pixel as a mix: a band for each endmember's share (0 to 1), useful where one pixel holds several covers.	ភីកសែលនីមួយៗជាល្បាយ៖ ប៊ែនមួយសម្រាប់ចំណែកនៃសមាសធាតុសុទ្ធនីមួយៗ (០ ដល់ ១) មានប្រយោជន៍នៅកន្លែងដែលភីកសែលមួយមានគម្របច្រើនប្រភេទ។
+Each segment as a polygon you can edit, with its area and its mean in every band: field boundaries, plots, crowns	ផ្នែកនីមួយៗជាពហុកោណដែលអាចកែបាន ជាមួយផ្ទៃក្រឡា និងមធ្យមក្នុងប៊ែននីមួយៗ៖ ព្រំស្រែ ក្បាលដី គុម្ពឈើ
+Each segment floods out from a low place to the edges: tree crowns, buildings, ponds	ផ្នែកនីមួយៗលិចទឹកចេញពីកន្លែងទាបរហូតដល់គែម៖ គុម្ពឈើ អគារ ស្រះ
+Endmembers	សមាសធាតុសុទ្ធ
+Even segments of about the size given: a quick, general start	ផ្នែកស្មើៗគ្នាប្រហែលទំហំដែលបានកំណត់៖ ការចាប់ផ្ដើមរហ័ស និងទូទៅ
+Found in the image automatically: its purest, most different pixels	រកឃើញក្នុងរូបភាពដោយស្វ័យប្រវត្តិ៖ ភីកសែលសុទ្ធបំផុត និងខុសគ្នាបំផុត
+Gradient Boosting	Gradient Boosting (ដើមឈើពង្រឹងជាជំហាន)
+Graph-based (Felzenszwalb)	ផ្អែកលើក្រាហ្វ (Felzenszwalb)
+Higher: larger objects	ខ្ពស់ជាង៖ វត្ថុធំជាង
+How much and which way each pixel changed in all bands: a magnitude band, a direction band and a change map by which bands rose or fell.	ភីកសែលនីមួយៗប្រែប្រួលប៉ុណ្ណា និងទិសណា ក្នុងប៊ែនទាំងអស់៖ ប៊ែនទំហំ ប៊ែនទិស និងផែនទីប្រែប្រួលតាមប៊ែនដែលកើនឡើង ឬថយចុះ។
+How much the objects' shape counts against their colour: higher, more compact objects	ទម្ងន់នៃរាងវត្ថុធៀបនឹងពណ៌៖ ខ្ពស់ជាង វត្ថុតឹងណែនជាង
+Least size (pixels across)	ទំហំតូចបំផុត (ភីកសែលទទឹង)
+Marker spacing (pixels)	គម្លាតសញ្ញាសម្គាល់ (ភីកសែល)
+Multiresolution (eCognition-style)	ពហុកម្រិត (បែប eCognition)
+Object features: each segment's mean and standard deviation in every band, its area, shape index and elongation, for the supervised classifiers (Random Forest, Gradient Boosting and SVM use them best)	លក្ខណៈវត្ថុ៖ មធ្យម និងគម្លាតគំរូនៃផ្នែកនីមួយៗក្នុងប៊ែនទាំងអស់ ផ្ទៃក្រឡា សន្ទស្សន៍រាង និងភាពលាត សម្រាប់ការចាត់ថ្នាក់មានការត្រួតពិនិត្យ (Random Forest, Gradient Boosting និង SVM ប្រើវាបានល្អបំផុត)
+Penalty C	ការពិន័យ C
+Rounds	ជុំ
+SLIC superpixels	SLIC (ភីកសែលធំ)
+Segments follow the land's own shapes: large over even ground, small where it is busy	ផ្នែកតាមរាងដីពិត៖ ធំលើដីស្មើ តូចនៅកន្លែងស្មុគស្មាញ
+Segments to Polygons	ផ្នែកទៅជាពហុកោណ
+Segments to polygons	កំពុងបំលែងផ្នែកទៅជាពហុកោណ
+Small objects merged while they stay alike: fields and plots at the scale chosen	វត្ថុតូចៗបញ្ចូលគ្នាដរាបណានៅតែស្រដៀងគ្នា៖ ស្រែ និងក្បាលដីតាមមាត្រដ្ឋានដែលបានជ្រើស
+Spectral unmixing	ការបំបែកល្បាយវិសាលគម
+Support Vector Machine (RBF)	ម៉ាស៊ីនវ៉ិចទ័រគាំទ្រ SVM (RBF)
+The image is first cut into segments of like pixels; each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels	រូបភាពត្រូវកាត់ជាផ្នែកនៃភីកសែលស្រដៀងគ្នាជាមុន រួចផ្នែកនីមួយៗទទួលបានថ្នាក់មួយ៖ ផែនទីស្រែ អគារ និងទឹកស្អាតជាង គ្មានភីកសែលរាយប៉ាយ
+The training classes' spectra	វិសាលគមនៃថ្នាក់ហ្វឹកហាត់
+Unmix	បំបែកល្បាយ
+Watershed	Watershed (ខ្សែបែងចែកទឹក)
+standard deviations	គម្លាតគំរូ
+{name} is ready: a polygon for each segment.	{name} រួចរាល់៖ ពហុកោណមួយសម្រាប់ផ្នែកនីមួយៗ។
