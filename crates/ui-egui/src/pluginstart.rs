@@ -144,11 +144,12 @@ pub(crate) fn running(app: &RustGisApp) -> Option<String> {
     Some(i18n::fmt("Running {command}…", &[("command", &title(app, id))]))
 }
 
-/// A plugin command as the user knows it: `BrasilData: Solos`.
+/// A plugin command as the user knows it: `BrasilData: Solos`; another command by its label.
 pub(crate) fn title(app: &RustGisApp, id: &str) -> String {
     let plugin = rustgis_engine::plugins::split_id(id).and_then(|(plugin, item)| Some((rustgis_engine::plugins::get(plugin)?, item)));
     plugin.map_or_else(
-        || id.to_string(),
+        // A command of the app's own (a data cube summary asked for directly, #3883): its label.
+        || app.session.registry.get(id).map_or_else(|| id.to_string(), |c| tl_raw!(c.label).to_string()),
         |(p, item)| {
             let m = &p.manifest;
             let label = m.commands.iter().find(|c| c.id == item).map_or(item, |c| m.translate(app.lang().code(), &c.label));
@@ -206,6 +207,8 @@ mod tests {
     }
 
     /// Queued plugins leave owned URL requests to the app; string zoom options survive delivery.
+    // The engine's hook letting plugins reach the test server exists only in debug test builds.
+    #[cfg(debug_assertions)]
     #[test]
     fn queued_plugin_downloads_keep_their_claim_and_zoom() {
         // The plugin's downloads come from this computer (a test server or address).

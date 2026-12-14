@@ -1,6 +1,6 @@
 //! Geocoding: finding a place by name, and turning a table's addresses into points.
 
-use rustgis_data::{Feature, Field, FieldType, Geometry, GeometryType, Value as Attr};
+use rustgis_data::{Field, FieldType, Geometry, GeometryType, Value as Attr};
 use rustgis_geom::{Coord, Extent};
 use serde_json::{Value, json};
 
@@ -31,12 +31,20 @@ pub fn place_json(p: &Place) -> Value {
 
 /// Zooms to a place: its extent, or around its point.
 pub fn go_to_place(s: &mut Session, p: &Place) {
-    let e = match p.bbox {
+    match p.bbox {
         // A city's extent, not a country's whole territory with its islands: no wider than 40°.
-        Some([w, south, e, n]) if e > w && n > south && e - w < 40.0 && n - south < 40.0 => Extent::new(w, south, e, n),
-        _ => Extent::new(p.lon - 0.01, p.lat - 0.01, p.lon + 0.01, p.lat + 0.01),
-    };
-    s.zoom_to(&e);
+        Some([w, south, e, n]) if e > w && n > south && e - w < 40.0 && n - south < 40.0 => {
+            s.zoom_to(&Extent::new(w, south, e, n));
+        }
+        // No extent: a point, at the point scale when there is one.
+        None => {
+            s.zoom_to_point(Coord::new(p.lon, p.lat), &Extent::new(p.lon - 0.01, p.lat - 0.01, p.lon + 0.01, p.lat + 0.01));
+        }
+        // An extent too wide (or not one): around its point, as before; it isn't a point.
+        Some(_) => {
+            s.zoom_to(&Extent::new(p.lon - 0.01, p.lat - 0.01, p.lon + 0.01, p.lat + 0.01));
+        }
+    }
 }
 
 fn find_place(s: &mut Session, p: &Value) -> CmdResult {
@@ -241,9 +249,9 @@ fn geocode(s: &mut Session, p: &Value) -> CmdResult {
     fields.push(Field::new(status_col, FieldType::Text));
     let mut ds = rustgis_data::Dataset::new(name, GeometryType::Point, fields);
     let (mut matched, mut unmatched) = (0usize, 0usize);
-    for (i, (feat, address)) in src.features.iter().zip(&rows).enumerate() {
+    for (i, (feat, address)) in src.features.rows().zip(&rows).enumerate() {
         let place = if address.is_empty() { None } else { found.get(address).and_then(Option::as_ref) };
-        let mut attrs = feat.attrs.clone();
+        let mut attrs: Vec<_> = feat.values().cloned().collect();
         attrs.resize(src.fields.len(), Attr::Null);
         attrs.push(place.map(|pl| Attr::Text(pl.name.clone())).unwrap_or(Attr::Null));
         attrs.push(Attr::Text(if place.is_some() { "matched" } else { "unmatched" }.into()));
@@ -253,7 +261,7 @@ fn geocode(s: &mut Session, p: &Value) -> CmdResult {
             unmatched += 1;
         }
         // Rows not found stay in the table, without a point.
-        ds.features.push(Feature { id: i as u64, geometry: place.map(|pl| Geometry::Point(Coord::new(pl.lon, pl.lat))), attrs });
+        ds.features.push_parts(i as u64, place.map(|pl| Geometry::Point(Coord::new(pl.lon, pl.lat))), attrs);
     }
     if matched == 0 {
         return Err("none of the addresses was found".into());

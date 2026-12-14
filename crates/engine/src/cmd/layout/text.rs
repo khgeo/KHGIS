@@ -2,37 +2,40 @@
 
 use super::*;
 
-/// For each layout, the map its `{map}` texts name: the one its first map frame shows, as the
-/// project names it; None when that frame or its map is gone.
-pub(crate) fn maps_layouts_name(project: &crate::project::Project) -> Vec<Option<String>> {
+/// For each layout, the map its `{map}` texts name: the id of its first map frame and the map it
+/// shows, as the project names it; None when that frame or its map is gone.
+pub(crate) fn maps_layouts_name(project: &crate::project::Project) -> Vec<Option<(u32, String)>> {
     let named = |l: &Layout| {
         let frame = l.first_frame().and_then(|id| l.element(id))?;
         let ElementKind::MapFrame { map, .. } = &frame.kind else { return None };
-        crate::render::layout::map_index(&project.maps, map).and_then(|i| project.maps.get(i)).map(|m| m.name.clone())
+        crate::render::layout::map_index(&project.maps, map).and_then(|i| project.maps.get(i)).map(|m| (frame.id, m.name.clone()))
     };
     project.layouts.iter().map(named).collect()
 }
 
 /// Says which `{map}` texts a change (`before` it, [`maps_layouts_name`], layouts in the same
 /// order) left naming another map or none: `{map}` follows the layout's first map frame, which
-/// is the lowest in the drawing order, so removing or reordering frames can change it. One
-/// notice for each, with the count.
-pub(crate) fn say_map_texts(s: &mut Session, before: &[Option<String>]) {
+/// is the lowest in the drawing order, so removing or reordering frames can change it, and
+/// renaming its map renames it. One notice for each, with the count.
+pub(crate) fn say_map_texts(s: &mut Session, before: &[Option<(u32, String)>]) {
     let after = maps_layouts_name(&s.project);
-    let (mut empty, mut moved) = (Vec::new(), Vec::new());
+    let (mut empty, mut moved, mut renamed) = (Vec::new(), Vec::new(), Vec::new());
     // The layouts whose first frame shows another map, or none: their texts' layer statistics
     // (#2853) are read from it.
     let mut figures = Vec::new();
     for (i, (l, (was, now))) in s.project.layouts.iter().zip(before.iter().zip(&after)).enumerate() {
-        let Some(was) = was else { continue };
-        if now.as_ref().is_none_or(|now| !now.eq_ignore_ascii_case(was)) {
+        let Some((was_frame, was)) = was else { continue };
+        if now.as_ref().is_none_or(|(_, now)| !now.eq_ignore_ascii_case(was)) {
             figures.push(i);
         }
         let n = l.elements.iter().filter(|e| matches!(&e.kind, ElementKind::Text { text, .. } if text.contains("{map}"))).count();
         match now {
             _ if n == 0 => {}
             None => empty.push((l.name.as_str(), n)),
-            Some(now) if !now.eq_ignore_ascii_case(was) => moved.push((l.name.as_str(), n, now.as_str())),
+            // The same frame showing another name: its map was renamed (a map's frame follows its
+            // renames, and no other map takes a name one has), not another frame made first.
+            Some((frame, now)) if !now.eq_ignore_ascii_case(was) && frame == was_frame => renamed.push((l.name.as_str(), n, now.as_str())),
+            Some((_, now)) if !now.eq_ignore_ascii_case(was) => moved.push((l.name.as_str(), n, now.as_str())),
             Some(_) => {}
         }
     }
@@ -46,8 +49,22 @@ pub(crate) fn say_map_texts(s: &mut Session, before: &[Option<String>]) {
     let mut said = Vec::new();
     if let Some(whose) = notice {
         let have = if n == 1 { "has" } else { "have" };
-        said.push(format!("{whose} {have} no map frame showing a map to name, so {{map}} draws empty"));
+        said.push(format!("{whose} {have} no first map frame showing a map in the project, so {{map}} draws empty"));
     }
+    let n: usize = renamed.iter().map(|(_, n, _)| n).sum();
+    let notice = match renamed.as_slice() {
+        [] => None,
+        [(name, _, map)] => {
+            Some(format!("Layout '{name}': its map is now named '{map}', so {} {} it", texts(n), if n == 1 { "names" } else { "name" }))
+        }
+        more => Some(format!(
+            "{} layouts: their map was renamed, so {} {} it by its new name",
+            more.len(),
+            texts(n),
+            if n == 1 { "names" } else { "name" }
+        )),
+    };
+    said.extend(notice);
     let n: usize = moved.iter().map(|(_, n, _)| n).sum();
     let notice = match moved.as_slice() {
         [] => None,
@@ -127,43 +144,152 @@ pub(crate) fn align_footer(
     }
 }
 
-pub(in crate::cmd::layout) const ONLY_LAYOUT_TEXT_SIZE: &str = "only legends, scale bars and tables take textSize";
+pub(in crate::cmd::layout) const ONLY_LAYOUT_TEXT_SIZE: &str = "only legends, scale bars, tables and colorbars take textSize";
+
+/// What a scale bar's `fit` given alongside a division asked for by length says (#3741): the
+/// divisions take the length asked, so the fit isn't read.
+pub(in crate::cmd::layout) const FIT_UNREAD: &str = "fit isn't read while divisionValue is given: the divisions take the length asked";
+
+/// Says, once, that the `fit` `p` gives isn't read when scale bar `id` has a division asked for by
+/// length (#3741), rather than storing it without a word.
+pub(in crate::cmd::layout) fn say_fit_unread(s: &mut Session, li: usize, id: u32, p: &Value) {
+    let fixed = s.project.layouts.get(li).and_then(|l| l.element(id)).is_some_and(|e| e.kind.scale_bar_uses_division_value());
+    if fixed && p.get("fit").is_some_and(|v| !v.is_null()) {
+        s.notify(FIT_UNREAD.to_string(), false);
+    }
+}
+
+/// What the scale bar `id` of the layout `li`, of asked divisions (#3741), needs past its box:
+/// its name, the width its divisions need and its box's width, in millimetres. It is drawn whole,
+/// past the box's right edge. Asked wherever the bar or its frame's view changes, since either
+/// changes the length the divisions need.
+fn bar_needed_width(s: &Session, li: usize, id: u32) -> Option<(String, f64, f64)> {
+    let l = s.project.layouts.get(li)?;
+    let e = l.element(id)?;
+    rustgis_render::layout::scale_bar_needed_width_mm(l, &s.project.maps, e).map(|w| (e.name.clone(), w, e.w))
+}
+
+/// Says, in one notice, which of the scale bars `ids` of the layout `li` are drawn past their
+/// boxes and the width each needs: one bar by itself, several with their count.
+pub(in crate::cmd::layout) fn say_bars_needed_width(s: &mut Session, li: usize, ids: &[u32]) {
+    let past: Vec<_> = ids.iter().filter_map(|&id| bar_needed_width(s, li, id)).collect();
+    match past.as_slice() {
+        [] => {}
+        [(name, needed, w)] => {
+            s.warn(format!("{name}: its divisions need a box {needed:.1} mm wide; drawn past its {w:.1} mm box's right edge"));
+        }
+        many => {
+            let each: Vec<String> =
+                many.iter().map(|(name, needed, w)| format!("{name} needs {needed:.1} mm (its box {w:.1} mm)")).collect();
+            s.warn(format!(
+                "{} scale bars' divisions need wider boxes; drawn past their boxes' right edges: {}",
+                many.len(),
+                each.join(", ")
+            ));
+        }
+    }
+}
 
 /// Says how many lines of the text `id` of the layout `li` don't fit its box (#2346), as the
 /// layout view and an export count them: on the series' current page, measured at 300 dpi as a
 /// wrapped text is broken, and, a notice of its own, that its ink runs off the page (#2703). A
 /// `lines` of false (a move or a turn, which change no line) says only the edge. For a scale bar
-/// `id`, whether its box is too short for its labels or one runs off the page (#2581).
+/// `id`, whether its box is too short for its labels or one runs off the page (#2581). A legend's
+/// title is said as a text's lines are, its wrapped lines that its box has no height for (#3129).
 pub(in crate::cmd::layout) fn say_text_fit(s: &mut Session, li: usize, id: u32, lines: bool) {
-    let bar = match s.project.layouts.get(li).and_then(|l| l.element(id)).map(|e| &e.kind) {
-        Some(ElementKind::Text { .. }) => false,
-        Some(ElementKind::ScaleBar { .. }) => true,
-        _ => return,
-    };
-    let Some(loss) = text_fit_loss(s, li, id) else {
-        // Nothing lost: back inside the page, so a later move off it is told again.
-        s.off_page_said.remove(&(li, id));
-        return;
-    };
-    // A scale bar's labels (#2581): its box too small for them, or one off the page.
+    say_text_fits(s, li, &[id], lines);
+}
+
+/// [`say_text_fit`] for each of the elements `ids`, measured from one placement of the layout
+/// (#3925): the elements that follow a frame, when it changes.
+pub(in crate::cmd::layout) fn say_text_fits(s: &mut Session, li: usize, ids: &[u32], lines: bool) {
+    let kinds: Vec<(u32, bool)> = ids
+        .iter()
+        .filter_map(|&id| match s.project.layouts.get(li).and_then(|l| l.element(id)).map(|e| &e.kind) {
+            Some(ElementKind::Text { .. } | ElementKind::Legend { .. }) => Some((id, false)),
+            Some(ElementKind::ScaleBar { .. }) => Some((id, true)),
+            _ => None,
+        })
+        .collect();
+    let bars: Vec<u32> = kinds.iter().filter(|(_, bar)| *bar).map(|(id, _)| *id).collect();
+    if !bars.is_empty() {
+        say_bars_needed_width(s, li, &bars);
+    }
+    let measured: Vec<u32> = kinds.iter().map(|(id, _)| *id).collect();
+    let (bar_losses, texts): (Vec<_>, Vec<_>) =
+        text_fit_losses(s, li, &measured).into_iter().partition(|l| kinds.iter().any(|(id, bar)| *id == l.id && *bar));
+    // One notice a kind, however many elements follow a frame (#4013). A scale bar's labels
+    // (#2581): its box too small for them, or one off the page.
+    let mut notices = rustgis_render::layout::scale_bar_fit_notices(&bar_losses);
+    if lines {
+        notices.extend(texts.iter().filter_map(rustgis_render::layout::lines_left_out_notice));
+    }
     // A move or a turn (a drag runs many) says a text runs off the page once while it stays off,
-    // and again once it has come back on and gone off.
-    let off = loss.off_page;
-    let told = if off {
-        !s.off_page_said.insert((li, id))
-    } else {
-        s.off_page_said.remove(&(li, id));
-        false
-    };
-    let notices = if bar {
-        rustgis_render::layout::scale_bar_fit_notices(&[loss])
-    } else {
-        let left_out = rustgis_render::layout::lines_left_out_notice(&loss).filter(|_| lines);
-        let edge = rustgis_render::layout::off_page_notice(&loss).filter(|_| lines || !told);
-        left_out.into_iter().chain(edge).collect()
-    };
+    // and again once it has come back on and gone off; one with nothing lost is back inside.
+    for id in &measured {
+        if !texts.iter().chain(bar_losses.iter()).any(|l| l.id == *id && l.off_page) {
+            s.off_page_said.remove(&(li, *id));
+        }
+    }
+    let mut untold = Vec::with_capacity(texts.len());
+    for l in texts {
+        // `insert` is true when it wasn't said yet.
+        if !l.off_page || s.off_page_said.insert((li, l.id)) || lines {
+            untold.push(l);
+        }
+    }
+    notices.extend(rustgis_render::layout::texts_off_page_notice(&untold));
     for notice in notices {
         s.warn(notice);
+    }
+}
+
+/// Says that the element `id` of the layout `li` runs past the page's edge, or lies wholly off
+/// it (#3389), by its drawn box ([`rustgis_render::layout::element_off_page`]). A plain notice:
+/// nothing is lost until the layout is exported, which says it with `dropped.off-page`
+/// ([`super::export::say_off_page_elements`]). Texts and scale bars are said by [`say_text_fit`],
+/// from their ink.
+pub(in crate::cmd::layout) fn say_off_page(s: &mut Session, li: usize, id: u32) {
+    if let Some(off) = off_page(s, li, id) {
+        s.warn(rustgis_render::layout::element_off_page_notice(&off));
+    }
+}
+
+/// How the element `id` of the layout `li` runs off the page (#3389), as
+/// [`rustgis_render::layout::element_off_page`] finds it: `None` when it doesn't, or isn't there.
+pub(in crate::cmd::layout) fn off_page(s: &Session, li: usize, id: u32) -> Option<rustgis_render::layout::OffPage> {
+    let l = s.project.layouts.get(li)?;
+    rustgis_render::layout::element_off_page_placed(l, &s.project.maps, id)
+}
+
+/// How the element `id` runs off the page now, when that differs from `before`, as a change found
+/// it before it changed anything: a colour picked step by step, or a rename, finds nothing new of
+/// an element that stays where it was (its name aside).
+pub(in crate::cmd::layout) fn off_page_changed(
+    s: &Session,
+    li: usize,
+    id: u32,
+    before: Option<&rustgis_render::layout::OffPage>,
+) -> Option<rustgis_render::layout::OffPage> {
+    off_page(s, li, id).filter(|off| !before.is_some_and(|b| same_off_page(off, b)))
+}
+
+/// Whether two [`rustgis_render::layout::OffPage`]s run off the page the same way, names aside.
+pub(in crate::cmd::layout) fn same_off_page(o: &rustgis_render::layout::OffPage, b: &rustgis_render::layout::OffPage) -> bool {
+    (o.past, o.whole, o.frame) == (b.past, b.whole, b.frame)
+}
+
+/// Says, in one notice, which of the elements `off` a change takes past the page's edge (#4013):
+/// one by itself as [`say_off_page`] says it, several with their count, naming up to ten.
+pub(in crate::cmd::layout) fn say_off_pages(s: &mut Session, off: &[rustgis_render::layout::OffPage]) {
+    match off {
+        [] => {}
+        [one] => s.warn(rustgis_render::layout::element_off_page_notice(one)),
+        many => {
+            if let Some(note) = rustgis_render::layout::elements_off_page_notice(many) {
+                s.warn(note);
+            }
+        }
     }
 }
 
@@ -186,17 +312,21 @@ pub(in crate::cmd::layout) fn first_frame_map(s: &Session, li: usize) -> Option<
     }
 }
 
-/// [`say_text_statistics`] for every text of the layout `li`, a publication's or an import's, which
-/// come with their texts already in it.
+/// What [`say_text_statistics`] says, for every text of the layout `li`, a publication's or an
+/// import's, which come with their texts already in it; their figures read together, one pass over
+/// each layer.
 pub(in crate::cmd::layout) fn say_layout_text_statistics(s: &mut Session, li: usize) {
-    let texts: Vec<u32> = s
-        .project
-        .layouts
-        .get(li)
-        .map(|l| l.elements.iter().filter(|e| matches!(e.kind, ElementKind::Text { .. })).map(|e| e.id).collect())
-        .unwrap_or_default();
-    for id in texts {
-        say_text_statistics(s, li, id);
+    let Some(l) = s.project.layouts.get(li) else { return };
+    let texts: Vec<&str> = l
+        .elements
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ElementKind::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    for w in rustgis_render::layout::statistic_notices_each(l, &s.project.maps, &texts).into_iter().flatten() {
+        s.warn(w);
     }
 }
 
@@ -216,18 +346,45 @@ pub(in crate::cmd::layout) fn say_text_statistics(s: &mut Session, li: usize, id
     }
 }
 
-/// What the element `id` of the layout `li` loses of its text on the page its series shows, as
-/// an export at 300 dpi measures it ([`rustgis_render::layout::text_loss`]).
-pub(in crate::cmd::layout) fn text_fit_loss(s: &Session, li: usize, id: u32) -> Option<rustgis_render::layout::TextLoss> {
-    let l = s.project.layouts.get(li)?;
+/// Whether `kind` is a text that shows the page's number or name, so it needs the series.
+fn reads_page_token(kind: &ElementKind) -> bool {
+    matches!(kind, ElementKind::Text { text, .. }
+        if rustgis_map::layout::PAGE_TOKENS.iter().any(|(token, _)| *token != "{layout}" && text.contains(token)))
+}
+
+/// What each of the elements `ids` that is there loses of its text on the page its series shows, as
+/// an export at 300 dpi measures it ([`rustgis_render::layout::text_losses_of`]), from one placement
+/// of the layout.
+pub(crate) fn text_fit_losses(s: &mut Session, li: usize, ids: &[u32]) -> Vec<rustgis_render::layout::TextLoss> {
+    let Some(l) = s.project.layouts.get(li) else { return Vec::new() };
+    let ids: Vec<u32> = ids.iter().copied().filter(|&id| l.element(id).is_some()).collect();
+    if ids.is_empty() {
+        return Vec::new();
+    }
     let page = l.series.as_ref().map_or(0, |sr| sr.page);
-    let series = series_info(s, li, page);
+    let reads_page = |l: &rustgis_map::layout::Layout, id: u32| l.element(id).is_some_and(|e| reads_page_token(&e.kind));
+    let (series, ids) = if ids.iter().any(|&id| reads_page(l, id)) {
+        match series_info(s, li, page) {
+            Ok(series) => (series, ids),
+            // The page's number and name can't be filled in, so the texts that read them aren't
+            // measured; the others don't depend on the series.
+            Err(error) => {
+                s.warn(error);
+                let l = s.project.layouts.get(li);
+                let others = ids.into_iter().filter(|&id| !l.is_some_and(|l| reads_page(l, id))).collect();
+                (None, others)
+            }
+        }
+    } else {
+        (None, ids)
+    };
+    let Some(l) = s.project.layouts.get(li) else { return Vec::new() };
     let info = rustgis_render::layout::PageInfo {
         page: page + 1,
         pages: series.as_ref().map_or(1, |i| i.0),
         page_name: series.map(|i| i.1).unwrap_or_default(),
     };
-    rustgis_render::layout::text_loss(l, &s.project.maps, 300.0, &info, id)
+    rustgis_render::layout::text_losses_of(l, &s.project.maps, 300.0, &info, &ids)
 }
 
 /// What a text is given that changes the lines it breaks into or the room they have, or shows it
@@ -279,12 +436,12 @@ pub(crate) fn text_style(p: &Value, italic: bool, align: TextAlign, spacing: f64
     Ok((italic, align, spacing))
 }
 
-/// What a `rotation` given for an element that isn't a text is told.
-pub(in crate::cmd::layout) const ONLY_TEXT_ROTATION: &str = "only text elements take a rotation";
+/// What a `rotation` given for an element that doesn't turn is told.
+pub(in crate::cmd::layout) const NO_ROTATION: &str = "map frames, what is drawn on them, and lines don't take a rotation";
 
-/// A text's `rotation` when given: degrees clockwise, kept within -180..=180 (450 is 90); refused
+/// A `rotation` when given: degrees clockwise, kept within -180..=180 (450 is 90); refused
 /// when not a number, as the other numbers of a layout are.
-pub(in crate::cmd::layout) fn text_rotation(p: &Value) -> Result<Option<f64>, String> {
+pub(in crate::cmd::layout) fn given_rotation(p: &Value) -> Result<Option<f64>, String> {
     Ok(given_num(p, "rotation", "a number of degrees, clockwise")?.map(rustgis_map::layout::rotation))
 }
 
@@ -330,10 +487,165 @@ pub(crate) fn text_block_settings(p: &Value, current: (TextVAlign, f64, TextCase
     Ok((valign, spacing, case))
 }
 
-/// What a `font` given for an element that isn't a text is told.
-pub(in crate::cmd::layout) const ONLY_TEXT_FONT: &str = "only text elements take a font or a fallback";
+/// The keys a text's (#3690), scale bar's (#3633), north arrow's (#3645) or legend's (#3722) halo
+/// is given by.
+pub(crate) const HALO_KEYS: [&str; 3] = ["halo", "haloColor", "haloWidth"];
 
-/// Whether `p` gives a `font` or a `fallback`, which only text elements take.
+/// What halo keys given for an element that takes none are told.
+pub(in crate::cmd::layout) const ONLY_HALO: &str =
+    "only texts, scale bars, north arrows, legends and grids take a halo (a map frame's in its \"grid\" options)";
+
+/// An element's halo from [`HALO_KEYS`] in `p` over `current`, its colour and width read as
+/// `labels.style` reads a label's: ""/null the automatic colour, a width held to its range and
+/// null the default one.
+pub(in crate::cmd::layout) fn text_halo(p: &Value, current: TextHalo) -> Result<TextHalo, String> {
+    let on = match p.get("halo") {
+        None | Some(Value::Null) => current.on,
+        Some(Value::Bool(on)) => *on,
+        Some(_) => return Err("halo is true or false".into()),
+    };
+    let color = match p.get("haloColor") {
+        None => current.color,
+        Some(Value::Null) => None,
+        Some(Value::String(c)) if c.trim().is_empty() => None,
+        Some(v) => Some(v.as_str().and_then(Rgba::from_hex).ok_or("haloColor must be #RRGGBB or #RRGGBBAA")?),
+    };
+    let range = rustgis_map::symbology::HALO_WIDTH;
+    let width = match p.get("haloWidth") {
+        None => current.width,
+        Some(Value::Null) => TEXT_HALO_PT,
+        Some(_) => f(p, "haloWidth").ok_or("haloWidth must be a number of points, or null")?.clamp(*range.start(), *range.end()),
+    };
+    Ok(TextHalo { on, color, width, damaged: false })
+}
+
+/// What a text whose letters would have neither a fill nor an outline is told (#3459).
+pub(in crate::cmd::layout) const NO_FILL_NEEDS_OUTLINE: &str =
+    "a text with \"fill\": \"none\" needs an \"outline\", or its letters wouldn't show";
+
+/// A text's outline and fill (#3459) from `"outline"` and `"fill"` in `p` over `current`, for a
+/// text of `ink` and `size` points. An outline is an object of a `color` ("#RRGGBB" or
+/// "#RRGGBBAA") and a `width` (points, 0.1 to 5), each kept when left out or null: a new one's
+/// are the text's `ink` and 0.5 points; null takes it away. The fill is "solid", "none", "hatch"
+/// or `{"hatch": {"angle", "spacing", "width"}}` ([`text_hatch`]); null is solid. Letters with
+/// neither a fill nor an outline are refused, and so are hatch lines wider than their spacing.
+pub(in crate::cmd::layout) fn text_outline_fill(
+    p: &Value,
+    (outline, fill): (Option<TextOutline>, TextFill),
+    (ink, size): (Rgba, f64),
+) -> Result<(Option<TextOutline>, TextFill), String> {
+    let outline = match p.get("outline") {
+        None => outline,
+        Some(Value::Null) => None,
+        Some(Value::Object(given)) => {
+            if let Some(key) = given.keys().find(|k| !matches!(k.as_str(), "color" | "width")) {
+                let shown: String = key.chars().take(40).map(|c| if c.is_control() { '?' } else { c }).collect();
+                return Err(format!("a text's outline takes a color and a width, not \"{shown}\""));
+            }
+            let base = outline.unwrap_or(TextOutline::new(ink, TEXT_OUTLINE_PT));
+            let color = match given.get("color").filter(|c| !c.is_null()) {
+                None => base.color,
+                Some(c) => c.as_str().and_then(Rgba::from_hex).ok_or("a text's outline color must be #RRGGBB or #RRGGBBAA")?,
+            };
+            let (lo, hi) = (*TEXT_OUTLINE_WIDTH.start(), *TEXT_OUTLINE_WIDTH.end());
+            let width = match given.get("width").filter(|w| !w.is_null()) {
+                None => base.width,
+                Some(w) => {
+                    w.as_f64().filter(|w| (lo..=hi).contains(w)).ok_or_else(|| format!("a text's outline width is {lo} to {hi} points"))?
+                }
+            };
+            Some(TextOutline::new(color, width))
+        }
+        Some(_) => return Err("a text's outline is {\"color\", \"width\"}, or null for none".into()),
+    };
+    let fill = match p.get("fill") {
+        None => fill.kept(),
+        Some(Value::Null) => TextFill::Solid,
+        Some(Value::Object(given)) => TextFill::Hatch(text_hatch(given, fill)?),
+        Some(v) => v.as_str().and_then(TextFill::from_name).ok_or(TEXT_FILL_IS)?,
+    };
+    if fill == TextFill::None && outline.is_none() {
+        return Err(NO_FILL_NEEDS_OUTLINE.into());
+    }
+    // Lines wider than their spacing would fill the letters: refused, naming the least spacing.
+    if let TextFill::Hatch(h) = fill {
+        let width = h.drawn(size).1;
+        let spacing = h.spacing.unwrap_or(0.9 * size / 30.0).clamp(*TEXT_HATCH_SPACING.start(), *TEXT_HATCH_SPACING.end());
+        if spacing < width {
+            return Err(format!(
+                "a text's hatch spacing of {} points is less than its {}-point lines, which would fill the letters: the smallest spacing is {} points",
+                round2(spacing),
+                round2(width),
+                least_spacing(width)
+            ));
+        }
+    }
+    Ok((outline, fill))
+}
+
+/// What a fill that is none of a text's is told (#3459).
+const TEXT_FILL_IS: &str = "a text's fill is \"solid\", \"none\", \"hatch\" or {\"hatch\": {\"angle\", \"spacing\", \"width\"}}";
+
+/// A text's hatch (#3459) from `{"hatch": {"angle", "spacing", "width"}}` over its `current` fill:
+/// each kept from a hatch it has when left out, and null brings back its default (level, and a
+/// spacing and width in step with the text's size); `{"hatch": null}` is the default hatch. The
+/// angle is degrees from the baseline, counter-clockwise, kept in 0 to 180; the spacing 0.1 to 20
+/// points, the width 0.05 to 5.
+fn text_hatch(given: &serde_json::Map<String, Value>, current: TextFill) -> Result<TextHatch, String> {
+    let given = match (given.len(), given.get("hatch")) {
+        (1, Some(Value::Object(h))) => h.clone(),
+        (1, Some(Value::Null)) => return Ok(TextHatch::default()),
+        _ => return Err(TEXT_FILL_IS.into()),
+    };
+    if let Some(key) = given.keys().find(|k| !matches!(k.as_str(), "angle" | "spacing" | "width")) {
+        let shown: String = key.chars().take(40).map(|c| if c.is_control() { '?' } else { c }).collect();
+        return Err(format!("a text's hatch takes an angle, a spacing and a width, not \"{shown}\""));
+    }
+    let base = match current {
+        TextFill::Hatch(h) => h,
+        _ => TextHatch::default(),
+    };
+    let points = |key: &str, range: &std::ops::RangeInclusive<f64>, set: Option<f64>| match given.get(key) {
+        None => Ok(set),
+        Some(Value::Null) => Ok(None),
+        Some(v) => v.as_f64().filter(|v| range.contains(v)).map(Some).ok_or_else(|| {
+            format!("a text's hatch {key} is {} to {} points, or null for one in step with its size", range.start(), range.end())
+        }),
+    };
+    let angle = match given.get("angle") {
+        None => base.angle,
+        Some(Value::Null) => 0.0,
+        Some(v) => TextHatch::turned(v.as_f64().filter(|a| a.is_finite()).ok_or("a text's hatch angle is a number of degrees")?),
+    };
+    Ok(TextHatch {
+        angle,
+        spacing: points("spacing", &TEXT_HATCH_SPACING, base.spacing)?,
+        width: points("width", &TEXT_HATCH_WIDTH, base.width)?,
+    })
+}
+
+/// `v` to two decimals, as a refusal names it.
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+/// The least spacing in hundredths of a point that isn't under lines `width` wide: what a refused
+/// spacing is told, so the figure given is one the command takes.
+fn least_spacing(width: f64) -> f64 {
+    let near = round2(width);
+    if near >= width {
+        return near;
+    }
+    let up = (width * 100.0).ceil() / 100.0;
+    if up >= width { up } else { up + 0.01 }
+}
+
+/// What a `font` given for an element that draws no text of a chosen family is told.
+pub(in crate::cmd::layout) const ONLY_TEXT_FONT: &str =
+    "only text elements, north arrows, scale bars and legends take a font or a fallback";
+
+/// Whether `p` gives a `font` or a `fallback`, which only text elements, north arrows,
+/// scale bars and legends take.
 pub(in crate::cmd::layout) fn gives_font(p: &Value) -> bool {
     ["font", "fallback"].iter().any(|k| p.get(*k).is_some_and(|v| !v.is_null()))
 }

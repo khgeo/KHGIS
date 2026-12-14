@@ -56,6 +56,14 @@ const QUIET: &[(&str, &str, &str)] = &[
     ("csv", "had no usable coordinates", "the reader says which rows it read without geometry; none are lost"),
     ("*", "read in place a view at a time", "how the layer is held, not what it holds"),
     ("*", "placed at 0,0", "a point at 0,0 may be a missing coordinate: a warning, the point kept"),
+    // Fields named x and y, and a row without a position, so a reader guessing the columns may
+    // take the attributes: a plain note for adding the file back by hand; the trip reads the
+    // exported longitude and latitude, and loses nothing.
+    (
+        "csv",
+        "lack a usable longitude/latitude position; adding the file back may read columns",
+        "a warning about which columns to pick, not a loss",
+    ),
     ("csv", "with an apostrophe for spreadsheet protection", "what the file holds for a spreadsheet; the reader takes the apostrophe off"),
 ];
 
@@ -597,7 +605,9 @@ fn an_export_that_changes_a_layer_says_so() {
             // The notices the layer's own edges explain, which a clean trip may give.
             let mut explained: Vec<&str> = Vec::new();
             if GEOMETRY_ONLY.contains(&ext) {
-                held.features.retain(|f| f.geometry.is_some());
+                held.features.edit_rows(|rows| {
+                    rows.retain(|f| f.geometry.is_some());
+                });
                 let left = ds.features.len() - held.features.len();
                 // Said with how many: "2 features without geometry left out".
                 let says_left =
@@ -615,11 +625,13 @@ fn an_export_that_changes_a_layer_says_so() {
             // An export that says it wrote NaN and infinity as null holds them as null.
             let finite = said.export.iter().filter(|n| n.contains("aren't finite numbers")).map(String::as_str).collect::<Vec<_>>();
             if !finite.is_empty() {
-                for v in held.features.iter_mut().flat_map(|f| f.attrs.iter_mut()) {
-                    if matches!(v, Value::Float(x) if !x.is_finite()) {
-                        *v = Value::Null;
+                held.features.edit_rows(|rows| {
+                    for v in rows.iter_mut().flat_map(|f| f.attrs.iter_mut()) {
+                        if matches!(v, Value::Float(x) if !x.is_finite()) {
+                            *v = Value::Null;
+                        }
                     }
-                }
+                });
                 explained.extend(finite);
             }
             let notices: Vec<String> = said.export.iter().chain(&said.read).cloned().collect();

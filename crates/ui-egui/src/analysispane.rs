@@ -47,6 +47,8 @@ pub struct Workflow {
     #[cfg(not(target_arch = "wasm32"))]
     similar_next: u64,
     pub script: String,
+    /// Focus the editor when the Script pane next draws, after Command Search closes.
+    pub(crate) script_focus_requested: bool,
     pub script_out: Vec<(String, bool)>,
     /// The Script pane's last run, shown above its results.
     pub script_last: Option<ScriptRun>,
@@ -68,6 +70,10 @@ pub struct Workflow {
     script_landed: Option<web_time::Instant>,
     /// The Script box's find and replace bar.
     pub(crate) script_find: crate::scriptfind::Bar,
+    /// Long lines of the Script editor show as one row.
+    pub(crate) script_collapse: bool,
+    /// The Script editor in a window of its own.
+    pub(crate) script_window: crate::detach::Detached,
     /// The project the Script pane's script, results and count are for
     /// ([`rustgis_engine::Session::opened`]); `None` until the pane first shows.
     script_project: Option<u64>,
@@ -104,6 +110,13 @@ pub struct Workflow {
     /// lands through [`land_job`].
     #[cfg(not(target_arch = "wasm32"))]
     pub job: Option<Job>,
+}
+
+impl Workflow {
+    /// The project the Script pane's script is for.
+    pub(crate) fn script_project(&self) -> Option<u64> {
+        self.script_project
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -180,8 +193,15 @@ pub struct Job {
 enum JobKind {
     /// A built-in tool (Zonal Statistics), applied by `gp.finish` as a Tools pane run is.
     Tool { id: u64, slot: crate::Slot<rustgis_engine::cmd::gp::ToolDone> },
-    /// A command that makes a raster, run again with what it made (`ran`).
-    Raster { id: u64, command: &'static str, params: Value, slot: crate::Slot<Result<rustgis_engine::cmd::workflows::Made, String>> },
+    /// A command that makes a raster, run again with what it made (`ran`): its parameters as
+    /// given, recorded, and as admitted, which its completion is checked against.
+    Raster {
+        id: u64,
+        command: &'static str,
+        params: Value,
+        admitted: Value,
+        slot: crate::Slot<Result<rustgis_engine::cmd::workflows::Made, String>>,
+    },
 }
 
 /// The Zonal Statistics section's inputs.
@@ -278,6 +298,9 @@ pub struct TrendForm {
     pub dates: String,
     #[cfg(not(target_arch = "wasm32"))]
     pub running: Option<Trending>,
+    /// A trend of a STAC collection the web app is reading (#3883): the number its call answered,
+    /// its progress and Cancel in the status bar, its result shown here once it lands.
+    pub web_summary: Option<u64>,
 }
 
 /// A trend running on a thread of its own: Cancel, the work done, and the result.
@@ -442,6 +465,30 @@ fn show(app: &mut RustGisApp, r: Result<Value, String>) {
     app.map.invalidate();
 }
 
+/// What `cube.trend` answered when Trend Analysis ran it: a STAC collection's in the web app is
+/// pending (#3883), shown as running until it lands ([`trend_landed`]); anything else at once.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), expect(dead_code, reason = "the desktop runs a trend on a thread"))]
+pub(crate) fn trend_started(app: &mut RustGisApp, r: Result<Value, String>) {
+    match &r {
+        Ok(v) if v["pending"] == true && v["summary"].is_u64() => {
+            app.workflow.trend.web_summary = v["summary"].as_u64();
+            app.workflow.error = None;
+            app.workflow.result = None;
+        }
+        _ => show(app, r),
+    }
+}
+
+/// A trend Trend Analysis started in the web app has landed: what adding it answered, or `None`
+/// when it was cancelled. A failure or a Cancel is said already, so it is only shown in the
+/// section, while it is open.
+pub(crate) fn trend_landed(app: &mut RustGisApp, r: Option<Result<Value, String>>) {
+    match r {
+        Some(r) if app.workflow.section == "trend" => show(app, r),
+        _ => app.map.invalidate(),
+    }
+}
+
 /// A background workflow changes only its own section's output. Its applied data redraws the
 /// map either way, and failures remain visible as notices after the user changes sections.
 #[cfg(not(target_arch = "wasm32"))]
@@ -510,11 +557,14 @@ fn start(app: &mut RustGisApp, command: &'static str, name: &'static str, p: Val
                 .inspect_err(|_| gp::tool_abandon(&mut app.session, id))
         })
     } else {
+        // As the run is admitted now, a relative `path` full from the saved project's folder: its
+        // completion is checked against these, which a Save As while it runs doesn't change (#4045).
+        let admitted = app.session.command_paths(command, &p).into_owned();
         workflows::raster_start(&mut app.session, command, &p).and_then(|run| {
             let (id, slot) = (run.id, crate::Slot::default());
             let out = slot.clone();
             spawn(name, move || fill(&out, run.run(&ctl)))
-                .map(|()| JobKind::Raster { id, command, params: p, slot })
+                .map(|()| JobKind::Raster { id, command, params: p, admitted, slot })
                 .inspect_err(|_| workflows::raster_abandon(&mut app.session, id))
         })
     };
@@ -563,6 +613,8 @@ pub fn land_job(app: &mut RustGisApp) -> bool {
             // Likewise: its project was closed, so the raster it is making has nowhere to go.
             if !workflows::raster_waiting(&app.session, *id) {
                 job.control.cancel();
+                // Forgotten, so it holds no place among the runs kept waiting.
+                workflows::raster_abandon(&mut app.session, *id);
                 let name = job.name;
                 let section = job.section;
                 app.workflow.job = None;
@@ -595,15 +647,19 @@ pub fn land_job(app: &mut RustGisApp) -> bool {
             let r = gp::tool_complete(&mut app.session, id, done).and_then(|_| app.finish_gp(id));
             show_job(app, job.section, r);
         }
-        JobKind::Raster { id, command, params, slot } => match take(&slot) {
+        JobKind::Raster { id, command, params, admitted, slot } => match take(&slot) {
             // Added by its command, as if it had run here.
             Some(Ok(made)) => match workflows::raster_land(&mut app.session, id, made) {
                 Ok(true) => {
-                    let result = app.finish_raster(command, id, &params);
+                    let result = app.finish_raster(command, id, &admitted, &params);
                     show_job(app, job.section, result);
                 }
                 Ok(false) => dropped(app, job.section, job.name),
-                Err(e) => show_job(app, job.section, Err(e)),
+                Err(e) => {
+                    // It can't land now: forgotten, so it holds no place among the runs kept.
+                    workflows::raster_abandon(&mut app.session, id);
+                    show_job(app, job.section, Err(e));
+                }
             },
             Some(Err(e)) => {
                 workflows::raster_abandon(&mut app.session, id);
@@ -660,21 +716,45 @@ fn num(s: &str, d: f64) -> f64 {
     s.trim().parse().unwrap_or(d)
 }
 
+/// What a number field of the pane sends, as typed: a number as it is (not rounded), other text
+/// as it is, for the command to refuse, naming it (`inf`, `NaN` and `1e400` parse, but aren't
+/// numbers JSON holds: they'd be null). Empty: nothing, so the command takes its own default.
+fn typed(text: &str) -> Option<Value> {
+    match text.trim() {
+        "" => None,
+        t => Some(t.parse::<f64>().ok().filter(|v| v.is_finite()).map_or_else(|| json!(t), |v| json!(v))),
+    }
+}
+
 /// The viewshed's parameters from the pane, seen from `at`: an empty radius field leaves the
 /// radius out, so the command takes the whole DEM.
 fn viewshed_params(w: &Workflow, at: rustgis_engine::geom::Coord) -> Value {
     let mut params = json!({"layer": w.layer, "lon": at.x, "lat": at.y});
-    // A number is the height or radius; other text goes as it is, for the command to refuse,
-    // naming it (`inf`, `NaN` and `1e400` parse, but aren't numbers JSON holds: they'd be null).
     // Empty: the command's own (1.7 m up; the whole raster).
     for (key, text) in [("height", &w.number), ("radius", &w.number2)] {
-        match text.trim() {
-            "" => {}
-            t => params[key] = t.parse::<f64>().ok().filter(|v| v.is_finite()).map_or_else(|| json!(t), |v| json!(v)),
+        if let Some(v) = typed(text) {
+            params[key] = v;
         }
     }
     if w.bilinear {
         params["heights"] = json!("bilinear");
+    }
+    params
+}
+
+/// The resample's parameters from the pane: the factor as typed, not rounded, a whole number as an
+/// integer, so the app and the command line take the same value (one that isn't a whole number
+/// from 2 to 64 is refused); an empty field leaves it out, for the command's 2.
+fn resample_params(w: &Workflow) -> Value {
+    // The largest whole number a float holds exactly (2^53).
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    let mut params = json!({"layer": w.layer, "operation": "resample"});
+    if let Some(v) = typed(&w.number) {
+        // A whole number goes as one, so a refusal names it as typed ("factor 1", not "1.0").
+        params["factor"] = match v.as_f64() {
+            Some(x) if x.fract() == 0.0 && x.abs() <= EXACT => json!(x as i64),
+            _ => v,
+        };
     }
     params
 }
@@ -698,7 +778,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("similar", "Embeddings"),
     ("interop", "Data Interop"),
     ("environments", "Environments"),
-    ("models", "ModelBuilder"),
+    ("models", "Model Designer"),
     ("georeference", "Georeference"),
     ("change", "Change Detection"),
     ("trend", "Trend Analysis"),
@@ -772,6 +852,8 @@ fn settle_section(app: &mut RustGisApp) {
 /// Function Editor so Apply and Add Step honor the same choices.
 pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     settle_section(app);
+    // Follow the admitted raster before the shared picker replaces a vanished name.
+    crate::spectralui::follow_rename(app);
     egui::ComboBox::from_id_salt("wf_section")
         .selected_text(tl!(SECTIONS.iter().find(|s| s.0 == app.workflow.section).map_or("", |s| s.1)))
         .width(ui.available_width() - 8.0)
@@ -1280,6 +1362,7 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ui.horizontal_wrapped(|ui| {
                 let name = ui.label(tl!("Projected system"));
                 let recent = app.ui.recent_crs.clone();
+                let favorites = app.ui.favorite_crs.clone();
                 // A row taken fills the box; Set Coordinate System applies it, since another
                 // system starts without the cell size set for this one.
                 let (edit, _) = crate::crspicker::crs_box(
@@ -1287,6 +1370,7 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                     "environment",
                     &mut app.workflow.env_crs,
                     &recent,
+                    &favorites,
                     crate::crspicker::Offer::Projected,
                     130.0,
                     "EPSG:32616",
@@ -1458,8 +1542,8 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             ui.add(egui::TextEdit::singleline(&mut app.workflow.text).hint_text("1 2 3 4 5").desired_width(120.0))
                 .labelled_by(input_label.id);
             ui.horizontal_wrapped(|ui| {
-                for idx in ["ndvi", "ndwi", "savi", "nbr", "ndbi", "evi"] {
-                    if ui.button(idx.to_uppercase()).clicked() {
+                for idx in ["ndvi", "ndwi", "savi", "nbr", "ndbi", "evi", "ci", "gemi"] {
+                    if ui.button(if idx == "ci" { "CIgreen".to_string() } else { idx.to_uppercase() }).clicked() {
                         let b: Vec<u64> = app.workflow.text.split_whitespace().filter_map(|x| x.parse().ok()).collect();
                         let g = |i: usize, d: u64| b.get(i).copied().unwrap_or(d);
                         run(app, "raster.index", json!({"layer": app.workflow.layer, "index": idx, "blue": g(0, 1), "green": g(1, 2), "red": g(2, 3), "nir": g(3, 4), "swir": g(4, 5)}));
@@ -1532,11 +1616,8 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 ui.add(egui::TextEdit::singleline(&mut app.workflow.number).hint_text(tl!("factor")).desired_width(50.0))
                     .labelled_by(factor_label.id);
                 if ui.add_enabled(!app.workflow.layer.is_empty(), egui::Button::new(tl!("Resample"))).clicked() {
-                    run(
-                        app,
-                        "raster.process",
-                        json!({"layer": app.workflow.layer, "operation": "resample", "factor": num(&app.workflow.number, 2.0).round() as u64}),
-                    );
+                    let params = resample_params(&app.workflow);
+                    run(app, "raster.process", params);
                 }
             });
         }
@@ -1687,17 +1768,17 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             heading(ui, "Models");
             let models: Vec<(String, usize)> = app.session.project.models.iter().map(|m| (m.name.clone(), m.steps.len())).collect();
             if ui
-                .button(tl!("Open ModelBuilder"))
+                .button(tl!("Open Model Designer"))
                 .on_hover_text(tl!("Draw a model: chain tools from input layers to the results to keep"))
                 .clicked()
             {
-                let _ = app.run("ui.modelBuilder", Value::Null);
+                let _ = app.run("ui.modelDesigner", Value::Null);
             }
             for (n, steps) in models {
                 ui.horizontal(|ui| {
                     ui.label(crate::i18n::fmt("{name} ({n} steps)", &[("name", &n), ("n", &steps.to_string())]));
-                    if ui.small_button(tl!("Open")).on_hover_text(tl!("Open in ModelBuilder")).clicked() {
-                        let _ = app.run("ui.modelBuilder", json!({"name": n}));
+                    if ui.small_button(tl!("Open")).on_hover_text(tl!("Open in Model Designer")).clicked() {
+                        let _ = app.run("ui.modelDesigner", json!({"name": n}));
                     }
                     // On the desktop its tools run on a thread of their own, the status bar
                     // showing it and Cancel; its result shows here once it lands.
@@ -1721,7 +1802,7 @@ pub fn workflows(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 match app.run("model.new", json!({"name": "Model", "fromHistory": true})) {
                     Ok(v) => {
                         let name = v["model"].as_str().unwrap_or_default().to_string();
-                        let _ = app.run("ui.modelBuilder", json!({"name": name}));
+                        let _ = app.run("ui.modelDesigner", json!({"name": name}));
                     }
                     Err(e) => app.workflow.error = Some(e),
                 }
@@ -1895,6 +1976,16 @@ fn trend(app: &mut RustGisApp, ui: &mut Ui, rasters: &[String]) {
     if trend_running(app, ui) {
         return;
     }
+    // A collection's trend the web app is reading (#3883): its progress and Cancel are the status
+    // bar's, and its result comes here once it lands.
+    if app.workflow.trend.web_summary.is_some_and(|n| app.session.plugin_summaries().iter().any(|r| r.id == n)) {
+        heading(ui, "Trend over a series of rasters");
+        ui.horizontal_wrapped(|ui| {
+            ui.spinner();
+            ui.label(tl!("Reading the collection's dates: the status bar shows the progress and Cancel."));
+        });
+        return;
+    }
     heading(ui, "Trend over a series of rasters");
     let f = &mut app.workflow.trend;
     if f.test.is_empty() {
@@ -1915,10 +2006,9 @@ fn trend(app: &mut RustGisApp, ui: &mut Ui, rasters: &[String]) {
         });
     } else {
         let was_stack = f.stack;
-        ui.horizontal(|ui| {
-            ui.radio_value(&mut f.stack, true, tl!("Layers, a date each"));
-            ui.radio_value(&mut f.stack, false, tl!("One layer: a Zarr variable or a raster's bands"));
-        });
+        // One under the other: the second is too long to share a line in a narrow pane.
+        ui.radio_value(&mut f.stack, true, tl!("Layers, a date each"));
+        ui.radio_value(&mut f.stack, false, tl!("One layer: a Zarr variable or a raster's bands"));
         // Dates typed for one kind of series don't carry over to the other.
         if f.stack != was_stack {
             f.dates.clear();
@@ -1958,7 +2048,7 @@ fn trend(app: &mut RustGisApp, ui: &mut Ui, rasters: &[String]) {
         // A catalog's cube takes its dates from its items or its store.
         if f.cube.is_none() {
             let input_label = ui.label(tl!("Dates"));
-            ui.add(egui::TextEdit::singleline(&mut f.dates).hint_text(tl!("from the names")).desired_width(240.0))
+            ui.add(egui::TextEdit::singleline(&mut f.dates).hint_text(tl!("from the names")).desired_width(crate::widgets::fit(ui, 240.0)))
                 .labelled_by(input_label.id);
             ui.end_row();
         }
@@ -1972,7 +2062,8 @@ fn trend(app: &mut RustGisApp, ui: &mut Ui, rasters: &[String]) {
         let shown = tests.iter().find(|t| t.0 == f.test).map_or("", |t| t.1);
         egui::ComboBox::from_id_salt("trend_test")
             .selected_text(tl!(shown))
-            .width(240.0)
+            .width(crate::widgets::fit(ui, 240.0))
+            .truncate()
             .show_ui(ui, |ui| {
                 for (code, label) in tests {
                     ui.selectable_value(&mut f.test, code.to_string(), tl!(label));
@@ -2084,9 +2175,13 @@ fn trend(app: &mut RustGisApp, ui: &mut Ui, rasters: &[String]) {
     if !months.is_empty() {
         p["months"] = Value::Array(months);
     }
-    // The web app has no threads: the run is made here.
+    // The web app has no threads: the run is made here, or a STAC collection's read with
+    // callbacks, its layers added once it lands (#3883).
     #[cfg(target_arch = "wasm32")]
-    run(app, "cube.trend", p);
+    {
+        let r = app.run("cube.trend", p);
+        trend_started(app, r);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     match rustgis_engine::cmd::cube::trend_start(&mut app.session, &p) {
         Ok(job) => {
@@ -2247,6 +2342,16 @@ const SCRIPT_OUT_ROWS: f32 = 6.0;
 /// pane. Only a pane too short for the box's first lines and the buttons scrolls as a whole.
 pub fn script_pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     start_over_in_another_project(app);
+    if app.workflow.script_window.out {
+        crate::scriptwindow::placeholder(app, ui);
+    } else {
+        script_editor(app, ui, t);
+    }
+}
+
+/// The hint, the box, its buttons and the last run's results: in the pane, or in the script's own
+/// window.
+pub(crate) fn script_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         // The hint above the box (two lines, in a narrow pane), the box's first lines, the rest.
         let hint = (ui.text_style_height(&egui::TextStyle::Small) + ui.spacing().item_spacing.y) * 2.0;
@@ -2263,7 +2368,7 @@ pub fn script_pane(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 /// assistant, an agent): the pane starts blank, as the project does (#1511). Its script, results
 /// and count were for what was closed. A run still to land from it is left by the read jobs, and
 /// [`script_ran`] keeps it out of the pane; its notice stays among the session's.
-fn start_over_in_another_project(app: &mut RustGisApp) {
+pub(crate) fn start_over_in_another_project(app: &mut RustGisApp) {
     let opened = app.session.opened;
     if app.workflow.script_project.is_some_and(|p| p != opened) {
         clear_script(app);
@@ -2320,8 +2425,14 @@ pub(crate) fn open_script(app: &mut RustGisApp, ctx: &egui::Context, script: Str
     start_over_in_another_project(app);
     clear_script(app);
     app.workflow.script = script;
-    app.ui.open_right(crate::RightPane::Script);
-    ctx.memory_mut(|m| m.request_focus(box_id));
+    app.workflow.script_window.forward = true;
+    if app.workflow.script_window.out {
+        // The box is the other window's, whose own pass gives it the keys.
+        app.workflow.script_focus_requested = true;
+    } else {
+        app.ui.open_right(crate::RightPane::Script);
+        ctx.memory_mut(|m| m.request_focus(box_id));
+    }
 }
 
 /// Load…: a script file read into the Script pane in place of its script ([`open_script`]). In
@@ -2394,7 +2505,14 @@ fn script_below(app: &RustGisApp, ui: &Ui) -> f32 {
     let results = if app.workflow.script_out.is_empty() { 0.0 } else { script_out_height(ui) + gap };
     // The row that says where the cursor is (#2831).
     let cursor = script_cursor_height(ui) + gap;
-    ui.spacing().interact_size.y + gap * 3.0 + cursor + last + results
+    // The buttons' row: as tall as it was last drawn, which is more than a row where it wraps.
+    let actions = ui.data(|d| d.get_temp::<f32>(script_actions_key())).unwrap_or(0.0).max(ui.spacing().interact_size.y);
+    actions + gap * 3.0 + cursor + last + results
+}
+
+/// Where the Script pane keeps how tall its buttons' row was last drawn.
+fn script_actions_key() -> egui::Id {
+    egui::Id::unique("script_actions_height")
 }
 
 /// Runs the Script pane's `script`: on the desktop its tools on a thread of their own first, the
@@ -2552,8 +2670,6 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
     ui.label(egui::RichText::new(tl!("One command per line: id {json}. Lines starting with # are comments.")).small().weak());
     let unknown = crate::scriptcolor::unknown_ids_cached(ui, &app.session, &app.workflow.script);
     let palette = crate::scriptcolor::Palette::of(t);
-    let mut layouter =
-        |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| crate::scriptcolor::layout(ui, buf.as_str(), &unknown, palette, wrap);
     // The box grows with the script down to what the buttons and results leave (the pane's own
     // layout: `available_height` is what's left of the pane), then scrolls inside it.
     let min = script_rows(ui);
@@ -2597,6 +2713,23 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
     // With the find bar open the box keeps Escape too, to close it, rather than drop the focus.
     let mut filter = crate::scriptcomplete::filter(ui, box_id);
     filter.escape |= app.workflow.script_find.is_open();
+    // Long lines as one row, if asked: which stay whole is read before the box lays them out.
+    let collapse = app.workflow.script_collapse;
+    let open = if collapse {
+        crate::scriptcollapse::open_lines(ui.ctx(), box_id, &app.workflow.script, &mut app.workflow.script_find)
+    } else {
+        Vec::new()
+    };
+    let collapsed = std::cell::RefCell::new(crate::scriptcollapse::Collapsed::default());
+    let mut layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+        if collapse {
+            collapsed.replace(crate::scriptcollapse::measure(ui, buf.as_str(), wrap, &open));
+        }
+        crate::scriptcolor::layout(ui, buf.as_str(), &unknown, palette, wrap, &collapsed.borrow().ranges)
+    };
+    // In a window of its own the lines are numbered, as a run's error names them.
+    let detached = app.workflow.script_window.out;
+    let numbers = if detached { crate::scriptwindow::numbers_width(ui, &app.workflow.script) } else { 0 };
     let out = egui::ScrollArea::vertical().id_salt("script_box").max_height(room).auto_shrink([false, true]).show(ui, |ui| {
         let out = egui::TextEdit::multiline(&mut app.workflow.script)
             .id(box_id)
@@ -2605,9 +2738,16 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
             .layouter(&mut layouter)
             .desired_rows(SCRIPT_MIN_ROWS)
             .desired_width(f32::INFINITY)
+            .margin(egui::Margin { left: numbers.max(4), right: 4, top: 2, bottom: 2 })
             .hint_text("map.goToXY {\"lon\": 2.35, \"lat\": 48.85, \"scale\": 5000000}\nselect.byAttributes {\"layer\": \"Cities\", \"where\": \"pop_max > 1000000\"}")
             .show(ui);
+        crate::scriptcollapse::paint(ui, &out, &collapsed.borrow());
+        crate::scriptcollapse::follow(ui, box_id, &out);
+        crate::scriptcollapse::beside(ui, box_id, &out, &collapsed.borrow());
         crate::scriptfind::paint(ui, &out, &app.workflow.script, &mut app.workflow.script_find);
+        if numbers > 0 {
+            crate::scriptwindow::paint_numbers(ui, &out, f32::from(numbers));
+        }
         // Asked by a click on the error, taken every frame: one that doesn't show the stop (a key
         // typed) drops it, rather than leaving it for a later stop.
         let go = ui.data_mut(|d| d.remove_temp::<bool>(box_id.with("go_to_stopped"))).is_some();
@@ -2624,6 +2764,10 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
         }
         out
     });
+    if std::mem::take(&mut app.workflow.script_focus_requested) {
+        out.inner.response.request_focus();
+        ui.ctx().request_repaint();
+    }
     // The same for its error's click (see the mark's paint above).
     let stopped = stopped.filter(|_| !out.inner.response.changed());
     let clicked = crate::scriptcomplete::show(ui, box_id, &out.inner, out.inner_rect, &app.workflow.script, &app.session);
@@ -2638,6 +2782,10 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
     let w = &mut app.workflow;
     for cut in crate::scriptfind::show(ui, box_id, &mut w.script, running, out.inner_rect, &mut w.script_find) {
         app.session.notify(cut, false);
+    }
+    // The box was laid out with the lines open before its own keys and clicks.
+    if collapse {
+        crate::scriptcollapse::settle(ui.ctx(), box_id, &app.workflow.script, &mut app.workflow.script_find, &open);
     }
     // Where the box's cursor is (#2831), focused or not, on the right of a row of its own: the
     // row of buttons has no room for it in a narrow pane. The row is there before the box has a
@@ -2662,7 +2810,7 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
                 .on_hover_text(tl!("The cursor's line and column, and how many characters are selected"));
         }
     });
-    ui.horizontal(|ui| {
+    let actions = ui.horizontal_wrapped(|ui| {
         // As egui reads the keys: ⌘ on a Mac, the browser's too (from its user agent).
         let mac = ui.ctx().os().is_mac();
         let shortcut = if mac { "⌘+Enter" } else { "Ctrl+Enter" };
@@ -2697,7 +2845,15 @@ fn script(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, fit: bool) {
         if clear.clicked() {
             clear_keeping_undo(app, ui, box_id);
         }
+        // In its window, the way back; Detach is on the side pane's header, as for the other panes.
+        if detached && ui.button(tl!("Attach")).on_hover_text(tl!("Put the editor back in the side pane")).clicked() {
+            let _ = app.run("ui.script.window", serde_json::json!({"detached": false}));
+        }
+        ui.checkbox(&mut app.workflow.script_collapse, tl!("Collapse long lines"))
+            .on_hover_text(tl!("Show each line that doesn't fit one row as its beginning and …, except the one with the cursor"));
     });
+    // How tall the buttons' row was: it wraps in a narrow pane, and the box leaves it room.
+    ui.data_mut(|d| d.insert_temp(script_actions_key(), actions.response.rect.height()));
     // Above the results' scroll, so it stays in view: its number and how long it took, and on
     // the right when it started, as the Geoprocessing History tells it (UTC: the app has no time
     // zone).
@@ -3059,6 +3215,33 @@ mod tests {
             let workflow = Workflow { layer: layer.clone(), number2: text.into(), ..Default::default() };
             let e = app.session.run("analysis.viewshed", &viewshed_params(&workflow, at)).unwrap_err();
             assert_eq!(e, format!(r#"radius must be a number of metres above 0, not "{text}""#));
+        }
+    }
+
+    /// The Resample box sends the factor as typed, as the command line would (#4238): 2.6 and
+    /// 1.25 are refused as there, not rounded to 3 or 1 (then 2); an empty box is the command's 2.
+    #[test]
+    fn the_resample_box_sends_the_factor_as_typed() {
+        use base64::Engine;
+        use rustgis_engine::data::raster::{ColorHint, Crs, GeoTransform, Raster, geotiff};
+        let mut app = RustGisApp::with_sample();
+        let gt = GeoTransform { origin_x: 500_000.0, origin_y: 5_000_000.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let grid =
+            Raster::new("grid", 8, 8, vec![vec![1.0; 64]], gt, Crs::from_epsg(32633).unwrap(), None, ColorHint::Gray, "Float32").unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(geotiff::write(&grid, 0).unwrap());
+        app.session.run("layer.addDataBytes", &json!({"fileName": "grid.tif", "data": data})).unwrap();
+        let box_with = |text: &str| resample_params(&Workflow { layer: "grid".into(), number: text.into(), ..Default::default() });
+        for (text, shown) in [("2.6", "2.6"), ("1.25", "1.25"), ("1", "1"), ("-3", "-3"), ("abc", r#""abc""#)] {
+            let e = app.session.run("raster.process", &box_with(text)).unwrap_err();
+            let want = format!(
+                "factor {shown}: resample takes a whole number from 2 to 64; for another cell size use raster.project with cellSize"
+            );
+            assert_eq!(e, want, "box {text:?}");
+        }
+        for (text, width) in [("", 4), ("  ", 4), (" 4 ", 2)] {
+            let r = app.session.run("raster.process", &box_with(text)).unwrap_or_else(|e| panic!("box {text:?}: {e}"));
+            let made = app.session.map().layer(r["layer"].as_u64().unwrap() as u32).and_then(|l| l.raster.as_ref()?.data.clone()).unwrap();
+            assert_eq!(made.width, width, "box {text:?}");
         }
     }
 
@@ -4719,6 +4902,36 @@ mod tests {
         assert_eq!(app.session.map().layers.len(), layers);
         assert_eq!(std::fs::read(&path).unwrap(), b"before");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "a staged file was left");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A raster whose relative `path` was read from the saved project's folder still lands when
+    /// the project is saved elsewhere while it runs (#4045): its completion carries the full path
+    /// it was started with, so the raster is added and its file is in the first folder.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_raster_lands_after_save_as_moves_the_project_while_it_runs() {
+        let dir = std::env::temp_dir().join(format!("rustgis-4045-save-as-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (first, second) = (dir.join("first"), dir.join("second"));
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        let mut app = RustGisApp::with_sample();
+        app.reads_off_frame = true;
+        app.run("project.saveAs", json!({"path": first.join("p.rgis").to_string_lossy()})).unwrap();
+        let layers = app.session.map().layers.len();
+        app.run("raster.rasterize", json!({"layer": "Countries", "field": "name", "cellSize": 5, "path": "burned.tif"})).unwrap();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !matches!(&app.workflow.job, Some(Job { kind: JobKind::Raster { slot, .. }, .. }) if filled(slot)) {
+            assert!(std::time::Instant::now() < end, "the run never finished");
+            std::thread::sleep(std::time::Duration::from_millis(5)); // test-wait: polling for the worker to fill its slot
+        }
+        app.run("project.saveAs", json!({"path": second.join("p.rgis").to_string_lossy()})).unwrap();
+        assert!(!land_job(&mut app));
+        assert!(app.workflow.error.is_none(), "{:?}", app.workflow.error);
+        assert_eq!(app.session.map().layers.len(), layers + 1);
+        assert!(first.join("burned.tif").is_file());
+        assert!(!second.join("burned.tif").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

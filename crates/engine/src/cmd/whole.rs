@@ -108,23 +108,47 @@ impl Unread {
 
 /// A whole read made before its command runs ([`super::reads`]): the source it read, the fields
 /// the layer listed then, and what it read with the number of rows that couldn't be read.
-type ReadAhead = (rustgis_map::source::SourceLayer, Vec<rustgis_data::Field>, Result<(Dataset, Unreadable), String>);
+pub(crate) type ReadAhead = (rustgis_map::source::SourceLayer, Vec<rustgis_data::Field>, Result<(Dataset, Unreadable), String>);
 
 /// The key the whole read of `l` made ahead is taken by.
 fn ahead_key(l: &Layer) -> String {
     format!("whole:{}", l.instance_id())
 }
 
+/// A whole read of a layer read in place, set up when its command starts and made where its work
+/// runs, on a copy of the layer with a read of the source of its own.
+pub(crate) struct Pending {
+    copy: Layer,
+    source: rustgis_map::source::SourceLayer,
+    fields: Vec<rustgis_data::Field>,
+}
+
+impl Pending {
+    /// `l`'s whole read, or `None` for a layer in memory.
+    pub(crate) fn of(l: &Layer) -> Option<Self> {
+        // Checked before the copy: a layer in memory has no whole read to make.
+        l.source.as_ref()?;
+        let mut copy = l.clone();
+        let source = copy.source.as_mut()?;
+        // Its own read: the live layer keeps the one under way.
+        source.detach_read();
+        let source = source.clone();
+        Some(Pending { copy, source, fields: l.dataset.fields.clone() })
+    }
+
+    /// Reads every feature, looking at Cancel as [`Layer::load_all_counted`] does.
+    pub(crate) fn read(self) -> ReadAhead {
+        let Pending { copy, source, fields } = self;
+        (source, fields, copy.load_all_counted())
+    }
+}
+
 /// The whole read of the layer read in place that `p` names, made before `name` (the command that
 /// takes it with [`take_or_read`]) runs, on a copy of the layer: `None` for a layer in memory.
 pub(crate) fn ahead(s: &Session, p: &serde_json::Value, name: &'static str) -> Option<super::reads::ReadWork> {
     let l = s.map().layer(s.layer_id(p).ok()?)?;
-    let mut copy = l.clone();
-    let source = copy.source.as_mut()?;
-    // Its own read: the live layer keeps the one under way.
-    source.detach_read();
-    let (copied, fields) = (source.clone(), l.dataset.fields.clone());
-    Some(super::reads::ahead(name, ahead_key(l), move || (copied, fields, copy.load_all_counted())))
+    let pending = Pending::of(l)?;
+    Some(super::reads::ahead(name, ahead_key(l), move || pending.read()))
 }
 
 /// Every feature of layer `id` read in place, with the rows of its source that couldn't be read:
@@ -134,7 +158,11 @@ pub(crate) fn ahead(s: &Session, p: &serde_json::Value, name: &'static str) -> O
 pub(crate) fn take_or_read(s: &mut Session, id: u32) -> Result<(Dataset, Unread), String> {
     let key = ahead_key(s.map().layer(id).ok_or("no such layer")?);
     let ahead = super::reads::take::<ReadAhead>(s, &key);
-    let l = s.map().layer(id).ok_or("no such layer")?;
+    resolve(s.map().layer(id).ok_or("no such layer")?, ahead)
+}
+
+/// [`take_or_read`] for a read made ahead that its command carried itself (made with [`Pending`]).
+pub(crate) fn resolve(l: &Layer, ahead: Option<ReadAhead>) -> Result<(Dataset, Unread), String> {
     let (ds, unread) = match ahead {
         Some((copied, fields, read)) if l.source.as_ref().is_some_and(|src| src.same_opening(&copied)) && fields == l.dataset.fields => {
             read?
@@ -158,9 +186,45 @@ pub(crate) fn load_into(l: &mut Layer) -> Result<Unread, String> {
     l.dataset = ds;
     l.dataset.windowed = false;
     l.source = None;
-    l.selection = l.dataset.features.iter().enumerate().filter(|(_, f)| selected.contains(&f.id)).map(|(i, _)| i).collect();
+    l.selection = l.dataset.features.rows().enumerate().filter(|(_, f)| selected.contains(&f.id())).map(|(i, _)| i).collect();
     l.touch_geometry();
     Ok(Unread::of(name, unread))
+}
+
+/// Local files a whole read can open. Only bound readers can run without asking under Full access.
+/// An in-memory layer can retain an original filename as provenance without reading it again.
+pub(super) fn file_places(l: &Layer) -> Option<Vec<std::path::PathBuf>> {
+    let Some(source) = &l.source else { return Some(Vec::new()) };
+    if source.gdal.is_some() || source.duckdb.is_some() {
+        return None;
+    }
+    if let Some(path) = source.path.as_deref() {
+        if rustgis_data::source::is_remote_name(path) {
+            return Some(Vec::new());
+        }
+        return direct_file_places(std::path::Path::new(path));
+    }
+    source.embedded.as_ref().map(|_| Vec::new())
+}
+
+/// Readers with a single file or a fixed set of companion paths.
+pub(super) fn direct_file_places(path: &std::path::Path) -> Option<Vec<std::path::PathBuf>> {
+    use rustgis_data::formats::{LinkedFiles, by_extension};
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match by_extension(&ext)?.linked_files {
+        LinkedFiles::Single => Some(vec![path.to_path_buf()]),
+        LinkedFiles::GeoPackage => Some(super::gpkg::file_places(path)),
+        LinkedFiles::Unbound => None,
+    }
+}
+
+/// Like the executor, a whole read selects the given layer or the session default.
+pub(super) fn read_inputs(s: &super::InputContext<'_>, p: &serde_json::Value) -> Result<super::Inputs, String> {
+    let mut inputs = super::Inputs::single_layer(s, p)?;
+    if let Some(layer) = s.layer_id(p).ok().and_then(|id| s.map().layer(id)) {
+        inputs.file_places = file_places(layer);
+    }
+    Ok(inputs)
 }
 
 /// The notice, with its code, that `unread` rows of `layer`'s source couldn't be read and are left
@@ -184,7 +248,7 @@ pub(crate) fn layers_read_whole<'a>(s: &super::InputContext<'a>, command: &str, 
         "dl.train" | "dl.classify" | "raster.classifySupervised" => {
             super::ps(params, "training").and_then(|n| s.map().layer_by_name(n)).into_iter().collect()
         }
-        "labels.convert" => s.layer_id(params).ok().and_then(|id| s.map().layer(id)).into_iter().collect(),
+        "labels.convert" | "share.exportLayer" => s.layer_id(params).ok().and_then(|id| s.map().layer(id)).into_iter().collect(),
         "report.export" => super::report::index(s, params)
             .map(|i| super::report::reported_layers(s, i))
             .unwrap_or_default()

@@ -62,7 +62,7 @@ pub const MIN_ELEMENT_MM: f64 = 0.05;
 /// The largest element id a layout keeps (imported ones above it are renumbered).
 const MAX_ID: u32 = 1_000_000;
 
-/// Page sizes: (id, label, width mm, height mm), portrait.
+/// Page sizes: (id, label, width mm, height mm). Paper is portrait; slides are landscape.
 pub const PAGES: &[(&str, &str, f64, f64)] = &[
     ("letter", "Letter", 215.9, 279.4),
     ("legal", "Legal", 215.9, 355.6),
@@ -73,7 +73,15 @@ pub const PAGES: &[(&str, &str, f64, f64)] = &[
     ("a2", "A2", 420.0, 594.0),
     ("a1", "A1", 594.0, 841.0),
     ("a0", "A0", 841.0, 1189.0),
+    ("slide-16x9", "Slide 16:9", 190.5 * 16.0 / 9.0, 190.5),
+    ("slide-4x3", "Slide 4:3", 254.0, 190.5),
 ];
+
+/// Slide presets keep their landscape aspect; other page presets can turn either way.
+/// Layouts still save only their dimensions, not a preset identity.
+pub fn is_slide_page(id: &str) -> bool {
+    matches!(id, "slide-16x9" | "slide-4x3")
+}
 
 fn is_false(v: &bool) -> bool {
     !*v
@@ -147,8 +155,32 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
 
+/// A longitude and latitude on a map frame's map, which an element is anchored to (#3925).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Anchor {
+    /// The id of the map frame.
+    pub frame: u32,
+    pub lon: f64,
+    pub lat: f64,
+}
+
+impl Anchor {
+    /// The anchor with its point in range (longitude within a turn and a half either way, as a
+    /// frame's centre is, latitude within the poles), or none for a point that isn't a number.
+    pub fn clamped(self) -> Option<Anchor> {
+        (self.lon.is_finite() && self.lat.is_finite()).then(|| Anchor {
+            lon: self.lon.clamp(-540.0, 540.0),
+            lat: self.lat.clamp(-90.0, 90.0),
+            ..self
+        })
+    }
+}
+
 /// An element on the page.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+// The derive writes inherent functions, which the impls below wrap to mark what a read leaves out.
+// Read an element through the trait: a call by name (`Element::deserialize`) would skip them.
+#[serde(remote = "Self")]
 pub struct Element {
     pub id: u32,
     pub name: String,
@@ -166,7 +198,84 @@ pub struct Element {
     /// layout saved before it draws as it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
+    /// Turned about the centre of its box, in degrees clockwise, as a text's `rotation` turns it
+    /// (a text keeps its own, in its kind; a map frame and a line don't turn). Left out when 0, so
+    /// layouts saved before keep their bytes.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotation: f64,
+    /// A place on a map frame's map that the centre of this element's box follows (#3925). The
+    /// box's `x` and `y` stay as they were set (the page doesn't draw it there); where the frame
+    /// doesn't show the place, the element isn't drawn. Left out when none, so a layout saved
+    /// before keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
+    /// The soft shadow it casts on what is under it (#3458); none by default, so a layout saved
+    /// before keeps its look and its bytes. Only a rectangle and an ellipse draw one so far
+    /// ([`ElementKind::casts_shadow`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
     pub kind: ElementKind,
+    /// What the read of this element left out.
+    #[serde(skip)]
+    font_unread: FontUnread,
+}
+
+impl Serialize for Element {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Element::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Element {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Cleared first: a read that failed may have left it set.
+        FONT_UNREAD.set(false);
+        let mut element = Element::deserialize(deserializer)?;
+        element.font_unread = FontUnread(FONT_UNREAD.take());
+        Ok(element)
+    }
+}
+
+thread_local! {
+    /// Whether the element being read had its font name left unset ([`de_element_font`]). A field's
+    /// reader can't mark the element it belongs to, and `font_name` stays a plain name.
+    static FONT_UNREAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// An element's `font_name` as a file has it: none when missing or blank, the trimmed name when
+/// [`font_name`](crate::symbology::font_name) keeps it whole, and otherwise (not text, too long,
+/// control characters) none, marked for [`LayoutRepairs::fonts_unread`].
+fn de_element_font<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Font {
+        Name(String),
+        Other(serde::de::IgnoredAny),
+    }
+    match Option::<Font>::deserialize(d)? {
+        None => return Ok(None),
+        Some(Font::Name(name)) => {
+            let given = name.trim();
+            let kept = crate::symbology::font_name(given);
+            if given.is_empty() || kept.as_deref() == Some(given) {
+                return Ok(kept);
+            }
+        }
+        Some(Font::Other(_)) => {}
+    }
+    FONT_UNREAD.set(true);
+    Ok(None)
+}
+
+/// Whether a read left the element's font name unset, until [`Layout::clamp`] takes it. Not part
+/// of the element's value: the element read is the one without it.
+#[derive(Clone, Copy, Debug, Default)]
+struct FontUnread(bool);
+
+impl PartialEq for FontUnread {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// The box drawn behind an element's content (#2257): its fill, an outline when it has a width,
@@ -196,6 +305,104 @@ pub const MAX_BACKGROUND_WIDTH: f64 = 50.0;
 pub const MAX_BACKGROUND_RADIUS: f64 = 50.0;
 /// The farthest a background reaches past its element's box on each side (mm).
 pub const MAX_BACKGROUND_PADDING: f64 = 50.0;
+
+/// The farthest a layout element's shadow is moved either way, in millimetres: within a layer's
+/// drop shadow's [`SHADOW_OFFSET_POINTS`](crate::effects::SHADOW_OFFSET_POINTS), which draws it.
+pub const SHADOW_OFFSET_MM: f64 = 25.0;
+/// The widest a layout element's shadow's blur is, in millimetres: within a layer's drop shadow's
+/// [`SHADOW_BLUR_POINTS`](crate::effects::SHADOW_BLUR_POINTS).
+pub const SHADOW_BLUR_MM: f64 = 12.0;
+
+/// A soft shadow a layout element casts on what is under it (#3458): the element's shape moved
+/// by (`dx`, `dy`) and blurred by `blur`, in millimetres on the page, painted in `color` at
+/// `opacity`, drawn just under the element. A file's keys left out take the defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shadow {
+    /// Across (right) and down, -[`SHADOW_OFFSET_MM`] to [`SHADOW_OFFSET_MM`].
+    #[serde(default = "shadow_dx")]
+    pub dx: f64,
+    #[serde(default = "shadow_dy")]
+    pub dy: f64,
+    /// How far the edge spreads, 0 (a hard edge) to [`SHADOW_BLUR_MM`].
+    #[serde(default = "shadow_blur")]
+    pub blur: f64,
+    /// Black unless given; a translucent one is drawn with its alpha times `opacity`.
+    #[serde(default = "shadow_color")]
+    pub color: Rgba,
+    /// 0 to 1.
+    #[serde(default = "shadow_opacity")]
+    pub opacity: f64,
+}
+
+fn shadow_dx() -> f64 {
+    1.5
+}
+
+fn shadow_dy() -> f64 {
+    2.0
+}
+
+fn shadow_blur() -> f64 {
+    3.0
+}
+
+fn shadow_color() -> Rgba {
+    Rgba::rgb(0, 0, 0)
+}
+
+fn shadow_opacity() -> f64 {
+    0.35
+}
+
+impl Default for Shadow {
+    fn default() -> Self {
+        Shadow { dx: shadow_dx(), dy: shadow_dy(), blur: shadow_blur(), color: shadow_color(), opacity: shadow_opacity() }
+    }
+}
+
+impl Shadow {
+    /// Why the settings can't be drawn as they are: an offset, a blur or an opacity outside its
+    /// range, or not a number.
+    pub fn check(&self) -> Result<(), String> {
+        let lim = SHADOW_OFFSET_MM;
+        if ![self.dx, self.dy].iter().all(|v| v.is_finite() && v.abs() <= lim) {
+            return Err(format!("a shadow's dx and dy are -{lim} to {lim} millimetres"));
+        }
+        if !(self.blur.is_finite() && (0.0..=SHADOW_BLUR_MM).contains(&self.blur)) {
+            return Err(format!("a shadow's blur is 0 to {SHADOW_BLUR_MM} millimetres"));
+        }
+        if !(self.opacity.is_finite() && (0.0..=1.0).contains(&self.opacity)) {
+            return Err("a shadow's opacity is 0 to 1".into());
+        }
+        Ok(())
+    }
+
+    /// As it is drawn: each number held to its range, one that isn't a number at its default
+    /// (a file edited by hand).
+    pub fn drawn(&self) -> Shadow {
+        let d = Shadow::default();
+        let held = |v: f64, dv: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { dv };
+        Shadow {
+            dx: held(self.dx, d.dx, -SHADOW_OFFSET_MM, SHADOW_OFFSET_MM),
+            dy: held(self.dy, d.dy, -SHADOW_OFFSET_MM, SHADOW_OFFSET_MM),
+            blur: held(self.blur, d.blur, 0.0, SHADOW_BLUR_MM),
+            color: self.color,
+            opacity: held(self.opacity, d.opacity, 0.0, 1.0),
+        }
+    }
+
+    /// The layer drop shadow that draws it, its millimetres in points (`PT_PER_MM` to one).
+    pub fn in_points(&self) -> crate::effects::DropShadow {
+        let s = self.drawn();
+        crate::effects::DropShadow {
+            dx: s.dx * PT_PER_MM,
+            dy: s.dy * PT_PER_MM,
+            blur: s.blur * PT_PER_MM,
+            color: s.color,
+            opacity: s.opacity,
+        }
+    }
+}
 
 impl Background {
     /// Filled with `fill`: no outline, square corners, no padding.
@@ -231,12 +438,55 @@ impl Element {
         (self.x - pad, self.y - pad, self.w + 2.0 * pad, self.h + 2.0 * pad)
     }
 
-    /// How far it is turned about its centre, in degrees clockwise: a text's `rotation`, else 0.
+    /// How far it is turned about its centre, in degrees clockwise: a text's `rotation`, 0 for a
+    /// map frame or a line, which don't turn, else the element's own.
     pub fn rotation(&self) -> f64 {
         match self.kind {
             ElementKind::Text { rotation, .. } => rotation,
-            _ => 0.0,
+            _ if !self.kind.takes_rotation() => 0.0,
+            _ => self.rotation,
         }
+    }
+
+    /// Turns it to `degrees`, kept where its kind keeps it; a map frame and a line don't turn.
+    pub fn set_rotation(&mut self, degrees: f64) {
+        let turns = self.kind.takes_rotation();
+        match &mut self.kind {
+            ElementKind::Text { rotation: own, .. } => *own = rotation(degrees),
+            _ if turns => self.rotation = rotation(degrees),
+            _ => {}
+        }
+    }
+
+    /// Gives its box a new size (mm), within what an element's side can be, its top left corner
+    /// staying where it is drawn, turned or not.
+    pub fn resize_from_corner(&mut self, w: f64, h: f64) {
+        let (w, h) = (element_side(w), element_side(h));
+        let (sin, cos) = self.rotation().to_radians().sin_cos();
+        let (dw, dh) = ((w - self.w) / 2.0, (h - self.h) / 2.0);
+        self.x += dw * cos - dh * sin - dw;
+        self.y += dw * sin + dh * cos - dh;
+        (self.w, self.h) = (w, h);
+    }
+
+    /// How wide its box can be (mm) on a page of `page` (width, height), its top left corner kept
+    /// where it is drawn and both its top and bottom edges ending on the page.
+    pub fn width_within(&self, page: (f64, f64)) -> f64 {
+        let (sin, cos) = self.rotation().to_radians().sin_cos();
+        let (cx, cy) = (self.x + self.w / 2.0, self.y + self.h / 2.0);
+        // Where its left corners are drawn, and how far each runs along its top edge to the page's.
+        let to_edge = |at: f64, along: f64, side: f64| match along {
+            a if a > 1e-9 => (side - at) / a,
+            a if a < -1e-9 => -at / a,
+            _ => f64::INFINITY,
+        };
+        [-self.h / 2.0, self.h / 2.0]
+            .into_iter()
+            .map(|v| {
+                let (px, py) = (cx - self.w / 2.0 * cos - v * sin, cy - self.w / 2.0 * sin + v * cos);
+                to_edge(px, cos, page.0).min(to_edge(py, sin, page.1))
+            })
+            .fold(f64::INFINITY, f64::min)
     }
 
     /// The point (mm) seen in the element's unturned box: turned back about its centre.
@@ -257,6 +507,24 @@ impl Element {
         let (w, h) = (self.w * cos.abs() + self.h * sin.abs(), self.w * sin.abs() + self.h * cos.abs());
         (self.x + (self.w - w) / 2.0, self.y + (self.h - h) / 2.0, w, h)
     }
+}
+
+/// `base`, or `base 2`, `base 3`… while `taken`, kept to `max` characters.
+pub fn numbered_within(base: &str, max: usize, taken: impl Fn(&str) -> bool) -> String {
+    let base: String = base.chars().take(max).collect();
+    let mut name = base.clone();
+    let mut k = 1u64;
+    while taken(&name) {
+        k += 1;
+        let suffix = format!(" {k}");
+        name = base.chars().take(max.saturating_sub(suffix.len())).chain(suffix.chars()).collect();
+    }
+    name
+}
+
+/// A side of an element's box (mm) held within what one can be.
+fn element_side(mm: f64) -> f64 {
+    finite_or(mm, 1.0).clamp(MIN_ELEMENT_MM, 5000.0)
 }
 
 /// An angle in degrees as a text's `rotation` keeps it: within -180..=180 (450 is 90, 270 is -90),
@@ -286,6 +554,46 @@ pub struct MapSeries {
     /// The page shown (0-based row of the index layer).
     #[serde(default)]
     pub page: usize,
+}
+
+/// What a map series' frame shows of a page's feature extent `e` (longitude/latitude): it with
+/// `margin` of its width and height on each side. A lone point, which has no size to take a
+/// margin of, gets 0.01° around it; a feature of any size gets its margin alone, however small it
+/// is.
+pub fn series_extent(e: &rustgis_geom::Extent, margin: f64) -> rustgis_geom::Extent {
+    let point = e.width() <= 0.0 && e.height() <= 0.0;
+    e.padded(margin, if point { 0.01 } else { 0.0 })
+}
+
+/// The index layer currently cannot resolve map series rows.
+#[derive(Clone, Debug)]
+pub struct IncompleteSeriesIndex<'a> {
+    pub layer: &'a str,
+    pub source_error: Option<String>,
+}
+
+pub const INCOMPLETE_SERIES_INDEX: &str = "Map series index layer '{layer}' is read in place. Use Load All Features (layer.loadAll).";
+
+impl From<IncompleteSeriesIndex<'_>> for String {
+    /// Keeps the source failure and its repair advice when the index could not be read.
+    fn from(error: IncompleteSeriesIndex<'_>) -> Self {
+        match error.source_error {
+            Some(cause) => format!("Map series index layer '{}': {cause}", error.layer),
+            None => INCOMPLETE_SERIES_INDEX.replace("{layer}", error.layer),
+        }
+    }
+}
+
+/// A map series needs the whole index, even when its current page is in the window.
+pub fn require_series_index(layer: &Layer) -> Result<(), IncompleteSeriesIndex<'_>> {
+    if let Some(source_error) = layer.source.as_ref().and_then(|source| source.read_error()) {
+        return Err(IncompleteSeriesIndex { layer: &layer.name, source_error: Some(source_error) });
+    }
+    let whole = layer
+        .source
+        .as_ref()
+        .map_or(!layer.dataset.windowed, |source| source.window().is_some_and(|w| w.whole && w.kept == layer.dataset.features.len()));
+    whole.then_some(()).ok_or(IncompleteSeriesIndex { layer: &layer.name, source_error: None })
 }
 
 /// A series row's name, or its one-based row number when the field is missing, null or blank.
@@ -346,6 +654,10 @@ pub struct Layout {
     /// Spanish, French or German do; off, the other way round.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub decimal_comma: bool,
+    /// Its texts' `{date}` reads day first, `04/12/2026`, as Portuguese and Spanish sheets write it
+    /// (#3740); off, `2026-12-04`. Left out when off, so layouts saved before keep their bytes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub day_first_date: bool,
     /// The page's colour, painted under every element (#2855); none, white. Always opaque: a
     /// page has nothing under it to show through, so a translucent one in a hand-edited file is
     /// read as it looks on white paper.
@@ -390,12 +702,17 @@ impl Layout {
         self.instance = Instance::default();
     }
 
-    /// Resolves a series' index layer from its frame and the optional page-name column.
-    pub fn series_index<'a>(&self, maps: &'a [Map]) -> Option<(&'a Layer, Option<usize>)> {
-        let series = self.series.as_ref()?;
-        let ElementKind::MapFrame { map, .. } = &self.element(series.frame)?.kind else { return None };
-        let layer = maps.iter().find(|m| m.name.eq_ignore_ascii_case(map))?.layer_by_name(&series.layer)?;
-        Some((layer, layer.dataset.field_index(&series.name_field)))
+    /// Resolves the index layer and optional page-name column, refusing a partial index.
+    pub fn series_index<'a>(&self, maps: &'a [Map]) -> Result<Option<(&'a Layer, Option<usize>)>, IncompleteSeriesIndex<'a>> {
+        let find = || {
+            let series = self.series.as_ref()?;
+            let ElementKind::MapFrame { map, .. } = &self.element(series.frame)?.kind else { return None };
+            let layer = maps.iter().find(|m| m.name.eq_ignore_ascii_case(map))?.layer_by_name(&series.layer)?;
+            Some((layer, layer.dataset.field_index(&series.name_field)))
+        };
+        let Some((layer, field)) = find() else { return Ok(None) };
+        require_series_index(layer)?;
+        Ok(Some((layer, field)))
     }
 
     pub fn new(name: impl Into<String>, width: f64, height: f64) -> Self {
@@ -407,6 +724,7 @@ impl Layout {
             series: None,
             guides: Guides::default(),
             decimal_comma: false,
+            day_first_date: false,
             paper: None,
             frame_layers: Default::default(),
             next_id: 1,
@@ -414,13 +732,38 @@ impl Layout {
         }
     }
 
-    /// Adds an element and returns its id.
+    /// The ids of the elements named `name`, ignoring ASCII case: one, but for a project saved
+    /// before names were each element's own.
+    pub fn named<'a>(&'a self, name: &'a str) -> impl Iterator<Item = u32> + 'a {
+        self.elements.iter().filter(move |e| e.name.eq_ignore_ascii_case(name)).map(|e| e.id)
+    }
+
+    /// Adds an element and returns its id. A name another element has is numbered.
     pub fn add(&mut self, name: impl Into<String>, (x, y, w, h): (f64, f64, f64, f64), kind: ElementKind) -> u32 {
         let id = self.next_id.max(self.elements.iter().map(|e| e.id).max().unwrap_or(0).saturating_add(1));
         self.next_id = id.saturating_add(1);
         // Templates on tiny pages can compute sizes near zero.
-        let (w, h) = (finite_or(w, 1.0).clamp(MIN_ELEMENT_MM, 5000.0), finite_or(h, 1.0).clamp(MIN_ELEMENT_MM, 5000.0));
-        self.elements.push(Element { id, name: name.into(), x, y, w, h, visible: true, locked: false, background: None, kind });
+        let (w, h) = (element_side(w), element_side(h));
+        // Read once, as a run of same-named adds tries as many numbers as there are elements.
+        let taken: std::collections::HashSet<String> = self.elements.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+        // Kept within the length a load keeps.
+        let name = numbered_within(&name.into(), 200, |n| taken.contains(&n.to_ascii_lowercase()));
+        self.elements.push(Element {
+            id,
+            name,
+            x,
+            y,
+            w,
+            h,
+            visible: true,
+            locked: false,
+            background: None,
+            rotation: 0.0,
+            anchor: None,
+            shadow: None,
+            kind,
+            font_unread: FontUnread::default(),
+        });
         id
     }
 
@@ -500,10 +843,14 @@ impl Layout {
         let before = self.elements.len();
         self.elements.retain(|e| e.id != id && e.kind.frame() != Some(id));
         for e in &mut self.elements {
-            if let ElementKind::MapFrame { extent_of, .. } = &mut e.kind
-                && *extent_of == Some(id)
-            {
-                *extent_of = None;
+            // An anchor to the frame goes; the element keeps the place its box was set at.
+            if e.anchor.is_some_and(|a| a.frame == id) {
+                e.anchor = None;
+            }
+            let mut indicators = e.kind.extent_indicators();
+            if indicators.iter().any(|i| i.of == id) {
+                indicators.retain(|i| i.of != id);
+                e.kind.set_extent_indicators(indicators);
             }
         }
         if self.series.as_ref().is_some_and(|s| s.frame == id) {
@@ -556,11 +903,16 @@ impl Layout {
             list.retain(|v| v.is_finite() && v.abs() <= 5000.0);
             list.truncate(MAX_GUIDES);
         }
+        let elements_over_limit = count.saturating_sub(500);
         self.elements.truncate(500);
         let mut seen = std::collections::HashSet::new();
         let mut next = self.elements.iter().map(|e| e.id).filter(|id| *id <= MAX_ID).max().unwrap_or(0).saturating_add(1);
         let mut changed = Vec::with_capacity(self.elements.len());
         let mut mgrs_off = 0usize;
+        let mut label_positions_unread = 0usize;
+        let mut styles_unread = 0usize;
+        let mut halos_unread = 0usize;
+        let mut turns_dropped = 0usize;
         for e in &mut self.elements {
             // A picture's image (often large) is never changed here, so it isn't copied.
             let mut before = Element {
@@ -570,6 +922,14 @@ impl Layout {
                     kind => kind.clone(),
                 },
                 ..*e
+            };
+            // A text keeps its turn in its kind, and a map frame and a line don't turn.
+            e.rotation = if matches!(e.kind, ElementKind::Text { .. }) || !e.kind.takes_rotation() {
+                // Counted by `turns_dropped` and said as a loss: not an adjusted element too.
+                turns_dropped += usize::from(std::mem::take(&mut before.rotation) != 0.0);
+                0.0
+            } else {
+                rotation(e.rotation)
             };
             // A bearing past half a turn names the same direction once normalized, and a pitch
             // too small to tilt is drawn flat: neither is a change.
@@ -609,10 +969,31 @@ impl Layout {
                 e.x = finite_or(e.x, 0.0).clamp(-5000.0, 5000.0);
                 e.y = finite_or(e.y, 0.0).clamp(-5000.0, 5000.0);
             }
+            // Counted by `styles_unread` and said as a loss: not an adjusted element too.
+            if let ElementKind::Legend { styles, .. } = &mut before.kind {
+                styles.damaged = false;
+            }
             let mut cut = e.name.chars().nth(200).is_some();
             e.name = e.name.chars().take(200).collect();
             match &mut e.kind {
-                ElementKind::MapFrame { center, scale, shape, grid, sections, bearing, pitch, extent_width, border_width, .. } => {
+                ElementKind::MapFrame {
+                    center,
+                    scale,
+                    shape,
+                    grid,
+                    grids,
+                    sections,
+                    bearing,
+                    pitch,
+                    extent_width,
+                    more_extents,
+                    border_width,
+                    ..
+                } => {
+                    let held = |w: f64| finite_or(w, INDICATOR_WIDTH).clamp(MIN_INDICATOR_WIDTH, MAX_INDICATOR_WIDTH);
+                    for i in more_extents {
+                        i.width = held(i.width);
+                    }
                     *scale = finite_or(*scale, 50_000_000.0).clamp(MIN_FRAME_SCALE, MAX_FRAME_SCALE);
                     *extent_width = finite_or(*extent_width, INDICATOR_WIDTH).clamp(MIN_INDICATOR_WIDTH, MAX_INDICATOR_WIDTH);
                     *border_width = finite_or(*border_width, FRAME_BORDER_WIDTH).clamp(0.0, MAX_FRAME_BORDER_WIDTH);
@@ -635,55 +1016,102 @@ impl Layout {
                             *shape = FrameShape::Rectangle;
                         }
                     }
-                    if let Some(g) = grid {
-                        // A graticule's step in degrees, a measured grid's in its system's units.
-                        let step = finite_or(g.step, 0.0);
-                        g.step = match g.kind {
-                            GridKind::Graticule => step.clamp(0.0, MAX_GRATICULE_STEP),
-                            GridKind::Measured if step <= 0.0 => 0.0,
-                            GridKind::Measured => step.clamp(MIN_MEASURED_STEP, MAX_MEASURED_STEP),
-                        };
-                        g.tick_length = finite_or(g.tick_length, tick_length()).clamp(0.0, MAX_TICK_MM);
-                        // MGRS labels name a WGS 84 UTM zone's squares, on a measured grid: on a
-                        // graticule, or with another system named (only a hand-edited file has
-                        // either), they are left off, and counted on their own.
-                        let named_other = g.crs.as_deref().is_some_and(|c| !c.trim().is_empty() && utm_zone_of(c).is_none());
-                        if g.mgrs && (g.kind != GridKind::Measured || named_other) {
-                            g.mgrs = false;
-                            mgrs_off = mgrs_off.saturating_add(1);
-                            // (Counted by `mgrs_off` and said in its own notice, so `before` matches:
-                            // not an adjusted element too.)
-                            if let ElementKind::MapFrame { grid: Some(b), .. } = &mut before.kind {
+                    // A file with `grids` alone (only a hand-edited one): its first is `grid`, so
+                    // what is required of several is required of two.
+                    if grid.is_none() && !grids.is_empty() {
+                        *grid = Some(grids.remove(0));
+                    }
+                    // Past the limit they are kept but not drawn: said as a cut, as a section is.
+                    cut |= usize::from(grid.is_some()) + grids.len() > MAX_GRIDS;
+                    // `before` holds the same grids, in the same places.
+                    if let ElementKind::MapFrame { grid: first, grids: rest, .. } = &mut before.kind {
+                        if first.is_none() && !rest.is_empty() {
+                            *first = Some(rest.remove(0));
+                        }
+                        // A frame counts once for its halos, whichever of its grids had a damaged one.
+                        let mut halo_damaged = false;
+                        for (g, b) in grid.iter_mut().chain(grids).zip(first.iter_mut().chain(rest)) {
+                            // A graticule's step in degrees, a measured grid's in its system's units.
+                            let step = finite_or(g.step, 0.0);
+                            g.step = match g.kind {
+                                GridKind::Graticule => step.clamp(0.0, MAX_GRATICULE_STEP),
+                                GridKind::Measured if step <= 0.0 => 0.0,
+                                GridKind::Measured => step.clamp(MIN_MEASURED_STEP, MAX_MEASURED_STEP),
+                            };
+                            // The step across too; one that isn't a positive number is the first's again.
+                            g.step_y = g.step_y.filter(|y| y.is_finite() && *y > 0.0).map(|y| match g.kind {
+                                GridKind::Graticule => y.clamp(0.0, MAX_GRATICULE_STEP),
+                                GridKind::Measured => y.clamp(MIN_MEASURED_STEP, MAX_MEASURED_STEP),
+                            });
+                            g.tick_length = finite_or(g.tick_length, tick_length()).clamp(0.0, MAX_TICK_MM);
+                            if g.label_position == LabelPosition::Unread {
+                                g.label_position = LabelPosition::Inside;
+                                label_positions_unread = label_positions_unread.saturating_add(1);
+                                // (Counted and said on its own: not an adjusted element too.)
+                                b.label_position = LabelPosition::Inside;
+                            }
+                            // MGRS labels name a WGS 84 UTM zone's squares, on a measured grid: on a
+                            // graticule, or with another system named (only a hand-edited file has
+                            // either), they are left off, and counted on their own.
+                            let named_other = g.crs.as_deref().is_some_and(|c| !c.trim().is_empty() && utm_zone_of(c).is_none());
+                            if g.mgrs && (g.kind != GridKind::Measured || named_other) {
+                                g.mgrs = false;
+                                mgrs_off = mgrs_off.saturating_add(1);
+                                // (Counted by `mgrs_off` and said in its own notice, so `before` matches:
+                                // not an adjusted element too.)
                                 b.mgrs = false;
                             }
+                            g.width = finite_or(g.width, grid_width()).clamp(0.0, MAX_GRID_WIDTH);
+                            g.label_size = layout_text_in_range(g.label_size, GRID_LABEL_PT);
+                            halo_damaged |= std::mem::take(&mut g.halo.damaged);
+                            // (Counted and said as a halo: not an adjusted element too.)
+                            b.halo.damaged = false;
                         }
-                        g.width = finite_or(g.width, grid_width()).clamp(0.0, MAX_GRID_WIDTH);
-                        g.label_size = layout_text_in_range(g.label_size, GRID_LABEL_PT);
+                        halos_unread = halos_unread.saturating_add(usize::from(halo_damaged));
                     }
                     cut |= Section::clamp_all(sections);
                 }
                 ElementKind::Legend {
                     exclude,
                     layer_order,
+                    column_breaks,
+                    one_row,
                     columns,
                     labels,
                     text_size,
                     fit,
                     show_layer_names,
                     class_labels,
+                    hidden_classes,
                     show_counts,
                     subtitle,
                     sizes,
                     look,
+                    patch_width,
+                    patch_height,
+                    patch_shape,
+                    wrap_width,
+                    styles,
                     ..
                 } => {
                     *look = look.kept();
+                    styles_unread = styles_unread.saturating_add(usize::from(std::mem::take(&mut styles.damaged)));
+                    styles.clamp_sizes();
+                    *patch_width = finite_or(*patch_width, LEGEND_PATCH_WIDTH_PT)
+                        .clamp(*LEGEND_PATCH_WIDTH_RANGE.start(), *LEGEND_PATCH_WIDTH_RANGE.end());
+                    *patch_height = finite_or(*patch_height, LEGEND_PATCH_HEIGHT_PT)
+                        .clamp(*LEGEND_PATCH_HEIGHT_RANGE.start(), *LEGEND_PATCH_HEIGHT_RANGE.end());
                     let end = subtitle.char_indices().nth(MAX_LEGEND_SUBTITLE_CHARS).map_or(subtitle.len(), |(i, _)| i);
                     cut |= end < subtitle.len();
                     subtitle.truncate(end);
                     *show_counts = show_counts.kept();
                     *sizes = sizes.kept();
+                    *patch_shape = patch_shape.kept();
+                    *wrap_width = wrap_width
+                        .filter(|w| w.is_finite() && *w > 0.0)
+                        .map(|w| w.clamp(*LEGEND_WRAP_RANGE.start(), *LEGEND_WRAP_RANGE.end()));
                     cut |= class_labels.clamp();
+                    cut |= hidden_classes.clamp();
                     *text_size = layout_text_in_range(*text_size, LEGEND_TEXT_PT);
                     // A file's unknown name or wrong kind of value is read as a marker: back to the
                     // default.
@@ -699,7 +1127,24 @@ impl Layout {
                     layer_order.retain(|name| named.insert(name.to_ascii_lowercase()));
                     layer_order.truncate(MAX_LEGEND_EXCLUDED);
                     cut |= layer_order.len() < ordered;
+                    // The names that start a column the same way, no more than the columns after
+                    // the first.
+                    let broken = column_breaks.len();
+                    let mut breaking = std::collections::HashSet::new();
+                    column_breaks.retain(|name| breaking.insert(name.to_ascii_lowercase()));
+                    column_breaks.truncate(MAX_LEGEND_COLUMNS - 1);
+                    cut |= column_breaks.len() < broken;
                     *columns = legend_columns_in_range(*columns);
+                    // One row sets the columns: what the commands refuse beside it goes.
+                    if *one_row {
+                        *columns = 1;
+                        column_breaks.clear();
+                        *fit = match *fit {
+                            LegendFit::AdjustColumns => LegendFit::Manual,
+                            LegendFit::AdjustColumnsAndSize => LegendFit::AdjustSize,
+                            kept => kept,
+                        };
+                    }
                     // The same for the names labelled; a label is cut to its length, and a blank
                     // one shows the name, as it would without.
                     labels.retain(|_, label| !label.trim().is_empty());
@@ -718,18 +1163,39 @@ impl Layout {
                         label.truncate(end);
                     }
                 }
-                ElementKind::Text { text, size, letter_spacing, rotation: turn, valign, line_spacing, case, .. } => {
+                ElementKind::Text {
+                    text, size, color, letter_spacing, rotation: turn, valign, line_spacing, case, outline, fill, ..
+                } => {
                     *turn = rotation(*turn);
                     // A file's unknown name or wrong kind of value is read as a marker: back to the
                     // default.
                     *valign = valign.kept();
                     *case = case.kept();
+                    // A colour a file's outline couldn't be read with is the text's own.
+                    let ink = *color;
+                    *outline = outline
+                        .map(|o| TextOutline { color: if o.color_unread { ink } else { o.color }, color_unread: false, ..o }.in_range());
                     *line_spacing = line_spacing_in_range(*line_spacing);
                     *size = finite_or(*size, 12.0).clamp(*crate::graphics::FONT_SIZE.start(), *crate::graphics::FONT_SIZE.end());
+                    // Letters with neither a fill nor an outline wouldn't show: filled again. A
+                    // hatch made good for the size (#3459).
+                    *fill = match fill.kept() {
+                        TextFill::None if outline.is_none() => TextFill::Solid,
+                        TextFill::Hatch(h) => TextFill::Hatch(h.in_range(*size)),
+                        f => f,
+                    };
                     *letter_spacing = finite_or(*letter_spacing, 0.0).clamp(MIN_LETTER_SPACING, MAX_LETTER_SPACING);
                     let end = text.char_indices().nth(MAX_TEXT_CHARS).map_or(text.len(), |(i, _)| i);
                     cut |= end < text.len();
                     text.truncate(end);
+                }
+                ElementKind::Colorbar { text_size, decimals, .. } => {
+                    *text_size = layout_text_in_range(*text_size, COLORBAR_TEXT_PT);
+                    // A file's invalid count is read as a marker: back to automatic.
+                    *decimals = match *decimals {
+                        Some(SCALE_DECIMALS_INVALID) => None,
+                        d => d.map(|d| d.min(MAX_COLORBAR_DECIMALS)),
+                    };
                 }
                 ElementKind::Table { rows, text_size, .. } => {
                     *rows = (*rows).clamp(1, 500);
@@ -742,8 +1208,22 @@ impl Layout {
                     *max = chart_max(*max);
                     *bar_outline = chart_outline(*bar_outline);
                 }
-                ElementKind::ScaleBar { divisions, text_size, subdivisions, divisions_before_zero, decimals, unit_label, .. } => {
+                ElementKind::ScaleBar {
+                    divisions,
+                    text_size,
+                    subdivisions,
+                    divisions_before_zero,
+                    decimals,
+                    unit_label,
+                    division_value,
+                    ..
+                } => {
                     *divisions = (*divisions).clamp(1, MAX_SCALE_DIVISIONS);
+                    // A division of no length (0 or below, only a hand-edited file has one) gives
+                    // the fit back; a longer one than any bar draws is held to the most.
+                    *division_value = division_value
+                        .filter(|v| v.is_finite() && *v > 0.0)
+                        .map(|v| v.clamp(MIN_SCALE_DIVISION_VALUE, MAX_SCALE_DIVISION_VALUE));
                     *text_size = layout_text_in_range(*text_size, SCALE_BAR_TEXT_PT);
                     // One part is the whole division: saved as none, it asks for no details.
                     *subdivisions = if *subdivisions == 1 { 0 } else { (*subdivisions).min(MAX_SCALE_SUBDIVISIONS) };
@@ -777,6 +1257,9 @@ impl Layout {
             // A map frame draws its map and its paper itself: a background on one (a hand-edited
             // file) is dropped.
             e.background = e.background.filter(|_| e.kind.takes_background()).map(Background::clamped);
+            // A shadow on a kind that doesn't cast one yet (a hand-edited or imported file) would
+            // draw nothing: it goes. One out of range is brought into it, as it draws. Both counted.
+            e.shadow = e.shadow.filter(|_| e.kind.casts_shadow()).map(|s| s.drawn());
             let kind_changed = match (&e.kind, &before.kind) {
                 (ElementKind::Picture { source, .. }, ElementKind::Picture { source: was, .. }) => source != was,
                 (kind, was) => kind != was,
@@ -784,6 +1267,8 @@ impl Layout {
             changed.push((
                 kind_changed
                     || e.background != before.background
+                    || e.shadow != before.shadow
+                    || e.rotation != before.rotation
                     || (e.id, &e.name, e.x, e.y, e.w, e.h, e.visible, e.locked)
                         != (before.id, &before.name, before.x, before.y, before.w, before.h, before.visible, before.locked),
                 cut,
@@ -797,16 +1282,36 @@ impl Layout {
         // put back beside it.
         let boxes = self.frame_boxes();
         let (mut adjusted, mut cut_count) = (0usize, 0usize);
+        let mut fonts_unread = 0usize;
         let elements = std::mem::take(&mut self.elements);
-        for (mut e, (mut changed, cut)) in elements.into_iter().zip(changed) {
+        for (mut e, (mut changed, mut cut)) in elements.into_iter().zip(changed) {
             if e.kind.frame().is_some_and(|f| !frames.contains(&f)) {
                 continue;
             }
-            if let ElementKind::MapFrame { extent_of, .. } = &mut e.kind
-                && extent_of.is_some_and(|o| !frames.contains(&o) || o == e.id)
-            {
-                *extent_of = None;
-                changed = true;
+            // An anchor follows a map frame that exists, on a kind that takes one.
+            let anchor = e.anchor.filter(|a| e.kind.takes_anchor() && frames.contains(&a.frame)).and_then(Anchor::clamped);
+            changed |= anchor != e.anchor;
+            e.anchor = anchor;
+            // Counted of the elements kept, and said as a loss: not an adjusted element too.
+            fonts_unread = fonts_unread.saturating_add(usize::from(std::mem::take(&mut e.font_unread.0)));
+            if let Some(halo) = e.kind.halo_mut() {
+                halos_unread = halos_unread.saturating_add(usize::from(std::mem::take(&mut halo.damaged)));
+            }
+            // An indicator outlines another map frame, once; a file's further ones past the limit
+            // are cut.
+            let mut indicators = e.kind.extent_indicators();
+            let mut outlined = std::collections::HashSet::new();
+            indicators.retain(|i| i.of != e.id && frames.contains(&i.of) && outlined.insert(i.of));
+            cut |= indicators.len() > MAX_EXTENT_INDICATORS;
+            indicators.truncate(MAX_EXTENT_INDICATORS);
+            if matches!(e.kind, ElementKind::MapFrame { .. }) {
+                // Set on a copy and compared: the first left goes in the first's fields.
+                let mut held = e.kind.clone();
+                held.set_extent_indicators(indicators);
+                if held != e.kind {
+                    e.kind = held;
+                    changed = true;
+                }
             }
             if let ElementKind::Profile(p) = &e.kind
                 && let Some(frame) = boxes.get(&p.frame)
@@ -834,9 +1339,15 @@ impl Layout {
             elements_adjusted: adjusted,
             elements_cut: cut_count,
             elements_removed: count.saturating_sub(self.elements.len()),
+            elements_over_limit,
             page_adjusted: usize::from(page_adjusted),
             series_removed: usize::from(series_removed),
             mgrs_off,
+            label_positions_unread,
+            styles_unread,
+            halos_unread,
+            turns_dropped,
+            fonts_unread,
         }
     }
 }
@@ -847,18 +1358,32 @@ pub struct LayoutRepairs {
     /// Elements kept with a value brought into range, a new id, a reference cleared, or a unit
     /// label's line breaks replaced.
     pub elements_adjusted: usize,
-    /// Elements with a name, text, polygon points, section lines, legend exclusions, scale bar unit
-    /// labels or legend labels cut to their limits (the same element may count as adjusted too).
+    /// Elements with a name, text, polygon points, section lines, extent indicators, legend
+    /// exclusions, scale bar unit labels or legend labels cut to their limits, or map frame grids
+    /// past the fourth left undrawn (the same element may count as adjusted too).
     pub elements_cut: usize,
     /// Elements removed: beyond the 500 a layout holds, or tied to a map frame it doesn't have.
     pub elements_removed: usize,
+    /// Of those removed, the elements beyond the 500.
+    pub elements_over_limit: usize,
     /// Whether the page size, guides, page colour or map series margin changed (0 or 1).
     pub page_adjusted: usize,
     /// Whether the map series was removed, its map frame missing (0 or 1).
     pub series_removed: usize,
+    /// Legends whose title, layer-name or label weight or colour couldn't be read, left unset.
+    pub styles_unread: usize,
+    /// Elements whose halo couldn't be read in full: what couldn't be read was left at its default,
+    /// and a width past its range brought into it.
+    pub halos_unread: usize,
+    /// Texts, lines and map frames that gave the element a turn their kind doesn't keep, dropped.
+    pub turns_dropped: usize,
     /// Map frames whose grid had MGRS labels on a graticule or over a system other than a WGS 84
     /// UTM zone, turned off.
     pub mgrs_off: usize,
+    /// Map frames whose grid's label position couldn't be read, left inside.
+    pub label_positions_unread: usize,
+    /// Elements whose font name couldn't be kept as the file had it, left without one.
+    pub fonts_unread: usize,
 }
 
 impl LayoutRepairs {

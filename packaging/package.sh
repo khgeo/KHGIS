@@ -3,8 +3,9 @@
 #
 #   packaging/package.sh <version> [rust-target]
 #
-# Linux: a .tar.gz, a .deb, an .rpm (when rpmbuild is installed) and an AppImage.
-# macOS: a .dmg holding KHGIS.app, plus a .tar.gz of the CLI
+# Linux: a .tar.gz, a .deb, an .rpm (when rpmbuild is installed) and an AppImage (its tools are
+# downloaded with `curl --retry-all-errors`, which needs curl 7.71 or newer).
+# macOS: a .dmg holding RustGIS.app, plus a .tar.gz of the CLI
 # (signed and notarized when the MACOS_SIGN_IDENTITY / APPLE_API_* variables are set).
 # Windows (Git Bash): a portable .zip, an NSIS setup.exe (per user), a WiX .msi (all users) and
 # an .msix for the Microsoft Store. The installers need makensis and the wix .NET tool with the
@@ -168,7 +169,7 @@ SPEC
     esac
     if [ -n "$tool_sha" ]; then
       fetch() { # url sha out
-        curl -fsSL --retry 3 -o "$3" "$1"
+        curl -fsSL --retry 5 --retry-all-errors -o "$3" "$1"
         echo "$2  $3" | sha256sum -c --quiet -
       }
       t="$work/appimage-tools"

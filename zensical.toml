@@ -21,6 +21,7 @@ nav = [
     "user-guide/data-formats.md",
     "user-guide/shapefile-encoding.md",
     "user-guide/maps.md",
+    "user-guide/coordinates.md",
     "user-guide/cartography.md",
     "user-guide/editing.md",
     "user-guide/analysis.md",
@@ -56,6 +57,7 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "overrides"
 logo = "assets/khgis-logo.svg"
 favicon = "assets/khgis-icon.svg"
 features = [

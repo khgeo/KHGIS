@@ -4,10 +4,12 @@
 //! bounded reads; geometry and geography arrive as linearized WKB, longitude first. Sampling
 //! and keyless ids use server-side row numbers, so only the kept rows cross the network.
 
-use super::{Batch, Family, FeatureSource, Reproject, Request, SourceInfo, clamp_limit, stride};
+use super::pg_where::{self, Dialect, Kind};
+use super::{Batch, Family, FeatureSource, Narrowed, Reproject, Request, SourceInfo, clamp_limit, stride};
 use crate::{DataError, Feature, Field, FieldType, GeometryType, Result, Value, wkb};
 use rustgis_geom::Extent;
 use std::collections::{HashMap, HashSet};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, Weak};
 use std::time::Duration;
@@ -17,6 +19,10 @@ use tokio_util::compat::TokioAsyncWriteCompatExt;
 const STATEMENT_TIMEOUT: u64 = 120;
 const PROBE_TIMEOUT: u64 = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a walk waits for the server's next row ([`Conn::walk`]): the statement timeout. The
+/// client also bounds each wait for the server's next response by it (`command_timeout` in
+/// [`open_client`]), so a longer wait here would never be reached.
+const WALK_IDLE: Duration = Duration::from_secs(STATEMENT_TIMEOUT);
 const MAX_CONNECT_TIMEOUT_SECS: u64 = 300;
 const EXACT_COUNT_BELOW: u64 = 2_000_000;
 const EXTENT_SAMPLE: usize = 20_000;
@@ -212,6 +218,141 @@ fn auth_method(login: &Login, password: Option<&str>) -> Result<tiberius::AuthMe
     }
 }
 
+fn lookup_routing_host(host: &str) -> &str {
+    let trimmed = host.trim();
+    trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(trimmed)
+}
+
+fn normalize_routing_host(host: &str) -> &str {
+    lookup_routing_host(host).trim_end_matches('.')
+}
+
+fn unmap_ipv4(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+    }
+}
+
+fn same_routing_host(initial: &str, routed: &str) -> bool {
+    // Keep DNS qualification (terminating dot vs search-relative name) distinct so
+    // `sql.example.com.` and `sql.example.com` do not share an insecure exemption.
+    // Tiberius maps an initial host of `.` to `localhost` when connecting.
+    let raw_initial = lookup_routing_host(initial);
+    let a = if raw_initial == "." { "localhost" } else { raw_initial };
+    let b = lookup_routing_host(routed);
+    if let (Ok(ip_a), Ok(ip_b)) = (a.parse::<IpAddr>(), b.parse::<IpAddr>()) {
+        return unmap_ipv4(ip_a) == unmap_ipv4(ip_b);
+    }
+    a.eq_ignore_ascii_case(b)
+}
+
+fn is_forbidden_routing_ip(ip: IpAddr) -> bool {
+    match unmap_ipv4(ip) {
+        IpAddr::V4(v4) => {
+            v4.is_unspecified()
+                || v4.octets()[0] == 0
+                || v4.is_link_local()
+                || v4.is_multicast()
+                || v4.is_broadcast()
+                // Alibaba Cloud instance metadata endpoint.
+                || v4 == Ipv4Addr::new(100, 100, 100, 200)
+        }
+        IpAddr::V6(v6) => {
+            v6.is_unspecified()
+                || v6.is_multicast()
+                // IPv6 link-local (fe80::/10)
+                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                // AWS EC2 IPv6 instance metadata endpoint (fd00:ec2::254).
+                || v6 == Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254)
+        }
+    }
+}
+
+fn is_private_or_loopback_ip(ip: IpAddr) -> bool {
+    match unmap_ipv4(ip) {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                // Shared address space / CGNAT (100.64.0.0/10) is not globally routable.
+                || (a == 100 && (b & 0xc0) == 64)
+        }
+        IpAddr::V6(v6) => {
+            v6.is_loopback()
+                // Unique local IPv6 unicast (fc00::/7).
+                || (v6.segments()[0] & 0xfe00) == 0xfc00
+        }
+    }
+}
+
+fn is_public_ip(ip: IpAddr) -> bool {
+    !is_forbidden_routing_ip(ip) && !is_private_or_loopback_ip(ip)
+}
+
+fn validate_routing_policy(config: &Config, routed_host: &str, routed_port: u16) -> std::result::Result<(), tiberius::error::Error> {
+    if normalize_routing_host(routed_host).is_empty() || routed_port == 0 {
+        return Err(tiberius::error::Error::Conversion("refusing SQL Server routing redirect with empty host or zero port".into()));
+    }
+    let same_host = same_routing_host(&config.host, routed_host);
+    if !same_host && (config.encrypt == Encrypt::Off || config.trust_cert) {
+        return Err(tiberius::error::Error::Conversion(
+            "refusing cross-host SQL Server routing redirect when encryption is off or trust-server-certificate is enabled".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_routing_addrs(
+    initial_peer_ip: Option<IpAddr>,
+    addrs: Vec<SocketAddr>,
+) -> std::result::Result<Vec<SocketAddr>, tiberius::error::Error> {
+    if addrs.is_empty() {
+        return Err(tiberius::error::Error::Conversion("SQL Server routing host resolved to no addresses".into()));
+    }
+    // Fail closed if peer_addr() could not be read: treat unknown peer as public.
+    let initial_is_public = initial_peer_ip.is_none_or(is_public_ip);
+    for addr in &addrs {
+        let ip = addr.ip();
+        if is_forbidden_routing_ip(ip) {
+            return Err(tiberius::error::Error::Conversion(
+                format!("refusing SQL Server routing redirect to forbidden address {ip}").into(),
+            ));
+        }
+        if initial_is_public && is_private_or_loopback_ip(ip) {
+            return Err(tiberius::error::Error::Conversion(
+                format!("refusing SQL Server routing redirect from public host to private or loopback address {ip}").into(),
+            ));
+        }
+    }
+    Ok(addrs)
+}
+
+async fn resolve_validated_routing_addrs(
+    initial_peer_ip: Option<IpAddr>,
+    host: &str,
+    port: u16,
+) -> std::result::Result<Vec<SocketAddr>, tiberius::error::Error> {
+    // Preserve any terminating DNS dot so the system resolver does not expand search domains.
+    let lookup_host = lookup_routing_host(host);
+    let resolved: Vec<SocketAddr> = tokio::net::lookup_host((lookup_host, port)).await?.collect();
+    validate_routing_addrs(initial_peer_ip, resolved)
+}
+
+async fn connect_routed_tcp(
+    config: &Config,
+    initial_peer_ip: Option<IpAddr>,
+    host: &str,
+    port: u16,
+) -> std::result::Result<(tokio::net::TcpStream, String), tiberius::error::Error> {
+    validate_routing_policy(config, host, port)?;
+    let validated_addrs = resolve_validated_routing_addrs(initial_peer_ip, host, port).await?;
+    // Connect to the pre-validated SocketAddrs directly to prevent DNS rebinding (TOCTOU).
+    let tcp = tokio::net::TcpStream::connect(validated_addrs.as_slice()).await?;
+    tcp.set_nodelay(true)?;
+    Ok((tcp, normalize_routing_host(host).to_string()))
+}
+
 async fn open_client(config: &Config, password: Option<&str>) -> std::result::Result<Client, tiberius::error::Error> {
     let mut cfg = tiberius::Config::new();
     cfg.host(&config.host);
@@ -249,12 +390,16 @@ async fn open_client(config: &Config, password: Option<&str>) -> std::result::Re
         tokio::net::TcpStream::connect(cfg.get_addr()).await?
     };
     tcp.set_nodelay(true)?;
+    let initial_peer_ip = tcp.peer_addr().ok().map(|a| a.ip());
     match Client::connect(cfg.clone(), tcp.compat_write()).await {
         Err(tiberius::error::Error::Routing { host, port }) => {
-            cfg.host(&host);
+            let (tcp, routed_host) = connect_routed_tcp(config, initial_peer_ip, &host, port).await?;
+            // Updating `cfg.host` sets tiberius's SNI and certificate hostname expectation to the
+            // routed node (as Azure SQL gateway and multi-node AG redirects expect), unless the
+            // caller pinned `hostname_in_certificate`. Cross-host redirects with `Encrypt::Off` or
+            // `trust_cert` were already rejected above, so credentials only follow verified TLS.
+            cfg.host(routed_host);
             cfg.port(port);
-            let tcp = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
-            tcp.set_nodelay(true)?;
             Client::connect(cfg, tcp.compat_write()).await
         }
         result => result,
@@ -262,7 +407,9 @@ async fn open_client(config: &Config, password: Option<&str>) -> std::result::Re
 }
 
 async fn session(client: &mut Client) -> std::result::Result<(u32, String, u32), tiberius::error::Error> {
-    client.simple_query("SET NOCOUNT ON; SET LOCK_TIMEOUT 30000;").await?.into_results().await?;
+    // `CONCAT_NULL_YIELDS_NULL`: a database may turn it off (before SQL Server 2017), and then a
+    // null text plus `N'.'` ([`pg_where`]'s comparisons) would be `'.'` instead of null.
+    client.simple_query("SET NOCOUNT ON; SET LOCK_TIMEOUT 30000; SET CONCAT_NULL_YIELDS_NULL ON;").await?.into_results().await?;
     let rows = client.simple_query("SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS INT), SCHEMA_NAME(), (SELECT CAST(compatibility_level AS INT) FROM sys.databases WHERE database_id = DB_ID())").await?.into_first_result().await?;
     let major = rows.first().and_then(|r| int_of(at(r, 0))).and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
     let schema = rows.first().and_then(|r| text_of(at(r, 1))).unwrap_or_else(|| "dbo".into());
@@ -342,6 +489,92 @@ impl Conn {
 
     fn query(&self, sql: &str, params: &[&str]) -> Result<Vec<Row>> {
         self.query_within(sql, params, STATEMENT_TIMEOUT)?.ok_or_else(|| timed_out(STATEMENT_TIMEOUT))
+    }
+
+    /// Runs `sql`, binding `params`, and hands `row` each row as the server sends it, holding the
+    /// connection's one client throughout (reads of other layers on it wait). The statement runs
+    /// without the statement timeout: it fails instead once the server has sent nothing for
+    /// `idle` while the walk waits for it, and only that waiting counts, not the work `row` does.
+    /// Cancel is looked at every 100 ms of that waiting, and between rows by `row`. A walk that
+    /// fails or is cancelled closes its connection, the client being dropped: TDS's own cancel
+    /// isn't available, and the rest of the result would otherwise be read before the client's
+    /// next statement. The server stops the statement once it finds the connection closed.
+    fn walk(&self, sql: &str, params: &[&str], idle: Duration, mut row: impl FnMut(Row) -> Result<()>) -> Result<()> {
+        let secret = self.password.as_deref().unwrap_or("");
+        let mut guard = self.client.lock().unwrap_or_else(|e| e.into_inner());
+        for attempt in 0..2 {
+            if guard.is_none() {
+                *guard = Some(open_on(&self.rt, &self.config, self.password.as_deref())?.0);
+            }
+            let client = guard.as_mut().ok_or_else(|| DataError::Format("not connected".into()))?;
+            let failed = match self.walk_on(client, sql, params, idle, &mut row) {
+                Ok(()) => return Ok(()),
+                // A client the server let go since its last statement is opened again, once.
+                Err(Walked::Dropped(_)) if attempt == 0 => None,
+                Err(Walked::Dropped(e)) => Some(err(e)),
+                Err(Walked::Failed(e)) => Some(e),
+            };
+            *guard = None;
+            if let Some(e) = failed {
+                return Err(e.redact_secret(secret));
+            }
+        }
+        Err(DataError::Format("not connected".into()))
+    }
+
+    /// [`Conn::walk`] on `client`.
+    fn walk_on(
+        &self,
+        client: &mut Client,
+        sql: &str,
+        params: &[&str],
+        idle: Duration,
+        row: &mut impl FnMut(Row) -> Result<()>,
+    ) -> std::result::Result<(), Walked> {
+        use futures_core::Stream;
+        let mut q = tiberius::Query::new(sql);
+        for p in params {
+            q.bind(*p);
+        }
+        let mut stream = match self.rt.block_on(awaited(q.query(client), idle)).map_err(Walked::Failed)? {
+            Ok(stream) => stream,
+            Err(e) if dropped(&e) => return Err(Walked::Dropped(e)),
+            Err(e) => return Err(Walked::Failed(err(e))),
+        };
+        loop {
+            let next = std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx));
+            match self.rt.block_on(awaited(next, idle)).map_err(Walked::Failed)? {
+                None => return Ok(()),
+                Some(Err(e)) => return Err(Walked::Failed(err(e))),
+                Some(Ok(item)) => {
+                    if let Some(r) = item.into_row() {
+                        row(r).map_err(Walked::Failed)?;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// How a walk ([`Conn::walk_on`]) failed.
+enum Walked {
+    /// The server had let the client go before the statement started.
+    Dropped(tiberius::error::Error),
+    Failed(DataError),
+}
+
+/// Awaits `work`, looking at Cancel every 100 ms meanwhile, and fails once it has waited `idle`.
+async fn awaited<T>(work: impl std::future::Future<Output = T>, idle: Duration) -> Result<T> {
+    let mut work = std::pin::pin!(work);
+    let started = tokio::time::Instant::now();
+    loop {
+        if let Ok(done) = tokio::time::timeout(Duration::from_millis(100), work.as_mut()).await {
+            return Ok(done);
+        }
+        crate::progress::check()?;
+        if started.elapsed() >= idle {
+            return Err(DataError::Format(format!("the server sent nothing for {} seconds", idle.as_secs())));
+        }
     }
 }
 
@@ -660,6 +893,7 @@ pub fn families(conn: &Conn, table: &Table) -> Result<Vec<Family>> {
 // ---------------------------------------------------------------------------------------------
 // The source
 
+#[derive(Clone)]
 pub struct SqlServerSource {
     info: SourceInfo,
     conn: Arc<Conn>,
@@ -672,6 +906,8 @@ pub struct SqlServerSource {
     geography: bool,
     projection: Projection,
     reproject: Reproject,
+    /// The part of a definition query this source applies as it reads ([`FeatureSource::narrowed`]).
+    pushed: Option<Arc<pg_where::Where>>,
 }
 impl std::fmt::Debug for SqlServerSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -700,11 +936,15 @@ fn field_cast(data_type: &str, col: &str) -> Option<(FieldType, String)> {
     })
 }
 
+#[derive(Clone)]
 struct Projection {
     select: Vec<String>,
     numbered: bool,
     order: String,
     raw: String,
+    /// How each field is compared on the server by a definition query, `None` for one that isn't:
+    /// as the layer reads it ([`field_cast`]), but from the table's own column.
+    columns: Vec<Option<pg_where::Column>>,
 }
 
 /// Gives every source column a positional name before adding row-number and count columns.
@@ -713,6 +953,7 @@ fn projection(geometry: &str, columns: impl IntoIterator<Item = (String, String)
     let mut pk = None;
     let mut fields = Vec::new();
     let mut casts = Vec::new();
+    let mut compared = Vec::new();
     let mut raw = vec![format!("t.{} AS i0", ident(geometry))];
     for (name, ty) in columns {
         if name == geometry {
@@ -724,6 +965,15 @@ fn projection(geometry: &str, columns: impl IntoIterator<Item = (String, String)
                 pk = Some((ident(&name), alias.clone()));
             }
             casts.push(cast);
+            compared.push(field_cast(&ty, &format!("t.{}", ident(&name))).and_then(|(ft, sql)| {
+                let kind = match ft {
+                    FieldType::Integer => Kind::Int,
+                    FieldType::Double => Kind::Float,
+                    FieldType::Text => Kind::Text,
+                    _ => return None,
+                };
+                Some(pg_where::Column { sql, kind })
+            }));
             raw.push(format!("t.{} AS {alias}", ident(&name)));
             fields.push(Field::new(name, ft));
         }
@@ -733,7 +983,7 @@ fn projection(geometry: &str, columns: impl IntoIterator<Item = (String, String)
     let id = pk.map(|(_, alias)| format!("CAST({alias} AS BIGINT)")).unwrap_or_else(|| "[rustgis rn]".into());
     let mut select = vec![id, "i0.STCurveToLine().STAsBinary()".into()];
     select.extend(casts);
-    (fields, Projection { select, numbered, order, raw: raw.join(", ") })
+    (fields, Projection { select, numbered, order, raw: raw.join(", "), columns: compared })
 }
 
 /// How many rows [`fine_times_note`] looks at.
@@ -924,6 +1174,7 @@ impl SqlServerSource {
             geography,
             projection,
             reproject,
+            pushed: None,
         };
         src.info.indexed = src.has_index();
         src.info.count = src.count_rows();
@@ -942,7 +1193,9 @@ impl SqlServerSource {
     fn check_zm(&mut self) {
         // Through what the rows are read from: a versioned class's edits aren't in its own table.
         let sql = zm_probe(&self.from, &ident(&self.table.column), &self.filter(None));
-        let probe = self.conn.query_within(&sql, &[], PROBE_TIMEOUT).map(|rows| rows.map(|r| first_count(&r)));
+        let bound = self.bound();
+        let bound: Vec<&str> = bound.iter().map(String::as_str).collect();
+        let probe = self.conn.query_within(&sql, &bound, PROBE_TIMEOUT).map(|rows| rows.map(|r| first_count(&r)));
         note_zm(&mut self.info, probe);
     }
 
@@ -967,12 +1220,16 @@ impl SqlServerSource {
             .flatten();
         match estimate {
             Some(n) if n >= EXACT_COUNT_BELOW => Some(n),
-            _ => self
-                .conn
-                .query_within(&format!("SELECT COUNT_BIG(*) FROM {} t WHERE {}", self.from, self.filter(None)), &[], PROBE_TIMEOUT)
-                .ok()
-                .flatten()
-                .and_then(|r| first_count(&r)),
+            _ => {
+                // The condition binds the definition query's text when it has one ([`Self::bound`]).
+                let bound = self.bound();
+                let bound: Vec<&str> = bound.iter().map(String::as_str).collect();
+                self.conn
+                    .query_within(&format!("SELECT COUNT_BIG(*) FROM {} t WHERE {}", self.from, self.filter(None)), &bound, PROBE_TIMEOUT)
+                    .ok()
+                    .flatten()
+                    .and_then(|r| first_count(&r))
+            }
         }
     }
 
@@ -989,6 +1246,8 @@ impl SqlServerSource {
             .fold(Extent::EMPTY, |e, l| e.union(&l))
     }
 
+    /// The `WHERE` condition of `t`: a geometry in the SRID read, of the family read, in `window` when
+    /// given, and the part of the definition query this source applies, binding [`Self::bound`].
     fn filter(&self, window: Option<&str>) -> String {
         let g = ident(&self.table.column);
         let mut w = format!("{g} IS NOT NULL AND {g}.STSrid = {}", self.raw_srid);
@@ -997,7 +1256,24 @@ impl SqlServerSource {
             w.push_str(&format!(" AND {g}.Filter({ty}::STGeomFromText('{window}', {})) = 1", self.raw_srid));
         }
         w.push_str(&family_clause(&g, self.family));
+        if let Some(pushed) = &self.pushed {
+            w.push_str(&format!(" AND ({})", pushed.sql(1)));
+        }
         w
+    }
+
+    /// The text a read's condition binds as `@P1`… ([`Self::filter`]).
+    /// Only text is bound on SQL Server; numbers are written in ([`pg_where::Where::bound`]).
+    fn bound(&self) -> Vec<String> {
+        let Some(pushed) = &self.pushed else { return Vec::new() };
+        pushed
+            .bound()
+            .into_iter()
+            .filter_map(|p| match p {
+                pg_where::Param::Text(t) => Some(t.clone()),
+                pg_where::Param::Int(_) | pg_where::Param::Float(_) => None,
+            })
+            .collect()
     }
 
     /// A row read as a feature: the id, the geometry (as the table holds it, in its own system)
@@ -1024,7 +1300,9 @@ impl SqlServerSource {
             return Ok(out);
         }
         let secs = timeout.unwrap_or(STATEMENT_TIMEOUT);
-        let query = |sql: &str| self.conn.query_within(sql, &[], secs)?.ok_or_else(|| timed_out(secs));
+        let bound = self.bound();
+        let bound: Vec<&str> = bound.iter().map(String::as_str).collect();
+        let query = |sql: &str| self.conn.query_within(sql, &bound, secs)?.ok_or_else(|| timed_out(secs));
         let window = native_window(req, self.info.extent, &self.reproject, self.geography, self.conn.compatibility)?;
         if limit == 0 {
             return Ok(out);
@@ -1071,6 +1349,58 @@ impl SqlServerSource {
             }
         }
         out.complete = stride(matched, limit) <= 1 && rows.len() as u64 >= matched;
+        Ok(out)
+    }
+
+    /// [`FeatureSource::visit_chunks`], failing once the server has sent nothing for `idle`.
+    fn walk_chunks(
+        &self,
+        extent: Option<Extent>,
+        bytes: usize,
+        visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>,
+        idle: Duration,
+    ) -> Result<Batch> {
+        let mut chunks = super::chunk_memory::Chunker::new(bytes, visit)?;
+        let req = Request { extent, limit: usize::MAX, own: None };
+        let mut out = Batch { complete: true, ..Batch::default() };
+        if self.reproject.is_lonlat()
+            && let Some(e) = extent
+            && !e.intersects(&Extent::new(-180.0, -90.0, 180.0, 90.0))
+        {
+            return Ok(out);
+        }
+        let window = native_window(&req, self.info.extent, &self.reproject, self.geography, self.conn.compatibility)?;
+        let filter = self.filter(window.as_deref());
+        let (from, raw) = (&self.from, &self.projection.raw);
+        let cols = self.projection.select.iter().enumerate().map(|(i, e)| format!("{e} AS c{i}")).collect::<Vec<_>>().join(", ");
+        // Numbered as a complete read numbers them, without its final sort, so the first row
+        // needn't wait for the whole table to be sorted.
+        let sql = if self.projection.numbered {
+            format!(
+                "SELECT {cols} FROM (SELECT {raw}, ROW_NUMBER() OVER ({}) AS [rustgis rn] FROM {from} t WHERE {filter}) s",
+                self.projection.order
+            )
+        } else {
+            format!("SELECT {cols} FROM (SELECT {raw} FROM {from} t WHERE {filter}) s")
+        };
+        let bound = self.bound();
+        let bound: Vec<&str> = bound.iter().map(String::as_str).collect();
+        self.conn.walk(&sql, &bound, idle, |r| {
+            out.matched += 1;
+            let mut unread = Vec::new();
+            match self.row_feature(&r, &mut unread) {
+                None => out.skipped += 1,
+                // Kept as the table holds it, placed in longitude/latitude to compare with the box.
+                Some((f, lonlat)) => {
+                    if Reproject::within(lonlat.as_ref(), req.extent.as_ref()) {
+                        super::add_unread_dates(&mut out.unread_dates, &unread);
+                        chunks.push(f)?;
+                    }
+                }
+            }
+            crate::progress::step(1)
+        })?;
+        chunks.flush()?;
         Ok(out)
     }
 }
@@ -1150,12 +1480,49 @@ impl FeatureSource for SqlServerSource {
         &self.info
     }
 
+    fn numbers_rows(&self) -> bool {
+        self.projection.numbered
+    }
+
+    /// The query's AND-terms that the server applies exactly ([`pg_where`]), added to every read's
+    /// condition. A field is matched to its column by name and type.
+    fn narrowed(&self, query: &crate::query::Expr, fields: &[Field]) -> Option<Narrowed> {
+        let columns = pg_where::matched(&self.info.fields, &self.projection.columns, fields);
+        let (w, applied) = pg_where::translate(query, &columns, Dialect::SqlServer)?;
+        let mut source = self.clone();
+        source.pushed = Some(Arc::new(w));
+        Some(Narrowed { source: Box::new(source), applied })
+    }
+
     /// The table's own system, which its rows are read in (as a file's are kept).
     fn coord_crs(&self) -> crate::raster::Crs {
         self.reproject.crs()
     }
     fn read(&self, req: &Request) -> Result<Batch> {
         self.read_within(req, None)
+    }
+
+    /// Load whole, tools and exports walk the table rather than read it at once.
+    fn visits_chunks(&self) -> bool {
+        true
+    }
+
+    /// A view keeps its sample: its walk would go on after the view moved on.
+    fn walks_views(&self) -> bool {
+        false
+    }
+
+    /// Every row a complete read gives (in `extent`, when given) in one statement, streamed from
+    /// the server a row at a time and handed on as chunks fill, with the ids a complete read
+    /// gives (a table without a key is numbered in that statement, unsorted). Counts rows and
+    /// checks Cancel as each arrives, and every 100 ms while waiting for one ([`Conn::walk`]). A
+    /// server that sends nothing for 120 seconds (as a large table without a key or a view is
+    /// numbered before its first row) ends the walk with an error, never with rows left out. On
+    /// Cancel, or a visit or read that fails, the walk's connection is closed, and the server
+    /// stops the statement once it finds it closed. A wait on a lock is bounded by the session's
+    /// lock timeout (30 seconds), as for any read.
+    fn visit_chunks(&self, extent: Option<Extent>, bytes: usize, visit: &mut dyn FnMut(Vec<Feature>) -> Result<()>) -> Result<Batch> {
+        self.walk_chunks(extent, bytes, visit, WALK_IDLE)
     }
 }
 
@@ -1318,6 +1685,27 @@ mod tests {
         assert_eq!(to_micros("2026-03-05T14:30:00.1234567"), "2026-03-05T14:30:00.123456");
         assert_eq!(to_micros("2026-03-05T14:30:00.997"), "2026-03-05T14:30:00.997");
         assert_eq!(to_micros("2026-03-05"), "2026-03-05");
+    }
+
+    #[test]
+    fn fields_compare_on_the_server_as_they_are_read() {
+        let cols = ["n", "f", "s", "b", "d", "t"]
+            .iter()
+            .zip(["int", "money", "nvarchar", "bit", "date", "time"])
+            .map(|(n, t)| (n.to_string(), t.to_string()));
+        let (_, p) = projection("g", cols, None);
+        let got: Vec<Option<(String, Kind)>> = p.columns.into_iter().map(|c| c.map(|c| (c.sql, c.kind))).collect();
+        assert_eq!(
+            got,
+            [
+                Some(("CAST(t.[n] AS BIGINT)".into(), Kind::Int)),
+                Some(("CAST(t.[f] AS FLOAT)".into(), Kind::Float)),
+                Some(("CAST(t.[s] AS NVARCHAR(MAX))".into(), Kind::Text)),
+                None,
+                None,
+                Some(("CONVERT(NVARCHAR(40), t.[t], 126)".into(), Kind::Text)),
+            ]
+        );
     }
 
     #[test]
@@ -1620,5 +2008,306 @@ mod tests {
         run(&format!("DROP TABLE dbo.{zm_name}; DROP TABLE dbo.{flat_name}"));
         assert!(zm.zm_dropped && zm.notes.says(&crate::zm_note(Some(2))), "{:?}", zm.notes);
         assert!(!flat.zm_dropped && !flat.notes.iter().any(|n| n.contains("Z or M")), "{:?}", flat.notes);
+    }
+
+    /// A walk hands on every row a complete read gives, with the same ids, for a table with a key
+    /// and a view without one; a cancelled walk stops, and its statement on the server, also
+    /// while it waits on a lock; and a walk the server sends nothing fails:
+    /// `RUSTGIS_TEST_MSSQL=… cargo test -- --ignored sqlserver_live_walks --nocapture`. Creates and
+    /// drops two tables and a view in the database.
+    #[expect(clippy::disallowed_methods, reason = "a thread the system refuses fails the test, as it should")]
+    #[test]
+    #[ignore = "needs a live SQL Server database with table creation rights in RUSTGIS_TEST_MSSQL"]
+    fn sqlserver_live_walks_a_table_in_chunks() {
+        let Ok(given) = std::env::var("RUSTGIS_TEST_MSSQL") else { return };
+        let super::super::duckdb::Database::Sqlserver(address) = super::super::duckdb::Database::parse(&given) else {
+            panic!("not a connection")
+        };
+        // A client of its own, to make the tables, hold a lock and watch the walk's session.
+        struct Writer(tokio::runtime::Runtime, Client, String);
+        impl Writer {
+            fn run(&mut self, sql: &str) -> Vec<Row> {
+                let Self(rt, client, _) = self;
+                rt.block_on(async { client.simple_query(sql).await?.into_first_result().await }).unwrap_or_else(|e| panic!("{sql}: {e}"))
+            }
+            fn requests(&mut self, spid: i64) -> u64 {
+                first_count(&self.run(&format!("SELECT COUNT_BIG(*) FROM sys.dm_exec_requests WHERE session_id = {spid}"))).unwrap_or(0)
+            }
+        }
+        impl Drop for Writer {
+            fn drop(&mut self) {
+                // A failed drop leaves the tables behind, under names no other run uses.
+                let Self(rt, client, name) = self;
+                let sql = format!(
+                    "IF @@TRANCOUNT > 0 ROLLBACK; DROP VIEW IF EXISTS dbo.{name}_v; DROP TABLE IF EXISTS dbo.{name}, dbo.{name}_big"
+                );
+                let _ = rt.block_on(async { client.simple_query(sql).await?.into_results().await });
+            }
+        }
+        let cfg = config(&address).unwrap_or_else(|e| panic!("{e}"));
+        let password = super::super::duckdb::remembered_password(&address);
+        let (rt, client, ..) = connect_blocking(&cfg, password.as_deref()).unwrap_or_else(|e| panic!("{e}"));
+        let name = format!("rustgis_walk_{}", std::process::id());
+        let mut writer = Writer(rt, client, name.clone());
+        for sql in [
+            format!("CREATE TABLE dbo.{name} (id INT PRIMARY KEY, label VARCHAR(60), g geometry NOT NULL)"),
+            // Longitude/latitude, x first: rows 1–2,499 lie west of x = 25.
+            format!(
+                "WITH n AS (SELECT TOP (5000) CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS INT) AS i FROM sys.all_objects a CROSS JOIN sys.all_objects b) \
+                 INSERT INTO dbo.{name} SELECT i, REPLICATE('x', i % 50), geometry::Point(FLOOR(i / 100), (i % 100) / 2.0, 4326) FROM n"
+            ),
+            format!("CREATE VIEW dbo.{name}_v AS SELECT label, g FROM dbo.{name}"),
+            // Half a million rows with a key, sent as they are read, for a walk cancelled partway.
+            format!("CREATE TABLE dbo.{name}_big (id INT PRIMARY KEY, label VARCHAR(60), g geometry NOT NULL)"),
+            format!(
+                "INSERT INTO dbo.{name}_big SELECT (b.id - 1) * 5000 + a.id, a.label, a.g FROM dbo.{name} a JOIN dbo.{name} b ON b.id <= 100"
+            ),
+        ] {
+            writer.run(&sql);
+        }
+        let conn = connect(&address, true).unwrap_or_else(|e| panic!("{e}"));
+        let open = |relation: &str| {
+            let table = find_table(&conn, relation).unwrap_or_else(|e| panic!("{e}"));
+            SqlServerSource::open(conn.clone(), table, None, None).unwrap_or_else(|e| panic!("{e}"))
+        };
+        for relation in [name.clone(), format!("{name}_v")] {
+            let src = open(&relation);
+            let whole = src.read(&Request { extent: None, limit: 250_000, own: None }).unwrap_or_else(|e| panic!("{e}"));
+            assert!(whole.complete, "{relation}");
+            let mut expected: Vec<u64> = whole.features.iter().map(|f| f.id).collect();
+            expected.sort_unstable();
+            assert_eq!(expected.len(), 5000, "{relation}");
+            let (mut ids, mut chunks) = (Vec::new(), 0);
+            let batch = src
+                .visit_chunks(None, 64 * 1024, &mut |chunk| {
+                    chunks += 1;
+                    ids.extend(chunk.iter().map(|f| f.id));
+                    Ok(())
+                })
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert!(chunks > 1, "{relation}: {chunks} chunks");
+            assert_eq!((batch.matched, batch.skipped, batch.complete), (5000, 0, true), "{relation}");
+            ids.sort_unstable();
+            assert_eq!(ids, expected, "{relation}");
+            let mut west = 0;
+            src.visit_chunks(Some(Extent::new(-0.5, -0.5, 24.5, 50.0)), 64 * 1024, &mut |chunk| {
+                west += chunk.len();
+                Ok(())
+            })
+            .unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(west, 2499, "{relation}");
+            let (ds, _) = crate::source::materialize(&src).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(ds.features.len(), 5000, "{relation}");
+        }
+        // The walk's session, which its client holds from the read before.
+        let spid =
+            || conn.query("SELECT CAST(@@SPID AS BIGINT)", &[]).ok().and_then(|r| r.first().and_then(|r| int_of(at(r, 0)))).unwrap_or(0);
+        // Whether the server ended what session `spid` was running within ten seconds.
+        let ended = |writer: &mut Writer, spid: i64| {
+            let until = std::time::Instant::now() + Duration::from_secs(10);
+            while writer.requests(spid) > 0 && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(100)); // test-wait: the server notices a closed connection on its own time
+            }
+            writer.requests(spid) == 0
+        };
+        // The large table walked whole, then cancelled after its first rows, which stops the walk
+        // there and the statement on the server.
+        let big = open(&format!("{name}_big"));
+        let started = std::time::Instant::now();
+        let mut rows = 0;
+        big.visit_chunks(None, 1 << 20, &mut |chunk| {
+            rows += chunk.len();
+            Ok(())
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        let whole = started.elapsed();
+        assert_eq!(rows, 500_000);
+        let walker = spid();
+        assert!(walker > 0);
+        let probe = Arc::new(crate::progress::tests::Counted { after: Some(1000), ..Default::default() });
+        let (started, mut handed) = (std::time::Instant::now(), 0);
+        let cancelled = {
+            let _progress = crate::progress::install(Some(probe.clone()));
+            // Small chunks, of a few hundred rows, so some are handed on before Cancel.
+            big.visit_chunks(None, 64 * 1024, &mut |chunk| {
+                handed += chunk.len();
+                Ok(())
+            })
+        };
+        let stopped = started.elapsed();
+        assert!(matches!(cancelled, Err(DataError::Cancelled)), "{cancelled:?}");
+        let read = probe.done.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(read <= 1001 && handed <= 1001, "read {read} rows, handed on {handed}");
+        assert!(handed > 0, "no chunk was handed on before Cancel");
+        assert!(ended(&mut writer, walker), "session {walker} still runs the cancelled walk");
+        // How soon the walk stopped: timed, which a busy machine varies.
+        eprintln!("cancelled in {stopped:?}, whole in {whole:?}");
+        // The connection reads on, on a new client.
+        assert_eq!(open(&name).read(&Request { extent: None, limit: 250_000, own: None }).map(|b| b.features.len()).ok(), Some(5000));
+
+        // A walk waiting on a lock another session holds: Cancel ends it, and its statement.
+        let src = open(&name);
+        let walker = spid();
+        writer.run(&format!("BEGIN TRANSACTION; SELECT TOP (1) id FROM dbo.{name} WITH (TABLOCKX, HOLDLOCK)"));
+        let probe = Arc::new(crate::progress::tests::Counted::default());
+        let started = std::time::Instant::now();
+        let cancelled = std::thread::scope(|scope| {
+            let setter = probe.clone();
+            scope.spawn(move || {
+                std::thread::sleep(Duration::from_secs(1)); // test-wait: the walk is waiting on the lock by then
+                setter.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            });
+            let _progress = crate::progress::install(Some(probe));
+            src.visit_chunks(None, 64 * 1024, &mut |_| Ok(()))
+        });
+        assert!(matches!(cancelled, Err(DataError::Cancelled)), "{cancelled:?}");
+        assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
+        assert!(ended(&mut writer, walker), "session {walker} still waits on the lock");
+        // With nothing to cancel it, a walk fails once the server has sent nothing for its bound.
+        let walker = spid();
+        let idle = src.walk_chunks(None, 64 * 1024, &mut |_| Ok(()), Duration::from_secs(2));
+        assert!(matches!(&idle, Err(DataError::Format(m)) if m.contains("sent nothing for 2 seconds")), "{idle:?}");
+        assert!(ended(&mut writer, walker), "session {walker} still waits on the lock");
+        writer.run("ROLLBACK");
+    }
+
+    #[test]
+    fn routing_policy_allows_same_host_and_verified_cross_host_and_rejects_insecure_cross_host() {
+        let mut cfg = config("mssql://user@sql.example.com/db").unwrap();
+        // Verified TLS cross-host redirect is permitted at policy stage.
+        assert!(validate_routing_policy(&cfg, "node2.example.com", 1433).is_ok());
+        // Same-host redirect (case/bracket insensitive) stays permitted even with Encrypt::Off or trust_cert,
+        // while keeping absolute (terminating dot) vs search-relative DNS qualification distinct.
+        cfg.encrypt = Encrypt::Off;
+        assert!(validate_routing_policy(&cfg, "SQL.EXAMPLE.COM", 1434).is_ok());
+        assert!(validate_routing_policy(&cfg, "SQL.EXAMPLE.COM.", 1434).is_err());
+        let fqdn_cfg = config("mssql://user@sql.example.com./db?trust-server-certificate=true").unwrap();
+        assert!(validate_routing_policy(&fqdn_cfg, "SQL.EXAMPLE.COM.", 1434).is_ok());
+        assert!(validate_routing_policy(&fqdn_cfg, "sql.example.com", 1434).is_err());
+        // Cross-host with Encrypt::Off must be refused.
+        assert!(validate_routing_policy(&cfg, "other.example.com", 1433).is_err());
+
+        cfg.encrypt = Encrypt::Required;
+        cfg.trust_cert = true;
+        assert!(validate_routing_policy(&cfg, "other.example.com", 1433).is_err());
+
+        // Empty host or zero port is always rejected.
+        cfg.trust_cert = false;
+        assert!(validate_routing_policy(&cfg, "", 1433).is_err());
+        assert!(validate_routing_policy(&cfg, "   ", 1433).is_err());
+        assert!(validate_routing_policy(&cfg, "node2.example.com", 0).is_err());
+
+        // IPv6 bracketed vs canonical comparison for same-host check.
+        let mut v6_cfg = config("mssql://user@[::1]/db?encrypt=false").unwrap();
+        assert!(validate_routing_policy(&v6_cfg, "::1", 1434).is_ok());
+        assert!(validate_routing_policy(&v6_cfg, "[::1]", 1434).is_ok());
+        v6_cfg.host = "::ffff:127.0.0.1".into();
+        assert!(validate_routing_policy(&v6_cfg, "127.0.0.1", 1434).is_ok());
+
+        // DNS lookup input must preserve terminating dot while stripping brackets/whitespace.
+        assert_eq!(lookup_routing_host(" sql.example.com. "), "sql.example.com.");
+        assert_eq!(lookup_routing_host("[::1]"), "::1");
+
+        // Tiberius treats initial `.` host alias as `localhost`.
+        let dot_cfg = config("mssql://user@.:1433/db?trust-server-certificate=true").unwrap();
+        assert!(validate_routing_policy(&dot_cfg, "localhost", 1434).is_ok());
+        assert!(validate_routing_policy(&dot_cfg, "localhost.", 1434).is_err());
+        assert!(validate_routing_policy(&dot_cfg, "other.example.com", 1434).is_err());
+    }
+
+    #[test]
+    fn routing_addrs_reject_forbidden_and_public_to_private_targets() {
+        let public_peer: Option<IpAddr> = Some("203.0.113.10".parse().unwrap());
+        let private_peer: Option<IpAddr> = Some("10.0.0.5".parse().unwrap());
+        let loopback_peer: Option<IpAddr> = Some("127.0.0.1".parse().unwrap());
+        let sa = |s: &str| SocketAddr::new(s.parse().unwrap(), 1433);
+
+        // Allowed: public -> public, loopback -> loopback, private -> private.
+        assert!(validate_routing_addrs(public_peer, vec![sa("198.51.100.20")]).is_ok());
+        assert!(validate_routing_addrs(loopback_peer, vec![sa("127.0.0.1")]).is_ok());
+        assert!(validate_routing_addrs(private_peer, vec![sa("10.0.0.8")]).is_ok());
+
+        // Always forbidden regardless of initial peer.
+        for peer in [public_peer, private_peer, loopback_peer] {
+            for bad in [
+                "0.0.0.0",
+                "0.1.2.3",
+                "::",
+                "169.254.169.254",
+                "169.254.1.10",
+                "fe80::1",
+                "100.100.100.200",
+                "fd00:ec2::254",
+                "::ffff:169.254.169.254",
+                "224.0.0.1",
+                "ff02::1",
+                "255.255.255.255",
+            ] {
+                assert!(validate_routing_addrs(peer, vec![sa(bad)]).is_err(), "expected {bad} to be rejected for peer {peer:?}");
+            }
+        }
+
+        // Public initial host must not route to loopback, private, CGNAT, or ULA (even mixed with a public IP).
+        for private_target in
+            ["127.0.0.1", "::1", "::ffff:127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "100.64.0.1", "fc00::1", "::ffff:10.0.0.1"]
+        {
+            assert!(validate_routing_addrs(public_peer, vec![sa(private_target)]).is_err(), "expected {private_target} rejected");
+            assert!(
+                validate_routing_addrs(public_peer, vec![sa("198.51.100.20"), sa(private_target)]).is_err(),
+                "expected mixed DNS containing {private_target} rejected"
+            );
+        }
+
+        // Unknown initial peer fails closed (treated as public).
+        assert!(validate_routing_addrs(None, vec![sa("198.51.100.20")]).is_ok());
+        for private_target in ["127.0.0.1", "10.0.0.1", "169.254.169.254", "0.1.2.3"] {
+            assert!(
+                validate_routing_addrs(None, vec![sa(private_target)]).is_err(),
+                "expected {private_target} rejected when peer IP is unknown"
+            );
+        }
+
+        // Empty resolution list is rejected.
+        assert!(validate_routing_addrs(public_peer, vec![]).is_err());
+    }
+
+    #[test]
+    fn connect_routed_tcp_allows_same_host_and_blocks_disallowed_destinations() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().unwrap();
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let loopback_peer: Option<IpAddr> = Some("127.0.0.1".parse().unwrap());
+            let public_peer: Option<IpAddr> = Some("203.0.113.10".parse().unwrap());
+
+            // Allowed: same-host/port (or same-host different-port) loopback redirect connects.
+            let cfg_same = config(&format!("mssql://user@127.0.0.1:{port}/db")).unwrap();
+            let accept_task = tokio::spawn(async move { listener.accept().await.is_ok() });
+            let (stream, routed_host) = connect_routed_tcp(&cfg_same, loopback_peer, "127.0.0.1", port).await.unwrap();
+            assert_eq!(routed_host, "127.0.0.1");
+            drop(stream);
+            assert!(accept_task.await.unwrap());
+
+            // Rejected before TCP connect: public initial host redirected to loopback.
+            let listener2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port2 = listener2.local_addr().unwrap().port();
+            let cfg_public = config("mssql://user@sql.example.com/db").unwrap();
+            let err = connect_routed_tcp(&cfg_public, public_peer, "127.0.0.1", port2).await.unwrap_err();
+            assert!(err.to_string().contains("refusing"), "unexpected error: {err}");
+            assert!(tokio::time::timeout(Duration::from_millis(50), listener2.accept()).await.is_err());
+
+            // Rejected before TCP connect: cross-host redirect with Encrypt::Off or trust_cert.
+            let cfg_plain = config("mssql://user@sql.example.com/db?encrypt=false").unwrap();
+            let err_plain = connect_routed_tcp(&cfg_plain, public_peer, "other.example.com", 1433).await.unwrap_err();
+            assert!(err_plain.to_string().contains("refusing"), "unexpected error: {err_plain}");
+
+            let cfg_untrusted = config("mssql://user@sql.example.com/db?trust-server-certificate=true").unwrap();
+            let err_untrusted = connect_routed_tcp(&cfg_untrusted, public_peer, "other.example.com", 1433).await.unwrap_err();
+            assert!(err_untrusted.to_string().contains("refusing"), "unexpected error: {err_untrusted}");
+
+            // Rejected before TCP connect: cloud metadata IP.
+            let err_meta = connect_routed_tcp(&cfg_public, public_peer, "169.254.169.254", 1433).await.unwrap_err();
+            assert!(err_meta.to_string().contains("refusing"), "unexpected error: {err_meta}");
+        });
     }
 }

@@ -8,7 +8,7 @@
 
 use rustgis_data::GeometryType;
 use rustgis_map::color::{CustomRamp, Ramp, RampKind};
-use rustgis_map::effects::{Blend, DropShadow};
+use rustgis_map::effects::{Blend, OuterGlow};
 use rustgis_map::{Renderer, Rgba};
 use serde_json::{Value, json};
 
@@ -128,7 +128,7 @@ fn point_cloud(s: &mut Session, p: &Value) -> CmdResult {
             sym.size = size;
             sym.stroke_width = 0.0;
         });
-        l.draw_extras.glow = None;
+        l.glow = None;
     }
     let factor = match p.get("factor") {
         None | Some(Value::Null) => 1.0,
@@ -243,9 +243,9 @@ fn geoint_style(s: &mut Session, p: &Value) -> CmdResult {
         });
         // Overlapping points and lines add up to brighter light, as glowing data does.
         l.blend = if g == GeometryType::Polygon { Blend::Normal } else { Blend::Screen };
-        l.draw_extras.glow = (glow > 0.0).then(|| {
+        l.glow = (glow > 0.0).then(|| {
             let c = if classed { Rgba::new(0xFF, 0xFF, 0xFF, 110) } else { colour.with_alpha(170) };
-            DropShadow { color: c, offset_x: 0.0, offset_y: 0.0, blur: glow }.clamped()
+            OuterGlow { spread: 0.0, blur: f64::from(glow), color: c, opacity: 1.0 }.drawn()
         });
         // Its labels light on the dark: the theme's ink with a dark halo.
         for class in std::iter::once(&mut l.labels.default).chain(l.labels.classes.iter_mut()) {

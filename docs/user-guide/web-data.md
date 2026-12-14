@@ -76,7 +76,7 @@ at a time; other assets download whole (see [Files on the web](data-formats.md#f
 Sentinel-2 and Landsat publish a file a band, so a card also has two menus (desktop) for what
 several files make. **Bands** offers the colour combinations the item's bands allow (true colour,
 colour infrared, shortwave infrared, false colour urban, agriculture, geology and bathymetric), and
-**Index** the spectral indices (NDVI, NDWI, SAVI, NBR, NDBI and EVI, the formulas of the Indices
+**Index** the spectral indices (NDVI, NDWI, SAVI, NBR, NDBI, EVI, CIgreen and GEMI, the formulas of the Indices
 section). Each reads the part of each band's file that is in view, on a thread of its own with
 progress and Cancel in the Workflows pane, with the catalog's scale and offset applied, and adds one
 layer: three bands drawn as red, green and blue, or one band of index values. A band is found by
@@ -84,8 +84,20 @@ its common name (`red`, `nir`, `swir16`…), from a file of its own before a col
 `visual` or `preview` whose bands carry the same names; bands read on a coarser grid are put on the
 finest one by nearest cell, and a cell with no value in one band is no data in all, which is said.
 Where no cell has a value in every band (the item's data doesn't reach this part of the map), it is
-an error and no layer is added. `stac.addBands` (`"item"`, `"combination"` or `"red"`, `"green"`
-and `"blue"`, `"bbox"`, `"cellSize"`, `"name"`) and `stac.addIndex` (`"item"`, `"index"`, `"bbox"`,
+an error and no layer is added. CIgreen (near infrared and green) and GEMI (near infrared and red) leave a cell
+with green 0 or below, or red 1 or above (or near infrared plus red at -0.5), without a value and say how many; GEMI needs the reflectance
+from 0 to 1 that the scale and offset give.
+
+**Index › Custom formula…** takes a name and your own formula over band names, such as
+`(nir - red) / (nir + red)`: numbers (`1e-4` too), the band names the dialog lists (a common name
+or an asset's key, such as `B8A`), `+ - * /` and brackets, up to 16 bands. It says what is wrong
+as you type (a character it can't use, a bracket left open, a band the item lacks) and adds the
+index as the built-in ones are, drawn red to blue over -1 to 1. A formula added is remembered and
+offered in the Index menu of every item that has its bands; the dialog's **Saved** list loads one,
+and **Delete** forgets it.
+
+`stac.addBands` (`"item"`, `"combination"` or `"red"`, `"green"` and `"blue"`, `"bbox"`,
+`"cellSize"`, `"name"`) and `stac.addIndex` (`"item"`, `"index"` or `"formula"`, `"bbox"`,
 `"cellSize"`, `"name"`) do the same; the web app makes neither yet.
 
 The commands do the same: `stac.collections` (`"url"`), `stac.search` (`"collections"`,
@@ -154,11 +166,15 @@ link can't be told from one with no more.
 
 Assets can use HTTP(S) or `s3://` addresses. S3 assets use the saved connection serving their
 bucket, or anonymous AWS access when none matches; see [S3 buckets](data.md#s3-buckets).
-An item on the web can't point into the local network. A Planetary
-Computer asset (in Azure Blob Storage) is signed first: KHGIS asks the Planetary Computer's
-token service for its storage container's token and reuses it for half an hour. The token is part
-of the layer's address, so a project saved with one reads it again only while the token lasts
-(about an hour): add the asset again after that. A `?stac=` link opens the web app on an item or a
+An item on the web can't point into the local network. A Planetary Computer asset (an item read from
+its STAC API, with its files in Azure Blob Storage) is signed first: KHGIS asks the Planetary
+Computer's token service for its storage container's token and reuses it for half an hour. The token
+is part of the layer's address, so a project saved with one reads it again only while the token
+lasts (about an hour): add the asset again after that. KHGIS asks the token service for no token
+for the Azure Blob Storage assets of any other STAC API or catalog: they are read as they are, and
+an address that already carries a token keeps it. An item given whole, with no address it was read
+from, is judged by its `self` or `root` link, so one that names the Planetary Computer's API there
+is signed for it whatever catalog it came from. A `?stac=` link opens the web app on an item or a
 collection ([web app links](../installation.md)). Searches reach the network, so the [AI
 Assistant](assistant.md) asks before it runs them, and plugins need the network permission.
 
@@ -216,7 +232,11 @@ and band, such as INPE's [Brazil Data Cube](https://data.inpe.br/bdc/) or Sentin
   layers can draw in the web app when their servers allow browser requests (CORS).
 - **Its trend:** the same search, given to Trend Analysis (`cube.trend` with `collection`,
   `asset`, `bbox`, `start` and `end`), reads the values over the area and works out each cell's
-  trend: see [Trend analysis](analysis.md#trend-analysis).
+  trend: see [Trend analysis](analysis.md#trend-analysis). A summary over time (`cube.reduce`)
+  takes it too. Both run in the web app: the dates are read in the browser, with progress and
+  Cancel in the status bar, and the layers are added once read. There, items whose files need
+  signed addresses are refused, as on the desktop, and a public bucket's region isn't probed (an
+  `s3://` file is read at the region its address names, else at AWS's global endpoint).
 
 ```sh
 rustgis-cli run --cmd 'stac.addCube={"url":"https://data.inpe.br/bdc/stac/v1","collection":"S2-16D-2","asset":"NDVI","bbox":[-55.9,-12.6,-55.5,-12.35],"start":"2024-08-01","end":"2025-06-30","range":[0,0.9]}' --cmd 'time.export={"path":"ndvi.gif"}'
@@ -235,9 +255,9 @@ resolution, source and licence, with a link to the provider's page, and two butt
 - **Add to Time Slider** (desktop) adds it as `cube.open` does (below): a STAC cube where the map
   is, a Zarr cube whole. It is added over the period typed in **From** and **To**, or its last
   full calendar year when both are empty.
-- **Trend Analysis…** (desktop) opens Trend Analysis on it, with the period typed: a STAC cube is
-  read where the map is, a Zarr cube whole, and **Use layers instead** goes back to the map's
-  layers. A trend over a cube needs its period.
+- **Trend Analysis…** opens Trend Analysis on it, with the period typed: a STAC cube is read where
+  the map is, a Zarr cube whole (on the desktop; the web app works out a STAC cube's), and **Use
+  layers instead** goes back to the map's layers. A trend over a cube needs its period.
 
 The list is kept up to date between releases with the app's other assets, so a cube can be added,
 or an address fixed, without a new version: the app reads it the first time the pane opens, and
@@ -434,7 +454,9 @@ latest release (or one named with `"release"`). Two ways:
   Some themes' tiles hold their features only when zoomed in (places from zoom 14).
 
 `overture.add` does the same (`"theme"`, `"type"`, `"bbox"` or the view, `"tiles": true` for the
-tiles):
+tiles). Read in place, an address's `address_levels` (its region and town, as JSON text), a road
+segment's and a place's `names.primary` are fields too; `"columns"` names other nested columns to
+read instead (as [`layer.addData`](data-formats.md) takes them), `[]` none:
 
 ```sh
 rustgis-cli run --cmd 'map.zoomToExtent={"extent":[7.40,46.93,7.47,46.97]}' --cmd 'overture.add={"theme":"buildings"}' --cmd 'overture.add={"theme":"transportation"}' --cmd 'share.exportMap={"path":"bern.png"}'
@@ -568,9 +590,18 @@ the remembered one and empties the download cache, so files and documents read w
 are read again when next needed. The command line (`--use-saved-secrets`) and Python (`use_saved_secrets=True`)
 use the remembered token too; without them, and in the web app, a token lasts for the session.
 
-In the web app, searching and footprints work, but NASA's data servers don't let web pages read
-their files (they send no CORS headers), so GeoTIFFs are added in the desktop app; **Download**
-still opens a file in a new tab, where Earthdata Login asks you to sign in.
+In the web app, searching and footprints work, and the pane takes a token too (there is no
+**Remember** box: it is kept until the page closes, never in the page's storage). The browser
+sends it to the same servers as the desktop (but, unlike the desktop, not again on a redirect to
+another server, and never with a connection's login), and only
+[Harmony](https://harmony.earthdata.nasa.gov/docs) accepts it from web pages: its subsets, such as
+a NISAR GeoTIFF of an area, are read there. Harmony answers such a request with a redirect to the
+file it made, which the browser follows without the token (it drops `Authorization` on a hop to
+another server); the address it lands on is checked like any other before the file is used. The
+DAACs' file servers (LP DAAC, ASF, ORNL and the others) don't let web pages read their files, with
+the token or without it (they refuse the browser's preflight and send no CORS headers), so a file
+there says to read it in the desktop app or the command line; **Download** still opens it in a new
+tab, where Earthdata Login asks you to sign in.
 
 ```sh
 rustgis-cli run --cmd 'earthdata.collections={"keyword":"GEDI biomass","cloudHosted":true}'

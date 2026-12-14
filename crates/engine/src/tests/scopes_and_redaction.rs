@@ -1379,7 +1379,7 @@ fn project_repair_reloads_an_anonymous_raster_anonymously() {
     layer.anonymous = true;
     let mut p = Project::default();
     p.maps[0].layers.push(layer);
-    let _ = p.normalize_after("while testing");
+    let _ = p.normalize_after("while testing", false);
     let urls = captured.lock().unwrap_or_else(|e| e.into_inner()).clone();
     assert_eq!(urls, [format!("rustgis-anonymous:{address}")], "the reload was not anonymous");
 }
@@ -1495,6 +1495,22 @@ fn earthdata_status_guards_keychain_restore_by_scope_and_opt_in() {
 
     let _ = earthdata::logout();
     earthdata::set_secret_store(None);
+}
+
+#[test]
+fn relief_preset_saves_and_removals_require_reserved() {
+    let mut s = Session::new(Project::default());
+    let spec = *s.registry.get("raster.saveReliefPreset").unwrap();
+    assert!(!command_effects(&spec, &json!({})).contains(Effect::Reserved), "nothing asked, nothing written");
+    for mutation in [json!({"save": "Mine"}), json!({"remove": "Mine"})] {
+        assert!(command_effects(&spec, &mutation).contains(Effect::Reserved), "expected Reserved for {mutation}");
+        assert!(
+            s.run_scoped(agent_scope(AgentAccess::Allow, "relief-agent"), &Call::command("raster.saveReliefPreset", mutation.clone()))
+                .is_err()
+        );
+        let (asst, _) = assistant_scope(7714);
+        assert!(matches!(s.review(&asst, &Call::command("raster.saveReliefPreset", mutation)), Outcome::NeedsApproval(_)));
+    }
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! manholes, buildings, trees and poles extracted as map layers, with terrain and surface models
 //! and a CityJSON city model for a digital twin (`rustgis-pointcloud`).
 //!
-//! `pc.process` runs in the background ([`super::workflows::IN_BACKGROUND`]): its work grows with
+//! `pc.process` runs in the background (`.raster` on its command, as the other background raster commands): its work grows with
 //! the clouds, a tile at a time on every core, and Cancel stops it. Its results are written to a
 //! folder of their own, made beside the work as it runs and put in place only when the run lands,
 //! so a cancelled or abandoned run leaves nothing behind.
@@ -33,6 +33,7 @@ pub(crate) fn commands() -> Vec<C> {
             r#"{"folder": folder (a drone and a mobile-mapping cloud of a made-up street are written there), "spacing"?: metres (the vehicle's point spacing; default 0.1)}"#,
         ),
         C::new("pc.process", "Point Cloud Studio", "Analyze › Point Clouds", |s, p| super::workflows::made_or_ran(s, p, "pc.process"))
+            .raster("Point Cloud Studio", process_work)
             .roles(&[])
             .effects(FILES)
             .params(

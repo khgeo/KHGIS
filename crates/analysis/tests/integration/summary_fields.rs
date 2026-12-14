@@ -426,12 +426,16 @@ fn summarize_within_adds_statistics_of_the_points_in_each_polygon() {
     let res =
         rustgis_analysis::run("countPoints", &layers, &json!({"polygons": "zones", "points": "sites", "statistics": site_statistics()}))
             .unwrap();
-    // SUM and MAX of `big` near i64::MAX are rounded in west and east, and the tool says so.
+    // SUM and MAX of `big` near i64::MAX are rounded in west and east, and the tool says so; p5,
+    // with no geometry, is in no zone, and its 1000 is left out, said too, as is `nowhere`, a zone
+    // with no geometry, whose 0 is no count (#4224).
     assert_eq!(
         said(&res),
         [
             "Summarize Within: 8 points counted",
-            "ChangedRounded: 4 results rounded in SUM_big, MAX_big: a decimal field holds whole numbers exactly only up to 2^53 (9007199254740992)"
+            "Summarize Within: 1 feature(s) of 'zones' hold no point, with a point_count of 0: no geometry, or a point or line rather than a polygon",
+            "ChangedRounded: 4 results rounded in SUM_big, MAX_big: a decimal field holds whole numbers exactly only up to 2^53 (9007199254740992)",
+            "DroppedFeature: Summarize Within: 1 feature(s) of 'sites' left out, with their values: no geometry or no finite point, or a line or polygon rather than a point"
         ]
     );
     let out = layer(res);
@@ -609,7 +613,13 @@ fn a_record_selected_twice_counts_once() {
     let statistics = json!([{"field": "val", "statistic": "COUNT"}, {"field": "val", "statistic": "SUM"}]);
     let res =
         rustgis_analysis::run("countPoints", &layers, &json!({"polygons": "zones", "points": "sites", "statistics": statistics})).unwrap();
-    assert_eq!(said(&res), ["Summarize Within: 3 points counted"]);
+    assert_eq!(
+        said(&res),
+        [
+            "Summarize Within: 3 points counted",
+            "Summarize Within: 1 feature(s) of 'zones' hold no point, with a point_count of 0: no geometry, or a point or line rather than a polygon"
+        ]
+    );
     let out = layer(res);
     assert_eq!(column(&out, "point_count"), [&int(2), &int(1), &int(0), &int(0)]);
     assert_eq!(column(&out, "COUNT_val"), [&int(2), &int(1), &int(0), &int(0)]);
@@ -821,9 +831,9 @@ fn a_rounded_text_in_overlapping_polygons_is_counted_once() {
     ]);
     let (mut pts, _) = read_geojson(&geojson, "sites").unwrap();
     assert_eq!(field_ty(&pts, "n"), FieldType::Integer, "premise");
-    pts.features[0].attrs[0] = text(HUGE);
-    pts.features[2].attrs[0] = text(HUGE);
-    pts.features[3].attrs[0] = text(LOW);
+    pts.features.set_value(0, 0, text(HUGE));
+    pts.features.set_value(2, 0, text(HUGE));
+    pts.features.set_value(3, 0, text(LOW));
     let statistics = json!([{"field": "n", "statistic": "MIN"}, {"field": "n", "statistic": "MAX"}, {"field": "n", "statistic": "COUNT"}]);
     let p = |rows: &str| json!({"polygons": "zones", "points": rows, "statistics": statistics});
     // Site 0 alone: one value, in two polygons. Site 1's 2^53 + 1 is the MIN picked in both, a
@@ -834,6 +844,7 @@ fn a_rounded_text_in_overlapping_polygons_is_counted_once() {
         said(&res),
         [
             "Summarize Within: 4 points counted".to_string(),
+            "Summarize Within: 1 feature(s) of 'zones' hold no point, with a point_count of 0: no geometry, or a point or line rather than a polygon".to_string(),
             one(1),
             "ChangedRounded: 2 results rounded in MIN_n: a decimal field holds whole numbers exactly only up to 2^53 (9007199254740992)"
                 .to_string()
@@ -849,11 +860,22 @@ fn a_rounded_text_in_overlapping_polygons_is_counted_once() {
     let layers = Layers::default().with(zones()).with(pts.clone());
     let res = rustgis_analysis::run("countPoints", &layers, &p("sites")).unwrap();
     assert_eq!(said(&res)[0], "Summarize Within: 5 points counted");
-    assert_eq!(said(&res)[1], many(2));
+    assert_eq!(
+        said(&res)[1],
+        "Summarize Within: 1 feature(s) of 'zones' hold no point, with a point_count of 0: no geometry, or a point or line rather than a polygon"
+    );
+    assert_eq!(said(&res)[2], many(2));
     assert_eq!(column(&layer(res), "COUNT_n"), [&int(3), &int(2), &int(0), &int(0)]);
-    // Without statistics nothing is read, and nothing said.
+    // Without statistics nothing is read, and nothing said of it: only `nowhere`, a zone with no
+    // geometry.
     let res = rustgis_analysis::run("countPoints", &layers, &json!({"polygons": "zones", "points": "sites"})).unwrap();
-    assert_eq!(said(&res), ["Summarize Within: 5 points counted"]);
+    assert_eq!(
+        said(&res),
+        [
+            "Summarize Within: 5 points counted",
+            "Summarize Within: 1 feature(s) of 'zones' hold no point, with a point_count of 0: no geometry, or a point or line rather than a polygon"
+        ]
+    );
 
     // Dissolve: records 0 and 2 in zone A, 1 and 3 in zone B, with the same values; each is in one
     // group, and the count is the same by zone and as one group. Zone B's MAX, 2^53 + 1, is the one
@@ -867,9 +889,9 @@ fn a_rounded_text_in_overlapping_polygons_is_counted_once() {
     let (mut ds, _) = read_geojson(&geojson, "parcels").unwrap();
     assert_eq!(names(&ds), ["n", "zone"], "premise");
     assert_eq!(field_ty(&ds, "n"), FieldType::Integer, "premise");
-    ds.features[0].attrs[0] = text(HUGE);
-    ds.features[2].attrs[0] = text(HUGE);
-    ds.features[3].attrs[0] = text(LOW);
+    ds.features.set_value(0, 0, text(HUGE));
+    ds.features.set_value(2, 0, text(HUGE));
+    ds.features.set_value(3, 0, text(LOW));
     let layers = Layers::default().with(ds.clone());
     let res = rustgis_analysis::run("dissolve", &layers, &json!({"input": "parcels", "field": "zone", "statistics": statistics})).unwrap();
     assert_eq!(
@@ -943,7 +965,7 @@ fn whole_numbers_written_as_text_are_counted_and_joined_exactly() {
     let geojson = collection(vec![(square(0.0, 0.0, 1.0), json!({"n": 1}))]);
     let (mut ds, _) = read_geojson(&geojson, "codes").unwrap();
     assert_eq!(field_ty(&ds, "n"), FieldType::Integer);
-    ds.features.clear();
+    ds.features.truncate_rows(0);
     for t in ["9007199254740993", "9.007199254740992e15", "9007199254740993", "9007199254740995.0"] {
         ds.push(Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(0.5, 0.5))), vec![text(t)]);
     }
@@ -1022,7 +1044,7 @@ fn pivot_table_reports_rounded_cells() {
     // the statistic says so once, the placed value is kept as it is.
     let mut ds = ds;
     let v = ds.fields.iter().position(|f| f.name == "v").unwrap();
-    ds.features[4].attrs[v] = text("123456789012345678901");
+    ds.features.set_value(4, v, text("123456789012345678901"));
     let layers = Layers::default().with(ds);
     let pivot = |p: Json| rustgis_analysis::run("pivotTable", &layers, &p).unwrap_or_else(|e| panic!("{p}: {e}"));
     let res = pivot(json!({"input": "years", "fields": "r", "pivot": "y", "value": "v", "statistic": "MIN"}));

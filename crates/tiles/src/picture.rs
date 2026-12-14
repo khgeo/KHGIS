@@ -58,6 +58,8 @@ struct Key {
     step: i32,
     /// Pixels per point.
     ppp: u32,
+    /// Source tile detail, independent of the picture's pixel density.
+    detail: u32,
 }
 
 struct Entry {
@@ -221,14 +223,33 @@ fn draws_shapes(r: &Resolved, zoom: f32) -> bool {
 /// The pictures of `r`'s shapes over `view`, drawing those missing, and out to `reach` (only
 /// those already drawn), bottom first; `None` when the style draws no vector shapes here, or the
 /// view is too wide for pictures (the whole world on the globe). `frame` gives the scale.
+#[expect(clippy::too_many_arguments, reason = "viewport diagnostics, status viewport and outcome ride with picture selection")]
 pub(crate) fn cover(
     r: &Arc<Resolved>,
     frame: &Frame,
     view: &Extent,
     reach: Option<&Extent>,
+    status_view: Option<&Extent>,
     pending: &mut bool,
     error: &mut Option<String>,
     absent: &mut Option<String>,
+    outcome: &mut crate::status::FetchOutcome,
+) -> Option<Vec<Item>> {
+    let detail = template::detail(frame.ppp);
+    template::with_optional_detail(Some(detail), || cover_at_detail(r, frame, view, reach, status_view, pending, error, absent, outcome))
+}
+
+#[expect(clippy::too_many_arguments, reason = "viewport diagnostics, status viewport and outcome ride with picture selection")]
+fn cover_at_detail(
+    r: &Arc<Resolved>,
+    frame: &Frame,
+    view: &Extent,
+    reach: Option<&Extent>,
+    status_view: Option<&Extent>,
+    pending: &mut bool,
+    error: &mut Option<String>,
+    absent: &mut Option<String>,
+    outcome: &mut crate::status::FetchOutcome,
 ) -> Option<Vec<Item>> {
     let ppp = frame.ppp;
     if !(ppp.is_finite() && ppp > 0.0 && frame.m_per_px.is_finite() && frame.m_per_px > 0.0) || view.width() > template::HALF_WORLD {
@@ -251,7 +272,8 @@ pub(crate) fn cover(
     if !draws_shapes(r, zoom) {
         return None;
     }
-    let key = |tile| Key { style: Arc::as_ptr(r) as usize, tile, step: step as i32, ppp: ppp.to_bits() };
+    let detail = template::detail(ppp).to_bits();
+    let key = |tile| Key { style: Arc::as_ptr(r) as usize, tile, step: step as i32, ppp: ppp.to_bits(), detail };
     let generation = cache::generation();
     // Decline before starting diagnostics or reads if this view needs straight drawing.
     let span = TileId::span(z);
@@ -264,7 +286,9 @@ pub(crate) fn cover(
     // Pictures include padding and may stand in at another zoom. Their preparation errors
     // do not describe this viewport: gather current diagnostics without repainting shapes.
     let mut visible = Drawn::default();
-    draw_layers(None, (0, 0), view, r, &picture_frame, Pass::Shapes, &mut visible);
+    let (_, shape_outcome) =
+        crate::draw::draw_layers_outcome(None, (0, 0), view, status_view, r, &picture_frame, Pass::Shapes, &mut visible);
+    outcome.merge(shape_outcome);
     *pending |= visible.pending;
     if let Some(none) = visible.absent {
         crate::draw::add_error(absent, none);
@@ -322,7 +346,7 @@ pub(crate) fn cover(
         };
         missing.sort_by(|a, b| far(a).total_cmp(&far(b)));
         let s = lock();
-        let index = stand_ins(&s, r, step as i32);
+        let index = stand_ins(&s, r, step as i32, detail);
         for &i in &missing {
             if let Some(c) = found.get(i).and_then(|f| stand_in(f.0, &index, view)) {
                 covers.insert(i, c);
@@ -395,13 +419,14 @@ pub(crate) fn cover(
 
 /// The pictures of `r` drawn [`STAND_IN_LEVELS`] of zoom or less from `step`, at any
 /// resolution, that can stand in for others: by tile, the one at the nearest zoom, then the sharpest.
-fn stand_ins(s: &Store, r: &Arc<Resolved>, step: i32) -> HashMap<TileId, Key> {
+fn stand_ins(s: &Store, r: &Arc<Resolved>, step: i32, detail: u32) -> HashMap<TileId, Key> {
     let style = Arc::as_ptr(r) as usize;
     let mut best: HashMap<TileId, Key> = HashMap::new();
     // Pixels per point are positive: their bits order as they do.
     let rank = |k: &Key| ((k.step - step).abs(), std::cmp::Reverse(k.ppp));
     for (k, e) in &s.entries {
         if k.style != style
+            || k.detail != detail
             || (k.step - step).abs() > STEPS as i32 * i32::from(STAND_IN_LEVELS)
             || e.style.upgrade().is_none_or(|x| !Arc::ptr_eq(&x, r))
         {
@@ -498,7 +523,8 @@ fn draw_all(
 
 /// Draws the pictures of all of `squares` (see [`draw_all`]).
 fn draw_some(r: &Resolved, squares: &[Placed], side: u32, m_per_px: f64, ppp: f32, reach: f64) -> Vec<Option<DrawnPicture>> {
-    let one = |p: &Placed| draw_one(r, p, side, m_per_px, ppp, reach);
+    let detail = template::detail(ppp);
+    let one = |p: &Placed| template::with_optional_detail(Some(detail), || draw_one(r, p, side, m_per_px, ppp, reach));
     #[cfg(not(target_arch = "wasm32"))]
     {
         let threads = rustgis_data::threads::for_items(squares.len());
@@ -552,7 +578,7 @@ mod tests {
         pending: &mut bool,
         error: &mut Option<String>,
     ) -> Option<Vec<Item>> {
-        super::cover(r, frame, view, reach, pending, error, &mut None)
+        super::cover(r, frame, view, reach, None, pending, error, &mut None, &mut crate::status::FetchOutcome::default())
     }
 
     /// Pattern failures follow prepared pixels, while absent patterns leave no sprite warning.
@@ -597,7 +623,7 @@ mod tests {
             cache::wait(Duration::from_secs(2));
             let d = draw(&mut pm, &spec, 1.0, &f, false);
             assert_eq!(d.error.as_deref().is_some_and(|e| e.contains("pattern")), min == 3, "draw at pattern minzoom {min}: {:?}", d.error);
-            let placed = place(&spec, 1.0, &f, &view, &view, None).unwrap();
+            let placed = place(&spec, 1.0, &f, &view, &view, None, &view).unwrap();
             assert_eq!(
                 placed.error.as_deref().is_some_and(|e| e.contains("pattern")),
                 min == 3,
@@ -1018,6 +1044,84 @@ mod tests {
         assert!(!sprites_serve(None, false, Some(&both)));
     }
 
+    /// #3750: picture helpers and cached pictures must use the caller's source detail.
+    #[test]
+    fn pictures_keep_display_detail_across_threads_and_cache_reuse() {
+        let _turn = cache::turn();
+        let tile = |r, g, b| {
+            let mut pm = Pixmap::new(256, 256).unwrap();
+            pm.fill(tiny_skia::Color::from_rgba8(r, g, b, 255));
+            pm.encode_png().unwrap()
+        };
+        let coarse = tile(220, 40, 40);
+        let sharp = tile(40, 40, 220);
+        let vector = crate::mvt::encode(&Tile::default());
+        cache::set_fetcher(move |url, done| {
+            done(Ok(if url.contains("/vector/") {
+                vector.clone()
+            } else if url.contains("/raster/5/") {
+                sharp.clone()
+            } else {
+                coarse.clone()
+            }));
+        });
+        let style = crate::style::Style::parse(&serde_json::json!({"version":8,
+            "sources":{
+                "r":{"type":"raster","tiles":["https://picture-detail.example/raster/{z}/{x}/{y}"],"tileSize":256},
+                "v":{"type":"vector","tiles":["https://picture-detail.example/vector/{z}/{x}/{y}"],"maxzoom":0}},
+            "layers":[{"id":"r","type":"raster","source":"r"},
+                {"id":"v","type":"fill","source":"v","source-layer":"empty"}]}))
+        .unwrap();
+        let r = Arc::new(Resolved {
+            style,
+            from: None,
+            sprites: Vec::new(),
+            attribution: Vec::new(),
+            left_out: Vec::new(),
+            made: Mutex::new(Instant::now()),
+            retry: false,
+            waiting: false,
+        });
+        let f = frame(3.0, 1.0);
+        let view = f.extent(600, 400);
+        // Fetch both source levels before drawing, so cache stand-ins cannot hide a wrong choice.
+        for display in [1.0, 2.0] {
+            template::with_display_scale(display, || {
+                draw_layers(None, (0, 0), &view.padded(1.0, 0.0), &r, &f, Pass::Shapes, &mut Drawn::default());
+            });
+        }
+        cache::wait(Duration::from_secs(2));
+        let squares = template::covering(&view, 4);
+        assert!(squares.len() > 1);
+        template::with_display_scale(2.0, || {
+            let pictures = draw_some(&r, &squares, 256, f.m_per_px, f.ppp, 0.0);
+            for picture in pictures {
+                let picture = picture.unwrap();
+                assert!(!picture.pending);
+                let pixel = picture.image.pixel(128, 128).unwrap();
+                assert_eq!([pixel.red(), pixel.green(), pixel.blue()], [40, 40, 220], "helpers must keep the display's zoom 5");
+            }
+        });
+        for display in [1.0, 2.0, 1.0] {
+            template::with_display_scale(display, || {
+                let (mut pending, mut error) = (false, None);
+                let (items, _) = paced(Pace::Moving, || cover(&r, &f, &view, None, &mut pending, &mut error).unwrap());
+                assert!(!pending && error.is_none(), "{error:?}");
+                assert!(!items.is_empty());
+                let expected = if display == 2.0 { [40, 40, 220] } else { [220, 40, 40] };
+                for item in items {
+                    let Payload::Image(image) = item.payload.as_ref() else { panic!("a picture") };
+                    let pixel = image.pixel(image.width() / 2, image.height() / 2).unwrap();
+                    assert_eq!(
+                        [pixel.red(), pixel.green(), pixel.blue()],
+                        expected,
+                        "cached or standing-in picture has the wrong source detail"
+                    );
+                }
+            });
+        }
+    }
+
     #[test]
     fn pictures_draw_what_the_style_draws() {
         let _turn = crate::cache::turn();
@@ -1131,13 +1235,14 @@ mod tests {
         let f = frame(2.2, 1.0);
         drawn(&spec, &f, 1.0);
         let view = f.extent(300, 200);
-        let placed = || place(&spec, 1.0, &f, &view, &view, None).unwrap().tiles;
+        let placed = || place(&spec, 1.0, &f, &view, &view, None, &view).unwrap().tiles;
         let (a, b) = (placed(), placed());
         assert!(!a.is_empty());
         assert!(a.iter().zip(&b).all(|(a, b)| Arc::ptr_eq(&a.picture, &b.picture)), "the same pictures");
         // A step along keeps those still in view, and the labels come with them.
         let moved = Frame { left: f.left + 90.0 * f.m_per_px, ..f };
-        let p = place(&spec, 1.0, &moved, &moved.extent(300, 200), &moved.extent(300, 200), Some((300, 200))).unwrap();
+        let moved_view = moved.extent(300, 200);
+        let p = place(&spec, 1.0, &moved, &moved_view, &moved_view, Some((300, 200)), &moved_view).unwrap();
         assert!(p.tiles.iter().any(|t| a.iter().any(|o| Arc::ptr_eq(&o.picture, &t.picture))));
         assert_eq!(p.labels.len(), 1);
         // Wider than the world (the globe's mosaic) or a broken scale: drawn straight instead.

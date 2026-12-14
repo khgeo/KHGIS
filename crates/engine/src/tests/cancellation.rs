@@ -3,7 +3,10 @@ use super::*;
 use rustgis_analysis::control::Control;
 
 /// Runs the sample commands under first-check cancellation or successive injected cancellations.
-pub(super) fn long_commands(boundaries: bool) {
+/// Sharded across `shards` parallel test cases (`shard` in `0..shards`) so `cargo-nextest` can
+/// run the command sweeps across all CPU cores while still asserting full list completeness.
+pub(super) fn long_commands(boundaries: bool, shard: usize, shards: usize) {
+    assert!(shard < shards);
     // Removed however the test ends.
     struct Dir(std::path::PathBuf);
     impl Drop for Dir {
@@ -11,34 +14,47 @@ pub(super) fn long_commands(boundaries: bool) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
-    let dir = Dir(std::env::temp_dir().join(format!("rustgis-cancel-{boundaries}-{}", std::process::id())));
+    let dir = Dir(std::env::temp_dir().join(format!("rustgis-cancel-{boundaries}-{shard}-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     std::fs::create_dir_all(&dir.0).unwrap();
     let out = |f: &str| dir.0.join(f).display().to_string();
+    // Every shard must reach `run_case` in the exact same order so `idx % shards` partitions the
+    // cases cleanly without overlap or gaps; shard-gated special blocks must never call `run_case`
+    // or `read`.
+    let case = std::cell::Cell::new(0usize);
+    let run_case = |fixture: &Session, command: &str, p: &Value, kind: Kind| {
+        let idx = case.get();
+        case.set(idx + 1);
+        if idx % shards == shard {
+            exercise(fixture, command, p, kind, &dir.0, boundaries);
+        }
+    };
     // The reads made ahead that run here, checked at the end against every one there is
-    // (`reads::IN_BACKGROUND` and the table edits).
+    // (declared reads and table edits).
     let covered = std::cell::RefCell::new(std::collections::BTreeSet::new());
     let read = |fixture: &Session, command: &'static str, p: &Value| {
         covered.borrow_mut().insert(command);
-        exercise(fixture, command, p, Kind::Read, &dir.0, boundaries);
+        run_case(fixture, command, p, Kind::Read);
     };
     let mut s = world();
     if boundaries {
         // A few sample rows and simple shapes exercise the same commands without a world-sized
         // overlay on every retry. Fields, names and renderers remain those of the sample.
         for layer in &mut s.map_mut().layers {
-            layer.dataset.features.truncate(4);
-            for (i, feature) in layer.dataset.features.iter_mut().enumerate() {
-                use rustgis_data::{Coord, Geometry};
-                let x = 10.0 + i as f64 * 0.01;
-                let a = Coord::new(x, 45.0);
-                let b = Coord::new(x + 0.02, 45.03);
-                feature.geometry = feature.geometry.as_ref().map(|g| match g {
-                    Geometry::Point(_) => Geometry::Point(Coord::new(x, 45.005 + i as f64 * 0.005)),
-                    Geometry::Line(_) => Geometry::Line(vec![vec![a, b]]),
-                    _ => Geometry::Polygon(vec![vec![vec![a, Coord::new(b.x, a.y), b, Coord::new(a.x, b.y), a]]]),
-                });
-            }
+            layer.dataset.features.truncate_rows(4);
+            layer.dataset.features.edit_rows(|rows| {
+                for (i, feature) in rows.iter_mut().enumerate() {
+                    use rustgis_data::{Coord, Geometry};
+                    let x = 10.0 + i as f64 * 0.01;
+                    let a = Coord::new(x, 45.0);
+                    let b = Coord::new(x + 0.02, 45.03);
+                    feature.geometry = feature.geometry.as_ref().map(|g| match g {
+                        Geometry::Point(_) => Geometry::Point(Coord::new(x, 45.005 + i as f64 * 0.005)),
+                        Geometry::Line(_) => Geometry::Line(vec![vec![a, b]]),
+                        _ => Geometry::Polygon(vec![vec![vec![a, Coord::new(b.x, a.y), b, Coord::new(a.x, b.y), a]]]),
+                    });
+                }
+            });
             layer.touch_geometry();
         }
     }
@@ -65,6 +81,9 @@ pub(super) fn long_commands(boundaries: bool) {
     s.run("layer.addDataText", &json!({"fileName": "training.geojson", "text": training.to_string()})).unwrap();
     s.run("layout.new", &json!({"page": "a4", "orientation": "landscape", "template": "blank"})).unwrap();
     s.run("layout.addFrame", &json!({"x": 20, "y": 20, "w": 150, "h": 150})).unwrap();
+    // A sorted table and a chart read their layer's rows as the page is drawn (#3493).
+    s.run("layout.addElement", &json!({"kind": "table", "layer": "Cities", "sort": "pop_max"})).unwrap();
+    s.run("layout.addElement", &json!({"kind": "chart", "layer": "Cities", "field": "pop_max"})).unwrap();
     // A layer read from a Shapefile, edited, to publish.
     s.run("share.exportLayer", &json!({"layer": "Cities", "path": out("towns.shp")})).unwrap();
     s.run("layer.addData", &json!({"path": out("towns.shp"), "name": "towns"})).unwrap();
@@ -139,24 +158,31 @@ pub(super) fn long_commands(boundaries: bool) {
     fn listed<'a>(l: &[(&'a str, Value)]) -> std::collections::BTreeSet<&'a str> {
         l.iter().map(|(c, _)| *c).collect()
     }
-    let registered = crate::cmd::workflows::IN_BACKGROUND.iter().map(|(c, ..)| *c).collect::<std::collections::BTreeSet<_>>();
+    let registered = crate::cmd::all()
+        .into_iter()
+        .filter_map(|spec| matches!(spec.off_the_window, crate::OffTheWindow::Raster { .. }).then_some(spec.id))
+        .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(listed(&rasters), registered, "add a new background raster command here");
     for (command, p) in &rasters {
         // Embeddings and STAC bands read from the network beyond their first check. Keep the
         // first-check coverage, but never run their boundary sweep or retry against the network.
         if !boundaries || !(command.starts_with("embeddings.") || matches!(*command, "stac.addBands" | "stac.addIndex")) {
-            exercise(&s, command, p, Kind::Raster, &dir.0, boundaries);
+            run_case(&s, command, p, Kind::Raster);
         }
     }
 
     let exports = [
         ("data.convert", json!({"layer": "Cities", "format": "geojson", "path": out("converted.geojson")})),
         ("share.exportLayer", json!({"layer": "Cities", "path": out("cities.geojson")})),
+        // CSV is written to its staged file as it goes, as are KML and GPX.
+        ("share.exportLayer", json!({"layer": "Cities", "path": out("cities.csv")})),
         (
             "share.exportTable",
             json!({"table": "ranks", "path": out("ranks.csv"), "sort": [{"field": "score", "descending": true}], "limit": 1}),
         ),
         ("share.exportRaster", json!({"layer": dem, "path": out("dem.tif")})),
+        // Every band in one file, from a raster of several bands that isn't a colour one.
+        ("share.exportRaster", json!({"layer": "bands", "path": out("bands.tif"), "band": "all"})),
         ("share.exportMap", json!({"path": out("map.png"), "width": 64, "height": 48})),
         ("map.exportOrbit", json!({"path": out("orbit.zip"), "frames": 3, "width": 64, "height": 64, "dpi": 48})),
         ("map.exportBlock", json!({"path": out("block.glb"), "texture": 256})),
@@ -165,11 +191,26 @@ pub(super) fn long_commands(boundaries: bool) {
         ("source.publish", json!({"layer": "towns"})),
         ("offline.package", json!({"path": out("crew.rgisfield")})),
     ];
+    // Background exports that aren't run here, and why.
+    let exempt = [
+        ("share.analyzeGeoLens", "swept at every check against a GeoLens stand-in in geolens_publish: it needs a logged-in connection"),
+        (
+            "share.publishGeoLens",
+            "swept at every check against a GeoLens stand-in in geolens_publish: it needs a logged-in connection and a saved project",
+        ),
+    ];
+    for (command, why) in exempt {
+        assert!(!listed(&exports).contains(command), "{command} is run here: take it out of the exemptions ({why})");
+    }
     s.run("report.new", &json!({"layer": "Cities"})).unwrap();
     // A standalone table to export ranked and limited.
     s.run("layer.addDataText", &json!({"fileName": "ranks.csv", "text": "name,score\na,1\nb,3\n"})).unwrap();
-    let registered = crate::cmd::exports::IN_BACKGROUND.iter().map(|(c, ..)| *c).collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(listed(&exports), registered, "add a new background export here");
+    let registered = crate::cmd::all()
+        .into_iter()
+        .filter_map(|spec| matches!(spec.off_the_window, crate::OffTheWindow::Export { .. }).then_some(spec.id))
+        .collect::<std::collections::BTreeSet<_>>();
+    let known = listed(&exports).into_iter().chain(exempt.iter().map(|(c, _)| *c)).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(known, registered, "add a new background export here, or exempt it with the reason it isn't run");
     // Reuse the same origin and generation on every retry (each package's own identity is new, and
     // `comparable` blanks it). The open area includes a real streamed layer to exercise
     // cancellation during its source traversal as well as the write.
@@ -177,17 +218,36 @@ pub(super) fn long_commands(boundaries: bool) {
     field.run("layer.addData", &json!({"path": out("towns.shp"), "name": "Streamed towns", "stream": true})).unwrap();
     field.run("offline.package", &json!({"path": out("seed.rgisfield"), "name": "Crew", "extent": [9, 44, 11, 46]})).unwrap();
     field.run("offline.open", &json!({"name": "Crew"})).unwrap();
+    // The raster of several bands an every-band export writes, on a copy so the other exports
+    // don't draw it.
+    let mut bands = session(&s);
+    bands.run("layer.addDataBytes", &json!({"fileName": "bands.tif", "data": tiny_bands()})).unwrap();
     for (command, p) in &exports {
         // A block's model needs a block on the DEM, which the other exports don't draw.
         let block = *command == "map.exportBlock";
         if block {
             s.run("map.terrain", &json!({"layer": dem, "block": {}})).unwrap();
         }
-        let input = if *command == "offline.package" { &field } else { &s };
-        exercise(input, command, p, Kind::Export, &dir.0, boundaries);
+        let input = if *command == "offline.package" {
+            &field
+        } else if p["band"] == "all" {
+            &bands
+        } else {
+            &s
+        };
+        run_case(input, command, p, Kind::Export);
         if block {
             s.run("map.terrain", &json!({"off": true})).unwrap();
         }
+    }
+
+    // Exercise the source scan and each streamed writer with a small linked layer.
+    let mut linked = session(&s);
+    let path = out("linked.shp");
+    linked.run("share.exportLayer", &json!({"layer": "Squares", "path": path})).unwrap();
+    linked.run("layer.addData", &json!({"path": path, "name": "Linked squares", "stream": true})).unwrap();
+    for file in ["streamed.shp", "streamed.kml", "streamed.kmz", "streamed.gpx"] {
+        run_case(&linked, "share.exportLayer", &json!({"layer": "Linked squares", "path": out(file)}), Kind::Export);
     }
 
     // Opening a field package from home keeps the rows it gave on a read of its own
@@ -217,6 +277,8 @@ pub(super) fn long_commands(boundaries: bool) {
     // so it keeps first-check coverage.
     if !boundaries {
         covered.borrow_mut().insert("edit.previewShapeConversion");
+    }
+    if !boundaries && shard == 0 {
         let mut shapes = Session::new(Project::default());
         let id = shapes.map_mut().add_dataset(rustgis_data::Dataset::new("Conversion", rustgis_data::GeometryType::Polygon, vec![]));
         shapes.active_layer = Some(id);
@@ -229,26 +291,154 @@ pub(super) fn long_commands(boundaries: bool) {
         assert!(control.looked() > 0, "edit.previewShapeConversion never looks at Cancel");
         assert!(contents(&shapes.project) == before, "edit.previewShapeConversion changed the project after Cancel");
     }
+    // A vector area read by address (`layer.addUrl` with a box) grows with the features in the
+    // box. It is no read-ahead: the desktop reads it as a download, whose Cancel stops it, and
+    // the command line waits for it here under the caller's progress. Network-bound, so it keeps
+    // first-check coverage only.
+    if !boundaries && shard == 0 {
+        use rustgis_data::{Coord, Dataset, Geometry, GeometryType};
+        let mut rows = Dataset::new("points", GeometryType::Point, Vec::new());
+        rows.push(Some(Geometry::Point(Coord::new(1.0, 1.0))), Vec::new());
+        let (base, _) = serve_ranges(rustgis_data::source::fgb::write(&rows).unwrap());
+        let mut area = Session::new(Project::default());
+        let before = contents(&area.project);
+        let control = Control::cancelled_at_look(1);
+        let result = {
+            let _progress = rustgis_data::progress::install(Some(control.clone()));
+            area.run("layer.addUrl", &json!({"url": format!("{base}/points.fgb"), "bbox": [0, 0, 2, 2], "name": "Area"}))
+        };
+        assert!(result.as_ref().is_err_and(|e| e.contains("cancelled")), "a vector area read ran on after Cancel: {result:?}");
+        assert!(control.looked() > 0, "a vector area read never looks at Cancel");
+        assert!(contents(&area.project) == before, "a vector area read changed the project after Cancel");
+    }
     // A Shapefile and a GeoJSON file read in place are opened on the same queue: the Shapefile's
     // records indexed, the GeoJSON file's features found, Cancel looked at as they go (#2446).
     for file in ["in-place.shp", "in-place.geojson"] {
         s.run("share.exportLayer", &json!({"layer": "Cities", "path": out(file)})).unwrap();
         read(&s, "layer.addData", &json!({"path": out(file), "stream": true}));
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let path = out("tiled.tif");
+        std::fs::write(&path, rustgis_data::raster::cog::example(32, 16)).unwrap();
+        crate::cmd::raster::HELD_WHOLE.with(|limit| {
+            let before = limit.replace(Some(1));
+            read(&s, "layer.addData", &json!({"path": path}));
+            limit.set(before);
+        });
+    }
+    {
+        use base64::Engine;
+        let cloud = super::las_bytes(&[(1000.0, 1500.0, 300.0, 2)]);
+        let path = out("survey.las");
+        std::fs::write(&path, &cloud).unwrap();
+        read(&s, "layer.addData", &json!({"path": path, "crs": "EPSG:3857"}));
+        let data = base64::engine::general_purpose::STANDARD.encode(cloud);
+        read(&s, "layer.addDataBytes", &json!({"fileName": "survey.las", "data": data, "crs": "EPSG:3857"}));
+    }
+    // An ASCII grid's text, read ahead as its bytes are.
+    read(
+        &s,
+        "layer.addDataText",
+        &json!({"fileName": "grid.asc", "text": "ncols 2\nnrows 1\nxllcorner 500000\nyllcorner 4500000\ncellsize 10\n1 2\n", "crs": "EPSG:32630"}),
+    );
     // Past the first few thousand features, the GeoJSON scan looks at Cancel again.
     let many: Vec<Value> = (0..4097)
         .map(|i| json!({"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [10.0 + f64::from(i) * 1e-4, 45.0]}}))
         .collect();
     std::fs::write(out("many.geojson"), json!({"type": "FeatureCollection", "features": many}).to_string()).unwrap();
     read(&s, "layer.addData", &json!({"path": out("many.geojson"), "stream": true}));
+    // A QGIS style beside a file is read after it on the same read, its checks part of the read's
+    // (#882 piece 15): a Cancel at any of them lands neither the layer nor its style.
+    s.run("share.exportLayer", &json!({"layer": "Cities", "path": out("styled.geojson")})).unwrap();
+    std::fs::write(out("styled.qml"), r#"<qgis version="3.40.0"><layerOpacity>0.4</layerOpacity></qgis>"#).unwrap();
+    read(&s, "layer.addData", &json!({"path": out("styled.geojson")}));
+    // Creating a class column also visits every feature, on the same field-edit worker.
+    {
+        let mut classes = Session::new(Project::default());
+        // The shared harness renames Cities to seed Undo/Redo before each cancellation.
+        let mut data = rustgis_data::Dataset::new("Cities", rustgis_data::GeometryType::Polygon, vec![]);
+        for _ in 0..3 {
+            data.push(None, vec![]);
+        }
+        let layer = classes.map_mut().add_dataset(data);
+        classes.active_layer = Some(layer);
+        read(&classes, "edit.addField", &json!({"layer":layer,"name":"class","type":"text"}));
+    }
     // Original TIFF headers share the read queue and both cancellation sweeps.
     read(&s, "raster.imageGrid", &json!({"layer": dem}));
+    {
+        let mut point = Session::new(s.project.clone());
+        let id = point.map().layers.iter().find(|l| l.name == dem).unwrap().id;
+        let layer = point.map_mut().layer_mut(id).unwrap();
+        let raster = layer.raster.as_mut().unwrap();
+        raster.in_place = true;
+        raster.path = Some(out("tile.tif"));
+        let r = raster.data.as_ref().unwrap();
+        let at = r.crs.transformer().unwrap().to_lonlat(r.transform.to_world(0.5, 0.5)).unwrap();
+        read(&point, "identify", &json!({"lon": at.x, "lat": at.y, "mode": "visible"}));
+        read(&point, "raster.spectral", &json!({"layer":id,"points":[[at.x,at.y],[at.x,at.y]]}));
+        read(&point, "raster.spectral", &json!({"layer":id,"zone":"Squares"}));
+        let surface = point.map().layer(id).unwrap().name.clone();
+        point.map_mut().editing.settings.elevation = rustgis_map::design::Elevation::Surface(surface);
+        let target = point.map_mut().add_dataset(rustgis_data::Dataset::new("Surface points", rustgis_data::GeometryType::Point, vec![]));
+        let geometry = json!({"type":"Point","coordinates":[at.x,at.y]});
+        read(&point, "edit.addFeature", &json!({"layer":target,"geometry":geometry}));
+        read(&point, "edit.addPoint", &json!({"layer":target,"x":at.x,"y":at.y}));
+        let text = json!({"type":"FeatureCollection","features":[{"type":"Feature","geometry":geometry,"properties":{}}]}).to_string();
+        read(&point, "edit.paste", &json!({"layer":target,"text":text}));
+        let lines = point.map_mut().add_dataset(rustgis_data::Dataset::new("Surface lines", rustgis_data::GeometryType::Polyline, vec![]));
+        read(&point, "edit.traverse", &json!({"layer":lines,"start":[at.x,at.y],"legs":[{"distance":1.,"bearing":90.}]}));
+        let polygons =
+            point.map_mut().add_dataset(rustgis_data::Dataset::new("Surface polygons", rustgis_data::GeometryType::Polygon, vec![]));
+        let merc = rustgis_geom::lonlat_to_merc(at);
+        read(&point, "edit.addBox", &json!({"layer":polygons,"box":{"center":[merc.x,-merc.y],"width":1.,"height":1.,"angle":0.}}));
+        read(&point, "edit.addCircle", &json!({"layer":polygons,"circle":{"center":[merc.x,-merc.y],"radius":1.}}));
+    }
     // A PDF's page is read on the same queue: the file, then its drawing, Cancel looked at between
     // (#2336).
-    s.run("layout.new", &json!({"page": "a4", "template": "map"})).unwrap();
+    // A small page: the sweep draws, measures and compares all its pixels at each check. At 50 mm it
+    // looks at Cancel as often as an A4 page does (32 times); at 25 mm, only 18.
+    s.run("layout.new", &json!({"width": 50, "height": 50, "template": "map"})).unwrap();
     s.run("layout.export", &json!({"path": out("page.pdf"), "dpi": 36, "allPages": false})).unwrap();
     read(&s, "layer.addData", &json!({"path": out("page.pdf")}));
+    // A Parquet table's contents, decoded and read whole ahead (#3539).
+    {
+        use base64::Engine;
+        let mut table = rustgis_data::Dataset::new(
+            "t",
+            rustgis_data::GeometryType::None,
+            vec![rustgis_data::Field::new("n", rustgis_data::FieldType::Integer)],
+        );
+        for i in 0..64 {
+            table.features.push_row(rustgis_data::Feature { id: i + 1, geometry: None, attrs: vec![rustgis_data::Value::Int(i as i64)] });
+        }
+        let data = base64::engine::general_purpose::STANDARD.encode(rustgis_data::source::parquet::write(&table).unwrap());
+        read(&s, "layer.addDataBytes", &json!({"fileName": "t.parquet", "data": data}));
+    }
     read(&s, "table.statistics", &json!({"layer": "Cities", "field": "pop_max"}));
+    // Zooming to a layer read in place from a database with a definition query asks it for the
+    // extent of the features it shows (#4301).
+    {
+        let mut zoom = Session::new(s.project.clone());
+        let id = super::shown::sites_in_place(&mut zoom, "in place", true);
+        // A zoom of the view adds no Undo step, so the view is already where it goes: zoomed
+        // there by one query, then given another of the same matches, which is measured again.
+        let query = |zoom: &mut Session, text: &str| zoom.run("layer.definitionQuery", &json!({"layer": id, "where": text})).unwrap();
+        for (command, p) in [("layer.zoomTo", json!({"layer": id})), ("map.zoomFull", json!({}))] {
+            query(&mut zoom, "site >= 0");
+            zoom.run(command, &p).unwrap();
+            query(&mut zoom, "site >= -1");
+            read(&zoom, command, &p);
+        }
+        zoom.run("layout.new", &json!({"width": 50, "height": 50, "template": "map"})).unwrap();
+        read(&zoom, "layout.frameZoom", &json!({"to": "layer", "layer": id}));
+    }
+    read(&s, "info.chart", &json!({"layer": "Cities", "form": "scatter", "x": "pop_max", "y": "pop_max", "scope": "view"}));
+    // Scoped to the view, so it marks its rows (with progress) before it tallies them.
+    read(&s, "info.chart", &json!({"layer": "Cities", "group": "adm0name", "statistic": "sum", "field": "pop_max", "scope": "view"}));
+    // The whole layer, with no rows to mark: it looks at Cancel as it tallies them.
+    read(&s, "info.chart", &json!({"layer": "Cities", "group": "adm0name"}));
     read(&s, "data.similar", &json!({"layer": "Cities", "row": 0, "fields": ["pop_max"], "count": 2}));
     // The topology worker evaluates the primary query before its geometric check.
     {
@@ -263,7 +453,7 @@ pub(super) fn long_commands(boundaries: bool) {
     // A Zarr point series is read on a thread of its own by the Time Series pane (#2282). It isn't
     // one of the queues above (it has no read-ahead), so it is run here: a local store, swept at
     // each of its checks in the boundary mode. It changes nothing in the project.
-    {
+    if shard == 1 % shards {
         // A store per mode: both run in one test process, and each removes its store when done.
         let (store, path) = zarr_store_over_time(if boundaries { "cancel-series-boundaries" } else { "cancel-series-first" });
         let p = json!({"path": path, "variable": "t", "lon": 1.0, "lat": 30.0});
@@ -296,6 +486,8 @@ pub(super) fn long_commands(boundaries: bool) {
     // Automatic size bounds scan the numeric field on that queue too.
     s.run("layer.symbology", &json!({"layer": "Cities", "type": "unique", "field": "name"})).unwrap();
     read(&s, "layer.sizeBy", &json!({"layer": "Cities", "field": "pop_max"}));
+    // Selecting by radius measures the drawn features of every selectable layer on that queue too.
+    read(&s, "select.byRadius", &json!({"lon": 10.0, "lat": 45.0, "radius": 100_000}));
     // A QGIS style's raster image marker: the image is read on that queue, Cancel looked at before it
     // (the style file's one read and its XML's one parse don't look; #2620).
     image::RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 30])).save(out("pin.png")).unwrap();
@@ -314,7 +506,9 @@ pub(super) fn long_commands(boundaries: bool) {
         <layer-tree-layer id="Place" checked="Qt::Checked"/><layer-tree-layer id="Table" checked="Qt::Checked"/></layer-tree-group><projectlayers>
         <maplayer type="vector"><id>Place</id><datasource>./place.geojson</datasource><layername>Place</layername><provider>ogr</provider></maplayer>
         <maplayer type="vector"><id>Table</id><datasource>file:./place.csv?type=csv&amp;xField=x&amp;yField=y</datasource><layername>Table</layername><provider>delimitedtext</provider></maplayer>
-        </projectlayers></qgis>"#;
+        </projectlayers>
+        <Layouts><Layout name="Sheet"><PageCollection><LayoutItem type="65638" position="0,0,mm" size="210,297,mm"/></PageCollection>
+        <LayoutItem type="65641" labelText="Sheet" position="10,10,mm" size="100,10,mm"/></Layout></Layouts></qgis>"#;
     std::fs::write(out("import.qgs"), project).unwrap();
     read(&s, "project.importQgis", &json!({"path": out("import.qgs")}));
 
@@ -327,8 +521,13 @@ pub(super) fn long_commands(boundaries: bool) {
         ("edit.deleteField", json!({"table": "calc", "field": "day"})),
         ("edit.convertField", json!({"table": "calc", "field": "day", "type": "date", "format": "%m/%d/%Y"})),
         ("edit.calculateField", json!({"table": "calc", "field": "n", "expression": "n * 2"})),
+        ("edit.delete", json!({"table": "calc", "rows": [0]})),
     ];
-    assert_eq!(listed(&edits), crate::cmd::edit::TABLE_EDITS.iter().map(|(id, ..)| *id).collect(), "add a new table worker here");
+    let table_edits = crate::cmd::all()
+        .into_iter()
+        .filter_map(|spec| matches!(spec.off_the_window, crate::OffTheWindow::TableEdit { .. }).then_some(spec.id))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(listed(&edits), table_edits, "add a new table worker here");
     for (command, p) in edits {
         read(&s, command, &p);
         let script = json!({"script": format!("{command} {p}")});
@@ -386,7 +585,10 @@ pub(super) fn long_commands(boundaries: bool) {
         ("kriging", json!({"input": "Cities", "field": "pop_max", "pixelSize": if boundaries { 0.01 } else { 1.0 }})),
         ("tabulateArea", json!({"raster": dem, "zones": "Countries"})),
         ("checkDem", json!({"input": dem})),
+        ("flowpathCharacteristics", json!({"flowpath": "Rivers", "input": dem, "basins": "Countries"})),
         ("textureShading", json!({"input": dem})),
+        ("contour", json!({"input": dem, "interval": 20})),
+        ("contour", json!({"input": dem, "interval": 20, "outputType": "Polygons"})),
         ("tabulateIntersection", json!({"zones": "Countries", "classes": "Squares", "includeEmptyZones": true})),
         ("serviceArea", json!({"network": "Rivers", "facilities": "Cities", "breaks": "50", "snapDistance": 100000})),
         ("odCostMatrix", json!({"network": "Rivers", "origins": "Cities", "destinations": "Cities", "count": 1, "snapDistance": 100000})),
@@ -400,9 +602,10 @@ pub(super) fn long_commands(boundaries: bool) {
         ("featureEnvelopeToPolygon", json!({"input": "Countries"})),
         ("splitLineAtVertices", json!({"input": "Rivers"})),
         ("unsplitLine", json!({"input": "Rivers"})),
+        ("exportFeatures", json!({"input": "Cities", "where": "pop_max > 0"})),
     ];
     for (tool, params) in &tools {
-        exercise(&s, tool, params, Kind::Tool, &dir.0, boundaries);
+        run_case(&s, tool, params, Kind::Tool);
     }
 
     // A layer read in place, loaded whole, converted to annotation and reloaded; one read whole
@@ -410,6 +613,8 @@ pub(super) fn long_commands(boundaries: bool) {
     s.run("layer.addData", &json!({"path": out("towns.shp"), "name": "towns in place", "stream": true})).unwrap();
     read(&s, "layer.loadAll", &json!({"layer": "towns in place"}));
     read(&s, "labels.convert", &json!({"layer": "towns in place"}));
+    // The same on a layer held in memory: its labels are placed on the thread too.
+    read(&s, "labels.convert", &json!({"layer": "Cities"}));
     read(&s, "layer.reloadData", &json!({"layer": "towns in place"}));
     read(&s, "source.syncState", &json!({"layer": "towns"}));
     let graph = json!({"nodes": [
@@ -441,21 +646,24 @@ pub(super) fn long_commands(boundaries: bool) {
     read(&s, "map.repairTiles", &json!({"index": 0, "path": out("moved.pmtiles")}));
 
     // Reads made ahead that aren't run here, and why.
-    let exempt: [(&str, &str); 0] = [];
+    let exempt = [(
+        "layer.addDatabase",
+        "it reads a PostGIS server, which CI doesn't run; its probe looks at Cancel between tables (postgis_live tests in rustgis-engine)",
+    )];
     let covered = covered.into_inner();
     for (command, why) in exempt {
         assert!(!covered.contains(command), "{command} is run here: take it out of the exemptions ({why})");
     }
-    let registered = crate::cmd::reads::IN_BACKGROUND
-        .iter()
-        .map(|(c, _)| *c)
-        .chain(crate::cmd::edit::TABLE_EDITS.iter().map(|(c, ..)| *c))
+    let registered = crate::cmd::all()
+        .into_iter()
+        .filter_map(|spec| spec.off_the_window.read().is_some().then_some(spec.id))
+        .chain(table_edits)
         .collect::<std::collections::BTreeSet<_>>();
     let known = covered.iter().copied().chain(exempt.iter().map(|(c, _)| *c)).collect::<std::collections::BTreeSet<_>>();
     // The boundary sweep leaves out the reads that keep first-check coverage only, so the first-check
     // run is the one that must reach every read.
     if !boundaries {
-        assert_eq!(known, registered, "a command read ahead (reads::IN_BACKGROUND) is run here, or exempted with the reason it isn't");
+        assert_eq!(known, registered, "a declared read-ahead command is run here, or exempted with the reason it isn't");
     }
 }
 
@@ -514,18 +722,11 @@ impl Kind {
 /// bits retain NaNs and signed zero. Include streamed rows omitted by project serialization;
 /// normalize GP record timestamps/durations and geometry cache generations, which naturally
 /// differ on a successful retry or Undo/Redo. All features, pixels and layer settings remain.
-pub(super) fn contents(project: &Project) -> Value {
-    let pixels: Vec<_> = project
-        .maps
-        .iter()
-        .flat_map(|m| &m.layers)
-        .map(|l| {
-            l.raster
-                .as_ref()
-                .and_then(|r| r.data.as_ref())
-                .map(|r| r.bands.iter().map(|b| b.data.iter().map(|v| v.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>())
-        })
-        .collect();
+pub(super) fn contents(project: &Project) -> Contents {
+    // Kept as they are and compared as bits (see `Pixels`), not as a JSON number each: the sweep
+    // takes these several times at each check, and a raster's numbers were most of its time.
+    let pixels: Vec<_> =
+        project.maps.iter().flat_map(|m| &m.layers).map(|l| l.raster.as_ref().and_then(|r| r.data.clone()).map(Pixels)).collect();
     let windows: Vec<_> =
         project.maps.iter().flat_map(|m| &m.layers).map(|l| l.dataset.windowed.then(|| json!(&l.dataset.features))).collect();
     let mut saved = serde_json::to_value(project).unwrap();
@@ -538,17 +739,37 @@ pub(super) fn contents(project: &Project) -> Value {
         record["at"] = json!(0);
         record["millis"] = json!(0);
     }
-    json!({"project": saved, "pixels": pixels, "windows": windows})
+    Contents { project: saved, pixels, windows }
+}
+
+/// What [`contents`] compares.
+#[derive(PartialEq)]
+pub(super) struct Contents {
+    project: Value,
+    pixels: Vec<Option<Pixels>>,
+    windows: Vec<Option<Value>>,
+}
+
+/// A raster's pixels as they were: the same when shared (a change copies them first) or equal bit
+/// for bit, NaNs and signed zeros told apart.
+pub(super) struct Pixels(std::sync::Arc<rustgis_data::raster::Raster>);
+
+impl PartialEq for Pixels {
+    fn eq(&self, other: &Pixels) -> bool {
+        let bits = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+            || (self.0.bands.len() == other.0.bands.len() && self.0.bands.iter().zip(&other.0.bands).all(|(a, b)| bits(&a.data, &b.data)))
+    }
 }
 
 /// Includes both history branches' contents, labels, actors and state identities, so a cancelled
 /// command cannot leave a hidden undo entry or discard Redo while appearing to preserve the map.
-fn history(s: &Session) -> Value {
-    let steps =
-        |steps: &[crate::Step]| steps.iter().map(|step| json!([contents(&step.0), step.1, step.2, step.3, step.4])).collect::<Vec<_>>();
-    json!([
-        steps(&s.undo),
-        steps(&s.redo),
+fn history(s: &Session) -> (Vec<Contents>, Vec<Contents>, Value) {
+    let contents_of = |steps: &[crate::Step]| steps.iter().map(|step| contents(&step.0)).collect::<Vec<_>>();
+    let rest = |steps: &[crate::Step]| steps.iter().map(|step| json!([step.1, step.2, step.3, step.4])).collect::<Vec<_>>();
+    let state = json!([
+        rest(&s.undo),
+        rest(&s.redo),
         s.state(),
         s.dirty(),
         s.active_layer,
@@ -556,12 +777,23 @@ fn history(s: &Session) -> Value {
         s.pending.len(),
         s.plugin_runs.len(),
         s.raster_runs.len()
-    ])
+    ]);
+    (contents_of(&s.undo), contents_of(&s.redo), state)
 }
 
 /// A fresh session with meaningful Undo and Redo, on the same fixture, for each boundary.
 fn session(fixture: &Session) -> Session {
     let mut s = Session::new(fixture.project.clone());
+    // restore recreates the same fixture bytes with new file identities between runs. Refresh
+    // only at this fresh-session boundary, never before the immediate retry after Cancel.
+    for layer in &mut s.map_mut().layers {
+        if let Some(raster) = layer.raster.as_mut().filter(|r| r.in_place)
+            && let (Some(path), Some(data)) = (&raster.path, &mut raster.data)
+            && let Some(revision) = rustgis_data::raster::FileRevision::of(std::path::Path::new(path))
+        {
+            std::sync::Arc::make_mut(data).set_embedded_source_revision(revision);
+        }
+    }
     s.active_layout = fixture.active_layout;
     s.active_layer = fixture.active_layer;
     for name in ["Cities before", "Cities", "Cities redo"] {
@@ -726,12 +958,12 @@ fn exercise(fixture: &Session, command: &str, p: &Value, kind: Kind, dir: &std::
         assert!(s.undo(), "{what}: lost Undo");
         if added_step {
             // Table ids are never reused: undo keeps the counter, which only grows
-            // (`table_remove_takes_a_standalone_table_out_of_the_project` in tests.rs). Checked so,
-            // then set back, so only the counter is excused.
+            // (`table_remove_takes_a_standalone_table_out_of_the_project` in `tests/engine_part1`).
+            // Checked so, then set back, so only the counter is excused.
             let mut undone = contents(&s.project);
-            let id = |v: &Value| v["project"]["next_table_id"].as_u64();
+            let id = |v: &Contents| v.project["next_table_id"].as_u64();
             assert!(id(&undone) >= id(&before), "{what}: undo lowered next_table_id");
-            undone["project"]["next_table_id"] = before["project"]["next_table_id"].clone();
+            undone.project["next_table_id"] = before.project["next_table_id"].clone();
             assert!(undone == before, "{what}: undo didn't restore the map");
             assert!(!s.dirty(), "{what}: undo didn't return to the saved state");
         }
@@ -771,4 +1003,83 @@ fn tiny_raster(scene: bool) -> String {
     )
     .unwrap();
     base64::engine::general_purpose::STANDARD.encode(geotiff::write(&raster, 0).unwrap())
+}
+
+/// Three bands of 8 by 8 cells that aren't colours, as a GeoTIFF in base64: an every-band
+/// export writes them all.
+fn tiny_bands() -> String {
+    use base64::Engine;
+    use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster, geotiff};
+    let gt = GeoTransform { origin_x: 10.0, origin_y: 45.04, pixel_width: 0.005, pixel_height: -0.005 };
+    let bands = (0..3).map(|b| (0..64).map(|i| (i * 3 + b * 100) as f32).collect()).collect();
+    let raster = Raster::new("bands", 8, 8, bands, gt, Crs::LonLat, None, ColorHint::Gray, "Float32").unwrap();
+    base64::engine::general_purpose::STANDARD.encode(geotiff::write_all(&raster).unwrap())
+}
+
+/// A public synchronous command is a transaction even when Cancel arrives after several rows.
+#[test]
+fn synchronous_add_field_mid_loop_cancel_restores_rows_fields_and_history() {
+    use rustgis_data::{Dataset, Field, FieldType, GeometryType, Value as Cell, progress};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
+    struct CancelAfter(AtomicU64);
+    impl progress::Probe for CancelAfter {
+        fn cancelled(&self) -> bool {
+            self.0.load(Ordering::Relaxed) >= 5
+        }
+        fn begin(&self, _: u64) {
+            self.0.store(0, Ordering::Relaxed);
+        }
+        fn advance(&self, n: u64) {
+            self.0.fetch_add(n, Ordering::Relaxed);
+        }
+    }
+    for table in [false, true] {
+        let mut ds = Dataset::new("Rows", GeometryType::Polygon, vec![Field::new("name", FieldType::Text)]);
+        for i in 0..20 {
+            ds.push(None, vec![Cell::Text(format!("row{i}"))]);
+        }
+        let before = ds.clone();
+        let mut s = Session::new(Project::default());
+        let (id, p) = if table {
+            let id = s.project.add_table(ds);
+            (id, json!({"table":id,"name":"class","type":"text"}))
+        } else {
+            let id = s.map_mut().add_dataset(ds);
+            s.active_layer = Some(id);
+            (id, json!({"layer":id,"name":"class","type":"text"}))
+        };
+        let mut seed = p.clone();
+        seed["name"] = json!("temporary");
+        s.run("edit.addField", &seed).unwrap();
+        s.run("edit.undo", &json!({})).unwrap();
+        let depth = s.undo_depth();
+        let redo = s.redo_labels().collect::<Vec<_>>();
+        assert!(!redo.is_empty());
+        for shared in [false, true] {
+            let probe = Arc::new(CancelAfter(AtomicU64::new(0)));
+            let guard = progress::install(Some(probe.clone()));
+            let error = if shared {
+                let op = s.authorize("edit.addField", &p).unwrap();
+                s.invoke(op, crate::policy::Txn::Shared)
+            } else {
+                s.run("edit.addField", &p)
+            }
+            .unwrap_err();
+            drop(guard);
+            assert!(error.contains("cancelled"), "{error}");
+            assert_eq!(probe.0.load(Ordering::Relaxed), 5, "cancellation happened after several row writes");
+            let after = if table { &s.project.table(id).unwrap().dataset } else { &s.map().layer(id).unwrap().dataset };
+            assert_eq!(after.fields, before.fields);
+            assert_eq!(after.features.to_vec(), before.features.to_vec());
+            assert_eq!(s.undo_depth(), depth);
+            assert_eq!(s.redo_labels().collect::<Vec<_>>(), redo);
+        }
+        s.run("edit.addField", &p).unwrap();
+        let after = if table { &s.project.table(id).unwrap().dataset } else { &s.map().layer(id).unwrap().dataset };
+        assert_eq!(after.fields.len(), 2);
+        assert!(after.features.rows().all(|row| row.values().len() == 2 && row.value(1).is_null()));
+    }
 }

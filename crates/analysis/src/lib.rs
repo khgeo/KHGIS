@@ -22,6 +22,7 @@ pub mod dggs;
 pub mod geodesic;
 pub mod georef;
 mod join;
+mod knn;
 pub mod kriging;
 mod merge;
 pub mod network;
@@ -35,7 +36,6 @@ pub mod selection;
 pub mod siteplan;
 pub mod sketch_edit;
 mod stats;
-pub mod texture;
 pub mod tissot;
 mod tools;
 pub mod topology;
@@ -51,9 +51,9 @@ pub use density::{
 pub use parallel::scratch_budget;
 pub use parameters::StatisticList;
 pub use tools::{
-    PLAUSIBLE_ELEVATION, SimplifyNotes, TOOLS, find_field_case_insensitive, holds_coordinates, in_its_units, layer_raster_crs,
-    max_buffer_bytes, min_pad, param_applies, past_pole, points_from, points_in, projected_crs, raster_crs, raster_crs_in,
-    simplify_geometry, zonal_bands,
+    DEGREES_HOLD, PLAUSIBLE_ELEVATION, SimplifyNotes, TOOLS, beyond_degrees, find_field_case_insensitive, holds_coordinates, in_its_units,
+    layer_raster_crs, max_buffer_bytes, min_pad, param_applies, past_pole, points_from, points_held_in_degrees, points_in, projected_crs,
+    raster_crs, raster_crs_in, simplify_geometry, zonal_bands,
 };
 
 use rustgis_data::Dataset;
@@ -179,6 +179,10 @@ pub struct RasterInput<'a> {
     pub path: Option<&'a str>,
     /// The file's name and bytes, when it is embedded in the project.
     pub embedded: Option<(&'a str, &'a [u8])>,
+    /// When true, `raster` holds only header metadata for coordinate checks (a preview whose
+    /// overview has not loaded): staging must pass `path` on disk and refuse if missing rather
+    /// than serializing the placeholder grid.
+    pub header_only: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -213,12 +217,28 @@ pub trait Inputs {
     fn table(&self, _id: u32) -> Option<&Dataset> {
         None
     }
+    /// The rows selected in a standalone table given by its id ([`Inputs::table`]). Empty means every row.
+    fn table_selection(&self, _id: u32) -> &[usize] {
+        &[]
+    }
     /// The rows of a layer a tool reads: its selection, and the features its definition query
     /// keeps. Empty means every row.
     fn selection(&self, layer: &str) -> &[usize];
     /// A raster layer by name.
     fn raster(&self, _layer: &str) -> Option<RasterInput<'_>> {
         None
+    }
+    /// Whether `layer` names a raster layer, its pixels read or not: a tool that reads features
+    /// or rows refuses it rather than read it as a table with no rows (#4242).
+    fn is_raster(&self, _layer: &str) -> bool {
+        false
+    }
+    /// A vector layer by name as it is held, in its own system ([`Dataset::coord_crs`]), all of
+    /// its features, for what is measured of it whole: an interpolation's `extent` naming it
+    /// (#4071). Not for reading its rows, which [`Inputs::dataset`] gives in the run's system.
+    /// `Some(Err)` says why a layer can't be given whole. By default, [`Inputs::dataset`]'s.
+    fn own_dataset(&self, layer: &str) -> Option<Result<&Dataset, String>> {
+        self.dataset(layer).map(Ok)
     }
     /// The active map's flat projection, for tools that show what it does to the Earth (Tissot's
     /// indicatrix): its name. `None` when there's no map or it is a globe.
@@ -922,7 +942,7 @@ fn pole_loop_note(spec: &ToolSpec, inputs: &dyn Inputs, p: &Value, read: impl Fn
                 Box::new(rows.into_iter())
             }
         };
-        let geometries = rows.take_while(|_| control::check().is_ok()).filter_map(|r| ds.features.get(r).and_then(|f| f.geometry.as_ref()));
+        let geometries = rows.take_while(|_| control::check().is_ok()).filter_map(|r| ds.features.geometry(r));
         let (r, f) = rustgis_data::pole_loop_count(geometries);
         if r > 0 {
             layers.push(ds.name.as_str());
@@ -979,7 +999,7 @@ pub fn validate_latitudes(ds: &rustgis_data::Dataset, rows: impl IntoIterator<It
         .into_iter()
         .filter(|&row| {
             let mut invalid = false;
-            if let Some(g) = ds.features.get(row).and_then(|f| f.geometry.as_ref()) {
+            if let Some(g) = ds.features.geometry(row) {
                 g.for_each_coord(|c| invalid |= c.y.abs() > 90.0);
             }
             invalid

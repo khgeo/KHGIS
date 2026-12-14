@@ -454,14 +454,25 @@ pub fn wgs84_direct(c: Coord, azimuth_deg: f64, dist_m: f64) -> (Coord, f64) {
 /// The distance (metres) between two nearby lon/lat points on the WGS 84 ellipsoid, for the many
 /// short steps of a long line (a route's): from the ellipsoid's radii of curvature along and across
 /// the meridian at the two points' mean latitude, within a millionth of [`wgs84_distance_m`] for a
-/// step of up to 0.05° in latitude and in longitude below 89°, and [`wgs84_distance_m`] itself for
+/// step of up to 0.05° in latitude and in longitude at or below 89°, and [`wgs84_distance_m`] itself for
 /// any other. It costs a few operations, where a geodesic solve costs about 20 times a haversine.
 /// NaN for a coordinate that isn't finite.
 pub fn wgs84_step_m(a: Coord, b: Coord) -> f64 {
     if !a.is_finite() || !b.is_finite() {
         return f64::NAN;
     }
-    let (dlat, dlon) = (b.y - a.y, wrap_lon(b.x - a.x));
+    // Across ±180° the eastern point is moved a turn before subtracting, so a tiny step keeps its
+    // length (`wrap_lon` of the rounded difference would round it to 180°'s precision); only
+    // longitudes further out than one turn are wrapped.
+    let dx = b.x - a.x;
+    let dlon = if dx > 180.0 {
+        (b.x - 360.0) - a.x
+    } else if dx < -180.0 {
+        (b.x + 360.0) - a.x
+    } else {
+        dx
+    };
+    let (dlat, dlon) = (b.y - a.y, if dlon.abs() > 180.0 { wrap_lon(dlon) } else { dlon });
     if dlat.abs() > 0.05 || dlon.abs() > 0.05 || a.y.abs().max(b.y.abs()) > 89.0 {
         return wgs84_distance_m(a, b);
     }
@@ -482,6 +493,13 @@ pub fn wgs84_length_m(pts: &[Coord]) -> f64 {
             _ => 0.0,
         })
         .sum()
+}
+
+/// Whether a box in longitude/latitude reaches both poles, as a ring must to be one
+/// [`ring_area_is_ambiguous`] finds: a layer whose box doesn't has no such ring, so its rings
+/// needn't be read for one.
+pub fn extent_reaches_both_poles(e: &Extent) -> bool {
+    !e.is_empty() && at_pole(e.max_y) && e.max_y > 0.0 && at_pole(e.min_y) && e.min_y < 0.0
 }
 
 /// Whether a ring through both poles winds beyond one complete surface.
@@ -620,6 +638,18 @@ fn wgs84_parallel_m(lat_deg: f64, dlon_deg: f64) -> f64 {
 /// decimals or more keeps its full turns.
 const NEAR_DEG: f64 = 1e-4;
 
+/// Whether a lon/lat ring has a full turn ([`ring_lon_steps`]) away from the poles: an edge its
+/// area and perimeter count as a whole parallel, which a plane can't draw as a straight line. A
+/// seam along the ±180° meridian, and a turn along a pole (a point on most planes), are not.
+#[must_use]
+pub fn ring_turns_off_pole(ring: &[Coord]) -> bool {
+    let n = ring.len();
+    ring_lon_steps(ring)
+        .iter()
+        .enumerate()
+        .any(|(i, &(_, full))| full && ring.get(i).zip(ring.get((i + 1) % n)).is_some_and(|(a, b)| !(at_pole(a.y) && at_pole(b.y))))
+}
+
 /// Whether a step of longitude (degrees) is a full turn, within [`NEAR_DEG`]: an edge along a
 /// parallel or the pole written from -180° to 180°, which the area and winding measures here keep
 /// as written. Code that unwraps longitudes must agree with them, so it asks this.
@@ -647,6 +677,23 @@ fn pole_sine(lat1: f64, lat2: f64) -> Option<f64> {
         (false, true) => Some(lat2.signum()),
         (false, false) => None,
     }
+}
+
+/// Heap scratch for measuring one ring, counting each buffer with the caller's allocator
+/// estimate. With full turns, the outer step list and the ambiguity check's list can both
+/// remain live while the authalic calculation builds another list and its candidates.
+pub fn wgs84_ring_scratch_bytes(vertices: usize, block: impl Fn(usize) -> usize) -> usize {
+    const LIVE_STEP_LISTS: usize = 3;
+    if vertices < 3 {
+        return 0;
+    }
+    let steps = block(vertices.saturating_mul(size_of::<(f64, bool)>()));
+    let candidates = block(vertices.saturating_mul(size_of::<(f64, Option<f64>)>()));
+    steps.saturating_mul(LIVE_STEP_LISTS).saturating_add(candidates)
+}
+
+fn ring_has_short_lon_steps(ring: &[Coord]) -> bool {
+    ring.iter().zip(ring.iter().cycle().skip(1)).all(|(a, b)| (b.x - a.x).abs() < 360.0 - NEAR_DEG)
 }
 
 /// Each edge of a lon/lat ring, closed back to its first vertex, as its step in longitude
@@ -685,7 +732,7 @@ fn ring_lon_steps(ring: &[Coord]) -> Vec<(f64, bool)> {
     let edge = |i: usize| ring.get(i).zip(ring.get((i + 1) % n));
     // Most rings have no 360° edge: their steps are the short way round, with nothing to decide.
     let short = |d: f64| if d.abs() > 180.0 { wrap_lon(d) } else { d };
-    if ring.iter().zip(ring.iter().cycle().skip(1)).all(|(a, b)| (b.x - a.x).abs() < 360.0 - NEAR_DEG) {
+    if ring_has_short_lon_steps(ring) {
         return ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| (short(b.x - a.x), false)).collect();
     }
     // An edge's step north (+) or south (-), and whether it moves in longitude, other than by whole
@@ -1048,6 +1095,17 @@ pub fn format_dms(c: Coord) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A band's turns along its parallels are off the poles; a seam along ±180° and a cap's turn
+    /// along the pole are not.
+    #[test]
+    fn turns_off_the_poles_are_told_from_seams_and_pole_edges() {
+        let c = Coord::new;
+        assert!(ring_turns_off_pole(&[c(-180.0, -10.0), c(180.0, -10.0), c(180.0, 10.0), c(-180.0, 10.0)]));
+        assert!(!ring_turns_off_pole(&[c(179.0, 0.0), c(180.0, 0.0), c(-180.0, 1.0), c(179.0, 1.0)]));
+        assert!(!ring_turns_off_pole(&[c(-180.0, -80.0), c(0.0, -80.0), c(180.0, -80.0), c(180.0, -90.0), c(-180.0, -90.0)]));
+        assert!(!ring_turns_off_pole(&[c(0.0, 0.0), c(1.0, 0.0), c(1.0, 1.0)]));
+    }
 
     /// A box past ±180.5° or ±90.5° isn't longitude/latitude; one within, or an empty one, is.
     #[test]
@@ -1580,13 +1638,14 @@ mod tests {
     }
 
     /// A short step measured from the ellipsoid's radii agrees with the geodesic solve to within a
-    /// millionth, at every latitude below 89° and across the antimeridian; a longer step, or one by
-    /// a pole, is the solve itself.
+    /// millionth, at every latitude up to 89° and across the antimeridian (the last degree swept
+    /// more finely, both sides of the equator); a longer step, or one past 89°, is the solve itself.
     #[test]
     fn wgs84_steps_agree_with_the_geodesic() {
         let mut worst: f64 = 0.0;
-        for lat in (-89..=88).map(f64::from) {
-            for (dx, dy) in [(0.05, 0.0), (0.0, 0.05), (0.05, 0.05), (-0.03, 0.01), (1e-5, -2e-5)] {
+        let near_the_poles = [88.5, 88.95, 89.0].into_iter().flat_map(|lat| [lat, -lat]);
+        for lat in (-89..=88).map(f64::from).chain(near_the_poles) {
+            for (dx, dy) in [(0.05, 0.0), (0.0, 0.05), (0.05, 0.05), (-0.03, 0.01), (1e-5, -2e-5), (1e-9, 0.0)] {
                 for lon in [-179.98, -12.0, 0.0, 179.99] {
                     let (a, b) = (Coord::new(lon, lat), Coord::new(lon + dx, lat + dy));
                     let exact = wgs84_distance_m(a, b);
@@ -1595,6 +1654,10 @@ mod tests {
             }
         }
         assert!(worst < 1e-6, "{worst}");
+        // A step of a few hundredths of a nanodegree across ±180° keeps its length.
+        let (a, b) = (Coord::new(180.0, 89.0), Coord::new(-179.999_999_999_999_97, 89.0));
+        let exact = wgs84_distance_m(a, b);
+        assert!(exact > 0.0 && ((wgs84_step_m(a, b) - exact) / exact).abs() < 1e-9, "{} {exact}", wgs84_step_m(a, b));
         let far = (Coord::new(10.0, 40.0), Coord::new(10.2, 40.0));
         assert_eq!(wgs84_step_m(far.0, far.1), wgs84_distance_m(far.0, far.1));
         let polar = (Coord::new(10.0, 89.5), Coord::new(10.01, 89.5));

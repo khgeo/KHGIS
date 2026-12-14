@@ -134,7 +134,7 @@ districts.
 
 ## Get KHGIS
 
-Build from source (Rust 1.90 or later):
+Build from source (Rust 1.95 or later):
 
 ```sh
 git clone https://github.com/khgeo/KHGIS

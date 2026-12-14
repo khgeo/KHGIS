@@ -91,6 +91,9 @@ const MAX_LISTED: usize = 100_000;
 /// there is tried in turn ([`names`]), so a stray empty `.tfw` doesn't hide a good `.wld`; when
 /// none can be read, the first one's reason is given. When no name is there as written, the
 /// folder is looked through for one in any case (`Scan.Tfw`, from a system that ignores case).
+/// The first one the run's guard refuses is the one found, with the refusal as what reading it
+/// gave, even when one tried before it can be read: the read it is for stops
+/// ([`crate::open_guard::check`], #4005).
 pub fn beside(path: &Path) -> Option<(PathBuf, Result<WorldFile, String>)> {
     let mut there: Vec<(PathBuf, u64)> = names(path)
         .into_iter()
@@ -102,12 +105,23 @@ pub fn beside(path: &Path) -> Option<(PathBuf, Result<WorldFile, String>)> {
     if there.is_empty() {
         there = in_any_case(path);
     }
+    // One the run's guard refuses is the one found, whatever its size, even if another beside it,
+    // tried before it, can be read: the read it is for stops, saying why (#4005).
+    for (found, _) in &there {
+        if let Err(e) = crate::open_guard::check(found) {
+            return Some((found.clone(), Err(e.to_string())));
+        }
+    }
     let mut first_failed = None;
     for (found, len) in there {
         let read = if len > MAX_BYTES {
             Err("it is too large to be a world file".to_string())
         } else {
-            crate::provenance::read_to_string(&found).map_err(|e| e.to_string()).and_then(|t| WorldFile::parse(&t))
+            match crate::provenance::read_to_string(&found) {
+                // Refused as it is opened, after the checks above: the same.
+                Err(e) if crate::open_guard::refusal(&e) => return Some((found, Err(e.to_string()))),
+                read => read.map_err(|e| e.to_string()).and_then(|t| WorldFile::parse(&t)),
+            }
         };
         match read {
             Ok(wf) => return Some((found, Ok(wf))),
@@ -131,7 +145,9 @@ fn in_any_case(path: &Path) -> Vec<(PathBuf, u64)> {
         .filter_map(Result::ok)
         .filter_map(|e| {
             let at = wanted.iter().position(|w| e.file_name().to_str().is_some_and(|n| n.to_ascii_lowercase() == *w))?;
-            let meta = e.metadata().ok().filter(std::fs::Metadata::is_file)?;
+            // Through a link, as a name found as written is: one linked into a protected folder is
+            // then checked, not passed over (#4005).
+            let meta = std::fs::metadata(e.path()).ok().filter(std::fs::Metadata::is_file)?;
             Some((at, e.path(), meta.len()))
         })
         .collect();
@@ -143,14 +159,30 @@ fn in_any_case(path: &Path) -> Vec<(PathBuf, u64)> {
 /// beside it says a coordinate system KHGIS uses, and together they lay the picture (its size
 /// read from its header, not its pixels) somewhere on Earth. A JPEG so placed opens as a raster,
 /// not as a photo; a stray world file, one without a usable `.prj`, or one whose numbers belong
-/// to another system leaves it a photo.
+/// to another system leaves it a photo. A world file the run's open guard refuses, or a `.prj` it
+/// refuses beside a world file that can be read, counts as placing it, so the raster read that
+/// follows stops with the refusal (#4005).
 pub fn places(path: &Path) -> bool {
     // Only a regular file's header is read: a FIFO or a device named like a picture isn't opened.
     if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
         return false;
     }
-    let Some((_, Ok(wf))) = beside(path) else { return false };
-    let Ok((Some(crs), _)) = super::sidecar_crs(path) else { return false };
+    // Its header is opened by path: checked under the thread's open guard first (#4005).
+    if crate::open_guard::check(path).is_err() {
+        return false;
+    }
+    // A world file or `.prj` the run's guard refuses counts as placing it: the raster read that
+    // follows stops, saying why, rather than the picture opening as a photo (#4005).
+    let wf = match beside(path) {
+        Some((_, Ok(wf))) => wf,
+        Some((found, Err(_))) => return crate::open_guard::check(&found).is_err(),
+        None => return false,
+    };
+    let crs = match super::sidecar_crs(path) {
+        Ok((Some(crs), _)) => crs,
+        Err(crate::DataError::Io(e)) if crate::open_guard::refusal(&e) => return true,
+        _ => return false,
+    };
     image::image_dimensions(path).is_ok_and(|(w, h)| super::lands_on_earth(&wf, crs, w, h))
 }
 
@@ -394,10 +426,12 @@ mod tests {
         let mut r = crate::raster::read_path_unplaced(&dir.join("p.png"), None, None).unwrap();
         r.bands[0].name = "landcover".into();
         r.bands[0].classes = vec!["water".into(), "forest".into()];
+        r.white_is_zero = true;
         let wf = WorldFile::parse("0\n-1\n-1\n0\n11.5\n49.5\n").unwrap();
         let r = r.placed_by_world_file(&wf, crate::raster::Crs::LonLat).map_err(|(_, e)| e).unwrap();
         assert_eq!((r.width, r.height), (2, 4));
         assert_eq!((r.bands[0].name.as_str(), r.bands[0].classes.len()), ("landcover", 2));
+        assert!(r.white_is_zero, "0 stays white");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

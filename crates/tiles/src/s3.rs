@@ -509,7 +509,15 @@ pub fn region_in(text: &str) -> Option<String> {
 /// global endpoint, else the bucket's region, when AWS
 /// answers that the bucket is in a region the global endpoint doesn't reach. A bucket that refuses
 /// anonymous reads (a private or requester-pays one, such as Landsat's) is refused, naming it.
-pub fn public_region(url: &str, probe: impl Fn(&str) -> Result<(), crate::failure::Failure>) -> Result<Option<String>, String> {
+/// `cancelled` is asked before each probe, the retry and the region's included: once it answers
+/// `true`, no other probe starts and the answer is the error "cancelled" (#3883). A probe under
+/// way ends first.
+pub fn public_region(
+    url: &str,
+    probe: impl Fn(&str) -> Result<(), crate::failure::Failure>,
+    cancelled: impl Fn() -> bool,
+) -> Result<Option<String>, String> {
+    const CANCELLED: &str = "cancelled";
     let (bucket, _) = parse(url)?;
     let refused = |f: &crate::failure::Failure| match f.status() {
         Some(401 | 403) => format!(
@@ -517,13 +525,18 @@ pub fn public_region(url: &str, probe: impl Fn(&str) -> Result<(), crate::failur
         ),
         _ => format!("s3://{bucket}: {}", f.message),
     };
+    // Each probe is `Ok(Err(..))` when it fails and `Err("cancelled")` when it isn't started.
+    let once = |u: &str| if cancelled() { Err(CANCELLED.to_string()) } else { Ok(probe(u)) };
     // One timeout doesn't fail the cube's thousands of files.
-    let probe = |u: &str| probe(u).or_else(|f| if f.status().is_none() && f.excerpt().is_none() { probe(u) } else { Err(f) });
-    match probe(&public_url(url, None)?) {
+    let probe = |u: &str| match once(u)? {
+        Err(f) if f.status().is_none() && f.excerpt().is_none() => once(u),
+        r => Ok(r),
+    };
+    match probe(&public_url(url, None)?)? {
         Ok(()) => Ok(None),
         Err(f) => {
             let Some(region) = f.excerpt().and_then(region_in) else { return Err(refused(&f)) };
-            probe(&public_url(url, Some(&region))?).map_err(|f| refused(&f))?;
+            probe(&public_url(url, Some(&region))?)?.map_err(|f| refused(&f))?;
             Ok(Some(region))
         }
     }
@@ -659,8 +672,11 @@ pub fn account_identity() -> Result<AccountIdentity, String> {
 /// Captures the account selected by `prepare`, including absence and explicit anonymous reads.
 /// Pass the same address as `prepare`; service-login wrappers are removed by its caller.
 /// No I/O or signing occurs; unavailable relevant state is an error, never an absent account.
+/// It names the account the address selects whatever scope asked: a request made without implicit
+/// signing ([`crate::cache::without_implicit_signing`]) still holds this identity, which is
+/// checked later outside that context (a download's continuation).
 pub fn account_identity_for(url: &str) -> Result<AccountIdentity, String> {
-    Ok(AccountIdentity(Identity::Address { url: url.to_string(), choice: choice(url)? }))
+    Ok(AccountIdentity(Identity::Address { url: url.to_string(), choice: choice_in(url, false)? }))
 }
 
 impl AccountIdentity {
@@ -681,8 +697,16 @@ struct Choice {
     signer: Option<(Connection, String)>,
 }
 
-/// Resolves the destination and signer once, without clock-dependent signing or I/O.
+/// Resolves the destination and signer once, without clock-dependent signing or I/O, for a
+/// request made in the current request context ([`prepare`]).
 fn choice(url: &str) -> Result<Choice, String> {
+    choice_in(url, rustgis_data::source::remote::requests_unsigned())
+}
+
+/// [`choice`] for a request made with implicit signing stopped (`unsigned`), or not. The account
+/// identity ([`account_identity_for`]) passes false: it is checked outside the context the
+/// request ran in, so what it selects can't depend on that context.
+fn choice_in(url: &str, unsigned: bool) -> Result<Choice, String> {
     if rustgis_data::s3_address::is_wrapper(url) {
         let (target, c) = bound_target(url)?;
         let region = match c.endpoint {
@@ -691,10 +715,13 @@ fn choice(url: &str) -> Result<Choice, String> {
         };
         return Ok(Choice { url: target, signer: Some((c, region)) });
     }
-    let (url, anonymous) = split_anonymous(url);
-    if anonymous && rustgis_data::s3_address::is_wrapper(url) {
+    let (url, marked) = split_anonymous(url);
+    if marked && rustgis_data::s3_address::is_wrapper(url) {
         return Err("not a saved S3 address".into());
     }
+    // A request made for a scope without reserved authority never signs with an implicit
+    // connection ([`cache::without_implicit_signing`]), whatever its address says.
+    let anonymous = marked || unsigned;
     let (url, signer) = if is_s3(url) {
         let (bucket, key) = parse(url)?;
         let conn = if anonymous {
@@ -719,6 +746,10 @@ fn choice(url: &str) -> Result<Choice, String> {
 pub fn prepare(url: &str) -> Result<Prepared, String> {
     // An anonymous address is never signed (`choice`), and carries nothing else either.
     let anonymous = split_anonymous(url).1;
+    // `anonymous` is only an address's own mark, not a context stopping implicit signing
+    // ([`crate::cache::without_implicit_signing`]): that stops S3 signing alone. Reporting it as
+    // anonymous would also strip service-login tokens (Earthdata, Copernicus, ArcGIS) from every
+    // address a scope without reserved authority reads, beyond what #3299 is about.
     let Choice { url, signer } = choice(url)?;
     let Some((c, region)) = signer else {
         return Ok(Prepared { url, headers: Vec::new(), signed: false, anonymous });
@@ -1217,28 +1248,83 @@ mod tests {
         }
         let refusal = |status: u16, text: &str| Failure::answered("", status, &[], text.as_bytes());
         // Read at the global endpoint: no region.
-        assert_eq!(public_region(url, |_| Ok(())).unwrap(), None);
+        assert_eq!(public_region(url, |_| Ok(()), || false).unwrap(), None);
         // Refused there with the region named: read again there, once.
         let asked = std::sync::Mutex::new(Vec::new());
-        let r = public_region(url, |u| {
-            asked.lock().unwrap().push(u.to_string());
-            if u.contains(".s3.amazonaws.com") { Err(refusal(400, &format!("<Error>{constraint}</Error>"))) } else { Ok(()) }
-        });
+        let r = public_region(
+            url,
+            |u| {
+                asked.lock().unwrap().push(u.to_string());
+                if u.contains(".s3.amazonaws.com") { Err(refusal(400, &format!("<Error>{constraint}</Error>"))) } else { Ok(()) }
+            },
+            || false,
+        );
         assert_eq!(r.unwrap().as_deref(), Some("af-south-1"));
         assert_eq!(asked.lock().unwrap().len(), 2);
         // A read that got no answer (a timeout) is tried once more.
         let tries = std::sync::atomic::AtomicUsize::new(0);
-        let r = public_region(url, |u| match tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
-            0 => Err(Failure::new(u, "timed out")),
-            _ => Ok(()),
-        });
+        let r = public_region(
+            url,
+            |u| match tries.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+                0 => Err(Failure::new(u, "timed out")),
+                _ => Ok(()),
+            },
+            || false,
+        );
         assert_eq!((r.unwrap(), tries.into_inner()), (None, 2));
         // Requester pays (Landsat's) or private: refused, naming the bucket.
-        let e = public_region("s3://usgs-landsat/a.tif", |_| Err(refusal(403, "AccessDenied Access Denied"))).unwrap_err();
+        let e = public_region("s3://usgs-landsat/a.tif", |_| Err(refusal(403, "AccessDenied Access Denied")), || false).unwrap_err();
         assert!(e.contains("s3://usgs-landsat") && e.contains("anonymously"), "{e}");
         // The region named, but refused there too.
-        let e = public_region(url, |u| Err(refusal(if u.contains("af-south-1") { 403 } else { 400 }, constraint))).unwrap_err();
+        let e = public_region(url, |u| Err(refusal(if u.contains("af-south-1") { 403 } else { 400 }, constraint)), || false).unwrap_err();
         assert!(e.contains("anonymously"), "{e}");
+    }
+
+    /// Cancel is asked before each probe (#3883): one given while the first probe times out
+    /// starts no retry, one given while it answers with the bucket's region starts no probe
+    /// there, and one given before any starts none. Each ends as "cancelled".
+    #[test]
+    fn a_cancelled_region_search_starts_no_other_probe() {
+        use crate::failure::Failure;
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        let url = "s3://deafrica-sentinel-2/a.tif";
+        let constraint = "IllegalLocationConstraintException The af-south-1 location constraint is incompatible for the region specific endpoint this request was sent to.";
+        let failures: [&dyn Fn(&str) -> Failure; 2] =
+            [&|u| Failure::new(u, "timed out"), &|u| Failure::answered(u, 400, &[], constraint.as_bytes())];
+        for failure in failures {
+            let (probes, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
+            let r = public_region(
+                url,
+                |u| {
+                    probes.fetch_add(1, Ordering::SeqCst);
+                    stop.store(true, Ordering::SeqCst);
+                    Err(failure(u))
+                },
+                || stop.load(Ordering::SeqCst),
+            );
+            assert_eq!((r, probes.load(Ordering::SeqCst)), (Err("cancelled".to_string()), 1));
+            // Not cancelled, the same failure is followed by a second probe.
+            let probes = AtomicUsize::new(0);
+            let _ = public_region(
+                url,
+                |u| {
+                    probes.fetch_add(1, Ordering::SeqCst);
+                    Err(failure(u))
+                },
+                || false,
+            );
+            assert_eq!(probes.load(Ordering::SeqCst), 2);
+        }
+        let probes = AtomicUsize::new(0);
+        let r = public_region(
+            url,
+            |_| {
+                probes.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+            || true,
+        );
+        assert_eq!((r, probes.into_inner()), (Err("cancelled".to_string()), 0));
     }
 
     #[test]
@@ -1558,6 +1644,67 @@ mod tests {
         disconnect("rule-endpoint");
         disconnect("rule-aws");
         assert!(!prepare("s3://rule-granted/k").unwrap().signed, "grants go with the connection");
+    }
+
+    /// #3299: a request made for a scope without reserved authority never signs with an implicit
+    /// connection, in either address form, on a worker thread too, and inside a context that may.
+    #[test]
+    fn implicit_signing_stops_in_a_request_context_marked_unsigned() {
+        use crate::cache::without_implicit_signing as without;
+        use rustgis_data::source::remote::{current_still, requests_unsigned, with_optional_still};
+        let cr =
+            Some(Credentials { access_key_id: "UNSIGNEDKEY".into(), secret_access_key: "unsigned-secret".into(), session_token: None });
+        connect(Connection {
+            name: "unsigned-aws".into(),
+            endpoint: None,
+            region: "eu-west-1".into(),
+            buckets: vec!["unsigned-mine".into()],
+            credentials: cr.clone(),
+        })
+        .unwrap();
+        connect(Connection {
+            name: "unsigned-endpoint".into(),
+            endpoint: Some("https://minio.unsigned.example".into()),
+            region: String::new(),
+            buckets: vec![],
+            credentials: cr,
+        })
+        .unwrap();
+        let addresses = ["https://unsigned-mine.s3.amazonaws.com/k", "s3://unsigned-mine/k", "https://minio.unsigned.example/b/k"];
+        for a in addresses {
+            assert!(prepare(a).unwrap().signed, "{a} is signed outside");
+        }
+        let was = account_identity_for(addresses[0]).unwrap();
+        without(true, || {
+            assert!(requests_unsigned());
+            for a in addresses {
+                let p = prepare(a).unwrap();
+                assert!(!p.signed && p.headers.is_empty(), "{a}");
+            }
+            // The unwrapped address still reads at AWS, as an anonymous read does.
+            assert_eq!(prepare(addresses[1]).unwrap().url, "https://unsigned-mine.s3.amazonaws.com/k");
+            // The live-account check runs outside the context a command ran in: what it selects
+            // never depends on it.
+            assert!(account_identity_for(addresses[0]).unwrap() == was && was.is_current());
+            // A context of its own, nested, keeps the mark; one that may sign doesn't remove it.
+            with_optional_still(Some(std::sync::Arc::new(|| true)), || assert!(requests_unsigned()));
+            without(false, || assert!(!prepare(addresses[0]).unwrap().signed));
+            // A worker that re-enters the context is held to it.
+            let still = current_still();
+            let worker = std::thread::Builder::new()
+                .spawn(move || {
+                    with_optional_still(still, || {
+                        (requests_unsigned(), prepare("https://unsigned-mine.s3.amazonaws.com/k").map(|p| p.signed))
+                    })
+                })
+                .unwrap();
+            assert_eq!(worker.join().unwrap(), (true, Ok(false)));
+        });
+        // Outside it signs again, and the mark isn't left on the thread.
+        assert!(!requests_unsigned() && prepare(addresses[0]).unwrap().signed);
+        assert!(was.is_current());
+        disconnect("unsigned-aws");
+        disconnect("unsigned-endpoint");
     }
 
     fn saved_login(name: &str, key: &str, endpoint: Option<&str>, buckets: &[&str]) -> Connection {

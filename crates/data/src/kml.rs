@@ -29,9 +29,9 @@ pub struct Style {
     pub width: Option<f32>,
     /// The polygon fill; `None` when the style says not to fill.
     pub fill: Option<[u8; 4]>,
-    /// Whether polygons are filled (`<fill>0</fill>` turns it off).
+    /// Whether polygons are filled (`<fill>0</fill>` or `<fill>false</fill>` turns it off).
     pub filled: bool,
-    /// Whether polygons are outlined (`<outline>0</outline>` turns it off).
+    /// Whether polygons are outlined (`<outline>0</outline>` or `<outline>false</outline>` turns it off).
     pub outlined: bool,
     /// The point icon's colour tint.
     pub icon: Option<[u8; 4]>,
@@ -88,7 +88,7 @@ pub fn read(file_name: &str, bytes: &[u8]) -> Result<Vec<Layer>> {
         geometry_losses: GeometryLosses::default(),
     };
     r.collect_styles(doc.root());
-    r.walk(doc.root(), &mut Vec::new(), 0);
+    r.walk(doc.root(), &schema_strings(doc.root()), &mut Vec::new(), 0);
     r.collect_fields(doc.root());
     Ok(r.layers(&name))
 }
@@ -233,6 +233,23 @@ fn explicit_string(n: &Node) -> bool {
     name == "string" && n.lookup_namespace_uri(prefix) == Some("http://www.w3.org/2001/XMLSchema")
 }
 
+/// The (schema id, field name) pairs the file's own schemas declare `string`. A value is looked up by the
+/// schema its SchemaData names; one found makes its column text for the whole layer it is in.
+fn schema_strings<'a>(root: Node<'a, '_>) -> HashSet<(&'a str, &'a str)> {
+    let mut strings = HashSet::new();
+    for schema in root.descendants().filter(|n| local(n) == "Schema") {
+        let Some(id) = schema.attribute("id") else { continue };
+        // A type written with a prefix (`xs:string`) or spaces is the same type.
+        let string = |n: &Node| n.attribute("type").map(str::trim).and_then(|t| t.rsplit(':').next()) == Some("string");
+        for field in schema.children().filter(|n| local(n) == "SimpleField" && string(n)) {
+            if let Some(name) = field.attribute("name") {
+                strings.insert((id, name));
+            }
+        }
+    }
+    strings
+}
+
 fn local<'a>(n: &Node<'a, '_>) -> &'a str {
     n.tag_name().name()
 }
@@ -249,6 +266,19 @@ fn raw_text_of(n: &Node) -> String {
 /// The text of an element (its text and CDATA children joined), trimmed.
 fn text_of(n: &Node) -> String {
     raw_text_of(n).trim().to_string()
+}
+
+/// The text of a field declared `string`, padding and all, without the line breaks and indentation an
+/// indented file puts around it.
+fn string_text(n: &Node) -> String {
+    let raw = raw_text_of(n);
+    let (start, end) = (raw.trim_start(), raw.trim_end());
+    let lead = raw.len() - start.len();
+    let trail = raw.len() - end.len();
+    let broken = |edge: Option<&str>| edge.is_some_and(|s| s.contains('\n'));
+    let from = if broken(raw.get(..lead)) { lead } else { 0 };
+    let to = if broken(raw.get(end.len()..)) { raw.len() - trail } else { raw.len() };
+    raw.get(from..to).unwrap_or_default().to_string()
 }
 
 fn data_text(n: &Node, key: &str) -> String {
@@ -275,8 +305,10 @@ fn style_of(n: &Node) -> Style {
     }
     if let Some(p) = child(n, "PolyStyle") {
         s.fill = child_text(&p, "color").and_then(|c| color(&c));
-        s.filled = child_text(&p, "fill").is_none_or(|f| f != "0");
-        s.outlined = child_text(&p, "outline").is_none_or(|f| f != "0");
+        // `xsd:boolean`s, which a file may write `0` or `false`.
+        let off = |f: String| matches!(f.as_str(), "0" | "false");
+        s.filled = !child_text(&p, "fill").is_some_and(off);
+        s.outlined = !child_text(&p, "outline").is_some_and(off);
     }
     if let Some(i) = child(n, "IconStyle") {
         s.icon = child_text(&i, "color").and_then(|c| color(&c));
@@ -373,7 +405,12 @@ impl GeometryLosses {
         // Each is a part left out of a kept placemark's geometry.
         for (count, one, many, code) in [
             (self.unreadable.get(), "unreadable KML coordinate tuple", "unreadable KML coordinate tuples", DroppedGeometry),
-            (self.holes, "unreadable KML polygon hole", "unreadable KML polygon holes", DroppedRing),
+            (
+                self.holes,
+                "KML polygon hole with fewer than three usable coordinates",
+                "KML polygon holes with fewer than three usable coordinates",
+                DroppedRing,
+            ),
             (
                 self.short_lines,
                 "KML line part with fewer than two usable coordinates",
@@ -587,7 +624,8 @@ impl Reader {
         self.styles.contains_key(&id).then_some(id)
     }
 
-    fn walk(&mut self, n: Node, folders: &mut Vec<String>, depth: usize) {
+    /// Visits nested folders in source order, keeping the path used by each placemark.
+    fn walk(&mut self, n: Node, strings: &HashSet<(&str, &str)>, folders: &mut Vec<String>, depth: usize) {
         if depth > MAX_DEPTH {
             return;
         }
@@ -598,21 +636,22 @@ impl Reader {
                     if named {
                         folders.push(child_text(&c, "name").unwrap_or_default());
                     }
-                    self.walk(c, folders, depth + 1);
+                    self.walk(c, strings, folders, depth + 1);
                     if named {
                         folders.pop();
                     }
                 }
-                "Placemark" => self.placemark(&c, folders),
+                "Placemark" => self.placemark(&c, strings, folders),
                 // Pictures, read by `ground_overlays`.
                 "GroundOverlay" => {}
-                "kml" => self.walk(c, folders, depth + 1),
+                "kml" => self.walk(c, strings, folders, depth + 1),
                 _ => {}
             }
         }
     }
 
-    fn placemark(&mut self, pm: &Node, folders: &[String]) {
+    /// Keeps the first value for each extended data field and retains each drawable geometry kind.
+    fn placemark(&mut self, pm: &Node, strings: &HashSet<(&str, &str)>, folders: &[String]) {
         let mut parts = Parts::default();
         for g in pm.children().filter(|c| c.is_element()) {
             geometry(&g, &mut parts, 0);
@@ -633,7 +672,16 @@ impl Reader {
                         let text = value.map(|v| if string { raw_text_of(&v) } else { data_text(&v, k) }).unwrap_or_default();
                         (k.to_string(), text, string)
                     }),
-                    "SimpleData" => d.attribute("name").map(|k| (k.to_string(), data_text(&d, k), false)),
+                    "SimpleData" => d.attribute("name").map(|k| {
+                        let string = d
+                            .parent_element()
+                            .filter(|parent| local(parent) == "SchemaData")
+                            .and_then(|parent| parent.attribute("schemaUrl"))
+                            .and_then(|url| url.strip_prefix('#'))
+                            .is_some_and(|id| strings.contains(&(id, k)));
+                        let text = if string && k != "description" { string_text(&d) } else { data_text(&d, k) };
+                        (k.to_string(), text, string)
+                    }),
                     _ => None,
                 };
                 if let Some((k, v, string)) = pair.filter(|(k, _, _)| !k.trim().is_empty()) {
@@ -732,6 +780,8 @@ impl Reader {
             fields.iter().cloned().chain(self.keys.iter().map(|k| Field::new(k.clone(), FieldType::Text))).collect();
         let mut keys: Vec<(String, String)> = Vec::new();
         let mut renamed: Vec<(String, String)> = Vec::new();
+        // A fixed column can stand in for only one source field, even when two have equal values.
+        let mut represented = vec![false; fixed_fields];
         for k in &self.keys {
             let Some(i) = fields.iter().position(|f| f.name.eq_ignore_ascii_case(k)) else {
                 keys.push((k.clone(), k.clone()));
@@ -751,7 +801,12 @@ impl Reader {
                     None => i != 4 && v.is_empty(),
                 })
             };
-            if (i != 1 || k == "description") && self.rows.iter().all(repeats) {
+            if (i != 1 || k == "description")
+                && self.rows.iter().all(repeats)
+                && let Some(slot) = represented.get_mut(i)
+                && !*slot
+            {
+                *slot = true;
                 continue;
             }
             let column = crate::io::free_column_name(&taken, k);
@@ -884,7 +939,7 @@ mod tests {
                 layers[0].report.messages.texts().collect::<Vec<_>>(),
                 [
                     "a: 2 unreadable KML coordinate tuples were left out",
-                    "a: 1 unreadable KML polygon hole was left out",
+                    "a: 1 KML polygon hole with fewer than three usable coordinates was left out",
                     "a: 2 KML polygons without a usable outer ring were left out"
                 ]
             );
@@ -982,7 +1037,7 @@ mod tests {
                 messages,
                 [
                     "a: 2 unreadable KML coordinate tuples were left out",
-                    "a: 1 unreadable KML polygon hole was left out",
+                    "a: 1 KML polygon hole with fewer than three usable coordinates was left out",
                     "a: 1 KML line part with fewer than two usable coordinates was left out",
                     "a: 2 excess KML Point coordinate tuples were left out"
                 ]
@@ -1125,6 +1180,53 @@ mod tests {
         assert_eq!(ds.value(0, id), &Value::Text("12345678901234567891".into()));
     }
 
+    /// A local schema keeps numeric-looking house numbers as text, including padding.
+    #[test]
+    fn local_kml_schema_strings_keep_their_spelling() {
+        let xml = br##"<kml><Document>
+          <Placemark><ExtendedData><SchemaData schemaUrl="#permits">
+            <SimpleData name="House"> 12 </SimpleData><SimpleData name="sequence">7</SimpleData>
+          </SchemaData></ExtendedData><Point><coordinates>1,2</coordinates></Point></Placemark>
+          <Placemark><ExtendedData><SchemaData schemaUrl="#roads">
+            <SimpleData name="House">42</SimpleData>
+          </SchemaData></ExtendedData><LineString><coordinates>1,2 3,4</coordinates></LineString></Placemark>
+          <Schema id="permits"><SimpleField name="House" type="string"/><SimpleField name="sequence" type="int"/></Schema>
+          <Schema id="roads"><SimpleField name="House" type="int"/></Schema>
+        </Document></kml>"##;
+        let layers = read("permits.kml", xml).unwrap();
+        let points = &layers[0].dataset;
+        let house = points.field_index("House").unwrap();
+        assert_eq!(points.fields[house].ty, FieldType::Text);
+        assert_eq!(points.value(0, house), &Value::Text(" 12 ".into()));
+        assert_eq!(points.value(0, points.field_index("sequence").unwrap()), &Value::Int(7));
+        let lines = &layers[1].dataset;
+        assert_eq!(lines.value(0, lines.field_index("House").unwrap()), &Value::Int(42));
+        assert!(layers.iter().all(|layer| layer.report.messages.is_empty()));
+    }
+
+    /// An indented file's line breaks around a value aren't in it, and a value of one layer declared
+    /// `string` makes the layer's column text.
+    #[test]
+    fn local_kml_schema_strings_leave_out_the_files_indentation() {
+        let place = |schema: &str, house: &str| {
+            format!(
+                "<Placemark><ExtendedData><SchemaData schemaUrl=\"#{schema}\"><SimpleData name=\"House\">{house}</SimpleData></SchemaData></ExtendedData><Point><coordinates>1,2</coordinates></Point></Placemark>"
+            )
+        };
+        let values = ["\n            012\n          ", " 12 ", "\n ", "a\nb", "\n  12 "];
+        let places: String = values.iter().map(|v| place("permits", v)).collect();
+        let xml = format!(
+            "<kml><Document><Schema id=\"permits\"><SimpleField name=\"House\" type=\"string\"/></Schema><Schema id=\"other\"><SimpleField name=\"House\" type=\"int\"/></Schema>{places}{}</Document></kml>",
+            place("other", "7")
+        );
+        let layers = read("permits.kml", xml.as_bytes()).unwrap();
+        let ds = &layers[0].dataset;
+        let house = ds.field_index("House").unwrap();
+        assert_eq!(ds.fields[house].ty, FieldType::Text);
+        let read: Vec<String> = (0..6).map(|r| ds.value(r, house).to_string()).collect();
+        assert_eq!(read, ["012", " 12 ", "", "a\nb", "12 ", "7"]);
+    }
+
     #[test]
     fn source_ids_and_declared_empty_columns_survive_kml_round_trips() {
         let xml = r##"<kml><Document><Schema id="fields"><SimpleField name="empty" type="string"/></Schema>
@@ -1247,6 +1349,22 @@ mod tests {
         assert_eq!(layer.dataset.value(0, layer.dataset.field_index("id_1").unwrap()), &Value::Text("different".into()));
         assert_eq!(layer.report.messages.len(), 1);
         assert!(layer.report.messages[0].contains("'id' → 'id_1'"));
+    }
+
+    /// `fill` and `outline` are `xsd:boolean`s in the KML 2.2 schema: `false` turns them off as `0`
+    /// does, and `true` leaves them on.
+    #[test]
+    fn fill_and_outline_read_false_as_off() {
+        let doc = r##"<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+  <Style id="hollow"><PolyStyle><fill>false</fill><outline>false</outline></PolyStyle></Style>
+  <Style id="solid"><PolyStyle><fill>true</fill><outline>1</outline></PolyStyle></Style>
+  <Placemark><styleUrl>#hollow</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 1,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+  <Placemark><styleUrl>#solid</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 1,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+</Document></kml>"##;
+        let layers = read("a.kml", doc.as_bytes()).unwrap();
+        let style = |id: &str| layers[0].styles.iter().find(|(s, _)| s == id).unwrap().1;
+        assert_eq!((style("hollow").filled, style("hollow").outlined), (false, false));
+        assert_eq!((style("solid").filled, style("solid").outlined), (true, true));
     }
 
     #[test]
@@ -1480,6 +1598,71 @@ mod tests {
         // Without a clash, nothing is said.
         let layers = read("trip.kml", DOC.as_bytes()).unwrap();
         assert!(layers[0].report.messages.iter().all(|m| !m.contains("renamed")), "{:?}", layers[0].report.messages);
+    }
+
+    #[test]
+    fn equal_name_fields_keep_separate_columns_on_a_kml_round_trip() {
+        let mut ds =
+            Dataset::new("places", GeometryType::Point, vec![Field::new("NAME", FieldType::Text), Field::new("name", FieldType::Text)]);
+        ds.push_next(Some(Geometry::Point(Coord::new(0.0, 0.0))), vec![Value::Text("Port".into()), Value::Text("Port".into())]);
+        let kml = crate::interop::to_kml(&ds, crate::io::name_field(&ds)).unwrap();
+        let layers = read("places.kml", kml.as_bytes()).unwrap();
+        let back = &layers[0].dataset;
+        for field in ["name", "name_1"] {
+            let index = back.fields.iter().position(|f| f.name == field).expect(field);
+            assert_eq!(back.value(0, index), &Value::Text("Port".into()));
+        }
+        assert!(layers[0].report.messages.iter().any(|m| m.contains("'name' → 'name_1'")));
+    }
+
+    /// A schema-only `Description`, which can't stand in for the fixed description column, keeps
+    /// its empty column, so an all-empty field the KML writer declares reads back.
+    #[test]
+    fn a_schema_only_description_variant_keeps_its_column() {
+        let doc = r#"<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+            <Schema name="s" id="s"><SimpleField name="Description" type="string"/></Schema>
+            <Placemark><name>Port</name><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>"#;
+        let layers = read("places.kml", doc.as_bytes()).unwrap();
+        let names: Vec<&str> = layers[0].dataset.fields.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["name", "description", "folder", "style", "Description_1"]);
+    }
+
+    /// A schema type written with a prefix keeps its column as text, as `string` does.
+    #[test]
+    fn a_prefixed_schema_string_type_keeps_its_column_as_text() {
+        for ty in ["string", "xs:string", " string "] {
+            let doc = format!(
+                r##"<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+                <Schema name="s" id="s"><SimpleField name="code" type="{ty}"/></Schema>
+                <Placemark><ExtendedData><SchemaData schemaUrl="#s"><SimpleData name="code">007</SimpleData></SchemaData></ExtendedData>
+                <Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>"##
+            );
+            let layers = read("codes.kml", doc.as_bytes()).unwrap();
+            let ds = &layers[0].dataset;
+            let k = ds.fields.iter().position(|f| f.name == "code").unwrap();
+            assert_eq!(ds.fields[k].ty, FieldType::Text, "{ty:?}");
+            assert_eq!(ds.value(0, k), &Value::Text("007".into()), "{ty:?}");
+        }
+    }
+
+    #[test]
+    fn three_equal_name_fields_keep_separate_columns_on_a_kml_round_trip() {
+        let mut ds = Dataset::new(
+            "places",
+            GeometryType::Point,
+            vec![Field::new("NAME", FieldType::Text), Field::new("name", FieldType::Text), Field::new("Name", FieldType::Text)],
+        );
+        ds.push_next(
+            Some(Geometry::Point(Coord::new(0.0, 0.0))),
+            vec![Value::Text("Port".into()), Value::Text("Port".into()), Value::Text("Port".into())],
+        );
+        let kml = crate::interop::to_kml(&ds, crate::io::name_field(&ds)).unwrap();
+        let layers = read("places.kml", kml.as_bytes()).unwrap();
+        let back = &layers[0].dataset;
+        for field in ["name", "name_1", "Name_2"] {
+            let index = back.fields.iter().position(|f| f.name == field).expect(field);
+            assert_eq!(back.value(0, index), &Value::Text("Port".into()));
+        }
     }
 
     #[test]

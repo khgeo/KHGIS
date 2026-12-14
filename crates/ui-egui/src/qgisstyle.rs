@@ -229,7 +229,7 @@ fn draw_preset(ui: &Ui, r: Rect, p: &Preset, g: GeometryType) {
         GeometryType::Polygon | GeometryType::None => {
             let inner = r.shrink(p.symbol.stroke_width.max(1.0) / 2.0);
             if !p.fills.is_empty() {
-                crate::fill_editor::preview(painter, inner, &p.fills, &p.symbol);
+                crate::fill_editor::preview(painter, inner, &p.fills, p.fills.len(), &p.symbol);
             } else if p.symbol.fill.a() > 0 {
                 painter.rect_filled(inner, 0.0, c32(p.symbol.fill));
             }
@@ -928,63 +928,12 @@ fn extra_rows(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, polygon: bool) {
     });
 }
 
-/// Draw Effects, as QGIS offers them for a layer: a drop shadow, with its colour, offset and blur.
+/// Draw Effects, as QGIS offers them for a layer: a drop shadow (its offset, blur, opacity and
+/// colour) and an outer glow (its spread, blur, opacity and colour), as the ribbon sets them.
 fn draw_effects(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
     ui.add_space(4.0);
-    let mut on = l.shadow.is_some();
-    if ui.checkbox(&mut on, tl!("Draw effects: drop shadow")).changed() {
-        let _ = app.run("layer.shadow", json!({"layer": l.id, "on": on}));
-    }
-    // An outer glow round it, in a colour, spread so far.
-    let mut glow = l.draw_extras.glow.is_some();
-    if ui.checkbox(&mut glow, tl!("Draw effects: outer glow")).changed() {
-        let _ = app.run("layer.glow", json!({"layer": l.id, "on": glow}));
-    }
-    if let Some(g) = l.draw_extras.glow {
-        egui::Grid::new(("qgis_glow", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-            ui.label(tl!("Color"));
-            let mut c = crate::theme::c32(g.color);
-            let r = crate::widgets::color_button(ui, &mut c);
-            if r.changed() {
-                crate::widgets::one_step_per_press(app, &r);
-                let _ = app.run("layer.glow", json!({"layer": l.id, "color": crate::theme::rgba(c).hex8()}));
-            }
-            ui.end_row();
-            ui.label(tl!("Spread"));
-            let mut x = g.blur;
-            let r = ui.add(egui::Slider::new(&mut x, 0.0..=30.0).suffix(" pt").max_decimals(1).update_while_editing(false));
-            if crate::widgets::changed(&r) && x != g.blur {
-                crate::widgets::one_step_per_press(app, &r);
-                let _ = app.run("layer.glow", json!({"layer": l.id, "spread": x}));
-            }
-            ui.end_row();
-        });
-    }
-    let Some(sh) = l.shadow else { return };
-    egui::Grid::new(("qgis_shadow", l.id)).num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
-        ui.label(tl!("Color"));
-        let mut c = crate::theme::c32(sh.color);
-        let r = crate::widgets::color_button(ui, &mut c);
-        if r.changed() {
-            crate::widgets::one_step_per_press(app, &r);
-            let _ = app.run("layer.shadow", json!({"layer": l.id, "color": crate::theme::rgba(c).hex8()}));
-        }
-        ui.end_row();
-        for (label, key, v, range) in [
-            ("Offset X", "offsetX", sh.offset_x, -20.0..=20.0),
-            ("Offset Y", "offsetY", sh.offset_y, -20.0..=20.0),
-            ("Blur radius", "blur", sh.blur, 0.0..=20.0),
-        ] {
-            ui.label(tl!(label));
-            let mut x = v;
-            let r = ui.add(egui::Slider::new(&mut x, range).suffix(" pt").max_decimals(1).update_while_editing(false));
-            if crate::widgets::changed(&r) && x != v {
-                crate::widgets::one_step_per_press(app, &r);
-                let _ = app.run("layer.shadow", json!({"layer": l.id, key: x}));
-            }
-            ui.end_row();
-        }
-    });
+    crate::ribbon::shadow_controls(app, ui, l.id, l.shadow);
+    crate::ribbon::glow_controls(app, ui, l.id, l.glow);
 }
 
 /// The start of a rule-based style's class expression, as Layer Styling writes it.
@@ -1095,19 +1044,13 @@ pub(crate) fn rule_editor(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, expressi
     ui.add_space(6.0);
 }
 
-/// Heatmap's settings, as QGIS's: its radius (the ember ramp colours it).
+/// Heatmap's settings, as QGIS's: its radius and unit, the weight, the maximum and the colour
+/// ramp, as the ribbon sets them.
 pub(crate) fn heatmap_settings(app: &mut RustGisApp, ui: &mut Ui, l: &Layer) {
-    let Some(a) = l.aggregation.filter(|a| a.heatmap) else { return };
+    let Some(heat) = l.aggregation.as_ref().and_then(|a| a.heat.clone()) else { return };
     ui.label(egui::RichText::new(tl!("Each point spreads over the radius; the denser, the hotter.")).size(11.5).weak());
-    ui.horizontal(|ui| {
-        ui.label(tl!("Radius"));
-        let mut r = a.size;
-        let resp = ui.add(egui::Slider::new(&mut r, 4.0..=200.0).suffix(" pt").integer().update_while_editing(false));
-        if crate::widgets::changed(&resp) && r != a.size {
-            crate::widgets::one_step_per_press(app, &resp);
-            let _ = app.run("layer.aggregation", json!({"layer": l.id, "shape": "heatmap", "size": r}));
-        }
-    });
+    let numeric: Vec<String> = l.dataset.fields.iter().filter(|f| f.ty.is_numeric()).map(|f| f.name.clone()).collect();
+    crate::ribbon::heat_map_controls(app, ui, l.id, &heat, &numeric);
 }
 
 /// Scale-dependent visibility, as QGIS sets it: the layer drawn only between a minimum scale

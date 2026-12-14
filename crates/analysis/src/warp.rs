@@ -405,10 +405,16 @@ pub fn footprint_in(r: &Raster, crs: Crs) -> Result<([f64; 4], f64), String> {
 /// The bounds in `crs` of a longitude/latitude box `[west, south, east, north]`, its edges
 /// followed (a projection bends them).
 pub fn bounds_in(lonlat: [f64; 4], crs: Crs) -> Result<[f64; 4], String> {
-    let [west, south, east, north] = lonlat;
-    let re = Reproject::new(Crs::LonLat, crs)?;
+    bounds_from(lonlat, Crs::LonLat, crs)
+}
+
+/// The bounds in `to` of a box `[xmin, ymin, xmax, ymax]` in `from`, its edges and inside
+/// followed (a projection bends them): as it is when the two are one system.
+pub fn bounds_from(b: [f64; 4], from: Crs, to: Crs) -> Result<[f64; 4], String> {
+    let [west, south, east, north] = b;
+    let re = Reproject::new(from, to)?;
     let place = |u: f64, v: f64| re.forward(west + u * (east - west), north - v * (north - south));
-    footprint(1.0, 1.0, &place).ok_or_else(|| format!("the area can't be placed in {}", crs.label()))
+    footprint(1.0, 1.0, &place).ok_or_else(|| format!("the area can't be placed in {}", to.label()))
 }
 
 /// How [`project`] fills a cell: sampled at its centre, or from every source pixel whose centre
@@ -464,11 +470,22 @@ pub fn project(r: &Raster, g: &Grid, method: Method, name: String) -> Result<Ras
     project_on(None, r, g, method, name)
 }
 
+/// [`project`] for values read cell by cell (band math): the source's bands only, no alpha band
+/// added, and every cell without a value (outside the source, or no value in that band) NaN,
+/// whatever the pixel type, so a cell outside can't be taken for a zero.
+pub fn project_values(r: &Raster, g: &Grid, method: Method, name: String) -> Result<Raster, String> {
+    project_with(None, r, g, method, name, Canvas::values(r))
+}
+
 /// [`project`] on `threads` threads (none: as many as pay off). Each cell is made from the source
 /// alone and written where it lies, so rows go on several threads (#1252).
 fn project_on(threads: Option<usize>, r: &Raster, g: &Grid, method: Method, name: String) -> Result<Raster, String> {
+    project_with(threads, r, g, method, name, Canvas::of(r, false))
+}
+
+/// [`project_on`] onto `canvas`.
+fn project_with(threads: Option<usize>, r: &Raster, g: &Grid, method: Method, name: String, canvas: Canvas) -> Result<Raster, String> {
     r.require_coordinates()?;
-    let canvas = Canvas::of(r, false);
     let out_bands = canvas.out_bands;
     // The samples held, and the buffers a row needs.
     let max = max_samples();
@@ -511,6 +528,8 @@ pub struct Burned {
     pub burned: usize,
     /// The shapes with a part that couldn't be placed on the grid (their other parts are burned).
     pub unplaced: Vec<usize>,
+    /// How many of [`Burned::unplaced`] held no cell centre, so none of them is in the band.
+    pub unplaced_whole: usize,
     /// The shapes, all of them placed, that hold no cell centre: narrower than a cell, or off the grid.
     pub missed: usize,
 }
@@ -565,7 +584,7 @@ pub fn rasterize_in(g: &Grid, from: Crs, shapes: &[Shape], nodata: f32) -> Resul
     let t = g.transform();
     let mut data = crate::rasterops::new_band(g.width, g.height, nodata)?;
     let mut unplaced = Vec::new();
-    let (mut burned, mut missed) = (0, 0);
+    let (mut burned, mut missed, mut unplaced_whole) = (0, 0, 0);
     let mut failed = Vec::new();
     crate::control::begin(shapes.len());
     for (i, shape) in shapes.iter().enumerate() {
@@ -590,10 +609,11 @@ pub fn rasterize_in(g: &Grid, from: Crs, shapes: &[Shape], nodata: f32) -> Resul
             burned += 1;
         } else {
             missed += usize::from(failed.is_empty());
+            unplaced_whole += usize::from(!failed.is_empty());
         }
     }
     let cells = data.iter().filter(|v| !(**v == nodata || (v.is_nan() && nodata.is_nan()))).count();
-    Ok(Burned { data, cells, burned, unplaced, missed })
+    Ok(Burned { data, cells, burned, unplaced, unplaced_whole, missed })
 }
 
 /// How an output raster holds a source's bands.
@@ -649,6 +669,14 @@ impl Canvas {
         Canvas { nb, alpha_src, add_alpha, out_bands: nb + usize::from(add_alpha), clear, outside, color }
     }
 
+    /// How `r` is held for its values ([`project_values`]): its own bands as stored, an alpha band
+    /// read as any other (as band math reads a layer on its own grid), no alpha added, and NaN in
+    /// every cell without a value.
+    fn values(r: &Raster) -> Canvas {
+        let nb = r.bands.len();
+        Canvas { nb, alpha_src: None, add_alpha: false, out_bands: nb, clear: false, outside: f32::NAN, color: r.color.clone() }
+    }
+
     /// Cell `at` of a row (its slice of each band, see [`Rows`]) set to `values` (no value where
     /// NaN), and, when an alpha band was added, opaque unless no band has a value.
     fn set(&self, bands: &mut [&mut [f32]], at: usize, values: &[f32]) {
@@ -683,15 +711,18 @@ impl Canvas {
         )
         .map_err(|e| e.to_string())?;
         for (i, band) in out.bands.iter_mut().enumerate() {
-            band.name = r.bands.get(i).map_or_else(|| "Alpha".to_string(), |b| b.name.clone());
-            band.wavelength = r.bands.get(i).and_then(|b| b.wavelength);
-            if matches!(method, Method::Sample(Resampling::Nearest) | Method::Mode)
-                && let Some(source) = r.bands.get(i)
-            {
-                band.classes = source.classes.clone();
+            if let Some(source) = r.bands.get(i) {
+                band.copy_identity_from(source);
+                if matches!(method, Method::Sample(Resampling::Nearest) | Method::Mode) {
+                    band.classes.clone_from(&source.classes);
+                }
+            } else {
+                band.name = "Alpha".into();
             }
         }
         out.copyright = r.copyright.clone();
+        out.white_is_zero = r.white_is_zero;
+        out.sample_bits = r.sample_bits;
         out.keep_rounded_mark(r);
         Ok(out)
     }
@@ -948,12 +979,11 @@ impl Aggregate<'_> {
             // and its east corners near the west end: going east along an edge, the column drops by
             // half the image or more. The pixels between are the far side of the globe. Its
             // corners in the west go on past the east edge instead (by one turn of longitude, not
-            // always the image's width), and the pixels past it are the west's again. A westward cell
-            // that takes in the whole image (its span reaches from column 0 to the image's width, not a
-            // turn) is not across the seam, nor is a cell whose columns grow eastward as they do in
-            // an ordinary one. (An
-            // output that runs east to west, or a cell over half the globe wide in one, cannot be
-            // told from one across it and is read as before.)
+            // always the image's width), and the pixels past it are the west's again. A westward
+            // cell that takes in the whole image (its span reaches from column 0 to the image's
+            // width, not a turn) is not across the seam, nor is a cell whose columns grow eastward
+            // as they do in an ordinary one. (An output that runs east to west, or a cell over half
+            // the globe wide in one, cannot be told from one across it and is read as before.)
             let mut wrapped = false;
             let drop = |from: &(f64, f64), to: &(f64, f64)| from.0 - to.0;
             if let Some(turn) = self.wrap.filter(|turn| {
@@ -991,8 +1021,8 @@ impl Aggregate<'_> {
             let (j0, j1) = (first(r0), past(r1, h));
             // The columns of the image the cell takes: its own, and for a wrapped one the west's
             // again, `turn` columns on.
-            let columns: Vec<(usize, usize, f64)> =
-                [0.0, turn].into_iter().take(if wrapped { 2 } else { 1 }).map(|off| (first(c0 - off), past(c1 - off, w), off)).collect();
+            let columns = [(first(c0), past(c1, w), 0.0), (first(c0 - turn), past(c1 - turn, w), turn)];
+            let columns = columns.get(..if wrapped { 2 } else { 1 }).unwrap_or_default();
             values.iter_mut().for_each(Vec::clear);
             weights.iter_mut().for_each(Vec::clear);
             // The mean is summed as the pixels come (no copy of the cell's values); mode keeps them.
@@ -1003,7 +1033,7 @@ impl Aggregate<'_> {
                 if pace.stop(columns.iter().map(|(a, b, _)| b.saturating_sub(*a)).sum()) {
                     return;
                 }
-                for &(i0, i1, off) in &columns {
+                for &(i0, i1, off) in columns {
                     for i in i0..i1 {
                         if !holds(&quad, (i as f64 + 0.5 + off, j as f64 + 0.5)) {
                             continue;
@@ -1193,6 +1223,15 @@ mod tests {
         assert_eq!([0, 1, 2, 3].map(|b| out.value(b, mid_c, mid_r)), [Some(200.0), Some(100.0), Some(50.0), Some(255.0)]);
         // The image's cells keep whole-number values.
         assert!(out.bands.iter().all(|b| b.data.iter().all(|v| v.fract() == 0.0)));
+    }
+
+    #[test]
+    fn a_reprojected_scan_keeps_its_sample_bits() {
+        let mut r = scan(2, 2, vec![vec![0.0, 1.0, 1.0, 0.0]], ColorHint::Gray, "UInt8");
+        r.sample_bits = Some(1);
+        let grid = Grid::snapped(Crs::LonLat, [0.0, 0.0, 2.0, 2.0], (1.0, 1.0), (0.0, 0.0)).unwrap();
+        let out = project(&r, &grid, Method::Sample(Resampling::Nearest), "warped".into()).unwrap();
+        assert_eq!(out.sample_bits, Some(1));
     }
 
     #[test]
@@ -1612,6 +1651,32 @@ mod tests {
         assert_eq!((out.band_count(), out.value(0, 0, 0), out.value(0, 3, 1)), (1, None, Some(3.5)));
     }
 
+    /// Projected for its values, a whole-number raster without no-data and a colour image keep
+    /// their own bands, with NaN outside and where one band alone has no value, never a zero.
+    #[test]
+    fn projected_values_are_nan_outside_and_per_band() {
+        let gt = GeoTransform { origin_x: 0.0, origin_y: 4.0, pixel_width: 1.0, pixel_height: -1.0 };
+        let crs = Crs::from_epsg(32613).unwrap();
+        let g = Grid::snapped(crs, [-2.0, 0.0, 4.0, 4.0], (1.0, 1.0), (0.0, 0.0)).unwrap();
+        let ints = Raster::new("i", 4, 4, vec![vec![3.0; 16]], gt, crs, None, ColorHint::Gray, "UInt16").unwrap();
+        let out = project_values(&ints, &g, Method::Sample(Resampling::Nearest), "v".into()).unwrap();
+        assert_eq!(out.band_count(), 1);
+        assert!(out.bands[0].data[0].is_nan(), "outside is no value, not 0");
+        assert_eq!(out.bands[0].data[2], 3.0);
+        let mut red = vec![200.0; 16];
+        red[0] = f32::NAN;
+        let rgb =
+            Raster::new("rgb", 4, 4, vec![red, vec![20.0; 16], vec![30.0; 16]], gt, crs, None, ColorHint::Rgb { alpha: false }, "Float32")
+                .unwrap();
+        let out = project_values(&rgb, &g, Method::Sample(Resampling::Nearest), "v".into()).unwrap();
+        assert_eq!(out.band_count(), 3, "no alpha band is added");
+        // Row 0, column 2 is the image's first pixel: no red there, green and blue kept.
+        let at = 2;
+        assert!(out.bands[0].data[at].is_nan());
+        assert_eq!((out.bands[1].data[at], out.bands[2].data[at]), (20.0, 30.0));
+        assert!((0..3).all(|b| out.bands[b].data[0].is_nan()));
+    }
+
     #[test]
     fn projected_classes_keep_zero_distinct_from_outside_cells() {
         let gt = GeoTransform { origin_x: 0.0, origin_y: 2.0, pixel_width: 1.0, pixel_height: -1.0 };
@@ -1879,11 +1944,12 @@ mod tests {
         }
     }
 
-    /// A source whose columns stop short of a whole turn (8 of 44° end at 172°) isn't wrapped: a
-    /// cell across ±180° keeps its corners' columns, and takes nothing from the far side for the part
-    /// of the globe the source doesn't cover.
+    /// A source whose columns stop a pixel or less short of a whole turn (8 of 44° end at 172°)
+    /// still wraps, one turn of longitude being a little more than the image's width. A cell
+    /// across ±180° centred in the part of the globe the source doesn't cover (172°..180°) holds
+    /// no pixel's centre (column 7's is at 150°, column 0's at -158°), so it is empty.
     #[test]
-    fn a_source_short_of_a_whole_turn_does_not_wrap() {
+    fn a_cell_centred_where_the_source_has_no_columns_is_empty() {
         let r = globe(352.0);
         // Longitudes folded into -180..180, as the output system centred on 180° gives them.
         let folded = |x: f64, y: f64| Some((((x + 180.0).rem_euclid(360.0)) / 44.0, (90.0 - y) / 90.0));

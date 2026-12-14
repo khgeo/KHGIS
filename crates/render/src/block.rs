@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use rustgis_data::{Feature, Geometry};
+use rustgis_data::Geometry;
 use rustgis_geom::{Coord, Extent, lonlat_to_merc, merc_to_lonlat};
 use rustgis_map::fills::{FillLayer, FillPattern};
 use rustgis_map::{Map, Rgba};
@@ -216,8 +216,8 @@ fn clip_outline(m: [Coord; 3], o: &Outline) -> Vec<Vec<Clipped>> {
     // strictly inside, so a ring only touching it doesn't count), its holes wholly inside the
     // triangle left out (they are cut from it below).
     let middle = Coord::new((t[0].x + t[1].x + t[2].x) / 3.0, (t[0].y + t[1].y + t[2].y) / 3.0);
-    let whole = |crossing: &[u32], within: &[u32]| -> Option<Vec<Clipped>> {
-        o.inside_ring(middle, |r| !crossing.contains(&o.kind(r).0) && !within.contains(&r)).then(|| t.iter().map(|c| mark(*c, 0)).collect())
+    let whole = |crossing: &[u32]| -> Option<Vec<Clipped>> {
+        o.inside_ring(middle, |r| !crossing.contains(&o.kind(r).0)).then(|| t.iter().map(|c| mark(*c, 0)).collect())
     };
     // How far inside edge `e` (from corner e to the next) `p` lies.
     let len = [0, 1, 2].map(|e| (t[(e + 1) % 3].x - t[e].x).hypot(t[(e + 1) % 3].y - t[e].y).max(1e-300));
@@ -246,7 +246,7 @@ fn clip_outline(m: [Coord; 3], o: &Outline) -> Vec<Vec<Clipped>> {
         }
     }
     if parts.is_empty() {
-        return whole(&[], &[]).into_iter().collect();
+        return whole(&[]).into_iter().collect();
     }
     let find = |k: usize| parts.binary_search_by_key(&k, |p| p.0).ok();
     let at = |k: usize, u: f64| sides.get(k).map_or(t[0], |s| Coord::new(s.a.x + (s.z.x - s.a.x) * u, s.a.y + (s.z.y - s.a.y) * u));
@@ -320,7 +320,7 @@ fn clip_outline(m: [Coord; 3], o: &Outline) -> Vec<Vec<Clipped>> {
     holed.sort_unstable();
     holed.dedup();
     let crossed: Vec<u32> = crossing.iter().chain(out.iter().map(|p| &p.0)).chain(&holed).copied().collect();
-    if let Some(w) = whole(&crossed, &[]) {
+    if let Some(w) = whole(&crossed) {
         out.push((u32::MAX, w));
     } else {
         for p in holed {
@@ -625,7 +625,7 @@ const MAX_BED_SAMPLES: usize = 16_384;
 /// The rows, layer, query, query context, box, circle and outline a [`Cut`] was read for, whether
 /// for the water, and the bed raster (by name and data) read with it (#2434).
 struct Key {
-    rows: Weak<Vec<Feature>>,
+    rows: Weak<rustgis_data::Table>,
     layer: String,
     query: Option<String>,
     page: Option<Arc<rustgis_data::query::SeriesPage>>,
@@ -947,14 +947,13 @@ fn units(layer: &rustgis_map::Layer, b: &Block, water: bool, env: &rustgis_data:
     // Its conversion to longitude/latitude, made once for its polygons (none: a system that can't
     // be converted, of which the map draws nothing either).
     let to = layer.dataset.shown_conversion().ok();
-    for (row, ft) in layer.dataset.features.iter().enumerate() {
+    for (row, ft) in layer.dataset.features.rows().enumerate() {
         if keep.as_ref().is_some_and(|k| !k.get(row).copied().unwrap_or(false)) {
             continue;
         }
         // In longitude/latitude, whatever system the layer holds its coordinates in; a polygon
         // that can't be given there makes no contact, as the map draws none of it.
-        let Some(lonlat) = ft.geometry.as_ref().zip(to.as_ref()).and_then(|(g, to)| rustgis_data::Dataset::converted_to_lonlat(to, g))
-        else {
+        let Some(lonlat) = ft.geometry().zip(to.as_ref()).and_then(|(g, to)| rustgis_data::Dataset::converted_to_lonlat(to, g)) else {
             continue;
         };
         let Geometry::Polygon(polys) = &*lonlat else { continue };
@@ -1349,7 +1348,7 @@ fn draw_patterns(
             if let FillPattern::Dots { outline: Some(o), .. } = &mut pattern {
                 *o = tone(*o);
             }
-            let ink = crate::pattern_fill::tint(&[FillLayer { color: Some(c), pattern }], c);
+            let ink = crate::pattern_fill::tint(&[FillLayer { level: None, color: Some(c), pattern }], c);
             let all = tiny_skia::Rect::from_xywh(0.0, 0.0, pm.width() as f32, pm.height() as f32);
             if let Some(r) = all {
                 pm.fill_rect(r, &paint(ink, 1.0), Transform::identity(), Some(mask));
@@ -2242,7 +2241,7 @@ pub struct FlatWalls {
     /// How many stretches of the walls run through water (#2317): the pictures leave its section out.
     pub water: usize,
     /// What the drawing approximated, as the map view says it (gradient fills left plain).
-    pub gaps: Vec<String>,
+    pub gaps: Vec<rustgis_data::loss::Note>,
 }
 
 /// The walls of box `b` on `map` as `draw_walls` colours them, unlit and unfogged (a 3D viewer
@@ -2270,7 +2269,7 @@ pub fn flat_walls(map: &Map, ground: &Ground, b: &Block, res: f64, per_unit: f64
     // The walls' top band (#2607) is the map view's only.
     let top = map.view.terrain.as_ref().and_then(|t| t.block.as_ref()).and_then(|t| t.walls_top.as_ref());
     if let Some(top) = top.filter(|t| crate::terrain::walls_layer(map, &t.layer).is_some()) {
-        gaps.push(format!("the walls' top band from '{}' is drawn on the map view only, not on the model's walls", top.layer));
+        gaps.push(format!("the walls' top band from '{}' is drawn on the map view only, not on the model's walls", top.layer).into());
     }
     let water = water_runs(map, b, ground, res, scale, &env).iter().map(Vec::len).sum();
     let mut out = FlatWalls { pictures: None, squeeze: 1.0, water, gaps };
@@ -2297,7 +2296,7 @@ pub fn flat_walls(map: &Map, ground: &Ground, b: &Block, res: f64, per_unit: f64
         // Both sides are 1 to `MAX_SIDE` pixels, which a pixmap and a mask take, unless the
         // box's geometry is broken (NaN): then the walls stay plain, said.
         let (Some(mut pm), Some(mut mask)) = (Pixmap::new(w as u32, h as u32), Mask::new(w as u32, h as u32)) else {
-            out.gaps.push(format!("the walls' {w} by {h} pixel pictures can't be drawn, so they are their plain colour"));
+            out.gaps.push(format!("the walls' {w} by {h} pixel pictures can't be drawn, so they are their plain colour").into());
             return out;
         };
         // Across as the view lays a pattern out: Web Mercator along the side over `res`, left to
@@ -2837,8 +2836,8 @@ mod tests {
         let deg = |x: f64, y: f64| rustgis_geom::merc_to_lonlat(Coord::new(x, y));
         let a = vec![deg(-5000.0, -5000.0), deg(-gap, -5000.0), deg(-gap, 5000.0), deg(-5000.0, 5000.0), deg(-5000.0, -5000.0)];
         let bb = vec![deg(gap, 0.0), deg(5000.0, 0.0), deg(5000.0, 5000.0), deg(gap, 5000.0), deg(gap, 0.0)];
-        l.dataset.features[0].geometry = Some(Geometry::Polygon(vec![vec![a]]));
-        l.dataset.features[1].geometry = Some(Geometry::Polygon(vec![vec![bb]]));
+        l.dataset.features.set_geometry(0, Some(Geometry::Polygon(vec![vec![a]])));
+        l.dataset.features.set_geometry(1, Some(Geometry::Polygon(vec![vec![bb]])));
         l.touch_geometry();
         let u = units(m.layer_by_name("geo").unwrap(), &b, false, &Default::default()).units;
         u.get(2).cloned().unwrap_or_default()
@@ -2906,7 +2905,10 @@ mod tests {
         // A hatch over the layer's fill is in every run under a polygon; with a reference scale
         // twice the map's, at twice its size, as on the ground.
         let hatch = FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 1.0, offset: 0.5 };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: FillPattern::Solid }, FillLayer { color: None, pattern: hatch }];
+        m.layers[0].fill_layers = vec![
+            FillLayer { level: None, color: None, pattern: FillPattern::Solid },
+            FillLayer { level: None, color: None, pattern: hatch },
+        ];
         let ink = m.layer_by_name("geo").unwrap().symbol(0).fill;
         assert_eq!(runs(&m, &b, 10_000.0, &Default::default())[0][0].patterns, vec![(hatch, ink)]);
         assert!(runs(&m, &b, 10_000.0, &Default::default())[0][1].patterns.is_empty(), "off every polygon, none");
@@ -2927,7 +2929,7 @@ mod tests {
             blur: 0,
             ignore_rings: false,
         };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst }];
+        m.layers[0].fill_layers = vec![FillLayer { level: None, color: None, pattern: burst }];
         runs(&m, &b, 10_000.0, &Default::default());
         runs(&m, &b, 10_000.0, &Default::default());
         let said = crate::approximations::take();
@@ -2936,13 +2938,15 @@ mod tests {
             "{said:?}"
         );
         // Under a solid fill, it doesn't show on the map either: nothing to say.
-        m.layers[0].fill_layers =
-            vec![FillLayer { color: None, pattern: burst }, FillLayer { color: Some(Rgba::rgb(0, 0, 0)), pattern: FillPattern::Solid }];
+        m.layers[0].fill_layers = vec![
+            FillLayer { level: None, color: None, pattern: burst },
+            FillLayer { level: None, color: Some(Rgba::rgb(0, 0, 0)), pattern: FillPattern::Solid },
+        ];
         runs(&m, &b, 10_000.0, &Default::default());
         assert!(crate::approximations::take().is_empty());
         // Under a see-through one, it shows on the map: said.
-        let glass = FillLayer { color: Some(Rgba::new(255, 0, 0, 128)), pattern: FillPattern::Solid };
-        m.layers[0].fill_layers = vec![FillLayer { color: None, pattern: burst }, glass];
+        let glass = FillLayer { level: None, color: Some(Rgba::new(255, 0, 0, 128)), pattern: FillPattern::Solid };
+        m.layers[0].fill_layers = vec![FillLayer { level: None, color: None, pattern: burst }, glass];
         runs(&m, &b, 10_000.0, &Default::default());
         assert_eq!(crate::approximations::take().len(), 1);
         m.layers[0].fill_layers.clear();
@@ -3011,15 +3015,17 @@ mod tests {
         assert_eq!(unit_color(red.with_alpha(0), &[], walls), walls);
         // Stacked fills: the topmost solid, its own colour or the symbol's; a hatch alone, none.
         let hatch = FillLayer {
+            level: None,
             color: Some(Rgba::rgb(0, 0, 255)),
             pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 1.0, offset: 0.0 },
         };
-        let solid = |c| FillLayer { color: c, pattern: FillPattern::Solid };
+        let solid = |c| FillLayer { level: None, color: c, pattern: FillPattern::Solid };
         assert_eq!(unit_color(red, &[solid(Some(Rgba::rgb(0, 128, 0))), solid(None), hatch], walls), red);
         assert_eq!(unit_color(red, &[hatch], walls), walls);
         // The hatches and markers over the topmost solid fill, bottom first, in their colours (the
         // symbol's without one); those under it, and gradients, are left off.
         let dots = FillLayer {
+            level: None,
             color: None,
             pattern: FillPattern::Dots {
                 marker: rustgis_map::Marker::Circle,
@@ -3031,13 +3037,14 @@ mod tests {
                 offset: [0.0, 0.0],
             },
         };
-        let gradient = FillLayer { color: Some(red), pattern: serde_json::from_str(r#"{"kind": "gradient"}"#).unwrap() };
+        let gradient = FillLayer { level: None, color: Some(red), pattern: serde_json::from_str(r#"{"kind": "gradient"}"#).unwrap() };
         let blue = Rgba::rgb(0, 0, 255);
         let stack = [hatch, solid(None), hatch, gradient, dots];
         assert_eq!(unit_paint(red, &stack, walls), (red, vec![(hatch.pattern, blue), (dots.pattern, red)]));
         assert_eq!(unit_paint(red, &[hatch], walls), (walls, vec![(hatch.pattern, blue)]));
         // A pattern that draws nothing (no width) is left off too.
-        let bare = FillLayer { color: Some(blue), pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 0.0, offset: 0.0 } };
+        let bare =
+            FillLayer { level: None, color: Some(blue), pattern: FillPattern::Hatch { angle: 0.0, spacing: 4.0, width: 0.0, offset: 0.0 } };
         assert_eq!(unit_paint(red, &[bare], walls), (walls, Vec::new()));
     }
 
@@ -3173,8 +3180,10 @@ mod tests {
         // The section takes the topmost solid fill of the layer's stack, opaque.
         let blue = Rgba::rgb(20, 60, 200);
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "lagos") {
-            l.fill_layers =
-                vec![FillLayer { color: None, pattern: FillPattern::Solid }, FillLayer { color: Some(blue), pattern: FillPattern::Solid }];
+            l.fill_layers = vec![
+                FillLayer { level: None, color: None, pattern: FillPattern::Solid },
+                FillLayer { level: None, color: Some(blue), pattern: FillPattern::Solid },
+            ];
         }
         assert!(water_runs(&m, &b, &g, res, 1.0, &Default::default())[1].iter().all(|r| r.color == blue));
     }
@@ -3445,7 +3454,12 @@ mod tests {
         // wall the floor lies at the bed's heights (doubled, as the level is), not the depth's
         // basin, and the water reaches down to it.
         let (m, b, g, res) = lake_over_bed(Some(5.0), dipping);
+        let before = crate::approximations::keep();
         let water = water_runs(&m, &b, &g, res, 1.0, &Default::default());
+        let said = crate::approximations::take();
+        crate::approximations::restore(before);
+        // A bed with heights all along the water says nothing of it (Never silent, both ways).
+        assert!(!said.iter().any(|t| t.contains("water bed has no heights")), "{said:?}");
         let [r] = &water[0][..] else { panic!("one stretch of water on the south side") };
         // The shading runs to its deepest sample, about 40 m (doubled) down.
         assert!((r.level - 1000.0).abs() < 1e-6 && (r.depth - 80.0).abs() < 3.0, "{} {}", r.level, r.depth);
@@ -3692,6 +3706,8 @@ mod tests {
                 other_fills: Vec::new(),
                 expression: None,
                 keep_order: false,
+                off: Default::default(),
+                other_off: false,
             };
         }
         if let Some(block) = m.view.terrain.as_mut().and_then(|t| t.block.as_mut()) {
@@ -4128,8 +4144,8 @@ mod tests {
             let (mut m, b, g, _) = block_under_soils(&[([-3000.0, -1500.0, 3000.0, 0.0], "argissolo", red)], 30.0);
             if let Some(l) = m.layers.iter_mut().find(|l| l.name == "solos") {
                 l.fill_layers = vec![
-                    FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
-                    FillLayer { color: Some(solid), pattern: FillPattern::Solid },
+                    FillLayer { level: None, color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
+                    FillLayer { level: None, color: Some(solid), pattern: FillPattern::Solid },
                 ];
             }
             let before = crate::approximations::keep();
@@ -4237,8 +4253,8 @@ mod tests {
         let hatch = FillPattern::Hatch { angle: 0.0, spacing: 6.0, width: 2.0, offset: 0.0 };
         if let Some(l) = m.layers.iter_mut().find(|l| l.name == "solos") {
             l.fill_layers = vec![
-                FillLayer { color: None, pattern: FillPattern::Solid },
-                FillLayer { color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
+                FillLayer { level: None, color: None, pattern: FillPattern::Solid },
+                FillLayer { level: None, color: Some(Rgba::rgb(0, 0, 255)), pattern: hatch },
             ];
         }
         let dry: WaterRuns = (0..b.sides()).map(|_| Vec::new()).collect();

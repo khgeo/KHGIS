@@ -9,6 +9,9 @@ pub const MIN_FRAME_SCALE: f64 = 0.5;
 /// The smallest: the whole world many times over.
 pub const MAX_FRAME_SCALE: f64 = 1e10;
 
+/// The spare [`fit_scale`] leaves around what it fits: a tenth more ground than the extent's.
+pub const FIT_MARGIN: f64 = 1.1;
+
 /// The outline of a map frame.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum FrameShape {
@@ -18,13 +21,24 @@ pub enum FrameShape {
     Ellipse,
     /// A polygon in the frame's unit square (0..1 from its top-left), drawn by Polygon or Lasso.
     Polygon(Vec<(f64, f64)>),
+    /// The polygons of the frame map's `layer` (by name, as a block diagram cut to polygons
+    /// takes one) that `filter` picks among the rows its definition query keeps (all of them
+    /// without one), as the frame draws them at its centre, scale and bearing (#3457): worked out
+    /// each time the frame is drawn, so it follows the map and the layer. The frame's box stays
+    /// its rectangle.
+    Layer {
+        layer: String,
+        #[serde(rename = "where", default, skip_serializing_if = "Option::is_none")]
+        filter: Option<String>,
+    },
 }
 
 impl FrameShape {
-    /// The outline as points in the frame's unit square.
+    /// The outline as points in the frame's unit square: for a shape taken from a layer, the
+    /// frame's box, as the layer's polygons are only placed when the frame is drawn.
     pub fn outline(&self) -> Vec<(f64, f64)> {
         match self {
-            FrameShape::Rectangle => vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            FrameShape::Rectangle | FrameShape::Layer { .. } => vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             FrameShape::Circle | FrameShape::Ellipse => (0..96)
                 .map(|i| {
                     let t = i as f64 / 96.0 * std::f64::consts::TAU;
@@ -42,6 +56,25 @@ pub const INDICATOR_WIDTH: f64 = 2.0;
 /// The narrowest and widest an extent indicator's outline may be (points); to hide it, remove it.
 pub const MIN_INDICATOR_WIDTH: f64 = 0.1;
 pub const MAX_INDICATOR_WIDTH: f64 = 20.0;
+/// The most frames one map frame outlines (#3394). It stays under 100: the numbers of a frame's
+/// indicators are spaced, and checked for fit, with room for two digits (`set_apart` in
+/// `rustgis-render`'s `layout/frame.rs`).
+pub const MAX_EXTENT_INDICATORS: usize = 16;
+
+/// The outline of another frame's extent in a map frame: which frame, and its colour and width
+/// (points).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExtentIndicator {
+    pub of: u32,
+    #[serde(default = "indicator_color", skip_serializing_if = "is_indicator_color")]
+    pub color: Rgba,
+    #[serde(default = "indicator_width", skip_serializing_if = "is_indicator_width")]
+    pub width: f64,
+    /// What the outline encloses is filled with, under the outline (#4019): none unless set, and
+    /// left out then, so layouts saved before keep their bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<Rgba>,
+}
 
 /// A map frame's border until it is set (#2557): dark grey, 0.8 points.
 pub const FRAME_BORDER_COLOR: Rgba = Rgba::rgb(0x30, 0x30, 0x30);
@@ -148,7 +181,7 @@ pub fn fit_scale_plane(map: &Map, ext: &rustgis_geom::Extent, w_mm: f64, h_mm: f
     // A lone point gets a metre around it; anything larger fits as it is, down to a find a
     // millimetre across (#902). Ground metres, whatever the projection's units.
     let floor_m = if ext.width() > 0.0 || ext.height() > 0.0 { 1e-3 } else { 1.0 };
-    let (gw, gh) = ((ext.width() * per).max(floor_m) * 1.1, (ext.height() * per).max(floor_m) * 1.1);
+    let (gw, gh) = ((ext.width() * per).max(floor_m) * FIT_MARGIN, (ext.height() * per).max(floor_m) * FIT_MARGIN);
     let scale = (gw / (w_mm / 1000.0)).max(gh / (h_mm / 1000.0));
     Some((center, scale.clamp(MIN_FRAME_SCALE, MAX_FRAME_SCALE)))
 }

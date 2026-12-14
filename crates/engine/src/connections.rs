@@ -49,10 +49,12 @@ pub const MAX_CONNECTIONS: usize = 200;
 const MAX_TEXT: usize = 2048;
 const MAX_NAME: usize = 200;
 pub const KINDS: &[&str] =
-    &["postgres", "mysql", "sqlserver", "service", "wms", "wmts", "wfs", "wcs", "ogcapi", "arcgis", "csw", "stac", "s3"];
+    &["postgres", "mysql", "sqlserver", "service", "xyz", "wms", "wmts", "wfs", "wcs", "ogcapi", "arcgis", "csw", "stac", "s3"];
 pub const DATABASE_KINDS: &[&str] = &["postgres", "mysql", "sqlserver"];
 /// The web-service kinds, which can log in with a [`SERVICE_AUTH`] method.
-pub const SERVICE_KINDS: &[&str] = &["service", "wms", "wmts", "wfs", "wcs", "ogcapi", "arcgis", "csw", "stac"];
+pub const SERVICE_KINDS: &[&str] = &["service", "xyz", "wms", "wmts", "wfs", "wcs", "ogcapi", "arcgis", "csw", "stac"];
+/// Why an `xyz` connection's address was refused: it isn't a tile template.
+pub const XYZ_ADDRESS: &str = "an XYZ tiles connection needs a tile address with {z}, {x} and {y} (or {-y}), or {q} for quadkeys, such as https://tiles.example/{z}/{x}/{y}.png";
 /// How a web-service connection logs in: not at all, HTTP basic authentication (a user name and a
 /// password), an API key in a header, an API key in a query parameter, or an ArcGIS token (pasted,
 /// or generated from a user name and password, and sent as the request's `token` parameter).
@@ -223,6 +225,13 @@ pub fn database_key(address: &str) -> Option<(&'static str, String)> {
         let _ = address;
         None
     }
+}
+
+/// Whether a window opens this saved database layer off the frame: one
+/// ([`rustgis_map::source::SourceLayer::reopens_database`]) whose database has a key to group and
+/// log in by. One without (an address read as a file's) opens in place as it is read.
+pub(crate) fn defers_database(src: &rustgis_map::source::SourceLayer) -> bool {
+    src.reopens_database() && layer_database(src).and_then(|(_, db)| database_key(&crate::sources::redact(db))).is_some()
 }
 
 /// The kind and database address a streamed layer reads.
@@ -432,6 +441,20 @@ pub(crate) fn collateral_parameters(given: &str, saved: &str, hint: Option<&str>
     (count, names)
 }
 
+/// Whether `c` serves XYZ tiles: an `xyz` connection, or another web-service connection whose
+/// address is a tile template (one saved as `service` before the `xyz` kind, or a WMTS or OGC API
+/// connection given its tiles' address). It is tested with a sample tile and browses to its tiles,
+/// never to a capabilities document.
+pub fn is_xyz(c: &Connection) -> bool {
+    c.kind == "xyz" || (SERVICE_KINDS.contains(&c.kind.as_str()) && tile_test::is_template(&c.address))
+}
+
+/// The kind `connection.new` saves a definition as: one left to detection (`service`) whose
+/// address is a tile template is an `xyz` connection.
+pub fn saved_kind<'a>(kind: &'a str, address: &str) -> &'a str {
+    if kind == "service" && tile_test::is_template(address) { "xyz" } else { kind }
+}
+
 /// The origin (`scheme://host[:port]`) a web-service connection's login goes to: the only one.
 pub fn login_origin(c: &Connection) -> Option<String> {
     crate::render::rustgis_tiles::logins::origin(&c.address)
@@ -478,13 +501,16 @@ pub fn clean(mut c: Connection) -> Result<(Connection, bool), String> {
             return Err(format!("a {} connection needs an http:// or https:// address", c.kind));
         }
     }
+    if c.kind == "xyz" && !tile_test::is_template(&stored) {
+        return Err(XYZ_ADDRESS.into());
+    }
     c.address = stored;
     let stripped = clean_login(&mut c)? || stripped;
     c.name = name_text(&c.name);
     if c.name.is_empty() {
         c.name = if c.kind == "s3" && c.address.is_empty() {
             "AWS S3".into()
-        } else if SERVICE_KINDS.contains(&c.kind.as_str()) && tile_test::is_template(&c.address) {
+        } else if is_xyz(&c) {
             login_origin(&c)
                 .or_else(|| {
                     let (scheme, tail) = c.address.split_once("://")?;
@@ -1162,6 +1188,9 @@ pub struct DatabaseLogins {
     /// as set by a login or the project's resolution: what is set again when the driver's
     /// passwords were cleared around reading a project's text.
     activations: BTreeMap<String, String>,
+    /// How many times a password was put in use for each database address (driver key)
+    /// ([`DatabaseLogins::activation`]).
+    activated: BTreeMap<String, u64>,
     requests: Vec<LoginRequest>,
 }
 
@@ -1376,6 +1405,14 @@ impl DatabaseLogins {
     /// Notes that `id`'s password is the one in use for a database address.
     pub fn note_activation(&mut self, key: &str, id: &str) {
         self.activations.insert(key.to_string(), id.to_string());
+        *self.activated.entry(key.to_string()).or_default() += 1;
+    }
+
+    /// Which putting in use of a password for a database address (driver key) is the latest: a
+    /// refusal of an earlier one doesn't reject the password given since.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn activation(&self, key: &str) -> u64 {
+        self.activated.get(key).copied().unwrap_or(0)
     }
 
     /// Notes that no connection's password is in use for a database address.
