@@ -18,12 +18,12 @@ jobs:
           shared-key: khgis-web
       - name: Build
         run: |
-          RUSTFLAGS="-C strip=none" cargo build --profile web --target wasm32-unknown-unknown -p rustgis-web --locked
-          ls -la target/wasm32-unknown-unknown/web/*.wasm
+          cargo build --release --target wasm32-unknown-unknown -p rustgis-web --locked
+          ls -la target/wasm32-unknown-unknown/release/*.wasm
       - name: Twiggy
         run: |
           cargo install twiggy --locked -q
-          W=target/wasm32-unknown-unknown/web/rustgis-web.wasm
+          W=target/wasm32-unknown-unknown/release/rustgis-web.wasm
           twiggy top -n 80 "$W" | tee top.txt
           twiggy top -n 100000 --format csv "$W" > all.csv
           twiggy garbage -n 30 "$W" | tee garbage.txt || true
