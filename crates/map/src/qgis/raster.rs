@@ -187,7 +187,7 @@ fn renderer_style(node: Node, pipe: Node, r: Node, kind: &str, layer: &str, repo
         look: None,
         curve: Default::default(),
     };
-    note_hue_saturation(pipe, layer, report);
+    read_hue_saturation(pipe, &mut style, layer, report);
     style.dra =
         dynamic(r).is_some() && matches!(style.stretch, Stretch::MinMax | Stretch::PercentClip { .. } | Stretch::StandardDeviation { .. });
     Some(style)
@@ -215,6 +215,16 @@ fn brightness_contrast(pipe: Node) -> (f64, f64, f64) {
 
 /// Notes when `<huesaturation>` changes saturation, greyscale, colourise or invert.
 fn note_hue_saturation(pipe: Node, layer: &str, report: &mut Report) {
+    if let Some(hs) = child(pipe, "huesaturation") {
+        let set = |k: &str, off: &str| hs.attribute(k).is_some_and(|v| v.trim() != off);
+        if set("saturation", "0") || set("grayscaleMode", "0") || set("colorizeOn", "0") || set("invertColors", "0") {
+            report.approximated(layer, "raster hue and saturation settings (saturation, greyscale, colourise, invert), left out");
+        }
+    }
+}
+
+/// Reads `<huesaturation>`'s saturation and invert into `style`, noting greyscale and colourise.
+fn read_hue_saturation(pipe: Node, style: &mut RasterStyle, layer: &str, report: &mut Report) {
     if let Some(hs) = child(pipe, "huesaturation") {
         let set = |k: &str, off: &str| hs.attribute(k).is_some_and(|v| v.trim() != off);
         // Saturation (-100 to 100 in both) and inverted colours are read; greyscale and colourise aren't.

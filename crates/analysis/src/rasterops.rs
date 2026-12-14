@@ -3947,12 +3947,16 @@ mod tests {
     /// Band math takes comparisons, logic, powers and functions.
     #[test]
     fn band_math_compares_and_calls_functions() {
-        let e = |s: &str, v: &[f64]| Expr::parse(s, 2).unwrap().eval(v);
+        let e = |s: &str, v: &[f64]| Expr::parse_with_extras(s, "", 2, &[]).unwrap().eval(v);
         assert_eq!(e("b1 > 0.5 & b2 <= 2", &[0.6, 2.0]), 1.0);
         assert_eq!(e("(b1 < 0.5) | (b2 != 2)", &[0.6, 2.0]), 0.0);
         assert_eq!(e("sqrt(b2 ^ 2) + max(b1, 3) - abs(-1)", &[0.6, 2.0]), 4.0);
         assert!((e("log10(100) * exp(0)", &[0.0, 0.0]) - 2.0).abs() < 1e-12);
-        assert!(Expr::parse("foo(b1)", 2).is_err() && Expr::parse("b3", 2).is_err() && Expr::parse("min(b1)", 2).is_err());
+        assert!(
+            Expr::parse_with_extras("foo(b1)", "", 2, &[]).is_err()
+                && Expr::parse_with_extras("b3", "", 2, &[]).is_err()
+                && Expr::parse_with_extras("min(b1)", "", 2, &[]).is_err()
+        );
     }
 
     /// [`band_math_guarded`] on `threads` threads (none: as many as pay off).

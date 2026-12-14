@@ -12,11 +12,7 @@ impl Fixture {
     /// A point in Phnom Penh.
     fn new() -> Fixture {
         let mut points = Dataset::new("pts", rustgis_data::GeometryType::Point, vec![Field::new("id", FieldType::Integer)]);
-        points.features.push(Feature {
-            id: 1,
-            geometry: Some(Geometry::Point(Coord::new(104.92, 11.56))),
-            attrs: vec![rustgis_data::Value::Int(1)],
-        });
+        points.features.push_row(Feature::new(1, Some(Geometry::Point(Coord::new(104.92, 11.56))), vec![rustgis_data::Value::Int(1)]));
         Fixture { points }
     }
 }
