@@ -37,6 +37,11 @@
       gap: 14px; color: #4a5563; font: 14px system-ui, sans-serif; pointer-events: none; }
     /* The emblem turns its own ring and peaks, and its globe brightens and darkens (in the SVG). */
     #rustgis_loading img { width: 128px; height: 128px; }
+    #rustgis_loading_bar { width: 220px; height: 6px; border-radius: 3px; background: #cfd5de; overflow: hidden; }
+    #rustgis_loading_bar[hidden] { display: none; }
+    #rustgis_loading_bar span { display: block; height: 100%; width: 0; background: #2f7fa3; transition: width 0.3s; }
+    #rustgis_loading_hint { max-width: 300px; text-align: center; font-size: 12px; color: #6b7482; padding: 0 16px; }
+    #rustgis_loading button { pointer-events: auto; font: inherit; padding: 6px 16px; border: 0; border-radius: 6px; background: #2f7fa3; color: #fff; }
     #rustgis_local { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
       box-sizing: border-box; color: #2b313b; font: 14px/1.5 system-ui, sans-serif; }
     #rustgis_local[hidden] { display: none; }
@@ -53,7 +58,8 @@
 </head>
 <body>
   <canvas id="rustgis_canvas"></canvas>
-  <div id="rustgis_loading"><img src="khgis-loading.svg" alt=""><div>Loading KHGIS&hellip;</div></div>
+  <div id="rustgis_loading" data-wasm-bytes="0"><img src="khgis-loading.svg" alt=""><div id="rustgis_loading_text">Loading KHGIS&hellip;</div>
+    <div id="rustgis_loading_bar" hidden><span></span></div><div id="rustgis_loading_hint"></div></div>
   <div id="rustgis_local" role="alert" hidden><div>
     <h1>KHGIS needs a web server</h1>
     <p>Browsers do not let a page opened as a local file start the app. In this folder, run:</p>
@@ -66,6 +72,96 @@
     <button type="button" class="dismiss" aria-label="Dismiss">&times;</button>
   </div>
   <script>
+    // The loading screen says how far the app's download has come (the WebAssembly is large: a
+    // phone on a slow connection takes a while the first time, then opens from its cache), says
+    // when it is being started, and says so, with Reload, when starting fails or seems stuck,
+    // instead of turning forever. `cargo xtask web-pwa` writes the WebAssembly's size into
+    // data-wasm-bytes.
+    (function () {
+      var box = document.getElementById("rustgis_loading");
+      if (!box || !window.fetch || !window.ReadableStream) return;
+      var text = document.getElementById("rustgis_loading_text");
+      var bar = document.getElementById("rustgis_loading_bar");
+      var hint = document.getElementById("rustgis_loading_hint");
+      var total = Number(box.getAttribute("data-wasm-bytes")) || 0;
+      var mb = function (n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0); };
+      var say = function (line, small) {
+        if (!document.body.contains(box)) return;
+        text.textContent = line;
+        if (small !== undefined) hint.textContent = small;
+      };
+      var last = Date.now();
+      var stuck = function () {
+        if (!document.body.contains(box)) return;
+        if (box.querySelector("button")) return;
+        var b = document.createElement("button");
+        b.textContent = "Reload";
+        b.onclick = function () { location.reload(); };
+        box.appendChild(b);
+      };
+      // Nothing new for a long while: offer Reload.
+      var watch = setInterval(function () {
+        if (!document.body.contains(box)) { clearInterval(watch); return; }
+        if (Date.now() - last > 120000) {
+          say("KHGIS is taking long to start.", "The connection may have dropped. Reload to try again; what has downloaded is kept.");
+          stuck();
+          clearInterval(watch);
+        }
+      }, 5000);
+      window.addEventListener("error", function (e) {
+        if (!document.body.contains(box)) return;
+        say("KHGIS could not start.", String((e && e.message) || "") + " Close other tabs and apps to free memory, then Reload.");
+        stuck();
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        if (!document.body.contains(box)) return;
+        say("KHGIS could not start.", String((e && e.reason && (e.reason.message || e.reason)) || "") + " Close other tabs and apps to free memory, then Reload.");
+        stuck();
+      });
+      var plain = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        var url = String((input && input.url) || input);
+        if (!/_bg\.wasm(\?|$)/.test(url)) return plain(input, init);
+        return plain(input, init).then(function (resp) {
+          if (!resp.ok || !resp.body) return resp;
+          var length = Number(resp.headers.get("content-length")) || 0;
+          if (!total && !resp.headers.get("content-encoding")) total = length;
+          var got = 0;
+          if (total) bar.hidden = false;
+          say("Downloading KHGIS…", "The first time takes a while on a phone; after that KHGIS opens from the phone itself.");
+          var reader = resp.body.getReader();
+          var counted = new ReadableStream({
+            pull: function (ctl) {
+              return reader.read().then(function (r) {
+                if (r.done) {
+                  bar.firstElementChild.style.width = "100%";
+                  say("Starting KHGIS…", "Preparing the app: this can take up to a minute on a phone.");
+                  last = Date.now();
+                  ctl.close();
+                  return;
+                }
+                got += r.value.byteLength;
+                last = Date.now();
+                if (total) {
+                  var pc = Math.min(99, Math.floor((got / total) * 100));
+                  bar.firstElementChild.style.width = pc + "%";
+                  say("Downloading KHGIS… " + pc + "% (" + mb(got) + " of " + mb(total) + " MB)");
+                } else {
+                  say("Downloading KHGIS… " + mb(got) + " MB");
+                }
+                ctl.enqueue(r.value);
+              });
+            },
+            cancel: function (why) { return reader.cancel(why); },
+          });
+          var headers = new Headers(resp.headers);
+          headers.delete("content-length");
+          headers.delete("content-encoding");
+          if (!headers.get("content-type")) headers.set("content-type", "application/wasm");
+          return new Response(counted, { status: resp.status, statusText: resp.statusText, headers: headers });
+        });
+      };
+    })();
     // Browsers block the app's module and WebAssembly from file:// pages, which would leave the
     // loading spinner turning forever, with the reason only in the developer console.
     if (location.protocol === "file:") {

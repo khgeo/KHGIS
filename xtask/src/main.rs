@@ -227,9 +227,30 @@ fn web_hashes(dir: &std::path::Path, files: &[String]) -> Result<Vec<String>, St
         .collect()
 }
 
+/// The WebAssembly's size written into index.html's loading screen (`data-wasm-bytes`), so its
+/// download shows how far it has come even where the server compresses it.
+fn web_wasm_size(dir: &std::path::Path) -> Result<(), String> {
+    let wasm = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(Result::ok)
+        .find(|e| e.file_name().to_string_lossy().ends_with("_bg.wasm"))
+        .and_then(|e| e.metadata().ok())
+        .map(|m| m.len());
+    let index = dir.join("index.html");
+    let html = std::fs::read_to_string(&index).map_err(|e| format!("{}: {e}", index.display()))?;
+    if let Some(bytes) = wasm
+        && html.contains("data-wasm-bytes=\"0\"")
+    {
+        std::fs::write(&index, html.replacen("data-wasm-bytes=\"0\"", &format!("data-wasm-bytes=\"{bytes}\""), 1))
+            .map_err(|e| format!("{}: {e}", index.display()))?;
+    }
+    Ok(())
+}
+
 fn web_pwa(dir: Option<String>) -> Result<(), String> {
     let dir = std::path::PathBuf::from(dir.ok_or("usage: cargo xtask web-pwa <trunk build output, e.g. dist/web>")?);
     let template = std::fs::read_to_string(root().join("apps/rustgis-web/sw.js")).map_err(|e| format!("apps/rustgis-web/sw.js: {e}"))?;
+    web_wasm_size(&dir)?;
     let (files, version) = web_shell(&dir, &template)?;
     let hashes = web_hashes(&dir, &files)?;
     let sw = web_sw(&template, &files, &hashes, &version)?;
