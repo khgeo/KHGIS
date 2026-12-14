@@ -3088,7 +3088,7 @@ pub(crate) const SEGMENTERS: &[(&str, &str, &str)] = &[
 ];
 
 /// The segmentation's parameters for `raster.segment` (the method's own), as the lab has them.
-fn segment_params(st: &RsLab, image: &str, output: &str, name: &str) -> Value {
+fn segment_params(st: &State, image: &str, output: &str, name: &str) -> Value {
     let mut p = json!({"layer": image, "method": st.seg_method, "output": output, "name": name});
     match st.seg_method {
         "felzenszwalb" => {
