@@ -8,7 +8,7 @@ use egui::{Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use rustgis_engine::geom::Coord;
 use rustgis_engine::map::layout::{EXPLODED_RADII, SlabShape};
 use rustgis_engine::render::layout::{
-    ExplodedLook, ExplodedPlaces, SlabPicture, SlabSource, compose_pixmap, distance_text, draw_slabs, slab_camera, view_radius,
+    ExplodedLook, ExplodedPlaces, SlabPicture, SlabSource, compose_pixmap, distance_text, draw_slabs, slab_camera, slab_color, view_radius,
 };
 use serde_json::{Value, json};
 
@@ -68,6 +68,17 @@ pub struct ExplodeState {
     generations: u64,
     /// On a narrow screen, the settings are shown under the diagram.
     pub settings_open: bool,
+    /// How far apart the stack is (0 together, 1 apart) and where it is going: Pull Apart and Put
+    /// Together move it there in a second and a half.
+    pub apart: f32,
+    pub apart_to: f32,
+    /// The slab isolated (tapped in the list): the others fade behind it.
+    pub isolated: Option<usize>,
+    /// The tour: the stack turning slowly, one slab after another brought forward (which one,
+    /// and how long it has been).
+    pub tour: Option<(usize, f32)>,
+    /// The layers made see-through in the stack (layer id, opacity).
+    pub opacity: Vec<(u32, f32)>,
 }
 
 impl Default for ExplodeState {
@@ -93,6 +104,11 @@ impl Default for ExplodeState {
             places: ExplodedPlaces::default(),
             generations: 0,
             settings_open: false,
+            apart: 0.0,
+            apart_to: 1.0,
+            isolated: None,
+            tour: None,
+            opacity: Vec::new(),
         }
     }
 }
@@ -108,7 +124,11 @@ pub fn toggle(app: &mut RustGisApp) {
         return;
     }
     st.open = true;
-    st.anim = Some(0.0);
+    st.anim = None;
+    st.apart = 0.0;
+    st.apart_to = 1.0;
+    st.isolated = None;
+    st.tour = None;
     st.lifted = None;
     st.plan = false;
     use_view_centre(app);
@@ -134,11 +154,13 @@ fn sources(app: &RustGisApp) -> Vec<SlabSource> {
         .iter()
         .filter(|l| m.shows(l) && !st.hidden.contains(&l.id))
         .take(11)
-        .map(|l| SlabSource { name: l.name.clone(), layers: vec![l.id], whole: false })
+        .enumerate()
+        .map(|(i, l)| SlabSource { name: l.name.clone(), layers: vec![l.id], whole: false, color: slab_color(m, &[l.id], false, i) })
         .collect();
     if st.composite {
         let all: Vec<u32> = m.layers.iter().filter(|l| m.shows(l)).map(|l| l.id).collect();
-        out.push(SlabSource { name: tl!("All together").to_string(), layers: all, whole: true });
+        let color = slab_color(m, &all, true, 0);
+        out.push(SlabSource { name: tl!("All together").to_string(), layers: all, whole: true, color });
     }
     out
 }
@@ -245,7 +267,34 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, panel: Rect, narrow: bool, t: &To
         {
             use_view_centre(app);
         }
-        caps(ui, "02 / VISIBLE LAYERS");
+        caps(ui, "02 / LAYERS");
+        let srcs = sources(app);
+        let st = &mut app.ws.explode;
+        // Play the tour; pull the stack apart; put it together.
+        ui.horizontal_wrapped(|ui| {
+            let touring = st.tour.is_some();
+            if ui
+                .button(if touring { tl!("■ Stop the Tour") } else { tl!("▶ Play Tour") })
+                .on_hover_text(tl!("Pull the stack apart, turn it slowly and bring each layer forward in turn"))
+                .clicked()
+            {
+                st.tour = if touring { None } else { Some((usize::MAX, 0.0)) };
+                st.spin = !touring;
+                st.apart_to = 1.0;
+                st.plan = false;
+                if touring {
+                    st.isolated = None;
+                }
+            }
+            if ui.button(tl!("⇕ Pull Apart")).clicked() {
+                st.apart_to = 1.0;
+                st.plan = false;
+            }
+            if ui.button(tl!("⇣ Put Together")).clicked() {
+                st.apart_to = 0.0;
+                st.lifted = None;
+            }
+        });
         let shown: Vec<(u32, String)> = {
             let m = app.session.map();
             m.layers.iter().filter(|l| m.shows(l)).map(|l| (l.id, l.name.clone())).collect()
@@ -253,22 +302,87 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, panel: Rect, narrow: bool, t: &To
         let st = &mut app.ws.explode;
         if shown.is_empty() {
             ui.label(egui::RichText::new(tl!("The map shows no layers: turn some on in the Contents.")).color(t.text_dim));
-        }
-        for (id, name) in &shown {
-            let mut on = !st.hidden.contains(id);
-            if ui.checkbox(&mut on, name).changed() {
-                st.hidden.retain(|h| h != id);
-                if !on {
-                    st.hidden.push(*id);
+        } else {
+            ui.horizontal(|ui| {
+                if ui.small_button(tl!("☑ Select All")).clicked() {
+                    st.hidden.clear();
+                    st.lifted = None;
                 }
-                st.lifted = None;
-            }
+                if ui.small_button(tl!("☐ Select None")).clicked() {
+                    st.hidden = shown.iter().map(|(id, _)| *id).collect();
+                    st.lifted = None;
+                    st.isolated = None;
+                }
+            });
         }
-        ui.checkbox(&mut st.composite, tl!("The whole map, all together"))
-            .on_hover_text(tl!("The map as a whole as the bottom slab, with its basemap"));
-        if !st.hidden.is_empty() && ui.small_button(tl!("Reset")).clicked() {
-            st.hidden.clear();
-        }
+        // The level bar (apart at the top, together at the bottom) beside the layers: each with a
+        // tick to keep it in the stack, its colour, its name (tapped, it is isolated) and its
+        // opacity.
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(tl!("apart")).font(regular(9.5)).color(t.text_dim));
+                let h = (shown.len() as f32 * 24.0).clamp(90.0, 300.0);
+                ui.spacing_mut().slider_width = h;
+                let mut v = st.apart_to;
+                if ui.add(egui::Slider::new(&mut v, 0.0..=1.0).vertical().show_value(false)).changed() {
+                    st.apart_to = v;
+                    st.apart = v;
+                }
+                ui.label(egui::RichText::new(tl!("together")).font(regular(9.5)).color(t.text_dim));
+            });
+            ui.vertical(|ui| {
+                let mut slab = 0usize;
+                for (id, name) in &shown {
+                    let mut on = !st.hidden.contains(id);
+                    let index = on.then_some(slab);
+                    if on {
+                        slab += 1;
+                    }
+                    let color = srcs.iter().find(|s| !s.whole && s.layers == [*id]).map(|s| s.color);
+                    let isolated = index.is_some() && st.isolated == index;
+                    let row = egui::Frame::NONE
+                        .fill(if isolated { t.accent.gamma_multiply(0.18) } else { Color32::TRANSPARENT })
+                        .corner_radius(6.0)
+                        .inner_margin(egui::Margin::symmetric(4, 2))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                if ui.checkbox(&mut on, "").changed() {
+                                    st.hidden.retain(|h| h != id);
+                                    if !on {
+                                        st.hidden.push(*id);
+                                    }
+                                    st.lifted = None;
+                                    st.isolated = None;
+                                }
+                                let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                                let c = color.map_or(t.text_dim, |c| Color32::from_rgb(c.r(), c.g(), c.b()));
+                                ui.painter().rect_filled(r, 3.0, if on { c } else { c.gamma_multiply(0.35) });
+                                let label = egui::RichText::new(name).color(if on { t.text } else { t.text_dim });
+                                let named = ui.add(egui::Label::new(label).truncate().sense(Sense::click()));
+                                if named.on_hover_text(tl!("Isolate it: the others fade; tap again for all")).clicked() && index.is_some() {
+                                    st.isolated = if isolated { None } else { index };
+                                    st.tour = None;
+                                }
+                                let mut op = st.opacity.iter().find(|(l, _)| l == id).map_or(1.0, |(_, o)| *o);
+                                ui.spacing_mut().slider_width = 56.0;
+                                if ui
+                                    .add_enabled(on, egui::Slider::new(&mut op, 0.0..=1.0).show_value(false))
+                                    .on_hover_text(tl!("Opacity"))
+                                    .changed()
+                                {
+                                    st.opacity.retain(|(l, _)| l != id);
+                                    if op < 0.999 {
+                                        st.opacity.push((*id, op));
+                                    }
+                                }
+                            });
+                        });
+                    let _ = row;
+                }
+                ui.checkbox(&mut st.composite, tl!("The whole map, all together"))
+                    .on_hover_text(tl!("The map as a whole as the bottom slab, with its basemap"));
+            });
+        });
         caps(ui, "03 / DIAGRAM SETTINGS");
         ui.label(tl!("Layer spacing"));
         ui.add(egui::Slider::new(&mut st.spacing, 0.0..=1.5).fixed_decimals(2));
@@ -287,7 +401,8 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, panel: Rect, narrow: bool, t: &To
         caps(ui, "04 / MOTION");
         ui.horizontal(|ui| {
             if ui.button(tl!("Explode")).on_hover_text(tl!("Spread the stack out again from closed")).clicked() {
-                st.anim = Some(0.0);
+                st.apart = 0.0;
+                st.apart_to = 1.0;
                 st.plan = false;
             }
             ui.checkbox(&mut st.spin, tl!("Spin"));
@@ -320,6 +435,27 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
     if let Some(a) = st.anim {
         let a = a + dt / 1.1;
         st.anim = (a < 1.0).then_some(a);
+        ui.ctx().request_repaint();
+    }
+    // Pulled apart or put together, over a second and a half.
+    if st.apart != st.apart_to {
+        let step = dt / 1.4;
+        let d = st.apart_to - st.apart;
+        st.apart = if d.abs() <= step { st.apart_to } else { st.apart + step * d.signum() };
+        ui.ctx().request_repaint();
+    }
+    // The tour: each slab brought forward for a while, then all of them, round again.
+    if let Some((i, time)) = st.tour {
+        let time = time + dt;
+        let count = st.drawn.as_ref().map_or(0, |d| d.slabs.len());
+        st.tour = Some(if time > 2.6 && st.apart == st.apart_to {
+            let next = if i == usize::MAX { 0 } else { i + 1 };
+            let next = if next > count { 0 } else { next };
+            st.isolated = (next < count).then_some(next);
+            (next, 0.0)
+        } else {
+            (i, time)
+        });
         ui.ctx().request_repaint();
     }
     if st.spin && !st.plan {
@@ -399,7 +535,13 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
     // The stack composed for this view of it.
     let ink = if t.dark { rustgis_engine::map::Rgba::rgb(0xE6, 0xE3, 0xDC) } else { rustgis_engine::map::Rgba::rgb(0x2A, 0x2A, 0x2A) };
     let ease = |a: f32| 1.0 - (1.0 - a).powi(3);
-    let spread = st.anim.map_or(1.0, ease);
+    let smooth = |a: f32| a * a * (3.0 - 2.0 * a);
+    let spread = st.anim.map_or(1.0, ease) * smooth(st.apart.clamp(0.0, 1.0));
+    // Each slab's opacity, as its layer's is set in the list (the whole map's stays).
+    let opacity: Vec<f32> = srcs
+        .iter()
+        .map(|s| if s.whole { 1.0 } else { st.opacity.iter().find(|(l, _)| s.layers == [*l]).map_or(1.0, |(_, o)| *o) })
+        .collect();
     let map_name = app.session.map().name.clone();
     let st = &mut app.ws.explode;
     let Some(drawn) = &st.drawn else {
@@ -418,9 +560,10 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
         guides: st.guides && !st.plan,
         labels: st.guides && !st.plan,
         ink,
-        focus: hovered.filter(|_| !st.plan),
+        focus: hovered.or(st.isolated).filter(|_| !st.plan),
         lifted: st.lifted.filter(|_| !st.plan),
         caption,
+        opacity,
     };
     let (w, h) = ((rect.width() * ppp).max(1.0) as u32, ((rect.height() - BAR_H).max(10.0) * ppp) as u32);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -430,7 +573,12 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
         // The site plan: the whole map alone (the bottom slab).
         let plan_only: Vec<SlabPicture>;
         let slabs: &[SlabPicture] = if st.plan {
-            plan_only = drawn.slabs.last().map(|s| SlabPicture { name: s.name.clone(), pixmap: s.pixmap.clone() }).into_iter().collect();
+            plan_only = drawn
+                .slabs
+                .last()
+                .map(|s| SlabPicture { name: s.name.clone(), color: s.color, pixmap: s.pixmap.clone() })
+                .into_iter()
+                .collect();
             &plan_only
         } else {
             &drawn.slabs

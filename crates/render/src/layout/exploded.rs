@@ -21,12 +21,48 @@ pub struct SlabSource {
     pub name: String,
     pub layers: Vec<u32>,
     pub whole: bool,
+    /// Its colour: its frame, the dot by its name and its edge take it.
+    pub color: Rgba,
 }
 
-/// A slab drawn: its name and its square picture, north up.
+/// A slab drawn: its name, its colour and its square picture, north up.
 pub struct SlabPicture {
     pub name: String,
+    pub color: Rgba,
     pub pixmap: Pixmap,
+}
+
+/// The colours slabs take when their layer has none to give (a raster, a table), in turn.
+const SLAB_COLORS: [Rgba; 10] = [
+    Rgba::rgb(0xFF, 0x8A, 0x3D),
+    Rgba::rgb(0x3F, 0x8F, 0x3A),
+    Rgba::rgb(0xF2, 0xC1, 0x4E),
+    Rgba::rgb(0x3D, 0x8F, 0xD1),
+    Rgba::rgb(0xD9, 0xB3, 0x6A),
+    Rgba::rgb(0x7F, 0xB8, 0x5A),
+    Rgba::rgb(0xA8, 0x83, 0x5A),
+    Rgba::rgb(0xD8, 0x9C, 0x78),
+    Rgba::rgb(0x8A, 0x5A, 0x3C),
+    Rgba::rgb(0xE4, 0x96, 0x35),
+];
+/// The whole map's slab: the colour of a satellite surface.
+const WHOLE_COLOR: Rgba = Rgba::rgb(0x9F, 0xB7, 0xA0);
+
+/// A slab's colour: the whole map's own, or its first layer's (its fill, or a line's stroke), or
+/// the `i`th of a palette where the layer has none.
+pub fn slab_color(map: &Map, layers: &[u32], whole: bool, i: usize) -> Rgba {
+    if whole {
+        return WHOLE_COLOR;
+    }
+    let from_layer = layers.first().and_then(|id| map.layers.iter().find(|l| l.id == *id)).and_then(|l| {
+        if l.is_raster() || l.dataset.features.is_empty() {
+            return None;
+        }
+        let s = l.symbol(0);
+        let c = if l.geometry_type() == rustgis_data::GeometryType::Polyline || s.fill.a() < 40 { s.stroke } else { s.fill };
+        (c.a() >= 40).then(|| Rgba::rgb(c.r(), c.g(), c.b()))
+    });
+    from_layer.unwrap_or(SLAB_COLORS[i % SLAB_COLORS.len()])
 }
 
 /// The slabs of `slabs` on `map` (each layer the map shows, top first, when none are given), its
@@ -38,23 +74,25 @@ pub fn slab_sources(map: &Map, slabs: &[Slab], composite: bool) -> Vec<SlabSourc
             .iter()
             .filter(|l| map.shows(l))
             .take(room)
-            .map(|l| SlabSource { name: l.name.clone(), layers: vec![l.id], whole: false })
+            .enumerate()
+            .map(|(i, l)| SlabSource { name: l.name.clone(), layers: vec![l.id], whole: false, color: slab_color(map, &[l.id], false, i) })
             .collect()
     } else {
         slabs
             .iter()
             .take(room)
-            .map(|s| SlabSource {
-                name: s.name.clone(),
-                layers: s.layers.iter().filter_map(|n| map.layer_by_name(n).map(|l| l.id)).collect(),
-                whole: false,
+            .enumerate()
+            .map(|(i, s)| {
+                let layers: Vec<u32> = s.layers.iter().filter_map(|n| map.layer_by_name(n).map(|l| l.id)).collect();
+                let color = slab_color(map, &layers, false, i);
+                SlabSource { name: s.name.clone(), layers, whole: false, color }
             })
             .collect()
     };
     if composite {
         let mut all: Vec<u32> = out.iter().flat_map(|s| s.layers.iter().copied()).collect();
         all.dedup();
-        out.push(SlabSource { name: "All together".into(), layers: all, whole: true });
+        out.push(SlabSource { name: "All together".into(), layers: all, whole: true, color: WHOLE_COLOR });
     }
     out
 }
@@ -149,7 +187,7 @@ pub fn draw_slabs(
                 out.attribution.push(a);
             }
         }
-        out.slabs.push(SlabPicture { name: s.name.clone(), pixmap: pm.into_pixmap() });
+        out.slabs.push(SlabPicture { name: s.name.clone(), color: s.color, pixmap: pm.into_pixmap() });
     }
     Ok(out)
 }
@@ -172,6 +210,8 @@ pub struct ExplodedLook {
     pub lifted: Option<usize>,
     /// A line under the diagram (its place and radius, the credits).
     pub caption: String,
+    /// Each slab's opacity, top first (none given: all opaque).
+    pub opacity: Vec<f32>,
 }
 
 impl ExplodedLook {
@@ -187,6 +227,7 @@ impl ExplodedLook {
             focus: None,
             lifted: None,
             caption: String::new(),
+            opacity: Vec::new(),
         }
     }
 }
@@ -284,38 +325,70 @@ pub fn compose(pm: &mut Canvas, area: Rect, slabs: &[SlabPicture], look: &Explod
         .collect();
     let places = ExplodedPlaces { centers, radius: r, squash, turn, square };
     let ink = look.ink;
-    // The guides, behind the slabs: down through their left and right edges and their centres.
+    // The guides, behind the slabs: dashed posts down the stack's corners (a round slab's left and
+    // right sides), tying the slabs together.
     if look.guides && n > 1 {
-        let (y0, y1) = (places.centers.first().map_or(0.0, |c| c.1), places.centers.last().map_or(0.0, |c| c.1));
-        let half = g * r;
-        let stroke = Stroke { width: 0.6 * ppp, dash: tiny_skia::StrokeDash::new(vec![3.0 * ppp, 3.0 * ppp], 0.0), ..Stroke::default() };
-        for (x, a) in [(cx - half, 0.45), (cx, 0.25), (cx + half, 0.45)] {
+        let corners = |i: usize| -> Vec<(f32, f32)> {
+            if square {
+                let t = places.transform(i, 0.0);
+                [(-r, -r), (r, -r), (r, r), (-r, r)]
+                    .iter()
+                    .map(|&(x, y)| {
+                        let mut p = [tiny_skia::Point::from_xy(x, y)];
+                        t.map_points(&mut p);
+                        (p[0].x, p[0].y)
+                    })
+                    .collect()
+            } else {
+                let (x, y) = places.centers.get(i).copied().unwrap_or_default();
+                vec![(x - r, y), (x + r, y)]
+            }
+        };
+        let (top_c, bottom_c) = (corners(0), corners(n - 1));
+        let stroke = Stroke { width: 0.8 * ppp, dash: tiny_skia::StrokeDash::new(vec![5.0 * ppp, 4.0 * ppp], 0.0), ..Stroke::default() };
+        for (a, b) in top_c.iter().zip(&bottom_c) {
             let mut pb = PathBuilder::new();
-            pb.move_to(x, y0);
-            pb.line_to(x, y1);
+            pb.move_to(a.0, a.1);
+            pb.line_to(b.0, b.1);
             if let Some(p) = pb.finish() {
-                pm.stroke_path(&p, &paint(ink, a), &stroke, Transform::identity(), None);
+                pm.stroke_path(&p, &paint(ink, 0.5), &stroke, Transform::identity(), None);
             }
         }
     }
     let Some(local) = slab_path(look.shape, r) else { return places };
     for i in (0..n).rev() {
         let Some(slab) = slabs.get(i) else { continue };
-        let alpha = look.focus.map_or(1.0, |f| if f == i { 1.0 } else { 0.3 });
+        let own = look.opacity.get(i).copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        let alpha = look.focus.map_or(1.0, |f| if f == i { 1.0 } else { 0.25 }) * own;
+        if alpha <= 0.01 {
+            continue;
+        }
         let at = |drop: f32| local.clone().transform(places.transform(i, drop));
-        // A soft shadow, then the slab's edge (its thickness), then its face.
-        for (drop, a) in [(thick * d * 3.0, 0.05), (thick * d * 1.8, 0.07)] {
+        // The bottom slab (the whole map) is a thick block, the others thin plates.
+        let depth = if i + 1 == n && n > 1 { thick * 3.0 } else { thick } * d;
+        // A soft shadow, then the slab's side in a darker shade of its colour, then its face.
+        for (drop, a) in [(depth * 2.4, 0.05), (depth * 1.5, 0.07)] {
             if let Some(p) = at(drop) {
                 pm.fill_path(&p, &paint(Rgba::rgb(0, 0, 0), a * alpha), FillRule::Winding, Transform::identity(), None);
             }
         }
-        if let Some(p) = at(thick * d) {
-            pm.fill_path(&p, &paint(Rgba::rgb(0xB9, 0xB6, 0xAE), alpha), FillRule::Winding, Transform::identity(), None);
+        let side = shade(slab.color, 0.62);
+        let steps = ((depth / ppp).ceil() as usize).clamp(1, 24);
+        for k in (1..=steps).rev() {
+            if let Some(p) = at(depth * k as f32 / steps as f32) {
+                pm.fill_path(
+                    &p,
+                    &paint(if k == steps { shade(slab.color, 0.45) } else { side }, alpha),
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
+            }
         }
         let Some(face) = at(0.0) else { continue };
         pm.fill_path(&face, &paint(Rgba::rgb(0xFF, 0xFF, 0xFF), alpha), FillRule::Winding, Transform::identity(), None);
-        let side = slab.pixmap.width().max(1) as f32;
-        let to_local = Transform::from_row(d / side, 0.0, 0.0, d / side, -r, -r);
+        let px_side = slab.pixmap.width().max(1) as f32;
+        let to_local = Transform::from_row(d / px_side, 0.0, 0.0, d / px_side, -r, -r);
         let shader = Pattern::new(
             slab.pixmap.as_ref(),
             SpreadMode::Pad,
@@ -325,48 +398,39 @@ pub fn compose(pm: &mut Canvas, area: Rect, slabs: &[SlabPicture], look: &Explod
         );
         let picture = tiny_skia::Paint { shader, anti_alias: true, ..tiny_skia::Paint::default() };
         pm.fill_path(&face, &picture, FillRule::Winding, Transform::identity(), None);
+        // Its frame in its colour, bolder when pointed at or lifted.
         let picked = look.focus == Some(i) || look.lifted == Some(i);
-        let outline = Stroke { width: if picked { 1.6 } else { 0.7 } * ppp, ..Stroke::default() };
-        let color = if picked { ink } else { Rgba::rgb(0x8A, 0x86, 0x7E) };
-        pm.stroke_path(&face, &paint(color, alpha), &outline, Transform::identity(), None);
+        let outline = Stroke { width: if picked { 2.6 } else { 1.4 } * ppp, ..Stroke::default() };
+        pm.stroke_path(&face, &paint(slab.color, alpha.max(0.35)), &outline, Transform::identity(), None);
     }
-    // Each slab's number and name, to the right, led from its edge.
+    // Each slab's name on a dark tag beside it, a dot of its colour first, led from its edge.
     if look.labels {
         let lx = area.x() + area.width() - label_w + 10.0 * ppp;
-        let step = spacing * d;
-        let (name_pt, number_pt) = (8.0 * 1.33 * ppp, 6.0 * 1.33 * ppp);
-        let thin = Stroke { width: 0.6 * ppp, ..Stroke::default() };
+        let name_pt = 7.5 * 1.33 * ppp;
+        let thin = Stroke { width: 0.8 * ppp, ..Stroke::default() };
         for (i, slab) in slabs.iter().enumerate() {
             let (ex, ey) = places.right_edge(i);
-            let alpha = look.focus.map_or(1.0, |f| if f == i { 1.0 } else { 0.45 });
+            let alpha = look.focus.map_or(1.0, |f| if f == i { 1.0 } else { 0.4 });
             let mut pb = PathBuilder::new();
             pb.move_to(ex + 2.0 * ppp, ey);
-            pb.line_to(lx - 4.0 * ppp, ey);
+            pb.line_to(lx, ey);
             if let Some(p) = pb.finish() {
-                pm.stroke_path(&p, &paint(ink, 0.55 * alpha), &thin, Transform::identity(), None);
+                pm.stroke_path(&p, &paint(slab.color, 0.75 * alpha), &thin, Transform::identity(), None);
             }
-            if let Some(dot) = PathBuilder::from_circle(lx - 4.0 * ppp, ey, 1.6 * ppp) {
-                pm.fill_path(&dot, &paint(ink, alpha), FillRule::Winding, Transform::identity(), None);
+            let dot_r = 0.36 * name_pt;
+            let room = (label_w - 18.0 * ppp - 3.0 * dot_r).max(10.0);
+            let name = fit_text(&format!("{:02}  {}", i + 1, slab.name), name_pt, room);
+            let text_w = text::measure(&name, name_pt / 1.33, true);
+            let (h, pad) = (name_pt * 1.75, 0.55 * name_pt);
+            let w = pad + 2.0 * dot_r + 0.5 * name_pt + text_w + pad;
+            if let Some(tag) = tiny_skia::Rect::from_xywh(lx, ey - h / 2.0, w, h).and_then(|b| rounded_rect(b, h / 2.0)) {
+                pm.fill_path(&tag, &paint(Rgba::rgb(0x11, 0x17, 0x1F), 0.84 * alpha), FillRule::Winding, Transform::identity(), None);
             }
-            let room = (lx + label_w - 14.0 * ppp - lx).max(10.0);
-            let name = fit_text(&slab.name, name_pt, room);
-            // The number over the name when there is room between the slabs for both.
-            if step >= 2.6 * name_pt || n == 1 {
-                text::text_at(
-                    pm,
-                    &format!("{:02}", i + 1),
-                    lx,
-                    ey - 0.62 * name_pt,
-                    number_pt,
-                    rgba_alpha(ink, 0.6 * alpha),
-                    false,
-                    text::Align::Left,
-                    false,
-                );
-                text::text_at(pm, &name, lx, ey + 0.45 * name_pt, name_pt, rgba_alpha(ink, alpha), false, text::Align::Left, false);
-            } else {
-                text::text_at(pm, &name, lx, ey, name_pt, rgba_alpha(ink, alpha), false, text::Align::Left, false);
+            if let Some(dot) = PathBuilder::from_circle(lx + pad + dot_r, ey, dot_r) {
+                pm.fill_path(&dot, &paint(slab.color, alpha), FillRule::Winding, Transform::identity(), None);
             }
+            let tx = lx + pad + 2.0 * dot_r + 0.5 * name_pt;
+            text::text_at(pm, &name, tx, ey, name_pt, rgba_alpha(Rgba::rgb(0xFF, 0xFF, 0xFF), alpha), true, text::Align::Left, false);
         }
     }
     if caption_h > 0.0 {
@@ -385,6 +449,12 @@ pub fn compose(pm: &mut Canvas, area: Rect, slabs: &[SlabPicture], look: &Explod
         );
     }
     places
+}
+
+/// `c` darkened to `k` of its brightness.
+fn shade(c: Rgba, k: f32) -> Rgba {
+    let f = |v: u8| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8;
+    Rgba::new(f(c.r()), f(c.g()), f(c.b()), c.a())
 }
 
 /// `c` with `a` of its opacity.
