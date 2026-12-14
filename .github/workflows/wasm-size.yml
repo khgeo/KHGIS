@@ -1,0 +1,51 @@
+# Where the web app's WebAssembly size goes: the biggest functions, and the bytes each crate
+# brings. Runs on pushes to the wasm-size branch only.
+name: WebAssembly size
+on:
+  push:
+    branches: [wasm-size]
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: khgis-web
+      - name: Build
+        run: |
+          RUSTFLAGS="-C strip=none" cargo build --profile web --target wasm32-unknown-unknown -p rustgis-web --locked
+          ls -la target/wasm32-unknown-unknown/web/*.wasm
+      - name: Twiggy
+        run: |
+          cargo install twiggy --locked -q
+          W=target/wasm32-unknown-unknown/web/rustgis-web.wasm
+          twiggy top -n 80 "$W" | tee top.txt
+          twiggy top -n 100000 --format csv "$W" > all.csv
+          twiggy garbage -n 30 "$W" | tee garbage.txt || true
+          python3 - <<'PY'
+          import csv, re, collections
+          by = collections.Counter(); data = 0
+          for row in csv.DictReader(open("all.csv")):
+              name = row.get("Name") or row.get("name") or ""
+              size = int(row.get("ShallowSize") or row.get("Shallow Size") or row.get("shallow_size") or 0)
+              m = re.search(r"([a-z_][a-z0-9_]+)::", name)
+              key = m.group(1) if m else ("data" if name.startswith("data[") else name.split(" ")[0][:40])
+              by[key] += size
+          total = sum(by.values())
+          print(f"total {total/1e6:.1f} MB")
+          for k, v in by.most_common(60):
+              print(f"{v/1e6:8.2f} MB  {k}")
+          PY
+          head -3 all.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-size
+          path: |
+            top.txt
+            all.csv
+            garbage.txt
