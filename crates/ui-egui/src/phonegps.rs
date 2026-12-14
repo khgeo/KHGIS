@@ -2076,7 +2076,11 @@ mod tests {
         // Its label: its number and name over its square metres.
         let _ = app.run("edit.setValue", json!({"layer": layer, "row": 0, "field": "name", "value": "Sarath"}));
         let l = app.session.map().layer_by_name(layer).unwrap();
-        let text = l.labels.classes.first().and_then(|c| c.by.text.clone()).expect("a label expression");
+        if let Err(e) = rustgis_engine::data::query::parse(&shape_label(true), &l.dataset) {
+            panic!("{e}: {}", shape_label(true));
+        }
+        let text = l.labels.classes.iter().find_map(|c| c.by.text.clone());
+        let text = text.unwrap_or_else(|| panic!("a label expression: {:?} {:?}", l.labels.classes.len(), app.ui.phone.gps.log));
         let e = rustgis_engine::data::query::parse(&text, &l.dataset).expect("it parses");
         let shown = rustgis_engine::data::query::value(&e, &l.dataset, 0, &Default::default()).to_string();
         assert!(shown.starts_with("01: Sarath\n") && shown.ends_with(" m²"), "{shown}");

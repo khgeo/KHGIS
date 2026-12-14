@@ -1057,7 +1057,7 @@ mod tests {
         let mut held = Held::new();
         held.screen = Vec2::new(800.0, 360.0);
         provider(&mut held, "custom", "test");
-        let layers = egui::pos2(800.0 - 8.0 - TARGET / 2.0, 16.0);
+        let layers = egui::pos2(800.0 - 8.0 - crate::MAP_BUTTON / 2.0, 8.0 + crate::FOLD_TAB + crate::MAP_GAP + crate::MAP_BUTTON / 2.0);
         raise(&held.ctx, Height::Full);
         held.frame(Vec::new());
         held.touch(&[layers]);
