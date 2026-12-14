@@ -1141,6 +1141,7 @@ pub(crate) fn pieces((b, w, h): ([f64; 4], u32, u32)) -> Vec<([f64; 4], u32, u32
 }
 
 /// One item's image over `bbox`: its assets, clipped and stacked by the data API.
+#[cfg(test)]
 pub(crate) fn image_url(dataset: Dataset, item: &str, bbox: [f64; 4], w: u32, h: u32, mask: bool) -> String {
     image_url_with(dataset, item, bbox, w, h, mask, None)
 }
