@@ -450,12 +450,18 @@ fn train_boost(samples: &[&(String, Vec<Vec<f64>>)], d: usize, rounds: usize, im
     let (x, y) = rows_of(samples, 1500);
     let k = samples.len();
     let n = x.len();
-    // Each band's cuts: up to 31 distinct quantiles.
+    // Each band's cuts: up to 31, at its quantiles.
     let cuts: Vec<Vec<f64>> = (0..d)
         .map(|f| {
             let mut v: Vec<f64> = x.iter().filter_map(|p| p.get(f).copied()).collect();
             v.sort_unstable_by(f64::total_cmp);
-            let mut c: Vec<f64> = (1..32).filter_map(|q| v.get(q * v.len() / 32).copied()).collect();
+            // Halfway between neighbouring values, so a cut never sits on a training value.
+            let mut c: Vec<f64> = (1..32)
+                .filter_map(|q| {
+                    let i = q * v.len() / 32;
+                    Some((v.get(i.checked_sub(1)?)? + v.get(i)?) / 2.0)
+                })
+                .collect();
             c.dedup();
             c
         })
