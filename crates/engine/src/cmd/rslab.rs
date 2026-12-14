@@ -293,7 +293,7 @@ pub(crate) fn segment_work(s: &Session, p: &Value) -> Result<super::workflows::W
                 band.name.clone_from(&src.name);
             }
         }
-        res.color = r.color;
+        res.color = r.color.clone();
         super::workflows::made(res, Some(extra))
     }))
 }

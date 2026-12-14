@@ -5304,7 +5304,7 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     }
     // A value changed here: set in the feature (editing turned on for it), and in the pop-up.
     if let (false, Some((id, fid))) = (commit.is_empty(), shown) {
-        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.iter().position(|f| f.id == fid));
+        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.rows().position(|r| r.id() == fid));
         if let Some(row) = row {
             if !app.session.map().editing.settings.enabled {
                 let _ = app.run("edit.enable", serde_json::json!({"on": true}));
@@ -5327,7 +5327,7 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
         };
     }
     if corners && let Some((id, fid)) = shown {
-        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.iter().position(|f| f.id == fid));
+        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.rows().position(|r| r.id() == fid));
         if let Some(row) = row
             && crate::phonegps::edit_kept(app, &layer, row)
         {
