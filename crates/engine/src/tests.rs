@@ -21839,6 +21839,25 @@ fn a_globe_locator_keeps_the_blank_paper() {
     assert_eq!(m.blank_paper(), Some(rustgis_map::Rgba::rgb(0xF1, 0xEA, 0xDF)));
 }
 
+/// A publication's globe locator over a map of web imagery with a blank basemap and no paper of
+/// its own (the phone labs' satellite map) draws the atlas's land and sea: the globe draws no tiles,
+/// so a blank one would be an empty disc.
+#[test]
+fn a_globe_locator_over_imagery_shows_land() {
+    let mut s = world();
+    let (name, url, attribution, max_zoom) = crate::sample::WEB_BASEMAPS[0];
+    s.run(
+        "map.addTiles",
+        &json!({"url": url, "name": name, "attribution": attribution, "maxZoom": max_zoom, "kind": "raster", "replace": true}),
+    )
+    .unwrap();
+    s.run("map.basemap", &json!({"name": "blank", "keepTiles": true})).unwrap();
+    let r = s.run("layout.publication", &json!({"extent": [104.0, 11.0, 105.5, 12.5], "locator": "globe"})).unwrap();
+    let globe = r["locator"].as_str().unwrap().to_string();
+    let m = s.project.maps.iter().find(|m| m.name == globe).unwrap();
+    assert_eq!(m.basemap, rustgis_map::Basemap::Atlas);
+}
+
 /// A layout's page colour (#2855): set by layout.page, opaque #RRGGBB only, white or null giving
 /// the white page back; painted under every element in the PNG and SVG exports, kept by
 /// duplicate, undone in one step, and written only when it isn't white.
