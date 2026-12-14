@@ -364,6 +364,7 @@ fn context_lookup_fallback_macros_and_formatted_values() {
         english: "Test",
         script: Script::Alphabetic,
         source: "Open\tDefault\nverb\tOpen\tÖffnen\nstate\tOpen\tOffen\ncount\t{n} open\t{n} offen\nrtl\tOpen\tباز KHGIS\n",
+        fetched: OnceLock::new(),
         catalog: OnceLock::new(),
         letters: OnceLock::new(),
         visual: OnceLock::new(),
