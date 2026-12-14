@@ -438,7 +438,8 @@ impl Layout {
             .map(|e| e.id)
     }
 
-    /// Whether `outer` covers all of `inner` (a page background or panel under a map).
+    /// Whether `outer` covers all of `inner`, a box the same size included (a page background or
+    /// panel under a map).
     fn covers(outer: &Element, inner: &Element) -> bool {
         const EPS: f64 = 0.01;
         let (ox, oy, ow, oh) = outer.background_box();
@@ -452,7 +453,7 @@ impl Layout {
         let Some(id) = self.main_frame() else { return };
         let Some(at) = self.elements.iter().position(|e| e.id == id) else { return };
         let frame = self.elements.remove(at);
-        let to = self.elements.iter().rposition(|e| Self::covers(e, &frame) && !Self::covers(&frame, e)).map_or(0, |i| i + 1);
+        let to = self.elements.iter().rposition(|e| Self::covers(e, &frame)).map_or(0, |i| i + 1);
         self.elements.insert(to.min(at), frame);
     }
 
@@ -494,7 +495,7 @@ impl Layout {
         {
             let frame = all.remove(i);
             // Over the elements that cover all of it (backgrounds), under the rest.
-            let at = all.iter().position(|e| Self::covers(e, frame) && !Self::covers(frame, e)).unwrap_or(all.len());
+            let at = all.iter().position(|e| Self::covers(e, frame)).unwrap_or(all.len());
             all.insert(at, frame);
         }
         all.into_iter().map(|e| e.id).collect()
