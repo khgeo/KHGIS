@@ -827,7 +827,7 @@ pub fn edit_kept(app: &mut RustGisApp, layer: &str, row: usize) -> bool {
 pub fn save_editing(app: &mut RustGisApp) -> bool {
     let Some((layer, row)) = app.ui.phone.gps.editing.clone() else { return false };
     let area = [LAYERS[2].1, LAYERS[2].2].contains(&layer.as_str());
-    let pts: Vec<[f64; 2]> = app.map.sketch_points().iter().map(|c| [c.x, c.y]).collect();
+    let pts: Vec<[f64; 2]> = app.map.sketch_points().0.iter().map(|c| [c.x, c.y]).collect();
     if pts.len() < if area { 3 } else { 2 } || !save_measurement(app, &pts, area, Some((layer, row))) {
         return false;
     }
