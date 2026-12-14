@@ -7,10 +7,11 @@ use egui::Ui;
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
-use crate::rslab::{Dataset, Scene, makes, say, step};
+use crate::rslab::{Dataset, Extra, Scene, makes, say, step};
 
 /// What an index reads: the image's six reflectance bands (b1 Blue … b6 SWIR2), Sentinel-2's
-/// red-edge bands (not downloaded here), or Sentinel-1's VV and VH in decibels (b1, b2).
+/// red-edge bands too (downloaded for it as b7 B05, b8 B06, b9 B07), or Sentinel-1's VV and VH
+/// in decibels (b1, b2).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reads {
     Optical,
@@ -60,9 +61,9 @@ pub(crate) const INDICES: &[(&str, &str, &str, Reads)] = &[
         Reads::Optical,
     ),
     ("TCW", "Wetness (tasselled cap)", "0.1511 * b1 + 0.1973 * b2 + 0.3283 * b3 + 0.3407 * b4 - 0.7117 * b5 - 0.4559 * b6", Reads::Optical),
-    ("NDRE1", "Red edge 1 (crop health)", "", Reads::RedEdge),
-    ("NDRE2", "Red edge 2", "", Reads::RedEdge),
-    ("CIRE", "Chlorophyll, red edge", "", Reads::RedEdge),
+    ("NDRE1", "Red edge 1 (crop health)", "(b4 - b7) / (b4 + b7)", Reads::RedEdge),
+    ("NDRE2", "Red edge 2", "(b4 - b8) / (b4 + b8)", Reads::RedEdge),
+    ("CIRE", "Chlorophyll, red edge", "b4 / b7 - 1", Reads::RedEdge),
     ("VH_VV", "Radar ratio (dB)", "b2 - b1", Reads::Radar),
     ("RVI", "Radar vegetation index", "4 * 10 ^ (b2 / 10) / (10 ^ (b1 / 10) + 10 ^ (b2 / 10))", Reads::Radar),
     ("RFDI", "Radar forest degradation", "(10 ^ (b1 / 10) - 10 ^ (b2 / 10)) / (10 ^ (b1 / 10) + 10 ^ (b2 / 10))", Reads::Radar),
@@ -88,6 +89,8 @@ pub struct Temporal {
     pub ndvi: bool,
     pub terrain: bool,
     pub fusion: bool,
+    /// Landsat's surface temperature (kelvin), its median across the dates.
+    pub lst: bool,
     pub preset: bool,
     pub indices: Vec<String>,
     pub custom: Vec<(String, String)>,
@@ -107,6 +110,7 @@ impl Default for Temporal {
             ndvi: true,
             terrain: false,
             fusion: false,
+            lst: false,
             preset: false,
             indices: vec!["NDVI".into(), "NDWI".into()],
             custom: Vec::new(),
@@ -134,12 +138,27 @@ impl Temporal {
         m
     }
 
+    /// Whether each date needs its red-edge bands (Sentinel-2, a red-edge index ticked).
+    fn red_edge(&self, ds: Dataset) -> bool {
+        ds == Dataset::Sentinel2 && INDICES.iter().any(|i| i.3 == Reads::RedEdge && self.indices.iter().any(|n| n == i.0))
+    }
+
+    /// Whether each date needs its thermal band (Landsat, LST ticked).
+    fn thermal(&self, ds: Dataset) -> bool {
+        self.lst && matches!(ds, Dataset::Landsat89 | Dataset::Landsat47)
+    }
+
     /// The optical indices, each with its metrics (median as an extra band; NDVI's temporal
-    /// metrics too), then the custom ones.
-    fn optical_indices(&self) -> Vec<Value> {
+    /// metrics too), then LST and the custom ones.
+    fn optical_indices(&self, ds: Dataset) -> Vec<Value> {
         let mut out = Vec::new();
         for (name, _, expr, reads) in INDICES {
-            if *reads != Reads::Optical {
+            let usable = match reads {
+                Reads::Optical => true,
+                Reads::RedEdge => ds == Dataset::Sentinel2,
+                Reads::Radar => false,
+            };
+            if !usable {
                 continue;
             }
             let mut metrics: Vec<&str> = Vec::new();
@@ -153,6 +172,10 @@ impl Temporal {
                 out.push(json!({"name": name, "expression": expr, "metrics": metrics}));
             }
         }
+        if self.thermal(ds) {
+            // The thermal band follows the six reflectance bands.
+            out.push(json!({"name": "LST", "expression": "b7", "metrics": ["median"]}));
+        }
         for (name, expr) in &self.custom {
             out.push(json!({"name": name, "expression": expr, "metrics": ["median"]}));
         }
@@ -160,8 +183,8 @@ impl Temporal {
     }
 
     /// How many bands the stack will have.
-    fn band_count(&self) -> usize {
-        let optical: usize = self.optical_indices().iter().filter_map(|i| i["metrics"].as_array().map(Vec::len)).sum();
+    fn band_count(&self, ds: Dataset) -> usize {
+        let optical: usize = self.optical_indices(ds).iter().filter_map(|i| i["metrics"].as_array().map(Vec::len)).sum();
         let radar = if self.fusion { 2 + self.radar_indices().len() } else { 0 };
         6 * self.metrics().len() + optical + radar + if self.terrain { 2 } else { 0 }
     }
@@ -199,6 +222,7 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
         .weak(),
     );
     let busy = crate::rstools::seasons_busy(app) || !app.ui.rslab.temporal.search.is_empty();
+    let landsat = matches!(ds, Dataset::Landsat89 | Dataset::Landsat47);
     let tm = &mut app.ui.rslab.temporal;
     ui.horizontal(|ui| {
         ui.label(tl!("Dates used (the clearest)"));
@@ -214,6 +238,11 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
         ui.add_enabled(!tm.preset, egui::Checkbox::new(&mut tm.std, tl!("Per-band StdDev (temporal variability)")));
         ui.add_enabled(!tm.preset, egui::Checkbox::new(&mut tm.ndvi, tl!("Temporal NDVI (mean/std/p20/p80)")));
         ui.add_enabled(!tm.preset, egui::Checkbox::new(&mut tm.terrain, tl!("Terrain: Copernicus DEM elevation + slope")));
+        ui.add_enabled(landsat, egui::Checkbox::new(&mut tm.lst, tl!("Landsat LST (Kelvin)")))
+            .on_hover_text(tl!(
+                "Land surface temperature from Landsat's thermal band, each date's, then its median: towns, bare soil and water stand out"
+            ))
+            .on_disabled_hover_text(tl!("Choose Landsat in 2 Imagery and dates"));
         ui.checkbox(&mut tm.fusion, tl!("Sentinel-1 VV + VH (optical and radar fusion)")).on_hover_text(tl!(
             "The median of Sentinel-1's dates in the same period: radar sees through clouds and tells rice, forest and water apart"
         ));
@@ -232,7 +261,9 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
             if ui.small_button(tl!("Select all")).clicked() {
                 tm.indices = INDICES
                     .iter()
-                    .filter(|i| i.3 == Reads::Optical || (i.3 == Reads::Radar && tm.fusion))
+                    .filter(|i| {
+                        i.3 == Reads::Optical || (i.3 == Reads::Radar && tm.fusion) || (i.3 == Reads::RedEdge && ds == Dataset::Sentinel2)
+                    })
                     .map(|i| i.0.to_string())
                     .collect();
             }
@@ -245,12 +276,12 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
             for (k, (name, what, _, reads)) in INDICES.iter().enumerate() {
                 let usable = match reads {
                     Reads::Optical => true,
-                    Reads::RedEdge => false,
+                    Reads::RedEdge => ds == Dataset::Sentinel2,
                     Reads::Radar => fusion,
                 };
                 let mut on = usable && tm.indices.iter().any(|i| i == name);
                 let why = match reads {
-                    Reads::RedEdge => tl!("Needs Sentinel-2's red-edge bands, which this lab doesn't download").to_string(),
+                    Reads::RedEdge => tl!("Sentinel-2 only: its red-edge bands are downloaded for these").to_string(),
                     _ => tl!("Tick Sentinel-1 VV + VH (fusion) first").to_string(),
                 };
                 if ui
@@ -302,7 +333,7 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
             tm.custom.remove(k);
         }
     });
-    let bands = tm.band_count();
+    let bands = tm.band_count(ds);
     let note = crate::i18n::fmt("{n} bands in the stack", &[("n", &bands.to_string())]);
     ui.label(egui::RichText::new(note).weak());
     let too_many = bands > 64;
@@ -401,7 +432,9 @@ fn build(app: &mut RustGisApp) {
     let ds = app.ui.rslab.dataset;
     let cell = app.ui.rslab.cell;
     let tm = &app.ui.rslab.temporal;
-    let (metrics, indices, radar) = (tm.metrics(), tm.optical_indices(), tm.radar_indices());
+    let (metrics, indices, radar) = (tm.metrics(), tm.optical_indices(ds), tm.radar_indices());
+    let extras: Vec<Extra> =
+        [(tm.red_edge(ds), Extra::RedEdge), (tm.thermal(ds), Extra::Thermal)].into_iter().filter_map(|(on, e)| on.then_some(e)).collect();
     let n = tm.dates.round().clamp(2.0, 24.0) as usize;
     let of = |k: usize| found.iter().find(|f| f.0 == k).map(|f| f.1.clone()).unwrap_or_default();
     let dates = clearest(&of(OPTICAL), n);
@@ -423,11 +456,31 @@ fn build(app: &mut RustGisApp) {
             Ok(mut s) => steps.append(&mut s),
             Err(e) => return say(app, false, e),
         }
-        layers.push(name.clone());
-        temporary.push(name);
+        temporary.push(name.clone());
+        if extras.is_empty() {
+            layers.push(name);
+            continue;
+        }
+        // The date's red edge or thermal band, on its grid, stacked after its six bands (b7…).
+        let mut more = Vec::new();
+        for e in &extras {
+            let part = unique(app, &format!("{name}_{}", if *e == Extra::RedEdge { "rededge" } else { "thermal" }), &mut taken);
+            match crate::rslab::composite_steps_extra(app, ds, std::slice::from_ref(scene), cell, false, &part, Some(*e)) {
+                Ok(mut s) => steps.append(&mut s),
+                Err(e) => return say(app, false, e),
+            }
+            temporary.push(part.clone());
+            more.push(part);
+        }
+        let full = unique(app, &format!("{name}_all"), &mut taken);
+        steps.push(makes("raster.process", json!({"layer": name, "operation": "stack", "layers": more, "name": full}), &full));
+        temporary.push(full.clone());
+        layers.push(full);
     }
     let tm_name = unique(app, &format!("lee_{short}_temporal"), &mut taken);
-    let p = json!({"layers": layers, "metrics": metrics, "indices": indices, "minDates": 1, "name": tm_name});
+    // The six reflectance bands' metrics (not the red edge's or the temperature's: those go in
+    // through their indices).
+    let p = json!({"layers": layers, "bands": [1, 2, 3, 4, 5, 6], "metrics": metrics, "indices": indices, "minDates": 1, "name": tm_name});
     steps.push(makes("raster.temporal", p, &tm_name));
     let mut extra: Vec<String> = Vec::new();
     // Sentinel-1: the period's median, and its indices.

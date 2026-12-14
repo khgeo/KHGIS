@@ -225,6 +225,38 @@ impl Dataset {
     }
 }
 
+/// More bands of an optical scene, downloaded on their own (with the scene's quality band) and
+/// stacked onto its image: Sentinel-2's red edge (B05, B06, B07), or Landsat's thermal band as
+/// surface temperature in kelvin (Collection 2 Level-2: stored × 0.00341802 + 149).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Extra {
+    RedEdge,
+    Thermal,
+}
+
+impl Extra {
+    fn assets(self, ds: Dataset) -> Vec<&'static str> {
+        match (self, ds) {
+            (Extra::RedEdge, _) => vec!["B05", "B06", "B07"],
+            (Extra::Thermal, Dataset::Landsat47) => vec!["lwir"],
+            (Extra::Thermal, _) => vec!["lwir11"],
+        }
+    }
+    fn names(self) -> Vec<&'static str> {
+        match self {
+            Extra::RedEdge => vec!["RedEdge1", "RedEdge2", "RedEdge3"],
+            Extra::Thermal => vec!["LST (K)"],
+        }
+    }
+    /// The stored value's scale and offset, when not the scene's own (reflectance's).
+    fn scale(self) -> Option<(f64, f64)> {
+        match self {
+            Extra::RedEdge => None,
+            Extra::Thermal => Some((0.003_418_02, 149.0)),
+        }
+    }
+}
+
 /// A date (or, for undated datasets, a year or the whole set) the search found: its items over
 /// the area, and how cloudy they are.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -1110,7 +1142,23 @@ pub(crate) fn pieces((b, w, h): ([f64; 4], u32, u32)) -> Vec<([f64; 4], u32, u32
 
 /// One item's image over `bbox`: its assets, clipped and stacked by the data API.
 pub(crate) fn image_url(dataset: Dataset, item: &str, bbox: [f64; 4], w: u32, h: u32, mask: bool) -> String {
-    let assets: String = dataset.assets(mask).iter().map(|a| format!("&assets={a}")).collect();
+    image_url_with(dataset, item, bbox, w, h, mask, None)
+}
+
+/// [`image_url`] for `extra`'s bands of the item instead of the dataset's own (with the same
+/// quality band when masked).
+pub(crate) fn image_url_with(dataset: Dataset, item: &str, bbox: [f64; 4], w: u32, h: u32, mask: bool, extra: Option<Extra>) -> String {
+    let list = match extra {
+        Some(e) => {
+            let mut a = e.assets(dataset);
+            if let Some(q) = dataset.assets(true).last().copied().filter(|_| mask && dataset.optical()) {
+                a.push(q);
+            }
+            a
+        }
+        None => dataset.assets(mask),
+    };
+    let assets: String = list.iter().map(|a| format!("&assets={a}")).collect();
     format!(
         "{DATA}/{:.6},{:.6},{:.6},{:.6}/{w}x{h}.tif?collection={}&item={item}{assets}&return_mask=false",
         bbox[0],
@@ -1521,11 +1569,29 @@ pub(crate) fn image_steps(
     median: bool,
     clip: Option<&str>,
 ) -> Vec<Step> {
+    image_steps_with(app, ds, items, a, image, (w, h), mask, median, clip, None)
+}
+
+/// [`image_steps`] for `extra`'s bands of the items instead of the dataset's own.
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+pub(crate) fn image_steps_with(
+    app: &RustGisApp,
+    ds: Dataset,
+    items: &[Item],
+    a: &Area,
+    image: &str,
+    (w, h): (u32, u32),
+    mask: bool,
+    median: bool,
+    clip: Option<&str>,
+    extra: Option<Extra>,
+) -> Vec<Step> {
     let full = format!("{image}_full");
     let clip_layer = clip.map(str::to_string);
     let clip = clip.is_some();
     let chosen_many = median;
-    let (scale, offset) = items.first().map_or((1.0, 0.0), |i| (i.1, i.2));
+    let (scale, offset) = extra.and_then(Extra::scale).unwrap_or_else(|| items.first().map_or((1.0, 0.0), |i| (i.1, i.2)));
+    let band_names = extra.map_or_else(|| ds.band_names(), Extra::names);
     let mut steps = Vec::new();
     let mut parts = Vec::new();
     for (item, _, _, item_box) in items.iter().take(items_read(items, a.bbox, (w, h))) {
@@ -1535,7 +1601,7 @@ pub(crate) fn image_steps(
         let Some(window) = window(a.bbox, (w, h), *item_box) else { continue };
         for (piece, pw, ph) in pieces(window) {
             let part = format!("{image}_part{}", parts.len() + 1);
-            let url = image_url(ds, item, piece, pw, ph, mask);
+            let url = image_url_with(ds, item, piece, pw, ph, mask, extra);
             steps.push(Step {
                 command: "ui.addUrl".into(),
                 params: json!({"url": url, "name": part, "whole": true}),
@@ -1550,14 +1616,15 @@ pub(crate) fn image_steps(
     let (first_part, rest) = parts.split_first().map(|(f, r)| (f.clone(), r.to_vec())).unwrap_or_default();
     let mut merge = json!({
         "layer": first_part, "operation": "merge", "layers": rest, "scale": scale, "offset": offset,
-        "bandNames": ds.band_names(), "combine": if chosen_many { "median" } else { "first" }, "name": merged,
+        "bandNames": band_names, "combine": if chosen_many { "median" } else { "first" }, "name": merged,
         "grid": {"extent": a.bbox, "width": w, "height": h},
     });
     if let Some(n) = ds.nodata() {
         merge["nodata"] = json!(n);
     }
     if mask {
-        merge["maskBand"] = json!(7);
+        // The quality band comes after the bands read.
+        merge["maskBand"] = json!(band_names.len() + 1);
         if ds == Dataset::Sentinel2 {
             // Scene classes: no data, saturated, cloud shadow, medium and high cloud, cirrus.
             merge["maskValues"] = json!([0, 1, 3, 8, 9, 10]);
@@ -4374,6 +4441,19 @@ pub(crate) fn composite_steps_named(
     median: bool,
     image: &str,
 ) -> Result<Vec<Step>, String> {
+    composite_steps_extra(app, ds, chosen, cell, median, image, None)
+}
+
+/// [`composite_steps_named`] for `extra`'s bands of the scenes, on the same grid as their image.
+pub(crate) fn composite_steps_extra(
+    app: &RustGisApp,
+    ds: Dataset,
+    chosen: &[Scene],
+    cell: f64,
+    median: bool,
+    image: &str,
+    extra: Option<Extra>,
+) -> Result<Vec<Step>, String> {
     let a = area(app)?;
     let st = &app.ui.rslab;
     let (w, h, _) = grid(a.bbox, cell.max(ds.cell()));
@@ -4381,8 +4461,18 @@ pub(crate) fn composite_steps_named(
     let image = image.to_string();
     let clip_layer = if a.shape.is_some() { String::new() } else { st.area_layer.clone() };
     let clip = st.clip && (a.shape.is_some() || st.area_kind == 2);
-    let mut steps =
-        image_steps(app, ds, &items, &a, &image, (w, h), ds.optical(), median && chosen.len() > 1, clip.then_some(clip_layer.as_str()));
+    let mut steps = image_steps_with(
+        app,
+        ds,
+        &items,
+        &a,
+        &image,
+        (w, h),
+        ds.optical(),
+        median && chosen.len() > 1,
+        clip.then_some(clip_layer.as_str()),
+        extra,
+    );
     let classes = ds.classes();
     if !classes.is_empty() {
         steps.extend(class_steps(&image, classes));
@@ -4691,6 +4781,11 @@ mod tests {
         assert!(u.contains("/104.850000,11.520000,104.950000,11.620000/"), "{u}");
         assert!(u.contains("&assets=B02&assets=B03&assets=B04&assets=B08&assets=B11&assets=B12&assets=SCL"), "{u}");
         assert!(image_url(Dataset::Landsat89, "L", [0.0, 0.0, 1.0, 1.0], 9, 9, true).contains("&assets=qa_pixel"));
+        // More bands of the same item: the red edge with its scene classes, the thermal band.
+        let re = image_url_with(Dataset::Sentinel2, "S2", [0.0, 0.0, 1.0, 1.0], 9, 9, true, Some(Extra::RedEdge));
+        assert!(re.contains("&assets=B05&assets=B06&assets=B07&assets=SCL") && !re.contains("B04"), "{re}");
+        let lst = image_url_with(Dataset::Landsat47, "L", [0.0, 0.0, 1.0, 1.0], 9, 9, false, Some(Extra::Thermal));
+        assert!(lst.contains("&assets=lwir&") && !lst.contains("qa_pixel"), "{lst}");
     }
 
     #[test]

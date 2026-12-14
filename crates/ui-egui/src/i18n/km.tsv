@@ -4136,3 +4136,7 @@ Radar vegetation index	សន្ទស្សន៍រុក្ខជាតិរ
 Radar forest degradation	ការរិចរិលព្រៃឈើ (រ៉ាដា)
 Select all	ជ្រើសទាំងអស់
 Select none	មិនជ្រើសណាមួយ
+Landsat LST (Kelvin)	សីតុណ្ហភាពផ្ទៃដី Landsat LST (Kelvin)
+Land surface temperature from Landsat's thermal band, each date's, then its median: towns, bare soil and water stand out	សីតុណ្ហភាពផ្ទៃដីពីប៊ែនកម្ដៅរបស់ Landsat នៃកាលបរិច្ឆេទនីមួយៗ រួចយកមធ្យមភាគ៖ ទីក្រុង ដីទទេ និងទឹក លេចធ្លោ
+Choose Landsat in 2 Imagery and dates	ជ្រើស Landsat ក្នុង ២ រូបភាព និងកាលបរិច្ឆេទ
+Sentinel-2 only: its red-edge bands are downloaded for these	សម្រាប់តែ Sentinel-2៖ ប៊ែន red-edge របស់វាត្រូវទាញយកសម្រាប់សន្ទស្សន៍ទាំងនេះ
