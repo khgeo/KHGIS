@@ -1828,7 +1828,7 @@ dependencies = [
  "emath",
  "epaint_default_fonts",
  "font-types",
- "harfrust",
+ "harfrust 0.15.0",
  "log",
  "nohash-hasher",
  "parking_lot",
@@ -2550,6 +2550,18 @@ dependencies = [
  "crunchy",
  "num-traits",
  "zerocopy",
+]
+
+[[package]]
+name = "harfrust"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "read-fonts 0.41.0",
+ "smallvec",
 ]
 
 [[package]]
@@ -4994,6 +5006,17 @@ dependencies = [
 
 [[package]]
 name = "read-fonts"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709"
+dependencies = [
+ "bytemuck",
+ "font-types",
+ "once_cell",
+]
+
+[[package]]
+name = "read-fonts"
 version = "0.46.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bdaa4fffe9ff3ca2c353fa9729792805b9b3e324695ff5a081f860612e81b330"
@@ -5283,10 +5306,8 @@ dependencies = [
  "a5",
  "geo",
  "h3o",
- "i_overlay 9.2.1",
  "log",
  "proptest",
- "rustfft",
  "rustgis-data",
  "rustgis-geom",
  "s2",
@@ -5531,7 +5552,7 @@ dependencies = [
 
 [[package]]
 name = "rustgis-pointcloud"
-version = "0.8.0"
+version = "0.11.0"
 dependencies = [
  "base64 0.23.1",
  "laz",
@@ -5558,7 +5579,7 @@ dependencies = [
 
 [[package]]
 name = "rustgis-qgis"
-version = "0.8.0"
+version = "0.11.0"
 dependencies = [
  "log",
  "rustgis-analysis",
@@ -5574,7 +5595,7 @@ dependencies = [
  "base64 0.23.1",
  "bytemuck",
  "epaint_default_fonts",
- "harfrust",
+ "harfrust 0.12.0",
  "image",
  "kurbo",
  "log",

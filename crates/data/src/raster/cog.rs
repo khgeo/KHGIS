@@ -54,7 +54,7 @@ pub struct Sparse {
 }
 
 /// What a container of a file's parts ([`Sparse::container`]) starts with.
-const CONTAINER_MAGIC: &[u8; 16] = b"KHGIS parts 1\n";
+const CONTAINER_MAGIC: &[u8; 16] = b"RustGIS parts 1\n";
 /// The most parts a container may hold.
 const MAX_PARTS: u64 = 1 << 20;
 

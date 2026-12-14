@@ -4,7 +4,7 @@
 //!
 //! Written from Esri's published description of the format, `FeatureCollection.proto` in
 //! <https://github.com/Esri/arcgis-pbf> (Apache-2.0), after Terrio's ESRIPBF reader
-//! (<https://github.com/opengeos/terrio>, MIT; see ATTRIBUTION.md), adapted to KHGIS's features.
+//! (<https://github.com/opengeos/terrio>, MIT; see ATTRIBUTION.md), adapted to RustGIS's features.
 //!
 //! - Coordinates are integers, scaled and translated by the answer's `transform`. X and Y are
 //!   zigzag differences from the vertex before, starting over at each part; Z and M are each
