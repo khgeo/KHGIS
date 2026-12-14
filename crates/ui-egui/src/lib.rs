@@ -2595,6 +2595,12 @@ impl RustGisApp {
         if let Some((_, covered)) = self.language_coverage.filter(|(checked, _)| *checked == lang) {
             return covered;
         }
+        // A catalog still being fetched (the web app's other languages) has no letters to check
+        // yet: English shows meanwhile, and its coverage is checked once it has come.
+        if !lang.ready() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            return true;
+        }
         let covered = ctx.fonts_mut(|fonts| {
             families.into_iter().all(|family| {
                 let font = egui::FontId::new(14.0, family);

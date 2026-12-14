@@ -74,10 +74,30 @@ pub struct LangInfo {
     pub english: &'static str,
     pub script: Script,
     source: &'static str,
+    /// The catalog fetched beside the web app, for a language it doesn't build in ([`provide`]).
+    fetched: OnceLock<&'static str>,
     catalog: OnceLock<Catalog>,
     letters: OnceLock<Vec<char>>,
     /// Catalog values in display form, for a language laid out back to front.
     visual: OnceLock<Catalog>,
+}
+
+/// A catalog built in. The web app builds in Khmer's alone: the others are fetched beside it when
+/// chosen (`i18n/<code>.tsv`, [`wanted`] and [`provide`]), so the app is smaller to download.
+#[cfg(not(target_arch = "wasm32"))]
+macro_rules! catalog {
+    ($file:literal) => {
+        include_str!($file)
+    };
+}
+#[cfg(target_arch = "wasm32")]
+macro_rules! catalog {
+    ("km.tsv") => {
+        include_str!("km.tsv")
+    };
+    ($file:literal) => {
+        ""
+    };
 }
 
 macro_rules! lang {
@@ -87,7 +107,8 @@ macro_rules! lang {
             name: $name,
             english: $en,
             script: $script,
-            source: include_str!($file),
+            source: catalog!($file),
+            fetched: OnceLock::new(),
             catalog: OnceLock::new(),
             letters: OnceLock::new(),
             visual: OnceLock::new(),
@@ -103,6 +124,7 @@ pub static LANGUAGES: [LangInfo; 23] = [
         english: "English",
         script: Script::Alphabetic,
         source: "",
+        fetched: OnceLock::new(),
         catalog: OnceLock::new(),
         letters: OnceLock::new(),
         visual: OnceLock::new(),
@@ -202,11 +224,53 @@ fn parse_catalog(source: &str) -> (Catalog, Vec<String>) {
     (catalog, errors)
 }
 
+/// An empty catalog: English's, and a fetched language's until it has come.
+fn no_catalog() -> &'static Catalog {
+    static EMPTY: OnceLock<Catalog> = OnceLock::new();
+    EMPTY.get_or_init(Catalog::new)
+}
+
+/// Whether a language's catalog has yet to be fetched (the web app builds in Khmer's alone).
+fn missing(l: &LangInfo) -> bool {
+    l.code != "en" && l.source.is_empty() && l.fetched.get().is_none()
+}
+
+/// The current language's catalog file to fetch (`<code>.tsv`), once: none when it is built in or
+/// has been asked for.
+pub fn wanted() -> Option<&'static str> {
+    static ASKED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let l = current().0;
+    if !missing(l) {
+        return None;
+    }
+    let mut asked = ASKED.lock().ok()?;
+    if asked.contains(&l.code) {
+        return None;
+    }
+    asked.push(l.code);
+    Some(l.code)
+}
+
+/// A language's catalog, fetched: the interface shows in it from the next frame.
+pub fn provide(code: &str, text: String) {
+    if let Some(l) = LANGUAGES.iter().find(|l| l.code == code) {
+        let _ = l.fetched.set(Box::leak(text.into_boxed_str()));
+    }
+}
+
 impl LangInfo {
+    /// The catalog's text: built in, or fetched.
+    fn text(&self) -> &str {
+        if self.source.is_empty() { self.fetched.get().copied().unwrap_or("") } else { self.source }
+    }
+
     /// Loads each catalog once, keeping owned strings for the lifetime of the registry entry.
     fn catalog(&self) -> &Catalog {
+        if missing(self) {
+            return no_catalog();
+        }
         self.catalog.get_or_init(|| {
-            let (catalog, errors) = parse_catalog(self.source);
+            let (catalog, errors) = parse_catalog(self.text());
             for e in errors {
                 log::warn!("{} catalog: {e}", self.code);
             }
@@ -216,8 +280,11 @@ impl LangInfo {
 
     /// Catalog values in display form, grouped by context. Empty for languages without RTL text.
     fn visual_catalog(&self) -> &Catalog {
+        if missing(self) {
+            return no_catalog();
+        }
         self.visual.get_or_init(|| {
-            if !rtl::has_rtl(self.source) {
+            if !rtl::has_rtl(self.text()) {
                 return HashMap::new();
             }
             self.catalog()
@@ -272,6 +339,10 @@ impl Lang {
     pub fn from_pref(pref: &str) -> Lang {
         Lang::from_code(pref).unwrap_or_else(system_lang)
     }
+    /// Whether its catalog is here (built in, or fetched): the web app fetches all but Khmer's.
+    pub fn ready(self) -> bool {
+        !missing(self.0)
+    }
     pub fn all() -> impl Iterator<Item = Lang> {
         LANGUAGES.iter().map(Lang)
     }
@@ -280,6 +351,10 @@ impl Lang {
     /// Checked against the active UI fonts before switching languages; script names alone do
     /// not describe coverage (Vietnamese and Azerbaijani also need extra Latin letters).
     pub(crate) fn letters(self) -> &'static [char] {
+        // Not kept until the catalog has come: its letters are the ones to check.
+        if missing(self.0) {
+            return &[];
+        }
         self.0.letters.get_or_init(|| {
             use rustgis_engine::render::fonts::ScriptFont;
             let mut letters: Vec<char> = self.0.catalog().values().flat_map(|entries| entries.values()).flat_map(|text| text.chars())

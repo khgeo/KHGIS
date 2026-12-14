@@ -42,6 +42,24 @@ pub(crate) fn fetch_all(ctx: egui::Context) {
     });
 }
 
+/// The interface's language catalogs the app doesn't build in (all but Khmer's), fetched from
+/// `i18n/` beside the page when the language is chosen, with a repaint so it shows in it.
+pub(crate) fn fetch_catalogs(ctx: egui::Context) {
+    use rustgis_ui_egui::i18n;
+    wasm_bindgen_futures::spawn_local(async move {
+        loop {
+            if let Some(code) = i18n::wanted() {
+                match fetch_at(&format!("i18n/{code}.tsv")).await.and_then(|b| String::from_utf8(b).map_err(|e| e.to_string())) {
+                    Ok(text) => i18n::provide(code, text),
+                    Err(why) => log::warn!("i18n/{code}.tsv: {why}"),
+                }
+                ctx.request_repaint();
+            }
+            sleep_ms(300).await;
+        }
+    });
+}
+
 /// Waits `ms` milliseconds without holding the page.
 async fn sleep_ms(ms: i32) {
     let promise = js_sys::Promise::new(&mut |resolve, _| {
@@ -54,9 +72,14 @@ async fn sleep_ms(ms: i32) {
 
 /// One file of `data/`, beside the page.
 async fn fetch(file: &str) -> Result<Vec<u8>, String> {
+    fetch_at(&format!("data/{file}")).await
+}
+
+/// A file beside the page, by its path.
+async fn fetch_at(path: &str) -> Result<Vec<u8>, String> {
     let window = web_sys::window().ok_or("no window")?;
     let js = |e: wasm_bindgen::JsValue| e.as_string().unwrap_or_else(|| format!("{e:?}"));
-    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(&format!("data/{file}"))).await.map_err(js)?;
+    let resp = wasm_bindgen_futures::JsFuture::from(window.fetch_with_str(path)).await.map_err(js)?;
     let resp: web_sys::Response = resp.dyn_into().map_err(|_| "not a response".to_string())?;
     if !resp.ok() {
         return Err(format!("HTTP {}", resp.status()));

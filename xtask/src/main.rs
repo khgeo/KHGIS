@@ -155,8 +155,10 @@ fn web_shell(dir: &std::path::Path, template: &str) -> Result<(Vec<String>, Stri
             let rel = if base.is_empty() { name.clone() } else { format!("{base}/{name}") };
             let kind = entry.file_type().map_err(|e| e.to_string())?;
             if kind.is_dir() {
-                // Trunk's staging directory, left behind by an interrupted build.
-                if name != ".stage" {
+                // Trunk's staging directory, left behind by an interrupted build; and the
+                // interface's other languages, fetched only when one is chosen (not every visitor
+                // downloads them all).
+                if name != ".stage" && !(base.is_empty() && name == "i18n") {
                     walk(&entry.path(), &rel, out)?;
                 }
             } else if kind.is_file() && !(base.is_empty() && NOT_SHELL.contains(&name.as_str())) {

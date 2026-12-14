@@ -200,3 +200,34 @@ codegen-units = 16
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+# Optimised for size: the WebAssembly is downloaded and compiled by a phone before KHGIS starts,
+# so most of the app (its windows, commands and file formats) is built small. The code that runs
+# over every pixel, vertex or byte of a map or a file is built for speed below.
+opt-level = "s"
+
+[profile.web.package.rustgis-render]
+opt-level = 3
+
+[profile.web.package.rustgis-geom]
+opt-level = 3
+
+[profile.web.package.rustgis-analysis]
+opt-level = 3
+
+[profile.web.package.tiny-skia]
+opt-level = 3
+
+[profile.web.package.miniz_oxide]
+opt-level = 3
+
+[profile.web.package.fdeflate]
+opt-level = 3
+
+[profile.web.package.png]
+opt-level = 3
+
+[profile.web.package.zune-jpeg]
+opt-level = 3
+
+[profile.web.package.tiff]
+opt-level = 3
