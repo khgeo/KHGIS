@@ -3936,19 +3936,6 @@ impl Expr {
                 let c = cond.eval(v);
                 if !c.is_finite() || c != 0.0 { f64::NAN } else { a.eval(v) }
             }
-            Expr::Call(f, args) => {
-                let x = args.first().map_or(f64::NAN, |a| a.eval(v));
-                let y = args.get(1).map_or(f64::NAN, |a| a.eval(v));
-                match *f {
-                    "sqrt" => x.sqrt(),
-                    "abs" => x.abs(),
-                    "log" => x.ln(),
-                    "log10" => x.log10(),
-                    "exp" => x.exp(),
-                    "min" => x.min(y),
-                    _ => x.max(y),
-                }
-            }
         }
     }
 }
