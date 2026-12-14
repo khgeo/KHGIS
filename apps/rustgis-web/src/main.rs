@@ -30,6 +30,8 @@ mod geolibre;
 mod localfonts;
 #[cfg(target_arch = "wasm32")]
 mod parts;
+#[cfg(target_arch = "wasm32")]
+mod phonesheet;
 #[cfg(any(target_arch = "wasm32", test))]
 mod picker;
 #[cfg(target_arch = "wasm32")]

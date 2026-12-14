@@ -102,6 +102,12 @@ fn worth_logging(metadata: &log::Metadata<'_>) -> bool {
     !tiny_skia || metadata.level() <= log::Level::Error
 }
 
+/// Whether the screen is touched (a phone, a tablet): the app's fields are typed in the page's own
+/// box there, which brings the keyboard.
+fn touch_screen() -> bool {
+    web_sys::window().is_some_and(|w| w.navigator().max_touch_points() > 0)
+}
+
 /// Whether the page is on a phone: a touch screen no wider than a phone held upright or sideways.
 fn phone_screen() -> bool {
     let Some(w) = web_sys::window() else { return false };
@@ -329,7 +335,8 @@ pub fn start() {
                     } else {
                         None
                     };
-                    Ok(Box::new(WebShell { app, inbox, notes, dirty, embed, taken, taken_print: None, geo: None }))
+                    let typebox = touch_screen().then(|| crate::phonesheet::TypeBox::new(&cc.egui_ctx)).flatten();
+                    Ok(Box::new(WebShell { app, inbox, notes, dirty, embed, taken, taken_print: None, geo: None, typebox }))
                 }),
             )
             .await;
@@ -400,6 +407,8 @@ struct WebShell {
     taken_print: Option<(u64, FindChords)>,
     /// The device's position, watched while the app asks for it.
     geo: Option<crate::geo::Watch>,
+    /// On a touch screen, the page's own box to type the app's fields in (`phonesheet.rs`).
+    typebox: Option<crate::phonesheet::TypeBox>,
 }
 
 /// The app's Ctrl (⌘) shortcuts as (Alt, Shift, key), [`RustGisApp::command_keys`], and the Script
@@ -527,6 +536,9 @@ impl eframe::App for WebShell {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         // The GPU map backend draws inside egui's wgpu pass; hand over the render state.
         self.app.set_render_state(frame.wgpu_render_state().cloned());
+        if let Some(t) = &self.typebox {
+            t.before(ctx);
+        }
         let dropped = ctx.input_mut(|i| std::mem::take(&mut i.raw.dropped_files));
         let files: Vec<web_sys::File> = dropped
             .iter()
@@ -560,6 +572,9 @@ impl eframe::App for WebShell {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.app.ui(ui);
+        if let Some(t) = &self.typebox {
+            t.after(ui.ctx());
+        }
         // The pass may have moved the focus into the Script box, or out of it: a key pressed
         // before the next frame's `logic` is judged by where the focus is now.
         self.follow_keys(ui.ctx());
@@ -1615,6 +1630,11 @@ fn services(
 /// Offers a file to the phone's share sheet (`navigator.share`): refused where the browser can't
 /// share files, so the caller downloads it instead.
 fn share_file(name: &str, bytes: &[u8]) -> Result<(), String> {
+    // On a phone, the page's sheet: Send from a tap of its own (a browser shares only right
+    // after one, and making the file may have taken longer), or Save to the phone.
+    if phone_screen() {
+        return crate::phonesheet::offer(name, bytes);
+    }
     let data = js_sys::Uint8Array::from(bytes);
     let mime = if name.ends_with(".pdf") { "application/pdf" } else { "image/png" };
     let f = js_sys::Function::new_with_args(
@@ -1665,6 +1685,11 @@ async fn cache_tiles(urls: Vec<String>) -> Result<usize, String> {
 }
 
 fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
+    // On a phone, the page's sheet: the file is saved to the phone's Downloads from it, which it
+    // names, or sent (Telegram, mail…), instead of a download nobody sees.
+    if phone_screen() && crate::phonesheet::offer(name, bytes).is_ok() {
+        return Ok(());
+    }
     let err = |e: wasm_bindgen::JsValue| format!("{e:?}");
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;

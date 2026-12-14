@@ -694,6 +694,24 @@ pub(crate) fn share_layout(app: &mut RustGisApp) {
     }
 }
 
+/// The map as it shows (a picture of the screen's map, fitted), through the phone's share sheet
+/// (Telegram, mail…); downloaded where the browser can't share files.
+pub(crate) fn send_map_picture(app: &mut RustGisApp) {
+    let place = crate::rslab::area(app).map(|a| a.short).unwrap_or_default();
+    let stem = rustgis_engine::qgispkg::title_file(&format!("KHGIS map {place} {}", crate::stacui::days_ago(0)));
+    let name = format!("{stem}.png");
+    match rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 200.0) {
+        Ok(png) => {
+            let bytes = std::sync::Arc::new(png);
+            let shared = app.services.share_file.as_ref().map(|share| share(&name, bytes.clone()));
+            if !matches!(shared, Some(Ok(()))) {
+                app.download_bytes(&name, (*bytes).clone());
+            }
+        }
+        Err(e) => app.session.notify(e, true),
+    }
+}
+
 /// The common saves: the map as a picture, the project.
 /// Saves the lab's project as one GeoPackage QGIS opens: every layer's data, its styles, the
 /// print layouts and a QGIS project inside (Project › Open From › GeoPackage), downloaded or, with
@@ -740,6 +758,12 @@ pub(crate) fn qgis_buttons(app: &mut RustGisApp, ui: &mut Ui, log: fn(&mut RustG
 pub(crate) fn save_common(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("Save the Map as a Picture"), open_layout(app).is_none(), true) {
         let _ = app.run("ui.exportMap", Value::Null);
+    }
+    if open_layout(app).is_none()
+        && app.services.share_file.is_some()
+        && big(ui, tl!("📤 Send the Map as a Picture (Telegram…)"), false, true)
+    {
+        send_map_picture(app);
     }
     if big(ui, tl!("Save the Project"), false, true) {
         let _ = app.run("ui.save", Value::Null);

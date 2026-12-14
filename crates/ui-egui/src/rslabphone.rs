@@ -796,7 +796,10 @@ fn layout_step(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
-    note(ui, tl!("Saved to the phone's downloads, to share or hand in."));
+    note(
+        ui,
+        tl!("A file made shows a sheet: Send it (Telegram, mail…) or Save it to the phone's Downloads (on an iPhone: Files › Downloads)."),
+    );
     if let Some(name) = open_layout(app) {
         note(ui, &crate::i18n::fmt("The map layout {name} is open.", &[("name", &name)]));
         if big(ui, tl!("Save the Layout as PDF"), true, true) {
@@ -805,9 +808,18 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
         if big(ui, tl!("Save the Layout as a Picture"), false, true) {
             let _ = app.run("ui.exportLayout", json!({"format": "png"}));
         }
+        if app.services.share_file.is_some() && big(ui, tl!("Share (Telegram, Facebook…)"), false, true) {
+            crate::phonelabs::share_layout(app);
+        }
     }
     if big(ui, tl!("Save the Map as a Picture"), open_layout(app).is_none(), true) {
         let _ = app.run("ui.exportMap", Value::Null);
+    }
+    if open_layout(app).is_none()
+        && app.services.share_file.is_some()
+        && big(ui, tl!("📤 Send the Map as a Picture (Telegram…)"), false, true)
+    {
+        crate::phonelabs::send_map_picture(app);
     }
     let class_map = app.ui.rslab.class_map.clone();
     let classified = !class_map.is_empty() && app.session.map().layer_by_name(&class_map).is_some();
