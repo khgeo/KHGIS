@@ -379,6 +379,8 @@ pub struct MapView {
     /// Orbit: a drag on the map turns and tilts the view about its centre instead of panning it,
     /// to look at 3D models and buildings from any side (the 3D view buttons' Orbit).
     pub orbit: bool,
+    /// The map's buttons (zoom, Layer Explorer, 3D) folded away behind their tab.
+    pub nav_folded: bool,
     /// The last snap: its inputs (pointer, camera, undo depth) and where it snapped, if anywhere,
     /// so snapping runs only when one of them changes rather than every frame.
     snap: Option<([f64; 5], Option<Coord>)>,
@@ -533,6 +535,7 @@ impl Default for MapView {
             filling: false,
             drape_painted: false,
             orbit: false,
+            nav_folded: false,
             tilt_fade: None,
             label_map: Vec::new(),
             comets: Default::default(),
@@ -4471,38 +4474,59 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
 }
 
+/// The map's buttons: their size, the step from one to the next, and how far in from the map's
+/// right edge they start.
+const NAV: f32 = 26.0;
+const NAV_STEP: f32 = 30.0;
+const NAV_X: f32 = 36.0;
+
 /// The map's Zoom In, Zoom Out and Full Extent buttons, in the top-right corner of `rect`.
 fn navigation(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t: &Tokens) {
-    let mut y = rect.min.y + 12.0;
+    // A small tab over them folds them away (a chevron up) and brings them back (down).
+    let folded = app.map.nav_folded;
+    let tab = Rect::from_min_size(pos2(rect.max.x - NAV_X, rect.min.y + 12.0), vec2(NAV, if folded { 16.0 } else { 12.0 }));
+    let resp = ui.interact(tab, egui::Id::unique("nav_fold"), Sense::click());
+    p.rect_filled(tab, CornerRadius::same(5), if resp.hovered() { t.hover } else { t.ribbon });
+    p.rect_stroke(tab, CornerRadius::same(5), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+    let (c, d) = (tab.center(), if folded { -1.0 } else { 1.0 });
+    p.add(egui::Shape::line(vec![c + vec2(-4.0, 2.0 * d), c + vec2(0.0, -2.0 * d), c + vec2(4.0, 2.0 * d)], Stroke::new(1.6, t.icon)));
+    let tip = if folded { tl!("Show the map's buttons") } else { tl!("Hide the map's buttons") };
+    if resp.on_hover_text(tip).clicked() {
+        app.map.nav_folded = !folded;
+    }
+    if folded {
+        return;
+    }
+    let mut y = tab.max.y + 4.0;
     for (icon, id, tip) in
         [("zoom_in", "map.zoomIn", "Zoom in"), ("zoom_out", "map.zoomOut", "Zoom out"), ("zoom_full", "map.zoomFull", "Full extent")]
     {
-        let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+        let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
         let resp = ui.interact(r, egui::Id::unique(("nav", id)), Sense::click());
-        p.rect_filled(r, CornerRadius::same(8), if resp.hovered() { t.hover } else { t.ribbon });
-        p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
-        icons::paint(p, r.shrink(7.0), icon, t.icon, t.accent);
+        p.rect_filled(r, CornerRadius::same(6), if resp.hovered() { t.hover } else { t.ribbon });
+        p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        icons::paint(p, r.shrink(5.0), icon, t.icon, t.accent);
         if resp.on_hover_text(tl!(tip)).clicked() {
             let _ = app.run(id, Value::Null);
             app.map.popup = None;
         }
-        y += 38.0;
+        y += NAV_STEP;
     }
     // The Layer Explorer: the map's layers stacked apart, in the map's place (Back to the Map
     // in its panel returns).
-    let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
-    if y + 32.0 <= rect.max.y - 60.0 {
+    let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
+    if y + NAV <= rect.max.y - 60.0 {
         let resp = ui.interact(r, egui::Id::unique(("nav", "ui.layerExplorer")), Sense::click());
-        p.rect_filled(r, CornerRadius::same(8), if resp.hovered() { t.hover } else { t.ribbon });
-        p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
-        icons::paint(p, r.shrink(6.0), "explode_layers", t.icon, t.accent);
+        p.rect_filled(r, CornerRadius::same(6), if resp.hovered() { t.hover } else { t.ribbon });
+        p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        icons::paint(p, r.shrink(4.5), "explode_layers", t.icon, t.accent);
         if resp.on_hover_text(tl!("Layer Explorer")).clicked() {
             let _ = app.run("ui.layerExplorer", Value::Null);
             app.map.popup = None;
         }
-        y += 38.0;
+        y += NAV_STEP;
     }
-    view_3d_buttons(app, ui, p, rect, t, y + 8.0);
+    view_3d_buttons(app, ui, p, rect, t, y + 6.0);
 }
 
 /// Degrees a tap on a 3D view button tilts or turns the view; held, it goes on at
@@ -4521,14 +4545,14 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
     // Tilt and Orbit only: Orbit's drag turns the view and tilts it either way, flatter included.
     {
         let (icon, tip) = ("tilt_more", "Tilt: more 3D (hold to keep tilting)");
-        if y + 32.0 > rect.max.y - 60.0 {
+        if y + NAV > rect.max.y - 60.0 {
             return;
         }
-        let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+        let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
         let resp = ui.interact(r, egui::Id::unique(("nav3d", icon)), Sense::click());
-        p.rect_filled(r, CornerRadius::same(8), if resp.hovered() { t.hover } else { t.ribbon });
-        p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
-        icons::paint(p, r.shrink(6.0), icon, t.icon, t.accent);
+        p.rect_filled(r, CornerRadius::same(6), if resp.hovered() { t.hover } else { t.ribbon });
+        p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, t.border_strong), egui::StrokeKind::Inside);
+        icons::paint(p, r.shrink(4.5), icon, t.icon, t.accent);
         let down = resp.is_pointer_button_down_on();
         let held = down && held_for > VIEW_3D_HOLD;
         let step = if held {
@@ -4548,17 +4572,17 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
         if down {
             ui.ctx().request_repaint();
         }
-        y += 38.0;
+        y += NAV_STEP;
     }
-    if y + 32.0 > rect.max.y - 60.0 {
+    if y + NAV > rect.max.y - 60.0 {
         return;
     }
-    let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+    let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
     let resp = ui.interact(r, egui::Id::unique("nav3d_orbit"), Sense::click());
     let on = app.map.orbit;
     p.rect_filled(
         r,
-        CornerRadius::same(8),
+        CornerRadius::same(6),
         if on {
             t.accent.gamma_multiply(0.35)
         } else if resp.hovered() {
@@ -4569,11 +4593,11 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
     );
     p.rect_stroke(
         r,
-        CornerRadius::same(8),
+        CornerRadius::same(6),
         Stroke::new(if on { 1.6 } else { 1.0 }, if on { t.accent } else { t.border_strong }),
         egui::StrokeKind::Inside,
     );
-    icons::paint(p, r.shrink(6.0), "orbit", t.icon, t.accent);
+    icons::paint(p, r.shrink(4.5), "orbit", t.icon, t.accent);
     let tip = if on {
         "Orbit is on: drag the map to turn and tilt it about its centre. Click to pan again."
     } else {
@@ -4606,11 +4630,11 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
         buttons.push(("turn_quarter", "Turn a quarter, to see behind tall things"));
     }
     for (icon, tip) in buttons {
-        y += 38.0;
-        if y + 32.0 > rect.max.y - 60.0 {
+        y += NAV_STEP;
+        if y + NAV > rect.max.y - 60.0 {
             return;
         }
-        let r = Rect::from_min_size(pos2(rect.max.x - 44.0, y), vec2(32.0, 32.0));
+        let r = Rect::from_min_size(pos2(rect.max.x - NAV_X, y), vec2(NAV, NAV));
         let resp = ui.interact(r, egui::Id::unique(("nav3d", icon)), Sense::click());
         let on = icon == "isometric" && iso;
         let fill = if on {
@@ -4620,14 +4644,14 @@ fn view_3d_buttons(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: R
         } else {
             t.ribbon
         };
-        p.rect_filled(r, CornerRadius::same(8), fill);
+        p.rect_filled(r, CornerRadius::same(6), fill);
         p.rect_stroke(
             r,
-            CornerRadius::same(8),
+            CornerRadius::same(6),
             Stroke::new(if on { 1.6 } else { 1.0 }, if on { t.accent } else { t.border_strong }),
             egui::StrokeKind::Inside,
         );
-        icons::paint(p, r.shrink(6.0), icon, t.icon, t.accent);
+        icons::paint(p, r.shrink(4.5), icon, t.icon, t.accent);
         if resp.on_hover_text(tl!(tip)).clicked() {
             let params = if icon == "turn_quarter" { json!({"on": true, "turn": 1}) } else { json!({"on": !iso}) };
             if app.run("map.isometric", params).is_ok() {
