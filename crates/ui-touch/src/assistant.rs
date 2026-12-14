@@ -1060,7 +1060,8 @@ mod tests {
         let layers = egui::pos2(800.0 - 8.0 - crate::MAP_BUTTON / 2.0, 8.0 + crate::FOLD_TAB + crate::MAP_GAP + crate::MAP_BUTTON / 2.0);
         raise(&held.ctx, Height::Full);
         held.frame(Vec::new());
-        held.touch(&[layers]);
+        // The strip's top, away from the map's buttons (their fold tab is there).
+        held.touch(&[egui::pos2(400.0, 16.0)]);
         assert_eq!(sheet(&held.ctx), Sheet::None, "a tap on the map above the sheet lowers it");
         held.touch(&[layers]);
         assert_eq!(sheet(&held.ctx), Sheet::Layers);

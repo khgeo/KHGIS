@@ -2079,8 +2079,7 @@ mod tests {
         if let Err(e) = rustgis_engine::data::query::parse(&shape_label(true), &l.dataset) {
             panic!("{e}: {}", shape_label(true));
         }
-        let text = l.labels.classes.iter().find_map(|c| c.by.text.clone());
-        let text = text.unwrap_or_else(|| panic!("a label expression: {:?} {:?}", l.labels.classes.len(), app.ui.phone.gps.log));
+        let text = l.labels.default.by.text.clone().unwrap_or_else(|| panic!("a label expression: {:?}", app.ui.phone.gps.log));
         let e = rustgis_engine::data::query::parse(&text, &l.dataset).expect("it parses");
         let shown = rustgis_engine::data::query::value(&e, &l.dataset, 0, &Default::default()).to_string();
         assert!(shown.starts_with("01: Sarath\n") && shown.ends_with(" m²"), "{shown}");
