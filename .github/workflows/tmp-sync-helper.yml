@@ -15,11 +15,13 @@ jobs:
         continue-on-error: true
         env:
           RUSTFLAGS: -D warnings
+          CARGO_TERM_COLOR: never
         run: |
-          cargo check --locked --workspace --exclude rustgis-python --all-targets --keep-going --message-format=short 2>&1 | grep -E '^(error|warning)|: (error|warning)' | sort -u | head -300
+          cargo check --locked --workspace --exclude rustgis-python --all-targets --keep-going --message-format=short > out.txt 2>&1 || true; tail -5 out.txt; grep -E '^(error|warning)|: (error|warning)' out.txt | sort -u | head -300
       - name: wasm
         continue-on-error: true
         env:
           RUSTFLAGS: -D warnings
+          CARGO_TERM_COLOR: never
         run: |
-          cargo check --locked --target wasm32-unknown-unknown -p rustgis-web --keep-going --message-format=short 2>&1 | grep -E '^(error|warning)|: (error|warning)' | sort -u | head -150
+          cargo check --locked --target wasm32-unknown-unknown -p rustgis-web --keep-going --message-format=short > out.txt 2>&1 || true; tail -5 out.txt; grep -E '^(error|warning)|: (error|warning)' out.txt | sort -u | head -150
