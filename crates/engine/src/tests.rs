@@ -14840,7 +14840,7 @@ const PINNED_LEGEND_NOTICES: [u64; 6] = [
 #[cfg(not(target_arch = "wasm32"))]
 const PINNED_PUBLICATIONS: [u64; 3] = [
     0x2092_d114_da1c_6154, // the default: two columns
-    0xcd60_f847_c7e1_0286, // a panel: one column
+    0x22d7_ad1b_d553_b9c6, // a panel: one column (its map under the panel's other parts)
     0xb6ba_991c_c801_6290, // a thesis's half page: three columns
 ];
 
@@ -42897,7 +42897,8 @@ fn layout_elements_are_brought_to_the_front_and_sent_to_the_back() {
     s.run("layout.update", &json!({"element": legend.id, "x": 30, "y": 30})).unwrap();
     s.run("layout.arrange", &json!({"element": frame, "to": "front"})).unwrap();
     assert_eq!(order(&s, frame), (n - 1, n));
-    assert_eq!(s.project.layouts[li].hit(31.0, 31.0), Some(frame), "the frame, on top, covers the legend");
+    // Drawn on top, the main map still never hides the legend from a click.
+    assert_eq!(s.project.layouts[li].hit(31.0, 31.0), Some(legend.id), "the main map frame lets the legend over it be picked");
     let r = s.run("layout.arrange", &json!({"element": legend.id, "to": "front"})).unwrap();
     assert_eq!((r["index"].as_u64(), r["of"].as_u64()), (Some(n as u64 - 1), Some(n as u64)));
     assert_eq!(s.project.layouts[li].hit(31.0, 31.0), Some(legend.id), "the legend over the map");
