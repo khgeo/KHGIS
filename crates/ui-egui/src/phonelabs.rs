@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::RustGisApp;
 
 /// A finger's height: compact, as a phone's own apps are.
-pub(crate) const TALL: f32 = 34.0;
+pub(crate) const TALL: f32 = 26.0;
 
 /// The courses: id (for `?lab=`) and chip label.
 /// The GIS lab holds cartography too (its Symbols to Check steps), and opens first.
@@ -200,6 +200,7 @@ pub fn wants_cross(app: &RustGisApp) -> bool {
 
 /// The Labs sheet: the course chips, then the course's steps.
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
+    compact(ui);
     if let Some(i) = lab_tabs(ui, app.ui.phone.course) {
         switch_course(app, i);
     }
@@ -223,11 +224,11 @@ fn lab_tabs(ui: &mut Ui, current: usize) -> Option<usize> {
     egui::Frame::NONE.fill(t.accent.gamma_multiply(0.10)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
         egui::ScrollArea::horizontal().id_salt("phone_lab_tabs").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
+                ui.spacing_mut().button_padding = Vec2::new(10.0, 3.0);
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for (i, (_, name)) in COURSES.iter().enumerate() {
                     let on = i == current;
-                    let text = RichText::new(tl!(name)).size(15.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
+                    let text = RichText::new(tl!(name)).size(12.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
                     let b = egui::Button::new(text)
                         .fill(if on { t.accent } else { t.pane })
                         .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.6)))
@@ -255,10 +256,10 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
         // The language, one tap: Khmer and English.
         let khmer = crate::khdata::khmer();
         let other = if khmer { "EN" } else { "ខ្មែរ" };
-        if ui.add(egui::Button::new(RichText::new(other).size(13.0))).on_hover_text(tl!("Language")).clicked() {
+        if ui.add(egui::Button::new(RichText::new(other).size(11.0))).on_hover_text(tl!("Language")).clicked() {
             let _ = app.run("ui.language", json!({"code": if khmer { "en" } else { "km" }}));
         }
-        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(13.5).strong());
+        ui.label(RichText::new(crate::i18n::fmt("Study area: {name}", &[("name", &name)])).size(11.0).strong());
         let open = app.ui.phone.area_open;
         if ui.add(egui::Button::new(if open { tl!("Done") } else { tl!("Change") }).selected(open)).clicked() {
             app.ui.phone.area_open = !open;
@@ -280,7 +281,7 @@ fn area_bar(app: &mut RustGisApp, ui: &mut Ui, course: &str) {
     }
     if let Some((ok, line)) = &app.ui.phone.offline_said {
         let t = crate::theme::Tokens::get(ui.ctx());
-        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(13.0).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
     }
 }
 
@@ -468,10 +469,24 @@ pub(crate) fn carry_layer(app: &mut RustGisApp, to: &str, name: &str) -> Result<
 
 // ------------------------------------------------------------------ shared widgets
 
+/// The labs' compact look: plain buttons and text a size down from the app's, with less padding,
+/// so more of a phone's sheet shows at once.
+fn compact(ui: &mut Ui) {
+    let st = ui.style_mut();
+    st.spacing.button_padding = Vec2::new(7.0, 2.0);
+    st.spacing.interact_size.y = 18.0;
+    st.spacing.item_spacing = Vec2::new(5.0, 4.0);
+    for (style, font) in st.text_styles.iter_mut() {
+        if matches!(style, egui::TextStyle::Body | egui::TextStyle::Button) {
+            font.size = font.size.min(12.0);
+        }
+    }
+}
+
 /// A wide button a finger can hit; `main` fills it with the accent colour.
 pub(crate) fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
     let t = crate::theme::Tokens::get(ui.ctx());
-    let text = RichText::new(label).size(14.0).color(if main && enabled { egui::Color32::WHITE } else { t.text });
+    let text = RichText::new(label).size(11.5).color(if main && enabled { egui::Color32::WHITE } else { t.text });
     // As wide as its words, a main one a little wider: compact, as a phone's own buttons.
     let wide = if main { ui.available_width().min(220.0) } else { 0.0 };
     let mut b = egui::Button::new(text).min_size(Vec2::new(wide, TALL - 6.0));
@@ -479,19 +494,19 @@ pub(crate) fn big(ui: &mut Ui, label: &str, main: bool, enabled: bool) -> bool {
         b = b.fill(t.accent);
     }
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = Vec2::new(12.0, 4.0);
+        ui.spacing_mut().button_padding = Vec2::new(9.0, 2.0);
         ui.add_enabled(enabled, b).clicked()
     })
     .inner
 }
 
 pub(crate) fn note(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(13.0).weak());
+    ui.label(RichText::new(text).size(11.0).weak());
 }
 
 pub(crate) fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(3.0);
-    ui.label(RichText::new(text).size(15.0).strong());
+    ui.label(RichText::new(text).size(12.5).strong());
 }
 
 /// Chips in a wrapped row (or one scrolling row when `scroll`), `current` drawn checked; the one
@@ -500,11 +515,11 @@ pub(crate) fn chips<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str)], curre
     let t = crate::theme::Tokens::get(ui.ctx());
     let mut picked = None;
     let mut row = |ui: &mut Ui| {
-        ui.spacing_mut().button_padding = Vec2::new(9.0, 3.0);
+        ui.spacing_mut().button_padding = Vec2::new(7.0, 2.0);
         ui.spacing_mut().item_spacing.x = 6.0;
         for (v, label) in items {
             let on = *v == current;
-            let text = RichText::new(numerals(label)).size(13.5).color(if on { t.accent_text } else { t.text });
+            let text = RichText::new(numerals(label)).size(11.0).color(if on { t.accent_text } else { t.text });
             let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(30.0, TALL - 8.0));
             if ui.add(chip).clicked() {
                 picked = Some(*v);
@@ -539,7 +554,7 @@ pub(crate) fn numerals(label: &str) -> String {
 pub(crate) fn log(ui: &mut Ui, log: &[(bool, String)]) {
     let t = crate::theme::Tokens::get(ui.ctx());
     for (ok, line) in log.iter().rev().take(3) {
-        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(13.0).color(if *ok { t.text_dim } else { t.red }));
+        ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok { t.text_dim } else { t.red }));
     }
 }
 
@@ -877,7 +892,7 @@ pub(crate) fn symbols(app: &mut RustGisApp, ui: &mut Ui) {
                 if k == 2 {
                     let c = &mut app.ui.phone.carto;
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(tl!("Classes")).size(15.0));
+                        ui.label(RichText::new(tl!("Classes")).size(12.5));
                         ui.add(egui::Slider::new(&mut c.classes, 3.0..=9.0).integer());
                     });
                     let methods = [
@@ -1102,7 +1117,7 @@ fn class_map(app: &mut RustGisApp, ui: &mut Ui, layer: &str, classes: &[(f64, St
             .horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(Vec2::splat(TALL - 14.0), egui::Sense::hover());
                 ui.painter().rect_filled(r, 4.0, egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
-                ui.add(egui::Button::new(RichText::new(label).size(15.0)).selected(chosen).min_size(Vec2::new(TALL * 4.0, TALL - 10.0)))
+                ui.add(egui::Button::new(RichText::new(label).size(12.5)).selected(chosen).min_size(Vec2::new(TALL * 4.0, TALL - 10.0)))
             })
             .inner;
         if resp.clicked() {
@@ -1202,7 +1217,7 @@ pub fn basemap_choices(app: &mut RustGisApp, ui: &mut Ui) -> bool {
     let current = app.session.map().tiles.iter().find(|t| !t.overlay).map(|t| t.name.clone()).unwrap_or_default();
     let before = (app.session.map().basemap, current.clone());
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = Vec2::new(8.0, 6.0);
+        ui.spacing_mut().button_padding = Vec2::new(7.0, 3.0);
         crate::panes::basemap_menu(app, ui, &current);
     });
     let after =
@@ -1268,7 +1283,7 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     }
     heading(ui, tl!("Texts"));
     let w = ui.available_width().min(360.0);
-    ui.label(RichText::new(tl!("Title")).size(15.0));
+    ui.label(RichText::new(tl!("Title")).size(12.5));
     ui.add(
         egui::TextEdit::singleline(&mut c.title)
             .desired_width(w)
@@ -1290,7 +1305,7 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
         (tl!("Sources"), &mut c.sources, tl!("Natural Earth; OpenStreetMap")),
         (tl!("Made by"), &mut c.author, tl!("Your name, group and class")),
     ] {
-        ui.label(RichText::new(label).size(15.0));
+        ui.label(RichText::new(label).size(12.5));
         ui.add(egui::TextEdit::singleline(text).desired_width(w).hint_text(hint));
     }
     heading(ui, tl!("Template"));
@@ -1431,7 +1446,7 @@ fn add_items(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     let mut add: Option<Value> = None;
     let choosing = app.ui.phone.carto.picture_pending.is_some();
     ui.horizontal_wrapped(|ui| {
-        let b = |ui: &mut Ui, label: &str, on: bool| ui.add_enabled(on, egui::Button::new(RichText::new(label).size(13.5))).clicked();
+        let b = |ui: &mut Ui, label: &str, on: bool| ui.add_enabled(on, egui::Button::new(RichText::new(label).size(11.0))).clicked();
         if b(ui, tl!("Logo or Picture"), app.services.pick_image.is_some() && !choosing)
             && let Some(pick) = &app.services.pick_image
         {
@@ -1490,7 +1505,7 @@ fn add_items(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
     }
     let last = app.ui.phone.carto.added.last().copied();
     if let Some(id) = last
-        && ui.add(egui::Button::new(RichText::new(tl!("Remove the Last Item")).size(13.5))).clicked()
+        && ui.add(egui::Button::new(RichText::new(tl!("Remove the Last Item")).size(11.0))).clicked()
     {
         app.ui.phone.carto.added.pop();
         if let Err(e) = app.run("layout.removeElement", json!({"layout": name, "element": id})) {
@@ -1573,7 +1588,7 @@ fn grid_chooser(ui: &mut Ui, kind: &str, step: f64, typed: &mut String) -> Optio
         return out;
     }
     let utm = kind == "utm";
-    ui.label(RichText::new(tl!("Grid interval")).size(14.0));
+    ui.label(RichText::new(tl!("Grid interval")).size(11.5));
     let steps = grid_steps(utm);
     let labels: Vec<(usize, &str)> = steps.iter().enumerate().map(|(i, s)| (i, s.1.as_str())).collect();
     let current = steps.iter().position(|s| (s.0 - step).abs() < 1e-9).unwrap_or(usize::MAX);
@@ -1718,11 +1733,11 @@ pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {
     heading(ui, &crate::i18n::fmt("{done} of {n} done", &[("done", &done.to_string()), ("n", &list.len().to_string())]));
     for (ok, what, tip) in list {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(if ok { "✓" } else { "○" }).size(17.0).color(if ok { t.green } else { t.amber }));
-            ui.label(RichText::new(what).size(15.0));
+            ui.label(RichText::new(if ok { "✓" } else { "○" }).size(14.0).color(if ok { t.green } else { t.amber }));
+            ui.label(RichText::new(what).size(12.5));
         });
         if !ok {
-            ui.label(RichText::new(tip).size(13.0).weak());
+            ui.label(RichText::new(tip).size(11.0).weak());
         }
     }
     ui.add_space(6.0);
@@ -1743,7 +1758,7 @@ pub(crate) fn check(app: &mut RustGisApp, ui: &mut Ui) {
 pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
     use rustgis_engine::map::layout::ElementKind;
     let Some(layout) = app.session.active_layout.and_then(|i| app.session.project.layouts.get(i)).cloned() else { return };
-    egui::CollapsingHeader::new(RichText::new(tl!("Layout Properties")).size(16.0).strong())
+    egui::CollapsingHeader::new(RichText::new(tl!("Layout Properties")).size(13.0).strong())
         .id_salt("phone_layout_props")
         .default_open(open)
         .show(ui, |ui| {
@@ -1770,7 +1785,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                     let Some((_, old, _, size)) = texts.iter().find(|t| t.0 == *id) else { continue };
                     let name = layout.elements.iter().find(|e| e.id == *id).map_or(String::new(), |e| e.name.clone());
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(tl_raw!(name.as_str())).size(13.0).weak());
+                        ui.label(RichText::new(tl_raw!(name.as_str())).size(11.0).weak());
                         if ui.small_button("A−").clicked() {
                             apply.push((*id, json!({"size": (size - 1.0).max(4.0)})));
                         }
@@ -1793,7 +1808,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                 heading(ui, tl!("Map frame"));
                 let scratch = app.ui.phone.props.as_mut().map(|p| &mut p.2);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("1 : {}", crate::phonegee::figure(scale.round()))).size(15.0).strong());
+                    ui.label(RichText::new(format!("1 : {}", crate::phonegee::figure(scale.round()))).size(12.5).strong());
                     if let Some(s) = scratch {
                         let r = ui.add(egui::TextEdit::singleline(s).desired_width(110.0).hint_text(tl!("new scale, e.g. 50000")));
                         let typed: Option<f64> =
@@ -1835,7 +1850,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                 app.ui.phone.carto.grid_typed = typed;
                 if let Some(g) = &grid {
                     let mut labels = g.labels;
-                    if ui.checkbox(&mut labels, RichText::new(tl!("Grid labels")).size(14.0)).changed() {
+                    if ui.checkbox(&mut labels, RichText::new(tl!("Grid labels")).size(11.5)).changed() {
                         apply.push((id, json!({"grid": {"labels": labels}})));
                     }
                 }
@@ -1852,7 +1867,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                     _ => continue,
                 };
                 let mut on = e.visible;
-                if ui.checkbox(&mut on, RichText::new(label).size(14.0)).changed() {
+                if ui.checkbox(&mut on, RichText::new(label).size(11.5)).changed() {
                     apply.push((e.id, json!({"visible": on})));
                 }
             }
@@ -1865,7 +1880,7 @@ pub(crate) fn layout_props(app: &mut RustGisApp, ui: &mut Ui, open: bool) {
                 let names: Vec<String> = app.session.map().layers.iter().rev().filter(|l| l.visible).map(|l| l.name.clone()).collect();
                 for n in names {
                     let mut on = !excluded.contains(&n);
-                    if ui.checkbox(&mut on, RichText::new(n.as_str()).size(14.0)).changed() {
+                    if ui.checkbox(&mut on, RichText::new(n.as_str()).size(11.5)).changed() {
                         let mut ex: Vec<String> = excluded.iter().filter(|x| **x != n).cloned().collect();
                         if !on {
                             ex.push(n.clone());

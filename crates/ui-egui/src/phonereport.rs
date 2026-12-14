@@ -112,7 +112,7 @@ pub fn add_picture(app: &mut RustGisApp, lab: &str, title: &str) -> Result<Strin
 
 /// An "Add to Report" button: true when tapped.
 pub(crate) fn button(ui: &mut Ui) -> bool {
-    ui.add(egui::Button::new(RichText::new(tl!("＋ Add to Report")).size(15.0)).min_size(Vec2::new(TALL * 3.5, TALL - 6.0))).clicked()
+    ui.add(egui::Button::new(RichText::new(tl!("＋ Add to Report")).size(12.5)).min_size(Vec2::new(TALL * 3.5, TALL - 6.0))).clicked()
 }
 
 /// The Report lab: its steps.
@@ -158,7 +158,7 @@ fn results(app: &mut RustGisApp, ui: &mut Ui) {
             ui.checkbox(&mut it.on, "");
             let label = format!("{}. {}  ({}, {})", i + 1, it.title, it.lab, it.date);
             if ui
-                .add(egui::Button::new(RichText::new(label).size(15.0)).selected(open).min_size(Vec2::new(TALL * 4.0, TALL - 10.0)))
+                .add(egui::Button::new(RichText::new(label).size(12.5)).selected(open).min_size(Vec2::new(TALL * 4.0, TALL - 10.0)))
                 .clicked()
             {
                 st.open = if open { None } else { Some(i) };
@@ -176,11 +176,11 @@ fn results(app: &mut RustGisApp, ui: &mut Ui) {
             .collect();
             note(ui, &kinds.join(", "));
             for (l, v) in it.figures.iter().take(8) {
-                ui.label(RichText::new(format!("{l}: {v}")).size(13.0));
+                ui.label(RichText::new(format!("{l}: {v}")).size(11.0));
             }
-            ui.label(RichText::new(tl!("Title")).size(14.0));
+            ui.label(RichText::new(tl!("Title")).size(11.5));
             ui.add(egui::TextEdit::singleline(&mut it.title).desired_width(ui.available_width().min(360.0)));
-            ui.label(RichText::new(tl!("Caption: what it shows")).size(14.0));
+            ui.label(RichText::new(tl!("Caption: what it shows")).size(11.5));
             ui.add(egui::TextEdit::multiline(&mut it.caption).desired_rows(3).desired_width(ui.available_width().min(360.0)));
             ui.horizontal_wrapped(|ui| {
                 if i > 0 && ui.add(egui::Button::new(tl!("Move Up")).min_size(Vec2::new(TALL * 2.0, TALL - 10.0))).clicked() {
@@ -213,10 +213,10 @@ fn texts(app: &mut RustGisApp, ui: &mut Ui) {
         st.title = crate::i18n::fmt("Study of {place}", &[("place", &place)]);
     }
     let w = ui.available_width().min(380.0);
-    ui.label(RichText::new(tl!("Report title")).size(15.0));
+    ui.label(RichText::new(tl!("Report title")).size(12.5));
     ui.add(egui::TextEdit::singleline(&mut st.title).desired_width(w).font(egui::TextStyle::Heading));
     let c = &mut app.ui.phone.carto;
-    ui.label(RichText::new(tl!("Made by")).size(15.0));
+    ui.label(RichText::new(tl!("Made by")).size(12.5));
     ui.add(egui::TextEdit::singleline(&mut c.author).desired_width(w).hint_text(tl!("Your name, group and class")));
     let st = &mut app.ui.phone.report;
     for (label, hint, text) in [

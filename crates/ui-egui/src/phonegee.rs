@@ -189,7 +189,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     if app.ui.phone.gee.pending.is_some() {
         ui.horizontal_wrapped(|ui| {
             ui.spinner();
-            ui.label(RichText::new(tl!("Earth Engine is working… (up to a few minutes for a large area)")).size(14.0));
+            ui.label(RichText::new(tl!("Earth Engine is working… (up to a few minutes for a large area)")).size(11.5));
         });
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(400));
     }
@@ -234,14 +234,14 @@ fn pick(app: &mut RustGisApp, ui: &mut Ui) {
     for (i, r) in RECIPES.iter().enumerate() {
         let on = app.ui.phone.gee.recipe == i;
         let w = ui.available_width().min(380.0);
-        let b = egui::Button::new(RichText::new(tl!(r.title)).size(16.0).color(if on { t.accent_text } else { t.text }))
+        let b = egui::Button::new(RichText::new(tl!(r.title)).size(13.0).color(if on { t.accent_text } else { t.text }))
             .fill(if on { t.checked } else { t.input })
             .min_size(Vec2::new(w, TALL - 4.0));
         if ui.add(b).clicked() {
             choose(app, i);
             app.ui.phone.gee.step = 2;
         }
-        ui.label(RichText::new(tl!(r.what)).size(12.5).weak());
+        ui.label(RichText::new(tl!(r.what)).size(11.0).weak());
         ui.add_space(2.0);
     }
 }
@@ -260,7 +260,7 @@ pub fn choose(app: &mut RustGisApp, i: usize) {
 }
 
 fn date_row(ui: &mut Ui, label: &str, start: &mut String, end: &mut String) {
-    ui.label(RichText::new(label).size(15.0));
+    ui.label(RichText::new(label).size(12.5));
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(start).desired_width(112.0).hint_text("YYYY-MM-DD"));
         ui.label("→");
@@ -283,26 +283,26 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
     }
     if r.cloud {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tl!("Most cloud")).size(15.0));
+            ui.label(RichText::new(tl!("Most cloud")).size(12.5));
             ui.add(egui::Slider::new(&mut st.cloud, 0.0..=100.0).suffix(" %").integer());
         });
     }
     match r.id {
         "change" => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tl!("Change counted from")).size(15.0));
+                ui.label(RichText::new(tl!("Change counted from")).size(12.5));
                 ui.add(egui::Slider::new(&mut st.threshold, 0.05..=0.6).fixed_decimals(2));
             });
         }
         "series" => {
-            ui.checkbox(&mut st.at_cross, RichText::new(tl!("At one place: the map's cross (a field, a forest)")).size(14.0));
+            ui.checkbox(&mut st.at_cross, RichText::new(tl!("At one place: the map's cross (a field, a forest)")).size(11.5));
             if st.at_cross {
                 note(ui, tl!("Move the map until the cross is on the place, then Run: its NDVI through the year shows the crop's cycle."));
             }
         }
         "seasons" => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tl!("Year")).size(15.0));
+                ui.label(RichText::new(tl!("Year")).size(12.5));
                 ui.add(egui::DragValue::new(&mut st.year).range(2018.0..=2030.0).speed(0.05).fixed_decimals(0));
             });
             note(ui, tl!("Early dry is December of the year before to February; late dry March to May; wet June to October."));
@@ -310,12 +310,12 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
         }
         "forest" => {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(tl!("Forest: canopy at least")).size(15.0));
+                ui.label(RichText::new(tl!("Forest: canopy at least")).size(12.5));
                 ui.add(egui::Slider::new(&mut st.canopy, 10.0..=90.0).suffix(" %").integer());
             });
         }
         "formula" => {
-            ui.label(RichText::new(tl!("Formula")).size(15.0));
+            ui.label(RichText::new(tl!("Formula")).size(12.5));
             ui.add(
                 egui::TextEdit::singleline(&mut st.formula).desired_width(ui.available_width().min(360.0)).font(egui::TextStyle::Monospace),
             );
@@ -339,7 +339,7 @@ fn choices(app: &mut RustGisApp, ui: &mut Ui) {
         }
         _ => {}
     }
-    ui.checkbox(&mut st.download, RichText::new(tl!("Also download the result as a GeoTIFF (slower)")).size(14.0));
+    ui.checkbox(&mut st.download, RichText::new(tl!("Also download the result as a GeoTIFF (slower)")).size(11.5));
     let busy = st.pending.is_some();
     if big(ui, tl!("Run on Earth Engine"), true, !busy) {
         start(app, ui.ctx());
@@ -457,9 +457,9 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
     if !stats.is_empty() {
         egui::Grid::new("phone_gee_stats").num_columns(2).spacing([16.0, 6.0]).show(ui, |ui| {
             for s in &stats {
-                ui.label(RichText::new(tl!(s["label"].as_str().unwrap_or_default())).size(14.0));
+                ui.label(RichText::new(tl!(s["label"].as_str().unwrap_or_default())).size(11.5));
                 let value = s["value"].as_f64().map(figure).unwrap_or_default();
-                ui.label(RichText::new(format!("{value} {}", s["unit"].as_str().unwrap_or_default())).size(15.0).strong());
+                ui.label(RichText::new(format!("{value} {}", s["unit"].as_str().unwrap_or_default())).size(12.5).strong());
                 ui.end_row();
             }
         });
@@ -490,7 +490,7 @@ fn result(app: &mut RustGisApp, ui: &mut Ui) {
     for t in v["tiles"].as_array().into_iter().flatten() {
         if let Some(l) = t.get("legend").filter(|l| l.is_object() && l.get("palette").is_some()) {
             ui.add_space(4.0);
-            ui.label(RichText::new(t["name"].as_str().unwrap_or_default()).size(14.0));
+            ui.label(RichText::new(t["name"].as_str().unwrap_or_default()).size(11.5));
             colour_bar(ui, l);
         }
     }
@@ -620,9 +620,9 @@ fn colour_bar(ui: &mut Ui, l: &Value) {
         && hi > lo
     {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(figure(lo)).size(12.0).weak());
+            ui.label(RichText::new(figure(lo)).size(11.0).weak());
             ui.add_space((w - 90.0).max(0.0));
-            ui.label(RichText::new(figure(hi)).size(12.0).weak());
+            ui.label(RichText::new(figure(hi)).size(11.0).weak());
         });
     }
 }
@@ -675,9 +675,9 @@ fn chart(ui: &mut Ui, c: &Value) {
         }
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new(xs.first().cloned().unwrap_or_default()).size(12.0).weak());
+        ui.label(RichText::new(xs.first().cloned().unwrap_or_default()).size(11.0).weak());
         ui.add_space((w - 160.0).max(0.0));
-        ui.label(RichText::new(xs.last().cloned().unwrap_or_default()).size(12.0).weak());
+        ui.label(RichText::new(xs.last().cloned().unwrap_or_default()).size(11.0).weak());
     });
     note(
         ui,

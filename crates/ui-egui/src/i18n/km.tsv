@@ -3887,7 +3887,7 @@ Table of Kept Measurements	តារាងការវាស់ដែលរក�
 Areas	ផ្ទៃ
 Nothing kept yet: measure, then Keep, or tap the map again after Finish.	មិនទាន់មានអ្វីរក្សាទុកទេ៖ វាស់ រួចចុច រក្សាទុក ឬចុចលើផែនទីម្ដងទៀតក្រោយពេលបញ្ចប់។
 Tap a row to select it on the map; tap a heading to sort. Add fields (owner, land use, plot number…) under Edit the Table.	ចុចជួរដើម្បីជ្រើសវានៅលើផែនទី៖ ចុចក្បាលជួរឈរដើម្បីតម្រៀប។ បន្ថែមវាល (ម្ចាស់ ការប្រើប្រាស់ដី លេខក្បាលដី…) នៅក្រោម កែតារាង។
-Change the Corners of Row {row}	កែជ្រុងនៃជួរទី {row}
+✎ Change the Corners of Row {row}	✎ កែជ្រុងនៃជួរទី {row}
 Owner	ម្ចាស់
 Area (m²)	ផ្ទៃក្រឡា (m²)
 Perimeter (m)	បរិមាត្រ (m)
@@ -3997,3 +3997,10 @@ Measured land plots	ក្បាលដីដែលបានវាស់
 The map layout could not be made.	មិនអាចបង្កើតប្លង់ផែនទីបានទេ។
 table	តារាង
 Added to the map layout {name}: it shows in place of the map; change it in GIS › 7 Layout.	បានបន្ថែមទៅប្លង់ផែនទី {name}៖ វាបង្ហាញនៅកន្លែងផែនទី៖ កែប្រែវានៅ GIS › 7 ប្លង់។
+✓ Save the Corners	✓ រក្សាទុកជ្រុង
+✕ Cancel	✕ បោះបង់
+Changing row {row}	កំពុងកែជួរទី {row}
+Show the map's buttons	បង្ហាញប៊ូតុងផែនទី
+Hide the map's buttons	លាក់ប៊ូតុងផែនទី
+Drag a corner to move it; tap a hollow dot to add one; or type its coordinates under Measure on the Map.	អូសជ្រុងដើម្បីផ្លាស់ទី៖ ចុចចំណុចប្រហោងដើម្បីបន្ថែមជ្រុង៖ ឬវាយកូអរដោនេរបស់វានៅក្រោម វាស់លើផែនទី។
+The corners could not be saved.	មិនអាចរក្សាទុកជ្រុងបានទេ។

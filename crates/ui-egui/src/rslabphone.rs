@@ -66,7 +66,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
         }
         ui.add_space(6.0);
         for (ok, line) in app.ui.rslab.log.iter().rev().take(3) {
-            ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(13.0).color(if *ok {
+            ui.label(RichText::new(format!("{} {line}", if *ok { "✓" } else { "✗" })).size(11.0).color(if *ok {
                 t.text_dim
             } else {
                 t.red
@@ -98,7 +98,7 @@ fn progress(app: &mut RustGisApp, ui: &mut Ui) {
         let mut cancel = false;
         ui.horizontal_wrapped(|ui| {
             ui.spinner();
-            ui.label(RichText::new(line).size(14.0));
+            ui.label(RichText::new(line).size(11.5));
             cancel = ui.add(egui::Button::new(tl!("Cancel")).min_size(Vec2::new(TALL * 1.6, TALL - 8.0))).clicked();
         });
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
@@ -131,7 +131,7 @@ fn auto_download(app: &mut RustGisApp) {
 }
 
 fn image_step(app: &mut RustGisApp, ui: &mut Ui) {
-    ui.label(RichText::new(tl!("Study area")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Study area")).size(13.0).strong());
     rslab::area_choice(app, ui);
     let area = rslab::area(app);
     match &area {
@@ -140,7 +140,7 @@ fn image_step(app: &mut RustGisApp, ui: &mut Ui) {
         Err(e) => note(ui, e),
     }
     ui.add_space(8.0);
-    ui.label(RichText::new(tl!("Sentinel-2 image")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Sentinel-2 image")).size(13.0).strong());
     let st = &mut app.ui.rslab;
     egui::Grid::new("rslab_phone_dates").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
         ui.label(tl!("From"));
@@ -176,7 +176,7 @@ fn image_step(app: &mut RustGisApp, ui: &mut Ui) {
 /// by season.
 fn seasons(app: &mut RustGisApp, ui: &mut Ui, bbox: Option<[f64; 4]>) {
     ui.add_space(10.0);
-    ui.label(RichText::new(tl!("Multi-season stack")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Multi-season stack")).size(13.0).strong());
     note(
         ui,
         tl!(
@@ -223,10 +223,10 @@ fn image_or_say(app: &RustGisApp, ui: &mut Ui) -> Option<String> {
 
 fn look_step(app: &mut RustGisApp, ui: &mut Ui) {
     let Some(image) = image_or_say(app, ui) else { return };
-    ui.label(RichText::new(tl!("Band combination")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Band combination")).size(13.0).strong());
     rslab::band_combo_ui(app, ui, &image, "phone");
     ui.add_space(8.0);
-    ui.label(RichText::new(tl!("Indices")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Indices")).size(13.0).strong());
     if rslab::band_count(app, &image) < 6 {
         note(ui, tl!("Indices need the six-band image from 1 Image."));
         return;
@@ -234,7 +234,7 @@ fn look_step(app: &mut RustGisApp, ui: &mut Ui) {
     note(ui, tl!("Each adds a layer: green is plants (NDVI), blue is water (NDWI, MNDWI), red is buildings (NDBI)."));
     ui.horizontal_wrapped(|ui| {
         for (idx, tip, expr) in rslab::INDICES.iter().filter(|i| matches!(i.0, "NDVI" | "NDWI" | "MNDWI" | "NDBI" | "SAVI" | "NDMI")) {
-            let b = egui::Button::new(RichText::new(*idx).size(15.0)).min_size(Vec2::new(TALL * 1.8, TALL));
+            let b = egui::Button::new(RichText::new(*idx).size(12.5)).min_size(Vec2::new(TALL * 1.8, TALL));
             if ui.add_enabled(!rslab::busy(app), b).on_hover_text(tl!(tip)).clicked() {
                 let out = format!("{image}_{idx}");
                 rslab::run_one(
@@ -287,10 +287,10 @@ fn train_step(app: &mut RustGisApp, ui: &mut Ui) {
         for (i, c) in app.ui.rslab.class_list.iter().enumerate() {
             let on = app.ui.rslab.phone_class == i;
             let [r, g, b] = c.color;
-            let dot = RichText::new("● ").color(egui::Color32::from_rgb(r, g, b)).size(16.0);
+            let dot = RichText::new("● ").color(egui::Color32::from_rgb(r, g, b)).size(13.0);
             let mut job = egui::text::LayoutJob::default();
             dot.append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::Center);
-            RichText::new(tl_raw!(c.name.as_str())).size(15.0).color(if on { t.accent_text } else { t.text }).append_to(
+            RichText::new(tl_raw!(c.name.as_str())).size(12.5).color(if on { t.accent_text } else { t.text }).append_to(
                 &mut job,
                 ui.style(),
                 egui::FontSelection::Default,
@@ -418,7 +418,7 @@ fn two_chips(ui: &mut Ui, first: &str, second: &str, on_second: bool) -> Option<
     ui.horizontal(|ui| {
         for (i, label) in [first, second].into_iter().enumerate() {
             let on = on_second == (i == 1);
-            let text = RichText::new(label).size(15.0).color(if on { t.accent_text } else { t.text });
+            let text = RichText::new(label).size(12.5).color(if on { t.accent_text } else { t.text });
             let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TALL * 2.5, TALL - 6.0));
             if ui.add(chip).clicked() {
                 picked = Some(i == 1);
@@ -468,7 +468,7 @@ fn unsupervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
         app.ui.rslab.unsupervised = if i { "isodata" } else { "kmeans" };
     }
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tl!("Groups")).size(15.0));
+        ui.label(RichText::new(tl!("Groups")).size(12.5));
         let st = &mut app.ui.rslab;
         ui.add(egui::Slider::new(&mut st.classes, 2.0..=20.0).integer());
     });
@@ -484,12 +484,12 @@ fn supervised(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     if !ready {
         note(ui, tl!("Add training areas of two classes or more in 3 Train first."));
     }
-    ui.label(RichText::new(tl!("Classifier")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Classifier")).size(13.0).strong());
     ui.horizontal_wrapped(|ui| {
         for (id, label, _) in rslab::CLASSIFIERS.iter().filter(|c| matches!(c.0, "randomForest" | "maxLikelihood" | "minDistance" | "knn"))
         {
             let on = app.ui.rslab.method == *id;
-            if ui.add(egui::Button::selectable(on, RichText::new(tl!(label)).size(15.0)).min_size(Vec2::new(TALL, TALL - 6.0))).clicked() {
+            if ui.add(egui::Button::selectable(on, RichText::new(tl!(label)).size(12.5)).min_size(Vec2::new(TALL, TALL - 6.0))).clicked() {
                 app.ui.rslab.method = id;
                 if let Some((_, _, Some((_, d, ..)))) = rslab::CLASSIFIERS.iter().find(|c| c.0 == *id) {
                     app.ui.rslab.option = *d;
@@ -605,7 +605,7 @@ fn communes_section(app: &mut RustGisApp, ui: &mut Ui) {
         return;
     }
     ui.add_space(8.0);
-    ui.label(RichText::new(tl!("Class areas by commune")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Class areas by commune")).size(13.0).strong());
     note(ui, tl!("Each commune's hectares of each class: the table officials and reports ask for."));
     if big(ui, tl!("Measure by Commune"), false, !rslab::busy(app)) {
         match commune_areas(app, &class_map) {
@@ -619,9 +619,9 @@ fn communes_section(app: &mut RustGisApp, ui: &mut Ui) {
     }
     egui::Grid::new("rs_communes").striped(true).num_columns(2).show(ui, |ui| {
         for (zone, classes) in rows.iter().take(30) {
-            ui.label(RichText::new(zone).size(13.0).strong());
+            ui.label(RichText::new(zone).size(11.0).strong());
             let text = classes.iter().take(4).map(|(c, ha)| format!("{c} {ha:.0} ha")).collect::<Vec<_>>().join(", ");
-            ui.label(RichText::new(text).size(12.0));
+            ui.label(RichText::new(text).size(11.0));
             ui.end_row();
         }
     });
@@ -656,7 +656,7 @@ fn class_maps(app: &RustGisApp) -> Vec<String> {
 fn change_section(app: &mut RustGisApp, ui: &mut Ui) {
     let maps = class_maps(app);
     ui.add_space(8.0);
-    ui.label(RichText::new(tl!("Change between two dates")).size(16.0).strong());
+    ui.label(RichText::new(tl!("Change between two dates")).size(13.0).strong());
     if maps.len() < 2 {
         note(
             ui,
@@ -669,7 +669,7 @@ fn change_section(app: &mut RustGisApp, ui: &mut Ui) {
         if !maps.contains(pick) {
             pick.clear();
         }
-        ui.label(RichText::new(label).size(14.0));
+        ui.label(RichText::new(label).size(11.5));
         ui.horizontal_wrapped(|ui| {
             for m in &maps {
                 if ui.add(egui::Button::new(m.as_str()).selected(pick == m)).clicked() {
@@ -696,8 +696,8 @@ fn change_section(app: &mut RustGisApp, ui: &mut Ui) {
     note(ui, &crate::i18n::fmt("Changed area: {ha} ha", &[("ha", &format!("{:.1}", c["changedHectares"].as_f64().unwrap_or(0.0)))]));
     egui::Grid::new("rs_change").striped(true).num_columns(2).show(ui, |ui| {
         for (t, ha) in rows.iter().take(8) {
-            ui.label(RichText::new(t).size(13.0));
-            ui.label(RichText::new(format!("{ha:.1} ha")).size(13.0).strong());
+            ui.label(RichText::new(t).size(11.0));
+            ui.label(RichText::new(format!("{ha:.1} ha")).size(11.0).strong());
             ui.end_row();
         }
     });

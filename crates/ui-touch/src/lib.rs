@@ -40,9 +40,13 @@ mod track;
 pub const TARGET: f32 = 42.0;
 /// The map's own buttons (Layers, zoom in and out, full extent): smaller than [`TARGET`], so they
 /// take less of a phone's map; still a fingertip's size, apart from each other.
-const MAP_BUTTON: f32 = 38.0;
+const MAP_BUTTON: f32 = 30.0;
 /// The space between the map's buttons.
-const MAP_GAP: f32 = 6.0;
+const MAP_GAP: f32 = 4.0;
+/// A map button's icon.
+const MAP_ICON: f32 = 16.0;
+/// The tab that folds the map's buttons away, its height while they show.
+const FOLD_TAB: f32 = 18.0;
 /// The grip at the sheet's top edge: dragged up or down, it sizes the sheet and the map above it.
 const GRIP: f32 = 18.0;
 /// The least and the most of the window a sheet sized by its grip takes.
@@ -309,26 +313,36 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         // Layers, at the map's top-right corner (where a desktop's zoom buttons are); on the bar
         // while ModelBuilder, with its own buttons there, is in the map's place.
         // Not on a strip of map too short for it (a full sheet): it comes back as the sheet lowers.
-        let room = above.height() >= MAP_BUTTON + 16.0;
-        if map && room && layers_button(ui, &t, above, shown == Sheet::Layers) {
+        // The map's buttons fold away behind a small tab at the top, and come back from it.
+        let folded_id = egui::Id::unique("touch_nav_folded");
+        let folded = ctx.data(|d| d.get_temp::<bool>(folded_id)).unwrap_or(false);
+        let x = above.max.x - MAP_BUTTON - 8.0;
+        if map && above.height() >= FOLD_TAB + 16.0 && fold_tab(ui, &t, egui::pos2(x, above.min.y + 8.0), folded) {
+            ctx.data_mut(|d| d.insert_temp(folded_id, !folded));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique("touch_basemaps"), false));
+        }
+        // The buttons' slots under the tab: n from 0, and whether the map has room down to it.
+        let top = above.min.y + 8.0 + FOLD_TAB + MAP_GAP;
+        let slot = |n: usize| egui::pos2(x, top + n as f32 * (MAP_BUTTON + MAP_GAP));
+        let fits = |n: usize| !folded && slot(n).y + MAP_BUTTON + 8.0 <= above.max.y;
+        if map && fits(0) && layers_button(ui, &t, slot(0), shown == Sheet::Layers) {
             set_sheet(ui.ctx(), if shown == Sheet::Layers { Sheet::None } else { Sheet::Layers });
         }
         // Zoom in, zoom out and the full extent, under Layers, where there is room for them and a
         // map (not a layout) shows.
-        if map && app.session.active_layout.is_none() && above.height() >= 4.0 * (MAP_BUTTON + MAP_GAP) + 16.0 {
+        if map && app.session.active_layout.is_none() && fits(3) {
             for (i, (icon, tip)) in
                 [("zoom_in", tl!("Zoom In")), ("zoom_out", tl!("Zoom Out")), ("zoom_full", tl!("Full Extent"))].into_iter().enumerate()
             {
-                let y = above.min.y + 8.0 + (i as f32 + 1.0) * (MAP_BUTTON + MAP_GAP) + 4.0;
-                if nav_button(ui, &t, egui::pos2(above.max.x - MAP_BUTTON - 8.0, y), icon, tip, i) {
+                if nav_button(ui, &t, slot(i + 1), icon, tip, i) {
                     navigate(app, i);
                 }
             }
         }
         // Basemap, under them: the basemaps listed beside the buttons, for every lab's map.
-        let basemap_at = egui::pos2(above.max.x - MAP_BUTTON - 8.0, above.min.y + 8.0 + 4.0 * (MAP_BUTTON + MAP_GAP) + 4.0);
+        let basemap_at = slot(4);
         let popup_id = egui::Id::unique("touch_basemaps");
-        if map && app.session.active_layout.is_none() && above.height() >= 5.0 * (MAP_BUTTON + MAP_GAP) + 16.0 {
+        if map && app.session.active_layout.is_none() && fits(4) {
             if nav_button(ui, &t, basemap_at, "basemap", tl!("Basemap"), 3) {
                 let open = ctx.data(|d| d.get_temp::<bool>(popup_id)).unwrap_or(false);
                 ctx.data_mut(|d| d.insert_temp(popup_id, !open));
@@ -365,10 +379,10 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         // The Layer Explorer, under Basemap: the layers stacked apart in the map's place, and the
         // map back (a phone's explorer has no Back button of its own).
         let exploring = app.ws.explode.open;
-        let explorer_at = egui::pos2(basemap_at.x, basemap_at.y + MAP_BUTTON + MAP_GAP);
+        let explorer_at = slot(5);
         if map
             && app.session.active_layout.is_none()
-            && above.height() >= 6.0 * (MAP_BUTTON + MAP_GAP) + 16.0
+            && fits(5)
             && nav_button(
                 ui,
                 &t,
@@ -381,6 +395,43 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             ctx.data_mut(|d| d.insert_temp(popup_id, false));
             let _ = app.run("ui.layerExplorer", Value::Null);
             app.map.invalidate();
+        }
+        // A kept area or line tapped on the map: Change Its Corners, on the map's top; while they
+        // change, Save and Cancel there.
+        if map && app.session.active_layout.is_none() && above.height() >= 80.0 {
+            let editing = rustgis_ui_egui::phonegps::editing(app);
+            let picked = rustgis_ui_egui::phonegps::selected_kept(app);
+            let mid = above.center().x - 20.0;
+            let at = |dx: f32, w: f32| Rect::from_min_size(egui::pos2(mid + dx, above.min.y + 10.0), Vec2::new(w, 26.0));
+            let pill = |text: &str, main: bool| {
+                let ink = if main { egui::Color32::WHITE } else { t.text };
+                egui::Button::new(RichText::new(text).size(12.0).color(ink))
+                    .fill(if main { t.accent } else { t.pane })
+                    .stroke(Stroke::new(1.0, t.border))
+                    .corner_radius(13.0)
+            };
+            if let Some(row) = editing {
+                let save = tl!("✓ Save the Corners");
+                if ui
+                    .put(at(-120.0, 130.0), pill(save, true))
+                    .on_hover_text(rustgis_ui_egui::i18n::fmt("Changing row {row}", &[("row", &(row + 1).to_string())]))
+                    .clicked()
+                {
+                    rustgis_ui_egui::phonegps::save_editing(app);
+                }
+                if ui.put(at(16.0, 70.0), pill(tl!("✕ Cancel"), false)).clicked() {
+                    rustgis_ui_egui::phonegps::cancel_editing(app);
+                }
+            } else if let Some((layer, row)) = picked {
+                let text = rustgis_ui_egui::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())]);
+                if ui.put(at(-100.0, 200.0), pill(&text, true)).clicked() && rustgis_ui_egui::phonegps::edit_kept(app, &layer, row) {
+                    // The GPS lab's Collect step, with Save the Corners at its top.
+                    if let Some(gps) = rustgis_ui_egui::phonelabs::COURSES.iter().position(|c| c.0 == "gps") {
+                        rustgis_ui_egui::phonelabs::switch_course(app, gps);
+                    }
+                    set_sheet(&ctx, Sheet::RsLab);
+                }
+            }
         }
         // While capturing, a cross marks the middle of the map: the point goes there, so the
         // map is moved under the cross, which a finger does more exactly than a tap.
@@ -599,10 +650,10 @@ fn bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, shown: Sheet) {
     });
 }
 
-/// The Layers button at the top-right corner of `map`, a finger's size, marked while its sheet is
-/// up. Says whether it was tapped.
-fn layers_button(ui: &mut Ui, t: &Tokens, map: Rect, on: bool) -> bool {
-    let rect = Rect::from_min_size(egui::pos2(map.max.x - MAP_BUTTON - 8.0, map.min.y + 8.0), Vec2::splat(MAP_BUTTON));
+/// The Layers button at `at` (its top-left corner), marked while its sheet is up. Says whether it
+/// was tapped.
+fn layers_button(ui: &mut Ui, t: &Tokens, at: egui::Pos2, on: bool) -> bool {
+    let rect = Rect::from_min_size(at, Vec2::splat(MAP_BUTTON));
     let response = ui.interact(rect, egui::Id::unique("touch_layers_button"), Sense::click()).on_hover_text(tl!("Layers"));
     let fill = if on {
         t.checked
@@ -613,7 +664,22 @@ fn layers_button(ui: &mut Ui, t: &Tokens, map: Rect, on: bool) -> bool {
     };
     ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
     let ink = if on { t.accent_text } else { t.icon };
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(20.0)), "contents", ink, t.accent);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(MAP_ICON)), "contents", ink, t.accent);
+    response.clicked()
+}
+
+/// The small tab over the map's buttons: tapped, they fold away (a chevron up) or come back (the
+/// buttons' icon). Says whether it was tapped.
+fn fold_tab(ui: &mut Ui, t: &Tokens, at: egui::Pos2, folded: bool) -> bool {
+    let rect = Rect::from_min_size(at, Vec2::new(MAP_BUTTON, if folded { FOLD_TAB + 6.0 } else { FOLD_TAB }));
+    let tip = if folded { tl!("Show the map's buttons") } else { tl!("Hide the map's buttons") };
+    let response = ui.interact(rect, egui::Id::unique("touch_nav_fold"), Sense::click()).on_hover_text(tip);
+    let fill = if response.is_pointer_button_down_on() { t.pressed } else { t.pane.gamma_multiply(0.85) };
+    ui.painter().rect(rect, CornerRadius::same(6), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    // A chevron: up to fold them away, down to bring them back.
+    let (c, d) = (rect.center(), if folded { -1.0 } else { 1.0 });
+    let pts = vec![c + Vec2::new(-5.0, 2.5 * d), c + Vec2::new(0.0, -2.5 * d), c + Vec2::new(5.0, 2.5 * d)];
+    ui.painter().add(egui::Shape::line(pts, Stroke::new(1.8, t.icon)));
     response.clicked()
 }
 
@@ -622,8 +688,8 @@ fn nav_button(ui: &mut Ui, t: &Tokens, at: egui::Pos2, icon: &str, tip: &str, n:
     let rect = Rect::from_min_size(at, Vec2::splat(MAP_BUTTON));
     let response = ui.interact(rect, egui::Id::unique(("touch_nav_button", n)), Sense::click()).on_hover_text(tip);
     let fill = if response.is_pointer_button_down_on() { t.pressed } else { t.pane };
-    ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(20.0)), icon, t.icon, t.accent);
+    ui.painter().rect(rect, CornerRadius::same(7), fill, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(MAP_ICON)), icon, t.icon, t.accent);
     response.clicked()
 }
 

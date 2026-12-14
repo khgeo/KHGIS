@@ -187,7 +187,7 @@ fn status(app: &mut RustGisApp, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         let on = app.locate;
         let label = if on { tl!("GPS On") } else { tl!("Start GPS") };
-        let b = egui::Button::new(RichText::new(label).size(15.0).color(if on { t.accent_text } else { t.text }))
+        let b = egui::Button::new(RichText::new(label).size(12.5).color(if on { t.accent_text } else { t.text }))
             .fill(if on { t.checked } else { t.input })
             .min_size(Vec2::new(TALL * 2.2, TALL - 8.0));
         if ui.add(b).clicked() {
@@ -201,14 +201,14 @@ fn status(app: &mut RustGisApp, ui: &mut Ui) {
                     Some(a) => (crate::i18n::fmt("±{m} m: poor, wait or go outside", &[("m", &format!("{a:.0}"))]), t.red),
                     None => (tl!("Position found").to_string(), t.text_dim),
                 };
-                ui.label(RichText::new(format!("● {text}")).size(14.0).color(colour));
+                ui.label(RichText::new(format!("● {text}")).size(11.5).color(colour));
             }
             None if on => {
                 ui.spinner();
-                ui.label(RichText::new(tl!("Finding the position… (allow it when the browser asks)")).size(13.0).weak());
+                ui.label(RichText::new(tl!("Finding the position… (allow it when the browser asks)")).size(11.0).weak());
             }
             None => {
-                ui.label(RichText::new(tl!("No GPS: the map's cross is used")).size(13.0).weak());
+                ui.label(RichText::new(tl!("No GPS: the map's cross is used")).size(11.0).weak());
             }
         }
     });
@@ -250,27 +250,27 @@ fn position(app: &mut RustGisApp, ui: &mut Ui) {
     ];
     egui::Grid::new("phone_gps_pos").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         for (label, value) in rows {
-            ui.label(RichText::new(label).size(14.0).weak());
-            ui.label(RichText::new(value).size(15.0).strong());
+            ui.label(RichText::new(label).size(11.5).weak());
+            ui.label(RichText::new(value).size(12.5).strong());
             ui.end_row();
         }
         if let Some(a) = acc {
-            ui.label(RichText::new(tl!("Accuracy")).size(14.0).weak());
-            ui.label(RichText::new(format!("± {a:.1} m")).size(15.0).strong());
+            ui.label(RichText::new(tl!("Accuracy")).size(11.5).weak());
+            ui.label(RichText::new(format!("± {a:.1} m")).size(12.5).strong());
             ui.end_row();
         }
         if let Some((h, ha)) = app.altitude.filter(|_| here(app).is_some()) {
-            ui.label(RichText::new(tl!("GPS height")).size(14.0).weak());
+            ui.label(RichText::new(tl!("GPS height")).size(11.5).weak());
             let pm = ha.map(|a| format!(" ± {a:.0}")).unwrap_or_default();
-            ui.label(RichText::new(format!("{h:.0}{pm} m")).size(15.0).strong());
+            ui.label(RichText::new(format!("{h:.0}{pm} m")).size(12.5).strong());
             ui.end_row();
         }
         if let Some((x, y, e)) = app.ui.phone.gps.elevation
             && (x - lon).abs() < 0.002
             && (y - lat).abs() < 0.002
         {
-            ui.label(RichText::new(tl!("Ground elevation (DEM)")).size(14.0).weak());
-            ui.label(RichText::new(format!("{e:.0} m")).size(15.0).strong());
+            ui.label(RichText::new(tl!("Ground elevation (DEM)")).size(11.5).weak());
+            ui.label(RichText::new(format!("{e:.0} m")).size(12.5).strong());
             ui.end_row();
         }
     });
@@ -504,6 +504,37 @@ fn civil(days: i64) -> (i64, i64, i64) {
 const KINDS: [&str; 3] = ["Point", "Line", "Area"];
 
 fn collect(app: &mut RustGisApp, ui: &mut Ui) {
+    // A kept shape's corners being changed: its Save and Cancel first, where they show.
+    if let Some((layer, row)) = app.ui.phone.gps.editing.clone() {
+        let t = crate::theme::Tokens::get(ui.ctx());
+        egui::Frame::NONE.fill(t.accent.gamma_multiply(0.12)).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
+            ui.label(
+                RichText::new(crate::i18n::fmt(
+                    "Changing the corners of {layer}, row {row}.",
+                    &[("layer", &layer), ("row", &(row + 1).to_string())],
+                ))
+                .strong(),
+            );
+            note(ui, tl!("Drag a corner to move it; tap a hollow dot to add one; or type its coordinates under Measure on the Map."));
+            ui.horizontal_wrapped(|ui| {
+                if big(ui, tl!("Save the Corners"), true, true) && !save_editing(app) {
+                    app.ui.phone.gps.log.push((false, tl!("The corners could not be saved.").to_string()));
+                }
+                if ui.button(tl!("Undo Last Point")).clicked() {
+                    app.map.undo_sketch_point();
+                }
+                if ui.button(tl!("Cancel")).clicked() {
+                    cancel_editing(app);
+                }
+            });
+        });
+        ui.add_space(4.0);
+    } else if let Some((layer, row)) = selected_kept(app) {
+        // A kept shape tapped on the map: its corners can be changed from here.
+        if ui.button(crate::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked() {
+            edit_kept(app, &layer, row);
+        }
+    }
     let kinds: Vec<(usize, &str)> = KINDS.iter().enumerate().map(|(i, k)| (i, tl!(k))).collect();
     if let Some(k) = chips(ui, &kinds, app.ui.phone.gps.kind, false)
         && k != app.ui.phone.gps.kind
@@ -536,7 +567,7 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.phone.gps.photo_pending = Some(slot);
         }
         if app.ui.phone.gps.photo.is_some() {
-            ui.label(RichText::new(tl!("✓ Photo ready")).size(14.0));
+            ui.label(RichText::new(tl!("✓ Photo ready")).size(11.5));
             if ui.small_button("✕").clicked() {
                 app.ui.phone.gps.photo = None;
             }
@@ -567,7 +598,7 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
         heading(ui, &measure);
         ui.horizontal_wrapped(|ui| {
             let s = Vec2::new(TALL * 2.6, TALL);
-            if ui.add_enabled(at.is_some(), egui::Button::new(RichText::new(tl!("Add Vertex")).size(15.0)).min_size(s)).clicked()
+            if ui.add_enabled(at.is_some(), egui::Button::new(RichText::new(tl!("Add Vertex")).size(12.5)).min_size(s)).clicked()
                 && let Some((x, y, _)) = at
             {
                 app.ui.phone.gps.vertices.push((x, y));
@@ -578,7 +609,7 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
         });
         let st = &mut app.ui.phone.gps;
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut st.walking, RichText::new(tl!("Walk it: a vertex every")).size(14.0));
+            ui.checkbox(&mut st.walking, RichText::new(tl!("Walk it: a vertex every")).size(11.5));
             ui.add(egui::Slider::new(&mut st.every, 2.0..=50.0).suffix(" m").integer());
         });
         if st.walking && !app.locate {
@@ -605,11 +636,11 @@ fn collect(app: &mut RustGisApp, ui: &mut Ui) {
     if big(ui, tl!("More: Any Layer, Forms, Tracks"), false, true) {
         app.ui.phone.open_capture = true;
     }
-    egui::CollapsingHeader::new(RichText::new(tl!("Measure on the Map")).size(15.0).strong())
+    egui::CollapsingHeader::new(RichText::new(tl!("Measure on the Map")).size(12.5).strong())
         .id_salt("gps_measure")
         .default_open(true)
         .show(ui, |ui| measure(app, ui));
-    egui::CollapsingHeader::new(RichText::new(tl!("Make a Survey Form")).size(15.0).strong())
+    egui::CollapsingHeader::new(RichText::new(tl!("Make a Survey Form")).size(12.5).strong())
         .id_salt("gps_form")
         .show(ui, |ui| form_builder(app, ui));
     note(ui, tl!("Capture adds to any layer with its form, moves and deletes features, and records a track of where you walk."));
@@ -641,7 +672,7 @@ fn class_pick(app: &mut RustGisApp, ui: &mut Ui) {
     if names.is_empty() {
         return;
     }
-    ui.label(RichText::new(tl!("Land cover here (for RS Lab)")).size(14.0));
+    ui.label(RichText::new(tl!("Land cover here (for RS Lab)")).size(11.5));
     let st = &mut app.ui.phone.gps;
     ui.horizontal_wrapped(|ui| {
         if ui.add(egui::Button::new(tl!("None")).selected(st.class.is_none())).clicked() {
@@ -740,6 +771,77 @@ fn shape_figures(coords: &[Coord], area: bool) -> serde_json::Map<String, Value>
     a
 }
 
+/// A kept shape's label: its number (its row, two digits at least) and name, then its size in
+/// square metres (an area) or metres (a line), whole.
+fn shape_label(area: bool) -> String {
+    let (field, unit) = if area { ("area_m2", "m²") } else { ("length_m", "m") };
+    format!(
+        "concat(if(@row_number < 10, '0', ''), to_string(@row_number), \
+         if(length(trim(coalesce(\"name\", ''))) > 0, concat(': ', \"name\"), ''), '\n', \
+         to_string(to_int(round(\"{field}\"))), ' {unit}')"
+    )
+}
+
+/// The kept area or line selected alone on the map (tapped, or its row in the table): its layer
+/// and row.
+pub fn selected_kept(app: &RustGisApp) -> Option<(String, usize)> {
+    [LAYERS[2].1, LAYERS[2].2, LAYERS[1].1, LAYERS[1].2].into_iter().find_map(|name| {
+        let l = app.session.map().layer_by_name(name)?;
+        match l.selection[..] {
+            [row] => Some((name.to_string(), row)),
+            _ => None,
+        }
+    })
+}
+
+/// The kept area or line whose corners are being changed, if any: its row.
+pub fn editing(app: &RustGisApp) -> Option<usize> {
+    app.ui.phone.gps.editing.as_ref().map(|(_, r)| *r)
+}
+
+/// A kept area's or line's corners opened to change: dragged, added between, typed in; the GPS
+/// lab's Collect step shows Save the Corners.
+pub fn edit_kept(app: &mut RustGisApp, layer: &str, row: usize) -> bool {
+    let shape = app.session.map().layer_by_name(layer).and_then(|l| {
+        match l.lonlat_cache().get(row).and_then(Option::as_ref).or(l.dataset.features.geometry(row))? {
+            rustgis_engine::data::Geometry::Polygon(p) => {
+                let mut ring = p.first()?.first()?.clone();
+                if ring.len() > 1 && ring.first() == ring.last() {
+                    ring.pop();
+                }
+                Some((ring, true))
+            }
+            rustgis_engine::data::Geometry::Line(parts) => parts.first().cloned().map(|p| (p, false)),
+            _ => None,
+        }
+    });
+    let Some((shape, area)) = shape else { return false };
+    let _ = app.run("tool.set", json!({"tool": if area { "measureArea" } else { "measure" }}));
+    app.map.load_sketch(shape);
+    app.ui.phone.gps.editing = Some((layer.to_string(), row));
+    app.ui.phone.gps.step = 1;
+    true
+}
+
+/// The changed corners saved to their row, the change ended.
+pub fn save_editing(app: &mut RustGisApp) -> bool {
+    let Some((layer, row)) = app.ui.phone.gps.editing.clone() else { return false };
+    let area = [LAYERS[2].1, LAYERS[2].2].contains(&layer.as_str());
+    let pts: Vec<[f64; 2]> = app.map.sketch_points().iter().map(|c| [c.x, c.y]).collect();
+    if pts.len() < if area { 3 } else { 2 } || !save_measurement(app, &pts, area, Some((layer, row))) {
+        return false;
+    }
+    cancel_editing(app);
+    true
+}
+
+/// The change of a kept shape's corners left, the row as it was.
+pub fn cancel_editing(app: &mut RustGisApp) {
+    app.ui.phone.gps.editing = None;
+    app.map.cancel_sketch();
+    let _ = app.run("tool.set", json!({"tool": "explore"}));
+}
+
 /// The GPS lines' and areas' layers, by both their names: the map writes their sides' lengths.
 pub(crate) fn measured_layer_names() -> [&'static str; 4] {
     [LAYERS[1].1, LAYERS[1].2, LAYERS[2].1, LAYERS[2].2]
@@ -798,6 +900,10 @@ fn save_measurement(app: &mut RustGisApp, pts: &[[f64; 2]], area: bool, editing:
         let field = if area { "area_text" } else { "length_text" };
         let _ = app.run("labels.field", json!({"layer": layer, "field": field}));
         let _ = app.run("labels.enable", json!({"layer": layer, "on": true}));
+        // Each one's number and name, then its size: "01: Sarath" over "153 m²".
+        if let Err(e) = app.run("labels.by", json!({"layer": layer, "text": shape_label(area)})) {
+            app.ui.phone.gps.log.push((false, e));
+        }
     }
     ok
 }
@@ -845,7 +951,7 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
     if rows.is_empty() {
         let st = &mut app.ui.phone.gps;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tl!("Points per class")).size(15.0));
+            ui.label(RichText::new(tl!("Points per class")).size(12.5));
             ui.add(egui::Slider::new(&mut st.per_class, 3.0..=50.0).integer());
         });
         if big(ui, tl!("Make Validation Points"), true, has_map) {
@@ -881,7 +987,7 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
         .cloned();
     if let Some((row, id, map_class, refc, x, y)) = current {
         ui.label(
-            RichText::new(crate::i18n::fmt("Point {id}: the map says {class}", &[("id", &id), ("class", &map_class)])).size(16.0).strong(),
+            RichText::new(crate::i18n::fmt("Point {id}: the map says {class}", &[("id", &id), ("class", &map_class)])).size(13.0).strong(),
         );
         if !refc.trim().is_empty() {
             note(ui, &crate::i18n::fmt("Recorded: {class}", &[("class", &refc)]));
@@ -958,8 +1064,8 @@ fn validate(app: &mut RustGisApp, ui: &mut Ui) {
             let pct = |k: &str| format!("{:.1}%", v[k].as_f64().unwrap_or(0.0) * 100.0);
             egui::Grid::new("gps_accuracy").striped(true).num_columns(2).show(ui, |ui| {
                 for (l, val) in accuracy_figures(&v, &pct) {
-                    ui.label(RichText::new(l).size(13.0));
-                    ui.label(RichText::new(val).size(13.0).strong());
+                    ui.label(RichText::new(l).size(11.0));
+                    ui.label(RichText::new(val).size(11.0).strong());
                     ui.end_row();
                 }
             });
@@ -1019,9 +1125,9 @@ fn direction(ui: &mut Ui, from: (f64, f64), to: (f64, f64)) {
         ui.vertical(|ui| {
             let arrived = d < 10.0;
             let head = if arrived { tl!("You are there").to_string() } else { dist };
-            ui.label(RichText::new(head).size(20.0).strong().color(if arrived { t.green } else { t.text }));
+            ui.label(RichText::new(head).size(16.0).strong().color(if arrived { t.green } else { t.text }));
             ui.label(
-                RichText::new(crate::i18n::fmt("Bearing {deg}° ({dir})", &[("deg", &format!("{az:.0}")), ("dir", compass(az))])).size(14.0),
+                RichText::new(crate::i18n::fmt("Bearing {deg}° ({dir})", &[("deg", &format!("{az:.0}")), ("dir", compass(az))])).size(11.5),
             );
         });
     });
@@ -1206,8 +1312,8 @@ fn measure(app: &mut RustGisApp, ui: &mut Ui) {
     }
     egui::Grid::new("gps_measure_grid").striped(true).num_columns(2).show(ui, |ui| {
         for (l, v) in &rows {
-            ui.label(RichText::new(l).size(13.5));
-            ui.label(RichText::new(v).size(14.0).strong());
+            ui.label(RichText::new(l).size(11.0));
+            ui.label(RichText::new(v).size(11.5).strong());
             ui.end_row();
         }
     });
@@ -1271,7 +1377,7 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
             app.ui.phone.gps.log.push((true, crate::i18n::fmt("Photo kept with row {row}.", &[("row", &(row + 1).to_string())])));
         }
     }
-    egui::CollapsingHeader::new(RichText::new(tl!("Table of Kept Measurements")).size(13.5).strong())
+    egui::CollapsingHeader::new(RichText::new(tl!("Table of Kept Measurements")).size(11.0).strong())
         .id_salt("gps_measure_table")
         .show(ui, |ui| {
             let lines = app.ui.phone.gps.table_lines;
@@ -1294,26 +1400,9 @@ fn kept_table(app: &mut RustGisApp, ui: &mut Ui) {
             let picked: Vec<usize> = app.session.map().layer_by_name(layer).map(|l| l.selection.clone()).unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 if let [row] = picked[..]
-                    && ui.button(crate::i18n::fmt("Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked()
+                    && ui.button(crate::i18n::fmt("✎ Change the Corners of Row {row}", &[("row", &(row + 1).to_string())])).clicked()
                 {
-                    let shape = app.session.map().layer_by_name(layer).and_then(|l| {
-                        match l.lonlat_cache().get(row).and_then(Option::as_ref).or(l.dataset.features.geometry(row))? {
-                            rustgis_engine::data::Geometry::Polygon(p) => {
-                                let mut ring = p.first()?.first()?.clone();
-                                if ring.len() > 1 && ring.first() == ring.last() {
-                                    ring.pop();
-                                }
-                                Some(ring)
-                            }
-                            rustgis_engine::data::Geometry::Line(parts) => parts.first().cloned(),
-                            _ => None,
-                        }
-                    });
-                    if let Some(shape) = shape {
-                        let _ = app.run("tool.set", json!({"tool": if lines { "measure" } else { "measureArea" }}));
-                        app.map.load_sketch(shape);
-                        app.ui.phone.gps.editing = Some((layer.to_string(), row));
-                    }
+                    edit_kept(app, layer, row);
                 }
                 if let [row] = picked[..] {
                     let can = app.services.pick_photo.is_some() && app.ui.phone.gps.photo_pending.is_none();
@@ -1679,7 +1768,7 @@ fn report_table(app: &mut RustGisApp, layer: &str, lines: bool) -> Result<String
 /// A measurement's points, each one's coordinates typed in to move it (UTM, as Cambodia's land
 /// documents give them, or latitude and longitude), and a point added by its coordinates.
 fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) {
-    egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(13.5)).id_salt("gps_measure_points").show(ui, |ui| {
+    egui::CollapsingHeader::new(RichText::new(tl!("Every point's coordinates")).size(11.0)).id_salt("gps_measure_points").show(ui, |ui| {
         ui.horizontal(|ui| {
             for (i, l) in [tl!("UTM"), tl!("Latitude, Longitude"), tl!("Both")].into_iter().enumerate() {
                 if ui.add(egui::Button::new(l).selected(app.ui.phone.gps.coord_mode == i)).clicked() {
@@ -1691,7 +1780,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
         let (utm, dd) = (mode != 1, mode != 0);
         egui::Grid::new("gps_measure_coords").striped(true).num_columns(1 + 2 * (utm as usize + dd as usize)).show(ui, |ui| {
             for (i, p) in pts.iter().enumerate() {
-                ui.label(RichText::new(format!("{}.", i + 1)).size(13.0));
+                ui.label(RichText::new(format!("{}.", i + 1)).size(11.0));
                 let mut moved = None;
                 if utm {
                     if let Some(u) = rustgis_engine::geom::to_utm(Coord::new(p[0], p[1])) {
@@ -1722,7 +1811,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
         });
         // Each side: its length and bearing, as a surveyor's plan gives them.
         if pts.len() >= 2 {
-            ui.label(RichText::new(tl!("Sides: length and bearing")).size(13.5).strong());
+            ui.label(RichText::new(tl!("Sides: length and bearing")).size(11.0).strong());
             let n = pts.len();
             let count = if area && n >= 3 { n } else { n - 1 };
             egui::Grid::new("gps_measure_sides").striped(true).num_columns(3).show(ui, |ui| {
@@ -1737,7 +1826,7 @@ fn coordinates(app: &mut RustGisApp, ui: &mut Ui, pts: &[[f64; 2]], area: bool) 
             });
         }
         // A point typed in: from a land title, a survey sheet or another GPS.
-        ui.label(RichText::new(tl!("Add a point by its coordinates")).size(13.5).strong());
+        ui.label(RichText::new(tl!("Add a point by its coordinates")).size(11.0).strong());
         let st = &mut app.ui.phone.gps;
         let mut add = None;
         if utm {
@@ -1886,7 +1975,7 @@ fn form_builder(app: &mut RustGisApp, ui: &mut Ui) {
     for (i, q) in st.form.iter_mut().enumerate() {
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{}.", i + 1)).size(15.0));
+            ui.label(RichText::new(format!("{}.", i + 1)).size(12.5));
             ui.add(egui::TextEdit::singleline(&mut q.name).desired_width(w - 60.0).hint_text(tl!("Question (e.g. Water quality)")));
             if n > 1 && ui.small_button("✕").clicked() {
                 remove = Some(i);
@@ -1984,6 +2073,20 @@ mod tests {
         let m2: f64 = v("area_m2").parse().unwrap();
         assert!((2_000.0..3_000.0).contains(&m2), "{m2}");
         assert!(v("land_title").contains("ha"));
+        // Its label: its number and name over its square metres.
+        let _ = app.run("edit.setValue", json!({"layer": layer, "row": 0, "field": "name", "value": "Sarath"}));
+        let l = app.session.map().layer_by_name(layer).unwrap();
+        let text = l.labels.classes.first().and_then(|c| c.by.text.clone()).expect("a label expression");
+        let e = rustgis_engine::data::query::parse(&text, &l.dataset).expect("it parses");
+        let shown = rustgis_engine::data::query::value(&e, &l.dataset, 0, &Default::default()).to_string();
+        assert!(shown.starts_with("01: Sarath\n") && shown.ends_with(" m²"), "{shown}");
+        // Selected alone, its corners open to change, and save back.
+        let _ = app.run("select.rows", json!({"layer": layer, "rows": [0]}));
+        assert_eq!(selected_kept(&app), Some((layer.to_string(), 0)));
+        assert!(edit_kept(&mut app, layer, 0));
+        assert_eq!(editing(&app), Some(0));
+        assert!(save_editing(&mut app), "{:?}", app.ui.phone.gps.log);
+        assert_eq!(editing(&app), None);
         let layouts = app.session.project.layouts.len();
         let said = plot_sheet(&mut app, layer, 0);
         assert!(said.is_ok(), "{said:?}");

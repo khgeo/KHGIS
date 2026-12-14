@@ -276,7 +276,7 @@ fn share_csv(app: &mut RustGisApp, layer: &str) {
     }
 }
 
-const TALL2: f32 = 30.0;
+const TALL2: f32 = 22.0;
 
 /// Editing the table: a tapped cell's value, Add Field, the field calculator, Calculate Geometry,
 /// Delete Field, deleting the selected features, and Undo.
@@ -494,12 +494,12 @@ fn tools(app: &mut RustGisApp, ui: &mut Ui) {
         heading(ui, tl!(group));
         for id in ids {
             let Some(spec) = rustgis_engine::analysis::tool(id) else { continue };
-            let text = RichText::new(tl!(spec.name)).size(16.0);
+            let text = RichText::new(tl!(spec.name)).size(13.0);
             let b = egui::Button::new(text).min_size(Vec2::new(ui.available_width().min(360.0), TALL2));
             if ui.add(b).on_hover_text(tl!(spec.summary)).clicked() {
                 app.gp.open(Some(spec.id), &app.session);
             }
-            ui.label(RichText::new(tl!(spec.summary)).size(12.5).weak());
+            ui.label(RichText::new(tl!(spec.summary)).size(11.0).weak());
         }
     }
     ui.add_space(6.0);
@@ -686,7 +686,7 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
     }
     heading(ui, tl!(e.goal));
     for (i, (what, tool)) in e.steps.iter().enumerate() {
-        ui.label(RichText::new(format!("{}. {}", crate::phonelabs::numerals(&(i + 1).to_string()), tl!(what))).size(15.0));
+        ui.label(RichText::new(format!("{}. {}", crate::phonelabs::numerals(&(i + 1).to_string()), tl!(what))).size(12.5));
         if let Some((id, values)) = tool
             && let Some(spec) = rustgis_engine::analysis::tool(id)
             && ui
@@ -704,7 +704,7 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
         }
     }
     ui.add_space(4.0);
-    ui.label(RichText::new(format!("? {}", tl!(e.question))).size(15.0).italics());
+    ui.label(RichText::new(format!("? {}", tl!(e.question))).size(12.5).italics());
     heading(ui, tl!("Cambodia: one-tap workflows"));
     note(
         ui,
@@ -720,7 +720,7 @@ fn exercises(app: &mut RustGisApp, ui: &mut Ui) {
             }
             app.map.invalidate();
         }
-        ui.label(RichText::new(tl!(how)).size(12.5).weak());
+        ui.label(RichText::new(tl!(how)).size(11.0).weak());
     }
 }
 
