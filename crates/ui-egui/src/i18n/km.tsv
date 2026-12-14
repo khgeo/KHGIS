@@ -4026,3 +4026,23 @@ Zoom to the Kept Areas and Lines	ពង្រីកទៅផ្ទៃ និង�
 Plots title	ចំណងជើងក្បាលដី
 Lines title	ចំណងជើងខ្សែ
 Added to the map layout {name}: it shows in place of the map; change it in 5 Layout.	បានបន្ថែមទៅប្លង់ផែនទី {name}៖ វាបង្ហាញនៅកន្លែងផែនទី៖ កែប្រែវានៅ ៥ ប្លង់ផែនទី។
+Hide this group	លាក់ក្រុមនេះ
+Show this group	បង្ហាញក្រុមនេះ
+Colour, labels, group…	ពណ៌ ស្លាក ក្រុម…
+Colour by a field's values	ពណ៌តាមតម្លៃនៃវាល
+On	បើក
+Out of the Group	ចេញពីក្រុម
+New group's name	ឈ្មោះក្រុមថ្មី
+Show Only This	បង្ហាញតែស្រទាប់នេះ
+Done changing the values	រួចរាល់ការកែតម្លៃ
+Change the values here	កែតម្លៃនៅទីនេះ
+Change its corners	កែជ្រុងរបស់វា
+Classify objects (segments), not pixels	ចាត់ថ្នាក់តាមវត្ថុ (ផ្នែក) មិនមែនតាមភីកសែល
+The image is first cut into segments of like pixels (SLIC superpixels); each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels	រូបភាពត្រូវបានកាត់ជាផ្នែកៗនៃភីកសែលស្រដៀងគ្នាជាមុនសិន (SLIC superpixels)៖ ផ្នែកនីមួយៗទទួលបានថ្នាក់តែមួយ៖ ផែនទីស្រែ អគារ និងទឹកស្អាតជាង គ្មានភីកសែលរាយប៉ាយ
+Segment size (pixels)	ទំហំផ្នែក (ភីកសែល)
+Compactness	ភាពបង្រួម
+Higher: rounder, more even segments; lower: closer to the image's edges	ខ្ពស់៖ ផ្នែកមូល និងស្មើជាង៖ ទាប៖ តាមគែមរូបភាពជិតជាង
+Preview the Segments	មើលផ្នែកជាមុន
+The image as its segments' means, to judge their size before classifying	រូបភាពជាមធ្យមនៃផ្នែកនីមួយៗ ដើម្បីវាយតម្លៃទំហំមុនចាត់ថ្នាក់
+{name} is ready: each segment shows its mean.	{name} រួចរាល់៖ ផ្នែកនីមួយៗបង្ហាញតម្លៃមធ្យមរបស់វា។
+Segmenting	កំពុងកាត់ជាផ្នែក

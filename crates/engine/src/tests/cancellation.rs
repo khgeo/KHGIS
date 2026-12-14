@@ -90,6 +90,7 @@ pub(super) fn long_commands(boundaries: bool) {
         ("raster.pca", json!({"layer": "scene", "bands": [1, 2], "components": 2})),
         ("raster.texture", json!({"layer": dem, "window": 5})),
         ("raster.sieve", json!({"layer": dem, "minPixels": 4})),
+        ("raster.segment", json!({"layer": dem, "size": 4})),
         ("raster.crossTab", json!({"from": dem, "to": "dem_later"})),
         ("imagery.mosaic", json!({"name": "Valley"})),
         ("raster.rasterize", json!({"layer": "Squares", "field": "name", "cellSize": 0.0005, "path": out("burned.tif")})),

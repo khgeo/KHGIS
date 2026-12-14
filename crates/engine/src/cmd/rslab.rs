@@ -29,6 +29,13 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layer": raster, "band"?: 1-based (default 1), "window"?: 3..11 (odd; default 5), "measures"?: ["contrast"|"dissimilarity"|"homogeneity"|"entropy"|"asm"|"mean"|"variance"] (default contrast, homogeneity, entropy), "name"?: output, "ran"?: (internal)}"#),
+        C::new("raster.segment", "Segmentation (SLIC)", "Analyze › Image Classification", |s, p| {
+            super::workflows::made_or_ran(s, p, "raster.segment")
+        })
+        .inputs(one_input)
+        .roles(&[])
+        .effects(crate::policy::Effects::NONE)
+        .params(r#"{"layer": raster, "bands"?: [1-based] (default all), "size"?: pixels (a segment's side, about; 3..500, default 10), "compactness"?: 0.01..100 (higher: rounder segments; lower: closer to the image's edges; default 10), "output"?: "mean" (default: each segment's mean in every band, an image to classify as objects)|"segments" (each pixel's segment number), "name"?: output, "ran"?: (internal)} → the segments, and how many"#),
         C::new("raster.sieve", "Sieve (Minimum Mapping Unit)", "Analyze › Image Classification", |s, p| {
             super::workflows::made_or_ran(s, p, "raster.sieve")
         })
@@ -249,6 +256,45 @@ pub(crate) fn texture_work(s: &Session, p: &Value) -> Result<super::workflows::W
             band.name = format!("{source}_{}", m.name());
         }
         super::workflows::made(res, None)
+    }))
+}
+
+/// `raster.segment`: SLIC superpixels ([`rslab::slic`]), the image as its segments' means (for
+/// object-based classification: classified, each segment is one class) or their numbers.
+pub(crate) fn segment_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let bands = all_bands(p, &r)?;
+    let size = match p.get("size") {
+        None | Some(Value::Null) => 10,
+        Some(_) => uint(p, "size").filter(|n| (3..=500).contains(n)).ok_or("size is 3 to 500 pixels")? as usize,
+    };
+    let compactness = match p.get("compactness") {
+        None | Some(Value::Null) => 10.0,
+        Some(_) => super::f(p, "compactness").filter(|c| (0.01..=100.0).contains(c)).ok_or("compactness is 0.01 to 100")?,
+    };
+    let numbers = match ps(p, "output") {
+        None | Some("mean") => false,
+        Some("segments") => true,
+        Some(o) => return Err(format!("unknown output '{o}': mean or segments")),
+    };
+    let out = name(p, format!("{}_{}", r.name, if numbers { "segments" } else { "objects" }))?;
+    Ok(Box::new(move || {
+        let seg = rslab::slic(&r, &bands, size, compactness)?;
+        let extra = json!({"segments": seg.count, "size": size, "compactness": compactness});
+        if numbers {
+            let res = rasterops::derive(&r, &out, vec![seg.labels])?;
+            return super::workflows::made(res, Some(extra));
+        }
+        let mut res = rasterops::derive(&r, &out, seg.means)?;
+        // The bands keep their names and the image its look (true or false colour).
+        for (band, b) in res.bands.iter_mut().zip(&bands) {
+            if let Some(src) = r.bands.get(*b) {
+                band.name.clone_from(&src.name);
+            }
+        }
+        res.color = r.color;
+        super::workflows::made(res, Some(extra))
     }))
 }
 

@@ -355,6 +355,8 @@ pub struct MapView {
     pub flash: Option<Coord>,
     flash_since: Option<f64>,
     pub popup: Option<Popup>,
+    /// The pop-up's values being changed in it: the feature's layer and id, and each field's text.
+    pub popup_edit: Option<(u32, u64, Vec<(String, String)>)>,
     /// The session revision the popup was last checked against the map at ([`follow_popup`]).
     popup_rev: u64,
     /// A map or layout waiting for the user to confirm its deletion.
@@ -506,6 +508,7 @@ impl Default for MapView {
             flash: None,
             flash_since: None,
             popup: None,
+            popup_edit: None,
             popup_rev: 0,
             deleting: None,
             pointer_lonlat: None,
@@ -4953,6 +4956,21 @@ fn follow_asks(app: &mut RustGisApp, ctx: &egui::Context) {
     }
 }
 
+/// A pop-up value as it is typed: an unset one ("<Null>") as nothing.
+fn shown_text(v: &str) -> &str {
+    if v == "<Null>" || v == "NULL" { "" } else { v }
+}
+
+/// A value the pop-up shows, changed after it was set in the feature.
+fn set_popup_value(app: &mut RustGisApp, field: &str, text: &str) {
+    let Some(pp) = &mut app.map.popup else { return };
+    let results = pp.info["results"].as_array().map_or(0, Vec::len);
+    let target = if results > 1 { &mut pp.info["results"][pp.index.min(results - 1)] } else { &mut pp.info };
+    if let Some(attrs) = target["attributes"].as_object_mut() {
+        attrs.insert(field.to_string(), Value::String(text.to_string()));
+    }
+}
+
 fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     follow_asks(app, ui.ctx());
     follow_popup(app);
@@ -5037,6 +5055,13 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     );
     let mut close = false;
     let mut new_limit = None;
+    // Its values being changed here, and whether it is one of the GPS lab's kept areas or lines.
+    let editing_this = shown.is_some() && app.map.popup_edit.as_ref().map(|e| (e.0, e.1)) == shown;
+    let kept = crate::phonegps::measured_layer_names().contains(&layer.as_str());
+    let mut edit_toggle: Option<(u32, u64)> = None;
+    let mut corners = false;
+    let mut commit: Vec<(String, String)> = Vec::new();
+    let mut buffer = if editing_this { app.map.popup_edit.as_ref().map(|e| e.2.clone()).unwrap_or_default() } else { Vec::new() };
     // Keyed by the feature: egui remembers an area's (and a scroll area's and grid's) size, and
     // the next popup mustn't start from the last one's.
     let key = (&layer, &title, attrs.len());
@@ -5067,6 +5092,31 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("Spectral Profile")));
                                 if resp.on_hover_text(tl!("Spectral Profile: chart every band here, and compare points")).clicked() {
                                     profile = true;
+                                }
+                            }
+                            // A feature: its values changed here, and a kept area's or line's corners.
+                            if let Some((id, fid)) = shown {
+                                let on = editing_this;
+                                let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+                                let ink = if on {
+                                    t.accent
+                                } else if resp.hovered() {
+                                    t.text
+                                } else {
+                                    t.icon
+                                };
+                                crate::icons::paint(ui.painter(), r, "edit", ink, t.accent);
+                                let tip = if on { tl!("Done changing the values") } else { tl!("Change the values here") };
+                                if resp.on_hover_text(tip).clicked() {
+                                    edit_toggle = Some((id, fid));
+                                }
+                                if kept {
+                                    let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+                                    let ink = if resp.hovered() { t.text } else { t.icon };
+                                    crate::icons::paint(ui.painter(), r, "vertices", ink, t.accent);
+                                    if resp.on_hover_text(tl!("Change its corners")).clicked() {
+                                        corners = true;
+                                    }
                                 }
                             }
                             // A feature (not a raster pixel): zoom to it.
@@ -5190,7 +5240,21 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
                                         let text = v.as_str().unwrap_or("");
                                         // A web address is a link that opens in the browser (a new
                                         // tab on the web, so the map stays open).
-                                        if let Some(url) = crate::popupmedia::web_link(text) {
+                                        let slot = buffer.iter().position(|(f, _)| f == k);
+                                        if let Some(i) = slot {
+                                            // Changed here: set when the field is left (Enter, a tap
+                                            // elsewhere, or the phone's Done).
+                                            if let Some((_, typed)) = buffer.get_mut(i) {
+                                                let r = ui.add(
+                                                    egui::TextEdit::singleline(typed)
+                                                        .desired_width(value_w)
+                                                        .font(egui::FontId::proportional(11.5)),
+                                                );
+                                                if r.lost_focus() && typed.as_str() != shown_text(text) {
+                                                    commit.push((k.clone(), typed.clone()));
+                                                }
+                                            }
+                                        } else if let Some(url) = crate::popupmedia::web_link(text) {
                                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                                             ui.add(
                                                 egui::Hyperlink::from_label_and_url(egui::RichText::new(url).size(11.5), url)
@@ -5235,6 +5299,41 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     if let Some(l) = new_limit {
         ui.ctx().data_mut(|d| d.insert_temp(limit_id, l));
     }
+    if editing_this {
+        app.map.popup_edit = shown.map(|(id, fid)| (id, fid, buffer));
+    }
+    // A value changed here: set in the feature (editing turned on for it), and in the pop-up.
+    if let (false, Some((id, fid))) = (commit.is_empty(), shown) {
+        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.iter().position(|f| f.id == fid));
+        if let Some(row) = row {
+            if !app.session.map().editing.settings.enabled {
+                let _ = app.run("edit.enable", serde_json::json!({"on": true}));
+            }
+            for (field, text) in commit {
+                let value = if text.trim().is_empty() { Value::Null } else { Value::String(text.clone()) };
+                match app.run("edit.setValue", serde_json::json!({"layer": id, "row": row, "field": field, "value": value})) {
+                    Ok(_) => set_popup_value(app, &field, if text.trim().is_empty() { "<Null>" } else { &text }),
+                    Err(e) => app.session.notify(e, true),
+                }
+            }
+        }
+    }
+    if let Some((id, fid)) = edit_toggle {
+        app.map.popup_edit = if editing_this {
+            None
+        } else {
+            // Each field's text as shown, an empty one for a value not set.
+            Some((id, fid, attrs.iter().map(|(k, v)| (k.clone(), shown_text(v.as_str().unwrap_or("")).to_string())).collect()))
+        };
+    }
+    if corners && let Some((id, fid)) = shown {
+        let row = app.session.map().layer(id).and_then(|l| l.dataset.features.iter().position(|f| f.id == fid));
+        if let Some(row) = row
+            && crate::phonegps::edit_kept(app, &layer, row)
+        {
+            close = true;
+        }
+    }
     if let (true, Some(url)) = (load_picture, &web_picture) {
         app.map.pictures.accept(url, crate::popupmedia::fetch);
         ui.ctx().request_repaint();
@@ -5253,6 +5352,7 @@ fn popup(app: &mut RustGisApp, ui: &mut Ui, rect: Rect) {
     }
     if close {
         app.map.popup = None;
+        app.map.popup_edit = None;
     } else if let (Some(i), Some(pp)) = (step, &mut app.map.popup) {
         pp.index = i;
         select_shown(app);

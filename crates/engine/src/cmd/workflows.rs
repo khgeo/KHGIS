@@ -549,6 +549,7 @@ pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
     ("raster.pca", "Principal Components", super::rslab::pca_work),
     ("raster.texture", "GLCM Texture", super::rslab::texture_work),
     ("raster.sieve", "Sieve", super::rslab::sieve_work),
+    ("raster.segment", "Segmentation (SLIC)", super::rslab::segment_work),
     ("raster.crossTab", "From–To Change", super::rslab::cross_work),
     ("raster.rasterize", "Polygons to Raster", super::imagery::rasterize_work),
     ("raster.mosaic", "Mosaic Rasters", super::imagery::mosaic_rasters_work),

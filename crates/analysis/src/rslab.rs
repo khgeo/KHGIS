@@ -1507,14 +1507,233 @@ pub fn trace(mask: &[bool], w: usize, h: usize) -> Vec<Vec<Vec<(f64, f64)>>> {
     polys
 }
 
+/// An image cut into segments (objects) by SLIC superpixels: each pixel's segment (numbered from 1,
+/// no-data where any band is) and each segment's mean in every band of `bands`.
+pub struct Segments {
+    pub labels: Vec<f32>,
+    pub means: Vec<Vec<f32>>,
+    pub count: usize,
+}
+
+/// SLIC superpixels (Achanta et al., "SLIC Superpixels Compared to State-of-the-Art Superpixel
+/// Methods", IEEE TPAMI 34(11), 2012): segments of about `size` × `size` pixels grown from a grid
+/// of seeds by k-means over the bands (each scaled by its spread) and the place, `compactness`
+/// weighing the place (higher: rounder, more even segments; lower: following the image's edges
+/// more closely). Pieces left apart are joined to a neighbour, so every segment is one piece of at
+/// least a quarter of the size. Ten passes, Cancel looked at in each.
+pub fn slic(r: &Raster, bands: &[usize], size: usize, compactness: f64) -> Result<Segments, String> {
+    let data = bands_of(r, bands)?;
+    let (w, h) = (r.width as usize, r.height as usize);
+    let n = w.checked_mul(h).ok_or("the image is too large")?;
+    let step = size.clamp(3, 500);
+    let d = data.len();
+    // Each band's mean and spread, from a sample, to scale the bands alike.
+    let mut buf = Vec::with_capacity(d);
+    let mut sum = vec![0.0f64; d];
+    let mut sq = vec![0.0f64; d];
+    let mut taken = 0usize;
+    for i in (0..n).step_by((n / 50_000).max(1)) {
+        if pixel_into(r, &data, i, &mut buf) {
+            for (k, v) in buf.iter().enumerate() {
+                sum[k] += v;
+                sq[k] += v * v;
+            }
+            taken += 1;
+        }
+    }
+    if taken == 0 {
+        return Err("the image has no valid pixels".into());
+    }
+    let mean: Vec<f64> = sum.iter().map(|s| s / taken as f64).collect();
+    let spread: Vec<f64> = sq.iter().zip(&mean).map(|(q, m)| (q / taken as f64 - m * m).max(0.0).sqrt().max(1e-9)).collect();
+    let scaled = |i: usize, out: &mut Vec<f64>| -> bool {
+        out.clear();
+        for (k, band) in data.iter().enumerate() {
+            match band.get(i).copied().filter(|v| r.is_valid(*v) && *v != NODATA) {
+                Some(v) => out.push((f64::from(v) - mean[k]) / spread[k]),
+                None => return false,
+            }
+        }
+        true
+    };
+    // The seeds: a grid, `step` apart.
+    let mut centres: Vec<(f64, f64, Vec<f64>)> = Vec::new();
+    let mut y = step / 2;
+    while y < h {
+        let mut x = step / 2;
+        while x < w {
+            if scaled(y * w + x, &mut buf) {
+                centres.push((x as f64, y as f64, buf.clone()));
+            }
+            x += step;
+        }
+        y += step;
+    }
+    if centres.is_empty() {
+        return Err("the image is too small or empty for segments of that size".into());
+    }
+    let mut labels: Vec<u32> = new_band(w, h, u32::MAX)?;
+    let mut best: Vec<f32> = new_band(w, h, f32::INFINITY)?;
+    let m2 = (compactness.clamp(0.01, 100.0) / 10.0).powi(2);
+    let s2 = (step * step) as f64;
+    let passes = 10;
+    crate::control::begin(passes);
+    let mut px = Vec::with_capacity(d);
+    for pass in 0..passes {
+        crate::control::check()?;
+        crate::control::reached(pass);
+        best.iter_mut().for_each(|b| *b = f32::INFINITY);
+        for (c, (cx, cy, cv)) in centres.iter().enumerate() {
+            if c % 256 == 0 {
+                crate::control::check()?;
+            }
+            let (x0, x1) = ((*cx as usize).saturating_sub(step), (*cx as usize + step + 1).min(w));
+            let (y0, y1) = ((*cy as usize).saturating_sub(step), (*cy as usize + step + 1).min(h));
+            for yy in y0..y1 {
+                for xx in x0..x1 {
+                    let i = yy * w + xx;
+                    if !scaled(i, &mut px) {
+                        continue;
+                    }
+                    let dc: f64 = px.iter().zip(cv).map(|(a, b)| (a - b) * (a - b)).sum();
+                    let ds = (xx as f64 - cx).powi(2) + (yy as f64 - cy).powi(2);
+                    let dist = (dc + ds / s2 * m2) as f32;
+                    if let Some(b) = best.get_mut(i)
+                        && dist < *b
+                    {
+                        *b = dist;
+                        if let Some(l) = labels.get_mut(i) {
+                            *l = c as u32;
+                        }
+                    }
+                }
+            }
+        }
+        // Each centre moved to its pixels' mean place and value.
+        let mut acc: Vec<(f64, f64, Vec<f64>, usize)> = centres.iter().map(|_| (0.0, 0.0, vec![0.0; d], 0)).collect();
+        for (i, l) in labels.iter().enumerate() {
+            if let Some(a) = acc.get_mut(*l as usize)
+                && scaled(i, &mut px)
+            {
+                a.0 += (i % w) as f64;
+                a.1 += (i / w) as f64;
+                for (s, v) in a.2.iter_mut().zip(&px) {
+                    *s += v;
+                }
+                a.3 += 1;
+            }
+        }
+        for (c, a) in centres.iter_mut().zip(acc) {
+            if a.3 > 0 {
+                let k = a.3 as f64;
+                *c = (a.0 / k, a.1 / k, a.2.iter().map(|v| v / k).collect());
+            }
+        }
+    }
+    crate::control::finish();
+    // Connected pieces numbered from 1; a piece under a quarter of the size joins the segment
+    // beside it it touched first.
+    let min = (step * step / 4).max(1);
+    let mut out: Vec<u32> = new_band(w, h, 0)?;
+    let mut next = 0u32;
+    let mut stack: Vec<usize> = Vec::new();
+    let mut piece: Vec<usize> = Vec::new();
+    for start in 0..n {
+        if out.get(start) != Some(&0) || labels.get(start) == Some(&u32::MAX) {
+            continue;
+        }
+        if start % (w.max(1) * 64) == 0 {
+            crate::control::check()?;
+        }
+        let own = labels.get(start).copied().unwrap_or(u32::MAX);
+        next += 1;
+        let mut beside = 0u32;
+        stack.clear();
+        piece.clear();
+        stack.push(start);
+        if let Some(o) = out.get_mut(start) {
+            *o = next;
+        }
+        while let Some(i) = stack.pop() {
+            piece.push(i);
+            let (x, y) = (i % w, i / w);
+            let around = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
+            for j in around.into_iter().flatten() {
+                let (lj, oj) = (labels.get(j).copied().unwrap_or(u32::MAX), out.get(j).copied().unwrap_or(0));
+                if lj == own && oj == 0 {
+                    if let Some(o) = out.get_mut(j) {
+                        *o = next;
+                    }
+                    stack.push(j);
+                } else if oj != 0 && oj != next && beside == 0 {
+                    beside = oj;
+                }
+            }
+        }
+        if piece.len() < min && beside != 0 {
+            for i in &piece {
+                if let Some(o) = out.get_mut(*i) {
+                    *o = beside;
+                }
+            }
+            next -= 1;
+        }
+    }
+    // Each segment's mean in every band, from the bands' own values.
+    let count = next as usize;
+    let mut sums = vec![vec![0.0f64; d]; count + 1];
+    let mut counts = vec![0usize; count + 1];
+    for (i, o) in out.iter().enumerate() {
+        if *o == 0 || !pixel_into(r, &data, i, &mut buf) {
+            continue;
+        }
+        if let (Some(s), Some(c)) = (sums.get_mut(*o as usize), counts.get_mut(*o as usize)) {
+            for (a, v) in s.iter_mut().zip(&buf) {
+                *a += v;
+            }
+            *c += 1;
+        }
+    }
+    let mut means = Vec::with_capacity(d);
+    for k in 0..d {
+        let mut band = new_band(w, h, NODATA)?;
+        for (i, o) in out.iter().enumerate() {
+            if *o != 0
+                && let (Some(s), Some(c), Some(v)) = (sums.get(*o as usize), counts.get(*o as usize), band.get_mut(i))
+                && *c > 0
+            {
+                *v = (s.get(k).copied().unwrap_or(0.0) / *c as f64) as f32;
+            }
+        }
+        means.push(band);
+    }
+    let labels = out.iter().map(|o| if *o == 0 { NODATA } else { *o as f32 }).collect();
+    Ok(Segments { labels, means, count })
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
     use rustgis_data::raster::{ColorHint, Crs, GeoTransform};
 
     fn img(w: u32, h: u32, bands: Vec<Vec<f32>>) -> Raster {
         let t = GeoTransform { origin_x: 104.0, origin_y: 12.0, pixel_width: 0.001, pixel_height: -0.001 };
         Raster::new("t", w, h, bands, t, Crs::LonLat, Some(NODATA as f64), ColorHint::Gray, "Float32").unwrap()
+    }
+
+    /// SLIC cuts an image of two halves into segments that keep to each half, every one a single
+    /// piece, and their means are the halves' values.
+    #[test]
+    fn slic_segments_follow_the_image() {
+        let (w, h) = (40usize, 40usize);
+        let band: Vec<f32> = (0..w * h).map(|i| if i % w < 20 { 10.0 } else { 90.0 }).collect();
+        let r = img(w as u32, h as u32, vec![band]);
+        let seg = super::slic(&r, &[0], 10, 10.0).unwrap();
+        assert!(seg.count >= 4 && seg.count <= 30, "{}", seg.count);
+        // No segment spans both halves: each one's mean is one half's value.
+        assert!(seg.means[0].iter().all(|v| (*v - 10.0).abs() < 1e-3 || (*v - 90.0).abs() < 1e-3));
+        assert!(seg.labels.iter().all(|l| *l >= 1.0));
     }
 
     /// Two classes apart in two bands: every classifier separates them.

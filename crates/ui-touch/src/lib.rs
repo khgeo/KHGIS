@@ -258,6 +258,8 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
             Sheet::Assistant => ui.available_height() * assistant::height(&ctx).share().max(share),
             // Half the screen: the map above stays in sight, the cross on it for training.
             Sheet::RsLab => ui.available_height() * if ctx.egui_wants_keyboard_input() { TYPING_SHARE } else { 0.5 },
+            // At least half the screen: the chosen layer's tools show without dragging the grip.
+            Sheet::Layers => wanted.max(ui.available_height() * 0.5).min(ui.available_height() * share),
             _ => wanted.min(ui.available_height() * share),
         };
         // The share the user dragged the grip to, while the keyboard isn't wanted.
@@ -906,9 +908,35 @@ fn layers(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     } else {
         ui.label(RichText::new(tl!("Tap a layer's name to rename, move or remove it.")).color(t.text_dim));
     }
+    // Each layer's group (its name and whether it shows), to head the layers in it.
+    let groups: Vec<Option<(u32, String, bool)>> = rows
+        .iter()
+        .map(|(row, ..)| match row {
+            Row::Layer(id) => app.session.map().group_of(*id).map(|g| (g.id, g.name.clone(), g.visible)),
+            Row::Tile(_) => None,
+        })
+        .collect();
     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
-        for (row, name, visible, chosen) in rows {
+        let mut last_group = None;
+        for ((row, name, visible, chosen), group) in rows.into_iter().zip(groups) {
+            // A group's heading over its layers: its eye shows or hides them all.
+            let gid = group.as_ref().map(|g| g.0);
+            if gid != last_group
+                && let Some((g, gname, gvisible)) = &group
+            {
+                ui.horizontal(|ui| {
+                    let eye = if *gvisible { tl!("Hide this group") } else { tl!("Show this group") };
+                    if toggle_button(ui, t, "eye", eye, *gvisible) {
+                        run(app, "group.set", json!({"group": g, "visible": !gvisible}));
+                    }
+                    ui.label(RichText::new(format!("▾ {gname}")).strong().color(t.text_dim));
+                });
+            }
+            last_group = gid;
             ui.horizontal(|ui| {
+                if gid.is_some() {
+                    ui.add_space(14.0);
+                }
                 ui.set_min_height(TARGET);
                 let eye = if visible { tl!("Hide this layer") } else { tl!("Show this layer") };
                 if toggle_button(ui, t, "eye", eye, visible) {
@@ -952,6 +980,8 @@ struct LayerEdit {
     row: Option<Row>,
     name: String,
     confirm: bool,
+    /// A new group's name being typed.
+    group: String,
 }
 
 /// The panel for the layer chosen in the Layers sheet: rename it, move it up or down, change its
@@ -960,7 +990,7 @@ fn chosen_layer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, row: Row, name: &
     let id = egui::Id::unique("touch_layer_edit");
     let mut edit: LayerEdit = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     if edit.row != Some(row) {
-        edit = LayerEdit { row: Some(row), name: name.to_string(), confirm: false };
+        edit = LayerEdit { row: Some(row), name: name.to_string(), confirm: false, group: String::new() };
     }
     egui::Frame::new().fill(t.pane).corner_radius(CornerRadius::same(10)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -1031,8 +1061,106 @@ fn chosen_layer(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, row: Row, name: &
             });
         }
     });
+    if let Row::Layer(layer) = row {
+        layer_tools(app, ui, t, layer, &mut edit);
+    }
     ui.add_space(6.0);
     ui.data_mut(|d| d.insert_temp(id, edit));
+}
+
+/// The colours a layer can take with a tap.
+const SWATCHES: [&str; 12] =
+    ["#E4572E", "#F3A712", "#F2E94E", "#76B041", "#2E8B57", "#17BEBB", "#2F7FA3", "#3D5A80", "#7B2CBF", "#D63AF9", "#8D6E63", "#555555"];
+
+/// The chosen vector layer's look and place: its colour (one, or by a field's values), its fill,
+/// its labels, its group, a copy of it, and it shown alone.
+fn layer_tools(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, layer: u32, edit: &mut LayerEdit) {
+    let (vector, fields, labels_on, group, groups) = {
+        let m = app.session.map();
+        let Some(l) = m.layer(layer) else { return };
+        let fields: Vec<String> = l.dataset.fields.iter().map(|f| f.name.clone()).take(12).collect();
+        let groups: Vec<(u32, String)> = m.groups.iter().map(|g| (g.id, g.name.clone())).collect();
+        (!l.is_raster(), fields, l.labels.enabled, m.group_of(layer).map(|g| g.id), groups)
+    };
+    egui::CollapsingHeader::new(RichText::new(tl!("Colour, labels, group…")).strong()).id_salt("touch_layer_tools").show(ui, |ui| {
+        if vector {
+            ui.label(RichText::new(tl!("Colour")).color(t.text_dim));
+            ui.horizontal_wrapped(|ui| {
+                for hex in SWATCHES {
+                    let c = egui::Color32::from_hex(hex).unwrap_or(t.accent);
+                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                    ui.painter().rect_filled(r.shrink(2.0), CornerRadius::same(5), c);
+                    if resp.on_hover_text(hex).clicked() {
+                        run(app, "layer.symbology", json!({"layer": layer, "type": "single"}));
+                        run(app, "layer.color", json!({"layer": layer, "color": hex}));
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tl!("No Fill")).clicked() {
+                    run(app, "layer.noFill", json!({"layer": layer}));
+                }
+                if ui.button(tl!("Restore Fill")).clicked() {
+                    run(app, "layer.restoreFill", json!({"layer": layer}));
+                }
+            });
+            if !fields.is_empty() {
+                ui.label(RichText::new(tl!("Colour by a field's values")).color(t.text_dim));
+                ui.horizontal_wrapped(|ui| {
+                    for f in &fields {
+                        if ui.small_button(f).clicked() {
+                            run(app, "layer.symbology", json!({"layer": layer, "type": "unique", "field": f}));
+                        }
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(tl!("Labels")).color(t.text_dim));
+                    if ui.add(egui::Button::new(if labels_on { tl!("On") } else { tl!("Off") }).selected(labels_on)).clicked() {
+                        run(app, "labels.enable", json!({"layer": layer, "on": !labels_on}));
+                    }
+                    for f in &fields {
+                        if ui.small_button(f).clicked() {
+                            run(app, "labels.field", json!({"layer": layer, "field": f}));
+                            run(app, "labels.enable", json!({"layer": layer, "on": true}));
+                        }
+                    }
+                });
+            }
+        }
+        // Its group: one there is, out of it, or a new one.
+        ui.label(RichText::new(tl!("Group")).color(t.text_dim));
+        ui.horizontal_wrapped(|ui| {
+            for (g, gname) in &groups {
+                if ui.add(egui::Button::new(gname.as_str()).selected(group == Some(*g))).clicked() && group != Some(*g) {
+                    run(app, "layer.group", json!({"layer": layer, "group": g}));
+                }
+            }
+            if group.is_some() && ui.button(tl!("Out of the Group")).clicked() {
+                run(app, "layer.group", json!({"layer": layer, "group": null}));
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut edit.group).hint_text(tl!("New group's name")).desired_width(150.0));
+            let name = edit.group.trim().to_string();
+            if ui.add_enabled(!name.is_empty(), egui::Button::new(tl!("New Group"))).clicked() {
+                run(app, "group.add", json!({"name": name, "layers": [layer]}));
+                edit.group.clear();
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(tl!("Duplicate")).clicked() {
+                run(app, "layer.copy", json!({"layer": layer}));
+                run(app, "layer.paste", json!({}));
+            }
+            if ui.button(tl!("Show Only This")).clicked() {
+                let others: Vec<u32> = app.session.map().layers.iter().filter(|l| l.id != layer && l.visible).map(|l| l.id).collect();
+                for o in others {
+                    run(app, "layer.visibility", json!({"layer": o, "visible": false}));
+                }
+                run(app, "layer.visibility", json!({"layer": layer, "visible": true}));
+            }
+        });
+    });
 }
 
 /// An icon button that shows a state: drawn dim when `on` is false. Says whether it was tapped.

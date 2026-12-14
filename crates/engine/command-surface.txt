@@ -569,6 +569,7 @@ raster.resampling layer? type
 raster.rotation layer? angle
 raster.samplePoints layer design? perClass? expectedAccuracy? margin? minPerClass? name?
 raster.setDefaultStyle fromLayer? layer? ramp? invert? stretch? low? high? n? resampling? reset?
+raster.segment layer bands? size? compactness? output? name? ran?
 raster.sieve layer minPixels? majority? name? ran?
 raster.signatureLibrary action? signatures? layer? training? classField? points? name? group? source? csv?
 raster.signatures layer training classField bands?

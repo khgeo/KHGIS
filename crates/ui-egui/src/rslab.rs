@@ -383,6 +383,11 @@ pub struct State {
     pub stack_texture: bool,
     pub stack_extra: String,
     pub unsupervised: &'static str,
+    /// Classify objects, not pixels: the image cut into segments first (SLIC), each segment then
+    /// one class; their size in pixels and how compact they are.
+    pub objects: bool,
+    pub seg_size: f64,
+    pub seg_compact: f64,
     pub classes: f64,
     pub min_classes: f64,
     pub class_map: String,
@@ -513,6 +518,9 @@ impl Default for State {
             stack_texture: true,
             stack_extra: String::new(),
             unsupervised: "kmeans",
+            objects: false,
+            seg_size: 10.0,
+            seg_compact: 10.0,
             classes: 6.0,
             min_classes: 4.0,
             class_map: String::new(),
@@ -2929,6 +2937,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
             .show(ui, |ui| band_combo_ui(app, ui, &image, "cls"));
         crate::rsclasses::classes_ui(app, ui);
         compare_button(app, ui);
+        objects_ui(app, ui, &image);
     });
     let image = app.ui.rslab.image.clone();
     let class_map = app.ui.rslab.class_map.clone();
@@ -3042,6 +3051,18 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     accuracy_section(app, ui, &rs, &t);
 }
 
+/// With Classify Objects on: the step that cuts `image` into segments (each its mean in every band),
+/// and the image to classify then; else none, and `image` itself.
+fn objects_first(app: &RustGisApp, image: &str) -> (Option<Step>, String) {
+    let st = &app.ui.rslab;
+    if !st.objects {
+        return (None, image.to_string());
+    }
+    let seg = fresh(app, &format!("{image}_objects"));
+    let p = json!({"layer": image, "size": st.seg_size.round() as u64, "compactness": st.seg_compact, "output": "mean", "name": seg});
+    (Some(makes("raster.segment", p, &seg)), seg)
+}
+
 /// Groups the pixels of `image` by the unsupervised method chosen (K-means or ISODATA), then works
 /// out each cluster's area, spectrum and hint, for naming them.
 pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
@@ -3052,8 +3073,10 @@ pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
     app.ui.rslab.class_map = out.clone();
     app.ui.rslab.class_map_from = "clusters".into();
     app.ui.rslab.clusters = None;
-    let p = json!({"layer": image, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
-    let steps = vec![makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)];
+    let (segment, source) = objects_first(app, image);
+    let p = json!({"layer": source, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
+    let steps: Vec<Step> =
+        segment.into_iter().chain([makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)]).collect();
     let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
     start_chain(app, tl!("Clustering").to_string(), steps, done);
 }
@@ -3062,9 +3085,10 @@ pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
 /// chosen, then draws the classes in the class list's colours.
 pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
     let bands: Vec<usize> = (1..=band_count(app, image)).collect();
+    let (segment, source) = objects_first(app, image);
     let st = &app.ui.rslab;
     let out = fresh(app, &format!("{image}_{}", st.method));
-    let mut p = json!({"layer": image, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
+    let mut p = json!({"layer": source, "method": st.method, "option": st.option, "perClass": st.per_class.round() as u64, "bands": bands, "name": out});
     if st.training_from_map {
         p["trainingRaster"] = json!(st.training_map);
     } else {
@@ -3078,9 +3102,42 @@ pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
         app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
     let mut first = makes("raster.classifySupervised", p, &out);
     first.keep = Some("training");
-    let steps = vec![first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))];
+    let steps: Vec<Step> = segment
+        .into_iter()
+        .chain([first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))])
+        .collect();
     let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
     start_chain(app, tl!("Classifying").to_string(), steps, done);
+}
+
+/// Classify Objects: the image cut into segments (SLIC superpixels) before either classifier, so
+/// each segment takes one class (object-based classification, no salt-and-pepper), with a preview
+/// of the segments.
+pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
+    let st = &mut app.ui.rslab;
+    ui.checkbox(&mut st.objects, tl!("Classify objects (segments), not pixels"))
+        .on_hover_text(tl!("The image is first cut into segments of like pixels (SLIC superpixels); each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels"));
+    if !st.objects {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tl!("Segment size (pixels)"));
+        ui.add(egui::DragValue::new(&mut st.seg_size).range(3.0..=200.0).speed(0.2).fixed_decimals(0));
+        ui.label(tl!("Compactness"));
+        ui.add(egui::DragValue::new(&mut st.seg_compact).range(0.1..=50.0).speed(0.1).fixed_decimals(1))
+            .on_hover_text(tl!("Higher: rounder, more even segments; lower: closer to the image's edges"));
+    });
+    if ui
+        .add_enabled(!image.is_empty(), egui::Button::new(tl!("Preview the Segments")))
+        .on_hover_text(tl!("The image as its segments' means, to judge their size before classifying"))
+        .clicked()
+    {
+        let (segment, seg) = objects_first(app, image);
+        if let Some(step) = segment {
+            let done = crate::i18n::fmt("{name} is ready: each segment shows its mean.", &[("name", &seg)]);
+            start_chain(app, tl!("Segmenting").to_string(), vec![step], done);
+        }
+    }
 }
 
 pub(crate) fn training_result(ui: &mut Ui, v: &Value) {
