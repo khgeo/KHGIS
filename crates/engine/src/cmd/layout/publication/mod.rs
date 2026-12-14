@@ -1159,6 +1159,12 @@ pub(in crate::cmd::layout) fn publication(s: &mut Session, p: &Value) -> CmdResu
             // slider, layer groups (their hidden layers left out here), bookmarks or animation.
             let mut m = rustgis_map::Map::new(name);
             (m.basemap, m.paper) = (src.basemap, src.paper);
+            // A map over web imagery or tiles has a blank basemap (white land on white sea): the
+            // globe, which draws no tiles, would be an empty disc. It shows the atlas's land and
+            // sea instead.
+            if m.basemap == rustgis_map::Basemap::Blank {
+                m.basemap = rustgis_map::Basemap::Atlas;
+            }
             m.graticule = src.graticule;
             m.body = src.body.clone();
             m.set_projection(rustgis_map::Projection::Globe);

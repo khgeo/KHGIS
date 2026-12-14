@@ -2555,7 +2555,7 @@ mod tests {
         assert_eq!(app.ui.phone.course, 0);
         // The study area's chooser, above every lab.
         app.ui.phone.area_open = true;
-        for (course, n) in [(0, 9), (1, 5), (3, 6), (4, 3)] {
+        for (course, n) in [(0, 9), (1, 6), (3, 6), (4, 3)] {
             app.ui.phone.course = course;
             for step in 0..n {
                 match course {

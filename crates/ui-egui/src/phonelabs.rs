@@ -1269,6 +1269,7 @@ const PAGES: [(&str, &str); 4] = [("a4", "A4"), ("a3", "A3"), ("a2", "A2"), ("le
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LayoutLab {
     Gis,
+    Gps,
     Rs,
     Gee,
 }
@@ -1278,6 +1279,11 @@ pub enum LayoutLab {
 fn title_suggestions(app: &RustGisApp, lab: LayoutLab) -> Vec<(&'static str, String)> {
     match lab {
         LayoutLab::Gis => Vec::new(),
+        LayoutLab::Gps => {
+            let areas = (tl!("Plots title"), crate::phonegps::kept_title(app, false));
+            let lines = (tl!("Lines title"), crate::phonegps::kept_title(app, true));
+            vec![areas, lines]
+        }
         LayoutLab::Rs => {
             let km = crate::khdata::khmer();
             let place = crate::rslab::area(app).map(|a| a.place).unwrap_or_default();
@@ -1381,6 +1387,7 @@ pub(crate) fn layout(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
         let title = app.ui.phone.carto.title.clone();
         let name = match lab {
             LayoutLab::Gis => "GIS",
+            LayoutLab::Gps => "GPS",
             LayoutLab::Rs => "RS",
             LayoutLab::Gee => "GEE",
         };
@@ -1570,6 +1577,7 @@ fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
 fn layout_say(app: &mut RustGisApp, lab: LayoutLab, ok: bool, line: String) {
     match lab {
         LayoutLab::Gis => app.ui.phone.gis.log.push((ok, line)),
+        LayoutLab::Gps => app.ui.phone.gps.log.push((ok, line)),
         LayoutLab::Rs => crate::rslab::say(app, ok, line),
         LayoutLab::Gee => app.ui.phone.gee.log.push((ok, line)),
     }

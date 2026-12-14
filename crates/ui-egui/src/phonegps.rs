@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::phonelabs::{TALL, big, chips, heading, log, note, steps};
 use crate::{RustGisApp, Slot};
 
-const STEPS: [&str; 5] = ["1 GPS", "2 Collect", "3 Validate", "4 Go To", "5 Save"];
+const STEPS: [&str; 6] = ["1 GPS", "2 Collect", "3 Validate", "4 Go To", "5 Layout", "6 Save"];
 
 /// The layers collected into: kind, layer template, English and Khmer names.
 pub(crate) const LAYERS: [(&str, &str, &str); 3] =
@@ -174,6 +174,18 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             1 => collect(app, ui),
             2 => validate(app, ui),
             3 => goto(app, ui),
+            4 => {
+                // The map framed on what was kept, then the shared Map Layout page.
+                if let Some(layer) = [LAYERS[2].1, LAYERS[2].2, LAYERS[1].1, LAYERS[1].2]
+                    .into_iter()
+                    .find(|n| app.session.map().layer_by_name(n).is_some_and(|l| !l.dataset.features.is_empty()))
+                    && app.session.active_layout.is_none()
+                    && ui.button(tl!("Zoom to the Kept Areas and Lines")).clicked()
+                {
+                    let _ = app.run("layer.zoomTo", json!({"layer": layer}));
+                }
+                crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gps);
+            }
             _ => save(app, ui),
         }
         ui.add_space(6.0);
@@ -1497,26 +1509,14 @@ fn to_layout(app: &mut RustGisApp, layer: &str, lines: bool) -> Result<String, S
     }
     app.run("layer.zoomTo", json!({"layer": layer}))?;
     // A title naming what and where, unless one was typed.
-    let place = {
-        let l = app.session.map().layer_by_name(layer).ok_or("no kept measurements")?;
-        let ds = &l.dataset;
-        let field = |f: &str| {
-            ds.fields
-                .iter()
-                .position(|x| x.name == f)
-                .and_then(|k| (0..ds.features.len()).map(|r| ds.value(r, k)).find(|v| !v.is_null() && !v.to_string().trim().is_empty()))
-                .map(|v| v.to_string())
-        };
-        ["commune", "district", "province"].iter().filter_map(|f| field(f)).collect::<Vec<_>>().join(", ")
-    };
     let what = if lines { tl!("Measured lines") } else { tl!("Measured land plots") };
-    let title = if place.is_empty() { what.to_string() } else { format!("{what}, {place}") };
+    let title = kept_title(app, lines);
     let c = &mut app.ui.phone.carto;
     if c.title.trim().is_empty() || c.title == c.suggested {
         c.title = title.clone();
         c.suggested = title;
     }
-    crate::phonelabs::make_layout_in(app, crate::phonelabs::LayoutLab::Gis);
+    crate::phonelabs::make_layout_in(app, crate::phonelabs::LayoutLab::Gps);
     let li = app.session.active_layout.ok_or_else(|| tl!("The map layout could not be made.").to_string())?;
     // Their table, on the map's lower-left corner, on white.
     let frame = app.session.project.layouts.get(li).and_then(|l| {
@@ -1568,15 +1568,32 @@ fn to_layout(app: &mut RustGisApp, layer: &str, lines: bool) -> Result<String, S
             let _ = app.run("layout.update", json!({"layout": layout_name, "element": id, "background": {"padding": 1.5}}));
         }
     }
-    // The GIS lab's Layout step, to change it (the same page RS and GEE show).
-    if let Some(gis) = crate::phonelabs::COURSES.iter().position(|c| c.0 == "gis") {
-        crate::phonelabs::switch_course(app, gis);
-        app.ui.phone.gis.step = 6;
-    }
-    Ok(crate::i18n::fmt(
-        "Added to the map layout {name}: it shows in place of the map; change it in GIS › 7 Layout.",
-        &[("name", &layout_name)],
-    ))
+    // This lab's Layout step, to change it (each lab keeps its own project, so its own layout).
+    app.ui.phone.gps.step = 4;
+    Ok(crate::i18n::fmt("Added to the map layout {name}: it shows in place of the map; change it in 5 Layout.", &[("name", &layout_name)]))
+}
+
+/// The title of a map of the kept areas (or lines): what, and where (the communes, districts and
+/// provinces filled in round them).
+pub(crate) fn kept_title(app: &RustGisApp, lines: bool) -> String {
+    let (_, en, km) = LAYERS[if lines { 1 } else { 2 }];
+    let place = [en, km]
+        .into_iter()
+        .find_map(|n| app.session.map().layer_by_name(n))
+        .map(|l| {
+            let ds = &l.dataset;
+            let field = |f: &str| {
+                ds.fields
+                    .iter()
+                    .position(|x| x.name == f)
+                    .and_then(|k| (0..ds.features.len()).map(|r| ds.value(r, k)).find(|v| !v.is_null() && !v.to_string().trim().is_empty()))
+                    .map(|v| v.to_string())
+            };
+            ["commune", "district", "province"].iter().filter_map(|f| field(f)).collect::<Vec<_>>().join(", ")
+        })
+        .unwrap_or_default();
+    let what = if lines { tl!("Measured lines") } else { tl!("Measured land plots") };
+    if place.is_empty() { what.to_string() } else { format!("{what}, {place}") }
 }
 
 /// The kept lines or areas as KML (Google Earth, Google My Maps, Avenza Maps, Locus and most GPS
@@ -2100,6 +2117,8 @@ mod tests {
         assert!(said.is_ok(), "{said:?}");
         assert!(app.session.map().layer_by_name(tl!("Side lengths")).is_some_and(|l| l.dataset.features.len() == 4));
         let li = app.session.active_layout.expect("the layout is open");
+        // In this lab, whose project holds the kept areas: its Layout step, not another lab's map.
+        assert_eq!((app.ui.phone.course, app.ui.phone.gps.step), (0, 4));
         assert!(
             app.session.project.layouts[li]
                 .elements
