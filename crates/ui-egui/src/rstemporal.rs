@@ -277,14 +277,12 @@ pub fn temporal_ui(app: &mut RustGisApp, ui: &mut Ui) {
             let ok = !tm.custom_name.trim().is_empty() && !tm.custom_expr.trim().is_empty();
             if ui.add_enabled(ok, egui::Button::new(tl!("Add"))).clicked() {
                 let name: String = tm.custom_name.trim().chars().filter(|c| c.is_alphanumeric() || *c == '_').collect();
-                match rustgis_analysis::rasterops::BandExpr::parse(tm.custom_expr.trim(), 6) {
-                    Ok(_) if !name.is_empty() => {
-                        tm.custom.retain(|c| c.0 != name);
-                        tm.custom.push((name, tm.custom_expr.trim().to_string()));
-                        tm.custom_name.clear();
-                        tm.custom_expr.clear();
-                    }
-                    _ => {}
+                // The expression is checked when the stack is built (a wrong one stops it, saying why).
+                if !name.is_empty() {
+                    tm.custom.retain(|c| c.0 != name);
+                    tm.custom.push((name, tm.custom_expr.trim().to_string()));
+                    tm.custom_name.clear();
+                    tm.custom_expr.clear();
                 }
             }
         });
