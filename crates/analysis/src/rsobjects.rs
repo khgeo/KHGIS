@@ -106,7 +106,7 @@ pub fn felzenszwalb(r: &Raster, bands: &[usize], scale: f64, min_size: usize) ->
     let mut edges: Vec<(f32, u32)> = Vec::new();
     edges.try_reserve(n.saturating_mul(2)).map_err(|_| "not enough memory for the image's edges")?;
     for i in 0..n {
-        if i % (w * 256).max(1) == 0 {
+        if i.is_multiple_of((w * 256).max(1)) {
             crate::control::check()?;
         }
         if !valid[i] || !sc.at(i, &mut a) {
@@ -130,10 +130,10 @@ pub fn felzenszwalb(r: &Raster, bands: &[usize], scale: f64, min_size: usize) ->
     let mut limit: Vec<f32> = new_band(w, h, k)?;
     let ends = |e: u32| {
         let i = (e / 2) as usize;
-        (i, if e % 2 == 0 { i + 1 } else { i + w })
+        (i, if e.is_multiple_of(2) { i + 1 } else { i + w })
     };
     for (c, (wt, e)) in edges.iter().enumerate() {
-        if c % 1_000_000 == 0 {
+        if c.is_multiple_of(1_000_000) {
             crate::control::check()?;
         }
         let (i, j) = ends(*e);
@@ -178,7 +178,7 @@ fn gradient_levels(sc: &Scaled, w: usize, h: usize) -> Result<Vec<u16>, String> 
     let mut g: Vec<f32> = new_band(w, h, -1.0)?;
     let (mut c, mut p, mut q) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..n {
-        if i % (w * 256).max(1) == 0 {
+        if i.is_multiple_of((w * 256).max(1)) {
             crate::control::check()?;
         }
         if !sc.at(i, &mut c) {
@@ -306,7 +306,7 @@ pub fn watershed(r: &Raster, bands: &[usize], spacing: usize) -> Result<Segments
         }
         labels[i] = l;
         done += 1;
-        if done % 1_000_000 == 0 {
+        if done.is_multiple_of(1_000_000) {
             crate::control::check()?;
         }
         for j in around(i).into_iter().flatten() {
@@ -704,7 +704,7 @@ pub fn change_vector(before: &[Vec<f32>], after: &[Vec<f32>], k: f64) -> Result<
     let mut sector = vec![0u32; n];
     let (mut s, mut s2, mut c) = (0.0f64, 0.0f64, 0usize);
     for i in 0..n {
-        if i % 1_000_000 == 0 {
+        if i.is_multiple_of(1_000_000) {
             crate::control::check()?;
         }
         let mut sum = 0.0f64;
@@ -772,8 +772,12 @@ pub fn endmembers(r: &Raster, bands: &[usize], count: usize) -> Result<Vec<Vec<f
     }
     let n = r.width as usize * r.height as usize;
     let mut buf = Vec::with_capacity(d);
-    let sample: Vec<Vec<f64>> =
-        (0..n).step_by((n / 100_000).max(1)).filter_map(|i| pixel_into(r, &data, i, &mut buf).then(|| buf.clone())).collect();
+    let mut sample: Vec<Vec<f64>> = Vec::new();
+    for i in (0..n).step_by((n / 100_000).max(1)) {
+        if pixel_into(r, &data, i, &mut buf) {
+            sample.push(buf.clone());
+        }
+    }
     if sample.len() < count {
         return Err("the image has too few valid pixels".into());
     }

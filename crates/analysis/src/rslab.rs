@@ -343,7 +343,7 @@ fn train_svm(samples: &[&(String, Vec<Vec<f64>>)], d: usize, c: f64) -> Result<K
         let mut avg = vec![0.0f64; FEATURES + 1];
         let mut taken = 0.0;
         for t in 1..=steps {
-            if t % 100_000 == 0 {
+            if t.is_multiple_of(100_000) {
                 crate::control::check()?;
             }
             let i = rng.below(n);
@@ -1998,7 +1998,7 @@ pub(crate) fn finish_segments(r: &Raster, data: &[&[f32]], labels: &[u32], min: 
     let mut sums = vec![vec![0.0f64; d]; count + 1];
     let mut counts = vec![0usize; count + 1];
     for (i, o) in out.iter().enumerate() {
-        if *o == 0 || !pixel_into(r, &data, i, &mut buf) {
+        if *o == 0 || !pixel_into(r, data, i, &mut buf) {
             continue;
         }
         if let (Some(s), Some(c)) = (sums.get_mut(*o as usize), counts.get_mut(*o as usize)) {
