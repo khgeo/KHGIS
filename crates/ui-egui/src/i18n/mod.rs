@@ -101,7 +101,8 @@ macro_rules! catalog {
 }
 
 macro_rules! lang {
-    ($code:literal, $name:literal, $en:literal, $script:expr, $file:literal) => {
+    // The file as a token tree, so `catalog!` can tell Khmer's by its name.
+    ($code:literal, $name:literal, $en:literal, $script:expr, $file:tt) => {
         LangInfo {
             code: $code,
             name: $name,
