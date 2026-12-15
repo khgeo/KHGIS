@@ -5,8 +5,10 @@
 //!    then imagery or another dataset over it: Sentinel-2, Landsat 8–9 or 4–7 (clouds and shadows
 //!    masked, one date or a median composite of the clearest), Sentinel-1 radar, the Copernicus
 //!    DEM, ESA WorldCover, Esri land cover or JRC surface water, clipped to the area.
-//! 2. **Enhance**: band combinations, stretches, indices, band math, filters, principal
-//!    components and a feature stack (indices, GLCM texture and other layers) for classification.
+//!    Or a multi-season stack, temporal metrics with indices, radar and terrain, layers made from
+//!    an image (filters, GLCM texture, principal components, unmixing), and their bands combined.
+//! 2. **Enhance**: band combinations, stretches, a look at the image (profiles, histogram,
+//!    feature space), and the training classes' signatures and their separability.
 //! 3. **Classify**: k-means and ISODATA (clusters named after), seven supervised classifiers
 //!    trained from polygons or a land cover map, clean-up (majority filter and sieve), class areas,
 //!    accuracy points and an accuracy assessment with area-adjusted estimates.
@@ -414,8 +416,14 @@ pub struct State {
     /// The images 1 Data made: card 2's download, card 3's multi-season stack, card 4's temporal
     /// stack and card 5's combination of them (empty until made).
     pub made: [String; 4],
-    /// Which of cards 2, 3 and 4's images card 5 combines.
+    /// Which of cards 2, 3 and 4's images card 6 combines.
     pub combine: [bool; 3],
+    /// The layers card 5 made (filtered, texture, components, fractions), and whether card 6
+    /// combines each.
+    pub derived: Vec<(String, bool)>,
+    /// Card 5's texture: the band (1-based; 0 for the NIR band, or band 4) and the window.
+    pub texture_band: usize,
+    pub texture_window: f32,
     pub rgb: [u32; 3],
     /// The study area's outline layer on the map (kept above new imagery).
     pub area_outline: String,
@@ -569,6 +577,9 @@ impl Default for State {
             image: String::new(),
             made: Default::default(),
             combine: [true; 3],
+            derived: Vec::new(),
+            texture_band: 0,
+            texture_window: 5.0,
             rgb: [3, 2, 1],
             area_outline: String::new(),
             combo_group: String::new(),
@@ -649,6 +660,7 @@ pub(crate) fn saved(st: &State) -> Value {
     m.insert("downloaded".into(), json!(st.downloaded));
     m.insert("made".into(), json!(st.made));
     m.insert("combine".into(), json!(st.combine));
+    m.insert("derived".into(), json!(st.derived));
     m.insert("province".into(), json!(st.province));
     m.insert("district".into(), json!(st.district));
     m.insert("commune".into(), json!(st.commune));
@@ -741,6 +753,7 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
     read(get("downloaded"), &mut st.downloaded);
     read(get("made"), &mut st.made);
     read(get("combine"), &mut st.combine);
+    read(get("derived"), &mut st.derived);
     read(get("province"), &mut st.province);
     read(get("district"), &mut st.district);
     read(get("commune"), &mut st.commune);
@@ -2042,14 +2055,21 @@ pub(crate) fn heading(ui: &mut Ui, text: &str) {
 }
 
 /// Runs one command that makes `layer`, as a run of one step.
-pub(crate) fn run_one(app: &mut RustGisApp, title: &str, command: &str, mut p: Value, layer: &str, keep: Option<&'static str>) {
+pub(crate) fn run_one(app: &mut RustGisApp, title: &str, command: &str, mut p: Value, layer: &str, keep: Option<&'static str>) -> String {
     let layer = fresh(app, layer);
     p["name"] = json!(layer);
-    let layer = layer.as_str();
-    let mut s = makes(command, p, layer);
+    let mut s = makes(command, p, &layer);
     s.keep = keep;
-    let done = crate::i18n::fmt("{name} is ready.", &[("name", layer)]);
+    let done = crate::i18n::fmt("{name} is ready.", &[("name", &layer)]);
     start_chain(app, tl!(title).to_string(), vec![s], done);
+    layer
+}
+
+/// A layer 1 Data's card 5 made, listed (ticked) in card 6 to combine.
+fn add_derived(app: &mut RustGisApp, name: String) {
+    let d = &mut app.ui.rslab.derived;
+    d.retain(|(n, _)| *n != name);
+    d.push((name, true));
 }
 
 /// A step whose answer is kept under `key` (shown in the lab).
@@ -2571,14 +2591,20 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
     section(ui, &t, 4, "Or: temporal metrics and extra bands", false, made[2], |ui| {
         crate::rstemporal::temporal_ui(app, ui);
     });
-    // Or: the bands of two or three of them in one image.
-    section(ui, &t, 5, "Or: combine the bands of 2, 3 and 4", false, made[3], |ui| {
+    // Or: layers made from an image: filtered, its texture, components, the endmembers' shares.
+    let derived = app.ui.rslab.derived.iter().any(|(n, _)| app.session.map().layer_by_name(n).is_some());
+    section(ui, &t, 5, "Or: filters, texture, PCA and unmixing", false, derived, |ui| {
+        derive_ui(app, ui);
+    });
+    // Or: the bands of several of them in one image.
+    section(ui, &t, 6, "Or: combine the bands of 2 to 5", false, made[3], |ui| {
         ui.label(
             egui::RichText::new(tl!(
-                "The bands of the images made in cards 2, 3 and 4, stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. a clear date (2) with the seasons (3) or the year's metrics (4)."
+                "The bands of the images made in cards 2 to 5 (and another layer, such as radar or elevation), stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. the seasons (3) with the year's metrics (4) and texture (5)."
             ))
             .color(t.text_dim),
         );
+        let exists = |app: &RustGisApp, n: &str| !n.is_empty() && app.session.map().layer_by_name(n).is_some();
         let mut chosen = 0;
         for (k, card) in ["2", "3", "4"].iter().enumerate() {
             if made[k] {
@@ -2593,8 +2619,45 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
                 ui.label(egui::RichText::new(crate::i18n::fmt("{card}: not made yet", &[("card", card)])).color(t.text_dim));
             }
         }
+        let fives: Vec<(usize, String)> =
+            app.ui.rslab.derived.iter().enumerate().filter(|(_, (n, _))| exists(app, n)).map(|(i, (n, _))| (i, n.clone())).collect();
+        if fives.is_empty() {
+            ui.label(egui::RichText::new(crate::i18n::fmt("{card}: not made yet", &[("card", "5")])).color(t.text_dim));
+        }
+        for (i, name) in fives {
+            let n = band_count(app, &name).to_string();
+            let text = crate::i18n::fmt("{card}: {name} ({n} bands)", &[("card", "5"), ("name", &name), ("n", &n)]);
+            ui.checkbox(&mut app.ui.rslab.derived[i].1, text);
+            if app.ui.rslab.derived[i].1 {
+                chosen += 1;
+            }
+        }
+        let lab: Vec<String> = app.ui.rslab.made.iter().chain(app.ui.rslab.derived.iter().map(|(n, _)| n)).cloned().collect();
+        let others: Vec<String> = rasters(app).into_iter().filter(|n| !lab.contains(n)).collect();
+        ui.horizontal(|ui| {
+            ui.label(tl!("Another layer"));
+            let st = &mut app.ui.rslab;
+            let none = tl!("None").to_string();
+            egui::ComboBox::from_id_salt("rslab_combine_extra")
+                .selected_text(if st.stack_extra.is_empty() { none.clone() } else { st.stack_extra.clone() })
+                .width(180.0)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut st.stack_extra, String::new(), none.as_str());
+                    for o in &others {
+                        ui.selectable_value(&mut st.stack_extra, o.clone(), o.as_str());
+                    }
+                })
+                .response
+                .on_hover_text(tl!("Another date, Sentinel-1 radar or elevation (put on the first image's grid)"));
+        });
+        if exists(app, &app.ui.rslab.stack_extra) {
+            chosen += 1;
+        }
         if action(ui, &t, "Combine bands", false, chosen >= 2 && !busy)
-            .on_hover_text(tl!("Two or three images checked above, in one image; Random Forest's band importance then shows which helped"))
+            .on_hover_text(tl!(
+                "Two or more of the images ticked above, in one image; Random Forest's band importance then shows which helped"
+            ))
             .clicked()
         {
             combine(app, &made);
@@ -2602,14 +2665,104 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
-/// Stacks the bands of the images cards 2, 3 and 4 made (those checked) into one, on the first
-/// one's grid, and makes it the image the later steps work on.
+/// 1 Data, card 5: layers made from an image, each to classify on its own or to combine in card
+/// 6: filtered, its texture (GLCM), principal components, and the endmembers' shares.
+fn derive_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    let rs = rasters(app);
+    pick(ui, "rslab_dimg", "Image", &mut app.ui.rslab.image, &rs);
+    let image = app.ui.rslab.image.clone();
+    let has = !image.is_empty() && app.session.map().layer_by_name(&image).is_some();
+    let count = band_count(app, &image);
+    let names = layer_band_names(app, &image);
+    ui.add_enabled_ui(has, |ui| {
+        heading(ui, "Spatial filter");
+        ui.horizontal_wrapped(|ui| {
+            let st = &mut app.ui.rslab;
+            egui::ComboBox::from_id_salt("rslab_filter").selected_text(tl!(filter_label(st.filter))).width(170.0).truncate().show_ui(
+                ui,
+                |ui| {
+                    for f in ["mean", "median", "gaussian", "sharpen", "sobel", "laplacian", "emboss", "min", "max"] {
+                        ui.selectable_value(&mut st.filter, f, tl!(filter_label(f)));
+                    }
+                },
+            );
+            ui.label(tl!("window"));
+            ui.add(egui::DragValue::new(&mut st.filter_size).range(3.0..=15.0).speed(0.1).fixed_decimals(0));
+            if ui.button(tl!("Apply filter")).clicked() {
+                let (f, size) = (st.filter, (st.filter_size.round() as u64) | 1);
+                let out = format!("{image}_{f}");
+                let name = run_one(app, "Filtering", "raster.filter", json!({"layer": image, "filter": f, "size": size}), &out, None);
+                add_derived(app, name);
+            }
+        });
+        heading(ui, "Texture (GLCM contrast, homogeneity, entropy)");
+        ui.horizontal_wrapped(|ui| {
+            let st = &mut app.ui.rslab;
+            // The NIR band to begin with: fields, orchards and forest differ most in its texture.
+            let nir = names.iter().position(|n| n.eq_ignore_ascii_case("NIR")).map_or(if count >= 4 { 4 } else { 1 }, |i| i + 1);
+            let band = if st.texture_band == 0 || st.texture_band > count { nir } else { st.texture_band };
+            let label = |b: usize| names.get(b.wrapping_sub(1)).cloned().unwrap_or_else(|| b.to_string());
+            ui.label(tl!("Band"));
+            egui::ComboBox::from_id_salt("rslab_texture_band").selected_text(label(band)).width(120.0).truncate().show_ui(ui, |ui| {
+                for b in 1..=count {
+                    if ui.selectable_label(b == band, label(b)).clicked() {
+                        st.texture_band = b;
+                    }
+                }
+            });
+            ui.label(tl!("window"));
+            ui.add(egui::DragValue::new(&mut st.texture_window).range(3.0..=11.0).speed(0.1).fixed_decimals(0));
+            let window = (st.texture_window.round() as u64) | 1;
+            if ui
+                .button(tl!("Texture"))
+                .on_hover_text(tl!("How rough or even each pixel's surroundings are: orchards, forest and fields of one colour differ"))
+                .clicked()
+            {
+                let out = format!("{image}_texture");
+                let name = run_one(app, "Texture", "raster.texture", json!({"layer": image, "band": band, "window": window}), &out, None);
+                add_derived(app, name);
+            }
+        });
+        heading(ui, "Principal Component Analysis");
+        ui.horizontal(|ui| {
+            ui.label(tl!("Components"));
+            ui.add(egui::DragValue::new(&mut app.ui.rslab.components).range(1.0..=count.max(1) as f64).speed(0.05).fixed_decimals(0));
+            if ui.add_enabled(count >= 2, egui::Button::new(tl!("Run PCA"))).clicked() {
+                let k = app.ui.rslab.components.round() as u64;
+                let out = format!("{image}_pca");
+                let name =
+                    run_one(app, "Principal Component Analysis", "raster.pca", json!({"layer": image, "components": k}), &out, Some("pca"));
+                add_derived(app, name);
+            }
+        });
+    });
+    if let Some(v) = result(app, "pca").cloned() {
+        pca_table(ui, &v);
+    }
+    unmix_ui(app, ui, &image, count, has);
+}
+
+/// Stacks the bands of the images cards 2 to 5 made (those ticked) and another layer into one,
+/// on the first one's grid, and makes it the image the later steps work on.
 fn combine(app: &mut RustGisApp, made: &[bool; 4]) {
+    let exists = |app: &RustGisApp, n: &str| !n.is_empty() && app.session.map().layer_by_name(n).is_some();
     let st = &app.ui.rslab;
-    let layers: Vec<String> = (0..3).filter(|k| made[*k] && st.combine[*k]).map(|k| st.made[k].clone()).collect();
+    let mut layers: Vec<String> = (0..3).filter(|k| made[*k] && st.combine[*k]).map(|k| st.made[k].clone()).collect();
+    layers.extend(st.derived.iter().filter(|(n, on)| *on && exists(app, n)).map(|(n, _)| n.clone()));
+    if exists(app, &st.stack_extra) && !layers.contains(&st.stack_extra) {
+        layers.push(st.stack_extra.clone());
+    }
     let Some((first, rest)) = layers.split_first() else { return };
     if rest.is_empty() {
         return;
+    }
+    // Each band keeps its name; where two would share one, the later gets its layer's in front.
+    let mut names: Vec<String> = Vec::new();
+    for l in &layers {
+        for b in layer_band_names(app, l) {
+            let n = if names.contains(&b) { format!("{l}_{b}") } else { b };
+            names.push(n);
+        }
     }
     let out = fresh(app, "lee_combined");
     // Drawn in the first image's colours: its bands come first, in their order (1-based here).
@@ -2623,7 +2776,7 @@ fn combine(app: &mut RustGisApp, made: &[bool; 4]) {
         })
         .unwrap_or([3, 2, 1]);
     let steps = vec![
-        makes("raster.process", json!({"layer": first, "operation": "stack", "layers": rest, "name": out}), &out),
+        makes("raster.process", json!({"layer": first, "operation": "stack", "layers": rest, "bandNames": names, "name": out}), &out),
         step("raster.bands", json!({"layer": out, "red": red, "green": green, "blue": blue})),
         step("raster.stretch", json!({"layer": out, "type": "percentClip", "low": 2, "high": 2})),
     ];
@@ -2692,15 +2845,21 @@ pub(crate) fn compare_in_views(app: &mut RustGisApp) {
 /// The button that compares the lab's image in map views ([`compare_in_views`]).
 pub(crate) fn compare_button(app: &mut RustGisApp, ui: &mut Ui) {
     let has = !app.ui.rslab.image.is_empty();
-    if ui
-        .add_enabled(has, egui::Button::new(tl!("Compare in 4 views")))
-        .on_hover_text(tl!(
-            "Imagery, the image, NDVI and MNDWI side by side, moving together, with the training and validation layers over each"
-        ))
-        .clicked()
-    {
-        compare_in_views(app);
-    }
+    let several = crate::mapviews::slots(app).len() > 1;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(has, egui::Button::new(tl!("Compare in 4 views")))
+            .on_hover_text(tl!(
+                "Imagery, the image, NDVI and MNDWI side by side, moving together, with the training and validation layers over each"
+            ))
+            .clicked()
+        {
+            compare_in_views(app);
+        }
+        if several && ui.button(tl!("Back to 1 view")).on_hover_text(tl!("Ends the comparison: one map again")).clicked() {
+            let _ = app.run("ui.mapViews", json!({"count": 1}));
+        }
+    });
 }
 
 /// An index: its name, what it shows, and its formula over bands 1–6 (Blue … SWIR2).
@@ -2867,11 +3026,10 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
         }
         let image = app.ui.rslab.image.clone();
         band_combo_ui(app, ui, &image, "enh");
+        compare_button(app, ui);
     });
     let image = app.ui.rslab.image.clone();
     let has = !image.is_empty() && app.session.map().layer_by_name(&image).is_some();
-    let count = band_count(app, &image);
-    let six = count >= 6;
     section(ui, &t, 2, "Contrast stretch", false, false, |ui| {
         ui.add_enabled_ui(has, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -2890,121 +3048,23 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
             });
         });
     });
-    section(ui, &t, 3, "Spectral indices and band math", false, false, |ui| {
-        if !six {
-            ui.label(egui::RichText::new(tl!("Indices need a six-band image (Blue, Green, Red, NIR, SWIR1, SWIR2) from 1 Data.")).weak());
-        }
-        ui.add_enabled_ui(six && has, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (idx, tip, expr) in INDICES {
-                    if ui.button(*idx).on_hover_text(format!("{}: {expr}", tl!(tip))).clicked() {
-                        let out = format!("{image}_{idx}");
-                        run_one(
-                            app,
-                            "Computing indices",
-                            "raster.function",
-                            json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}),
-                            &out,
-                            None,
-                        );
-                    }
-                }
-            });
-        });
-        compare_button(app, ui);
-        heading(ui, "Band math (your own formula)");
-        ui.add_enabled_ui(has, |ui| {
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut app.ui.rslab.expression).desired_width(200.0).hint_text("(b4 - b3) / (b4 + b3)"));
-                if ui.button(tl!("Run")).clicked() {
-                    let expr = app.ui.rslab.expression.clone();
-                    let out = format!("{image}_math");
-                    run_one(
-                        app,
-                        "Band math",
-                        "raster.function",
-                        json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}),
-                        &out,
-                        None,
-                    );
-                }
-            });
-        });
-    });
-    section(ui, &t, 4, "Filters, PCA and spectral unmixing", false, false, |ui| {
-        ui.add_enabled_ui(has, |ui| {
-            heading(ui, "Spatial filter");
-            ui.horizontal_wrapped(|ui| {
-                let st = &mut app.ui.rslab;
-                egui::ComboBox::from_id_salt("rslab_filter").selected_text(tl!(filter_label(st.filter))).width(170.0).truncate().show_ui(
-                    ui,
-                    |ui| {
-                        for f in ["mean", "median", "gaussian", "sharpen", "sobel", "laplacian", "emboss", "min", "max"] {
-                            ui.selectable_value(&mut st.filter, f, tl!(filter_label(f)));
-                        }
-                    },
-                );
-                ui.label(tl!("window"));
-                ui.add(egui::DragValue::new(&mut st.filter_size).range(3.0..=15.0).speed(0.1).fixed_decimals(0));
-                if ui.button(tl!("Apply filter")).clicked() {
-                    let (f, size) = (st.filter, (st.filter_size.round() as u64) | 1);
-                    let out = format!("{image}_{f}");
-                    run_one(app, "Filtering", "raster.filter", json!({"layer": image, "filter": f, "size": size, "name": out}), &out, None);
-                }
-            });
-            heading(ui, "Principal Component Analysis");
-            ui.horizontal(|ui| {
-                ui.label(tl!("Components"));
-                ui.add(egui::DragValue::new(&mut app.ui.rslab.components).range(1.0..=count.max(1) as f64).speed(0.05).fixed_decimals(0));
-                if ui.add_enabled(count >= 2, egui::Button::new(tl!("Run PCA"))).clicked() {
-                    let k = app.ui.rslab.components.round() as u64;
-                    let out = format!("{image}_pca");
-                    run_one(
-                        app,
-                        "Principal Component Analysis",
-                        "raster.pca",
-                        json!({"layer": image, "components": k, "name": out}),
-                        &out,
-                        Some("pca"),
-                    );
-                }
-            });
-        });
-        if let Some(v) = result(app, "pca").cloned() {
-            pca_table(ui, &v);
-        }
-        unmix_ui(app, ui, &image, count, has);
-    });
-    let stacked = image.ends_with("_features");
-    section(ui, &t, 5, "Feature stack for classification", has && !stacked, stacked, |ui| {
-        ui.label(egui::RichText::new(tl!("Adds layers to the image's bands, ready to classify in 3 Classify.")).weak());
-        let others: Vec<String> = rs.iter().filter(|n| **n != image).cloned().collect();
-        let st = &mut app.ui.rslab;
-        ui.add_enabled(six, egui::Checkbox::new(&mut st.stack_indices, tl!("Indices (NDVI, NDWI, NDBI)")));
-        ui.checkbox(&mut st.stack_texture, tl!("Texture of the NIR band (GLCM contrast, homogeneity, entropy)"));
-        ui.horizontal(|ui| {
-            ui.label(tl!("Another layer"));
-            let none = tl!("None").to_string();
-            egui::ComboBox::from_id_salt("rslab_stack_extra")
-                .selected_text(if st.stack_extra.is_empty() { none.clone() } else { st.stack_extra.clone() })
-                .width(180.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut st.stack_extra, String::new(), none.as_str());
-                    for o in &others {
-                        ui.selectable_value(&mut st.stack_extra, o.clone(), o.as_str());
-                    }
-                })
-                .response
-                .on_hover_text(tl!("Another date, Sentinel-1 radar or elevation (put on the image's grid)"));
-        });
-        if action(ui, &t, "Build feature stack", has && !stacked, has).clicked() {
-            feature_stack(app, &image, six, count);
-        }
-    });
-    section(ui, &t, 6, "Look at the image", false, false, |ui| {
+    section(ui, &t, 3, "Look at the image", false, false, |ui| {
         crate::rstools::profile_ui(app, ui);
         ui.add_space(4.0);
         crate::rstools::plots_ui(app, ui);
+    });
+    let signed = result(app, "signatures").is_some();
+    section(ui, &t, 4, "Class signatures and separability", false, signed, |ui| {
+        let st = &app.ui.rslab;
+        if st.training.is_empty() || st.class_field.is_empty() {
+            ui.label(
+                egui::RichText::new(tl!(
+                    "Draw training polygons of each class in 3 Classify (card 4) first: then see here which classes the image tells apart."
+                ))
+                .color(t.text_dim),
+            );
+        }
+        crate::rsclasses::signatures_ui(app, ui, &image);
     });
 }
 
@@ -3054,49 +3114,6 @@ pub(crate) fn layer_band_names(app: &RustGisApp, layer: &str) -> Vec<String> {
             })
         })
         .unwrap_or_default()
-}
-
-pub(crate) fn feature_stack(app: &mut RustGisApp, image: &str, six: bool, count: usize) {
-    let (indices, texture, extra) = (app.ui.rslab.stack_indices, app.ui.rslab.stack_texture, app.ui.rslab.stack_extra.clone());
-    let mut steps = Vec::new();
-    let mut layers = Vec::new();
-    let mut names = layer_band_names(app, image);
-    if indices && six {
-        for idx in ["NDVI", "NDWI", "NDBI"] {
-            let Some((_, _, expr)) = INDICES.iter().find(|i| i.0 == idx) else { continue };
-            let out = fresh(app, &format!("{image}_{idx}_fs"));
-            steps.push(makes("raster.function", json!({"layer": image, "function": "bandMath", "expression": expr, "name": out}), &out));
-            layers.push(out);
-            names.push(idx.to_string());
-        }
-    }
-    if texture {
-        let out = fresh(app, &format!("{image}_texture_fs"));
-        let band = if count >= 4 { 4 } else { 1 };
-        steps.push(makes("raster.texture", json!({"layer": image, "band": band, "window": 5, "name": out}), &out));
-        layers.push(out);
-        names.extend(["contrast", "homogeneity", "entropy"].map(String::from));
-    }
-    if !extra.is_empty() {
-        names.extend(layer_band_names(app, &extra));
-        layers.push(extra);
-    }
-    if layers.is_empty() {
-        return say(app, false, tl!("nothing ticked yet").to_string());
-    }
-    let out = fresh(app, &format!("{image}_features"));
-    steps.push(makes(
-        "raster.process",
-        json!({"layer": image, "operation": "stack", "layers": layers, "bandNames": names, "name": out}),
-        &out,
-    ));
-    let temporary: Vec<String> = layers.iter().filter(|l| l.ends_with("_fs")).cloned().collect();
-    if !temporary.is_empty() {
-        steps.push(step("layer.remove", json!({"layer": temporary})));
-    }
-    let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
-    app.ui.rslab.image = out;
-    start_chain(app, tl!("Building feature stack").to_string(), steps, done);
 }
 
 /// A classifier: id (as `raster.classifySupervised` takes it), name, and its option (name,
@@ -4040,7 +4057,8 @@ pub(crate) fn unmix_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, count: us
         } else {
             p["endmembers"] = json!((st.unmix_count.round() as usize).clamp(2, count.max(2)));
         }
-        run_one(app, "Spectral unmixing", "raster.unmix", p, &out, None);
+        let name = run_one(app, "Spectral unmixing", "raster.unmix", p, &out, None);
+        add_derived(app, name);
     }
 }
 

@@ -751,7 +751,8 @@ pub fn signatures_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     let t = crate::theme::Tokens::get(ui.ctx());
     let bands: Vec<String> = v["bands"].as_array().into_iter().flatten().filter_map(|b| b.as_str().map(str::to_string)).collect();
     let classes = app.ui.rslab.class_list.clone();
-    let series: Vec<(String, Color32, Vec<f64>)> = v["classes"]
+    let nums = |x: &Value| -> Vec<f64> { x.as_array().into_iter().flatten().filter_map(Value::as_f64).collect() };
+    let rows: Vec<Signature> = v["classes"]
         .as_array()
         .into_iter()
         .flatten()
@@ -760,11 +761,238 @@ pub fn signatures_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
             let name = c["class"].as_str().unwrap_or("").to_string();
             let colour =
                 classes.iter().find(|x| x.name.eq_ignore_ascii_case(name.trim())).map_or_else(|| col(palette(i)), |x| col(x.color));
-            let label = format!("{name} ({})", c["pixels"]);
-            (label, colour, c["means"].as_array().into_iter().flatten().filter_map(Value::as_f64).collect())
+            let pixels = c["pixels"].as_u64().unwrap_or(0);
+            Signature { name, colour, pixels, means: nums(&c["means"]), std: nums(&c["std"]) }
         })
         .collect();
-    spectra_chart(ui, &bands, &series, &t);
+    if rows.is_empty() {
+        return;
+    }
+    let id = ui.id().with("lee_signatures");
+    let mut view: SignatureView = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    view.hidden.resize(rows.len(), false);
+    signature_chart(ui, &bands, &rows, &mut view, &t);
+    separability_ui(ui, &rows, &mut view, &t);
+    ui.data_mut(|d| d.insert_temp(id, view));
+}
+
+/// A training class's signature: its mean and standard deviation in each band.
+pub(crate) struct Signature {
+    pub name: String,
+    pub colour: Color32,
+    pub pixels: u64,
+    pub means: Vec<f64>,
+    pub std: Vec<f64>,
+}
+
+/// What the signature chart shows: the classes hidden, the pair picked in the separability
+/// table (only those two drawn strongly), and the spread (± 1 standard deviation).
+#[derive(Clone, Default)]
+struct SignatureView {
+    hidden: Vec<bool>,
+    pair: Option<(usize, usize)>,
+    spread: bool,
+}
+
+/// Each class's mean spectrum as a line; click a class under the chart to hide or show it, point
+/// at a band to read every class's value there.
+fn signature_chart(ui: &mut Ui, bands: &[String], rows: &[Signature], view: &mut SignatureView, t: &crate::theme::Tokens) {
+    let n = bands.len();
+    let shown = |k: usize| !view.hidden.get(k).copied().unwrap_or(false);
+    let spread = view.spread;
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for (_, r) in rows.iter().enumerate().filter(|(k, _)| shown(*k)) {
+        for (i, m) in r.means.iter().enumerate().take(n) {
+            let s = if spread { r.std.get(i).copied().unwrap_or(0.0) } else { 0.0 };
+            lo = lo.min(m - s);
+            hi = hi.max(m + s);
+        }
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut view.spread, tl!("± 1 std. dev."))
+            .on_hover_text(tl!("The spread of each class's pixels: where two bands overlap, the classes are confused"));
+        if view.pair.is_some() && ui.small_button(tl!("Show all classes")).clicked() {
+            view.pair = None;
+        }
+    });
+    if n == 0 || !lo.is_finite() {
+        ui.label(egui::RichText::new(tl!("All classes are hidden: click one below to show it.")).color(t.text_dim));
+    } else {
+        let (lo, hi) = if hi > lo { (lo.min(0.0), hi) } else { (lo - 1.0, hi + 1.0) };
+        let (rect, resp) = ui.allocate_exact_size(vec2((ui.available_width() - 8.0).clamp(220.0, 620.0), 210.0), egui::Sense::hover());
+        let p = ui.painter_at(rect);
+        let plot = egui::Rect::from_min_max(rect.min + vec2(40.0, 6.0), egui::pos2(rect.max.x - 6.0, rect.max.y - 30.0));
+        p.rect_stroke(plot, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        let x = |i: usize| plot.left() + plot.width() * (i as f32 + 0.5) / n as f32;
+        let y = |v: f64| plot.bottom() - plot.height() * ((v - lo) / (hi - lo)) as f32;
+        let font = egui::FontId::proportional(9.5);
+        // Band names under the plot, thinned so they don't overlap.
+        let every = ((n as f32 * 52.0 / plot.width()).ceil() as usize).max(1);
+        for (i, b) in bands.iter().enumerate().step_by(every) {
+            let label: String = b.chars().take(10).collect();
+            p.text(
+                egui::pos2(x(i), plot.bottom() + 3.0 + ((i / every) % 2) as f32 * 11.0),
+                egui::Align2::CENTER_TOP,
+                label,
+                font.clone(),
+                t.text_dim,
+            );
+        }
+        for v in [lo, (lo + hi) / 2.0, hi] {
+            p.text(egui::pos2(plot.left() - 3.0, y(v)), egui::Align2::RIGHT_CENTER, format!("{v:.2}"), font.clone(), t.text_dim);
+        }
+        let strong = |k: usize| view.pair.is_none_or(|(a, b)| k == a || k == b);
+        for (k, r) in rows.iter().enumerate().filter(|(k, _)| shown(*k)) {
+            let c = if strong(k) { r.colour } else { r.colour.gamma_multiply(0.18) };
+            if spread && strong(k) {
+                let top: Vec<egui::Pos2> = r
+                    .means
+                    .iter()
+                    .enumerate()
+                    .take(n)
+                    .map(|(i, m)| egui::pos2(x(i), y(m + r.std.get(i).copied().unwrap_or(0.0))))
+                    .collect();
+                let bottom: Vec<egui::Pos2> = r
+                    .means
+                    .iter()
+                    .enumerate()
+                    .take(n)
+                    .map(|(i, m)| egui::pos2(x(i), y(m - r.std.get(i).copied().unwrap_or(0.0))))
+                    .collect();
+                let faint = egui::Stroke::new(1.0, r.colour.gamma_multiply(0.45));
+                p.add(egui::Shape::dashed_line(&top, faint, 3.0, 3.0));
+                p.add(egui::Shape::dashed_line(&bottom, faint, 3.0, 3.0));
+            }
+            let pts: Vec<egui::Pos2> = r.means.iter().enumerate().take(n).map(|(i, v)| egui::pos2(x(i), y(*v))).collect();
+            p.add(egui::Shape::line(pts, egui::Stroke::new(if strong(k) { 2.0 } else { 1.2 }, c)));
+        }
+        // Pointing at a band: a line there, and each class's value in it, highest first.
+        if let Some(pos) = resp.hover_pos().filter(|q| plot.contains(*q)) {
+            let i = (((pos.x - plot.left()) / plot.width() * n as f32).floor() as usize).min(n - 1);
+            p.line_segment([egui::pos2(x(i), plot.top()), egui::pos2(x(i), plot.bottom())], egui::Stroke::new(1.0, t.text_dim));
+            let mut at: Vec<(&Signature, f64)> =
+                rows.iter().enumerate().filter(|(k, _)| shown(*k)).filter_map(|(_, r)| Some((r, *r.means.get(i)?))).collect();
+            at.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let lines: Vec<(String, Color32)> = std::iter::once((bands[i].clone(), t.text))
+                .chain(at.iter().take(12).map(|(r, v)| (format!("{}  {v:.3}", r.name), r.colour)))
+                .collect();
+            let h = lines.len() as f32 * 12.0 + 6.0;
+            let w = 150.0;
+            let left = if x(i) + 8.0 + w < plot.right() { x(i) + 8.0 } else { x(i) - 8.0 - w };
+            let bx = egui::Rect::from_min_size(egui::pos2(left, plot.top() + 4.0), vec2(w, h));
+            p.rect_filled(bx, 4.0, t.pane.gamma_multiply(0.95));
+            p.rect_stroke(bx, 4.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            for (k, (text, c)) in lines.iter().enumerate() {
+                let text: String = text.chars().take(26).collect();
+                p.text(bx.min + vec2(6.0, 3.0 + k as f32 * 12.0), egui::Align2::LEFT_TOP, text, font.clone(), *c);
+            }
+        }
+    }
+    // The legend: click a class to hide or show it.
+    ui.horizontal_wrapped(|ui| {
+        for (k, r) in rows.iter().enumerate() {
+            let on = shown(k);
+            let c = if on { r.colour } else { r.colour.gamma_multiply(0.3) };
+            let text = egui::RichText::new(format!("━ {} ({})", r.name, r.pixels)).small().color(c);
+            let text = if on { text } else { text.strikethrough() };
+            if ui.selectable_label(false, text).on_hover_text(tl!("Click to hide or show this class")).clicked()
+                && let Some(h) = view.hidden.get_mut(k)
+            {
+                *h = !*h;
+            }
+        }
+    });
+}
+
+/// The Jeffries–Matusita distance of two classes (0 to 2), from their means and standard
+/// deviations in each band, taken as independent: 2 (1 − e^−B), B the Bhattacharyya distance.
+pub(crate) fn jeffries_matusita(a: &Signature, b: &Signature) -> f64 {
+    let mut bd = 0.0;
+    for (i, (ma, mb)) in a.means.iter().zip(&b.means).enumerate() {
+        let floor = 1e-6 + 1e-3 * (ma.abs() + mb.abs());
+        let va = a.std.get(i).copied().unwrap_or(0.0).powi(2).max(floor * floor);
+        let vb = b.std.get(i).copied().unwrap_or(0.0).powi(2).max(floor * floor);
+        let v = (va + vb) / 2.0;
+        let d = ma - mb;
+        bd += d * d / (8.0 * v) + 0.5 * (v / (va * vb).sqrt()).ln();
+    }
+    2.0 * (1.0 - (-bd).exp())
+}
+
+/// How well each pair of classes is told apart (Jeffries–Matusita, 0 to 2): a table coloured
+/// poor, fair and good, and the worst pairs; click a cell to see that pair in the chart.
+fn separability_ui(ui: &mut Ui, rows: &[Signature], view: &mut SignatureView, t: &crate::theme::Tokens) {
+    let k = rows.len();
+    if k < 2 {
+        return;
+    }
+    ui.add_space(6.0);
+    ui.label(egui::RichText::new(tl!("Separability (Jeffries–Matusita, 0 to 2)")).strong())
+        .on_hover_text(tl!("Under 1.0 the two classes are mostly confused, 1.0 to 1.9 partly, 1.9 and over well told apart"));
+    let jm: Vec<Vec<f64>> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, a)| rows.iter().enumerate().map(|(j, b)| if i == j { 2.0 } else { jeffries_matusita(a, b) }).collect())
+        .collect();
+    let grade = |v: f64| {
+        if v < 1.0 {
+            t.red
+        } else if v < 1.9 {
+            t.amber
+        } else {
+            t.green
+        }
+    };
+    let short = |s: &str| -> String { s.chars().take(8).collect() };
+    egui::ScrollArea::horizontal().id_salt("lee_jm").show(ui, |ui| {
+        egui::Grid::new("lee_jm_grid").spacing(vec2(3.0, 3.0)).show(ui, |ui| {
+            ui.label("");
+            for r in rows {
+                ui.label(egui::RichText::new(short(&r.name)).small().color(r.colour));
+            }
+            ui.end_row();
+            for (i, (a, line)) in rows.iter().zip(&jm).enumerate() {
+                ui.label(egui::RichText::new(short(&a.name)).small().color(a.colour));
+                for (j, (b, v)) in rows.iter().zip(line).enumerate() {
+                    if i == j {
+                        ui.label(egui::RichText::new("—").small().color(t.text_dim));
+                        continue;
+                    }
+                    let v = *v;
+                    let picked = view.pair == Some((i.min(j), i.max(j)));
+                    let cell = egui::Button::new(egui::RichText::new(format!("{v:.2}")).small().color(Color32::WHITE))
+                        .fill(grade(v))
+                        .stroke(if picked { egui::Stroke::new(2.0, t.text) } else { egui::Stroke::NONE })
+                        .min_size(vec2(40.0, 18.0));
+                    let tip = crate::i18n::fmt("{a} and {b}: {v}", &[("a", &a.name), ("b", &b.name), ("v", &format!("{v:.2}"))]);
+                    if ui.add(cell).on_hover_text(tip).clicked() {
+                        view.pair = if picked { None } else { Some((i.min(j), i.max(j))) };
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    });
+    let mut pairs: Vec<(usize, usize, f64)> = (0..k).flat_map(|i| (i + 1..k).map(move |j| (i, j))).map(|(i, j)| (i, j, jm[i][j])).collect();
+    pairs.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let mean = pairs.iter().map(|p| p.2).sum::<f64>() / pairs.len() as f64;
+    ui.label(egui::RichText::new(crate::i18n::fmt("Mean: {v}", &[("v", &format!("{mean:.2}"))])).small().color(t.text_dim));
+    let poor: Vec<&(usize, usize, f64)> = pairs.iter().filter(|p| p.2 < 1.9).take(3).collect();
+    if poor.is_empty() {
+        ui.label(egui::RichText::new(tl!("Every pair is well told apart: ready to classify.")).small().color(grade(2.0)));
+    } else {
+        let list: Vec<String> = poor.iter().map(|(i, j, v)| format!("{} / {} ({v:.2})", rows[*i].name, rows[*j].name)).collect();
+        ui.label(
+            egui::RichText::new(crate::i18n::fmt("Hardest to tell apart: {pairs}.", &[("pairs", &list.join(", "))])).small().color(t.text),
+        );
+        ui.label(
+            egui::RichText::new(tl!(
+                "To part them: draw more, purer training polygons; add bands (1 Data: seasons, metrics, texture, combined); or merge the two into one class."
+            ))
+            .small()
+            .color(t.text_dim),
+        );
+    }
 }
 
 // ---------------------------------------------------------------------- the classes' areas
@@ -983,6 +1211,23 @@ pub fn export_accuracy(app: &mut RustGisApp) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jeffries_matusita_runs_from_zero_to_two() {
+        let sig = |m: &[f64], sd: &[f64]| Signature {
+            name: String::new(),
+            colour: Color32::WHITE,
+            pixels: 10,
+            means: m.to_vec(),
+            std: sd.to_vec(),
+        };
+        let rice = sig(&[0.05, 0.30], &[0.01, 0.03]);
+        assert!(jeffries_matusita(&rice, &rice).abs() < 1e-9);
+        let near = jeffries_matusita(&rice, &sig(&[0.055, 0.31], &[0.01, 0.03]));
+        let water = jeffries_matusita(&rice, &sig(&[0.04, 0.02], &[0.005, 0.005]));
+        assert!(near < 1.0, "{near}");
+        assert!(water > 1.9 && water <= 2.0, "{water}");
+    }
 
     #[test]
     fn hints_read_the_spectrum() {

@@ -231,7 +231,7 @@ Back to tools	ត្រឡប់ទៅឧបករណ៍
 Backdrop	ផ្ទៃខាងក្រោយ
 Background	ផ្ទៃខាងក្រោយ
 Backscatter in dB: C-band VV, VH (Sentinel-1), L-band HH, HV (ALOS-2 PALSAR, NISAR)	ការឆ្លុះត្រឡប់ជា dB៖ C-band VV, VH (Sentinel-1), L-band HH, HV (ALOS-2 PALSAR, NISAR)
-Band	ប៉ុង
+Band	ប៊ែន
 Band Combination	បន្សំប៉ុង
 Band {n}	ប៉ុង {n}
 Bands	ប៉ុង
@@ -4213,8 +4213,6 @@ Cashew, mango and rubber look alike on one date. They differ by season (rubber s
 1 A multi-season stack	១ ស្តុកច្រើនរដូវ
 2 Set up the classification for tree crops	២ រៀបចំការចាត់ថ្នាក់សម្រាប់ដំណាំឈើ
 Objects (multiresolution) + texture + Random Forest	វត្ថុ (ពហុកម្រិត) + វាយនភាព + Random Forest
-Classifies objects with their spread, area and shape, by Random Forest; then opens 2 Enhance to add the texture	ចាត់ថ្នាក់វត្ថុជាមួយការរាយប៉ាយ ផ្ទៃ និងរាង ដោយ Random Forest រួចបើក ២ ពង្រឹង ដើម្បីបន្ថែមវាយនភាព
-Then: 2 Enhance, card 5 (feature stack with texture), and 3 Classify: draw training polygons of each tree crop and classify.	បន្ទាប់៖ ២ ពង្រឹង កាត ៥ (ស្តុកលក្ខណៈជាមួយវាយនភាព) និង ៣ ចាត់ថ្នាក់៖ គូរពហុកោណហ្វឹកហាត់នៃដំណាំឈើនីមួយៗ រួចចាត់ថ្នាក់។
 How often each pixel is under water through the period: permanent lakes and rivers, the Tonle Sap's seasonal flood plain, and rice fields flooded for a time.	ភីកសែលនីមួយៗលិចទឹកញឹកញាប់ប៉ុណ្ណា ក្នុងរយៈពេលនោះ៖ បឹង និងទន្លេអចិន្ត្រៃយ៍ វាលលិចទឹកតាមរដូវនៃទន្លេសាប និងស្រែដែលលិចទឹកមួយរយៈ។
 Period	រយៈពេល
 Sentinel-1 radar (through clouds); else optical MNDWI	រ៉ាដា Sentinel-1 (កាត់ពពក) បើមិនដូច្នោះ MNDWI អុបទិក
@@ -4302,10 +4300,33 @@ No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels fr
 Only cropland (ESA WorldCover)	តែដីដាំដុះ (ESA WorldCover)
 Villages, trees and roads left out: only land WorldCover maps as cropland, grassland or herbaceous wetland is classified; its permanent water is water	ភូមិ ដើមឈើ និងផ្លូវ ត្រូវដកចេញ៖ ចាត់ថ្នាក់តែដីដែល WorldCover ធ្វើផែនទីជាដីដាំដុះ វាលស្មៅ ឬដីសើមរុក្ខជាតិស្មៅ ហើយទឹកអចិន្ត្រៃយ៍របស់វាជាទឹក
 No ESA WorldCover over the area: every land cover is classified.	គ្មាន ESA WorldCover លើតំបន់៖ គម្របដីទាំងអស់ត្រូវចាត់ថ្នាក់។
-Or: combine the bands of 2, 3 and 4	ឬ៖ បញ្ចូលប៊ែនរបស់ ២ ៣ និង ៤ ជាមួយគ្នា
-The bands of the images made in cards 2, 3 and 4, stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. a clear date (2) with the seasons (3) or the year's metrics (4).	ប៊ែនរបស់រូបភាពដែលបានធ្វើក្នុងកាត ២ ៣ និង ៤ ដាក់ជាន់គ្នាក្នុងរូបភាពតែមួយ លើក្រឡាចត្រង្គរបស់រូបភាពទីមួយ៖ ព័ត៌មានច្រើនជាងមុន ដើម្បីឲ្យការចាត់ថ្នាក់បែងចែកថ្នាក់បានល្អ ឧ. កាលបរិច្ឆេទមេឃស្រឡះ (២) ជាមួយរដូវ (៣) ឬរង្វាស់ប្រចាំឆ្នាំ (៤)។
 {card}: {name} ({n} bands)	{card}៖ {name} ({n} ប៊ែន)
 {card}: not made yet	{card}៖ មិនទាន់បានធ្វើ
 Combine bands	បញ្ចូលប៊ែន
-Two or three images checked above, in one image; Random Forest's band importance then shows which helped	រូបភាពពីរ ឬបីដែលបានធីកខាងលើ ក្នុងរូបភាពតែមួយ បន្ទាប់មកសារៈសំខាន់ប៊ែនរបស់ Random Forest បង្ហាញថាមួយណាបានជួយ
 {name} is ready: {n} bands, ready to classify in 3 Classify.	{name} រួចរាល់៖ {n} ប៊ែន រួចរាល់សម្រាប់ចាត់ថ្នាក់ក្នុង ៣ ចាត់ថ្នាក់។
+Classifies objects with their spread, area and shape, by Random Forest; then opens 1 Data to add the texture	ចាត់ថ្នាក់វត្ថុតាមការរីករាលដាល ផ្ទៃក្រឡា និងរូបរាងរបស់វា ដោយ Random Forest បន្ទាប់មកបើក ១ ទិន្នន័យ ដើម្បីបន្ថែមវាយនភាព
+Then: 1 Data, card 5 (texture) and card 6 (combine it with the image), and 3 Classify: draw training polygons of each tree crop and classify.	បន្ទាប់មក៖ ១ ទិន្នន័យ កាត ៥ (វាយនភាព) និងកាត ៦ (បញ្ចូលវាជាមួយរូបភាព) និង ៣ ចាត់ថ្នាក់៖ គូរពហុកោណបណ្ដុះបណ្ដាលនៃដំណាំឈើនីមួយៗ ហើយចាត់ថ្នាក់។
+Or: filters, texture, PCA and unmixing	ឬ៖ តម្រង វាយនភាព PCA និងការបំបែកល្បាយ
+Or: combine the bands of 2 to 5	ឬ៖ បញ្ចូលប៊ែនរបស់ ២ ដល់ ៥ ជាមួយគ្នា
+The bands of the images made in cards 2 to 5 (and another layer, such as radar or elevation), stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. the seasons (3) with the year's metrics (4) and texture (5).	ប៊ែនរបស់រូបភាពដែលបានធ្វើក្នុងកាត ២ ដល់ ៥ (និងស្រទាប់ផ្សេងទៀត ដូចជារ៉ាដា ឬរយៈកម្ពស់) ដាក់ជាន់គ្នាក្នុងរូបភាពតែមួយ លើក្រឡាចត្រង្គរបស់រូបភាពទីមួយ៖ ព័ត៌មានច្រើនជាងមុន ដើម្បីឲ្យការចាត់ថ្នាក់បែងចែកថ្នាក់បានល្អ ឧ. រដូវ (៣) ជាមួយរង្វាស់ប្រចាំឆ្នាំ (៤) និងវាយនភាព (៥)។
+Another date, Sentinel-1 radar or elevation (put on the first image's grid)	កាលបរិច្ឆេទផ្សេងទៀត រ៉ាដា Sentinel-1 ឬរយៈកម្ពស់ (ដាក់លើក្រឡាចត្រង្គរបស់រូបភាពទីមួយ)
+Two or more of the images ticked above, in one image; Random Forest's band importance then shows which helped	រូបភាពពីរ ឬច្រើនដែលបានធីកខាងលើ ក្នុងរូបភាពតែមួយ បន្ទាប់មកសារៈសំខាន់ប៊ែនរបស់ Random Forest បង្ហាញថាមួយណាបានជួយ
+Texture (GLCM contrast, homogeneity, entropy)	វាយនភាព (GLCM កម្រិតផ្ទុយ ភាពដូចគ្នា អង់ត្រូពី)
+Texture	វាយនភាព
+How rough or even each pixel's surroundings are: orchards, forest and fields of one colour differ	ភាពរដុប ឬរលោងនៃជុំវិញភីកសែលនីមួយៗ៖ ចម្ការ ព្រៃ និងស្រែដែលមានពណ៌ដូចគ្នាខុសគ្នា
+Class signatures and separability	ហត្ថលេខាថ្នាក់ និងលទ្ធភាពបែងចែក
+Draw training polygons of each class in 3 Classify (card 4) first: then see here which classes the image tells apart.	គូរពហុកោណបណ្ដុះបណ្ដាលនៃថ្នាក់នីមួយៗក្នុង ៣ ចាត់ថ្នាក់ (កាត ៤) ជាមុនសិន៖ បន្ទាប់មកមើលនៅទីនេះថាថ្នាក់ណាដែលរូបភាពបែងចែកបាន។
+Back to 1 view	ត្រឡប់ទៅទិដ្ឋភាពតែមួយ
+Ends the comparison: one map again	បញ្ចប់ការប្រៀបធៀប៖ ផែនទីតែមួយវិញ
+± 1 std. dev.	± ១ គម្លាតស្តង់ដា
+The spread of each class's pixels: where two bands overlap, the classes are confused	ការរីករាលដាលនៃភីកសែលរបស់ថ្នាក់នីមួយៗ៖ កន្លែងដែលពីរត្រួតគ្នា ថ្នាក់ទាំងនោះច្រឡំគ្នា
+Show all classes	បង្ហាញថ្នាក់ទាំងអស់
+All classes are hidden: click one below to show it.	ថ្នាក់ទាំងអស់ត្រូវបានលាក់៖ ចុចមួយខាងក្រោមដើម្បីបង្ហាញវា។
+Click to hide or show this class	ចុចដើម្បីលាក់ ឬបង្ហាញថ្នាក់នេះ
+Separability (Jeffries–Matusita, 0 to 2)	លទ្ធភាពបែងចែក (Jeffries–Matusita ពី ០ ដល់ ២)
+Under 1.0 the two classes are mostly confused, 1.0 to 1.9 partly, 1.9 and over well told apart	ក្រោម ១.០ ថ្នាក់ទាំងពីរច្រឡំគ្នាភាគច្រើន ១.០ ដល់ ១.៩ ច្រឡំខ្លះ ១.៩ ឡើងទៅ បែងចែកបានល្អ
+{a} and {b}: {v}	{a} និង {b}៖ {v}
+Mean: {v}	មធ្យម៖ {v}
+Every pair is well told apart: ready to classify.	គូនីមួយៗបែងចែកបានល្អ៖ រួចរាល់សម្រាប់ចាត់ថ្នាក់។
+Hardest to tell apart: {pairs}.	ពិបាកបែងចែកបំផុត៖ {pairs}។
+To part them: draw more, purer training polygons; add bands (1 Data: seasons, metrics, texture, combined); or merge the two into one class.	ដើម្បីបែងចែកពួកវា៖ គូរពហុកោណបណ្ដុះបណ្ដាលបន្ថែម និងសុទ្ធជាងមុន បន្ថែមប៊ែន (១ ទិន្នន័យ៖ រដូវ រង្វាស់ វាយនភាព បញ្ចូលគ្នា) ឬបញ្ចូលថ្នាក់ទាំងពីរជាថ្នាក់តែមួយ។

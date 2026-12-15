@@ -1050,9 +1050,7 @@ fn trees_ui(app: &mut RustGisApp, ui: &mut Ui) {
     ui.label(egui::RichText::new(tl!("2 Set up the classification for tree crops")).strong());
     if ui
         .button(tl!("Objects (multiresolution) + texture + Random Forest"))
-        .on_hover_text(tl!(
-            "Classifies objects with their spread, area and shape, by Random Forest; then opens 2 Enhance to add the texture"
-        ))
+        .on_hover_text(tl!("Classifies objects with their spread, area and shape, by Random Forest; then opens 1 Data to add the texture"))
         .clicked()
     {
         let st = &mut app.ui.rslab;
@@ -1062,11 +1060,11 @@ fn trees_ui(app: &mut RustGisApp, ui: &mut Ui) {
         st.seg_features = true;
         st.stack_texture = true;
         st.method = "randomForest";
-        st.step = 1;
+        st.step = 0;
     }
     note(
         ui,
-        "Then: 2 Enhance, card 5 (feature stack with texture), and 3 Classify: draw training polygons of each tree crop and classify.",
+        "Then: 1 Data, card 5 (texture) and card 6 (combine it with the image), and 3 Classify: draw training polygons of each tree crop and classify.",
     );
 }
 
