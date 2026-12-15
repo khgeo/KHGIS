@@ -591,9 +591,9 @@ fn slope_aspect(dem: &[f32], w: usize, h: usize, cell: f64) -> (Vec<f64>, Vec<f6
 /// Topographic correction of reflectance bands for the sun's angle on each slope: the
 /// illumination cos i = cos z cos s + sin z sin s cos(φ − a) (sun zenith z and azimuth φ, slope s,
 /// aspect a), then the C-correction (Teillet et al. 1982, *On the slope-aspect correction of
-/// multispectral scanner data*, Canadian Journal of Remote Sensing 8(2)): ρ (cos z + c) / (cos i
-/// + c), c each band's intercept over slope of ρ against cos i; or, with `cosine`, ρ cos z / cos
-/// i. Returns the bands and each band's c.
+/// multispectral scanner data*, Canadian Journal of Remote Sensing 8(2)): ρ (cos z + c) over
+/// (cos i plus c), c each band's intercept over slope of ρ against cos i; or, with `cosine`,
+/// ρ cos z / cos i. Returns the bands and each band's c.
 #[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
 pub fn topo_correct(
     bands: &[Vec<f32>],
