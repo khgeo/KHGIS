@@ -4313,8 +4313,6 @@ Two or more of the images ticked above, in one image; Random Forest's band impor
 Texture (GLCM contrast, homogeneity, entropy)	វាយនភាព (GLCM កម្រិតផ្ទុយ ភាពដូចគ្នា អង់ត្រូពី)
 Texture	វាយនភាព
 How rough or even each pixel's surroundings are: orchards, forest and fields of one colour differ	ភាពរដុប ឬរលោងនៃជុំវិញភីកសែលនីមួយៗ៖ ចម្ការ ព្រៃ និងស្រែដែលមានពណ៌ដូចគ្នាខុសគ្នា
-Class signatures and separability	ហត្ថលេខាថ្នាក់ និងលទ្ធភាពបែងចែក
-Draw training polygons of each class in 3 Classify (card 4) first: then see here which classes the image tells apart.	គូរពហុកោណបណ្ដុះបណ្ដាលនៃថ្នាក់នីមួយៗក្នុង ៣ ចាត់ថ្នាក់ (កាត ៤) ជាមុនសិន៖ បន្ទាប់មកមើលនៅទីនេះថាថ្នាក់ណាដែលរូបភាពបែងចែកបាន។
 Back to 1 view	ត្រឡប់ទៅទិដ្ឋភាពតែមួយ
 Ends the comparison: one map again	បញ្ចប់ការប្រៀបធៀប៖ ផែនទីតែមួយវិញ
 ± 1 std. dev.	± ១ គម្លាតស្តង់ដា

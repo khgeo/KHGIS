@@ -8,7 +8,7 @@
 //!    Or a multi-season stack, temporal metrics with indices, radar and terrain, layers made from
 //!    an image (filters, GLCM texture, principal components, unmixing), and their bands combined.
 //! 2. **Enhance**: band combinations, stretches, a look at the image (profiles, histogram,
-//!    feature space), and the training classes' signatures and their separability.
+//!    feature space).
 //! 3. **Classify**: k-means and ISODATA (clusters named after), seven supervised classifiers
 //!    trained from polygons or a land cover map, clean-up (majority filter and sieve), class areas,
 //!    accuracy points and an accuracy assessment with area-adjusted estimates.
@@ -416,6 +416,8 @@ pub struct State {
     /// The images 1 Data made: card 2's download, card 3's multi-season stack, card 4's temporal
     /// stack and card 5's combination of them (empty until made).
     pub made: [String; 4],
+    /// 2 Enhance, card 2: the image last stretched, and how (the button's label).
+    pub stretched: (String, String),
     /// Which of cards 2, 3 and 4's images card 6 combines.
     pub combine: [bool; 3],
     /// The layers card 5 made (filtered, texture, components, fractions), and whether card 6
@@ -577,6 +579,7 @@ impl Default for State {
             image: String::new(),
             made: Default::default(),
             combine: [true; 3],
+            stretched: Default::default(),
             derived: Vec::new(),
             texture_band: 0,
             texture_window: 5.0,
@@ -3030,7 +3033,9 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
     });
     let image = app.ui.rslab.image.clone();
     let has = !image.is_empty() && app.session.map().layer_by_name(&image).is_some();
-    section(ui, &t, 2, "Contrast stretch", false, false, |ui| {
+    // Done once this image is stretched; the way it was is marked.
+    let stretched = app.ui.rslab.stretched.0 == image && has;
+    section(ui, &t, 2, "Contrast stretch", has && !stretched, stretched, |ui| {
         ui.add_enabled_ui(has, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (label, p) in [
@@ -3039,32 +3044,22 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
                     ("Standard deviation (2)", json!({"type": "standardDeviation", "n": 2})),
                     ("Histogram equalization", json!({"type": "histogramEqualize"})),
                 ] {
-                    if ui.button(tl!(label)).clicked() {
+                    let on = stretched && app.ui.rslab.stretched.1 == label;
+                    if ui.selectable_label(on, tl!(label)).clicked() {
                         let mut p = p;
                         p["layer"] = json!(image);
                         now(app, "raster.stretch", p);
+                        app.ui.rslab.stretched = (image.clone(), label.to_string());
                     }
                 }
             });
         });
     });
-    section(ui, &t, 3, "Look at the image", false, false, |ui| {
+    // Its histogram and feature space are drawn as soon as there is an image.
+    section(ui, &t, 3, "Look at the image", false, has, |ui| {
         crate::rstools::profile_ui(app, ui);
         ui.add_space(4.0);
         crate::rstools::plots_ui(app, ui);
-    });
-    let signed = result(app, "signatures").is_some();
-    section(ui, &t, 4, "Class signatures and separability", false, signed, |ui| {
-        let st = &app.ui.rslab;
-        if st.training.is_empty() || st.class_field.is_empty() {
-            ui.label(
-                egui::RichText::new(tl!(
-                    "Draw training polygons of each class in 3 Classify (card 4) first: then see here which classes the image tells apart."
-                ))
-                .color(t.text_dim),
-            );
-        }
-        crate::rsclasses::signatures_ui(app, ui, &image);
     });
 }
 
