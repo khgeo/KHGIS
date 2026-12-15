@@ -798,7 +798,8 @@ struct SignatureView {
 /// at a band to read every class's value there.
 fn signature_chart(ui: &mut Ui, bands: &[String], rows: &[Signature], view: &mut SignatureView, t: &crate::theme::Tokens) {
     let n = bands.len();
-    let shown = |k: usize| !view.hidden.get(k).copied().unwrap_or(false);
+    let hidden = view.hidden.clone();
+    let shown = |k: usize| !hidden.get(k).copied().unwrap_or(false);
     let spread = view.spread;
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for (_, r) in rows.iter().enumerate().filter(|(k, _)| shown(*k)) {
