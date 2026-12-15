@@ -757,7 +757,7 @@ mod tests {
         // A blurry band and a sharp edge in the pan band.
         let band: Vec<f32> = (0..w * h).map(|i| if i % w < 4 { 0.2 } else { 0.3 }).collect();
         let pan: Vec<f32> = (0..w * h).map(|i| if i % w < 4 { 0.1 } else { 0.5 }).collect();
-        let hpf = pansharpen(&[band.clone()], &pan, w, h, 1, 0.3, false).unwrap();
+        let hpf = pansharpen(std::slice::from_ref(&band), &pan, w, h, 1, 0.3, false).unwrap();
         assert!(hpf[0][3] < 0.2 && hpf[0][4] > 0.3, "the edge sharpened: {} {}", hpf[0][3], hpf[0][4]);
         let bro = pansharpen(&[band.clone(), band], &pan, w, h, 1, 0.3, true).unwrap();
         assert!((bro[0][0] - 0.1).abs() < 1e-6);
