@@ -637,6 +637,7 @@ pub(crate) fn saved(st: &State) -> Value {
     m.insert("step".into(), json!(st.step));
     m.insert("areaKind".into(), json!(st.area_kind));
     m.insert("bbox".into(), json!(st.bbox));
+    m.insert("polygon".into(), json!(st.polygon));
     m.insert("areaAdded".into(), json!(st.area_added));
     m.insert("downloaded".into(), json!(st.downloaded));
     m.insert("province".into(), json!(st.province));
@@ -722,9 +723,11 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
         }
     }
     read(get("step"), &mut st.step);
-    st.step = st.step.min(5);
+    // 0 Data … 5 Map, 6 Applications.
+    st.step = st.step.min(6);
     read(get("areaKind"), &mut st.area_kind);
     read(get("bbox"), &mut st.bbox);
+    read(get("polygon"), &mut st.polygon);
     read(get("areaAdded"), &mut st.area_added);
     read(get("downloaded"), &mut st.downloaded);
     read(get("province"), &mut st.province);
@@ -1258,7 +1261,16 @@ pub(crate) fn area(app: &RustGisApp) -> Result<Area, String> {
         }
         _ => {
             if st.province.is_empty() {
-                return Err(need());
+                // No province (a project from before the area was kept, say): the study area the
+                // lab put on the map, when it is there.
+                let outline = if st.area_outline.is_empty() { tl!("Study area").to_string() } else { st.area_outline.clone() };
+                let l =
+                    app.session.map().layer_by_name(&outline).or_else(|| app.session.map().layer_by_name("Study area")).ok_or_else(need)?;
+                let e = l.dataset.extent();
+                if e.is_empty() {
+                    return Err(need());
+                }
+                return Ok(Area { bbox: [e.min_x, e.min_y, e.max_x, e.max_y], short: "area".into(), place: l.name.clone(), shape: None });
             }
             let prov = crate::khdata::provinces().into_iter().find(|p| p.0 == st.province).ok_or_else(need)?;
             let prov_place = if km {
@@ -4672,6 +4684,11 @@ mod tests {
         add(&mut app, "image");
         add(&mut app, "AOI_x");
         add(&mut app, "Study area");
+        // No province chosen (the lab's settings not kept, as in an older recovery copy): the
+        // study area the lab put on the map.
+        app.ui.rslab.area_kind = 0;
+        app.ui.rslab.province.clear();
+        assert_eq!(area_bbox(&app).ok(), Some([104.0, 11.0, 105.0, 12.0]));
         app.ui.rslab.area_outline = "Study area".into();
         place_image(&mut app, "image");
         let names: Vec<String> = app.session.map().layers.iter().map(|l| l.name.clone()).collect();
