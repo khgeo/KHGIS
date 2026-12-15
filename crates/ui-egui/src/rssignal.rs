@@ -1205,7 +1205,7 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
 fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let rows = app.ui.rslab.signal.checks.clone();
     let done = rows.iter().filter(|r| r.stage == 2).count();
-    let flagged: Vec<&CheckRow> = rows.iter().filter(|r| r.stage == 2 && flagged(r)).collect();
+    let unlike = rows.iter().filter(|r| r.stage == 2 && flagged(r)).count();
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(crate::i18n::fmt("Checked {d} of {n}", &[("d", &done.to_string()), ("n", &rows.len().to_string())]))
@@ -1216,12 +1216,12 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         }
     });
     if done == rows.len() {
-        let text = if flagged.is_empty() {
+        let text = if unlike == 0 {
             tl!("Every polygon looks like its label.").to_string()
         } else {
-            crate::i18n::fmt("{n} unlike their label: check them first.", &[("n", &flagged.len().to_string())])
+            crate::i18n::fmt("{n} unlike their label: check them first.", &[("n", &unlike.to_string())])
         };
-        ui.label(egui::RichText::new(text).small().color(if flagged.is_empty() { t.green } else { t.red }));
+        ui.label(egui::RichText::new(text).small().color(if unlike == 0 { t.green } else { t.red }));
     }
     let mut open: Option<usize> = None;
     egui::Grid::new("lee_signal_check").striped(true).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
