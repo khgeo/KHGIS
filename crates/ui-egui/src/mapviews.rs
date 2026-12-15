@@ -30,7 +30,13 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut RustGisApp) {
         ("Four, in a grid", 4, Arrange::Auto),
     ] {
         let on = n == count && (count != 2 || arrange == how || (how == Arrange::Columns && arrange == Arrange::Auto));
-        if ui.selectable_label(on, tl!(label)).clicked() {
+        if ui
+            .selectable_label(on, tl!(label))
+            .on_hover_text(tl!(
+                "Missing maps are made as copies of this one. Each view's header picks its map, its layers, its link, and 3D."
+            ))
+            .clicked()
+        {
             let _ = app.run("ui.mapViews", json!({"count": count, "arrange": how.name()}));
             ui.close();
         }
@@ -44,14 +50,6 @@ pub(crate) fn menu(ui: &mut Ui, app: &mut RustGisApp) {
     if ui.checkbox(&mut cursors, tl!("Link Cursors")).on_hover_text(tl!("Mark the pointer's place on the other views")).changed() {
         let _ = app.run("ui.linkCursors", Value::Null);
     }
-    ui.separator();
-    ui.label(
-        egui::RichText::new(tl!(
-            "Missing maps are made as copies of this one. Each view's header picks its map, its layers, its link, and 3D."
-        ))
-        .small()
-        .weak(),
-    );
 }
 
 /// The height of a view's header strip, above its map.
