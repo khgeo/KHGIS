@@ -67008,6 +67008,24 @@ fn remote_sensing_lab_commands_run_end_to_end() {
         )
         .unwrap();
     assert!(rice["riceHectares"].as_f64().is_some(), "{rice}");
+    // SPRI over fields (segments), with the levels set by hand and found from the radar.
+    let segs =
+        s.run("raster.segment", &json!({"layer": "img", "method": "felzenszwalb", "output": "segments", "name": "img_fields"})).unwrap();
+    assert!(segs["segments"].as_u64().unwrap() >= 1);
+    let four = json!({"layers": ["img", "feat", "img", "feat"], "method": "spri", "band": 1, "objects": "img_fields", "v": -15, "w": -24,
+        "dates": ["2025-06-01", "2025-06-13", "2025-06-25", "2025-07-07"], "name": "img_spri"});
+    let sp = s.run("raster.timeSeries", &four).unwrap();
+    assert_eq!(sp["v"], -15.0, "{sp}");
+    assert!(sp["fields"].as_u64().is_some(), "{sp}");
+    assert!(
+        s.run(
+            "raster.timeSeries",
+            &json!({"layers": ["img", "feat", "img", "feat"], "method": "spri", "v": -15, "w": -14.5,
+        "dates": ["2025-06-01", "2025-06-13", "2025-06-25", "2025-07-07"]})
+        )
+        .is_err(),
+        "the lines too close"
+    );
     for method in ["water", "breaks", "onset", "zscore"] {
         let out = s.run(
             "raster.timeSeries",

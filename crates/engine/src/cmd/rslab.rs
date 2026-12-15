@@ -35,10 +35,10 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layers": [rasters, a date each, 2 to 60] (the others put on the first's grid, nearest), "bands"?: [1-based] (default all of the first's; every date needs them), "metrics"?: ["median"|"mean"|"min"|"max"|"std"|"p0".."p100" (a percentile, such as "p20")] (each band's, across the dates; default ["median"]; [] for none), "indices"?: [{"name": text, "expression": band math over each date's own bands, such as "(b4 - b3) / (b4 + b3)", "metrics"?: [as metrics] (this index's own)}] (worked out at every date), "indexMetrics"?: [as metrics] (the indices' without their own; default ["median"]), "minDates"?: n (a pixel with fewer dates with a value has none; default 1), "name"?: output, "ran"?: (internal)} → one raster: a band for each metric of each band, metric by metric ("Blue_p20", "Green_p20"… then "Blue_p80"…), then each index's ("NDVI_mean"), and how many dates"#),
         C::new("raster.timeSeries", "Time-Series Applications", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.timeSeries"))
-            .inputs(temporal_inputs)
+            .inputs(timeseries_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest), "method": "rice" (Sentinel-1 VH in dB: 0 other, 1 paddy rice, 2 water all along; start of season as the day of the year; seasons; VH's low and range) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse) | "phenology" (a vegetation index: start, peak and end of season as days of the year, peak value, length, integral) | "water" (how often water: an index over the threshold, or radar dB under it when the threshold is under -1; 1 seasonal, 2 permanent) | "breaks" (each pixel's largest lasting fall from one date to the next, as forest loss: 1 loss, its year, the drop) | "onset" (the first date from which the value stays over the threshold, as land built up: 1 from the start, 2 new, its year) | "zscore" (the first layer's standard score and classes 1 much lower … 5 much higher: hot spots), "dates"?: [YYYY-MM-DD, one a layer] (rice, phenology; breaks and onset take the year from them), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "threshold"?: (rice: flooded under it, dB, default -19; flood: water under it, dB, default -16; phenology: the share of the amplitude that starts and ends the season, default 0.2; water and onset: default 0; breaks: the least fall, default 0.2), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
+            .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest; with objects, on theirs), "method": "spri" (paddy rice by the SAR-based Paddy Rice Index, Xu et al. 2023: Sentinel-1 VH in dB, short rain dips filtered out, SPRI = f(D) f(W) f(V) against the local vegetation and water levels; 0 other, 1 rice where SPRI ≥ threshold, 2 water all along; SPRI; start of season; seasons; VH's low and range) | "rice" (a simpler rule: VH under the threshold then rising by rise dB) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse) | "phenology" (a vegetation index: start, peak and end of season as days of the year, peak value, length, integral) | "water" (how often water: an index over the threshold, or radar dB under it when the threshold is under -1; 1 seasonal, 2 permanent) | "breaks" (each pixel's largest lasting fall from one date to the next, as forest loss: 1 loss, its year, the drop) | "onset" (the first date from which the value stays over the threshold, as land built up: 1 from the start, 2 new, its year) | "zscore" (the first layer's standard score and classes 1 much lower … 5 much higher: hot spots), "dates"?: [YYYY-MM-DD, one a layer] (rice, phenology; breaks and onset take the year from them), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "objects"?: raster of field (segment) numbers (spri: each field's mean series classified, no speckle), "optical"?: raster, band 1 NDVImax and band 2 NDWImax over the year (spri: the V line from vegetation, NDVImax over 0.4, and the W line from flooded fields, also NDWImax over 0.3; without, from the radar), "hilly"?: true (spri: hilly ground, the V line at the 25th percentile and the W line at the 75th; default flat, 10th and 10th), "v"?, "w"?: dB (spri: the V and W lines set by hand), "threshold"?: (spri: rice from this SPRI, default 0.6; rice: flooded under it, dB, default -19; flood: water under it, dB, default -16; phenology: the share of the amplitude that starts and ends the season, default 0.2; water and onset: default 0; breaks: the least fall, default 0.2), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
         C::new("raster.pansharpen", "Pan-sharpening", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.pansharpen"))
             .inputs(sharpen_inputs)
             .roles(&[])
@@ -187,6 +187,14 @@ fn sharpen_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::I
 
 fn topo_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     super::Inputs::named(input.map(), [raster_name(p)?, ps(p, "dem").ok_or("dem is required")?])
+}
+
+fn timeseries_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    let mut names: Vec<&str> =
+        p.get("layers").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    names.extend(ps(p, "objects"));
+    names.extend(ps(p, "optical"));
+    super::Inputs::named(input.map(), names)
 }
 
 fn temporal_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -473,10 +481,10 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    const METHODS: &str = "rice, flood, vci, tci, phenology, water, breaks, onset or zscore";
+    const METHODS: &str = "spri, rice, flood, vci, tci, phenology, water, breaks, onset or zscore";
     let method = ps(p, "method").ok_or_else(|| format!("method is required: {METHODS}"))?.to_string();
     let least = match method.as_str() {
-        "rice" => 4,
+        "rice" | "spri" => 4,
         "phenology" => 5,
         "flood" | "vci" | "tci" | "water" | "breaks" | "onset" => 2,
         "zscore" => 1,
@@ -486,12 +494,27 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
         return Err(format!("{method} takes {least} to 120 dates (rasters) in layers"));
     }
     let dates: Vec<std::sync::Arc<Raster>> = names.iter().map(|n| raster_named(s, n)).collect::<Result<_, _>>()?;
-    let first = dates[0].clone();
+    // SPRI's fields and Sentinel-2 maxima; with fields, the result is on their grid.
+    let objects = match ps(p, "objects") {
+        Some(o) if method == "spri" => Some(raster_named(s, o)?),
+        _ => None,
+    };
+    let optical = match ps(p, "optical") {
+        Some(o) if method == "spri" => {
+            let r = raster_named(s, o)?;
+            if r.band_count() < 2 {
+                return Err(format!("{} needs two bands: NDVImax and NDWImax", r.name));
+            }
+            Some(r)
+        }
+        _ => None,
+    };
+    let first = objects.clone().unwrap_or_else(|| dates[0].clone());
     first.require_coordinates()?;
     let expression = ps(p, "expression").map(str::to_string);
     let band = match (uint(p, "band"), &expression) {
         (Some(b), _) => b as usize,
-        (None, None) if method == "rice" => 2,
+        (None, None) if method == "rice" || method == "spri" => 2,
         _ => 1,
     }
     .saturating_sub(1);
@@ -514,6 +537,7 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
         "threshold",
         match method.as_str() {
             "rice" => -19.0,
+            "spri" => 0.6,
             "flood" => -16.0,
             "phenology" | "breaks" => 0.2,
             _ => 0.0,
@@ -524,7 +548,15 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
     let mut days = Vec::new();
     let mut doy = Vec::new();
     let mut labels: Vec<f64> = Vec::new();
-    if matches!(method.as_str(), "rice" | "phenology") {
+    let hilly = p.get("hilly").and_then(Value::as_bool).unwrap_or(false);
+    let level = |k: &str| -> Result<Option<f64>, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(v) => v.as_f64().filter(|x| (-40.0..=5.0).contains(x)).map(Some).ok_or_else(|| format!("{k} is dB, -40 to 5")),
+        }
+    };
+    let (v_line, w_line) = (level("v")?, level("w")?);
+    if matches!(method.as_str(), "rice" | "phenology" | "spri") {
         let list =
             p.get("dates").and_then(Value::as_array).ok_or_else(|| format!("{method} needs dates: one YYYY-MM-DD for each layer"))?;
         if list.len() != dates.len() {
@@ -573,6 +605,25 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
         }
         let ha = rslab::pixel_hectares(&first);
         let (data, names, classes, extra): (Vec<Vec<f32>>, Vec<&str>, Vec<&str>, Value) = match method.as_str() {
+            "spri" => {
+                let fields = match &objects {
+                    Some(o) => Some(band_of(o, 0)?),
+                    None => None,
+                };
+                let maxima = match &optical {
+                    Some(o) => Some((band_of(o, 0)?, band_of(o, 1)?)),
+                    None => None,
+                };
+                let levels = rsapps::SpriLevels { objects: fields, optical: maxima, hilly, v: v_line, w: w_line };
+                let r = rsapps::spri(&series, &days, &doy, first.width as usize, first.height as usize, &levels, threshold)?;
+                (
+                    vec![r.class, r.index, r.sos, r.seasons, r.low, r.range],
+                    vec!["Rice (1) / water (2)", "SPRI", "Start of season (day of year)", "Seasons", "VH low (dB)", "VH range (dB)"],
+                    vec!["Other", "Paddy rice", "Water"],
+                    json!({"riceHectares": r.rice as f64 * ha, "waterHectares": r.water as f64 * ha, "dates": dates.len(), "v": r.v, "w": r.w,
+                        "fields": if objects.is_some() { json!(r.units) } else { Value::Null }}),
+                )
+            }
             "rice" => {
                 let r = rsapps::rice(&series, &days, &doy, n, threshold, rise, gap)?;
                 (

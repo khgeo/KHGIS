@@ -4287,3 +4287,16 @@ InSAR hot spots	ចំណុចក្ដៅ InSAR
 Mean {m}, standard deviation {s} (the layer's units).	មធ្យម {m} គម្លាតគំរូ {s} (ឯកតានៃស្រទាប់)។
 band	ប៊ែន
 Orbit	បង្វិល
+Radar sees through the monsoon's clouds. A paddy is flooded at transplanting (VH backscatter drops), then the rice grows (it rises). SPRI (Xu et al. 2023) scores each field 0 to 1 by how deep the flooding goes (near water), how high the crop rises (near vegetation) and how far, against the area's own levels; short rain dips are filtered out.	រ៉ាដាមើលឃើញកាត់ពពករដូវវស្សា។ ស្រែត្រូវបញ្ចូលទឹកពេលស្ទូង (ការចាំងផ្លាត VH ធ្លាក់ចុះ) រួចស្រូវដុះឡើង (វាកើនឡើង)។ SPRI (Xu et al. 2023) ដាក់ពិន្ទុស្រែនីមួយៗពី ០ ដល់ ១ តាមជម្រៅនៃការលិចទឹក (ជិតទឹក) កម្ពស់ដែលដំណាំឡើង (ជិតរុក្ខជាតិ) និងចម្ងាយ ធៀបនឹងកម្រិតផ្ទាល់របស់តំបន់ ហើយការធ្លាក់ខ្លីៗដោយភ្លៀងត្រូវច្រោះចេញ។
+SPRI (recommended)	SPRI (ណែនាំ)
+Simple rule	ច្បាប់សាមញ្ញ
+Rice from SPRI	ស្រូវពី SPRI
+0.5 to 0.7 balances the errors: higher, fewer fields wrongly called rice; lower, fewer rice fields missed	០,៥ ដល់ ០,៧ ធ្វើឱ្យកំហុសមានតុល្យភាព៖ ខ្ពស់ជាង ស្រែតិចជាងដែលហៅខុសថាស្រូវ ទាបជាង ស្រែស្រូវតិចជាងដែលខកខាន
+Fields and levels from Sentinel-2 (a few clear dates)	ស្រែ និងកម្រិតពី Sentinel-2 (កាលបរិច្ឆេទច្បាស់ពីរបី)
+Field objects segmented from Sentinel-2, each classified as a whole (no speckle), and the vegetation and water levels from its NDVImax and NDWImax; without, each pixel with its neighbours, and the levels from the radar	វត្ថុស្រែបែងចែកពី Sentinel-2 នីមួយៗចាត់ថ្នាក់ទាំងមូល (គ្មានស្នាមអុចៗ) និងកម្រិតរុក្ខជាតិ និងទឹកពី NDVImax និង NDWImax របស់វា បើគ្មាន ភីកសែលនីមួយៗជាមួយអ្នកជិតខាង និងកម្រិតពីរ៉ាដា
+Hilly ground	ដីភ្នំ
+In hills, lakes are deeper than flooded paddies: the water level is taken higher (75th percentile)	នៅតំបន់ភ្នំ បឹងជ្រៅជាងស្រែលិចទឹក៖ កម្រិតទឹកត្រូវយកខ្ពស់ជាង (ភាគរយទី ៧៥)
+V line {v} dB, W line {w} dB	ខ្សែ V {v} dB ខ្សែ W {w} dB
+, {n} fields	 {n} ស្រែ
+Band 2 is SPRI (0 to 1), band 3 the start of season (day of the year), band 4 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.	ប៊ែន ២ ជា SPRI (០ ដល់ ១) ប៊ែន ៣ ជាពេលចាប់ផ្ដើមរដូវ (ថ្ងៃនៃឆ្នាំ) ប៊ែន ៤ ជាចំនួនរដូវក្នុងមួយឆ្នាំ។ ពិនិត្យផែនទីជាមួយអ្វីដែលអ្នកដឹង រួចប៉ាន់ស្មានផ្ទៃជាមួយចន្លោះទំនុកចិត្តក្នុងកាត ៤។
+No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels from the radar.	គ្មានកាលបរិច្ឆេទ Sentinel-2 ច្បាស់ក្នុងឆ្នាំនោះ៖ ស្រូវត្រូវធ្វើផែនទីតាមភីកសែលនីមួយៗ កម្រិតពីរ៉ាដា។

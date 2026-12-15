@@ -32,6 +32,11 @@ pub struct Apps {
     pub rice_cell: f64,
     pub rice_flood: f64,
     pub rice_rise: f64,
+    /// SPRI (Xu et al. 2023), else the simple rule; Sentinel-2's fields and levels; hilly ground.
+    pub rice_spri: bool,
+    pub rice_s2: bool,
+    pub rice_hilly: bool,
+    pub rice_threshold: f64,
     pub fb_image: String,
     pub fb_method: &'static str,
     pub fb_size: f64,
@@ -86,6 +91,10 @@ impl Default for Apps {
             rice_cell: 20.0,
             rice_flood: -19.0,
             rice_rise: 5.0,
+            rice_spri: true,
+            rice_s2: true,
+            rice_hilly: false,
+            rice_threshold: 0.6,
             fb_image: String::new(),
             fb_method: "watershed",
             fb_size: 6.0,
@@ -226,7 +235,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
 fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
     note(
         ui,
-        "Radar sees through the monsoon's clouds. A paddy is flooded at transplanting (VH backscatter drops), then the rice grows (it rises): each pixel's VH through the year gives rice or not, the start of season and how many crops a year.",
+        "Radar sees through the monsoon's clouds. A paddy is flooded at transplanting (VH backscatter drops), then the rice grows (it rises). SPRI (Xu et al. 2023) scores each field 0 to 1 by how deep the flooding goes (near water), how high the crop rises (near vegetation) and how far, against the area's own levels; short rain dips are filtered out.",
     );
     let a = &mut app.ui.rslab.apps;
     egui::Grid::new("rsapps_rice").num_columns(2).show(ui, |ui| {
@@ -240,16 +249,41 @@ fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
         ui.label(tl!("Pixel size"));
         ui.add(egui::DragValue::new(&mut a.rice_cell).range(10.0..=100.0).speed(0.5).suffix(" m"));
         ui.end_row();
-        ui.label(tl!("Flooded under"));
-        ui.add(egui::DragValue::new(&mut a.rice_flood).range(-30.0..=-10.0).speed(0.1).suffix(" dB"));
+        ui.label(tl!("Method"));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut a.rice_spri, true, tl!("SPRI (recommended)"));
+            ui.selectable_value(&mut a.rice_spri, false, tl!("Simple rule"));
+        });
         ui.end_row();
-        ui.label(tl!("Rise after"));
-        ui.add(egui::DragValue::new(&mut a.rice_rise).range(1.0..=15.0).speed(0.1).suffix(" dB"));
-        ui.end_row();
+        if a.rice_spri {
+            ui.label(tl!("Rice from SPRI"));
+            ui.add(egui::DragValue::new(&mut a.rice_threshold).range(0.3..=0.9).speed(0.01).fixed_decimals(2)).on_hover_text(tl!(
+                "0.5 to 0.7 balances the errors: higher, fewer fields wrongly called rice; lower, fewer rice fields missed"
+            ));
+            ui.end_row();
+        } else {
+            ui.label(tl!("Flooded under"));
+            ui.add(egui::DragValue::new(&mut a.rice_flood).range(-30.0..=-10.0).speed(0.1).suffix(" dB"));
+            ui.end_row();
+            ui.label(tl!("Rise after"));
+            ui.add(egui::DragValue::new(&mut a.rice_rise).range(1.0..=15.0).speed(0.1).suffix(" dB"));
+            ui.end_row();
+        }
     });
+    if a.rice_spri {
+        ui.checkbox(&mut a.rice_s2, tl!("Fields and levels from Sentinel-2 (a few clear dates)"))
+            .on_hover_text(tl!("Field objects segmented from Sentinel-2, each classified as a whole (no speckle), and the vegetation and water levels from its NDVImax and NDWImax; without, each pixel with its neighbours, and the levels from the radar"));
+        ui.checkbox(&mut a.rice_hilly, tl!("Hilly ground"))
+            .on_hover_text(tl!("In hills, lakes are deeper than flooded paddies: the water level is taken higher (75th percentile)"));
+    }
     if ui.add_enabled(free, egui::Button::new(tl!("Map Paddy Rice"))).clicked() {
-        let y = app.ui.rslab.apps.rice_year.round() as i64;
-        start(app, Job::Rice, vec![(0, Dataset::Sentinel1, format!("{y}-01-01"), format!("{y}-12-31"))]);
+        let a = &app.ui.rslab.apps;
+        let y = a.rice_year.round() as i64;
+        let mut wanted = vec![(0, Dataset::Sentinel1, format!("{y}-01-01"), format!("{y}-12-31"))];
+        if a.rice_spri && a.rice_s2 {
+            wanted.push((1, Dataset::Sentinel2, format!("{y}-01-01"), format!("{y}-12-31")));
+        }
+        start(app, Job::Rice, wanted);
     }
     if let Some(v) = crate::rslab::result(app, "rice") {
         let text = crate::i18n::fmt(
@@ -261,9 +295,16 @@ fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
             ],
         );
         ui.label(egui::RichText::new(text).strong());
+        if let (Some(vl), Some(wl)) = (v["v"].as_f64(), v["w"].as_f64()) {
+            let mut lines = crate::i18n::fmt("V line {v} dB, W line {w} dB", &[("v", &format!("{vl:.1}")), ("w", &format!("{wl:.1}"))]);
+            if let Some(f) = v["fields"].as_u64() {
+                lines.push_str(&crate::i18n::fmt(", {n} fields", &[("n", &f.to_string())]));
+            }
+            ui.label(egui::RichText::new(lines).weak());
+        }
         note(
             ui,
-            "Band 2 is the start of season (day of the year), band 3 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.",
+            "Band 2 is SPRI (0 to 1), band 3 the start of season (day of the year), band 4 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.",
         );
     }
 }
@@ -299,6 +340,7 @@ fn unique(app: &RustGisApp, base: &str, taken: &mut Vec<String>) -> String {
 fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
     let a = &app.ui.rslab.apps;
     let (n, cell, flood, rise, year) = (a.rice_dates.round() as usize, a.rice_cell, a.rice_flood, a.rice_rise, a.rice_year.round() as i64);
+    let (spri, hilly, threshold) = (a.rice_spri, a.rice_hilly, a.rice_threshold);
     let scenes = found.iter().find(|f| f.0 == 0).map(|f| f.1.clone()).unwrap_or_default();
     let chosen = spread(&scenes, n);
     if chosen.len() < 8 {
@@ -321,14 +363,58 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
         layers.push(name);
         dates.push(scene.date.get(..10).unwrap_or(&scene.date).to_string());
     }
+    let mut temporary = layers.clone();
     let out = unique(app, &format!("Rice_{year}"), &mut taken);
-    steps.push(kept(
-        "raster.timeSeries",
-        json!({"layers": layers, "method": "rice", "dates": dates, "band": 2, "threshold": flood, "rise": rise, "name": out}),
-        &out,
-        "rice",
-    ));
-    steps.push(step("layer.remove", json!({"layer": layers})));
+    let p = if spri {
+        let mut p =
+            json!({"layers": layers, "method": "spri", "dates": dates, "band": 2, "threshold": threshold, "hilly": hilly, "name": out});
+        // Sentinel-2: a few clear dates through the year, their median for the fields and their
+        // NDVI and NDWI maxima for the levels.
+        let optical = found.iter().find(|f| f.0 == 1).map(|f| f.1.clone()).unwrap_or_default();
+        let clear: Vec<Scene> = optical.into_iter().filter(|s| s.cloud <= 20.0).collect();
+        let s2_cell = app.ui.rslab.cell.max(Dataset::Sentinel2.cell());
+        match singles(app, &clear, Dataset::Sentinel2, 6, s2_cell, &format!("lee_s2_{year}"), &mut taken) {
+            Ok((s2, mut s2_steps, _)) if !s2.is_empty() => {
+                steps.append(&mut s2_steps);
+                temporary.extend(s2.iter().cloned());
+                let median = unique(app, &format!("lee_s2_{year}_median"), &mut taken);
+                let maxima = unique(app, &format!("lee_s2_{year}_maxima"), &mut taken);
+                let fields = unique(app, &format!("Fields_{year}"), &mut taken);
+                // One date: its own bands; several: their median.
+                let mut layers = s2.clone();
+                if layers.len() == 1 {
+                    layers.push(s2[0].clone());
+                }
+                steps.push(makes("raster.temporal", json!({"layers": layers, "metrics": ["median"], "name": median}), &median));
+                steps.push(makes(
+                    "raster.temporal",
+                    json!({"layers": layers, "metrics": [], "indices": [{"name": "NDVImax", "expression": "(b4 - b3) / (b4 + b3)", "metrics": ["max"]},
+                        {"name": "NDWImax", "expression": "(b2 - b4) / (b2 + b4)", "metrics": ["max"]}], "name": maxima}),
+                    &maxima,
+                ));
+                // Field objects: the watershed of the median's edges (as Canny + watershed in the paper).
+                steps.push(makes(
+                    "raster.segment",
+                    json!({"layer": median, "method": "watershed", "size": 5, "output": "segments", "name": fields}),
+                    &fields,
+                ));
+                temporary.extend([median, maxima.clone(), fields.clone()]);
+                p["objects"] = json!(fields);
+                p["optical"] = json!(maxima);
+            }
+            Ok(_) => say(
+                app,
+                false,
+                tl!("No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels from the radar.").to_string(),
+            ),
+            Err(e) => return say(app, false, e),
+        }
+        p
+    } else {
+        json!({"layers": layers, "method": "rice", "dates": dates, "band": 2, "threshold": flood, "rise": rise, "name": out})
+    };
+    steps.push(kept("raster.timeSeries", p, &out, "rice"));
+    steps.push(step("layer.remove", json!({"layer": temporary})));
     steps.push(step(
         "raster.classNames",
         json!({"layer": out, "names": {"0": "Other", "1": "Paddy rice", "2": "Water"}, "colors": {"0": "#e9e5d9", "1": "#3fa34d", "2": "#2b6cd6"}}),
@@ -1546,7 +1632,9 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             continue;
         };
         let (k, _) = app.ui.rslab.apps.search.remove(i);
-        match r.and_then(|b| crate::rslab::scenes(ds, &b)) {
+        // Rice's second search is Sentinel-2's.
+        let d = if job == Job::Rice && k == 1 { Dataset::Sentinel2 } else { ds };
+        match r.and_then(|b| crate::rslab::scenes(d, &b)) {
             Ok(s) => app.ui.rslab.apps.found.push((k, s)),
             Err(e) => say(app, false, e),
         }

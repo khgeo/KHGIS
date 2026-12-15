@@ -13,6 +13,8 @@
 
 #![expect(clippy::needless_range_loop, reason = "dates and pixels read by index across several series")]
 
+use std::collections::HashMap;
+
 use crate::rasterops::NODATA;
 
 fn valued(v: f32) -> bool {
@@ -145,6 +147,309 @@ pub fn rice(series: &[Vec<f32>], days: &[f64], doy: &[f64], n: usize, flood: f64
             out.rice += 1;
         } else {
             out.class[i] = 0.0;
+        }
+    }
+    Ok(out)
+}
+
+/// Removes short drops from a backscatter series (`t` days, `v` dB): a dip of at least
+/// `recover` dB that is back to within 1 dB of the level before it in under `max_days` is rain or
+/// a wet day, not a flooded field, and is put back in a line between its sides (Xu et al. 2023,
+/// after Asilo et al. 2014).
+pub fn rain_filter(t: &[f64], v: &mut [f64], recover: f64, max_days: f64) {
+    let n = v.len().min(t.len());
+    for _ in 0..4 {
+        let mut changed = false;
+        for k in 1..n.saturating_sub(1) {
+            if v[k] > v[k - 1] || v[k] > v[k + 1] {
+                continue;
+            }
+            let left = (0..k).rev().find(|j| v[*j] >= v[k] + recover);
+            let right = left.and_then(|a| (k + 1..n).find(|j| v[*j] >= v[a] - 1.0));
+            if let (Some(a), Some(b)) = (left, right)
+                && t[b] - t[a] < max_days
+            {
+                for j in a + 1..b {
+                    v[j] = v[a] + (v[b] - v[a]) * (t[j] - t[a]) / (t[b] - t[a]).max(1e-9);
+                }
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// `values`' `p`-th percentile (0–100), nearest rank, or `None` when empty.
+fn pct(values: &mut [f64], p: f64) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_unstable_by(f64::total_cmp);
+    let i = ((p / 100.0) * (values.len() - 1) as f64).round() as usize;
+    values.get(i.min(values.len() - 1)).copied()
+}
+
+/// One field's (or pixel's) SPRI from its filtered series: the best of its growth periods, each a
+/// local low `p1` and the highest point `p2` within 120 days after it, and the days (of the year)
+/// of each period scoring `threshold` or more, at least 60 days apart.
+fn spri_of(t: &[f64], doy: &[f64], v: &[f64], vl: f64, wl: f64, threshold: f64) -> (f64, f64, usize) {
+    let depth = (vl - wl).max(1e-6);
+    let (mut best, mut best_doy) = (0.0f64, f64::NAN);
+    let mut seasons: Vec<(f64, f64)> = Vec::new();
+    for k in 0..v.len() {
+        let low = (k == 0 || v[k] <= v[k - 1]) && (k + 1 == v.len() || v[k] <= v[k + 1]);
+        if !low {
+            continue;
+        }
+        let Some(p2) = (k + 1..v.len()).take_while(|j| t[*j] - t[k] <= 120.0).map(|j| v[j]).reduce(f64::max) else { continue };
+        let p1 = v[k];
+        let d = p2 - p1;
+        let fd = 1.0 / (1.0 + (depth / 2.0 - d).exp());
+        let w = ((p1 - wl) / depth).clamp(0.0, 1.0);
+        let vv = ((vl - p2) / depth).clamp(0.0, 1.0);
+        let s = fd * (1.0 - w * w) * (1.0 - vv * vv);
+        if s > best {
+            best = s;
+            best_doy = doy[k];
+        }
+        if s >= threshold {
+            match seasons.last_mut() {
+                Some(last) if t[k] - last.0 < 60.0 => {
+                    if s > last.1 {
+                        *last = (t[k], s);
+                    }
+                }
+                _ => seasons.push((t[k], s)),
+            }
+        }
+    }
+    (best, best_doy, seasons.len())
+}
+
+/// Paddy rice by the SAR-based Paddy Rice Index (Xu et al. 2023, *A robust index to extract paddy
+/// fields in cloudy regions from SAR time series*, Remote Sensing of Environment 285, 113374):
+/// SPRI = f(D) f(W) f(V), how far VH rises after its low (against the local vegetation and water
+/// levels `v` and `w`), how close the low comes to water, and the high to vegetation.
+pub struct Spri {
+    /// 0 other, 1 rice (SPRI ≥ the threshold), 2 water all along.
+    pub class: Vec<f32>,
+    pub index: Vec<f32>,
+    pub sos: Vec<f32>,
+    pub seasons: Vec<f32>,
+    pub low: Vec<f32>,
+    pub range: Vec<f32>,
+    pub rice: usize,
+    pub water: usize,
+    pub v: f64,
+    pub w: f64,
+    pub units: usize,
+}
+
+/// The local levels and how they were found.
+pub struct SpriLevels {
+    /// Each pixel's segment (field) number, `NODATA` outside: each field's mean series (in power,
+    /// not dB) is classified, which takes the speckle away. Without, each pixel's series is the
+    /// mean over its 3 × 3 neighbours.
+    pub objects: Option<Vec<f32>>,
+    /// Each pixel's NDVImax and NDWImax over the year (Sentinel-2): v from vegetation (NDVImax over
+    /// 0.4), w from flooded fields (NDVImax over 0.4 and NDWImax over 0.3).
+    pub optical: Option<(Vec<f32>, Vec<f32>)>,
+    /// Hilly ground: v at the 25th percentile and w at the 75th (deep water in hills is darker
+    /// than a flooded paddy); flat: both at the 10th.
+    pub hilly: bool,
+    pub v: Option<f64>,
+    pub w: Option<f64>,
+}
+
+pub fn spri(
+    series: &[Vec<f32>],
+    days: &[f64],
+    doy: &[f64],
+    width: usize,
+    height: usize,
+    levels: &SpriLevels,
+    threshold: f64,
+) -> Result<Spri, String> {
+    let t = series.len();
+    let n = width * height;
+    if t < 4 || days.len() != t || doy.len() != t {
+        return Err("SPRI needs at least 4 dates, each with its date".into());
+    }
+    if series.iter().any(|s| s.len() != n) {
+        return Err("every date needs the same grid".into());
+    }
+    // The units classified: fields (objects), or pixels.
+    let power = |x: f32| 10f64.powf(f64::from(x) / 10.0);
+    let (unit_of, units): (Vec<usize>, usize) = match &levels.objects {
+        Some(o) => {
+            let mut ids: HashMap<u32, usize> = HashMap::new();
+            let mut map = vec![usize::MAX; n];
+            for (i, v) in o.iter().enumerate().take(n) {
+                if valued(*v) {
+                    let next = ids.len();
+                    map[i] = *ids.entry(v.to_bits()).or_insert(next);
+                }
+            }
+            let count = ids.len();
+            (map, count)
+        }
+        None => ((0..n).collect(), n),
+    };
+    if units == 0 {
+        return Err("no fields (objects) over the dates".into());
+    }
+    // Each unit's series in dB, NaN where a date has none.
+    let mut sum = vec![0.0f64; units * t];
+    let mut cnt = vec![0u32; units * t];
+    for (k, d) in series.iter().enumerate() {
+        crate::control::check()?;
+        let src: Vec<f32> = if levels.objects.is_none() {
+            // Against speckle: the mean power over 3 × 3.
+            let lin: Vec<f32> = d.iter().map(|x| if valued(*x) { power(*x) as f32 } else { NODATA }).collect();
+            box_mean(&lin, width, height, 1)
+        } else {
+            d.iter().map(|x| if valued(*x) { power(*x) as f32 } else { NODATA }).collect()
+        };
+        for (i, x) in src.iter().enumerate() {
+            let u = unit_of[i];
+            if u != usize::MAX && valued(*x) {
+                sum[u * t + k] += f64::from(*x);
+                cnt[u * t + k] += 1;
+            }
+        }
+    }
+    // The units' filtered series, their lows and highs.
+    let mut ut: Vec<Vec<(f64, f64, f64)>> = Vec::with_capacity(units);
+    let (mut lo, mut hi) = (vec![f64::NAN; units], vec![f64::NAN; units]);
+    for u in 0..units {
+        if u.is_multiple_of(1 << 14) {
+            crate::control::check()?;
+        }
+        let pts: Vec<(f64, f64, f64)> = (0..t)
+            .filter(|k| cnt[u * t + k] > 0)
+            .map(|k| (days[k], doy[k], 10.0 * (sum[u * t + k] / f64::from(cnt[u * t + k])).max(1e-12).log10()))
+            .collect();
+        let tt: Vec<f64> = pts.iter().map(|p| p.0).collect();
+        let mut vv: Vec<f64> = pts.iter().map(|p| p.2).collect();
+        rain_filter(&tt, &mut vv, 3.0, 40.0);
+        if let (Some(a), Some(b)) = (vv.iter().copied().reduce(f64::min), vv.iter().copied().reduce(f64::max)) {
+            lo[u] = a;
+            hi[u] = b;
+        }
+        ut.push(pts.iter().zip(&vv).map(|(p, x)| (p.0, p.1, *x)).collect());
+    }
+    drop(sum);
+    drop(cnt);
+    // The local vegetation (v) and water (w) levels.
+    let (pv, pw) = if levels.hilly { (25.0, 75.0) } else { (10.0, 10.0) };
+    let (mut veg, mut wet) = (Vec::new(), Vec::new());
+    if let Some((ndvi, ndwi)) = &levels.optical {
+        let mut s = vec![(0.0f64, 0.0f64, 0u32); units];
+        for i in 0..n {
+            let u = unit_of[i];
+            if let (true, Some(a), Some(b)) =
+                (u != usize::MAX, ndvi.get(i).copied().filter(|x| valued(*x)), ndwi.get(i).copied().filter(|x| valued(*x)))
+            {
+                s[u] = (s[u].0 + f64::from(a), s[u].1 + f64::from(b), s[u].2 + 1);
+            }
+        }
+        for u in 0..units {
+            if s[u].2 == 0 || hi[u].is_nan() {
+                continue;
+            }
+            let (nd, nw) = (s[u].0 / f64::from(s[u].2), s[u].1 / f64::from(s[u].2));
+            if nd > 0.4 {
+                veg.push(hi[u]);
+                if nw > 0.3 {
+                    wet.push(lo[u]);
+                }
+            }
+        }
+    }
+    if veg.len() < 10 {
+        // From the radar alone: vegetation as the units that are ever over -20 dB.
+        veg = (0..units).filter(|u| hi[*u] > -20.0).map(|u| hi[u]).collect();
+    }
+    let v = match levels.v {
+        Some(x) => x,
+        None => pct(&mut veg, pv).ok_or("no vegetation found to set the V line: give v")?,
+    };
+    if wet.len() < 10 {
+        // Flooded fields from the radar alone: the lows of units that also reach the V line's
+        // neighbourhood (vegetated at some time: not lakes).
+        wet = (0..units).filter(|u| hi[*u] > v - 3.0 && lo[*u].is_finite()).map(|u| lo[u]).collect();
+        wet.retain(|x| *x < v - 3.0);
+    }
+    let w = match levels.w {
+        Some(x) => x,
+        None => pct(&mut wet, if levels.hilly { 50.0 } else { pw }).ok_or("no flooded fields found to set the W line: give w")?,
+    };
+    if v - w < 2.0 {
+        return Err(format!("the V line ({v:.1} dB) and the W line ({w:.1} dB) are too close: give v and w"));
+    }
+    // Each unit's index.
+    let mut per = vec![(NODATA, NODATA, NODATA, NODATA, NODATA, NODATA); units];
+    let (mut rice_units, mut water_units) = (vec![false; units], vec![false; units]);
+    for u in 0..units {
+        if u.is_multiple_of(1 << 14) {
+            crate::control::check()?;
+        }
+        let pts = &ut[u];
+        if pts.len() < 4 {
+            continue;
+        }
+        let tt: Vec<f64> = pts.iter().map(|p| p.0).collect();
+        let dd: Vec<f64> = pts.iter().map(|p| p.1).collect();
+        let vv: Vec<f64> = pts.iter().map(|p| p.2).collect();
+        let under = vv.iter().filter(|x| **x < (v + w) / 2.0).count();
+        if under * 10 >= vv.len() * 7 {
+            water_units[u] = true;
+            per[u] = (2.0, 0.0, NODATA, 0.0, lo[u] as f32, (hi[u] - lo[u]) as f32);
+            continue;
+        }
+        let (s, day, seasons) = spri_of(&tt, &dd, &vv, v, w, threshold);
+        let rice = s >= threshold;
+        rice_units[u] = rice;
+        per[u] = (
+            if rice { 1.0 } else { 0.0 },
+            s as f32,
+            if rice && day.is_finite() { day as f32 } else { NODATA },
+            seasons as f32,
+            lo[u] as f32,
+            (hi[u] - lo[u]) as f32,
+        );
+    }
+    let mut out = Spri {
+        class: vec![NODATA; n],
+        index: vec![NODATA; n],
+        sos: vec![NODATA; n],
+        seasons: vec![NODATA; n],
+        low: vec![NODATA; n],
+        range: vec![NODATA; n],
+        rice: 0,
+        water: 0,
+        v,
+        w,
+        units,
+    };
+    for i in 0..n {
+        let u = unit_of[i];
+        if u == usize::MAX || per[u].0 == NODATA {
+            continue;
+        }
+        let p = per[u];
+        out.class[i] = p.0;
+        out.index[i] = p.1;
+        out.sos[i] = p.2;
+        out.seasons[i] = p.3;
+        out.low[i] = p.4;
+        out.range[i] = p.5;
+        if rice_units[u] {
+            out.rice += 1;
+        } else if water_units[u] {
+            out.water += 1;
         }
     }
     Ok(out)
@@ -774,5 +1079,66 @@ mod tests {
         let (out, c) = topo_correct(&[lit], &dem, w, h, 10.0, 90.0, 30.0, true).unwrap();
         assert!(out[0][55] < 0.3, "a lit slope is made darker: {}", out[0][55]);
         assert_eq!(c.len(), 1);
+    }
+
+    #[test]
+    fn rain_dips_go_and_floods_stay() {
+        let t: Vec<f64> = (0..10).map(|k| 12.0 * k as f64).collect();
+        // A one-date dip (rain), then a flooded field recovering over 60 days.
+        let mut v = vec![-14.0, -22.0, -14.0, -14.0, -24.0, -23.0, -21.0, -18.0, -15.0, -14.0];
+        rain_filter(&t, &mut v, 3.0, 40.0);
+        assert!((v[1] + 14.0).abs() < 1e-9, "the rain dip filled: {}", v[1]);
+        assert_eq!(v[4], -24.0, "the flood kept");
+    }
+
+    #[test]
+    fn spri_tells_rice_from_other_crops_water_and_rain() {
+        let t = 30;
+        let days: Vec<f64> = (0..t).map(|k| 20_089.0 + 12.0 * k as f64).collect();
+        let doy: Vec<f64> = (0..t).map(|k| 1.0 + 12.0 * k as f64).collect();
+        let rice = |k: usize| -> f32 {
+            match k {
+                0..=13 => -17.0,
+                14 => -24.0,
+                15 => -23.0,
+                16 => -20.0,
+                17 => -17.0,
+                18 => -15.0,
+                _ => -14.0,
+            }
+        };
+        let other = |k: usize| -> f32 { if (10..16).contains(&k) { -16.0 } else { -12.5 } };
+        let rain = |k: usize| -> f32 { if k == 8 { -22.0 } else { -14.0 } };
+        // Four pixels in a row of 4 × 1, each its own object.
+        let series: Vec<Vec<f32>> = (0..t).map(|k| vec![rice(k), other(k), -26.0, rain(k)]).collect();
+        let levels = SpriLevels { objects: Some(vec![1.0, 2.0, 3.0, 4.0]), optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0) };
+        let r = spri(&series, &days, &doy, 4, 1, &levels, 0.6).unwrap();
+        assert_eq!(r.class, [1.0, 0.0, 2.0, 0.0], "{:?}", r.index);
+        assert!(r.index[0] > 0.9 && r.index[1] < 0.3 && r.index[3] < 0.3, "{:?}", r.index);
+        assert_eq!(r.sos[0], 169.0);
+        assert_eq!(r.seasons[0], 1.0);
+        // The levels found from the radar alone, each pixel its own field.
+        let auto = SpriLevels { objects: Some((1..=60).map(|i| i as f32).collect()), optical: None, hilly: false, v: None, w: None };
+        let wide: Vec<Vec<f32>> = (0..t)
+            .map(|k| {
+                (0..60)
+                    .map(|i| {
+                        if i % 3 == 0 {
+                            rice(k)
+                        } else if i % 3 == 1 {
+                            other(k)
+                        } else {
+                            rain(k)
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let a = spri(&wide, &days, &doy, 60, 1, &auto, 0.6).unwrap();
+        assert!((a.v + 14.0).abs() < 0.01 && (a.w + 24.0).abs() < 0.01, "{} {}", a.v, a.w);
+        assert_eq!(a.rice, 20);
+        // Pixels without fields: smoothed over their neighbours, still classified.
+        let px = SpriLevels { objects: None, optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0) };
+        assert!(spri(&wide, &days, &doy, 60, 1, &px, 0.6).is_ok());
     }
 }

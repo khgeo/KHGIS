@@ -582,7 +582,7 @@ raster.stretch layer? type low? high? n? min? max? like?
 raster.symbology layer? type band? ramp? invert? classes? method? azimuth? altitude? zFactor? shadow? sky? fill? ambient? balanced? shadowSoftness? aerial? terrain? flats? rock? grey? neutral?
 raster.temporal layers bands? metrics? indices? indexMetrics? minDates? name? ran?
 raster.texture layer band? window? measures? name? ran?
-raster.timeSeries layers method dates? band? expression? threshold? rise? gap? name? ran?
+raster.timeSeries layers method dates? band? expression? objects? optical? hilly? v? w? threshold? rise? gap? name? ran?
 raster.toPolygons layer minPixels? segments? image? name?
 raster.topoCorrect layer dem sunAzimuth sunElevation method? bands? name? ran?
 raster.uniqueValues layer? values
