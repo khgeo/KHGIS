@@ -2612,8 +2612,19 @@ fn combine(app: &mut RustGisApp, made: &[bool; 4]) {
         return;
     }
     let out = fresh(app, "lee_combined");
+    // Drawn in the first image's colours: its bands come first, in their order (1-based here).
+    let [red, green, blue] = app
+        .session
+        .map()
+        .layer_by_name(first)
+        .and_then(|l| match l.raster.as_ref()?.style.renderer {
+            rustgis_engine::map::RasterRenderer::Rgb { red, green, blue } => Some([red + 1, green + 1, blue + 1]),
+            _ => None,
+        })
+        .unwrap_or([3, 2, 1]);
     let steps = vec![
         makes("raster.process", json!({"layer": first, "operation": "stack", "layers": rest, "name": out}), &out),
+        step("raster.bands", json!({"layer": out, "red": red, "green": green, "blue": blue})),
         step("raster.stretch", json!({"layer": out, "type": "percentClip", "low": 2, "high": 2})),
     ];
     let n: usize = layers.iter().map(|l| band_count(app, l)).sum();
