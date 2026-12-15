@@ -121,6 +121,7 @@ mod qgisui;
 mod radial;
 #[cfg(not(target_arch = "wasm32"))]
 mod readjob;
+mod rsapps;
 mod rsclasses;
 mod rslab;
 mod rstemporal;
@@ -4844,9 +4845,9 @@ impl RustGisApp {
             "ui.pane.directions" => toggle_right(&mut self.ui, RightPane::Directions),
             "ui.pane.webData" => toggle_right(&mut self.ui, RightPane::WebData),
             "ui.pane.bookmarks" => toggle_right(&mut self.ui, RightPane::Bookmarks),
-            // With "step" (0 Data … 5 Map), the lab opened on that tab.
+            // With "step" (0 Data … 5 Map, 6 Applications), the lab opened on that tab.
             "ui.pane.rslab" if p.get("step").is_some() => {
-                self.ui.rslab.step = p["step"].as_u64().unwrap_or(0).min(5) as usize;
+                self.ui.rslab.step = p["step"].as_u64().unwrap_or(0).min(6) as usize;
                 self.ui.open_right(RightPane::RsLab);
             }
             "ui.pane.rslab" => toggle_right(&mut self.ui, RightPane::RsLab),

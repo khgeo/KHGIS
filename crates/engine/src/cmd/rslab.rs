@@ -34,6 +34,11 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layers": [rasters, a date each, 2 to 60] (the others put on the first's grid, nearest), "bands"?: [1-based] (default all of the first's; every date needs them), "metrics"?: ["median"|"mean"|"min"|"max"|"std"|"p0".."p100" (a percentile, such as "p20")] (each band's, across the dates; default ["median"]; [] for none), "indices"?: [{"name": text, "expression": band math over each date's own bands, such as "(b4 - b3) / (b4 + b3)", "metrics"?: [as metrics] (this index's own)}] (worked out at every date), "indexMetrics"?: [as metrics] (the indices' without their own; default ["median"]), "minDates"?: n (a pixel with fewer dates with a value has none; default 1), "name"?: output, "ran"?: (internal)} → one raster: a band for each metric of each band, metric by metric ("Blue_p20", "Green_p20"… then "Blue_p80"…), then each index's ("NDVI_mean"), and how many dates"#),
+        C::new("raster.timeSeries", "Time-Series Applications", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.timeSeries"))
+            .inputs(temporal_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest), "method": "rice" (Sentinel-1 VH in dB: 0 other, 1 paddy rice, 2 water all along; start of season as the day of the year; seasons; VH's low and range) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse), "dates"?: [YYYY-MM-DD, one a layer] (rice), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "threshold"?: dB (rice: flooded under it, default -19; flood: water under it, default -16), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
         C::new("raster.unmix", "Spectral Unmixing", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.unmix"))
             .inputs(unmix_inputs)
             .roles(&[])
@@ -89,7 +94,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .inputs(polygons_inputs)
-            .params(r#"{"layer": class raster, "minPixels"?: n (smaller regions left out; default 1), "segments"?: true (a raster of segment numbers, as raster.segment makes: any number of values, each region a polygon), "image"?: raster on its grid (each polygon given its mean of every band, as fields), "name"?: output layer} → a polygon layer: value, class, hectares (and the image's band means)"#),
+            .params(r#"{"layer": class raster, "minPixels"?: n (smaller regions left out; default 1), "segments"?: true (a raster of segment numbers, as raster.segment makes: any number of values, each region a polygon), "image"?: raster on its grid (each polygon given its mean of every band, as fields), "name"?: output layer} → a polygon layer: value, class, hectares (segments: also perimeter_m and compactness, 4πA/P², and the image's band means)"#),
         C::new("raster.classNames", "Class Names", "Analyze › Image Classification", class_names)
             .inputs(one_input)
             .roles(&[])
@@ -438,6 +443,130 @@ fn stats_param(p: &Value, key: &str) -> Result<Vec<rustgis_analysis::rstemporal:
             .collect(),
         Some(_) => Err(format!("{key} is a list of up to 20 metrics")),
     }
+}
+
+pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    use rustgis_analysis::rasterops::BandExpr;
+    use rustgis_analysis::rsapps;
+    let names: Vec<&str> = p
+        .get("layers")
+        .and_then(Value::as_array)
+        .ok_or("layers is required: a raster for each date")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let method = ps(p, "method").ok_or("method is required: rice, flood, vci or tci")?.to_string();
+    let least = match method.as_str() {
+        "rice" => 4,
+        "flood" | "vci" | "tci" => 2,
+        m => return Err(format!("unknown method '{m}': rice, flood, vci or tci")),
+    };
+    if names.len() < least || names.len() > 120 {
+        return Err(format!("{method} takes {least} to 120 dates (rasters) in layers"));
+    }
+    let dates: Vec<std::sync::Arc<Raster>> = names.iter().map(|n| raster_named(s, n)).collect::<Result<_, _>>()?;
+    let first = dates[0].clone();
+    first.require_coordinates()?;
+    let expression = ps(p, "expression").map(str::to_string);
+    let band = match (uint(p, "band"), &expression) {
+        (Some(b), _) => b as usize,
+        (None, None) if method == "rice" => 2,
+        _ => 1,
+    }
+    .saturating_sub(1);
+    for d in &dates {
+        match &expression {
+            Some(e) => {
+                BandExpr::parse(e, d.band_count()).map_err(|why| format!("{}: {why}", d.name))?;
+            }
+            None if band >= d.band_count() => return Err(format!("{} has no band {}", d.name, band + 1)),
+            None => {}
+        }
+    }
+    let num = |k: &str, d: f64| -> Result<f64, String> {
+        match p.get(k) {
+            None | Some(Value::Null) => Ok(d),
+            Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("{k} is a number")),
+        }
+    };
+    let threshold = num("threshold", if method == "rice" { -19.0 } else { -16.0 })?;
+    let rise = num("rise", if method == "rice" { 5.0 } else { 3.0 })?;
+    let gap = num("gap", 60.0)?.clamp(1.0, 365.0);
+    let mut days = Vec::new();
+    let mut doy = Vec::new();
+    if method == "rice" {
+        let list = p.get("dates").and_then(Value::as_array).ok_or("rice needs dates: one YYYY-MM-DD for each layer")?;
+        if list.len() != dates.len() {
+            return Err(format!("{} dates for {} layers", list.len(), dates.len()));
+        }
+        for d in list {
+            let (n, y) = d.as_str().and_then(rsapps::day_number).ok_or_else(|| format!("{d} is not a date YYYY-MM-DD"))?;
+            days.push(n);
+            doy.push(y);
+        }
+    }
+    let out = name(p, format!("{}_{method}", first.name))?;
+    Ok(Box::new(move || {
+        let n = first.width as usize * first.height as usize;
+        let same = |d: &Raster| d.width == first.width && d.height == first.height && d.transform == first.transform && d.crs == first.crs;
+        let band_of = |d: &Raster, b: usize| -> Result<Vec<f32>, String> {
+            if same(d) {
+                let data = d.bands.get(b).map(|x| x.data.as_slice()).ok_or("a date lacks a band")?;
+                Ok(data.iter().map(|v| if d.is_valid(*v) { *v } else { NODATA }).collect())
+            } else {
+                rasterops::resample_to(d, b, &first)
+            }
+        };
+        let mut series: Vec<Vec<f32>> = Vec::with_capacity(dates.len());
+        for d in &dates {
+            series.push(match &expression {
+                Some(e) => {
+                    let ex = BandExpr::parse(e, d.band_count())?;
+                    let own: Vec<Vec<f32>> = (0..d.band_count()).map(|b| band_of(d, b)).collect::<Result<_, _>>()?;
+                    let refs: Vec<&[f32]> = own.iter().map(Vec::as_slice).collect();
+                    rustgis_analysis::rstemporal::index_at(&refs, &ex, n)?
+                }
+                None => band_of(d, band)?,
+            });
+        }
+        let ha = rslab::pixel_hectares(&first);
+        let (data, names, classes, extra): (Vec<Vec<f32>>, Vec<&str>, Vec<&str>, Value) = match method.as_str() {
+            "rice" => {
+                let r = rsapps::rice(&series, &days, &doy, n, threshold, rise, gap)?;
+                (
+                    vec![r.class, r.sos, r.seasons, r.low, r.range],
+                    vec!["Rice (1) / water (2)", "Start of season (day of year)", "Seasons", "VH low (dB)", "VH range (dB)"],
+                    vec!["Other", "Paddy rice", "Water"],
+                    json!({"riceHectares": r.rice as f64 * ha, "waterHectares": r.water as f64 * ha, "dates": dates.len()}),
+                )
+            }
+            "flood" => {
+                let (reference, rest) = series.split_first().ok_or("give the dry reference first")?;
+                let (class, count, flooded) = rsapps::flood(reference, rest, threshold, rise)?;
+                (
+                    vec![class, count],
+                    vec!["Flood (1) / permanent water (2)", "Dates flooded"],
+                    vec!["Dry", "Flooded", "Permanent water"],
+                    json!({"floodedHectares": flooded as f64 * ha, "dates": rest.len()}),
+                )
+            }
+            m => {
+                let inverse = m == "tci";
+                let c = rsapps::condition(&series, inverse)?;
+                let valid: Vec<f64> = c.iter().filter(|v| **v != NODATA).map(|v| f64::from(*v)).collect();
+                let mean = valid.iter().sum::<f64>() / valid.len().max(1) as f64;
+                (vec![c], vec![if inverse { "TCI" } else { "VCI" }], Vec::new(), json!({"mean": mean, "dates": dates.len()}))
+            }
+        };
+        let mut res = rasterops::derive(&first, &out, data)?;
+        for (b, nm) in res.bands.iter_mut().zip(names) {
+            b.name = nm.to_string();
+        }
+        if let Some(b) = res.bands.first_mut().filter(|_| !classes.is_empty()) {
+            b.classes = classes.iter().map(|c| c.to_string()).collect();
+        }
+        super::workflows::made(res, Some(extra))
+    }))
 }
 
 pub(crate) fn temporal_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
@@ -1259,6 +1388,12 @@ fn segments_to_polygons(s: &mut Session, p: &Value, r: &Raster, min: usize) -> C
         props.insert("value".into(), json!(v));
         props.insert("class".into(), json!(class_label(r, 0, *v)));
         props.insert("hectares".into(), json!(px * ha));
+        // The outline's length (pixel edges, holes included) and how compact the shape is:
+        // 4πA/P², 1 for a circle, about 0.79 for a square, low for a long or ragged one.
+        let edges: f64 =
+            poly.iter().map(|ring| ring.windows(2).map(|q| (q[1].0 - q[0].0).abs() + (q[1].1 - q[0].1).abs()).sum::<f64>()).sum();
+        props.insert("perimeter_m".into(), json!(edges * (ha * 10_000.0).sqrt()));
+        props.insert("compactness".into(), json!(if edges > 0.0 { 4.0 * std::f64::consts::PI * px / (edges * edges) } else { 0.0 }));
         if let Some((sum, n)) = means.get(&v.to_bits()).filter(|m| m.1 > 0) {
             for (field, total) in band_names.iter().zip(sum) {
                 props.insert(field.clone(), json!(total / *n as f64));

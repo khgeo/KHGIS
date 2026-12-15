@@ -4140,3 +4140,61 @@ Landsat LST (Kelvin)	សីតុណ្ហភាពផ្ទៃដី Landsat LS
 Land surface temperature from Landsat's thermal band, each date's, then its median: towns, bare soil and water stand out	សីតុណ្ហភាពផ្ទៃដីពីប៊ែនកម្ដៅរបស់ Landsat នៃកាលបរិច្ឆេទនីមួយៗ រួចយកមធ្យមភាគ៖ ទីក្រុង ដីទទេ និងទឹក លេចធ្លោ
 Choose Landsat in 2 Imagery and dates	ជ្រើស Landsat ក្នុង ២ រូបភាព និងកាលបរិច្ឆេទ
 Sentinel-2 only: its red-edge bands are downloaded for these	សម្រាប់តែ Sentinel-2៖ ប៊ែន red-edge របស់វាត្រូវទាញយកសម្រាប់សន្ទស្សន៍ទាំងនេះ
+6 Applications	៦ ការអនុវត្ត
+7 Map	៧ ផែនទី
+Choose the study area first, in 1 Data.	ជ្រើសតំបន់សិក្សាជាមុនសិន ក្នុង ១ ទិន្នន័យ។
+Paddy rice and start of season (Sentinel-1)	ស្រូវ និងការចាប់ផ្ដើមរដូវ (Sentinel-1)
+Field boundaries	ព្រំស្រែចម្ការ
+Flood mapping (Sentinel-1)	ការធ្វើផែនទីទឹកជំនន់ (Sentinel-1)
+Crop area with its confidence interval	ផ្ទៃដំណាំ ជាមួយចន្លោះទំនុកចិត្ត
+Drought: VCI, TCI and VHI	គ្រោះរាំងស្ងួត៖ VCI, TCI និង VHI
+Radar sees through the monsoon's clouds. A paddy is flooded at transplanting (VH backscatter drops), then the rice grows (it rises): each pixel's VH through the year gives rice or not, the start of season and how many crops a year.	រ៉ាដាមើលឃើញកាត់ពពករដូវវស្សា។ ស្រែត្រូវបញ្ចូលទឹកពេលស្ទូង (ការចាំងផ្លាត VH ធ្លាក់ចុះ) រួចស្រូវដុះឡើង (វាកើនឡើង)៖ VH នៃភីកសែលនីមួយៗពេញមួយឆ្នាំ ប្រាប់ថាជាស្រូវឬអត់ ពេលចាប់ផ្ដើមរដូវ និងចំនួនដងដាំក្នុងមួយឆ្នាំ។
+Dates used	កាលបរិច្ឆេទដែលប្រើ
+Sentinel-1 passes every 6 to 12 days: about 30 a year. Each is a download	Sentinel-1 ឆ្លងកាត់រៀងរាល់ ៦ ទៅ ១២ ថ្ងៃ៖ ប្រហែល ៣០ ដងក្នុងមួយឆ្នាំ។ នីមួយៗត្រូវទាញយក
+Flooded under	លិចទឹកនៅក្រោម
+Rise after	កើនឡើងបន្ទាប់
+Map Paddy Rice	ធ្វើផែនទីស្រូវ
+Paddy rice {rice}, water {water}, from {n} dates.	ស្រូវ {rice} ទឹក {water} ពី {n} កាលបរិច្ឆេទ។
+Band 2 is the start of season (day of the year), band 3 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.	ប៊ែន ២ ជាពេលចាប់ផ្ដើមរដូវ (ថ្ងៃទីប៉ុន្មាននៃឆ្នាំ) ប៊ែន ៣ ជាចំនួនរដូវក្នុងមួយឆ្នាំ។ ពិនិត្យផែនទីជាមួយអ្វីដែលអ្នកដឹង រួចប៉ាន់ស្មានផ្ទៃជាមួយចន្លោះទំនុកចិត្តក្នុងកាត ៤។
+Only {n} Sentinel-1 dates over the area in {y}: rice mapping needs at least 8.	មានតែ {n} កាលបរិច្ឆេទ Sentinel-1 លើតំបន់ក្នុងឆ្នាំ {y}៖ ការធ្វើផែនទីស្រូវត្រូវការយ៉ាងហោចណាស់ ៨។
+Paddy rice mapping	ការធ្វើផែនទីស្រូវ
+Fields from segments of an image, best a temporal stack (1 Data, card 6): fields planted at different times stand apart. Each becomes a polygon with its area, perimeter and compactness; too small, too large or too ragged ones are filtered out.	ស្រែចម្ការពីផ្នែកនៃរូបភាព ល្អបំផុតជាស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៦)៖ ស្រែដាំខុសពេលគ្នាបែកចេញពីគ្នាច្បាស់។ នីមួយៗក្លាយជាពហុកោណ មានផ្ទៃក្រឡា បរិមាត្រ និងភាពតឹងណែន ហើយអ្វីដែលតូចពេក ធំពេក ឬរាងរញ៉េរញ៉ៃពេក ត្រូវច្រោះចេញ។
+Field size	ទំហំស្រែ
+Least compactness	ភាពតឹងណែនតិចបំផុត
+4πA/P²: about 0.79 for a square, lower for long or ragged shapes such as roads and rivers	4πA/P²៖ ប្រហែល ០,៧៩ សម្រាប់ការេ ទាបជាងសម្រាប់រាងវែង ឬរញ៉េរញ៉ៃ ដូចជាផ្លូវ និងទន្លេ
+Extract Field Boundaries	ទាញយកព្រំស្រែ
+Calm water is dark to radar. Pixels much darker than in a dry reference period are flooded; those dark in both are permanent water. Works through the clouds of the rainy season.	ទឹកស្ងប់ងងឹតចំពោះរ៉ាដា។ ភីកសែលងងឹតជាងរយៈពេលយោងរដូវប្រាំងច្រើន គឺលិចទឹក ហើយអ្វីដែលងងឹតទាំងពីរ គឺទឹកអចិន្ត្រៃយ៍។ ដំណើរការកាត់ពពករដូវវស្សា។
+Dry reference	រយៈពេលយោងរដូវប្រាំង
+Flood period	រយៈពេលទឹកជំនន់
+Flood dates used	កាលបរិច្ឆេទទឹកជំនន់ដែលប្រើ
+Water under (VV)	ទឹកនៅក្រោម (VV)
+Drop from the reference	ការធ្លាក់ពីរយៈពេលយោង
+Map the Flood	ធ្វើផែនទីទឹកជំនន់
+Flooded {ha} (beyond permanent water), from {n} dates.	លិចទឹក {ha} (ក្រៅពីទឹកអចិន្ត្រៃយ៍) ពី {n} កាលបរិច្ឆេទ។
+Band 2 is how many dates each pixel was flooded: the flood's duration.	ប៊ែន ២ ជាចំនួនកាលបរិច្ឆេទដែលភីកសែលនីមួយៗលិចទឹក៖ រយៈពេលនៃទឹកជំនន់។
+No Sentinel-1 dates in the reference or the flood period over the area: widen them.	គ្មានកាលបរិច្ឆេទ Sentinel-1 ក្នុងរយៈពេលយោង ឬរយៈពេលទឹកជំនន់លើតំបន់៖ ពង្រីកវា។
+Flood mapping	ការធ្វើផែនទីទឹកជំនន់
+Counting a map's pixels over- or under-counts by its errors. Check a stratified random sample of points against the imagery, and the area is estimated with its 95% confidence interval (Olofsson et al. 2014; FAO/GSARS).	ការរាប់ភីកសែលនៃផែនទីរាប់លើស ឬខ្វះ ដោយសារកំហុសរបស់វា។ ពិនិត្យគំរូចៃដន្យតាមស្រទាប់នៃចំណុចជាមួយរូបភាព ហើយផ្ទៃត្រូវបានប៉ាន់ស្មានជាមួយចន្លោះទំនុកចិត្ត ៩៥% (Olofsson et al. 2014; FAO/GSARS)។
+1 Make the Sample Points	១ បង្កើតចំណុចគំរូ
+Cochran's sample size (85% expected accuracy, ±5%), shared out by class area, at least 20 a class	ទំហំគំរូ Cochran (ភាពត្រឹមត្រូវរំពឹង ៨៥% ±៥%) ចែកតាមផ្ទៃថ្នាក់ យ៉ាងហោចណាស់ ២០ ក្នុងមួយថ្នាក់
+2 Label the points	២ ដាក់ស្លាកចំណុច
+3 Estimate the Areas	៣ ប៉ាន់ស្មានផ្ទៃ
+Estimated (95% CI)	ប៉ាន់ស្មាន (CI ៩៥%)
+Error matrix and accuracy	ម៉ាទ្រីសកំហុស និងភាពត្រឹមត្រូវ
+This year's vegetation against the same months of earlier years (VCI): 0 the worst seen, 100 the best. With Landsat (1 Data, card 2) also the land temperature (TCI) and their mean, the vegetation health index (VHI). Classes: extreme (under 10), severe, moderate, mild (under 40).	រុក្ខជាតិឆ្នាំនេះធៀបនឹងខែដូចគ្នានៃឆ្នាំមុនៗ (VCI)៖ ០ អាក្រក់បំផុតដែលធ្លាប់ឃើញ ១០០ ល្អបំផុត។ ជាមួយ Landsat (១ ទិន្នន័យ កាត ២) មានសីតុណ្ហភាពដី (TCI) និងមធ្យមភាគរបស់វា សន្ទស្សន៍សុខភាពរុក្ខជាតិ (VHI)។ ថ្នាក់៖ ធ្ងន់ធ្ងរបំផុត (ក្រោម ១០) ធ្ងន់ មធ្យម ស្រាល (ក្រោម ៤០)។
+Year looked at	ឆ្នាំដែលពិនិត្យ
+Months (MM-DD)	ខែ (MM-DD)
+Earlier years compared	ឆ្នាំមុនៗដែលប្រៀបធៀប
+Landsat: VCI, TCI and VHI.	Landsat៖ VCI, TCI និង VHI។
+Sentinel-2: VCI only (choose Landsat in 1 Data for TCI and VHI).	Sentinel-2៖ តែ VCI (ជ្រើស Landsat ក្នុង ១ ទិន្នន័យ សម្រាប់ TCI និង VHI)។
+Map Drought	ធ្វើផែនទីគ្រោះរាំងស្ងួត
+Mean VCI {v} over {n} years.	VCI មធ្យម {v} ក្នុងរយៈពេល {n} ឆ្នាំ។
+Mean TCI {v}.	TCI មធ្យម {v}។
+Drought needs clear images in {y} and at least two earlier years in those months; found {n} year(s). Widen the months or raise the cloud cover.	គ្រោះរាំងស្ងួតត្រូវការរូបភាពច្បាស់ក្នុងឆ្នាំ {y} និងយ៉ាងហោចណាស់ពីរឆ្នាំមុនក្នុងខែទាំងនោះ៖ រកឃើញ {n} ឆ្នាំ។ ពង្រីកខែ ឬបង្កើនគម្របពពក។
+Drought mapping	ការធ្វើផែនទីគ្រោះរាំងស្ងួត
+{name} is ready: drought classes from the condition index (kept beside it).	{name} រួចរាល់៖ ថ្នាក់គ្រោះរាំងស្ងួតពីសន្ទស្សន៍ស្ថានភាព (រក្សាទុកនៅក្បែរ)។
+{name} is ready: flooded and permanent water.	{name} រួចរាល់៖ តំបន់លិចទឹក និងទឹកអចិន្ត្រៃយ៍។
+{name} is ready: paddy rice, its start of season and seasons a year.	{name} រួចរាល់៖ ស្រូវ ពេលចាប់ផ្ដើមរដូវ និងចំនួនរដូវក្នុងមួយឆ្នាំ។
+{name} is ready: field polygons with hectares, perimeter_m and compactness; those outside the limits are filtered out (Definition Query).	{name} រួចរាល់៖ ពហុកោណស្រែ មាន hectares, perimeter_m និង compactness ហើយអ្វីដែលក្រៅដែនកំណត់ត្រូវច្រោះចេញ (Definition Query)។
+{n} sample points: label each below, from the imagery.	{n} ចំណុចគំរូ៖ ដាក់ស្លាកនីមួយៗខាងក្រោម ពីរូបភាព។
+Mapped	តាមផែនទី

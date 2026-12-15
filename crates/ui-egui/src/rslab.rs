@@ -314,6 +314,11 @@ pub(crate) fn makes(command: &str, params: Value, layer: &str) -> Step {
     Step { command: command.into(), params, makes: Some(layer.into()), background: true, keep: None }
 }
 
+/// [`makes`], its answer kept as `key` (shown in the lab).
+pub(crate) fn kept(command: &str, params: Value, layer: &str, key: &'static str) -> Step {
+    Step { command: command.into(), params, makes: Some(layer.into()), background: true, keep: Some(key) }
+}
+
 /// Steps run one after another (see the module's doc).
 pub(crate) struct Chain {
     /// An image to put above the other imagery and filled areas when the run ends.
@@ -402,6 +407,8 @@ pub struct State {
     pub season_light: bool,
     /// The temporal stack (1 Data): its metrics, indices and extra bands, and its searches.
     pub temporal: crate::rstemporal::Temporal,
+    /// The applications tab's settings and searches.
+    pub apps: crate::rsapps::Apps,
     /// The image the later steps work on.
     pub image: String,
     pub rgb: [u32; 3],
@@ -551,6 +558,7 @@ impl Default for State {
             seasons: [true, true, true],
             season_search: Vec::new(),
             temporal: Default::default(),
+            apps: Default::default(),
             season_found: Vec::new(),
             season_light: false,
             image: String::new(),
@@ -4349,7 +4357,10 @@ fn relief_chain(app: &mut RustGisApp, r: Result<Vec<u8>, String>, a: &Area, mut 
 pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     ui.horizontal_wrapped(|ui| {
-        for (i, label) in ["1 Data", "2 Enhance", "3 Classify", "4 Change", "5 LEE", "6 Map"].into_iter().enumerate() {
+        // The applications (step 6) come before the map (step 5), which kept its number.
+        for (i, label) in
+            [(0, "1 Data"), (1, "2 Enhance"), (2, "3 Classify"), (3, "4 Change"), (4, "5 LEE"), (6, "6 Applications"), (5, "7 Map")]
+        {
             if ui.add(egui::Button::selectable(app.ui.rslab.step == i, tl!(label))).clicked() {
                 app.ui.rslab.step = i;
             }
@@ -4393,6 +4404,7 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
             2 => classify_step(app, ui),
             3 => change_step(app, ui),
             4 => crate::leelab::pane(app, ui),
+            6 => crate::rsapps::pane(app, ui),
             _ => map_step(app, ui),
         }
         ui.add_space(6.0);

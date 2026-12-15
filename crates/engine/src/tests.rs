@@ -66993,6 +66993,22 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     assert_eq!(t["bands"].as_array().unwrap().len(), 7, "{t}");
     assert_eq!(t["bands"][6], "NDVI_mean");
     assert!(s.run("raster.temporal", &json!({"layers": ["img"]})).is_err());
+    // Time-series applications: drought condition of the last date, a flood against a reference,
+    // and rice's need for dates.
+    let vci =
+        s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "vci", "expression": "(b2 - b1) / (b2 + b1)"})).unwrap();
+    assert!(vci["mean"].as_f64().is_some(), "{vci}");
+    let fl = s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "flood", "threshold": 0})).unwrap();
+    assert!(fl["floodedHectares"].as_f64().is_some(), "{fl}");
+    assert!(s.run("raster.timeSeries", &json!({"layers": ["img", "feat", "img", "feat"], "method": "rice"})).is_err(), "rice needs dates");
+    let rice = s
+        .run(
+            "raster.timeSeries",
+            &json!({"layers": ["img", "feat", "img", "feat"], "method": "rice", "band": 1, "dates": ["2025-06-01", "2025-06-13", "2025-06-25", "2025-07-07"]}),
+        )
+        .unwrap();
+    assert!(rice["riceHectares"].as_f64().is_some(), "{rice}");
+    assert!(s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "breaks"})).is_err());
     assert!(s.run("raster.temporal", &json!({"layers": ["img", "feat"], "metrics": ["p200"]})).is_err());
     let sieve = s.run("raster.sieve", &json!({"layer": "knn", "minPixels": 3, "majority": 3})).unwrap();
     assert!(sieve["changed"].as_u64().is_some());
