@@ -844,13 +844,23 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             ui.painter().line_segment([full.left_top(), full.right_top()], egui::Stroke::new(1.0, t.border));
             header(app, ui, &t);
             ui.separator();
-            let h = ui.available_height();
+            // The chart and the matches side by side, each laid out top to bottom within its own
+            // width and the panel's height (so neither grows the panel).
+            let h = ui.available_height().max(60.0);
             let w = ui.available_width();
-            let side = (w * 0.32).clamp(220.0, 380.0);
+            let side = (w * 0.3).clamp(220.0, 360.0);
+            let cw = (w - side - 16.0).max(200.0);
+            let down = egui::Layout::top_down(egui::Align::Min);
             ui.horizontal_top(|ui| {
-                ui.allocate_ui(vec2((w - side - 10.0).max(200.0), h), |ui| chart(app, ui, &t));
+                ui.allocate_ui_with_layout(vec2(cw, h), down, |ui| {
+                    ui.set_width(cw);
+                    ui.set_max_height(h);
+                    chart(app, ui, &t);
+                });
                 ui.separator();
-                ui.allocate_ui(vec2(side, h), |ui| {
+                ui.allocate_ui_with_layout(vec2(side, h), down, |ui| {
+                    ui.set_width(side);
+                    ui.set_max_height(h);
                     egui::ScrollArea::vertical().id_salt("lee_signal_side").auto_shrink([false, false]).show(ui, |ui| {
                         if app.ui.rslab.signal.checks.is_empty() {
                             verdict(app, ui, &t);
@@ -971,7 +981,8 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         text.push_str(&format!("  ({} × {})", tl!("mean"), tl!("± std. dev.")));
     }
     ui.label(egui::RichText::new(text).small().color(t.text));
-    let size = vec2(ui.available_width().max(200.0), (ui.available_height() - 24.0).max(90.0));
+    // Room under the plot for the legend's line or two.
+    let size = vec2(ui.available_width().max(200.0), (ui.available_height() - 40.0).max(80.0));
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
     let p = ui.painter_at(rect);
     let plot = egui::Rect::from_min_max(rect.min + vec2(34.0, 4.0), egui::pos2(rect.max.x - 34.0, rect.max.y - 16.0));
@@ -980,7 +991,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let span = (d1 - d0).max(1) as f32;
     let x = |day: i64| plot.left() + plot.width() * ((day - d0) as f32 / span).clamp(0.0, 1.0);
     let (lo, hi) = if bands { (0.0, 0.5) } else { (-0.5, 1.0) };
-    let (rlo, rhi) = (-30.0, -5.0);
+    let (rlo, rhi) = (-30.0, 0.0);
     let y = |v: f64| plot.bottom() - plot.height() * (((v - lo) / (hi - lo)) as f32).clamp(-0.05, 1.05);
     let yr = |v: f64| plot.bottom() - plot.height() * (((v - rlo) / (rhi - rlo)) as f32).clamp(-0.05, 1.05);
     // Months across, with their gridlines.
