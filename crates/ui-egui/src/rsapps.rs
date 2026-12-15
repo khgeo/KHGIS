@@ -484,7 +484,7 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
 fn fields_ui(app: &mut RustGisApp, ui: &mut Ui) {
     note(
         ui,
-        "Fields from segments of an image, best a temporal stack (1 Data, card 6): fields planted at different times stand apart. Each becomes a polygon with its area, perimeter and compactness; too small, too large or too ragged ones are filtered out.",
+        "Fields from segments of an image, best a temporal stack (1 Data, card 4): fields planted at different times stand apart. Each becomes a polygon with its area, perimeter and compactness; too small, too large or too ragged ones are filtered out.",
     );
     let rs = crate::rslab::rasters(app);
     if app.ui.rslab.apps.fb_image.is_empty() {
@@ -1422,7 +1422,7 @@ fn has_layer(app: &RustGisApp, name: &str) -> bool {
 fn timeseries_class_ui(app: &mut RustGisApp, ui: &mut Ui) {
     note(
         ui,
-        "Classify a temporal stack (1 Data, card 6, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).",
+        "Classify a temporal stack (1 Data, card 4, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).",
     );
     let latest = crate::rslab::rasters(app)
         .into_iter()

@@ -2420,8 +2420,11 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
         });
     });
 
-    // 2 Imagery and dates.
-    section(ui, &t, 2, "Imagery and dates", false, has_scenes, |ui| {
+    // 2 Imagery and dates: what to look for, the search, a date picked and its download.
+    let search_next = area_ok && !has_scenes;
+    let pick_next = has_scenes && picked.is_none();
+    let download_next = picked.is_some() && !downloaded;
+    section(ui, &t, 2, "Imagery and dates", search_next || pick_next || download_next, downloaded, |ui| {
         let st = &mut app.ui.rslab;
         egui::ComboBox::from_label(tl!("Dataset")).selected_text(tl!(st.dataset.label())).width(230.0).truncate().show_ui(ui, |ui| {
             for d in Dataset::ALL {
@@ -2465,12 +2468,7 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
         if ds == Dataset::Dem {
             ui.checkbox(&mut st.slope, tl!("Add slope"));
         }
-    });
-
-    // 3 Search and pick a date.
-    let search_next = area_ok && !has_scenes;
-    let pick_next = has_scenes && picked.is_none();
-    section(ui, &t, 3, "Search and pick a date", search_next || pick_next, picked.is_some(), |ui| {
+        ui.separator();
         ui.horizontal(|ui| {
             if action(ui, &t, "Search", search_next && !searching, area_ok && !searching)
                 .on_hover_text(tl!("Finds the dates with images of the study area, clearest first"))
@@ -2516,11 +2514,7 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         }
-    });
-
-    // 4 Download.
-    let download_next = picked.is_some() && !downloaded;
-    section(ui, &t, 4, "Download", download_next, downloaded, |ui| {
+        ui.separator();
         ui.horizontal_wrapped(|ui| {
             if action(ui, &t, "Download", download_next && !busy, !busy && picked.is_some())
                 .on_hover_text(tl!("Clipped to the study area and merged into one image"))
@@ -2550,12 +2544,12 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
 
     // Or: a multi-season stack (optical imagery).
     if matches!(app.ui.rslab.dataset, Dataset::Sentinel2 | Dataset::Landsat89 | Dataset::Landsat47) {
-        section(ui, &t, 5, "Or: a multi-season stack", false, false, |ui| {
+        section(ui, &t, 3, "Or: a multi-season stack", false, false, |ui| {
             crate::rstools::seasons_ui(app, ui);
         });
     }
     // Or: temporal metrics of many dates, with indices, radar and terrain.
-    section(ui, &t, 6, "Or: temporal metrics and extra bands", false, false, |ui| {
+    section(ui, &t, 4, "Or: temporal metrics and extra bands", false, false, |ui| {
         crate::rstemporal::temporal_ui(app, ui);
     });
 }

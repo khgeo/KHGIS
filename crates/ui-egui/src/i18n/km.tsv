@@ -3228,7 +3228,6 @@ Draw a box on the map, or type its west, south, east and north.	គូរប្�
 {w}°, {s}° to {e}°, {n}°	{w}°, {s}° ដល់ {e}°, {n}°
 Zoom to Area	ពង្រីកទៅតំបន់
 Imagery and dates	រូបភាព និងកាលបរិច្ឆេទ
-Search and pick a date	ស្វែងរក ហើយជ្រើសកាលបរិច្ឆេទ
 Finds the dates with images of the study area, clearest first	រកកាលបរិច្ឆេទដែលមានរូបភាពនៃតំបន់សិក្សា ច្បាស់បំផុតមុន
 Searching…	កំពុងស្វែងរក…
 Click a date to pick it (the clearest are first).	ចុចកាលបរិច្ឆេទមួយដើម្បីជ្រើសវា (ច្បាស់បំផុតនៅខាងលើ)។
@@ -4158,7 +4157,7 @@ Paddy rice {rice}, water {water}, from {n} dates.	ស្រូវ {rice} ទឹ�
 Band 2 is the start of season (day of the year), band 3 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.	ប៊ែន ២ ជាពេលចាប់ផ្ដើមរដូវ (ថ្ងៃទីប៉ុន្មាននៃឆ្នាំ) ប៊ែន ៣ ជាចំនួនរដូវក្នុងមួយឆ្នាំ។ ពិនិត្យផែនទីជាមួយអ្វីដែលអ្នកដឹង រួចប៉ាន់ស្មានផ្ទៃជាមួយចន្លោះទំនុកចិត្តក្នុងកាត ៤។
 Only {n} Sentinel-1 dates over the area in {y}: rice mapping needs at least 8.	មានតែ {n} កាលបរិច្ឆេទ Sentinel-1 លើតំបន់ក្នុងឆ្នាំ {y}៖ ការធ្វើផែនទីស្រូវត្រូវការយ៉ាងហោចណាស់ ៨។
 Paddy rice mapping	ការធ្វើផែនទីស្រូវ
-Fields from segments of an image, best a temporal stack (1 Data, card 6): fields planted at different times stand apart. Each becomes a polygon with its area, perimeter and compactness; too small, too large or too ragged ones are filtered out.	ស្រែចម្ការពីផ្នែកនៃរូបភាព ល្អបំផុតជាស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៦)៖ ស្រែដាំខុសពេលគ្នាបែកចេញពីគ្នាច្បាស់។ នីមួយៗក្លាយជាពហុកោណ មានផ្ទៃក្រឡា បរិមាត្រ និងភាពតឹងណែន ហើយអ្វីដែលតូចពេក ធំពេក ឬរាងរញ៉េរញ៉ៃពេក ត្រូវច្រោះចេញ។
+Fields from segments of an image, best a temporal stack (1 Data, card 4): fields planted at different times stand apart. Each becomes a polygon with its area, perimeter and compactness; too small, too large or too ragged ones are filtered out.	ស្រែចម្ការពីផ្នែកនៃរូបភាព ល្អបំផុតជាស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៤)៖ ស្រែដាំខុសពេលគ្នាបែកចេញពីគ្នាច្បាស់។ នីមួយៗក្លាយជាពហុកោណ មានផ្ទៃក្រឡា បរិមាត្រ និងភាពតឹងណែន ហើយអ្វីដែលតូចពេក ធំពេក ឬរាងរញ៉េរញ៉ៃពេក ត្រូវច្រោះចេញ។
 Field size	ទំហំស្រែ
 Least compactness	ភាពតឹងណែនតិចបំផុត
 4πA/P²: about 0.79 for a square, lower for long or ragged shapes such as roads and rivers	4πA/P²៖ ប្រហែល ០,៧៩ សម្រាប់ការេ ទាបជាងសម្រាប់រាងវែង ឬរញ៉េរញ៉ៃ ដូចជាផ្លូវ និងទន្លេ
@@ -4257,7 +4256,7 @@ Pan-sharpening	ការធ្វើឱ្យច្បាស់ដោយប៊�
 Topographic correction	ការកែតម្រូវទីតាំងដី
 Spectral library matching	ការផ្គូផ្គងបណ្ណាល័យវិសាលគម
 InSAR: ground movement hot spots	InSAR៖ ចំណុចក្ដៅនៃចលនាដី
-Classify a temporal stack (1 Data, card 6, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).	ចាត់ថ្នាក់ស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៦ ឬស្តុកច្រើនរដូវ) ដោយ Random Forest៖ ថ្នាក់ត្រូវបានបែងចែកតាមរបៀបដែលវាប្រែប្រួលពេញមួយឆ្នាំ ហើយ Random Forest បង្ហាញថាប៊ែន និងកាលបរិច្ឆេទណាសំខាន់បំផុត (សារៈសំខាន់នៃប៊ែន)។
+Classify a temporal stack (1 Data, card 4, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).	ចាត់ថ្នាក់ស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៤ ឬស្តុកច្រើនរដូវ) ដោយ Random Forest៖ ថ្នាក់ត្រូវបានបែងចែកតាមរបៀបដែលវាប្រែប្រួលពេញមួយឆ្នាំ ហើយ Random Forest បង្ហាញថាប៊ែន និងកាលបរិច្ឆេទណាសំខាន់បំផុត (សារៈសំខាន់នៃប៊ែន)។
 Stack	ស្តុក
 Classify It in 3 Classify (Random Forest)	ចាត់ថ្នាក់វាក្នុង ៣ ចាត់ថ្នាក់ (Random Forest)
 Sharpen coarse bands with a sharper one: Sentinel-2's 20 m SWIR bands with its 10 m NIR (band 4 of a LEE image), or any image with a panchromatic band added from elsewhere. High-pass filtering keeps the colours; Brovey gives crisper but shifted colours.	ធ្វើឱ្យប៊ែនរដុបច្បាស់ដោយប៊ែនច្បាស់ជាង៖ ប៊ែន SWIR ២០ ម៉ែត្ររបស់ Sentinel-2 ជាមួយ NIR ១០ ម៉ែត្រ (ប៊ែន ៤ នៃរូបភាព LEE) ឬរូបភាពណាមួយជាមួយប៊ែន panchromatic ពីកន្លែងផ្សេង។ តម្រងឆ្លងកាត់ខ្ពស់រក្សាពណ៌ ឯ Brovey ច្បាស់ជាង តែពណ៌ផ្លាស់ប្ដូរ។
