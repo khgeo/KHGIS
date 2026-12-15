@@ -124,6 +124,7 @@ mod readjob;
 mod rsapps;
 mod rsclasses;
 mod rslab;
+mod rssignal;
 mod rstemporal;
 mod rstools;
 mod siteplan;
@@ -8593,6 +8594,7 @@ impl RustGisApp {
             panes::show(self, ui);
             table::show(self, ui);
             timebar::show(self, ui);
+            rssignal::show(self, ui);
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
                 // Layer Styling with Live update off: the map keeps the last applied style.
                 qgisui::swap_staged(self);

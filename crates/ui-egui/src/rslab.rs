@@ -416,6 +416,8 @@ pub struct State {
     /// The images 1 Data made: card 2's download, card 3's multi-season stack, card 4's temporal
     /// stack and card 5's combination of them (empty until made).
     pub made: [String; 4],
+    /// The temporal signature panel under the map.
+    pub signal: crate::rssignal::Signal,
     /// 2 Enhance, card 2: the image last stretched, and how (the button's label).
     pub stretched: (String, String),
     /// Which of cards 2, 3 and 4's images card 6 combines.
@@ -580,6 +582,7 @@ impl Default for State {
             made: Default::default(),
             combine: [true; 3],
             stretched: Default::default(),
+            signal: Default::default(),
             derived: Vec::new(),
             texture_band: 0,
             texture_window: 5.0,
@@ -664,6 +667,7 @@ pub(crate) fn saved(st: &State) -> Value {
     m.insert("made".into(), json!(st.made));
     m.insert("combine".into(), json!(st.combine));
     m.insert("derived".into(), json!(st.derived));
+    m.insert("signal".into(), crate::rssignal::saved(&st.signal));
     m.insert("province".into(), json!(st.province));
     m.insert("district".into(), json!(st.district));
     m.insert("commune".into(), json!(st.commune));
@@ -757,6 +761,9 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
     read(get("made"), &mut st.made);
     read(get("combine"), &mut st.combine);
     read(get("derived"), &mut st.derived);
+    if let Some(s) = get("signal") {
+        crate::rssignal::restored(&mut st.signal, s);
+    }
     read(get("province"), &mut st.province);
     read(get("district"), &mut st.district);
     read(get("commune"), &mut st.commune);
@@ -3057,6 +3064,7 @@ pub(crate) fn enhance_step(app: &mut RustGisApp, ui: &mut Ui) {
     });
     // Its histogram and feature space are drawn as soon as there is an image.
     section(ui, &t, 3, "Look at the image", false, has, |ui| {
+        ui.horizontal_wrapped(|ui| crate::rssignal::toggle_button(app, ui));
         crate::rstools::profile_ui(app, ui);
         ui.add_space(4.0);
         crate::rstools::plots_ui(app, ui);
@@ -3211,6 +3219,7 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
                 pick(ui, "rslab_train", "Training layer", &mut app.ui.rslab.training, &polys);
                 let fs = fields(app, &app.ui.rslab.training.clone());
                 pick(ui, "rslab_field", "Class field", &mut app.ui.rslab.class_field, &fs);
+                crate::rssignal::toggle_button(app, ui);
                 crate::rsclasses::signatures_ui(app, ui, &image);
             }
         }

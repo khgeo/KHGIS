@@ -1,0 +1,1320 @@
+//! LEE RS Lab's temporal signature panel, under the map: a pixel's or a training polygon's year
+//! of Sentinel-2 indices (NDVI, LSWI, MNDWI) and Sentinel-1 radar (VV, VH), read date by date
+//! from the Planetary Computer; the curve matched (dynamic time warping, so a field planted weeks
+//! later still matches) with built-in reference curves of Cambodia's land covers and the user's
+//! own; rice's flood-then-growth test; and a check of every training polygon against its label.
+
+use std::collections::VecDeque;
+
+use egui::{Color32, Ui, vec2};
+use serde_json::{Value, json};
+
+use crate::RustGisApp;
+use crate::rslab::{Answer, Dataset, Scene, fetch, say};
+
+/// The map pick that reads a pixel's year.
+const PICK: &str = "rs_signal";
+/// The reads at once.
+const AT_ONCE: usize = 8;
+/// The optical dates read a month (the clearest), and the most radar dates.
+const PER_MONTH: usize = 3;
+const MAX_RADAR: usize = 45;
+/// The most training polygons checked.
+const MAX_CHECK: usize = 80;
+/// Whose a read is: the panel's target, or a checked polygon (its index).
+const PANEL: usize = usize::MAX;
+
+/// The optical values kept for a date: the six bands' reflectance, then three indices.
+const OPTICAL: [&str; 9] = ["Blue", "Green", "Red", "NIR", "SWIR1", "SWIR2", "NDVI", "LSWI", "MNDWI"];
+const NDVI: usize = 6;
+const LSWI: usize = 7;
+const MNDWI: usize = 8;
+/// The radar values kept: VV and VH, in decibels.
+const RADAR: [&str; 2] = ["VV", "VH"];
+const VH: usize = 1;
+
+/// One date's values over the target: each value's mean and standard deviation over its clear
+/// pixels, and the share of its pixels that were clear.
+#[derive(Clone, Debug)]
+pub struct Obs {
+    pub day: i64,
+    pub date: String,
+    pub radar: bool,
+    pub mean: Vec<f64>,
+    pub sd: Vec<f64>,
+}
+
+/// What the panel reads: a pixel (3 × 3 around it) or a polygon.
+#[derive(Clone, Debug)]
+pub struct Target {
+    pub label: String,
+    /// The polygon's class (its training label), empty for a pixel.
+    pub class: String,
+    /// The polygon's row in the training layer.
+    pub feature: Option<usize>,
+    /// The polygon's rings (longitude, latitude); empty for a pixel.
+    pub rings: Vec<Vec<[f64; 2]>>,
+    pub bbox: [f64; 4],
+}
+
+impl Target {
+    fn centre(&self) -> [f64; 2] {
+        [(self.bbox[0] + self.bbox[2]) / 2.0, (self.bbox[1] + self.bbox[3]) / 2.0]
+    }
+}
+
+/// A user's own reference curve: a class's monthly NDVI and VH (January first), from a training
+/// polygon.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Curve {
+    pub class: String,
+    pub ndvi: Vec<f64>,
+    pub vh: Vec<Option<f64>>,
+}
+
+/// One date to read: whose it is, its item's URL, and the box asked for.
+#[derive(Clone)]
+struct Read {
+    who: usize,
+    gen: u64,
+    radar: bool,
+    date: String,
+    url: String,
+    scale: f64,
+    offset: f64,
+    bbox: [f64; 4],
+}
+
+/// A checked training polygon: what it was read as, and how it matched.
+#[derive(Clone, Debug)]
+pub struct CheckRow {
+    pub target: Target,
+    pub series: Vec<Obs>,
+    /// Read (0 waiting for dates, 1 reading, 2 done).
+    pub stage: u8,
+    pub best: String,
+    pub best_score: f64,
+    /// The best score among the curves of the polygon's own label; `None` when no curve is of it.
+    pub own: Option<f64>,
+}
+
+/// The panel's choices, what it read and the reads under way.
+#[derive(Default)]
+pub struct Signal {
+    pub open: bool,
+    /// The year whose agricultural year is read (0: the year of 1 Data's To date), and the month
+    /// it starts (0: May, the wet season's start).
+    pub year: i32,
+    pub from_month: u32,
+    /// Shows the bands instead of the indices and radar.
+    pub bands: bool,
+    /// Doesn't follow the training polygon drawn or selected.
+    pub no_follow: bool,
+    pub target: Option<Target>,
+    pub series: Vec<Obs>,
+    pub library: Vec<Curve>,
+    pub checks: Vec<CheckRow>,
+    gen: u64,
+    /// The searches under way (radar or not), their box, and the dates found.
+    searches: Vec<(bool, Answer)>,
+    search_box: Option<[f64; 4]>,
+    window: (String, String),
+    found: Vec<(bool, Scene)>,
+    /// Who waits for the dates.
+    waiting: Vec<usize>,
+    queue: VecDeque<Read>,
+    running: Vec<(Read, Answer)>,
+    /// The training layer's rows and first selected row last seen (to follow them).
+    seen: (usize, Option<usize>),
+    /// Dates read, and cloudy or empty ones skipped, for the panel's target.
+    read: usize,
+    skipped: usize,
+}
+
+impl Signal {
+    fn busy(&self) -> bool {
+        !self.searches.is_empty() || !self.queue.is_empty() || !self.running.is_empty()
+    }
+    fn year_of(&self, end: &str) -> i32 {
+        if self.year > 0 {
+            return self.year;
+        }
+        let y = end.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(2025);
+        // The agricultural year that ended by then.
+        if self.start_month() > 1 { y - 1 } else { y }
+    }
+    fn start_month(&self) -> u32 {
+        if (1..=12).contains(&self.from_month) { self.from_month } else { 5 }
+    }
+}
+
+// ------------------------------------------------------------------------------------ dates
+
+/// Days since 1970-01-01 of a civil date.
+fn days(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The day number of "YYYY-MM-DD…".
+fn day_of(date: &str) -> Option<i64> {
+    let y = date.get(..4)?.parse().ok()?;
+    let m = date.get(5..7)?.parse().ok()?;
+    let d = date.get(8..10)?.parse().ok()?;
+    Some(days(y, m, d))
+}
+
+/// The month (1 to 12) of "YYYY-MM-DD…".
+fn month_of(date: &str) -> Option<usize> {
+    date.get(5..7)?.parse().ok().filter(|m| (1..=12).contains(m))
+}
+
+/// The agricultural year: its first day and the day after its last, as dates and day numbers.
+fn window(year: i32, month: u32) -> ((String, String), (i64, i64)) {
+    let (y, m) = (i64::from(year), i64::from(month));
+    let start = format!("{year:04}-{month:02}-01");
+    // A year on: January to December, or May to the next April.
+    let last = days(y + 1, m, 1) - 1;
+    let end = civil(last);
+    ((start, end), (days(y, m, 1), last + 1))
+}
+
+/// The civil date of a day number.
+fn civil(z: i64) -> String {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// ---------------------------------------------------------------------------- the targets
+
+fn inside(rings: &[Vec<[f64; 2]>], x: f64, y: f64) -> bool {
+    let mut odd = false;
+    for ring in rings {
+        let n = ring.len();
+        for i in 0..n {
+            let (a, b) = (ring[i], ring[(i + n - 1) % n]);
+            if (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] {
+                odd = !odd;
+            }
+        }
+    }
+    odd
+}
+
+fn pixel_target(lon: f64, lat: f64) -> Target {
+    // 3 × 3 pixels of 10 m around it.
+    let dy = 15.0 / 111_320.0;
+    let dx = dy / lat.to_radians().cos().abs().max(0.1);
+    Target {
+        label: crate::i18n::fmt("Pixel at {lat}, {lon}", &[("lat", &format!("{lat:.5}")), ("lon", &format!("{lon:.5}"))]),
+        class: String::new(),
+        feature: None,
+        rings: Vec::new(),
+        bbox: [lon - dx, lat - dy, lon + dx, lat + dy],
+    }
+}
+
+/// The training layer's polygons, each a target (with its class).
+fn training_targets(app: &RustGisApp) -> Vec<Target> {
+    let st = &app.ui.rslab;
+    let Some(l) = app.session.map().layer_by_name(&st.training) else { return Vec::new() };
+    let fi = l.dataset.field_index(if st.class_field.is_empty() { "name" } else { &st.class_field });
+    l.dataset
+        .features
+        .rows()
+        .enumerate()
+        .filter_map(|(i, f)| {
+            let rustgis_engine::data::Geometry::Polygon(polys) = f.geometry()? else { return None };
+            let rings: Vec<Vec<[f64; 2]>> = polys.iter().flatten().map(|r| r.iter().map(|c| [c.x, c.y]).collect()).collect();
+            let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+            for p in rings.iter().flatten() {
+                b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+            }
+            if !b[0].is_finite() {
+                return None;
+            }
+            let class = fi.map(|k| f.value(k).to_string()).filter(|s| s != "NULL").unwrap_or_default();
+            let label = crate::i18n::fmt("Polygon {n}: {class}", &[("n", &(i + 1).to_string()), ("class", &class)]);
+            Some(Target { label, class, feature: Some(i), rings, bbox: b })
+        })
+        .collect()
+}
+
+// ---------------------------------------------------------------------------- reading
+
+/// Reads `target`'s year for the panel.
+pub(crate) fn load(app: &mut RustGisApp, target: Target) {
+    let s = &mut app.ui.rslab.signal;
+    s.open = true;
+    s.gen += 1;
+    s.series.clear();
+    s.read = 0;
+    s.skipped = 0;
+    s.queue.retain(|r| r.who != PANEL);
+    s.running.retain(|r| r.0.who != PANEL);
+    s.waiting.retain(|w| *w != PANEL);
+    let need = target.bbox;
+    s.target = Some(target);
+    want(app, PANEL, need);
+}
+
+/// Reads every training polygon's year and checks it against its label.
+fn check_all(app: &mut RustGisApp) {
+    let targets: Vec<Target> = training_targets(app).into_iter().take(MAX_CHECK).collect();
+    if targets.is_empty() {
+        return say(app, false, tl!("Draw training polygons in 3 Classify (card 4) first.").to_string());
+    }
+    let s = &mut app.ui.rslab.signal;
+    s.queue.retain(|r| r.who == PANEL);
+    s.running.retain(|r| r.0.who == PANEL);
+    s.waiting.retain(|w| *w == PANEL);
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for t in &targets {
+        b = [b[0].min(t.bbox[0]), b[1].min(t.bbox[1]), b[2].max(t.bbox[2]), b[3].max(t.bbox[3])];
+    }
+    s.checks = targets
+        .into_iter()
+        .map(|target| CheckRow { target, series: Vec::new(), stage: 0, best: String::new(), best_score: 0.0, own: None })
+        .collect();
+    s.waiting.extend(0..s.checks.len());
+    let n = s.checks.len();
+    if n > 0 {
+        want(app, 0, b);
+        // `want` queued index 0 a second time when the dates were found already.
+        app.ui.rslab.signal.waiting.dedup();
+    }
+}
+
+/// Makes sure the dates over `need` are found (searching when not), then queues `who`'s reads.
+fn want(app: &mut RustGisApp, who: usize, need: [f64; 4]) {
+    let end = app.ui.rslab.end.clone();
+    let s = &mut app.ui.rslab.signal;
+    let ((start, stop), _) = window(s.year_of(&end), s.start_month());
+    let covers = |b: Option<[f64; 4]>| b.is_some_and(|b| b[0] <= need[0] && b[1] <= need[1] && b[2] >= need[2] && b[3] >= need[3]);
+    if s.window == (start.clone(), stop.clone()) && covers(s.search_box) {
+        if s.searches.is_empty() {
+            let waiting: Vec<usize> = std::mem::take(&mut s.waiting);
+            enqueue(app, who);
+            for w in waiting.into_iter().filter(|w| *w != who) {
+                enqueue(app, w);
+            }
+        } else if !s.waiting.contains(&who) {
+            s.waiting.push(who);
+        }
+        return;
+    }
+    if !s.waiting.contains(&who) {
+        s.waiting.push(who);
+    }
+    // A new search over the area wanted (and the last one's, so both are served).
+    let mut b = need;
+    if s.window == (start.clone(), stop.clone())
+        && let Some(o) = s.search_box
+    {
+        b = [b[0].min(o[0]), b[1].min(o[1]), b[2].max(o[2]), b[3].max(o[3])];
+    }
+    s.window = (start.clone(), stop.clone());
+    s.search_box = Some(b);
+    s.found.clear();
+    s.searches = vec![
+        (false, fetch(&crate::rslab::search_url(Dataset::Sentinel2, b, &start, &stop, 70.0))),
+        (true, fetch(&crate::rslab::search_url(Dataset::Sentinel1, b, &start, &stop, 100.0))),
+    ];
+}
+
+/// Queues the reads of `who`'s dates: the clearest few optical dates a month, and the radar ones.
+fn enqueue(app: &mut RustGisApp, who: usize) {
+    let s = &mut app.ui.rslab.signal;
+    let target = if who == PANEL { s.target.clone() } else { s.checks.get(who).map(|c| c.target.clone()) };
+    let Some(target) = target else { return };
+    let c = target.centre();
+    let covering = |sc: &Scene| -> Option<String> {
+        let ring_item = sc.footprints.iter().enumerate().find(|(_, f)| inside(std::slice::from_ref(f), c[0], c[1])).map(|(k, _)| k);
+        let k = match ring_item {
+            Some(k) => sc.owners.get(k).copied().unwrap_or(k),
+            None if sc.footprints.is_empty() => 0,
+            None => return None,
+        };
+        sc.items.get(k).cloned()
+    };
+    let mut optical: Vec<(&Scene, String)> = s.found.iter().filter(|f| !f.0).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
+    optical.sort_by(|a, b| a.0.cloud.total_cmp(&b.0.cloud));
+    let mut per_month = [0usize; 12];
+    optical.retain(|(sc, _)| {
+        let Some(m) = month_of(&sc.date) else { return false };
+        per_month[m - 1] += 1;
+        per_month[m - 1] <= PER_MONTH
+    });
+    let mut radar: Vec<(&Scene, String)> = s.found.iter().filter(|f| f.0).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
+    radar.sort_by(|a, b| a.0.date.cmp(&b.0.date));
+    radar.dedup_by(|a, b| a.0.date == b.0.date);
+    if radar.len() > MAX_RADAR {
+        let step = radar.len() as f64 / MAX_RADAR as f64;
+        radar = (0..MAX_RADAR).filter_map(|i| radar.get((i as f64 * step) as usize).cloned()).collect();
+    }
+    // The box asked for: the target's, at 10 m (at most 48 × 48 cells).
+    let b = target.bbox;
+    let lat = c[1].to_radians().cos().abs().max(0.1);
+    let cells = |deg: f64, m: f64| ((deg * m / 10.0).ceil() as u32).clamp(1, 48);
+    let (w, h) = if target.rings.is_empty() { (3, 3) } else { (cells(b[2] - b[0], 111_320.0 * lat), cells(b[3] - b[1], 111_320.0)) };
+    let gen = s.gen;
+    let mut reads: Vec<Read> = Vec::new();
+    for (radar, list) in [(false, &optical), (true, &radar)] {
+        let ds = if radar { Dataset::Sentinel1 } else { Dataset::Sentinel2 };
+        for (sc, item) in list {
+            reads.push(Read {
+                who,
+                gen,
+                radar,
+                date: sc.date.clone(),
+                url: crate::rslab::image_url_with(ds, item, b, w, h, !radar, None),
+                scale: sc.scale,
+                offset: sc.offset,
+                bbox: b,
+            });
+        }
+    }
+    reads.sort_by(|a, b| a.date.cmp(&b.date));
+    if let Some(row) = s.checks.get_mut(who) {
+        row.stage = if reads.is_empty() { 2 } else { 1 };
+    }
+    s.queue.extend(reads);
+}
+
+/// One date's values over the target, from its GeoTIFF; `None` when cloudy or empty there.
+fn values(bytes: &[u8], r: &Read, rings: &[Vec<[f64; 2]>]) -> Option<Obs> {
+    let img = rustgis_engine::data::raster::geotiff::read(std::io::Cursor::new(bytes), "signal").ok()?;
+    let (w, h) = (img.width as usize, img.height as usize);
+    let want_bands = if r.radar { 2 } else { 7 };
+    if img.bands.len() < want_bands || w == 0 || h == 0 {
+        return None;
+    }
+    let band = |k: usize, i: usize| f64::from(img.bands[k].data.get(i).copied().unwrap_or(0.0));
+    let n_out = if r.radar { RADAR.len() } else { OPTICAL.len() };
+    let (mut sum, mut sq) = (vec![0.0; n_out], vec![0.0; n_out]);
+    let (mut clear, mut all) = (0usize, 0usize);
+    for row in 0..h {
+        for col in 0..w {
+            let x = r.bbox[0] + (r.bbox[2] - r.bbox[0]) * (col as f64 + 0.5) / w as f64;
+            let y = r.bbox[3] - (r.bbox[3] - r.bbox[1]) * (row as f64 + 0.5) / h as f64;
+            if !rings.is_empty() && !inside(rings, x, y) {
+                continue;
+            }
+            all += 1;
+            let i = row * w + col;
+            let v: Vec<f64> = if r.radar {
+                let (vv, vh) = (band(0, i), band(1, i));
+                if !(vv > 0.0 && vh > 0.0 && vv.is_finite() && vh.is_finite()) {
+                    continue;
+                }
+                vec![10.0 * vv.log10(), 10.0 * vh.log10()]
+            } else {
+                let dn: Vec<f64> = (0..6).map(|k| band(k, i)).collect();
+                // Scene classes: no data, saturated, cloud shadow, medium and high cloud, cirrus.
+                let scl = band(6, i) as i64;
+                if dn.iter().any(|d| *d <= 0.0) || matches!(scl, 0 | 1 | 3 | 8 | 9 | 10) {
+                    continue;
+                }
+                let refl: Vec<f64> = dn.iter().map(|d| d * r.scale + r.offset).collect();
+                let nd = |a: f64, b: f64| if (a + b).abs() > 1e-9 { (a - b) / (a + b) } else { 0.0 };
+                let mut v = refl.clone();
+                v.push(nd(refl[3], refl[2]));
+                v.push(nd(refl[3], refl[4]));
+                v.push(nd(refl[1], refl[4]));
+                v
+            };
+            clear += 1;
+            for (k, x) in v.iter().enumerate() {
+                sum[k] += x;
+                sq[k] += x * x;
+            }
+        }
+    }
+    // A point read is always "inside"; a polygon too small for a cell takes the whole box.
+    if all == 0 && !rings.is_empty() {
+        return values(bytes, r, &[]);
+    }
+    if clear == 0 || (clear as f64) < 0.5 * all as f64 {
+        return None;
+    }
+    let n = clear as f64;
+    let mean: Vec<f64> = sum.iter().map(|s| s / n).collect();
+    let sd: Vec<f64> = sq.iter().zip(&mean).map(|(q, m)| (q / n - m * m).max(0.0).sqrt()).collect();
+    Some(Obs { day: day_of(&r.date)?, date: r.date.get(..10).unwrap_or(r.date.as_str()).to_string(), radar: r.radar, mean, sd })
+}
+
+/// Lands the searches and the reads, starts the next ones, follows the training polygons and the
+/// map pick.
+pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
+    let point = app.workflow.pick.as_mut().filter(|p| p.purpose == PICK && !p.points.is_empty()).map(|p| p.points.remove(0));
+    if let Some(c) = point {
+        load(app, pixel_target(c.x, c.y));
+        ctx.request_repaint();
+    }
+    follow(app);
+    if !app.ui.rslab.signal.busy() {
+        return;
+    }
+    ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    // The searches.
+    let mut i = 0;
+    while i < app.ui.rslab.signal.searches.len() {
+        let landed = app.ui.rslab.signal.searches[i].1.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let Some(r) = landed else {
+            i += 1;
+            continue;
+        };
+        let (radar, _) = app.ui.rslab.signal.searches.remove(i);
+        let ds = if radar { Dataset::Sentinel1 } else { Dataset::Sentinel2 };
+        match r.and_then(|b| crate::rslab::scenes(ds, &b)) {
+            Ok(found) => app.ui.rslab.signal.found.extend(found.into_iter().map(|s| (radar, s))),
+            // No radar (or optical) dates there is not a failure of the other.
+            Err(e) => say(app, false, e),
+        }
+        if app.ui.rslab.signal.searches.is_empty() {
+            for who in std::mem::take(&mut app.ui.rslab.signal.waiting) {
+                enqueue(app, who);
+            }
+        }
+    }
+    // The reads landed.
+    let mut i = 0;
+    while i < app.ui.rslab.signal.running.len() {
+        let landed = app.ui.rslab.signal.running[i].1.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let Some(r) = landed else {
+            i += 1;
+            continue;
+        };
+        let (read, _) = app.ui.rslab.signal.running.remove(i);
+        let s = &mut app.ui.rslab.signal;
+        let rings = if read.who == PANEL { s.target.as_ref().map(|t| t.rings.clone()) } else { s.checks.get(read.who).map(|c| c.target.rings.clone()) };
+        let obs = r.ok().and_then(|b| values(&b, &read, rings.as_deref().unwrap_or(&[])));
+        if read.who == PANEL {
+            if read.gen == s.gen {
+                match obs {
+                    Some(o) => {
+                        s.read += 1;
+                        let at = s.series.partition_point(|x| x.day < o.day || (x.day == o.day && !x.radar && o.radar));
+                        s.series.insert(at, o);
+                    }
+                    None => s.skipped += 1,
+                }
+            }
+        } else if let Some(row) = s.checks.get_mut(read.who)
+            && let Some(o) = obs
+        {
+            let at = row.series.partition_point(|x| x.day < o.day);
+            row.series.insert(at, o);
+        }
+    }
+    // Checked polygons whose reads are all in.
+    let library = app.ui.rslab.signal.library.clone();
+    let month = app.ui.rslab.signal.start_month() as usize;
+    let s = &mut app.ui.rslab.signal;
+    for k in 0..s.checks.len() {
+        if s.checks[k].stage != 1 || s.queue.iter().any(|r| r.who == k) || s.running.iter().any(|r| r.0.who == k) {
+            continue;
+        }
+        let row = &mut s.checks[k];
+        row.stage = 2;
+        let list = matches(&row.series, &library, month);
+        if let Some(best) = list.first() {
+            row.best = best.name.clone();
+            row.best_score = best.score;
+        }
+        let own = group_of(&row.target.class);
+        row.own = own.and_then(|g| list.iter().filter(|m| m.group == g).map(|m| m.score).reduce(f64::max));
+    }
+    // The next reads.
+    while s.running.len() < AT_ONCE {
+        let Some(r) = s.queue.pop_front() else { break };
+        let a = fetch(&r.url);
+        s.running.push((r, a));
+    }
+}
+
+/// Follows the training polygon drawn last or selected, while the panel is open.
+fn follow(app: &mut RustGisApp) {
+    let s = &app.ui.rslab.signal;
+    if !s.open || s.no_follow {
+        return;
+    }
+    let st = &app.ui.rslab;
+    let Some(l) = app.session.map().layer_by_name(&st.training) else { return };
+    let now = (l.dataset.features.len(), l.selection.first().copied());
+    if now == st.signal.seen {
+        return;
+    }
+    let grown = now.0 > st.signal.seen.0;
+    let pick = if now.1 != st.signal.seen.1 && now.1.is_some() {
+        now.1
+    } else if grown {
+        now.0.checked_sub(1)
+    } else {
+        None
+    };
+    app.ui.rslab.signal.seen = now;
+    let Some(k) = pick else { return };
+    if let Some(t) = training_targets(app).into_iter().find(|t| t.feature == Some(k)) {
+        load(app, t);
+    }
+}
+
+// ----------------------------------------------------------------------------- matching
+
+/// A built-in reference curve: its name, its group (the labels it stands for), and its monthly
+/// NDVI and VH (dB), January first. Typical of Cambodia; the user's own curves add to them.
+const REFERENCES: &[(&str, &str, [f64; 12], [f64; 12])] = &[
+    (
+        "Rain-fed rice (wet season)",
+        "rice",
+        [0.28, 0.25, 0.22, 0.22, 0.25, 0.2, 0.25, 0.45, 0.65, 0.72, 0.55, 0.35],
+        [-20.0, -20.0, -20.0, -20.0, -20.0, -22.0, -21.0, -18.0, -15.0, -14.0, -16.0, -19.0],
+    ),
+    (
+        "Rice, two crops (wet and dry season)",
+        "rice",
+        [0.6, 0.7, 0.5, 0.25, 0.25, 0.35, 0.5, 0.68, 0.6, 0.35, 0.3, 0.4],
+        [-15.0, -14.0, -17.0, -20.0, -21.0, -19.0, -16.0, -14.0, -16.0, -20.0, -21.0, -19.0],
+    ),
+    (
+        "Cassava",
+        "cassava",
+        [0.55, 0.4, 0.3, 0.28, 0.35, 0.45, 0.55, 0.62, 0.7, 0.75, 0.72, 0.65],
+        [-15.0, -17.0, -18.0, -18.0, -17.0, -16.0, -15.0, -14.0, -13.5, -13.5, -14.0, -14.5],
+    ),
+    (
+        "Rubber, cashew or orchard",
+        "tree",
+        [0.65, 0.5, 0.55, 0.7, 0.78, 0.8, 0.8, 0.8, 0.82, 0.82, 0.8, 0.75],
+        [-13.0, -13.5, -13.5, -13.0, -12.5, -12.5, -12.5, -12.5, -12.5, -12.5, -12.5, -13.0],
+    ),
+    ("Evergreen forest", "forest", [0.8, 0.78, 0.78, 0.8, 0.82, 0.84, 0.84, 0.84, 0.84, 0.84, 0.83, 0.82], [-12.0; 12]),
+    (
+        "Deciduous forest",
+        "forest",
+        [0.5, 0.4, 0.35, 0.45, 0.65, 0.75, 0.78, 0.8, 0.8, 0.78, 0.7, 0.6],
+        [-14.0, -14.5, -15.0, -14.5, -13.5, -13.0, -13.0, -13.0, -13.0, -13.0, -13.5, -14.0],
+    ),
+    (
+        "Grassland or shrub",
+        "grass",
+        [0.3, 0.25, 0.25, 0.3, 0.4, 0.5, 0.55, 0.6, 0.6, 0.55, 0.45, 0.35],
+        [-17.0, -17.5, -18.0, -17.5, -17.0, -16.5, -16.0, -16.0, -16.0, -16.0, -16.5, -17.0],
+    ),
+    ("Water", "water", [-0.15; 12], [-25.0; 12]),
+    ("Built-up", "built", [0.15; 12], [-9.0; 12]),
+];
+
+/// The group a label stands for, by its words (English or Khmer).
+pub(crate) fn group_of(label: &str) -> Option<&'static str> {
+    let l = label.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+    Some(if has(&["rice", "paddy", "ស្រូវ", "ស្រែ"]) {
+        "rice"
+    } else if has(&["cassava", "ដំឡូង"]) {
+        "cassava"
+    } else if has(&["rubber", "cashew", "mango", "orchard", "plantation", "tree crop", "កៅស៊ូ", "ស្វាយ", "ចម្ការ"]) {
+        "tree"
+    } else if has(&["forest", "ព្រៃ"]) {
+        "forest"
+    } else if has(&["water", "river", "lake", "pond", "ទឹក", "បឹង", "ទន្លេ"]) {
+        "water"
+    } else if has(&["built", "urban", "settlement", "village", "road", "house", "ផ្ទះ", "ភូមិ", "ទីក្រុង", "ផ្លូវ"]) {
+        "built"
+    } else if has(&["grass", "shrub", "bush", "ស្មៅ", "គុម្ពោត"]) {
+        "grass"
+    } else {
+        return None;
+    })
+}
+
+/// A curve the series was matched with, and how well (0 to 1).
+#[derive(Clone, Debug)]
+pub struct Match {
+    pub name: String,
+    pub group: String,
+    pub score: f64,
+    pub ndvi: [f64; 12],
+    pub vh: [Option<f64>; 12],
+    pub own_curve: bool,
+}
+
+/// The series' monthly mean of value `k` (January first), the months with none filled in between
+/// those around them (the year wrapping); `None` with fewer than three months.
+fn monthly(series: &[Obs], radar: bool, k: usize) -> Option<[f64; 12]> {
+    let mut sum = [0.0; 12];
+    let mut n = [0usize; 12];
+    for o in series.iter().filter(|o| o.radar == radar) {
+        if let (Some(m), Some(v)) = (month_of(&o.date), o.mean.get(k)) {
+            sum[m - 1] += v;
+            n[m - 1] += 1;
+        }
+    }
+    let have: Vec<usize> = (0..12).filter(|m| n[*m] > 0).collect();
+    if have.len() < 3 {
+        return None;
+    }
+    let mut out = [0.0; 12];
+    for m in 0..12 {
+        if n[m] > 0 {
+            out[m] = sum[m] / n[m] as f64;
+            continue;
+        }
+        let prev = (1..12).map(|d| (m + 12 - d) % 12).find(|x| n[*x] > 0).unwrap_or(m);
+        let next = (1..12).map(|d| (m + d) % 12).find(|x| n[*x] > 0).unwrap_or(m);
+        let (dp, dn) = ((m + 12 - prev) % 12, (next + 12 - m) % 12);
+        let (vp, vn) = (sum[prev] / n[prev].max(1) as f64, sum[next] / n[next].max(1) as f64);
+        out[m] = if dp + dn == 0 { vp } else { vp + (vn - vp) * dp as f64 / (dp + dn) as f64 };
+    }
+    Some(out)
+}
+
+/// VH in decibels on NDVI's scale, so both weigh alike.
+fn vh_scaled(db: f64) -> f64 {
+    ((db + 25.0) / 20.0).clamp(-0.2, 1.3)
+}
+
+/// The dynamic-time-warping distance of two monthly curves, read from `start` (0 is January),
+/// each step at most two months off: the mean cost of a step.
+fn dtw(a: &[(f64, Option<f64>)], b: &[(f64, Option<f64>)], start: usize) -> f64 {
+    let n = 12;
+    let at = |s: &[(f64, Option<f64>)], i: usize| s[(start + i) % n];
+    let cost = |i: usize, j: usize| {
+        let (x, y) = (at(a, i), at(b, j));
+        let radar = match (x.1, y.1) {
+            (Some(p), Some(q)) => 0.7 * (vh_scaled(p) - vh_scaled(q)).abs(),
+            _ => 0.0,
+        };
+        (x.0 - y.0).abs() + radar
+    };
+    let mut d = vec![vec![f64::INFINITY; n + 1]; n + 1];
+    d[0][0] = 0.0;
+    for i in 1..=n {
+        for j in i.saturating_sub(2).max(1)..=(i + 2).min(n) {
+            let best = d[i - 1][j - 1].min(d[i - 1][j]).min(d[i][j - 1]);
+            d[i][j] = cost(i - 1, j - 1) + best;
+        }
+    }
+    d[n][n] / n as f64
+}
+
+/// The series matched with the reference curves and the user's: best first.
+pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize) -> Vec<Match> {
+    let Some(ndvi) = monthly(series, false, NDVI) else { return Vec::new() };
+    let vh = monthly(series, true, VH);
+    let mine: Vec<(f64, Option<f64>)> = (0..12).map(|m| (ndvi[m], vh.map(|v| v[m]))).collect();
+    let start = start_month.saturating_sub(1) % 12;
+    let score = |d: f64| (-d / 0.08).exp();
+    let mut out: Vec<Match> = REFERENCES
+        .iter()
+        .map(|(name, group, n, v)| {
+            let r: Vec<(f64, Option<f64>)> = (0..12).map(|m| (n[m], Some(v[m]))).collect();
+            Match {
+                name: tl!(name).to_string(),
+                group: (*group).to_string(),
+                score: score(dtw(&mine, &r, start)),
+                ndvi: *n,
+                vh: (*v).map(Some),
+                own_curve: false,
+            }
+        })
+        .collect();
+    for c in library.iter().filter(|c| c.ndvi.len() == 12 && c.vh.len() == 12) {
+        let r: Vec<(f64, Option<f64>)> = (0..12).map(|m| (c.ndvi[m], c.vh[m])).collect();
+        let mut ndvi = [0.0; 12];
+        ndvi.copy_from_slice(&c.ndvi);
+        let mut vh = [None; 12];
+        vh.copy_from_slice(&c.vh);
+        out.push(Match {
+            name: crate::i18n::fmt("{class} (yours)", &[("class", &c.class)]),
+            group: group_of(&c.class).map_or_else(|| c.class.to_lowercase(), str::to_string),
+            score: score(dtw(&mine, &r, start)),
+            ndvi,
+            vh,
+            own_curve: true,
+        });
+    }
+    out.sort_by(|a, b| b.score.total_cmp(&a.score));
+    out
+}
+
+/// Rice's flood-then-growth test: a flooded date (water over young plants: LSWI over NDVI, or
+/// MNDWI over 0, or VH under −19.5 dB) followed within 15 to 150 days by NDVI of 0.55 or more.
+/// Its flooded date, the peak's date and the peak.
+pub(crate) fn flood_then_growth(series: &[Obs]) -> Option<(String, String, f64)> {
+    let flooded = |o: &Obs| {
+        if o.radar {
+            o.mean.get(VH).is_some_and(|v| *v < -19.5)
+        } else {
+            let (n, l, w) = (o.mean[NDVI], o.mean[LSWI], o.mean[MNDWI]);
+            n < 0.4 && (l > n || w > 0.0)
+        }
+    };
+    series.iter().filter(|o| flooded(o)).find_map(|f| {
+        let peak = series
+            .iter()
+            .filter(|o| !o.radar && o.day >= f.day + 15 && o.day <= f.day + 150 && o.mean[NDVI] >= 0.55)
+            .max_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI]))?;
+        Some((f.date.clone(), peak.date.clone(), peak.mean[NDVI]))
+    })
+}
+
+/// The panel's series as a curve of the user's, under `class`.
+fn keep_curve(app: &mut RustGisApp, class: &str) {
+    let s = &mut app.ui.rslab.signal;
+    let Some(ndvi) = monthly(&s.series, false, NDVI) else { return };
+    let vh = monthly(&s.series, true, VH);
+    s.library.push(Curve { class: class.to_string(), ndvi: ndvi.to_vec(), vh: (0..12).map(|m| vh.map(|v| v[m])).collect() });
+    if s.library.len() > 60 {
+        s.library.remove(0);
+    }
+}
+
+pub(crate) fn saved(s: &Signal) -> Value {
+    json!({"year": s.year, "fromMonth": s.from_month, "bands": s.bands, "noFollow": s.no_follow, "library": s.library})
+}
+
+pub(crate) fn restored(s: &mut Signal, v: &Value) {
+    s.year = v["year"].as_i64().and_then(|y| i32::try_from(y).ok()).unwrap_or(0);
+    s.from_month = v["fromMonth"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
+    s.bands = v["bands"].as_bool().unwrap_or(false);
+    s.no_follow = v["noFollow"].as_bool().unwrap_or(false);
+    if let Ok(l) = serde_json::from_value::<Vec<Curve>>(v["library"].clone()) {
+        s.library = l;
+    }
+}
+
+// ------------------------------------------------------------------------------------ the panel
+
+/// The button that opens or closes the panel.
+pub(crate) fn toggle_button(app: &mut RustGisApp, ui: &mut Ui) {
+    let open = app.ui.rslab.signal.open;
+    if ui
+        .add(egui::Button::selectable(open, tl!("Temporal signature")))
+        .on_hover_text(tl!("A panel under the map: a pixel's or a training polygon's year of NDVI, water and radar, and what it looks like"))
+        .clicked()
+    {
+        app.ui.rslab.signal.open = !open;
+        if !open {
+            // Follows from the polygons drawn after this.
+            let st = &app.ui.rslab;
+            let seen = app.session.map().layer_by_name(&st.training).map(|l| (l.dataset.features.len(), l.selection.first().copied()));
+            app.ui.rslab.signal.seen = seen.unwrap_or_default();
+        }
+    }
+}
+
+/// The panel under the map, while open.
+pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
+    if !app.ui.rslab.signal.open {
+        return;
+    }
+    let t = crate::theme::Tokens::get(ui.ctx());
+    egui::Panel::bottom("lee_signal")
+        .resizable(true)
+        .default_size(260.0)
+        .size_range(170.0..=520.0)
+        .frame(egui::Frame::NONE.fill(t.pane).inner_margin(egui::Margin::symmetric(8, 4)))
+        .show(ui, |ui| {
+            let full = ui.max_rect();
+            ui.painter().line_segment([full.left_top(), full.right_top()], egui::Stroke::new(1.0, t.border));
+            header(app, ui, &t);
+            ui.separator();
+            let h = ui.available_height();
+            let w = ui.available_width();
+            let side = (w * 0.32).clamp(220.0, 380.0);
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui(vec2((w - side - 10.0).max(200.0), h), |ui| chart(app, ui, &t));
+                ui.separator();
+                ui.allocate_ui(vec2(side, h), |ui| {
+                    egui::ScrollArea::vertical().id_salt("lee_signal_side").auto_shrink([false, false]).show(ui, |ui| {
+                        if app.ui.rslab.signal.checks.is_empty() {
+                            verdict(app, ui, &t);
+                        } else {
+                            check_table(app, ui, &t);
+                        }
+                    });
+                });
+            });
+        });
+}
+
+fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let end = app.ui.rslab.end.clone();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.label(egui::RichText::new(tl!("Temporal signature")).strong());
+        let on = app.workflow.pick.as_ref().is_some_and(|p| p.purpose == PICK);
+        if ui.add(egui::Button::selectable(on, tl!("Pick a pixel"))).on_hover_text(tl!("Click the map: that pixel's year")).clicked() {
+            app.workflow.pick = (!on).then(|| crate::analysispane::Pick { purpose: PICK, needed: 1, points: Vec::new() });
+        }
+        let mut follow = !app.ui.rslab.signal.no_follow;
+        if ui.checkbox(&mut follow, tl!("Follow training")).on_hover_text(tl!("The training polygon drawn or selected is read")).changed() {
+            app.ui.rslab.signal.no_follow = !follow;
+        }
+        let s = &mut app.ui.rslab.signal;
+        let mut year = s.year_of(&end);
+        ui.label(tl!("Year"));
+        let y = ui.add(egui::DragValue::new(&mut year).range(2017..=2035).speed(0.1));
+        let mut month = s.start_month();
+        egui::ComboBox::from_id_salt("lee_signal_month").selected_text(tl!(MONTHS[month as usize - 1])).width(60.0).show_ui(ui, |ui| {
+            for (k, m) in MONTHS.iter().enumerate() {
+                ui.selectable_value(&mut month, k as u32 + 1, tl!(m));
+            }
+        });
+        let changed = y.changed() || month != s.start_month();
+        s.year = year;
+        s.from_month = month;
+        if ui.add(egui::Button::selectable(!s.bands, tl!("Indices"))).clicked() {
+            s.bands = false;
+        }
+        if ui.add(egui::Button::selectable(s.bands, tl!("Bands"))).clicked() {
+            s.bands = true;
+        }
+        if changed && let Some(target) = app.ui.rslab.signal.target.clone() {
+            load(app, target);
+        }
+        if ui.button(tl!("Check all training")).on_hover_text(tl!("Each training polygon's year matched with the curves: the ones unlike their label flagged")).clicked() {
+            check_all(app);
+        }
+        let s = &app.ui.rslab.signal;
+        let left = s.queue.len() + s.running.len();
+        if !s.searches.is_empty() {
+            ui.spinner();
+            ui.label(egui::RichText::new(tl!("Finding the dates…")).color(t.text_dim));
+        } else if left > 0 {
+            ui.spinner();
+            ui.label(egui::RichText::new(crate::i18n::fmt("{n} dates to read", &[("n", &left.to_string())])).color(t.text_dim));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("✕").on_hover_text(tl!("Close")).clicked() {
+                app.ui.rslab.signal.open = false;
+            }
+        });
+    });
+}
+
+/// A line's colour and name, for each value drawn (radar ones on their own axis).
+fn lines(bands: bool) -> Vec<(bool, usize, &'static str, Color32)> {
+    if bands {
+        vec![
+            (false, 0, "Blue", Color32::from_rgb(66, 133, 244)),
+            (false, 1, "Green", Color32::from_rgb(52, 168, 83)),
+            (false, 2, "Red", Color32::from_rgb(234, 67, 53)),
+            (false, 3, "NIR", Color32::from_rgb(142, 36, 170)),
+            (false, 4, "SWIR1", Color32::from_rgb(251, 140, 0)),
+            (false, 5, "SWIR2", Color32::from_rgb(121, 85, 72)),
+        ]
+    } else {
+        vec![
+            (false, NDVI, "NDVI", Color32::from_rgb(46, 160, 67)),
+            (false, LSWI, "LSWI", Color32::from_rgb(30, 136, 229)),
+            (false, MNDWI, "MNDWI", Color32::from_rgb(0, 172, 193)),
+            (true, 0, "VV dB", Color32::from_rgb(141, 110, 99)),
+            (true, VH, "VH dB", Color32::from_rgb(239, 108, 0)),
+        ]
+    }
+}
+
+/// The year's curves: the dates across, the indices (or reflectance) on the left axis and the
+/// radar's decibels on the right; each date's spread over a polygon as a bar; point at a date to
+/// read it; the best-matching reference curve dashed.
+fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let end = app.ui.rslab.end.clone();
+    let s = &app.ui.rslab.signal;
+    let Some(target) = s.target.clone() else {
+        ui.label(
+            egui::RichText::new(tl!("Pick a pixel on the map, or draw or select a training polygon (3 Classify, card 4).")).color(t.text_dim),
+        );
+        return;
+    };
+    let (_, (d0, d1)) = window(s.year_of(&end), s.start_month());
+    let series = s.series.clone();
+    let bands = s.bands;
+    let month = s.start_month() as usize;
+    let best = matches(&series, &s.library, month).into_iter().next();
+    let id = egui::Id::unique("lee_signal_hidden");
+    let mut hidden: Vec<bool> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let lines = lines(bands);
+    hidden.resize(lines.len(), false);
+    let mut text = target.label.clone();
+    if !target.rings.is_empty() {
+        text.push_str(&format!("  ({} × {})", tl!("mean"), tl!("± std. dev.")));
+    }
+    ui.label(egui::RichText::new(text).small().color(t.text));
+    let size = vec2(ui.available_width().max(200.0), (ui.available_height() - 24.0).max(90.0));
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    let plot = egui::Rect::from_min_max(rect.min + vec2(34.0, 4.0), egui::pos2(rect.max.x - 34.0, rect.max.y - 16.0));
+    p.rect_stroke(plot, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let font = egui::FontId::proportional(9.5);
+    let span = (d1 - d0).max(1) as f32;
+    let x = |day: i64| plot.left() + plot.width() * ((day - d0) as f32 / span).clamp(0.0, 1.0);
+    let (lo, hi) = if bands { (0.0, 0.5) } else { (-0.5, 1.0) };
+    let (rlo, rhi) = (-30.0, -5.0);
+    let y = |v: f64| plot.bottom() - plot.height() * (((v - lo) / (hi - lo)) as f32).clamp(-0.05, 1.05);
+    let yr = |v: f64| plot.bottom() - plot.height() * (((v - rlo) / (rhi - rlo)) as f32).clamp(-0.05, 1.05);
+    // Months across, with their gridlines.
+    for k in 0..12 {
+        let m = (month - 1 + k) % 12;
+        let px = plot.left() + plot.width() * k as f32 / 12.0;
+        p.line_segment([egui::pos2(px, plot.top()), egui::pos2(px, plot.bottom())], egui::Stroke::new(0.5, t.border));
+        p.text(egui::pos2(px + plot.width() / 24.0, plot.bottom() + 2.0), egui::Align2::CENTER_TOP, tl!(MONTHS[m]), font.clone(), t.text_dim);
+    }
+    for v in [lo, (lo + hi) / 2.0, hi] {
+        p.text(egui::pos2(plot.left() - 3.0, y(v)), egui::Align2::RIGHT_CENTER, format!("{v:.2}"), font.clone(), t.text_dim);
+    }
+    if !bands {
+        for v in [rlo, (rlo + rhi) / 2.0, rhi] {
+            p.text(egui::pos2(plot.right() + 3.0, yr(v)), egui::Align2::LEFT_CENTER, format!("{v:.0}"), font.clone(), t.text_dim);
+        }
+        if lo < 0.0 {
+            p.line_segment([egui::pos2(plot.left(), y(0.0)), egui::pos2(plot.right(), y(0.0))], egui::Stroke::new(0.6, t.text_dim));
+        }
+    }
+    // The best match, dashed: its NDVI and VH at mid-month.
+    if let Some(m) = best.as_ref().filter(|_| !bands) {
+        let mid = |k: usize| plot.left() + plot.width() * (k as f32 + 0.5) / 12.0;
+        let at = |k: usize| (month - 1 + k) % 12;
+        let n: Vec<egui::Pos2> = (0..12).map(|k| egui::pos2(mid(k), y(m.ndvi[at(k)]))).collect();
+        p.add(egui::Shape::dashed_line(&n, egui::Stroke::new(1.2, lines[0].3.gamma_multiply(0.55)), 5.0, 4.0));
+        let v: Vec<egui::Pos2> = (0..12).filter_map(|k| Some(egui::pos2(mid(k), yr(m.vh[at(k)]?)))).collect();
+        if v.len() > 1 {
+            p.add(egui::Shape::dashed_line(&v, egui::Stroke::new(1.2, lines[4].3.gamma_multiply(0.55)), 5.0, 4.0));
+        }
+    }
+    for (k, (radar, v, _, c)) in lines.iter().enumerate() {
+        if hidden[k] {
+            continue;
+        }
+        let yy = |val: f64| if *radar { yr(val) } else { y(val) };
+        let pts: Vec<(egui::Pos2, f64)> = series
+            .iter()
+            .filter(|o| o.radar == *radar)
+            .filter_map(|o| Some((egui::pos2(x(o.day), yy(*o.mean.get(*v)?)), o.sd.get(*v).copied().unwrap_or(0.0))))
+            .collect();
+        if pts.len() > 1 {
+            p.add(egui::Shape::line(pts.iter().map(|q| q.0).collect(), egui::Stroke::new(1.6, *c)));
+        }
+        for (q, sd) in &pts {
+            p.circle_filled(*q, 2.2, *c);
+            if *sd > 0.0 {
+                let (val_hi, val_lo) = (q.y - (yy(0.0) - yy(*sd)).abs(), q.y + (yy(0.0) - yy(*sd)).abs());
+                p.line_segment([egui::pos2(q.x, val_hi), egui::pos2(q.x, val_lo)], egui::Stroke::new(1.0, c.gamma_multiply(0.45)));
+            }
+        }
+    }
+    // Pointing at a date: its values.
+    if let Some(pos) = resp.hover_pos().filter(|q| plot.contains(*q)) {
+        let day = d0 + (((pos.x - plot.left()) / plot.width()) * span) as i64;
+        if let Some(near) = series.iter().min_by_key(|o| (o.day - day).abs()) {
+            let nx = x(near.day);
+            p.line_segment([egui::pos2(nx, plot.top()), egui::pos2(nx, plot.bottom())], egui::Stroke::new(1.0, t.text_dim));
+            let same: Vec<&Obs> = series.iter().filter(|o| o.day == near.day).collect();
+            let mut rows: Vec<(String, Color32)> = vec![(near.date.clone(), t.text)];
+            for (radar, v, name, c) in &lines {
+                if let Some(o) = same.iter().find(|o| o.radar == *radar)
+                    && let Some(val) = o.mean.get(*v)
+                {
+                    let sd = o.sd.get(*v).copied().unwrap_or(0.0);
+                    let text = if sd > 0.0 { format!("{name}  {val:.3} ± {sd:.3}") } else { format!("{name}  {val:.3}") };
+                    rows.push((text, *c));
+                }
+            }
+            let bw = 150.0;
+            let bh = rows.len() as f32 * 12.0 + 6.0;
+            let left = if nx + 8.0 + bw < plot.right() { nx + 8.0 } else { nx - 8.0 - bw };
+            let bx = egui::Rect::from_min_size(egui::pos2(left, plot.top() + 4.0), vec2(bw, bh));
+            p.rect_filled(bx, 4.0, t.pane.gamma_multiply(0.95));
+            p.rect_stroke(bx, 4.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            for (k, (text, c)) in rows.iter().enumerate() {
+                p.text(bx.min + vec2(6.0, 3.0 + k as f32 * 12.0), egui::Align2::LEFT_TOP, text, font.clone(), *c);
+            }
+        }
+    }
+    // The legend: click a line to hide or show it.
+    ui.horizontal_wrapped(|ui| {
+        for (k, (_, _, name, c)) in lines.iter().enumerate() {
+            let col = if hidden[k] { c.gamma_multiply(0.3) } else { *c };
+            let mut text = egui::RichText::new(format!("━ {name}")).small().color(col);
+            if hidden[k] {
+                text = text.strikethrough();
+            }
+            if ui.selectable_label(false, text).clicked() {
+                hidden[k] = !hidden[k];
+            }
+        }
+        if let Some(m) = best.as_ref().filter(|_| !bands) {
+            ui.label(egui::RichText::new(crate::i18n::fmt("┅ {name}", &[("name", &m.name)])).small().color(t.text_dim));
+        }
+        let s = &app.ui.rslab.signal;
+        if s.read + s.skipped > 0 {
+            let n = crate::i18n::fmt("{n} dates, {c} cloudy skipped", &[("n", &s.read.to_string()), ("c", &s.skipped.to_string())]);
+            ui.label(egui::RichText::new(n).small().color(t.text_dim));
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, hidden));
+}
+
+/// What the panel's target looks like: the best matches, rice's test, and whether its label
+/// agrees.
+fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let s = &app.ui.rslab.signal;
+    let Some(target) = s.target.clone() else { return };
+    let series = s.series.clone();
+    let list = matches(&series, &s.library, s.start_month() as usize);
+    if list.is_empty() {
+        let text = if s.busy() { tl!("Reading the dates…") } else { tl!("Too few clear dates to match: try another year.") };
+        ui.label(egui::RichText::new(text).color(t.text_dim));
+        return;
+    }
+    ui.label(egui::RichText::new(tl!("Looks like")).strong());
+    for m in list.iter().take(4) {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(60.0, 10.0), egui::Sense::hover());
+            ui.painter().rect_filled(r, 2.0, t.border);
+            let fill = egui::Rect::from_min_size(r.min, vec2(r.width() * m.score as f32, r.height()));
+            let c = if m.score >= 0.6 {
+                t.green
+            } else if m.score >= 0.35 {
+                t.amber
+            } else {
+                t.red
+            };
+            ui.painter().rect_filled(fill, 2.0, c);
+            let mark = if m.own_curve { "★ " } else { "" };
+            ui.label(egui::RichText::new(format!("{:.2}  {mark}{}", m.score, m.name)).small());
+        });
+    }
+    // The label against the best match.
+    if !target.class.is_empty() {
+        let best = &list[0];
+        match group_of(&target.class) {
+            Some(g) if g != best.group => {
+                let own = list.iter().filter(|m| m.group == g).map(|m| m.score).reduce(f64::max).unwrap_or(0.0);
+                if best.score - own > 0.15 {
+                    let text = crate::i18n::fmt(
+                        "⚠ Labelled {class}, but looks like {best} ({b} against {o}): check this polygon.",
+                        &[("class", &target.class), ("best", &best.name), ("b", &format!("{:.2}", best.score)), ("o", &format!("{own:.2}"))],
+                    );
+                    ui.label(egui::RichText::new(text).small().color(t.red));
+                }
+            }
+            Some(_) => {
+                ui.label(egui::RichText::new(crate::i18n::fmt("✓ Agrees with its label, {class}.", &[("class", &target.class)])).small().color(t.green));
+            }
+            None => {}
+        }
+    }
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(tl!("Rice test")).strong()).on_hover_text(tl!(
+        "Flooded (water over young plants: LSWI over NDVI, or VH under −19.5 dB), then green within 150 days (NDVI 0.55 or more)"
+    ));
+    match flood_then_growth(&series) {
+        Some((f, peak, v)) => {
+            let text = crate::i18n::fmt("✓ Flooded {f}, then NDVI {v} on {p}", &[("f", &f), ("p", &peak), ("v", &format!("{v:.2}"))]);
+            ui.label(egui::RichText::new(text).small().color(t.green));
+        }
+        None => {
+            ui.label(egui::RichText::new(tl!("✗ No flood followed by growth")).small().color(t.text_dim));
+        }
+    }
+    let optical: Vec<&Obs> = series.iter().filter(|o| !o.radar).collect();
+    if let (Some(hi), Some(lo)) =
+        (optical.iter().max_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])), optical.iter().min_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])))
+    {
+        let text = crate::i18n::fmt(
+            "NDVI from {lo} ({ld}) to {hi} ({hd})",
+            &[("lo", &format!("{:.2}", lo.mean[NDVI])), ("ld", &lo.date), ("hi", &format!("{:.2}", hi.mean[NDVI])), ("hd", &hi.date)],
+        );
+        ui.label(egui::RichText::new(text).small().color(t.text_dim));
+    }
+    // Keep it as a curve of the user's.
+    ui.add_space(4.0);
+    let key = egui::Id::unique("lee_signal_curve_class");
+    let mut class: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| target.class.clone());
+    ui.horizontal(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut class).desired_width(90.0).hint_text(tl!("Class")));
+        if ui
+            .add_enabled(!class.trim().is_empty(), egui::Button::new(tl!("Keep as reference")))
+            .on_hover_text(tl!("This curve joins the references under that class: later ones are matched with it too"))
+            .clicked()
+        {
+            keep_curve(app, class.trim());
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(key, class));
+    let n = app.ui.rslab.signal.library.len();
+    if n > 0 {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(crate::i18n::fmt("{n} curves of yours", &[("n", &n.to_string())])).small().color(t.text_dim));
+            if ui.small_button(tl!("Clear")).clicked() {
+                app.ui.rslab.signal.library.clear();
+            }
+        });
+    }
+}
+
+/// Every checked training polygon: its label, what it looks like, and a flag where they differ;
+/// click a row to see its curves and select it on the map.
+fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let rows = app.ui.rslab.signal.checks.clone();
+    let done = rows.iter().filter(|r| r.stage == 2).count();
+    let flagged: Vec<&CheckRow> = rows.iter().filter(|r| r.stage == 2 && flagged(r)).collect();
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(crate::i18n::fmt("Checked {d} of {n}", &[("d", &done.to_string()), ("n", &rows.len().to_string())])).strong());
+        if ui.small_button(tl!("Close")).clicked() {
+            app.ui.rslab.signal.checks.clear();
+        }
+    });
+    if done == rows.len() {
+        let text = if flagged.is_empty() {
+            tl!("Every polygon looks like its label.").to_string()
+        } else {
+            crate::i18n::fmt("{n} unlike their label: check them first.", &[("n", &flagged.len().to_string())])
+        };
+        ui.label(egui::RichText::new(text).small().color(if flagged.is_empty() { t.green } else { t.red }));
+    }
+    let mut open: Option<usize> = None;
+    egui::Grid::new("lee_signal_check").striped(true).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
+        for h in ["#", "Label", "Looks like", ""] {
+            ui.label(egui::RichText::new(tl!(h)).small().strong());
+        }
+        ui.end_row();
+        // The flagged ones first.
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by_key(|k| (!(rows[*k].stage == 2 && flagged(&rows[*k])), *k));
+        for k in order {
+            let r = &rows[k];
+            let n = r.target.feature.map_or(0, |f| f + 1);
+            if ui.small_button(n.to_string()).on_hover_text(tl!("See its curves, and select it on the map")).clicked() {
+                open = Some(k);
+            }
+            ui.label(egui::RichText::new(&r.target.class).small());
+            match r.stage {
+                2 if r.best.is_empty() => {
+                    ui.label(egui::RichText::new(tl!("too cloudy")).small().color(t.text_dim));
+                }
+                2 => {
+                    ui.label(egui::RichText::new(format!("{} {:.2}", r.best, r.best_score)).small());
+                }
+                _ => {
+                    ui.spinner();
+                }
+            }
+            if r.stage == 2 && flagged(r) {
+                ui.label(egui::RichText::new("⚠").color(t.red)).on_hover_text(crate::i18n::fmt(
+                    "Its label scores {o}",
+                    &[("o", &r.own.map_or_else(|| "—".to_string(), |o| format!("{o:.2}")))],
+                ));
+            } else if r.stage == 2 && r.own.is_some() {
+                ui.label(egui::RichText::new("✓").color(t.green));
+            } else {
+                ui.label("");
+            }
+            ui.end_row();
+        }
+    });
+    if let Some(k) = open {
+        let row = rows[k].clone();
+        if let Some(f) = row.target.feature {
+            let training = app.ui.rslab.training.clone();
+            let _ = app.run("select.rows", json!({"layer": training, "rows": [f]}));
+        }
+        let s = &mut app.ui.rslab.signal;
+        s.gen += 1;
+        s.read = row.series.len();
+        s.skipped = 0;
+        s.series = row.series;
+        s.target = Some(row.target);
+        // Not read again by following the selection just made.
+        let st = &app.ui.rslab;
+        let seen = app.session.map().layer_by_name(&st.training).map(|l| (l.dataset.features.len(), l.selection.first().copied()));
+        app.ui.rslab.signal.seen = seen.unwrap_or_default();
+    }
+}
+
+/// Whether a checked polygon is unlike its label: another group scores clearly more.
+fn flagged(r: &CheckRow) -> bool {
+    match (group_of(&r.target.class), r.own) {
+        (Some(_), Some(own)) => r.best_score - own > 0.15,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn obs(date: &str, radar: bool, ndvi: f64, lswi: f64, vh: f64) -> Obs {
+        let mean = if radar { vec![vh + 6.0, vh] } else { vec![0.05, 0.08, 0.06, 0.3, 0.2, 0.1, ndvi, lswi, -0.2] };
+        let n = mean.len();
+        Obs { day: day_of(date).unwrap_or(0), date: date.to_string(), radar, mean, sd: vec![0.0; n] }
+    }
+
+    #[test]
+    fn dates_round_trip() {
+        assert_eq!(days(1970, 1, 1), 0);
+        assert_eq!(civil(days(2026, 3, 1) - 1), "2026-02-28");
+        assert_eq!(civil(days(2024, 3, 1) - 1), "2024-02-29");
+        let ((a, b), (d0, d1)) = window(2025, 5);
+        assert_eq!((a.as_str(), b.as_str()), ("2025-05-01", "2026-04-30"));
+        assert_eq!(d1 - d0, 365);
+    }
+
+    #[test]
+    fn a_rice_year_matches_rice_and_passes_the_flood_test() {
+        let r = REFERENCES[0];
+        let mut series = Vec::new();
+        for m in 0..12 {
+            let date = format!("2025-{:02}-15", m + 1);
+            let lswi = if m == 5 || m == 6 { 0.3 } else { 0.0 };
+            series.push(obs(&date, false, r.2[m], lswi, 0.0));
+            series.push(obs(&date, true, 0.0, 0.0, r.3[m]));
+        }
+        let list = matches(&series, &[], 5);
+        assert_eq!(list[0].group, "rice", "{:?}", list.iter().map(|m| (&m.name, m.score)).collect::<Vec<_>>());
+        assert!(list[0].score > 0.9);
+        let forest = list.iter().find(|m| m.group == "forest").map_or(1.0, |m| m.score);
+        assert!(forest < 0.3, "{forest}");
+        assert!(flood_then_growth(&series).is_some());
+    }
+
+    #[test]
+    fn a_rice_year_planted_a_month_late_still_matches_rice() {
+        let r = REFERENCES[0];
+        let series: Vec<Obs> = (0..12).map(|m| obs(&format!("2025-{:02}-15", m + 1), false, r.2[(m + 11) % 12], 0.0, 0.0)).collect();
+        assert_eq!(matches(&series, &[], 5)[0].group, "rice");
+    }
+
+    #[test]
+    fn labels_are_grouped_in_english_and_khmer() {
+        assert_eq!(group_of("Paddy rice"), Some("rice"));
+        assert_eq!(group_of("ស្រែ"), Some("rice"));
+        assert_eq!(group_of("Cashew"), Some("tree"));
+        assert_eq!(group_of("Other"), None);
+    }
+
+    #[test]
+    fn a_ring_holds_its_inside() {
+        let ring = vec![vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]];
+        assert!(inside(&ring, 1.0, 1.0));
+        assert!(!inside(&ring, 3.0, 1.0));
+    }
+}

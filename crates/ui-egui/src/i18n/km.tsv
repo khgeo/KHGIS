@@ -4335,3 +4335,46 @@ Invert	បញ្ច្រាស
 Hide the layers shown and show the hidden ones	លាក់ស្រទាប់ដែលកំពុងបង្ហាញ ហើយបង្ហាញស្រទាប់ដែលបានលាក់
 Only Selected	តែស្រទាប់ដែលបានជ្រើស
 Show the layers selected in the list and hide the rest	បង្ហាញស្រទាប់ដែលបានជ្រើសក្នុងបញ្ជី ហើយលាក់ស្រទាប់ផ្សេងទៀត
+Temporal signature	ហត្ថលេខាតាមពេលវេលា
+A panel under the map: a pixel's or a training polygon's year of NDVI, water and radar, and what it looks like	ផ្ទាំងនៅក្រោមផែនទី៖ NDVI ទឹក និងរ៉ាដាពេញមួយឆ្នាំរបស់ភីកសែល ឬពហុកោណបណ្ដុះបណ្ដាល និងវាមើលទៅដូចអ្វី
+Pick a pixel	ជ្រើសភីកសែល
+Click the map: that pixel's year	ចុចលើផែនទី៖ មួយឆ្នាំរបស់ភីកសែលនោះ
+Follow training	តាមការបណ្ដុះបណ្ដាល
+The training polygon drawn or selected is read	ពហុកោណបណ្ដុះបណ្ដាលដែលបានគូរ ឬជ្រើសត្រូវបានអាន
+Check all training	ពិនិត្យការបណ្ដុះបណ្ដាលទាំងអស់
+Each training polygon's year matched with the curves: the ones unlike their label flagged	មួយឆ្នាំរបស់ពហុកោណបណ្ដុះបណ្ដាលនីមួយៗផ្ទៀងនឹងខ្សែកោង៖ ពហុកោណដែលមិនដូចស្លាករបស់វាត្រូវបានសម្គាល់
+Finding the dates…	កំពុងស្វែងរកកាលបរិច្ឆេទ…
+{n} dates to read	នៅសល់ {n} កាលបរិច្ឆេទត្រូវអាន
+Pixel at {lat}, {lon}	ភីកសែលនៅ {lat}, {lon}
+Polygon {n}: {class}	ពហុកោណ {n}៖ {class}
+Pick a pixel on the map, or draw or select a training polygon (3 Classify, card 4).	ជ្រើសភីកសែលលើផែនទី ឬគូរ ឬជ្រើសពហុកោណបណ្ដុះបណ្ដាល (៣ ចាត់ថ្នាក់ កាត ៤)។
+mean	មធ្យម
+± std. dev.	± គម្លាតស្តង់ដា
+{n} dates, {c} cloudy skipped	{n} កាលបរិច្ឆេទ រំលង {c} ដែលមានពពក
+Looks like	មើលទៅដូច
+Reading the dates…	កំពុងអានកាលបរិច្ឆេទ…
+Too few clear dates to match: try another year.	កាលបរិច្ឆេទមេឃស្រឡះតិចពេកដើម្បីផ្ទៀង៖ សាកល្បងឆ្នាំផ្សេង។
+⚠ Labelled {class}, but looks like {best} ({b} against {o}): check this polygon.	⚠ ស្លាក {class} ប៉ុន្តែមើលទៅដូច {best} ({b} ធៀបនឹង {o})៖ ពិនិត្យពហុកោណនេះ។
+✓ Agrees with its label, {class}.	✓ ត្រូវនឹងស្លាករបស់វា {class}។
+Rice test	តេស្តស្រូវ
+Flooded (water over young plants: LSWI over NDVI, or VH under −19.5 dB), then green within 150 days (NDVI 0.55 or more)	លិចទឹក (ទឹកលើកូនស្រូវ៖ LSWI លើស NDVI ឬ VH ក្រោម −19.5 dB) បន្ទាប់មកខៀវខ្ចីក្នុង ១៥០ ថ្ងៃ (NDVI ០.៥៥ ឬលើស)
+✓ Flooded {f}, then NDVI {v} on {p}	✓ លិចទឹក {f} បន្ទាប់មក NDVI {v} នៅ {p}
+✗ No flood followed by growth	✗ គ្មានការលិចទឹកបន្តដោយការលូតលាស់
+NDVI from {lo} ({ld}) to {hi} ({hd})	NDVI ពី {lo} ({ld}) ដល់ {hi} ({hd})
+Keep as reference	រក្សាទុកជាឯកសារយោង
+This curve joins the references under that class: later ones are matched with it too	ខ្សែកោងនេះចូលក្នុងឯកសារយោងក្រោមថ្នាក់នោះ៖ ខ្សែកោងក្រោយៗត្រូវផ្ទៀងជាមួយវាផងដែរ
+{n} curves of yours	ខ្សែកោងរបស់អ្នក {n}
+{class} (yours)	{class} (របស់អ្នក)
+Checked {d} of {n}	បានពិនិត្យ {d} ក្នុងចំណោម {n}
+Every polygon looks like its label.	ពហុកោណនីមួយៗមើលទៅដូចស្លាករបស់វា។
+{n} unlike their label: check them first.	{n} មិនដូចស្លាករបស់វា៖ ពិនិត្យពួកវាមុនសិន។
+too cloudy	ពពកច្រើនពេក
+See its curves, and select it on the map	មើលខ្សែកោងរបស់វា ហើយជ្រើសវាលើផែនទី
+Its label scores {o}	ស្លាករបស់វាទទួលបាន {o}
+Draw training polygons in 3 Classify (card 4) first.	គូរពហុកោណបណ្ដុះបណ្ដាលក្នុង ៣ ចាត់ថ្នាក់ (កាត ៤) ជាមុនសិន។
+Rain-fed rice (wet season)	ស្រូវវស្សា (ពឹងលើទឹកភ្លៀង)
+Rice, two crops (wet and dry season)	ស្រូវពីររដូវ (វស្សា និងប្រាំង)
+Rubber, cashew or orchard	កៅស៊ូ ស្វាយចន្ទី ឬចម្ការឈើហូបផ្លែ
+Evergreen forest	ព្រៃស្រោងស្រស់
+Deciduous forest	ព្រៃរបោះស្លឹក
+Grassland or shrub	វាលស្មៅ ឬគុម្ពោត
