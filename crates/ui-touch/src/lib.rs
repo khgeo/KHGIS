@@ -330,21 +330,26 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         if map && fits(0) && layers_button(ui, &t, slot(0), shown == Sheet::Layers) {
             set_sheet(ui.ctx(), if shown == Sheet::Layers { Sheet::None } else { Sheet::Layers });
         }
-        // Zoom in, zoom out and the full extent, under Layers, where there is room for them and a
-        // map (not a layout) shows.
-        if map && app.session.active_layout.is_none() && fits(3) {
-            for (i, (icon, tip)) in
-                [("zoom_in", tl!("Zoom In")), ("zoom_out", tl!("Zoom Out")), ("zoom_full", tl!("Full Extent"))].into_iter().enumerate()
-            {
-                if nav_button(ui, &t, slot(i + 1), icon, tip, i) {
-                    navigate(app, i);
-                }
+        // Orbit (a drag turns and tilts the map over the ground's relief; two fingers pinch to
+        // zoom) and the full extent, under Layers, where there is room for them and a map (not a
+        // layout) shows.
+        if map && app.session.active_layout.is_none() && fits(2) {
+            let orbit_at = slot(1);
+            if nav_button(ui, &t, orbit_at, "orbit", tl!("Orbit"), 0) {
+                rustgis_ui_egui::toggle_orbit(app);
+            }
+            if app.map.orbit {
+                let r = Rect::from_min_size(orbit_at, Vec2::splat(MAP_BUTTON));
+                ui.painter().rect_stroke(r, CornerRadius::same(7), Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+            }
+            if nav_button(ui, &t, slot(2), "zoom_full", tl!("Full Extent"), 2) {
+                full_extent(app);
             }
         }
         // Basemap, under them: the basemaps listed beside the buttons, for every lab's map.
-        let basemap_at = slot(4);
+        let basemap_at = slot(3);
         let popup_id = egui::Id::unique("touch_basemaps");
-        if map && app.session.active_layout.is_none() && fits(4) {
+        if map && app.session.active_layout.is_none() && fits(3) {
             if nav_button(ui, &t, basemap_at, "basemap", tl!("Basemap"), 3) {
                 let open = ctx.data(|d| d.get_temp::<bool>(popup_id)).unwrap_or(false);
                 ctx.data_mut(|d| d.insert_temp(popup_id, !open));
@@ -381,10 +386,10 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         // The Layer Explorer, under Basemap: the layers stacked apart in the map's place, and the
         // map back (a phone's explorer has no Back button of its own).
         let exploring = app.ws.explode.open;
-        let explorer_at = slot(5);
+        let explorer_at = slot(4);
         if map
             && app.session.active_layout.is_none()
-            && fits(5)
+            && fits(4)
             && nav_button(
                 ui,
                 &t,
@@ -695,16 +700,14 @@ fn nav_button(ui: &mut Ui, t: &Tokens, at: egui::Pos2, icon: &str, tip: &str, n:
     response.clicked()
 }
 
-/// Zooms in (0), out (1), or to the full extent (2): every layer, or Cambodia on a map without any.
-fn navigate(app: &mut RustGisApp, what: usize) {
-    let r = match what {
-        0 => app.run("map.zoomIn", Value::Null),
-        1 => app.run("map.zoomOut", Value::Null),
-        _ if app.session.map().layers.is_empty() => {
-            let [w, s, e, n] = rustgis_ui_egui::CAMBODIA_VIEW;
-            app.run("map.zoomToExtent", serde_json::json!({"extent": [w, s, e, n]}))
-        }
-        _ => app.run("map.zoomFull", Value::Null),
+/// Zooms to the full extent: every layer, or Cambodia on a map without any (a finger pinches to
+/// zoom in and out).
+fn full_extent(app: &mut RustGisApp) {
+    let r = if app.session.map().layers.is_empty() {
+        let [w, s, e, n] = rustgis_ui_egui::CAMBODIA_VIEW;
+        app.run("map.zoomToExtent", serde_json::json!({"extent": [w, s, e, n]}))
+    } else {
+        app.run("map.zoomFull", Value::Null)
     };
     if let Err(e) = r {
         app.session.notify(e, true);
@@ -2759,11 +2762,15 @@ mod tests {
         let text = serde_json::to_string(app.session.project.layouts.last().unwrap()).unwrap();
         assert!(text.contains("Population of the world"), "the title typed in GIS");
         assert!(text.contains("Dara, Geoinformatics and Research Lab, RUPP"), "the credit");
-        // The map's zoom buttons: in, out, and the full extent.
-        let scale = app.session.map().camera.scale();
-        navigate(&mut app, 0);
-        assert!(app.session.map().camera.scale() < scale);
-        navigate(&mut app, 2);
+        // The map's Full Extent button, and Orbit: the map tilted over the ground's relief.
+        full_extent(&mut app);
+        rustgis_ui_egui::toggle_orbit(&mut app);
+        assert!(app.map.orbit && app.session.map().camera.pitch > 1.0);
+        assert!(app.session.map().view.terrain.is_some(), "Orbit drapes the map over terrain");
+        rustgis_ui_egui::toggle_orbit(&mut app);
+        assert!(!app.map.orbit);
+        run(&mut app, "map.terrain", json!({"off": true}));
+        run(&mut app, "map.resetNorth", json!({}));
         // The Standard style gives way to Google satellite imagery on a phone.
         run(&mut app, "map.styleBasemap", json!({"style": "standard"}));
         phonelabs::light_basemap(&mut app);

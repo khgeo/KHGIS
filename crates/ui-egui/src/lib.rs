@@ -202,6 +202,12 @@ pub use autosave::FolderStore;
 pub use autosave::{Recovery, RecoveryStore};
 pub use chrome::{DoubleClick, TitlebarMetrics};
 pub use coordreadout::{CoordReadout, MapSystem};
+
+/// Turns the map's Orbit on or off: on, the map tilts and is draped over the ground's relief
+/// (Terrarium elevation tiles) when it has no terrain of its own.
+pub fn toggle_orbit(app: &mut RustGisApp) {
+    mapview::toggle_orbit(app);
+}
 pub use rustgis_assistant;
 pub use rustgis_engine;
 pub use vertexedit::unplaced_feature_notice;
