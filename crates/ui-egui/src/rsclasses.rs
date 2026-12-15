@@ -768,7 +768,7 @@ pub fn signatures_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str) {
     if rows.is_empty() {
         return;
     }
-    let id = egui::Id::new("lee_signatures");
+    let id = egui::Id::unique("lee_signatures");
     let mut view: SignatureView = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     view.hidden.resize(rows.len(), false);
     signature_chart(ui, &bands, &rows, &mut view, &t);
