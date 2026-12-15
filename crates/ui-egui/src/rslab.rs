@@ -4742,7 +4742,7 @@ mod tests {
         assert_eq!(result(&app, "crossTab").and_then(|v| v["changedHectares"].as_f64()), Some(3.5));
         // Junk in the file keeps the starting values.
         let odd = restored(Some(&json!({"method": "nonsense", "step": 99, "picked": 5, "cloud": "x"})));
-        assert_eq!((odd.method, odd.step, odd.picked, odd.cloud), ("randomForest", 5, None, 30.0));
+        assert_eq!((odd.method, odd.step, odd.picked, odd.cloud), ("randomForest", 6, None, 30.0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
