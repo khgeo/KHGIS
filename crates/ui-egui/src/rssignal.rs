@@ -76,7 +76,7 @@ pub struct Curve {
 #[derive(Clone)]
 struct Read {
     who: usize,
-    gen: u64,
+    run: u64,
     radar: bool,
     date: String,
     url: String,
@@ -114,7 +114,7 @@ pub struct Signal {
     pub series: Vec<Obs>,
     pub library: Vec<Curve>,
     pub checks: Vec<CheckRow>,
-    gen: u64,
+    run: u64,
     /// The searches under way (radar or not), their box, and the dates found.
     searches: Vec<(bool, Answer)>,
     search_box: Option<[f64; 4]>,
@@ -261,7 +261,7 @@ fn training_targets(app: &RustGisApp) -> Vec<Target> {
 pub(crate) fn load(app: &mut RustGisApp, target: Target) {
     let s = &mut app.ui.rslab.signal;
     s.open = true;
-    s.gen += 1;
+    s.run += 1;
     s.series.clear();
     s.read = 0;
     s.skipped = 0;
@@ -372,14 +372,14 @@ fn enqueue(app: &mut RustGisApp, who: usize) {
     let lat = c[1].to_radians().cos().abs().max(0.1);
     let cells = |deg: f64, m: f64| ((deg * m / 10.0).ceil() as u32).clamp(1, 48);
     let (w, h) = if target.rings.is_empty() { (3, 3) } else { (cells(b[2] - b[0], 111_320.0 * lat), cells(b[3] - b[1], 111_320.0)) };
-    let gen = s.gen;
+    let run = s.run;
     let mut reads: Vec<Read> = Vec::new();
     for (radar, list) in [(false, &optical), (true, &radar)] {
         let ds = if radar { Dataset::Sentinel1 } else { Dataset::Sentinel2 };
         for (sc, item) in list {
             reads.push(Read {
                 who,
-                gen,
+                run,
                 radar,
                 date: sc.date.clone(),
                 url: crate::rslab::image_url_with(ds, item, b, w, h, !radar, None),
@@ -502,10 +502,14 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         };
         let (read, _) = app.ui.rslab.signal.running.remove(i);
         let s = &mut app.ui.rslab.signal;
-        let rings = if read.who == PANEL { s.target.as_ref().map(|t| t.rings.clone()) } else { s.checks.get(read.who).map(|c| c.target.rings.clone()) };
+        let rings = if read.who == PANEL {
+            s.target.as_ref().map(|t| t.rings.clone())
+        } else {
+            s.checks.get(read.who).map(|c| c.target.rings.clone())
+        };
         let obs = r.ok().and_then(|b| values(&b, &read, rings.as_deref().unwrap_or(&[])));
         if read.who == PANEL {
-            if read.gen == s.gen {
+            if read.run == s.run {
                 match obs {
                     Some(o) => {
                         s.read += 1;
@@ -629,13 +633,15 @@ pub(crate) fn group_of(label: &str) -> Option<&'static str> {
         "rice"
     } else if has(&["cassava", "ដំឡូង"]) {
         "cassava"
-    } else if has(&["rubber", "cashew", "mango", "orchard", "plantation", "tree crop", "កៅស៊ូ", "ស្វាយ", "ចម្ការ"]) {
+    } else if has(&["rubber", "cashew", "mango", "orchard", "plantation", "tree crop", "កៅស៊ូ", "ស្វាយ", "ចម្ការ"])
+    {
         "tree"
     } else if has(&["forest", "ព្រៃ"]) {
         "forest"
     } else if has(&["water", "river", "lake", "pond", "ទឹក", "បឹង", "ទន្លេ"]) {
         "water"
-    } else if has(&["built", "urban", "settlement", "village", "road", "house", "ផ្ទះ", "ភូមិ", "ទីក្រុង", "ផ្លូវ"]) {
+    } else if has(&["built", "urban", "settlement", "village", "road", "house", "ផ្ទះ", "ភូមិ", "ទីក្រុង", "ផ្លូវ"])
+    {
         "built"
     } else if has(&["grass", "shrub", "bush", "ស្មៅ", "គុម្ពោត"]) {
         "grass"
@@ -807,7 +813,9 @@ pub(crate) fn toggle_button(app: &mut RustGisApp, ui: &mut Ui) {
     let open = app.ui.rslab.signal.open;
     if ui
         .add(egui::Button::selectable(open, tl!("Temporal signature")))
-        .on_hover_text(tl!("A panel under the map: a pixel's or a training polygon's year of NDVI, water and radar, and what it looks like"))
+        .on_hover_text(tl!(
+            "A panel under the map: a pixel's or a training polygon's year of NDVI, water and radar, and what it looks like"
+        ))
         .clicked()
     {
         app.ui.rslab.signal.open = !open;
@@ -890,7 +898,11 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         if changed && let Some(target) = app.ui.rslab.signal.target.clone() {
             load(app, target);
         }
-        if ui.button(tl!("Check all training")).on_hover_text(tl!("Each training polygon's year matched with the curves: the ones unlike their label flagged")).clicked() {
+        if ui
+            .button(tl!("Check all training"))
+            .on_hover_text(tl!("Each training polygon's year matched with the curves: the ones unlike their label flagged"))
+            .clicked()
+        {
             check_all(app);
         }
         let s = &app.ui.rslab.signal;
@@ -940,7 +952,8 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let s = &app.ui.rslab.signal;
     let Some(target) = s.target.clone() else {
         ui.label(
-            egui::RichText::new(tl!("Pick a pixel on the map, or draw or select a training polygon (3 Classify, card 4).")).color(t.text_dim),
+            egui::RichText::new(tl!("Pick a pixel on the map, or draw or select a training polygon (3 Classify, card 4)."))
+                .color(t.text_dim),
         );
         return;
     };
@@ -975,7 +988,13 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         let m = (month - 1 + k) % 12;
         let px = plot.left() + plot.width() * k as f32 / 12.0;
         p.line_segment([egui::pos2(px, plot.top()), egui::pos2(px, plot.bottom())], egui::Stroke::new(0.5, t.border));
-        p.text(egui::pos2(px + plot.width() / 24.0, plot.bottom() + 2.0), egui::Align2::CENTER_TOP, tl!(MONTHS[m]), font.clone(), t.text_dim);
+        p.text(
+            egui::pos2(px + plot.width() / 24.0, plot.bottom() + 2.0),
+            egui::Align2::CENTER_TOP,
+            tl!(MONTHS[m]),
+            font.clone(),
+            t.text_dim,
+        );
     }
     for v in [lo, (lo + hi) / 2.0, hi] {
         p.text(egui::pos2(plot.left() - 3.0, y(v)), egui::Align2::RIGHT_CENTER, format!("{v:.2}"), font.clone(), t.text_dim);
@@ -1111,13 +1130,22 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                 if best.score - own > 0.15 {
                     let text = crate::i18n::fmt(
                         "⚠ Labelled {class}, but looks like {best} ({b} against {o}): check this polygon.",
-                        &[("class", &target.class), ("best", &best.name), ("b", &format!("{:.2}", best.score)), ("o", &format!("{own:.2}"))],
+                        &[
+                            ("class", &target.class),
+                            ("best", &best.name),
+                            ("b", &format!("{:.2}", best.score)),
+                            ("o", &format!("{own:.2}")),
+                        ],
                     );
                     ui.label(egui::RichText::new(text).small().color(t.red));
                 }
             }
             Some(_) => {
-                ui.label(egui::RichText::new(crate::i18n::fmt("✓ Agrees with its label, {class}.", &[("class", &target.class)])).small().color(t.green));
+                ui.label(
+                    egui::RichText::new(crate::i18n::fmt("✓ Agrees with its label, {class}.", &[("class", &target.class)]))
+                        .small()
+                        .color(t.green),
+                );
             }
             None => {}
         }
@@ -1136,9 +1164,10 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         }
     }
     let optical: Vec<&Obs> = series.iter().filter(|o| !o.radar).collect();
-    if let (Some(hi), Some(lo)) =
-        (optical.iter().max_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])), optical.iter().min_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])))
-    {
+    if let (Some(hi), Some(lo)) = (
+        optical.iter().max_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])),
+        optical.iter().min_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])),
+    ) {
         let text = crate::i18n::fmt(
             "NDVI from {lo} ({ld}) to {hi} ({hd})",
             &[("lo", &format!("{:.2}", lo.mean[NDVI])), ("ld", &lo.date), ("hi", &format!("{:.2}", hi.mean[NDVI])), ("hd", &hi.date)],
@@ -1178,7 +1207,10 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let done = rows.iter().filter(|r| r.stage == 2).count();
     let flagged: Vec<&CheckRow> = rows.iter().filter(|r| r.stage == 2 && flagged(r)).collect();
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(crate::i18n::fmt("Checked {d} of {n}", &[("d", &done.to_string()), ("n", &rows.len().to_string())])).strong());
+        ui.label(
+            egui::RichText::new(crate::i18n::fmt("Checked {d} of {n}", &[("d", &done.to_string()), ("n", &rows.len().to_string())]))
+                .strong(),
+        );
         if ui.small_button(tl!("Close")).clicked() {
             app.ui.rslab.signal.checks.clear();
         }
@@ -1238,7 +1270,7 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             let _ = app.run("select.rows", json!({"layer": training, "rows": [f]}));
         }
         let s = &mut app.ui.rslab.signal;
-        s.gen += 1;
+        s.run += 1;
         s.read = row.series.len();
         s.skipped = 0;
         s.series = row.series;
