@@ -38,7 +38,7 @@ pub fn commands() -> Vec<C> {
             .inputs(temporal_inputs)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest), "method": "rice" (Sentinel-1 VH in dB: 0 other, 1 paddy rice, 2 water all along; start of season as the day of the year; seasons; VH's low and range) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse), "dates"?: [YYYY-MM-DD, one a layer] (rice), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "threshold"?: dB (rice: flooded under it, default -19; flood: water under it, default -16), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
+            .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest), "method": "rice" (Sentinel-1 VH in dB: 0 other, 1 paddy rice, 2 water all along; start of season as the day of the year; seasons; VH's low and range) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse) | "phenology" (a vegetation index: start, peak and end of season as days of the year, peak value, length, integral) | "water" (how often water: an index over the threshold, or radar dB under it when the threshold is under -1; 1 seasonal, 2 permanent) | "breaks" (each pixel's largest lasting fall from one date to the next, as forest loss: 1 loss, its year, the drop) | "onset" (the first date from which the value stays over the threshold, as land built up: 1 from the start, 2 new, its year) | "zscore" (the first layer's standard score and classes 1 much lower … 5 much higher: hot spots), "dates"?: [YYYY-MM-DD, one a layer] (rice, phenology; breaks and onset take the year from them), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "threshold"?: (rice: flooded under it, dB, default -19; flood: water under it, dB, default -16; phenology: the share of the amplitude that starts and ends the season, default 0.2; water and onset: default 0; breaks: the least fall, default 0.2), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
         C::new("raster.unmix", "Spectral Unmixing", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.unmix"))
             .inputs(unmix_inputs)
             .roles(&[])
@@ -455,11 +455,14 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    let method = ps(p, "method").ok_or("method is required: rice, flood, vci or tci")?.to_string();
+    const METHODS: &str = "rice, flood, vci, tci, phenology, water, breaks, onset or zscore";
+    let method = ps(p, "method").ok_or_else(|| format!("method is required: {METHODS}"))?.to_string();
     let least = match method.as_str() {
         "rice" => 4,
-        "flood" | "vci" | "tci" => 2,
-        m => return Err(format!("unknown method '{m}': rice, flood, vci or tci")),
+        "phenology" => 5,
+        "flood" | "vci" | "tci" | "water" | "breaks" | "onset" => 2,
+        "zscore" => 1,
+        m => return Err(format!("unknown method '{m}': {METHODS}")),
     };
     if names.len() < least || names.len() > 120 {
         return Err(format!("{method} takes {least} to 120 dates (rasters) in layers"));
@@ -489,13 +492,23 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
             Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| format!("{k} is a number")),
         }
     };
-    let threshold = num("threshold", if method == "rice" { -19.0 } else { -16.0 })?;
+    let threshold = num(
+        "threshold",
+        match method.as_str() {
+            "rice" => -19.0,
+            "flood" => -16.0,
+            "phenology" | "breaks" => 0.2,
+            _ => 0.0,
+        },
+    )?;
     let rise = num("rise", if method == "rice" { 5.0 } else { 3.0 })?;
     let gap = num("gap", 60.0)?.clamp(1.0, 365.0);
     let mut days = Vec::new();
     let mut doy = Vec::new();
-    if method == "rice" {
-        let list = p.get("dates").and_then(Value::as_array).ok_or("rice needs dates: one YYYY-MM-DD for each layer")?;
+    let mut labels: Vec<f64> = Vec::new();
+    if matches!(method.as_str(), "rice" | "phenology") {
+        let list =
+            p.get("dates").and_then(Value::as_array).ok_or_else(|| format!("{method} needs dates: one YYYY-MM-DD for each layer"))?;
         if list.len() != dates.len() {
             return Err(format!("{} dates for {} layers", list.len(), dates.len()));
         }
@@ -504,6 +517,17 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
             days.push(n);
             doy.push(y);
         }
+    }
+    if matches!(method.as_str(), "breaks" | "onset") {
+        // Each layer's year (or its order, 1, 2, 3…, without dates).
+        labels = match p.get("dates").and_then(Value::as_array) {
+            Some(list) if list.len() == dates.len() => list
+                .iter()
+                .map(|d| d.as_str().and_then(|t| t.get(..4)).and_then(|y| y.parse::<f64>().ok()).ok_or_else(|| format!("{d} has no year")))
+                .collect::<Result<_, _>>()?,
+            Some(list) => return Err(format!("{} dates for {} layers", list.len(), dates.len())),
+            None => (1..=dates.len()).map(|k| k as f64).collect(),
+        };
     }
     let out = name(p, format!("{}_{method}", first.name))?;
     Ok(Box::new(move || {
@@ -548,6 +572,65 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
                     vec!["Flood (1) / permanent water (2)", "Dates flooded"],
                     vec!["Dry", "Flooded", "Permanent water"],
                     json!({"floodedHectares": flooded as f64 * ha, "dates": rest.len()}),
+                )
+            }
+            "phenology" => {
+                let ph = rsapps::phenology(&series, &days, &doy, n, threshold)?;
+                (
+                    vec![ph.sos, ph.pos, ph.eos, ph.peak, ph.length, ph.integral],
+                    vec![
+                        "Start of season (day of year)",
+                        "Peak (day of year)",
+                        "End of season (day of year)",
+                        "Peak value",
+                        "Season length (days)",
+                        "Season integral",
+                    ],
+                    Vec::new(),
+                    json!({"dates": dates.len()}),
+                )
+            }
+            "water" => {
+                // Radar backscatter (dB, under −1): water under the threshold; an index: over it.
+                let (pct, class) = rsapps::water_frequency(&series, n, threshold, threshold < -1.0)?;
+                let count = |c: f32| class.iter().filter(|v| **v == c).count() as f64 * ha;
+                let extra = json!({"permanentHectares": count(2.0), "seasonalHectares": count(1.0), "dates": dates.len()});
+                (
+                    vec![class, pct],
+                    vec!["Water: 1 seasonal, 2 permanent", "Water frequency (%)"],
+                    vec!["Dry", "Seasonal water", "Permanent water"],
+                    extra,
+                )
+            }
+            "breaks" => {
+                let (when, size, class) = rsapps::breaks(&series, &labels, n, threshold)?;
+                let lost = class.iter().filter(|v| **v == 1.0).count() as f64 * ha;
+                (
+                    vec![class, when, size],
+                    vec!["Loss (1)", "Year of loss", "Drop"],
+                    vec!["No loss", "Loss"],
+                    json!({"lostHectares": lost, "dates": dates.len()}),
+                )
+            }
+            "onset" => {
+                let (when, class) = rsapps::onset(&series, &labels, n, threshold)?;
+                let new = class.iter().filter(|v| **v == 2.0).count() as f64 * ha;
+                let before = class.iter().filter(|v| **v == 1.0).count() as f64 * ha;
+                (
+                    vec![class, when],
+                    vec!["Onset: 1 from the start, 2 new", "Year from"],
+                    vec!["Not", "From the start", "New"],
+                    json!({"newHectares": new, "startHectares": before, "dates": dates.len()}),
+                )
+            }
+            "zscore" => {
+                let first_series = series.first().ok_or("no layer")?;
+                let (z, class, mean, sd) = rsapps::zscore(first_series)?;
+                (
+                    vec![class, z],
+                    vec!["Class by standard score", "Standard score"],
+                    vec!["", "Much lower", "Lower", "Usual", "Higher", "Much higher"],
+                    json!({"mean": mean, "sd": sd}),
                 )
             }
             m => {

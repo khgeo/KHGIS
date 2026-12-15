@@ -4198,3 +4198,57 @@ Drought mapping	ការធ្វើផែនទីគ្រោះរាំង�
 {name} is ready: field polygons with hectares, perimeter_m and compactness; those outside the limits are filtered out (Definition Query).	{name} រួចរាល់៖ ពហុកោណស្រែ មាន hectares, perimeter_m និង compactness ហើយអ្វីដែលក្រៅដែនកំណត់ត្រូវច្រោះចេញ (Definition Query)។
 {n} sample points: label each below, from the imagery.	{n} ចំណុចគំរូ៖ ដាក់ស្លាកនីមួយៗខាងក្រោម ពីរូបភាព។
 Mapped	តាមផែនទី
+Crop phenology (NDVI through the season)	ដំណាក់កាលលូតលាស់ដំណាំ (NDVI ពេញរដូវ)
+Tree crops: cashew, mango, rubber	ដំណាំឈើ៖ ស្វាយចន្ទី ស្វាយ កៅស៊ូ
+Surface water through the year	ទឹកលើផ្ទៃដីពេញមួយឆ្នាំ
+Forest loss: the year it was cleared	ការបាត់បង់ព្រៃឈើ៖ ឆ្នាំដែលត្រូវកាប់ឆ្ការ
+Burned area and severity (dNBR)	តំបន់ឆេះ និងកម្រិតធ្ងន់ធ្ងរ (dNBR)
+Urban growth: the year land was built up	ការរីកលូតលាស់ទីក្រុង៖ ឆ្នាំដែលដីក្លាយជាសំណង់
+Urban heat islands (Landsat)	កោះកម្ដៅទីក្រុង (Landsat)
+Each pixel's NDVI through the year, smoothed: when the crop greens up (start of season), peaks and is harvested (end), how long the season lasts and its growth (the integral, which follows yield).	NDVI នៃភីកសែលនីមួយៗពេញមួយឆ្នាំ ធ្វើឱ្យរលោង៖ ពេលដំណាំចាប់ផ្ដើមបៃតង (ចាប់ផ្ដើមរដូវ) ឡើងដល់កំពូល និងប្រមូលផល (ចប់) រដូវមានរយៈពេលប៉ុន្មាន និងការលូតលាស់ (អាំងតេក្រាល ដែលទាក់ទងនឹងទិន្នផល)។
+Map the Phenology	ធ្វើផែនទីដំណាក់កាលលូតលាស់
+Only {n} clear dates in {y}: phenology needs at least 6.	មានតែ {n} កាលបរិច្ឆេទច្បាស់ក្នុងឆ្នាំ {y}៖ ដំណាក់កាលលូតលាស់ត្រូវការយ៉ាងហោចណាស់ ៦។
+{name} is ready: start, peak and end of season (days of the year), peak NDVI, length and integral.	{name} រួចរាល់៖ ចាប់ផ្ដើម កំពូល និងចប់រដូវ (ថ្ងៃនៃឆ្នាំ) NDVI កំពូល រយៈពេល និងអាំងតេក្រាល។
+Crop phenology	ដំណាក់កាលលូតលាស់ដំណាំ
+Cashew, mango and rubber look alike on one date. They differ by season (rubber sheds its leaves in the dry season, cashew flowers early) and by texture (rows of crowns). Build a multi-season stack, add texture, then classify objects with Random Forest.	ស្វាយចន្ទី ស្វាយ និងកៅស៊ូ មើលទៅដូចគ្នានៅថ្ងៃតែមួយ។ វាខុសគ្នាតាមរដូវ (កៅស៊ូជ្រុះស្លឹករដូវប្រាំង ស្វាយចន្ទីចេញផ្កាមុន) និងតាមវាយនភាព (ជួរគុម្ពឈើ)។ បង្កើតស្តុកច្រើនរដូវ បន្ថែមវាយនភាព រួចចាត់ថ្នាក់វត្ថុដោយ Random Forest។
+1 A multi-season stack	១ ស្តុកច្រើនរដូវ
+2 Set up the classification for tree crops	២ រៀបចំការចាត់ថ្នាក់សម្រាប់ដំណាំឈើ
+Objects (multiresolution) + texture + Random Forest	វត្ថុ (ពហុកម្រិត) + វាយនភាព + Random Forest
+Classifies objects with their spread, area and shape, by Random Forest; then opens 2 Enhance to add the texture	ចាត់ថ្នាក់វត្ថុជាមួយការរាយប៉ាយ ផ្ទៃ និងរាង ដោយ Random Forest រួចបើក ២ ពង្រឹង ដើម្បីបន្ថែមវាយនភាព
+Then: 2 Enhance, card 5 (feature stack with texture), and 3 Classify: draw training polygons of each tree crop and classify.	បន្ទាប់៖ ២ ពង្រឹង កាត ៥ (ស្តុកលក្ខណៈជាមួយវាយនភាព) និង ៣ ចាត់ថ្នាក់៖ គូរពហុកោណហ្វឹកហាត់នៃដំណាំឈើនីមួយៗ រួចចាត់ថ្នាក់។
+How often each pixel is under water through the period: permanent lakes and rivers, the Tonle Sap's seasonal flood plain, and rice fields flooded for a time.	ភីកសែលនីមួយៗលិចទឹកញឹកញាប់ប៉ុណ្ណា ក្នុងរយៈពេលនោះ៖ បឹង និងទន្លេអចិន្ត្រៃយ៍ វាលលិចទឹកតាមរដូវនៃទន្លេសាប និងស្រែដែលលិចទឹកមួយរយៈ។
+Period	រយៈពេល
+Sentinel-1 radar (through clouds); else optical MNDWI	រ៉ាដា Sentinel-1 (កាត់ពពក) បើមិនដូច្នោះ MNDWI អុបទិក
+Map Surface Water	ធ្វើផែនទីទឹកលើផ្ទៃដី
+Permanent water {p}, seasonal water {s}, from {n} dates.	ទឹកអចិន្ត្រៃយ៍ {p} ទឹកតាមរដូវ {s} ពី {n} កាលបរិច្ឆេទ។
+Fewer than 2 dates in the period over the area: widen it.	តិចជាង ២ កាលបរិច្ឆេទក្នុងរយៈពេលនោះលើតំបន់៖ ពង្រីកវា។
+{name} is ready: permanent and seasonal water, and how often (%).	{name} រួចរាល់៖ ទឹកអចិន្ត្រៃយ៍ និងតាមរដូវ និងភាពញឹកញាប់ (%)។
+Surface water	ទឹកលើផ្ទៃដី
+A dry-season image of every year; each pixel's NBR (the forest's moisture and structure) falling and staying down marks clearing, with the year it happened.	រូបភាពរដូវប្រាំងនៃឆ្នាំនីមួយៗ៖ NBR នៃភីកសែលនីមួយៗ (សំណើម និងរចនាសម្ព័ន្ធព្រៃ) ធ្លាក់ចុះ ហើយនៅទាប បង្ហាញការកាប់ឆ្ការ ជាមួយឆ្នាំដែលវាកើតឡើង។
+Years	ឆ្នាំ
+Least fall of NBR	ការធ្លាក់ NBR តិចបំផុត
+Up to 12 years. Before 2017 choose Landsat in 1 Data.	រហូតដល់ ១២ ឆ្នាំ។ មុនឆ្នាំ ២០១៧ ជ្រើស Landsat ក្នុង ១ ទិន្នន័យ។
+Map Forest Loss	ធ្វើផែនទីការបាត់បង់ព្រៃឈើ
+Cleared {ha}.	ត្រូវកាប់ឆ្ការ {ha}។
+Forest loss needs clear images in at least 3 years: widen the months or the years.	ការបាត់បង់ព្រៃឈើត្រូវការរូបភាពច្បាស់យ៉ាងហោចណាស់ ៣ ឆ្នាំ៖ ពង្រីកខែ ឬឆ្នាំ។
+{name} is ready: cleared or not, the year (band 2) and how much NBR fell (band 3).	{name} រួចរាល់៖ ត្រូវកាប់ឆ្ការឬអត់ ឆ្នាំ (ប៊ែន ២) និង NBR ធ្លាក់ប៉ុណ្ណា (ប៊ែន ៣)។
+NBR before the fire less NBR after (dNBR): burned land loses its green and its moisture. Classes by the USGS's severity limits: low (over 0.1), moderate-low (0.27), moderate-high (0.44), high (0.66).	NBR មុនភ្លើងឆេះ ដក NBR ក្រោយ (dNBR)៖ ដីដែលឆេះបាត់ពណ៌បៃតង និងសំណើម។ ថ្នាក់តាមដែនកំណត់ធ្ងន់ធ្ងររបស់ USGS៖ ទាប (លើស ០,១) មធ្យម-ទាប (០,២៧) មធ្យម-ខ្ពស់ (០,៤៤) ខ្ពស់ (០,៦៦)។
+Before the fire	មុនភ្លើងឆេះ
+After the fire	ក្រោយភ្លើងឆេះ
+Map Burned Area	ធ្វើផែនទីតំបន់ឆេះ
+No clear image before or after the fire over the area: widen the periods.	គ្មានរូបភាពច្បាស់មុន ឬក្រោយភ្លើងឆេះលើតំបន់៖ ពង្រីករយៈពេល។
+{name} is ready: burn severity from dNBR (kept beside it).	{name} រួចរាល់៖ កម្រិតធ្ងន់ធ្ងរនៃការឆេះពី dNBR (រក្សាទុកក្បែរ)។
+Burned area	តំបន់ឆេះ
+A dry-season image for each year given; land counts as built up where the built-up index (NDBI − NDVI) is over 0, and the year it became so and stayed is mapped: the rings of a town's growth.	រូបភាពរដូវប្រាំងសម្រាប់ឆ្នាំនីមួយៗ៖ ដីរាប់ជាសំណង់នៅកន្លែងដែលសន្ទស្សន៍សំណង់ (NDBI − NDVI) លើស ០ ហើយឆ្នាំដែលវាក្លាយជាសំណង់ និងនៅដដែល ត្រូវធ្វើផែនទី៖ រង្វង់នៃការរីកលូតលាស់ទីក្រុង។
+Map Urban Growth	ធ្វើផែនទីការរីកលូតលាស់ទីក្រុង
+Give at least two years, such as 2017, 2021, 2025.	ផ្ដល់យ៉ាងហោចណាស់ពីរឆ្នាំ ដូចជា 2017, 2021, 2025។
+Built up at the start {a}, newly built {b}.	សំណង់ពីដំបូង {a} សំណង់ថ្មី {b}។
+Urban growth needs clear images in at least 2 of the years.	ការរីកលូតលាស់ទីក្រុងត្រូវការរូបភាពច្បាស់យ៉ាងហោចណាស់ ២ ឆ្នាំ។
+{name} is ready: built up at the start, newly built, and the year (band 2).	{name} រួចរាល់៖ សំណង់ពីដំបូង សំណង់ថ្មី និងឆ្នាំ (ប៊ែន ២)។
+Urban growth	ការរីកលូតលាស់ទីក្រុង
+Land surface temperature from Landsat's thermal band in °C, and where it stands out from the area's mean: hot spots of roofs and roads, cool parks, water and trees.	សីតុណ្ហភាពផ្ទៃដីពីប៊ែនកម្ដៅរបស់ Landsat គិតជា °C និងកន្លែងដែលលេចធ្លោពីមធ្យមភាគនៃតំបន់៖ ចំណុចក្ដៅនៃដំបូល និងផ្លូវ សួនច្បារ ទឹក និងដើមឈើត្រជាក់។
+Map Heat Islands	ធ្វើផែនទីកោះកម្ដៅ
+Mean {m} °C, standard deviation {s} °C.	មធ្យម {m} °C គម្លាតគំរូ {s} °C។
+No clear Landsat image in those months over the area: widen them.	គ្មានរូបភាព Landsat ច្បាស់ក្នុងខែទាំងនោះលើតំបន់៖ ពង្រីកវា។
+{name} is ready: heat classes by the standard score, beside the temperature in °C ({lst}).	{name} រួចរាល់៖ ថ្នាក់កម្ដៅតាមពិន្ទុស្តង់ដារ ក្បែរសីតុណ្ហភាពគិតជា °C ({lst})។
+Urban heat islands	កោះកម្ដៅទីក្រុង

@@ -16,6 +16,12 @@ pub(crate) enum Job {
     Rice,
     Flood,
     Drought,
+    Phenology,
+    Water,
+    Forest,
+    Burn,
+    Urban,
+    Heat,
 }
 
 /// The cards' settings and the searches under way.
@@ -42,6 +48,19 @@ pub struct Apps {
     pub drought_from: String,
     pub drought_to: String,
     pub drought_years: f64,
+    pub ph_year: f64,
+    pub ph_dates: f64,
+    pub water_period: (String, String),
+    pub water_radar: bool,
+    pub water_dates: f64,
+    pub forest_years: (f64, f64),
+    pub forest_drop: f64,
+    pub burn_pre: (String, String),
+    pub burn_post: (String, String),
+    pub urban_years: String,
+    pub heat_year: f64,
+    /// Dry-season months for the yearly composites (forest, urban, heat).
+    pub months: (String, String),
     pub(crate) job: Option<Job>,
     pub(crate) search: Vec<(usize, Answer)>,
     pub(crate) found: Vec<(usize, Vec<Scene>)>,
@@ -72,6 +91,18 @@ impl Default for Apps {
             drought_from: "03-01".into(),
             drought_to: "04-30".into(),
             drought_years: 5.0,
+            ph_year: 2025.0,
+            ph_dates: 18.0,
+            water_period: ("2025-01-01".into(), "2025-12-31".into()),
+            water_radar: true,
+            water_dates: 15.0,
+            forest_years: (2017.0, 2025.0),
+            forest_drop: 0.2,
+            burn_pre: ("2025-01-01".into(), "2025-02-15".into()),
+            burn_post: ("2025-04-01".into(), "2025-05-15".into()),
+            urban_years: "2017, 2019, 2021, 2023, 2025".into(),
+            heat_year: 2025.0,
+            months: ("01-01".into(), "04-30".into()),
             job: None,
             search: Vec::new(),
             found: Vec::new(),
@@ -122,6 +153,27 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     });
     section(ui, &t, 5, "Drought: VCI, TCI and VHI", false, crate::rslab::result(app, "vci").is_some(), |ui| {
         drought_ui(app, ui, free);
+    });
+    section(ui, &t, 6, "Crop phenology (NDVI through the season)", false, crate::rslab::result(app, "phenology").is_some(), |ui| {
+        phenology_ui(app, ui, free);
+    });
+    section(ui, &t, 7, "Tree crops: cashew, mango, rubber", false, false, |ui| {
+        trees_ui(app, ui);
+    });
+    section(ui, &t, 8, "Surface water through the year", false, crate::rslab::result(app, "water").is_some(), |ui| {
+        water_ui(app, ui, free);
+    });
+    section(ui, &t, 9, "Forest loss: the year it was cleared", false, crate::rslab::result(app, "forest").is_some(), |ui| {
+        forest_ui(app, ui, free);
+    });
+    section(ui, &t, 10, "Burned area and severity (dNBR)", false, false, |ui| {
+        burn_ui(app, ui, free);
+    });
+    section(ui, &t, 11, "Urban growth: the year land was built up", false, crate::rslab::result(app, "urban").is_some(), |ui| {
+        urban_ui(app, ui, free);
+    });
+    section(ui, &t, 12, "Urban heat islands (Landsat)", false, crate::rslab::result(app, "heat").is_some(), |ui| {
+        heat_ui(app, ui, free);
     });
     if !app.ui.rslab.apps.search.is_empty() {
         ui.horizontal(|ui| {
@@ -642,6 +694,530 @@ fn build_drought(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
     crate::rslab::start_chain(app, tl!("Drought mapping").to_string(), steps, done);
 }
 
+// ------------------------------------------------------------------------------- shared helpers
+
+/// The lab's optical dataset (1 Data), or Sentinel-2.
+fn optical_of(app: &RustGisApp) -> Dataset {
+    let d = app.ui.rslab.dataset;
+    if d.optical() { d } else { Dataset::Sentinel2 }
+}
+
+/// The lab's Landsat (1 Data), or Landsat 8–9.
+fn landsat_of(app: &RustGisApp) -> Dataset {
+    if app.ui.rslab.dataset == Dataset::Landsat47 { Dataset::Landsat47 } else { Dataset::Landsat89 }
+}
+
+/// A date field and a second one, in a row.
+fn period(ui: &mut Ui, label: &str, p: &mut (String, String), width: f32) {
+    ui.label(tl!(label));
+    ui.horizontal(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut p.0).desired_width(width));
+        ui.label("–");
+        ui.add(egui::TextEdit::singleline(&mut p.1).desired_width(width));
+    });
+    ui.end_row();
+}
+
+/// Each search's scenes, one composite a search (the median of its `per` clearest, most covering
+/// scenes), in the searches' order: the names, the steps and the searches each is for; searches
+/// with no scene are left out.
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+fn composites(
+    app: &RustGisApp,
+    found: &[(usize, Vec<Scene>)],
+    ds: Dataset,
+    per: usize,
+    base: &str,
+    labels: &[String],
+    taken: &mut Vec<String>,
+    extra: Option<Extra>,
+) -> Result<(Vec<String>, Vec<crate::rslab::Step>, Vec<usize>), String> {
+    let cell = app.ui.rslab.cell.max(ds.cell());
+    let mut sorted: Vec<&(usize, Vec<Scene>)> = found.iter().collect();
+    sorted.sort_by_key(|f| f.0);
+    let (mut names, mut steps, mut which) = (Vec::new(), Vec::new(), Vec::new());
+    for (k, scenes) in sorted {
+        let mut s = scenes.clone();
+        let best_cover = s.iter().map(|x| x.cover).fold(0.0, f64::max);
+        s.retain(|x| x.cover >= (best_cover * 0.8).min(80.0));
+        s.sort_by(|a, b| a.cloud.total_cmp(&b.cloud));
+        s.truncate(per);
+        if s.is_empty() {
+            continue;
+        }
+        let label = labels.get(*k).cloned().unwrap_or_else(|| k.to_string());
+        let name = unique(app, &format!("{base}_{label}"), taken);
+        steps.extend(match extra {
+            Some(e) => crate::rslab::composite_steps_extra(app, ds, &s, cell, s.len() > 1, &name, Some(e))?,
+            None => crate::rslab::composite_steps_named(app, ds, &s, cell, s.len() > 1, &name)?,
+        });
+        names.push(name);
+        which.push(*k);
+    }
+    Ok((names, steps, which))
+}
+
+/// Up to `n` single dates of `scenes`, spread through the period: the names, the steps and the
+/// dates (YYYY-MM-DD).
+fn singles(
+    app: &RustGisApp,
+    scenes: &[Scene],
+    ds: Dataset,
+    n: usize,
+    cell: f64,
+    base: &str,
+    taken: &mut Vec<String>,
+) -> Result<(Vec<String>, Vec<crate::rslab::Step>, Vec<String>), String> {
+    let mut usable = scenes.to_vec();
+    if ds.optical() {
+        let best_cover = usable.iter().map(|x| x.cover).fold(0.0, f64::max);
+        usable.retain(|x| x.cover >= (best_cover * 0.8).min(80.0) && x.cloud <= 60.0);
+    }
+    let chosen = spread(&usable, n);
+    let (mut names, mut steps, mut dates) = (Vec::new(), Vec::new(), Vec::new());
+    for (k, scene) in chosen.iter().enumerate() {
+        let name = unique(app, &format!("{base}_{:02}", k + 1), taken);
+        steps.extend(crate::rslab::composite_steps_named(app, ds, std::slice::from_ref(scene), cell, false, &name)?);
+        names.push(name);
+        dates.push(scene.date.get(..10).unwrap_or(&scene.date).to_string());
+    }
+    Ok((names, steps, dates))
+}
+
+/// The years written in `text` ("2017, 2019 2021"), in order, at most 12.
+fn years_in(text: &str) -> Vec<i64> {
+    let mut y: Vec<i64> =
+        text.split(|c: char| !c.is_ascii_digit()).filter_map(|t| t.parse().ok()).filter(|y| (1982..=2100).contains(y)).collect();
+    y.sort_unstable();
+    y.dedup();
+    y.truncate(12);
+    y
+}
+
+/// The searches for each year's months (`months`, MM-DD to MM-DD).
+fn yearly(years: &[i64], ds: Dataset, months: &(String, String)) -> Vec<(usize, Dataset, String, String)> {
+    years.iter().enumerate().map(|(k, y)| (k, ds, format!("{y}-{}", months.0), format!("{y}-{}", months.1))).collect()
+}
+
+const NDVI: &str = "(b4 - b3) / (b4 + b3)";
+const NBR: &str = "(b4 - b6) / (b4 + b6)";
+
+// ------------------------------------------------------------------------------------ phenology
+
+fn phenology_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "Each pixel's NDVI through the year, smoothed: when the crop greens up (start of season), peaks and is harvested (end), how long the season lasts and its growth (the integral, which follows yield).",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_ph").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Year"));
+        ui.add(egui::DragValue::new(&mut a.ph_year).range(2015.0..=2030.0).speed(0.05).fixed_decimals(0));
+        ui.end_row();
+        ui.label(tl!("Dates used"));
+        ui.add(egui::DragValue::new(&mut a.ph_dates).range(6.0..=40.0).speed(0.1).fixed_decimals(0));
+        ui.end_row();
+    });
+    if ui.add_enabled(free, egui::Button::new(tl!("Map the Phenology"))).clicked() {
+        let y = app.ui.rslab.apps.ph_year.round() as i64;
+        let ds = optical_of(app);
+        start(app, Job::Phenology, vec![(0, ds, format!("{y}-01-01"), format!("{y}-12-31"))]);
+    }
+}
+
+fn build_phenology(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let ds = optical_of(app);
+    let (n, y) = (app.ui.rslab.apps.ph_dates.round() as usize, app.ui.rslab.apps.ph_year.round() as i64);
+    let scenes = found.iter().find(|f| f.0 == 0).map(|f| f.1.clone()).unwrap_or_default();
+    let mut taken = Vec::new();
+    let cell = app.ui.rslab.cell.max(ds.cell());
+    let (layers, mut steps, dates) = match singles(app, &scenes, ds, n, cell, &format!("lee_ph_{y}"), &mut taken) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    if layers.len() < 6 {
+        return say(
+            app,
+            false,
+            crate::i18n::fmt(
+                "Only {n} clear dates in {y}: phenology needs at least 6.",
+                &[("n", &layers.len().to_string()), ("y", &y.to_string())],
+            ),
+        );
+    }
+    let out = unique(app, &format!("Phenology_{y}"), &mut taken);
+    steps.push(kept(
+        "raster.timeSeries",
+        json!({"layers": layers, "method": "phenology", "expression": NDVI, "dates": dates, "name": out}),
+        &out,
+        "phenology",
+    ));
+    steps.push(step("layer.remove", json!({"layer": layers})));
+    let done = crate::i18n::fmt(
+        "{name} is ready: start, peak and end of season (days of the year), peak NDVI, length and integral.",
+        &[("name", &out)],
+    );
+    crate::rslab::start_chain(app, tl!("Crop phenology").to_string(), steps, done);
+}
+
+// ------------------------------------------------------------------------------------ tree crops
+
+fn trees_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        "Cashew, mango and rubber look alike on one date. They differ by season (rubber sheds its leaves in the dry season, cashew flowers early) and by texture (rows of crowns). Build a multi-season stack, add texture, then classify objects with Random Forest.",
+    );
+    ui.label(egui::RichText::new(tl!("1 A multi-season stack")).strong());
+    crate::rstools::seasons_ui(app, ui);
+    ui.label(egui::RichText::new(tl!("2 Set up the classification for tree crops")).strong());
+    if ui
+        .button(tl!("Objects (multiresolution) + texture + Random Forest"))
+        .on_hover_text(tl!(
+            "Classifies objects with their spread, area and shape, by Random Forest; then opens 2 Enhance to add the texture"
+        ))
+        .clicked()
+    {
+        let st = &mut app.ui.rslab;
+        st.objects = true;
+        st.seg_method = "multiresolution";
+        st.seg_scale = 20.0;
+        st.seg_features = true;
+        st.stack_texture = true;
+        st.method = "randomForest";
+        st.step = 1;
+    }
+    note(
+        ui,
+        "Then: 2 Enhance, card 5 (feature stack with texture), and 3 Classify: draw training polygons of each tree crop and classify.",
+    );
+}
+
+// ----------------------------------------------------------------------------------------- water
+
+fn water_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "How often each pixel is under water through the period: permanent lakes and rivers, the Tonle Sap's seasonal flood plain, and rice fields flooded for a time.",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_water").num_columns(2).show(ui, |ui| {
+        period(ui, "Period", &mut a.water_period, 86.0);
+        ui.label(tl!("Dates used"));
+        ui.add(egui::DragValue::new(&mut a.water_dates).range(4.0..=40.0).speed(0.1).fixed_decimals(0));
+        ui.end_row();
+    });
+    ui.checkbox(&mut a.water_radar, tl!("Sentinel-1 radar (through clouds); else optical MNDWI"));
+    if ui.add_enabled(free, egui::Button::new(tl!("Map Surface Water"))).clicked() {
+        let a = &app.ui.rslab.apps;
+        let ds = if a.water_radar { Dataset::Sentinel1 } else { optical_of(app) };
+        let (s, e) = a.water_period.clone();
+        start(app, Job::Water, vec![(0, ds, s, e)]);
+    }
+    if let Some(v) = crate::rslab::result(app, "water") {
+        let text = crate::i18n::fmt(
+            "Permanent water {p}, seasonal water {s}, from {n} dates.",
+            &[
+                ("p", &hectares(v["permanentHectares"].as_f64().unwrap_or(0.0))),
+                ("s", &hectares(v["seasonalHectares"].as_f64().unwrap_or(0.0))),
+                ("n", &v["dates"].to_string()),
+            ],
+        );
+        ui.label(egui::RichText::new(text).strong());
+    }
+}
+
+fn build_water(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let radar = app.ui.rslab.apps.water_radar;
+    let ds = if radar { Dataset::Sentinel1 } else { optical_of(app) };
+    let n = app.ui.rslab.apps.water_dates.round() as usize;
+    let scenes = found.iter().find(|f| f.0 == 0).map(|f| f.1.clone()).unwrap_or_default();
+    let mut taken = Vec::new();
+    let cell = if radar { 20.0f64.max(app.ui.rslab.cell) } else { app.ui.rslab.cell.max(ds.cell()) };
+    let (layers, mut steps, _) = match singles(app, &scenes, ds, n, cell, "lee_water", &mut taken) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    if layers.len() < 2 {
+        return say(app, false, tl!("Fewer than 2 dates in the period over the area: widen it.").to_string());
+    }
+    let out = unique(app, "Surface_water", &mut taken);
+    let p = if radar {
+        json!({"layers": layers, "method": "water", "band": 1, "threshold": -16, "name": out})
+    } else {
+        json!({"layers": layers, "method": "water", "expression": "(b2 - b5) / (b2 + b5)", "threshold": 0, "name": out})
+    };
+    steps.push(kept("raster.timeSeries", p, &out, "water"));
+    steps.push(step("layer.remove", json!({"layer": layers})));
+    steps.push(step(
+        "raster.classNames",
+        json!({"layer": out, "names": {"0": "Dry", "1": "Seasonal water", "2": "Permanent water"}, "colors": {"0": "#efebe0", "1": "#7fd3f7", "2": "#1c4fb0"}}),
+    ));
+    let done = crate::i18n::fmt("{name} is ready: permanent and seasonal water, and how often (%).", &[("name", &out)]);
+    crate::rslab::start_chain(app, tl!("Surface water").to_string(), steps, done);
+}
+
+// ---------------------------------------------------------------------------------------- forest
+
+fn forest_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "A dry-season image of every year; each pixel's NBR (the forest's moisture and structure) falling and staying down marks clearing, with the year it happened.",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_forest").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Years"));
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut a.forest_years.0).range(1985.0..=2030.0).speed(0.05).fixed_decimals(0));
+            ui.label("–");
+            ui.add(egui::DragValue::new(&mut a.forest_years.1).range(1986.0..=2030.0).speed(0.05).fixed_decimals(0));
+        });
+        ui.end_row();
+        period(ui, "Months (MM-DD)", &mut a.months, 50.0);
+        ui.label(tl!("Least fall of NBR"));
+        ui.add(egui::DragValue::new(&mut a.forest_drop).range(0.05..=1.0).speed(0.005).fixed_decimals(2));
+        ui.end_row();
+    });
+    note(ui, "Up to 12 years. Before 2017 choose Landsat in 1 Data.");
+    if ui.add_enabled(free, egui::Button::new(tl!("Map Forest Loss"))).clicked() {
+        let a = &app.ui.rslab.apps;
+        let (y0, y1) = (a.forest_years.0.round() as i64, a.forest_years.1.round() as i64);
+        let years: Vec<i64> = (y0.min(y1)..=y1.max(y0)).collect();
+        let years = if years.len() > 12 { years[years.len() - 12..].to_vec() } else { years };
+        let q = yearly(&years, optical_of(app), &a.months.clone());
+        start(app, Job::Forest, q);
+    }
+    if let Some(v) = crate::rslab::result(app, "forest") {
+        ui.label(
+            egui::RichText::new(crate::i18n::fmt("Cleared {ha}.", &[("ha", &hectares(v["lostHectares"].as_f64().unwrap_or(0.0)))]))
+                .strong(),
+        );
+    }
+}
+
+fn year_list(app: &RustGisApp, job: Job) -> Vec<i64> {
+    let a = &app.ui.rslab.apps;
+    match job {
+        Job::Forest => {
+            let (y0, y1) = (a.forest_years.0.round() as i64, a.forest_years.1.round() as i64);
+            let years: Vec<i64> = (y0.min(y1)..=y1.max(y0)).collect();
+            if years.len() > 12 { years[years.len() - 12..].to_vec() } else { years }
+        }
+        _ => years_in(&a.urban_years),
+    }
+}
+
+fn build_forest(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let years = year_list(app, Job::Forest);
+    let labels: Vec<String> = years.iter().map(i64::to_string).collect();
+    let ds = optical_of(app);
+    let mut taken = Vec::new();
+    let (layers, mut steps, which) = match composites(app, found, ds, 3, "lee_forest", &labels, &mut taken, None) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    if layers.len() < 3 {
+        return say(app, false, tl!("Forest loss needs clear images in at least 3 years: widen the months or the years.").to_string());
+    }
+    let dates: Vec<String> = which.iter().filter_map(|k| labels.get(*k).cloned()).collect();
+    let out = unique(
+        app,
+        &format!("Forest_loss_{}_{}", dates.first().cloned().unwrap_or_default(), dates.last().cloned().unwrap_or_default()),
+        &mut taken,
+    );
+    let drop = app.ui.rslab.apps.forest_drop;
+    steps.push(kept(
+        "raster.timeSeries",
+        json!({"layers": layers, "method": "breaks", "expression": NBR, "dates": dates, "threshold": drop, "name": out}),
+        &out,
+        "forest",
+    ));
+    steps.push(step("layer.remove", json!({"layer": layers})));
+    steps.push(step(
+        "raster.classNames",
+        json!({"layer": out, "names": {"0": "No loss", "1": "Loss"}, "colors": {"0": "#d8e8cf", "1": "#d7301f"}}),
+    ));
+    let done = crate::i18n::fmt("{name} is ready: cleared or not, the year (band 2) and how much NBR fell (band 3).", &[("name", &out)]);
+    crate::rslab::start_chain(app, tl!("Forest loss").to_string(), steps, done);
+}
+
+// ------------------------------------------------------------------------------------------ burn
+
+fn burn_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "NBR before the fire less NBR after (dNBR): burned land loses its green and its moisture. Classes by the USGS's severity limits: low (over 0.1), moderate-low (0.27), moderate-high (0.44), high (0.66).",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_burn").num_columns(2).show(ui, |ui| {
+        period(ui, "Before the fire", &mut a.burn_pre, 86.0);
+        period(ui, "After the fire", &mut a.burn_post, 86.0);
+    });
+    if ui.add_enabled(free, egui::Button::new(tl!("Map Burned Area"))).clicked() {
+        let a = &app.ui.rslab.apps;
+        let ds = optical_of(app);
+        let q = vec![(0, ds, a.burn_pre.0.clone(), a.burn_pre.1.clone()), (1, ds, a.burn_post.0.clone(), a.burn_post.1.clone())];
+        start(app, Job::Burn, q);
+    }
+}
+
+fn build_burn(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let ds = optical_of(app);
+    let mut taken = Vec::new();
+    let labels = vec!["before".to_string(), "after".to_string()];
+    let (layers, mut steps, which) = match composites(app, found, ds, 3, "lee_burn", &labels, &mut taken, None) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    if which != [0, 1] {
+        return say(app, false, tl!("No clear image before or after the fire over the area: widen the periods.").to_string());
+    }
+    let both = unique(app, "lee_burn_both", &mut taken);
+    steps.push(makes("raster.process", json!({"layer": layers[0], "operation": "stack", "layers": [layers[1]], "name": both}), &both));
+    let dnbr = unique(app, "dNBR", &mut taken);
+    steps.push(makes(
+        "raster.function",
+        json!({"layer": both, "function": "bandMath", "expression": "(b4 - b6) / (b4 + b6) - (b10 - b12) / (b10 + b12)", "name": dnbr}),
+        &dnbr,
+    ));
+    let out = unique(app, "Burn_severity", &mut taken);
+    steps.push(makes(
+        "raster.function",
+        json!({"layer": dnbr, "function": "remap", "ranges": [[-10, 0.1, 0], [0.1, 0.27, 1], [0.27, 0.44, 2], [0.44, 0.66, 3], [0.66, 10, 4]], "name": out}),
+        &out,
+    ));
+    let mut temporary = layers.clone();
+    temporary.push(both);
+    steps.push(step("layer.remove", json!({"layer": temporary})));
+    steps.push(step(
+        "raster.classNames",
+        json!({"layer": out, "names": {"0": "Unburned", "1": "Low", "2": "Moderate-low", "3": "Moderate-high", "4": "High"},
+            "colors": {"0": "#e5efd8", "1": "#fde68a", "2": "#f59e0b", "3": "#dc4a1d", "4": "#7f1d1d"}}),
+    ));
+    let done = crate::i18n::fmt("{name} is ready: burn severity from dNBR (kept beside it).", &[("name", &out)]);
+    crate::rslab::start_chain(app, tl!("Burned area").to_string(), steps, done);
+}
+
+// ----------------------------------------------------------------------------------------- urban
+
+fn urban_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "A dry-season image for each year given; land counts as built up where the built-up index (NDBI − NDVI) is over 0, and the year it became so and stayed is mapped: the rings of a town's growth.",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_urban").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Years"));
+        ui.add(egui::TextEdit::singleline(&mut a.urban_years).desired_width(180.0));
+        ui.end_row();
+        period(ui, "Months (MM-DD)", &mut a.months, 50.0);
+    });
+    if ui.add_enabled(free, egui::Button::new(tl!("Map Urban Growth"))).clicked() {
+        let years = years_in(&app.ui.rslab.apps.urban_years);
+        if years.len() < 2 {
+            return say(app, false, tl!("Give at least two years, such as 2017, 2021, 2025.").to_string());
+        }
+        let q = yearly(&years, optical_of(app), &app.ui.rslab.apps.months.clone());
+        start(app, Job::Urban, q);
+    }
+    if let Some(v) = crate::rslab::result(app, "urban") {
+        let text = crate::i18n::fmt(
+            "Built up at the start {a}, newly built {b}.",
+            &[("a", &hectares(v["startHectares"].as_f64().unwrap_or(0.0))), ("b", &hectares(v["newHectares"].as_f64().unwrap_or(0.0)))],
+        );
+        ui.label(egui::RichText::new(text).strong());
+    }
+}
+
+fn build_urban(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let years = year_list(app, Job::Urban);
+    let labels: Vec<String> = years.iter().map(i64::to_string).collect();
+    let ds = optical_of(app);
+    let mut taken = Vec::new();
+    let (layers, mut steps, which) = match composites(app, found, ds, 3, "lee_urban", &labels, &mut taken, None) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    if layers.len() < 2 {
+        return say(app, false, tl!("Urban growth needs clear images in at least 2 of the years.").to_string());
+    }
+    let dates: Vec<String> = which.iter().filter_map(|k| labels.get(*k).cloned()).collect();
+    let out = unique(app, &format!("Urban_growth_{}", dates.last().cloned().unwrap_or_default()), &mut taken);
+    let bu = "(b5 - b4) / (b5 + b4) - (b4 - b3) / (b4 + b3)";
+    steps.push(kept(
+        "raster.timeSeries",
+        json!({"layers": layers, "method": "onset", "expression": bu, "dates": dates, "threshold": 0, "name": out}),
+        &out,
+        "urban",
+    ));
+    steps.push(step("layer.remove", json!({"layer": layers})));
+    steps.push(step(
+        "raster.classNames",
+        json!({"layer": out, "names": {"0": "Not built up", "1": "Built up at the start", "2": "Newly built up"}, "colors": {"0": "#eef0e6", "1": "#6b7280", "2": "#e11d48"}}),
+    ));
+    let done = crate::i18n::fmt("{name} is ready: built up at the start, newly built, and the year (band 2).", &[("name", &out)]);
+    crate::rslab::start_chain(app, tl!("Urban growth").to_string(), steps, done);
+}
+
+// ------------------------------------------------------------------------------------------ heat
+
+fn heat_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
+    note(
+        ui,
+        "Land surface temperature from Landsat's thermal band in °C, and where it stands out from the area's mean: hot spots of roofs and roads, cool parks, water and trees.",
+    );
+    let a = &mut app.ui.rslab.apps;
+    egui::Grid::new("rsapps_heat").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Year"));
+        ui.add(egui::DragValue::new(&mut a.heat_year).range(1985.0..=2030.0).speed(0.05).fixed_decimals(0));
+        ui.end_row();
+        period(ui, "Months (MM-DD)", &mut a.months, 50.0);
+    });
+    if ui.add_enabled(free, egui::Button::new(tl!("Map Heat Islands"))).clicked() {
+        let y = app.ui.rslab.apps.heat_year.round() as i64;
+        let q = yearly(&[y], landsat_of(app), &app.ui.rslab.apps.months.clone());
+        start(app, Job::Heat, q);
+    }
+    if let Some(v) = crate::rslab::result(app, "heat") {
+        let text = crate::i18n::fmt(
+            "Mean {m} °C, standard deviation {s} °C.",
+            &[("m", &format!("{:.1}", v["mean"].as_f64().unwrap_or(0.0))), ("s", &format!("{:.1}", v["sd"].as_f64().unwrap_or(0.0)))],
+        );
+        ui.label(egui::RichText::new(text).strong());
+    }
+}
+
+fn build_heat(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let ds = landsat_of(app);
+    let y = app.ui.rslab.apps.heat_year.round() as i64;
+    let mut taken = Vec::new();
+    let (layers, mut steps, _) = match composites(app, found, ds, 3, "lee_lst", &[y.to_string()], &mut taken, Some(Extra::Thermal)) {
+        Ok(x) => x,
+        Err(e) => return say(app, false, e),
+    };
+    let Some(lst) = layers.first().cloned() else {
+        return say(app, false, tl!("No clear Landsat image in those months over the area: widen them.").to_string());
+    };
+    let celsius = unique(app, &format!("LST_{y}_C"), &mut taken);
+    steps.push(makes(
+        "raster.function",
+        json!({"layer": lst, "function": "bandMath", "expression": "b1 - 273.15", "name": celsius}),
+        &celsius,
+    ));
+    let out = unique(app, &format!("Heat_islands_{y}"), &mut taken);
+    steps.push(kept("raster.timeSeries", json!({"layers": [celsius], "method": "zscore", "name": out}), &out, "heat"));
+    steps.push(step("layer.remove", json!({"layer": layers})));
+    steps.push(step(
+        "raster.classNames",
+        json!({"layer": out, "names": {"1": "Much cooler", "2": "Cooler", "3": "Usual", "4": "Warmer", "5": "Hot spot"},
+            "colors": {"1": "#2c7bb6", "2": "#abd9e9", "3": "#ffffbf", "4": "#fdae61", "5": "#d7191c"}}),
+    ));
+    let done = crate::i18n::fmt(
+        "{name} is ready: heat classes by the standard score, beside the temperature in °C ({lst}).",
+        &[("name", &out), ("lst", &celsius)],
+    );
+    crate::rslab::start_chain(app, tl!("Urban heat islands").to_string(), steps, done);
+}
+
 // ------------------------------------------------------------------------------------- searching
 
 fn start(app: &mut RustGisApp, job: Job, wanted: Vec<(usize, Dataset, String, String)>) {
@@ -672,6 +1248,8 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
     };
     let ds = match job {
         Job::Rice | Job::Flood => Dataset::Sentinel1,
+        Job::Water if app.ui.rslab.apps.water_radar => Dataset::Sentinel1,
+        Job::Heat => landsat_of(app),
         Job::Drought => {
             if matches!(app.ui.rslab.dataset, Dataset::Landsat89 | Dataset::Landsat47) {
                 app.ui.rslab.dataset
@@ -679,6 +1257,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
                 Dataset::Sentinel2
             }
         }
+        _ => optical_of(app),
     };
     let mut i = 0;
     while i < app.ui.rslab.apps.search.len() {
@@ -700,6 +1279,12 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             Job::Rice => build_rice(app, &found),
             Job::Flood => build_flood(app, &found),
             Job::Drought => build_drought(app, &found),
+            Job::Phenology => build_phenology(app, &found),
+            Job::Water => build_water(app, &found),
+            Job::Forest => build_forest(app, &found),
+            Job::Burn => build_burn(app, &found),
+            Job::Urban => build_urban(app, &found),
+            Job::Heat => build_heat(app, &found),
         }
     }
 }

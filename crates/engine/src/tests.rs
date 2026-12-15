@@ -67008,7 +67008,20 @@ fn remote_sensing_lab_commands_run_end_to_end() {
         )
         .unwrap();
     assert!(rice["riceHectares"].as_f64().is_some(), "{rice}");
-    assert!(s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "breaks"})).is_err());
+    for method in ["water", "breaks", "onset", "zscore"] {
+        let out = s.run(
+            "raster.timeSeries",
+            &json!({"layers": ["img", "feat"], "method": method, "expression": "(b2 - b1) / (b2 + b1)", "dates": ["2024", "2025"]}),
+        );
+        assert!(out.is_ok(), "{method}: {out:?}");
+    }
+    let five = ["img", "feat", "img", "feat", "img"];
+    let ph = s.run(
+        "raster.timeSeries",
+        &json!({"layers": five, "method": "phenology", "expression": "(b2 - b1) / (b2 + b1)", "dates": ["2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01"]}),
+    );
+    assert!(ph.is_ok(), "{ph:?}");
+    assert!(s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "trend"})).is_err());
     assert!(s.run("raster.temporal", &json!({"layers": ["img", "feat"], "metrics": ["p200"]})).is_err());
     let sieve = s.run("raster.sieve", &json!({"layer": "knn", "minPixels": 3, "majority": 3})).unwrap();
     assert!(sieve["changed"].as_u64().is_some());
