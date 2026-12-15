@@ -36,6 +36,8 @@ pub struct Apps {
     pub rice_spri: bool,
     pub rice_s2: bool,
     pub rice_hilly: bool,
+    /// Only ESA WorldCover's cropland, grassland and herbaceous wetland looked at.
+    pub rice_cropland: bool,
     pub rice_threshold: f64,
     pub fb_image: String,
     pub fb_method: &'static str,
@@ -94,6 +96,7 @@ impl Default for Apps {
             rice_spri: true,
             rice_s2: true,
             rice_hilly: false,
+            rice_cropland: true,
             rice_threshold: 0.6,
             fb_image: String::new(),
             fb_method: "watershed",
@@ -273,6 +276,8 @@ fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
     if a.rice_spri {
         ui.checkbox(&mut a.rice_s2, tl!("Fields and levels from Sentinel-2 (a few clear dates)"))
             .on_hover_text(tl!("Field objects segmented from Sentinel-2, each classified as a whole (no speckle), and the vegetation and water levels from its NDVImax and NDWImax; without, each pixel with its neighbours, and the levels from the radar"));
+        ui.checkbox(&mut a.rice_cropland, tl!("Only cropland (ESA WorldCover)"))
+            .on_hover_text(tl!("Villages, trees and roads left out: only land WorldCover maps as cropland, grassland or herbaceous wetland is classified; its permanent water is water"));
         ui.checkbox(&mut a.rice_hilly, tl!("Hilly ground"))
             .on_hover_text(tl!("In hills, lakes are deeper than flooded paddies: the water level is taken higher (75th percentile)"));
     }
@@ -282,6 +287,9 @@ fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
         let mut wanted = vec![(0, Dataset::Sentinel1, format!("{y}-01-01"), format!("{y}-12-31"))];
         if a.rice_spri && a.rice_s2 {
             wanted.push((1, Dataset::Sentinel2, format!("{y}-01-01"), format!("{y}-12-31")));
+        }
+        if a.rice_spri && a.rice_cropland {
+            wanted.push((2, Dataset::WorldCover, format!("{y}-01-01"), format!("{y}-12-31")));
         }
         start(app, Job::Rice, wanted);
     }
@@ -340,7 +348,7 @@ fn unique(app: &RustGisApp, base: &str, taken: &mut Vec<String>) -> String {
 fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
     let a = &app.ui.rslab.apps;
     let (n, cell, flood, rise, year) = (a.rice_dates.round() as usize, a.rice_cell, a.rice_flood, a.rice_rise, a.rice_year.round() as i64);
-    let (spri, hilly, threshold) = (a.rice_spri, a.rice_hilly, a.rice_threshold);
+    let (spri, hilly, threshold, cropland) = (a.rice_spri, a.rice_hilly, a.rice_threshold, a.rice_cropland);
     let scenes = found.iter().find(|f| f.0 == 0).map(|f| f.1.clone()).unwrap_or_default();
     let chosen = spread(&scenes, n);
     if chosen.len() < 8 {
@@ -377,7 +385,7 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
             Ok((s2, mut s2_steps, _)) if !s2.is_empty() => {
                 steps.append(&mut s2_steps);
                 temporary.extend(s2.iter().cloned());
-                let median = unique(app, &format!("lee_s2_{year}_median"), &mut taken);
+                let median = unique(app, &format!("lee_s2_{year}_seasons"), &mut taken);
                 let maxima = unique(app, &format!("lee_s2_{year}_maxima"), &mut taken);
                 let fields = unique(app, &format!("Fields_{year}"), &mut taken);
                 // One date: its own bands; several: their median.
@@ -385,17 +393,24 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
                 if layers.len() == 1 {
                     layers.push(s2[0].clone());
                 }
-                steps.push(makes("raster.temporal", json!({"layers": layers, "metrics": ["median"], "name": median}), &median));
+                // The dates' low, middle and high (P20, median, P80) of each band: fields planted or
+                // flooded at different times stand apart, as one date's or the median's don't.
+                steps.push(makes(
+                    "raster.temporal",
+                    json!({"layers": layers, "metrics": ["p20", "median", "p80"], "name": median}),
+                    &median,
+                ));
                 steps.push(makes(
                     "raster.temporal",
                     json!({"layers": layers, "metrics": [], "indices": [{"name": "NDVImax", "expression": "(b4 - b3) / (b4 + b3)", "metrics": ["max"]},
                         {"name": "NDWImax", "expression": "(b2 - b4) / (b2 + b4)", "metrics": ["max"]}], "name": maxima}),
                     &maxima,
                 ));
-                // Field objects: the watershed of the median's edges (as Canny + watershed in the paper).
+                // Field objects: the watershed of their edges (as Canny + watershed in the paper),
+                // markers about 40 m apart, the size of a Cambodian paddy.
                 steps.push(makes(
                     "raster.segment",
-                    json!({"layer": median, "method": "watershed", "size": 5, "output": "segments", "name": fields}),
+                    json!({"layer": median, "method": "watershed", "size": 4, "output": "segments", "name": fields}),
                     &fields,
                 ));
                 temporary.extend([median, maxima.clone(), fields.clone()]);
@@ -408,6 +423,19 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
                 tl!("No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels from the radar.").to_string(),
             ),
             Err(e) => return say(app, false, e),
+        }
+        // Cropland only: ESA WorldCover over the area.
+        let cover = found.iter().find(|f| f.0 == 2).map(|f| f.1.clone()).unwrap_or_default();
+        if cropland && !cover.is_empty() {
+            let wc = unique(app, "lee_worldcover", &mut taken);
+            match crate::rslab::composite_steps_named(app, Dataset::WorldCover, &cover, Dataset::WorldCover.cell(), false, &wc) {
+                Ok(mut s) => steps.append(&mut s),
+                Err(e) => return say(app, false, e),
+            }
+            p["cropland"] = json!(wc);
+            temporary.push(wc);
+        } else if cropland {
+            say(app, false, tl!("No ESA WorldCover over the area: every land cover is classified.").to_string());
         }
         p
     } else {
@@ -1632,8 +1660,12 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             continue;
         };
         let (k, _) = app.ui.rslab.apps.search.remove(i);
-        // Rice's second search is Sentinel-2's.
-        let d = if job == Job::Rice && k == 1 { Dataset::Sentinel2 } else { ds };
+        // Rice's second search is Sentinel-2's, its third WorldCover's.
+        let d = match (job, k) {
+            (Job::Rice, 1) => Dataset::Sentinel2,
+            (Job::Rice, 2) => Dataset::WorldCover,
+            _ => ds,
+        };
         match r.and_then(|b| crate::rslab::scenes(d, &b)) {
             Ok(s) => app.ui.rslab.apps.found.push((k, s)),
             Err(e) => say(app, false, e),

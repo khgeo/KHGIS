@@ -255,7 +255,10 @@ pub fn watershed(r: &Raster, bands: &[usize], spacing: usize) -> Result<Segments
     let q = gradient_levels(&sc, w, h)?;
     crate::control::check()?;
     let low = window_min(&q, w, h, spacing / 2)?;
-    // Markers: connected pixels at their window's lowest.
+    // Markers: connected pixels at their window's lowest, a marker kept within its spacing's cell
+    // of a grid: a flat stretch (the gradient at its lowest over many fields, as on a dry
+    // season's image) gives a marker a cell, not one for the whole stretch.
+    let cell_of = |i: usize| ((i % w) / spacing, (i / w) / spacing);
     let mut labels: Vec<u32> = new_band(w, h, u32::MAX)?;
     let mut next = 0u32;
     let mut stack = Vec::new();
@@ -272,7 +275,7 @@ pub fn watershed(r: &Raster, bands: &[usize], spacing: usize) -> Result<Segments
         stack.push(s);
         while let Some(i) = stack.pop() {
             for j in around(i).into_iter().flatten() {
-                if labels[j] == u32::MAX && marker(j) {
+                if labels[j] == u32::MAX && marker(j) && cell_of(j) == cell_of(s) {
                     labels[j] = next;
                     stack.push(j);
                 }
@@ -924,6 +927,17 @@ mod tests {
         // A larger scale makes fewer, larger objects.
         let small = multiresolution(&r, &[0], 3.0, 0.1).unwrap();
         assert!(small.count >= m.count, "{} {}", small.count, m.count);
+    }
+
+    #[test]
+    fn a_flat_stretch_is_cut_into_cells_not_one_segment() {
+        // Two halves, each perfectly even: the watershed's markers stay within their cells.
+        let (w, h) = (40usize, 40usize);
+        let band: Vec<f32> = (0..w * h).map(|i| if i % w < 20 { 10.0 } else { 90.0 }).collect();
+        let r = img(w as u32, h as u32, vec![band]);
+        let seg = watershed(&r, &[0], 8).unwrap();
+        assert!(seg.count >= 8, "{} segments", seg.count);
+        keeps_halves(&seg, "flat watershed");
     }
 
     #[test]

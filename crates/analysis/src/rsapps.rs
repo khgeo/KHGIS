@@ -261,6 +261,10 @@ pub struct SpriLevels {
     pub hilly: bool,
     pub v: Option<f64>,
     pub w: Option<f64>,
+    /// Each pixel's ESA WorldCover class: only grassland (30), cropland (40) and herbaceous
+    /// wetland (90) are looked at (paddies are mapped as any of them); permanent water (80) is
+    /// water; trees, buildings and the rest are left out.
+    pub cropland: Option<Vec<f32>>,
 }
 
 pub fn spri(
@@ -282,12 +286,14 @@ pub fn spri(
     }
     // The units classified: fields (objects), or pixels.
     let power = |x: f32| 10f64.powf(f64::from(x) / 10.0);
+    let kept = |i: usize| levels.cropland.as_ref().is_none_or(|c| c.get(i).is_some_and(|v| matches!(*v as i32, 30 | 40 | 90)));
+    let lake = |i: usize| levels.cropland.as_ref().is_some_and(|c| c.get(i).is_some_and(|v| *v as i32 == 80));
     let (unit_of, units): (Vec<usize>, usize) = match &levels.objects {
         Some(o) => {
             let mut ids: HashMap<u32, usize> = HashMap::new();
             let mut map = vec![usize::MAX; n];
             for (i, v) in o.iter().enumerate().take(n) {
-                if valued(*v) {
+                if valued(*v) && kept(i) {
                     let next = ids.len();
                     map[i] = *ids.entry(v.to_bits()).or_insert(next);
                 }
@@ -295,7 +301,7 @@ pub fn spri(
             let count = ids.len();
             (map, count)
         }
-        None => ((0..n).collect(), n),
+        None => ((0..n).map(|i| if kept(i) { i } else { usize::MAX }).collect(), n),
     };
     if units == 0 {
         return Err("no fields (objects) over the dates".into());
@@ -435,6 +441,12 @@ pub fn spri(
         units,
     };
     for i in 0..n {
+        if lake(i) {
+            out.class[i] = 2.0;
+            out.index[i] = 0.0;
+            out.water += 1;
+            continue;
+        }
         let u = unit_of[i];
         if u == usize::MAX || per[u].0 == NODATA {
             continue;
@@ -1111,14 +1123,28 @@ mod tests {
         let rain = |k: usize| -> f32 { if k == 8 { -22.0 } else { -14.0 } };
         // Four pixels in a row of 4 × 1, each its own object.
         let series: Vec<Vec<f32>> = (0..t).map(|k| vec![rice(k), other(k), -26.0, rain(k)]).collect();
-        let levels = SpriLevels { objects: Some(vec![1.0, 2.0, 3.0, 4.0]), optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0) };
+        let levels = SpriLevels {
+            objects: Some(vec![1.0, 2.0, 3.0, 4.0]),
+            optical: None,
+            hilly: false,
+            v: Some(-15.0),
+            w: Some(-24.0),
+            cropland: None,
+        };
         let r = spri(&series, &days, &doy, 4, 1, &levels, 0.6).unwrap();
         assert_eq!(r.class, [1.0, 0.0, 2.0, 0.0], "{:?}", r.index);
         assert!(r.index[0] > 0.9 && r.index[1] < 0.3 && r.index[3] < 0.3, "{:?}", r.index);
         assert_eq!(r.sos[0], 169.0);
         assert_eq!(r.seasons[0], 1.0);
         // The levels found from the radar alone, each pixel its own field.
-        let auto = SpriLevels { objects: Some((1..=60).map(|i| i as f32).collect()), optical: None, hilly: false, v: None, w: None };
+        let auto = SpriLevels {
+            objects: Some((1..=60).map(|i| i as f32).collect()),
+            optical: None,
+            hilly: false,
+            v: None,
+            w: None,
+            cropland: None,
+        };
         let wide: Vec<Vec<f32>> = (0..t)
             .map(|k| {
                 (0..60)
@@ -1138,7 +1164,11 @@ mod tests {
         assert!((a.v + 14.0).abs() < 0.01 && (a.w + 24.0).abs() < 0.01, "{} {}", a.v, a.w);
         assert_eq!(a.rice, 20);
         // Pixels without fields: smoothed over their neighbours, still classified.
-        let px = SpriLevels { objects: None, optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0) };
+        let px = SpriLevels { objects: None, optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0), cropland: None };
         assert!(spri(&wide, &days, &doy, 60, 1, &px, 0.6).is_ok());
+        // WorldCover: trees (10) left out, a lake (80) water, cropland (40) classified.
+        let land = SpriLevels { cropland: Some(vec![40.0, 10.0, 80.0, 40.0]), ..levels };
+        let r = spri(&series, &days, &doy, 4, 1, &land, 0.6).unwrap();
+        assert_eq!(r.class, [1.0, NODATA, 2.0, 0.0]);
     }
 }

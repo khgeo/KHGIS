@@ -4300,3 +4300,6 @@ V line {v} dB, W line {w} dB	ខ្សែ V {v} dB ខ្សែ W {w} dB
 , {n} fields	 {n} ស្រែ
 Band 2 is SPRI (0 to 1), band 3 the start of season (day of the year), band 4 the seasons a year. Check the map against what you know, then estimate the area with its confidence interval in card 4.	ប៊ែន ២ ជា SPRI (០ ដល់ ១) ប៊ែន ៣ ជាពេលចាប់ផ្ដើមរដូវ (ថ្ងៃនៃឆ្នាំ) ប៊ែន ៤ ជាចំនួនរដូវក្នុងមួយឆ្នាំ។ ពិនិត្យផែនទីជាមួយអ្វីដែលអ្នកដឹង រួចប៉ាន់ស្មានផ្ទៃជាមួយចន្លោះទំនុកចិត្តក្នុងកាត ៤។
 No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels from the radar.	គ្មានកាលបរិច្ឆេទ Sentinel-2 ច្បាស់ក្នុងឆ្នាំនោះ៖ ស្រូវត្រូវធ្វើផែនទីតាមភីកសែលនីមួយៗ កម្រិតពីរ៉ាដា។
+Only cropland (ESA WorldCover)	តែដីដាំដុះ (ESA WorldCover)
+Villages, trees and roads left out: only land WorldCover maps as cropland, grassland or herbaceous wetland is classified; its permanent water is water	ភូមិ ដើមឈើ និងផ្លូវ ត្រូវដកចេញ៖ ចាត់ថ្នាក់តែដីដែល WorldCover ធ្វើផែនទីជាដីដាំដុះ វាលស្មៅ ឬដីសើមរុក្ខជាតិស្មៅ ហើយទឹកអចិន្ត្រៃយ៍របស់វាជាទឹក
+No ESA WorldCover over the area: every land cover is classified.	គ្មាន ESA WorldCover លើតំបន់៖ គម្របដីទាំងអស់ត្រូវចាត់ថ្នាក់។
