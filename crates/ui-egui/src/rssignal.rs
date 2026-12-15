@@ -622,7 +622,13 @@ const REFERENCES: &[(&str, &str, [f64; 12], [f64; 12])] = &[
         [-17.0, -17.5, -18.0, -17.5, -17.0, -16.5, -16.0, -16.0, -16.0, -16.0, -16.5, -17.0],
     ),
     ("Water", "water", [-0.15; 12], [-25.0; 12]),
-    ("Built-up", "built", [0.15; 12], [-9.0; 12]),
+    // Villages and roads with their trees and gardens, as 10 m pixels see them.
+    (
+        "Built-up",
+        "built",
+        [0.22, 0.2, 0.2, 0.22, 0.25, 0.28, 0.3, 0.3, 0.3, 0.3, 0.28, 0.25],
+        [-13.0, -13.0, -13.0, -13.0, -12.5, -12.5, -12.5, -12.5, -12.5, -12.5, -12.5, -13.0],
+    ),
 ];
 
 /// The group a label stands for, by its words (English or Khmer).
@@ -726,7 +732,8 @@ pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize) -> 
     let vh = monthly(series, true, VH);
     let mine: Vec<(f64, Option<f64>)> = (0..12).map(|m| (ndvi[m], vh.map(|v| v[m]))).collect();
     let start = start_month.saturating_sub(1) % 12;
-    let score = |d: f64| (-d / 0.08).exp();
+    // A mean step 0.12 off scores about 0.37; one 0.05 off, about 0.66.
+    let score = |d: f64| (-d / 0.12).exp();
     let mut out: Vec<Match> = REFERENCES
         .iter()
         .map(|(name, group, n, v)| {
@@ -757,8 +764,18 @@ pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize) -> 
         });
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
+    // A name once, at its best (the user's curves of one class).
+    let mut seen: Vec<String> = Vec::new();
+    out.retain(|m| {
+        let new = !seen.contains(&m.name);
+        seen.push(m.name.clone());
+        new
+    });
     out
 }
+
+/// The score a curve needs to be called a match.
+const GOOD: f64 = 0.35;
 
 /// Rice's flood-then-growth test: a flooded date (water over young plants: LSWI over NDVI, or
 /// MNDWI over 0, or VH under −19.5 dB) followed within 15 to 150 days by NDVI of 0.55 or more.
@@ -1132,9 +1149,15 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             ui.label(egui::RichText::new(format!("{:.2}  {mark}{}", m.score, m.name)).small());
         });
     }
-    // The label against the best match.
-    if !target.class.is_empty() {
-        let best = &list[0];
+    // The label against the best match: only when something matches at all.
+    let best = &list[0];
+    if best.score < GOOD {
+        let text = crate::i18n::fmt(
+            "No curve matches well (best {b}): a mixed polygon (a road, field edges, trees), or a land cover with no curve yet.",
+            &[("b", &format!("{:.2}", best.score))],
+        );
+        ui.label(egui::RichText::new(text).small().color(t.amber));
+    } else if !target.class.is_empty() {
         match group_of(&target.class) {
             Some(g) if g != best.group => {
                 let own = list.iter().filter(|m| m.group == g).map(|m| m.score).reduce(f64::max).unwrap_or(0.0);
@@ -1296,7 +1319,7 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
 /// Whether a checked polygon is unlike its label: another group scores clearly more.
 fn flagged(r: &CheckRow) -> bool {
     match (group_of(&r.target.class), r.own) {
-        (Some(_), Some(own)) => r.best_score - own > 0.15,
+        (Some(_), Some(own)) => r.best_score >= GOOD && r.best_score - own > 0.15,
         _ => false,
     }
 }
