@@ -2989,7 +2989,6 @@ Manage Map Themes	គ្រប់គ្រងប្រធានបទផែន�
 Theme name	ឈ្មោះប្រធានបទ
 Add Theme	បន្ថែមប្រធានបទ
 Keep the layers shown now as a theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញជាប្រធានបទមួយ
-No themes yet: show the layers you want, then Add Theme	មិនទាន់មានប្រធានបទ៖ បង្ហាញស្រទាប់ដែលចង់បាន រួចចុច បន្ថែមប្រធានបទ
 Show this theme's layers	បង្ហាញស្រទាប់នៃប្រធានបទនេះ
 Replace	ជំនួស
 Keep the layers shown now in this theme	រក្សាស្រទាប់ដែលកំពុងបង្ហាញក្នុងប្រធានបទនេះ
@@ -4330,3 +4329,11 @@ Mean: {v}	មធ្យម៖ {v}
 Every pair is well told apart: ready to classify.	គូនីមួយៗបែងចែកបានល្អ៖ រួចរាល់សម្រាប់ចាត់ថ្នាក់។
 Hardest to tell apart: {pairs}.	ពិបាកបែងចែកបំផុត៖ {pairs}។
 To part them: draw more, purer training polygons; add bands (1 Data: seasons, metrics, texture, combined); or merge the two into one class.	ដើម្បីបែងចែកពួកវា៖ គូរពហុកោណបណ្ដុះបណ្ដាលបន្ថែម និងសុទ្ធជាងមុន បន្ថែមប៊ែន (១ ទិន្នន័យ៖ រដូវ រង្វាស់ វាយនភាព បញ្ចូលគ្នា) ឬបញ្ចូលថ្នាក់ទាំងពីរជាថ្នាក់តែមួយ។
+Show All	បង្ហាញទាំងអស់
+Show every layer	បង្ហាញស្រទាប់ទាំងអស់
+Hide All	លាក់ទាំងអស់
+Hide every layer	លាក់ស្រទាប់ទាំងអស់
+Invert	បញ្ច្រាស
+Hide the layers shown and show the hidden ones	លាក់ស្រទាប់ដែលកំពុងបង្ហាញ ហើយបង្ហាញស្រទាប់ដែលបានលាក់
+Only Selected	តែស្រទាប់ដែលបានជ្រើស
+Show the layers selected in the list and hide the rest	បង្ហាញស្រទាប់ដែលបានជ្រើសក្នុងបញ្ជី ហើយលាក់ស្រទាប់ផ្សេងទៀត

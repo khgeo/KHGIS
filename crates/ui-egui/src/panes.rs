@@ -1255,8 +1255,42 @@ fn map_themes_menu(app: &mut RustGisApp, ui: &mut Ui) {
         }
     });
     ui.data_mut(|d| d.insert_temp(key, name));
+    ui.separator();
+    // The layers' visibility at once, to set up a theme quickly.
+    let all: Vec<(u32, bool)> = app.session.map().layers.iter().map(|l| (l.id, l.visible)).collect();
+    let picked = app.session.selected_layers();
+    let set = |app: &mut RustGisApp, ids: Vec<u32>, on: bool| {
+        for chunk in ids.chunks(200) {
+            if !chunk.is_empty()
+                && let Err(e) = app.run("layer.visibility", json!({"layer": chunk, "visible": on}))
+            {
+                app.session.notify(e, true);
+            }
+        }
+    };
+    let ids = |f: &dyn Fn(&(u32, bool)) -> bool| -> Vec<u32> { all.iter().filter(|l| f(l)).map(|l| l.0).collect() };
+    ui.horizontal_wrapped(|ui| {
+        if ui.small_button(tl!("Show All")).on_hover_text(tl!("Show every layer")).clicked() {
+            set(app, ids(&|l| !l.1), true);
+        }
+        if ui.small_button(tl!("Hide All")).on_hover_text(tl!("Hide every layer")).clicked() {
+            set(app, ids(&|l| l.1), false);
+        }
+        if ui.small_button(tl!("Invert")).on_hover_text(tl!("Hide the layers shown and show the hidden ones")).clicked() {
+            let (shown, hidden) = (ids(&|l| l.1), ids(&|l| !l.1));
+            set(app, shown, false);
+            set(app, hidden, true);
+        }
+        if ui
+            .add_enabled(!picked.is_empty(), egui::Button::new(tl!("Only Selected")).small())
+            .on_hover_text(tl!("Show the layers selected in the list and hide the rest"))
+            .clicked()
+        {
+            set(app, ids(&|l| !picked.contains(&l.0) && l.1), false);
+            set(app, ids(&|l| picked.contains(&l.0) && !l.1), true);
+        }
+    });
     if themes.is_empty() {
-        ui.weak(tl!("No themes yet: show the layers you want, then Add Theme"));
         return;
     }
     ui.separator();
