@@ -67022,6 +67022,15 @@ fn remote_sensing_lab_commands_run_end_to_end() {
     );
     assert!(ph.is_ok(), "{ph:?}");
     assert!(s.run("raster.timeSeries", &json!({"layers": ["img", "feat"], "method": "trend"})).is_err());
+    // Pan-sharpening by a band of the image's own, and topographic correction over a DEM.
+    let sharp = s.run("raster.pansharpen", &json!({"layer": "img", "panBand": 2, "name": "img_sharp"})).unwrap();
+    assert_eq!(sharp["bands"], 1);
+    assert!(s.run("raster.pansharpen", &json!({"layer": "img", "method": "ihs"})).is_err());
+    let topo = s
+        .run("raster.topoCorrect", &json!({"layer": "img", "dem": "img", "sunAzimuth": 130, "sunElevation": 55, "method": "cosine"}))
+        .unwrap();
+    assert_eq!(topo["c"].as_array().map(Vec::len), Some(2), "{topo}");
+    assert!(s.run("raster.topoCorrect", &json!({"layer": "img", "dem": "img"})).is_err(), "the sun's angles are required");
     assert!(s.run("raster.temporal", &json!({"layers": ["img", "feat"], "metrics": ["p200"]})).is_err());
     let sieve = s.run("raster.sieve", &json!({"layer": "knn", "minPixels": 3, "majority": 3})).unwrap();
     assert!(sieve["changed"].as_u64().is_some());

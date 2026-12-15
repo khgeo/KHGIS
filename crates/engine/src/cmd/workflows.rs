@@ -553,6 +553,8 @@ pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
     ("raster.unmix", "Spectral Unmixing", super::rslab::unmix_work),
     ("raster.temporal", "Temporal Metrics", super::rslab::temporal_work),
     ("raster.timeSeries", "Time-Series Applications", super::rslab::timeseries_work),
+    ("raster.pansharpen", "Pan-sharpening", super::rslab::pansharpen_work),
+    ("raster.topoCorrect", "Topographic Correction", super::rslab::topo_work),
     ("raster.cva", "Change Vector Analysis", super::rslab::cva_work),
     ("raster.crossTab", "From–To Change", super::rslab::cross_work),
     ("raster.rasterize", "Polygons to Raster", super::imagery::rasterize_work),

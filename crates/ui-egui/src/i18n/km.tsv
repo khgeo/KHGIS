@@ -4252,3 +4252,37 @@ Mean {m} °C, standard deviation {s} °C.	មធ្យម {m} °C គម្ល�
 No clear Landsat image in those months over the area: widen them.	គ្មានរូបភាព Landsat ច្បាស់ក្នុងខែទាំងនោះលើតំបន់៖ ពង្រីកវា។
 {name} is ready: heat classes by the standard score, beside the temperature in °C ({lst}).	{name} រួចរាល់៖ ថ្នាក់កម្ដៅតាមពិន្ទុស្តង់ដារ ក្បែរសីតុណ្ហភាពគិតជា °C ({lst})។
 Urban heat islands	កោះកម្ដៅទីក្រុង
+Time-series classification	ការចាត់ថ្នាក់តាមស៊េរីពេលវេលា
+Pan-sharpening	ការធ្វើឱ្យច្បាស់ដោយប៊ែន Pan
+Topographic correction	ការកែតម្រូវទីតាំងដី
+Spectral library matching	ការផ្គូផ្គងបណ្ណាល័យវិសាលគម
+InSAR: ground movement hot spots	InSAR៖ ចំណុចក្ដៅនៃចលនាដី
+Classify a temporal stack (1 Data, card 6, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).	ចាត់ថ្នាក់ស្តុកតាមពេលវេលា (១ ទិន្នន័យ កាត ៦ ឬស្តុកច្រើនរដូវ) ដោយ Random Forest៖ ថ្នាក់ត្រូវបានបែងចែកតាមរបៀបដែលវាប្រែប្រួលពេញមួយឆ្នាំ ហើយ Random Forest បង្ហាញថាប៊ែន និងកាលបរិច្ឆេទណាសំខាន់បំផុត (សារៈសំខាន់នៃប៊ែន)។
+Stack	ស្តុក
+Classify It in 3 Classify (Random Forest)	ចាត់ថ្នាក់វាក្នុង ៣ ចាត់ថ្នាក់ (Random Forest)
+Sharpen coarse bands with a sharper one: Sentinel-2's 20 m SWIR bands with its 10 m NIR (band 4 of a LEE image), or any image with a panchromatic band added from elsewhere. High-pass filtering keeps the colours; Brovey gives crisper but shifted colours.	ធ្វើឱ្យប៊ែនរដុបច្បាស់ដោយប៊ែនច្បាស់ជាង៖ ប៊ែន SWIR ២០ ម៉ែត្ររបស់ Sentinel-2 ជាមួយ NIR ១០ ម៉ែត្រ (ប៊ែន ៤ នៃរូបភាព LEE) ឬរូបភាពណាមួយជាមួយប៊ែន panchromatic ពីកន្លែងផ្សេង។ តម្រងឆ្លងកាត់ខ្ពស់រក្សាពណ៌ ឯ Brovey ច្បាស់ជាង តែពណ៌ផ្លាស់ប្ដូរ។
+Sharp band from	ប៊ែនច្បាស់ពី
+The image itself	រូបភាពខ្លួនឯង
+Brovey (else high-pass filter)	Brovey (បើមិនដូច្នោះ តម្រងឆ្លងកាត់ខ្ពស់)
+Sharpen	ធ្វើឱ្យច្បាស់
+In the hills (the Cardamoms, Mondulkiri) slopes facing the sun look brighter than those facing away, though the forest is the same. The C-correction evens them out before classification, from an elevation model and the sun's angles of the scene (its metadata: sun azimuth and elevation).	នៅតំបន់ភ្នំ (ជួរភ្នំក្រវាញ មណ្ឌលគិរី) ជម្រាលបែរមុខទៅព្រះអាទិត្យមើលទៅភ្លឺជាងជម្រាលបែរចេញ ទោះព្រៃដូចគ្នាក៏ដោយ។ ការកែតម្រូវ C ធ្វើឱ្យវាស្មើគ្នាមុនការចាត់ថ្នាក់ ពីគំរូកម្ពស់ និងមុំព្រះអាទិត្យនៃរូបភាព (ទិន្នន័យមេតា៖ ទិសនិងកម្ពស់ព្រះអាទិត្យ)។
+Elevation model	គំរូកម្ពស់
+Copernicus DEM (downloaded)	Copernicus DEM (ទាញយក)
+Sun azimuth	ទិសព្រះអាទិត្យ
+Sun elevation	កម្ពស់ព្រះអាទិត្យ
+Cosine correction (else C-correction)	ការកែតម្រូវកូស៊ីនុស (បើមិនដូច្នោះ ការកែតម្រូវ C)
+Correct the Image	កែតម្រូវរូបភាព
+The image is corrected for the terrain.	រូបភាពត្រូវបានកែតម្រូវតាមទីតាំងដី។
+Keep each class's spectral signature in KHGIS's signature library, from your training polygons, and classify any later image by matching its pixels to them: no new training needed for the next year or the next province.	រក្សាហត្ថលេខាវិសាលគមនៃថ្នាក់នីមួយៗក្នុងបណ្ណាល័យហត្ថលេខារបស់ KHGIS ពីពហុកោណហ្វឹកហាត់ ហើយចាត់ថ្នាក់រូបភាពក្រោយៗដោយផ្គូផ្គងភីកសែលជាមួយវា៖ មិនចាំបាច់ហ្វឹកហាត់ថ្មីសម្រាប់ឆ្នាំក្រោយ ឬខេត្តផ្សេង។
+Save the Training Classes to the Library	រក្សាទុកថ្នាក់ហ្វឹកហាត់ក្នុងបណ្ណាល័យ
+Each class of the training polygons (3 Classify), its mean signature over this image	ថ្នាក់នីមួយៗនៃពហុកោណហ្វឹកហាត់ (៣ ចាត់ថ្នាក់) ហត្ថលេខាមធ្យមរបស់វាលើរូបភាពនេះ
+The training classes' signatures are saved in the library.	ហត្ថលេខានៃថ្នាក់ហ្វឹកហាត់ត្រូវបានរក្សាទុកក្នុងបណ្ណាល័យ។
+Classify with the Library	ចាត់ថ្នាក់ដោយបណ្ណាល័យ
+{name} is ready: each pixel the library's nearest signature.	{name} រួចរាល់៖ ភីកសែលនីមួយៗជាហត្ថលេខាជិតបំផុតនៃបណ្ណាល័យ។
+Add a Sentinel-1 InSAR product first: a displacement or velocity GeoTIFF from ASF HyP3 (hyp3.asf.alaska.edu) or from your InSAR processing. The hot spots are where the ground moves much more than around it: sinking (subsidence, cavities) or rising.	បន្ថែមផលិតផល InSAR Sentinel-1 ជាមុនសិន៖ GeoTIFF នៃការផ្លាស់ទី ឬល្បឿនពី ASF HyP3 (hyp3.asf.alaska.edu) ឬពីដំណើរការ InSAR របស់អ្នក។ ចំណុចក្ដៅគឺកន្លែងដែលដីផ្លាស់ទីច្រើនជាងជុំវិញ៖ ស្រុត (ដីស្រុត រន្ធក្រោមដី) ឬឡើង។
+Displacement or velocity	ការផ្លាស់ទី ឬល្បឿន
+Find the Hot Spots	ស្វែងរកចំណុចក្ដៅ
+InSAR hot spots	ចំណុចក្ដៅ InSAR
+{name} is ready: ground movement by its standard score.	{name} រួចរាល់៖ ចលនាដីតាមពិន្ទុស្តង់ដារ។
+Mean {m}, standard deviation {s} (the layer's units).	មធ្យម {m} គម្លាតគំរូ {s} (ឯកតានៃស្រទាប់)។
+band	ប៊ែន

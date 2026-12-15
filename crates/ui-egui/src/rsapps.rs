@@ -22,6 +22,7 @@ pub(crate) enum Job {
     Burn,
     Urban,
     Heat,
+    Topo,
 }
 
 /// The cards' settings and the searches under way.
@@ -61,6 +62,17 @@ pub struct Apps {
     pub heat_year: f64,
     /// Dry-season months for the yearly composites (forest, urban, heat).
     pub months: (String, String),
+    pub ts_image: String,
+    pub ps_image: String,
+    pub ps_pan: String,
+    pub ps_pan_band: f64,
+    pub ps_brovey: bool,
+    pub tc_image: String,
+    pub tc_dem: String,
+    pub tc_sun: (f64, f64),
+    pub tc_cosine: bool,
+    pub lib_image: String,
+    pub insar_layer: String,
     pub(crate) job: Option<Job>,
     pub(crate) search: Vec<(usize, Answer)>,
     pub(crate) found: Vec<(usize, Vec<Scene>)>,
@@ -103,6 +115,17 @@ impl Default for Apps {
             urban_years: "2017, 2019, 2021, 2023, 2025".into(),
             heat_year: 2025.0,
             months: ("01-01".into(), "04-30".into()),
+            ts_image: String::new(),
+            ps_image: String::new(),
+            ps_pan: String::new(),
+            ps_pan_band: 4.0,
+            ps_brovey: false,
+            tc_image: String::new(),
+            tc_dem: String::new(),
+            tc_sun: (135.0, 55.0),
+            tc_cosine: false,
+            lib_image: String::new(),
+            insar_layer: String::new(),
             job: None,
             search: Vec::new(),
             found: Vec::new(),
@@ -174,6 +197,21 @@ pub fn pane(app: &mut RustGisApp, ui: &mut Ui) {
     });
     section(ui, &t, 12, "Urban heat islands (Landsat)", false, crate::rslab::result(app, "heat").is_some(), |ui| {
         heat_ui(app, ui, free);
+    });
+    section(ui, &t, 13, "Time-series classification", false, false, |ui| {
+        timeseries_class_ui(app, ui);
+    });
+    section(ui, &t, 14, "Pan-sharpening", false, false, |ui| {
+        sharpen_ui(app, ui);
+    });
+    section(ui, &t, 15, "Topographic correction", false, false, |ui| {
+        topo_ui(app, ui, area_ok);
+    });
+    section(ui, &t, 16, "Spectral library matching", false, false, |ui| {
+        library_ui(app, ui);
+    });
+    section(ui, &t, 17, "InSAR: ground movement hot spots", false, crate::rslab::result(app, "insar").is_some(), |ui| {
+        insar_ui(app, ui);
     });
     if !app.ui.rslab.apps.search.is_empty() {
         ui.horizontal(|ui| {
@@ -1218,6 +1256,246 @@ fn build_heat(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
     crate::rslab::start_chain(app, tl!("Urban heat islands").to_string(), steps, done);
 }
 
+// ------------------------------------------------------------------------------------- batch 3
+
+/// A raster chooser that starts on `default` when empty.
+fn raster_pick(
+    app: &mut RustGisApp,
+    ui: &mut Ui,
+    id: &str,
+    label: &str,
+    value: fn(&mut crate::rslab::State) -> &mut String,
+    default: &str,
+) {
+    let rs = crate::rslab::rasters(app);
+    let v = value(&mut app.ui.rslab);
+    if v.is_empty() {
+        *v = default.to_string();
+    }
+    crate::rslab::pick(ui, id, label, value(&mut app.ui.rslab), &rs);
+}
+
+fn has_layer(app: &RustGisApp, name: &str) -> bool {
+    !name.is_empty() && app.session.map().layer_by_name(name).is_some()
+}
+
+fn timeseries_class_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        "Classify a temporal stack (1 Data, card 6, or the multi-season stack) with Random Forest: the classes are told apart by how they change through the year, and Random Forest shows which bands and dates mattered most (band importance).",
+    );
+    let latest = crate::rslab::rasters(app)
+        .into_iter()
+        .rev()
+        .find(|n| n.contains("_temporal") || n.contains("_stack") || n.contains("_seasons_"))
+        .unwrap_or_default();
+    raster_pick(app, ui, "rsapps_ts_img", "Stack", |s| &mut s.apps.ts_image, &latest);
+    let image = app.ui.rslab.apps.ts_image.clone();
+    if ui.add_enabled(has_layer(app, &image), egui::Button::new(tl!("Classify It in 3 Classify (Random Forest)"))).clicked() {
+        let st = &mut app.ui.rslab;
+        st.image = image;
+        st.method = "randomForest";
+        st.objects = false;
+        st.step = 2;
+    }
+}
+
+fn sharpen_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        "Sharpen coarse bands with a sharper one: Sentinel-2's 20 m SWIR bands with its 10 m NIR (band 4 of a LEE image), or any image with a panchromatic band added from elsewhere. High-pass filtering keeps the colours; Brovey gives crisper but shifted colours.",
+    );
+    let image = app.ui.rslab.image.clone();
+    raster_pick(app, ui, "rsapps_ps_img", "Image", |s| &mut s.apps.ps_image, &image);
+    let rs = crate::rslab::rasters(app);
+    let a = &mut app.ui.rslab.apps;
+    ui.horizontal(|ui| {
+        ui.label(tl!("Sharp band from"));
+        let own = tl!("The image itself").to_string();
+        egui::ComboBox::from_id_salt("rsapps_ps_pan")
+            .selected_text(if a.ps_pan.is_empty() { own.clone() } else { a.ps_pan.clone() })
+            .width(170.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut a.ps_pan, String::new(), own.as_str());
+                for r in &rs {
+                    ui.selectable_value(&mut a.ps_pan, r.clone(), r.as_str());
+                }
+            });
+        ui.label(tl!("band"));
+        ui.add(egui::DragValue::new(&mut a.ps_pan_band).range(1.0..=64.0).speed(0.05).fixed_decimals(0));
+    });
+    ui.checkbox(&mut a.ps_brovey, tl!("Brovey (else high-pass filter)"));
+    let a = &app.ui.rslab.apps;
+    let (img, pan, band, brovey) = (a.ps_image.clone(), a.ps_pan.clone(), a.ps_pan_band.round() as u64, a.ps_brovey);
+    if ui.add_enabled(has_layer(app, &img) && !busy(app), egui::Button::new(tl!("Sharpen"))).clicked() {
+        let out = crate::rslab::fresh(app, &format!("{img}_sharpened"));
+        let mut p = json!({"layer": img, "panBand": band, "method": if brovey { "brovey" } else { "hpf" }, "name": out});
+        if !pan.is_empty() {
+            p["pan"] = json!(pan);
+        } else if crate::rslab::band_count(app, &img) >= 6 && band == 4 {
+            // Sentinel-2's SWIR bands (20 m) by its NIR (10 m).
+            p["bands"] = json!([5, 6]);
+        }
+        crate::rslab::start_chain(
+            app,
+            tl!("Pan-sharpening").to_string(),
+            vec![makes("raster.pansharpen", p, &out)],
+            crate::i18n::fmt("{name} is ready.", &[("name", &out)]),
+        );
+    }
+}
+
+fn topo_ui(app: &mut RustGisApp, ui: &mut Ui, area_ok: bool) {
+    note(
+        ui,
+        "In the hills (the Cardamoms, Mondulkiri) slopes facing the sun look brighter than those facing away, though the forest is the same. The C-correction evens them out before classification, from an elevation model and the sun's angles of the scene (its metadata: sun azimuth and elevation).",
+    );
+    let image = app.ui.rslab.image.clone();
+    raster_pick(app, ui, "rsapps_tc_img", "Image", |s| &mut s.apps.tc_image, &image);
+    let rs = crate::rslab::rasters(app);
+    let a = &mut app.ui.rslab.apps;
+    ui.horizontal(|ui| {
+        ui.label(tl!("Elevation model"));
+        let download = tl!("Copernicus DEM (downloaded)").to_string();
+        egui::ComboBox::from_id_salt("rsapps_tc_dem")
+            .selected_text(if a.tc_dem.is_empty() { download.clone() } else { a.tc_dem.clone() })
+            .width(190.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut a.tc_dem, String::new(), download.as_str());
+                for r in &rs {
+                    ui.selectable_value(&mut a.tc_dem, r.clone(), r.as_str());
+                }
+            });
+    });
+    egui::Grid::new("rsapps_tc").num_columns(2).show(ui, |ui| {
+        ui.label(tl!("Sun azimuth"));
+        ui.add(egui::DragValue::new(&mut a.tc_sun.0).range(0.0..=360.0).speed(0.5).suffix("°"));
+        ui.end_row();
+        ui.label(tl!("Sun elevation"));
+        ui.add(egui::DragValue::new(&mut a.tc_sun.1).range(1.0..=90.0).speed(0.5).suffix("°"));
+        ui.end_row();
+    });
+    ui.checkbox(&mut a.tc_cosine, tl!("Cosine correction (else C-correction)"));
+    let (img, dem) = (a.tc_image.clone(), a.tc_dem.clone());
+    let ok = has_layer(app, &img) && !busy(app) && (has_layer(app, &dem) || (dem.is_empty() && area_ok));
+    if ui.add_enabled(ok, egui::Button::new(tl!("Correct the Image"))).clicked() {
+        if dem.is_empty() {
+            start(app, Job::Topo, vec![(0, Dataset::Dem, String::new(), String::new())]);
+        } else {
+            let steps = vec![topo_step(app, &img, &dem)];
+            crate::rslab::start_chain(
+                app,
+                tl!("Topographic correction").to_string(),
+                steps,
+                tl!("The image is corrected for the terrain.").to_string(),
+            );
+        }
+    }
+}
+
+fn topo_step(app: &RustGisApp, image: &str, dem: &str) -> crate::rslab::Step {
+    let a = &app.ui.rslab.apps;
+    let out = crate::rslab::fresh(app, &format!("{image}_topocorrected"));
+    makes(
+        "raster.topoCorrect",
+        json!({"layer": image, "dem": dem, "sunAzimuth": a.tc_sun.0, "sunElevation": a.tc_sun.1, "method": if a.tc_cosine { "cosine" } else { "c" }, "name": out}),
+        &out,
+    )
+}
+
+fn build_topo(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
+    let image = app.ui.rslab.apps.tc_image.clone();
+    let tiles = found.iter().find(|f| f.0 == 0).map(|f| f.1.clone()).unwrap_or_default();
+    let Some(dem_scene) = tiles.first() else {
+        return say(app, false, tl!("The Copernicus DEM has no tile over the area: add a DEM of your own.").to_string());
+    };
+    let mut taken = Vec::new();
+    let dem = unique(app, "lee_dem_topo", &mut taken);
+    let mut steps =
+        match crate::rslab::composite_steps_named(app, Dataset::Dem, std::slice::from_ref(dem_scene), Dataset::Dem.cell(), false, &dem) {
+            Ok(s) => s,
+            Err(e) => return say(app, false, e),
+        };
+    steps.push(topo_step(app, &image, &dem));
+    steps.push(step("layer.remove", json!({"layer": [dem]})));
+    crate::rslab::start_chain(
+        app,
+        tl!("Topographic correction").to_string(),
+        steps,
+        tl!("The image is corrected for the terrain.").to_string(),
+    );
+}
+
+fn library_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        "Keep each class's spectral signature in KHGIS's signature library, from your training polygons, and classify any later image by matching its pixels to them: no new training needed for the next year or the next province.",
+    );
+    let image = app.ui.rslab.image.clone();
+    raster_pick(app, ui, "rsapps_lib_img", "Image", |s| &mut s.apps.lib_image, &image);
+    let img = app.ui.rslab.apps.lib_image.clone();
+    let (training, field) = (app.ui.rslab.training.clone(), app.ui.rslab.class_field.clone());
+    ui.horizontal_wrapped(|ui| {
+        let can_save = has_layer(app, &img) && has_layer(app, &training) && !field.is_empty();
+        if ui
+            .add_enabled(can_save, egui::Button::new(tl!("Save the Training Classes to the Library")))
+            .on_hover_text(tl!("Each class of the training polygons (3 Classify), its mean signature over this image"))
+            .clicked()
+            && crate::rslab::now(
+                app,
+                "raster.signatureLibrary",
+                json!({"action": "save", "layer": img, "training": training, "classField": field}),
+            )
+            .is_some()
+        {
+            say(app, true, tl!("The training classes' signatures are saved in the library.").to_string());
+        }
+        if ui.add_enabled(has_layer(app, &img) && !busy(app), egui::Button::new(tl!("Classify with the Library"))).clicked() {
+            let out = crate::rslab::fresh(app, &format!("{img}_library"));
+            app.ui.rslab.class_map = out.clone();
+            crate::rslab::start_chain(
+                app,
+                tl!("Spectral library matching").to_string(),
+                // Not a background command: it runs as a step of its own.
+                vec![step("raster.classifyLibrary", json!({"layer": img, "name": out}))],
+                crate::i18n::fmt("{name} is ready: each pixel the library's nearest signature.", &[("name", &out)]),
+            );
+        }
+    });
+}
+
+fn insar_ui(app: &mut RustGisApp, ui: &mut Ui) {
+    note(
+        ui,
+        "Add a Sentinel-1 InSAR product first: a displacement or velocity GeoTIFF from ASF HyP3 (hyp3.asf.alaska.edu) or from your InSAR processing. The hot spots are where the ground moves much more than around it: sinking (subsidence, cavities) or rising.",
+    );
+    raster_pick(app, ui, "rsapps_insar", "Displacement or velocity", |s| &mut s.apps.insar_layer, "");
+    let layer = app.ui.rslab.apps.insar_layer.clone();
+    if ui.add_enabled(has_layer(app, &layer) && !busy(app), egui::Button::new(tl!("Find the Hot Spots"))).clicked() {
+        let out = crate::rslab::fresh(app, &format!("{layer}_hotspots"));
+        let steps = vec![
+            kept("raster.timeSeries", json!({"layers": [layer], "method": "zscore", "name": out}), &out, "insar"),
+            step(
+                "raster.classNames",
+                json!({"layer": out, "names": {"1": "Much lower (sinking)", "2": "Lower", "3": "Usual", "4": "Higher", "5": "Much higher (rising)"},
+                    "colors": {"1": "#b2182b", "2": "#ef8a62", "3": "#f7f7f7", "4": "#67a9cf", "5": "#2166ac"}}),
+            ),
+        ];
+        crate::rslab::start_chain(
+            app,
+            tl!("InSAR hot spots").to_string(),
+            steps,
+            crate::i18n::fmt("{name} is ready: ground movement by its standard score.", &[("name", &out)]),
+        );
+    }
+    if let Some(v) = crate::rslab::result(app, "insar") {
+        ui.label(crate::i18n::fmt(
+            "Mean {m}, standard deviation {s} (the layer's units).",
+            &[("m", &format!("{:.4}", v["mean"].as_f64().unwrap_or(0.0))), ("s", &format!("{:.4}", v["sd"].as_f64().unwrap_or(0.0)))],
+        ));
+    }
+}
+
 // ------------------------------------------------------------------------------------- searching
 
 fn start(app: &mut RustGisApp, job: Job, wanted: Vec<(usize, Dataset, String, String)>) {
@@ -1250,6 +1528,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         Job::Rice | Job::Flood => Dataset::Sentinel1,
         Job::Water if app.ui.rslab.apps.water_radar => Dataset::Sentinel1,
         Job::Heat => landsat_of(app),
+        Job::Topo => Dataset::Dem,
         Job::Drought => {
             if matches!(app.ui.rslab.dataset, Dataset::Landsat89 | Dataset::Landsat47) {
                 app.ui.rslab.dataset
@@ -1285,6 +1564,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
             Job::Burn => build_burn(app, &found),
             Job::Urban => build_urban(app, &found),
             Job::Heat => build_heat(app, &found),
+            Job::Topo => build_topo(app, &found),
         }
     }
 }

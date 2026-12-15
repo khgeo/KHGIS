@@ -95,6 +95,8 @@ pub(super) fn long_commands(boundaries: bool) {
         ("raster.cva", json!({"before": dem, "after": "dem_later"})),
         ("raster.temporal", json!({"layers": [dem, "dem_later"], "metrics": ["p20", "p80", "std"]})),
         ("raster.timeSeries", json!({"layers": [dem, "dem_later"], "method": "vci"})),
+        ("raster.pansharpen", json!({"layer": "scene", "panBand": 1})),
+        ("raster.topoCorrect", json!({"layer": "scene", "dem": dem, "sunAzimuth": 130, "sunElevation": 55})),
         ("raster.crossTab", json!({"from": dem, "to": "dem_later"})),
         ("imagery.mosaic", json!({"name": "Valley"})),
         ("raster.rasterize", json!({"layer": "Squares", "field": "name", "cellSize": 0.0005, "path": out("burned.tif")})),

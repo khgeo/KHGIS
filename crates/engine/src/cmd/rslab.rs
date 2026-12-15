@@ -39,6 +39,16 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r#"{"layers": [rasters, a date each, in date order] (the others put on the first's grid, nearest), "method": "rice" (Sentinel-1 VH in dB: 0 other, 1 paddy rice, 2 water all along; start of season as the day of the year; seasons; VH's low and range) | "flood" (radar in dB, the first layer a dry reference: 0 dry, 1 flooded, 2 permanent water; how many dates flooded) | "vci" (vegetation condition 0–100 of the last date against all: the same season of several years) | "tci" (temperature condition, hotter worse) | "phenology" (a vegetation index: start, peak and end of season as days of the year, peak value, length, integral) | "water" (how often water: an index over the threshold, or radar dB under it when the threshold is under -1; 1 seasonal, 2 permanent) | "breaks" (each pixel's largest lasting fall from one date to the next, as forest loss: 1 loss, its year, the drop) | "onset" (the first date from which the value stays over the threshold, as land built up: 1 from the start, 2 new, its year) | "zscore" (the first layer's standard score and classes 1 much lower … 5 much higher: hot spots), "dates"?: [YYYY-MM-DD, one a layer] (rice, phenology; breaks and onset take the year from them), "band"?: 1-based (default 1; rice 2, VH), "expression"?: band math over each date's bands instead of a band (vci: "(b4 - b3) / (b4 + b3)"), "threshold"?: (rice: flooded under it, dB, default -19; flood: water under it, dB, default -16; phenology: the share of the amplitude that starts and ends the season, default 0.2; water and onset: default 0; breaks: the least fall, default 0.2), "rise"?: dB (rice: the rise after flooding, default 5; flood: the drop from the reference, default 3), "gap"?: days (rice: floodings closer are one season, default 60), "name"?: output, "ran"?: (internal)} → the result's bands, and the hectares found"#),
+        C::new("raster.pansharpen", "Pan-sharpening", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.pansharpen"))
+            .inputs(sharpen_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster (the bands to sharpen), "pan"?: raster (the sharp band, such as Landsat's 15 m panchromatic; the bands are put on its grid, bilinear… nearest), "panBand"?: 1-based (the sharp band: pan's, or without pan one of layer's own, such as Sentinel-2's 10 m NIR for its 20 m SWIR bands; default 1), "bands"?: [1-based] (default all of layer's but panBand when it is layer's own), "method"?: "hpf" (high-pass filter addition, the default: keeps the colours) | "brovey" (each band × sharp / their mean), "ratio"?: the coarse cell over the sharp one, 2..8 (hpf's window; default 2), "weight"?: 0.05..1 (hpf; default 0.3), "name"?: output, "ran"?: (internal)} → the bands sharpened, on the sharp band's grid"#),
+        C::new("raster.topoCorrect", "Topographic Correction", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.topoCorrect"))
+            .inputs(topo_inputs)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster (reflectance), "dem": elevation raster (put on layer's grid), "sunAzimuth": degrees clockwise from north, "sunElevation": degrees over the horizon (both from the scene's metadata), "method"?: "c" (C-correction, the default) | "cosine", "bands"?: [1-based] (default all), "name"?: output, "ran"?: (internal)} → the bands corrected for the sun's angle on each slope, and each band's c"#),
         C::new("raster.unmix", "Spectral Unmixing", "Analyze › Imagery Tools", |s, p| super::workflows::made_or_ran(s, p, "raster.unmix"))
             .inputs(unmix_inputs)
             .roles(&[])
@@ -169,6 +179,14 @@ fn image_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inp
 
 fn cross_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
     super::Inputs::named(input.map(), [ps(p, "from").ok_or("from is required")?, ps(p, "to").ok_or("to is required")?])
+}
+
+fn sharpen_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), std::iter::once(raster_name(p)?).chain(ps(p, "pan")))
+}
+
+fn topo_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
+    super::Inputs::named(input.map(), [raster_name(p)?, ps(p, "dem").ok_or("dem is required")?])
 }
 
 fn temporal_inputs(input: &super::InputContext<'_>, p: &Value) -> Result<super::Inputs, String> {
@@ -649,6 +667,102 @@ pub(crate) fn timeseries_work(s: &Session, p: &Value) -> Result<super::workflows
             b.classes = classes.iter().map(|c| c.to_string()).collect();
         }
         super::workflows::made(res, Some(extra))
+    }))
+}
+
+pub(crate) fn pansharpen_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let pan_layer = match ps(p, "pan") {
+        Some(n) => Some(raster_named(s, n)?),
+        None => None,
+    };
+    let pan_band = uint(p, "panBand").map_or(0, |b| (b as usize).saturating_sub(1));
+    let pan_src = pan_layer.clone().unwrap_or_else(|| r.clone());
+    if pan_band >= pan_src.band_count() {
+        return Err(format!("{} has no band {}", pan_src.name, pan_band + 1));
+    }
+    let bands: Vec<usize> = if p.get("bands").is_some_and(|v| !v.is_null()) {
+        bands_param(p, &r)?
+    } else {
+        (0..r.band_count()).filter(|b| pan_layer.is_some() || *b != pan_band).collect()
+    };
+    if bands.is_empty() {
+        return Err("no bands to sharpen".into());
+    }
+    let brovey = match ps(p, "method").unwrap_or("hpf") {
+        "hpf" => false,
+        "brovey" => true,
+        m => return Err(format!("unknown method '{m}': hpf or brovey")),
+    };
+    let ratio = uint(p, "ratio").map_or(2, |v| v as usize).clamp(2, 8);
+    let weight = super::f(p, "weight").unwrap_or(0.3).clamp(0.05, 1.0);
+    let out = name(p, format!("{}_sharpened", r.name))?;
+    Ok(Box::new(move || {
+        let grid = pan_src.clone();
+        let (w, h) = (grid.width as usize, grid.height as usize);
+        let same = |d: &Raster| d.width == grid.width && d.height == grid.height && d.transform == grid.transform && d.crs == grid.crs;
+        let band_of = |d: &Raster, b: usize| -> Result<Vec<f32>, String> {
+            if same(d) {
+                let data = d.bands.get(b).map(|x| x.data.as_slice()).ok_or("a band is missing")?;
+                Ok(data.iter().map(|v| if d.is_valid(*v) { *v } else { NODATA }).collect())
+            } else {
+                rasterops::resample_to(d, b, &grid)
+            }
+        };
+        let pan = band_of(&grid, pan_band)?;
+        let data: Vec<Vec<f32>> = bands.iter().map(|b| band_of(&r, *b)).collect::<Result<_, _>>()?;
+        let sharp = rustgis_analysis::rsapps::pansharpen(&data, &pan, w, h, ratio, weight, brovey)?;
+        let mut res = rasterops::derive(&grid, &out, sharp)?;
+        for (band, b) in res.bands.iter_mut().zip(&bands) {
+            if let Some(src) = r.bands.get(*b) {
+                band.name.clone_from(&src.name);
+            }
+        }
+        if pan_layer.is_none() {
+            res.color = r.color.clone();
+        }
+        super::workflows::made(res, Some(json!({"bands": bands.len(), "method": if brovey { "brovey" } else { "hpf" }})))
+    }))
+}
+
+pub(crate) fn topo_work(s: &Session, p: &Value) -> Result<super::workflows::Work, String> {
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let dem = raster_named(s, ps(p, "dem").ok_or("dem is required: an elevation raster")?)?;
+    let bands = all_bands(p, &r)?;
+    let az =
+        super::f(p, "sunAzimuth").filter(|v| (0.0..=360.0).contains(v)).ok_or("sunAzimuth is required: 0 to 360 degrees from north")?;
+    let el = super::f(p, "sunElevation").filter(|v| (1.0..=90.0).contains(v)).ok_or("sunElevation is required: 1 to 90 degrees")?;
+    let cosine = match ps(p, "method").unwrap_or("c") {
+        "c" => false,
+        "cosine" => true,
+        m => return Err(format!("unknown method '{m}': c or cosine")),
+    };
+    let out = name(p, format!("{}_topocorrected", r.name))?;
+    Ok(Box::new(move || {
+        let (w, h) = (r.width as usize, r.height as usize);
+        let elevation = rasterops::resample_to(&dem, 0, &r)?;
+        let data: Vec<Vec<f32>> = bands
+            .iter()
+            .map(|b| {
+                r.bands
+                    .get(*b)
+                    .map(|x| x.data.iter().map(|v| if r.is_valid(*v) { *v } else { NODATA }).collect())
+                    .ok_or("a band is missing")
+            })
+            .collect::<Result<_, _>>()?;
+        let cell = (rslab::pixel_hectares(&r) * 10_000.0).sqrt();
+        let (fixed, cs) = rustgis_analysis::rsapps::topo_correct(&data, &elevation, w, h, cell, az, el, cosine)?;
+        let mut res = rasterops::derive(&r, &out, fixed)?;
+        for (band, b) in res.bands.iter_mut().zip(&bands) {
+            if let Some(src) = r.bands.get(*b) {
+                band.name.clone_from(&src.name);
+            }
+        }
+        res.color = r.color.clone();
+        let c: Vec<Value> = cs.iter().map(|v| if v.is_finite() { json!(v) } else { Value::Null }).collect();
+        super::workflows::made(res, Some(json!({"c": c, "method": if cosine { "cosine" } else { "c" }})))
     }))
 }
 

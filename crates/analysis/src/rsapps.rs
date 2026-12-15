@@ -474,6 +474,190 @@ pub fn zscore(values: &[f32]) -> Result<(Vec<f32>, Vec<f32>, f64, f64), String> 
     Ok((z, class, mean, sd))
 }
 
+/// Each pixel's mean over the (2 `r` + 1)² window around it, values without data left out.
+fn box_mean(v: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    // Integral images of the sum and the count.
+    let mut sum = vec![0.0f64; (w + 1) * (h + 1)];
+    let mut cnt = vec![0u32; (w + 1) * (h + 1)];
+    for y in 0..h {
+        for x in 0..w {
+            let (val, c) = v.get(y * w + x).copied().filter(|z| valued(*z)).map_or((0.0, 0), |z| (f64::from(z), 1));
+            let i = (y + 1) * (w + 1) + x + 1;
+            sum[i] = val + sum[i - 1] + sum[i - (w + 1)] - sum[i - (w + 2)];
+            cnt[i] = c + cnt[i - 1] + cnt[i - (w + 1)] - cnt[i - (w + 2)];
+        }
+    }
+    let mut out = vec![NODATA; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (x0, y0, x1, y1) = (x.saturating_sub(r), y.saturating_sub(r), (x + r + 1).min(w), (y + r + 1).min(h));
+            let at = |xx: usize, yy: usize| yy * (w + 1) + xx;
+            let s = sum[at(x1, y1)] - sum[at(x0, y1)] - sum[at(x1, y0)] + sum[at(x0, y0)];
+            let c = cnt[at(x1, y1)] + cnt[at(x0, y0)] - cnt[at(x0, y1)] - cnt[at(x1, y0)];
+            if c > 0 {
+                out[y * w + x] = (s / f64::from(c)) as f32;
+            }
+        }
+    }
+    out
+}
+
+fn spread_of(v: &[f32]) -> f64 {
+    let ok: Vec<f64> = v.iter().copied().filter(|x| valued(*x)).map(f64::from).collect();
+    let m = ok.iter().sum::<f64>() / ok.len().max(1) as f64;
+    (ok.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / ok.len().max(1) as f64).sqrt()
+}
+
+/// Pan-sharpening by the high-pass filter (Gangkofner et al. 2008, *Optimizing the High-Pass
+/// Filter Addition Technique for Image Fusion*, PE&RS 74(9)): each band, on the sharp band's grid,
+/// plus the sharp band's detail (itself less its mean over a window `ratio` × 2 + 1 wide), weighted
+/// by the band's spread over the detail's × `weight`. Or `brovey`: each band × sharp / the bands'
+/// mean. `w` × `h` is the grid of all of them.
+pub fn pansharpen(
+    bands: &[Vec<f32>],
+    pan: &[f32],
+    w: usize,
+    h: usize,
+    ratio: usize,
+    weight: f64,
+    brovey: bool,
+) -> Result<Vec<Vec<f32>>, String> {
+    let n = w * h;
+    if pan.len() != n || bands.iter().any(|b| b.len() != n) {
+        return Err("the bands and the sharp band need one grid".into());
+    }
+    crate::control::check()?;
+    if brovey {
+        let mut out: Vec<Vec<f32>> = bands.iter().map(|_| vec![NODATA; n]).collect();
+        for i in 0..n {
+            if i.is_multiple_of(1 << 16) {
+                crate::control::check()?;
+            }
+            let Some(p) = pan.get(i).copied().filter(|x| valued(*x)) else { continue };
+            let vals: Vec<f32> = bands.iter().filter_map(|b| b.get(i).copied().filter(|x| valued(*x))).collect();
+            if vals.len() != bands.len() {
+                continue;
+            }
+            let mean = vals.iter().map(|x| f64::from(*x)).sum::<f64>() / vals.len() as f64;
+            if mean.abs() < 1e-12 {
+                continue;
+            }
+            for (o, v) in out.iter_mut().zip(&vals) {
+                o[i] = (f64::from(*v) * f64::from(p) / mean) as f32;
+            }
+        }
+        return Ok(out);
+    }
+    let low = box_mean(pan, w, h, ratio.max(1));
+    let detail: Vec<f32> = pan.iter().zip(&low).map(|(p, l)| if valued(*p) && valued(*l) { p - l } else { NODATA }).collect();
+    let sd_detail = spread_of(&detail).max(1e-12);
+    let mut out = Vec::with_capacity(bands.len());
+    for b in bands {
+        crate::control::check()?;
+        let wgt = spread_of(b) / sd_detail * weight;
+        out.push(
+            b.iter()
+                .zip(&detail)
+                .map(|(v, d)| if valued(*v) && valued(*d) { (f64::from(*v) + f64::from(*d) * wgt) as f32 } else { *v })
+                .collect(),
+        );
+    }
+    Ok(out)
+}
+
+/// Each pixel's slope and aspect (radians; aspect clockwise from north, the way it faces) from an
+/// elevation model on the image's grid, cells `cell` metres (Horn 1981).
+fn slope_aspect(dem: &[f32], w: usize, h: usize, cell: f64) -> (Vec<f64>, Vec<f64>) {
+    let n = w * h;
+    let (mut slope, mut aspect) = (vec![f64::NAN; n], vec![f64::NAN; n]);
+    let z = |x: usize, y: usize| dem.get(y * w + x).copied().filter(|v| valued(*v)).map(f64::from);
+    for y in 0..h {
+        for x in 0..w {
+            let Some(c) = z(x, y) else { continue };
+            let at = |dx: i64, dy: i64| {
+                let (xx, yy) = ((x as i64 + dx).clamp(0, w as i64 - 1) as usize, (y as i64 + dy).clamp(0, h as i64 - 1) as usize);
+                z(xx, yy).unwrap_or(c)
+            };
+            let dzdx = ((at(1, -1) + 2.0 * at(1, 0) + at(1, 1)) - (at(-1, -1) + 2.0 * at(-1, 0) + at(-1, 1))) / (8.0 * cell);
+            let dzdy = ((at(-1, 1) + 2.0 * at(0, 1) + at(1, 1)) - (at(-1, -1) + 2.0 * at(0, -1) + at(1, -1))) / (8.0 * cell);
+            slope[y * w + x] = (dzdx * dzdx + dzdy * dzdy).sqrt().atan();
+            // Rows grow southwards: the face points down the slope, to (-dzdx, +dzdy) east and south.
+            aspect[y * w + x] = (-dzdx).atan2(dzdy).rem_euclid(std::f64::consts::TAU);
+        }
+    }
+    (slope, aspect)
+}
+
+/// Topographic correction of reflectance bands for the sun's angle on each slope: the
+/// illumination cos i = cos z cos s + sin z sin s cos(φ − a) (sun zenith z and azimuth φ, slope s,
+/// aspect a), then the C-correction (Teillet et al. 1982, *On the slope-aspect correction of
+/// multispectral scanner data*, Canadian Journal of Remote Sensing 8(2)): ρ (cos z + c) / (cos i
+/// + c), c each band's intercept over slope of ρ against cos i; or, with `cosine`, ρ cos z / cos
+/// i. Returns the bands and each band's c.
+#[expect(clippy::too_many_arguments, reason = "each argument is a separate setting of the one call")]
+pub fn topo_correct(
+    bands: &[Vec<f32>],
+    dem: &[f32],
+    w: usize,
+    h: usize,
+    cell: f64,
+    sun_azimuth: f64,
+    sun_elevation: f64,
+    cosine: bool,
+) -> Result<(Vec<Vec<f32>>, Vec<f64>), String> {
+    let n = w * h;
+    if dem.len() != n || bands.iter().any(|b| b.len() != n) {
+        return Err("the bands and the elevation model need one grid".into());
+    }
+    crate::control::check()?;
+    let zen = (90.0 - sun_elevation.clamp(1.0, 90.0)).to_radians();
+    let az = sun_azimuth.to_radians();
+    let (slope, aspect) = slope_aspect(dem, w, h, cell.max(0.01));
+    let cos_i: Vec<f64> = (0..n).map(|i| zen.cos() * slope[i].cos() + zen.sin() * slope[i].sin() * (az - aspect[i]).cos()).collect();
+    crate::control::check()?;
+    let (mut out, mut cs) = (Vec::with_capacity(bands.len()), Vec::with_capacity(bands.len()));
+    for b in bands {
+        crate::control::check()?;
+        // ρ against cos i, least squares.
+        let (mut sx, mut sy, mut sxx, mut sxy, mut k) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for i in (0..n).step_by((n / 200_000).max(1)) {
+            if let Some(v) = b.get(i).copied().filter(|x| valued(*x)).map(f64::from)
+                && cos_i[i].is_finite()
+            {
+                sx += cos_i[i];
+                sy += v;
+                sxx += cos_i[i] * cos_i[i];
+                sxy += cos_i[i] * v;
+                k += 1.0;
+            }
+        }
+        let m = if k > 1.0 { (k * sxy - sx * sy) / (k * sxx - sx * sx).max(1e-12) } else { 0.0 };
+        let intercept = if k > 0.0 { (sy - m * sx) / k } else { 0.0 };
+        let c = if m > 1e-9 { intercept / m } else { f64::INFINITY };
+        cs.push(c);
+        out.push(
+            b.iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    if !valued(*v) || !cos_i[i].is_finite() {
+                        return *v;
+                    }
+                    let x = f64::from(*v);
+                    let y = if cosine {
+                        x * zen.cos() / cos_i[i].max(0.1)
+                    } else if c.is_finite() {
+                        x * (zen.cos() + c) / (cos_i[i] + c).max(0.05)
+                    } else {
+                        x
+                    };
+                    y as f32
+                })
+                .collect(),
+        );
+    }
+    Ok((out, cs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,5 +749,30 @@ mod tests {
         assert_eq!(mean, 4.0);
         assert_eq!(zc[3], 5.0);
         assert_eq!(z[4], NODATA);
+    }
+
+    #[test]
+    fn sharpened_bands_take_the_detail() {
+        let (w, h) = (8usize, 8usize);
+        // A blurry band and a sharp edge in the pan band.
+        let band: Vec<f32> = (0..w * h).map(|i| if i % w < 4 { 0.2 } else { 0.3 }).collect();
+        let pan: Vec<f32> = (0..w * h).map(|i| if i % w < 4 { 0.1 } else { 0.5 }).collect();
+        let hpf = pansharpen(&[band.clone()], &pan, w, h, 1, 0.3, false).unwrap();
+        assert!(hpf[0][3] < 0.2 && hpf[0][4] > 0.3, "the edge sharpened: {} {}", hpf[0][3], hpf[0][4]);
+        let bro = pansharpen(&[band.clone(), band], &pan, w, h, 1, 0.3, true).unwrap();
+        assert!((bro[0][0] - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slopes_facing_the_sun_are_darkened() {
+        // A slope rising westward faces east, to a morning sun in the east (azimuth 90°).
+        let (w, h) = (10usize, 10usize);
+        let dem: Vec<f32> = (0..w * h).map(|i| (w - i % w) as f32 * 10.0).collect();
+        let (_, aspect) = slope_aspect(&dem, w, h, 10.0);
+        assert!((aspect[55].to_degrees() - 90.0).abs() < 1e-6, "{}", aspect[55].to_degrees());
+        let lit = vec![0.3f32; w * h];
+        let (out, c) = topo_correct(&[lit], &dem, w, h, 10.0, 90.0, 30.0, true).unwrap();
+        assert!(out[0][55] < 0.3, "a lit slope is made darker: {}", out[0][55]);
+        assert_eq!(c.len(), 1);
     }
 }
