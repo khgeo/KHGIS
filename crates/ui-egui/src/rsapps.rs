@@ -317,6 +317,17 @@ fn rice_ui(app: &mut RustGisApp, ui: &mut Ui, free: bool) {
     }
 }
 
+/// The study area's polygon layer on the map, to clip a result to: the outline the lab put on
+/// the map (1 Data, Show the Study Area), or the polygon layer chosen as the area.
+fn area_polygon(app: &RustGisApp) -> Option<String> {
+    let st = &app.ui.rslab;
+    let map = app.session.map();
+    [st.area_outline.as_str(), if st.area_kind == 2 { st.area_layer.as_str() } else { "" }]
+        .into_iter()
+        .find(|n| !n.is_empty() && map.layer_by_name(n).is_some())
+        .map(str::to_string)
+}
+
 /// Up to `n` dates spread evenly through `scenes` (in date order), one scene a date.
 fn spread(scenes: &[Scene], n: usize) -> Vec<Scene> {
     let mut by_date: Vec<Scene> = Vec::new();
@@ -441,7 +452,22 @@ fn build_rice(app: &mut RustGisApp, found: &[(usize, Vec<Scene>)]) {
     } else {
         json!({"layers": layers, "method": "rice", "dates": dates, "band": 2, "threshold": flood, "rise": rise, "name": out})
     };
-    steps.push(kept("raster.timeSeries", p, &out, "rice"));
+    // Clipped to the study area: the downloads cover its whole box.
+    match area_polygon(app) {
+        Some(polygon) => {
+            let full = unique(app, &format!("{out}_full"), &mut taken);
+            let mut p = p;
+            p["name"] = json!(full);
+            steps.push(kept("raster.timeSeries", p, &full, "rice"));
+            steps.push(makes(
+                "raster.process",
+                json!({"layer": full, "operation": "clip", "polygon": polygon, "selectedOnly": false, "name": out}),
+                &out,
+            ));
+            temporary.push(full);
+        }
+        None => steps.push(kept("raster.timeSeries", p, &out, "rice")),
+    }
     steps.push(step("layer.remove", json!({"layer": temporary})));
     steps.push(step(
         "raster.classNames",

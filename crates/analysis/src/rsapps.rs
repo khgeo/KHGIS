@@ -261,9 +261,11 @@ pub struct SpriLevels {
     pub hilly: bool,
     pub v: Option<f64>,
     pub w: Option<f64>,
-    /// Each pixel's ESA WorldCover class: only grassland (30), cropland (40) and herbaceous
-    /// wetland (90) are looked at (paddies are mapped as any of them); permanent water (80) is
-    /// water; trees, buildings and the rest are left out.
+    /// Each pixel's ESA WorldCover class: only farmland is looked at, shrubland (20), grassland
+    /// (30), cropland (40) and herbaceous wetland (90), as paddies are mapped (with their
+    /// scattered trees and termite mounds, a field's pixels can be any of them); a field is kept
+    /// when most of its pixels are farmland, so trees in it don't drop it and a village (built
+    /// up, trees) stays out; permanent water (80) is water.
     pub cropland: Option<Vec<f32>>,
 }
 
@@ -286,16 +288,31 @@ pub fn spri(
     }
     // The units classified: fields (objects), or pixels.
     let power = |x: f32| 10f64.powf(f64::from(x) / 10.0);
-    let kept = |i: usize| levels.cropland.as_ref().is_none_or(|c| c.get(i).is_some_and(|v| matches!(*v as i32, 30 | 40 | 90)));
+    let kept = |i: usize| levels.cropland.as_ref().is_none_or(|c| c.get(i).is_some_and(|v| matches!(*v as i32, 20 | 30 | 40 | 90)));
     let lake = |i: usize| levels.cropland.as_ref().is_some_and(|c| c.get(i).is_some_and(|v| *v as i32 == 80));
     let (unit_of, units): (Vec<usize>, usize) = match &levels.objects {
         Some(o) => {
             let mut ids: HashMap<u32, usize> = HashMap::new();
             let mut map = vec![usize::MAX; n];
+            let mut farm: Vec<(u32, u32)> = Vec::new();
             for (i, v) in o.iter().enumerate().take(n) {
-                if valued(*v) && kept(i) {
+                if valued(*v) && !lake(i) {
                     let next = ids.len();
-                    map[i] = *ids.entry(v.to_bits()).or_insert(next);
+                    let u = *ids.entry(v.to_bits()).or_insert(next);
+                    if u == farm.len() {
+                        farm.push((0, 0));
+                    }
+                    map[i] = u;
+                    farm[u].1 += 1;
+                    if kept(i) {
+                        farm[u].0 += 1;
+                    }
+                }
+            }
+            // A field mostly not farmland (a village, a wood) is left out, whole.
+            for m in map.iter_mut() {
+                if *m != usize::MAX && farm[*m].0 * 2 < farm[*m].1 {
+                    *m = usize::MAX;
                 }
             }
             let count = ids.len();
@@ -1167,8 +1184,14 @@ mod tests {
         let px = SpriLevels { objects: None, optical: None, hilly: false, v: Some(-15.0), w: Some(-24.0), cropland: None };
         assert!(spri(&wide, &days, &doy, 60, 1, &px, 0.6).is_ok());
         // WorldCover: trees (10) left out, a lake (80) water, cropland (40) classified.
-        let land = SpriLevels { cropland: Some(vec![40.0, 10.0, 80.0, 40.0]), ..levels };
+        let land = SpriLevels { cropland: Some(vec![40.0, 10.0, 80.0, 20.0]), ..levels };
         let r = spri(&series, &days, &doy, 4, 1, &land, 0.6).unwrap();
         assert_eq!(r.class, [1.0, NODATA, 2.0, 0.0]);
+        // By field: one mostly farmland (two cropland pixels, one of trees) kept whole; one of
+        // trees alone left out.
+        let fields = SpriLevels { objects: Some(vec![1.0, 1.0, 1.0, 2.0]), cropland: Some(vec![40.0, 40.0, 10.0, 10.0]), ..land };
+        let r = spri(&series, &days, &doy, 4, 1, &fields, 0.6).unwrap();
+        assert!(r.class[..3].iter().all(|c| *c != NODATA), "{:?}", r.class);
+        assert_eq!(r.class[3], NODATA);
     }
 }
