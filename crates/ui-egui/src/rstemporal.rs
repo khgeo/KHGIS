@@ -542,6 +542,7 @@ fn build(app: &mut RustGisApp) {
         "{name} is ready: {n} dates summed up per pixel, with the extra bands, ready to classify in 3 Classify.",
         &[("name", &out), ("n", &dates.len().to_string())],
     );
-    app.ui.rslab.image = out;
+    app.ui.rslab.image.clone_from(&out);
+    app.ui.rslab.made[2] = out;
     crate::rslab::start_chain(app, tl!("Temporal stack").to_string(), steps, done);
 }

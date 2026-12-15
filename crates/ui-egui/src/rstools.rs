@@ -556,7 +556,8 @@ fn seasons_build(app: &mut RustGisApp) {
     ));
     steps.push(crate::rslab::step("raster.stretch", json!({"layer": out, "type": "percentClip", "low": 2, "high": 2})));
     let done = crate::i18n::fmt("{name} is ready: the seasons' bands and NDVI, ready to classify.", &[("name", &out)]);
-    app.ui.rslab.image = out;
+    app.ui.rslab.image.clone_from(&out);
+    app.ui.rslab.made[1] = out;
     crate::rslab::start_chain(app, tl!("Multi-season stack").to_string(), steps, done);
 }
 

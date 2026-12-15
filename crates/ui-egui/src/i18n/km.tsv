@@ -4302,3 +4302,10 @@ No clear Sentinel-2 date that year: rice is mapped pixel by pixel, the levels fr
 Only cropland (ESA WorldCover)	តែដីដាំដុះ (ESA WorldCover)
 Villages, trees and roads left out: only land WorldCover maps as cropland, grassland or herbaceous wetland is classified; its permanent water is water	ភូមិ ដើមឈើ និងផ្លូវ ត្រូវដកចេញ៖ ចាត់ថ្នាក់តែដីដែល WorldCover ធ្វើផែនទីជាដីដាំដុះ វាលស្មៅ ឬដីសើមរុក្ខជាតិស្មៅ ហើយទឹកអចិន្ត្រៃយ៍របស់វាជាទឹក
 No ESA WorldCover over the area: every land cover is classified.	គ្មាន ESA WorldCover លើតំបន់៖ គម្របដីទាំងអស់ត្រូវចាត់ថ្នាក់។
+Or: combine the bands of 2, 3 and 4	ឬ៖ បញ្ចូលប៊ែនរបស់ ២ ៣ និង ៤ ជាមួយគ្នា
+The bands of the images made in cards 2, 3 and 4, stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. a clear date (2) with the seasons (3) or the year's metrics (4).	ប៊ែនរបស់រូបភាពដែលបានធ្វើក្នុងកាត ២ ៣ និង ៤ ដាក់ជាន់គ្នាក្នុងរូបភាពតែមួយ លើក្រឡាចត្រង្គរបស់រូបភាពទីមួយ៖ ព័ត៌មានច្រើនជាងមុន ដើម្បីឲ្យការចាត់ថ្នាក់បែងចែកថ្នាក់បានល្អ ឧ. កាលបរិច្ឆេទមេឃស្រឡះ (២) ជាមួយរដូវ (៣) ឬរង្វាស់ប្រចាំឆ្នាំ (៤)។
+{card}: {name} ({n} bands)	{card}៖ {name} ({n} ប៊ែន)
+{card}: not made yet	{card}៖ មិនទាន់បានធ្វើ
+Combine bands	បញ្ចូលប៊ែន
+Two or three images checked above, in one image; Random Forest's band importance then shows which helped	រូបភាពពីរ ឬបីដែលបានធីកខាងលើ ក្នុងរូបភាពតែមួយ បន្ទាប់មកសារៈសំខាន់ប៊ែនរបស់ Random Forest បង្ហាញថាមួយណាបានជួយ
+{name} is ready: {n} bands, ready to classify in 3 Classify.	{name} រួចរាល់៖ {n} ប៊ែន រួចរាល់សម្រាប់ចាត់ថ្នាក់ក្នុង ៣ ចាត់ថ្នាក់។

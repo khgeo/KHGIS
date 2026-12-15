@@ -411,6 +411,11 @@ pub struct State {
     pub apps: crate::rsapps::Apps,
     /// The image the later steps work on.
     pub image: String,
+    /// The images 1 Data made: card 2's download, card 3's multi-season stack, card 4's temporal
+    /// stack and card 5's combination of them (empty until made).
+    pub made: [String; 4],
+    /// Which of cards 2, 3 and 4's images card 5 combines.
+    pub combine: [bool; 3],
     pub rgb: [u32; 3],
     /// The study area's outline layer on the map (kept above new imagery).
     pub area_outline: String,
@@ -562,6 +567,8 @@ impl Default for State {
             season_found: Vec::new(),
             season_light: false,
             image: String::new(),
+            made: Default::default(),
+            combine: [true; 3],
             rgb: [3, 2, 1],
             area_outline: String::new(),
             combo_group: String::new(),
@@ -640,6 +647,8 @@ pub(crate) fn saved(st: &State) -> Value {
     m.insert("polygon".into(), json!(st.polygon));
     m.insert("areaAdded".into(), json!(st.area_added));
     m.insert("downloaded".into(), json!(st.downloaded));
+    m.insert("made".into(), json!(st.made));
+    m.insert("combine".into(), json!(st.combine));
     m.insert("province".into(), json!(st.province));
     m.insert("district".into(), json!(st.district));
     m.insert("commune".into(), json!(st.commune));
@@ -730,6 +739,8 @@ pub(crate) fn restored(v: Option<&Value>) -> State {
     read(get("polygon"), &mut st.polygon);
     read(get("areaAdded"), &mut st.area_added);
     read(get("downloaded"), &mut st.downloaded);
+    read(get("made"), &mut st.made);
+    read(get("combine"), &mut st.combine);
     read(get("province"), &mut st.province);
     read(get("district"), &mut st.district);
     read(get("commune"), &mut st.commune);
@@ -1560,6 +1571,7 @@ pub(crate) fn download(app: &mut RustGisApp) {
     let st = &mut app.ui.rslab;
     if classes.is_empty() {
         st.image = image.clone();
+        st.made[0] = image.clone();
     } else {
         st.class_map = image.clone();
         st.class_map_from.clear();
@@ -2378,6 +2390,13 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
     let downloaded = picked_date.as_ref().is_some_and(|d| *d == app.ui.rslab.downloaded);
     let searching = app.ui.rslab.search.is_some();
     let busy = app.ui.rslab.chain.is_some();
+    // Which of cards 2 to 5 made an image that is still on the map.
+    let made: [bool; 4] = std::array::from_fn(|k| {
+        let n = &app.ui.rslab.made[k];
+        !n.is_empty() && app.session.map().layer_by_name(n).is_some()
+    });
+    // Data from card 3 or 4 is enough: card 2 then isn't the next step.
+    let other = made[1] || made[2];
 
     // 1 Study area.
     section(ui, &t, 1, "Study area", !area_ok || !area_added, area_ok && area_added, |ui| {
@@ -2424,7 +2443,7 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
     let search_next = area_ok && !has_scenes;
     let pick_next = has_scenes && picked.is_none();
     let download_next = picked.is_some() && !downloaded;
-    section(ui, &t, 2, "Imagery and dates", search_next || pick_next || download_next, downloaded, |ui| {
+    section(ui, &t, 2, "Imagery and dates", (search_next || pick_next || download_next) && !other, downloaded || made[0], |ui| {
         let st = &mut app.ui.rslab;
         egui::ComboBox::from_label(tl!("Dataset")).selected_text(tl!(st.dataset.label())).width(230.0).truncate().show_ui(ui, |ui| {
             for d in Dataset::ALL {
@@ -2544,14 +2563,64 @@ pub(crate) fn data_step(app: &mut RustGisApp, ui: &mut Ui) {
 
     // Or: a multi-season stack (optical imagery).
     if matches!(app.ui.rslab.dataset, Dataset::Sentinel2 | Dataset::Landsat89 | Dataset::Landsat47) {
-        section(ui, &t, 3, "Or: a multi-season stack", false, false, |ui| {
+        section(ui, &t, 3, "Or: a multi-season stack", false, made[1], |ui| {
             crate::rstools::seasons_ui(app, ui);
         });
     }
     // Or: temporal metrics of many dates, with indices, radar and terrain.
-    section(ui, &t, 4, "Or: temporal metrics and extra bands", false, false, |ui| {
+    section(ui, &t, 4, "Or: temporal metrics and extra bands", false, made[2], |ui| {
         crate::rstemporal::temporal_ui(app, ui);
     });
+    // Or: the bands of two or three of them in one image.
+    section(ui, &t, 5, "Or: combine the bands of 2, 3 and 4", false, made[3], |ui| {
+        ui.label(
+            egui::RichText::new(tl!(
+                "The bands of the images made in cards 2, 3 and 4, stacked in one image on the first one's grid: more for the classifier to tell the classes apart, e.g. a clear date (2) with the seasons (3) or the year's metrics (4)."
+            ))
+            .color(t.text_dim),
+        );
+        let mut chosen = 0;
+        for (k, card) in ["2", "3", "4"].iter().enumerate() {
+            if made[k] {
+                let name = app.ui.rslab.made[k].clone();
+                let n = band_count(app, &name).to_string();
+                let text = crate::i18n::fmt("{card}: {name} ({n} bands)", &[("card", card), ("name", &name), ("n", &n)]);
+                ui.checkbox(&mut app.ui.rslab.combine[k], text);
+                if app.ui.rslab.combine[k] {
+                    chosen += 1;
+                }
+            } else {
+                ui.label(egui::RichText::new(crate::i18n::fmt("{card}: not made yet", &[("card", card)])).color(t.text_dim));
+            }
+        }
+        if action(ui, &t, "Combine bands", false, chosen >= 2 && !busy)
+            .on_hover_text(tl!("Two or three images checked above, in one image; Random Forest's band importance then shows which helped"))
+            .clicked()
+        {
+            combine(app, &made);
+        }
+    });
+}
+
+/// Stacks the bands of the images cards 2, 3 and 4 made (those checked) into one, on the first
+/// one's grid, and makes it the image the later steps work on.
+fn combine(app: &mut RustGisApp, made: &[bool; 4]) {
+    let st = &app.ui.rslab;
+    let layers: Vec<String> = (0..3).filter(|k| made[*k] && st.combine[*k]).map(|k| st.made[k].clone()).collect();
+    let Some((first, rest)) = layers.split_first() else { return };
+    if rest.is_empty() {
+        return;
+    }
+    let out = fresh(app, "lee_combined");
+    let steps = vec![
+        makes("raster.process", json!({"layer": first, "operation": "stack", "layers": rest, "name": out}), &out),
+        step("raster.stretch", json!({"layer": out, "type": "percentClip", "low": 2, "high": 2})),
+    ];
+    let n: usize = layers.iter().map(|l| band_count(app, l)).sum();
+    let done = crate::i18n::fmt("{name} is ready: {n} bands, ready to classify in 3 Classify.", &[("name", &out), ("n", &n.to_string())]);
+    app.ui.rslab.image.clone_from(&out);
+    app.ui.rslab.made[3] = out;
+    start_chain(app, tl!("Combine bands").to_string(), steps, done);
 }
 
 /// Shows the lab's image in four map views that move together, for training and checking a
