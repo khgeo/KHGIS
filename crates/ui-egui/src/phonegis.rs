@@ -128,61 +128,67 @@ pub(crate) fn layer_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
         .collect();
     // At least the headings and about five rows, even low in the panel, where the room left is
     // small (a scroll area would shrink to its 64-point least there).
-    egui::ScrollArea::both().id_salt(("phone_gis_table", &layer)).min_scrolled_height(200.0).max_height(300.0).show(ui, |ui| {
-        egui::Grid::new(("phone_gis_rows", &layer)).striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
-            ui.label(RichText::new("#").strong());
-            // A heading tapped sorts by it; tapped again, the other way.
-            for name in &names {
-                let mark = match &app.ui.phone.gis.sort {
-                    Some((f, down)) if f == name => {
-                        if *down {
-                            " ▼"
-                        } else {
-                            " ▲"
+    // Swiped by finger: bars over the cells would hide them.
+    egui::ScrollArea::both()
+        .id_salt(("phone_gis_table", &layer))
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .min_scrolled_height(200.0)
+        .max_height(300.0)
+        .show(ui, |ui| {
+            egui::Grid::new(("phone_gis_rows", &layer)).striped(true).spacing([14.0, 6.0]).show(ui, |ui| {
+                ui.label(RichText::new("#").strong());
+                // A heading tapped sorts by it; tapped again, the other way.
+                for name in &names {
+                    let mark = match &app.ui.phone.gis.sort {
+                        Some((f, down)) if f == name => {
+                            if *down {
+                                " ▼"
+                            } else {
+                                " ▲"
+                            }
                         }
-                    }
-                    _ => "",
-                };
-                if ui.add(egui::Button::new(RichText::new(format!("{name}{mark}")).strong()).frame(false)).clicked() {
-                    let s = &mut app.ui.phone.gis.sort;
-                    *s = match s.take() {
-                        Some((f, false)) if &f == name => Some((f, true)),
-                        Some((f, true)) if &f == name => None,
-                        _ => Some((name.clone(), false)),
+                        _ => "",
                     };
-                }
-            }
-            ui.end_row();
-            // A cell tapped selects its feature on the map and opens for editing below.
-            for (r, row) in &rows {
-                let r = *r;
-                let picked = selected_rows.contains(&r);
-                ui.label(RichText::new((r + 1).to_string()).weak().strong().color(if picked {
-                    egui::Color32::from_rgb(0x00, 0xA0, 0xE0)
-                } else {
-                    ui.visuals().weak_text_color()
-                }));
-                for (k, v) in row.iter().enumerate() {
-                    let on = app.ui.phone.gis.cell.as_ref().is_some_and(|(cr, cf)| *cr == r && Some(cf) == names.get(k));
-                    if ui.selectable_label(on || picked, v).clicked()
-                        && let Some(name) = names.get(k)
-                    {
-                        let _ = app.run("select.rows", json!({"layer": layer, "rows": [r]}));
-                        app.ui.phone.gis.cell = Some((r, name.clone()));
-                        app.ui.phone.gis.value = app
-                            .session
-                            .map()
-                            .layer_by_name(&layer)
-                            .map(|l| l.dataset.value(r, k))
-                            .filter(|v| !v.is_null())
-                            .map(ToString::to_string)
-                            .unwrap_or_default();
+                    if ui.add(egui::Button::new(RichText::new(format!("{name}{mark}")).strong()).frame(false)).clicked() {
+                        let s = &mut app.ui.phone.gis.sort;
+                        *s = match s.take() {
+                            Some((f, false)) if &f == name => Some((f, true)),
+                            Some((f, true)) if &f == name => None,
+                            _ => Some((name.clone(), false)),
+                        };
                     }
                 }
                 ui.end_row();
-            }
+                // A cell tapped selects its feature on the map and opens for editing below.
+                for (r, row) in &rows {
+                    let r = *r;
+                    let picked = selected_rows.contains(&r);
+                    ui.label(RichText::new((r + 1).to_string()).weak().strong().color(if picked {
+                        egui::Color32::from_rgb(0x00, 0xA0, 0xE0)
+                    } else {
+                        ui.visuals().weak_text_color()
+                    }));
+                    for (k, v) in row.iter().enumerate() {
+                        let on = app.ui.phone.gis.cell.as_ref().is_some_and(|(cr, cf)| *cr == r && Some(cf) == names.get(k));
+                        if ui.selectable_label(on || picked, v).clicked()
+                            && let Some(name) = names.get(k)
+                        {
+                            let _ = app.run("select.rows", json!({"layer": layer, "rows": [r]}));
+                            app.ui.phone.gis.cell = Some((r, name.clone()));
+                            app.ui.phone.gis.value = app
+                                .session
+                                .map()
+                                .layer_by_name(&layer)
+                                .map(|l| l.dataset.value(r, k))
+                                .filter(|v| !v.is_null())
+                                .map(ToString::to_string)
+                                .unwrap_or_default();
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
         });
-    });
     if n > shown {
         note(ui, &crate::i18n::fmt("The first {shown} of {n} rows.", &[("shown", &shown.to_string()), ("n", &n.to_string())]));
     }

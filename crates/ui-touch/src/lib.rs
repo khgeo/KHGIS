@@ -213,7 +213,9 @@ pub fn chrome(app: &mut RustGisApp, ui: &mut Ui) {
         egui::Panel::bottom("touch_busy").exact_size(TARGET + 8.0).frame(frame.inner_margin(margin)).show(ui, |ui| {
             // Scrolled sideways when it is wider than the phone (a long address); each Cancel
             // comes before its job's words, so the first is in sight without scrolling.
-            egui::ScrollArea::horizontal().show(ui, |ui| ui.horizontal_centered(|ui| app.background_status(ui)));
+            egui::ScrollArea::horizontal()
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| ui.horizontal_centered(|ui| app.background_status(ui)));
         });
     }
     // The Assistant working with its sheet lowered: what it is doing, and Stop.
@@ -1882,20 +1884,23 @@ fn capture_body(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, crowded: bool, sc
         }
     }
     // The layer: one chip for each layer that takes features, in a row that scrolls sideways.
-    egui::ScrollArea::horizontal().id_salt("touch_capture_layers").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.set_min_height(TARGET);
-            for layer in &layers {
-                let on = layer.id == target.id;
-                let text = RichText::new(&layer.name).size(15.0).color(if on { t.accent_text } else { t.text });
-                let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
-                // The next frame shows the chosen layer's fields, empty (`Form::for_layer`).
-                if ui.add(chip).clicked() && !on {
-                    state.layer = Some(layer.instance);
+    egui::ScrollArea::horizontal()
+        .id_salt("touch_capture_layers")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(TARGET);
+                for layer in &layers {
+                    let on = layer.id == target.id;
+                    let text = RichText::new(&layer.name).size(15.0).color(if on { t.accent_text } else { t.text });
+                    let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
+                    // The next frame shows the chosen layer's fields, empty (`Form::for_layer`).
+                    if ui.add(chip).clicked() && !on {
+                        state.layer = Some(layer.instance);
+                    }
                 }
-            }
+            });
         });
-    });
     let actions_height = ui.next_widget_position().y - start;
     let mut fields = |ui: &mut Ui| {
         // Keep focused fields and their widget state when the scroll viewport moves.
@@ -2149,25 +2154,28 @@ fn position_buttons(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, ctx: &egui::C
 /// The row of photos for the next feature: Take Photo (with `camera`), and a chip for each photo
 /// taken, which a tap takes off (the file stays in the app's photos folder).
 fn photo_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, taken: &mut Vec<std::path::PathBuf>, camera: bool) {
-    egui::ScrollArea::horizontal().id_salt("touch_capture_photos").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            ui.set_min_height(TARGET);
-            if camera && app.services.take_photo.is_some() && action(ui, t, tl!("Take Photo"), 140.0, false, true) {
-                take_photo(app);
-            }
-            let mut gone = None;
-            for (i, path) in taken.iter().enumerate() {
-                let text = RichText::new(format!("{}  ×", photos::name(path))).size(14.0).color(t.text);
-                let chip = egui::Button::new(text).fill(t.checked).min_size(Vec2::new(TARGET, TARGET - 8.0));
-                if ui.add(chip).on_hover_text(tl!("Take this photo off the feature")).clicked() {
-                    gone = Some(i);
+    egui::ScrollArea::horizontal()
+        .id_salt("touch_capture_photos")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(TARGET);
+                if camera && app.services.take_photo.is_some() && action(ui, t, tl!("Take Photo"), 140.0, false, true) {
+                    take_photo(app);
                 }
-            }
-            if let Some(i) = gone {
-                taken.remove(i);
-            }
+                let mut gone = None;
+                for (i, path) in taken.iter().enumerate() {
+                    let text = RichText::new(format!("{}  ×", photos::name(path))).size(14.0).color(t.text);
+                    let chip = egui::Button::new(text).fill(t.checked).min_size(Vec2::new(TARGET, TARGET - 8.0));
+                    if ui.add(chip).on_hover_text(tl!("Take this photo off the feature")).clicked() {
+                        gone = Some(i);
+                    }
+                }
+                if let Some(i) = gone {
+                    taken.remove(i);
+                }
+            });
         });
-    });
 }
 
 /// Asks the device's camera for a photo; what it refuses is said.
