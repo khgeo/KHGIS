@@ -21,10 +21,13 @@ use egui::{RichText, Ui, Vec2};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
+use crate::rsapps::Job;
 use crate::rslab::{self, Dataset};
 
-/// The steps, as their chips say them.
-const STEPS: [&str; 7] = ["1 Image", "2 Look", "3 Train", "4 Classify", "5 Compare", "6 Layout", "7 Save"];
+/// The steps, as their chips say them, in their order: each with its step's number (the Apps,
+/// added after the others, come second).
+const STEPS: [(usize, &str); 8] =
+    [(0, "1 Image"), (7, "2 Apps"), (1, "3 Look"), (2, "4 Train"), (3, "5 Classify"), (4, "6 Compare"), (5, "7 Layout"), (6, "8 Save")];
 /// A finger's height.
 /// The lab's buttons' height: the phone labs' own.
 const TALL: f32 = crate::phonelabs::TALL;
@@ -48,9 +51,10 @@ fn note(ui: &mut Ui, text: &str) {
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
     let t = crate::theme::Tokens::get(ui.ctx());
     // The steps, as chips a finger can hit.
-    let mut step = app.ui.rslab.phone_step;
-    crate::phonelabs::steps(ui, &STEPS, &mut step);
-    app.ui.rslab.phone_step = step;
+    let items: Vec<(usize, &str)> = STEPS.iter().map(|(i, n)| (*i, tl!(n))).collect();
+    if let Some(step) = crate::phonelabs::chips(ui, &items, app.ui.rslab.phone_step, true) {
+        app.ui.rslab.phone_step = step;
+    }
     progress(app, ui);
     auto_download(app);
     ui.add_space(4.0);
@@ -62,6 +66,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             3 => classify_step(app, ui),
             4 => compare_step(app, ui),
             5 => layout_step(app, ui),
+            7 => apps_step(app, ui),
             _ => save_step(app, ui),
         }
         ui.add_space(6.0);
@@ -78,12 +83,12 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
 /// The run under way, with its Cancel.
 fn progress(app: &mut RustGisApp, ui: &mut Ui) {
     let job = crate::analysispane::background_job(app);
-    let searching = app.ui.rslab.search.is_some();
+    let searching = app.ui.rslab.search.is_some() || !app.ui.rslab.apps.search.is_empty();
     let line = match (&app.ui.rslab.chain, job) {
         (Some(c), job) => {
             let mut text = format!("{} ({}/{})", c.title, (c.done + 1).min(c.total), c.total);
             if let Some((name, Some(f))) = job {
-                text.push_str(&format!(" · {} {:.0}%", tl!(name), f * 100.0));
+                text.push_str(&format!(", {} {:.0}%", tl!(name), f * 100.0));
             }
             Some(text)
         }
@@ -320,7 +325,7 @@ fn train_step(app: &mut RustGisApp, ui: &mut Ui) {
     }
     let counts = trained(app);
     if !counts.is_empty() {
-        let text = counts.iter().map(|(n, k)| format!("{} {k}", tl_raw!(n.as_str()))).collect::<Vec<_>>().join(" · ");
+        let text = counts.iter().map(|(n, k)| format!("{} {k}", tl_raw!(n.as_str()))).collect::<Vec<_>>().join(", ");
         note(ui, &text);
         ui.horizontal(|ui| {
             if ui.add(egui::Button::new(tl!("Undo")).min_size(Vec2::new(TALL * 2.0, TALL - 6.0))).clicked() {
@@ -844,6 +849,13 @@ fn save_step(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// The class map's areas (a chart and figures) and its accuracy, with the map, as a report item.
 fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phonereport::Item, String> {
+    class_areas_titled(app, class_map, None)
+}
+
+/// A map's class areas as a report item: its picture, each class's hectares and share, and a
+/// chart; titled `title`, else as the land cover of the place (with the accuracy).
+fn class_areas_titled(app: &mut RustGisApp, class_map: &str, title: Option<String>) -> Result<crate::phonereport::Item, String> {
+    let classified = title.is_none();
     let v = app.run("raster.classAreas", json!({"layer": class_map}))?;
     let rows: Vec<Value> = v["classes"].as_array().cloned().unwrap_or_default();
     let total: f64 = rows.iter().filter_map(|c| c["hectares"].as_f64()).sum();
@@ -857,13 +869,15 @@ fn class_areas_item(app: &mut RustGisApp, class_map: &str) -> Result<crate::phon
         labels.push(name);
         values.push((ha * 10.0).round() / 10.0);
     }
-    if let Some(a) = app.ui.rslab.results.iter().find(|r| r.0 == "accuracy").map(|r| r.1.clone()) {
+    if let Some(a) = app.ui.rslab.results.iter().find(|r| r.0 == "accuracy").map(|r| r.1.clone()).filter(|_| classified) {
         figures.push((tl!("Overall accuracy").to_string(), format!("{:.1}%", a["overall"].as_f64().unwrap_or(0.0) * 100.0)));
         figures.push((tl!("Kappa").to_string(), format!("{:.3}", a["kappa"].as_f64().unwrap_or(0.0))));
     }
     let (picture, size) = crate::phonereport::picture(app)?;
     let place = rslab::area(app).map(|a| a.place).unwrap_or_default();
-    let title = if place.is_empty() {
+    let title = if let Some(t) = title {
+        if place.is_empty() { t } else { crate::i18n::fmt("{what}: {place}", &[("what", &t), ("place", &place)]) }
+    } else if place.is_empty() {
         tl!("Land cover classes").to_string()
     } else {
         crate::i18n::fmt("Land cover of {place}", &[("place", &place)])
@@ -902,4 +916,156 @@ mod tests {
         assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
         assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
     }
+}
+
+// ------------------------------------------------------------------------------------- the apps
+
+/// The applications the phone runs: each with its chip and what it maps.
+const APPS: [(Job, &str, &str); 7] = [
+    (
+        Job::Flood,
+        "Flood",
+        "Flooded land in a period against the dry season: Sentinel-1 radar, which sees through the rainy season's clouds.",
+    ),
+    (
+        Job::Drought,
+        "Drought",
+        "This season's vegetation against the same months of earlier years: extreme, severe, moderate, mild or no drought.",
+    ),
+    (Job::Rice, "Paddy Rice", "The year's rice fields: flooded at transplanting, then growing (SPRI, from Sentinel-1 and Sentinel-2)."),
+    (Job::Water, "Surface Water", "How often each place is under water through a year: permanent and seasonal water."),
+    (Job::Forest, "Forest Loss", "The year each patch of forest was cleared, from a dry-season image of every year."),
+    (Job::Burn, "Burned Area", "Burn severity after a fire: the land's green and moisture before and after (dNBR)."),
+    (Job::Urban, "Urban Growth", "The year land was built up: the rings of a town's growth."),
+];
+
+/// A date box a finger can use.
+fn date_box(ui: &mut Ui, label: &str, value: &mut String) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tl!(label)).size(12.0));
+        ui.add(egui::TextEdit::singleline(value).desired_width(96.0).hint_text("YYYY-MM-DD"));
+    });
+}
+
+/// A year a finger can set.
+fn year_box(ui: &mut Ui, label: &str, year: &mut f64) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tl!(label)).size(12.0));
+        if ui.add(egui::Button::new("−").min_size(egui::Vec2::new(32.0, TALL - 8.0))).clicked() {
+            *year = (*year - 1.0).max(2015.0);
+        }
+        ui.label(RichText::new(format!("{year:.0}")).size(14.0).strong());
+        if ui.add(egui::Button::new("+").min_size(egui::Vec2::new(32.0, TALL - 8.0))).clicked() {
+            *year = (*year + 1.0).min(2030.0);
+        }
+    });
+}
+
+/// The Apps step: an application chosen, its few settings, Run, and what it found.
+fn apps_step(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let area_ok = rslab::area_bbox(app).is_ok();
+    if !area_ok {
+        ui.colored_label(t.red, tl!("Choose the study area first, in 1 Image."));
+    }
+    let items: Vec<(usize, &str)> = APPS.iter().enumerate().map(|(i, a)| (i, tl!(a.1))).collect();
+    let current = app.ui.rslab.apps.phone_app.min(APPS.len() - 1);
+    if let Some(i) = crate::phonelabs::chips(ui, &items, current, false) {
+        app.ui.rslab.apps.phone_app = i;
+    }
+    let Some(&(job, _, what)) = APPS.get(app.ui.rslab.apps.phone_app) else { return };
+    note(ui, tl!(what));
+    // The few settings worth a finger; the desktop's card has the rest.
+    let a = &mut app.ui.rslab.apps;
+    match job {
+        Job::Flood => {
+            date_box(ui, "Flood from", &mut a.flood_event.0);
+            date_box(ui, "to", &mut a.flood_event.1);
+            if ui.button(tl!("The last 30 days")).clicked() {
+                a.flood_event = (crate::stacui::days_ago(30), crate::stacui::days_ago(0));
+            }
+            note(ui, &crate::i18n::fmt("Dry reference: {a} to {b}", &[("a", &a.flood_ref.0), ("b", &a.flood_ref.1)]));
+        }
+        Job::Drought => {
+            year_box(ui, "Year", &mut a.drought_year);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tl!("Months (MM-DD)")).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut a.drought_from).desired_width(52.0));
+                ui.label("–");
+                ui.add(egui::TextEdit::singleline(&mut a.drought_to).desired_width(52.0));
+            });
+        }
+        Job::Rice => year_box(ui, "Year", &mut a.rice_year),
+        Job::Water => {
+            let mut y = a.water_period.0.get(..4).and_then(|y| y.parse::<f64>().ok()).unwrap_or(2025.0);
+            year_box(ui, "Year", &mut y);
+            a.water_period = (format!("{y:.0}-01-01"), format!("{y:.0}-12-31"));
+        }
+        Job::Forest => {
+            year_box(ui, "From", &mut a.forest_years.0);
+            year_box(ui, "to", &mut a.forest_years.1);
+        }
+        Job::Burn => {
+            date_box(ui, "Before the fire", &mut a.burn_pre.0);
+            date_box(ui, "to", &mut a.burn_pre.1);
+            date_box(ui, "After the fire", &mut a.burn_post.0);
+            date_box(ui, "to", &mut a.burn_post.1);
+        }
+        Job::Urban => {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(tl!("Years")).size(12.0));
+                ui.add(egui::TextEdit::singleline(&mut a.urban_years).desired_width(170.0));
+            });
+        }
+        _ => {}
+    }
+    let busy = crate::rsapps::busy(app);
+    if big(ui, tl!("Run"), true, area_ok && !busy) {
+        crate::rsapps::run_job(app, job);
+    }
+    if busy {
+        note(ui, tl!("Under way: the dates are found, downloaded and mapped. It can take a few minutes."));
+    }
+    // What it found.
+    let Some(layer) = crate::rsapps::made_by(app, job) else { return };
+    ui.add_space(4.0);
+    ui.label(RichText::new(&layer).size(12.5).strong());
+    let key = egui::Id::new(("phone_app_areas", layer.clone()));
+    let rows: Vec<(String, f64)> = match ui.data(|d| d.get_temp::<Vec<(String, f64)>>(key)) {
+        Some(r) => r,
+        None => {
+            let v = app.run("raster.classAreas", json!({"layer": layer})).unwrap_or(Value::Null);
+            let r: Vec<(String, f64)> = v["classes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|c| (c["class"].as_str().unwrap_or_default().to_string(), c["hectares"].as_f64().unwrap_or(0.0)))
+                .collect();
+            ui.data_mut(|d| d.insert_temp(key, r.clone()));
+            r
+        }
+    };
+    let total: f64 = rows.iter().map(|r| r.1).sum();
+    for (class, ha) in &rows {
+        let pct = if total > 0.0 { ha / total * 100.0 } else { 0.0 };
+        ui.label(RichText::new(format!("{}  {} ha ({pct:.1}%)", tl_raw!(class.as_str()), crate::phonegee::figure(ha.round()))).size(12.0));
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tl!("Show on Map")).clicked() {
+            let _ = app.run("layer.zoomTo", json!({"layer": layer}));
+        }
+        if ui.button(tl!("＋ Add to Report")).clicked() {
+            let title = APPS.iter().find(|a| a.0 == job).map_or_else(String::new, |a| tl!(a.1).to_string());
+            match class_areas_titled(app, &layer, Some(title)) {
+                Ok(item) => match crate::phonereport::add(app, item) {
+                    Ok(line) => rslab::say(app, true, line),
+                    Err(e) => rslab::say(app, false, e),
+                },
+                Err(e) => rslab::say(app, false, e),
+            }
+        }
+        if app.services.share_file.is_some() && ui.button(tl!("📤 Share")).clicked() {
+            crate::phonelabs::send_map_picture(app);
+        }
+    });
 }

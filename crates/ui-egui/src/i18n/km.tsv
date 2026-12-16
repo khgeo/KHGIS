@@ -4382,3 +4382,31 @@ How much each group counts in the match (0 leaves it out). Within a group, each 
 Radar	រ៉ាដា
 Item {n}	ធាតុ {n}
 Items on the Page ({n})	ធាតុនៅលើទំព័រ ({n})
+2 Apps	២ កម្មវិធី
+3 Look	៣ មើល
+4 Train	៤ បណ្ដុះបណ្ដាល
+5 Classify	៥ ចាត់ថ្នាក់
+6 Compare	៦ ប្រៀបធៀប
+8 Save	៨ រក្សាទុក
+Flood	ទឹកជំនន់
+Drought	គ្រោះរាំងស្ងួត
+Paddy Rice	ស្រូវ
+Surface Water	ទឹកលើផ្ទៃដី
+Forest Loss	ការបាត់បង់ព្រៃឈើ
+Burned Area	តំបន់ឆេះ
+Urban Growth	ការពង្រីកទីក្រុង
+Flooded land in a period against the dry season: Sentinel-1 radar, which sees through the rainy season's clouds.	ដីលិចទឹកក្នុងរយៈពេលមួយធៀបនឹងរដូវប្រាំង៖ រ៉ាដា Sentinel-1 ដែលមើលឃើញឆ្លងកាត់ពពករដូវវស្សា។
+This season's vegetation against the same months of earlier years: extreme, severe, moderate, mild or no drought.	រុក្ខជាតិរដូវនេះធៀបនឹងខែដដែលនៃឆ្នាំមុនៗ៖ រាំងស្ងួតខ្លាំងបំផុត ធ្ងន់ មធ្យម ស្រាល ឬគ្មាន។
+The year's rice fields: flooded at transplanting, then growing (SPRI, from Sentinel-1 and Sentinel-2).	ស្រែប្រចាំឆ្នាំ៖ លិចទឹកពេលស្ទូង បន្ទាប់មកលូតលាស់ (SPRI ពី Sentinel-1 និង Sentinel-2)។
+How often each place is under water through a year: permanent and seasonal water.	កន្លែងនីមួយៗលិចទឹកញឹកញាប់ប៉ុណ្ណាក្នុងមួយឆ្នាំ៖ ទឹកអចិន្ត្រៃយ៍ និងទឹកតាមរដូវ។
+The year each patch of forest was cleared, from a dry-season image of every year.	ឆ្នាំដែលព្រៃនីមួយៗត្រូវបានកាប់ឆ្ការ ពីរូបភាពរដូវប្រាំងនៃឆ្នាំនីមួយៗ។
+Burn severity after a fire: the land's green and moisture before and after (dNBR).	កម្រិតឆេះក្រោយភ្លើងឆេះ៖ ពណ៌បៃតង និងសំណើមដីមុន និងក្រោយ (dNBR)។
+The year land was built up: the rings of a town's growth.	ឆ្នាំដែលដីក្លាយជាតំបន់សំណង់៖ រង្វង់នៃការពង្រីកទីក្រុង។
+Flood from	ទឹកជំនន់ពី
+to	ដល់
+The last 30 days	៣០ ថ្ងៃចុងក្រោយ
+Dry reference: {a} to {b}	ឯកសារយោងរដូវប្រាំង៖ {a} ដល់ {b}
+Choose the study area first, in 1 Image.	ជ្រើសតំបន់សិក្សាជាមុនសិន ក្នុង ១ រូបភាព។
+Under way: the dates are found, downloaded and mapped. It can take a few minutes.	កំពុងដំណើរការ៖ ស្វែងរក ទាញយក និងធ្វើផែនទី។ អាចចំណាយពេលពីរបីនាទី។
+📤 Share	📤 ចែករំលែក
+{what}: {place}	{what}៖ {place}
