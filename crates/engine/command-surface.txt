@@ -249,6 +249,7 @@ layer.bivariate layer? field1 field2 classes? method? palette?
 layer.blend layer? mode
 layer.buildingTypes layer? field preset? types?
 layer.buildings3d layer?
+layer.cartogram layer? field kind? iterations? name?
 layer.circles layer? field breaks? minSize? maxSize? fill? outline? outlineWidth?
 layer.cityShapes layer? on field?
 layer.classStyle layer? value? index? other? color? outline? dash? outlineWidth? size? label?
@@ -263,6 +264,7 @@ layer.definitionQuery layer? where
 layer.diagram layer? kind fields size? startAngle? labels? background? outline?
 layer.diagramInfo layer?
 layer.displayFilters layer? filters
+layer.dotDensity layer? field perDot? color? size? seed? name?
 layer.expand layer? on?
 layer.exportQml layer? path?
 layer.extrusion layer? type field? height? factor?
@@ -271,6 +273,7 @@ layer.faces layer? culling? lighting?
 layer.fields layer?
 layer.fillLayers layer? value? index? other? fills
 layer.floors layer? field? floorHeight?
+layer.flowLines origins destinations value? originKey? destinationKey? curve? name?
 layer.geocode table? layer? address provider? url? name? places?
 layer.glow layer? on? color? spread?
 layer.group layer? group before?

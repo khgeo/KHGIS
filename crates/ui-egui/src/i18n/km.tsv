@@ -4482,5 +4482,17 @@ the elevation model (downloaded)	គំរូរយៈកម្ពស់ (ទា
 Uses {what}.	ប្រើ {what}។
 Make This Map	ធ្វើផែនទីនេះ
 Loading the data and drawing the map…	កំពុងផ្ទុកទិន្នន័យ និងគូរផែនទី…
-Not here yet: dot density, cartograms and flow maps.	មិនទាន់មាន៖ ផែនទីចំណុចដង់ស៊ីតេ ផែនទីបំប្លែងទំហំ (cartogram) និងផែនទីលំហូរ។
 Village maps need a province, district or commune as the study area (in 1 Data).	ផែនទីភូមិត្រូវការខេត្ត ស្រុក ឬឃុំជាតំបន់សិក្សា (ក្នុង ១ ទិន្នន័យ)។
+Dot density: where people live	ផែនទីចំណុចដង់ស៊ីតេ៖ កន្លែងមនុស្សរស់នៅ
+One dot for so many people, placed at random inside each commune: crowded places look crowded.	ចំណុចមួយសម្រាប់មនុស្សប៉ុន្មាននាក់ ដាក់ចៃដន្យក្នុងឃុំនីមួយៗ៖ កន្លែងមនុស្សច្រើនមើលទៅក្រាស់។
+Dot density: 1 dot = {n} people.	ចំណុចដង់ស៊ីតេ៖ ១ ចំណុច = {n} នាក់។
+Dorling cartogram: population	Dorling cartogram៖ ប្រជាជន
+Each commune as a circle sized by its population, pushed apart so none overlap, coloured by density.	ឃុំនីមួយៗជារង្វង់ធំតាមប្រជាជន រុញឲ្យឃ្លាតគ្នាដើម្បីកុំឲ្យត្រួតគ្នា មានពណ៌តាមដង់ស៊ីតេ។
+A Dorling cartogram: circles sized by population, coloured by density.	Dorling cartogram៖ រង្វង់ធំតាមប្រជាជន មានពណ៌តាមដង់ស៊ីតេ។
+Cartogram: communes resized by population	Cartogram៖ ឃុំប្ដូរទំហំតាមប្រជាជន
+The communes themselves grown and shrunk until each one's area matches its population, their borders still shared.	ឃុំពង្រីក និងបង្រួម រហូតដល់ផ្ទៃនីមួយៗស្មើនឹងប្រជាជនរបស់វា ព្រំដែនរួមនៅតែជាប់គ្នា។
+A cartogram: each commune's area now its population.	Cartogram៖ ផ្ទៃឃុំនីមួយៗឥឡូវគឺប្រជាជនរបស់វា។
+Flow map: trips to health care	ផែនទីលំហូរ៖ ការធ្វើដំណើរទៅសេវាសុខភាព
+A line from each village to its nearest health facility, as wide as the village's population: the desire lines of a health network.	ខ្សែពីភូមិនីមួយៗទៅមណ្ឌលសុខភាពជិតបំផុត ធំតាមប្រជាជនភូមិ៖ ខ្សែតម្រូវការនៃបណ្ដាញសុខភាព។
+Trips to health care	ការធ្វើដំណើរទៅសេវាសុខភាព
+{n} flow lines, as wide as each village's population.	ខ្សែលំហូរ {n} ធំតាមប្រជាជនភូមិនីមួយៗ។

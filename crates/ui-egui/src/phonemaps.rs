@@ -148,6 +148,22 @@ const RECIPES: &[Recipe] = &[
         },
     },
     Recipe {
+        title: "Dot density: where people live",
+        lesson: "Lesson 10",
+        what: "One dot for so many people, placed at random inside each commune: crowded places look crowded.",
+        census: &[("commune", "TOTPOP")],
+        themes: &[],
+        dem: false,
+        make: |app, got| {
+            let l = got.census(0)?;
+            let v = run(app, "layer.dotDensity", json!({"layer": l, "field": "TOTPOP"}))?;
+            let _ = run(app, "layer.noFill", json!({"layer": l}));
+            let _ = run(app, "layer.outline", json!({"layer": l, "color": "#64748B", "width": 0.6}));
+            let per = v.get("perDot").and_then(Value::as_f64).unwrap_or(0.0);
+            Ok(crate::i18n::fmt("Dot density: 1 dot = {n} people.", &[("n", &format!("{per:.0}"))]))
+        },
+    },
+    Recipe {
         title: "Count and rate together",
         lesson: "Lesson 9",
         what: "Density (a rate) in colour under the villages' population (counts) as circles: each drawn the way it reads right.",
@@ -202,6 +218,38 @@ const RECIPES: &[Recipe] = &[
         make: |app, got| {
             run(app, "layer.bivariate", json!({"layer": got.census(0)?, "field1": "DENSITY", "field2": "T_LIT15", "classes": 3}))?;
             Ok(tl!("A bivariate map: its legend is added in Layout (Bivariate Legend).").to_string())
+        },
+    },
+    Recipe {
+        title: "Dorling cartogram: population",
+        lesson: "Lesson 10",
+        what: "Each commune as a circle sized by its population, pushed apart so none overlap, coloured by density.",
+        census: &[("commune", "TOTPOP")],
+        themes: &[],
+        dem: false,
+        make: |app, got| {
+            let l = got.census(0)?;
+            let v = run(app, "layer.cartogram", json!({"layer": l, "field": "TOTPOP", "kind": "dorling"}))?;
+            let out = v.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
+            graduated(app, &out, "DENSITY", "quantile", "Ember", 5)?;
+            let _ = run(app, "layer.visibility", json!({"layer": l, "visible": false}));
+            Ok(tl!("A Dorling cartogram: circles sized by population, coloured by density.").to_string())
+        },
+    },
+    Recipe {
+        title: "Cartogram: communes resized by population",
+        lesson: "Lesson 10",
+        what: "The communes themselves grown and shrunk until each one's area matches its population, their borders still shared.",
+        census: &[("commune", "TOTPOP")],
+        themes: &[],
+        dem: false,
+        make: |app, got| {
+            let l = got.census(0)?;
+            let v = run(app, "layer.cartogram", json!({"layer": l, "field": "TOTPOP", "kind": "contiguous"}))?;
+            let out = v.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
+            graduated(app, &out, "DENSITY", "quantile", "Ember", 5)?;
+            let _ = run(app, "layer.visibility", json!({"layer": l, "visible": false}));
+            Ok(tl!("A cartogram: each commune's area now its population.").to_string())
         },
     },
     Recipe {
@@ -281,6 +329,21 @@ const RECIPES: &[Recipe] = &[
         },
     },
     Recipe {
+        title: "Flow map: trips to health care",
+        lesson: "Lesson 12",
+        what: "A line from each village to its nearest health facility, as wide as the village's population: the desire lines of a health network.",
+        census: &[("village", "TOTPOP")],
+        themes: &["health"],
+        dem: false,
+        make: |app, got| {
+            let name = tl!("Trips to health care").to_string();
+            let p = json!({"origins": got.census(0)?, "destinations": got.theme("health")?, "value": "TOTPOP", "name": name});
+            let v = run(app, "layer.flowLines", p)?;
+            let n = v.get("lines").and_then(Value::as_u64).unwrap_or(0);
+            Ok(crate::i18n::fmt("{n} flow lines, as wide as each village's population.", &[("n", &n.to_string())]))
+        },
+    },
+    Recipe {
         title: "Service areas: reaching health care",
         lesson: "Lesson 12",
         what: "How far along the roads each health facility reaches: within 1, 3 and 5 km.",
@@ -356,8 +419,6 @@ pub fn step(app: &mut RustGisApp, ui: &mut Ui) {
             ui.label(RichText::new(tl!("Loading the data and drawing the map…")).size(12.0));
         });
     }
-    ui.add_space(4.0);
-    note(ui, tl!("Not here yet: dot density, cartograms and flow maps."));
 }
 
 fn say(app: &mut RustGisApp, ok: bool, text: String) {

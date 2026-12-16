@@ -84,6 +84,7 @@ pub mod stac_bands;
 pub mod table_stats;
 pub mod tabletools;
 pub(crate) mod terrain_blocks;
+pub mod thematic;
 pub mod themes;
 pub mod tile_export;
 pub mod tiles;
@@ -144,6 +145,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(view::commands());
     v.extend(relief3d::commands());
     v.extend(circles::commands());
+    v.extend(thematic::commands());
     v.extend(workspace::commands());
     v.extend(gp::commands());
     v.extend(history::commands());
