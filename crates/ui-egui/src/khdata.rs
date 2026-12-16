@@ -735,10 +735,32 @@ pub fn phone_pane(app: &mut RustGisApp, ui: &mut Ui) {
 /// Most seconds built-in data is waited for in the browser before giving up.
 const BUILT_IN_WAIT: f64 = 120.0;
 
+/// Whether the built-in data a command reads has come, asking for it if not (in the browser the
+/// census is fetched when first wanted): asked before the command runs, so a moment's wait shows
+/// no error. `Err` once it can't come.
+pub(crate) fn built_in_ready(id: &str, p: &Value) -> Result<bool, String> {
+    use rustgis_engine::data::bundled::{Bundle, not_ready};
+    let b = match id {
+        "khgis.census" if p.get("level").and_then(Value::as_str) == Some("village") => Bundle::CambodiaVillages,
+        "khgis.census" => Bundle::CambodiaCensus,
+        _ => return Ok(true),
+    };
+    match not_ready(b) {
+        None => Ok(true),
+        Some(why) if why.contains("reload") => Err(why),
+        Some(_) => Ok(false),
+    }
+}
+
 /// Adds built-in data; in the browser, data still downloading is waited for (asked again each
 /// moment by [`poll`]) instead of said as an error.
 fn add_built_in(app: &mut RustGisApp, id: &'static str, p: Value, now: f64) {
-    match app.run(id, p.clone()) {
+    let ready = match built_in_ready(id, &p) {
+        Ok(true) => app.run(id, p.clone()),
+        Ok(false) => Err("downloading".to_string()),
+        Err(e) => Err(e),
+    };
+    match ready {
         Ok(r) => {
             app.ui.khdata.retry = None;
             let name = r.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();

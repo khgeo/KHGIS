@@ -552,7 +552,13 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         if !province.is_empty() {
             q["province"] = json!(province);
         }
-        match app.run("khgis.census", q) {
+        let ran = match crate::khdata::built_in_ready("khgis.census", &q) {
+            // Still downloading: asked again in a moment, without an error.
+            Ok(false) => Err("downloading".to_string()),
+            Ok(true) => app.run("khgis.census", q),
+            Err(e) => Err(e),
+        };
+        match ran {
             Ok(v) => {
                 let name = v.get("layer").and_then(Value::as_str).unwrap_or_default().to_string();
                 p.census.push(name);
