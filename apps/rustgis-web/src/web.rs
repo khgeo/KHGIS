@@ -108,13 +108,17 @@ fn touch_screen() -> bool {
     web_sys::window().is_some_and(|w| w.navigator().max_touch_points() > 0)
 }
 
-/// Whether the page is on a phone: a touch screen no wider than a phone held upright or sideways.
+/// Whether the page is on a phone or a tablet: a touch screen whose main pointer is a finger (a
+/// touch laptop's is its mouse or trackpad), or one no wider than a phone held upright or sideways.
 fn phone_screen() -> bool {
     let Some(w) = web_sys::window() else { return false };
-    let touch = w.navigator().max_touch_points() > 0;
+    if w.navigator().max_touch_points() == 0 {
+        return false;
+    }
+    let finger = w.match_media("(pointer: coarse)").ok().flatten().is_some_and(|m| m.matches());
     let width = w.inner_width().ok().and_then(|v| v.as_f64()).unwrap_or(1024.0);
     let height = w.inner_height().ok().and_then(|v| v.as_f64()).unwrap_or(768.0);
-    touch && width.min(height) <= 600.0
+    finger || width.min(height) <= 600.0
 }
 
 pub fn start() {
@@ -185,7 +189,7 @@ pub fn start() {
                     if let Err(e) = app.start(&start) {
                         log::warn!("start-up: {e}");
                     }
-                    // On a phone (a narrow touch screen), or with `?phone`: KHGIS Lite, the touch
+                    // On a phone or a tablet (a touch screen used by finger), or with `?phone`: KHGIS Lite, the touch
                     // interface with the courses' labs (`?lab` opens on them). `?desktop` keeps
                     // the desktop's; its More › Desktop Interface switches at any time.
                     // `?lab` opens on the Labs sheet at the GIS lab; `?lab=gps` (`rs`, `gee`; `carto`, the GIS lab's cartography) on that course's.
@@ -193,7 +197,11 @@ pub fn start() {
                     if !embedded {
                         app.touch = Some(rustgis_ui_touch::chrome);
                     }
-                    let lab = param(&q, "lab").filter(|l| !l.is_empty()).or_else(|| flag(&q, "lab").then(|| "gis".to_string()));
+                    // `?labs` too, as the courses' link has it.
+                    let lab = param(&q, "lab")
+                        .or_else(|| param(&q, "labs"))
+                        .filter(|l| !l.is_empty())
+                        .or_else(|| (flag(&q, "lab") || flag(&q, "labs")).then(|| "gis".to_string()));
                     if !embedded && (flag(&q, "phone") || lab.is_some() || (!flag(&q, "desktop") && phone_screen())) {
                         app.chrome = Some(rustgis_ui_touch::chrome);
                         app.touch = app.chrome;
