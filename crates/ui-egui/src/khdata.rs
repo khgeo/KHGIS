@@ -30,6 +30,17 @@ const THEMES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// A theme's names, English and Khmer, as its layers begin.
+pub(crate) fn theme_names(id: &str) -> Option<(String, String)> {
+    THEMES.iter().find(|t| t.0 == id).map(|t| (t.1.to_string(), t.2.to_string()))
+}
+
+/// Whether a download is under way or waiting.
+pub(crate) fn busy(app: &RustGisApp) -> bool {
+    let st = &app.ui.khdata;
+    st.waiting.is_some() || !st.queue.is_empty()
+}
+
 /// The themes' ids, in order (`State::themes` follows it).
 pub(crate) fn theme_ids() -> Vec<&'static str> {
     THEMES.iter().map(|t| t.0).collect()

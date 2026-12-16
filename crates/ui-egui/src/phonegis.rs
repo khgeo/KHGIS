@@ -5,12 +5,25 @@ use egui::{RichText, Ui, Vec2};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
-use crate::phonelabs::{Want, big, chips, field_pick, fields, heading, layer_pick, layout_buttons, log, note, save_common, steps};
+use crate::phonelabs::{Want, big, chips, field_pick, fields, heading, layer_pick, layout_buttons, log, note, save_common};
 
 /// Analysis, then the map made of it: the cartography steps (Symbols to Check) are the
 /// cartography course's.
 /// The basemap is chosen with the map's own Basemap button, in every lab.
-const STEPS: [&str; 9] = ["1 Data", "2 Table", "3 Tools", "4 Exercises", "5 Symbols", "6 Labels", "7 Layout", "8 Check", "9 Save"];
+/// The steps, as their chips say them, in their order: each with its step's number (the Map
+/// Gallery, added after the others, comes fifth).
+const STEPS: [(usize, &str); 10] = [
+    (0, "1 Data"),
+    (1, "2 Table"),
+    (2, "3 Tools"),
+    (3, "4 Exercises"),
+    (9, "5 Map Gallery"),
+    (4, "6 Symbols"),
+    (5, "7 Labels"),
+    (6, "8 Layout"),
+    (7, "9 Check"),
+    (8, "10 Save"),
+];
 /// The Symbols step's place in [`STEPS`].
 pub(crate) const SYMBOLS: usize = 4;
 
@@ -39,6 +52,8 @@ pub struct State {
     pub confirm: bool,
     /// The table's order: a field and whether it goes from the largest down.
     pub sort: Option<(String, bool)>,
+    /// The Map Gallery: the book's map types, one tap each.
+    pub maps: crate::phonemaps::Gallery,
 }
 
 fn gis_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
@@ -46,9 +61,11 @@ fn gis_log(app: &mut RustGisApp) -> &mut Vec<(bool, String)> {
 }
 
 pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
-    let mut step = app.ui.phone.gis.step;
-    steps(ui, &STEPS, &mut step);
-    app.ui.phone.gis.step = step;
+    let items: Vec<(usize, &str)> = STEPS.iter().map(|(i, n)| (*i, tl!(n))).collect();
+    if let Some(s) = chips(ui, &items, app.ui.phone.gis.step, true) {
+        app.ui.phone.gis.step = s;
+    }
+    let step = app.ui.phone.gis.step;
     egui::ScrollArea::vertical().id_salt("phone_gis").auto_shrink([false, true]).show(ui, |ui| {
         match step {
             0 => crate::phonelabs::data_step(app, ui),
@@ -65,6 +82,7 @@ pub fn sheet(app: &mut RustGisApp, ui: &mut Ui) {
             }
             6 => crate::phonelabs::layout(app, ui, crate::phonelabs::LayoutLab::Gis),
             7 => crate::phonelabs::check(app, ui),
+            9 => crate::phonemaps::step(app, ui),
             _ => save(app, ui),
         }
         ui.add_space(6.0);

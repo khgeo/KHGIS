@@ -38,6 +38,7 @@ pub fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
     crate::rstemporal::poll(app, ctx);
     crate::rsapps::poll(app, ctx);
     crate::rssignal::poll(app, ctx);
+    crate::phonemaps::poll(app, ctx);
 }
 
 // ------------------------------------------------------------------------------- magic wand

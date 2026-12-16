@@ -4410,3 +4410,77 @@ Choose the study area first, in 1 Image.	ជ្រើសតំបន់សិក
 Under way: the dates are found, downloaded and mapped. It can take a few minutes.	កំពុងដំណើរការ៖ ស្វែងរក ទាញយក និងធ្វើផែនទី។ អាចចំណាយពេលពីរបីនាទី។
 📤 Share	📤 ចែករំលែក
 {what}: {place}	{what}៖ {place}
+5 Map Gallery	៥ វិចិត្រសាលផែនទី
+6 Symbols	៦ និមិត្តសញ្ញា
+7 Labels	៧ ស្លាក
+Reference map	ផែនទីយោង
+Lessons 1 and 14	មេរៀនទី១ និង១៤
+Lesson 9	មេរៀនទី៩
+Lesson 8	មេរៀនទី៨
+Lesson 10	មេរៀនទី១០
+Lessons 10 and 12	មេរៀនទី១០ និង១២
+Lesson 12	មេរៀនទី១២
+Lesson 11	មេរៀនទី១១
+Lessons 5 and 11	មេរៀនទី៥ និង១១
+Lesson 5	មេរៀនទី៥
+Lesson 2	មេរៀនទី២
+What is where: roads, rivers, villages, schools and health facilities of the study area, on an A4 layout with title, legend, scale and north arrow.	អ្វីនៅទីណា៖ ផ្លូវ ទន្លេ ភូមិ សាលារៀន និងមណ្ឌលសុខភាពនៃតំបន់សិក្សា លើប្លង់ A4 មានចំណងជើង តារាងសម្គាល់ មាត្រដ្ឋាន និងព្រួញទិសខាងជើង។
+A reference map, laid out on A4: see it in Layout.	ផែនទីយោង រៀបលើ A4៖ មើលវាក្នុង ប្លង់ផែនទី។
+Choropleth: population density	ផែនទី Choropleth៖ ដង់ស៊ីតេប្រជាជន
+Persons per km² of each commune (a rate, so areas of any size compare), in 5 classes by natural breaks.	ចំនួនមនុស្សក្នុងមួយគ.ម² នៃឃុំនីមួយៗ (អត្រា ដូច្នេះតំបន់ទំហំណាក៏ប្រៀបធៀបបាន) ជា ៥ ថ្នាក់ តាមការបំបែកធម្មជាតិ។
+Density in 5 classes: try other methods and colours in Symbols (Lesson 7).	ដង់ស៊ីតេជា ៥ ថ្នាក់៖ សាកវិធីសាស្ត្រ និងពណ៌ផ្សេងក្នុង និមិត្តសញ្ញា (មេរៀនទី៧)។
+Diverging colours: literacy	ពណ៌បំបែកពីរទិស៖ អក្ខរកម្ម
+Literacy (15 and over) of each commune above and below the average, in standard deviations: two colours diverging from a light middle.	អក្ខរកម្ម (អាយុ ១៥ ឡើង) នៃឃុំនីមួយៗ លើស និងក្រោមមធ្យម ជាគម្លាតស្តង់ដា៖ ពណ៌ពីរបំបែកចេញពីកណ្ដាលស្រាល។
+Literacy above and below the average.	អក្ខរកម្មលើស និងក្រោមមធ្យម។
+Qualitative colours: districts	ពណ៌គុណភាព៖ ស្រុក
+Each commune coloured by its district: kinds, not amounts, so colours of equal strength.	ឃុំនីមួយៗមានពណ៌តាមស្រុករបស់វា៖ ប្រភេទ មិនមែនបរិមាណ ដូច្នេះពណ៌មានកម្លាំងស្មើគ្នា។
+Communes by district.	ឃុំតាមស្រុក។
+Proportional circles: villages	រង្វង់សមាមាត្រ៖ ភូមិ
+Each village's population as a circle whose area grows with it: counts at places.	ប្រជាជននៃភូមិនីមួយៗជារង្វង់ដែលផ្ទៃធំឡើងតាមវា៖ ចំនួននៅទីកន្លែង។
+Village population as circles.	ប្រជាជនភូមិជារង្វង់។
+Count and rate together	ចំនួន និងអត្រារួមគ្នា
+Density (a rate) in colour under the villages' population (counts) as circles: each drawn the way it reads right.	ដង់ស៊ីតេ (អត្រា) ជាពណ៌ នៅក្រោមប្រជាជនភូមិ (ចំនួន) ជារង្វង់៖ នីមួយៗគូរតាមរបៀបដែលអានត្រឹមត្រូវ។
+Rate in colour, counts in circles.	អត្រាជាពណ៌ ចំនួនជារង្វង់។
+Pie charts: men and women	តារាងនំ៖ បុរស និងស្ត្រី
+A pie on each commune, its size growing with the population, its slices the men and women.	នំមួយលើឃុំនីមួយៗ ទំហំធំតាមប្រជាជន ចំណែករបស់វាគឺបុរស និងស្ត្រី។
+Pies of men and women on each commune.	នំបុរស និងស្ត្រីលើឃុំនីមួយៗ។
+Bar charts: literacy of women and men	តារាងរបារ៖ អក្ខរកម្មស្ត្រី និងបុរស
+Two bars on each commune: the literacy of women and of men, side by side.	របារពីរលើឃុំនីមួយៗ៖ អក្ខរកម្មស្ត្រី និងបុរស ទន្ទឹមគ្នា។
+Bars of women's and men's literacy.	របារអក្ខរកម្មស្ត្រី និងបុរស។
+Bivariate: density and literacy	ពីរអថេរ៖ ដង់ស៊ីតេ និងអក្ខរកម្ម
+Two variables in one colour grid of 3 × 3: where crowded communes read more or less.	អថេរពីរក្នុងក្រឡាពណ៌ ៣ × ៣៖ កន្លែងដែលឃុំមនុស្សច្រើនចេះអានច្រើន ឬតិច។
+A bivariate map: its legend is added in Layout (Bivariate Legend).	ផែនទីពីរអថេរ៖ តារាងសម្គាល់របស់វាបន្ថែមក្នុង ប្លង់ផែនទី (Bivariate Legend)។
+Heat map: where people live	ផែនទីកំដៅ៖ កន្លែងមនុស្សរស់នៅ
+The villages' population spread into a smooth surface (kernel density): dense places glow.	ប្រជាជនភូមិពង្រាយជាផ្ទៃរលោង (kernel density)៖ កន្លែងក្រាស់ភ្លឺ។
+Population heat	កំដៅប្រជាជន
+A heat map of the population.	ផែនទីកំដៅនៃប្រជាជន។
+Isolines: literacy surface	អ៊ីសូលីន៖ ផ្ទៃអក្ខរកម្ម
+Literacy at the communes' centres interpolated into a surface (IDW), with isolines every 5 %.	អក្ខរកម្មនៅចំណុចកណ្ដាលឃុំ ធ្វើអន្តរប៉ូលជាផ្ទៃ (IDW) មានអ៊ីសូលីនរៀងរាល់ ៥ %។
+Commune centres	ចំណុចកណ្ដាលឃុំ
+Literacy surface	ផ្ទៃអក្ខរកម្ម
+A literacy surface with isolines every 5 %.	ផ្ទៃអក្ខរកម្មមានអ៊ីសូលីនរៀងរាល់ ៥ %។
+Shaded relief and contours	រលកដីមានស្រមោល និងខ្សែរយៈកម្ពស់
+The land's shape: the elevation model as hills lit from the north-west, with contour lines.	រាងដី៖ គំរូរយៈកម្ពស់ជាភ្នំបំភ្លឺពីទិសពាយ័ព្យ មានខ្សែរយៈកម្ពស់។
+No elevation model came for the study area.	គ្មានគំរូរយៈកម្ពស់សម្រាប់តំបន់សិក្សាទេ។
+Shaded relief with contours every 20 m.	រលកដីមានស្រមោល មានខ្សែរយៈកម្ពស់រៀងរាល់ ២០ ម។
+Topographic map	ផែនទីទីសណ្ឋាន
+Roads, water, villages, schools, pagodas and relief drawn as a topographic sheet draws them, with a UTM grid.	ផ្លូវ ទឹក ភូមិ សាលារៀន វត្ត និងរលកដី គូរដូចសន្លឹកផែនទីទីសណ្ឋាន មានក្រឡា UTM។
+A topographic map with a UTM grid.	ផែនទីទីសណ្ឋានមានក្រឡា UTM។
+Grid and graticule	ក្រឡា និងខ្សែរយៈទទឹង-បណ្ដោយ
+Latitude and longitude lines over the map, then the UTM zone 48 grid: the two ways a place is given.	ខ្សែរយៈទទឹង និងរយៈបណ្ដោយលើផែនទី និងក្រឡា UTM តំបន់ ៤៨៖ របៀបពីរដើម្បីប្រាប់ទីតាំង។
+A graticule of latitude and longitude; the Topographic map adds the UTM grid.	ខ្សែរយៈទទឹង និងរយៈបណ្ដោយ៖ ផែនទីទីសណ្ឋានបន្ថែមក្រឡា UTM។
+Service areas: reaching health care	តំបន់សេវា៖ ការទៅដល់សេវាសុខភាព
+How far along the roads each health facility reaches: within 1, 3 and 5 km.	មណ្ឌលសុខភាពនីមួយៗទៅដល់ឆ្ងាយប៉ុណ្ណាតាមផ្លូវ៖ ក្នុង ១ ៣ និង ៥ គ.ម។
+Health care reach	ការទៅដល់សេវាសុខភាព
+Areas within 1, 3 and 5 km of a health facility.	តំបន់ក្នុង ១ ៣ និង ៥ គ.ម ពីមណ្ឌលសុខភាព។
+The census data didn't load.	ទិន្នន័យជំរឿនមិនបានផ្ទុកទេ។
+No {theme} came for the study area.	គ្មាន {theme} សម្រាប់តំបន់សិក្សាទេ។
+The map types of the Cartography book, each made in one tap for the study area. Then change it in Symbols, Labels and Layout.	ប្រភេទផែនទីនៃសៀវភៅផែនទីវិទ្យា នីមួយៗធ្វើដោយចុចម្ដងសម្រាប់តំបន់សិក្សា។ បន្ទាប់មកកែវាក្នុង និមិត្តសញ្ញា ស្លាក និងប្លង់ផែនទី។
+the 2008 census (built in)	ជំរឿនឆ្នាំ ២០០៨ (មានស្រាប់)
+OpenStreetMap data (downloaded)	ទិន្នន័យ OpenStreetMap (ទាញយក)
+the elevation model (downloaded)	គំរូរយៈកម្ពស់ (ទាញយក)
+Uses {what}.	ប្រើ {what}។
+Make This Map	ធ្វើផែនទីនេះ
+Loading the data and drawing the map…	កំពុងផ្ទុកទិន្នន័យ និងគូរផែនទី…
+Not here yet: dot density, cartograms and flow maps.	មិនទាន់មាន៖ ផែនទីចំណុចដង់ស៊ីតេ ផែនទីបំប្លែងទំហំ (cartogram) និងផែនទីលំហូរ។
+Village maps need a province, district or commune as the study area (in 1 Data).	ផែនទីភូមិត្រូវការខេត្ត ស្រុក ឬឃុំជាតំបន់សិក្សា (ក្នុង ១ ទិន្នន័យ)។

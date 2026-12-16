@@ -104,6 +104,7 @@ mod navui;
 mod nldiui;
 mod opendataui;
 mod panes;
+mod phonemaps;
 mod plugindialog;
 mod pluginpanel;
 mod pluginstart;
