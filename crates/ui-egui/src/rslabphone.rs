@@ -893,31 +893,6 @@ fn class_areas_titled(app: &mut RustGisApp, class_map: &str, title: Option<Strin
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn changes_are_listed_largest_first_without_the_unchanged() {
-        let c = json!({"matrix": [
-            {"fromClass": "Forest", "toClass": "Forest", "hectares": 900.0},
-            {"fromClass": "Forest", "toClass": "Cropland", "hectares": 40.0},
-            {"fromClass": "Cropland", "toClass": "Built-up", "hectares": 75.5},
-        ]});
-        let rows = change_rows(&c);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0], ("Cropland → Built-up".to_string(), 75.5));
-    }
-
-    #[test]
-    fn long_titles_split_into_title_and_subtitle() {
-        let (t, s) = split_title("Satellite image map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026");
-        assert_eq!(t, "Satellite image map of Spueu commune");
-        assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
-        assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
-    }
-}
-
 // ------------------------------------------------------------------------------------- the apps
 
 /// The applications the phone runs: each with its chip and what it maps.
@@ -1068,4 +1043,29 @@ fn apps_step(app: &mut RustGisApp, ui: &mut Ui) {
             crate::phonelabs::send_map_picture(app);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_are_listed_largest_first_without_the_unchanged() {
+        let c = json!({"matrix": [
+            {"fromClass": "Forest", "toClass": "Forest", "hectares": 900.0},
+            {"fromClass": "Forest", "toClass": "Cropland", "hectares": 40.0},
+            {"fromClass": "Cropland", "toClass": "Built-up", "hectares": 75.5},
+        ]});
+        let rows = change_rows(&c);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], ("Cropland → Built-up".to_string(), 75.5));
+    }
+
+    #[test]
+    fn long_titles_split_into_title_and_subtitle() {
+        let (t, s) = split_title("Satellite image map of Spueu commune, Chamkar Leu district, Kampong Cham, 2026");
+        assert_eq!(t, "Satellite image map of Spueu commune");
+        assert_eq!(s.as_deref(), Some("Chamkar Leu district, Kampong Cham, 2026"));
+        assert_eq!(split_title("Land cover, 2026"), ("Land cover, 2026".to_string(), None));
+    }
 }
