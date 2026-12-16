@@ -222,23 +222,28 @@ fn lab_tabs(ui: &mut Ui, current: usize) -> Option<usize> {
     let t = crate::theme::Tokens::get(ui.ctx());
     let mut picked = None;
     egui::Frame::NONE.fill(t.accent.gamma_multiply(0.10)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(4, 4)).show(ui, |ui| {
-        egui::ScrollArea::horizontal().id_salt("phone_lab_tabs").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().button_padding = Vec2::new(10.0, 3.0);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for (i, (_, name)) in COURSES.iter().enumerate() {
-                    let on = i == current;
-                    let text = RichText::new(tl!(name)).size(12.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
-                    let b = egui::Button::new(text)
-                        .fill(if on { t.accent } else { t.pane })
-                        .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.6)))
-                        .corner_radius(16.0);
-                    if ui.add(b).clicked() {
-                        picked = Some(i);
+        egui::ScrollArea::horizontal()
+            .id_salt("phone_lab_tabs")
+            // Swiped by finger: a bar over the chips would hide them.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().button_padding = Vec2::new(10.0, 3.0);
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for (i, (_, name)) in COURSES.iter().enumerate() {
+                        let on = i == current;
+                        let text =
+                            RichText::new(tl!(name)).size(12.5).strong().color(if on { egui::Color32::WHITE } else { t.accent_text });
+                        let b = egui::Button::new(text)
+                            .fill(if on { t.accent } else { t.pane })
+                            .stroke(egui::Stroke::new(1.0, t.accent.gamma_multiply(0.6)))
+                            .corner_radius(16.0);
+                        if ui.add(b).clicked() {
+                            picked = Some(i);
+                        }
                     }
-                }
+                });
             });
-        });
     });
     picked
 }
@@ -527,7 +532,11 @@ pub(crate) fn chips<T: PartialEq + Copy>(ui: &mut Ui, items: &[(T, &str)], curre
         }
     };
     if scroll {
-        egui::ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| ui.horizontal(|ui| row(ui)));
+        egui::ScrollArea::horizontal()
+            .id_salt(ui.next_auto_id())
+            // Swiped by finger: a bar over the chips would hide them.
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+            .show(ui, |ui| ui.horizontal(|ui| row(ui)));
     } else {
         ui.horizontal_wrapped(|ui| row(ui));
     }

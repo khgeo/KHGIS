@@ -1649,18 +1649,22 @@ fn range_of(layer: &rustgis_ui_egui::rustgis_engine::map::Layer, field: &str) ->
 /// makes it the value, and tapping the marked one empties the value, so "nothing chosen" shows
 /// as no chip marked.
 fn chips(ui: &mut Ui, t: &Tokens, salt: impl egui::AsIdSalt, list: &[(String, String)], value: &mut String) {
-    egui::ScrollArea::horizontal().id_salt(salt).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            for (stored, shown) in list {
-                let on = stored == value;
-                let text = RichText::new(shown).size(15.0).color(if on { t.accent_text } else { t.text });
-                let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
-                if ui.add(chip).clicked() {
-                    *value = if on { String::new() } else { stored.clone() };
+    egui::ScrollArea::horizontal()
+        .id_salt(salt)
+        // Swiped by finger: a bar over the chips would hide them.
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for (stored, shown) in list {
+                    let on = stored == value;
+                    let text = RichText::new(shown).size(15.0).color(if on { t.accent_text } else { t.text });
+                    let chip = egui::Button::new(text).fill(if on { t.checked } else { t.input }).min_size(Vec2::new(TARGET, TARGET - 8.0));
+                    if ui.add(chip).clicked() {
+                        *value = if on { String::new() } else { stored.clone() };
+                    }
                 }
-            }
+            });
         });
-    });
 }
 
 /// Draws the line or polygon being captured over the map: its vertices, the line through them,

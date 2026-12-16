@@ -343,19 +343,23 @@ fn edit_table(app: &mut RustGisApp, ui: &mut Ui, layer: &str) {
     // Fields and operators a finger can add to the expression.
     let mut pieces: Vec<String> = all.iter().map(|f| format!("\"{f}\"")).collect();
     pieces.extend(["+", "-", "*", "/", "(", ")", "round(", "$area", "$length", "concat("].map(str::to_string));
-    egui::ScrollArea::horizontal().id_salt("phone_gis_calc_pieces").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            for piece in &pieces {
-                if ui.add(egui::Button::new(piece.as_str()).min_size(Vec2::new(TALL2, TALL2))).clicked() {
-                    let e = &mut app.ui.phone.gis.expression;
-                    if !e.is_empty() && !e.ends_with([' ', '(']) {
-                        e.push(' ');
+    egui::ScrollArea::horizontal()
+        .id_salt("phone_gis_calc_pieces")
+        // Swiped by finger: a bar over the chips would hide them.
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for piece in &pieces {
+                    if ui.add(egui::Button::new(piece.as_str()).min_size(Vec2::new(TALL2, TALL2))).clicked() {
+                        let e = &mut app.ui.phone.gis.expression;
+                        if !e.is_empty() && !e.ends_with([' ', '(']) {
+                            e.push(' ');
+                        }
+                        e.push_str(piece);
                     }
-                    e.push_str(piece);
                 }
-            }
+            });
         });
-    });
     note(ui, tl!("Examples: \"TOTPOP\" / \"AREA\", round(\"T_LIT15\", 0), \"MALES\" + \"FEMALES\", concat(\"NAME\", ' village')."));
     let selected = app.session.map().layer_by_name(layer).map_or(0, |l| l.selection.len());
     if selected > 0 {
