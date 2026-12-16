@@ -4380,3 +4380,5 @@ Grassland or shrub	វាលស្មៅ ឬគុម្ពោត
 No curve matches well (best {b}): a mixed polygon (a road, field edges, trees), or a land cover with no curve yet.	គ្មានខ្សែកោងណាត្រូវគ្នាល្អទេ (ល្អបំផុត {b})៖ ពហុកោណចម្រុះ (ផ្លូវ គែមស្រែ ដើមឈើ) ឬគម្របដីដែលមិនទាន់មានខ្សែកោង។
 How much each group counts in the match (0 leaves it out). Within a group, each value counts by how steady it is in the curve's class.	ក្រុមនីមួយៗមានទម្ងន់ប៉ុណ្ណាក្នុងការផ្ទៀង (០ មិនយក)។ ក្នុងក្រុមមួយ តម្លៃនីមួយៗរាប់តាមភាពនឹងនរបស់វាក្នុងថ្នាក់នៃខ្សែកោង។
 Radar	រ៉ាដា
+Item {n}	ធាតុ {n}
+Items on the Page ({n})	ធាតុនៅលើទំព័រ ({n})

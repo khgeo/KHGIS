@@ -1552,12 +1552,49 @@ fn add_items(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab) {
             layout_say(app, lab, false, e);
         }
     }
+    items_on_page(app, ui, lab, &name);
     note(
         ui,
         tl!(
             "Choose a corner and a size, then what to add: a logo, a text, a north arrow, a scale bar, a legend. Remove the Last Item takes one off again."
         ),
     );
+}
+
+/// Every item on the layout's page, each with ✕ to remove it (Undo brings it back).
+fn items_on_page(app: &mut RustGisApp, ui: &mut Ui, lab: LayoutLab, name: &str) {
+    let Some(layout) = app.session.project.layouts.iter().find(|l| l.name == name) else { return };
+    let items: Vec<(u32, String)> = layout
+        .elements
+        .iter()
+        .map(|e| (e.id, if e.name.trim().is_empty() { crate::i18n::fmt("Item {n}", &[("n", &e.id.to_string())]) } else { e.name.clone() }))
+        .collect();
+    if items.is_empty() {
+        return;
+    }
+    let mut remove = None;
+    egui::CollapsingHeader::new(RichText::new(crate::i18n::fmt("Items on the Page ({n})", &[("n", &items.len().to_string())])).size(12.5))
+        .id_salt("phone_layout_items")
+        .show(ui, |ui| {
+            for (id, label) in &items {
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(egui::Button::new(RichText::new("✕").size(12.0)).min_size(Vec2::new(30.0, 26.0)))
+                        .on_hover_text(tl!("Remove"))
+                        .clicked()
+                    {
+                        remove = Some(*id);
+                    }
+                    ui.label(RichText::new(tl_raw!(label.as_str())).size(12.0));
+                });
+            }
+        });
+    if let Some(id) = remove {
+        app.ui.phone.carto.added.retain(|a| *a != u64::from(id));
+        if let Err(e) = app.run("layout.removeElement", json!({"layout": name, "element": id})) {
+            layout_say(app, lab, false, e);
+        }
+    }
 }
 
 /// A JPEG's width and height, from its start-of-frame marker.
