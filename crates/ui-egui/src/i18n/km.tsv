@@ -4496,3 +4496,67 @@ Flow map: trips to health care	ផែនទីលំហូរ៖ ការធ្
 A line from each village to its nearest health facility, as wide as the village's population: the desire lines of a health network.	ខ្សែពីភូមិនីមួយៗទៅមណ្ឌលសុខភាពជិតបំផុត ធំតាមប្រជាជនភូមិ៖ ខ្សែតម្រូវការនៃបណ្ដាញសុខភាព។
 Trips to health care	ការធ្វើដំណើរទៅសេវាសុខភាព
 {n} flow lines, as wide as each village's population.	ខ្សែលំហូរ {n} ធំតាមប្រជាជនភូមិនីមួយៗ។
+Practise the map types of the Cartography book: load the data, make the map yourself step by step, then check it.	អនុវត្តប្រភេទផែនទីនៃសៀវភៅផែនទីវិទ្យា៖ ផ្ទុកទិន្នន័យ ធ្វើផែនទីដោយខ្លួនឯងម្ដងមួយជំហាន បន្ទាប់មកពិនិត្យវា។
+the 2008 census	ជំរឿនឆ្នាំ ២០០៨
+OpenStreetMap data	ទិន្នន័យ OpenStreetMap
+the elevation model	គំរូរយៈកម្ពស់
+Load the data: {what}.	ផ្ទុកទិន្នន័យ៖ {what}។
+Load the Data	ផ្ទុកទិន្នន័យ
+Loading…	កំពុងផ្ទុក…
+Check My Map	ពិនិត្យផែនទីរបស់ខ្ញុំ
+Show the Answer	បង្ហាញចម្លើយ
+Makes the map as the lesson does: for a teacher, or to compare with yours	ធ្វើផែនទីដូចមេរៀន៖ សម្រាប់គ្រូ ឬដើម្បីប្រៀបធៀបជាមួយផែនទីរបស់អ្នក
+Well done: the map has everything. Now finish it in 8 Layout.	ល្អណាស់៖ ផែនទីមានគ្រប់យ៉ាង។ ឥឡូវបញ្ចប់វាក្នុង ៨ ប្លង់ផែនទី។
+{d} of {n} done.	រួច {d} ក្នុងចំណោម {n}។
+The data is loaded: now make the map, step by step.	ទិន្នន័យបានផ្ទុករួច៖ ឥឡូវធ្វើផែនទីម្ដងមួយជំហាន។
+Open 6 Symbols	បើក ៦ និមិត្តសញ្ញា
+Open 7 Labels	បើក ៧ ស្លាក
+Open 8 Layout	បើក ៨ ប្លង់ផែនទី
+Bars	របារ
+Fields (tap two or more):	វាល (ចុចពីរ ឬច្រើន)៖
+Draw the Charts	គូរតារាង
+Remove the Charts	ដកតារាងចេញ
+Variable 1	អថេរ ១
+Variable 2	អថេរ ២
+Draw Bivariate Colours	គូរពណ៌ពីរអថេរ
+1 dot =	១ ចំណុច =
+Place the Dots	ដាក់ចំណុច
+Dorling circles	រង្វង់ Dorling
+Contiguous	ជាប់គ្នា
+Make the Cartogram	ធ្វើ Cartogram
+Width by	ទំហំតាម
+Draw the Flows	គូរលំហូរ
+Every	រៀងរាល់
+Draw the Lines	គូរខ្សែ
+Contours every {n}	ខ្សែរយៈកម្ពស់រៀងរាល់ {n}
+Latitude and Longitude	រយៈទទឹង និងរយៈបណ្ដោយ
+UTM Grid	ក្រឡា UTM
+Topographic Symbols	និមិត្តសញ្ញាទីសណ្ឋាន
+Done: look at the map.	រួចរាល់៖ មើលផែនទី។
+Roads, water and villages on the map	ផ្លូវ ទឹក និងភូមិលើផែនទី
+A layer labelled	ស្រទាប់មួយមានស្លាក
+A layout with its parts	ប្លង់ផែនទីមានធាតុរបស់វា
+Graduated colours of DENSITY	ពណ៌តាមកម្រិតនៃ DENSITY
+4 to 7 classes	៤ ដល់ ៧ ថ្នាក់
+Graduated colours of T_LIT15	ពណ៌តាមកម្រិតនៃ T_LIT15
+The Standard deviation method	វិធីគម្លាតស្តង់ដា
+Unique values of the district	តម្លៃតែមួយនៃស្រុក
+Proportional circles of TOTPOP	រង្វង់សមាមាត្រនៃ TOTPOP
+A layer of dots	ស្រទាប់ចំណុច
+The rate in colours	អត្រាជាពណ៌
+The counts in circles	ចំនួនជារង្វង់
+Pie charts of two fields or more	តារាងនំពីរវាល ឬច្រើន
+Bar charts of two fields or more	តារាងរបារពីរវាល ឬច្រើន
+A bivariate colour grid	ក្រឡាពណ៌ពីរអថេរ
+The circles in graduated colours	រង្វង់ជាពណ៌តាមកម្រិត
+A cartogram	Cartogram មួយ
+The cartogram in graduated colours	Cartogram ជាពណ៌តាមកម្រិត
+A density raster	រ៉ាស្ទ័រដង់ស៊ីតេ
+An interpolated surface	ផ្ទៃអន្តរប៉ូល
+Isolines	អ៊ីសូលីន
+Contours	ខ្សែរយៈកម្ពស់
+Roads and water on the map	ផ្លូវ និងទឹកលើផែនទី
+A grid	ក្រឡា
+A graticule or grid	ខ្សែរយៈទទឹង-បណ្ដោយ ឬក្រឡា
+Flow lines	ខ្សែលំហូរ
+Service areas	តំបន់សេវា
