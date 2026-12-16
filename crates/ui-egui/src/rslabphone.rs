@@ -1030,7 +1030,7 @@ fn apps_step(app: &mut RustGisApp, ui: &mut Ui) {
     let Some(layer) = crate::rsapps::made_by(app, job) else { return };
     ui.add_space(4.0);
     ui.label(RichText::new(&layer).size(12.5).strong());
-    let key = egui::Id::new(("phone_app_areas", layer.clone()));
+    let key = egui::Id::unique(("phone_app_areas", layer.clone()));
     let rows: Vec<(String, f64)> = match ui.data(|d| d.get_temp::<Vec<(String, f64)>>(key)) {
         Some(r) => r,
         None => {
