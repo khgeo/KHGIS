@@ -234,7 +234,7 @@ Backscatter in dB: C-band VV, VH (Sentinel-1), L-band HH, HV (ALOS-2 PALSAR, NIS
 Band	ប៊ែន
 Band Combination	បន្សំប៉ុង
 Band {n}	ប៉ុង {n}
-Bands	ប៉ុង
+Bands	ប៊ែន
 Bands are read by name: Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar for a time series	បណ្ដុំរលកអានតាមឈ្មោះ៖ Blue, Red, B04, VV dB; dry1_Red, NDVI_2025-03, VH_Mar សម្រាប់ស៊េរីពេលវេលា
 Banner	បដា
 Bar	របារ
@@ -3350,7 +3350,6 @@ Other	ផ្សេងៗ
 Overall accuracy {oa}%, kappa {kappa} ({clf}, Google Earth Engine)	ភាពត្រឹមត្រូវរួម {oa}%, kappa {kappa} ({clf}, Google Earth Engine)
 Point {i} ({use})	ចំណុច {i} ({use})
 Producer's	ត្រឹមត្រូវ (អ្នកផលិត)
-Radar	រ៉ាដា
 Red edge (Sentinel-2)	Red edge (Sentinel-2)
 Reference year (WorldCover)	ឆ្នាំយោង (WorldCover)
 Run Automated LULC	ដំណើរការ LULC ស្វ័យប្រវត្តិ
@@ -4379,3 +4378,6 @@ Evergreen forest	ព្រៃស្រោងស្រស់
 Deciduous forest	ព្រៃរបោះស្លឹក
 Grassland or shrub	វាលស្មៅ ឬគុម្ពោត
 No curve matches well (best {b}): a mixed polygon (a road, field edges, trees), or a land cover with no curve yet.	គ្មានខ្សែកោងណាត្រូវគ្នាល្អទេ (ល្អបំផុត {b})៖ ពហុកោណចម្រុះ (ផ្លូវ គែមស្រែ ដើមឈើ) ឬគម្របដីដែលមិនទាន់មានខ្សែកោង។
+Weights	ទម្ងន់
+How much each group counts in the match (0 leaves it out). Within a group, each value counts by how steady it is in the curve's class.	ក្រុមនីមួយៗមានទម្ងន់ប៉ុណ្ណាក្នុងការផ្ទៀង (០ មិនយក)។ ក្នុងក្រុមមួយ តម្លៃនីមួយៗរាប់តាមភាពនឹងនរបស់វាក្នុងថ្នាក់នៃខ្សែកោង។
+Radar	រ៉ាដា

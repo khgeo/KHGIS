@@ -63,12 +63,19 @@ impl Target {
     }
 }
 
-/// A user's own reference curve: a class's monthly NDVI and VH (January first), from a training
-/// polygon.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+/// A user's own reference curve: a class's monthly mean and spread of each value (`FEATURES`;
+/// January first), from a pixel or a training polygon. Curves kept before the spreads were (NDVI
+/// and VH only) are read too.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Curve {
     pub class: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mean: Vec<Vec<Option<f64>>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sd: Vec<Vec<Option<f64>>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ndvi: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vh: Vec<Option<f64>>,
 }
 
@@ -113,6 +120,8 @@ pub struct Signal {
     pub target: Option<Target>,
     pub series: Vec<Obs>,
     pub library: Vec<Curve>,
+    /// The weights of the indices, the radar and the bands in matching; `None` until set.
+    pub weights: Option<[f64; 3]>,
     pub checks: Vec<CheckRow>,
     run: u64,
     /// The searches under way (radar or not), their box, and the dates found.
@@ -142,6 +151,9 @@ impl Signal {
         let y = end.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(2025);
         // The agricultural year that ended by then.
         if self.start_month() > 1 { y - 1 } else { y }
+    }
+    fn weights(&self) -> [f64; 3] {
+        self.weights.unwrap_or(WEIGHTS)
     }
     fn start_month(&self) -> u32 {
         if (1..=12).contains(&self.from_month) { self.from_month } else { 5 }
@@ -529,6 +541,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
     // Checked polygons whose reads are all in.
     let library = app.ui.rslab.signal.library.clone();
     let month = app.ui.rslab.signal.start_month() as usize;
+    let weights = app.ui.rslab.signal.weights();
     let s = &mut app.ui.rslab.signal;
     for k in 0..s.checks.len() {
         if s.checks[k].stage != 1 || s.queue.iter().any(|r| r.who == k) || s.running.iter().any(|r| r.0.who == k) {
@@ -536,7 +549,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         }
         let row = &mut s.checks[k];
         row.stage = 2;
-        let list = matches(&row.series, &library, month);
+        let list = matches(&row.series, &library, month, &weights);
         if let Some(best) = list.first() {
             row.best = best.name.clone();
             row.best_score = best.score;
@@ -656,112 +669,233 @@ pub(crate) fn group_of(label: &str) -> Option<&'static str> {
     })
 }
 
-/// A curve the series was matched with, and how well (0 to 1).
+/// The values matched, month by month: the six bands, three indices, and the radar's VV, VH and
+/// their ratio (VH − VV, in dB).
+pub(crate) const FEATURES: [&str; 12] = ["Blue", "Green", "Red", "NIR", "SWIR1", "SWIR2", "NDVI", "LSWI", "MNDWI", "VV", "VH", "VH/VV"];
+const F_NDVI: usize = 6;
+const F_VH: usize = 10;
+/// The groups the values fall in (indices, radar, bands): each group's vote is shared by its
+/// members, so the bands and the indices made of them are not counted twice.
+pub(crate) const GROUPS: [&str; 3] = ["Indices", "Radar", "Bands"];
+const WEIGHTS: [f64; 3] = [1.0, 1.0, 0.5];
+fn group(f: usize) -> usize {
+    match f {
+        0..=5 => 2,
+        6..=8 => 0,
+        _ => 1,
+    }
+}
+/// The least spread a value is given (reflectance, index, decibels), so a steady value can't make
+/// a small difference count without bound.
+const FLOOR: [f64; 3] = [0.05, 1.0, 0.02];
+
+/// A value's twelve months (January first).
+type Months = [Option<f64>; 12];
+
+/// A year's monthly mean and spread of each of `FEATURES`.
 #[derive(Clone, Debug)]
-pub struct Match {
-    pub name: String,
-    pub group: String,
-    pub score: f64,
-    pub ndvi: [f64; 12],
-    pub vh: [Option<f64>; 12],
-    pub own_curve: bool,
+pub struct Profile {
+    pub mean: Vec<Months>,
+    pub sd: Vec<Months>,
 }
 
-/// The series' monthly mean of value `k` (January first), the months with none filled in between
-/// those around them (the year wrapping); `None` with fewer than three months.
-fn monthly(series: &[Obs], radar: bool, k: usize) -> Option<[f64; 12]> {
-    let mut sum = [0.0; 12];
-    let mut n = [0usize; 12];
-    for o in series.iter().filter(|o| o.radar == radar) {
-        if let (Some(m), Some(v)) = (month_of(&o.date), o.mean.get(k)) {
-            sum[m - 1] += v;
-            n[m - 1] += 1;
-        }
+impl Profile {
+    fn empty() -> Profile {
+        Profile { mean: vec![[None; 12]; FEATURES.len()], sd: vec![[None; 12]; FEATURES.len()] }
     }
-    let have: Vec<usize> = (0..12).filter(|m| n[*m] > 0).collect();
+}
+
+/// Fills the months with none between those around them (the year wrapping); empties a value
+/// seen in fewer than three months.
+fn fill(m: &mut Months) {
+    let have: Vec<usize> = (0..12).filter(|k| m[*k].is_some()).collect();
     if have.len() < 3 {
-        return None;
+        *m = [None; 12];
+        return;
     }
-    let mut out = [0.0; 12];
-    for m in 0..12 {
-        if n[m] > 0 {
-            out[m] = sum[m] / n[m] as f64;
+    let known = *m;
+    for k in 0..12 {
+        if known[k].is_some() {
             continue;
         }
-        let prev = (1..12).map(|d| (m + 12 - d) % 12).find(|x| n[*x] > 0).unwrap_or(m);
-        let next = (1..12).map(|d| (m + d) % 12).find(|x| n[*x] > 0).unwrap_or(m);
-        let (dp, dn) = ((m + 12 - prev) % 12, (next + 12 - m) % 12);
-        let (vp, vn) = (sum[prev] / n[prev].max(1) as f64, sum[next] / n[next].max(1) as f64);
-        out[m] = if dp + dn == 0 { vp } else { vp + (vn - vp) * dp as f64 / (dp + dn) as f64 };
+        let prev = (1..12).map(|d| (k + 12 - d) % 12).find(|x| known[*x].is_some()).unwrap_or(k);
+        let next = (1..12).map(|d| (k + d) % 12).find(|x| known[*x].is_some()).unwrap_or(k);
+        let (dp, dn) = ((k + 12 - prev) % 12, (next + 12 - k) % 12);
+        let (vp, vn) = (known[prev].unwrap_or(0.0), known[next].unwrap_or(0.0));
+        m[k] = Some(if dp + dn == 0 { vp } else { vp + (vn - vp) * dp as f64 / (dp + dn) as f64 });
     }
-    Some(out)
 }
 
-/// VH in decibels on NDVI's scale, so both weigh alike.
-fn vh_scaled(db: f64) -> f64 {
-    ((db + 25.0) / 20.0).clamp(-0.2, 1.3)
-}
-
-/// The dynamic-time-warping distance of two monthly curves, read from `start` (0 is January),
-/// each step at most two months off: the mean cost of a step.
-fn dtw(a: &[(f64, Option<f64>)], b: &[(f64, Option<f64>)], start: usize) -> f64 {
-    let n = 12;
-    let at = |s: &[(f64, Option<f64>)], i: usize| s[(start + i) % n];
-    let cost = |i: usize, j: usize| {
-        let (x, y) = (at(a, i), at(b, j));
-        let radar = match (x.1, y.1) {
-            (Some(p), Some(q)) => 0.7 * (vh_scaled(p) - vh_scaled(q)).abs(),
-            _ => 0.0,
+/// The series' monthly profile: each value's mean in each month, and its spread (within the
+/// target, over its pixels, and between the month's dates).
+pub(crate) fn profile(series: &[Obs]) -> Profile {
+    let n_f = FEATURES.len();
+    let (mut sum, mut sq, mut within, mut n) = (vec![[0.0; 12]; n_f], vec![[0.0; 12]; n_f], vec![[0.0; 12]; n_f], vec![[0usize; 12]; n_f]);
+    for o in series {
+        let Some(m) = month_of(&o.date).map(|m| m - 1) else { continue };
+        let get = |k: usize| (o.mean.get(k).copied().unwrap_or(f64::NAN), o.sd.get(k).copied().unwrap_or(0.0));
+        let vals: Vec<(usize, f64, f64)> = if o.radar {
+            let ((vv, svv), (vh, svh)) = (get(0), get(VH));
+            vec![(9, vv, svv), (10, vh, svh), (11, vh - vv, (svv * svv + svh * svh).sqrt())]
+        } else {
+            (0..9).map(|k| (k, get(k).0, get(k).1)).collect()
         };
-        (x.0 - y.0).abs() + radar
+        for (f, v, sd) in vals {
+            if v.is_finite() {
+                sum[f][m] += v;
+                sq[f][m] += v * v;
+                within[f][m] += sd * sd;
+                n[f][m] += 1;
+            }
+        }
+    }
+    let mut p = Profile::empty();
+    for f in 0..n_f {
+        for m in 0..12 {
+            if n[f][m] == 0 {
+                continue;
+            }
+            let k = n[f][m] as f64;
+            let mean = sum[f][m] / k;
+            let between = (sq[f][m] / k - mean * mean).max(0.0);
+            p.mean[f][m] = Some(mean);
+            p.sd[f][m] = Some((within[f][m] / k + between).sqrt());
+        }
+        fill(&mut p.mean[f]);
+        fill(&mut p.sd[f]);
+    }
+    p
+}
+
+/// A built-in curve's profile: its NDVI and VH, with the spread usual within a class.
+fn reference_profile(ndvi: &[f64; 12], vh: &[f64; 12]) -> Profile {
+    let mut p = Profile::empty();
+    for m in 0..12 {
+        p.mean[F_NDVI][m] = Some(ndvi[m]);
+        p.sd[F_NDVI][m] = Some(0.08);
+        p.mean[F_VH][m] = Some(vh[m]);
+        p.sd[F_VH][m] = Some(1.5);
+    }
+    p
+}
+
+/// A curve of the user's as a profile (an old one's NDVI and VH with the usual spread).
+fn curve_profile(c: &Curve) -> Option<Profile> {
+    let months = |v: &Vec<Option<f64>>| -> Option<Months> {
+        if v.len() != 12 {
+            return None;
+        }
+        let mut m = [None; 12];
+        m.copy_from_slice(v);
+        Some(m)
     };
+    if c.mean.len() == FEATURES.len() && c.sd.len() == FEATURES.len() {
+        let mean: Option<Vec<Months>> = c.mean.iter().map(months).collect();
+        let sd: Option<Vec<Months>> = c.sd.iter().map(months).collect();
+        return Some(Profile { mean: mean?, sd: sd? });
+    }
+    if c.ndvi.len() == 12 {
+        let mut p = Profile::empty();
+        for m in 0..12 {
+            p.mean[F_NDVI][m] = c.ndvi.get(m).copied();
+            p.sd[F_NDVI][m] = Some(0.08);
+            p.mean[F_VH][m] = c.vh.get(m).copied().flatten();
+            p.sd[F_VH][m] = p.mean[F_VH][m].map(|_| 1.5);
+        }
+        return Some(p);
+    }
+    None
+}
+
+/// The cost of matching month `i` of `a` with month `j` of `b`: each value's difference in
+/// spreads (both spreads and a floor together), squared and capped at 9 (three spreads), averaged
+/// within its group, the groups then weighted. `None` where they share no value.
+fn step_cost(a: &Profile, i: usize, b: &Profile, j: usize, w: &[f64; 3]) -> Option<f64> {
+    let (mut num, mut den) = (0.0, 0.0);
+    for (g, wg) in w.iter().enumerate() {
+        if *wg <= 0.0 {
+            continue;
+        }
+        let (mut c, mut k) = (0.0, 0usize);
+        for f in (0..FEATURES.len()).filter(|f| group(*f) == g) {
+            if let (Some(x), Some(mu)) = (a.mean[f][i], b.mean[f][j]) {
+                let (sa, sb) = (a.sd[f][i].unwrap_or(0.0), b.sd[f][j].unwrap_or(0.0));
+                let s = (sa * sa + sb * sb + FLOOR[g] * FLOOR[g]).sqrt();
+                let z = (x - mu) / s;
+                c += (z * z).min(9.0);
+                k += 1;
+            }
+        }
+        if k > 0 {
+            num += wg * c / k as f64;
+            den += wg;
+        }
+    }
+    (den > 0.0).then(|| num / den)
+}
+
+/// The dynamic-time-warping distance of two profiles, read from `start` (0 is January), each step
+/// at most two months off: the mean cost of a step; `None` where they share no value.
+fn dtw(a: &Profile, b: &Profile, start: usize, w: &[f64; 3]) -> Option<f64> {
+    let n = 12;
+    step_cost(a, start, b, start, w)?;
     let mut d = vec![vec![f64::INFINITY; n + 1]; n + 1];
     d[0][0] = 0.0;
     for i in 1..=n {
         for j in i.saturating_sub(2).max(1)..=(i + 2).min(n) {
             let best = d[i - 1][j - 1].min(d[i - 1][j]).min(d[i][j - 1]);
-            d[i][j] = cost(i - 1, j - 1) + best;
+            let c = step_cost(a, (start + i - 1) % n, b, (start + j - 1) % n, w).unwrap_or(0.0);
+            d[i][j] = c + best;
         }
     }
-    d[n][n] / n as f64
+    Some(d[n][n] / n as f64)
 }
 
-/// The series matched with the reference curves and the user's: best first.
-pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize) -> Vec<Match> {
-    let Some(ndvi) = monthly(series, false, NDVI) else { return Vec::new() };
-    let vh = monthly(series, true, VH);
-    let mine: Vec<(f64, Option<f64>)> = (0..12).map(|m| (ndvi[m], vh.map(|v| v[m]))).collect();
+/// A distance as a score from 0 to 1: values a spread apart on average score about 0.6, two
+/// spreads apart about 0.14.
+fn score_of(d: f64) -> f64 {
+    (-d / 2.0).exp()
+}
+
+/// A curve the series was matched with: how well (0 to 1), and how well by each group (`None`
+/// where the curve has none of its values).
+#[derive(Clone, Debug)]
+pub struct Match {
+    pub name: String,
+    pub group: String,
+    pub score: f64,
+    pub groups: [Option<f64>; 3],
+    pub profile: Profile,
+    pub own_curve: bool,
+}
+
+/// The series matched with the reference curves and the user's, by `weights` (indices, radar,
+/// bands): best first.
+pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize, weights: &[f64; 3]) -> Vec<Match> {
+    let mine = profile(series);
+    if mine.mean[F_NDVI].iter().all(Option::is_none) && mine.mean[F_VH].iter().all(Option::is_none) {
+        return Vec::new();
+    }
     let start = start_month.saturating_sub(1) % 12;
-    // A mean step 0.12 off scores about 0.37; one 0.05 off, about 0.66.
-    let score = |d: f64| (-d / 0.12).exp();
+    let one = |g: usize| {
+        let mut w = [0.0; 3];
+        w[g] = 1.0;
+        w
+    };
+    let judge = |name: String, group: String, p: Profile, own_curve: bool| -> Option<Match> {
+        let score = score_of(dtw(&mine, &p, start, weights)?);
+        let groups = [0, 1, 2].map(|g| dtw(&mine, &p, start, &one(g)).map(score_of));
+        Some(Match { name, group, score, groups, profile: p, own_curve })
+    };
     let mut out: Vec<Match> = REFERENCES
         .iter()
-        .map(|(name, group, n, v)| {
-            let r: Vec<(f64, Option<f64>)> = (0..12).map(|m| (n[m], Some(v[m]))).collect();
-            Match {
-                name: tl!(name).to_string(),
-                group: (*group).to_string(),
-                score: score(dtw(&mine, &r, start)),
-                ndvi: *n,
-                vh: (*v).map(Some),
-                own_curve: false,
-            }
-        })
+        .filter_map(|(name, g, n, v)| judge(tl!(name).to_string(), (*g).to_string(), reference_profile(n, v), false))
         .collect();
-    for c in library.iter().filter(|c| c.ndvi.len() == 12 && c.vh.len() == 12) {
-        let r: Vec<(f64, Option<f64>)> = (0..12).map(|m| (c.ndvi[m], c.vh[m])).collect();
-        let mut ndvi = [0.0; 12];
-        ndvi.copy_from_slice(&c.ndvi);
-        let mut vh = [None; 12];
-        vh.copy_from_slice(&c.vh);
-        out.push(Match {
-            name: crate::i18n::fmt("{class} (yours)", &[("class", &c.class)]),
-            group: group_of(&c.class).map_or_else(|| c.class.to_lowercase(), str::to_string),
-            score: score(dtw(&mine, &r, start)),
-            ndvi,
-            vh,
-            own_curve: true,
-        });
+    for c in library {
+        if let Some(p) = curve_profile(c) {
+            let g = group_of(&c.class).map_or_else(|| c.class.to_lowercase(), str::to_string);
+            out.extend(judge(crate::i18n::fmt("{class} (yours)", &[("class", &c.class)]), g, p, true));
+        }
     }
     out.sort_by(|a, b| b.score.total_cmp(&a.score));
     // A name once, at its best (the user's curves of one class).
@@ -798,19 +932,27 @@ pub(crate) fn flood_then_growth(series: &[Obs]) -> Option<(String, String, f64)>
     })
 }
 
-/// The panel's series as a curve of the user's, under `class`.
+/// The panel's series as a curve of the user's, under `class`: every value's monthly mean and
+/// spread.
 fn keep_curve(app: &mut RustGisApp, class: &str) {
     let s = &mut app.ui.rslab.signal;
-    let Some(ndvi) = monthly(&s.series, false, NDVI) else { return };
-    let vh = monthly(&s.series, true, VH);
-    s.library.push(Curve { class: class.to_string(), ndvi: ndvi.to_vec(), vh: (0..12).map(|m| vh.map(|v| v[m])).collect() });
+    let p = profile(&s.series);
+    if p.mean.iter().all(|m| m.iter().all(Option::is_none)) {
+        return;
+    }
+    s.library.push(Curve {
+        class: class.to_string(),
+        mean: p.mean.iter().map(|m| m.to_vec()).collect(),
+        sd: p.sd.iter().map(|m| m.to_vec()).collect(),
+        ..Curve::default()
+    });
     if s.library.len() > 60 {
         s.library.remove(0);
     }
 }
 
 pub(crate) fn saved(s: &Signal) -> Value {
-    json!({"year": s.year, "fromMonth": s.from_month, "bands": s.bands, "noFollow": s.no_follow, "library": s.library})
+    json!({"year": s.year, "fromMonth": s.from_month, "bands": s.bands, "noFollow": s.no_follow, "library": s.library, "weights": s.weights})
 }
 
 pub(crate) fn restored(s: &mut Signal, v: &Value) {
@@ -821,6 +963,7 @@ pub(crate) fn restored(s: &mut Signal, v: &Value) {
     if let Ok(l) = serde_json::from_value::<Vec<Curve>>(v["library"].clone()) {
         s.library = l;
     }
+    s.weights = serde_json::from_value::<[f64; 3]>(v["weights"].clone()).ok().map(|w| w.map(|x| x.clamp(0.0, 3.0)));
 }
 
 // ------------------------------------------------------------------------------------ the panel
@@ -988,7 +1131,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let series = s.series.clone();
     let bands = s.bands;
     let month = s.start_month() as usize;
-    let best = matches(&series, &s.library, month).into_iter().next();
+    let best = matches(&series, &s.library, month, &s.weights()).into_iter().next();
     let id = egui::Id::unique("lee_signal_hidden");
     let mut hidden: Vec<bool> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let lines = lines(bands);
@@ -1039,9 +1182,11 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     if let Some(m) = best.as_ref().filter(|_| !bands) {
         let mid = |k: usize| plot.left() + plot.width() * (k as f32 + 0.5) / 12.0;
         let at = |k: usize| (month - 1 + k) % 12;
-        let n: Vec<egui::Pos2> = (0..12).map(|k| egui::pos2(mid(k), y(m.ndvi[at(k)]))).collect();
-        p.add(egui::Shape::dashed_line(&n, egui::Stroke::new(1.2, lines[0].3.gamma_multiply(0.55)), 5.0, 4.0));
-        let v: Vec<egui::Pos2> = (0..12).filter_map(|k| Some(egui::pos2(mid(k), yr(m.vh[at(k)]?)))).collect();
+        let n: Vec<egui::Pos2> = (0..12).filter_map(|k| Some(egui::pos2(mid(k), y(m.profile.mean[F_NDVI][at(k)]?)))).collect();
+        if n.len() > 1 {
+            p.add(egui::Shape::dashed_line(&n, egui::Stroke::new(1.2, lines[0].3.gamma_multiply(0.55)), 5.0, 4.0));
+        }
+        let v: Vec<egui::Pos2> = (0..12).filter_map(|k| Some(egui::pos2(mid(k), yr(m.profile.mean[F_VH][at(k)]?)))).collect();
         if v.len() > 1 {
             p.add(egui::Shape::dashed_line(&v, egui::Stroke::new(1.2, lines[4].3.gamma_multiply(0.55)), 5.0, 4.0));
         }
@@ -1125,12 +1270,29 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let s = &app.ui.rslab.signal;
     let Some(target) = s.target.clone() else { return };
     let series = s.series.clone();
-    let list = matches(&series, &s.library, s.start_month() as usize);
+    let list = matches(&series, &s.library, s.start_month() as usize, &s.weights());
     if list.is_empty() {
         let text = if s.busy() { tl!("Reading the dates…") } else { tl!("Too few clear dates to match: try another year.") };
         ui.label(egui::RichText::new(text).color(t.text_dim));
         return;
     }
+    // How much the indices, the radar and the bands each count.
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(egui::RichText::new(tl!("Weights")).small()).on_hover_text(tl!(
+            "How much each group counts in the match (0 leaves it out). Within a group, each value counts by how steady it is in the curve's class."
+        ));
+        let sig = &mut app.ui.rslab.signal;
+        let mut w = sig.weights();
+        let mut changed = false;
+        for (k, g) in GROUPS.iter().enumerate() {
+            ui.label(egui::RichText::new(tl!(g)).small());
+            changed |= ui.add(egui::DragValue::new(&mut w[k]).range(0.0..=3.0).speed(0.05).fixed_decimals(1)).changed();
+        }
+        if changed {
+            sig.weights = Some(w);
+        }
+    });
     ui.label(egui::RichText::new(tl!("Looks like")).strong());
     for m in list.iter().take(4) {
         ui.horizontal(|ui| {
@@ -1148,6 +1310,14 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             let mark = if m.own_curve { "★ " } else { "" };
             ui.label(egui::RichText::new(format!("{:.2}  {mark}{}", m.score, m.name)).small());
         });
+        // Each group's own score: which agree and which don't.
+        let parts: Vec<String> = GROUPS.iter().zip(m.groups).filter_map(|(g, v)| Some(format!("{} {:.2}", tl!(g), v?))).collect();
+        if !parts.is_empty() {
+            ui.horizontal(|ui| {
+                ui.add_space(66.0);
+                ui.label(egui::RichText::new(parts.join("   ")).small().color(t.text_dim));
+            });
+        }
     }
     // The label against the best match: only when something matches at all.
     let best = &list[0];
@@ -1354,7 +1524,7 @@ mod tests {
             series.push(obs(&date, false, r.2[m], lswi, 0.0));
             series.push(obs(&date, true, 0.0, 0.0, r.3[m]));
         }
-        let list = matches(&series, &[], 5);
+        let list = matches(&series, &[], 5, &WEIGHTS);
         assert_eq!(list[0].group, "rice", "{:?}", list.iter().map(|m| (&m.name, m.score)).collect::<Vec<_>>());
         assert!(list[0].score > 0.9);
         let forest = list.iter().find(|m| m.group == "forest").map_or(1.0, |m| m.score);
@@ -1366,7 +1536,49 @@ mod tests {
     fn a_rice_year_planted_a_month_late_still_matches_rice() {
         let r = REFERENCES[0];
         let series: Vec<Obs> = (0..12).map(|m| obs(&format!("2025-{:02}-15", m + 1), false, r.2[(m + 11) % 12], 0.0, 0.0)).collect();
-        assert_eq!(matches(&series, &[], 5)[0].group, "rice");
+        assert_eq!(matches(&series, &[], 5, &WEIGHTS)[0].group, "rice");
+    }
+
+    #[test]
+    fn weights_and_old_curves() {
+        let r = REFERENCES[0];
+        let rice: Vec<Obs> = (0..12)
+            .flat_map(|m| {
+                let date = format!("2025-{:02}-15", m + 1);
+                [obs(&date, false, r.2[m], 0.0, 0.0), obs(&date, true, 0.0, 0.0, -12.0)]
+            })
+            .collect();
+        // Radar unlike rice's (no flooding dip): with the radar left out, NDVI alone matches.
+        let all = matches(&rice, &[], 5, &WEIGHTS);
+        let optical = matches(&rice, &[], 5, &[1.0, 0.0, 0.5]);
+        let score = |l: &[Match]| l.iter().find(|m| m.name == "Rain-fed rice (wet season)").map_or(0.0, |m| m.score);
+        assert!(score(&optical) > 0.9, "{}", score(&optical));
+        assert!(score(&all) < score(&optical));
+        // A curve kept before the spreads (NDVI and VH only) still matches.
+        let old = Curve { class: "Paddy".into(), ndvi: r.2.to_vec(), vh: r.3.map(Some).to_vec(), ..Curve::default() };
+        let list = matches(&rice, &[old], 5, &[1.0, 0.0, 0.5]);
+        assert!(list.iter().any(|m| m.own_curve && m.score > 0.9));
+    }
+
+    #[test]
+    fn a_kept_curve_matches_its_own_year_best() {
+        let series: Vec<Obs> = (0..12)
+            .flat_map(|m| {
+                let date = format!("2025-{:02}-15", m + 1);
+                let n = 0.3 + 0.03 * m as f64;
+                [obs(&date, false, n, 0.1, 0.0), obs(&date, true, 0.0, 0.0, -16.0 + 0.2 * m as f64)]
+            })
+            .collect();
+        let p = profile(&series);
+        let mine = Curve {
+            class: "Odd crop".into(),
+            mean: p.mean.iter().map(|m| m.to_vec()).collect(),
+            sd: p.sd.iter().map(|m| m.to_vec()).collect(),
+            ..Curve::default()
+        };
+        let list = matches(&series, &[mine], 5, &WEIGHTS);
+        assert!(list[0].own_curve, "{:?}", list.iter().map(|m| (&m.name, m.score)).collect::<Vec<_>>());
+        assert!(list[0].groups.iter().all(|g| g.is_some_and(|v| v > 0.99)));
     }
 
     #[test]
