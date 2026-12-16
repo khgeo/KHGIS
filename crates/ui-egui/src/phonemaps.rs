@@ -10,7 +10,7 @@ use egui::{RichText, Ui};
 use serde_json::{Value, json};
 
 use crate::RustGisApp;
-use crate::phonelabs::{big, chips, heading, note};
+use crate::phonelabs::{chips, heading, note};
 
 /// How long built-in data still downloading in the browser is waited for, in seconds.
 const WAIT: f64 = 120.0;
