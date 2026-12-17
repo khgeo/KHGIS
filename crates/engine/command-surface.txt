@@ -448,6 +448,7 @@ motion.key t? index? lon? lat? scale? bearing? pitch? ease? fromView? remove?
 motion.layer layer t? opacity? ease? remove? reveal?
 motion.media path? kind? index? remove? start? end? x? y? width? volume?
 motion.settings duration? fps? width? height?
+motion.template template layer? look? labelField? valueField? title? pace? frame?
 motion.title index? text? sub? start? end? place? size? remove?
 nationalMap.add service name?
 nationalMap.services

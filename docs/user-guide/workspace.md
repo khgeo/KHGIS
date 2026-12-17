@@ -698,13 +698,23 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
       also adds a **video clip** or a **voice over or music**: the preview shows where a video plays,
       and ffmpeg lays the clips and mixes the sounds into the MP4 (a GIF or PNG frames leave them
       out, and say so).
+    - **✨ Templates** (the first section on the right) make a whole video from the map's data in
+      one go: **Spotlight a place**, **Tour of places**, **Journey A → B → C** (arcs from stop to
+      stop, in feature order or a number field's), **Connections from a hub**, **Top 10 countdown**
+      (by a number field), **Follow a route**, **Layer by layer story**, **3D terrain flyover**
+      (turning on world elevation tiles if the map has no terrain) and **Growing network**. Each
+      comes in eight looks (Classic, Neon night, Documentary, Travel vlog, News report, Nature,
+      Ocean, Royal gold), a slow, normal or fast pace, and a 16:9, 9:16 (Reels, TikTok) or 1:1
+      frame. A template replaces the camera, titles, pins and routes (pictures, videos and sounds
+      stay), plays at once, and everything it makes can be edited on the timeline
+      (`motion.template`).
     - **Delete** (the key, **🗑** on the timeline, or **Delete** in a keyframe's or bar's right-click
       menu or its properties) removes what is picked.
     - **Render**: on the desktop an MP4 video (with ffmpeg installed), an animated GIF or a zip of
       PNG frames (to edit in After Effects or Premiere), drawn on its own thread with progress and
       Cancel. In the browser an animated GIF (up to 960 pixels wide) or PNG frames, drawn frame by
       frame, each waiting for its imagery tiles. The commands are `motion.settings`, `motion.key`,
-      `motion.layer`, `motion.title`, `motion.element` (pins, routes, pictures), `motion.media` (video and sound files), `motion.generate`, `motion.clear` and `map.exportMotion`.
+      `motion.layer`, `motion.title`, `motion.element` (pins, routes, pictures), `motion.media` (video and sound files), `motion.generate`, `motion.template`, `motion.clear` and `map.exportMotion`.
 - **Time Slider** (View › Time) shows data through time, in a timeline docked under the map.
 
     <figure markdown="span">

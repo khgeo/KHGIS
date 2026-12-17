@@ -47,6 +47,7 @@ pub mod layer_copy;
 pub mod layout;
 pub mod library;
 pub mod motion;
+pub mod motion_templates;
 pub mod navigate;
 pub mod nldi;
 pub mod notebook;

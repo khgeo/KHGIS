@@ -287,6 +287,10 @@ pub struct Mover {
     /// Goes the line's way backwards.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reverse: bool,
+    /// Its own way (longitude, latitude), in place of a layer's line (a template's arc between
+    /// two places).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<(f64, f64)>,
 }
 
 fn yes() -> bool {
@@ -475,6 +479,8 @@ impl Motion {
         self.pins.truncate(MOST_KEYS);
         for m in &mut self.movers {
             span(&mut m.start, &mut m.end);
+            m.path.retain(|(x, y)| x.is_finite() && y.is_finite());
+            m.path.truncate(20_000);
         }
         self.movers.truncate(MOST_KEYS);
         // A picture too large is dropped, as is one past the count.
@@ -905,7 +911,12 @@ impl Motion {
             if t < m.start {
                 continue;
             }
-            let Some(line) = route(&m.layer) else { continue };
+            let line = if m.path.is_empty() {
+                let Some(line) = route(&m.layer) else { continue };
+                line
+            } else {
+                m.path.iter().map(|(x, y)| Coord::new(*x, *y)).collect()
+            };
             let mut pts: Vec<(f64, f64)> = line.iter().filter_map(|c| to_px(c.x, c.y)).collect();
             if m.reverse {
                 pts.reverse();
@@ -1125,6 +1136,127 @@ impl Motion {
     }
 }
 
+/// A curved way from `a` to `b` (longitude, latitude), bowed to the side by `bow` of its length,
+/// as a flight's arc is drawn: `n` points.
+pub fn arc(a: (f64, f64), b: (f64, f64), bow: f64, n: usize) -> Vec<(f64, f64)> {
+    let k = ((a.1 + b.1) / 2.0).to_radians().cos().abs().max(0.2);
+    let (dx, dy) = ((b.0 - a.0) * k, b.1 - a.1);
+    let mid = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+    // The control point to the left of the way, its sideways step scaled back to longitude.
+    let ctrl = (mid.0 - dy * bow / k, mid.1 + dx * bow);
+    let n = n.max(2);
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / (n - 1) as f64;
+            let u = 1.0 - t;
+            (u * u * a.0 + 2.0 * u * t * ctrl.0 + t * t * b.0, u * u * a.1 + 2.0 * u * t * ctrl.1 + t * t * b.1)
+        })
+        .collect()
+}
+
+/// A look for a template: its colours, how places and titles show and what travels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub pin: [u8; 3],
+    pub route: [u8; 3],
+    pub pin_style: PinStyle,
+    pub title: Place,
+    pub icon: Icon,
+    /// The tilt the camera keeps, in degrees.
+    pub pitch: f64,
+}
+
+/// The looks the templates come in.
+pub const LOOKS: [Look; 8] = [
+    Look {
+        code: "classic",
+        name: "Classic",
+        pin: [229, 57, 53],
+        route: [255, 196, 0],
+        pin_style: PinStyle::Drop,
+        title: Place::LowerLeft,
+        icon: Icon::Plane,
+        pitch: 35.0,
+    },
+    Look {
+        code: "neon",
+        name: "Neon night",
+        pin: [0, 229, 255],
+        route: [255, 43, 214],
+        pin_style: PinStyle::Pulse,
+        title: Place::Center,
+        icon: Icon::Plane,
+        pitch: 50.0,
+    },
+    Look {
+        code: "documentary",
+        name: "Documentary",
+        pin: [250, 250, 250],
+        route: [250, 250, 250],
+        pin_style: PinStyle::Callout,
+        title: Place::LowerLeft,
+        icon: Icon::Dot,
+        pitch: 25.0,
+    },
+    Look {
+        code: "travel",
+        name: "Travel vlog",
+        pin: [255, 112, 67],
+        route: [255, 213, 79],
+        pin_style: PinStyle::Drop,
+        title: Place::Top,
+        icon: Icon::Plane,
+        pitch: 45.0,
+    },
+    Look {
+        code: "news",
+        name: "News report",
+        pin: [213, 0, 0],
+        route: [255, 255, 255],
+        pin_style: PinStyle::Pulse,
+        title: Place::Top,
+        icon: Icon::Car,
+        pitch: 0.0,
+    },
+    Look {
+        code: "nature",
+        name: "Nature",
+        pin: [67, 160, 71],
+        route: [139, 195, 74],
+        pin_style: PinStyle::Label,
+        title: Place::LowerLeft,
+        icon: Icon::Walker,
+        pitch: 55.0,
+    },
+    Look {
+        code: "ocean",
+        name: "Ocean",
+        pin: [41, 182, 246],
+        route: [77, 208, 225],
+        pin_style: PinStyle::Pulse,
+        title: Place::Center,
+        icon: Icon::Boat,
+        pitch: 40.0,
+    },
+    Look {
+        code: "royal",
+        name: "Royal gold",
+        pin: [255, 193, 7],
+        route: [255, 214, 0],
+        pin_style: PinStyle::Callout,
+        title: Place::Center,
+        icon: Icon::Plane,
+        pitch: 45.0,
+    },
+];
+
+/// The look named `code`, else the classic one.
+pub fn look(code: &str) -> Look {
+    LOOKS.iter().find(|l| l.code == code).copied().unwrap_or(LOOKS[0])
+}
+
 /// The frame guide: the largest `w`:`h` box inside a view `vw` × `vh` with a margin, centred,
 /// as (left, top, width, height) in the view's points.
 pub fn guide(vw: f64, vh: f64, w: u32, h: u32) -> (f64, f64, f64, f64) {
@@ -1226,6 +1358,7 @@ mod tests {
             trail: true,
             color: [255, 200, 0],
             reverse: false,
+            path: Vec::new(),
         });
         m.images.push(Picture {
             name: "logo".into(),

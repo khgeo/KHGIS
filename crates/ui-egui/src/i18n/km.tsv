@@ -4689,7 +4689,7 @@ Zoom	ពង្រីក
 ⟳ Orbit	⟳ ហោះវិលជុំ
 🌍 Zoom in from space	🌍 ពង្រីកចូលពីអវកាស
 📍 Tour its features	📍 ទស្សនាលក្ខណៈរបស់វា
-🛣 Follow the line	🛣 ហោះតាមបន្ទាត់
+🏁 Follow the line	🏁 ហោះតាមបន្ទាត់
 {layer}: opacity	{layer}៖ ភាពស្រអាប់
 {name} rendered ({mb} MB)	{name} បាន Render ({mb} MB)
 {n} frames	{n} ស៊ុម
@@ -4760,3 +4760,46 @@ plays in the MP4	ចាក់ក្នុង MP4
 🚗 Car	🚗 ឡាន
 🚶 Walker	🚶 អ្នកដើរ
 Route	ផ្លូវ
+✨ Templates: a video from your data	✨ គំរូ៖ វីដេអូពីទិន្នន័យរបស់អ្នក
+Spotlight a place	ផ្តោតលើទីតាំងមួយ
+From space down to the place, a pin, a slow turn round it	ពីអវកាសចុះមកទីតាំង ម្ជុលមួយ និងបង្វិលយឺតៗជុំវិញវា
+Tour of places	ទស្សនាទីតាំងនានា
+Fly from place to place of a point layer, a pin and its name at each	ហោះពីទីតាំងមួយទៅមួយនៃស្រទាប់ចំណុច មានម្ជុល និងឈ្មោះនៅនីមួយៗ
+Journey A → B → C	ដំណើរ A → B → C
+A route from the first place to the next and on, drawn as it travels, pins as it arrives	ផ្លូវពីទីតាំងទីមួយទៅបន្ទាប់ និងបន្តទៀត គូរខណៈធ្វើដំណើរ ម្ជុលពេលមកដល់
+Connections from a hub	ការតភ្ជាប់ពីមជ្ឈមណ្ឌល
+Arcs from the first place out to all the others, as a flight map	ធ្នូពីទីតាំងទីមួយទៅទីតាំងផ្សេងទៀតទាំងអស់ ដូចផែនទីជើងហោះហើរ
+Top 10 countdown	រាប់ថយក្រោយ ១០ ខ្ពស់បំផុត
+The places with the largest values of a field, from 10th to 1st	ទីតាំងដែលមានតម្លៃធំបំផុតនៃវាលមួយ ពីទី ១០ ដល់ទី ១
+Follow a route	ធ្វើដំណើរតាមផ្លូវ
+The camera along a line layer, a traveller on it, start and finish	កាមេរ៉ាតាមស្រទាប់បន្ទាត់ អ្នកធ្វើដំណើរលើវា ចំណុចចាប់ផ្តើម និងបញ្ចប់
+Layer by layer story	រឿងរ៉ាវតាមស្រទាប់នីមួយៗ
+Each layer fading or drawing in turn, its name as a title	ស្រទាប់នីមួយៗលេចឡើង ឬគូរម្តងមួយៗ ដោយមានឈ្មោះជាចំណងជើង
+3D terrain flyover	ហោះលើដីបីវិមាត្រ
+A tilted flight and turn over the ground's relief (terrain on)	ការហោះផ្អៀង និងបង្វិលលើទម្រង់ដី (បើកដី 3D)
+Growing network	បណ្តាញកំពុងលូតលាស់
+A line layer (rivers, roads) drawing itself as the camera pulls back	ស្រទាប់បន្ទាត់ (ទន្លេ ផ្លូវ) គូរខ្លួនឯងខណៈកាមេរ៉ាថយក្រោយ
+The view now	ទិដ្ឋភាពបច្ចុប្បន្ន
+Where	កន្លែង
+Add a layer of places (points or areas) first	បន្ថែមស្រទាប់ទីតាំង (ចំណុច ឬតំបន់) ជាមុនសិន
+Line layer	ស្រទាប់បន្ទាត់
+Places from	ទីតាំងពី
+Names from	ឈ្មោះពី
+Ranked by	តម្រៀបតាម
+Stops in order of	ចំណតតាមលំដាប់នៃ
+Neon night	រាត្រីនីអុង
+Documentary	ឯកសារ
+Travel vlog	វ្ល៉ុកធ្វើដំណើរ
+News report	របាយការណ៍ព័ត៌មាន
+Nature	ធម្មជាតិ
+Ocean	មហាសមុទ្រ
+Royal gold	មាសរាជ
+Pace	ល្បឿន
+Slow	យឺត
+Normal	ធម្មតា
+Fast	លឿន
+the layer's or map's name	ឈ្មោះស្រទាប់ ឬផែនទី
+Turns the 3D terrain on (world elevation tiles, ×2) if the map has none.	បើកដី 3D (ក្រឡាកម្ពស់ពិភពលោក ×2) ប្រសិនបើផែនទីមិនទាន់មាន។
+Replaces the camera, titles, pins and routes; your pictures, videos and sounds stay. Everything it makes can be edited on the timeline.	ជំនួសកាមេរ៉ា ចំណងជើង ម្ជុល និងផ្លូវ។ រូបភាព វីដេអូ និងសំឡេងរបស់អ្នកនៅដដែល។ អ្វីៗដែលវាបង្កើតអាចកែលើបន្ទាត់ពេលវេលា។
+Make the video	បង្កើតវីដេអូ
+Made: {s} seconds, {k} camera keyframes, {p} pins, {r} routes. It plays now; edit anything on the timeline.	បានបង្កើត៖ {s} វិនាទី ស៊ុមគន្លឹះកាមេរ៉ា {k} ម្ជុល {p} ផ្លូវ {r}។ វាកំពុងចាក់ កែអ្វីក៏បានលើបន្ទាត់ពេលវេលា។

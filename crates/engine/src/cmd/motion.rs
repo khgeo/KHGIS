@@ -555,6 +555,7 @@ fn element(s: &mut Session, p: &Value) -> CmdResult {
                         trail: true,
                         color: [255, 196, 0],
                         reverse: false,
+                        path: Vec::new(),
                     });
                 }
                 let mv = &mut m.movers[i];
@@ -1055,6 +1056,7 @@ pub fn commands() -> Vec<C> {
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
             .params(r##"{"kind": "pin"|"mover"|"image", "index"?: number (edits that one; none adds one), "remove"?: bool, "start"?, "end"?: seconds, "color"?: "#rrggbb"|[r, g, b], "lon"?, "lat"?: a pin's place (default: the view's middle), "fromView"?: bool (a pin to the view's middle), "text"?, "sub"?: a pin's label, "style"?: "drop"|"pulse"|"callout"|"label" (a pin's look), "layer"?: a line layer (a mover's route), "icon"?: "dot"|"plane"|"car"|"boat"|"walker", "trail"?: bool, "reverse"?: bool, "data"?: base64 PNG or JPEG (a new image, up to 8 MB), "name"?, "x"?, "y"?: an image's middle as shares of the frame, "width"?: a share of the frame's width, "opacity"?: 0..1, "zoom"?: growth over its time (0..1), "at"?: [lon, lat]|"view"|null (an image pinned to a place)}"##),
+        super::motion_templates::command(),
         C::new("motion.media", "Video or Sound", "View › Motion Studio", media)
             .roles(&[])
             .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))

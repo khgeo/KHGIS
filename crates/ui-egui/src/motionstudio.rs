@@ -107,6 +107,15 @@ pub struct MotionState {
     textures: Vec<(String, egui::TextureHandle, f64)>,
     /// A picture being chosen in the browser.
     picking: Option<crate::Slot<Result<String, String>>>,
+    /// The template chosen and its options.
+    pub template: String,
+    pub t_layer: String,
+    pub t_label: String,
+    pub t_value: String,
+    pub t_title: String,
+    pub look: String,
+    pub pace: String,
+    pub frame: String,
 }
 
 impl MotionState {
@@ -1213,12 +1222,226 @@ pub fn properties(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
         return;
     }
     egui::ScrollArea::vertical().id_salt("motion_props").show(ui, |ui| {
+        templates(app, ui, tk);
         composition(app, ui);
         picked(app, ui, tk);
         moves(app, ui, tk);
         titles(app, ui);
         render_ui(app, ui, tk);
     });
+}
+
+/// What kind of layer a template is made from: 0 none needed, 1 places (points or polygons), 2 a
+/// line, 3 optional (an area to fit).
+fn template_takes(code: &str) -> u8 {
+    match code {
+        "tour" | "journey" | "hub" | "ranking" => 1,
+        "route" | "network" => 2,
+        _ => 3,
+    }
+}
+
+fn template_icon(code: &str) -> &'static str {
+    match code {
+        "spotlight" => "🎯",
+        "tour" => "📍",
+        "journey" => "✈",
+        "hub" => "🕸",
+        "ranking" => "🏆",
+        "route" => "🏁",
+        "layers" => "📚",
+        "flyover3d" => "🗻",
+        "network" => "🌊",
+        _ => "🎬",
+    }
+}
+
+/// Templates: a whole video made from the map's data, in a look.
+fn templates(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
+    let empty = motion_of(app).camera.is_empty() && motion_of(app).pins.is_empty();
+    egui::CollapsingHeader::new(egui::RichText::new(tl!("✨ Templates: a video from your data")).strong())
+        .id_salt("motion_templates")
+        .default_open(empty)
+        .show(ui, |ui| {
+            let st = &mut app.ws.motion;
+            if st.template.is_empty() {
+                st.template = "tour".into();
+            }
+            if st.look.is_empty() {
+                st.look = "classic".into();
+            }
+            // The templates as cards, one a row.
+            let w = ui.available_width().max(160.0);
+            ui.spacing_mut().item_spacing.y = 4.0;
+            {
+                for (code, name, what) in rustgis_engine::cmd::motion_templates::TEMPLATES.iter() {
+                    let on = app.ws.motion.template == *code;
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, 44.0), Sense::click());
+                    let painter = ui.painter().with_clip_rect(rect);
+                    let fill = if on { tk.accent.gamma_multiply(0.35) } else { tk.input };
+                    painter.rect_filled(rect, CornerRadius::same(6), fill);
+                    if on {
+                        painter.rect_stroke(rect, CornerRadius::same(6), Stroke::new(1.5, tk.accent), egui::StrokeKind::Inside);
+                    }
+                    painter.text(rect.left_center() + vec2(11.0, 0.0), egui::Align2::LEFT_CENTER, template_icon(code), crate::theme::regular(20.0), tk.text);
+                    painter.text(rect.left_top() + vec2(40.0, 6.0), egui::Align2::LEFT_TOP, tl!(name), crate::theme::semibold(12.5), tk.text);
+                    let galley = painter.layout(tl!(what).to_string(), crate::theme::regular(10.0), tk.text_dim, w - 48.0);
+                    painter.galley(rect.left_top() + vec2(40.0, 22.0), galley, tk.text_dim);
+                    if resp.on_hover_text(tl!(what)).clicked() {
+                        app.ws.motion.template = code.to_string();
+                    }
+                }
+            }
+            ui.add_space(4.0);
+            let code = app.ws.motion.template.clone();
+            let takes = template_takes(&code);
+            let layers: Vec<String> = app
+                .session
+                .map()
+                .layers
+                .iter()
+                .filter(|l| !l.is_raster())
+                .filter(|l| {
+                    let line = l.dataset.geometry_type == rustgis_engine::data::GeometryType::Polyline;
+                    match takes {
+                        1 => !line,
+                        2 => line,
+                        _ => true,
+                    }
+                })
+                .map(|l| l.name.clone())
+                .collect();
+            if takes == 3 {
+                let mut opts = vec![tl!("The view now").to_string()];
+                opts.extend(layers.iter().cloned());
+                let mut chosen = if app.ws.motion.t_layer.is_empty() || !layers.contains(&app.ws.motion.t_layer) { opts[0].clone() } else { app.ws.motion.t_layer.clone() };
+                crate::rslab::pick(ui, "motion_t_layer", "Where", &mut chosen, &opts);
+                app.ws.motion.t_layer = if chosen == opts[0] { String::new() } else { chosen };
+            } else if layers.is_empty() {
+                let need = if takes == 2 { tl!("Add a line layer (a route, a road, a river) first") } else { tl!("Add a layer of places (points or areas) first") };
+                ui.colored_label(tk.amber, need);
+            } else {
+                if !layers.contains(&app.ws.motion.t_layer) {
+                    app.ws.motion.t_layer = layers[0].clone();
+                }
+                crate::rslab::pick(ui, "motion_t_layer", if takes == 2 { "Line layer" } else { "Places from" }, &mut app.ws.motion.t_layer, &layers);
+            }
+            let layer = app.ws.motion.t_layer.clone();
+            if takes == 1 && !layer.is_empty() {
+                let fields = crate::rslab::fields(app, &layer);
+                let mut labels = vec![String::new()];
+                labels.extend(fields.iter().cloned());
+                crate::rslab::pick(ui, "motion_t_label", "Names from", &mut app.ws.motion.t_label, &labels);
+                if code == "ranking" || code == "journey" {
+                    let nums: Vec<String> = std::iter::once(String::new())
+                        .chain(app.session.map().layer_by_name(&layer).map(|l| l.dataset.fields.iter().filter(|f| f.ty.is_numeric()).map(|f| f.name.clone()).collect::<Vec<_>>()).unwrap_or_default())
+                        .collect();
+                    let label = if code == "ranking" { "Ranked by" } else { "Stops in order of" };
+                    crate::rslab::pick(ui, "motion_t_value", label, &mut app.ws.motion.t_value, &nums);
+                }
+            }
+            ui.label(egui::RichText::new(tl!("Look")).strong());
+            ui.horizontal_wrapped(|ui| {
+                for lk in rustgis_engine::map::motion::LOOKS {
+                    let on = app.ws.motion.look == lk.code;
+                    let (rect, resp) = ui.allocate_exact_size(vec2(112.0, 26.0), Sense::click());
+                    ui.painter().rect_filled(rect, CornerRadius::same(13), if on { tk.accent.gamma_multiply(0.3) } else { tk.input });
+                    if on {
+                        ui.painter().rect_stroke(rect, CornerRadius::same(13), Stroke::new(1.5, tk.accent), egui::StrokeKind::Inside);
+                    }
+                    let c1 = Color32::from_rgb(lk.pin[0], lk.pin[1], lk.pin[2]);
+                    let c2 = Color32::from_rgb(lk.route[0], lk.route[1], lk.route[2]);
+                    ui.painter().circle_filled(rect.left_center() + vec2(11.0, 0.0), 5.0, c1);
+                    ui.painter().circle_filled(rect.left_center() + vec2(20.0, 0.0), 5.0, c2);
+                    ui.painter().text(rect.left_center() + vec2(29.0, 0.0), egui::Align2::LEFT_CENTER, tl!(lk.name), crate::theme::regular(11.0), tk.text);
+                    if resp.clicked() {
+                        app.ws.motion.look = lk.code.to_string();
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tl!("Pace"));
+                for (code, label) in [("slow", "Slow"), ("normal", "Normal"), ("fast", "Fast")] {
+                    let on = app.ws.motion.pace == code || (app.ws.motion.pace.is_empty() && code == "normal");
+                    if ui.selectable_label(on, tl!(label)).clicked() {
+                        app.ws.motion.pace = code.into();
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tl!("Frame"));
+                for (code, label) in [("landscape", "▭ 16:9"), ("vertical", "▯ 9:16"), ("square", "□ 1:1")] {
+                    let m = motion_of(app);
+                    let now = match (m.width, m.height) {
+                        (w, h) if w > h => "landscape",
+                        (w, h) if w < h => "vertical",
+                        _ => "square",
+                    };
+                    if ui.selectable_label(app.ws.motion.frame == code || (app.ws.motion.frame.is_empty() && now == code), label).clicked() {
+                        app.ws.motion.frame = code.into();
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(tl!("Title"));
+                ui.add(egui::TextEdit::singleline(&mut app.ws.motion.t_title).hint_text(tl!("the layer's or map's name")).desired_width(180.0));
+            });
+            if code == "flyover3d" {
+                ui.label(egui::RichText::new(tl!("Turns the 3D terrain on (world elevation tiles, ×2) if the map has none.")).small().color(tk.text_dim));
+            }
+            ui.label(egui::RichText::new(tl!("Replaces the camera, titles, pins and routes; your pictures, videos and sounds stay. Everything it makes can be edited on the timeline.")).small().color(tk.text_dim));
+            let ready = takes == 3 || !app.ws.motion.t_layer.is_empty();
+            if ui.add_enabled(ready, egui::Button::new(egui::RichText::new(format!("✨ {}", tl!("Make the video"))).strong()).min_size(vec2(160.0, 30.0))).clicked() {
+                make_template(app);
+            }
+        });
+}
+
+fn make_template(app: &mut RustGisApp) {
+    let st = &app.ws.motion;
+    let mut p = json!({"template": st.template, "look": st.look});
+    for (key, v) in [
+        ("layer", &st.t_layer),
+        ("labelField", &st.t_label),
+        ("valueField", &st.t_value),
+        ("title", &st.t_title),
+        ("pace", &st.pace),
+        ("frame", &st.frame),
+    ] {
+        if !v.trim().is_empty() {
+            p[key] = json!(v);
+        }
+    }
+    if st.template == "flyover3d" && app.session.map().view.terrain.is_none() {
+        let tiles = crate::mapview::TERRAIN_TILES;
+        if let Err(e) = app.run("map.terrain", json!({"tiles": tiles, "exaggeration": 2})) {
+            app.ws.motion.said = Some((false, e));
+            return;
+        }
+    }
+    match app.run("motion.template", p) {
+        Ok(r) => {
+            let st = &mut app.ws.motion;
+            st.t = 0.0;
+            st.applied = None;
+            st.routes.clear();
+            st.pick = Pick::None;
+            st.playing = true;
+            st.said = Some((
+                true,
+                crate::i18n::fmt(
+                    "Made: {s} seconds, {k} camera keyframes, {p} pins, {r} routes. It plays now; edit anything on the timeline.",
+                    &[
+                        ("s", &format!("{:.1}", r["duration"].as_f64().unwrap_or(0.0))),
+                        ("k", &r["cameraKeys"].to_string()),
+                        ("p", &r["pins"].to_string()),
+                        ("r", &r["routes"].to_string()),
+                    ],
+                ),
+            ));
+        }
+        Err(e) => app.ws.motion.said = Some((false, e)),
+    }
 }
 
 fn composition(app: &mut RustGisApp, ui: &mut Ui) {
@@ -1769,7 +1992,7 @@ fn moves(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
                 }
                 if kind == Some(rustgis_engine::data::GeometryType::Polyline)
                     && ui
-                        .button(tl!("🛣 Follow the line"))
+                        .button(tl!("🏁 Follow the line"))
                         .on_hover_text(tl!("Fly along its first line, facing the way on, the line drawing itself"))
                         .clicked()
                 {
