@@ -393,6 +393,28 @@ Commands the lab uses, which scripts can use too: `raster.process` (`stack`, and
 and `sqrt`, `abs`, `log`, `ln`, `log10`, `exp`, `min`, `max`.
 
 
+### Temporal signature
+
+**Temporal signature** (in 3 Classify) opens a panel under the map with a year of Sentinel-2
+indices (NDVI, LSWI, MNDWI; or the six bands) and Sentinel-1 radar (VV, VH) for a pixel (**Pick a
+pixel**) or a training polygon (the one drawn or selected, while **Follow training** is ticked),
+read date by date from the Planetary Computer. It is matched with reference curves of Cambodia's
+land covers and your own (**Keep as reference**) by dynamic time warping, so a field planted
+weeks later still matches; it runs rice's flood-then-growth test; and **Check all training**
+flags the training polygons unlike their label.
+
+- **Years** reads one agricultural year (starting in the month beside it, May by default), or up
+  to six together: set the first and last year, or click **2 years**, **3 years** or **5 years**.
+  Fewer dates a month are read the more years there are.
+- With several years, **Timeline** draws them one after another, each year's start marked; drag
+  across the chart to zoom into a date range (**All dates** or a double-click shows them all again).
+  **Compare years** draws one value (chosen under the chart, NDVI first) through each year's season
+  over the others, each year in its colour; click a year in the legend to hide it.
+- **Year by year** lists what each year looks like, whether it passed the rice test, and its NDVI
+  peak, and flags a year whose land cover changed from the year before (forest cleared for rice,
+  say). **Match** (or a click on a year in the table) chooses the year matched below, tested,
+  checked with Check all training and kept as a reference: the last unless you pick another.
+
 ## GEE LULC Toolkit
 
 The GEE LULC Toolkit QGIS plugin, built in: **Raster › GEE LULC Toolkit (Google Earth Engine)**,

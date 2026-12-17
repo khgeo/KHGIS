@@ -3,6 +3,9 @@
 //! from the Planetary Computer; the curve matched (dynamic time warping, so a field planted weeks
 //! later still matches) with built-in reference curves of Cambodia's land covers and the user's
 //! own; rice's flood-then-growth test; and a check of every training polygon against its label.
+//! Two to six years can be read together: on one timeline (dragged across to zoom into a date
+//! range), or each year over the others on one season's months, with a table of what each year
+//! looked like and where it changed.
 
 use std::collections::VecDeque;
 
@@ -19,6 +22,17 @@ const AT_ONCE: usize = 8;
 /// The optical dates read a month (the clearest), and the most radar dates.
 const PER_MONTH: usize = 3;
 const MAX_RADAR: usize = 45;
+/// The most years read together.
+const MAX_YEARS: i32 = 6;
+/// The years' colours when compared.
+const YEAR_COLOURS: [Color32; MAX_YEARS as usize] = [
+    Color32::from_rgb(158, 158, 158),
+    Color32::from_rgb(121, 134, 203),
+    Color32::from_rgb(0, 150, 136),
+    Color32::from_rgb(251, 140, 0),
+    Color32::from_rgb(216, 27, 96),
+    Color32::from_rgb(46, 125, 50),
+];
 /// The most training polygons checked.
 const MAX_CHECK: usize = 80;
 /// Whose a read is: the panel's target, or a checked polygon (its index).
@@ -113,6 +127,16 @@ pub struct Signal {
     /// it starts (0: May, the wet season's start).
     pub year: i32,
     pub from_month: u32,
+    /// The first year of a range read together (0 or not before `year`: that year alone).
+    pub from_year: i32,
+    /// Each year drawn over the others on one season's months, instead of along one timeline.
+    pub overlay: bool,
+    /// The value compared between years (its row in `lines`).
+    pub overlay_value: usize,
+    /// The year matched, tested for rice and kept as a reference (0: the last).
+    pub focus: i32,
+    /// The dates shown on the timeline (dragged across it), `None` all of them.
+    zoom: Option<(i64, i64)>,
     /// Shows the bands instead of the indices and radar.
     pub bands: bool,
     /// Doesn't follow the training polygon drawn or selected.
@@ -151,6 +175,24 @@ impl Signal {
         let y = end.get(..4).and_then(|y| y.parse::<i32>().ok()).unwrap_or(2025);
         // The agricultural year that ended by then.
         if self.start_month() > 1 { y - 1 } else { y }
+    }
+    /// The first and last years read (agricultural years, each starting in `start_month`).
+    fn years(&self, end: &str) -> (i32, i32) {
+        let last = self.year_of(end);
+        let first = if self.from_year > 0 && self.from_year < last { self.from_year.max(last - MAX_YEARS + 1) } else { last };
+        (first, last)
+    }
+    /// The year matched, tested and kept as a reference.
+    fn focus_year(&self, end: &str) -> i32 {
+        let (first, last) = self.years(end);
+        if (first..=last).contains(&self.focus) { self.focus } else { last }
+    }
+    /// All the years read: their first day and the day after their last, as dates and day numbers.
+    fn range(&self, end: &str) -> ((String, String), (i64, i64)) {
+        let (first, last) = self.years(end);
+        let ((a, _), (d0, _)) = window(first, self.start_month());
+        let ((_, b), (_, d1)) = window(last, self.start_month());
+        ((a, b), (d0, d1))
     }
     fn weights(&self) -> [f64; 3] {
         self.weights.unwrap_or(WEIGHTS)
@@ -280,6 +322,7 @@ pub(crate) fn load(app: &mut RustGisApp, target: Target) {
     s.queue.retain(|r| r.who != PANEL);
     s.running.retain(|r| r.0.who != PANEL);
     s.waiting.retain(|w| *w != PANEL);
+    s.zoom = None;
     let need = target.bbox;
     s.target = Some(target);
     want(app, PANEL, need);
@@ -316,7 +359,8 @@ fn check_all(app: &mut RustGisApp) {
 fn want(app: &mut RustGisApp, who: usize, need: [f64; 4]) {
     let end = app.ui.rslab.end.clone();
     let s = &mut app.ui.rslab.signal;
-    let ((start, stop), _) = window(s.year_of(&end), s.start_month());
+    let ((start, stop), _) = s.range(&end);
+    let (first, last) = s.years(&end);
     let covers = |b: Option<[f64; 4]>| b.is_some_and(|b| b[0] <= need[0] && b[1] <= need[1] && b[2] >= need[2] && b[3] >= need[3]);
     if s.window == (start.clone(), stop.clone()) && covers(s.search_box) {
         if s.searches.is_empty() {
@@ -343,15 +387,33 @@ fn want(app: &mut RustGisApp, who: usize, need: [f64; 4]) {
     s.window = (start.clone(), stop.clone());
     s.search_box = Some(b);
     s.found.clear();
-    s.searches = vec![
-        (false, fetch(&crate::rslab::search_url(Dataset::Sentinel2, b, &start, &stop, 70.0))),
-        (true, fetch(&crate::rslab::search_url(Dataset::Sentinel1, b, &start, &stop, 100.0))),
-    ];
+    // A search a year, each within the catalogue's 200 items an answer.
+    s.searches = (first..=last)
+        .flat_map(|y| {
+            let ((a, z), _) = window(y, s.start_month());
+            [
+                (false, fetch(&crate::rslab::search_url(Dataset::Sentinel2, b, &a, &z, 70.0))),
+                (true, fetch(&crate::rslab::search_url(Dataset::Sentinel1, b, &a, &z, 100.0))),
+            ]
+        })
+        .collect();
 }
 
 /// Queues the reads of `who`'s dates: the clearest few optical dates a month, and the radar ones.
 fn enqueue(app: &mut RustGisApp, who: usize) {
+    let end = app.ui.rslab.end.clone();
     let s = &mut app.ui.rslab.signal;
+    // The panel reads every year; a checked polygon only the year matched.
+    let (first, last) = s.years(&end);
+    let years = (last - first + 1).max(1) as usize;
+    let (_, (d0, d1)) = if who == PANEL { s.range(&end) } else { window(s.focus_year(&end), s.start_month()) };
+    let within = |sc: &Scene| day_of(&sc.date).is_some_and(|d| d >= d0 && d < d1);
+    // Fewer dates a month, and radar dates a year, the more years are read.
+    let (per_month, radar_cap) = match if who == PANEL { years } else { 1 } {
+        1 => (PER_MONTH, MAX_RADAR),
+        2 | 3 => (2, 30 * years),
+        _ => (1, 24 * years),
+    };
     let target = if who == PANEL { s.target.clone() } else { s.checks.get(who).map(|c| c.target.clone()) };
     let Some(target) = target else { return };
     let c = target.centre();
@@ -364,20 +426,24 @@ fn enqueue(app: &mut RustGisApp, who: usize) {
         };
         sc.items.get(k).cloned()
     };
-    let mut optical: Vec<(&Scene, String)> = s.found.iter().filter(|f| !f.0).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
+    let mut optical: Vec<(&Scene, String)> =
+        s.found.iter().filter(|f| !f.0 && within(&f.1)).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
     optical.sort_by(|a, b| a.0.cloud.total_cmp(&b.0.cloud));
-    let mut per_month = [0usize; 12];
+    // The clearest few of each month of each year.
+    let mut counted: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     optical.retain(|(sc, _)| {
-        let Some(m) = month_of(&sc.date) else { return false };
-        per_month[m - 1] += 1;
-        per_month[m - 1] <= PER_MONTH
+        let Some(key) = sc.date.get(..7) else { return false };
+        let n = counted.entry(key.to_string()).or_default();
+        *n += 1;
+        *n <= per_month
     });
-    let mut radar: Vec<(&Scene, String)> = s.found.iter().filter(|f| f.0).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
+    let mut radar: Vec<(&Scene, String)> =
+        s.found.iter().filter(|f| f.0 && within(&f.1)).filter_map(|f| Some((&f.1, covering(&f.1)?))).collect();
     radar.sort_by(|a, b| a.0.date.cmp(&b.0.date));
     radar.dedup_by(|a, b| a.0.date == b.0.date);
-    if radar.len() > MAX_RADAR {
-        let step = radar.len() as f64 / MAX_RADAR as f64;
-        radar = (0..MAX_RADAR).filter_map(|i| radar.get((i as f64 * step) as usize).cloned()).collect();
+    if radar.len() > radar_cap {
+        let step = radar.len() as f64 / radar_cap as f64;
+        radar = (0..radar_cap).filter_map(|i| radar.get((i as f64 * step) as usize).cloned()).collect();
     }
     // The box asked for: the target's, at 10 m (at most 48 × 48 cells).
     let b = target.bbox;
@@ -932,11 +998,58 @@ pub(crate) fn flood_then_growth(series: &[Obs]) -> Option<(String, String, f64)>
     })
 }
 
+/// The dates of `series` within agricultural year `year` (starting in `month`).
+pub(crate) fn year_series(series: &[Obs], year: i32, month: u32) -> Vec<Obs> {
+    let (_, (d0, d1)) = window(year, month);
+    series.iter().filter(|o| o.day >= d0 && o.day < d1).cloned().collect()
+}
+
+/// The panel's dates of the year matched.
+fn focus_series(s: &Signal, end: &str) -> Vec<Obs> {
+    year_series(&s.series, s.focus_year(end), s.start_month())
+}
+
+/// What one year looked like: its best match, rice's test and its NDVI's peak.
+#[derive(Clone, Debug)]
+pub struct YearRow {
+    pub year: i32,
+    pub best: Option<(String, String, f64)>,
+    pub rice: Option<(String, String, f64)>,
+    pub peak: Option<(String, f64)>,
+    pub dates: usize,
+}
+
+/// Each year of the series, from `first` to `last`.
+pub(crate) fn year_rows(series: &[Obs], (first, last): (i32, i32), month: u32, library: &[Curve], weights: &[f64; 3]) -> Vec<YearRow> {
+    (first..=last)
+        .map(|year| {
+            let ys = year_series(series, year, month);
+            let best = matches(&ys, library, month as usize, weights).into_iter().next().map(|m| (m.name, m.group, m.score));
+            let peak =
+                ys.iter().filter(|o| !o.radar).max_by(|a, b| a.mean[NDVI].total_cmp(&b.mean[NDVI])).map(|o| (o.date.clone(), o.mean[NDVI]));
+            YearRow { year, best, rice: flood_then_growth(&ys), peak, dates: ys.len() }
+        })
+        .collect()
+}
+
+/// The years whose best match (a good one) is of another group than the year before's.
+pub(crate) fn changes(rows: &[YearRow]) -> Vec<(i32, String, i32, String)> {
+    let good: Vec<(i32, &str, &str)> =
+        rows.iter().filter_map(|r| r.best.as_ref().filter(|b| b.2 >= GOOD).map(|b| (r.year, b.0.as_str(), b.1.as_str()))).collect();
+    good.windows(2).filter(|w| w[0].2 != w[1].2).map(|w| (w[0].0, w[0].1.to_string(), w[1].0, w[1].1.to_string())).collect()
+}
+
+/// An agricultural year's name: "2025", or "2025–26" when it starts after January.
+fn year_name(year: i32, month: u32) -> String {
+    if month > 1 { format!("{year}–{:02}", (year + 1) % 100) } else { year.to_string() }
+}
+
 /// The panel's series as a curve of the user's, under `class`: every value's monthly mean and
 /// spread.
 fn keep_curve(app: &mut RustGisApp, class: &str) {
+    let end = app.ui.rslab.end.clone();
     let s = &mut app.ui.rslab.signal;
-    let p = profile(&s.series);
+    let p = profile(&focus_series(s, &end));
     if p.mean.iter().all(|m| m.iter().all(Option::is_none)) {
         return;
     }
@@ -952,12 +1065,16 @@ fn keep_curve(app: &mut RustGisApp, class: &str) {
 }
 
 pub(crate) fn saved(s: &Signal) -> Value {
-    json!({"year": s.year, "fromMonth": s.from_month, "bands": s.bands, "noFollow": s.no_follow, "library": s.library, "weights": s.weights})
+    json!({"year": s.year, "fromMonth": s.from_month, "fromYear": s.from_year, "overlay": s.overlay, "overlayValue": s.overlay_value, "focus": s.focus, "bands": s.bands, "noFollow": s.no_follow, "library": s.library, "weights": s.weights})
 }
 
 pub(crate) fn restored(s: &mut Signal, v: &Value) {
     s.year = v["year"].as_i64().and_then(|y| i32::try_from(y).ok()).unwrap_or(0);
     s.from_month = v["fromMonth"].as_u64().and_then(|m| u32::try_from(m).ok()).unwrap_or(0);
+    s.from_year = v["fromYear"].as_i64().and_then(|y| i32::try_from(y).ok()).unwrap_or(0);
+    s.overlay = v["overlay"].as_bool().unwrap_or(false);
+    s.overlay_value = v["overlayValue"].as_u64().map_or(0, |k| k as usize);
+    s.focus = v["focus"].as_i64().and_then(|y| i32::try_from(y).ok()).unwrap_or(0);
     s.bands = v["bands"].as_bool().unwrap_or(false);
     s.no_follow = v["noFollow"].as_bool().unwrap_or(false);
     if let Ok(l) = serde_json::from_value::<Vec<Curve>>(v["library"].clone()) {
@@ -1047,18 +1164,73 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             app.ui.rslab.signal.no_follow = !follow;
         }
         let s = &mut app.ui.rslab.signal;
-        let mut year = s.year_of(&end);
-        ui.label(tl!("Year"));
-        let y = ui.add(egui::DragValue::new(&mut year).range(2017..=2035).speed(0.1));
+        let (first0, last0) = s.years(&end);
+        let (mut first, mut year) = (first0, last0);
+        ui.label(tl!("Years")).on_hover_text(tl!(
+            "The agricultural years read: one, or up to six together to compare (each starting in the month beside them)"
+        ));
+        let f = ui.add(egui::DragValue::new(&mut first).range(2017..=2035).speed(0.1)).on_hover_text(tl!("From"));
+        ui.label("–");
+        let y = ui.add(egui::DragValue::new(&mut year).range(2017..=2035).speed(0.1)).on_hover_text(tl!("To"));
         let mut month = s.start_month();
         egui::ComboBox::from_id_salt("lee_signal_month").selected_text(tl!(MONTHS[month as usize - 1])).width(60.0).show_ui(ui, |ui| {
             for (k, m) in MONTHS.iter().enumerate() {
                 ui.selectable_value(&mut month, k as u32 + 1, tl!(m));
             }
         });
-        let changed = y.changed() || month != s.start_month();
+        // Moving the last year before the first moves the first with it; at most six years.
+        if y.changed() && first > year {
+            first = year;
+        }
+        if f.changed() && first > year {
+            year = first;
+        }
+        first = first.max(year - MAX_YEARS + 1);
+        let mut changed = (first, year) != (first0, last0) || month != s.start_month();
         s.year = year;
+        s.from_year = if first < year { first } else { 0 };
         s.from_month = month;
+        // Quick ranges: this year alone, or the last two, three or five.
+        for n in [1, 2, 3, 5] {
+            let on = year - first + 1 == n;
+            let label = if n == 1 { tl!("1 year").to_string() } else { crate::i18n::fmt("{n} years", &[("n", &n.to_string())]) };
+            if ui.add(egui::Button::selectable(on, label).small()).clicked() && !on {
+                s.from_year = if n > 1 { year - n + 1 } else { 0 };
+                first = year - n + 1;
+                changed = true;
+            }
+        }
+        if year > first {
+            let s = &mut app.ui.rslab.signal;
+            ui.separator();
+            if ui
+                .add(egui::Button::selectable(!s.overlay, tl!("Timeline")))
+                .on_hover_text(tl!("Every year one after another; drag across the chart to zoom into dates"))
+                .clicked()
+            {
+                s.overlay = false;
+            }
+            if ui
+                .add(egui::Button::selectable(s.overlay, tl!("Compare years")))
+                .on_hover_text(tl!("Each year over the others on one season's months"))
+                .clicked()
+            {
+                s.overlay = true;
+            }
+            let mut focus = s.focus_year(&end);
+            egui::ComboBox::from_id_salt("lee_signal_focus")
+                .selected_text(crate::i18n::fmt("Match {y}", &[("y", &year_name(focus, month))]))
+                .width(110.0)
+                .show_ui(ui, |ui| {
+                    for yy in first..=year {
+                        ui.selectable_value(&mut focus, yy, year_name(yy, month));
+                    }
+                })
+                .response
+                .on_hover_text(tl!("The year matched with the curves, tested for rice, checked and kept as a reference"));
+            s.focus = if focus == year { 0 } else { focus };
+        }
+        let s = &mut app.ui.rslab.signal;
         if ui.add(egui::Button::selectable(!s.bands, tl!("Indices"))).clicked() {
             s.bands = false;
         }
@@ -1127,11 +1299,18 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         );
         return;
     };
-    let (_, (d0, d1)) = window(s.year_of(&end), s.start_month());
+    let (_, (r0, r1)) = s.range(&end);
+    let (first, last) = s.years(&end);
     let series = s.series.clone();
     let bands = s.bands;
     let month = s.start_month() as usize;
-    let best = matches(&series, &s.library, month, &s.weights()).into_iter().next();
+    let best = matches(&focus_series(s, &end), &s.library, month, &s.weights()).into_iter().next();
+    if s.overlay && last > first {
+        return overlay_chart(app, ui, t, &target, (first, last));
+    }
+    // The dates shown: all of them, or those dragged across.
+    let (d0, d1) = s.zoom.filter(|z| z.0 >= r0 && z.1 <= r1 && z.1 > z.0).unwrap_or((r0, r1));
+    let whole_year = last == first && (d0, d1) == (r0, r1);
     let id = egui::Id::unique("lee_signal_hidden");
     let mut hidden: Vec<bool> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let lines = lines(bands);
@@ -1143,7 +1322,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     ui.label(egui::RichText::new(text).small().color(t.text));
     // Room under the plot for the legend's line or two.
     let size = vec2(ui.available_width().max(200.0), (ui.available_height() - 40.0).max(80.0));
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let p = ui.painter_at(rect);
     let plot = egui::Rect::from_min_max(rect.min + vec2(34.0, 4.0), egui::pos2(rect.max.x - 34.0, rect.max.y - 16.0));
     p.rect_stroke(plot, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
@@ -1154,18 +1333,30 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let (rlo, rhi) = (-30.0, 0.0);
     let y = |v: f64| plot.bottom() - plot.height() * (((v - lo) / (hi - lo)) as f32).clamp(-0.05, 1.05);
     let yr = |v: f64| plot.bottom() - plot.height() * (((v - rlo) / (rhi - rlo)) as f32).clamp(-0.05, 1.05);
-    // Months across, with their gridlines.
-    for k in 0..12 {
-        let m = (month - 1 + k) % 12;
-        let px = plot.left() + plot.width() * k as f32 / 12.0;
-        p.line_segment([egui::pos2(px, plot.top()), egui::pos2(px, plot.bottom())], egui::Stroke::new(0.5, t.border));
-        p.text(
-            egui::pos2(px + plot.width() / 24.0, plot.bottom() + 2.0),
-            egui::Align2::CENTER_TOP,
-            tl!(MONTHS[m]),
-            font.clone(),
-            t.text_dim,
-        );
+    // Months across, with their gridlines (fewer names the more months there are), and each
+    // year's start marked with its name.
+    let firsts = month_starts(d0, d1);
+    let room = plot.width() / firsts.len().max(1) as f32;
+    let every = if room >= 22.0 {
+        1
+    } else if room >= 8.0 {
+        3
+    } else {
+        12
+    };
+    for (day, (y, m)) in &firsts {
+        let px = x(*day);
+        let year_start = *m as usize == month;
+        let stroke = if year_start && last > first { egui::Stroke::new(1.2, t.text_dim) } else { egui::Stroke::new(0.5, t.border) };
+        p.line_segment([egui::pos2(px, plot.top()), egui::pos2(px, plot.bottom())], stroke);
+        if (*m as usize - 1).is_multiple_of(every) || (every == 12 && year_start) {
+            let next = days(i64::from(*y) + i64::from(*m == 12), i64::from(*m % 12 + 1), 1).min(d1);
+            let mid = (px + x(next)) / 2.0;
+            p.text(egui::pos2(mid, plot.bottom() + 2.0), egui::Align2::CENTER_TOP, tl!(MONTHS[*m as usize - 1]), font.clone(), t.text_dim);
+        }
+        if year_start && last > first {
+            p.text(egui::pos2(px + 3.0, plot.top() + 2.0), egui::Align2::LEFT_TOP, year_name(*y, month as u32), font.clone(), t.text_dim);
+        }
     }
     for v in [lo, (lo + hi) / 2.0, hi] {
         p.text(egui::pos2(plot.left() - 3.0, y(v)), egui::Align2::RIGHT_CENTER, format!("{v:.2}"), font.clone(), t.text_dim);
@@ -1178,8 +1369,8 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             p.line_segment([egui::pos2(plot.left(), y(0.0)), egui::pos2(plot.right(), y(0.0))], egui::Stroke::new(0.6, t.text_dim));
         }
     }
-    // The best match, dashed: its NDVI and VH at mid-month.
-    if let Some(m) = best.as_ref().filter(|_| !bands) {
+    // The best match, dashed: its NDVI and VH at mid-month (over a single, whole year).
+    if let Some(m) = best.as_ref().filter(|_| !bands && whole_year) {
         let mid = |k: usize| plot.left() + plot.width() * (k as f32 + 0.5) / 12.0;
         let at = |k: usize| (month - 1 + k) % 12;
         let n: Vec<egui::Pos2> = (0..12).filter_map(|k| Some(egui::pos2(mid(k), y(m.profile.mean[F_NDVI][at(k)]?)))).collect();
@@ -1198,7 +1389,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         let yy = |val: f64| if *radar { yr(val) } else { y(val) };
         let pts: Vec<(egui::Pos2, f64)> = series
             .iter()
-            .filter(|o| o.radar == *radar)
+            .filter(|o| o.radar == *radar && o.day >= d0 && o.day < d1)
             .filter_map(|o| Some((egui::pos2(x(o.day), yy(*o.mean.get(*v)?)), o.sd.get(*v).copied().unwrap_or(0.0))))
             .collect();
         if pts.len() > 1 {
@@ -1212,8 +1403,33 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             }
         }
     }
+    // Dragging across the chart picks the dates to show; a double-click shows them all again.
+    let day_at = |px: f32| d0 + (((px - plot.left()) / plot.width()).clamp(0.0, 1.0) * span) as i64;
+    let drag_id = egui::Id::unique("lee_signal_brush");
+    if resp.drag_started()
+        && let Some(pos) = resp.interact_pointer_pos()
+    {
+        ui.data_mut(|d| d.insert_temp(drag_id, pos.x));
+    }
+    let from: Option<f32> = ui.data(|d| d.get_temp(drag_id));
+    if let (Some(a), Some(pos)) = (from, resp.interact_pointer_pos().filter(|_| resp.dragged())) {
+        let band = egui::Rect::from_x_y_ranges(a.min(pos.x).max(plot.left())..=a.max(pos.x).min(plot.right()), plot.y_range());
+        p.rect_filled(band, 0.0, t.accent.gamma_multiply(0.15));
+    }
+    if resp.drag_stopped()
+        && let (Some(a), Some(pos)) = (from, resp.interact_pointer_pos())
+    {
+        ui.data_mut(|d| d.remove::<f32>(drag_id));
+        let (da, db) = (day_at(a.min(pos.x)), day_at(a.max(pos.x)));
+        if db - da >= 7 {
+            app.ui.rslab.signal.zoom = Some((da, db + 1));
+        }
+    }
+    if resp.double_clicked() {
+        app.ui.rslab.signal.zoom = None;
+    }
     // Pointing at a date: its values.
-    if let Some(pos) = resp.hover_pos().filter(|q| plot.contains(*q)) {
+    if let Some(pos) = resp.hover_pos().filter(|q| plot.contains(*q) && !resp.dragged()) {
         let day = d0 + (((pos.x - plot.left()) / plot.width()) * span) as i64;
         if let Some(near) = series.iter().min_by_key(|o| (o.day - day).abs()) {
             let nx = x(near.day);
@@ -1252,8 +1468,17 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
                 hidden[k] = !hidden[k];
             }
         }
-        if let Some(m) = best.as_ref().filter(|_| !bands) {
+        if let Some(m) = best.as_ref().filter(|_| !bands && whole_year) {
             ui.label(egui::RichText::new(crate::i18n::fmt("┅ {name}", &[("name", &m.name)])).small().color(t.text_dim));
+        }
+        if (d0, d1) != (r0, r1) {
+            let text = crate::i18n::fmt("{a} to {b}", &[("a", &civil(d0)), ("b", &civil(d1 - 1))]);
+            ui.label(egui::RichText::new(text).small().color(t.accent));
+            if ui.small_button(tl!("All dates")).on_hover_text(tl!("Show every date read again (or double-click the chart)")).clicked() {
+                app.ui.rslab.signal.zoom = None;
+            }
+        } else if last > first || series.len() > 1 {
+            ui.label(egui::RichText::new(tl!("Drag across the chart to zoom into dates")).small().color(t.text_disabled));
         }
         let s = &app.ui.rslab.signal;
         if s.read + s.skipped > 0 {
@@ -1264,12 +1489,246 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     ui.data_mut(|d| d.insert_temp(id, hidden));
 }
 
+/// The first day of each month from `d0` (the month it falls in) to before `d1`, with its year
+/// and month.
+fn month_starts(d0: i64, d1: i64) -> Vec<(i64, (i32, u32))> {
+    let date = civil(d0);
+    let (mut y, mut m) = (date.get(..4).and_then(|v| v.parse::<i32>().ok()).unwrap_or(2025), month_of(&date).unwrap_or(1) as u32);
+    let mut out = Vec::new();
+    loop {
+        let day = days(i64::from(y), i64::from(m), 1);
+        if day >= d1 || out.len() > 120 {
+            break;
+        }
+        out.push((day.max(d0), (y, m)));
+        (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    }
+    out
+}
+
+/// The years compared: one value (picked under the chart) through each year's season, each year
+/// its colour, the season's months across.
+fn overlay_chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens, target: &Target, (first, last): (i32, i32)) {
+    let end = app.ui.rslab.end.clone();
+    let s = &app.ui.rslab.signal;
+    let bands = s.bands;
+    let month = s.start_month();
+    let focus = s.focus_year(&end);
+    let series = s.series.clone();
+    let lines = lines(bands);
+    let pick = s.overlay_value.min(lines.len().saturating_sub(1));
+    let Some(&(radar, v, name, _)) = lines.get(pick) else { return };
+    ui.label(
+        egui::RichText::new(crate::i18n::fmt("{target}: {value}, year by year", &[("target", &target.label), ("value", name)]))
+            .small()
+            .color(t.text),
+    );
+    let size = vec2(ui.available_width().max(200.0), (ui.available_height() - 40.0).max(80.0));
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let p = ui.painter_at(rect);
+    let plot = egui::Rect::from_min_max(rect.min + vec2(34.0, 4.0), egui::pos2(rect.max.x - 10.0, rect.max.y - 16.0));
+    p.rect_stroke(plot, 0.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    let font = egui::FontId::proportional(9.5);
+    let (lo, hi) = if radar {
+        (-30.0, 0.0)
+    } else if bands {
+        (0.0, 0.5)
+    } else {
+        (-0.5, 1.0)
+    };
+    let y = |val: f64| plot.bottom() - plot.height() * (((val - lo) / (hi - lo)) as f32).clamp(-0.05, 1.05);
+    // A date's place in its season: days since the season's start, of 365.
+    let x = |day_in: i64| plot.left() + plot.width() * (day_in as f32 / 365.0).clamp(0.0, 1.0);
+    for k in 0..12 {
+        let m = (month as usize - 1 + k) % 12;
+        let px = plot.left() + plot.width() * k as f32 / 12.0;
+        p.line_segment([egui::pos2(px, plot.top()), egui::pos2(px, plot.bottom())], egui::Stroke::new(0.5, t.border));
+        p.text(
+            egui::pos2(px + plot.width() / 24.0, plot.bottom() + 2.0),
+            egui::Align2::CENTER_TOP,
+            tl!(MONTHS[m]),
+            font.clone(),
+            t.text_dim,
+        );
+    }
+    for val in [lo, (lo + hi) / 2.0, hi] {
+        let text = if radar { format!("{val:.0}") } else { format!("{val:.2}") };
+        p.text(egui::pos2(plot.left() - 3.0, y(val)), egui::Align2::RIGHT_CENTER, text, font.clone(), t.text_dim);
+    }
+    if lo < 0.0 && !radar {
+        p.line_segment([egui::pos2(plot.left(), y(0.0)), egui::pos2(plot.right(), y(0.0))], egui::Stroke::new(0.6, t.text_dim));
+    }
+    let id = egui::Id::unique("lee_signal_years_hidden");
+    let mut hidden: Vec<i32> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let colour = |yy: i32| YEAR_COLOURS.get((yy - first).max(0) as usize % YEAR_COLOURS.len()).copied().unwrap_or(t.accent);
+    let mut near: Vec<(i32, String, f64)> = Vec::new();
+    let hover_in = resp.hover_pos().filter(|q| plot.contains(*q)).map(|q| (((q.x - plot.left()) / plot.width()) * 365.0) as i64);
+    for yy in first..=last {
+        if hidden.contains(&yy) {
+            continue;
+        }
+        let (_, (s0, _)) = window(yy, month);
+        let (_, (_, s1)) = window(yy, month);
+        let pts: Vec<(i64, egui::Pos2, &Obs)> = series
+            .iter()
+            .filter(|o| o.radar == radar && o.day >= s0 && o.day < s1)
+            .filter_map(|o| {
+                let val = *o.mean.get(v)?;
+                val.is_finite().then(|| (o.day - s0, egui::pos2(x(o.day - s0), y(val)), o))
+            })
+            .collect();
+        let c = colour(yy);
+        let width = if yy == focus { 2.4 } else { 1.4 };
+        if pts.len() > 1 {
+            p.add(egui::Shape::line(pts.iter().map(|q| q.1).collect(), egui::Stroke::new(width, c)));
+        }
+        for q in &pts {
+            p.circle_filled(q.1, if yy == focus { 2.6 } else { 2.0 }, c);
+        }
+        if let Some(h) = hover_in
+            && let Some(q) = pts.iter().min_by_key(|q| (q.0 - h).abs()).filter(|q| (q.0 - h).abs() <= 20)
+        {
+            near.push((yy, q.2.date.clone(), q.2.mean.get(v).copied().unwrap_or(f64::NAN)));
+        }
+    }
+    // Pointing at a time of the season: each year's value nearest it.
+    if let Some(h) = hover_in
+        && !near.is_empty()
+    {
+        let hx = x(h);
+        p.line_segment([egui::pos2(hx, plot.top()), egui::pos2(hx, plot.bottom())], egui::Stroke::new(1.0, t.text_dim));
+        let bw = 150.0;
+        let bh = near.len() as f32 * 12.0 + 6.0;
+        let left = if hx + 8.0 + bw < plot.right() { hx + 8.0 } else { hx - 8.0 - bw };
+        let bx = egui::Rect::from_min_size(egui::pos2(left, plot.top() + 4.0), vec2(bw, bh));
+        p.rect_filled(bx, 4.0, t.pane.gamma_multiply(0.95));
+        p.rect_stroke(bx, 4.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+        for (k, (yy, date, val)) in near.iter().enumerate() {
+            p.text(
+                bx.min + vec2(6.0, 3.0 + k as f32 * 12.0),
+                egui::Align2::LEFT_TOP,
+                format!("{date}  {val:.3}"),
+                font.clone(),
+                colour(*yy),
+            );
+        }
+    }
+    // The value compared, and each year (click to hide or show it).
+    ui.horizontal_wrapped(|ui| {
+        let mut chosen = pick;
+        egui::ComboBox::from_id_salt("lee_signal_overlay_value").selected_text(name).width(80.0).show_ui(ui, |ui| {
+            for (k, l) in lines.iter().enumerate() {
+                ui.selectable_value(&mut chosen, k, l.2);
+            }
+        });
+        app.ui.rslab.signal.overlay_value = chosen;
+        for yy in first..=last {
+            let off = hidden.contains(&yy);
+            let c = if off { colour(yy).gamma_multiply(0.3) } else { colour(yy) };
+            let mut text = egui::RichText::new(format!("━ {}", year_name(yy, month))).small().color(c);
+            if yy == focus {
+                text = text.strong();
+            }
+            if off {
+                text = text.strikethrough();
+            }
+            if ui.selectable_label(false, text).clicked() {
+                if off {
+                    hidden.retain(|h| *h != yy);
+                } else {
+                    hidden.push(yy);
+                }
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, hidden));
+}
+
+/// Each year read: what it looked like, rice's test and its NDVI peak, and where it changed.
+fn year_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let end = app.ui.rslab.end.clone();
+    let s = &app.ui.rslab.signal;
+    let (first, last) = s.years(&end);
+    if last <= first {
+        return;
+    }
+    let month = s.start_month();
+    let focus = s.focus_year(&end);
+    let rows = year_rows(&s.series, (first, last), month, &s.library, &s.weights());
+    ui.label(egui::RichText::new(tl!("Year by year")).strong())
+        .on_hover_text(tl!("Each year matched on its own; click a year to match it below"));
+    let mut pick: Option<i32> = None;
+    egui::Grid::new("lee_signal_years").striped(true).spacing(vec2(6.0, 2.0)).show(ui, |ui| {
+        for h in ["Year", "Looks like", "Rice", "NDVI peak"] {
+            ui.label(egui::RichText::new(tl!(h)).small().strong());
+        }
+        ui.end_row();
+        for r in &rows {
+            let mut name = egui::RichText::new(year_name(r.year, month)).small();
+            if r.year == focus {
+                name = name.strong().color(t.accent);
+            }
+            if ui.add(egui::Button::selectable(r.year == focus, name).small()).clicked() {
+                pick = Some(r.year);
+            }
+            match &r.best {
+                Some((n, _, sc)) => {
+                    let c = if *sc >= 0.6 {
+                        t.green
+                    } else if *sc >= GOOD {
+                        t.amber
+                    } else {
+                        t.red
+                    };
+                    ui.label(egui::RichText::new(format!("{n} {sc:.2}")).small().color(c));
+                }
+                None if r.dates == 0 && s.busy() => {
+                    ui.spinner();
+                }
+                None => {
+                    ui.label(egui::RichText::new(tl!("too few dates")).small().color(t.text_dim));
+                }
+            }
+            match &r.rice {
+                Some((f, _, _)) => ui.label(egui::RichText::new(format!("✓ {}", f.get(5..).unwrap_or(f))).small().color(t.green)),
+                None => ui.label(egui::RichText::new("—").small().color(t.text_dim)),
+            }
+            .on_hover_text(tl!("Flooded, then green within 150 days (the flooded date)"));
+            match &r.peak {
+                Some((d, v)) => ui.label(egui::RichText::new(format!("{v:.2} {}", d.get(5..).unwrap_or(d))).small()),
+                None => ui.label(""),
+            };
+            ui.end_row();
+        }
+    });
+    let changed = changes(&rows);
+    if changed.is_empty() {
+        if rows.iter().filter(|r| r.best.as_ref().is_some_and(|b| b.2 >= GOOD)).count() > 1 {
+            ui.label(egui::RichText::new(tl!("✓ The same land cover every year.")).small().color(t.green));
+        }
+    } else {
+        for (a, an, b, bn) in changed {
+            let text = crate::i18n::fmt(
+                "⚠ Changed: {a} {an} → {b} {bn}",
+                &[("a", &year_name(a, month)), ("an", &an), ("b", &year_name(b, month)), ("bn", &bn)],
+            );
+            ui.label(egui::RichText::new(text).small().color(t.amber));
+        }
+    }
+    if let Some(y) = pick {
+        app.ui.rslab.signal.focus = if y == last { 0 } else { y };
+    }
+    ui.separator();
+}
+
 /// What the panel's target looks like: the best matches, rice's test, and whether its label
 /// agrees.
 fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
+    let Some(target) = app.ui.rslab.signal.target.clone() else { return };
+    year_table(app, ui, t);
+    let end = app.ui.rslab.end.clone();
     let s = &app.ui.rslab.signal;
-    let Some(target) = s.target.clone() else { return };
-    let series = s.series.clone();
+    let series = focus_series(s, &end);
     let list = matches(&series, &s.library, s.start_month() as usize, &s.weights());
     if list.is_empty() {
         let text = if s.busy() { tl!("Reading the dates…") } else { tl!("Too few clear dates to match: try another year.") };
@@ -1587,6 +2046,69 @@ mod tests {
         assert_eq!(group_of("ស្រែ"), Some("rice"));
         assert_eq!(group_of("Cashew"), Some("tree"));
         assert_eq!(group_of("Other"), None);
+    }
+
+    /// A rice year: rice's NDVI and VH each month, a flooded June and July.
+    fn rice_year(year: i32) -> Vec<Obs> {
+        let r = REFERENCES[0];
+        (0..12)
+            .flat_map(|m| {
+                let date = format!("{year}-{:02}-15", m + 1);
+                let lswi = if m == 5 || m == 6 { 0.3 } else { 0.0 };
+                [obs(&date, false, r.2[m], lswi, 0.0), obs(&date, true, 0.0, 0.0, r.3[m])]
+            })
+            .collect()
+    }
+
+    /// An evergreen forest year: NDVI high and VH steady all year.
+    fn forest_year(year: i32) -> Vec<Obs> {
+        (0..12)
+            .flat_map(|m| {
+                let date = format!("{year}-{:02}-15", m + 1);
+                [obs(&date, false, 0.82, 0.35, 0.0), obs(&date, true, 0.0, 0.0, -12.5)]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn years_read_together_are_each_matched_and_a_change_is_found() {
+        let mut series = forest_year(2023);
+        series.extend(rice_year(2024));
+        series.extend(rice_year(2025));
+        // Calendar years (January starts), so each year's dates are its own.
+        let rows = year_rows(&series, (2023, 2025), 1, &[], &WEIGHTS);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.iter().map(|r| r.dates).collect::<Vec<_>>(), vec![24, 24, 24]);
+        assert_eq!(rows[0].best.as_ref().map(|b| b.1.as_str()), Some("forest"), "{rows:?}");
+        assert_eq!(rows[2].best.as_ref().map(|b| b.1.as_str()), Some("rice"));
+        assert!(rows[0].rice.is_none() && rows[1].rice.is_some() && rows[2].rice.is_some());
+        let c = changes(&rows);
+        assert_eq!(c.len(), 1, "{c:?}");
+        assert_eq!((c[0].0, c[0].2), (2023, 2024));
+        // The same cover each year: no change.
+        let mut steady = rice_year(2024);
+        steady.extend(rice_year(2025));
+        assert!(changes(&year_rows(&steady, (2024, 2025), 1, &[], &WEIGHTS)).is_empty());
+    }
+
+    #[test]
+    fn a_range_of_years_is_kept_within_six_and_its_months_listed() {
+        let mut s = Signal { year: 2025, from_year: 2015, from_month: 5, ..Signal::default() };
+        assert_eq!(s.years(""), (2020, 2025));
+        let ((a, b), (d0, d1)) = s.range("");
+        assert_eq!((a.as_str(), b.as_str()), ("2020-05-01", "2026-04-30"));
+        assert_eq!(month_starts(d0, d1).len(), 72);
+        // The year matched: the last unless another in the range is picked.
+        assert_eq!(s.focus_year(""), 2025);
+        s.focus = 2022;
+        assert_eq!(s.focus_year(""), 2022);
+        s.focus = 2019;
+        assert_eq!(s.focus_year(""), 2025);
+        // A first year not before the last reads that year alone.
+        s.from_year = 2025;
+        assert_eq!(s.years(""), (2025, 2025));
+        assert_eq!(year_name(2025, 5), "2025–26");
+        assert_eq!(year_name(2025, 1), "2025");
     }
 
     #[test]

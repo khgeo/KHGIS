@@ -4560,3 +4560,24 @@ A grid	ក្រឡា
 A graticule or grid	ខ្សែរយៈទទឹង-បណ្ដោយ ឬក្រឡា
 Flow lines	ខ្សែលំហូរ
 Service areas	តំបន់សេវា
+1 year	១ ឆ្នាំ
+{n} years	{n} ឆ្នាំ
+All dates	កាលបរិច្ឆេទទាំងអស់
+Compare years	ប្រៀបធៀបឆ្នាំ
+Timeline	ខ្សែពេលវេលា
+Drag across the chart to zoom into dates	អូសកាត់ក្រាហ្វដើម្បីពង្រីកកាលបរិច្ឆេទ
+Each year matched on its own; click a year to match it below	ឆ្នាំនីមួយៗផ្ទៀងផ្ទាត់ដាច់ដោយឡែក ចុចឆ្នាំមួយដើម្បីផ្ទៀងផ្ទាត់វាខាងក្រោម
+Each year over the others on one season's months	ឆ្នាំនីមួយៗដាក់ត្រួតលើគ្នាលើខែនៃរដូវតែមួយ
+Every year one after another; drag across the chart to zoom into dates	ឆ្នាំនីមួយៗបន្តបន្ទាប់គ្នា អូសកាត់ក្រាហ្វដើម្បីពង្រីកកាលបរិច្ឆេទ
+Flooded, then green within 150 days (the flooded date)	ទឹកជន់ រួចបៃតងក្នុងរយៈពេល ១៥០ ថ្ងៃ (កាលបរិច្ឆេទទឹកជន់)
+Match {y}	ផ្ទៀងផ្ទាត់ {y}
+Show every date read again (or double-click the chart)	បង្ហាញកាលបរិច្ឆេទទាំងអស់ម្តងទៀត (ឬចុចពីរដងលើក្រាហ្វ)
+The year matched with the curves, tested for rice, checked and kept as a reference	ឆ្នាំដែលផ្ទៀងផ្ទាត់ជាមួយខ្សែកោង តេស្តស្រូវ ពិនិត្យ និងរក្សាទុកជាឯកសារយោង
+Year by year	ឆ្នាំម្តងមួយ
+too few dates	កាលបរិច្ឆេទតិចពេក
+{a} to {b}	{a} ដល់ {b}
+{target}: {value}, year by year	{target}៖ {value} ឆ្នាំម្តងមួយ
+⚠ Changed: {a} {an} → {b} {bn}	⚠ បានប្រែប្រួល៖ {a} {an} → {b} {bn}
+✓ The same land cover every year.	✓ គម្របដីដូចគ្នារៀងរាល់ឆ្នាំ។
+The agricultural years read: one, or up to six together to compare (each starting in the month beside them)	ឆ្នាំកសិកម្មដែលអាន៖ មួយ ឬរហូតដល់ប្រាំមួយជាមួយគ្នាដើម្បីប្រៀបធៀប (នីមួយៗចាប់ផ្តើមនៅខែក្បែរវា)
+NDVI peak	NDVI ខ្ពស់បំផុត
