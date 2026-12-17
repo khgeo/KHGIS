@@ -4614,3 +4614,10 @@ LEE RS\nLab	LEE RS\nLab
 LEE RS Lab: search and download imagery, enhance it, classify it and find change.	LEE RS Lab៖ ស្វែងរក និងទាញយករូបភាព ពង្រឹងវា ចាត់ថ្នាក់វា និងរកការប្រែប្រួល។
 GEE LULC Toolkit: land cover on Google Earth Engine.	GEE LULC Toolkit៖ គម្របដីលើ Google Earth Engine។
 Charts of the active layer's attributes.	ក្រាហ្វនៃលក្ខណៈរបស់ស្រទាប់សកម្ម។
+{name} is ready: each segment shows its mean colour.	{name} រួចរាល់៖ ផ្នែកនីមួយៗបង្ហាញពណ៌មធ្យមរបស់វា។
+The image as its segments' mean colours, to judge their size before classifying: not yet a map of classes	រូបភាពជាពណ៌មធ្យមនៃផ្នែករបស់វា ដើម្បីវាយតម្លៃទំហំមុនចាត់ថ្នាក់៖ មិនទាន់ជាផែនទីថ្នាក់ទេ
+How OBIA works	របៀបដែល OBIA ដំណើរការ
+1. Segment: neighbouring pixels of like colour are joined into patches (objects), about the size set below. This alone is not a land cover map: the preview shows each patch in its mean colour.	១. បែងចែកផ្នែក៖ ភីកសែលជិតគ្នាដែលមានពណ៌ស្រដៀងគ្នា ត្រូវបានភ្ជាប់ជាបំណះ (វត្ថុ) ប្រហែលទំហំដែលកំណត់ខាងក្រោម។ ជំហាននេះតែឯងមិនមែនជាផែនទីគម្របដីទេ៖ ការមើលជាមុនបង្ហាញបំណះនីមួយៗជាពណ៌មធ្យមរបស់វា។
+2. Classify: with "Classify objects" on, Run clustering (2) or Classify (5) gives each patch one class, from its mean (and, if ticked, its spread, area and shape), instead of each pixel.	២. ចាត់ថ្នាក់៖ ពេលបើក "ចាត់ថ្នាក់វត្ថុ" ការដំណើរការចង្កោម (២) ឬចាត់ថ្នាក់ (៥) ផ្តល់ថ្នាក់មួយដល់បំណះនីមួយៗ តាមតម្លៃមធ្យមរបស់វា (ហើយបើបានធីក គម្លាត ផ្ទៃ និងរាងរបស់វា) ជំនួសឱ្យភីកសែលនីមួយៗ។
+3. Result: a map with whole fields, ponds and village blocks in one class, without scattered pixels.	៣. លទ្ធផល៖ ផែនទីដែលស្រែ ស្រះ និងប្លុកភូមិទាំងមូលស្ថិតក្នុងថ្នាក់តែមួយ គ្មានភីកសែលរាយប៉ាយ។
+Size: patches should be smaller than the things to map. On 10 m Sentinel-2, 5–10 pixels suits fields; too large mixes two covers into one patch, too small is like pixels again.	ទំហំ៖ បំណះគួរតូចជាងវត្ថុដែលត្រូវធ្វើផែនទី។ លើ Sentinel-2 ១០ ម ៥–១០ ភីកសែលសមសម្រាប់ស្រែ។ ធំពេក លាយគម្របពីរក្នុងបំណះតែមួយ តូចពេក ដូចភីកសែលវិញ។

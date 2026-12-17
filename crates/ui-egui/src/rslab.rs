@@ -3377,6 +3377,18 @@ pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, full: b
             .weak(),
         );
     }
+    if full {
+        egui::CollapsingHeader::new(tl!("How OBIA works")).id_salt("rslab_obia_how").show(ui, |ui| {
+            for line in [
+                "1. Segment: neighbouring pixels of like colour are joined into patches (objects), about the size set below. This alone is not a land cover map: the preview shows each patch in its mean colour.",
+                "2. Classify: with \"Classify objects\" on, Run clustering (2) or Classify (5) gives each patch one class, from its mean (and, if ticked, its spread, area and shape), instead of each pixel.",
+                "3. Result: a map with whole fields, ponds and village blocks in one class, without scattered pixels.",
+                "Size: patches should be smaller than the things to map. On 10 m Sentinel-2, 5–10 pixels suits fields; too large mixes two covers into one patch, too small is like pixels again.",
+            ] {
+                ui.label(egui::RichText::new(tl!(line)).small());
+            }
+        });
+    }
     ui.checkbox(&mut st.objects, tl!("Classify objects (segments), not pixels"))
         .on_hover_text(tl!("The image is first cut into segments of like pixels; each segment then takes one class: cleaner maps of fields, buildings and water, without scattered pixels"));
     if !st.objects && !full {
@@ -3428,13 +3440,22 @@ pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, full: b
     ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(!image.is_empty(), egui::Button::new(tl!("Preview the Segments")))
-            .on_hover_text(tl!("The image as its segments' means, to judge their size before classifying"))
+            .on_hover_text(tl!("The image as its segments' mean colours, to judge their size before classifying: not yet a map of classes"))
             .clicked()
         {
             let seg = fresh(app, &format!("{image}_objects"));
             let p = segment_params(&app.ui.rslab, image, "mean", &seg);
-            let done = crate::i18n::fmt("{name} is ready: each segment shows its mean.", &[("name", &seg)]);
-            start_chain(app, tl!("Segmenting").to_string(), vec![makes("raster.segment", p, &seg)], done);
+            let done = crate::i18n::fmt("{name} is ready: each segment shows its mean colour.", &[("name", &seg)]);
+            // Drawn in the image's own band combination and stretch, so it looks like the image
+            // made of patches (not a grey picture mistaken for a map of classes).
+            let n = band_count(app, image).max(1) as u32;
+            let rgb = app.ui.rslab.rgb.map(|b| b.clamp(1, n));
+            let steps = vec![
+                makes("raster.segment", p, &seg),
+                step("raster.bands", json!({"layer": seg, "red": rgb[0], "green": rgb[1], "blue": rgb[2]})),
+                step("raster.stretch", json!({"layer": seg, "type": "percentClip", "low": 2, "high": 2})),
+            ];
+            start_chain(app, tl!("Segmenting").to_string(), steps, done);
         }
         if ui
             .add_enabled(!image.is_empty(), egui::Button::new(tl!("Segments to Polygons")))
