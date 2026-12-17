@@ -4621,3 +4621,5 @@ How OBIA works	របៀបដែល OBIA ដំណើរការ
 2. Classify: with "Classify objects" on, Run clustering (2) or Classify (5) gives each patch one class, from its mean (and, if ticked, its spread, area and shape), instead of each pixel.	២. ចាត់ថ្នាក់៖ ពេលបើក "ចាត់ថ្នាក់វត្ថុ" ការដំណើរការចង្កោម (២) ឬចាត់ថ្នាក់ (៥) ផ្តល់ថ្នាក់មួយដល់បំណះនីមួយៗ តាមតម្លៃមធ្យមរបស់វា (ហើយបើបានធីក គម្លាត ផ្ទៃ និងរាងរបស់វា) ជំនួសឱ្យភីកសែលនីមួយៗ។
 3. Result: a map with whole fields, ponds and village blocks in one class, without scattered pixels.	៣. លទ្ធផល៖ ផែនទីដែលស្រែ ស្រះ និងប្លុកភូមិទាំងមូលស្ថិតក្នុងថ្នាក់តែមួយ គ្មានភីកសែលរាយប៉ាយ។
 Size: patches should be smaller than the things to map. On 10 m Sentinel-2, 5–10 pixels suits fields; too large mixes two covers into one patch, too small is like pixels again.	ទំហំ៖ បំណះគួរតូចជាងវត្ថុដែលត្រូវធ្វើផែនទី។ លើ Sentinel-2 ១០ ម ៥–១០ ភីកសែលសមសម្រាប់ស្រែ។ ធំពេក លាយគម្របពីរក្នុងបំណះតែមួយ តូចពេក ដូចភីកសែលវិញ។
+This is a segment preview of {src}: classify {src} itself, with objects ticked below.	នេះជាការមើលជាមុននៃផ្នែករបស់ {src}៖ សូមចាត់ថ្នាក់ {src} ផ្ទាល់ ដោយធីកវត្ថុខាងក្រោម។
+Use {src}	ប្រើ {src}

@@ -453,6 +453,9 @@ pub struct State {
     pub seg_scale: f64,
     pub seg_shape: f64,
     pub seg_features: bool,
+    /// Layers made by cutting an image into segments (a preview), with the image each came from:
+    /// not segmented again, and the picker offers the image instead.
+    pub segmented: Vec<(String, String)>,
     /// Spectral unmixing: how many endmembers found in the image, or the training classes'.
     pub unmix_count: f64,
     pub unmix_training: bool,
@@ -604,6 +607,7 @@ impl Default for State {
             seg_scale: 30.0,
             seg_shape: 0.1,
             seg_features: false,
+            segmented: Vec::new(),
             unmix_count: 3.0,
             unmix_training: false,
             cva_k: 1.0,
@@ -3141,6 +3145,20 @@ pub(crate) fn classify_step(app: &mut RustGisApp, ui: &mut Ui) {
     let has = !app.ui.rslab.image.is_empty();
     section(ui, &t, 1, "Image and classes", !has, has, |ui| {
         pick(ui, "rslab_cimg", "Image", &mut app.ui.rslab.image, &rs);
+        if let Some(src) = segment_source(app, &app.ui.rslab.image.clone()) {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(
+                    t.amber,
+                    crate::i18n::fmt(
+                        "This is a segment preview of {src}: classify {src} itself, with objects ticked below.",
+                        &[("src", &src)],
+                    ),
+                );
+                if rs.contains(&src) && ui.button(crate::i18n::fmt("Use {src}", &[("src", &src)])).clicked() {
+                    app.ui.rslab.image = src.clone();
+                }
+            });
+        }
         let image = app.ui.rslab.image.clone();
         // The band combination here too, to see what a place is without going back to 2 Enhance.
         egui::CollapsingHeader::new(egui::RichText::new(tl!("Band combination")).strong())
@@ -3308,13 +3326,19 @@ fn segment_params(st: &State, image: &str, output: &str, name: &str) -> Value {
 fn objects_first(app: &RustGisApp, image: &str, features: bool) -> (Option<Step>, String, usize) {
     let st = &app.ui.rslab;
     let bands = band_count(app, image);
-    if !st.objects {
+    // Segments already (a preview): classified as they are, not cut again into larger patches.
+    if !st.objects || segment_source(app, image).is_some() {
         return (None, image.to_string(), bands);
     }
     let with = features && st.seg_features;
     let seg = fresh(app, &format!("{image}_{}", if with { "object_features" } else { "objects" }));
     let p = segment_params(st, image, if with { "features" } else { "mean" }, &seg);
     (Some(makes("raster.segment", p, &seg)), seg, if with { bands * 2 + 3 } else { bands })
+}
+
+/// The image a segment layer (a preview, or a run's segments) was made from.
+pub(crate) fn segment_source(app: &RustGisApp, layer: &str) -> Option<String> {
+    app.ui.rslab.segmented.iter().find(|(seg, _)| seg == layer).map(|(_, src)| src.clone())
 }
 
 /// Groups the pixels of `image` by the unsupervised method chosen (K-means or ISODATA), then works
@@ -3329,8 +3353,11 @@ pub(crate) fn run_clustering(app: &mut RustGisApp, image: &str) {
     let (segment, source, count) = objects_first(app, image, false);
     let bands: Vec<usize> = (1..=count).collect();
     let p = json!({"layer": source, "method": method, "classes": k, "minClasses": m.min(k), "bands": bands, "name": out});
+    // The segments are a step on the way: taken away once classified, so they are not mistaken
+    // for the image.
+    let tidy = segment.as_ref().map(|_| step("layer.remove", json!({"layer": [source.clone()]})));
     let steps: Vec<Step> =
-        segment.into_iter().chain([makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)]).collect();
+        segment.into_iter().chain([makes("raster.classify", p, &out), crate::rsclasses::stats_step(&out, image)]).chain(tidy).collect();
     let done = crate::i18n::fmt("{name} is ready: choose a class for each cluster below.", &[("name", &out)]);
     start_chain(app, tl!("Clustering").to_string(), steps, done);
 }
@@ -3356,9 +3383,11 @@ pub(crate) fn run_supervised(app: &mut RustGisApp, image: &str) {
         app.ui.rslab.class_list.iter().map(|c| (c.name.clone(), json!(crate::rsclasses::hex(c.color)))).collect();
     let mut first = makes("raster.classifySupervised", p, &out);
     first.keep = Some("training");
+    let tidy = segment.as_ref().map(|_| step("layer.remove", json!({"layer": [source.clone()]})));
     let steps: Vec<Step> = segment
         .into_iter()
         .chain([first, step("raster.classNames", json!({"layer": out, "names": {}, "colorsByName": by_name}))])
+        .chain(tidy)
         .collect();
     let done = crate::i18n::fmt("{name} is ready.", &[("name", &out)]);
     start_chain(app, tl!("Classifying").to_string(), steps, done);
@@ -3455,6 +3484,8 @@ pub(crate) fn objects_ui(app: &mut RustGisApp, ui: &mut Ui, image: &str, full: b
                 step("raster.bands", json!({"layer": seg, "red": rgb[0], "green": rgb[1], "blue": rgb[2]})),
                 step("raster.stretch", json!({"layer": seg, "type": "percentClip", "low": 2, "high": 2})),
             ];
+            app.ui.rslab.segmented.retain(|(s, _)| *s != seg);
+            app.ui.rslab.segmented.push((seg.clone(), image.to_string()));
             start_chain(app, tl!("Segmenting").to_string(), steps, done);
         }
         if ui

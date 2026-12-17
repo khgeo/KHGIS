@@ -1759,7 +1759,13 @@ fn rslab_supervised_work(s: &Session, p: &Value, r: super::workflows::Input, ban
             }
         };
         if samples.len() < 2 {
-            return Err("the training data need at least two classes with pixels under them".into());
+            let found = match samples.first() {
+                Some(one) => format!("only class '{}' has pixels under it", one.0),
+                None => "no class has pixels under it".to_string(),
+            };
+            return Err(format!(
+                "the training data need at least two classes with pixels under them on {image_name}: {found}. Draw training polygons of two or more classes inside the image (a polygon of a class outside it, or with an empty class field, does not count)"
+            ));
         }
         let model = rslab::train(&samples, method)?;
         let pixels = rslab::classify(&r, &bands, &model)?;
