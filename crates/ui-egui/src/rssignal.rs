@@ -141,6 +141,8 @@ pub struct Signal {
     pub bands: bool,
     /// Doesn't follow the training polygon drawn or selected.
     pub no_follow: bool,
+    /// Shown under the map rather than in the Console.
+    pub under_map: bool,
     pub target: Option<Target>,
     pub series: Vec<Obs>,
     pub library: Vec<Curve>,
@@ -605,7 +607,7 @@ pub(crate) fn poll(app: &mut RustGisApp, ctx: &egui::Context) {
         }
     }
     // Checked polygons whose reads are all in.
-    let library = app.ui.rslab.signal.library.clone();
+    let library = references(app);
     let month = app.ui.rslab.signal.start_month() as usize;
     let weights = app.ui.rslab.signal.weights();
     let s = &mut app.ui.rslab.signal;
@@ -963,7 +965,8 @@ pub(crate) fn matches(series: &[Obs], library: &[Curve], start_month: usize, wei
             out.extend(judge(crate::i18n::fmt("{class} (yours)", &[("class", &c.class)]), g, p, true));
         }
     }
-    out.sort_by(|a, b| b.score.total_cmp(&a.score));
+    // On a tie the user's own curve first: it was made from their own place.
+    out.sort_by(|a, b| b.score.total_cmp(&a.score).then(b.own_curve.cmp(&a.own_curve)));
     // A name once, at its best (the user's curves of one class).
     let mut seen: Vec<String> = Vec::new();
     out.retain(|m| {
@@ -1044,28 +1047,125 @@ fn year_name(year: i32, month: u32) -> String {
     if month > 1 { format!("{year}–{:02}", (year + 1) % 100) } else { year.to_string() }
 }
 
-/// The panel's series as a curve of the user's, under `class`: every value's monthly mean and
-/// spread.
-fn keep_curve(app: &mut RustGisApp, class: &str) {
-    let end = app.ui.rslab.end.clone();
-    let s = &mut app.ui.rslab.signal;
-    let p = profile(&focus_series(s, &end));
-    if p.mean.iter().all(|m| m.iter().all(Option::is_none)) {
-        return;
+/// The spectral library's features for each of `FEATURES` (`m01:ndvi`…): the measure's key.
+const LIBRARY_KEYS: [&str; 12] = ["blue", "green", "red", "nir", "swir1", "swir2", "ndvi", "ndmi", "mndwi", "vv", "vh", "vh_vv"];
+
+/// A profile as a spectral library signature's values and spreads, month by month
+/// (`m01:ndvi` …), the months with a value only.
+pub(crate) fn library_values(p: &Profile) -> (serde_json::Map<String, Value>, serde_json::Map<String, Value>) {
+    let (mut values, mut spread) = (serde_json::Map::new(), serde_json::Map::new());
+    for (f, key) in LIBRARY_KEYS.iter().enumerate() {
+        for m in 0..12 {
+            let k = format!("m{:02}:{key}", m + 1);
+            if let Some(v) = p.mean.get(f).and_then(|x| x[m]).filter(|v| v.is_finite()) {
+                values.insert(k.clone(), json!((v * 1e4).round() / 1e4));
+                if let Some(sd) = p.sd.get(f).and_then(|x| x[m]).filter(|v| v.is_finite() && *v > 0.0) {
+                    spread.insert(k, json!((sd * 1e4).round() / 1e4));
+                }
+            }
+        }
     }
-    s.library.push(Curve {
-        class: class.to_string(),
-        mean: p.mean.iter().map(|m| m.to_vec()).collect(),
-        sd: p.sd.iter().map(|m| m.to_vec()).collect(),
-        ..Curve::default()
-    });
-    if s.library.len() > 60 {
-        s.library.remove(0);
+    (values, spread)
+}
+
+/// The spectral library's saved signatures (not the starters) that hold a year of monthly values,
+/// as curves to match with.
+fn library_curves(list: Option<&Value>) -> Vec<Curve> {
+    let Some(list) = list else { return Vec::new() };
+    list["signatures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|sg| !sg["starter"].as_bool().unwrap_or(true))
+        .filter_map(|sg| {
+            let values = sg["values"].as_object()?;
+            let spread = sg["spread"].as_object();
+            let mut mean = vec![vec![None; 12]; FEATURES.len()];
+            let mut sd = vec![vec![None; 12]; FEATURES.len()];
+            let mut months = 0;
+            for (f, key) in LIBRARY_KEYS.iter().enumerate() {
+                for m in 0..12 {
+                    let k = format!("m{:02}:{key}", m + 1);
+                    if let Some(v) = values.get(&k).and_then(Value::as_f64) {
+                        mean[f][m] = Some(v);
+                        sd[f][m] = spread.and_then(|x| x.get(&k)).and_then(Value::as_f64);
+                        months += usize::from(f == F_NDVI || f == F_VH);
+                    }
+                }
+            }
+            // At least three months of NDVI or VH to match a year with.
+            (months >= 3).then(|| Curve { class: sg["name"].as_str().unwrap_or("").to_string(), mean, sd, ..Curve::default() })
+        })
+        .collect()
+}
+
+/// Every curve of the user's to match with: those kept in the panel and the spectral library's.
+fn references(app: &RustGisApp) -> Vec<Curve> {
+    let mut out = app.ui.rslab.signal.library.clone();
+    out.extend(library_curves(app.ui.rslab.speclib.list.as_ref()));
+    out
+}
+
+/// The Level 1 classes a signature is saved under.
+const LEVEL1: [&str; 8] = ["Forest", "Agriculture", "Grassland / shrubland", "Wetland", "Water", "Built-up", "Barren", "Other"];
+
+/// The Level 1 class a training label most likely belongs to.
+fn level1_of(label: &str) -> &'static str {
+    match group_of(label) {
+        Some("water") => "Water",
+        Some("forest") => "Forest",
+        Some("rice" | "cassava" | "tree") => "Agriculture",
+        Some("built") => "Built-up",
+        Some("grass") => "Grassland / shrubland",
+        _ => "Other",
+    }
+}
+
+/// Saves `(name, Level 1 class, profile)` signatures to the spectral library, said where it came
+/// from; reads the library again so they are matched with from now on.
+fn save_to_library(app: &mut RustGisApp, sigs: Vec<(String, String, Profile)>, source: &str) {
+    let list: Vec<Value> = sigs
+        .into_iter()
+        .filter_map(|(name, group, p)| {
+            let (values, spread) = library_values(&p);
+            (!values.is_empty()).then(|| json!({"name": name, "group": group, "values": values, "spread": spread}))
+        })
+        .collect();
+    if list.is_empty() {
+        return say(app, false, tl!("Nothing to save: too few clear dates.").to_string());
+    }
+    match app.run("raster.signatureLibrary", json!({"action": "save", "signatures": list, "source": source})) {
+        Ok(v) => {
+            let n = v["message"].as_str().map_or_else(|| tl!("Saved to the spectral library").to_string(), str::to_string);
+            say(app, true, n);
+            if let Ok(l) = app.run("raster.signatureLibrary", json!({})) {
+                app.ui.rslab.speclib.list = Some(l);
+            }
+        }
+        Err(e) => say(app, false, e),
+    }
+}
+
+/// The panel's own reference curves kept with the settings too (not only the project), so they are
+/// there after a reload.
+fn persist_curves(app: &RustGisApp) {
+    if let Some(save) = app.services.save_pref.as_ref() {
+        save("lee_curves", &serde_json::to_string(&app.ui.rslab.signal.library).unwrap_or_default());
+    }
+}
+
+/// The curves kept with the settings, read back at start.
+pub(crate) fn restore_curves(app: &mut RustGisApp) {
+    let kept = app.services.load_pref.as_ref().and_then(|load| load("lee_curves"));
+    if let Some(l) = kept.and_then(|t| serde_json::from_str::<Vec<Curve>>(&t).ok())
+        && app.ui.rslab.signal.library.is_empty()
+    {
+        app.ui.rslab.signal.library = l;
     }
 }
 
 pub(crate) fn saved(s: &Signal) -> Value {
-    json!({"year": s.year, "fromMonth": s.from_month, "fromYear": s.from_year, "overlay": s.overlay, "overlayValue": s.overlay_value, "focus": s.focus, "bands": s.bands, "noFollow": s.no_follow, "library": s.library, "weights": s.weights})
+    json!({"year": s.year, "fromMonth": s.from_month, "fromYear": s.from_year, "overlay": s.overlay, "overlayValue": s.overlay_value, "focus": s.focus, "bands": s.bands, "underMap": s.under_map, "noFollow": s.no_follow, "library": s.library, "weights": s.weights})
 }
 
 pub(crate) fn restored(s: &mut Signal, v: &Value) {
@@ -1076,6 +1176,7 @@ pub(crate) fn restored(s: &mut Signal, v: &Value) {
     s.overlay_value = v["overlayValue"].as_u64().map_or(0, |k| k as usize);
     s.focus = v["focus"].as_i64().and_then(|y| i32::try_from(y).ok()).unwrap_or(0);
     s.bands = v["bands"].as_bool().unwrap_or(false);
+    s.under_map = v["underMap"].as_bool().unwrap_or(false);
     s.no_follow = v["noFollow"].as_bool().unwrap_or(false);
     if let Ok(l) = serde_json::from_value::<Vec<Curve>>(v["library"].clone()) {
         s.library = l;
@@ -1091,11 +1192,14 @@ pub(crate) fn toggle_button(app: &mut RustGisApp, ui: &mut Ui) {
     if ui
         .add(egui::Button::selectable(open, tl!("Temporal signature")))
         .on_hover_text(tl!(
-            "A panel under the map: a pixel's or a training polygon's year of NDVI, water and radar, and what it looks like"
+            "A pixel's or a training polygon's years of NDVI, water and radar, and what it looks like: in the Console (or under the map)"
         ))
         .clicked()
     {
         app.ui.rslab.signal.open = !open;
+        if !open && !app.ui.rslab.signal.under_map && !app.ui.right_open.contains(&crate::RightPane::Console) {
+            let _ = app.run("ui.pane.console", Value::Null);
+        }
         if !open {
             // Follows from the polygons drawn after this.
             let st = &app.ui.rslab;
@@ -1107,7 +1211,7 @@ pub(crate) fn toggle_button(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// The panel under the map, while open.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
-    if !app.ui.rslab.signal.open {
+    if !app.ui.rslab.signal.open || !app.ui.rslab.signal.under_map {
         return;
     }
     let t = crate::theme::Tokens::get(ui.ctx());
@@ -1148,6 +1252,111 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
                 });
             });
         });
+}
+
+/// The panel in the Console: its header, the chart the pane's width and a good height, then
+/// what it looks like (or the training polygons checked) under it.
+pub(crate) fn console_view(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    header(app, ui, &t);
+    ui.separator();
+    let w = ui.available_width();
+    ui.allocate_ui_with_layout(vec2(w, 300.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+        ui.set_width(w);
+        ui.set_max_height(300.0);
+        chart(app, ui, &t);
+    });
+    ui.separator();
+    if app.ui.rslab.signal.checks.is_empty() {
+        verdict(app, ui, &t);
+    } else {
+        check_table(app, ui, &t);
+    }
+}
+
+/// The panel's chart pinned to the Console, as it is now (the indices or bands, and the radar,
+/// over the dates shown), and the years' table when there are several.
+fn pin(app: &mut RustGisApp) {
+    let end = app.ui.rslab.end.clone();
+    let s = &app.ui.rslab.signal;
+    let Some(target) = s.target.clone() else { return };
+    let (_, (r0, r1)) = s.range(&end);
+    let (d0, d1) = s.zoom.filter(|z| z.0 >= r0 && z.1 <= r1 && z.1 > z.0).unwrap_or((r0, r1));
+    let span = (d1 - d0).max(1) as f32;
+    let labels: Vec<String> = month_starts(d0, d1)
+        .into_iter()
+        .map(|(_, (y, m))| if m == 1 { format!("{y}") } else { tl!(MONTHS[m as usize - 1]).to_string() })
+        .collect();
+    let mut items = Vec::new();
+    for radar in [false, true] {
+        if radar && s.bands {
+            continue;
+        }
+        let series: Vec<(String, Color32, Vec<(f32, f64)>)> = lines(s.bands)
+            .into_iter()
+            .filter(|l| l.0 == radar)
+            .map(|(_, v, name, c)| {
+                let pts: Vec<(f32, f64)> = s
+                    .series
+                    .iter()
+                    .filter(|o| o.radar == radar && o.day >= d0 && o.day < d1)
+                    .filter_map(|o| Some(((o.day - d0) as f32 / span, *o.mean.get(v)?)))
+                    .collect();
+                (name.to_string(), c, pts)
+            })
+            .filter(|l| !l.2.is_empty())
+            .collect();
+        if series.is_empty() {
+            continue;
+        }
+        let title = format!(
+            "{} — {} {} – {}",
+            target.label,
+            if radar {
+                "radar (dB)"
+            } else if s.bands {
+                "bands"
+            } else {
+                "indices"
+            },
+            civil(d0),
+            civil(d1 - 1)
+        );
+        let y = if radar {
+            (-30.0, 0.0)
+        } else if s.bands {
+            (0.0, 0.5)
+        } else {
+            (-0.5, 1.0)
+        };
+        items.push(crate::console::Item::Chart(crate::console::Chart { title, x_labels: labels.clone(), y, series }));
+    }
+    let (first, last) = s.years(&end);
+    if last > first {
+        let month = s.start_month();
+        let rows = year_rows(&s.series, (first, last), month, &references(app), &s.weights());
+        let table = crate::console::Item::Table {
+            title: crate::i18n::fmt("{target}: year by year", &[("target", &target.label)]),
+            header: ["Year", "Looks like", "Score", "Rice (flooded)", "NDVI peak", "Peak date"].map(|h| tl!(h).to_string()).to_vec(),
+            rows: rows
+                .iter()
+                .map(|r| {
+                    vec![
+                        year_name(r.year, month),
+                        r.best.as_ref().map_or_else(String::new, |b| b.0.clone()),
+                        r.best.as_ref().map_or_else(String::new, |b| format!("{:.2}", b.2)),
+                        r.rice.as_ref().map_or_else(String::new, |x| x.0.clone()),
+                        r.peak.as_ref().map_or_else(String::new, |p| format!("{:.2}", p.1)),
+                        r.peak.as_ref().map_or_else(String::new, |p| p.0.clone()),
+                    ]
+                })
+                .collect(),
+        };
+        items.push(table);
+    }
+    for it in items {
+        crate::console::pin(app, it);
+    }
 }
 
 fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
@@ -1260,6 +1469,26 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             if ui.small_button("✕").on_hover_text(tl!("Close")).clicked() {
                 app.ui.rslab.signal.open = false;
             }
+            let under = app.ui.rslab.signal.under_map;
+            let (label, tip) = if under {
+                ("⇥ Console", "Show it in the Console on the right, with more room")
+            } else {
+                ("⇩ Under the map", "Show it in a panel under the map")
+            };
+            if ui.small_button(tl!(label)).on_hover_text(tl!(tip)).clicked() {
+                app.ui.rslab.signal.under_map = !under;
+                if under && !app.ui.right_open.contains(&crate::RightPane::Console) {
+                    let _ = app.run("ui.pane.console", Value::Null);
+                }
+            }
+            if app.ui.rslab.signal.target.is_some()
+                && ui
+                    .small_button(tl!("📌 Pin"))
+                    .on_hover_text(tl!("Keep this chart (and the years' table) in the Console, to compare with others"))
+                    .clicked()
+            {
+                pin(app);
+            }
         });
     });
 }
@@ -1304,7 +1533,7 @@ fn chart(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let series = s.series.clone();
     let bands = s.bands;
     let month = s.start_month() as usize;
-    let best = matches(&focus_series(s, &end), &s.library, month, &s.weights()).into_iter().next();
+    let best = matches(&focus_series(s, &end), &references(app), month, &s.weights()).into_iter().next();
     if s.overlay && last > first {
         return overlay_chart(app, ui, t, &target, (first, last));
     }
@@ -1654,7 +1883,7 @@ fn year_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     }
     let month = s.start_month();
     let focus = s.focus_year(&end);
-    let rows = year_rows(&s.series, (first, last), month, &s.library, &s.weights());
+    let rows = year_rows(&s.series, (first, last), month, &references(app), &s.weights());
     ui.label(egui::RichText::new(tl!("Year by year")).strong())
         .on_hover_text(tl!("Each year matched on its own; click a year to match it below"));
     let mut pick: Option<i32> = None;
@@ -1729,7 +1958,7 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
     let end = app.ui.rslab.end.clone();
     let s = &app.ui.rslab.signal;
     let series = focus_series(s, &end);
-    let list = matches(&series, &s.library, s.start_month() as usize, &s.weights());
+    let list = matches(&series, &references(app), s.start_month() as usize, &s.weights());
     if list.is_empty() {
         let text = if s.busy() { tl!("Reading the dates…") } else { tl!("Too few clear dates to match: try another year.") };
         ui.label(egui::RichText::new(text).color(t.text_dim));
@@ -1837,27 +2066,48 @@ fn verdict(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
         );
         ui.label(egui::RichText::new(text).small().color(t.text_dim));
     }
-    // Keep it as a curve of the user's.
+    // Save it to the spectral library, where it is matched with from now on and classifies.
     ui.add_space(4.0);
     let key = egui::Id::unique("lee_signal_curve_class");
+    let gkey = key.with("group");
     let mut class: String = ui.data(|d| d.get_temp(key)).unwrap_or_else(|| target.class.clone());
-    ui.horizontal(|ui| {
-        ui.add(egui::TextEdit::singleline(&mut class).desired_width(90.0).hint_text(tl!("Class")));
-        if ui
-            .add_enabled(!class.trim().is_empty(), egui::Button::new(tl!("Keep as reference")))
-            .on_hover_text(tl!("This curve joins the references under that class: later ones are matched with it too"))
-            .clicked()
-        {
-            keep_curve(app, class.trim());
-        }
+    let mut group: String = ui.data(|d| d.get_temp(gkey)).unwrap_or_else(|| level1_of(&target.class).to_string());
+    ui.horizontal_wrapped(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut class).desired_width(100.0).hint_text(tl!("Name")));
+        egui::ComboBox::from_id_salt("lee_signal_level1").selected_text(tl!(group.as_str())).width(110.0).show_ui(ui, |ui| {
+            for g in LEVEL1 {
+                ui.selectable_value(&mut group, g.to_string(), tl!(g));
+            }
+        });
     });
-    ui.data_mut(|d| d.insert_temp(key, class));
+    let year = app.ui.rslab.signal.focus_year(&end);
+    if ui
+        .add_enabled(!class.trim().is_empty(), egui::Button::new(tl!("Save to Spectral Library")))
+        .on_hover_text(tl!(
+            "Its monthly bands, indices and radar, with their spreads, saved as a signature: kept after KHGIS closes, matched with from now on, and used by Classify with library"
+        ))
+        .clicked()
+    {
+        let month = app.ui.rslab.signal.start_month();
+        let p = profile(&year_series(&app.ui.rslab.signal.series, year, month));
+        let source = crate::i18n::fmt("Temporal signature: {target}, {year}", &[("target", &target.label), ("year", &year_name(year, month))]);
+        save_to_library(app, vec![(class.trim().to_string(), group.clone(), p)], &source);
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(key, class);
+        d.insert_temp(gkey, group);
+    });
     let n = app.ui.rslab.signal.library.len();
     if n > 0 {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(crate::i18n::fmt("{n} curves of yours", &[("n", &n.to_string())])).small().color(t.text_dim));
+            ui.label(
+                egui::RichText::new(crate::i18n::fmt("{n} older curves kept in the panel", &[("n", &n.to_string())]))
+                    .small()
+                    .color(t.text_dim),
+            );
             if ui.small_button(tl!("Clear")).clicked() {
                 app.ui.rslab.signal.library.clear();
+                persist_curves(app);
             }
         });
     }
@@ -1878,6 +2128,33 @@ fn check_table(app: &mut RustGisApp, ui: &mut Ui, t: &crate::theme::Tokens) {
             app.ui.rslab.signal.checks.clear();
         }
     });
+    if done == rows.len()
+        && done > 0
+        && ui
+            .button(tl!("Save classes to Spectral Library"))
+            .on_hover_text(tl!(
+                "Each training class's polygons together (the flagged ones left out) saved as one signature of its year: kept after KHGIS closes"
+            ))
+            .clicked()
+        {
+            let end = app.ui.rslab.end.clone();
+            let s = &app.ui.rslab.signal;
+            let label = year_name(s.focus_year(&end), s.start_month());
+            let mut classes: Vec<String> = rows.iter().map(|r| r.target.class.clone()).filter(|c| !c.is_empty()).collect();
+            classes.sort();
+            classes.dedup();
+            let sigs: Vec<(String, String, Profile)> = classes
+                .into_iter()
+                .map(|c| {
+                    let series: Vec<Obs> =
+                        rows.iter().filter(|r| r.target.class == c && r.stage == 2 && !flagged(r)).flat_map(|r| r.series.clone()).collect();
+                    let g = level1_of(&c).to_string();
+                    (c, g, profile(&series))
+                })
+                .collect();
+            let source = crate::i18n::fmt("Training polygons, {year}", &[("year", &label)]);
+            save_to_library(app, sigs, &source);
+    }
     if done == rows.len() {
         let text = if unlike == 0 {
             tl!("Every polygon looks like its label.").to_string()
@@ -2109,6 +2386,28 @@ mod tests {
         assert_eq!(s.years(""), (2025, 2025));
         assert_eq!(year_name(2025, 5), "2025–26");
         assert_eq!(year_name(2025, 1), "2025");
+    }
+
+    #[test]
+    fn a_year_saved_to_the_library_is_matched_from_it() {
+        let series = rice_year(2025);
+        let (values, spread) = library_values(&profile(&series));
+        assert!(values.contains_key("m07:vh") && values.contains_key("m01:ndvi") && values.contains_key("m03:ndmi"));
+        assert!(!spread.contains_key("m01:ndvi"), "no spread where every pixel was alike");
+        let list = json!({"signatures": [
+            {"name": "My paddy", "starter": false, "values": values, "spread": spread},
+            {"name": "Water", "starter": true, "values": {"m01:ndvi": -0.1, "m02:ndvi": -0.1, "m03:ndvi": -0.1}},
+        ]});
+        let curves = library_curves(Some(&list));
+        assert_eq!(curves.len(), 1, "starters are matched as the built-in curves, not twice");
+        let best = &matches(&series, &curves, 5, &WEIGHTS)[0];
+        assert!(
+            best.own_curve && best.name.contains("My paddy"),
+            "{:?}",
+            matches(&series, &curves, 5, &WEIGHTS).iter().map(|m| (&m.name, m.score)).collect::<Vec<_>>()
+        );
+        assert_eq!(level1_of("Paddy rice"), "Agriculture");
+        assert_eq!(level1_of("ព្រៃ"), "Forest");
     }
 
     #[test]

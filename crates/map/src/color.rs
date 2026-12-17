@@ -474,6 +474,40 @@ impl Ramp {
         Ramp::Matplotlib(Colormap::find("gray", true).unwrap_or(Colormap(0)))
     }
 
+    /// A matplotlib ramp by its exact name.
+    pub fn matplotlib(name: &str) -> Option<Ramp> {
+        Colormap::find(name, true).map(Ramp::Matplotlib)
+    }
+
+    /// The colour ramp a spectral index named in `layer` (a word of it: `NDVI`, `ndvi_max`,
+    /// `S2 MNDWI 2025-03`) is drawn with: green for vegetation (red low), brown to blue-green for
+    /// water and moisture, yellow to red for built-up and bare ground, the heat ramp for land
+    /// surface temperature. `None` for a name with no index in it.
+    pub fn for_index(layer: &str) -> Option<Ramp> {
+        const VEGETATION: [&str; 16] = [
+            "ndvi", "gndvi", "evi", "evi2", "savi", "msavi", "osavi", "arvi", "vari", "gcvi", "ndre", "ndre1", "ndre2", "cire", "nbr",
+            "kndvi",
+        ];
+        const WATER: [&str; 9] = ["ndwi", "mndwi", "lswi", "ndmi", "awei", "awei_nsh", "awei_sh", "wri", "ndpi"];
+        const BUILT: [&str; 4] = ["ndbi", "ibi", "bsi", "nbi"];
+        const HEAT: [&str; 2] = ["lst", "temperature"];
+        let words: Vec<String> =
+            layer.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_ascii_lowercase).collect();
+        let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+        let name = if has(&VEGETATION) {
+            "RdYlGn"
+        } else if has(&WATER) {
+            "BrBG"
+        } else if has(&BUILT) {
+            "YlOrRd"
+        } else if has(&HEAT) {
+            "inferno"
+        } else {
+            return None;
+        };
+        Ramp::matplotlib(name)
+    }
+
     /// Every built-in ramp: our own, the matplotlib library's, then the hydraulic ones.
     pub fn builtin() -> impl Iterator<Item = Ramp> {
         Ramp::ALL.into_iter().chain(Colormap::all().chain(Colormap::hydraulic()).map(Ramp::Matplotlib))

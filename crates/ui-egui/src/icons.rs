@@ -1357,6 +1357,13 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
                 p.closed(&slab, 1.1, ink);
             }
         }
+        // The Console: a window with a prompt and a small chart in it.
+        "console" => {
+            p.rect(2.5, 4.0, 19.0, 16.0, None, Some((1.4, ink)), 2.0);
+            p.line(&[(2.5, 7.5), (21.5, 7.5)], 1.2, ink);
+            p.line(&[(5.0, 11.0), (7.5, 13.0), (5.0, 15.0)], 1.3, ink);
+            p.line(&[(10.0, 17.0), (13.0, 13.0), (15.5, 15.0), (19.0, 10.0)], 1.4, p.acc);
+        }
         // The touch interface: a phone, its screen and button.
         "phone" => {
             p.rect(7.0, 2.5, 10.0, 19.0, None, Some((1.4, ink)), 2.0);
@@ -2042,6 +2049,7 @@ pub const ALL: &[&str] = &[
     "colorbar",
     "layout_profile",
     "explode_layers",
+    "console",
     "phone",
     "desktop",
     "count",

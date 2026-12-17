@@ -1350,6 +1350,7 @@ pub(crate) fn fetch(url: &str) -> Answer {
 }
 
 pub(crate) fn say(app: &mut RustGisApp, ok: bool, line: String) {
+    crate::console::push(app, crate::console::Item::Text { ok, text: line.clone() });
     let log = &mut app.ui.rslab.log;
     log.push((ok, line));
     if log.len() > 10 {

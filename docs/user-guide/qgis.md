@@ -395,7 +395,9 @@ and `sqrt`, `abs`, `log`, `ln`, `log10`, `exp`, `min`, `max`.
 
 ### Temporal signature
 
-**Temporal signature** (in 3 Classify) opens a panel under the map with a year of Sentinel-2
+**Temporal signature** (in 1 Data › Look at the image, 3 Classify, or the Console's header)
+opens in the **Console** on the right (**⇩ Under the map** moves it to a panel under the map, and
+**⇥ Console** back) with a year of Sentinel-2
 indices (NDVI, LSWI, MNDWI; or the six bands) and Sentinel-1 radar (VV, VH) for a pixel (**Pick a
 pixel**) or a training polygon (the one drawn or selected, while **Follow training** is ticked),
 read date by date from the Planetary Computer. It is matched with reference curves of Cambodia's
@@ -410,10 +412,30 @@ flags the training polygons unlike their label.
   across the chart to zoom into a date range (**All dates** or a double-click shows them all again).
   **Compare years** draws one value (chosen under the chart, NDVI first) through each year's season
   over the others, each year in its colour; click a year in the legend to hide it.
+- **Save to Spectral Library** saves the year matched as a signature (its monthly bands, indices
+  and radar with their spreads) under a name and Level 1 class: it is kept after KHGIS closes (on
+  the desktop in KHGIS's data folder, in the browser with its settings), matched with from then on
+  (★), and used by **Classify with library**. After **Check all training**, **Save classes to
+  Spectral Library** saves each training class's polygons together (the flagged ones left out) as
+  one signature.
+- **📌 Pin** keeps the chart (and the years' table) in the Console, to compare with others.
 - **Year by year** lists what each year looks like, whether it passed the rice test, and its NDVI
   peak, and flags a year whose land cover changed from the year before (forest cleared for rice,
   say). **Match** (or a click on a year in the table) chooses the year matched below, tested,
   checked with Check all training and kept as a reference: the last unless you pick another.
+
+### Console
+
+The **Console** (Raster › Console, the Console toolbar button, or View › Panels; the ribbon's
+Imagery › Labs) is a pane on the right for results, as Google Earth Engine's Console: the temporal
+signature with room for its chart, what the LEE script prints and charts, and a feed of charts and
+tables pinned with 📌 and the lab's messages, newest first. **Copy** copies one (a table or chart
+as CSV), **Copy all** every one, **✕** removes one and **Clear** all of them. Dock it beside or
+under LEE RS Lab to see both.
+
+Index layers (NDVI, MNDWI, NDBI, LST…, named so) are added in colour: vegetation indices from red
+through yellow to green, water and moisture indices from brown to blue-green, built-up and bare
+ground from yellow to red, and temperature in the heat ramp.
 
 ## GEE LULC Toolkit
 

@@ -4581,3 +4581,36 @@ too few dates	កាលបរិច្ឆេទតិចពេក
 ✓ The same land cover every year.	✓ គម្របដីដូចគ្នារៀងរាល់ឆ្នាំ។
 The agricultural years read: one, or up to six together to compare (each starting in the month beside them)	ឆ្នាំកសិកម្មដែលអាន៖ មួយ ឬរហូតដល់ប្រាំមួយជាមួយគ្នាដើម្បីប្រៀបធៀប (នីមួយៗចាប់ផ្តើមនៅខែក្បែរវា)
 NDVI peak	NDVI ខ្ពស់បំផុត
+Console	កុងសូល
+Console (Results and Charts)	កុងសូល (លទ្ធផល និងក្រាហ្វ)
+Console: results, charts and the temporal signature	កុងសូល៖ លទ្ធផល ក្រាហ្វ និងហត្ថលេខាតាមពេលវេលា
+Results shown on the right, as in Google Earth Engine: the temporal signature, a LEE script's output, and charts and tables pinned.	លទ្ធផលបង្ហាញនៅខាងស្តាំ ដូចក្នុង Google Earth Engine៖ ហត្ថលេខាតាមពេលវេលា លទ្ធផលស្គ្រីប LEE និងក្រាហ្វ និងតារាងដែលបានខ្ទាស់។
+A pixel's or a training polygon's years of indices and radar, here in the Console	ឆ្នាំនៃសន្ទស្សន៍ និងរ៉ាដានៃភីកសែល ឬពហុកោណបណ្តុះបណ្តាល នៅក្នុងកុងសូលនេះ
+Copy all	ចម្លងទាំងអស់
+Every result as text (tables and charts as CSV)	លទ្ធផលទាំងអស់ជាអត្ថបទ (តារាង និងក្រាហ្វជា CSV)
+Results show here: LEE RS Lab's temporal signature, what a LEE script prints and charts, charts and tables pinned with 📌, and the lab's messages.	លទ្ធផលបង្ហាញនៅទីនេះ៖ ហត្ថលេខាតាមពេលវេលានៃ LEE RS Lab អ្វីដែលស្គ្រីប LEE បោះពុម្ព និងគូរក្រាហ្វ ក្រាហ្វ និងតារាងដែលខ្ទាស់ដោយ 📌 និងសាររបស់មន្ទីរពិសោធន៍។
+As CSV	ជា CSV
+⇥ Console	⇥ កុងសូល
+⇩ Under the map	⇩ ក្រោមផែនទី
+Show it in the Console on the right, with more room	បង្ហាញវានៅក្នុងកុងសូលខាងស្តាំ ដែលមានទំហំធំជាង
+Show it in a panel under the map	បង្ហាញវានៅក្នុងផ្ទាំងក្រោមផែនទី
+📌 Pin	📌 ខ្ទាស់
+Keep this chart (and the years' table) in the Console, to compare with others	រក្សាក្រាហ្វនេះ (និងតារាងឆ្នាំ) នៅក្នុងកុងសូល ដើម្បីប្រៀបធៀបជាមួយផ្សេងទៀត
+{target}: year by year	{target}៖ ឆ្នាំម្តងមួយ
+Score	ពិន្ទុ
+Rice (flooded)	ស្រូវ (ទឹកជន់)
+Peak date	កាលបរិច្ឆេទខ្ពស់បំផុត
+Save to Spectral Library	រក្សាទុកក្នុងបណ្ណាល័យហត្ថលេខាវិសាលគម
+Its monthly bands, indices and radar, with their spreads, saved as a signature: kept after KHGIS closes, matched with from now on, and used by Classify with library	ប៉ុស្តិ៍ សន្ទស្សន៍ និងរ៉ាដាប្រចាំខែ ព្រមទាំងគម្លាតរបស់វា រក្សាទុកជាហត្ថលេខា៖ នៅតែមានក្រោយបិទ KHGIS ប្រើផ្ទៀងផ្ទាត់ចាប់ពីពេលនេះ និងប្រើដោយការចាត់ថ្នាក់ជាមួយបណ្ណាល័យ
+Save classes to Spectral Library	រក្សាទុកថ្នាក់ក្នុងបណ្ណាល័យហត្ថលេខាវិសាលគម
+Each training class's polygons together (the flagged ones left out) saved as one signature of its year: kept after KHGIS closes	ពហុកោណនៃថ្នាក់បណ្តុះបណ្តាលនីមួយៗរួមគ្នា (ដកចេញអ្វីដែលមានសញ្ញាព្រមាន) រក្សាទុកជាហត្ថលេខាមួយនៃឆ្នាំរបស់វា៖ នៅតែមានក្រោយបិទ KHGIS
+Temporal signature: {target}, {year}	ហត្ថលេខាតាមពេលវេលា៖ {target}, {year}
+Training polygons, {year}	ពហុកោណបណ្តុះបណ្តាល {year}
+Nothing to save: too few clear dates.	គ្មានអ្វីត្រូវរក្សាទុក៖ កាលបរិច្ឆេទច្បាស់តិចពេក។
+Saved to the spectral library	បានរក្សាទុកក្នុងបណ្ណាល័យហត្ថលេខាវិសាលគម
+{n} older curves kept in the panel	ខ្សែកោងចាស់ៗ {n} រក្សាទុកក្នុងផ្ទាំង
+A pixel's or a training polygon's years of NDVI, water and radar, and what it looks like: in the Console (or under the map)	ឆ្នាំនៃ NDVI ទឹក និងរ៉ាដានៃភីកសែល ឬពហុកោណបណ្តុះបណ្តាល និងអ្វីដែលវាមើលទៅដូច៖ នៅក្នុងកុងសូល (ឬក្រោមផែនទី)
+LEE RS\nLab	LEE RS\nLab
+LEE RS Lab: search and download imagery, enhance it, classify it and find change.	LEE RS Lab៖ ស្វែងរក និងទាញយករូបភាព ពង្រឹងវា ចាត់ថ្នាក់វា និងរកការប្រែប្រួល។
+GEE LULC Toolkit: land cover on Google Earth Engine.	GEE LULC Toolkit៖ គម្របដីលើ Google Earth Engine។
+Charts of the active layer's attributes.	ក្រាហ្វនៃលក្ខណៈរបស់ស្រទាប់សកម្ម។

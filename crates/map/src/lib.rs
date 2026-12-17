@@ -3836,7 +3836,18 @@ impl Map {
     }
 
     /// Adds a raster layer; returns its id.
-    pub fn add_raster(&mut self, name: impl Into<String>, raster: RasterLayer) -> u32 {
+    /// A single-band raster named for a spectral index (NDVI, MNDWI, NDBI, …) and drawn in the
+    /// default grey is drawn with the index's colour ramp instead ([`Ramp::for_index`]).
+    pub fn add_raster(&mut self, name: impl Into<String>, mut raster: RasterLayer) -> u32 {
+        let name = name.into();
+        let one_band = raster.data.as_ref().is_some_and(|d| d.band_count() == 1);
+        if one_band
+            && let raster::RasterRenderer::Stretch { band: 0, ramp, invert: false } = &mut raster.style.renderer
+            && *ramp == Ramp::gray()
+            && let Some(r) = Ramp::for_index(&name)
+        {
+            *ramp = r;
+        }
         let id = self.next_id();
         self.insert_on_top(Layer::new_raster(id, name, raster));
         id
@@ -4686,6 +4697,31 @@ fn shapes_of<'a>(own: bool, rows: &'a rustgis_data::Features, copies: &'a [Optio
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_index_raster_is_added_in_its_colours() {
+        use rustgis_data::raster::{ColorHint, Crs, GeoTransform, Raster};
+        let gt = GeoTransform { origin_x: 10.0, origin_y: 50.0, pixel_width: 0.5, pixel_height: -0.5 };
+        let one = || {
+            let r = Raster::new("i", 2, 1, vec![vec![0.1, 0.8]], gt, Crs::LonLat, None, ColorHint::Gray, "Float32").expect("a raster");
+            crate::RasterLayer::from_path(r, "i.tif")
+        };
+        let mut m = Map::new("m");
+        let ramp_of = |m: &Map, id: u32| match m.layer(id).and_then(|l| l.raster.as_ref()).map(|r| &r.style.renderer) {
+            Some(crate::raster::RasterRenderer::Stretch { ramp, .. }) => Some(ramp.name().to_string()),
+            _ => None,
+        };
+        let a = m.add_raster("S2 NDVI 2025-03", one());
+        let b = m.add_raster("mndwi", one());
+        let c = m.add_raster("NDBI_max", one());
+        let d = m.add_raster("Elevation", one());
+        assert_eq!(ramp_of(&m, a).as_deref(), Some("RdYlGn"));
+        assert_eq!(ramp_of(&m, b).as_deref(), Some("BrBG"));
+        assert_eq!(ramp_of(&m, c).as_deref(), Some("YlOrRd"));
+        assert_eq!(ramp_of(&m, d).as_deref(), Some("gray"));
+        // A word, not part of one: "Savings" isn't SAVI.
+        assert!(Ramp::for_index("Savings").is_none());
+    }
     use super::*;
     use rustgis_data::{Field, FieldType, Value};
     use rustgis_geom::lonlat_to_merc;

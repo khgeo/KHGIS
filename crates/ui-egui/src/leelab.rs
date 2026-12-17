@@ -1759,22 +1759,26 @@ pub fn pane(app: &mut RustGisApp, ui: &mut egui::Ui) {
         return;
     }
     let failed = out.iter().any(|o| matches!(o, Out::Error(_)));
-    crate::rslab::section(ui, &t, 3, "Output", false, !failed && !running, |ui| {
-        for o in &out {
-            match o {
-                Out::Text(s) => {
-                    ui.label(egui::RichText::new(s).monospace());
-                }
-                Out::Error(e) => {
-                    ui.label(egui::RichText::new(format!("✗ {e}")).monospace().color(t.red));
-                }
-                Out::Bars(title, bars) => bars_chart(ui, title, bars),
-            }
-        }
-    });
+    crate::rslab::section(ui, &t, 3, "Output", false, !failed && !running, |ui| output_ui(ui, &out));
 }
 
-fn bars_chart(ui: &mut egui::Ui, title: &str, bars: &[(String, f64)]) {
+/// What a script printed and charted (in its pane and in the Console).
+pub(crate) fn output_ui(ui: &mut egui::Ui, out: &[Out]) {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    for o in out {
+        match o {
+            Out::Text(s) => {
+                ui.label(egui::RichText::new(s).monospace());
+            }
+            Out::Error(e) => {
+                ui.label(egui::RichText::new(format!("✗ {e}")).monospace().color(t.red));
+            }
+            Out::Bars(title, bars) => bars_chart(ui, title, bars),
+        }
+    }
+}
+
+pub(crate) fn bars_chart(ui: &mut egui::Ui, title: &str, bars: &[(String, f64)]) {
     let t = crate::theme::Tokens::get(ui.ctx());
     if !title.is_empty() {
         ui.label(egui::RichText::new(title).strong());

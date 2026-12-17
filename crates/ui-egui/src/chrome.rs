@@ -1502,6 +1502,7 @@ pub(crate) const UI_COMMANDS: &[(&str, &str, &str)] = &[
     ("ui.pane.pointClouds", "Point Cloud Studio", "Analyze › Point Clouds"),
     ("ui.pane.geeLulc", "GEE LULC Toolkit (Google Earth Engine)", "Raster › GEE LULC Toolkit"),
     ("ui.pane.sitePlanner", "Site Planner: Land Lots and Car Parks", "Vector › Site Planner"),
+    ("ui.pane.console", "Console (Results and Charts)", "View › Panes"),
     ("ui.pane.models3d", "3D Models: Place Models on the Map", "Edit › 3D Models"),
     ("ui.cambodia3d", "Open in Cambodia 3D", "View › Open in Cambodia 3D"),
     ("ui.theme", "Toggle Dark Mode", "Settings › Theme"),

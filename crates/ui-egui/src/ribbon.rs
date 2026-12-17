@@ -5327,6 +5327,55 @@ fn imagery_groups(app: &mut RustGisApp, ui: &mut Ui) {
             false,
         );
     });
+    group(ui, "Labs", |ui| {
+        let lab = app.ui.right_open.contains(&RightPane::RsLab);
+        big(
+            ui,
+            app,
+            "satellite",
+            "LEE RS\nLab",
+            "LEE RS Lab: search and download imagery, enhance it, classify it and find change.",
+            "ui.pane.rslab",
+            Value::Null,
+            lab,
+            false,
+        );
+        col(ui, |ui| {
+            let console = app.ui.right_open.contains(&RightPane::Console);
+            small(
+                ui,
+                app,
+                "console",
+                "Console",
+                "Results shown on the right, as in Google Earth Engine: the temporal signature, a LEE script's output, and charts and tables pinned.",
+                "ui.pane.console",
+                Value::Null,
+                console,
+            );
+            let gee = app.ui.right_open.contains(&RightPane::GeeLulc);
+            small(
+                ui,
+                app,
+                "gee_lulc",
+                "GEE LULC",
+                "GEE LULC Toolkit: land cover on Google Earth Engine.",
+                "ui.pane.geeLulc",
+                Value::Null,
+                gee,
+            );
+            let charts = app.ui.right_open.contains(&RightPane::Charts);
+            small(
+                ui,
+                app,
+                "chart_gallery",
+                "Chart Gallery",
+                "Charts of the active layer's attributes.",
+                "ui.pane.charts",
+                Value::Null,
+                charts,
+            );
+        });
+    });
     group(ui, "Image Analysis", |ui| {
         col(ui, |ui| {
             small(

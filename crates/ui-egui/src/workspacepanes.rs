@@ -17,6 +17,8 @@ pub struct WorkspaceState {
     pub xray: crate::xray::XrayState,
     /// The Layer Explorer: the map's layers stacked apart in place of the map.
     pub explode: crate::explodeview::ExplodeState,
+    /// The Console's feed of results.
+    pub console: crate::console::Console,
     pub task: String,
     pub task_step: usize,
     /// The steps recorded so far while Record Task is on.

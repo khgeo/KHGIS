@@ -212,7 +212,7 @@ pub fn commands() -> Vec<C> {
         C::new("raster.signatureLibrary", "Spectral Signature Library", "Analyze › Image Classification", library)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r##"{"action"?: "list" (the default)|"save"|"delete"|"reset"|"export"|"import"|"features", "signatures"?: (save) [{"name", "color"?: "#rrggbb", "group"?: Level 1 class, "values": [n, …], "bands": [band names, as the image's]} …] or {"name": {"feature": n, …}} (features: "red", "vh", "m03:red", "wet:ndvi", "months:ndvi_max", …), "layer"?: (save) raster: its bands read (names, wavelengths, reflectance × 10,000, radar in dB or linear), and with "training" and "classField" each training class's mean features and their spread, or with "points" theirs; (features) the image whose features are listed, "training"?: polygon layer, "classField"?: its class field, "points"?: (save) [[lon, lat], …] on layer: their mean saved as "name", "name"?: (save with points; delete) a signature's name, "group"?: (save) the Level 1 class (Forest, Agriculture, Grassland / shrubland, Wetland, Water, Built-up, Barren, Other or any), "source"?: (save) where it came from, "csv"?: (import) text, as export writes it} → the signatures (starter and saved: name, colour, Level 1 class, source, starter, their features as kept and with the indices, seasons and metrics they give), the features' labels, the indices (and which are compared by default), the Level 1 classes and where the library is kept; export: "csv"; features: the image's periods and how many band, radar, index, metric and other features it gives"##),
+            .params(r##"{"action"?: "list" (the default)|"save"|"delete"|"reset"|"export"|"import"|"features", "signatures"?: (save) [{"name", "color"?: "#rrggbb", "group"?: Level 1 class, "values": [n, …], "bands": [band names, as the image's]} …] or [{"name", "group"?, "values": {"feature": n, …}, "spread"?: {"feature": n, …} (each feature's spread within the class)} …] or {"name": {"feature": n, …}} (features: "red", "vh", "m03:red", "wet:ndvi", "months:ndvi_max", …), "layer"?: (save) raster: its bands read (names, wavelengths, reflectance × 10,000, radar in dB or linear), and with "training" and "classField" each training class's mean features and their spread, or with "points" theirs; (features) the image whose features are listed, "training"?: polygon layer, "classField"?: its class field, "points"?: (save) [[lon, lat], …] on layer: their mean saved as "name", "name"?: (save with points; delete) a signature's name, "group"?: (save) the Level 1 class (Forest, Agriculture, Grassland / shrubland, Wetland, Water, Built-up, Barren, Other or any), "source"?: (save) where it came from, "csv"?: (import) text, as export writes it} → the signatures (starter and saved: name, colour, Level 1 class, source, starter, their features as kept and with the indices, seasons and metrics they give), the features' labels, the indices (and which are compared by default), the Level 1 classes and where the library is kept; export: "csv"; features: the image's periods and how many band, radar, index, metric and other features it gives"##),
         // Runs here: a pass over the image (two with refine).
         C::new("raster.classifyLibrary", "Classify with Signature Library", "Analyze › Image Classification", classify)
             .inputs(|input, p| super::Inputs::named(input.map(), [raster_name(p)?]))
@@ -1016,6 +1016,27 @@ fn file() -> Option<std::path::PathBuf> {
     None
 }
 
+/// The library kept in memory (in the browser, which has no file to keep it in), to be saved
+/// elsewhere; `None` where it is a file.
+pub fn snapshot() -> Option<Value> {
+    if file().is_some() {
+        return None;
+    }
+    IN_MEMORY.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The library kept elsewhere (see [`snapshot`]) taken back, where it lives in memory and nothing
+/// is kept there yet. A library from a newer KHGIS is left for the next read to refuse.
+pub fn restore(v: Value) {
+    if file().is_some() || !v["signatures"].is_array() {
+        return;
+    }
+    let mut kept = IN_MEMORY.lock().unwrap_or_else(|e| e.into_inner());
+    if kept.is_none() {
+        *kept = Some(v);
+    }
+}
+
 fn kept_at() -> String {
     match file() {
         Some(p) => p.display().to_string(),
@@ -1297,7 +1318,8 @@ fn given(s: &Session, p: &Value, source: Option<String>) -> Result<Vec<Signature
             source: source.clone().unwrap_or_default(),
             starter: false,
             values,
-            spread: Vec::new(),
+            // Each feature's spread within the class, when given with the values by name.
+            spread: if it["values"].is_object() { pairs(&it["spread"]) } else { Vec::new() },
         });
     }
     Ok(out)
@@ -1858,6 +1880,29 @@ fn classify(s: &mut Session, p: &Value) -> CmdResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_year_saved_by_name_keeps_its_spreads_and_goes_with_the_settings() {
+        let mut s = Session::new(crate::sample::cambodia_project(false));
+        let sig = json!([{"name": "Speclib spread test", "group": "Agriculture",
+            "values": {"m01:ndvi": 0.3, "m02:ndvi": 0.5, "m03:ndvi": 0.7, "m07:vh": -22.0},
+            "spread": {"m01:ndvi": 0.05, "m07:vh": 1.2}}]);
+        s.run("raster.signatureLibrary", &json!({"action": "save", "signatures": sig, "source": "test"})).unwrap();
+        let listed = s.run("raster.signatureLibrary", &json!({})).unwrap();
+        let mine = listed["signatures"].as_array().unwrap().iter().find(|x| x["name"] == "Speclib spread test").cloned().unwrap();
+        assert_eq!(mine["spread"]["m07:vh"].as_f64(), Some(1.2));
+        assert_eq!(mine["group"], "Agriculture");
+        // Where the library lives in memory (the browser; tests), it can be kept elsewhere and
+        // taken back.
+        let kept = snapshot().unwrap();
+        assert!(kept["signatures"].as_array().unwrap().iter().any(|x| x["name"] == "Speclib spread test"));
+        restore(json!({"signatures": []}));
+        assert!(
+            snapshot().unwrap()["signatures"].as_array().unwrap().iter().any(|x| x["name"] == "Speclib spread test"),
+            "kept is not overwritten"
+        );
+        s.run("raster.signatureLibrary", &json!({"action": "delete", "name": "Speclib spread test"})).unwrap();
+    }
 
     #[test]
     fn bands_are_known_by_name_and_wavelength() {

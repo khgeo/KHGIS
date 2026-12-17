@@ -94,6 +94,7 @@ pub mod phonelabs;
 pub mod phonereport;
 pub mod rslabphone;
 pub use markerpick::{MarkerImage, marker_file_too_large};
+mod console;
 mod explodeview;
 mod geelulc;
 mod matchcount;
@@ -1158,6 +1159,8 @@ pub enum RightPane {
     GeeLulc,
     /// Site Planner: a site laid out as land lots or a car park (`siteplan`).
     SitePlanner,
+    /// The Console: results shown, as Google Earth Engine's Console shows them (`console`).
+    Console,
 }
 
 /// A Unique Values field choice scoped to the layer and renderer that opened it.
@@ -2411,6 +2414,10 @@ impl RustGisApp {
             Some(v) => parse_extent(&v),
             None => khgis.then_some(CAMBODIA_VIEW),
         };
+        // The signature library, in the browser kept with the settings.
+        speclib_restore(&self);
+        // LEE's temporal reference curves, kept with the settings as well as the project.
+        rssignal::restore_curves(&mut self);
         // Never set: Google Satellite (an empty value saved keeps the start project's own). The
         // old default, Esri's shaded relief, saved as the default, follows the default.
         self.ui.start_basemap = match self.services.load_pref.as_ref().and_then(|load| load("start_basemap")) {
@@ -4331,6 +4338,11 @@ impl RustGisApp {
             Err(_) if matches!(id, "layer.reloadData" | "map.reloadTiles" | "gpkg.discardEdits") => diskwatch::not_read(self, id, &params),
             Err(_) => {}
         }
+        // The browser keeps no file: the signature library changed is kept with the settings, so
+        // it is there after a reload.
+        if r.is_ok() && id == "raster.signatureLibrary" {
+            speclib_keep(self);
+        }
         if r.is_ok() && id == "tool.set" {
             self.map.cancel_sketch();
             // Esc chooses Explore: a plugin's pick stops waiting for the map, as for any tool.
@@ -4877,6 +4889,7 @@ impl RustGisApp {
             }
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
             "ui.pane.sitePlanner" => toggle_right(&mut self.ui, RightPane::SitePlanner),
+            "ui.pane.console" => toggle_right(&mut self.ui, RightPane::Console),
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
             "ui.cambodiaThemes" => {
                 // A province's (or district's) OpenStreetMap themes, downloaded in the background
@@ -12629,6 +12642,20 @@ mod new_project_keeps_view_tests {
         assert_eq!(keep_view(json!({"keep": false})), json!({"keep": false}));
     }
 }
+/// The signature library, where it lives in memory only (the browser), saved with the settings.
+fn speclib_keep(app: &RustGisApp) {
+    if let (Some(v), Some(save)) = (rustgis_engine::cmd::speclib::snapshot(), app.services.save_pref.as_ref()) {
+        save("speclib", &v.to_string());
+    }
+}
+
+/// The signature library kept with the settings, read back where it lives in memory only.
+pub(crate) fn speclib_restore(app: &RustGisApp) {
+    if let Some(v) = app.services.load_pref.as_ref().and_then(|load| load("speclib")).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        rustgis_engine::cmd::speclib::restore(v);
+    }
+}
+
 /// The touch interface drawn by `chrome`: the whole window on a phone, and in a phone-sized
 /// screen in the middle of a wide window (switched to from the desktop interface), with the way
 /// back to the desktop beside it.

@@ -498,6 +498,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::History, "Processing History", "ui.pane.history"),
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
+        (RightPane::Console, "Console (Results and Charts)", "ui.pane.console"),
         (RightPane::Charts, "Chart Gallery", "ui.pane.charts"),
         (RightPane::PointClouds, "Point Cloud Studio", "ui.pane.pointClouds"),
         (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
@@ -762,6 +763,7 @@ fn tools_menu(app: &mut RustGisApp, ui: &mut Ui, raster: bool) {
     }
     if raster {
         menu_item(ui, app, "satellite", "LEE RS Lab…", "ui.pane.rslab", Value::Null);
+        menu_item(ui, app, "console", "Console (Results and Charts)", "ui.pane.console", Value::Null);
         menu_item(ui, app, "gee_lulc", "GEE LULC Toolkit (Google Earth Engine)…", "ui.pane.geeLulc", Value::Null);
         crate::qgismore::raster(app, ui);
     } else {
@@ -1067,6 +1069,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "cambodia", "Add Cambodia Data", "ui.dialog", json!({"name": "cambodia"}), false);
             let lab = app.ui.right == Some(RightPane::RsLab);
             button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
+            let console = app.ui.right_open.contains(&RightPane::Console);
+            button(ui, app, "console", "Console: results, charts and the temporal signature", "ui.pane.console", Value::Null, console);
             let charts = app.ui.right == Some(RightPane::Charts);
             button(ui, app, "chart_gallery", "Chart Gallery: charts of the layer's attributes", "ui.pane.charts", Value::Null, charts);
             let clouds = app.ui.right == Some(RightPane::PointClouds);
