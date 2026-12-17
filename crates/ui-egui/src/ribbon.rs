@@ -2777,6 +2777,17 @@ fn view_tab(app: &mut RustGisApp, ui: &mut Ui) {
         });
     });
     group(ui, "Animation", |ui| {
+        big(
+            ui,
+            app,
+            "motion",
+            "Motion\nStudio",
+            "Turn KHGIS into a video editor for maps, as After Effects: camera keyframes, Google Earth Studio moves, fades, lines that draw themselves and titles on a timeline, rendered to a video.",
+            "ui.motionStudio",
+            Value::Null,
+            app.ws.motion.on,
+            false,
+        );
         let n = app.session.map().animation.len();
         col(ui, |ui| {
             small(

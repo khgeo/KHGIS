@@ -664,6 +664,35 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
 - **Thumbnails** for the project and for each map, from the view or an image.
 - **Animation**: add keyframes (views), play them, and export the moves as a zip of PNG frames
   on desktop.
+- **Motion Studio** (View › Animation › **Motion Studio**, the ribbon's View tab, or the QGIS
+  layout's View menu and toolbar) turns the interface into a video editor for maps, laid out as
+  After Effects lays one out, with Google Earth Studio's camera moves. The button turns it off
+  again, and everything goes back as it was: the theme, the ribbon and the layers' transparency.
+    - The map shows the **frame** (16:9 HD unless the Composition says otherwise), with title-safe
+      and action-safe boxes and the area outside dimmed. A **timeline** docks under the map: the
+      playhead's time as hours, minutes, seconds and frames, play and pause (**Space**), loop, and
+      a row for the camera, each title and each layer. **Motion Studio Properties** on the right
+      holds the composition (frame size, frame rate, duration), what is picked, the camera moves,
+      titles and **Render**.
+    - **Camera keyframes** (◆): **◆ Camera keyframe** puts the map's view (place, scale, turn and
+      tilt) at the playhead; a double click on the Camera row does the same there. Drag a keyframe
+      along the row to retime it; click it to edit its time, place, scale, bearing and tilt, or
+      **Set to the current view**. Each is reached by **Easy ease** (smooth), **Linear**, **Hold**
+      (a jump) or **Fly**, which rises on the way so the camera sees both places, as Google Earth
+      Studio flies.
+    - **Camera moves** start at the playhead from the view now: **Orbit** (round the middle,
+      tilted), **Zoom in from space**, **Fly to** a layer, **Tour its features** (a flight to each
+      with a hold, and a title from a field), and **Follow the line** (along a line layer's first
+      line, facing the way on, the line drawing itself).
+    - **Layers**: right-click a layer's name for an opacity keyframe, a 1-second fade in or out,
+      or to draw its lines along their length (points and polygons appear in turn).
+    - **Titles**: a lower third, a centred title or a band along the top, with a second line, fading
+      in and out; drag its bar to move it.
+    - **Render**: on the desktop an MP4 video (with ffmpeg installed), an animated GIF or a zip of
+      PNG frames (to edit in After Effects or Premiere), drawn on its own thread with progress and
+      Cancel. In the browser an animated GIF (up to 960 pixels wide) or PNG frames, drawn frame by
+      frame, each waiting for its imagery tiles. The commands are `motion.settings`, `motion.key`,
+      `motion.layer`, `motion.title`, `motion.generate`, `motion.clear` and `map.exportMotion`.
 - **Time Slider** (View › Time) shows data through time, in a timeline docked under the map.
 
     <figure markdown="span">

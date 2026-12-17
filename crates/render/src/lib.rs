@@ -10211,6 +10211,41 @@ pub fn render_pixmap(map: &mut Map, view: &View) -> Result<Pixmap, String> {
     revisions.finish(map, None, Some(pixmap), "could not draw the image")
 }
 
+/// A line of text drawn over a finished picture (Motion Studio's titles): at (`x`, `y`) pixels,
+/// `y` the line's middle, `px` pixels tall, `align` 0 left, 1 centre, 2 right of `x`.
+pub struct Caption {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub px: f32,
+    pub color: Rgba,
+    pub bold: bool,
+    pub align: u8,
+}
+
+/// Draws `bands` (rectangles `[x, y, w, h]` in pixels, in a colour) and then `captions` over
+/// `pm`.
+pub fn draw_captions(pm: Pixmap, bands: &[([f32; 4], Rgba)], captions: &[Caption]) -> Pixmap {
+    let mut pm = pm;
+    for (r, c) in bands {
+        if let Some(rect) = tiny_skia::Rect::from_xywh(r[0], r[1], r[2], r[3]) {
+            let mut paint = tiny_skia::Paint::default();
+            paint.set_color_rgba8(c.r(), c.g(), c.b(), c.a());
+            pm.fill_rect(rect, &paint, Transform::identity(), None);
+        }
+    }
+    let mut c = Canvas::from_pixmap(pm);
+    for cap in captions {
+        let align = match cap.align {
+            0 => text::Align::Left,
+            2 => text::Align::Right,
+            _ => text::Align::Center,
+        };
+        text::text_at(&mut c, &cap.text, cap.x, cap.y, cap.px, cap.color, cap.bold, align, false);
+    }
+    c.into_pixmap()
+}
+
 /// The map drawn for an export, with its labels, a scale bar, a north arrow and its credits.
 fn exported_pixmap(map: &mut Map, view: &View) -> Result<Pixmap, String> {
     let r = render_exported(map, view)?;

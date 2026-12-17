@@ -1364,6 +1364,13 @@ pub fn paint(painter: &Painter, r: Rect, name: &str, ink: Color32, accent: Color
             p.line(&[(5.0, 11.0), (7.5, 13.0), (5.0, 15.0)], 1.3, ink);
             p.line(&[(10.0, 17.0), (13.0, 13.0), (15.5, 15.0), (19.0, 10.0)], 1.4, p.acc);
         }
+        // Motion Studio: a film frame over a timeline with a keyframe.
+        "motion" => {
+            p.rect(2.5, 3.0, 19.0, 12.5, None, Some((1.4, ink)), 1.5);
+            p.fill(&[(10.0, 6.0), (15.0, 9.25), (10.0, 12.5)], p.acc);
+            p.line(&[(2.5, 19.0), (21.5, 19.0)], 1.3, ink);
+            p.fill(&[(15.0, 16.5), (17.5, 19.0), (15.0, 21.5), (12.5, 19.0)], p.acc);
+        }
         // The touch interface: a phone, its screen and button.
         "phone" => {
             p.rect(7.0, 2.5, 10.0, 19.0, None, Some((1.4, ink)), 2.0);
@@ -2050,6 +2057,7 @@ pub const ALL: &[&str] = &[
     "layout_profile",
     "explode_layers",
     "console",
+    "motion",
     "phone",
     "desktop",
     "count",

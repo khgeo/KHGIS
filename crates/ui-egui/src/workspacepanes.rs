@@ -19,6 +19,8 @@ pub struct WorkspaceState {
     pub explode: crate::explodeview::ExplodeState,
     /// The Console's feed of results.
     pub console: crate::console::Console,
+    /// Motion Studio.
+    pub motion: crate::motionstudio::MotionState,
     pub task: String,
     pub task_step: usize,
     /// The steps recorded so far while Record Task is on.

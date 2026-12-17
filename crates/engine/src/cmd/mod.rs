@@ -46,6 +46,7 @@ pub mod layer;
 pub mod layer_copy;
 pub mod layout;
 pub mod library;
+pub mod motion;
 pub mod navigate;
 pub mod nldi;
 pub mod notebook;
@@ -147,6 +148,7 @@ pub fn all() -> Vec<CommandSpec> {
     v.extend(circles::commands());
     v.extend(thematic::commands());
     v.extend(workspace::commands());
+    v.extend(motion::commands());
     v.extend(gp::commands());
     v.extend(history::commands());
     v.extend(share::commands());

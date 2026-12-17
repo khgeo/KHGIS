@@ -499,6 +499,7 @@ fn panels(app: &mut RustGisApp, ui: &mut Ui) {
         (RightPane::Bookmarks, "Spatial Bookmarks", "ui.pane.bookmarks"),
         (RightPane::RsLab, "LEE RS Lab", "ui.pane.rslab"),
         (RightPane::Console, "Console (Results and Charts)", "ui.pane.console"),
+        (RightPane::Motion, "Motion Studio Properties", "ui.pane.motion"),
         (RightPane::Charts, "Chart Gallery", "ui.pane.charts"),
         (RightPane::PointClouds, "Point Cloud Studio", "ui.pane.pointClouds"),
         (RightPane::GeeLulc, "GEE LULC Toolkit", "ui.pane.geeLulc"),
@@ -1071,6 +1072,8 @@ fn contents(ui: &mut Ui, app: &mut RustGisApp, id: &str) {
             button(ui, app, "satellite", "LEE RS Lab", "ui.pane.rslab", Value::Null, lab);
             let console = app.ui.right_open.contains(&RightPane::Console);
             button(ui, app, "console", "Console: results, charts and the temporal signature", "ui.pane.console", Value::Null, console);
+            let motion = app.ws.motion.on;
+            button(ui, app, "motion", "Motion Studio: a video of the map, as After Effects", "ui.motionStudio", Value::Null, motion);
             let charts = app.ui.right == Some(RightPane::Charts);
             button(ui, app, "chart_gallery", "Chart Gallery: charts of the layer's attributes", "ui.pane.charts", Value::Null, charts);
             let clouds = app.ui.right == Some(RightPane::PointClouds);

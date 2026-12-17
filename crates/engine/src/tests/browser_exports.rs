@@ -212,6 +212,7 @@ const REFUSED: &[(&str, &str, &str)] = &[
     ("share.exportMap", "..", "this one has none"),
     ("offline.package", "site.rgisfield", "use Package for the Field on the ribbon"),
     ("map.exportOrbit", "spin.gif", "the web app can't export an orbit; open the project in the desktop app"),
+    ("map.exportMotion", "film.gif", "the web app exports motion from Motion Studio's Render button"),
     ("map.exportBlock", "block.glb", "the web app can't export a block; open the project in the desktop app"),
     ("source.publish", "unused", "publish from the desktop app"),
 ];

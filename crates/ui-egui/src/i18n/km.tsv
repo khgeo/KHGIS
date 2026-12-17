@@ -4623,3 +4623,96 @@ How OBIA works	របៀបដែល OBIA ដំណើរការ
 Size: patches should be smaller than the things to map. On 10 m Sentinel-2, 5–10 pixels suits fields; too large mixes two covers into one patch, too small is like pixels again.	ទំហំ៖ បំណះគួរតូចជាងវត្ថុដែលត្រូវធ្វើផែនទី។ លើ Sentinel-2 ១០ ម ៥–១០ ភីកសែលសមសម្រាប់ស្រែ។ ធំពេក លាយគម្របពីរក្នុងបំណះតែមួយ តូចពេក ដូចភីកសែលវិញ។
 This is a segment preview of {src}: classify {src} itself, with objects ticked below.	នេះជាការមើលជាមុននៃផ្នែករបស់ {src}៖ សូមចាត់ថ្នាក់ {src} ផ្ទាល់ ដោយធីកវត្ថុខាងក្រោម។
 Use {src}	ប្រើ {src}
+A title at the playhead (edit it on the right)	ចំណងជើងនៅក្បាលចាក់ (កែវានៅខាងស្តាំ)
+Add at the playhead	បន្ថែមនៅក្បាលចាក់
+Camera keyframe	ស៊ុមគន្លឹះកាមេរ៉ា
+Camera keyframe {n}	ស៊ុមគន្លឹះកាមេរ៉ា {n}
+Camera moves (Earth Studio)	ចលនាកាមេរ៉ា (Earth Studio)
+Circle round the middle of the view, tilted	ហោះវិលជុំវិញកណ្តាលទិដ្ឋភាព ដោយផ្អៀង
+Clear everything	សម្អាតទាំងអស់
+Clear the camera	សម្អាតកាមេរ៉ា
+Click a keyframe ◆ or a title on the timeline to edit it here. Double-click the Camera row to add a keyframe; right-click a layer's name to fade it or draw it.	ចុចស៊ុមគន្លឹះ ◆ ឬចំណងជើងលើបន្ទាត់ពេលវេលា ដើម្បីកែវានៅទីនេះ។ ចុចពីរដងលើជួរកាមេរ៉ា ដើម្បីបន្ថែមស៊ុមគន្លឹះ ចុចខាងស្តាំលើឈ្មោះស្រទាប់ ដើម្បីធ្វើឱ្យវាលេចបន្តិចម្តងៗ ឬគូរវា។
+Composition	សមាសភាព
+Drawn along its length: drag to move	គូរតាមបណ្តោយរបស់វា៖ អូសដើម្បីផ្លាស់ទី
+Duration (s)	រយៈពេល (វិនាទី)
+Each starts at the playhead, from the map's view now.	នីមួយៗចាប់ផ្តើមនៅក្បាលចាក់ ពីទិដ្ឋភាពផែនទីបច្ចុប្បន្ន។
+Easy ease (smooth)	បន្ថយល្បឿនទន់ (រលូន)
+Fade in from the playhead (1 s)	លេចចេញបន្តិចម្តងៗពីក្បាលចាក់ (១ វិ)
+Fade out from the playhead (1 s)	រសាត់បាត់បន្តិចម្តងៗពីក្បាលចាក់ (១ វិ)
+Fly (rise on the way)	ហោះ (ឡើងខ្ពស់តាមផ្លូវ)
+Fly along its first line, facing the way on, the line drawing itself	ហោះតាមបន្ទាត់ទីមួយរបស់វា បែរមុខទៅទិសដៅ ហើយបន្ទាត់គូរខ្លួនឯង
+Fly from one feature to the next, holding at each, with its name as a title	ហោះពីលក្ខណៈមួយទៅមួយទៀត ឈប់នៅនីមួយៗ ដោយមានឈ្មោះរបស់វាជាចំណងជើង
+Frame	ស៊ុម
+Frame rate	អត្រាស៊ុម
+From (s)	ពី (វិ)
+To (s)	ដល់ (វិ)
+From high above the Earth down to the view now	ពីលើខ្ពស់នៃផែនដី ចុះមកទិដ្ឋភាពបច្ចុប្បន្ន
+Hold (jump)	រក្សា (លោត)
+Linear	ស្មើ
+Motion	ចលនា
+Motion Studio	Motion Studio
+Motion\nStudio	Motion\nStudio
+Motion Studio turns KHGIS into a video editor for maps: camera keyframes, fades, lines that draw themselves and titles on a timeline, rendered to a video.	Motion Studio បំប្លែង KHGIS ជាកម្មវិធីកែវីដេអូសម្រាប់ផែនទី៖ ស៊ុមគន្លឹះកាមេរ៉ា ការលេចបាត់ បន្ទាត់ដែលគូរខ្លួនឯង និងចំណងជើងលើបន្ទាត់ពេលវេលា បង្ហាញជាវីដេអូ។
+Opacity (%)	ភាពស្រអាប់ (%)
+Opacity {v}%	ភាពស្រអាប់ {v}%
+Opacity keyframe at the playhead	ស៊ុមគន្លឹះភាពស្រអាប់នៅក្បាលចាក់
+Open Motion Studio	បើក Motion Studio
+Pixels a second (left: the whole composition)	ភីកសែលក្នុងមួយវិនាទី (ឆ្វេង៖ សមាសភាពទាំងមូល)
+Play again from the start	ចាក់ម្តងទៀតពីដើម
+Play or pause (Space)	ចាក់ ឬផ្អាក (Space)
+Reached by	ទៅដល់ដោយ
+Remove the drawing	ដកការគូរចេញ
+Render	បង្ហាញលទ្ធផល (Render)
+Render cancelled	បានបោះបង់ Render
+Render Motion	Render ចលនា
+Render the composition to a video or frames	Render សមាសភាពទៅជាវីដេអូ ឬស៊ុម
+Rendering {path}: its progress is in the status bar	កំពុង Render {path}៖ វឌ្ឍនភាពនៅរបារស្ថានភាព
+Rise, travel and come down over the whole layer	ឡើង ធ្វើដំណើរ ហើយចុះមកលើស្រទាប់ទាំងមូល
+Second line	បន្ទាត់ទីពីរ
+Seconds	វិនាទី
+Set to the current view	កំណត់តាមទិដ្ឋភាពបច្ចុប្បន្ន
+Size (% of height)	ទំហំ (% នៃកម្ពស់)
+T Title	T ចំណងជើង
+The frames passed 1.5 GB: render a GIF, a smaller frame or a shorter composition	ស៊ុមលើស ១.៥ GB៖ Render ជា GIF ស៊ុមតូចជាង ឬសមាសភាពខ្លីជាង
+The map's view now (place, scale, turn and tilt) as a camera keyframe at the playhead	ទិដ្ឋភាពផែនទីបច្ចុប្បន្ន (ទីតាំង មាត្រដ្ឋាន ការបង្វិល និងការផ្អៀង) ជាស៊ុមគន្លឹះកាមេរ៉ានៅក្បាលចាក់
+The playhead: hours, minutes, seconds and frames	ក្បាលចាក់៖ ម៉ោង នាទី វិនាទី និងស៊ុម
+This keyframe takes the map's view now	ស៊ុមគន្លឹះនេះយកទិដ្ឋភាពផែនទីបច្ចុប្បន្ន
+Title text	អត្ថបទចំណងជើង
+Titles	ចំណងជើង
+To the camera keyframe after	ទៅស៊ុមគន្លឹះកាមេរ៉ាបន្ទាប់
+To the camera keyframe before	ទៅស៊ុមគន្លឹះកាមេរ៉ាមុន
+To the end	ទៅចុងបញ្ចប់
+To the start	ទៅដើម
+Turn (°)	បង្វិល (°)
+Zoom	ពង្រីក
+✈ Fly to it	✈ ហោះទៅវា
+⟳ Orbit	⟳ ហោះវិលជុំ
+🌍 Zoom in from space	🌍 ពង្រីកចូលពីអវកាស
+📍 Tour its features	📍 ទស្សនាលក្ខណៈរបស់វា
+🛣 Follow the line	🛣 ហោះតាមបន្ទាត់
+{layer}: opacity	{layer}៖ ភាពស្រអាប់
+{name} rendered ({mb} MB)	{name} បាន Render ({mb} MB)
+{n} frames	{n} ស៊ុម
+Time (s)	ពេល (វិ)
+Scale 1:	មាត្រដ្ឋាន 1:
+Tilt (°)	ការផ្អៀង (°)
+Lower third	ផ្នែកខាងក្រោម
+Centre	កណ្តាល
+Top	ខាងលើ
+Tour titles from	ចំណងជើងទស្សនាពី
+Draw its lines from the playhead (3 s)	គូរបន្ទាត់របស់វាពីក្បាលចាក់ (៣ វិ)
+Show its features in turn from the playhead (3 s)	បង្ហាញលក្ខណៈរបស់វាម្តងមួយៗពីក្បាលចាក់ (៣ វិ)
+MP4 video (needs ffmpeg)	វីដេអូ MP4 (ត្រូវការ ffmpeg)
+Animated GIF	GIF មានចលនា
+Animated GIF (up to 960 px wide)	GIF មានចលនា (ទទឹងរហូតដល់ 960 px)
+PNG frames (zip), for After Effects or Premiere	ស៊ុម PNG (zip) សម្រាប់ After Effects ឬ Premiere
+HD 1080p (16:9)	HD 1080p (16:9)
+HD 720p (16:9)	HD 720p (16:9)
+4K UHD (16:9)	4K UHD (16:9)
+Square (1:1)	ការ៉េ (1:1)
+Vertical (9:16)	បញ្ឈរ (9:16)
+Cinema (21:9)	ភាពយន្ត (21:9)
+Motion Studio (After Effects Style)	Motion Studio (រចនាប័ទ្ម After Effects)
+Motion Studio Properties	លក្ខណៈ Motion Studio
+Motion Studio: a video of the map, as After Effects	Motion Studio៖ វីដេអូនៃផែនទី ដូច After Effects
+Turn KHGIS into a video editor for maps, as After Effects: camera keyframes, Google Earth Studio moves, fades, lines that draw themselves and titles on a timeline, rendered to a video.	បំប្លែង KHGIS ជាកម្មវិធីកែវីដេអូសម្រាប់ផែនទី ដូច After Effects៖ ស៊ុមគន្លឹះកាមេរ៉ា ចលនា Google Earth Studio ការលេចបាត់ បន្ទាត់ដែលគូរខ្លួនឯង និងចំណងជើងលើបន្ទាត់ពេលវេលា បង្ហាញជាវីដេអូ។

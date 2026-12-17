@@ -2134,6 +2134,10 @@ impl Project {
         // in degrees), from a hand-edited file or one saved where it reads (a PROJ string the web
         // app can't): left out, said, and the graticule falls back to the map's own system.
         // One notice for all of them, with how many and which.
+        // Motion Studio's values kept in their ranges (a hand-edited file's), keys in time order.
+        for m in &mut p.maps {
+            m.motion.check();
+        }
         let mut left_out = Vec::new();
         for m in &mut p.maps {
             let Some(c) = m.graticule_crs.take() else { continue };

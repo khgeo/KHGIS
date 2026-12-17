@@ -977,6 +977,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // A text selected on the map opens the Format pane (#516).
     crate::graphicformat::follow(app, ui.ctx());
     animate(app, ui);
+    crate::motionstudio::tick(app, ui);
     crate::radial::escape(app, ui);
     // The Layer Explorer in the map's place.
     if app.ws.explode.open {
@@ -4468,6 +4469,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
     north_arrow(p, rect, t, bearing, pitch);
     crate::xray::paint(app, p, rect, t);
+    crate::motionstudio::paint(app, p, rect);
     // Attribution.
     map_info(app, ui, p, rect, t);
     // The map's buttons (Layer Explorer, Orbit) in the top-right corner. A shell with its own

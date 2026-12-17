@@ -245,6 +245,8 @@ pub(crate) fn view(app: &mut RustGisApp, ui: &mut Ui) {
         });
         submenu_row(ui, "globe_view", tl!("Worldview"), |ui| crate::ribbon::worldview_choices(ui, app));
     });
+    let on = app.ws.motion.on;
+    check(ui, app, on, "Motion Studio (After Effects Style)", "ui.motionStudio", Value::Null);
     submenu_row(ui, "run", tl!("Animation"), |ui| {
         let n = app.session.map().animation.len();
         menu_item(ui, app, "bookmark", &crate::i18n::fmt("Add Keyframe ({n})", &[("n", &n.to_string())]), "animation.add", Value::Null);

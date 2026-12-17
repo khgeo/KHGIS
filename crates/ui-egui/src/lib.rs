@@ -101,6 +101,7 @@ mod matchcount;
 mod measure_units;
 mod modelbuilder;
 mod modelspane;
+mod motionstudio;
 mod navui;
 mod nldiui;
 mod opendataui;
@@ -1161,6 +1162,9 @@ pub enum RightPane {
     SitePlanner,
     /// The Console: results shown, as Google Earth Engine's Console shows them (`console`).
     Console,
+    /// Motion Studio's properties: the composition, what is picked, camera moves and render
+    /// (`motionstudio`).
+    Motion,
 }
 
 /// A Unique Values field choice scoped to the layer and renderer that opened it.
@@ -4890,6 +4894,15 @@ impl RustGisApp {
             "ui.pane.geeLulc" => toggle_right(&mut self.ui, RightPane::GeeLulc),
             "ui.pane.sitePlanner" => toggle_right(&mut self.ui, RightPane::SitePlanner),
             "ui.pane.console" => toggle_right(&mut self.ui, RightPane::Console),
+            "ui.pane.motion" => toggle_right(&mut self.ui, RightPane::Motion),
+            // Motion Studio: the interface as a video editor for maps, and back.
+            "ui.motionStudio" => motionstudio::toggle(self)?,
+            "ui.motionRender" => {
+                if !self.ws.motion.on {
+                    motionstudio::toggle(self)?;
+                }
+                motionstudio::render(self);
+            }
             // The map's view (or `bbox`) in Cambodia 3D, at most 4 × 4 km about its middle.
             "ui.cambodiaThemes" => {
                 // A province's (or district's) OpenStreetMap themes, downloaded in the background
@@ -8577,6 +8590,7 @@ impl RustGisApp {
         fieldmenu::play(self, &ctx);
         // Before the shortcuts: a key acts on the pane this frame's press is in.
         inuse::follow(self, &ctx);
+        motionstudio::keys(self, &ctx);
         chrome::shortcuts(self, &ctx);
         panes::follow_layer_filter(self);
         // A Zarr summary or point series, a trend, a workflow, an export or a read running on its thread lands
@@ -8608,6 +8622,7 @@ impl RustGisApp {
             panes::show(self, ui);
             table::show(self, ui);
             timebar::show(self, ui);
+            motionstudio::timeline(self, ui);
             rssignal::show(self, ui);
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
                 // Layer Styling with Live update off: the map keeps the last applied style.

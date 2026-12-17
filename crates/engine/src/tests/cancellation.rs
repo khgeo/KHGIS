@@ -166,6 +166,7 @@ pub(super) fn long_commands(boundaries: bool) {
         ("share.exportRaster", json!({"layer": dem, "path": out("dem.tif")})),
         ("share.exportMap", json!({"path": out("map.png"), "width": 64, "height": 48})),
         ("map.exportOrbit", json!({"path": out("orbit.zip"), "frames": 3, "width": 64, "height": 64, "dpi": 48})),
+        ("map.exportMotion", json!({"path": out("motion.zip"), "guide": [32, 18]})),
         ("map.exportBlock", json!({"path": out("block.glb"), "texture": 256})),
         ("layout.export", json!({"path": out("layout.pdf"), "dpi": 36})),
         ("report.export", json!({"path": out("report.pdf"), "dpi": 36})),
@@ -173,6 +174,10 @@ pub(super) fn long_commands(boundaries: bool) {
         ("offline.package", json!({"path": out("crew.rgisfield")})),
     ];
     s.run("report.new", &json!({"layer": "Cities"})).unwrap();
+    // A short, small composition for Export Motion: two keyframes, five frames.
+    s.run("motion.settings", &json!({"duration": 1, "fps": 5, "width": 64, "height": 36})).unwrap();
+    s.run("motion.key", &json!({"t": 0})).unwrap();
+    s.run("motion.key", &json!({"t": 1, "bearing": 30})).unwrap();
     // A standalone table to export ranked and limited.
     s.run("layer.addDataText", &json!({"fileName": "ranks.csv", "text": "name,score\na,1\nb,3\n"})).unwrap();
     let registered = crate::cmd::exports::IN_BACKGROUND.iter().map(|(c, ..)| *c).collect::<std::collections::BTreeSet<_>>();

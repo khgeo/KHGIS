@@ -83,6 +83,7 @@ pub(crate) const IN_BACKGROUND: &[(&str, &str, Start)] = &[
     ("share.exportRaster", "Export Raster", super::raster::export_work),
     ("share.exportMap", "Export Map", super::share::map_work),
     ("map.exportOrbit", "Export Orbit", super::view::orbit_work),
+    ("map.exportMotion", "Export Motion", super::motion::export_work),
     ("map.exportBlock", "Export Block", super::block_model::export_work),
     ("layout.export", "Export Layout", super::layout::export_work),
     ("report.export", "Export Report", super::report::export_work),
@@ -379,7 +380,16 @@ fn for_download<'a>(command: &str, p: &'a Value) -> Result<(Cow<'a, Value>, Vec<
 
 /// Exports that render map, layout, report, presentation or scene text with installed fonts.
 fn uses_fonts(command: &str) -> bool {
-    matches!(command, "share.exportMap" | "layout.export" | "report.export" | "presentation.export" | "map.exportOrbit" | "map.exportBlock")
+    matches!(
+        command,
+        "share.exportMap"
+            | "layout.export"
+            | "report.export"
+            | "presentation.export"
+            | "map.exportOrbit"
+            | "map.exportMotion"
+            | "map.exportBlock"
+    )
 }
 
 /// Why a font-drawing export is refused while the CJK font folders are still being scanned.

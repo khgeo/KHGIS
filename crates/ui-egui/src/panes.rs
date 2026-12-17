@@ -178,6 +178,7 @@ fn right_title(pane: RightPane) -> (&'static str, &'static str) {
         RightPane::GeeLulc => ("GEE LULC", "ui.pane.geeLulc"),
         RightPane::SitePlanner => ("Site Planner", "ui.pane.sitePlanner"),
         RightPane::Console => ("Console", "ui.pane.console"),
+        RightPane::Motion => ("Motion Studio", "ui.pane.motion"),
     }
 }
 
@@ -197,7 +198,7 @@ fn right_name(app: &RustGisApp, pane: RightPane) -> String {
 }
 
 /// Every right pane, for the QGIS layout's saved dock arrangement.
-pub(crate) const RIGHT_PANES: [RightPane; 35] = [
+pub(crate) const RIGHT_PANES: [RightPane; 36] = [
     RightPane::Geoprocessing,
     RightPane::Symbology,
     RightPane::History,
@@ -233,6 +234,7 @@ pub(crate) const RIGHT_PANES: [RightPane; 35] = [
     RightPane::GeeLulc,
     RightPane::SitePlanner,
     RightPane::Console,
+    RightPane::Motion,
 ];
 
 /// A right pane's command id (`ui.pane.…`), which names it in saved arrangements.
@@ -313,6 +315,7 @@ fn right_contents(app: &mut RustGisApp, ui: &mut Ui, right: RightPane, t: &Token
             RightPane::GeeLulc => crate::geelulc::pane(app, ui),
             RightPane::SitePlanner => crate::siteplan::pane(app, ui),
             RightPane::Console => crate::console::show(app, ui, t),
+            RightPane::Motion => crate::motionstudio::properties(app, ui, t),
             RightPane::Models3d => crate::modelspane::pane(app, ui, t),
         });
     });

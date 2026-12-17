@@ -20,6 +20,7 @@ pub mod layout;
 pub mod lod;
 pub mod look;
 pub mod models;
+pub mod motion;
 pub mod palette;
 pub mod paths;
 pub mod planets;
@@ -2463,6 +2464,9 @@ pub struct Map {
     /// Animation keyframes: views the animation moves through.
     #[serde(default)]
     pub animation: Vec<view::Keyframe>,
+    /// Motion Studio's composition: camera keyframes, layer tracks and titles on a timeline.
+    #[serde(default, skip_serializing_if = "motion::Motion::is_empty")]
+    pub motion: motion::Motion,
     /// The time slider, when it is on: bound layers show only what falls in its window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<time::TimeSlider>,
@@ -2577,6 +2581,7 @@ impl Map {
             view: _,
             thumbnail: _,
             animation: _,
+            motion: _,
             time: _,
             link: _,
             body: _,
@@ -2630,6 +2635,7 @@ impl Map {
             view: view::ViewSettings::default(),
             thumbnail: None,
             animation: Vec::new(),
+            motion: motion::Motion::default(),
             time: None,
             link: ViewLink::Full,
             body: earth(),
@@ -4391,6 +4397,7 @@ impl Map {
             view,
             thumbnail: _,
             animation: _,
+            motion: _,
             time: _,
             link: _,
             body: _,

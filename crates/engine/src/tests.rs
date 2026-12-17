@@ -9241,6 +9241,7 @@ fn hostile_skips(id: &str) -> bool {
                     | "share.exportMap"
                     | "time.export"
                     | "map.exportOrbit"
+                    | "map.exportMotion"
                     | "map.exportBlock"
                     | "share.exportLayer"
                     | "share.exportTable"
