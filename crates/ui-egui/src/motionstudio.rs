@@ -588,7 +588,8 @@ pub fn timeline(app: &mut RustGisApp, ui: &mut Ui) {
 
 fn header(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
     let m = motion_of(app).clone();
-    ui.horizontal(|ui| {
+    // The controls wrap onto a second line when the timeline is narrow, rather than overlap.
+    ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(motion::timecode(app.ws.motion.t, m.fps)).font(crate::theme::semibold(18.0)).color(PLAYHEAD))
             .on_hover_text(tl!("The playhead: hours, minutes, seconds and frames"));
         ui.add_space(8.0);
@@ -644,25 +645,34 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
         let st = &mut app.ws.motion;
         ui.add(egui::Slider::new(&mut st.zoom, 0.0..=400.0).show_value(false))
             .on_hover_text(tl!("Pixels a second (left: the whole composition)"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let busy = app.ws.motion.render.is_some();
-            if busy {
-                let r = app.ws.motion.render.as_ref().map_or((0, 1), |r| (r.next, r.motion.frames()));
-                if ui.button(tl!("Cancel")).clicked() {
-                    app.ws.motion.render = None;
-                    app.ws.motion.said = Some((false, tl!("Render cancelled").to_string()));
-                }
-                ui.add(egui::ProgressBar::new(r.0 as f32 / r.1.max(1) as f32).desired_width(160.0).text(format!("{} / {}", r.0, r.1)));
-            } else if ui
-                .button(egui::RichText::new(format!("🎬 {}", tl!("Render"))).color(tk.accent))
-                .on_hover_text(tl!("Render the composition to a video or frames"))
-                .clicked()
-            {
-                render(app);
-            }
-            ui.label(egui::RichText::new(format!("{:.1} s", m.duration)).color(tk.text_dim));
-        });
+        ui.separator();
+        ui.label(egui::RichText::new(format!("{:.1} s", m.duration)).color(tk.text_dim));
+        let busy = app.ws.motion.render.is_some();
+        if ui
+            .add_enabled(!busy, egui::Button::new(egui::RichText::new(format!("🎬 {}", tl!("Render"))).color(tk.accent)))
+            .on_hover_text(tl!("Render the composition to a video or frames"))
+            .clicked()
+        {
+            render(app);
+        }
     });
+    // A render's progress on a line of its own, across the timeline.
+    if let Some((done, all)) = app.ws.motion.render.as_ref().map(|r| (r.next, r.motion.frames())) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(tl!("Rendering")).color(tk.text_dim));
+            let cancel_w = 90.0;
+            let w = (ui.available_width() - cancel_w).max(80.0);
+            ui.add(
+                egui::ProgressBar::new(done as f32 / all.max(1) as f32)
+                    .desired_width(w)
+                    .text(crate::i18n::fmt("frame {n} of {all}", &[("n", &done.to_string()), ("all", &all.to_string())])),
+            );
+            if ui.button(tl!("Cancel")).clicked() {
+                app.ws.motion.render = None;
+                app.ws.motion.said = Some((false, tl!("Render cancelled").to_string()));
+            }
+        });
+    }
     if let Some((ok, text)) = app.ws.motion.said.clone() {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(&text).color(if ok { tk.green } else { tk.red }).small());

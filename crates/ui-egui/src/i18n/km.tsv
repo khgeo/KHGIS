@@ -4803,3 +4803,4 @@ Turns the 3D terrain on (world elevation tiles, ×2) if the map has none.	បើ
 Replaces the camera, titles, pins and routes; your pictures, videos and sounds stay. Everything it makes can be edited on the timeline.	ជំនួសកាមេរ៉ា ចំណងជើង ម្ជុល និងផ្លូវ។ រូបភាព វីដេអូ និងសំឡេងរបស់អ្នកនៅដដែល។ អ្វីៗដែលវាបង្កើតអាចកែលើបន្ទាត់ពេលវេលា។
 Make the video	បង្កើតវីដេអូ
 Made: {s} seconds, {k} camera keyframes, {p} pins, {r} routes. It plays now; edit anything on the timeline.	បានបង្កើត៖ {s} វិនាទី ស៊ុមគន្លឹះកាមេរ៉ា {k} ម្ជុល {p} ផ្លូវ {r}។ វាកំពុងចាក់ កែអ្វីក៏បានលើបន្ទាត់ពេលវេលា។
+frame {n} of {all}	ស៊ុម {n} នៃ {all}
