@@ -10246,6 +10246,135 @@ pub fn draw_captions(pm: Pixmap, bands: &[([f32; 4], Rgba)], captions: &[Caption
     c.into_pixmap()
 }
 
+/// Draws Motion Studio's marks over a frame: shapes, lines, text and the pictures (`pictures`,
+/// base64 PNG or JPEG, by [`rustgis_map::motion::Mark::Image`]'s index). Video boxes are left
+/// for ffmpeg.
+pub fn draw_marks(pm: Pixmap, marks: &[rustgis_map::motion::Mark], pictures: &[&str]) -> Pixmap {
+    use rustgis_map::motion::Mark;
+    use tiny_skia::{FillRule, Paint, PathBuilder, Stroke as SkStroke};
+    let paint_of = |c: [u8; 4]| {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(c[0], c[1], c[2], c[3]);
+        paint.anti_alias = true;
+        paint
+    };
+    let mut pm = pm;
+    let mut texts: Vec<Caption> = Vec::new();
+    // Text is drawn by the canvas, so a run of marks is drawn before the text that sits on it.
+    let flush = |pm: Pixmap, texts: &mut Vec<Caption>| -> Pixmap {
+        if texts.is_empty() {
+            return pm;
+        }
+        let out = draw_captions(pm, &[], texts);
+        texts.clear();
+        out
+    };
+    for m in marks {
+        if !matches!(m, Mark::Text { .. }) {
+            pm = flush(pm, &mut texts);
+        }
+        match m {
+            Mark::Rect { r, fill, round } => {
+                let (x, y, w, h) = (r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32);
+                let k = (*round as f32).min(w / 2.0).min(h / 2.0).max(0.0);
+                let mut pb = PathBuilder::new();
+                if k <= 0.0 {
+                    if let Some(rect) = tiny_skia::Rect::from_xywh(x, y, w, h) {
+                        pb.push_rect(rect);
+                    }
+                } else {
+                    pb.move_to(x + k, y);
+                    pb.line_to(x + w - k, y);
+                    pb.quad_to(x + w, y, x + w, y + k);
+                    pb.line_to(x + w, y + h - k);
+                    pb.quad_to(x + w, y + h, x + w - k, y + h);
+                    pb.line_to(x + k, y + h);
+                    pb.quad_to(x, y + h, x, y + h - k);
+                    pb.line_to(x, y + k);
+                    pb.quad_to(x, y, x + k, y);
+                    pb.close();
+                }
+                if let Some(path) = pb.finish() {
+                    pm.fill_path(&path, &paint_of(*fill), FillRule::Winding, Transform::identity(), None);
+                }
+            }
+            Mark::Poly { pts, fill, stroke } => {
+                let mut pb = PathBuilder::new();
+                for (i, (x, y)) in pts.iter().enumerate() {
+                    if i == 0 {
+                        pb.move_to(*x as f32, *y as f32);
+                    } else {
+                        pb.line_to(*x as f32, *y as f32);
+                    }
+                }
+                pb.close();
+                if let Some(path) = pb.finish() {
+                    pm.fill_path(&path, &paint_of(*fill), FillRule::Winding, Transform::identity(), None);
+                    if let Some((w, c)) = stroke {
+                        let st = SkStroke { width: *w as f32, ..SkStroke::default() };
+                        pm.stroke_path(&path, &paint_of(*c), &st, Transform::identity(), None);
+                    }
+                }
+            }
+            Mark::Line { pts, width, color } => {
+                let mut pb = PathBuilder::new();
+                for (i, (x, y)) in pts.iter().enumerate() {
+                    if i == 0 {
+                        pb.move_to(*x as f32, *y as f32);
+                    } else {
+                        pb.line_to(*x as f32, *y as f32);
+                    }
+                }
+                if let Some(path) = pb.finish() {
+                    let st = SkStroke {
+                        width: *width as f32,
+                        line_cap: tiny_skia::LineCap::Round,
+                        line_join: tiny_skia::LineJoin::Round,
+                        ..SkStroke::default()
+                    };
+                    pm.stroke_path(&path, &paint_of(*color), &st, Transform::identity(), None);
+                }
+            }
+            Mark::Ring { c, r, width, color } => {
+                if let Some(path) = PathBuilder::from_circle(c.0 as f32, c.1 as f32, (*r as f32).max(0.1)) {
+                    let st = SkStroke { width: *width as f32, ..SkStroke::default() };
+                    pm.stroke_path(&path, &paint_of(*color), &st, Transform::identity(), None);
+                }
+            }
+            Mark::Text { text, x, y, px, color, bold, align } => texts.push(Caption {
+                text: text.clone(),
+                x: *x as f32,
+                y: *y as f32,
+                px: *px as f32,
+                color: Rgba::new(color[0], color[1], color[2], color[3]),
+                bold: *bold,
+                align: *align,
+            }),
+            Mark::Image { index, r, alpha } => {
+                let Some(img) = pictures.get(*index).and_then(|b64| picture::decoded(b64)) else { continue };
+                let (iw, ih) = (img.width() as f32, img.height() as f32);
+                if iw <= 0.0 || ih <= 0.0 || r[2] <= 0.0 || r[3] <= 0.0 {
+                    continue;
+                }
+                let paint = tiny_skia::PixmapPaint {
+                    opacity: (*alpha as f32).clamp(0.0, 1.0),
+                    quality: tiny_skia::FilterQuality::Bilinear,
+                    ..tiny_skia::PixmapPaint::default()
+                };
+                let tf = Transform::from_row(r[2] as f32 / iw, 0.0, 0.0, r[3] as f32 / ih, r[0] as f32, r[1] as f32);
+                pm.draw_pixmap(0, 0, img.as_ref().as_ref(), &paint, tf, None);
+            }
+            Mark::Video { .. } => {}
+        }
+    }
+    flush(pm, &mut texts)
+}
+
+/// The pixel size of picture `b64` as drawn, for its height for its width.
+pub fn picture_aspect(b64: &str) -> Option<f64> {
+    picture::decoded(b64).filter(|p| p.width() > 0).map(|p| f64::from(p.height()) / f64::from(p.width()))
+}
+
 /// The map drawn for an export, with its labels, a scale bar, a north arrow and its credits.
 fn exported_pixmap(map: &mut Map, view: &View) -> Result<Pixmap, String> {
     let r = render_exported(map, view)?;

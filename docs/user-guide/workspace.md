@@ -688,11 +688,23 @@ duplication and nudging have their own [layout shortcuts](layouts.md#layouts).
       or to draw its lines along their length (points and polygons appear in turn).
     - **Titles**: a lower third, a centred title or a band along the top, with a second line, fading
       in and out; drag its bar to move it.
+    - **＋ Add** (on the timeline) puts at the playhead, at the place under the **+** in the frame's
+      middle: a **location pin** that drops in with a bounce and a pulsing ring and shows its label
+      card, a **pulsing dot**, a **callout** drawn out to a label box, or **floating text** rising
+      into place; an **animated route**, a plane, car, boat, walker or dot travelling along a line
+      layer's longest line with a trail behind it (**🎥 Camera follows it** adds the camera
+      keyframes along it); a **picture or logo** (PNG or JPEG) on the screen or pinned to a place as
+      a photo on a stem, with a slow zoom; and **more layers** (each gets a row). On the desktop it
+      also adds a **video clip** or a **voice over or music**: the preview shows where a video plays,
+      and ffmpeg lays the clips and mixes the sounds into the MP4 (a GIF or PNG frames leave them
+      out, and say so).
+    - **Delete** (the key, **🗑** on the timeline, or **Delete** in a keyframe's or bar's right-click
+      menu or its properties) removes what is picked.
     - **Render**: on the desktop an MP4 video (with ffmpeg installed), an animated GIF or a zip of
       PNG frames (to edit in After Effects or Premiere), drawn on its own thread with progress and
       Cancel. In the browser an animated GIF (up to 960 pixels wide) or PNG frames, drawn frame by
       frame, each waiting for its imagery tiles. The commands are `motion.settings`, `motion.key`,
-      `motion.layer`, `motion.title`, `motion.generate`, `motion.clear` and `map.exportMotion`.
+      `motion.layer`, `motion.title`, `motion.element` (pins, routes, pictures), `motion.media` (video and sound files), `motion.generate`, `motion.clear` and `map.exportMotion`.
 - **Time Slider** (View › Time) shows data through time, in a timeline docked under the map.
 
     <figure markdown="span">

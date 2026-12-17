@@ -34,6 +34,10 @@ pub enum Pick {
     Camera(usize),
     Opacity(String, usize),
     Title(usize),
+    Pin(usize),
+    Mover(usize),
+    Image(usize),
+    Media(usize),
 }
 
 /// A render in the browser: frame by frame, between the window's frames.
@@ -48,6 +52,7 @@ pub struct Render {
     sink: std::rc::Rc<std::cell::RefCell<Vec<u8>>>,
     pngs: Vec<(String, Vec<u8>)>,
     bytes: usize,
+    routes: Option<rustgis_engine::cmd::motion::Routes>,
 }
 
 /// Where a GIF is written: shared with the render, which takes it at the end.
@@ -97,6 +102,11 @@ pub struct MotionState {
     pub label_field: String,
     pub orbit_turn: f64,
     pub move_seconds: f64,
+    /// Routes read for the travellers, and pictures made textures (by a key of their data).
+    routes: rustgis_engine::cmd::motion::Routes,
+    textures: Vec<(String, egui::TextureHandle, f64)>,
+    /// A picture being chosen in the browser.
+    picking: Option<crate::Slot<Result<String, String>>>,
 }
 
 impl MotionState {
@@ -122,6 +132,7 @@ pub fn toggle(app: &mut RustGisApp) -> Result<(), String> {
     st.saved_ribbon = app.ui.ribbon_minimized;
     st.bases = app.session.map().layers.iter().map(|l| (l.name.clone(), l.transparency)).collect();
     st.lines.clear();
+    st.routes.clear();
     st.applied = None;
     if st.format.is_empty() {
         st.format = "gif";
@@ -181,6 +192,27 @@ fn run(app: &mut RustGisApp, id: &str, p: Value) {
         app.ws.motion.said = Some((false, e));
     }
     app.ws.motion.applied = None;
+    app.ws.motion.routes.clear();
+}
+
+/// Deletes what is picked on the timeline (the Delete key, or 🗑).
+pub fn delete_picked(app: &mut RustGisApp) {
+    let pick = std::mem::take(&mut app.ws.motion.pick);
+    match pick {
+        Pick::None => {}
+        Pick::Camera(i) => run(app, "motion.key", json!({"index": i, "remove": true})),
+        Pick::Opacity(name, i) => {
+            let t = motion_of(app).tracks.iter().find(|tr| tr.layer == name).and_then(|tr| tr.opacity.get(i)).map(|k| k.t);
+            if let Some(t) = t {
+                run(app, "motion.layer", json!({"layer": name, "t": t, "remove": true}));
+            }
+        }
+        Pick::Title(i) => run(app, "motion.title", json!({"index": i, "remove": true})),
+        Pick::Pin(i) => run(app, "motion.element", json!({"kind": "pin", "index": i, "remove": true})),
+        Pick::Mover(i) => run(app, "motion.element", json!({"kind": "mover", "index": i, "remove": true})),
+        Pick::Image(i) => run(app, "motion.element", json!({"kind": "image", "index": i, "remove": true})),
+        Pick::Media(i) => run(app, "motion.media", json!({"index": i, "remove": true})),
+    }
 }
 
 /// Plays the composition and puts the playhead's frame on the map (called each frame).
@@ -293,27 +325,191 @@ pub fn paint(app: &mut RustGisApp, p: &Painter, rect: Rect) {
             }
         }
     }
-    // The titles.
-    for ti in &m.titles {
-        let a = Motion::title_alpha(ti, t);
-        if a <= 0.0 {
-            continue;
+    // Pins, routes, pictures, video places and titles: what the frame draws.
+    let (vw, vh) = (f64::from(rect.width()), f64::from(rect.height()));
+    for mv in &m.movers {
+        if !app.ws.motion.routes.iter().any(|(n, _)| *n == mv.layer)
+            && let Ok(line) = rustgis_engine::cmd::motion::route_of(app.session.map(), &mv.layer)
+        {
+            app.ws.motion.routes.push((mv.layer.clone(), line));
         }
-        let marks = motion::title_marks(ti, gw, gh);
-        for (r, c) in marks.bands {
-            let alpha = (f64::from(c[3]) * a) as u8;
-            let rr = Rect::from_min_size(g.min + vec2(r[0] as f32, r[1] as f32), vec2(r[2] as f32, r[3] as f32));
-            p.rect_filled(rr, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha));
-        }
-        for (text, x, y, px, bold, align) in marks.lines {
-            let font = if bold { crate::theme::semibold(px as f32) } else { crate::theme::regular(px as f32) };
-            let anchor = if align == 0 { egui::Align2::LEFT_CENTER } else { egui::Align2::CENTER_CENTER };
-            p.text(g.min + vec2(x as f32, y as f32), anchor, text, font, Color32::from_white_alpha((255.0 * a) as u8));
-        }
+    }
+    let aspects: Vec<Option<f64>> = (0..m.images.len()).map(|i| texture(app, p.ctx(), &m, i).map(|(_, a)| a)).collect();
+    let marks = {
+        let map = app.session.map();
+        let routes = &app.ws.motion.routes;
+        let to_px = |lon: f64, lat: f64| -> Option<(f64, f64)> {
+            let mc = map.to_map(rustgis_engine::geom::Coord::new(lon, lat))?;
+            let (x, y) = map.camera.to_screen(mc, vw, vh);
+            (x.is_finite() && y.is_finite()).then_some((x - gx, y - gy))
+        };
+        let route = |name: &str| routes.iter().find(|(n, _)| n == name).map(|(_, l)| l.clone());
+        let aspect = |i: usize| aspects.get(i).copied().flatten();
+        m.marks(t, gw, gh, true, &to_px, &route, &aspect)
+    };
+    let gp = p.with_clip_rect(g);
+    for mk in &marks {
+        paint_mark(app, &gp, g.min, mk, &m);
+    }
+    // The middle of the frame, where a new pin goes.
+    let c = g.center();
+    for (a, b) in [(vec2(-7.0, 0.0), vec2(7.0, 0.0)), (vec2(0.0, -7.0), vec2(0.0, 7.0))] {
+        p.line_segment([c + a, c + b], Stroke::new(1.0, Color32::from_white_alpha(120)));
     }
     // The frame's size and the time, at its top left.
     let info = format!("{} × {} · {} fps · {}", m.width, m.height, m.fps, motion::timecode(t, m.fps));
     p.text(g.min + vec2(6.0, -6.0), egui::Align2::LEFT_BOTTOM, info, crate::theme::regular(11.0), Color32::from_white_alpha(200));
+}
+
+/// Picture `i` as a texture, and its height for its width (made once, at most 1,024 pixels
+/// across).
+fn texture(app: &mut RustGisApp, ctx: &egui::Context, m: &Motion, i: usize) -> Option<(egui::TextureId, f64)> {
+    let pic = m.images.get(i)?;
+    let key = format!("{}:{}", pic.data.len(), pic.data.get(..64.min(pic.data.len())).unwrap_or(""));
+    if let Some((_, tex, a)) = app.ws.motion.textures.iter().find(|(k, _, _)| *k == key) {
+        return Some((tex.id(), *a));
+    }
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(pic.data.trim()).ok()?;
+    let img = image::load_from_memory(&bytes).ok()?;
+    let img = if img.width() > 1024 {
+        img.resize(1024, 1024 * img.height() / img.width().max(1), image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    let aspect = f64::from(rgba.height()) / f64::from(rgba.width().max(1));
+    let tex = ctx.load_texture(
+        format!("motion_picture_{key}"),
+        egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
+        egui::TextureOptions::LINEAR,
+    );
+    let id = tex.id();
+    app.ws.motion.textures.push((key, tex, aspect));
+    if app.ws.motion.textures.len() > 32 {
+        drop(app.ws.motion.textures.remove(0));
+    }
+    Some((id, aspect))
+}
+
+fn rgba(c: [u8; 4]) -> Color32 {
+    Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
+}
+
+/// Draws one mark of the frame on the map, `o` the frame's top left.
+fn paint_mark(app: &mut RustGisApp, p: &Painter, o: Pos2, mk: &motion::Mark, m: &Motion) {
+    use motion::Mark;
+    let at = |x: f64, y: f64| o + vec2(x as f32, y as f32);
+    let rect = |r: &[f64; 4]| Rect::from_min_size(at(r[0], r[1]), vec2(r[2] as f32, r[3] as f32));
+    match mk {
+        Mark::Rect { r, fill, round } => {
+            p.rect_filled(rect(r), CornerRadius::same(round.clamp(0.0, 200.0) as u8), rgba(*fill));
+        }
+        Mark::Poly { pts, fill, stroke } => {
+            let pts: Vec<Pos2> = pts.iter().map(|(x, y)| at(*x, *y)).collect();
+            fill_polygon(p, &pts, rgba(*fill));
+            if let Some((w, c)) = stroke {
+                p.add(egui::Shape::closed_line(pts, Stroke::new(*w as f32, rgba(*c))));
+            }
+        }
+        Mark::Line { pts, width, color } => {
+            p.add(egui::Shape::line(pts.iter().map(|(x, y)| at(*x, *y)).collect(), Stroke::new(*width as f32, rgba(*color))));
+        }
+        Mark::Ring { c, r, width, color } => {
+            p.circle_stroke(at(c.0, c.1), *r as f32, Stroke::new(*width as f32, rgba(*color)));
+        }
+        Mark::Text { text, x, y, px, color, bold, align } => {
+            let font = if *bold { crate::theme::semibold(*px as f32) } else { crate::theme::regular(*px as f32) };
+            let anchor = match align {
+                0 => egui::Align2::LEFT_CENTER,
+                2 => egui::Align2::RIGHT_CENTER,
+                _ => egui::Align2::CENTER_CENTER,
+            };
+            p.text(at(*x, *y), anchor, text, font, rgba(*color));
+        }
+        Mark::Image { index, r, alpha } => {
+            if let Some((id, _)) = texture(app, p.ctx(), m, *index) {
+                let tint = Color32::from_white_alpha((255.0 * alpha) as u8);
+                p.image(id, rect(r), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
+            }
+        }
+        Mark::Video { index, r } => {
+            let rr = rect(r);
+            p.rect_filled(rr, 0.0, Color32::from_rgb(18, 18, 24));
+            p.rect_stroke(rr, 0.0, Stroke::new(1.0, Color32::from_white_alpha(120)), egui::StrokeKind::Inside);
+            let name = m.media.get(*index).map(|c| file_name(&c.path)).unwrap_or_default();
+            p.text(
+                rr.center(),
+                egui::Align2::CENTER_CENTER,
+                format!("🎬 {name}"),
+                crate::theme::regular(12.0),
+                Color32::from_white_alpha(220),
+            );
+            p.text(
+                rr.center() + vec2(0.0, 16.0),
+                egui::Align2::CENTER_CENTER,
+                tl!("plays in the MP4"),
+                crate::theme::regular(10.0),
+                Color32::from_white_alpha(150),
+            );
+        }
+    }
+}
+
+/// Fills a simple polygon (convex or not) by cutting it into triangles (ear clipping).
+fn fill_polygon(p: &Painter, pts: &[Pos2], color: Color32) {
+    let n = pts.len();
+    if n < 3 {
+        return;
+    }
+    let area: f32 = (0..n).map(|i| pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y).sum();
+    let ccw = area > 0.0;
+    let mut idx: Vec<usize> = (0..n).collect();
+    let mut mesh = egui::Mesh::default();
+    for q in pts {
+        mesh.colored_vertex(*q, color);
+    }
+    let cross = |a: Pos2, b: Pos2, c: Pos2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    let mut guard = 0;
+    while idx.len() > 3 && guard < n * n {
+        guard += 1;
+        let k = idx.len();
+        let mut cut = None;
+        for i in 0..k {
+            let (a, b, c) = (idx[(i + k - 1) % k], idx[i], idx[(i + 1) % k]);
+            let turn = cross(pts[a], pts[b], pts[c]);
+            if (turn > 0.0) != ccw || turn == 0.0 {
+                continue;
+            }
+            let inside = idx.iter().any(|&j| {
+                if j == a || j == b || j == c {
+                    return false;
+                }
+                let (d1, d2, d3) = (cross(pts[a], pts[b], pts[j]), cross(pts[b], pts[c], pts[j]), cross(pts[c], pts[a], pts[j]));
+                (d1 > 0.0) == ccw && (d2 > 0.0) == ccw && (d3 > 0.0) == ccw
+            });
+            if !inside {
+                mesh.add_triangle(a as u32, b as u32, c as u32);
+                cut = Some(i);
+                break;
+            }
+        }
+        match cut {
+            Some(i) => {
+                idx.remove(i);
+            }
+            None => break,
+        }
+    }
+    if idx.len() == 3 {
+        mesh.add_triangle(idx[0] as u32, idx[1] as u32, idx[2] as u32);
+    }
+    p.add(egui::Shape::mesh(mesh));
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit(['/', '\\']).next().unwrap_or(path).to_string()
 }
 
 /// A line layer's lines in longitude/latitude, read once a session of Motion Studio.
@@ -367,6 +563,7 @@ pub fn timeline(app: &mut RustGisApp, ui: &mut Ui) {
         return;
     }
     step_render(app, ui.ctx());
+    poll_picture(app);
     let tk = Tokens::get(ui.ctx());
     egui::Panel::bottom("motion_timeline")
         .resizable(true)
@@ -428,6 +625,11 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
             run(app, "motion.title", json!({"text": text, "start": t}));
             app.ws.motion.pick = Pick::Title(motion_of(app).titles.len().saturating_sub(1));
         }
+        ui.menu_button(format!("+ {}", tl!("Add")), |ui| add_menu(app, ui));
+        let has = app.ws.motion.pick != Pick::None;
+        if ui.add_enabled(has, egui::Button::new("🗑")).on_hover_text(tl!("Delete what is picked (Delete)")).clicked() {
+            delete_picked(app);
+        }
         ui.separator();
         ui.label(tl!("Zoom"));
         let st = &mut app.ws.motion;
@@ -462,6 +664,131 @@ fn header(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
     }
 }
 
+/// What can be added at the playhead.
+fn add_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = app.ws.motion.t;
+    ui.label(egui::RichText::new(tl!("At the middle of the frame (move the map first):")).small().weak());
+    for (style, label) in [("drop", "📍 Location pin"), ("pulse", "🔴 Pulsing dot"), ("callout", "↗ Callout"), ("label", "T Floating text")]
+    {
+        if ui.button(tl!(label)).clicked() {
+            let text = app.session.map().name.clone();
+            run(app, "motion.element", json!({"kind": "pin", "start": t, "end": t + 4.0, "style": style, "text": text}));
+            app.ws.motion.pick = Pick::Pin(motion_of(app).pins.len().saturating_sub(1));
+            ui.close();
+        }
+    }
+    ui.separator();
+    let lines: Vec<String> = app
+        .session
+        .map()
+        .layers
+        .iter()
+        .filter(|l| !l.is_raster() && l.dataset.geometry_type == rustgis_engine::data::GeometryType::Polyline)
+        .map(|l| l.name.clone())
+        .collect();
+    if lines.is_empty() {
+        ui.add_enabled(false, egui::Button::new(tl!("✈ Animated route on…")))
+            .on_disabled_hover_text(tl!("Add a line layer (a route, a road, a river) first"));
+    } else {
+        ui.menu_button(tl!("✈ Animated route on…"), |ui| {
+            for l in &lines {
+                if ui.button(l).clicked() {
+                    run(app, "motion.element", json!({"kind": "mover", "layer": l, "start": t, "end": t + 6.0}));
+                    app.ws.motion.pick = Pick::Mover(motion_of(app).movers.len().saturating_sub(1));
+                    ui.close();
+                }
+            }
+        });
+    }
+    if ui.button(tl!("T Title")).clicked() {
+        let text = app.session.map().name.clone();
+        run(app, "motion.title", json!({"text": text, "start": t}));
+        app.ws.motion.pick = Pick::Title(motion_of(app).titles.len().saturating_sub(1));
+        ui.close();
+    }
+    ui.separator();
+    if ui.button(tl!("🖼 Picture or logo…")).clicked() {
+        pick_picture(app);
+        ui.close();
+    }
+    let desktop = app.services.download.is_none();
+    if ui
+        .add_enabled(desktop, egui::Button::new(tl!("🎬 Video clip…")))
+        .on_disabled_hover_text(tl!("Video clips go in an MP4, made in the desktop app"))
+        .clicked()
+    {
+        if let Some(path) = crate::dialogs::pick_open(&["mp4", "mov", "m4v", "webm", "mkv", "avi"], tl!("Video")) {
+            run(app, "motion.media", json!({"path": path, "kind": "video", "start": t}));
+            app.ws.motion.pick = Pick::Media(motion_of(app).media.len().saturating_sub(1));
+        }
+        ui.close();
+    }
+    if ui
+        .add_enabled(desktop, egui::Button::new(tl!("🔊 Voice over or music…")))
+        .on_disabled_hover_text(tl!("Sound goes in an MP4, made in the desktop app"))
+        .clicked()
+    {
+        if let Some(path) = crate::dialogs::pick_open(&["mp3", "wav", "m4a", "aac", "ogg", "flac"], tl!("Sound")) {
+            run(app, "motion.media", json!({"path": path, "kind": "sound", "start": t}));
+            app.ws.motion.pick = Pick::Media(motion_of(app).media.len().saturating_sub(1));
+        }
+        ui.close();
+    }
+    ui.separator();
+    if ui.button(tl!("🗺 More layers…")).on_hover_text(tl!("Add data to the map: each layer gets a row to fade or draw")).clicked() {
+        let _ = app.run("ui.addData", Value::Null);
+        ui.close();
+    }
+}
+
+/// A picture chosen from a file: on the desktop from a dialog, in the browser through the page.
+fn pick_picture(app: &mut RustGisApp) {
+    if let Some(pick) = &app.services.pick_image {
+        let slot: crate::Slot<Result<String, String>> = Default::default();
+        pick(slot.clone());
+        app.ws.motion.picking = Some(slot);
+        return;
+    }
+    let Some(path) = crate::dialogs::pick_open(&["png", "jpg", "jpeg"], tl!("Picture")) else { return };
+    read_picture(app, &path);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_picture(app: &mut RustGisApp, path: &str) {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            use base64::Engine as _;
+            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+            add_picture(app, &file_name(path), data);
+        }
+        Err(e) => app.ws.motion.said = Some((false, format!("{path}: {e}"))),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_picture(app: &mut RustGisApp, path: &str) {
+    app.ws.motion.said = Some((false, format!("{path}: the browser picks pictures through the page")));
+}
+
+fn add_picture(app: &mut RustGisApp, name: &str, data: String) {
+    let t = app.ws.motion.t;
+    run(app, "motion.element", json!({"kind": "image", "data": data, "name": name, "start": t, "end": t + 4.0}));
+    app.ws.motion.pick = Pick::Image(motion_of(app).images.len().saturating_sub(1));
+}
+
+/// A picture the page answered with.
+fn poll_picture(app: &mut RustGisApp) {
+    let Some(slot) = app.ws.motion.picking.clone() else { return };
+    let got = slot.lock().ok().and_then(|mut g| g.take());
+    if let Some(r) = got {
+        app.ws.motion.picking = None;
+        match r {
+            Ok(data) => add_picture(app, tl!("Picture"), data),
+            Err(e) => app.ws.motion.said = Some((false, e)),
+        }
+    }
+}
+
 /// The track names and the timeline of keyframes and bars.
 fn tracks(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
     let m = motion_of(app).clone();
@@ -474,7 +801,8 @@ fn tracks(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
         .map(|l| (l.name.clone(), l.dataset.geometry_type == rustgis_engine::data::GeometryType::Polyline))
         .collect();
     // The rows: camera, each title, each layer.
-    let rows = 1 + m.titles.len() + layers.len();
+    let elements = elements_of(&m);
+    let rows = 1 + m.titles.len() + elements.len() + layers.len();
     let width = ui.available_width();
     let area_w = (width - NAMES - 8.0).max(100.0);
     let pps = if app.ws.motion.zoom <= 0.0 { area_w / m.duration.max(1.0) as f32 } else { app.ws.motion.zoom };
@@ -595,9 +923,46 @@ fn tracks(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
                 }
             });
         }
+        // Pins, travellers, pictures, videos and sounds: a bar each, dragged to move.
+        for (e, el) in elements.iter().enumerate() {
+            let r = row_rects[1 + m.titles.len() + e];
+            p.text(
+                names_rect(r.min.y).left_center() + vec2(6.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                truncate(&el.label, 30),
+                name_font.clone(),
+                el.color,
+            );
+            let bar = Rect::from_min_max(pos2(x_of(el.start), r.min.y + 3.0), pos2(x_of(el.end).max(x_of(el.start) + 4.0), r.max.y - 3.0));
+            let picked = app.ws.motion.pick == el.pick;
+            p.rect_filled(bar, CornerRadius::same(3), el.color.gamma_multiply(if picked { 0.9 } else { 0.5 }));
+            if picked {
+                p.rect_stroke(bar, CornerRadius::same(3), Stroke::new(1.5, KEY_PICKED), egui::StrokeKind::Outside);
+            }
+            let resp =
+                ui.interact(bar, egui::Id::unique(("motion_el", e)), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::Grab);
+            if resp.clicked() || resp.drag_started() {
+                app.ws.motion.pick = el.pick.clone();
+            }
+            if resp.dragged() {
+                let dt = f64::from(resp.drag_delta().x / pps);
+                let len = el.end - el.start;
+                let start = (el.start + dt).clamp(0.0, (m.duration - len).max(0.0));
+                let (id, mut args) = el.command.clone();
+                args["start"] = json!(start);
+                let _ = app.run(id, args);
+            }
+            resp.context_menu(|ui| {
+                if ui.button(tl!("Delete")).clicked() {
+                    app.ws.motion.pick = el.pick.clone();
+                    delete_picked(app);
+                    ui.close();
+                }
+            });
+        }
         // Layers.
         for (j, (name, line)) in layers.iter().enumerate() {
-            let r = row_rects[1 + m.titles.len() + j];
+            let r = row_rects[1 + m.titles.len() + elements.len() + j];
             let track = m.tracks.iter().find(|tr| tr.layer == *name);
             let color = if track.is_some() { LAYER } else { tk.text_dim };
             let nr = names_rect(r.min.y);
@@ -676,6 +1041,68 @@ fn tracks(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
     // The ruler above the scrolled rows, its seconds following their scroll.
     let x0 = ruler.min.x + NAMES - out.state.clamped_offset().x;
     draw_ruler(app, ui, Rect::from_min_max(pos2(ruler.min.x + NAMES, ruler.min.y), ruler.max), x0, pps, m.duration, m.fps, tk);
+}
+
+/// A timeline bar: what it is, its name and colour, its time, and the command that edits it.
+struct Element {
+    pick: Pick,
+    label: String,
+    color: Color32,
+    start: f64,
+    end: f64,
+    command: (&'static str, Value),
+}
+
+const PIN: Color32 = Color32::from_rgb(235, 90, 90);
+const MOVER: Color32 = Color32::from_rgb(255, 196, 0);
+const IMAGE: Color32 = Color32::from_rgb(170, 130, 230);
+const MEDIA: Color32 = Color32::from_rgb(90, 200, 220);
+
+fn elements_of(m: &Motion) -> Vec<Element> {
+    let mut out = Vec::new();
+    for (i, p) in m.pins.iter().enumerate() {
+        let text = if p.text.trim().is_empty() { tl!("Place").to_string() } else { p.text.clone() };
+        out.push(Element {
+            pick: Pick::Pin(i),
+            label: format!("📍 {text}"),
+            color: PIN,
+            start: p.start,
+            end: p.end,
+            command: ("motion.element", json!({"kind": "pin", "index": i})),
+        });
+    }
+    for (i, v) in m.movers.iter().enumerate() {
+        out.push(Element {
+            pick: Pick::Mover(i),
+            label: format!("✈ {}", v.layer),
+            color: MOVER,
+            start: v.start,
+            end: v.end,
+            command: ("motion.element", json!({"kind": "mover", "index": i})),
+        });
+    }
+    for (i, v) in m.images.iter().enumerate() {
+        out.push(Element {
+            pick: Pick::Image(i),
+            label: format!("🖼 {}", v.name),
+            color: IMAGE,
+            start: v.start,
+            end: v.end,
+            command: ("motion.element", json!({"kind": "image", "index": i})),
+        });
+    }
+    for (i, v) in m.media.iter().enumerate() {
+        let icon = if v.kind == motion::MediaKind::Sound { "🔊" } else { "🎬" };
+        out.push(Element {
+            pick: Pick::Media(i),
+            label: format!("{icon} {}", file_name(&v.path)),
+            color: MEDIA,
+            start: v.start,
+            end: v.end,
+            command: ("motion.media", json!({"index": i})),
+        });
+    }
+    out
 }
 
 fn truncate(s: &str, most: usize) -> String {
@@ -973,10 +1400,301 @@ fn picked(app: &mut RustGisApp, ui: &mut Ui, tk: &Tokens) {
                 }
             });
         }
+        Pick::Pin(i) => pin_props(app, ui, i),
+        Pick::Mover(i) => mover_props(app, ui, i),
+        Pick::Image(i) => image_props(app, ui, i),
+        Pick::Media(i) => media_props(app, ui, i),
         Pick::None => {
             ui.label(egui::RichText::new(tl!("Click a keyframe ◆ or a title on the timeline to edit it here. Double-click the Camera row to add a keyframe; right-click a layer's name to fade it or draw it.")).small().color(tk.text_dim));
         }
     }
+}
+
+/// Edits an element (no error shown for a value being dragged).
+fn set(app: &mut RustGisApp, id: &str, p: Value) {
+    let _ = app.run(id, p);
+    app.ws.motion.applied = None;
+}
+
+/// From and To, in seconds.
+fn times(app: &mut RustGisApp, ui: &mut Ui, id: &'static str, args: Value, start: f64, end: f64) {
+    let d = motion_of(app).duration;
+    ui.horizontal(|ui| {
+        let (mut a, mut b) = (start, end);
+        ui.label(tl!("From (s)"));
+        if ui.add(egui::DragValue::new(&mut a).speed(0.05).range(0.0..=d)).changed() {
+            let mut p = args.clone();
+            p["start"] = json!(a);
+            p["end"] = json!(end);
+            set(app, id, p);
+        }
+        ui.label(tl!("To (s)"));
+        if ui.add(egui::DragValue::new(&mut b).speed(0.05).range(0.0..=d)).changed() {
+            let mut p = args.clone();
+            p["end"] = json!(b);
+            set(app, id, p);
+        }
+    });
+}
+
+fn color_row(app: &mut RustGisApp, ui: &mut Ui, id: &'static str, args: Value, c: [u8; 3]) {
+    ui.horizontal(|ui| {
+        ui.label(tl!("Colour"));
+        let mut rgb = c;
+        if ui.color_edit_button_srgb(&mut rgb).changed() {
+            let mut p = args;
+            p["color"] = json!(rgb);
+            set(app, id, p);
+        }
+    });
+}
+
+fn delete_button(app: &mut RustGisApp, ui: &mut Ui) {
+    if ui.button(format!("🗑 {}", tl!("Delete"))).clicked() {
+        delete_picked(app);
+    }
+}
+
+fn pin_props(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
+    let Some(pin) = motion_of(app).pins.get(i).cloned() else {
+        app.ws.motion.pick = Pick::None;
+        return;
+    };
+    let args = json!({"kind": "pin", "index": i});
+    egui::CollapsingHeader::new(egui::RichText::new(tl!("Place on the map")).strong().color(PIN))
+        .id_salt("motion_pick_pin")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (st, label) in [
+                    (motion::PinStyle::Drop, "📍 Pin"),
+                    (motion::PinStyle::Pulse, "🔴 Pulse"),
+                    (motion::PinStyle::Callout, "↗ Callout"),
+                    (motion::PinStyle::Label, "T Text"),
+                ] {
+                    if ui.selectable_label(pin.style == st, tl!(label)).clicked() {
+                        let mut p = args.clone();
+                        p["style"] = json!(st.code());
+                        set(app, "motion.element", p);
+                    }
+                }
+            });
+            let (mut text, mut sub) = (pin.text.clone(), pin.sub.clone());
+            ui.label(tl!("Text"));
+            if ui.text_edit_singleline(&mut text).changed() {
+                let mut p = args.clone();
+                p["text"] = json!(text);
+                set(app, "motion.element", p);
+            }
+            ui.label(tl!("Second line"));
+            if ui.text_edit_singleline(&mut sub).changed() {
+                let mut p = args.clone();
+                p["sub"] = json!(sub);
+                set(app, "motion.element", p);
+            }
+            times(app, ui, "motion.element", args.clone(), pin.start, pin.end);
+            ui.horizontal(|ui| {
+                let (mut lon, mut lat) = (pin.lon, pin.lat);
+                ui.label(tl!("Longitude"));
+                let a = ui.add(egui::DragValue::new(&mut lon).speed(0.001).fixed_decimals(4)).changed();
+                ui.label(tl!("Latitude"));
+                let b = ui.add(egui::DragValue::new(&mut lat).speed(0.001).fixed_decimals(4)).changed();
+                if a || b {
+                    let mut p = args.clone();
+                    p["lon"] = json!(lon);
+                    p["lat"] = json!(lat);
+                    set(app, "motion.element", p);
+                }
+            });
+            color_row(app, ui, "motion.element", args.clone(), pin.color);
+            ui.horizontal(|ui| {
+                if ui
+                    .button(tl!("Move to the middle of the frame"))
+                    .on_hover_text(tl!("Pan the map so the place is under the + in the frame's middle, then press this"))
+                    .clicked()
+                {
+                    let mut p = args.clone();
+                    p["fromView"] = json!(true);
+                    set(app, "motion.element", p);
+                }
+                delete_button(app, ui);
+            });
+        });
+}
+
+fn mover_props(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
+    let Some(mv) = motion_of(app).movers.get(i).cloned() else {
+        app.ws.motion.pick = Pick::None;
+        return;
+    };
+    let args = json!({"kind": "mover", "index": i});
+    egui::CollapsingHeader::new(egui::RichText::new(tl!("Animated route")).strong().color(MOVER))
+        .id_salt("motion_pick_mover")
+        .default_open(true)
+        .show(ui, |ui| {
+            let lines: Vec<String> = app
+                .session
+                .map()
+                .layers
+                .iter()
+                .filter(|l| !l.is_raster() && l.dataset.geometry_type == rustgis_engine::data::GeometryType::Polyline)
+                .map(|l| l.name.clone())
+                .collect();
+            let mut layer = mv.layer.clone();
+            crate::rslab::pick(ui, "motion_mover_layer", "Route", &mut layer, &lines);
+            if layer != mv.layer {
+                let mut p = args.clone();
+                p["layer"] = json!(layer);
+                run(app, "motion.element", p);
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (ic, label) in [
+                    (motion::Icon::Plane, "✈ Plane"),
+                    (motion::Icon::Car, "🚗 Car"),
+                    (motion::Icon::Boat, "⛵ Boat"),
+                    (motion::Icon::Walker, "🚶 Walker"),
+                    (motion::Icon::Dot, "⚪ Dot"),
+                ] {
+                    if ui.selectable_label(mv.icon == ic, tl!(label)).clicked() {
+                        let mut p = args.clone();
+                        p["icon"] = json!(ic.code());
+                        set(app, "motion.element", p);
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                let (mut trail, mut rev) = (mv.trail, mv.reverse);
+                if ui.checkbox(&mut trail, tl!("Trail behind it")).changed() {
+                    let mut p = args.clone();
+                    p["trail"] = json!(trail);
+                    set(app, "motion.element", p);
+                }
+                if ui.checkbox(&mut rev, tl!("The other way")).changed() {
+                    let mut p = args.clone();
+                    p["reverse"] = json!(rev);
+                    set(app, "motion.element", p);
+                }
+            });
+            times(app, ui, "motion.element", args.clone(), mv.start, mv.end);
+            color_row(app, ui, "motion.element", args.clone(), mv.color);
+            ui.horizontal(|ui| {
+                if ui
+                    .button(tl!("🎥 Camera follows it"))
+                    .on_hover_text(tl!("Camera keyframes along the route over the same time, facing the way on"))
+                    .clicked()
+                {
+                    run(
+                        app,
+                        "motion.generate",
+                        json!({"kind": "follow", "layer": mv.layer, "at": mv.start, "seconds": (mv.end - mv.start).max(0.5)}),
+                    );
+                    // The route draws as the traveller's trail, not twice.
+                    if mv.trail {
+                        run(app, "motion.layer", json!({"layer": mv.layer, "reveal": null}));
+                    }
+                }
+                delete_button(app, ui);
+            });
+        });
+}
+
+fn image_props(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
+    let Some(pic) = motion_of(app).images.get(i).cloned() else {
+        app.ws.motion.pick = Pick::None;
+        return;
+    };
+    let args = json!({"kind": "image", "index": i});
+    egui::CollapsingHeader::new(egui::RichText::new(crate::i18n::fmt("Picture: {name}", &[("name", &pic.name)])).strong().color(IMAGE))
+        .id_salt("motion_pick_image")
+        .default_open(true)
+        .show(ui, |ui| {
+            times(app, ui, "motion.element", args.clone(), pic.start, pic.end);
+            egui::Grid::new("motion_image_grid").num_columns(2).show(ui, |ui| {
+                let mut v = [pic.width * 100.0, pic.x * 100.0, pic.y * 100.0, pic.opacity * 100.0, pic.zoom * 100.0];
+                let rows: [(&str, &str, f64, f64); 5] = [
+                    ("Width (% of frame)", "width", 2.0, 200.0),
+                    ("Across (%)", "x", -50.0, 150.0),
+                    ("Down (%)", "y", -50.0, 150.0),
+                    ("Opacity (%)", "opacity", 0.0, 100.0),
+                    ("Slow zoom (%)", "zoom", 0.0, 100.0),
+                ];
+                for (k, (label, key, lo, hi)) in rows.iter().enumerate() {
+                    if pic.at.is_some() && (*key == "x" || *key == "y") {
+                        continue;
+                    }
+                    ui.label(tl!(label));
+                    if ui.add(egui::DragValue::new(&mut v[k]).speed(0.5).range(*lo..=*hi)).changed() {
+                        let mut p = args.clone();
+                        p[*key] = json!(v[k] / 100.0);
+                        set(app, "motion.element", p);
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui.selectable_label(pic.at.is_none(), tl!("On the screen")).clicked() {
+                    let mut p = args.clone();
+                    p["at"] = Value::Null;
+                    set(app, "motion.element", p);
+                }
+                if ui
+                    .selectable_label(pic.at.is_some(), tl!("📍 Pinned to a place"))
+                    .on_hover_text(tl!("A photo on a stem at the place under the + in the frame's middle"))
+                    .clicked()
+                {
+                    let mut p = args.clone();
+                    p["at"] = json!("view");
+                    set(app, "motion.element", p);
+                }
+                delete_button(app, ui);
+            });
+        });
+}
+
+fn media_props(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
+    let Some(c) = motion_of(app).media.get(i).cloned() else {
+        app.ws.motion.pick = Pick::None;
+        return;
+    };
+    let args = json!({"index": i});
+    let sound = c.kind == motion::MediaKind::Sound;
+    let title = if sound { tl!("Sound") } else { tl!("Video clip") };
+    egui::CollapsingHeader::new(egui::RichText::new(format!("{title}: {}", file_name(&c.path))).strong().color(MEDIA))
+        .id_salt("motion_pick_media")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(&c.path).small().weak());
+            times(app, ui, "motion.media", args.clone(), c.start, c.end);
+            egui::Grid::new("motion_media_grid").num_columns(2).show(ui, |ui| {
+                let rows: Vec<(&str, &str, f64, f64, f64)> = if sound {
+                    vec![("Volume (%)", "volume", c.volume * 100.0, 0.0, 400.0)]
+                } else {
+                    vec![
+                        ("Width (% of frame)", "width", c.width * 100.0, 2.0, 200.0),
+                        ("Across (%)", "x", c.x * 100.0, -50.0, 150.0),
+                        ("Down (%)", "y", c.y * 100.0, -50.0, 150.0),
+                    ]
+                };
+                for (label, key, v, lo, hi) in rows {
+                    let mut v = v;
+                    ui.label(tl!(label));
+                    if ui.add(egui::DragValue::new(&mut v).speed(0.5).range(lo..=hi)).changed() {
+                        let mut p = args.clone();
+                        p[key] = json!(v / 100.0);
+                        set(app, "motion.media", p);
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.label(
+                egui::RichText::new(tl!(
+                    "Put in the MP4 by ffmpeg when it is rendered on the desktop; the preview shows where a video plays."
+                ))
+                .small()
+                .weak(),
+            );
+            delete_button(app, ui);
+        });
 }
 
 fn ease_label(e: Ease) -> String {
@@ -1169,7 +1887,7 @@ pub fn render(app: &mut RustGisApp) {
     } else {
         None
     };
-    app.ws.motion.render = Some(Render { motion, guide, gif, next: 0, tries: 0, encoder, sink, pngs: Vec::new(), bytes: 0 });
+    app.ws.motion.render = Some(Render { motion, guide, gif, next: 0, tries: 0, encoder, sink, pngs: Vec::new(), bytes: 0, routes: None });
     app.ws.motion.said = None;
 }
 
@@ -1182,7 +1900,11 @@ fn step_render(app: &mut RustGisApp, ctx: &egui::Context) {
     if r.next < n {
         let t = r.next as f64 / r.motion.fps;
         let mut map = app.session.map().detached();
-        let drawn = rustgis_engine::cmd::motion::frame_png(&mut map, &r.motion, t, r.guide);
+        if r.routes.is_none() {
+            r.routes = Some(rustgis_engine::cmd::motion::routes(&map, &r.motion));
+        }
+        let routes = r.routes.clone().unwrap_or_default();
+        let drawn = rustgis_engine::cmd::motion::frame_png(&mut map, &r.motion, t, r.guide, &routes);
         let waiting = rustgis_engine::render::rustgis_tiles::cache::in_flight() > 0;
         let png = match drawn {
             Err(e) => {
@@ -1259,6 +1981,13 @@ fn step_render(app: &mut RustGisApp, ctx: &egui::Context) {
 pub fn keys(app: &mut RustGisApp, ctx: &egui::Context) {
     if !app.ws.motion.on || ctx.egui_wants_keyboard_input() {
         return;
+    }
+    if app.ws.motion.pick != Pick::None
+        && ctx.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Delete) || i.consume_key(egui::Modifiers::NONE, egui::Key::Backspace)
+        })
+    {
+        delete_picked(app);
     }
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
         let d = motion_of(app).duration;

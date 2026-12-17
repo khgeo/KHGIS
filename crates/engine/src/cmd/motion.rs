@@ -5,7 +5,7 @@
 //! desktop, with ffmpeg) an MP4 video.
 
 use rustgis_geom::Coord;
-use rustgis_map::motion::{CamKey, Ease, Motion, Place, Title, ValKey};
+use rustgis_map::motion::{CamKey, Ease, Icon, Media, MediaKind, Motion, Mover, Picture, Pin, PinStyle, Place, Title, ValKey};
 use serde_json::{Value, json};
 
 use super::{b, f, ps};
@@ -270,7 +270,12 @@ fn feature_places(s: &Session, name: &str, field: Option<&str>, most: usize) -> 
 
 /// The first line of a layer, in longitude/latitude.
 fn first_line(s: &Session, name: &str) -> Result<Vec<Coord>, String> {
-    let layer = s.map().layer_by_name(name).ok_or_else(|| format!("no layer '{name}'"))?;
+    route_of(s.map(), name)
+}
+
+/// A layer's longest line (of its first feature with one), in longitude/latitude.
+pub fn route_of(map: &rustgis_map::Map, name: &str) -> Result<Vec<Coord>, String> {
+    let layer = map.layer_by_name(name).ok_or_else(|| format!("no layer '{name}'"))?;
     let ds = layer.dataset.in_lonlat()?;
     for i in 0..ds.features.len() {
         if let Some(rustgis_data::Geometry::Line(parts)) = ds.features.geometry(i)
@@ -417,6 +422,295 @@ fn generate(s: &mut Session, p: &Value) -> CmdResult {
     Ok(out)
 }
 
+/// A colour given as `#rrggbb` or `[r, g, b]`.
+fn color_of(p: &Value) -> Result<Option<[u8; 3]>, String> {
+    match p.get("color") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(h)) => {
+            let h = h.trim_start_matches('#');
+            let byte = |i: usize| h.get(i..i + 2).and_then(|x| u8::from_str_radix(x, 16).ok());
+            match (h.len(), byte(0), byte(2), byte(4)) {
+                (6, Some(r), Some(g), Some(b)) => Ok(Some([r, g, b])),
+                _ => Err(format!("color is #rrggbb, not '{h}'")),
+            }
+        }
+        Some(Value::Array(a)) if a.len() == 3 => {
+            let c: Vec<u8> = a.iter().filter_map(Value::as_u64).map(|v| v.min(255) as u8).collect();
+            match c.as_slice() {
+                [r, g, b] => Ok(Some([*r, *g, *b])),
+                _ => Err("color is [r, g, b]".into()),
+            }
+        }
+        Some(_) => Err("color is #rrggbb or [r, g, b]".into()),
+    }
+}
+
+/// The time span of a new element: from `start` (default 0) to `end` (default `len` seconds on).
+fn span_of(p: &Value, len: f64) -> (f64, f64) {
+    let a = f(p, "start").unwrap_or(0.0).max(0.0);
+    (a, f(p, "end").unwrap_or(a + len))
+}
+
+/// Moves an edited element's time: `start` keeps its length unless `end` is given too.
+fn respan(p: &Value, start: &mut f64, end: &mut f64) {
+    if let Some(v) = f(p, "start") {
+        let len = *end - *start;
+        *start = v.max(0.0);
+        if f(p, "end").is_none() {
+            *end = *start + len;
+        }
+    }
+    if let Some(v) = f(p, "end") {
+        *end = v;
+    }
+}
+
+fn set_f(p: &Value, key: &str, v: &mut f64) {
+    if let Some(x) = f(p, key).filter(|x| x.is_finite()) {
+        *v = x;
+    }
+}
+
+/// Adds, edits or removes a pin, a traveller on a route or a picture.
+fn element(s: &mut Session, p: &Value) -> CmdResult {
+    let kind = ps(p, "kind").ok_or("kind is required: pin, mover or image")?;
+    let mut m = s.map().motion.clone();
+    let index = p.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    let remove = b(p, "remove").unwrap_or(false);
+    let color = color_of(p)?;
+    let len = |n: usize, what: &str| -> Result<usize, String> {
+        match index {
+            Some(i) if i < n => Ok(i),
+            Some(i) => Err(format!("no {what} {i} (there are {n})")),
+            None => Ok(n),
+        }
+    };
+    let i = match kind {
+        "pin" => {
+            let i = len(m.pins.len(), "pin")?;
+            if remove {
+                if index.is_none() {
+                    return Err("index is required to remove".into());
+                }
+                m.pins.remove(i);
+                i
+            } else {
+                if index.is_none() {
+                    let c = s.map().center_lonlat();
+                    let (start, end) = span_of(p, 4.0);
+                    m.pins.push(Pin {
+                        lon: c.x,
+                        lat: c.y,
+                        text: String::new(),
+                        sub: String::new(),
+                        start,
+                        end,
+                        style: PinStyle::Drop,
+                        color: [229, 57, 53],
+                    });
+                }
+                let pin = &mut m.pins[i];
+                if b(p, "fromView").unwrap_or(false) {
+                    let c = s.map().center_lonlat();
+                    (pin.lon, pin.lat) = (c.x, c.y);
+                }
+                set_f(p, "lon", &mut pin.lon);
+                set_f(p, "lat", &mut pin.lat);
+                if index.is_some() {
+                    respan(p, &mut pin.start, &mut pin.end);
+                }
+                if let Some(t) = ps(p, "text") {
+                    pin.text = t.to_string();
+                }
+                if let Some(t) = ps(p, "sub") {
+                    pin.sub = t.to_string();
+                }
+                if let Some(st) = ps(p, "style") {
+                    pin.style = PinStyle::parse(st).ok_or_else(|| format!("style is drop, pulse, callout or label, not '{st}'"))?;
+                }
+                if let Some(c) = color {
+                    pin.color = c;
+                }
+                i
+            }
+        }
+        "mover" => {
+            let i = len(m.movers.len(), "traveller")?;
+            if remove {
+                if index.is_none() {
+                    return Err("index is required to remove".into());
+                }
+                m.movers.remove(i);
+                i
+            } else {
+                if index.is_none() {
+                    let layer = ps(p, "layer").ok_or("layer (a line layer, the route) is required")?;
+                    route_of(s.map(), layer)?;
+                    let (start, end) = span_of(p, 6.0);
+                    m.movers.push(Mover {
+                        layer: layer.to_string(),
+                        start,
+                        end,
+                        icon: Icon::Plane,
+                        trail: true,
+                        color: [255, 196, 0],
+                        reverse: false,
+                    });
+                }
+                let mv = &mut m.movers[i];
+                if index.is_some() {
+                    respan(p, &mut mv.start, &mut mv.end);
+                    if let Some(l) = ps(p, "layer") {
+                        route_of(s.map(), l)?;
+                        mv.layer = l.to_string();
+                    }
+                }
+                if let Some(ic) = ps(p, "icon") {
+                    mv.icon = Icon::parse(ic).ok_or_else(|| format!("icon is dot, plane, car, boat or walker, not '{ic}'"))?;
+                }
+                if let Some(v) = b(p, "trail") {
+                    mv.trail = v;
+                }
+                if let Some(v) = b(p, "reverse") {
+                    mv.reverse = v;
+                }
+                if let Some(c) = color {
+                    mv.color = c;
+                }
+                i
+            }
+        }
+        "image" => {
+            let i = len(m.images.len(), "picture")?;
+            if remove {
+                if index.is_none() {
+                    return Err("index is required to remove".into());
+                }
+                m.images.remove(i);
+                i
+            } else {
+                if index.is_none() {
+                    let data = ps(p, "data").ok_or("data (the picture as base64 PNG or JPEG) is required")?.trim();
+                    let data = data.split_once("base64,").map_or(data, |(_, d)| d);
+                    if data.len() > rustgis_map::motion::PICTURE_BYTES {
+                        return Err(format!("the picture is more than {} MB", rustgis_map::motion::PICTURE_BYTES / 1_000_000));
+                    }
+                    if m.images.len() >= rustgis_map::motion::MOST_PICTURES {
+                        return Err(format!("a composition holds at most {} pictures", rustgis_map::motion::MOST_PICTURES));
+                    }
+                    if rustgis_render::picture_size(data).is_none() {
+                        return Err("the picture isn't a PNG or JPEG that can be read".into());
+                    }
+                    let (start, end) = span_of(p, 4.0);
+                    m.images.push(Picture {
+                        name: ps(p, "name").unwrap_or("Picture").to_string(),
+                        data: data.to_string(),
+                        start,
+                        end,
+                        x: 0.5,
+                        y: 0.5,
+                        width: 0.3,
+                        opacity: 1.0,
+                        at: None,
+                        zoom: 0.0,
+                    });
+                }
+                let pic = &mut m.images[i];
+                if index.is_some() {
+                    respan(p, &mut pic.start, &mut pic.end);
+                }
+                set_f(p, "x", &mut pic.x);
+                set_f(p, "y", &mut pic.y);
+                set_f(p, "width", &mut pic.width);
+                set_f(p, "opacity", &mut pic.opacity);
+                set_f(p, "zoom", &mut pic.zoom);
+                if let Some(n) = ps(p, "name") {
+                    pic.name = n.to_string();
+                }
+                match p.get("at") {
+                    Some(Value::Null) => pic.at = None,
+                    Some(Value::Array(a)) => {
+                        let (Some(x), Some(y)) = (a.first().and_then(Value::as_f64), a.get(1).and_then(Value::as_f64)) else {
+                            return Err("at is [lon, lat], or null".into());
+                        };
+                        pic.at = Some((x, y));
+                    }
+                    Some(Value::String(v)) if v == "view" => {
+                        let c = s.map().center_lonlat();
+                        pic.at = Some((c.x, c.y));
+                    }
+                    Some(_) => return Err("at is [lon, lat], \"view\" or null".into()),
+                    None => {}
+                }
+                i
+            }
+        }
+        other => return Err(format!("kind is pin, mover or image, not '{other}'")),
+    };
+    m.check();
+    let end =
+        m.pins.iter().map(|x| x.end).chain(m.movers.iter().map(|x| x.end)).chain(m.images.iter().map(|x| x.end)).fold(m.duration, f64::max);
+    m.duration = end.min(rustgis_map::motion::DURATION.1);
+    m.check();
+    s.map_mut().motion = m;
+    Ok(json!({"kind": kind, "index": i}))
+}
+
+/// Adds, edits or removes a video clip or a sound by its file (desktop MP4 export only).
+fn media(s: &mut Session, p: &Value) -> CmdResult {
+    let mut m = s.map().motion.clone();
+    let index = p.get("index").and_then(Value::as_u64).map(|i| i as usize);
+    if let Some(i) = index
+        && i >= m.media.len()
+    {
+        return Err(format!("no clip {i} (there are {})", m.media.len()));
+    }
+    let i = match index {
+        Some(i) if b(p, "remove").unwrap_or(false) => {
+            m.media.remove(i);
+            s.map_mut().motion = m;
+            return Ok(json!({"index": i}));
+        }
+        Some(i) => i,
+        None => {
+            let path = ps(p, "path").ok_or("path (the video or sound file) is required")?;
+            let kind = match ps(p, "kind") {
+                Some("video") => MediaKind::Video,
+                Some("sound") => MediaKind::Sound,
+                Some(o) => return Err(format!("kind is video or sound, not '{o}'")),
+                None => {
+                    let lower = path.to_ascii_lowercase();
+                    if [".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"].iter().any(|e| lower.ends_with(e)) {
+                        MediaKind::Sound
+                    } else {
+                        MediaKind::Video
+                    }
+                }
+            };
+            if m.media.len() >= 64 {
+                return Err("a composition holds at most 64 clips".into());
+            }
+            let (start, end) = span_of(p, if kind == MediaKind::Sound { m.duration } else { 5.0 });
+            m.media.push(Media { kind, path: path.to_string(), start, end, x: 0.78, y: 0.25, width: 0.33, volume: 1.0 });
+            m.media.len() - 1
+        }
+    };
+    let c = &mut m.media[i];
+    if index.is_some() {
+        respan(p, &mut c.start, &mut c.end);
+        if let Some(path) = ps(p, "path") {
+            c.path = path.to_string();
+        }
+    }
+    set_f(p, "x", &mut c.x);
+    set_f(p, "y", &mut c.y);
+    set_f(p, "width", &mut c.width);
+    set_f(p, "volume", &mut c.volume);
+    m.check();
+    s.map_mut().motion = m;
+    Ok(json!({"index": i}))
+}
+
 fn settings(s: &mut Session, p: &Value) -> CmdResult {
     let mut m = s.map().motion.clone();
     if let Some(d) = f(p, "duration") {
@@ -443,11 +737,19 @@ fn clear(s: &mut Session, p: &Value) -> CmdResult {
             m.camera.clear();
             m.tracks.clear();
             m.titles.clear();
+            m.pins.clear();
+            m.movers.clear();
+            m.images.clear();
+            m.media.clear();
         }
         Some("camera") => m.camera.clear(),
         Some("layers") => m.tracks.clear(),
         Some("titles") => m.titles.clear(),
-        Some(o) => return Err(format!("what is all, camera, layers or titles, not '{o}'")),
+        Some("pins") => m.pins.clear(),
+        Some("movers") => m.movers.clear(),
+        Some("images") => m.images.clear(),
+        Some("media") => m.media.clear(),
+        Some(o) => return Err(format!("what is all, camera, layers, titles, pins, movers, images or media, not '{o}'")),
     }
     Ok(summary(m))
 }
@@ -459,53 +761,68 @@ pub fn guide_size(m: &Motion, view: (f64, f64)) -> (f64, f64) {
     (w, h)
 }
 
+/// The routes the composition's travellers follow, read once for its frames.
+pub type Routes = Vec<(String, Vec<Coord>)>;
+
+/// Reads the routes of `motion`'s travellers from `map` (a route that can't be read is left out:
+/// its traveller isn't drawn).
+pub fn routes(map: &rustgis_map::Map, motion: &Motion) -> Routes {
+    let mut out: Routes = Vec::new();
+    for m in &motion.movers {
+        if out.iter().any(|(n, _)| *n == m.layer) {
+            continue;
+        }
+        if let Ok(line) = route_of(map, &m.layer) {
+            out.push((m.layer.clone(), line));
+        }
+    }
+    out
+}
+
 /// Draws frame `t` of `motion` on `map` (a copy: its camera, opacities and rows change) as a PNG
 /// `motion.width` × `motion.height` pixels, showing what the frame guide of a view `guide` points
-/// shows, with the titles over it.
-pub fn frame_png(map: &mut rustgis_map::Map, motion: &Motion, t: f64, guide: (f64, f64)) -> Result<Vec<u8>, String> {
-    let pixmap = frame_pixmap(map, motion, t, guide)?;
+/// shows, with the pins, routes, pictures and titles over it.
+pub fn frame_png(map: &mut rustgis_map::Map, motion: &Motion, t: f64, guide: (f64, f64), routes: &Routes) -> Result<Vec<u8>, String> {
+    let pixmap = frame_pixmap(map, motion, t, guide, routes)?;
     rustgis_render::png::within(&pixmap, &rustgis_data::capped::Limit::none())
 }
 
-fn frame_pixmap(map: &mut rustgis_map::Map, motion: &Motion, t: f64, guide: (f64, f64)) -> Result<rustgis_render::Pixmap, String> {
+fn frame_pixmap(
+    map: &mut rustgis_map::Map,
+    motion: &Motion,
+    t: f64,
+    guide: (f64, f64),
+    routes: &Routes,
+) -> Result<rustgis_render::Pixmap, String> {
     motion.apply(map, t, true);
     let (gw, gh) = (guide.0.max(16.0), guide.1.max(16.0));
-    let view =
-        rustgis_render::View { width: gw, height: gh, pixels_per_point: f64::from(motion.width) / gw, camera: map.camera, sky: false };
+    let ppp = f64::from(motion.width) / gw;
+    let view = rustgis_render::View { width: gw, height: gh, pixels_per_point: ppp, camera: map.camera, sky: false };
     let pixmap = rustgis_render::render_pixmap(map, &view)?;
     let (w, h) = (f64::from(pixmap.width()), f64::from(pixmap.height()));
-    let mut bands = Vec::new();
-    let mut caps = Vec::new();
-    for ti in &motion.titles {
-        let a = Motion::title_alpha(ti, t);
-        if a <= 0.0 {
-            continue;
-        }
-        let marks = rustgis_map::motion::title_marks(ti, w, h);
-        for (r, c) in marks.bands {
-            let alpha = (f64::from(c[3]) * a).round() as u8;
-            bands.push(([r[0] as f32, r[1] as f32, r[2] as f32, r[3] as f32], rustgis_map::Rgba::new(c[0], c[1], c[2], alpha)));
-        }
-        for (text, x, y, px, bold, align) in marks.lines {
-            let alpha = (255.0 * a).round() as u8;
-            caps.push(rustgis_render::Caption {
-                text,
-                x: x as f32,
-                y: y as f32,
-                px: px as f32,
-                color: rustgis_map::Rgba::new(255, 255, 255, alpha),
-                bold,
-                align,
-            });
-        }
-    }
-    Ok(rustgis_render::draw_captions(pixmap, &bands, &caps))
+    let to_px = |lon: f64, lat: f64| -> Option<(f64, f64)> {
+        let mc = map.to_map(Coord::new(lon, lat))?;
+        let (x, y) = map.camera.to_screen(mc, gw, gh);
+        (x.is_finite() && y.is_finite()).then_some((x * ppp, y * ppp))
+    };
+    let route = |name: &str| routes.iter().find(|(n, _)| n == name).map(|(_, l)| l.clone());
+    let aspect = |i: usize| motion.images.get(i).and_then(|p| rustgis_render::picture_aspect(&p.data));
+    let marks = motion.marks(t, w, h, false, &to_px, &route, &aspect);
+    let pictures: Vec<&str> = motion.images.iter().map(|p| p.data.as_str()).collect();
+    Ok(rustgis_render::draw_marks(pixmap, &marks, &pictures))
 }
 
 /// Checks Export Motion's parameters before a file is picked: a composition to draw, and its
 /// frames within what an export draws.
 pub fn check_export(m: &Motion) -> Result<(), String> {
-    if m.camera.is_empty() && m.tracks.is_empty() && m.titles.is_empty() {
+    if m.camera.is_empty()
+        && m.tracks.is_empty()
+        && m.titles.is_empty()
+        && m.pins.is_empty()
+        && m.movers.is_empty()
+        && m.images.is_empty()
+        && m.media.is_empty()
+    {
         return Err("the composition is empty: add a camera keyframe, a layer track or a title first".into());
     }
     let n = m.frames();
@@ -549,15 +866,17 @@ pub(crate) fn export_work(s: &Session, p: &Value) -> Result<super::exports::Work
         return Err("guide is [width, height] in points, at least 16 each".into());
     }
     let base = s.map().detached();
+    let routes = routes(&base, &motion);
+    let media_left = format != "mp4" && !motion.media.is_empty();
     Ok(Box::new(move || {
         let n = motion.frames();
         let draw = |i: usize| -> Result<Vec<u8>, String> {
             let mut map = base.clone();
-            frame_png(&mut map, &motion, i as f64 / motion.fps, guide)
+            frame_png(&mut map, &motion, i as f64 / motion.fps, guide, &routes)
         };
         let written: Result<Value, String> = (|| {
             let bytes_len = match format {
-                "mp4" => mp4(&path, n, motion.fps, draw)?,
+                "mp4" => mp4(&path, &motion, draw)?,
                 _ => {
                     let ms = (1000.0 / motion.fps).round().max(10.0) as u32;
                     let bytes = super::time::animate(n, (format == "gif").then_some(ms), draw)?;
@@ -567,7 +886,14 @@ pub(crate) fn export_work(s: &Session, p: &Value) -> Result<super::exports::Work
             };
             Ok(json!({"path": path, "frames": n, "bytes": bytes_len}))
         })();
-        super::exports::drawn(std::slice::from_ref(&base), Vec::new(), written, path)
+        // Video clips and sounds go only in an MP4: said, with how many.
+        let notices = if media_left {
+            let k = motion.media.len();
+            vec![(rustgis_data::diagnostics::Severity::Warning, format!("{k} video clip(s) and sound(s) left out: only an MP4 holds them"))]
+        } else {
+            Vec::new()
+        };
+        super::exports::drawn(std::slice::from_ref(&base), notices, written, path)
     }))
 }
 
@@ -581,10 +907,12 @@ fn has_ffmpeg() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// The frames written to a folder of their own, then made into an H.264 MP4 by ffmpeg; the
-/// folder is removed after. Its size.
+/// The frames written to a folder of their own, then made into an H.264 MP4 by ffmpeg with the
+/// composition's video clips over them and its sounds mixed under; the folder is removed after.
+/// Its size.
 #[cfg(not(target_arch = "wasm32"))]
-fn mp4(path: &str, n: usize, fps: f64, mut draw: impl FnMut(usize) -> Result<Vec<u8>, String>) -> Result<usize, String> {
+fn mp4(path: &str, motion: &Motion, mut draw: impl FnMut(usize) -> Result<Vec<u8>, String>) -> Result<usize, String> {
+    let n = motion.frames();
     let dir = std::env::temp_dir().join(format!(
         "khgis-motion-{}-{}",
         std::process::id(),
@@ -600,14 +928,31 @@ fn mp4(path: &str, n: usize, fps: f64, mut draw: impl FnMut(usize) -> Result<Vec
             rustgis_data::progress::step(1).map_err(|e| e.to_string())?;
         }
         rustgis_data::progress::check().map_err(|e| e.to_string())?;
-        let out = std::process::Command::new("ffmpeg")
-            .args(["-y", "-loglevel", "error", "-framerate", &format!("{fps}"), "-i"])
-            .arg(dir.join("frame_%05d.png"))
-            // Even sides, as H.264 needs, and a pixel format every player opens.
-            .args(["-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
-            .arg(path)
-            .output()
-            .map_err(|e| format!("ffmpeg: {e}"))?;
+        let mut cmd = std::process::Command::new("ffmpeg");
+        cmd.args(["-y", "-loglevel", "error", "-framerate", &format!("{}", motion.fps), "-i"]).arg(dir.join("frame_%05d.png"));
+        let args = ffmpeg_graph(motion);
+        for m in &motion.media {
+            if !std::path::Path::new(&m.path).is_file() {
+                return Err(format!("{}: not found", m.path));
+            }
+            cmd.arg("-i").arg(&m.path);
+        }
+        cmd.args(&args);
+        cmd.args([
+            "-t",
+            &format!("{}", motion.duration),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ]);
+        let out = cmd.arg(path).output().map_err(|e| format!("ffmpeg: {e}"))?;
         if !out.status.success() {
             return Err(format!("ffmpeg could not make the video: {}", String::from_utf8_lossy(&out.stderr).trim()));
         }
@@ -618,8 +963,61 @@ fn mp4(path: &str, n: usize, fps: f64, mut draw: impl FnMut(usize) -> Result<Vec
     result
 }
 
+/// ffmpeg's filter graph and maps for `motion`'s media (input 0 the frames, then each clip in
+/// order): each video scaled into its box and laid over the frames in its time, each sound
+/// delayed to its start at its volume, all mixed. Even sides, as H.264 needs.
+pub fn ffmpeg_graph(motion: &Motion) -> Vec<String> {
+    use rustgis_map::motion::MediaKind;
+    let (w, h) = (f64::from(motion.width), f64::from(motion.height));
+    let mut parts = Vec::new();
+    let mut last = "0:v".to_string();
+    let mut sounds = Vec::new();
+    for (k, m) in motion.media.iter().enumerate() {
+        let input = k + 1;
+        match m.kind {
+            MediaKind::Video => {
+                let Some(r) = motion.video_box(k, w, h) else { continue };
+                let (bw, bh) = (((r[2] / 2.0).round() * 2.0).max(2.0), ((r[3] / 2.0).round() * 2.0).max(2.0));
+                parts.push(format!(
+                    "[{input}:v]setpts=PTS-STARTPTS+{start}/TB,scale={bw}:{bh}:force_original_aspect_ratio=decrease,pad={bw}:{bh}:(ow-iw)/2:(oh-ih)/2:color=black[c{k}]",
+                    start = m.start
+                ));
+                parts.push(format!(
+                    "[{last}][c{k}]overlay={x}:{y}:enable='between(t,{a},{b})':eof_action=pass[v{k}]",
+                    x = r[0].round(),
+                    y = r[1].round(),
+                    a = m.start,
+                    b = m.end
+                ));
+                last = format!("v{k}");
+            }
+            MediaKind::Sound => {
+                let ms = (m.start * 1000.0).round() as u64;
+                parts.push(format!("[{input}:a]adelay={ms}|{ms},volume={v}[a{k}]", v = m.volume));
+                sounds.push(format!("[a{k}]"));
+            }
+        }
+    }
+    parts.push(format!("[{last}]pad=ceil(iw/2)*2:ceil(ih/2)*2[vout]"));
+    let mut maps = vec!["-map".to_string(), "[vout]".to_string()];
+    if !sounds.is_empty() {
+        parts.push(format!("{}amix=inputs={}:duration=longest:normalize=0[aout]", sounds.join(""), sounds.len()));
+        maps.extend([
+            "-map".to_string(),
+            "[aout]".to_string(),
+            "-c:a".to_string(),
+            "aac".to_string(),
+            "-b:a".to_string(),
+            "192k".to_string(),
+        ]);
+    }
+    let mut out = vec!["-filter_complex".to_string(), parts.join(";")];
+    out.extend(maps);
+    out
+}
+
 #[cfg(target_arch = "wasm32")]
-fn mp4(_: &str, _: usize, _: f64, _: impl FnMut(usize) -> Result<Vec<u8>, String>) -> Result<usize, String> {
+fn mp4(_: &str, _: &Motion, _: impl FnMut(usize) -> Result<Vec<u8>, String>) -> Result<usize, String> {
     Err("an MP4 needs the desktop app".into())
 }
 
@@ -652,7 +1050,15 @@ pub fn commands() -> Vec<C> {
         C::new("motion.clear", "Clear Composition", "View › Motion Studio", clear)
             .roles(&[])
             .effects(crate::policy::Effects::NONE)
-            .params(r#"{"what"?: "all"|"camera"|"layers"|"titles"}"#),
+            .params(r#"{"what"?: "all"|"camera"|"layers"|"titles"|"pins"|"movers"|"images"|"media"}"#),
+        C::new("motion.element", "Pin, Route or Picture", "View › Motion Studio", element)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r##"{"kind": "pin"|"mover"|"image", "index"?: number (edits that one; none adds one), "remove"?: bool, "start"?, "end"?: seconds, "color"?: "#rrggbb"|[r, g, b], "lon"?, "lat"?: a pin's place (default: the view's middle), "fromView"?: bool (a pin to the view's middle), "text"?, "sub"?: a pin's label, "style"?: "drop"|"pulse"|"callout"|"label" (a pin's look), "layer"?: a line layer (a mover's route), "icon"?: "dot"|"plane"|"car"|"boat"|"walker", "trail"?: bool, "reverse"?: bool, "data"?: base64 PNG or JPEG (a new image, up to 8 MB), "name"?, "x"?, "y"?: an image's middle as shares of the frame, "width"?: a share of the frame's width, "opacity"?: 0..1, "zoom"?: growth over its time (0..1), "at"?: [lon, lat]|"view"|null (an image pinned to a place)}"##),
+        C::new("motion.media", "Video or Sound", "View › Motion Studio", media)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE.with(crate::policy::Effect::Files))
+            .params(r#"{"path"?: a video or sound file (required to add; read by ffmpeg when an MP4 is made), "kind"?: "video"|"sound" (default: by its extension), "index"?: number (edits that one), "remove"?: bool, "start"?, "end"?: seconds, "x"?, "y"?: a video's middle as shares of the frame, "width"?: a share of the frame's width, "volume"?: 0..4}"#),
         C::new("map.exportMotion", "Export Motion", "View › Motion Studio", |s, p| super::exports::write_here(s, p, "map.exportMotion"))
             .inputs(render_inputs)
             .roles(&[])
@@ -697,12 +1103,67 @@ mod tests {
         // A frame, with the title over it, at the composition's size.
         let mut s2 = s.map().detached();
         let m = s.map().motion.clone();
-        let png = frame_png(&mut s2, &m, 1.0, (320.0, 180.0)).unwrap();
+        let png = frame_png(&mut s2, &m, 1.0, (320.0, 180.0), &routes(s.map(), &m)).unwrap();
         let img = image::load_from_memory(&png).unwrap();
         assert_eq!((img.width(), img.height()), (1920, 1080));
         assert!(check_export(&m).is_ok());
         s.run("motion.clear", &json!({})).unwrap();
         assert!(check_export(&s.map().motion).is_err());
+    }
+
+    #[test]
+    fn pins_routes_pictures_and_media_are_added_edited_and_drawn() {
+        let mut s = session();
+        s.run("motion.element", &json!({"kind": "pin", "text": "Siem Reap", "style": "pulse", "start": 1, "color": "#3366ff"})).unwrap();
+        s.run("motion.element", &json!({"kind": "pin", "index": 0, "sub": "Angkor", "start": 2})).unwrap();
+        let pin = s.map().motion.pins[0].clone();
+        assert_eq!((pin.start, pin.end, pin.color, pin.sub.as_str()), (2.0, 6.0, [0x33, 0x66, 0xff], "Angkor"));
+        assert!(s.run("motion.element", &json!({"kind": "pin", "style": "star"})).is_err());
+        // A tiny PNG as a picture, pinned to the view's middle.
+        let mut png = Vec::new();
+        image::RgbaImage::from_pixel(4, 2, image::Rgba([255, 0, 0, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        use base64::Engine as _;
+        let data = base64::engine::general_purpose::STANDARD.encode(&png);
+        s.run("motion.element", &json!({"kind": "image", "data": format!("data:image/png;base64,{data}"), "name": "logo", "width": 0.2}))
+            .unwrap();
+        s.run("motion.element", &json!({"kind": "image", "index": 0, "at": "view"})).unwrap();
+        assert!(s.map().motion.images[0].at.is_some());
+        assert!(s.run("motion.element", &json!({"kind": "image", "data": "bm90IGFuIGltYWdl"})).is_err(), "not a picture");
+        let lines = s
+            .map()
+            .layers
+            .iter()
+            .find(|l| l.dataset.geometry_type == rustgis_data::GeometryType::Polyline && !l.is_raster())
+            .map(|l| l.name.clone());
+        if let Some(lines) = &lines {
+            s.run("motion.element", &json!({"kind": "mover", "layer": lines, "icon": "car", "start": 0, "end": 4})).unwrap();
+        }
+        assert!(s.run("motion.element", &json!({"kind": "mover", "layer": "nothing"})).is_err());
+        s.run("motion.media", &json!({"path": "/tmp/voice.mp3", "start": 1})).unwrap();
+        s.run("motion.media", &json!({"path": "/tmp/clip.mp4", "start": 2, "end": 5, "width": 0.5})).unwrap();
+        assert_eq!(s.map().motion.media[0].kind, rustgis_map::motion::MediaKind::Sound);
+        let graph = ffmpeg_graph(&s.map().motion).join(" ");
+        assert!(
+            graph.contains("overlay=")
+                && graph.contains("enable='between(t,2,5)'")
+                && graph.contains("adelay=1000|1000")
+                && graph.contains("[aout]"),
+            "{graph}"
+        );
+        // A frame with all of it drawn.
+        let m = s.map().motion.clone();
+        let mut copy = s.map().detached();
+        let png = frame_png(&mut copy, &m, 3.0, (320.0, 180.0), &routes(s.map(), &m)).unwrap();
+        assert_eq!(image::load_from_memory(&png).unwrap().width(), 1920);
+        s.run("motion.media", &json!({"index": 1, "remove": true})).unwrap();
+        s.run("motion.element", &json!({"kind": "pin", "index": 0, "remove": true})).unwrap();
+        assert!(s.map().motion.pins.is_empty() && s.map().motion.media.len() == 1);
+        // Saved and read again.
+        let text = serde_json::to_string(&s.map().motion).unwrap();
+        let back: Motion = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, s.map().motion);
     }
 
     #[test]

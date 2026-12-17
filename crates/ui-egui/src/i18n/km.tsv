@@ -4716,3 +4716,47 @@ Motion Studio (After Effects Style)	Motion Studio (រចនាប័ទ្ម A
 Motion Studio Properties	លក្ខណៈ Motion Studio
 Motion Studio: a video of the map, as After Effects	Motion Studio៖ វីដេអូនៃផែនទី ដូច After Effects
 Turn KHGIS into a video editor for maps, as After Effects: camera keyframes, Google Earth Studio moves, fades, lines that draw themselves and titles on a timeline, rendered to a video.	បំប្លែង KHGIS ជាកម្មវិធីកែវីដេអូសម្រាប់ផែនទី ដូច After Effects៖ ស៊ុមគន្លឹះកាមេរ៉ា ចលនា Google Earth Studio ការលេចបាត់ បន្ទាត់ដែលគូរខ្លួនឯង និងចំណងជើងលើបន្ទាត់ពេលវេលា បង្ហាញជាវីដេអូ។
+A photo on a stem at the place under the + in the frame's middle	រូបថតលើដងនៅទីតាំងក្រោមសញ្ញា + កណ្តាលស៊ុម
+Across (%)	ផ្តេក (%)
+Down (%)	បញ្ឈរ (%)
+Add a line layer (a route, a road, a river) first	បន្ថែមស្រទាប់បន្ទាត់ (ផ្លូវ ផ្លូវថ្នល់ ទន្លេ) ជាមុនសិន
+Add data to the map: each layer gets a row to fade or draw	បន្ថែមទិន្នន័យទៅផែនទី៖ ស្រទាប់នីមួយៗមានជួរមួយដើម្បីលេចបាត់ ឬគូរ
+Animated route	ផ្លូវមានចលនា
+At the middle of the frame (move the map first):	នៅកណ្តាលស៊ុម (ផ្លាស់ទីផែនទីជាមុន)៖
+Camera keyframes along the route over the same time, facing the way on	ស៊ុមគន្លឹះកាមេរ៉ាតាមផ្លូវក្នុងពេលដូចគ្នា បែរមុខទៅទិសដៅ
+Delete what is picked (Delete)	លុបអ្វីដែលបានជ្រើស (Delete)
+Move to the middle of the frame	ផ្លាស់ទៅកណ្តាលស៊ុម
+On the screen	លើអេក្រង់
+Pan the map so the place is under the + in the frame's middle, then press this	រំកិលផែនទីឱ្យទីតាំងនៅក្រោមសញ្ញា + កណ្តាលស៊ុម រួចចុចនេះ
+Picture: {name}	រូបភាព៖ {name}
+Place on the map	ទីតាំងលើផែនទី
+Slow zoom (%)	ពង្រីកយឺតៗ (%)
+Sound	សំឡេង
+Sound goes in an MP4, made in the desktop app	សំឡេងដាក់ក្នុង MP4 ដែលបង្កើតក្នុងកម្មវិធីកុំព្យូទ័រ
+T Floating text	T អត្ថបទអណ្តែត
+T Text	T អត្ថបទ
+The other way	ទិសផ្ទុយ
+Trail behind it	ស្នាមនៅពីក្រោយ
+Video	វីដេអូ
+Video clip	ឃ្លីបវីដេអូ
+Video clips go in an MP4, made in the desktop app	ឃ្លីបវីដេអូដាក់ក្នុង MP4 ដែលបង្កើតក្នុងកម្មវិធីកុំព្យូទ័រ
+Width (% of frame)	ទទឹង (% នៃស៊ុម)
+plays in the MP4	ចាក់ក្នុង MP4
+↗ Callout	↗ ស្លាកចង្អុល
+🔴 Pulse	🔴 ចង្វាក់
+🔴 Pulsing dot	🔴 ចំណុចលោតចង្វាក់
+⚪ Dot	⚪ ចំណុច
+⛵ Boat	⛵ ទូក
+✈ Animated route on…	✈ ផ្លូវមានចលនាលើ…
+✈ Plane	✈ យន្តហោះ
+🎥 Camera follows it	🎥 កាមេរ៉ាតាមវា
+🎬 Video clip…	🎬 ឃ្លីបវីដេអូ…
+📍 Location pin	📍 ម្ជុលទីតាំង
+📍 Pin	📍 ម្ជុល
+📍 Pinned to a place	📍 ភ្ជាប់នឹងទីតាំង
+🔊 Voice over or music…	🔊 សំឡេងនិទានរឿង ឬតន្ត្រី…
+🖼 Picture or logo…	🖼 រូបភាព ឬឡូហ្គោ…
+🗺 More layers…	🗺 ស្រទាប់បន្ថែម…
+🚗 Car	🚗 ឡាន
+🚶 Walker	🚶 អ្នកដើរ
+Route	ផ្លូវ
