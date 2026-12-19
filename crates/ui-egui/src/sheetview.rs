@@ -717,7 +717,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 let id = egui::Id::unique("sheet_cell_edit");
                 let mut out = egui::TextEdit::singleline(&mut e.text)
                     .id(id)
-                    .frame(false)
+                    .frame(egui::Frame::NONE)
                     .font(font.clone())
                     .desired_width(r.width() - 8.0)
                     .show(&mut child);
@@ -777,10 +777,8 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 st.edit = None;
             }
             r.context_menu(|ui| {
-                let name = st.renaming.get_or_insert_with(|| (i, n.clone()));
-                if name.0 != i {
-                    *name = (i, n.clone());
-                }
+                let mut name = st.renaming.take().filter(|r| r.0 == i).unwrap_or_else(|| (i, n.clone()));
+                let mut done = false;
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(130.0));
                     if ui.button(tl!("Rename")).clicked() {
@@ -792,10 +790,13 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                                 }
                             });
                         }
-                        st.renaming = None;
+                        done = true;
                         ui.close();
                     }
                 });
+                if !done {
+                    st.renaming = Some(name);
+                }
                 if ui.add_enabled(names.len() > 1, egui::Button::new(tl!("Delete Sheet"))).clicked() {
                     st.book.edit_sheets(|sheets, active| {
                         if i < sheets.len() {
