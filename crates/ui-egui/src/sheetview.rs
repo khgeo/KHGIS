@@ -7,8 +7,8 @@
 //! F2 to edit, Delete to clear, Ctrl+C, Ctrl+X and Ctrl+V (with Excel and other spreadsheets
 //! too, as tab-separated text), Ctrl+Z and Ctrl+Y, Ctrl+A.
 
-use egui::{Align2, Color32, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
-use serde_json::{Value, json};
+use egui::{Align2, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
+use serde_json::json;
 
 use crate::RustGisApp;
 use crate::doctabs::{self, Doc};

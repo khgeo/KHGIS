@@ -1179,10 +1179,10 @@ impl Book {
                 for (c, x) in w {
                     if c < at {
                         sh.widths.insert(c, x);
-                    } else if n > 0 || i64::from(c) >= i64::from(at) - n {
-                        if let Ok(m) = u32::try_from(i64::from(c) + n) {
-                            sh.widths.insert(m, x);
-                        }
+                    } else if (n > 0 || i64::from(c) >= i64::from(at) - n)
+                        && let Ok(m) = u32::try_from(i64::from(c) + n)
+                    {
+                        sh.widths.insert(m, x);
                     }
                 }
             }
