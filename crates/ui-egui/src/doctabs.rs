@@ -190,7 +190,7 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
 }
 
 /// The project's setting key for the document tabs.
-const KEY: &str = "khgis.documentTabs";
+const KEY: &str = "documentTabs";
 
 /// Keeps the tabs open with the project (when saved).
 pub fn keep_in_project(app: &mut RustGisApp) {
