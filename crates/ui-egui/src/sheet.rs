@@ -1,0 +1,1456 @@
+//! The Spreadsheet document's workbook: sheets of cells, each holding text as typed (a number, a
+//! word, or a formula starting with `=`), and the formulas' values.
+//!
+//! Formulas take numbers, "text", TRUE and FALSE, cells (`B3`, `$B$3`, `Sheet2!B3`), ranges
+//! (`A1:C9`) and functions (SUM, AVERAGE, IF, COUNTIF and others, [`FUNCTIONS`]), with
+//! `+ - * / ^ & %` and the comparisons `= <> < > <= >=`. A formula's value is worked out when it
+//! is read and kept until a cell changes.
+
+use std::collections::{BTreeMap, HashMap};
+
+/// A cell's place: column, then row, both from 0 (A1 is (0, 0)).
+pub type Pos = (u32, u32);
+
+/// The functions a formula can call.
+pub const FUNCTIONS: &[&str] = &[
+    "ABS",
+    "AND",
+    "AVERAGE",
+    "AVERAGEIF",
+    "CONCAT",
+    "COUNT",
+    "COUNTA",
+    "COUNTIF",
+    "IF",
+    "INT",
+    "LEFT",
+    "LEN",
+    "LOWER",
+    "MAX",
+    "MEDIAN",
+    "MIN",
+    "MOD",
+    "NOT",
+    "OR",
+    "PI",
+    "POWER",
+    "RIGHT",
+    "ROUND",
+    "SQRT",
+    "STDEV",
+    "SUM",
+    "SUMIF",
+    "TRIM",
+    "UPPER",
+];
+
+/// A value: of a cell, or part of a formula.
+#[derive(Clone, Debug, PartialEq)]
+pub enum V {
+    Empty,
+    Num(f64),
+    Text(String),
+    Bool(bool),
+    Err(&'static str),
+}
+
+impl V {
+    /// As a cell shows it.
+    pub fn show(&self) -> String {
+        match self {
+            V::Empty => String::new(),
+            V::Num(n) => show_num(*n),
+            V::Text(s) => s.clone(),
+            V::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+            V::Err(e) => (*e).to_string(),
+        }
+    }
+
+    fn num(&self) -> Result<f64, &'static str> {
+        match self {
+            V::Empty => Ok(0.0),
+            V::Num(n) => Ok(*n),
+            V::Bool(b) => Ok(f64::from(u8::from(*b))),
+            V::Text(s) => s.trim().parse::<f64>().map_err(|_| "#VALUE!"),
+            V::Err(e) => Err(e),
+        }
+    }
+
+    fn truth(&self) -> Result<bool, &'static str> {
+        match self {
+            V::Text(s) if s.eq_ignore_ascii_case("true") => Ok(true),
+            V::Text(s) if s.eq_ignore_ascii_case("false") => Ok(false),
+            v => v.num().map(|n| n != 0.0),
+        }
+    }
+}
+
+/// A number as a cell shows it: whole numbers without a decimal point, others to ten places
+/// at most, very large or small ones in scientific notation.
+pub fn show_num(n: f64) -> String {
+    if !n.is_finite() {
+        return "#NUM!".into();
+    }
+    if n == n.trunc() && n.abs() < 1e15 {
+        return format!("{}", n as i64);
+    }
+    if n.abs() >= 1e15 || n.abs() < 1e-6 {
+        return format!("{n:e}");
+    }
+    let s = format!("{n:.10}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// What a typed text is when it isn't a formula: a number, TRUE or FALSE, else text.
+pub fn literal(raw: &str) -> V {
+    let s = raw.trim();
+    if s.is_empty() {
+        return V::Empty;
+    }
+    if let Ok(n) = ungrouped(s).parse::<f64>()
+        && n.is_finite()
+    {
+        return V::Num(n);
+    }
+    if s.eq_ignore_ascii_case("true") {
+        return V::Bool(true);
+    }
+    if s.eq_ignore_ascii_case("false") {
+        return V::Bool(false);
+    }
+    V::Text(raw.to_string())
+}
+
+/// A number written with thousands commas (1,234.5) without them; other text as it is.
+fn ungrouped(s: &str) -> std::borrow::Cow<'_, str> {
+    let whole = s.split('.').next().unwrap_or(s);
+    let whole = whole.strip_prefix('-').unwrap_or(whole);
+    let groups: Vec<&str> = whole.split(',').collect();
+    let grouped = groups.len() > 1
+        && groups.first().is_some_and(|g| (1..=3).contains(&g.len()))
+        && groups.iter().skip(1).all(|g| g.len() == 3)
+        && groups.iter().all(|g| g.bytes().all(|b| b.is_ascii_digit()));
+    if grouped { std::borrow::Cow::Owned(s.replace(',', "")) } else { std::borrow::Cow::Borrowed(s) }
+}
+
+/// A column's letters: A to Z, then AA, AB and on.
+pub fn col_name(mut c: u32) -> String {
+    let mut s = Vec::new();
+    loop {
+        s.push(b'A' + (c % 26) as u8);
+        if c < 26 {
+            break;
+        }
+        c = c / 26 - 1;
+    }
+    s.reverse();
+    String::from_utf8(s).unwrap_or_default()
+}
+
+/// A cell's name, as B3.
+pub fn cell_name(p: Pos) -> String {
+    format!("{}{}", col_name(p.0), p.1 + 1)
+}
+
+/// A cell reference (`B3`, `$B$3`): its place, and whether its column and row are fixed ($).
+fn parse_ref(s: &str) -> Option<(Pos, bool, bool)> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    let col_abs = b.first() == Some(&b'$');
+    i += usize::from(col_abs);
+    let cs = i;
+    while i < b.len() && b[i].is_ascii_alphabetic() {
+        i += 1;
+    }
+    let letters = &s[cs..i];
+    if letters.is_empty() || letters.len() > 3 {
+        return None;
+    }
+    let row_abs = b.get(i) == Some(&b'$');
+    i += usize::from(row_abs);
+    let digits = &s[i..];
+    if digits.is_empty() || !digits.bytes().all(|d| d.is_ascii_digit()) {
+        return None;
+    }
+    let mut col: u32 = 0;
+    for ch in letters.bytes() {
+        col = col * 26 + u32::from(ch.to_ascii_uppercase() - b'A') + 1;
+    }
+    let row: u32 = digits.parse().ok()?;
+    (row >= 1).then_some(((col - 1, row - 1), col_abs, row_abs))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formulas: tokens, then a tree, then a value.
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok {
+    Num(f64),
+    Str(String),
+    /// A cell or range, with its sheet's name if it names one.
+    Ref(Option<String>, Pos, Option<Pos>),
+    Name(String),
+    Op(&'static str),
+    Open,
+    Close,
+    Comma,
+}
+
+fn tokens(src: &str) -> Result<Vec<Tok>, &'static str> {
+    let c: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    let word = |i: &mut usize| {
+        let s = *i;
+        while *i < c.len() && (c[*i].is_alphanumeric() || matches!(c[*i], '_' | '$' | '.')) {
+            *i += 1;
+        }
+        c[s..*i].iter().collect::<String>()
+    };
+    while i < c.len() {
+        let ch = c[i];
+        match ch {
+            ' ' | '\t' => i += 1,
+            '0'..='9' | '.' => {
+                let s = i;
+                while i < c.len() && (c[i].is_ascii_digit() || c[i] == '.') {
+                    i += 1;
+                }
+                if i < c.len() && matches!(c[i], 'e' | 'E') && c.get(i + 1).is_some_and(|d| d.is_ascii_digit() || *d == '-' || *d == '+') {
+                    i += 2;
+                    while i < c.len() && c[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                }
+                let s: String = c[s..i].iter().collect();
+                out.push(Tok::Num(s.parse().map_err(|_| "#VALUE!")?));
+            }
+            '"' => {
+                let mut s = String::new();
+                i += 1;
+                loop {
+                    match c.get(i) {
+                        None => return Err("#VALUE!"),
+                        Some('"') if c.get(i + 1) == Some(&'"') => {
+                            s.push('"');
+                            i += 2;
+                        }
+                        Some('"') => {
+                            i += 1;
+                            break;
+                        }
+                        Some(x) => {
+                            s.push(*x);
+                            i += 1;
+                        }
+                    }
+                }
+                out.push(Tok::Str(s));
+            }
+            '\'' => {
+                // A quoted sheet name: 'My Sheet'!A1.
+                let s = i + 1;
+                i = s;
+                while i < c.len() && c[i] != '\'' {
+                    i += 1;
+                }
+                let name: String = c[s..i.min(c.len())].iter().collect();
+                i += 1;
+                if c.get(i) != Some(&'!') {
+                    return Err("#REF!");
+                }
+                i += 1;
+                out.push(reference(Some(name), &word(&mut i), &c, &mut i)?);
+            }
+            '(' => {
+                out.push(Tok::Open);
+                i += 1;
+            }
+            ')' => {
+                out.push(Tok::Close);
+                i += 1;
+            }
+            ',' | ';' => {
+                out.push(Tok::Comma);
+                i += 1;
+            }
+            '<' | '>' => {
+                let two: String = c[i..(i + 2).min(c.len())].iter().collect();
+                let op = match two.as_str() {
+                    "<=" => "<=",
+                    ">=" => ">=",
+                    "<>" => "<>",
+                    _ if ch == '<' => "<",
+                    _ => ">",
+                };
+                i += op.len();
+                out.push(Tok::Op(op));
+            }
+            '+' | '-' | '*' | '/' | '^' | '&' | '%' | '=' => {
+                out.push(Tok::Op(match ch {
+                    '+' => "+",
+                    '-' => "-",
+                    '*' => "*",
+                    '/' => "/",
+                    '^' => "^",
+                    '&' => "&",
+                    '%' => "%",
+                    _ => "=",
+                }));
+                i += 1;
+            }
+            x if x.is_alphabetic() || x == '$' || x == '_' => {
+                let w = word(&mut i);
+                if c.get(i) == Some(&'!') {
+                    i += 1;
+                    let r = word(&mut i);
+                    out.push(reference(Some(w), &r, &c, &mut i)?);
+                } else if c.get(i) == Some(&'(') {
+                    out.push(Tok::Name(w.to_ascii_uppercase()));
+                } else if parse_ref(&w).is_some() {
+                    out.push(reference(None, &w, &c, &mut i)?);
+                } else {
+                    out.push(Tok::Name(w.to_ascii_uppercase()));
+                }
+            }
+            _ => return Err("#VALUE!"),
+        }
+    }
+    Ok(out)
+}
+
+/// A cell or range token from its first cell `w`, reading `:B9` after it if there is one.
+fn reference(sheet: Option<String>, w: &str, c: &[char], i: &mut usize) -> Result<Tok, &'static str> {
+    let (a, _, _) = parse_ref(w).ok_or("#REF!")?;
+    if c.get(*i) == Some(&':') {
+        let s = *i + 1;
+        let mut j = s;
+        while j < c.len() && (c[j].is_alphanumeric() || c[j] == '$') {
+            j += 1;
+        }
+        let w2: String = c[s..j].iter().collect();
+        let (b, _, _) = parse_ref(&w2).ok_or("#REF!")?;
+        *i = j;
+        return Ok(Tok::Ref(sheet, a, Some(b)));
+    }
+    Ok(Tok::Ref(sheet, a, None))
+}
+
+#[derive(Clone, Debug)]
+enum E {
+    Lit(V),
+    Cell(Option<String>, Pos),
+    Range(Option<String>, Pos, Pos),
+    Neg(Box<E>),
+    Pct(Box<E>),
+    Bin(&'static str, Box<E>, Box<E>),
+    Call(String, Vec<E>),
+}
+
+struct Parser {
+    t: Vec<Tok>,
+    i: usize,
+}
+
+impl Parser {
+    fn peek(&self) -> Option<&Tok> {
+        self.t.get(self.i)
+    }
+
+    fn op(&mut self, ops: &[&'static str]) -> Option<&'static str> {
+        if let Some(Tok::Op(o)) = self.peek()
+            && let Some(f) = ops.iter().find(|x| *x == o)
+        {
+            self.i += 1;
+            return Some(*f);
+        }
+        None
+    }
+
+    fn compare(&mut self) -> Result<E, &'static str> {
+        let mut l = self.concat()?;
+        while let Some(o) = self.op(&["=", "<>", "<", ">", "<=", ">="]) {
+            l = E::Bin(o, Box::new(l), Box::new(self.concat()?));
+        }
+        Ok(l)
+    }
+
+    fn concat(&mut self) -> Result<E, &'static str> {
+        let mut l = self.sum()?;
+        while self.op(&["&"]).is_some() {
+            l = E::Bin("&", Box::new(l), Box::new(self.sum()?));
+        }
+        Ok(l)
+    }
+
+    fn sum(&mut self) -> Result<E, &'static str> {
+        let mut l = self.product()?;
+        while let Some(o) = self.op(&["+", "-"]) {
+            l = E::Bin(o, Box::new(l), Box::new(self.product()?));
+        }
+        Ok(l)
+    }
+
+    fn product(&mut self) -> Result<E, &'static str> {
+        let mut l = self.power()?;
+        while let Some(o) = self.op(&["*", "/"]) {
+            l = E::Bin(o, Box::new(l), Box::new(self.power()?));
+        }
+        Ok(l)
+    }
+
+    fn power(&mut self) -> Result<E, &'static str> {
+        let mut l = self.unary()?;
+        while self.op(&["^"]).is_some() {
+            l = E::Bin("^", Box::new(l), Box::new(self.unary()?));
+        }
+        Ok(l)
+    }
+
+    fn unary(&mut self) -> Result<E, &'static str> {
+        if self.op(&["-"]).is_some() {
+            return Ok(E::Neg(Box::new(self.unary()?)));
+        }
+        if self.op(&["+"]).is_some() {
+            return self.unary();
+        }
+        let mut e = self.atom()?;
+        while self.op(&["%"]).is_some() {
+            e = E::Pct(Box::new(e));
+        }
+        Ok(e)
+    }
+
+    fn atom(&mut self) -> Result<E, &'static str> {
+        let t = self.t.get(self.i).cloned().ok_or("#VALUE!")?;
+        self.i += 1;
+        Ok(match t {
+            Tok::Num(n) => E::Lit(V::Num(n)),
+            Tok::Str(s) => E::Lit(V::Text(s)),
+            Tok::Ref(s, a, None) => E::Cell(s, a),
+            Tok::Ref(s, a, Some(b)) => E::Range(s, (a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))),
+            Tok::Open => {
+                let e = self.compare()?;
+                if self.peek() != Some(&Tok::Close) {
+                    return Err("#VALUE!");
+                }
+                self.i += 1;
+                e
+            }
+            Tok::Name(n) if n == "TRUE" && self.peek() != Some(&Tok::Open) => E::Lit(V::Bool(true)),
+            Tok::Name(n) if n == "FALSE" && self.peek() != Some(&Tok::Open) => E::Lit(V::Bool(false)),
+            Tok::Name(n) => {
+                if self.peek() != Some(&Tok::Open) {
+                    return Err("#NAME?");
+                }
+                self.i += 1;
+                let mut args = Vec::new();
+                if self.peek() == Some(&Tok::Close) {
+                    self.i += 1;
+                } else {
+                    loop {
+                        args.push(self.compare()?);
+                        match self.peek() {
+                            Some(Tok::Comma) => self.i += 1,
+                            Some(Tok::Close) => {
+                                self.i += 1;
+                                break;
+                            }
+                            _ => return Err("#VALUE!"),
+                        }
+                    }
+                }
+                E::Call(n, args)
+            }
+            _ => return Err("#VALUE!"),
+        })
+    }
+}
+
+fn parse(src: &str) -> Result<E, &'static str> {
+    let mut p = Parser { t: tokens(src)?, i: 0 };
+    let e = p.compare()?;
+    if p.i != p.t.len() {
+        return Err("#VALUE!");
+    }
+    Ok(e)
+}
+
+/// How deep formulas may lean on each other in one reading: past it, a cell says #DEPTH!.
+/// The workbook reads its formulas top to bottom first ([`Book::warm`]), so a long column of
+/// formulas each using the one above stays shallow.
+const DEPTH: usize = 200;
+
+struct Ctx<'a> {
+    sheets: &'a [Sheet],
+    cache: &'a mut HashMap<(usize, Pos), V>,
+    stack: Vec<(usize, Pos)>,
+}
+
+impl Ctx<'_> {
+    fn sheet_of(&self, name: &Option<String>, here: usize) -> Option<usize> {
+        match name {
+            None => Some(here),
+            Some(n) => self.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(n)),
+        }
+    }
+
+    fn cell(&mut self, s: usize, p: Pos) -> V {
+        if let Some(v) = self.cache.get(&(s, p)) {
+            return v.clone();
+        }
+        let sheets = self.sheets;
+        let Some(raw) = sheets.get(s).and_then(|sh| sh.cells.get(&p)) else { return V::Empty };
+        let Some(f) = raw.strip_prefix('=') else { return literal(raw) };
+        if self.stack.contains(&(s, p)) {
+            return V::Err("#CYCLE!");
+        }
+        if self.stack.len() >= DEPTH {
+            return V::Err("#DEPTH!");
+        }
+        self.stack.push((s, p));
+        let v = match parse(f) {
+            Ok(e) => self.eval(&e, s),
+            Err(e) => V::Err(e),
+        };
+        self.stack.pop();
+        self.cache.insert((s, p), v.clone());
+        v
+    }
+
+    fn eval(&mut self, e: &E, here: usize) -> V {
+        match e {
+            E::Lit(v) => v.clone(),
+            E::Cell(sh, p) => match self.sheet_of(sh, here) {
+                Some(s) => self.cell(s, *p),
+                None => V::Err("#REF!"),
+            },
+            E::Range(..) => V::Err("#VALUE!"),
+            E::Neg(x) => match self.eval(x, here).num() {
+                Ok(n) => V::Num(-n),
+                Err(e) => V::Err(e),
+            },
+            E::Pct(x) => match self.eval(x, here).num() {
+                Ok(n) => V::Num(n / 100.0),
+                Err(e) => V::Err(e),
+            },
+            E::Bin(op, a, b) => {
+                let (a, b) = (self.eval(a, here), self.eval(b, here));
+                binary(op, &a, &b)
+            }
+            E::Call(name, args) => self.call(name, args, here),
+        }
+    }
+
+    /// The values of `args`, ranges spread out (their empty cells left out).
+    fn spread(&mut self, args: &[E], here: usize) -> Vec<(V, bool)> {
+        let mut out = Vec::new();
+        for a in args {
+            if let E::Range(sh, lo, hi) = a {
+                let Some(s) = self.sheet_of(sh, here) else {
+                    out.push((V::Err("#REF!"), false));
+                    continue;
+                };
+                for p in self.range_cells(s, *lo, *hi) {
+                    let v = self.cell(s, p);
+                    if v != V::Empty {
+                        out.push((v, true));
+                    }
+                }
+            } else {
+                out.push((self.eval(a, here), false));
+            }
+        }
+        out
+    }
+
+    /// The cells of a range that hold something, in reading order (a range over a whole sheet
+    /// stays as quick as its filled cells).
+    fn range_cells(&self, s: usize, lo: Pos, hi: Pos) -> Vec<Pos> {
+        let Some(sh) = self.sheets.get(s) else { return Vec::new() };
+        let area = u64::from(hi.0 - lo.0 + 1) * u64::from(hi.1 - lo.1 + 1);
+        if area <= sh.cells.len() as u64 * 2 {
+            let mut v = Vec::new();
+            for r in lo.1..=hi.1 {
+                for c in lo.0..=hi.0 {
+                    if sh.cells.contains_key(&(c, r)) {
+                        v.push((c, r));
+                    }
+                }
+            }
+            v
+        } else {
+            let mut v: Vec<Pos> = sh.cells.keys().filter(|p| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1).copied().collect();
+            v.sort_by_key(|p| (p.1, p.0));
+            v
+        }
+    }
+
+    /// The numbers among `args`: in ranges, numbers only; given directly, anything that reads as
+    /// one. An error among them is the answer.
+    fn numbers(&mut self, args: &[E], here: usize) -> Result<Vec<f64>, &'static str> {
+        let mut out = Vec::new();
+        for (v, in_range) in self.spread(args, here) {
+            match (v, in_range) {
+                (V::Err(e), _) => return Err(e),
+                (V::Num(n), _) => out.push(n),
+                (_, true) => {}
+                (v, false) => out.push(v.num()?),
+            }
+        }
+        Ok(out)
+    }
+
+    fn arg(&mut self, args: &[E], i: usize, here: usize) -> V {
+        args.get(i).map_or(V::Empty, |a| self.eval(a, here))
+    }
+
+    fn call(&mut self, name: &str, args: &[E], here: usize) -> V {
+        self.function(name, args, here).unwrap_or_else(V::Err)
+    }
+
+    fn function(&mut self, name: &str, args: &[E], here: usize) -> Result<V, &'static str> {
+        let num = |v: V| v.num();
+        Ok(match name {
+            "SUM" => V::Num(self.numbers(args, here)?.iter().sum()),
+            "AVERAGE" => {
+                let n = self.numbers(args, here)?;
+                if n.is_empty() {
+                    return Err("#DIV/0!");
+                }
+                V::Num(n.iter().sum::<f64>() / n.len() as f64)
+            }
+            "MIN" => V::Num(self.numbers(args, here)?.into_iter().reduce(f64::min).unwrap_or(0.0)),
+            "MAX" => V::Num(self.numbers(args, here)?.into_iter().reduce(f64::max).unwrap_or(0.0)),
+            "COUNT" => V::Num(self.spread(args, here).iter().filter(|(v, _)| matches!(v, V::Num(_))).count() as f64),
+            "COUNTA" => V::Num(self.spread(args, here).iter().filter(|(v, _)| *v != V::Empty).count() as f64),
+            "MEDIAN" => {
+                let mut n = self.numbers(args, here)?;
+                if n.is_empty() {
+                    return Err("#NUM!");
+                }
+                n.sort_by(f64::total_cmp);
+                let m = n.len() / 2;
+                V::Num(if n.len() % 2 == 0 { (n[m - 1] + n[m]) / 2.0 } else { n[m] })
+            }
+            "STDEV" => {
+                let n = self.numbers(args, here)?;
+                if n.len() < 2 {
+                    return Err("#DIV/0!");
+                }
+                let mean = n.iter().sum::<f64>() / n.len() as f64;
+                V::Num((n.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n.len() - 1) as f64).sqrt())
+            }
+            "ROUND" => {
+                let x = num(self.arg(args, 0, here))?;
+                let d = num(self.arg(args, 1, here))?.trunc() as i32;
+                let f = 10f64.powi(d);
+                V::Num((x * f).round() / f)
+            }
+            "INT" => V::Num(num(self.arg(args, 0, here))?.floor()),
+            "ABS" => V::Num(num(self.arg(args, 0, here))?.abs()),
+            "SQRT" => {
+                let x = num(self.arg(args, 0, here))?;
+                if x < 0.0 {
+                    return Err("#NUM!");
+                }
+                V::Num(x.sqrt())
+            }
+            "POWER" => V::Num(num(self.arg(args, 0, here))?.powf(num(self.arg(args, 1, here))?)),
+            "MOD" => {
+                let (a, b) = (num(self.arg(args, 0, here))?, num(self.arg(args, 1, here))?);
+                if b == 0.0 {
+                    return Err("#DIV/0!");
+                }
+                V::Num(a - b * (a / b).floor())
+            }
+            "PI" => V::Num(std::f64::consts::PI),
+            "IF" => {
+                if args.is_empty() {
+                    return Err("#VALUE!");
+                }
+                let c = self.arg(args, 0, here).truth()?;
+                if c {
+                    self.arg(args, 1, here)
+                } else if args.len() > 2 {
+                    self.arg(args, 2, here)
+                } else {
+                    V::Bool(false)
+                }
+            }
+            "AND" | "OR" => {
+                let vals = self.spread(args, here);
+                let mut all = true;
+                let mut any = false;
+                for (v, _) in vals {
+                    let b = v.truth()?;
+                    all &= b;
+                    any |= b;
+                }
+                V::Bool(if name == "AND" { all } else { any })
+            }
+            "NOT" => V::Bool(!self.arg(args, 0, here).truth()?),
+            "CONCAT" => {
+                let mut s = String::new();
+                for (v, _) in self.spread(args, here) {
+                    if let V::Err(e) = v {
+                        return Err(e);
+                    }
+                    s.push_str(&v.show());
+                }
+                V::Text(s)
+            }
+            "LEN" => V::Num(text(&self.arg(args, 0, here))?.chars().count() as f64),
+            "UPPER" => V::Text(text(&self.arg(args, 0, here))?.to_uppercase()),
+            "LOWER" => V::Text(text(&self.arg(args, 0, here))?.to_lowercase()),
+            "TRIM" => V::Text(text(&self.arg(args, 0, here))?.split_whitespace().collect::<Vec<_>>().join(" ")),
+            "LEFT" | "RIGHT" => {
+                let s = text(&self.arg(args, 0, here))?;
+                let n = if args.len() > 1 { num(self.arg(args, 1, here))?.max(0.0) as usize } else { 1 };
+                let ch: Vec<char> = s.chars().collect();
+                let n = n.min(ch.len());
+                V::Text(if name == "LEFT" { ch[..n].iter().collect() } else { ch[ch.len() - n..].iter().collect() })
+            }
+            "COUNTIF" | "SUMIF" | "AVERAGEIF" => {
+                let (Some(E::Range(sh, lo, hi)), Some(crit)) = (args.first(), args.get(1)) else { return Err("#VALUE!") };
+                let s = self.sheet_of(sh, here).ok_or("#REF!")?;
+                let crit = self.eval(crit, here);
+                let cells = self.range_cells(s, *lo, *hi);
+                // The numbers summed: in the third range, at the same place, else the first.
+                let sum_at = match args.get(2) {
+                    Some(E::Range(sh2, lo2, _)) => Some((self.sheet_of(sh2, here).ok_or("#REF!")?, *lo2)),
+                    Some(_) => return Err("#VALUE!"),
+                    None => None,
+                };
+                let (mut count, mut total) = (0.0, 0.0);
+                for p in cells {
+                    let v = self.cell(s, p);
+                    if !matches_criterion(&v, &crit) {
+                        continue;
+                    }
+                    count += 1.0;
+                    let x = match sum_at {
+                        Some((s2, lo2)) => self.cell(s2, (lo2.0 + p.0 - lo.0, lo2.1 + p.1 - lo.1)),
+                        None => v,
+                    };
+                    if let V::Num(n) = x {
+                        total += n;
+                    }
+                }
+                match name {
+                    "COUNTIF" => V::Num(count),
+                    "SUMIF" => V::Num(total),
+                    _ if count == 0.0 => return Err("#DIV/0!"),
+                    _ => V::Num(total / count),
+                }
+            }
+            _ => return Err("#NAME?"),
+        })
+    }
+}
+
+fn text(v: &V) -> Result<String, &'static str> {
+    match v {
+        V::Err(e) => Err(e),
+        v => Ok(v.show()),
+    }
+}
+
+/// Whether `v` meets a COUNTIF criterion: a value it equals, or text such as ">5", "<>x", "=a".
+fn matches_criterion(v: &V, crit: &V) -> bool {
+    let (op, rhs) = match crit {
+        V::Text(s) => {
+            let s = s.trim();
+            let op = ["<=", ">=", "<>", "<", ">", "="].into_iter().find(|o| s.starts_with(o)).unwrap_or("=");
+            let rest = s.strip_prefix(op).unwrap_or(s);
+            (op, literal(rest))
+        }
+        other => ("=", other.clone()),
+    };
+    if matches!(v, V::Empty) && op != "<>" {
+        return false;
+    }
+    match binary(op, v, &rhs) {
+        V::Bool(b) => b,
+        _ => false,
+    }
+}
+
+fn binary(op: &str, a: &V, b: &V) -> V {
+    if let V::Err(e) = a {
+        return V::Err(e);
+    }
+    if let V::Err(e) = b {
+        return V::Err(e);
+    }
+    match op {
+        "&" => V::Text(a.show() + &b.show()),
+        "=" | "<>" | "<" | ">" | "<=" | ">=" => {
+            let ord = compare(a, b);
+            V::Bool(match op {
+                "=" => ord.is_eq(),
+                "<>" => !ord.is_eq(),
+                "<" => ord.is_lt(),
+                ">" => ord.is_gt(),
+                "<=" => ord.is_le(),
+                _ => ord.is_ge(),
+            })
+        }
+        _ => {
+            let (x, y) = match (a.num(), b.num()) {
+                (Ok(x), Ok(y)) => (x, y),
+                (Err(e), _) | (_, Err(e)) => return V::Err(e),
+            };
+            match op {
+                "+" => V::Num(x + y),
+                "-" => V::Num(x - y),
+                "*" => V::Num(x * y),
+                "/" if y == 0.0 => V::Err("#DIV/0!"),
+                "/" => V::Num(x / y),
+                _ => {
+                    let p = x.powf(y);
+                    if p.is_finite() { V::Num(p) } else { V::Err("#NUM!") }
+                }
+            }
+        }
+    }
+}
+
+/// Numbers before text, text without regard to case, as spreadsheets sort.
+fn compare(a: &V, b: &V) -> std::cmp::Ordering {
+    let is_text = |v: &V| matches!(v, V::Text(_));
+    match (is_text(a), is_text(b)) {
+        (false, false) => a.num().unwrap_or(0.0).total_cmp(&b.num().unwrap_or(0.0)),
+        (true, true) => a.show().to_lowercase().cmp(&b.show().to_lowercase()),
+        (false, true) => {
+            if matches!(a, V::Empty) && b.show().is_empty() {
+                std::cmp::Ordering::Equal
+            } else {
+                std::cmp::Ordering::Less
+            }
+        }
+        (true, false) => compare(b, a).reverse(),
+    }
+}
+
+/// Moves the cell references in `formula` (text after the `=`) for `count` rows or columns
+/// inserted at `at` (`count` < 0: removed from `at` on): references past `at` move; those to a
+/// removed cell become #REF!. Fixed ($) references move too, as in spreadsheets; references to
+/// other sheets stay (a row added here isn't added there), and text in quotes is left alone.
+pub fn shift_refs(formula: &str, columns: bool, at: u32, count: i64) -> String {
+    map_refs(formula, false, &|p, _, _| {
+        let (v, keep) = if columns { (p.0, p.1) } else { (p.1, p.0) };
+        let moved = if i64::from(v) < i64::from(at) {
+            Some(v)
+        } else if count < 0 && i64::from(v) < i64::from(at) - count {
+            None
+        } else {
+            u32::try_from(i64::from(v) + count).ok()
+        };
+        moved.map(|m| if columns { (m, keep) } else { (keep, m) })
+    })
+}
+
+/// A formula copied `dc` columns and `dr` rows away: its references move as far, but for the
+/// fixed ($) parts; one moved off the sheet becomes #REF!.
+pub fn move_refs(formula: &str, dc: i64, dr: i64) -> String {
+    map_refs(formula, true, &|p, col_fixed, row_fixed| {
+        let c = if col_fixed { Some(p.0) } else { u32::try_from(i64::from(p.0) + dc).ok() };
+        let r = if row_fixed { Some(p.1) } else { u32::try_from(i64::from(p.1) + dr).ok() };
+        c.zip(r)
+    })
+}
+
+/// `formula` with each cell reference's place replaced by `f`'s (#REF! where it gives none),
+/// its $ marks kept; references to other sheets only if `other_sheets`.
+fn map_refs(formula: &str, other_sheets: bool, f: &dyn Fn(Pos, bool, bool) -> Option<Pos>) -> String {
+    let c: Vec<char> = formula.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    let mut after_sheet = false;
+    while i < c.len() {
+        let ch = c[i];
+        if ch == '"' {
+            let s = i;
+            i += 1;
+            while i < c.len() {
+                if c[i] == '"' {
+                    if c.get(i + 1) == Some(&'"') {
+                        i += 2;
+                        continue;
+                    }
+                    break;
+                }
+                i += 1;
+            }
+            i = (i + 1).min(c.len());
+            out.extend(&c[s..i]);
+            continue;
+        }
+        if ch == '\'' {
+            let s = i;
+            i += 1;
+            while i < c.len() && c[i] != '\'' {
+                i += 1;
+            }
+            i = (i + 1).min(c.len());
+            out.extend(&c[s..i]);
+            continue;
+        }
+        if ch.is_alphabetic() || ch == '$' {
+            let s = i;
+            while i < c.len() && (c[i].is_alphanumeric() || matches!(c[i], '$' | '_' | '.')) {
+                i += 1;
+            }
+            let w: String = c[s..i].iter().collect();
+            let next = c.get(i).copied();
+            if next == Some('!') {
+                out.push_str(&w);
+                out.push('!');
+                i += 1;
+                after_sheet = true;
+                continue;
+            }
+            match parse_ref(&w) {
+                Some((p, ca, ra)) if next != Some('(') && (other_sheets || !after_sheet) => match f(p, ca, ra) {
+                    Some(p) => {
+                        out.push_str(&format!("{}{}{}{}", if ca { "$" } else { "" }, col_name(p.0), if ra { "$" } else { "" }, p.1 + 1));
+                    }
+                    None => out.push_str("#REF!"),
+                },
+                _ => out.push_str(&w),
+            }
+            // A range's second cell is the same sheet's as its first.
+            if next != Some(':') {
+                after_sheet = false;
+            }
+            continue;
+        }
+        out.push(ch);
+        if ch != ':' {
+            after_sheet = false;
+        }
+        i += 1;
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The workbook.
+
+/// A sheet: its name, the cells that hold something, and the columns given a width.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sheet {
+    pub name: String,
+    pub cells: HashMap<Pos, String>,
+    pub widths: BTreeMap<u32, f32>,
+}
+
+impl Sheet {
+    pub fn named(name: &str) -> Self {
+        Sheet { name: name.to_string(), ..Sheet::default() }
+    }
+
+    /// One past the last column and row that hold something.
+    pub fn extent(&self) -> (u32, u32) {
+        self.cells.keys().fold((0, 0), |(c, r), p| (c.max(p.0 + 1), r.max(p.1 + 1)))
+    }
+
+    /// A sheet from rows of text: the first row in row 1.
+    pub fn from_rows(name: &str, rows: &[Vec<String>]) -> Self {
+        let mut s = Sheet::named(name);
+        for (r, row) in rows.iter().enumerate() {
+            for (c, v) in row.iter().enumerate() {
+                if !v.is_empty() {
+                    s.cells.insert((c as u32, r as u32), v.clone());
+                }
+            }
+        }
+        s
+    }
+}
+
+/// A change that can be undone: cells' earlier texts, or a whole sheet as it was.
+#[derive(Clone, Debug)]
+pub enum Undo {
+    Cells(usize, Vec<(Pos, Option<String>)>),
+    Sheet(usize, Box<Sheet>),
+    Sheets(Vec<Sheet>, usize),
+}
+
+/// The Spreadsheet document: its sheets, the one shown, and the values worked out so far.
+#[derive(Debug)]
+pub struct Book {
+    pub sheets: Vec<Sheet>,
+    pub active: usize,
+    cache: HashMap<(usize, Pos), V>,
+    warmed: bool,
+    pub undo: Vec<Undo>,
+    pub redo: Vec<Undo>,
+}
+
+impl Default for Book {
+    fn default() -> Self {
+        Book { sheets: vec![Sheet::named("Sheet1")], active: 0, cache: HashMap::new(), warmed: false, undo: Vec::new(), redo: Vec::new() }
+    }
+}
+
+/// How many changes can be undone.
+const UNDO_MAX: usize = 100;
+
+impl Book {
+    pub fn sheet(&self) -> &Sheet {
+        let i = self.active.min(self.sheets.len().saturating_sub(1));
+        &self.sheets[i]
+    }
+
+    /// Whether the workbook is as new: one empty sheet.
+    pub fn is_blank(&self) -> bool {
+        self.sheets.len() == 1 && self.sheets[0].cells.is_empty() && self.sheets[0].widths.is_empty()
+    }
+
+    /// What a cell of the sheet shown holds, as typed.
+    pub fn raw(&self, p: Pos) -> &str {
+        self.sheet().cells.get(&p).map_or("", String::as_str)
+    }
+
+    /// Reads every formula once, sheet by sheet, top to bottom, so a formula reads the ones it
+    /// uses already worked out (a long chain stays shallow).
+    fn warm(&mut self) {
+        if self.warmed {
+            return;
+        }
+        self.warmed = true;
+        let sheets = &self.sheets;
+        let mut ctx = Ctx { sheets, cache: &mut self.cache, stack: Vec::new() };
+        for (s, sh) in sheets.iter().enumerate() {
+            let mut f: Vec<Pos> = sh.cells.iter().filter(|(_, v)| v.starts_with('=')).map(|(p, _)| *p).collect();
+            f.sort_by_key(|p| (p.1, p.0));
+            for p in f {
+                ctx.cell(s, p);
+            }
+        }
+    }
+
+    /// A cell's value on sheet `s`.
+    pub fn value_in(&mut self, s: usize, p: Pos) -> V {
+        self.warm();
+        let mut ctx = Ctx { sheets: &self.sheets, cache: &mut self.cache, stack: Vec::new() };
+        ctx.cell(s, p)
+    }
+
+    /// A cell's value on the sheet shown.
+    pub fn value(&mut self, p: Pos) -> V {
+        self.value_in(self.active, p)
+    }
+
+    fn changed(&mut self) {
+        self.cache.clear();
+        self.warmed = false;
+    }
+
+    fn push_undo(&mut self, u: Undo) {
+        self.undo.push(u);
+        if self.undo.len() > UNDO_MAX {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    /// Sets cells of the sheet shown (empty text clears one), as one change to undo.
+    pub fn set(&mut self, cells: Vec<(Pos, String)>) {
+        let s = self.active;
+        let mut old = Vec::with_capacity(cells.len());
+        for (p, v) in cells {
+            let before = self.sheets[s].cells.get(&p).cloned();
+            if before.as_deref().unwrap_or("") == v {
+                continue;
+            }
+            old.push((p, before));
+            if v.is_empty() {
+                self.sheets[s].cells.remove(&p);
+            } else {
+                self.sheets[s].cells.insert(p, v);
+            }
+        }
+        if !old.is_empty() {
+            self.push_undo(Undo::Cells(s, old));
+            self.changed();
+        }
+    }
+
+    /// Changes the sheet shown with `f`, as one change to undo.
+    pub fn edit_sheet(&mut self, f: impl FnOnce(&mut Sheet)) {
+        let s = self.active;
+        let before = self.sheets[s].clone();
+        f(&mut self.sheets[s]);
+        if self.sheets[s] != before {
+            self.push_undo(Undo::Sheet(s, Box::new(before)));
+            self.changed();
+        }
+    }
+
+    /// Changes the sheets themselves (added, removed, renamed), as one change to undo.
+    pub fn edit_sheets(&mut self, f: impl FnOnce(&mut Vec<Sheet>, &mut usize)) {
+        let before = (self.sheets.clone(), self.active);
+        f(&mut self.sheets, &mut self.active);
+        if self.sheets.is_empty() {
+            self.sheets.push(Sheet::named("Sheet1"));
+        }
+        self.active = self.active.min(self.sheets.len() - 1);
+        if self.sheets != before.0 || self.active != before.1 {
+            self.push_undo(Undo::Sheets(before.0, before.1));
+            self.changed();
+        }
+    }
+
+    fn apply(&mut self, u: Undo) -> Undo {
+        self.changed();
+        match u {
+            Undo::Cells(s, cells) => {
+                let mut back = Vec::new();
+                if let Some(sh) = self.sheets.get_mut(s) {
+                    for (p, v) in cells {
+                        back.push((p, sh.cells.get(&p).cloned()));
+                        match v {
+                            Some(v) => sh.cells.insert(p, v),
+                            None => sh.cells.remove(&p),
+                        };
+                    }
+                }
+                self.active = s.min(self.sheets.len() - 1);
+                Undo::Cells(s, back)
+            }
+            Undo::Sheet(s, sheet) => {
+                let mut sheet = *sheet;
+                if let Some(sh) = self.sheets.get_mut(s) {
+                    std::mem::swap(sh, &mut sheet);
+                }
+                self.active = s.min(self.sheets.len() - 1);
+                Undo::Sheet(s, Box::new(sheet))
+            }
+            Undo::Sheets(sheets, active) => {
+                let back = Undo::Sheets(std::mem::replace(&mut self.sheets, sheets), self.active);
+                self.active = active.min(self.sheets.len().saturating_sub(1));
+                back
+            }
+        }
+    }
+
+    /// Undoes the last change; whether there was one.
+    pub fn undo(&mut self) -> bool {
+        let Some(u) = self.undo.pop() else { return false };
+        let back = self.apply(u);
+        self.redo.push(back);
+        true
+    }
+
+    /// Redoes the last change undone; whether there was one.
+    pub fn redo(&mut self) -> bool {
+        let Some(u) = self.redo.pop() else { return false };
+        let back = self.apply(u);
+        self.undo.push(back);
+        true
+    }
+
+    /// Inserts `n` rows (or columns) at `at` in the sheet shown, moving the cells and the
+    /// formulas' references after it; `n` < 0 removes them.
+    pub fn insert(&mut self, columns: bool, at: u32, n: i64) {
+        self.edit_sheet(|sh| {
+            let cells = std::mem::take(&mut sh.cells);
+            for (p, v) in cells {
+                let (i, keep) = if columns { (p.0, p.1) } else { (p.1, p.0) };
+                let moved = if i < at {
+                    Some(i)
+                } else if n < 0 && i64::from(i) < i64::from(at) - n {
+                    None
+                } else {
+                    u32::try_from(i64::from(i) + n).ok()
+                };
+                let Some(m) = moved else { continue };
+                let v = match v.strip_prefix('=') {
+                    Some(f) => format!("={}", shift_refs(f, columns, at, n)),
+                    None => v,
+                };
+                sh.cells.insert(if columns { (m, keep) } else { (keep, m) }, v);
+            }
+            if columns {
+                let w = std::mem::take(&mut sh.widths);
+                for (c, x) in w {
+                    if c < at {
+                        sh.widths.insert(c, x);
+                    } else if n > 0 || i64::from(c) >= i64::from(at) - n {
+                        if let Ok(m) = u32::try_from(i64::from(c) + n) {
+                            sh.widths.insert(m, x);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /// Sorts rows `rows` (inclusive) of the sheet shown by column `col`'s values, numbers before
+    /// text, empty cells last.
+    pub fn sort(&mut self, rows: (u32, u32), col: u32, descending: bool) {
+        if rows.1 <= rows.0 {
+            return;
+        }
+        let keys: Vec<(u32, V)> = (rows.0..=rows.1).map(|r| (r, self.value((col, r)))).collect();
+        let mut order = keys;
+        order.sort_by(|a, b| match (&a.1, &b.1) {
+            (V::Empty, V::Empty) => std::cmp::Ordering::Equal,
+            (V::Empty, _) => std::cmp::Ordering::Greater,
+            (_, V::Empty) => std::cmp::Ordering::Less,
+            (x, y) => {
+                let o = compare(x, y);
+                if descending { o.reverse() } else { o }
+            }
+        });
+        self.edit_sheet(|sh| {
+            let mut moved: Vec<(Pos, String)> = Vec::new();
+            for (to, (from, _)) in order.iter().enumerate() {
+                let to = rows.0 + to as u32;
+                let row: Vec<(u32, String)> = sh.cells.iter().filter(|(p, _)| p.1 == *from).map(|(p, v)| (p.0, v.clone())).collect();
+                for (c, v) in row {
+                    moved.push(((c, to), v));
+                }
+            }
+            sh.cells.retain(|p, _| p.1 < rows.0 || p.1 > rows.1);
+            sh.cells.extend(moved);
+        });
+    }
+
+    /// The cells `lo` to `hi` of the sheet shown as tab-separated text (their values).
+    pub fn copy_text(&mut self, lo: Pos, hi: Pos, formulas: bool) -> String {
+        let mut lines = Vec::new();
+        for r in lo.1..=hi.1 {
+            let row: Vec<String> =
+                (lo.0..=hi.0).map(|c| if formulas { self.raw((c, r)).to_string() } else { self.value((c, r)).show() }).collect();
+            lines.push(row.join("\t"));
+        }
+        lines.join("\n")
+    }
+
+    /// The sheet's filled area as rows of shown values.
+    pub fn rows(&mut self, s: usize) -> Vec<Vec<String>> {
+        let (cols, rows) = self.sheets.get(s).map_or((0, 0), Sheet::extent);
+        (0..rows).map(|r| (0..cols).map(|c| self.value_in(s, (c, r)).show()).collect()).collect()
+    }
+
+    /// The workbook as kept in a project.
+    pub fn to_json(&self) -> serde_json::Value {
+        let sheets: Vec<serde_json::Value> = self
+            .sheets
+            .iter()
+            .map(|s| {
+                let mut cells: Vec<(&Pos, &String)> = s.cells.iter().collect();
+                cells.sort_by_key(|(p, _)| (p.1, p.0));
+                let cells: serde_json::Map<String, serde_json::Value> =
+                    cells.into_iter().map(|(p, v)| (cell_name(*p), serde_json::Value::String(v.clone()))).collect();
+                let widths: serde_json::Map<String, serde_json::Value> =
+                    s.widths.iter().map(|(c, w)| (col_name(*c), serde_json::json!(w))).collect();
+                serde_json::json!({"name": s.name, "cells": cells, "widths": widths})
+            })
+            .collect();
+        serde_json::json!({"sheets": sheets, "active": self.active})
+    }
+
+    /// A workbook kept in a project; none if `v` isn't one.
+    pub fn from_json(v: &serde_json::Value) -> Option<Book> {
+        let mut sheets = Vec::new();
+        for s in v.get("sheets")?.as_array()? {
+            let mut sh = Sheet::named(s.get("name").and_then(|n| n.as_str()).unwrap_or("Sheet"));
+            for (k, val) in s.get("cells").and_then(|c| c.as_object()).into_iter().flatten() {
+                if let (Some((p, _, _)), Some(t)) = (parse_ref(k), val.as_str()) {
+                    sh.cells.insert(p, t.to_string());
+                }
+            }
+            for (k, w) in s.get("widths").and_then(|c| c.as_object()).into_iter().flatten() {
+                if let (Some((p, _, _)), Some(w)) = (parse_ref(&format!("{k}1")), w.as_f64()) {
+                    sh.widths.insert(p.0, w as f32);
+                }
+            }
+            sheets.push(sh);
+        }
+        if sheets.is_empty() {
+            return None;
+        }
+        let active = v.get("active").and_then(|a| a.as_u64()).unwrap_or(0) as usize;
+        Some(Book { active: active.min(sheets.len() - 1), sheets, ..Book::default() })
+    }
+}
+
+/// Rows of text from CSV (`sep` ','), or tab-separated text (`sep` '\t'), quotes understood.
+pub fn parse_delimited(text: &str, sep: char) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    let mut any = false;
+    while let Some(ch) = chars.next() {
+        any = true;
+        if quoted {
+            if ch == '"' {
+                if chars.peek() == Some(&'"') {
+                    cell.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            } else {
+                cell.push(ch);
+            }
+        } else if ch == '"' && cell.is_empty() {
+            quoted = true;
+        } else if ch == sep {
+            row.push(std::mem::take(&mut cell));
+        } else if ch == '\n' || ch == '\r' {
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            row.push(std::mem::take(&mut cell));
+            rows.push(std::mem::take(&mut row));
+            any = false;
+        } else {
+            cell.push(ch);
+        }
+    }
+    if any {
+        row.push(cell);
+        rows.push(row);
+    }
+    rows
+}
+
+/// Rows of text as CSV.
+pub fn to_csv(rows: &[Vec<String>]) -> String {
+    let mut s = String::new();
+    for row in rows {
+        let cells: Vec<String> = row
+            .iter()
+            .map(|c| if c.contains([',', '"', '\n', '\r']) { format!("\"{}\"", c.replace('"', "\"\"")) } else { c.clone() })
+            .collect();
+        s.push_str(&cells.join(","));
+        s.push('\n');
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book(cells: &[(&str, &str)]) -> Book {
+        let mut b = Book::default();
+        b.set(cells.iter().map(|(k, v)| (parse_ref(k).map(|r| r.0).unwrap_or((0, 0)), v.to_string())).collect());
+        b
+    }
+
+    fn val(b: &mut Book, k: &str) -> String {
+        b.value(parse_ref(k).map(|r| r.0).unwrap_or((0, 0))).show()
+    }
+
+    #[test]
+    fn names_and_references() {
+        assert_eq!(col_name(0), "A");
+        assert_eq!(col_name(25), "Z");
+        assert_eq!(col_name(26), "AA");
+        assert_eq!(col_name(701), "ZZ");
+        assert_eq!(col_name(702), "AAA");
+        assert_eq!(parse_ref("$AB$12"), Some(((27, 11), true, true)));
+        assert_eq!(parse_ref("A0"), None);
+        assert_eq!(cell_name((2, 4)), "C5");
+        assert_eq!(literal("1,234.5"), V::Num(1234.5));
+        assert_eq!(literal("1,2"), V::Text("1,2".into()));
+    }
+
+    #[test]
+    fn formulas_add_up() {
+        let mut b = book(&[("A1", "2"), ("A2", "3"), ("A3", "=A1+A2*2"), ("B1", "=SUM(A1:A3)"), ("B2", "=-2^2"), ("B3", "=(1+2)*3%")]);
+        assert_eq!(val(&mut b, "A3"), "8");
+        assert_eq!(val(&mut b, "B1"), "13");
+        assert_eq!(val(&mut b, "B2"), "4");
+        assert_eq!(val(&mut b, "B3"), "0.09");
+        b.set(vec![((0, 0), "10".into())]);
+        assert_eq!(val(&mut b, "B1"), "29", "a change is read again");
+    }
+
+    #[test]
+    fn functions_text_and_errors() {
+        let mut b = book(&[
+            ("A1", "5"),
+            ("A2", "x"),
+            ("A3", "7"),
+            ("B1", "=AVERAGE(A1:A3)"),
+            ("B2", "=IF(A1>4,\"big\",\"small\")"),
+            ("B3", "=A1/0"),
+            ("B4", "=COUNTIF(A1:A3,\">5\")"),
+            ("B5", "=A2&\"-\"&UPPER(A2)"),
+            ("B6", "=NOPE(1)"),
+            ("B7", "=B8"),
+            ("B8", "=B7"),
+            ("B9", "=SUMIF(A1:A3,\"<>x\")"),
+            ("C1", "=ROUND(PI(),2)"),
+            ("C2", "=COUNTA(A1:A9)"),
+            ("C3", "=MEDIAN(A1:A3)"),
+            ("C4", "=AND(TRUE,A1=5)"),
+        ]);
+        assert_eq!(val(&mut b, "B1"), "6");
+        assert_eq!(val(&mut b, "B2"), "big");
+        assert_eq!(val(&mut b, "B3"), "#DIV/0!");
+        assert_eq!(val(&mut b, "B4"), "1");
+        assert_eq!(val(&mut b, "B5"), "x-X");
+        assert_eq!(val(&mut b, "B6"), "#NAME?");
+        assert_eq!(val(&mut b, "B7"), "#CYCLE!");
+        assert_eq!(val(&mut b, "B9"), "12");
+        assert_eq!(val(&mut b, "C1"), "3.14");
+        assert_eq!(val(&mut b, "C2"), "3");
+        assert_eq!(val(&mut b, "C3"), "6");
+        assert_eq!(val(&mut b, "C4"), "TRUE");
+    }
+
+    #[test]
+    fn other_sheets_and_long_chains() {
+        let mut b = book(&[("A1", "1")]);
+        for r in 1..3000u32 {
+            b.sheets[0].cells.insert((0, r), format!("=A{r}+1"));
+        }
+        b.changed();
+        assert_eq!(val(&mut b, "A3000"), "3000");
+        b.sheets.push(Sheet::from_rows("Data Two", &[vec!["4".into(), "6".into()]]));
+        b.set(vec![((1, 0), "='Data Two'!A1*SUM('Data Two'!A1:B1)".into())]);
+        assert_eq!(val(&mut b, "B1"), "40");
+    }
+
+    #[test]
+    fn inserting_rows_moves_references() {
+        assert_eq!(shift_refs("SUM(A1:A5)+B7*$C$3", false, 2, 1), "SUM(A1:A6)+B8*$C$4");
+        assert_eq!(shift_refs("A3+\"A3\"+Other!A3", false, 2, -1), "#REF!+\"A3\"+Other!A3");
+        assert_eq!(shift_refs("ROUND(C1,1)", true, 0, 2), "ROUND(E1,1)");
+        assert_eq!(move_refs("A1+$B2+C$3+Other!D4", 1, 2), "B3+$B4+D$3+Other!E6");
+        assert_eq!(move_refs("A1", 0, -1), "#REF!");
+        let mut b = book(&[("A1", "1"), ("A2", "2"), ("A3", "=A1+A2")]);
+        b.insert(false, 1, 1);
+        assert_eq!(b.raw((0, 3)), "=A1+A3");
+        assert_eq!(val(&mut b, "A4"), "3");
+        assert!(b.undo());
+        assert_eq!(b.raw((0, 2)), "=A1+A2");
+        assert!(b.redo());
+        assert_eq!(b.raw((0, 3)), "=A1+A3");
+    }
+
+    #[test]
+    fn sorting_and_keeping() {
+        let mut b = book(&[("A1", "name"), ("A2", "b"), ("A3", "a"), ("B2", "2"), ("B3", "1"), ("A4", "c"), ("B4", "10")]);
+        b.sort((1, 3), 1, true);
+        assert_eq!(b.raw((0, 1)), "c");
+        assert_eq!(b.raw((0, 3)), "a");
+        b.sheets[0].widths.insert(1, 140.0);
+        let back = Book::from_json(&b.to_json()).unwrap_or_default();
+        assert_eq!(back.sheets, b.sheets);
+        let rows = parse_delimited("a,\"b,\"\"c\"\"\"\n1,2\n", ',');
+        assert_eq!(rows, vec![vec!["a".to_string(), "b,\"c\"".to_string()], vec!["1".to_string(), "2".to_string()]]);
+        assert_eq!(parse_delimited(&to_csv(&rows), ','), rows);
+    }
+}

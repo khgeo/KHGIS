@@ -166,6 +166,8 @@ mod searchbox;
 mod serviceui;
 mod sessionlog;
 mod shapeconvert;
+mod sheet;
+mod sheetview;
 mod shortcutfile;
 mod shortcutui;
 mod showme;
@@ -1209,6 +1211,8 @@ pub struct UiState {
     pub right_open: Vec<RightPane>,
     /// Documents open as view tabs beside the maps and layouts ([`doctabs`]).
     pub doc_tabs: doctabs::Docs,
+    /// The Spreadsheet document's workbook ([`sheetview`]).
+    pub sheet: sheetview::State,
     /// The Diagnostics pane's filter (it also picks what **Copy diagnostics** copies).
     pub diagnostic_filter: rustgis_engine::data::diagnostics::Filter,
     diagnostic_snapshot: Option<(u64, Vec<rustgis_engine::data::diagnostics::Record>)>,
@@ -1582,6 +1586,7 @@ impl Default for UiState {
     fn default() -> Self {
         UiState {
             doc_tabs: doctabs::Docs::default(),
+            sheet: sheetview::State::default(),
             tab: "Home".into(),
             backstage: false,
             backstage_page: "open",
@@ -4096,6 +4101,7 @@ impl RustGisApp {
         self.ui.siteplan = siteplan::State::default();
         geelulc::follow_project(self);
         doctabs::follow_project(self);
+        sheetview::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4156,6 +4162,7 @@ impl RustGisApp {
             rslab::keep_in_project(self);
             geelulc::keep_in_project(self);
             doctabs::keep_in_project(self);
+            sheetview::keep_in_project(self);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);

@@ -989,6 +989,7 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
         app.ui.history_jump = None;
     }
     crate::modelbuilder::shortcuts(app, ctx);
+    crate::sheetview::shortcuts(app, ctx);
     let typing = typing(app, ctx);
     // A text field focused, not any widget (a button reached with Tab): it has an undo of its own.
     let text_field = ctx.text_edit_focused();

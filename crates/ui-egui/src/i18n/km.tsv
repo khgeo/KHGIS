@@ -4815,3 +4815,28 @@ Charts of a layer's fields, picked by what they show	គំនូសតាងន
 A report of a layer's features: fields, groups, statistics and pictures	របាយការណ៍នៃធាតុរបស់ស្រទាប់៖ វាល ក្រុម ស្ថិតិ និងរូបភាព
 Pages to present: maps, layouts and text	ទំព័រសម្រាប់បង្ហាញ៖ ផែនទី ប្លង់ និងអត្ថបទ
 Text and command cells, run in place	ក្រឡាអត្ថបទ និងពាក្យបញ្ជា ដំណើរការនៅនឹងកន្លែង
+Spreadsheet	សៀវភៅបញ្ជី
+Cells with formulas and sheets; loads a layer's attributes and saves as a layer	ក្រឡាមានរូបមន្ត និងសន្លឹក៖ ផ្ទុកលក្ខណៈរបស់ស្រទាប់ និងរក្សាទុកជាស្រទាប់
+Load Layer ▾	ផ្ទុកស្រទាប់ ▾
+A layer's or table's attributes in a new sheet	លក្ខណៈនៃស្រទាប់ ឬតារាង ក្នុងសន្លឹកថ្មី
+Save as Layer	រក្សាទុកជាស្រទាប់
+This sheet as a new layer: points where it has coordinate columns	សន្លឹកនេះជាស្រទាប់ថ្មី៖ ជាចំណុច បើមានជួរឈរកូអរដោនេ
+Insert Row	បញ្ចូលជួរដេក
+Insert Column	បញ្ចូលជួរឈរ
+Delete Row	លុបជួរដេក
+Delete Column	លុបជួរឈរ
+Sort A→Z	តម្រៀប A→Z
+Sort Z→A	តម្រៀប Z→A
+Sorts the selected rows, or all rows under the first, by the active column	តម្រៀបជួរដេកដែលបានជ្រើស ឬជួរដេកទាំងអស់ក្រោមជួរទីមួយ តាមជួរឈរសកម្ម
+Sum: under the selected columns, or of the numbers above	ផលបូក៖ នៅក្រោមជួរឈរដែលបានជ្រើស ឬនៃលេខខាងលើ
+Functions ▾	អនុគមន៍ ▾
+No layers with attributes.	មិនមានស្រទាប់ដែលមានលក្ខណៈទេ។
+Loaded {n} rows from {name}	បានផ្ទុក {n} ជួរដេកពី {name}
+This sheet is empty.	សន្លឹកនេះទទេ។
+Saved {name}	បានរក្សាទុក {name}
+Spreadsheet cells	ក្រឡាសៀវភៅបញ្ជី
+Delete Sheet	លុបសន្លឹក
+New Sheet	សន្លឹកថ្មី
+Count {n}	ចំនួន {n}
+Sum {n}	ផលបូក {n}
+Average {n}	មធ្យម {n}

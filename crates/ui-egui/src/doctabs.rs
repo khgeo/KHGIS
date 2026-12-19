@@ -15,6 +15,7 @@ use crate::theme::Tokens;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Doc {
     Table,
+    Spreadsheet,
     Charts,
     Report,
     Presentation,
@@ -22,11 +23,12 @@ pub enum Doc {
 }
 
 impl Doc {
-    pub const ALL: [Doc; 5] = [Doc::Table, Doc::Charts, Doc::Report, Doc::Presentation, Doc::Notebook];
+    pub const ALL: [Doc; 6] = [Doc::Table, Doc::Spreadsheet, Doc::Charts, Doc::Report, Doc::Presentation, Doc::Notebook];
 
     pub fn title(self) -> &'static str {
         match self {
             Doc::Table => "Attribute Table",
+            Doc::Spreadsheet => "Spreadsheet",
             Doc::Charts => "Chart Gallery",
             Doc::Report => "Report",
             Doc::Presentation => "Presentation",
@@ -37,6 +39,7 @@ impl Doc {
     pub fn icon(self) -> &'static str {
         match self {
             Doc::Table => "table",
+            Doc::Spreadsheet => "calculate",
             Doc::Charts => "chart_gallery",
             Doc::Notebook => "python",
             Doc::Report | Doc::Presentation => "pane",
@@ -46,6 +49,7 @@ impl Doc {
     pub fn tip(self) -> &'static str {
         match self {
             Doc::Table => "The active layer's attribute table, full size: rows, sorting, statistics and editing",
+            Doc::Spreadsheet => "Cells with formulas and sheets; loads a layer's attributes and saves as a layer",
             Doc::Charts => "Charts of a layer's fields, picked by what they show",
             Doc::Report => "A report of a layer's features: fields, groups, statistics and pictures",
             Doc::Presentation => "Pages to present: maps, layouts and text",
@@ -56,7 +60,7 @@ impl Doc {
     /// The side pane that shows the same document.
     fn pane(self) -> Option<RightPane> {
         match self {
-            Doc::Table => None,
+            Doc::Table | Doc::Spreadsheet => None,
             Doc::Charts => Some(RightPane::Charts),
             Doc::Report => Some(RightPane::Report),
             Doc::Presentation => Some(RightPane::Presentation),
@@ -134,6 +138,7 @@ pub fn leave(app: &mut RustGisApp) {
 pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
     let t = Tokens::get(ui.ctx());
     match doc {
+        Doc::Spreadsheet => crate::sheetview::show(app, ui),
         Doc::Table => {
             if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
                 egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
@@ -161,7 +166,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
                             Doc::Report => crate::reportpane::report(app, ui, &t),
                             Doc::Presentation => crate::docpanes::presentation(app, ui, &t),
                             Doc::Notebook => crate::docpanes::notebook(app, ui, &t),
-                            Doc::Table => {}
+                            Doc::Table | Doc::Spreadsheet => {}
                         }
                     });
                 });

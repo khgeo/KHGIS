@@ -1,0 +1,903 @@
+//! The Spreadsheet document tab ([`crate::doctabs::Doc::Spreadsheet`]): a grid of cells with a
+//! formula bar, sheets along the bottom, and the selection's sum, average and count. A layer's
+//! attributes load into a sheet; a sheet saves as a new layer (points where it has coordinate
+//! columns) or as a CSV file. The workbook is kept with the project.
+//!
+//! Keys while the grid has focus: the arrows (Shift to select), Enter and Tab to move, typing or
+//! F2 to edit, Delete to clear, Ctrl+C, Ctrl+X and Ctrl+V (with Excel and other spreadsheets
+//! too, as tab-separated text), Ctrl+Z and Ctrl+Y, Ctrl+A.
+
+use egui::{Align2, Color32, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
+use serde_json::{Value, json};
+
+use crate::RustGisApp;
+use crate::doctabs::{self, Doc};
+use crate::sheet::{self, Book, Pos, V};
+use crate::theme::Tokens;
+
+const ROW_H: f32 = 22.0;
+const HEAD_H: f32 = 22.0;
+const ROW_HEAD_W: f32 = 46.0;
+const COL_W: f32 = 96.0;
+const MAX_COLS: u32 = 16_384;
+const MAX_ROWS: u32 = 1_048_576;
+
+/// The text being typed into a cell, in the cell itself or the formula bar.
+struct Edit {
+    text: String,
+    in_cell: bool,
+    /// Just started: the box takes the focus, its cursor at the end.
+    fresh: bool,
+}
+
+/// A key or clipboard action on the grid, taken before the app's own shortcuts.
+enum Act {
+    Move(i32, i32, bool),
+    Clear,
+    EditCell,
+    Type(String),
+    Undo,
+    Redo,
+    Copy,
+    Cut,
+    Paste(String),
+    All,
+    Collapse,
+}
+
+/// The Spreadsheet's workbook and where the user is in it.
+#[derive(Default)]
+pub struct State {
+    pub book: Book,
+    /// The active cell, and the selection's other corner.
+    cur: Pos,
+    end: Pos,
+    edit: Option<Edit>,
+    acts: Vec<Act>,
+    /// The grid had the keyboard last frame.
+    focused: bool,
+    want_focus: bool,
+    scroll_to: bool,
+    /// Cells being selected by dragging.
+    dragging: bool,
+    /// A column's width being dragged: the column, its width and the pointer's x at the start.
+    resize: Option<(u32, f32, f32)>,
+    renaming: Option<(usize, String)>,
+    /// The cells last copied: their text on the clipboard, what they held and where, so pasting
+    /// them here keeps their formulas, moved as spreadsheets move them.
+    clip: Option<(String, Vec<Vec<String>>, Pos)>,
+}
+
+impl State {
+    fn range(&self) -> (Pos, Pos) {
+        ((self.cur.0.min(self.end.0), self.cur.1.min(self.end.1)), (self.cur.0.max(self.end.0), self.cur.1.max(self.end.1)))
+    }
+
+    fn select(&mut self, p: Pos) {
+        self.cur = p;
+        self.end = p;
+    }
+}
+
+fn clamp(v: i64, max: u32) -> u32 {
+    v.clamp(0, i64::from(max) - 1) as u32
+}
+
+/// Takes the grid's keys and clipboard events before the app's shortcuts see them, while the
+/// grid has the keyboard (none while a text box has it: it keeps its own).
+pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
+    if !doctabs::shows(app, Doc::Spreadsheet) || !app.ui.sheet.focused || ctx.text_edit_focused() {
+        return;
+    }
+    let mut acts = Vec::new();
+    ctx.input_mut(|i| {
+        let cmd = Modifiers::COMMAND;
+        for (key, dc, dr) in [(Key::ArrowUp, 0, -1), (Key::ArrowDown, 0, 1), (Key::ArrowLeft, -1, 0), (Key::ArrowRight, 1, 0)] {
+            if i.consume_key(Modifiers::SHIFT, key) {
+                acts.push(Act::Move(dc, dr, true));
+            } else if i.consume_key(Modifiers::NONE, key) {
+                acts.push(Act::Move(dc, dr, false));
+            }
+        }
+        for (key, d) in [(Key::Enter, (0, 1)), (Key::Tab, (1, 0))] {
+            if i.consume_key(Modifiers::SHIFT, key) {
+                acts.push(Act::Move(-d.0, -d.1, false));
+            } else if i.consume_key(Modifiers::NONE, key) {
+                acts.push(Act::Move(d.0, d.1, false));
+            }
+        }
+        if i.consume_key(Modifiers::NONE, Key::Delete) || i.consume_key(Modifiers::NONE, Key::Backspace) {
+            acts.push(Act::Clear);
+        }
+        if i.consume_key(Modifiers::NONE, Key::F2) {
+            acts.push(Act::EditCell);
+        }
+        if i.consume_key(Modifiers::NONE, Key::Escape) {
+            acts.push(Act::Collapse);
+        }
+        if i.consume_key(cmd | Modifiers::SHIFT, Key::Z) || i.consume_key(cmd, Key::Y) {
+            acts.push(Act::Redo);
+        } else if i.consume_key(cmd, Key::Z) {
+            acts.push(Act::Undo);
+        }
+        if i.consume_key(cmd, Key::A) {
+            acts.push(Act::All);
+        }
+        let command = i.modifiers.command;
+        i.events.retain(|e| match e {
+            egui::Event::Copy => {
+                acts.push(Act::Copy);
+                false
+            }
+            egui::Event::Cut => {
+                acts.push(Act::Cut);
+                false
+            }
+            egui::Event::Paste(s) => {
+                acts.push(Act::Paste(s.clone()));
+                false
+            }
+            egui::Event::Text(s) if !command && !s.trim().is_empty() => {
+                acts.push(Act::Type(s.clone()));
+                false
+            }
+            _ => true,
+        });
+    });
+    app.ui.sheet.acts.extend(acts);
+}
+
+/// Does the actions the shortcuts took.
+fn act(app: &mut RustGisApp, ctx: &egui::Context) {
+    let acts = std::mem::take(&mut app.ui.sheet.acts);
+    for a in acts {
+        let st = &mut app.ui.sheet;
+        match a {
+            Act::Move(dc, dr, extend) => {
+                let from = if extend { st.end } else { st.cur };
+                let p = (clamp(i64::from(from.0) + i64::from(dc), MAX_COLS), clamp(i64::from(from.1) + i64::from(dr), MAX_ROWS));
+                if extend {
+                    st.end = p;
+                } else {
+                    st.select(p);
+                }
+                st.scroll_to = true;
+            }
+            Act::Clear => clear(st),
+            Act::EditCell => {
+                let text = st.book.raw(st.cur).to_string();
+                st.edit = Some(Edit { text, in_cell: true, fresh: true });
+            }
+            Act::Type(s) => st.edit = Some(Edit { text: s, in_cell: true, fresh: true }),
+            Act::Undo => {
+                st.book.undo();
+            }
+            Act::Redo => {
+                st.book.redo();
+            }
+            Act::Copy | Act::Cut => {
+                let (lo, hi) = st.range();
+                let text = st.book.copy_text(lo, hi, false);
+                let raws = (lo.1..=hi.1).map(|r| (lo.0..=hi.0).map(|c| st.book.raw((c, r)).to_string()).collect()).collect();
+                st.clip = Some((text.clone(), raws, lo));
+                ctx.copy_text(text);
+                if matches!(a, Act::Cut) {
+                    clear(st);
+                }
+            }
+            Act::Paste(text) => paste(st, &text),
+            Act::All => {
+                let (c, r) = st.book.sheet().extent();
+                st.cur = (0, 0);
+                st.end = (c.saturating_sub(1), r.saturating_sub(1));
+            }
+            Act::Collapse => st.end = st.cur,
+        }
+    }
+}
+
+fn clear(st: &mut State) {
+    let (lo, hi) = st.range();
+    let cells: Vec<(Pos, String)> = st
+        .book
+        .sheet()
+        .cells
+        .keys()
+        .filter(|p| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1)
+        .map(|p| (*p, String::new()))
+        .collect();
+    st.book.set(cells);
+}
+
+/// Pastes tab-separated text at the active cell: the cells copied here keep their formulas,
+/// their references moved by as far as they moved.
+fn paste(st: &mut State, text: &str) {
+    let ours = st.clip.as_ref().filter(|(t, _, _)| t.trim_end_matches(['\r', '\n']) == text.trim_end_matches(['\r', '\n']));
+    let (rows, from) = match ours {
+        Some((_, raws, from)) => (raws.clone(), Some(*from)),
+        None => {
+            let mut rows = sheet::parse_delimited(text, '\t');
+            while rows.last().is_some_and(|r| r.iter().all(String::is_empty)) {
+                rows.pop();
+            }
+            (rows, None)
+        }
+    };
+    let at = st.cur;
+    let mut cells = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            let p = (at.0 + c as u32, at.1 + r as u32);
+            if p.0 >= MAX_COLS || p.1 >= MAX_ROWS {
+                continue;
+            }
+            let v = match (from, v.strip_prefix('=')) {
+                (Some(f), Some(formula)) => {
+                    let moved = sheet::move_refs(formula, i64::from(at.0) - i64::from(f.0), i64::from(at.1) - i64::from(f.1));
+                    format!("={moved}")
+                }
+                _ => v.clone(),
+            };
+            cells.push((p, v));
+        }
+    }
+    let (w, h) = (rows.iter().map(Vec::len).max().unwrap_or(1).max(1), rows.len().max(1));
+    st.book.set(cells);
+    st.end = (clamp(i64::from(at.0) + w as i64 - 1, MAX_COLS), clamp(i64::from(at.1) + h as i64 - 1, MAX_ROWS));
+}
+
+/// The Spreadsheet, filling `ui`.
+pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    act(app, ui.ctx());
+    let st = &mut app.ui.sheet;
+    if st.book.active >= st.book.sheets.len() {
+        st.book.active = 0;
+    }
+    egui::Frame::NONE.fill(t.pane).show(ui, |ui| {
+        ui.set_min_size(ui.available_size());
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+            toolbar(app, ui);
+            formula_bar(app, ui, &t);
+        });
+        let bottom = 28.0;
+        let h = (ui.available_height() - bottom).max(80.0);
+        ui.allocate_ui(vec2(ui.available_width(), h), |ui| grid(app, ui, &t));
+        bottom_bar(app, ui, &t);
+    });
+}
+
+fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        let load = ui.menu_button(tl!("Load Layer ▾"), |ui| load_menu(app, ui));
+        load.response.on_hover_text(tl!("A layer's or table's attributes in a new sheet"));
+        if ui.button(tl!("Save as Layer")).on_hover_text(tl!("This sheet as a new layer: points where it has coordinate columns")).clicked()
+        {
+            save_as_layer(app);
+        }
+        if ui.button(tl!("Export CSV")).clicked() {
+            export_csv(app);
+        }
+        ui.separator();
+        let st = &mut app.ui.sheet;
+        let (lo, hi) = st.range();
+        let (rows, cols) = (i64::from(hi.1 - lo.1) + 1, i64::from(hi.0 - lo.0) + 1);
+        if ui.button(tl!("Insert Row")).clicked() {
+            st.book.insert(false, lo.1, rows);
+        }
+        if ui.button(tl!("Insert Column")).clicked() {
+            st.book.insert(true, lo.0, cols);
+        }
+        if ui.button(tl!("Delete Row")).clicked() {
+            st.book.insert(false, lo.1, -rows);
+            st.select(lo);
+        }
+        if ui.button(tl!("Delete Column")).clicked() {
+            st.book.insert(true, lo.0, -cols);
+            st.select(lo);
+        }
+        ui.separator();
+        for (label, down) in [("Sort A→Z", false), ("Sort Z→A", true)] {
+            if ui
+                .button(tl!(label))
+                .on_hover_text(tl!("Sorts the selected rows, or all rows under the first, by the active column"))
+                .clicked()
+            {
+                let rows = if hi.1 > lo.1 { (lo.1, hi.1) } else { (1, st.book.sheet().extent().1.saturating_sub(1)) };
+                st.book.sort(rows, st.cur.0, down);
+            }
+        }
+        if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
+            auto_sum(st);
+        }
+        ui.menu_button(tl!("Functions ▾"), |ui| {
+            ui.set_max_height(320.0);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for f in sheet::FUNCTIONS {
+                    if ui.button(*f).clicked() {
+                        let st = &mut app.ui.sheet;
+                        let mut text = match st.edit.take() {
+                            Some(e) if e.text.starts_with('=') => e.text,
+                            _ => "=".to_string(),
+                        };
+                        text.push_str(f);
+                        text.push('(');
+                        st.edit = Some(Edit { text, in_cell: true, fresh: true });
+                        ui.close();
+                    }
+                }
+            });
+        });
+    });
+}
+
+/// Σ: a SUM under each selected column; with one cell selected, of the numbers above it.
+fn auto_sum(st: &mut State) {
+    let (lo, hi) = st.range();
+    if lo == hi {
+        let c = lo.0;
+        let mut top = lo.1;
+        while top > 0 && matches!(st.book.value((c, top - 1)), V::Num(_)) {
+            top -= 1;
+        }
+        if top < lo.1 {
+            let col = sheet::col_name(c);
+            st.book.set(vec![(lo, format!("=SUM({col}{}:{col}{})", top + 1, lo.1))]);
+        }
+        return;
+    }
+    if hi.1 + 1 >= MAX_ROWS {
+        return;
+    }
+    let cells = (lo.0..=hi.0)
+        .map(|c| {
+            let col = sheet::col_name(c);
+            ((c, hi.1 + 1), format!("=SUM({col}{}:{col}{})", lo.1 + 1, hi.1 + 1))
+        })
+        .collect();
+    st.book.set(cells);
+}
+
+/// The layers of the map in view and the project's tables, each loading into a new sheet.
+fn load_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    let layers: Vec<(u32, String)> =
+        app.session.map().layers.iter().filter(|l| !l.dataset.fields.is_empty()).map(|l| (l.id, l.name.clone())).collect();
+    let tables: Vec<(u32, String)> = app.session.project.tables.iter().map(|t| (t.id, t.dataset.name.clone())).collect();
+    if layers.is_empty() && tables.is_empty() {
+        ui.label(tl!("No layers with attributes."));
+    }
+    for (id, name) in layers {
+        if ui.button(name.as_str()).clicked() {
+            let csv = app.session.map().layer(id).map(|l| rustgis_engine::data::io::to_csv(&l.dataset).map_err(|e| e.to_string()));
+            load(app, &name, csv);
+            ui.close();
+        }
+    }
+    if !tables.is_empty() {
+        ui.separator();
+    }
+    for (id, name) in tables {
+        if ui.button(name.as_str()).clicked() {
+            let csv = app.session.project.table(id).map(|t| rustgis_engine::data::io::to_csv(&t.dataset).map_err(|e| e.to_string()));
+            load(app, &name, csv);
+            ui.close();
+        }
+    }
+}
+
+/// A layer's CSV in a new sheet (in place of a blank workbook's only sheet).
+fn load(app: &mut RustGisApp, name: &str, csv: Option<Result<String, String>>) {
+    let text = match csv {
+        Some(Ok(t)) => t,
+        Some(Err(e)) => return app.session.notify(e, true),
+        None => return,
+    };
+    let rows = sheet::parse_delimited(&text, ',');
+    let n = rows.len().saturating_sub(1);
+    let st = &mut app.ui.sheet;
+    let blank = st.book.is_blank();
+    let mut sheet_name = name.to_string();
+    let mut k = 2;
+    while !blank && st.book.sheets.iter().any(|s| s.name.eq_ignore_ascii_case(&sheet_name)) {
+        sheet_name = format!("{name} {k}");
+        k += 1;
+    }
+    let new = sheet::Sheet::from_rows(&sheet_name, &rows);
+    st.book.edit_sheets(|sheets, active| {
+        if blank {
+            sheets.clear();
+        }
+        sheets.push(new);
+        *active = sheets.len() - 1;
+    });
+    st.select((0, 0));
+    let count = n.to_string();
+    app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", name)]), false);
+}
+
+fn sheet_csv(app: &mut RustGisApp) -> (String, String) {
+    let st = &mut app.ui.sheet;
+    let s = st.book.active;
+    let name = st.book.sheet().name.clone();
+    (name, sheet::to_csv(&st.book.rows(s)))
+}
+
+fn save_as_layer(app: &mut RustGisApp) {
+    let (name, csv) = sheet_csv(app);
+    if app.ui.sheet.book.sheet().cells.is_empty() {
+        return app.session.notify(tl!("This sheet is empty.").to_string(), true);
+    }
+    let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, csv.as_bytes());
+    let file = format!("{}.csv", name.replace(['/', '\\', ':'], " "));
+    if let Err(e) = app.run("layer.addDataBytes", json!({"fileName": file, "data": data, "name": name})) {
+        app.session.notify(e, true);
+    }
+}
+
+fn export_csv(app: &mut RustGisApp) {
+    let (name, csv) = sheet_csv(app);
+    let file = format!("{}.csv", name.replace(['/', '\\', ':'], " "));
+    #[cfg(target_arch = "wasm32")]
+    {
+        app.download_bytes(&file, csv.into_bytes());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(path) = crate::dialogs::pick_save(&file, &["csv"], "CSV") {
+        match rustgis_engine::data::io::write_atomic(std::path::Path::new(&path), csv.as_bytes()) {
+            Ok(()) => app.session.notify(crate::i18n::fmt("Saved {name}", &[("name", &path)]), false),
+            Err(e) => app.session.notify(e.to_string(), true),
+        }
+    }
+}
+
+/// The active cell's name and what it holds, which can be typed into.
+fn formula_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let st = &mut app.ui.sheet;
+    ui.horizontal(|ui| {
+        let (lo, hi) = st.range();
+        let name = if lo == hi { sheet::cell_name(lo) } else { format!("{}:{}", sheet::cell_name(lo), sheet::cell_name(hi)) };
+        let (r, _) = ui.allocate_exact_size(vec2(84.0, 22.0), Sense::hover());
+        ui.painter().rect(r, 3.0, t.input, Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
+        ui.painter().text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, name, FontId::proportional(12.0), t.text);
+        ui.label(egui::RichText::new("fx").italics().color(t.text_dim));
+        let id = egui::Id::unique("sheet_formula_bar");
+        let mut temp = st.book.raw(st.cur).to_string();
+        let editing_here = st.edit.as_ref().is_some_and(|e| !e.in_cell);
+        let text = match st.edit.as_mut() {
+            Some(e) => &mut e.text,
+            None => &mut temp,
+        };
+        let resp = ui.add(egui::TextEdit::singleline(text).id(id).desired_width(ui.available_width()).font(FontId::monospace(12.5)));
+        if st.edit.is_none() && (resp.changed() || resp.gained_focus()) {
+            st.edit = Some(Edit { text: temp, in_cell: false, fresh: false });
+        } else if editing_here && resp.lost_focus() {
+            finish(st, ui);
+        }
+    });
+}
+
+/// Ends the edit as the key that ended it says: Escape drops it, Enter and Tab keep it and move
+/// down or right (Shift: up or left), anything else (a click elsewhere) keeps it.
+fn finish(st: &mut State, ui: &Ui) {
+    let Some(e) = st.edit.take() else { return };
+    let (esc, enter, tab, shift) =
+        ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter), i.key_pressed(Key::Tab), i.modifiers.shift));
+    if esc {
+        st.want_focus = true;
+        return;
+    }
+    st.book.set(vec![(st.cur, e.text)]);
+    let d: (i64, i64) = match (enter, tab, shift) {
+        (true, _, false) => (0, 1),
+        (true, _, true) => (0, -1),
+        (_, true, false) => (1, 0),
+        (_, true, true) => (-1, 0),
+        _ => (0, 0),
+    };
+    if enter || tab {
+        st.select((clamp(i64::from(st.cur.0) + d.0, MAX_COLS), clamp(i64::from(st.cur.1) + d.1, MAX_ROWS)));
+        st.want_focus = true;
+        st.scroll_to = true;
+    }
+}
+
+/// Where a pointer is on the grid.
+enum Hit {
+    Cell(Pos),
+    Column(u32),
+    Row(u32),
+    Corner,
+    /// A column's right edge in the header: its width can be dragged.
+    Edge(u32),
+}
+
+fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let st = &mut app.ui.sheet;
+    let (ext_c, ext_r) = st.book.sheet().extent();
+    let ncols = (ext_c + 8).max(26).max(st.cur.0.max(st.end.0) + 2).min(MAX_COLS);
+    let nrows = (ext_r + 30).max(100).max(st.cur.1.max(st.end.1) + 2).min(MAX_ROWS);
+    let widths = st.book.sheet().widths.clone();
+    let mut xs = Vec::with_capacity(ncols as usize + 1);
+    let mut x = 0.0;
+    xs.push(x);
+    for c in 0..ncols {
+        x += widths.get(&c).copied().unwrap_or(COL_W);
+        xs.push(x);
+    }
+    let total = vec2(ROW_HEAD_W + x, HEAD_H + nrows as f32 * ROW_H);
+    egui::ScrollArea::both().id_salt("sheet_grid").auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
+        let (rect, resp) = ui.allocate_exact_size(total, Sense::click_and_drag());
+        let o = rect.min;
+        let painter = ui.painter().clone();
+        let clip = ui.clip_rect();
+        let col_at = |x: f32| -> u32 { (xs.partition_point(|v| *v <= x).saturating_sub(1) as u32).min(ncols - 1) };
+        let cell_rect = |p: Pos| {
+            let (x0, x1) = (xs.get(p.0 as usize).copied().unwrap_or(0.0), xs.get(p.0 as usize + 1).copied().unwrap_or(0.0));
+            Rect::from_min_max(
+                o + vec2(ROW_HEAD_W + x0, HEAD_H + p.1 as f32 * ROW_H),
+                o + vec2(ROW_HEAD_W + x1, HEAD_H + (p.1 + 1) as f32 * ROW_H),
+            )
+        };
+        // The cells in view.
+        let r0 = (((vp.min.y - HEAD_H) / ROW_H).floor().max(0.0) as u32).min(nrows - 1);
+        let r1 = ((vp.max.y / ROW_H).ceil() as u32 + 1).min(nrows);
+        let c0 = col_at((vp.min.x - ROW_HEAD_W).max(0.0));
+        let c1 = (col_at(vp.max.x) + 1).min(ncols);
+        let font = FontId::proportional(12.5);
+        for r in r0..r1 {
+            for c in c0..c1 {
+                let v = st.book.value((c, r));
+                if v == V::Empty {
+                    continue;
+                }
+                let cr = cell_rect((c, r));
+                let (align, x, color) = match v {
+                    V::Num(_) => (Align2::RIGHT_CENTER, cr.max.x - 5.0, t.text),
+                    V::Err(_) => (Align2::CENTER_CENTER, cr.center().x, t.red),
+                    V::Bool(_) => (Align2::CENTER_CENTER, cr.center().x, t.text),
+                    _ => (Align2::LEFT_CENTER, cr.min.x + 5.0, t.text),
+                };
+                painter.with_clip_rect(cr.shrink(1.0).intersect(clip)).text(pos2(x, cr.center().y), align, v.show(), font.clone(), color);
+            }
+        }
+        // Grid lines.
+        let line = Stroke::new(1.0, t.border);
+        let (left, right) = (o.x + ROW_HEAD_W, o.x + ROW_HEAD_W + xs.get(c1 as usize).copied().unwrap_or(0.0));
+        let (top, bottom) = (o.y + HEAD_H + r0 as f32 * ROW_H, o.y + HEAD_H + r1 as f32 * ROW_H);
+        for r in r0..=r1 {
+            let y = o.y + HEAD_H + r as f32 * ROW_H;
+            painter.hline(left.max(clip.min.x)..=right, y, line);
+        }
+        for c in c0..=c1 {
+            let x = o.x + ROW_HEAD_W + xs.get(c as usize).copied().unwrap_or(0.0);
+            painter.vline(x, top.max(clip.min.y)..=bottom, line);
+        }
+        // The selection.
+        let (lo, hi) = st.range();
+        let sel = cell_rect(lo).union(cell_rect(hi));
+        if lo != hi {
+            painter.rect_filled(sel, 0.0, t.accent.gamma_multiply(0.12));
+        }
+        painter.rect_stroke(sel, 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        if lo != hi {
+            painter.rect_stroke(cell_rect(st.cur), 0.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        }
+        // Headers, kept in view as the cells scroll.
+        let head_y = o.y + vp.min.y;
+        let head_x = o.x + vp.min.x;
+        let head = Rect::from_min_size(pos2(head_x, head_y), vec2(vp.width(), HEAD_H));
+        painter.rect_filled(head, 0.0, t.pane_header);
+        let small = FontId::proportional(11.5);
+        for c in c0..c1 {
+            let cr = cell_rect((c, 0));
+            let hr = Rect::from_x_y_ranges(cr.x_range(), head_y..=head_y + HEAD_H);
+            if (lo.0..=hi.0).contains(&c) {
+                painter.rect_filled(hr, 0.0, t.accent.gamma_multiply(0.2));
+            }
+            painter.vline(hr.max.x, hr.y_range(), line);
+            painter.text(hr.center(), Align2::CENTER_CENTER, sheet::col_name(c), small.clone(), t.text_dim);
+        }
+        let side = Rect::from_min_size(pos2(head_x, head_y + HEAD_H), vec2(ROW_HEAD_W, vp.height()));
+        painter.rect_filled(side, 0.0, t.pane_header);
+        for r in r0..r1 {
+            let cr = cell_rect((0, r));
+            let hr = Rect::from_x_y_ranges(head_x..=head_x + ROW_HEAD_W, cr.y_range());
+            if hr.max.y < head_y + HEAD_H {
+                continue;
+            }
+            if (lo.1..=hi.1).contains(&r) {
+                painter.rect_filled(hr, 0.0, t.accent.gamma_multiply(0.2));
+            }
+            painter.hline(hr.x_range(), hr.max.y, line);
+            painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), t.text_dim);
+        }
+        painter.rect_filled(Rect::from_min_size(pos2(head_x, head_y), vec2(ROW_HEAD_W, HEAD_H)), 0.0, t.pane_header);
+        painter.hline(head_x..=head_x + vp.width(), head_y + HEAD_H, Stroke::new(1.0, t.border_strong));
+        painter.vline(head_x + ROW_HEAD_W, head_y..=head_y + vp.height(), Stroke::new(1.0, t.border_strong));
+
+        // The pointer.
+        let hit = |pos: egui::Pos2| -> Hit {
+            let (x, y) = (pos.x - o.x, pos.y - o.y);
+            let in_head = y - vp.min.y < HEAD_H;
+            let in_side = x - vp.min.x < ROW_HEAD_W;
+            let c = col_at((x - ROW_HEAD_W).max(0.0));
+            let r = clamp(((y - HEAD_H) / ROW_H).floor() as i64, nrows);
+            match (in_head, in_side) {
+                (true, true) => Hit::Corner,
+                (true, false) => {
+                    let right = ROW_HEAD_W + xs.get(c as usize + 1).copied().unwrap_or(0.0);
+                    let left = ROW_HEAD_W + xs.get(c as usize).copied().unwrap_or(0.0);
+                    if (x - right).abs() < 4.0 {
+                        Hit::Edge(c)
+                    } else if c > 0 && (x - left).abs() < 4.0 {
+                        Hit::Edge(c - 1)
+                    } else {
+                        Hit::Column(c)
+                    }
+                }
+                (false, true) => Hit::Row(r),
+                (false, false) => Hit::Cell((c, r)),
+            }
+        };
+        let (pressed, down, double, shift, pointer) = ui.input(|i| {
+            (
+                i.pointer.primary_pressed(),
+                i.pointer.primary_down(),
+                i.pointer.button_double_clicked(egui::PointerButton::Primary),
+                i.modifiers.shift,
+                i.pointer.interact_pos(),
+            )
+        });
+        if let Some(pos) = pointer.filter(|_| resp.hovered() || st.dragging || st.resize.is_some()) {
+            let h = hit(pos);
+            if matches!(h, Hit::Edge(_)) || st.resize.is_some() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            }
+            if pressed && resp.hovered() {
+                // A cell being typed in keeps what was typed as it loses the focus.
+                if !st.edit.as_ref().is_some_and(|e| e.in_cell) {
+                    resp.request_focus();
+                }
+                match h {
+                    Hit::Cell(p) => {
+                        if shift {
+                            st.end = p;
+                        } else {
+                            st.select(p);
+                        }
+                        st.dragging = true;
+                    }
+                    Hit::Column(c) => {
+                        st.cur = (c, 0);
+                        st.end = (c, ext_r.max(1) - 1);
+                    }
+                    Hit::Row(r) => {
+                        st.cur = (0, r);
+                        st.end = (ext_c.max(1) - 1, r);
+                    }
+                    Hit::Corner => {
+                        st.cur = (0, 0);
+                        st.end = (ext_c.max(1) - 1, ext_r.max(1) - 1);
+                    }
+                    Hit::Edge(c) => st.resize = Some((c, widths.get(&c).copied().unwrap_or(COL_W), pos.x)),
+                }
+            } else if down && st.dragging {
+                if let Hit::Cell(p) = h {
+                    st.end = p;
+                }
+            } else if down && let Some((c, w0, x0)) = st.resize {
+                let w = (w0 + pos.x - x0).clamp(28.0, 800.0);
+                if let Some(sh) = st.book.sheets.get_mut(st.book.active) {
+                    sh.widths.insert(c, w);
+                }
+            }
+            if double
+                && resp.hovered()
+                && let Hit::Cell(p) = h
+            {
+                st.select(p);
+                let text = st.book.raw(p).to_string();
+                st.edit = Some(Edit { text, in_cell: true, fresh: true });
+            }
+        }
+        if !down {
+            st.dragging = false;
+            st.resize = None;
+        }
+        // The box a cell is typed into, over it.
+        if let Some(mut e) = st.edit.take() {
+            if e.in_cell {
+                let cr = cell_rect(st.cur);
+                let w = cr.width().max(e.text.chars().count() as f32 * 7.5 + 16.0).min(480.0);
+                let r = Rect::from_min_size(cr.min, vec2(w, cr.height()));
+                painter.rect(r, 0.0, t.input, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(4.0, 2.0))));
+                let id = egui::Id::unique("sheet_cell_edit");
+                let mut out = egui::TextEdit::singleline(&mut e.text)
+                    .id(id)
+                    .frame(false)
+                    .font(font.clone())
+                    .desired_width(r.width() - 8.0)
+                    .show(&mut child);
+                if e.fresh {
+                    e.fresh = false;
+                    out.response.request_focus();
+                    let n = e.text.chars().count();
+                    out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(n))));
+                    out.state.store(ui.ctx(), id);
+                    st.edit = Some(e);
+                } else if out.response.lost_focus() {
+                    st.edit = Some(e);
+                    finish(st, ui);
+                } else {
+                    st.edit = Some(e);
+                }
+            } else {
+                st.edit = Some(e);
+            }
+        }
+        if st.scroll_to {
+            st.scroll_to = false;
+            let target = cell_rect(st.end);
+            // Past the headers kept in view, so the cell isn't left under them.
+            ui.scroll_to_rect(Rect::from_min_max(target.min - vec2(ROW_HEAD_W, HEAD_H), target.max), None);
+        }
+        if st.want_focus && st.edit.is_none() {
+            st.want_focus = false;
+            resp.request_focus();
+        }
+        if resp.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    resp.id,
+                    egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
+                )
+            });
+        }
+        st.focused = resp.has_focus();
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, tl!("Spreadsheet cells")));
+    });
+}
+
+/// The sheets, one tab each (right-click to rename or remove), ＋ for another, and the
+/// selection's count, sum and average.
+fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let st = &mut app.ui.sheet;
+    ui.horizontal(|ui| {
+        ui.add_space(6.0);
+        ui.spacing_mut().button_padding = vec2(8.0, 2.0);
+        let names: Vec<String> = st.book.sheets.iter().map(|s| s.name.clone()).collect();
+        for (i, n) in names.iter().enumerate() {
+            let r = ui.selectable_label(i == st.book.active, n.as_str());
+            if r.clicked() && i != st.book.active {
+                st.book.active = i;
+                st.select((0, 0));
+                st.edit = None;
+            }
+            r.context_menu(|ui| {
+                let name = st.renaming.get_or_insert_with(|| (i, n.clone()));
+                if name.0 != i {
+                    *name = (i, n.clone());
+                }
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(130.0));
+                    if ui.button(tl!("Rename")).clicked() {
+                        let new = name.1.trim().to_string();
+                        if !new.is_empty() {
+                            st.book.edit_sheets(|sheets, _| {
+                                if let Some(s) = sheets.get_mut(i) {
+                                    s.name = new;
+                                }
+                            });
+                        }
+                        st.renaming = None;
+                        ui.close();
+                    }
+                });
+                if ui.add_enabled(names.len() > 1, egui::Button::new(tl!("Delete Sheet"))).clicked() {
+                    st.book.edit_sheets(|sheets, active| {
+                        if i < sheets.len() {
+                            sheets.remove(i);
+                        }
+                        if *active >= i && *active > 0 {
+                            *active -= 1;
+                        }
+                    });
+                    st.select((0, 0));
+                    st.renaming = None;
+                    ui.close();
+                }
+            });
+        }
+        if ui.small_button("+").on_hover_text(tl!("New Sheet")).clicked() {
+            let mut k = st.book.sheets.len() + 1;
+            while st.book.sheets.iter().any(|s| s.name == format!("Sheet{k}")) {
+                k += 1;
+            }
+            st.book.edit_sheets(|sheets, active| {
+                sheets.push(sheet::Sheet::named(&format!("Sheet{k}")));
+                *active = sheets.len() - 1;
+            });
+            st.select((0, 0));
+        }
+        // The selection's numbers.
+        let (lo, hi) = st.range();
+        if lo != hi {
+            let cells: Vec<Pos> =
+                st.book.sheet().cells.keys().filter(|p| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1).copied().collect();
+            let mut nums = Vec::new();
+            for p in &cells {
+                if let V::Num(n) = st.book.value(*p) {
+                    nums.push(n);
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(8.0);
+                let mut parts = vec![crate::i18n::fmt("Count {n}", &[("n", &cells.len().to_string())])];
+                if !nums.is_empty() {
+                    let sum: f64 = nums.iter().sum();
+                    parts.push(crate::i18n::fmt("Sum {n}", &[("n", &sheet::show_num(sum))]));
+                    parts.push(crate::i18n::fmt("Average {n}", &[("n", &sheet::show_num(sum / nums.len() as f64))]));
+                }
+                ui.label(egui::RichText::new(parts.join("    ")).size(12.0).color(t.text_dim));
+            });
+        }
+    });
+}
+
+/// The project's setting key for the workbook.
+const KEY: &str = "spreadsheet";
+
+/// Keeps the workbook with the project (when saved); a blank one isn't kept.
+pub fn keep_in_project(app: &mut RustGisApp) {
+    let settings = &mut app.session.project.tool_settings;
+    if app.ui.sheet.book.is_blank() {
+        settings.remove(KEY);
+    } else {
+        let v = app.ui.sheet.book.to_json();
+        if settings.get(KEY) != Some(&v) {
+            settings.insert(KEY.to_string(), v);
+        }
+    }
+}
+
+/// The workbook the project now open kept (a blank one if none).
+pub fn follow_project(app: &mut RustGisApp) {
+    let book = app.session.project.tool_settings.get(KEY).and_then(Book::from_json).unwrap_or_default();
+    app.ui.sheet = State { book, ..State::default() };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pasting_our_cells_moves_their_formulas() {
+        let mut st = State::default();
+        st.book.set(vec![((0, 0), "1".into()), ((0, 1), "2".into()), ((1, 1), "=A2*2+$A$1".into())]);
+        st.clip = Some(("x".into(), vec![vec!["=A2*2+$A$1".into()]], (1, 1)));
+        st.select((2, 2));
+        paste(&mut st, "x\n");
+        assert_eq!(st.book.raw((2, 2)), "=B3*2+$A$1");
+        st.select((0, 5));
+        paste(&mut st, "a\tb\n3\t4\n");
+        assert_eq!(st.book.raw((1, 6)), "4");
+        assert_eq!(st.range(), ((0, 5), (1, 6)));
+        clear(&mut st);
+        assert_eq!(st.book.raw((1, 6)), "");
+        assert!(st.book.undo());
+        assert_eq!(st.book.raw((1, 6)), "4");
+    }
+
+    #[test]
+    fn sum_of_the_numbers_above() {
+        let mut st = State::default();
+        st.book.set(vec![((0, 0), "x".into()), ((0, 1), "2".into()), ((0, 2), "5".into())]);
+        st.select((0, 3));
+        auto_sum(&mut st);
+        assert_eq!(st.book.raw((0, 3)), "=SUM(A2:A3)");
+        assert_eq!(st.book.value((0, 3)), V::Num(7.0));
+    }
+}
