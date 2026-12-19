@@ -84,7 +84,7 @@ impl Stat {
             Stat::Median => {
                 v.sort_by(f64::total_cmp);
                 let m = v.len() / 2;
-                Some(if v.len() % 2 == 0 { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
+                Some(if v.len().is_multiple_of(2) { (v[m - 1] + v[m]) / 2.0 } else { v[m] })
             }
         }
     }
@@ -512,8 +512,7 @@ fn cards(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, now: f64) {
     let (mut x, mut y, mut row_h) = (0usize, start.y, 0.0f32);
     let n = app.ui.dash.cards.len();
     let mut rects = Vec::with_capacity(n);
-    for i in 0..n {
-        let c = &app.ui.dash.cards[i];
+    for c in &app.ui.dash.cards {
         let span = usize::from(c.span.clamp(1, 4));
         let h = if c.tall { unit * 2.0 + gap } else { unit };
         if x + span > 4 {
@@ -983,7 +982,7 @@ mod tests {
         assert_eq!(Stat::Sum.of(&mut [], 0), None);
         assert_eq!(Stat::Count.of(&mut [], 0), Some(0.0));
         assert_eq!(nice(1234567.0), "1,234,567");
-        assert_eq!(nice(3.14159), "3.14");
+        assert_eq!(nice(2.71828), "2.72");
         let c = Card { field: "POP".into(), group: "REGION".into(), stat: Stat::Sum, ..Card::new(Kind::Bar, "Cities") };
         let back: Card = serde_json::from_value(serde_json::to_value(&c).unwrap_or_default()).unwrap_or_else(|_| Card::new(Kind::Text, ""));
         assert_eq!(back, c);
@@ -992,7 +991,7 @@ mod tests {
     #[test]
     fn auto_cards_answer_from_the_sample() {
         let mut app = RustGisApp::with_sample();
-        let id = app.session.map().layers.iter().find(|l| !l.dataset.fields.is_empty() && l.dataset.features.len() > 0).map(|l| l.id);
+        let id = app.session.map().layers.iter().find(|l| !l.dataset.fields.is_empty() && !l.dataset.features.is_empty()).map(|l| l.id);
         app.session.active_layer = id;
         auto(&mut app);
         assert!(app.ui.dash.cards.len() >= 3);
