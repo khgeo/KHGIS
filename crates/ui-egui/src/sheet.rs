@@ -177,7 +177,10 @@ fn parse_ref(s: &str) -> Option<(Pos, bool, bool)> {
         col = col * 26 + u32::from(ch.to_ascii_uppercase() - b'A') + 1;
     }
     let row: u32 = digits.parse().ok()?;
-    (row >= 1).then_some(((col - 1, row - 1), col_abs, row_abs))
+    if row < 1 || col < 1 {
+        return None;
+    }
+    Some(((col - 1, row - 1), col_abs, row_abs))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,6 +772,10 @@ fn matches_criterion(v: &V, crit: &V) -> bool {
     };
     if matches!(v, V::Empty) && op != "<>" {
         return false;
+    }
+    // A number is compared with numbers, text with text, as spreadsheets count.
+    if matches!(v, V::Text(_)) != matches!(rhs, V::Text(_)) {
+        return op == "<>";
     }
     match binary(op, v, &rhs) {
         V::Bool(b) => b,
