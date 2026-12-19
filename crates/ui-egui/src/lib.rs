@@ -40,9 +40,10 @@ mod copernicusui;
 mod crspicker;
 mod cswui;
 mod cubesui;
+#[cfg(not(target_arch = "wasm32"))]
+mod dashboard;
 mod diagnosticlog;
 mod dialogs;
-#[cfg(not(target_arch = "wasm32"))]
 mod diskwatch;
 mod docpanes;
 mod doctabs;
@@ -1213,6 +1214,8 @@ pub struct UiState {
     pub doc_tabs: doctabs::Docs,
     /// The Spreadsheet document's workbook ([`sheetview`]).
     pub sheet: sheetview::State,
+    /// The Dashboard document's cards ([`dashboard`]).
+    pub dash: dashboard::State,
     /// The Diagnostics pane's filter (it also picks what **Copy diagnostics** copies).
     pub diagnostic_filter: rustgis_engine::data::diagnostics::Filter,
     diagnostic_snapshot: Option<(u64, Vec<rustgis_engine::data::diagnostics::Record>)>,
@@ -1587,6 +1590,7 @@ impl Default for UiState {
         UiState {
             doc_tabs: doctabs::Docs::default(),
             sheet: sheetview::State::default(),
+            dash: dashboard::State::default(),
             tab: "Home".into(),
             backstage: false,
             backstage_page: "open",
@@ -4102,6 +4106,7 @@ impl RustGisApp {
         geelulc::follow_project(self);
         doctabs::follow_project(self);
         sheetview::follow_project(self);
+        dashboard::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4163,6 +4168,7 @@ impl RustGisApp {
             geelulc::keep_in_project(self);
             doctabs::keep_in_project(self);
             sheetview::keep_in_project(self);
+            dashboard::keep_in_project(self);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);

@@ -4857,3 +4857,44 @@ Wrote {n} cells to {name}	បានសរសេរ {n} ក្រឡាទៅ {na
 Load {name}'s values again	ផ្ទុកតម្លៃរបស់ {name} ម្ដងទៀត
 Write the changed cells back to {name} (Undo takes them back)	សរសេរក្រឡាដែលបានប្ដូរត្រឡប់ទៅ {name} វិញ (មិនធ្វើវិញ អាចដកវាចេញ)
 Write to Layer	សរសេរទៅស្រទាប់
+Dashboard	ផ្ទាំងព័ត៌មានសង្ខេប
+Cards of numbers, charts, top rows and a map, live with the data and the selection	កាតលេខ គំនូសតាង ជួរកំពូល និងផែនទី ធ្វើបច្ចុប្បន្នភាពតាមទិន្នន័យ និងការជ្រើសរើស
+Line Chart	គំនូសតាងបន្ទាត់
+Top Rows	ជួរកំពូល
+Average	មធ្យម
+Distinct Values	តម្លៃខុសគ្នា
+{stat} of {field}	{stat} នៃ {field}
+Top {n} by {field}	កំពូល {n} តាម {field}
+{field} in classes	{field} តាមថ្នាក់
+{what} by {group}	{what} តាម {group}
+Pick a layer.	ជ្រើសស្រទាប់មួយ។
+{name} is no longer in the map.	{name} លែងមានក្នុងផែនទីហើយ។
+Pick a field.	ជ្រើសវាលមួយ។
+(empty)	(ទទេ)
+No numbers to show.	មិនមានលេខដើម្បីបង្ហាញទេ។
+Row {n}	ជួរដេក {n}
+The first {n} features drawn.	បានគូរ {n} ធាតុដំបូង។
+Dashboard title	ចំណងជើងផ្ទាំង
+Add Card ▾	បន្ថែមកាត ▾
+Cards for the active layer: counts, sums, charts, top rows and a map	កាតសម្រាប់ស្រទាប់សកម្ម៖ ចំនួន ផលបូក គំនូសតាង ជួរកំពូល និងផែនទី
+Move, resize and set up the cards	ផ្លាស់ទី ប្ដូរទំហំ និងកំណត់កាត
+Count only the selected features: click a bar, slice or row to select	រាប់តែធាតុដែលបានជ្រើស៖ ចុចរបារ ចំណិត ឬជួរដេក ដើម្បីជ្រើស
+No cards yet.	មិនទាន់មានកាតទេ។
+Add Card, or Auto for the active layer.	បន្ថែមកាត ឬចុចស្វ័យប្រវត្តិសម្រាប់ស្រទាប់សកម្ម។
+Move Later	ផ្លាស់ទៅក្រោយ
+Move Earlier	ផ្លាស់ទៅមុខ
+of {n} features	ក្នុងចំណោម {n} ធាតុ
+{name}: {n} (click to select)	{name}៖ {n} (ចុចដើម្បីជ្រើស)
+Click a slice to select its features	ចុចចំណិតមួយ ដើម្បីជ្រើសធាតុរបស់វា
+Card	កាត
+Shows	បង្ហាញ
+Spreadsheet formula	រូបមន្តសៀវភៅបញ្ជី
+Summary	សង្ខេប
+Sorted by	តម្រៀបតាម
+Named by	ដាក់ឈ្មោះតាម
+By	តាម
+(classes of the field)	(ថ្នាក់នៃវាល)
+Show at most	បង្ហាញច្រើនបំផុត
+Tall	ខ្ពស់
+Select a layer in the Layers pane first.	សូមជ្រើសស្រទាប់មួយក្នុងផ្ទាំងស្រទាប់ជាមុនសិន។
+{name}: features	{name}៖ ធាតុ

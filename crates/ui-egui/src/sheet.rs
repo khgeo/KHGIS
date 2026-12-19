@@ -1160,6 +1160,18 @@ impl Book {
         }
     }
 
+    /// What a formula (with its `=` or without) works out to, read as a cell of the sheet shown.
+    pub fn formula(&mut self, f: &str) -> V {
+        self.warm();
+        let here = self.active;
+        let f = f.strip_prefix('=').unwrap_or(f);
+        let mut ctx = Ctx { sheets: &self.sheets, cache: &mut self.cache, stack: Vec::new() };
+        match parse(f) {
+            Ok(e) => ctx.eval(&e, here),
+            Err(e) => V::Err(e),
+        }
+    }
+
     /// A cell's value on sheet `s`.
     pub fn value_in(&mut self, s: usize, p: Pos) -> V {
         self.warm();
