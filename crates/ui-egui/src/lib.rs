@@ -9831,6 +9831,10 @@ mod record_tests {
         // Needs a layer read in place from its file, which the sample has none of; it acts on it.
         const NEEDS_A_STREAMED_LAYER: &[&str] = &["layer.loadAll"];
         const SOMETHING_ELSE: &[&str] = &[
+            // Motion Studio: a layer named for a camera move, an element or a template, never the active one.
+            "motion.element",
+            "motion.generate",
+            "motion.template",
             // The DEM a terrain takes its heights from.
             "map.terrain",
             "service.refresh",
