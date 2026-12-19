@@ -1,0 +1,225 @@
+//! Documents in the view tabs: the attribute table, the Chart Gallery, the Report, the
+//! Presentation and the Notebook, opened as tabs beside the maps and layouts (the New Document
+//! button, ▾ by New Map) and shown full size in the map's place. They work on the project's data
+//! as the panes do (the same state, no copies); a document shown in a tab isn't also shown as a
+//! side pane. The tabs open are kept with the project.
+
+use egui::Ui;
+use serde_json::{Value, json};
+
+use crate::RightPane;
+use crate::RustGisApp;
+use crate::theme::Tokens;
+
+/// A document a view tab can show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Doc {
+    Table,
+    Charts,
+    Report,
+    Presentation,
+    Notebook,
+}
+
+impl Doc {
+    pub const ALL: [Doc; 5] = [Doc::Table, Doc::Charts, Doc::Report, Doc::Presentation, Doc::Notebook];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Doc::Table => "Attribute Table",
+            Doc::Charts => "Chart Gallery",
+            Doc::Report => "Report",
+            Doc::Presentation => "Presentation",
+            Doc::Notebook => "Notebook",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Doc::Table => "table",
+            Doc::Charts => "chart_gallery",
+            Doc::Notebook => "python",
+            Doc::Report | Doc::Presentation => "pane",
+        }
+    }
+
+    pub fn tip(self) -> &'static str {
+        match self {
+            Doc::Table => "The active layer's attribute table, full size: rows, sorting, statistics and editing",
+            Doc::Charts => "Charts of a layer's fields, picked by what they show",
+            Doc::Report => "A report of a layer's features: fields, groups, statistics and pictures",
+            Doc::Presentation => "Pages to present: maps, layouts and text",
+            Doc::Notebook => "Text and command cells, run in place",
+        }
+    }
+
+    /// The side pane that shows the same document.
+    fn pane(self) -> Option<RightPane> {
+        match self {
+            Doc::Table => None,
+            Doc::Charts => Some(RightPane::Charts),
+            Doc::Report => Some(RightPane::Report),
+            Doc::Presentation => Some(RightPane::Presentation),
+            Doc::Notebook => Some(RightPane::Notebook),
+        }
+    }
+}
+
+/// The document tabs open, the one shown (else a map, layout or model is), and the map and layout
+/// in view when it was shown: another one coming into view (a tab, a command, the Browser) shows
+/// it instead.
+#[derive(Default)]
+pub struct Docs {
+    pub open: Vec<Doc>,
+    pub active: Option<Doc>,
+    seen: (usize, Option<usize>),
+}
+
+/// Whether `doc` is the document shown in the map's place.
+pub fn shows(app: &RustGisApp, doc: Doc) -> bool {
+    app.chrome.is_none() && app.ui.doc_tabs.active == Some(doc)
+}
+
+fn view_key(app: &RustGisApp) -> (usize, Option<usize>) {
+    (app.session.project.active_map, app.session.active_layout)
+}
+
+/// Opens `doc` as a tab (after the others, if it isn't one yet) and shows it; its side pane, if
+/// open, closes, so it is shown once.
+pub fn open(app: &mut RustGisApp, doc: Doc) {
+    if let Some(p) = doc.pane() {
+        app.ui.close_right(p);
+    }
+    if doc == Doc::Table && app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
+        // The active layer's table, if there is one; else the tab says how to open one.
+        let _ = app.run("table.open", Value::Null);
+    }
+    let d = &mut app.ui.doc_tabs;
+    if !d.open.contains(&doc) {
+        d.open.push(doc);
+    }
+    d.active = Some(doc);
+    app.mb.active = false;
+    app.ui.doc_tabs.seen = view_key(app);
+}
+
+/// Closes `doc`'s tab; the map or layout comes back into view if it was shown.
+pub fn close(app: &mut RustGisApp, doc: Doc) {
+    let d = &mut app.ui.doc_tabs;
+    d.open.retain(|x| *x != doc);
+    if d.active == Some(doc) {
+        d.active = None;
+    }
+}
+
+/// Hides the document shown when something else came into view: another map or layout, the
+/// model, or its own side pane opened.
+pub fn follow(app: &mut RustGisApp) {
+    let Some(doc) = app.ui.doc_tabs.active else { return };
+    let pane_open = doc.pane().is_some_and(|p| app.ui.right_open.contains(&p));
+    if app.mb.shown() || view_key(app) != app.ui.doc_tabs.seen || pane_open {
+        app.ui.doc_tabs.active = None;
+    }
+    if pane_open {
+        app.ui.doc_tabs.open.retain(|x| *x != doc);
+    }
+}
+
+/// Stops showing a document: a map or layout tab was clicked.
+pub fn leave(app: &mut RustGisApp) {
+    app.ui.doc_tabs.active = None;
+}
+
+/// The document shown, full size in the map's place.
+pub fn show(app: &mut RustGisApp, ui: &mut Ui, doc: Doc) {
+    let t = Tokens::get(ui.ctx());
+    match doc {
+        Doc::Table => {
+            if app.session.table_layer.is_none() && app.session.table_standalone.is_none() {
+                egui::Frame::NONE.inner_margin(egui::Margin::same(24)).show(ui, |ui| {
+                    ui.label(egui::RichText::new(tl!("No table is open.")).size(15.0));
+                    ui.label(egui::RichText::new(tl!("Select a layer in the Layers pane, then open its table.")).color(t.text_dim));
+                    if ui.button(tl!("Open the Active Layer's Table")).clicked() {
+                        let _ = app.run("table.open", Value::Null);
+                    }
+                });
+            } else {
+                crate::table::show_in_tab(app, ui);
+            }
+        }
+        _ => {
+            egui::Frame::NONE.fill(t.pane).show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                egui::ScrollArea::vertical().id_salt(("doctab_scroll", doc.title())).auto_shrink([false, false]).show(ui, |ui| {
+                    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+                        // As wide as reads well on a large screen; the Notebook and Presentation take it all.
+                        if !matches!(doc, Doc::Notebook | Doc::Presentation) {
+                            ui.set_max_width(ui.available_width().min(980.0));
+                        }
+                        match doc {
+                            Doc::Charts => crate::chartpane::pane(app, ui),
+                            Doc::Report => crate::reportpane::report(app, ui, &t),
+                            Doc::Presentation => crate::docpanes::presentation(app, ui, &t),
+                            Doc::Notebook => crate::docpanes::notebook(app, ui, &t),
+                            Doc::Table => {}
+                        }
+                    });
+                });
+            });
+        }
+    }
+}
+
+/// The New Document menu: the documents a tab can show.
+pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    if ui.button(tl!("New Map")).clicked() {
+        let _ = app.run("map.new", Value::Null);
+        ui.close();
+    }
+    if ui.button(tl!("New Layout")).clicked() {
+        let _ = app.run("layout.new", json!({}));
+        ui.close();
+    }
+    ui.separator();
+    for doc in Doc::ALL {
+        if ui.button(tl!(doc.title())).on_hover_text(tl!(doc.tip())).clicked() {
+            open(app, doc);
+            ui.close();
+        }
+    }
+}
+
+/// The project's setting key for the document tabs.
+const KEY: &str = "khgis.documentTabs";
+
+/// Keeps the tabs open with the project (when saved).
+pub fn keep_in_project(app: &mut RustGisApp) {
+    let v = json!({"open": app.ui.doc_tabs.open});
+    let settings = &mut app.session.project.tool_settings;
+    if app.ui.doc_tabs.open.is_empty() {
+        settings.remove(KEY);
+    } else if settings.get(KEY) != Some(&v) {
+        settings.insert(KEY.to_string(), v);
+    }
+}
+
+/// The tabs the project now open had; none shown until clicked.
+pub fn follow_project(app: &mut RustGisApp) {
+    let open = app.session.project.tool_settings.get(KEY).and_then(|v| serde_json::from_value::<Vec<Doc>>(v["open"].clone()).ok());
+    app.ui.doc_tabs = Docs { open: open.unwrap_or_default(), ..Docs::default() };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_document_has_a_title_and_a_tip() {
+        for d in Doc::ALL {
+            assert!(!d.title().is_empty() && !d.tip().is_empty());
+        }
+        let v = serde_json::to_value(Doc::ALL).unwrap_or_default();
+        let back: Vec<Doc> = serde_json::from_value(v).unwrap_or_default();
+        assert_eq!(back, Doc::ALL.to_vec());
+    }
+}

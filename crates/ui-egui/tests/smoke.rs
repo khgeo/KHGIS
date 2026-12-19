@@ -1567,7 +1567,7 @@ fn map_and_layout_tabs_wider_than_the_window_scroll_with_arrow_buttons() {
     assert!(view_tab_in_sight(&h, "Tab Layout 3"));
     assert_eq!(active_view(&h), "World");
     // The New Map button stays in the window, past the last tab.
-    let new_map = view_tab(&h, "New Map");
+    let new_map = view_tab(&h, "New Tab");
     assert!(new_map.right() <= 900.0, "New Map at {new_map:?}");
     assert!(new_map.left() >= view_tab(&h, "Tab Layout 3").right(), "New Map at {new_map:?}");
 }
@@ -1681,7 +1681,7 @@ fn view_tabs_lose_their_arrows_when_they_fit_and_the_wheel_moves_them_freely() {
 
 /// The row of the view tabs: the strip's New Map button, the narrow "+" (the ribbon has its own).
 fn strip_row(h: &egui_kittest::Harness<'_, RustGisApp>) -> f32 {
-    h.query_all_by_label("New Map").map(|n| n.rect()).find(|r| r.width() < 30.0).expect("the strip's New Map").center().y
+    h.query_all_by_label("New Tab").map(|n| n.rect()).find(|r| r.width() < 30.0).expect("the strip's New Tab").center().y
 }
 
 /// The view tab named `name` on the strip (the Browser can list the same name), while the tabs fit.

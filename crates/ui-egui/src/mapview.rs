@@ -955,6 +955,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     app.map.follow_project(app.session.opened);
     let t = Tokens::get(ui.ctx());
     crate::modelbuilder::follow_view(app);
+    crate::doctabs::follow(app);
     // A shell with its own interface (the touch interface) switches views itself.
     if app.chrome.is_none() {
         view_tabs(app, ui, &t);
@@ -964,6 +965,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     crate::vertexedit::say_unplaced(app);
     if app.mb.shown() {
         crate::modelbuilder::show(app, ui);
+        return;
+    }
+    if let Some(doc) = app.ui.doc_tabs.active.filter(|_| app.chrome.is_none()) {
+        crate::doctabs::show(app, ui, doc);
         return;
     }
     if app.session.active_layout.is_some() {
@@ -5422,11 +5427,20 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let room = (r.width() - 6.0 - 4.0 - NEW_TAB_W - 4.0 - views_w - 8.0).max(60.0);
     let p = &app.session.project;
     let model = model_tab_name(app);
-    let in_view = if app.mb.shown() { (2, 0) } else { app.session.active_layout.map_or((0, p.active_map), |i| (1, i)) };
+    let shown_doc = app.ui.doc_tabs.active.and_then(|d| app.ui.doc_tabs.open.iter().position(|x| *x == d));
+    let in_view = if app.mb.shown() {
+        (2, 0)
+    } else if let Some(i) = shown_doc {
+        (3, i)
+    } else {
+        app.session.active_layout.map_or((0, p.active_map), |i| (1, i))
+    };
     // Where the tab in view starts in the row, and how wide it is: it moves when a tab before it
     // changes width, even when the row's total width doesn't (two names swapped across it).
     let tabs = p.maps.iter().enumerate().map(|(i, m)| ((0, i), &m.name));
     let tabs = tabs.chain(p.layouts.iter().enumerate().map(|(i, l)| ((1, i), &l.name))).chain(model.iter().map(|n| ((2, 0), n)));
+    let doc_names: Vec<String> = app.ui.doc_tabs.open.iter().map(|d| tl!(d.title()).to_string()).collect();
+    let tabs = tabs.chain(doc_names.iter().enumerate().map(|(i, n)| ((3, i), n)));
     let (mut start, mut span) = (0.0, (0.0, 0.0));
     for (tab, n) in tabs {
         let w = view_tab_w(ui, n) + 2.0;
@@ -5453,14 +5467,13 @@ fn view_tabs(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let x = tabs_ui.min_rect().max.x + 2.0;
     let pr = Rect::from_min_size(pos2(x + 2.0, r.min.y + 6.0), vec2(NEW_TAB_W, 20.0));
     let resp = ui.interact(pr, egui::Id::unique("maptab_new"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("New Map")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tl!("New Tab")));
     if resp.hovered() {
         ui.painter().rect_filled(pr, CornerRadius::same(4), t.hover);
     }
     ui.painter().text(pr.center(), Align2::CENTER_CENTER, "+", regular(15.0), t.text_dim);
-    if resp.on_hover_text(tl!("New Map")).clicked() {
-        let _ = app.run("map.new", Value::Null);
-    }
+    let resp = resp.on_hover_text(tl!("New map, layout or document tab"));
+    egui::Popup::menu(&resp).show(|ui| crate::doctabs::new_menu(app, ui));
     // At the strip's right end: two to four maps at once.
     let vr = Rect::from_min_size(pos2(r.max.x - views_w - 6.0, r.min.y + 4.0), vec2(views_w, 22.0));
     map_views_button(app, ui, t, vr);
@@ -5502,7 +5515,8 @@ fn map_views_button(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, vr: Rect) {
 /// while `follow` says so. The map or layout whose close button was clicked, to confirm.
 fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> Option<Deletion> {
     let names: Vec<String> = app.session.project.maps.iter().map(|m| m.name.clone()).collect();
-    let active = if app.session.active_layout.is_some() || app.mb.shown() { usize::MAX } else { app.session.project.active_map };
+    let doc = app.ui.doc_tabs.active.is_some();
+    let active = if app.session.active_layout.is_some() || app.mb.shown() || doc { usize::MAX } else { app.session.project.active_map };
     // A tab's close button asks to delete its map or layout.
     let mut close: Option<Deletion> = None;
     let mut map_tabs = Vec::with_capacity(names.len());
@@ -5544,6 +5558,7 @@ fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> 
         }
         if resp.clicked() && !is {
             app.mb.active = false;
+            crate::doctabs::leave(app);
             let _ = app.run("layout.close", Value::Null);
             let _ = app.run("map.activate", json!({"name": n}));
             app.map.popup = None;
@@ -5563,7 +5578,7 @@ fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> 
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, n));
         let dragging = drag_tab(ui, &resp, true, n);
         layout_tabs.push(tr);
-        let is = app.session.active_layout == Some(i) && !app.mb.shown();
+        let is = app.session.active_layout == Some(i) && !app.mb.shown() && !doc;
         if is && follow {
             crate::ribbon::scroll_tab_into_view(ui, tr);
         }
@@ -5597,6 +5612,7 @@ fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> 
         }
         if resp.clicked() && !is {
             app.mb.active = false;
+            crate::doctabs::leave(app);
             let _ = app.run("layout.activate", json!({"name": n}));
             app.ui.tab = "Publish".into();
         }
@@ -5643,6 +5659,46 @@ fn view_tab_row(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, follow: bool) -> 
         }
         if resp.clicked() && !is {
             let _ = app.run("ui.modelBuilder", Value::Null);
+        }
+    }
+    // Documents (the table, charts, report, presentation, notebook), last.
+    for d in app.ui.doc_tabs.open.clone() {
+        let n = tl!(d.title()).to_string();
+        let tr = next_view_tab(ui, view_tab_w(ui, &n));
+        let resp = ui.interact(tr, egui::Id::unique(("doctab", d.title())), Sense::click());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &n));
+        let is = crate::doctabs::shows(app, d);
+        if is && follow {
+            crate::ribbon::scroll_tab_into_view(ui, tr);
+        }
+        if is {
+            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.ribbon);
+            ui.painter().rect_filled(
+                Rect::from_min_max(tr.min, pos2(tr.max.x, tr.min.y + 2.0)),
+                CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 },
+                t.accent,
+            );
+        } else if resp.contains_pointer() {
+            ui.painter().rect_filled(tr, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, t.hover);
+        }
+        icons::paint(
+            ui.painter(),
+            Rect::from_center_size(pos2(tr.min.x + 15.0, tr.center().y), vec2(15.0, 15.0)),
+            d.icon(),
+            t.icon,
+            t.accent,
+        );
+        ui.painter().text(
+            pos2(tr.min.x + 28.0, tr.center().y),
+            Align2::LEFT_CENTER,
+            &n,
+            if is { semibold(12.0) } else { regular(12.0) },
+            if is { t.text } else { t.text_dim },
+        );
+        if tab_close(ui, t, tr, egui::Id::unique(("doctab_close", d.title())), is, true, tl!("Close")) {
+            crate::doctabs::close(app, d);
+        } else if resp.on_hover_text(tl!(d.tip())).clicked() && !is {
+            crate::doctabs::open(app, d);
         }
     }
     let layout = egui::DragAndDrop::payload::<DraggedTab>(ui.ctx()).is_some_and(|d| d.layout);

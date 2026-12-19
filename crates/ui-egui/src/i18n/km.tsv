@@ -4804,3 +4804,14 @@ Replaces the camera, titles, pins and routes; your pictures, videos and sounds s
 Make the video	បង្កើតវីដេអូ
 Made: {s} seconds, {k} camera keyframes, {p} pins, {r} routes. It plays now; edit anything on the timeline.	បានបង្កើត៖ {s} វិនាទី ស៊ុមគន្លឹះកាមេរ៉ា {k} ម្ជុល {p} ផ្លូវ {r}។ វាកំពុងចាក់ កែអ្វីក៏បានលើបន្ទាត់ពេលវេលា។
 frame {n} of {all}	ស៊ុម {n} នៃ {all}
+New Map	ផែនទីថ្មី
+New Tab	ផ្ទាំងថ្មី
+New map, layout or document tab	ផ្ទាំងផែនទី ប្លង់ ឬឯកសារថ្មី
+No table is open.	មិនមានតារាងបើកទេ។
+Select a layer in the Layers pane, then open its table.	ជ្រើសស្រទាប់មួយក្នុងផ្ទាំងស្រទាប់ រួចបើកតារាងរបស់វា។
+Open the Active Layer's Table	បើកតារាងនៃស្រទាប់សកម្ម
+The active layer's attribute table, full size: rows, sorting, statistics and editing	តារាងលក្ខណៈនៃស្រទាប់សកម្ម ទំហំពេញ៖ ជួរ ការតម្រៀប ស្ថិតិ និងការកែសម្រួល
+Charts of a layer's fields, picked by what they show	គំនូសតាងនៃវាលរបស់ស្រទាប់ ជ្រើសតាមអ្វីដែលវាបង្ហាញ
+A report of a layer's features: fields, groups, statistics and pictures	របាយការណ៍នៃធាតុរបស់ស្រទាប់៖ វាល ក្រុម ស្ថិតិ និងរូបភាព
+Pages to present: maps, layouts and text	ទំព័រសម្រាប់បង្ហាញ៖ ផែនទី ប្លង់ និងអត្ថបទ
+Text and command cells, run in place	ក្រឡាអត្ថបទ និងពាក្យបញ្ជា ដំណើរការនៅនឹងកន្លែង

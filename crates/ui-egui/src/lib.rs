@@ -45,6 +45,7 @@ mod dialogs;
 #[cfg(not(target_arch = "wasm32"))]
 mod diskwatch;
 mod docpanes;
+mod doctabs;
 mod earthaccessui;
 mod editpanes;
 mod embeddingsui;
@@ -1206,6 +1207,8 @@ pub struct UiState {
     pub right: Option<RightPane>,
     /// The right panes open as tabs, in the order they were opened (#303).
     pub right_open: Vec<RightPane>,
+    /// Documents open as view tabs beside the maps and layouts ([`doctabs`]).
+    pub doc_tabs: doctabs::Docs,
     /// The Diagnostics pane's filter (it also picks what **Copy diagnostics** copies).
     pub diagnostic_filter: rustgis_engine::data::diagnostics::Filter,
     diagnostic_snapshot: Option<(u64, Vec<rustgis_engine::data::diagnostics::Record>)>,
@@ -1578,6 +1581,7 @@ impl Default for UiState {
     /// Starts on Home with no pending picker or download, keeping transient imports out of saved state.
     fn default() -> Self {
         UiState {
+            doc_tabs: doctabs::Docs::default(),
             tab: "Home".into(),
             backstage: false,
             backstage_page: "open",
@@ -4091,6 +4095,7 @@ impl RustGisApp {
         rslab::follow_project(self);
         self.ui.siteplan = siteplan::State::default();
         geelulc::follow_project(self);
+        doctabs::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4150,6 +4155,7 @@ impl RustGisApp {
         if matches!(id, "project.save" | "project.saveAs" | "project.package" | "project.saveTemplate" | "ui.save" | "ui.saveAs") {
             rslab::keep_in_project(self);
             geelulc::keep_in_project(self);
+            doctabs::keep_in_project(self);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);
