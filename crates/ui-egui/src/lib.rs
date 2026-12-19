@@ -40,10 +40,10 @@ mod copernicusui;
 mod crspicker;
 mod cswui;
 mod cubesui;
-#[cfg(not(target_arch = "wasm32"))]
 mod dashboard;
 mod diagnosticlog;
 mod dialogs;
+#[cfg(not(target_arch = "wasm32"))]
 mod diskwatch;
 mod docpanes;
 mod doctabs;
