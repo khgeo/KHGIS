@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(Stat::Sum.of(&mut [], 0), None);
         assert_eq!(Stat::Count.of(&mut [], 0), Some(0.0));
         assert_eq!(nice(1234567.0), "1,234,567");
-        assert_eq!(nice(2.71828), "2.72");
+        assert_eq!(nice(4.256), "4.26");
         let c = Card { field: "POP".into(), group: "REGION".into(), stat: Stat::Sum, ..Card::new(Kind::Bar, "Cities") };
         let back: Card = serde_json::from_value(serde_json::to_value(&c).unwrap_or_default()).unwrap_or_else(|_| Card::new(Kind::Text, ""));
         assert_eq!(back, c);
