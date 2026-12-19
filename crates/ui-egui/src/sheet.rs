@@ -945,12 +945,133 @@ fn map_refs(formula: &str, other_sheets: bool, f: &dyn Fn(Pos, bool, bool) -> Op
 // ---------------------------------------------------------------------------------------------
 // The workbook.
 
-/// A sheet: its name, the cells that hold something, and the columns given a width.
+/// How a cell looks: bold or italic text, its colours, and how its number is written.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Fmt {
+    pub bold: bool,
+    pub italic: bool,
+    pub fg: Option<[u8; 3]>,
+    pub bg: Option<[u8; 3]>,
+    /// Decimal places shown (the number itself is kept whole).
+    pub dp: Option<u8>,
+    pub thousands: bool,
+    pub percent: bool,
+}
+
+impl Fmt {
+    pub fn is_plain(&self) -> bool {
+        *self == Fmt::default()
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let hex = |c: [u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+        let mut m = serde_json::Map::new();
+        if self.bold {
+            m.insert("b".into(), true.into());
+        }
+        if self.italic {
+            m.insert("i".into(), true.into());
+        }
+        if let Some(c) = self.fg {
+            m.insert("fg".into(), hex(c).into());
+        }
+        if let Some(c) = self.bg {
+            m.insert("bg".into(), hex(c).into());
+        }
+        if let Some(d) = self.dp {
+            m.insert("dp".into(), d.into());
+        }
+        if self.thousands {
+            m.insert("th".into(), true.into());
+        }
+        if self.percent {
+            m.insert("pct".into(), true.into());
+        }
+        serde_json::Value::Object(m)
+    }
+
+    fn from_json(v: &serde_json::Value) -> Fmt {
+        let flag = |k: &str| v.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        let color = |k: &str| {
+            let s = v.get(k)?.as_str()?.strip_prefix('#')?;
+            let n = u32::from_str_radix(s, 16).ok().filter(|_| s.len() == 6)?;
+            Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+        };
+        Fmt {
+            bold: flag("b"),
+            italic: flag("i"),
+            fg: color("fg"),
+            bg: color("bg"),
+            dp: v.get("dp").and_then(serde_json::Value::as_u64).map(|d| d.min(10) as u8),
+            thousands: flag("th"),
+            percent: flag("pct"),
+        }
+    }
+}
+
+/// A value as a cell with format `f` shows it.
+pub fn shown(v: &V, f: Option<&Fmt>) -> String {
+    let (V::Num(n), Some(f)) = (v, f) else { return v.show() };
+    if !n.is_finite() {
+        return v.show();
+    }
+    let n = if f.percent { n * 100.0 } else { *n };
+    let mut s = match f.dp {
+        Some(d) => format!("{n:.*}", usize::from(d)),
+        None => show_num(n),
+    };
+    if f.thousands && !s.contains('e') {
+        let (sign, rest) = s.strip_prefix('-').map_or(("", s.as_str()), |r| ("-", r));
+        let (whole, frac) = rest.split_once('.').map_or((rest, None), |(w, f)| (w, Some(f)));
+        let mut g = String::new();
+        for (i, ch) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i) % 3 == 0 {
+                g.push(',');
+            }
+            g.push(ch);
+        }
+        s = match frac {
+            Some(f) => format!("{sign}{g}.{f}"),
+            None => format!("{sign}{g}"),
+        };
+    }
+    if f.percent {
+        s.push('%');
+    }
+    s
+}
+
+/// The layer or standalone table a sheet was loaded from: it can be loaded again, and its
+/// changed cells written back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Link {
+    pub table: bool,
+    pub name: String,
+}
+
+/// A sheet: its name, the cells that hold something, how they look, and the columns given a
+/// width; for a sheet loaded from a layer, the layer and which of its rows each sheet row holds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sheet {
     pub name: String,
     pub cells: HashMap<Pos, String>,
     pub widths: BTreeMap<u32, f32>,
+    pub fmt: HashMap<Pos, Fmt>,
+    pub link: Option<Link>,
+    /// Sheet row → the linked layer's row it holds.
+    pub ids: BTreeMap<u32, u64>,
+}
+
+/// Where index `i` goes when `n` rows or columns are inserted at `at` (`n` < 0: removed from
+/// `at` on): none if it was removed.
+fn moved_index(i: u32, at: u32, n: i64) -> Option<u32> {
+    if i < at {
+        Some(i)
+    } else if n < 0 && i64::from(i) < i64::from(at) - n {
+        None
+    } else {
+        u32::try_from(i64::from(i) + n).ok()
+    }
 }
 
 impl Sheet {
@@ -1164,17 +1285,20 @@ impl Book {
     /// formulas' references after it; `n` < 0 removes them.
     pub fn insert(&mut self, columns: bool, at: u32, n: i64) {
         self.edit_sheet(|sh| {
+            let place = |p: Pos| {
+                let (i, keep) = if columns { (p.0, p.1) } else { (p.1, p.0) };
+                moved_index(i, at, n).map(|m| if columns { (m, keep) } else { (keep, m) })
+            };
+            let fmt = std::mem::take(&mut sh.fmt);
+            sh.fmt = fmt.into_iter().filter_map(|(p, f)| place(p).map(|p| (p, f))).collect();
+            if !columns {
+                let ids = std::mem::take(&mut sh.ids);
+                sh.ids = ids.into_iter().filter_map(|(r, id)| moved_index(r, at, n).map(|r| (r, id))).collect();
+            }
             let cells = std::mem::take(&mut sh.cells);
             for (p, v) in cells {
                 let (i, keep) = if columns { (p.0, p.1) } else { (p.1, p.0) };
-                let moved = if i < at {
-                    Some(i)
-                } else if n < 0 && i64::from(i) < i64::from(at) - n {
-                    None
-                } else {
-                    u32::try_from(i64::from(i) + n).ok()
-                };
-                let Some(m) = moved else { continue };
+                let Some(m) = moved_index(i, at, n) else { continue };
                 let v = match v.strip_prefix('=') {
                     Some(f) => format!("={}", shift_refs(f, columns, at, n)),
                     None => v,
@@ -1215,15 +1339,91 @@ impl Book {
         });
         self.edit_sheet(|sh| {
             let mut moved: Vec<(Pos, String)> = Vec::new();
+            let mut fmts: Vec<(Pos, Fmt)> = Vec::new();
+            let mut ids: Vec<(u32, u64)> = Vec::new();
             for (to, (from, _)) in order.iter().enumerate() {
                 let to = rows.0 + to as u32;
-                let row: Vec<(u32, String)> = sh.cells.iter().filter(|(p, _)| p.1 == *from).map(|(p, v)| (p.0, v.clone())).collect();
-                for (c, v) in row {
-                    moved.push(((c, to), v));
+                // A formula moved with its row reads the cells it read relative to the row.
+                let dr = i64::from(to) - i64::from(*from);
+                for (p, v) in sh.cells.iter().filter(|(p, _)| p.1 == *from) {
+                    let v = match v.strip_prefix('=') {
+                        Some(f) if dr != 0 => format!("={}", move_refs(f, 0, dr)),
+                        _ => v.clone(),
+                    };
+                    moved.push(((p.0, to), v));
+                }
+                fmts.extend(sh.fmt.iter().filter(|(p, _)| p.1 == *from).map(|(p, f)| ((p.0, to), f.clone())));
+                if let Some(id) = sh.ids.get(from) {
+                    ids.push((to, *id));
                 }
             }
-            sh.cells.retain(|p, _| p.1 < rows.0 || p.1 > rows.1);
+            let outside = |p: &Pos| p.1 < rows.0 || p.1 > rows.1;
+            sh.cells.retain(|p, _| outside(p));
+            sh.fmt.retain(|p, _| outside(p));
+            sh.ids.retain(|r, _| *r < rows.0 || *r > rows.1);
             sh.cells.extend(moved);
+            sh.fmt.extend(fmts);
+            sh.ids.extend(ids);
+        });
+    }
+
+    /// Fills `to` from the cells `lo` to `hi` above it (`down`) or left of it: numbers that step
+    /// evenly go on stepping, text ending in a number counts on, formulas move as copied, the
+    /// rest repeats. `to` is the far corner of the area filled, past `hi`.
+    pub fn fill(&mut self, lo: Pos, hi: Pos, to: Pos, down: bool) {
+        let mut cells = Vec::new();
+        let lines: Vec<u32> = if down { (lo.0..=hi.0).collect() } else { (lo.1..=hi.1).collect() };
+        let (first, last, end) = if down { (lo.1, hi.1, to.1) } else { (lo.0, hi.0, to.0) };
+        for line in lines {
+            let at = |k: u32| if down { (line, k) } else { (k, line) };
+            let src: Vec<String> = (first..=last).map(|k| self.raw(at(k)).to_string()).collect();
+            let n = src.len().max(1);
+            let nums: Option<Vec<f64>> = src
+                .iter()
+                .map(|r| match literal(r) {
+                    V::Num(x) if !r.starts_with('=') => Some(x),
+                    _ => None,
+                })
+                .collect();
+            let step = nums.as_ref().filter(|v| v.len() >= 2).and_then(|v| Some((v.last()? - v.first()?) / (v.len() - 1) as f64));
+            let base = nums.as_ref().and_then(|v| v.last().copied());
+            for (j, k) in (last + 1..=end).enumerate() {
+                let i = j % n;
+                let raw = src.get(i).cloned().unwrap_or_default();
+                let v = if let (Some(base), Some(step)) = (base, step) {
+                    show_num(base + step * (j + 1) as f64)
+                } else if let Some(f) = raw.strip_prefix('=') {
+                    let d = i64::from(k) - i64::from(first + i as u32);
+                    format!("={}", if down { move_refs(f, 0, d) } else { move_refs(f, d, 0) })
+                } else if src.len() == 1
+                    && let Some((head, num)) = trailing_number(&raw)
+                {
+                    format!("{head}{}", num.saturating_add(j as u64 + 1))
+                } else {
+                    raw
+                };
+                cells.push((at(k), v));
+            }
+        }
+        self.set(cells);
+    }
+
+    /// Sets the format of the cells `lo` to `hi` of the sheet shown with `f`, as one change.
+    /// A whole sheet at most (2 million cells).
+    pub fn format(&mut self, lo: Pos, hi: Pos, f: impl Fn(&mut Fmt)) {
+        if u64::from(hi.0 - lo.0 + 1) * u64::from(hi.1 - lo.1 + 1) > 2_000_000 {
+            return;
+        }
+        self.edit_sheet(|sh| {
+            for r in lo.1..=hi.1 {
+                for c in lo.0..=hi.0 {
+                    let mut x = sh.fmt.remove(&(c, r)).unwrap_or_default();
+                    f(&mut x);
+                    if !x.is_plain() {
+                        sh.fmt.insert((c, r), x);
+                    }
+                }
+            }
         });
     }
 
@@ -1256,7 +1456,18 @@ impl Book {
                     cells.into_iter().map(|(p, v)| (cell_name(*p), serde_json::Value::String(v.clone()))).collect();
                 let widths: serde_json::Map<String, serde_json::Value> =
                     s.widths.iter().map(|(c, w)| (col_name(*c), serde_json::json!(w))).collect();
-                serde_json::json!({"name": s.name, "cells": cells, "widths": widths})
+                let mut fmt: Vec<(&Pos, &Fmt)> = s.fmt.iter().collect();
+                fmt.sort_by_key(|(p, _)| (p.1, p.0));
+                let fmt: serde_json::Map<String, serde_json::Value> = fmt.into_iter().map(|(p, f)| (cell_name(*p), f.to_json())).collect();
+                let mut v = serde_json::json!({"name": s.name, "cells": cells, "widths": widths});
+                if !fmt.is_empty() {
+                    v["formats"] = serde_json::Value::Object(fmt);
+                }
+                if let Some(l) = &s.link {
+                    v["link"] = serde_json::json!({"table": l.table, "name": l.name});
+                    v["rows"] = serde_json::json!(s.ids.iter().map(|(r, id)| [u64::from(*r), *id]).collect::<Vec<_>>());
+                }
+                v
             })
             .collect();
         serde_json::json!({"sheets": sheets, "active": self.active})
@@ -1277,6 +1488,26 @@ impl Book {
                     sh.widths.insert(p.0, w as f32);
                 }
             }
+            for (k, f) in s.get("formats").and_then(|c| c.as_object()).into_iter().flatten() {
+                if let Some((p, _, _)) = parse_ref(k) {
+                    let f = Fmt::from_json(f);
+                    if !f.is_plain() {
+                        sh.fmt.insert(p, f);
+                    }
+                }
+            }
+            if let Some(l) = s.get("link") {
+                let name = l.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_string();
+                sh.link = Some(Link { table: l.get("table").and_then(serde_json::Value::as_bool).unwrap_or(false), name });
+                for pair in s.get("rows").and_then(|r| r.as_array()).into_iter().flatten() {
+                    if let (Some(r), Some(id)) =
+                        (pair.get(0).and_then(serde_json::Value::as_u64), pair.get(1).and_then(serde_json::Value::as_u64))
+                        && let Ok(r) = u32::try_from(r)
+                    {
+                        sh.ids.insert(r, id);
+                    }
+                }
+            }
             sheets.push(sh);
         }
         if sheets.is_empty() {
@@ -1285,6 +1516,16 @@ impl Book {
         let active = v.get("active").and_then(|a| a.as_u64()).unwrap_or(0) as usize;
         Some(Book { active: active.min(sheets.len() - 1), sheets, ..Book::default() })
     }
+}
+
+/// Text ending in a whole number, as its head and the number ("Plot 9" → ("Plot ", 9)).
+fn trailing_number(s: &str) -> Option<(&str, u64)> {
+    let digits = s.len() - s.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    if digits == 0 || digits == s.len() || digits > 18 {
+        return None;
+    }
+    let (head, num) = s.split_at(s.len() - digits);
+    Some((head, num.parse().ok()?))
 }
 
 /// Rows of text from CSV (`sep` ','), or tab-separated text (`sep` '\t'), quotes understood.
@@ -1448,9 +1689,37 @@ mod tests {
     }
 
     #[test]
+    fn formats_fill_and_links() {
+        let f = Fmt { dp: Some(2), thousands: true, ..Fmt::default() };
+        assert_eq!(shown(&V::Num(1234567.891), Some(&f)), "1,234,567.89");
+        assert_eq!(shown(&V::Num(-1234.0), Some(&Fmt { thousands: true, ..Fmt::default() })), "-1,234");
+        assert_eq!(shown(&V::Num(0.256), Some(&Fmt { percent: true, dp: Some(1), ..Fmt::default() })), "25.6%");
+        let mut b = book(&[("A1", "2"), ("A2", "4"), ("B1", "Plot 9"), ("C1", "=A1*10")]);
+        b.fill((0, 0), (0, 1), (0, 4), true);
+        assert_eq!(b.raw((0, 4)), "10");
+        b.fill((1, 0), (2, 0), (2, 2), true);
+        assert_eq!(b.raw((1, 2)), "Plot 11");
+        assert_eq!(b.raw((2, 2)), "=A3*10");
+        assert_eq!(val(&mut b, "C3"), "60");
+        b.format((0, 0), (1, 1), |f| f.bold = true);
+        b.sheets[0].link = Some(Link { table: false, name: "Roads".into() });
+        b.sheets[0].ids.insert(1, 0);
+        b.sheets[0].ids.insert(2, 1);
+        b.sort((1, 2), 0, true);
+        assert_eq!(b.sheets[0].ids.get(&1), Some(&1));
+        b.insert(false, 0, 1);
+        assert_eq!(b.sheets[0].ids.get(&2), Some(&1));
+        assert!(b.sheets[0].fmt.get(&(0, 1)).is_some_and(|f| f.bold));
+        let back = Book::from_json(&b.to_json()).unwrap_or_default();
+        assert_eq!(back.sheets, b.sheets);
+    }
+
+    #[test]
     fn sorting_and_keeping() {
         let mut b = book(&[("A1", "name"), ("A2", "b"), ("A3", "a"), ("B2", "2"), ("B3", "1"), ("A4", "c"), ("B4", "10")]);
+        b.set(vec![((2, 1), "=B2*2".into())]);
         b.sort((1, 3), 1, true);
+        assert_eq!(b.raw((2, 2)), "=B3*2", "a formula moved with its row reads its row");
         assert_eq!(b.raw((0, 1)), "c");
         assert_eq!(b.raw((0, 3)), "a");
         b.sheets[0].widths.insert(1, 140.0);

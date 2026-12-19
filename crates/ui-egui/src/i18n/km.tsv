@@ -4840,3 +4840,20 @@ New Sheet	សន្លឹកថ្មី
 Count {n}	ចំនួន {n}
 Sum {n}	ផលបូក {n}
 Average {n}	មធ្យម {n}
+No colour	គ្មានពណ៌
+Italic	ទ្រេត
+Text Colour	ពណ៌អក្សរ
+Fill ▾	ពណ៌ផ្ទៃ ▾
+Fill Colour	ពណ៌ផ្ទៃ
+Fewer Decimals	ខ្ទង់ទសភាគតិចជាង
+More Decimals	ខ្ទង់ទសភាគច្រើនជាង
+Thousands Separator	សញ្ញាបំបែកខ្ទង់ពាន់
+Clear Format	សម្អាតទម្រង់
+{name} is no longer in the project.	{name} លែងមានក្នុងគម្រោងហើយ។
+{n} cells with errors were not written.	ក្រឡាមានកំហុស {n} មិនត្រូវបានសរសេរទេ។
+No changed cells to write.	មិនមានក្រឡាដែលបានប្ដូរដើម្បីសរសេរទេ។
+{n} changed cells: more than one write takes (10,000).	ក្រឡាបានប្ដូរ {n}៖ លើសពីការសរសេរមួយដងអាចទទួល (10,000)។
+Wrote {n} cells to {name}	បានសរសេរ {n} ក្រឡាទៅ {name}
+Load {name}'s values again	ផ្ទុកតម្លៃរបស់ {name} ម្ដងទៀត
+Write the changed cells back to {name} (Undo takes them back)	សរសេរក្រឡាដែលបានប្ដូរត្រឡប់ទៅ {name} វិញ (មិនធ្វើវិញ អាចដកវាចេញ)
+Write to Layer	សរសេរទៅស្រទាប់

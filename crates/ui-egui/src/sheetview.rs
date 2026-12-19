@@ -8,7 +8,7 @@
 //! too, as tab-separated text), Ctrl+Z and Ctrl+Y, Ctrl+A.
 
 use egui::{Align2, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::RustGisApp;
 use crate::doctabs::{self, Doc};
@@ -63,6 +63,9 @@ pub struct State {
     /// A column's width being dragged: the column, its width and the pointer's x at the start.
     resize: Option<(u32, f32, f32)>,
     renaming: Option<(usize, String)>,
+    /// The fill handle being dragged, and the far corner and direction (down) it would fill.
+    fill_drag: bool,
+    fill_to: Option<(Pos, bool)>,
     /// The cells last copied: their text on the clipboard, what they held and where, so pasting
     /// them here keeps their formulas, moved as spreadsheets move them.
     clip: Option<(String, Vec<Vec<String>>, Pos)>,
@@ -280,6 +283,16 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button(tl!("Export CSV")).clicked() {
             export_csv(app);
         }
+        if let Some(link) = app.ui.sheet.book.sheet().link.clone() {
+            ui.separator();
+            if ui.button(tl!("Reload")).on_hover_text(crate::i18n::fmt("Load {name}'s values again", &[("name", &link.name)])).clicked() {
+                reload(app);
+            }
+            let tip = crate::i18n::fmt("Write the changed cells back to {name} (Undo takes them back)", &[("name", &link.name)]);
+            if ui.button(tl!("Write to Layer")).on_hover_text(tip).clicked() {
+                write_back(app);
+            }
+        }
         ui.separator();
         let st = &mut app.ui.sheet;
         let (lo, hi) = st.range();
@@ -312,6 +325,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
             auto_sum(st);
         }
+        format_bar(&mut app.ui.sheet, ui);
         ui.menu_button(tl!("Functions ▾"), |ui| {
             ui.set_max_height(320.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -330,6 +344,87 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
                 }
             });
         });
+    });
+}
+
+fn rgb(c: [u8; 3]) -> egui::Color32 {
+    egui::Color32::from_rgb(c[0], c[1], c[2])
+}
+
+/// Text colours, and the lighter fills.
+const INKS: [[u8; 3]; 8] =
+    [[0, 0, 0], [89, 89, 89], [192, 0, 0], [230, 115, 0], [0, 128, 0], [0, 112, 192], [112, 48, 160], [255, 255, 255]];
+const FILLS: [[u8; 3]; 8] =
+    [[255, 242, 204], [255, 230, 230], [226, 239, 218], [221, 235, 247], [237, 226, 246], [252, 228, 214], [242, 242, 242], [255, 255, 0]];
+
+/// A row of colour swatches; the one clicked, or None (no colour) for ✕.
+fn swatches(ui: &mut Ui, colors: &[[u8; 3]]) -> Option<Option<[u8; 3]>> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
+        if ui.small_button("✕").on_hover_text(tl!("No colour")).clicked() {
+            picked = Some(None);
+        }
+        for c in colors {
+            let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+            ui.painter().rect(r, 2.0, rgb(*c), Stroke::new(1.0, egui::Color32::GRAY), egui::StrokeKind::Inside);
+            if resp.clicked() {
+                picked = Some(Some(*c));
+            }
+        }
+    });
+    picked
+}
+
+/// The selection's look: bold, italic, colours, decimals, thousands and percent.
+fn format_bar(st: &mut State, ui: &mut Ui) {
+    let (lo, hi) = st.range();
+    let now = st.book.sheet().fmt.get(&st.cur).cloned().unwrap_or_default();
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        if ui.selectable_label(now.bold, egui::RichText::new("B").strong()).on_hover_text(tl!("Bold")).clicked() {
+            st.book.format(lo, hi, |f| f.bold = !now.bold);
+        }
+        if ui.selectable_label(now.italic, egui::RichText::new("I").italics()).on_hover_text(tl!("Italic")).clicked() {
+            st.book.format(lo, hi, |f| f.italic = !now.italic);
+        }
+        ui.menu_button(egui::RichText::new("A ▾").color(now.fg.map_or(ui.visuals().text_color(), rgb)), |ui| {
+            if let Some(c) = swatches(ui, &INKS) {
+                st.book.format(lo, hi, |f| f.fg = c);
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(tl!("Text Colour"));
+        ui.menu_button(tl!("Fill ▾"), |ui| {
+            if let Some(c) = swatches(ui, &FILLS) {
+                st.book.format(lo, hi, |f| f.bg = c);
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(tl!("Fill Colour"));
+        // Decimals from what the active cell shows now.
+        let shown_dp = || {
+            let v = st.book.sheet().fmt.get(&st.cur).and_then(|f| f.dp);
+            v.unwrap_or(0)
+        };
+        let dp = shown_dp();
+        if ui.button(".0−").on_hover_text(tl!("Fewer Decimals")).clicked() {
+            st.book.format(lo, hi, |f| f.dp = Some(dp.saturating_sub(1)));
+        }
+        if ui.button(".0+").on_hover_text(tl!("More Decimals")).clicked() {
+            st.book.format(lo, hi, |f| f.dp = Some((dp + 1).min(10)));
+        }
+        if ui.selectable_label(now.thousands, "1,000").on_hover_text(tl!("Thousands Separator")).clicked() {
+            st.book.format(lo, hi, |f| f.thousands = !now.thousands);
+        }
+        if ui.selectable_label(now.percent, "%").on_hover_text(tl!("Percent")).clicked() {
+            st.book.format(lo, hi, |f| f.percent = !now.percent);
+        }
+        if ui.button(tl!("Clear Format")).clicked() {
+            st.book.format(lo, hi, |f| *f = sheet::Fmt::default());
+        }
     });
 }
 
@@ -362,49 +457,83 @@ fn auto_sum(st: &mut State) {
 
 /// The layers of the map in view and the project's tables, each loading into a new sheet.
 fn load_menu(app: &mut RustGisApp, ui: &mut Ui) {
-    let layers: Vec<(u32, String)> =
-        app.session.map().layers.iter().filter(|l| !l.dataset.fields.is_empty()).map(|l| (l.id, l.name.clone())).collect();
-    let tables: Vec<(u32, String)> = app.session.project.tables.iter().map(|t| (t.id, t.dataset.name.clone())).collect();
+    let layers: Vec<String> = app.session.map().layers.iter().filter(|l| !l.dataset.fields.is_empty()).map(|l| l.name.clone()).collect();
+    let tables: Vec<String> = app.session.project.tables.iter().map(|t| t.dataset.name.clone()).collect();
     if layers.is_empty() && tables.is_empty() {
         ui.label(tl!("No layers with attributes."));
     }
-    for (id, name) in layers {
+    for name in layers {
         if ui.button(name.as_str()).clicked() {
-            let csv = app.session.map().layer(id).map(|l| rustgis_engine::data::io::to_csv(&l.dataset).map_err(|e| e.to_string()));
-            load(app, &name, csv);
+            load(app, sheet::Link { table: false, name });
             ui.close();
         }
     }
     if !tables.is_empty() {
         ui.separator();
     }
-    for (id, name) in tables {
+    for name in tables {
         if ui.button(name.as_str()).clicked() {
-            let csv = app.session.project.table(id).map(|t| rustgis_engine::data::io::to_csv(&t.dataset).map_err(|e| e.to_string()));
-            load(app, &name, csv);
+            load(app, sheet::Link { table: true, name });
             ui.close();
         }
     }
 }
 
-/// A layer's CSV in a new sheet (in place of a blank workbook's only sheet).
-fn load(app: &mut RustGisApp, name: &str, csv: Option<Result<String, String>>) {
-    let text = match csv {
-        Some(Ok(t)) => t,
-        Some(Err(e)) => return app.session.notify(e, true),
-        None => return,
+/// The linked layer's or table's rows as text (its CSV: a point layer's coordinates first), its
+/// id, and its fields' names.
+fn linked_rows(app: &RustGisApp, link: &sheet::Link) -> Result<(Vec<Vec<String>>, u32, Vec<String>), String> {
+    let found = if link.table {
+        let t = app.session.project.tables.iter().find(|t| t.dataset.name == link.name);
+        t.map(|t| (&t.dataset, t.id))
+    } else {
+        let l = app.session.map().layers.iter().find(|l| l.name == link.name);
+        l.map(|l| (&l.dataset, l.id))
     };
-    let rows = sheet::parse_delimited(&text, ',');
+    let (ds, id) = found.ok_or_else(|| crate::i18n::fmt("{name} is no longer in the project.", &[("name", &link.name)]))?;
+    let text = rustgis_engine::data::io::to_csv(ds).map_err(|e| e.to_string())?;
+    let fields = ds.fields.iter().map(|f| f.name.clone()).collect();
+    Ok((sheet::parse_delimited(&text, ','), id, fields))
+}
+
+/// The cells of a layer's rows (a header, then a row a feature) and which feature each holds.
+fn linked_cells(rows: &[Vec<String>]) -> (Vec<(Pos, String)>, std::collections::BTreeMap<u32, u64>) {
+    let mut cells = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            if !v.is_empty() {
+                cells.push(((c as u32, r as u32), v.clone()));
+            }
+        }
+    }
+    let ids = (1..rows.len()).map(|r| (r as u32, r as u64 - 1)).collect();
+    (cells, ids)
+}
+
+/// A layer's attributes in a new sheet linked to it (in place of a blank workbook's only sheet).
+fn load(app: &mut RustGisApp, link: sheet::Link) {
+    let rows = match linked_rows(app, &link) {
+        Ok((rows, _, _)) => rows,
+        Err(e) => return app.session.notify(e, true),
+    };
     let n = rows.len().saturating_sub(1);
+    let name = link.name.clone();
     let st = &mut app.ui.sheet;
     let blank = st.book.is_blank();
-    let mut sheet_name = name.to_string();
+    let mut sheet_name = name.clone();
     let mut k = 2;
     while !blank && st.book.sheets.iter().any(|s| s.name.eq_ignore_ascii_case(&sheet_name)) {
         sheet_name = format!("{name} {k}");
         k += 1;
     }
-    let new = sheet::Sheet::from_rows(&sheet_name, &rows);
+    let (cells, ids) = linked_cells(&rows);
+    let mut new = sheet::Sheet::named(&sheet_name);
+    new.cells = cells.into_iter().collect();
+    new.ids = ids;
+    new.link = Some(link);
+    // The header row in bold.
+    for c in 0..rows.first().map_or(0, Vec::len) {
+        new.fmt.insert((c as u32, 0), sheet::Fmt { bold: true, ..sheet::Fmt::default() });
+    }
     st.book.edit_sheets(|sheets, active| {
         if blank {
             sheets.clear();
@@ -414,7 +543,96 @@ fn load(app: &mut RustGisApp, name: &str, csv: Option<Result<String, String>>) {
     });
     st.select((0, 0));
     let count = n.to_string();
-    app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", name)]), false);
+    app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", &name)]), false);
+}
+
+/// The sheet's linked layer loaded again: its columns take the layer's values now; columns
+/// past them (formulas added beside the data) stay.
+fn reload(app: &mut RustGisApp) {
+    let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return };
+    let rows = match linked_rows(app, &link) {
+        Ok((rows, _, _)) => rows,
+        Err(e) => return app.session.notify(e, true),
+    };
+    let width = rows.iter().map(Vec::len).max().unwrap_or(0) as u32;
+    let (cells, ids) = linked_cells(&rows);
+    app.ui.sheet.book.edit_sheet(|sh| {
+        sh.cells.retain(|p, _| p.0 >= width);
+        sh.cells.extend(cells);
+        sh.ids = ids;
+    });
+    let count = rows.len().saturating_sub(1).to_string();
+    app.session.notify(crate::i18n::fmt("Loaded {n} rows from {name}", &[("n", &count), ("name", &link.name)]), false);
+}
+
+/// The most cells one write to a layer changes (a script's lines).
+const WRITE_MAX: usize = 10_000;
+
+/// Writes the sheet's changed cells to its linked layer as one change to undo: each cell under
+/// a header that names one of its fields, in a row loaded from it, whose value differs from the
+/// layer's now. Editing must be on for a layer, as for any edit.
+fn write_back(app: &mut RustGisApp) {
+    let Some(link) = app.ui.sheet.book.sheet().link.clone() else { return };
+    let (now, id, fields) = match linked_rows(app, &link) {
+        Ok(x) => x,
+        Err(e) => return app.session.notify(e, true),
+    };
+    let head_now = now.first().cloned().unwrap_or_default();
+    let st = &mut app.ui.sheet;
+    let (ext_c, _) = st.book.sheet().extent();
+    // Sheet column → (field, its column in the layer's rows now).
+    let mut cols = Vec::new();
+    for c in 0..ext_c {
+        let h = st.book.value((c, 0)).show();
+        if fields.contains(&h)
+            && let Some(k) = head_now.iter().position(|x| *x == h)
+        {
+            cols.push((c, h, k));
+        }
+    }
+    let ids: Vec<(u32, u64)> = st.book.sheet().ids.iter().map(|(r, i)| (*r, *i)).collect();
+    let key = if link.table { "table" } else { "layer" };
+    let (mut lines, mut errors) = (Vec::new(), 0usize);
+    for (r, row) in ids {
+        let Some(was) = usize::try_from(row).ok().and_then(|i| now.get(i + 1)) else { continue };
+        for (c, field, k) in &cols {
+            let v = st.book.value((*c, r));
+            let old = was.get(*k).map_or("", String::as_str);
+            let same = match (&v, sheet::literal(old)) {
+                (V::Num(a), V::Num(b)) => (a - b).abs() <= f64::EPSILON * a.abs().max(b.abs()).max(1.0),
+                (v, _) => v.show() == old,
+            };
+            if same {
+                continue;
+            }
+            let value = match v {
+                V::Num(n) => json!(n),
+                V::Bool(b) => json!(b),
+                V::Empty => Value::Null,
+                V::Text(s) => json!(s),
+                V::Err(_) => {
+                    errors += 1;
+                    continue;
+                }
+            };
+            lines.push(format!("edit.setValue {}", json!({key: id, "row": row, "field": field, "value": value})));
+        }
+    }
+    if errors > 0 {
+        app.session.notify(crate::i18n::fmt("{n} cells with errors were not written.", &[("n", &errors.to_string())]), true);
+    }
+    if lines.is_empty() {
+        return app.session.notify(tl!("No changed cells to write.").to_string(), false);
+    }
+    if lines.len() > WRITE_MAX {
+        let n = lines.len().to_string();
+        return app.session.notify(crate::i18n::fmt("{n} changed cells: more than one write takes (10,000).", &[("n", &n)]), true);
+    }
+    let n = lines.len().to_string();
+    match app.run("script.run", json!({"script": lines.join("\n")})) {
+        Ok(_) => app.session.notify(crate::i18n::fmt("Wrote {n} cells to {name}", &[("n", &n), ("name", &link.name)]), false),
+        Err(e) => app.session.notify(e, true),
+    }
 }
 
 fn sheet_csv(app: &mut RustGisApp) -> (String, String) {
@@ -482,9 +700,27 @@ fn formula_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 /// down or right (Shift: up or left), anything else (a click elsewhere) keeps it.
 fn finish(st: &mut State, ui: &Ui) {
     let Some(e) = st.edit.take() else { return };
-    let (esc, enter, tab, shift) =
-        ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter), i.key_pressed(Key::Tab), i.modifiers.shift));
+    let (esc, enter, tab, shift, cmd) = ui.input(|i| {
+        (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter), i.key_pressed(Key::Tab), i.modifiers.shift, i.modifiers.command)
+    });
     if esc {
+        st.want_focus = true;
+        return;
+    }
+    // Ctrl+Enter: the same in every selected cell, a formula moved for each as if copied.
+    let (lo, hi) = st.range();
+    if enter && cmd && lo != hi && u64::from(hi.0 - lo.0 + 1) * u64::from(hi.1 - lo.1 + 1) <= 100_000 {
+        let mut cells = Vec::new();
+        for r in lo.1..=hi.1 {
+            for c in lo.0..=hi.0 {
+                let v = match e.text.strip_prefix('=') {
+                    Some(f) => format!("={}", sheet::move_refs(f, i64::from(c) - i64::from(st.cur.0), i64::from(r) - i64::from(st.cur.1))),
+                    None => e.text.clone(),
+                };
+                cells.push(((c, r), v));
+            }
+        }
+        st.book.set(cells);
         st.want_focus = true;
         return;
     }
@@ -548,18 +784,41 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let font = FontId::proportional(12.5);
         for r in r0..r1 {
             for c in c0..c1 {
+                let f = st.book.sheet().fmt.get(&(c, r)).cloned();
+                let cr = cell_rect((c, r));
+                if let Some(bg) = f.as_ref().and_then(|f| f.bg) {
+                    painter.rect_filled(cr, 0.0, rgb(bg));
+                }
                 let v = st.book.value((c, r));
                 if v == V::Empty {
                     continue;
                 }
-                let cr = cell_rect((c, r));
-                let (align, x, color) = match v {
+                let (align, x, mut color) = match v {
                     V::Num(_) => (Align2::RIGHT_CENTER, cr.max.x - 5.0, t.text),
                     V::Err(_) => (Align2::CENTER_CENTER, cr.center().x, t.red),
                     V::Bool(_) => (Align2::CENTER_CENTER, cr.center().x, t.text),
                     _ => (Align2::LEFT_CENTER, cr.min.x + 5.0, t.text),
                 };
-                painter.with_clip_rect(cr.shrink(1.0).intersect(clip)).text(pos2(x, cr.center().y), align, v.show(), font.clone(), color);
+                if let Some(fg) = f.as_ref().and_then(|f| f.fg) {
+                    color = rgb(fg);
+                }
+                let text = sheet::shown(&v, f.as_ref());
+                let p = painter.with_clip_rect(cr.shrink(1.0).intersect(clip));
+                match f.as_ref().filter(|f| f.bold || f.italic) {
+                    Some(f) => {
+                        let font_id = if f.bold { crate::theme::semibold(12.5) } else { font.clone() };
+                        let job = egui::text::LayoutJob::single_section(
+                            text,
+                            egui::TextFormat { font_id, color, italics: f.italic, ..Default::default() },
+                        );
+                        let g = p.layout_job(job);
+                        let at = align.anchor_size(pos2(x, cr.center().y), g.size()).min;
+                        p.galley(at, g, color);
+                    }
+                    None => {
+                        p.text(pos2(x, cr.center().y), align, text, font.clone(), color);
+                    }
+                }
             }
         }
         // Grid lines.
@@ -583,6 +842,13 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         painter.rect_stroke(sel, 0.0, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
         if lo != hi {
             painter.rect_stroke(cell_rect(st.cur), 0.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        }
+        // The fill handle at the selection's corner, and the area a drag of it fills.
+        let handle = Rect::from_center_size(sel.max - vec2(1.0, 1.0), vec2(7.0, 7.0));
+        painter.rect_filled(handle, 1.0, t.accent);
+        painter.rect_stroke(handle, 1.0, Stroke::new(1.0, t.pane), egui::StrokeKind::Outside);
+        if let Some((to, _)) = st.fill_to {
+            painter.rect_stroke(cell_rect(lo).union(cell_rect(to)), 0.0, Stroke::new(1.5, t.text_dim), egui::StrokeKind::Inside);
         }
         // Headers, kept in view as the cells scroll.
         let head_y = o.y + vp.min.y;
@@ -650,12 +916,30 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 i.pointer.interact_pos(),
             )
         });
-        if let Some(pos) = pointer.filter(|_| resp.hovered() || st.dragging || st.resize.is_some()) {
+        if let Some(pos) = pointer.filter(|_| resp.hovered() || st.dragging || st.resize.is_some() || st.fill_drag) {
             let h = hit(pos);
+            let on_handle = handle.expand(3.0).contains(pos);
             if matches!(h, Hit::Edge(_)) || st.resize.is_some() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            } else if on_handle || st.fill_drag {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
-            if pressed && resp.hovered() {
+            if pressed && resp.hovered() && on_handle && st.edit.is_none() {
+                resp.request_focus();
+                st.fill_drag = true;
+                st.fill_to = None;
+            } else if down && st.fill_drag {
+                if let Hit::Cell(p) = h {
+                    let (dr, dc) = (i64::from(p.1) - i64::from(hi.1), i64::from(p.0) - i64::from(hi.0));
+                    st.fill_to = if dr > 0 && dr >= dc {
+                        Some(((hi.0, p.1), true))
+                    } else if dc > 0 {
+                        Some(((p.0, hi.1), false))
+                    } else {
+                        None
+                    };
+                }
+            } else if pressed && resp.hovered() {
                 // A cell being typed in keeps what was typed as it loses the focus.
                 if !st.edit.as_ref().is_some_and(|e| e.in_cell) {
                     resp.request_focus();
@@ -703,6 +987,15 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             }
         }
         if !down {
+            if st.fill_drag
+                && let Some((to, down)) = st.fill_to
+            {
+                st.book.fill(lo, hi, to, down);
+                st.cur = lo;
+                st.end = to;
+            }
+            st.fill_drag = false;
+            st.fill_to = None;
             st.dragging = false;
             st.resize = None;
         }
