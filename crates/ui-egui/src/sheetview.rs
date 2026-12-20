@@ -2714,6 +2714,16 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_arrows_go_to_the_edge_of_the_data() {
+        let mut st = State::default();
+        st.book.set(vec![((0, 0), "a".into()), ((0, 1), "b".into()), ((0, 2), "c".into()), ((0, 6), "d".into())]);
+        assert_eq!(data_edge(&st, (0, 0), 0, 1), (0, 2), "along the run");
+        assert_eq!(data_edge(&st, (0, 2), 0, 1), (0, 6), "to the next filled cell");
+        assert_eq!(data_edge(&st, (0, 6), 0, -1), (0, 2));
+        assert_eq!(data_edge(&st, (0, 1), 0, -1), (0, 0));
+    }
+
+    #[test]
     fn sum_of_the_numbers_above() {
         let mut st = State::default();
         st.book.set(vec![((0, 0), "x".into()), ((0, 1), "2".into()), ((0, 2), "5".into())]);
