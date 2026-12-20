@@ -4164,6 +4164,12 @@ impl RustGisApp {
         self.session.notify(text, true);
     }
 
+    /// Whether the project has changes that aren't saved: in the session (Undo's), or in the
+    /// Spreadsheet, Dashboard or Document, which the project keeps only when it is saved.
+    pub fn unsaved(&self) -> bool {
+        self.session.dirty() || doctabs::tools_unsaved(self)
+    }
+
     /// Runs a command by id: `ui.*` here, everything else in the engine.
     pub fn run(&mut self, id: &str, mut params: Value) -> Result<Value, String> {
         // Names and values made from interface text are data from here on.
@@ -4176,6 +4182,7 @@ impl RustGisApp {
             sheetview::keep_in_project(self);
             dashboard::keep_in_project(self);
             document::keep_in_project(self);
+            self.ui.doc_tabs.forget_unsaved();
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);
@@ -8699,7 +8706,7 @@ impl RustGisApp {
         if let Some(url) = self.ui.open_url.take() {
             ctx.open_url(egui::OpenUrl::new_tab(url));
         }
-        let title = format!("{}{} - KHGIS", self.session.project.name, if self.session.dirty() { " •" } else { "" });
+        let title = format!("{}{} - KHGIS", self.session.project.name, if self.unsaved() { " •" } else { "" });
         if title != self.sent_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.sent_title = title;

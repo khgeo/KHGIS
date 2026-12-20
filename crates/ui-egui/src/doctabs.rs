@@ -86,6 +86,8 @@ pub struct Docs {
     pub open: Vec<Doc>,
     pub active: Option<Doc>,
     seen: (usize, Option<usize>),
+    /// [`tools_unsaved`]'s last answer and when.
+    unsaved: std::cell::Cell<Option<(web_time::Instant, bool)>>,
 }
 
 /// Whether `doc` is the document shown in the map's place.
@@ -205,6 +207,39 @@ pub fn new_menu(app: &mut RustGisApp, ui: &mut Ui) {
     }
 }
 
+/// What the Spreadsheet, Dashboard and Document hold, as the project keeps them, with their keys.
+fn tools(app: &RustGisApp) -> [(&'static str, Option<Value>); 3] {
+    [
+        (crate::sheetview::KEY, crate::sheetview::kept(app)),
+        (crate::dashboard::KEY, crate::dashboard::kept(app)),
+        (crate::document::KEY, crate::document::kept(app)),
+    ]
+}
+
+impl Docs {
+    /// Looks at [`tools_unsaved`] again now (a project opened, saved or edited by a command).
+    pub fn forget_unsaved(&self) {
+        self.unsaved.set(None);
+    }
+}
+
+/// Whether the Spreadsheet, Dashboard or Document changed since the project was saved or
+/// opened: they are kept with the project only when it is saved (as opened, each is kept back
+/// the way it is written, so an older project's isn't taken for a change). Looked at again a
+/// second after the last look: they can be large.
+pub fn tools_unsaved(app: &RustGisApp) -> bool {
+    let now = web_time::Instant::now();
+    if let Some((at, v)) = app.ui.doc_tabs.unsaved.get()
+        && now.duration_since(at).as_secs_f32() < 1.0
+    {
+        return v;
+    }
+    let settings = &app.session.project.tool_settings;
+    let changed = tools(app).iter().any(|(k, v)| v.as_ref() != settings.get(*k));
+    app.ui.doc_tabs.unsaved.set(Some((now, changed)));
+    changed
+}
+
 /// The project's setting key for the document tabs.
 const KEY: &str = "documentTabs";
 
@@ -222,7 +257,8 @@ pub fn keep_in_project(app: &mut RustGisApp) {
 /// The tabs the project now open had; none shown until clicked.
 pub fn follow_project(app: &mut RustGisApp) {
     let open = app.session.project.tool_settings.get(KEY).and_then(|v| serde_json::from_value::<Vec<Doc>>(v["open"].clone()).ok());
-    app.ui.doc_tabs = Docs { open: open.unwrap_or_default(), ..Docs::default() };
+    app.ui.doc_tabs.open = open.unwrap_or_default();
+    app.ui.doc_tabs.active = None;
 }
 
 #[cfg(test)]
@@ -237,5 +273,20 @@ mod tests {
         let v = serde_json::to_value(Doc::ALL).unwrap_or_default();
         let back: Vec<Doc> = serde_json::from_value(v).unwrap_or_default();
         assert_eq!(back, Doc::ALL.to_vec());
+    }
+
+    #[test]
+    fn document_edits_are_unsaved_changes_until_saved() {
+        let mut app = RustGisApp::with_sample();
+        assert!(!tools_unsaved(&app));
+        app.ui.document.blocks.push(crate::document::Block::new(crate::document::Kind::Text));
+        app.ui.doc_tabs.forget_unsaved();
+        assert!(tools_unsaved(&app) && app.unsaved());
+        crate::document::keep_in_project(&mut app);
+        app.ui.doc_tabs.forget_unsaved();
+        assert!(!tools_unsaved(&app));
+        app.ui.sheet.book.set(vec![((0, 0), "1".into())]);
+        app.ui.doc_tabs.forget_unsaved();
+        assert!(tools_unsaved(&app));
     }
 }

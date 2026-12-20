@@ -574,7 +574,7 @@ impl eframe::App for WebShell {
         }
         crate::geo::follow(&mut self.app, &mut self.geo, ctx);
         self.app.logic(ctx);
-        self.dirty.set(self.app.session.dirty());
+        self.dirty.set(self.app.unsaved());
         self.follow_keys(ctx);
     }
 

@@ -1146,25 +1146,37 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 }
 
 /// The project's setting key for the workbook.
-const KEY: &str = "spreadsheet";
+pub(crate) const KEY: &str = "spreadsheet";
 
 /// Keeps the workbook with the project (when saved); a blank one isn't kept.
 pub fn keep_in_project(app: &mut RustGisApp) {
+    let v = kept(app);
     let settings = &mut app.session.project.tool_settings;
-    if app.ui.sheet.book.is_blank() {
-        settings.remove(KEY);
-    } else {
-        let v = app.ui.sheet.book.to_json();
-        if settings.get(KEY) != Some(&v) {
-            settings.insert(KEY.to_string(), v);
+    match v {
+        None => {
+            settings.remove(KEY);
+        }
+        Some(v) => {
+            if settings.get(KEY) != Some(&v) {
+                settings.insert(KEY.to_string(), v);
+            }
         }
     }
+}
+
+/// What the project keeps of it when saved (none when empty).
+pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
+    let book = &app.ui.sheet.book;
+    (!book.is_blank()).then(|| book.to_json())
 }
 
 /// The workbook the project now open kept (a blank one if none).
 pub fn follow_project(app: &mut RustGisApp) {
     let book = app.session.project.tool_settings.get(KEY).and_then(Book::from_json).unwrap_or_default();
     app.ui.sheet = State { book, ..State::default() };
+    // Kept back as this version writes it: an older project's isn't taken for a change.
+    keep_in_project(app);
+    app.ui.doc_tabs.forget_unsaved();
 }
 
 #[cfg(test)]

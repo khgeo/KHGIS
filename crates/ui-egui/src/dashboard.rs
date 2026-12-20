@@ -985,20 +985,31 @@ fn auto(app: &mut RustGisApp) {
 }
 
 /// The project's setting key for the Dashboard.
-const KEY: &str = "dashboard";
+pub(crate) const KEY: &str = "dashboard";
 
 /// Keeps the Dashboard with the project (when saved); an empty one isn't kept.
 pub fn keep_in_project(app: &mut RustGisApp) {
-    let d = &app.ui.dash;
+    let v = kept(app);
     let settings = &mut app.session.project.tool_settings;
+    match v {
+        None => {
+            settings.remove(KEY);
+        }
+        Some(v) => {
+            if settings.get(KEY) != Some(&v) {
+                settings.insert(KEY.to_string(), v);
+            }
+        }
+    }
+}
+
+/// What the project keeps of it when saved (none when empty).
+pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
+    let d = &app.ui.dash;
     if d.cards.is_empty() && d.title.trim().is_empty() {
-        settings.remove(KEY);
-        return;
+        return None;
     }
-    let v = json!({"title": d.title, "selectedOnly": d.selected_only, "cards": d.cards});
-    if settings.get(KEY) != Some(&v) {
-        settings.insert(KEY.to_string(), v);
-    }
+    Some(json!({"title": d.title, "selectedOnly": d.selected_only, "cards": d.cards}))
 }
 
 /// The Dashboard the project now open kept (an empty one if none).
@@ -1008,6 +1019,9 @@ pub fn follow_project(app: &mut RustGisApp) {
     let title = v.and_then(|v| v["title"].as_str()).unwrap_or_default().to_string();
     let selected_only = v.and_then(|v| v["selectedOnly"].as_bool()).unwrap_or(false);
     app.ui.dash = State { title, cards, selected_only, ..State::default() };
+    // Kept back as this version writes it: an older project's isn't taken for a change.
+    keep_in_project(app);
+    app.ui.doc_tabs.forget_unsaved();
 }
 
 #[cfg(test)]

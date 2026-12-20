@@ -167,6 +167,11 @@ pub struct State {
     current: Option<usize>,
     /// The layer the empty document offers to start a report of.
     start_layer: Option<String>,
+    /// The block the cursor is in (the Style box changes it), the data block whose settings
+    /// are open, and a text box to put the cursor in.
+    focused: Option<usize>,
+    selected: Option<usize>,
+    focus_req: Option<(usize, usize)>,
     run: Option<Run>,
 }
 
@@ -177,7 +182,7 @@ impl Default for State {
             paper: Paper::A4,
             landscape: false,
             blocks: Vec::new(),
-            preview: true,
+            preview: false,
             pages: Vec::new(),
             drawn: String::new(),
             drawn_at: 0.0,
@@ -185,6 +190,9 @@ impl Default for State {
             atlas: Atlas::default(),
             current: None,
             start_layer: None,
+            focused: None,
+            selected: None,
+            focus_req: None,
             run: None,
         }
     }
@@ -377,7 +385,6 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(left));
         egui::ScrollArea::vertical().id_salt("document_blocks").auto_shrink([false, false]).show(&mut edit, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
-                ui.set_max_width(820.0f32.min(ui.available_width()));
                 blocks(app, ui, &t);
             });
         });
@@ -407,14 +414,24 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         );
         ui.checkbox(&mut st.landscape, tl!("Landscape"));
         ui.separator();
-        ui.menu_button(tl!("Add ▾"), |ui| {
+        style_menu(app, ui);
+        ui.menu_button(tl!("Insert ▾"), |ui| {
             for k in Kind::ALL {
                 if ui.button(tl!(k.label())).clicked() {
-                    add(app, k, None);
+                    let after = app.ui.document.focused.or(app.ui.document.selected);
+                    add(app, k, after);
+                    let at = after.map_or(app.ui.document.blocks.len().saturating_sub(1), |i| i + 1);
+                    if is_text(k) {
+                        app.ui.document.focus_req = Some((at, 0));
+                    } else {
+                        app.ui.document.selected = Some(at);
+                    }
                     ui.close();
                 }
             }
-        });
+        })
+        .response
+        .on_hover_text(tl!("Insert after the cursor: text, a table, a chart, a map…"));
         if ui.button(tl!("Outline")).on_hover_text(tl!("A title, headings, a table, a chart and a map of the active layer")).clicked() {
             outline(app);
         }
@@ -563,67 +580,492 @@ fn blocks(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         });
         return;
     }
-    let mut act: Option<(usize, i8)> = None;
-    let n = app.ui.document.blocks.len();
-    for i in 0..n {
-        let Some(mut b) = app.ui.document.blocks.get(i).cloned() else { continue };
+    page(app, ui);
+}
+
+/// Kinds that are written on the page (the rest show their data, and settings when picked).
+fn is_text(k: Kind) -> bool {
+    matches!(k, Kind::Title | Kind::Heading | Kind::Text | Kind::Bullets)
+}
+
+/// The id of block `i`'s text box (`line`: a list item's).
+fn text_id(i: usize, line: usize) -> egui::Id {
+    egui::Id::unique(("document_text", i, line))
+}
+
+/// What the page asks of the blocks after it is drawn.
+enum PageAct {
+    /// A new paragraph after block `i`, the cursor in it.
+    NewAfter(usize),
+    /// Block `i` (empty) removed, the cursor at the end of the one before.
+    Remove(usize),
+    /// A new list item after item `line` of block `i`.
+    NewItem(usize, usize),
+    /// List item `line` of block `i` (empty) removed.
+    RemoveItem(usize, usize),
+    Move(usize, i8),
+    Delete(usize),
+    Insert(usize, Kind),
+    /// A new paragraph at the end (a click below the last block).
+    Append,
+}
+
+/// The document written on its page, as in a word processor: click to write, Enter for a new
+/// paragraph (Shift+Enter for a new line), Backspace in an empty one to remove it; tables,
+/// charts and maps shown on the page, their settings when clicked.
+fn page(app: &mut RustGisApp, ui: &mut Ui) {
+    let (pw, ph) = app.ui.document.page_mm();
+    let px_mm = 3.78f32; // pixels a millimetre at 100%
+    let room = ui.available_width() - 48.0;
+    let zoom = (room / (pw as f32 * px_mm)).clamp(0.45, 1.25);
+    let page_w = pw as f32 * px_mm * zoom;
+    let margin = 20.0 * px_mm * zoom;
+    let paper = Color32::WHITE;
+    let mut act: Option<PageAct> = None;
+    ui.add_space(16.0);
+    ui.vertical_centered(|ui| {
         egui::Frame::NONE
-            .fill(t.pane)
-            .stroke(Stroke::new(1.0, t.border))
-            .corner_radius(6.0)
-            .inner_margin(egui::Margin::symmetric(10, 6))
+            .fill(paper)
+            .stroke(Stroke::new(1.0, Color32::from_gray(205)))
+            .shadow(egui::Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(40) })
+            .inner_margin(egui::Margin::same(margin.clamp(8.0, 120.0) as i8))
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tl!(b.kind.label())).size(11.0).color(t.text_dim));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                        if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
-                            act = Some((i, 9));
+                // The page reads as paper whatever the theme.
+                *ui.visuals_mut() = egui::Visuals::light();
+                let lt = Tokens::light();
+                let content_w = page_w - 2.0 * margin;
+                ui.set_width(content_w);
+                ui.set_min_height(ph as f32 * px_mm * zoom - 2.0 * margin);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    let n = app.ui.document.blocks.len();
+                    for i in 0..n {
+                        let Some(mut b) = app.ui.document.blocks.get(i).cloned() else { continue };
+                        let top = ui.cursor().min.y;
+                        if is_text(b.kind) {
+                            text_block(app, ui, i, &mut b, zoom, &mut act);
+                        } else {
+                            data_block(app, ui, &lt, i, &mut b, content_w, &mut act);
                         }
-                        if ui.small_button("▼").on_hover_text(tl!("Move Down")).clicked() {
-                            act = Some((i, 1));
+                        let rect =
+                            Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().min.x + content_w, ui.cursor().min.y));
+                        handle(ui, i, rect, margin, &mut act);
+                        if app.ui.document.blocks.get(i) != Some(&b)
+                            && let Some(slot) = app.ui.document.blocks.get_mut(i)
+                        {
+                            *slot = b;
                         }
-                        if ui.small_button("▲").on_hover_text(tl!("Move Up")).clicked() {
-                            act = Some((i, -1));
-                        }
-                        ui.menu_button("＋", |ui| {
-                            for k in Kind::ALL {
-                                if ui.button(tl!(k.label())).clicked() {
-                                    act = Some((i, 20 + Kind::ALL.iter().position(|x| *x == k).unwrap_or(0) as i8));
-                                    ui.close();
-                                }
-                            }
-                        })
-                        .response
-                        .on_hover_text(tl!("Add a block below"));
-                    });
+                    }
+                    // Below the last block: a click writes on.
+                    let rest = ui.available_height().max(40.0);
+                    let (r, resp) = ui.allocate_exact_size(vec2(content_w, rest), egui::Sense::click());
+                    if resp.hover_pos().is_some() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                    }
+                    if resp.clicked() {
+                        act = Some(PageAct::Append);
+                    }
+                    let _ = r;
                 });
-                block_editor(app, ui, t, i, &mut b);
             });
-        if app.ui.document.blocks.get(i) != Some(&b)
-            && let Some(slot) = app.ui.document.blocks.get_mut(i)
-        {
-            *slot = b;
-        }
-        ui.add_space(6.0);
+    });
+    ui.add_space(24.0);
+    if let Some(a) = act {
+        page_act(app, a);
     }
-    if let Some((i, a)) = act {
-        let blocks = &mut app.ui.document.blocks;
-        match a {
-            -1 if i > 0 => blocks.swap(i, i - 1),
-            1 if i + 1 < blocks.len() => blocks.swap(i, i + 1),
-            9 if i < blocks.len() => {
-                blocks.remove(i);
+}
+
+/// A title, heading, paragraph or list written on the page.
+fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: f32, act: &mut Option<PageAct>) {
+    let ink = Color32::from_gray(30);
+    let accent = Color32::from_rgb(0x3B, 0x82, 0xC4);
+    let (size, color, gap) = match b.kind {
+        Kind::Title => (26.0, ink, 10.0),
+        Kind::Heading if b.level <= 1 => (19.0, accent, 12.0),
+        Kind::Heading => (15.5, ink, 8.0),
+        _ => (13.0, ink, 4.0),
+    };
+    let font = if matches!(b.kind, Kind::Title | Kind::Heading) {
+        crate::theme::semibold(size * zoom)
+    } else {
+        egui::FontId::proportional(size * zoom)
+    };
+    ui.add_space(gap * zoom);
+    let want = app.ui.document.focus_req.filter(|(j, _)| *j == i);
+    if want.is_some() {
+        app.ui.document.focus_req = None;
+    }
+    let focus_here = |ui: &Ui, id: egui::Id, out: &mut egui::text_edit::TextEditOutput, line: usize| {
+        if want == Some((i, line)) {
+            out.response.request_focus();
+            let n = out.galley.text().chars().count();
+            out.state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(n))));
+            out.state.clone().store(ui.ctx(), id);
+        }
+    };
+    let enter =
+        |ui: &Ui, id: egui::Id| ui.memory(|m| m.has_focus(id)) && ui.input(|inp| inp.key_pressed(egui::Key::Enter) && !inp.modifiers.shift);
+    let backspace = |ui: &Ui, id: egui::Id| ui.memory(|m| m.has_focus(id)) && ui.input(|inp| inp.key_pressed(egui::Key::Backspace));
+    match b.kind {
+        Kind::Bullets => {
+            let mut items: Vec<String> = b.text.split('\n').map(str::to_string).collect();
+            if items.is_empty() {
+                items.push(String::new());
             }
-            k if k >= 20 => {
-                if let Some(kind) = Kind::ALL.get((k - 20) as usize) {
-                    add(app, *kind, Some(i));
+            for (line, item) in items.iter_mut().enumerate() {
+                let id = text_id(i, line);
+                let was_empty = item.is_empty();
+                let pressed_enter = enter(ui, id);
+                let pressed_back = backspace(ui, id) && was_empty;
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0 * zoom);
+                    ui.label(egui::RichText::new("•").font(font.clone()).color(ink));
+                    let mut out = egui::TextEdit::singleline(item)
+                        .id(id)
+                        .frame(egui::Frame::NONE)
+                        .font(font.clone())
+                        .text_color(color)
+                        .hint_text(tl!("List item"))
+                        .desired_width(f32::INFINITY)
+                        .show(ui);
+                    focus_here(ui, id, &mut out, line);
+                    if out.response.has_focus() {
+                        app.ui.document.focused = Some(i);
+                    }
+                });
+                if pressed_enter {
+                    *act = Some(PageAct::NewItem(i, line));
+                } else if pressed_back {
+                    *act = Some(PageAct::RemoveItem(i, line));
                 }
             }
-            _ => {}
+            b.text = items.join("\n");
+        }
+        _ => {
+            let id = text_id(i, 0);
+            let was_empty = b.text.is_empty();
+            let pressed_enter = enter(ui, id) && b.kind != Kind::Text;
+            let pressed_back = backspace(ui, id) && was_empty;
+            // A paragraph's Enter makes a new paragraph: taken before the box sees it.
+            let para_enter =
+                b.kind == Kind::Text && enter(ui, id) && ui.input_mut(|inp| inp.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            let hint = match b.kind {
+                Kind::Title => tl!("Title"),
+                Kind::Heading => tl!("Heading"),
+                _ => tl!("Write here"),
+            };
+            let edit = if b.kind == Kind::Text {
+                egui::TextEdit::multiline(&mut b.text).desired_rows(1)
+            } else {
+                egui::TextEdit::singleline(&mut b.text)
+            };
+            let mut out =
+                edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(f32::INFINITY).show(ui);
+            focus_here(ui, id, &mut out, 0);
+            if out.response.has_focus() {
+                app.ui.document.focused = Some(i);
+                app.ui.document.selected = None;
+            }
+            if b.kind == Kind::Title {
+                let r = out.response.rect;
+                ui.painter().hline(r.x_range(), r.max.y + 3.0, Stroke::new(1.5, accent));
+                ui.add_space(6.0 * zoom);
+            }
+            if pressed_enter || para_enter {
+                *act = Some(PageAct::NewAfter(i));
+            } else if pressed_back && i > 0 {
+                *act = Some(PageAct::Remove(i));
+            }
         }
     }
+}
+
+/// A table, chart, statistics, summary, map, layout page or page break on the page: shown, and
+/// its settings when clicked.
+fn data_block(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut Block, content_w: f32, act: &mut Option<PageAct>) {
+    ui.add_space(6.0);
+    let picked = app.ui.document.selected == Some(i);
+    let resp = egui::Frame::NONE
+        .stroke(if picked { Stroke::new(1.5, Color32::from_rgb(0x3B, 0x82, 0xC4)) } else { Stroke::NONE })
+        .inner_margin(egui::Margin::same(if picked { 6 } else { 0 }))
+        .corner_radius(4.0)
+        .show(ui, |ui| {
+            ui.set_width(content_w - if picked { 12.0 } else { 0.0 });
+            if picked {
+                block_editor(app, ui, t, i, b);
+                ui.horizontal(|ui| {
+                    if ui.small_button(tl!("Done")).clicked() {
+                        app.ui.document.selected = None;
+                    }
+                    if ui.small_button(tl!("Remove")).clicked() {
+                        *act = Some(PageAct::Delete(i));
+                    }
+                });
+            } else {
+                data_view(app, ui, t, i, b, content_w);
+            }
+        })
+        .response;
+    if !picked {
+        let r = ui.interact(resp.rect, egui::Id::unique(("document_pick", i)), egui::Sense::click());
+        if r.hovered() {
+            ui.painter().rect_stroke(
+                resp.rect.expand(2.0),
+                3.0,
+                Stroke::new(1.0, Color32::from_rgb(0x9C, 0xC3, 0xE6)),
+                egui::StrokeKind::Outside,
+            );
+        }
+        if r.on_hover_text(tl!("Click to change it")).clicked() {
+            app.ui.document.selected = Some(i);
+            app.ui.document.focused = Some(i);
+        }
+    }
+    ui.add_space(6.0);
+}
+
+/// A data block as it prints, small.
+fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block, content_w: f32) {
+    let ctx = context(app);
+    let shown = Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..b.clone() };
+    let note = |ui: &mut Ui, e: String| {
+        ui.label(RichText::new(format!("⚠ {e}")).color(Color32::from_rgb(0xB0, 0x5A, 0x00)));
+    };
+    match b.kind {
+        Kind::Table => match table_rows(app, &shown) {
+            Ok((head, rows)) => mini_table(ui, t, &head, &rows),
+            Err(e) => note(ui, e),
+        },
+        Kind::Stats => match stats_lines(app, &shown) {
+            Ok(lines) => {
+                for l in lines {
+                    ui.label(RichText::new(l).color(Color32::from_gray(40)));
+                }
+            }
+            Err(e) => note(ui, e),
+        },
+        Kind::Chart => match dashboard::card_bars(app, &chart_card(&shown)) {
+            Ok(bars) => {
+                ui.label(RichText::new(chart_title(&shown)).strong().color(Color32::from_gray(40)));
+                mini_bars(ui, t, &bars);
+            }
+            Err(e) => note(ui, e),
+        },
+        Kind::Summary => match narrative(app, &shown) {
+            Ok(text) => {
+                ui.label(RichText::new(text).size(13.0).color(Color32::from_gray(30)));
+            }
+            Err(e) => note(ui, e),
+        },
+        Kind::Map => {
+            if b.image.is_empty() {
+                note(ui, tl!("No map picture yet: Capture the Map.").to_string());
+            } else {
+                let w = content_w;
+                let h = w * b.size.1.max(1) as f32 / b.size.0.max(1) as f32;
+                if let Some(tex) = thumb(app, ui, i, b) {
+                    ui.add(egui::Image::new((tex.id(), vec2(w, h))));
+                }
+                if !shown.text.trim().is_empty() {
+                    ui.vertical_centered(|ui| {
+                        ui.label(RichText::new(&shown.text).italics().size(11.5).color(Color32::from_gray(100)));
+                    });
+                }
+            }
+        }
+        Kind::Layout => {
+            let (r, _) = ui.allocate_exact_size(vec2(content_w, 60.0), egui::Sense::hover());
+            ui.painter().rect(r, 4.0, Color32::from_gray(245), Stroke::new(1.0, Color32::from_gray(200)), egui::StrokeKind::Inside);
+            let label = if b.layout.is_empty() {
+                tl!("Pick a layout.").to_string()
+            } else {
+                crate::i18n::fmt("Layout page: {name}", &[("name", &b.layout)])
+            };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(13.0), Color32::from_gray(90));
+        }
+        Kind::PageBreak => {
+            let (r, _) = ui.allocate_exact_size(vec2(content_w, 18.0), egui::Sense::hover());
+            let y = r.center().y;
+            let mut x = r.min.x;
+            while x < r.max.x {
+                ui.painter().hline(x..=(x + 6.0).min(r.max.x), y, Stroke::new(1.0, Color32::from_gray(150)));
+                x += 10.0;
+            }
+            let g = ui.painter().layout_no_wrap(tl!("Page Break").to_string(), egui::FontId::proportional(10.5), Color32::from_gray(120));
+            let gr = Rect::from_center_size(r.center(), g.size() + vec2(10.0, 2.0));
+            ui.painter().rect_filled(gr, 2.0, Color32::WHITE);
+            ui.painter().galley(gr.min + vec2(5.0, 1.0), g, Color32::from_gray(120));
+        }
+        _ => {}
+    }
+}
+
+/// A map picture as a texture.
+fn thumb(app: &mut RustGisApp, ui: &Ui, i: usize, b: &Block) -> Option<egui::TextureHandle> {
+    let key = (i, b.image.len());
+    if !app.ui.document.thumbs.contains_key(&key)
+        && let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&b.image)
+        && let Ok(im) = image::load_from_memory(&bytes)
+    {
+        let im = im.thumbnail(900, 900).to_rgba8();
+        let img = egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw());
+        let tex = ui.ctx().load_texture(format!("doc_map_{i}"), img, egui::TextureOptions::LINEAR);
+        app.ui.document.thumbs.insert(key, tex);
+    }
+    app.ui.document.thumbs.get(&key).cloned()
+}
+
+/// A block's handle in the margin, shown on hover: move, remove, insert below.
+fn handle(ui: &mut Ui, i: usize, rect: Rect, margin: f32, act: &mut Option<PageAct>) {
+    // Faint until the pointer is on the block, so the menu keeps its button while open.
+    let hovered = ui.rect_contains_pointer(rect.expand2(vec2(margin, 0.0)));
+    let r = Rect::from_min_size(pos2(rect.min.x - margin + 4.0, rect.min.y + 2.0), vec2(20.0, 20.0));
+    let ink = Color32::from_gray(if hovered { 90 } else { 225 });
+    let resp = ui
+        .put(r, egui::Button::new(RichText::new("⋮").size(14.0).color(ink)).frame(false))
+        .on_hover_text(tl!("Move, remove, or add below"));
+    let _ = i;
+    egui::Popup::menu(&resp).show(|ui| {
+        if ui.button(tl!("Move Up")).clicked() {
+            *act = Some(PageAct::Move(i, -1));
+        }
+        if ui.button(tl!("Move Down")).clicked() {
+            *act = Some(PageAct::Move(i, 1));
+        }
+        if ui.button(tl!("Remove")).clicked() {
+            *act = Some(PageAct::Delete(i));
+        }
+        ui.separator();
+        ui.label(RichText::new(tl!("Add below")).size(11.0).weak());
+        for k in Kind::ALL {
+            if ui.button(tl!(k.label())).clicked() {
+                *act = Some(PageAct::Insert(i, k));
+            }
+        }
+    });
+}
+
+fn page_act(app: &mut RustGisApp, a: PageAct) {
+    let st = &mut app.ui.document;
+    match a {
+        PageAct::NewAfter(i) => {
+            let at = (i + 1).min(st.blocks.len());
+            st.blocks.insert(at, Block::new(Kind::Text));
+            st.focus_req = Some((at, 0));
+        }
+        PageAct::Remove(i) => {
+            if i < st.blocks.len() && i > 0 {
+                st.blocks.remove(i);
+                let prev = (0..i).rev().find(|j| st.blocks.get(*j).is_some_and(|b| is_text(b.kind)));
+                st.focus_req = prev.map(|j| {
+                    (
+                        j,
+                        st.blocks
+                            .get(j)
+                            .map_or(0, |b| if b.kind == Kind::Bullets { b.text.split('\n').count().saturating_sub(1) } else { 0 }),
+                    )
+                });
+            }
+        }
+        PageAct::NewItem(i, line) => {
+            if let Some(b) = st.blocks.get_mut(i) {
+                let mut items: Vec<String> = b.text.split('\n').map(str::to_string).collect();
+                // Enter on an empty last item ends the list: a paragraph follows.
+                if items.get(line).is_some_and(String::is_empty) && line + 1 == items.len() && items.len() > 1 {
+                    items.pop();
+                    b.text = items.join("\n");
+                    let at = (i + 1).min(st.blocks.len());
+                    st.blocks.insert(at, Block::new(Kind::Text));
+                    st.focus_req = Some((at, 0));
+                    return;
+                }
+                items.insert((line + 1).min(items.len()), String::new());
+                b.text = items.join("\n");
+                st.focus_req = Some((i, line + 1));
+            }
+        }
+        PageAct::RemoveItem(i, line) => {
+            if let Some(b) = st.blocks.get_mut(i) {
+                let mut items: Vec<String> = b.text.split('\n').map(str::to_string).collect();
+                if items.len() > 1 && line < items.len() {
+                    items.remove(line);
+                    b.text = items.join("\n");
+                    st.focus_req = Some((i, line.saturating_sub(1)));
+                } else if i > 0 {
+                    st.blocks.remove(i);
+                    st.focus_req = Some((i - 1, 0));
+                }
+            }
+        }
+        PageAct::Move(i, d) => {
+            if d < 0 && i > 0 && i < st.blocks.len() {
+                st.blocks.swap(i, i - 1);
+            } else if d > 0 && i + 1 < st.blocks.len() {
+                st.blocks.swap(i, i + 1);
+            }
+        }
+        PageAct::Delete(i) => {
+            if i < st.blocks.len() {
+                st.blocks.remove(i);
+                st.selected = None;
+            }
+        }
+        PageAct::Insert(i, k) => {
+            add(app, k, Some(i));
+            let at = i + 1;
+            if is_text(k) {
+                app.ui.document.focus_req = Some((at, 0));
+            } else {
+                app.ui.document.selected = Some(at);
+            }
+        }
+        PageAct::Append => {
+            let last_text = st.blocks.last().is_some_and(|b| b.kind == Kind::Text && b.text.is_empty());
+            if !last_text {
+                st.blocks.push(Block::new(Kind::Text));
+            }
+            st.focus_req = Some((st.blocks.len() - 1, 0));
+            st.selected = None;
+        }
+    }
+}
+
+/// The style of the block being written in: Title, Heading 1 or 2, Paragraph or Bullet List.
+fn style_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    let st = &mut app.ui.document;
+    let focused = st.focused.filter(|i| st.blocks.get(*i).is_some_and(|b| is_text(b.kind)));
+    let label = |b: &Block| match b.kind {
+        Kind::Title => tl!("Title").to_string(),
+        Kind::Heading if b.level <= 1 => tl!("Heading 1").to_string(),
+        Kind::Heading => tl!("Heading 2").to_string(),
+        Kind::Bullets => tl!("Bullet List").to_string(),
+        _ => tl!("Paragraph").to_string(),
+    };
+    let now = focused.and_then(|i| st.blocks.get(i)).map_or_else(|| tl!("Style").to_string(), label);
+    ui.add_enabled_ui(focused.is_some(), |ui| {
+        egui::ComboBox::from_id_salt("doc_style")
+            .selected_text(now)
+            .width(110.0)
+            .show_ui(ui, |ui| {
+                for (kind, level, name) in [
+                    (Kind::Title, 1, tl!("Title")),
+                    (Kind::Heading, 1, tl!("Heading 1")),
+                    (Kind::Heading, 2, tl!("Heading 2")),
+                    (Kind::Text, 1, tl!("Paragraph")),
+                    (Kind::Bullets, 1, tl!("Bullet List")),
+                ] {
+                    if ui.button(name).clicked()
+                        && let Some(i) = focused
+                        && let Some(b) = st.blocks.get_mut(i)
+                    {
+                        b.kind = kind;
+                        b.level = level;
+                        st.focus_req = Some((i, 0));
+                    }
+                }
+            })
+            .response
+            .on_hover_text(tl!("The style of the text the cursor is in"));
+    });
 }
 
 fn layer_combo(ui: &mut Ui, id: &str, value: &mut String, layers: &[String], sheet: bool) {
@@ -1423,20 +1865,31 @@ fn atlas_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
 }
 
 /// The project's setting key for the Document.
-const KEY: &str = "document";
+pub(crate) const KEY: &str = "document";
 
 /// Keeps the Document with the project (when saved); an empty one isn't kept.
 pub fn keep_in_project(app: &mut RustGisApp) {
-    let st = &app.ui.document;
+    let v = kept(app);
     let settings = &mut app.session.project.tool_settings;
+    match v {
+        None => {
+            settings.remove(KEY);
+        }
+        Some(v) => {
+            if settings.get(KEY) != Some(&v) {
+                settings.insert(KEY.to_string(), v);
+            }
+        }
+    }
+}
+
+/// What the project keeps of it when saved (none when empty).
+pub(crate) fn kept(app: &RustGisApp) -> Option<serde_json::Value> {
+    let st = &app.ui.document;
     if st.blocks.is_empty() && st.title.trim().is_empty() {
-        settings.remove(KEY);
-        return;
+        return None;
     }
-    let v = json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas});
-    if settings.get(KEY) != Some(&v) {
-        settings.insert(KEY.to_string(), v);
-    }
+    Some(json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas}))
 }
 
 /// The Document the project now open kept (an empty one if none).
@@ -1453,6 +1906,9 @@ pub fn follow_project(app: &mut RustGisApp) {
         atlas,
         ..State::default()
     };
+    // Kept back as this version writes it: an older project's isn't taken for a change.
+    keep_in_project(app);
+    app.ui.doc_tabs.forget_unsaved();
 }
 
 #[cfg(test)]

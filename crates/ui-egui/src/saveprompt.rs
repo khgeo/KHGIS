@@ -88,7 +88,7 @@ fn document(app: &RustGisApp) -> Option<(String, bool)> {
 /// Whether running command `id` from the interface asks first: it replaces the project, which
 /// has unsaved changes, in the desktop app or in a shell that can confirm a save.
 pub(crate) fn asks(app: &RustGisApp, id: &str) -> bool {
-    REPLACES.contains(&id) && app.session.dirty() && (app.opens_files() || app.services.save_project.is_some() || downloads(app))
+    REPLACES.contains(&id) && app.unsaved() && (app.opens_files() || app.services.save_project.is_some() || downloads(app))
 }
 
 /// Whether Save here is a download (the browser): it never makes the project saved, so the
@@ -192,7 +192,7 @@ impl RustGisApp {
         if self.session.mark_snapshot_saved(saved.snapshot)
             && let Some(what) = saved.after
         {
-            if self.session.dirty() {
+            if self.unsaved() {
                 ask(self, what);
                 self.save_prompt.changed = true;
             } else {
@@ -225,7 +225,7 @@ impl RustGisApp {
 
 /// Whether the project has unsaved changes in a shell that asks about them (the desktop app).
 fn unsaved_here(app: &RustGisApp) -> bool {
-    app.session.dirty() && app.opens_files()
+    app.unsaved() && app.opens_files()
 }
 
 /// Shows the dialog for `what`, about the project as it is now. One already showing keeps its
@@ -353,7 +353,7 @@ fn save_then(app: &mut RustGisApp, what: Discard) {
     }
     if let Some(pending) = &mut app.save_prompt.pending {
         pending.after = Some(what);
-    } else if !app.session.dirty() {
+    } else if !app.unsaved() {
         proceed(app, what);
     }
 }
