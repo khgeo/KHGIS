@@ -85,100 +85,126 @@ const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const NUMBERING: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>"#;
 
-/// The document as a `.docx` file.
-pub fn document(app: &mut RustGisApp) -> Result<Vec<u8>, String> {
-    let (w, h) = app.ui.document.page();
-    let landscape = app.ui.document.landscape;
-    let margin = 25.4;
-    let content_w = w - 2.0 * margin;
-    let title = app.ui.document.title.clone();
-    let blocks = app.ui.document.blocks.clone();
-    let mut body = String::new();
-    let mut media: Vec<(String, Vec<u8>)> = Vec::new();
-    for b in &blocks {
-        match b.kind {
-            Kind::Title => body.push_str(&para(Some("Title"), &b.text)),
-            Kind::Heading => body.push_str(&para(Some(if b.level <= 1 { "Heading1" } else { "Heading2" }), &b.text)),
-            Kind::Text => {
-                for p in b.text.split("\n\n") {
-                    body.push_str(&para(None, p));
-                }
-            }
-            Kind::Bullets => {
-                for item in b.text.lines().filter(|l| !l.trim().is_empty()) {
-                    body.push_str(&para(Some("ListBullet"), item.trim()));
-                }
-            }
-            Kind::PageBreak => body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"),
-            _ => match crate::document::part(app, b, content_w) {
-                Some(Part::Table(head, rows)) => body.push_str(&table(&head, &rows, content_w)),
-                Some(Part::Lines(lines)) => {
-                    for l in lines {
-                        body.push_str(&para(None, &l));
+/// A Word document being written: its body so far and its pictures.
+#[derive(Default)]
+pub struct Writer {
+    body: String,
+    media: Vec<(String, Vec<u8>)>,
+}
+
+/// The page's margins, in millimetres.
+const MARGIN: f64 = 25.4;
+
+impl Writer {
+    /// Adds `blocks` (their placeholders filled in already) to the body.
+    pub fn add(&mut self, app: &mut RustGisApp, blocks: &[crate::document::Block]) {
+        let (w, h) = app.ui.document.page();
+        let content_w = w - 2.0 * MARGIN;
+        for b in blocks {
+            match b.kind {
+                Kind::Title => self.body.push_str(&para(Some("Title"), &b.text)),
+                Kind::Heading => self.body.push_str(&para(Some(if b.level <= 1 { "Heading1" } else { "Heading2" }), &b.text)),
+                Kind::Text => {
+                    for p in b.text.split("\n\n") {
+                        self.body.push_str(&para(None, p));
                     }
                 }
-                Some(Part::Picture(png, pw, ph)) => {
-                    // No wider than the text, nor taller than the page.
-                    let k = (content_w / pw.max(1.0)).min((h - 2.0 * margin) / ph.max(1.0)).min(1.0);
-                    let id = media.len() + 1;
-                    let rid = format!("rIdImg{id}");
-                    body.push_str(&picture(&rid, id, pw * k, ph * k));
-                    if b.kind == Kind::Map && !b.text.trim().is_empty() {
-                        body.push_str(&para(Some("Caption"), &b.text));
+                Kind::Bullets => {
+                    for item in b.text.lines().filter(|l| !l.trim().is_empty()) {
+                        self.body.push_str(&para(Some("ListBullet"), item.trim()));
                     }
-                    media.push((format!("image{id}.png"), png));
                 }
-                Some(Part::Missing(e)) => body.push_str(&para(None, &format!("⚠ {e}"))),
-                None => {}
-            },
+                Kind::PageBreak => self.page_break(),
+                _ => match crate::document::part(app, b, content_w) {
+                    Some(Part::Table(head, rows)) => self.body.push_str(&table(&head, &rows, content_w)),
+                    Some(Part::Lines(lines)) => {
+                        for l in lines {
+                            self.body.push_str(&para(None, &l));
+                        }
+                    }
+                    Some(Part::Picture(png, pw, ph)) => {
+                        // No wider than the text, nor taller than the page.
+                        let k = (content_w / pw.max(1.0)).min((h - 2.0 * MARGIN) / ph.max(1.0)).min(1.0);
+                        let id = self.media.len() + 1;
+                        let rid = format!("rIdImg{id}");
+                        self.body.push_str(&picture(&rid, id, pw * k, ph * k));
+                        if b.kind == Kind::Map && !b.text.trim().is_empty() {
+                            self.body.push_str(&para(Some("Caption"), &b.text));
+                        }
+                        self.media.push((format!("image{id}.png"), png));
+                    }
+                    Some(Part::Missing(e)) => self.body.push_str(&para(None, &format!("⚠ {e}"))),
+                    None => {}
+                },
+            }
         }
     }
-    let orient = if landscape { " w:orient=\"landscape\"" } else { "" };
-    let m = twips(margin);
-    let sect = format!(
-        "<w:sectPr><w:pgSz w:w=\"{}\" w:h=\"{}\"{orient}/><w:pgMar w:top=\"{m}\" w:right=\"{m}\" w:bottom=\"{m}\" w:left=\"{m}\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr>",
-        twips(w),
-        twips(h)
-    );
-    let document = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{body}{sect}</w:body></w:document>"#
-    );
-    let image_rels: String = media
-        .iter()
-        .enumerate()
-        .map(|(i, (name, _))| format!(r#"<Relationship Id="rIdImg{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/{name}"/>"#, i + 1))
-        .collect();
-    let rels = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>{image_rels}</Relationships>"#
-    );
-    let core = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title><dc:creator>KHGIS</dc:creator></cp:coreProperties>"#,
-        esc(&title)
-    );
-    let mut entries = vec![
-        (
-            "[Content_Types].xml".to_string(),
-            br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>"#
-                .to_vec(),
-        ),
-        (
-            "_rels/.rels".to_string(),
-            br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>"#
-                .to_vec(),
-        ),
-        ("word/document.xml".to_string(), document.into_bytes()),
-        ("word/styles.xml".to_string(), STYLES.as_bytes().to_vec()),
-        ("word/numbering.xml".to_string(), NUMBERING.as_bytes().to_vec()),
-        ("word/_rels/document.xml.rels".to_string(), rels.into_bytes()),
-        ("docProps/core.xml".to_string(), core.into_bytes()),
-    ];
-    entries.extend(media.into_iter().map(|(name, png)| (format!("word/media/{name}"), png)));
-    rustgis_engine::data::zip::write(&entries)
+
+    pub fn page_break(&mut self) {
+        self.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
+    }
+
+    /// The `.docx` file.
+    pub fn finish(self, app: &RustGisApp) -> Result<Vec<u8>, String> {
+        let (w, h) = app.ui.document.page();
+        let landscape = app.ui.document.landscape;
+        let title = app.ui.document.title.clone();
+        let Writer { body, media } = self;
+        let orient = if landscape { " w:orient=\"landscape\"" } else { "" };
+        let m = twips(MARGIN);
+        let sect = format!(
+            "<w:sectPr><w:pgSz w:w=\"{}\" w:h=\"{}\"{orient}/><w:pgMar w:top=\"{m}\" w:right=\"{m}\" w:bottom=\"{m}\" w:left=\"{m}\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr>",
+            twips(w),
+            twips(h)
+        );
+        let document = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>{body}{sect}</w:body></w:document>"#
+        );
+        let image_rels: String = media
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| format!(r#"<Relationship Id="rIdImg{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/{name}"/>"#, i + 1))
+            .collect();
+        let rels = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>{image_rels}</Relationships>"#
+        );
+        let core = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title><dc:creator>KHGIS</dc:creator></cp:coreProperties>"#,
+            esc(&title)
+        );
+        let mut entries = vec![
+            (
+                "[Content_Types].xml".to_string(),
+                br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>"#
+                    .to_vec(),
+            ),
+            (
+                "_rels/.rels".to_string(),
+                br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>"#
+                    .to_vec(),
+            ),
+            ("word/document.xml".to_string(), document.into_bytes()),
+            ("word/styles.xml".to_string(), STYLES.as_bytes().to_vec()),
+            ("word/numbering.xml".to_string(), NUMBERING.as_bytes().to_vec()),
+            ("word/_rels/document.xml.rels".to_string(), rels.into_bytes()),
+            ("docProps/core.xml".to_string(), core.into_bytes()),
+        ];
+        entries.extend(media.into_iter().map(|(name, png)| (format!("word/media/{name}"), png)));
+        rustgis_engine::data::zip::write(&entries)
+    }
+}
+
+/// The document as a `.docx` file: its blocks, their placeholders filled in.
+pub fn document(app: &mut RustGisApp) -> Result<Vec<u8>, String> {
+    let blocks = crate::document::resolved_blocks(app);
+    let mut w = Writer::default();
+    w.add(app, &blocks);
+    w.finish(app)
 }
 
 #[cfg(test)]

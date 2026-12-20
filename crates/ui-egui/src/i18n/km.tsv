@@ -4932,3 +4932,23 @@ Caption	ចំណងជើងរូប
 The project has no layouts.	គម្រោងមិនមានប្លង់ទេ។
 and {n} more rows	និង {n} ជួរដេកទៀត
 Page {n}	ទំព័រ {n}
+Summary Text	អត្ថបទសង្ខេប
+{what} has {n} features.	{what} មាន {n} ធាតុ។
+The total {field} is {sum}, an average of {mean}, from {min} to {max}.	ផលបូក {field} គឺ {sum} មធ្យម {mean} ពី {min} ដល់ {max}។
+The largest {group} is {top} with {value} ({pct}% of the total).	{group} ធំជាងគេគឺ {top} ដែលមាន {value} ({pct}% នៃសរុប)។
+Next come {names}.	បន្ទាប់មកគឺ {names}។
+No features are selected in that layer.	មិនមានធាតុត្រូវបានជ្រើសក្នុងស្រទាប់នោះទេ។
+Pick a layer with features.	ជ្រើសស្រទាប់ដែលមានធាតុ។
+The report was made for {n} features.	របាយការណ៍ត្រូវបានធ្វើសម្រាប់ {n} ធាតុ។
+{done} of {all} features	{done} ក្នុងចំណោម {all} ធាតុ
+A report for each feature of	របាយការណ៍សម្រាប់ធាតុនីមួយៗនៃ
+Each feature in turn: its section, the map zoomed to it, its fields in {FIELD} and {name}	ធាតុនីមួយៗតាមលំដាប់៖ ផ្នែករបស់វា ផែនទីពង្រីកទៅវា វាលរបស់វាក្នុង {FIELD} និង {name}
+named by	ដាក់ឈ្មោះតាម
+A file each	ឯកសារមួយៗ
+A file for each feature, in a .zip	ឯកសារមួយសម្រាប់ធាតុនីមួយៗ ក្នុង .zip
+Make the Reports	ធ្វើរបាយការណ៍
+In any text or filter, {name}, {date} and {FIELD} stand for the feature's values.	ក្នុងអត្ថបទ ឬតម្រងណាមួយ {name} {date} និង {FIELD} តំណាងឱ្យតម្លៃរបស់ធាតុ។
+What the features are called (the layer's name)	ឈ្មោះហៅធាតុ (ឈ្មោះស្រទាប់)
+Filter	តម្រង
+Only the features this expression is true of	តែធាតុដែលកន្សោមនេះពិត
+The filter: {e}	តម្រង៖ {e}

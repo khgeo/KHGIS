@@ -116,6 +116,9 @@ pub struct Card {
     /// A Text card's text.
     #[serde(default)]
     pub text: String,
+    /// Only the features this expression is true of (`DISTRICT = 'Kandal Stueng'`).
+    #[serde(default)]
+    pub filter: String,
 }
 
 fn ten() -> usize {
@@ -135,6 +138,7 @@ impl Card {
             tall: matches!(kind, Kind::Map),
             top: 10,
             text: String::new(),
+            filter: String::new(),
         }
     }
 
@@ -228,7 +232,17 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
         return a;
     };
     let ds = &l.dataset;
-    let rows: Vec<usize> = if selected_only && !l.selection.is_empty() { l.selection.clone() } else { (0..ds.features.len()).collect() };
+    let mut rows: Vec<usize> =
+        if selected_only && !l.selection.is_empty() { l.selection.clone() } else { (0..ds.features.len()).collect() };
+    if !card.filter.trim().is_empty() {
+        match rustgis_engine::data::query::parse_fields(card.filter.trim(), ds) {
+            Ok(e) => rows.retain(|r| rustgis_engine::data::query::eval(&e, ds, *r)),
+            Err(e) => {
+                a.error = Some(crate::i18n::fmt("The filter: {e}", &[("e", &e)]));
+                return a;
+            }
+        }
+    }
     a.rows = rows.len();
     let fi = ds.fields.iter().position(|f| f.name == card.field);
     let gi = ds.fields.iter().position(|f| f.name == card.group);
@@ -904,6 +918,10 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
             ui.add(egui::DragValue::new(&mut card.top).range(2..=50));
             ui.end_row();
         }
+        ui.label(tl!("Filter"));
+        ui.add(egui::TextEdit::singleline(&mut card.filter).hint_text("REGION = 'West'").desired_width(150.0))
+            .on_hover_text(tl!("Only the features this expression is true of"));
+        ui.end_row();
     });
     if card.kind == Kind::Text {
         ui.add(egui::TextEdit::multiline(&mut card.text).desired_rows(6).desired_width(f32::INFINITY));

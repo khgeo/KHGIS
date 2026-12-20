@@ -28,14 +28,16 @@ pub enum Kind {
     Map,
     Layout,
     PageBreak,
+    Summary,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Title,
         Kind::Heading,
         Kind::Text,
         Kind::Bullets,
+        Kind::Summary,
         Kind::Table,
         Kind::Stats,
         Kind::Chart,
@@ -56,6 +58,7 @@ impl Kind {
             Kind::Map => "Map Picture",
             Kind::Layout => "Layout Page",
             Kind::PageBreak => "Page Break",
+            Kind::Summary => "Summary Text",
         }
     }
 }
@@ -95,6 +98,9 @@ pub struct Block {
     /// A layout page's layout, by name.
     #[serde(default)]
     pub layout: String,
+    /// Only the features this expression is true of (a table, statistics, a chart, a summary).
+    #[serde(default)]
+    pub filter: String,
 }
 
 fn one() -> u8 {
@@ -122,6 +128,7 @@ impl Block {
             image: String::new(),
             size: (0, 0),
             layout: String::new(),
+            filter: String::new(),
         }
     }
 }
@@ -155,6 +162,10 @@ pub struct State {
     drawn_at: f64,
     /// Map pictures as textures, by block and picture.
     thumbs: std::collections::HashMap<(usize, usize), egui::TextureHandle>,
+    pub atlas: Atlas,
+    /// The feature an automatic report is making a section of.
+    current: Option<usize>,
+    run: Option<Run>,
 }
 
 impl Default for State {
@@ -169,6 +180,9 @@ impl Default for State {
             drawn: String::new(),
             drawn_at: 0.0,
             thumbs: Default::default(),
+            atlas: Atlas::default(),
+            current: None,
+            run: None,
         }
     }
 }
@@ -180,7 +194,7 @@ impl State {
     }
 
     fn key(&self) -> String {
-        serde_json::to_string(&(&self.title, self.paper, self.landscape, &self.blocks)).unwrap_or_default()
+        serde_json::to_string(&(&self.title, self.paper, self.landscape, &self.blocks, &self.atlas)).unwrap_or_default()
     }
 }
 
@@ -226,8 +240,18 @@ fn table_rows(app: &mut RustGisApp, b: &Block) -> Result<(Vec<String>, Vec<Vec<S
         wanted.iter().filter_map(|w| ds.fields.iter().position(|f| f.name == *w)).collect()
     };
     let head = cols.iter().filter_map(|i| ds.fields.get(*i)).map(|f| f.name.clone()).collect();
-    let n = ds.features.len().min(b.rows.clamp(1, MAX_ROWS));
-    let rows = (0..n).map(|r| cols.iter().map(|c| ds.features.value(r, *c).to_string()).collect()).collect();
+    let keep: Box<dyn Fn(usize) -> bool> = if b.filter.trim().is_empty() {
+        Box::new(|_| true)
+    } else {
+        let e = rustgis_engine::data::query::parse_fields(b.filter.trim(), ds)
+            .map_err(|e| crate::i18n::fmt("The filter: {e}", &[("e", &e)]))?;
+        Box::new(move |r| rustgis_engine::data::query::eval(&e, ds, r))
+    };
+    let rows = (0..ds.features.len())
+        .filter(|r| keep(*r))
+        .take(b.rows.clamp(1, MAX_ROWS))
+        .map(|r| cols.iter().map(|c| ds.features.value(r, *c).to_string()).collect())
+        .collect();
     Ok((head, rows))
 }
 
@@ -238,7 +262,7 @@ fn stats_lines(app: &mut RustGisApp, b: &Block) -> Result<Vec<String>, String> {
         if s != Stat::Count && b.field.is_empty() {
             continue;
         }
-        let card = Card { field: b.field.clone(), stat: s, ..Card::new(dashboard::Kind::Number, &b.layer) };
+        let card = Card { field: b.field.clone(), stat: s, filter: b.filter.clone(), ..Card::new(dashboard::Kind::Number, &b.layer) };
         let n = dashboard::card_number(app, &card)?;
         out.push(format!("{}: {}", tl!(s.label()), dashboard::nice(n)));
     }
@@ -251,6 +275,7 @@ fn chart_card(b: &Block) -> Card {
         group: b.group.clone(),
         stat: b.stat,
         top: b.rows.clamp(2, 50),
+        filter: b.filter.clone(),
         ..Card::new(dashboard::Kind::Bar, &b.layer)
     }
 }
@@ -264,8 +289,8 @@ fn chart_title(b: &Block) -> String {
 pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
     let st = &app.ui.document;
     let (width, height) = st.page_mm();
-    let title = st.title.clone();
-    let blocks = st.blocks.clone();
+    let title = fill(&st.title, &context(app));
+    let blocks = resolved_blocks(app);
     let mut out = Vec::new();
     let warn = |e: String| RBlock::Text(format!("⚠ {e}"));
     for b in &blocks {
@@ -307,6 +332,10 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
                 None => out.push(warn(tl!("Pick a layout.").to_string())),
             },
             Kind::PageBreak => out.push(RBlock::PageBreak),
+            Kind::Summary => match narrative(app, b) {
+                Ok(text) => out.push(RBlock::Text(text)),
+                Err(e) => out.push(warn(e)),
+            },
         }
     }
     RDoc { title, width, height, blocks: out }
@@ -331,7 +360,14 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
     egui::Frame::NONE.fill(t.canvas).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
-        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| toolbar(app, ui));
+        if app.ui.document.run.is_some() {
+            step(app);
+            ui.ctx().request_repaint();
+        }
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+            toolbar(app, ui);
+            atlas_bar(app, ui, &t);
+        });
         let avail = ui.available_rect_before_wrap();
         let side = if app.ui.document.preview { (avail.width() * 0.38).clamp(220.0, 520.0) } else { 0.0 };
         let left = Rect::from_min_max(avail.min, pos2(avail.max.x - side, avail.max.y));
@@ -395,7 +431,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
 fn add(app: &mut RustGisApp, kind: Kind, after: Option<usize>) {
     let mut b = Block::new(kind);
     let active = app.session.active_layer.and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
-    if matches!(kind, Kind::Table | Kind::Stats | Kind::Chart) {
+    if matches!(kind, Kind::Table | Kind::Stats | Kind::Chart | Kind::Summary) {
         b.layer = active.clone().or_else(|| layer_names(app).first().cloned()).unwrap_or_default();
     }
     if kind == Kind::Layout {
@@ -591,7 +627,11 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                     ui.add(egui::DragValue::new(&mut b.rows).range(1..=MAX_ROWS));
                 }
             });
-            match table_rows(app, b) {
+            if !b.layer.is_empty() {
+                filter_row(ui, &id("filter"), &mut b.filter);
+            }
+            let shown = Block { filter: fill(&b.filter, &context(app)), range: fill(&b.range, &context(app)), ..b.clone() };
+            match table_rows(app, &shown) {
                 Ok((head, rows)) => mini_table(ui, t, &head, &rows),
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
@@ -606,7 +646,9 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 ui.label(tl!("Field"));
                 field_combo(ui, &id("field"), &mut b.field, &fields, Some(tl!("(count only)")));
             });
-            match stats_lines(app, b) {
+            filter_row(ui, &id("filter"), &mut b.filter);
+            let shown = Block { filter: fill(&b.filter, &context(app)), ..b.clone() };
+            match stats_lines(app, &shown) {
                 Ok(lines) => {
                     ui.label(RichText::new(lines.join("    ")).color(t.text));
                 }
@@ -634,7 +676,9 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
             });
             let hint = chart_title(b);
             ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(hint).desired_width(f32::INFINITY));
-            match dashboard::card_bars(app, &chart_card(b)) {
+            filter_row(ui, &id("filter"), &mut b.filter);
+            let shown = Block { filter: fill(&b.filter, &context(app)), ..b.clone() };
+            match dashboard::card_bars(app, &chart_card(&shown)) {
                 Ok(bars) => mini_bars(ui, t, &bars),
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
@@ -680,11 +724,46 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 }
             });
         }
+        Kind::Summary => {
+            let layers = layer_names(app);
+            let fields = field_names(app, &b.layer);
+            ui.horizontal_wrapped(|ui| {
+                layer_combo(ui, &id("layer"), &mut b.layer, &layers, false);
+                ui.label(tl!("Field"));
+                field_combo(ui, &id("field"), &mut b.field, &fields, Some(tl!("(count only)")));
+                ui.label(tl!("By"));
+                field_combo(ui, &id("group"), &mut b.group, &fields, Some("–"));
+            });
+            ui.add(
+                egui::TextEdit::singleline(&mut b.text)
+                    .hint_text(tl!("What the features are called (the layer's name)"))
+                    .desired_width(f32::INFINITY),
+            );
+            filter_row(ui, &id("filter"), &mut b.filter);
+            let shown = Block { text: fill(&b.text, &context(app)), filter: fill(&b.filter, &context(app)), ..b.clone() };
+            match narrative(app, &shown) {
+                Ok(text) => {
+                    ui.label(RichText::new(text).color(t.text));
+                }
+                Err(e) => {
+                    ui.label(RichText::new(e).color(t.text_dim));
+                }
+            }
+        }
         Kind::PageBreak => {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), egui::Sense::hover());
             ui.painter().line_segment([r.left_center(), r.right_center()], Stroke::new(1.0, t.text_dim));
         }
     }
+}
+
+/// A block's filter: an expression the features it reads are true of.
+fn filter_row(ui: &mut Ui, id: &str, filter: &mut String) {
+    ui.horizontal(|ui| {
+        ui.label(tl!("Filter"));
+        ui.add(egui::TextEdit::singleline(filter).id_salt(id).hint_text("ProvGis = '{ProvGis}'").desired_width(f32::INFINITY))
+            .on_hover_text(tl!("Only the features this expression is true of"));
+    });
 }
 
 fn mini_table(ui: &mut Ui, t: &Tokens, head: &[String], rows: &[Vec<String>]) {
@@ -804,6 +883,13 @@ fn save(app: &mut RustGisApp, name: &str, ext: &str, label: &str, bytes: Vec<u8>
 
 /// The PDF of the document, its pages as the preview draws them.
 pub(crate) fn pdf_bytes(app: &mut RustGisApp) -> Result<Vec<u8>, String> {
+    let title = fill(&app.ui.document.title, &context(app));
+    let pages = pdf_pages(app)?;
+    Ok(rustgis_engine::render::pdf::write(&pages, &title))
+}
+
+/// The document's PDF pages.
+fn pdf_pages(app: &mut RustGisApp) -> Result<Vec<rustgis_engine::render::pdf::Page>, String> {
     let doc = to_report(app);
     let pages = rustgis_engine::render::report::paginate(&doc);
     let mut out = Vec::with_capacity(pages.len());
@@ -812,7 +898,7 @@ pub(crate) fn pdf_bytes(app: &mut RustGisApp) -> Result<Vec<u8>, String> {
         let (page, _) = rustgis_engine::render::report::pdf_page(&doc, &pages, n, 150.0, &p.layouts, &mut p.maps)?;
         out.push(page);
     }
-    Ok(rustgis_engine::render::pdf::write(&out, &doc.title))
+    Ok(out)
 }
 
 fn export_pdf(app: &mut RustGisApp) {
@@ -854,6 +940,10 @@ pub(crate) fn part(app: &mut RustGisApp, b: &Block, content_w: f64) -> Option<Pa
         },
         Kind::Stats => match stats_lines(app, b) {
             Ok(l) => Part::Lines(l),
+            Err(e) => Part::Missing(e),
+        },
+        Kind::Summary => match narrative(app, b) {
+            Ok(text) => Part::Lines(vec![text]),
             Err(e) => Part::Missing(e),
         },
         Kind::Chart => match dashboard::card_bars(app, &chart_card(b)) {
@@ -923,6 +1013,330 @@ impl State {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Automatic reports: placeholders, written summaries, and one section a feature (an atlas).
+
+/// A report made for each feature of a layer: a section (or a file) a province, a district…
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Atlas {
+    pub on: bool,
+    /// The layer whose features the report goes through.
+    pub layer: String,
+    /// The field naming each feature (its section, its file).
+    pub name: String,
+    /// Only the selected features.
+    #[serde(default)]
+    pub selected: bool,
+    /// A file a feature (in a .zip), not one file.
+    #[serde(default)]
+    pub split: bool,
+    /// Word files, not PDF.
+    #[serde(default)]
+    pub word: bool,
+}
+
+/// An automatic report being made, a feature a frame (the window stays free, Cancel stops it).
+pub struct Run {
+    rows: Vec<usize>,
+    next: usize,
+    pages: Vec<rustgis_engine::render::pdf::Page>,
+    word: Option<crate::docx::Writer>,
+    files: Vec<(String, Vec<u8>)>,
+    /// What the run changes, put back when it ends: the view, the selections, the map pictures.
+    camera: rustgis_engine::map::Camera,
+    selections: Vec<(u32, Vec<usize>)>,
+    pictures: Vec<(usize, String, (u32, u32))>,
+}
+
+/// Today's date, as 2026-12-20 (from the clock, in UTC).
+fn today() -> String {
+    let secs = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // Days to a civil date (Howard Hinnant's algorithm).
+    let z = (secs / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The words a placeholder stands for: `{date}`, and in an automatic report the feature's
+/// fields (`{PROVINCE}`) and `{name}`, its name. The preview shows the first feature's.
+fn context(app: &RustGisApp) -> Vec<(String, String)> {
+    let mut ctx = vec![("date".to_string(), today())];
+    let st = &app.ui.document;
+    if !st.atlas.on {
+        return ctx;
+    }
+    let Some(l) = app.session.map().layers.iter().find(|l| l.name == st.atlas.layer) else { return ctx };
+    let row = st.current.or_else(|| atlas_rows(app).first().copied());
+    let Some(row) = row.filter(|r| *r < l.dataset.features.len()) else { return ctx };
+    for (i, f) in l.dataset.fields.iter().enumerate() {
+        let v = l.dataset.features.value(row, i).to_string();
+        if f.name == st.atlas.name {
+            ctx.push(("name".to_string(), v.clone()));
+        }
+        ctx.push((f.name.clone(), v));
+    }
+    ctx
+}
+
+/// `s` with its placeholders filled in.
+fn fill(s: &str, ctx: &[(String, String)]) -> String {
+    if !s.contains('{') {
+        return s.to_string();
+    }
+    let mut out = s.to_string();
+    for (k, v) in ctx {
+        out = out.replace(&format!("{{{k}}}"), v);
+    }
+    out
+}
+
+/// The blocks with their placeholders filled in (text, captions, filters, ranges).
+pub(crate) fn resolved_blocks(app: &RustGisApp) -> Vec<Block> {
+    let ctx = context(app);
+    app.ui
+        .document
+        .blocks
+        .iter()
+        .map(|b| Block { text: fill(&b.text, &ctx), filter: fill(&b.filter, &ctx), range: fill(&b.range, &ctx), ..b.clone() })
+        .collect()
+}
+
+/// The features an automatic report goes through: the selected ones, or all.
+fn atlas_rows(app: &RustGisApp) -> Vec<usize> {
+    let a = &app.ui.document.atlas;
+    let Some(l) = app.session.map().layers.iter().find(|l| l.name == a.layer) else { return Vec::new() };
+    let mut rows: Vec<usize> = if a.selected { l.selection.clone() } else { (0..l.dataset.features.len()).collect() };
+    rows.truncate(MAX_SECTIONS);
+    rows
+}
+
+/// Features an automatic report goes through at most.
+const MAX_SECTIONS: usize = 2000;
+
+/// A summary written from the data: how many features, the field's total, average and range,
+/// and the largest groups with their shares.
+fn narrative(app: &mut RustGisApp, b: &Block) -> Result<String, String> {
+    let base =
+        Card { field: b.field.clone(), group: b.group.clone(), filter: b.filter.clone(), ..Card::new(dashboard::Kind::Number, &b.layer) };
+    let n = dashboard::card_number(app, &Card { stat: Stat::Count, ..base.clone() })?;
+    let what = if b.text.trim().is_empty() { b.layer.clone() } else { b.text.trim().to_string() };
+    let mut s = crate::i18n::fmt("{what} has {n} features.", &[("what", &what), ("n", &dashboard::nice(n))]);
+    if !b.field.is_empty() && n > 0.0 {
+        let get = |app: &mut RustGisApp, stat| dashboard::card_number(app, &Card { stat, ..base.clone() });
+        let (sum, mean, lo, hi) = (get(app, Stat::Sum)?, get(app, Stat::Mean)?, get(app, Stat::Min)?, get(app, Stat::Max)?);
+        s.push(' ');
+        s.push_str(&crate::i18n::fmt(
+            "The total {field} is {sum}, an average of {mean}, from {min} to {max}.",
+            &[
+                ("field", &b.field),
+                ("sum", &dashboard::nice(sum)),
+                ("mean", &dashboard::nice(mean)),
+                ("min", &dashboard::nice(lo)),
+                ("max", &dashboard::nice(hi)),
+            ],
+        ));
+    }
+    if !b.group.is_empty() {
+        let stat = if b.field.is_empty() { Stat::Count } else { Stat::Sum };
+        let bars = dashboard::card_bars(app, &Card { kind: dashboard::Kind::Bar, stat, top: 50, ..base.clone() })?;
+        let total: f64 = bars.iter().map(|x| x.1).sum();
+        if let Some((top, v)) = bars.first()
+            && total > 0.0
+        {
+            let pct = format!("{:.1}", v / total * 100.0);
+            s.push(' ');
+            s.push_str(&crate::i18n::fmt(
+                "The largest {group} is {top} with {value} ({pct}% of the total).",
+                &[("group", &b.group), ("top", top), ("value", &dashboard::nice(*v)), ("pct", &pct)],
+            ));
+            let next: Vec<&str> = bars.iter().skip(1).take(2).map(|x| x.0.as_str()).filter(|x| *x != tl!("Other")).collect();
+            if !next.is_empty() {
+                s.push(' ');
+                s.push_str(&crate::i18n::fmt("Next come {names}.", &[("names", &next.join(", "))]));
+            }
+        }
+    }
+    Ok(s)
+}
+
+/// Starts an automatic report: a section (or a file) for each feature.
+fn start(app: &mut RustGisApp) {
+    let rows = atlas_rows(app);
+    if rows.is_empty() {
+        let e = if app.ui.document.atlas.selected {
+            tl!("No features are selected in that layer.")
+        } else {
+            tl!("Pick a layer with features.")
+        };
+        return app.session.notify(e.to_string(), true);
+    }
+    let selections = app.session.map().layers.iter().map(|l| (l.id, l.selection.clone())).collect();
+    let pictures =
+        app.ui.document.blocks.iter().enumerate().filter(|(_, b)| b.kind == Kind::Map).map(|(i, b)| (i, b.image.clone(), b.size)).collect();
+    let word = app.ui.document.atlas.word && !app.ui.document.atlas.split;
+    app.ui.document.run = Some(Run {
+        rows,
+        next: 0,
+        pages: Vec::new(),
+        word: word.then(crate::docx::Writer::default),
+        files: Vec::new(),
+        camera: app.session.map().camera,
+        selections,
+        pictures,
+    });
+}
+
+/// Makes the next feature's section: the feature selected and zoomed to, the map pictures taken
+/// again, the document drawn with its fields filled in.
+fn step(app: &mut RustGisApp) {
+    let Some(mut run) = app.ui.document.run.take() else { return };
+    let Some(&row) = run.rows.get(run.next) else { return finish(app, run, false) };
+    let atlas = app.ui.document.atlas.clone();
+    let Some(layer_id) = app.session.map().layers.iter().find(|l| l.name == atlas.layer).map(|l| l.id) else {
+        app.session.notify(crate::i18n::fmt("{name} is no longer in the map.", &[("name", &atlas.layer)]), true);
+        return finish(app, run, true);
+    };
+    for l in &mut app.session.map_mut().layers {
+        l.selection = if l.id == layer_id { vec![row] } else { Vec::new() };
+    }
+    let _ = app.run("select.zoomTo", json!({}));
+    app.ui.document.current = Some(row);
+    let maps: Vec<usize> = app.ui.document.blocks.iter().enumerate().filter(|(_, b)| b.kind == Kind::Map).map(|(i, _)| i).collect();
+    for i in maps {
+        capture(app, i);
+    }
+    let name = context(app).into_iter().find(|(k, _)| k == "name").map(|(_, v)| v).unwrap_or_else(|| format!("{}", row + 1));
+    let made = if atlas.split {
+        let file = format!(
+            "{:03} {}.{}",
+            run.next + 1,
+            name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], " "),
+            if atlas.word { "docx" } else { "pdf" }
+        );
+        let bytes = if atlas.word { crate::docx::document(app) } else { pdf_bytes(app) };
+        bytes.map(|b| run.files.push((file, b)))
+    } else if let Some(w) = run.word.as_mut() {
+        if run.next > 0 {
+            w.page_break();
+        }
+        let blocks = resolved_blocks(app);
+        w.add(app, &blocks);
+        Ok(())
+    } else {
+        pdf_pages(app).map(|p| run.pages.extend(p))
+    };
+    if let Err(e) = made {
+        app.session.notify(crate::i18n::fmt("{name}: {e}", &[("name", &name), ("e", &e)]), true);
+    }
+    run.next += 1;
+    app.ui.document.run = Some(run);
+}
+
+/// Ends the run: what it made saved (unless cancelled), and the view, selections and map
+/// pictures put back.
+fn finish(app: &mut RustGisApp, run: Run, cancelled: bool) {
+    let Run { rows, next, pages, word, files, camera, selections, pictures } = run;
+    app.session.map_mut().camera = camera;
+    for l in &mut app.session.map_mut().layers {
+        if let Some((_, sel)) = selections.iter().find(|(id, _)| *id == l.id) {
+            l.selection = sel.clone();
+        }
+    }
+    for (i, image, size) in pictures {
+        if let Some(b) = app.ui.document.blocks.get_mut(i) {
+            b.image = image;
+            b.size = size;
+        }
+    }
+    app.ui.document.current = None;
+    if cancelled || next == 0 {
+        return;
+    }
+    let made = next.min(rows.len()).to_string();
+    let title = app.ui.document.title.clone();
+    if !files.is_empty() {
+        match rustgis_engine::data::zip::write(&files) {
+            Ok(zip) => {
+                let name = file_name(app, "zip");
+                save(app, &name, "zip", "Zip", zip);
+            }
+            Err(e) => app.session.notify(e, true),
+        }
+    } else if let Some(w) = word {
+        match w.finish(app) {
+            Ok(bytes) => {
+                let name = file_name(app, "docx");
+                save(app, &name, "docx", "Word", bytes);
+            }
+            Err(e) => app.session.notify(e, true),
+        }
+    } else if !pages.is_empty() {
+        let bytes = rustgis_engine::render::pdf::write(&pages, &title);
+        let name = file_name(app, "pdf");
+        save(app, &name, "pdf", "PDF", bytes);
+    }
+    app.session.notify(crate::i18n::fmt("The report was made for {n} features.", &[("n", &made)]), false);
+}
+
+/// The automatic report's settings, and while one is made, its progress and Cancel.
+fn atlas_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    if let Some(run) = &app.ui.document.run {
+        let (done, all) = (run.next, run.rows.len());
+        let mut cancel = false;
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::ProgressBar::new(done as f32 / all.max(1) as f32)
+                    .desired_width(260.0)
+                    .text(crate::i18n::fmt("{done} of {all} features", &[("done", &done.to_string()), ("all", &all.to_string())])),
+            );
+            cancel = ui.button(tl!("Cancel")).clicked();
+        });
+        if cancel && let Some(run) = app.ui.document.run.take() {
+            finish(app, run, true);
+        }
+        return;
+    }
+    let layers = layer_names(app);
+    let fields = field_names(app, &app.ui.document.atlas.layer.clone());
+    let a = &mut app.ui.document.atlas;
+    let mut go = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        ui.checkbox(&mut a.on, tl!("A report for each feature of"))
+            .on_hover_text(tl!("Each feature in turn: its section, the map zoomed to it, its fields in {FIELD} and {name}"));
+        if !a.on {
+            return;
+        }
+        layer_combo(ui, "doc_atlas_layer", &mut a.layer, &layers, false);
+        ui.label(tl!("named by"));
+        field_combo(ui, "doc_atlas_name", &mut a.name, &fields, None);
+        ui.checkbox(&mut a.selected, tl!("Selected only"));
+        ui.checkbox(&mut a.split, tl!("A file each")).on_hover_text(tl!("A file for each feature, in a .zip"));
+        egui::ComboBox::from_id_salt("doc_atlas_format").selected_text(if a.word { "Word" } else { "PDF" }).width(64.0).show_ui(ui, |ui| {
+            ui.selectable_value(&mut a.word, false, "PDF");
+            ui.selectable_value(&mut a.word, true, "Word");
+        });
+        go = ui.button(RichText::new(tl!("Make the Reports")).strong()).clicked();
+    });
+    if a.on {
+        ui.label(
+            RichText::new(tl!("In any text or filter, {name}, {date} and {FIELD} stand for the feature's values."))
+                .size(11.0)
+                .color(t.text_dim),
+        );
+    }
+    if go {
+        start(app);
+    }
+}
+
 /// The project's setting key for the Document.
 const KEY: &str = "document";
 
@@ -934,7 +1348,7 @@ pub fn keep_in_project(app: &mut RustGisApp) {
         settings.remove(KEY);
         return;
     }
-    let v = json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks});
+    let v = json!({"title": st.title, "paper": st.paper, "landscape": st.landscape, "blocks": st.blocks, "atlas": st.atlas});
     if settings.get(KEY) != Some(&v) {
         settings.insert(KEY.to_string(), v);
     }
@@ -945,11 +1359,13 @@ pub fn follow_project(app: &mut RustGisApp) {
     let v = app.session.project.tool_settings.get(KEY).cloned().unwrap_or_default();
     let blocks = serde_json::from_value::<Vec<Block>>(v["blocks"].clone()).unwrap_or_default();
     let paper = serde_json::from_value::<Paper>(v["paper"].clone()).unwrap_or(Paper::A4);
+    let atlas = serde_json::from_value::<Atlas>(v["atlas"].clone()).unwrap_or_default();
     app.ui.document = State {
         title: v["title"].as_str().unwrap_or_default().to_string(),
         paper,
         landscape: v["landscape"].as_bool().unwrap_or(false),
         blocks,
+        atlas,
         ..State::default()
     };
 }
@@ -977,10 +1393,44 @@ mod tests {
         assert!(pdf.starts_with(b"%PDF"));
         let docx = crate::docx::document(&mut app).unwrap_or_default();
         assert!(docx.starts_with(b"PK"));
+        // A report for each feature: placeholders filled in, a section each.
+        let layer = app
+            .session
+            .map()
+            .layers
+            .iter()
+            .find(|l| l.id == id.unwrap_or(0))
+            .map(|l| (l.name.clone(), l.dataset.fields.first().map(|f| f.name.clone()).unwrap_or_default(), l.dataset.features.len()));
+        let (layer, field, n) = layer.unwrap_or_default();
+        app.ui.document.blocks.push(Block { text: format!("Area: {{{field}}} on {{date}}"), ..Block::new(Kind::Heading) });
+        app.ui.document.blocks.push(Block { layer: layer.clone(), ..Block::new(Kind::Summary) });
+        app.ui.document.atlas = Atlas { on: true, layer: layer.clone(), name: field.clone(), ..Atlas::default() };
+        let filled = resolved_blocks(&app);
+        assert!(filled.iter().any(|b| b.text.starts_with("Area: ") && !b.text.contains('{')), "{filled:?}");
+        let doc = to_report(&mut app);
+        assert!(doc.blocks.iter().any(|b| matches!(b, RBlock::Text(t) if t.contains(&dashboard::nice(n as f64)))), "{:?}", doc.blocks);
+        app.ui.document.atlas.selected = true;
+        for l in &mut app.session.map_mut().layers {
+            if l.name == layer {
+                l.selection = vec![0, 1];
+            }
+        }
+        start(&mut app);
+        while app.ui.document.run.is_some() {
+            step(&mut app);
+        }
+        assert!(
+            app.session.map().layers.iter().find(|l| l.name == layer).is_some_and(|l| l.selection == vec![0, 1]),
+            "the selection is put back"
+        );
+        assert!(app.ui.document.current.is_none());
         keep_in_project(&mut app);
         let blocks = app.ui.document.blocks.clone();
         app.ui.document = State::default();
         follow_project(&mut app);
         assert_eq!(app.ui.document.blocks, blocks);
+        assert!(app.ui.document.atlas.on);
+        assert_eq!(today().len(), 10);
+        assert_eq!(fill("{a} and {b}", &[("a".into(), "1".into())]), "1 and {b}");
     }
 }
