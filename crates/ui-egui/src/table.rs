@@ -590,7 +590,9 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         // the rows' own scroll area keeps what is asked inside it.
         let reveal_column = |ui: &Ui, field: Option<usize>| {
             if reveal.is_some_and(|(_, f)| f == field) {
-                ui.scroll_to_rect_animation(ui.max_rect(), None, egui::style::ScrollAnimation::none());
+                // With the row numbers' width left of it, so the column isn't under their band.
+                let r = ui.max_rect();
+                ui.scroll_to_rect_animation(r.with_min_x(r.min.x - 52.0), None, egui::style::ScrollAnimation::none());
             }
         };
         // The place and field of the cell clicked.
@@ -1633,8 +1635,15 @@ mod tests {
 
         // The fields change under an open menu: the cell it was opened on may be another field's
         // now, so the menu closes rather than copy that one's value.
+        for n in h.query_all_by_label("Bravo") {
+            eprintln!("DIAG Bravo node {:?} {:?}", n.accesskit_node().role(), n.rect());
+        }
+        eprintln!("DIAG current {:?}", h.state().table.current.as_ref().map(|_| ()));
         h.get_by_label("Bravo").click_secondary();
         h.run_steps(3);
+        for n in h.query_all_by_role(egui::accesskit::Role::Button) {
+            eprintln!("DIAG button {:?}", n.accesskit_node().label());
+        }
         assert!(h.query_by_label("Copy Value").is_some());
         h.state_mut().run("edit.addField", json!({"layer": id, "name": "Rank", "type": "long"})).unwrap();
         h.run_steps(3);
