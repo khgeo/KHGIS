@@ -165,6 +165,8 @@ pub struct State {
     pub atlas: Atlas,
     /// The feature an automatic report is making a section of.
     current: Option<usize>,
+    /// The layer the empty document offers to start a report of.
+    start_layer: Option<String>,
     run: Option<Run>,
 }
 
@@ -182,6 +184,7 @@ impl Default for State {
             thumbs: Default::default(),
             atlas: Atlas::default(),
             current: None,
+            start_layer: None,
             run: None,
         }
     }
@@ -430,9 +433,9 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
 /// Adds a block of `kind` (after block `after`, else at the end), its layer the active one.
 fn add(app: &mut RustGisApp, kind: Kind, after: Option<usize>) {
     let mut b = Block::new(kind);
-    let active = app.session.active_layer.and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
+    let active = report_layer(app).and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
     if matches!(kind, Kind::Table | Kind::Stats | Kind::Chart | Kind::Summary) {
-        b.layer = active.clone().or_else(|| layer_names(app).first().cloned()).unwrap_or_default();
+        b.layer = active.clone().unwrap_or_default();
     }
     if kind == Kind::Layout {
         b.layout = app.session.project.layouts.first().map(|l| l.name.clone()).unwrap_or_default();
@@ -445,11 +448,53 @@ fn add(app: &mut RustGisApp, kind: Kind, after: Option<usize>) {
     }
 }
 
+/// The layer a report reads: the active one, else the first with attributes and features
+/// (areas first: provinces, districts, communes), else any with attributes.
+fn report_layer(app: &RustGisApp) -> Option<u32> {
+    let has = |l: &&rustgis_engine::map::Layer| !l.dataset.fields.is_empty();
+    let map = app.session.map();
+    if let Some(l) = app.session.active_layer.and_then(|id| map.layer(id)).filter(|l| has(l)) {
+        return Some(l.id);
+    }
+    let full = |l: &&rustgis_engine::map::Layer| has(l) && !l.dataset.features.is_empty();
+    map.layers
+        .iter()
+        .filter(full)
+        .find(|l| l.dataset.geometry_type == rustgis_engine::data::GeometryType::Polygon)
+        .or_else(|| map.layers.iter().find(full))
+        .or_else(|| map.layers.iter().find(has))
+        .map(|l| l.id)
+}
+
+/// A blank report: a title, headings and paragraphs to write in.
+fn blank(app: &mut RustGisApp) {
+    let st = &mut app.ui.document;
+    let title = if st.title.trim().is_empty() { tl!("Report").to_string() } else { st.title.clone() };
+    st.blocks.extend([
+        Block { text: title, ..Block::new(Kind::Title) },
+        Block { text: tl!("Introduction").to_string(), ..Block::new(Kind::Heading) },
+        Block { text: tl!("Write the purpose of this report here.").to_string(), ..Block::new(Kind::Text) },
+        Block { text: tl!("Findings").to_string(), ..Block::new(Kind::Heading) },
+        Block::new(Kind::Bullets),
+        Block { text: tl!("Conclusion").to_string(), ..Block::new(Kind::Heading) },
+        Block::new(Kind::Text),
+    ]);
+}
+
 /// A first draft for the active layer: its name as the title, an introduction to write, its
 /// statistics, a chart, a table and a map picture.
 fn outline(app: &mut RustGisApp) {
-    let Some(l) = app.session.active_layer.and_then(|id| app.session.map().layer(id)) else {
-        return app.session.notify(tl!("Select a layer in the Layers pane first.").to_string(), true);
+    let id = app
+        .ui
+        .document
+        .start_layer
+        .clone()
+        .and_then(|n| app.session.map().layers.iter().find(|l| l.name == n).map(|l| l.id))
+        .or_else(|| report_layer(app));
+    let Some(l) = id.and_then(|id| app.session.map().layer(id)) else {
+        // No layer with attributes: a blank report to write in.
+        blank(app);
+        return;
     };
     let name = l.name.clone();
     let num = l
@@ -493,7 +538,29 @@ fn blocks(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     if app.ui.document.blocks.is_empty() {
         ui.add_space(24.0);
         ui.label(RichText::new(tl!("An empty document.")).size(15.0).color(t.text_dim));
-        ui.label(RichText::new(tl!("Add blocks, or Outline for the active layer.")).color(t.text_dim));
+        ui.add_space(8.0);
+        let layers = layer_names(app);
+        if app.ui.document.start_layer.as_ref().is_none_or(|n| !layers.contains(n)) {
+            app.ui.document.start_layer = report_layer(app).and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
+        }
+        ui.horizontal_wrapped(|ui| {
+            if !layers.is_empty() {
+                let mut pick = app.ui.document.start_layer.clone().unwrap_or_default();
+                if ui
+                    .button(RichText::new(tl!("Start a Report of")).strong())
+                    .on_hover_text(tl!("A title, a summary, statistics, a chart, a map and a table of the layer"))
+                    .clicked()
+                {
+                    outline(app);
+                }
+                layer_combo(ui, "doc_start_layer", &mut pick, &layers, false);
+                app.ui.document.start_layer = (!pick.is_empty()).then_some(pick);
+                ui.label(tl!("or"));
+            }
+            if ui.button(tl!("Blank Report")).on_hover_text(tl!("A title, headings and paragraphs to write in")).clicked() {
+                blank(app);
+            }
+        });
         return;
     }
     let mut act: Option<(usize, i8)> = None;
@@ -1304,15 +1371,33 @@ fn atlas_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         return;
     }
     let layers = layer_names(app);
-    let fields = field_names(app, &app.ui.document.atlas.layer.clone());
+    let default_layer = report_layer(app).and_then(|id| app.session.map().layer(id)).map(|l| l.name.clone());
+    let atlas_layer = if app.ui.document.atlas.layer.is_empty() {
+        default_layer.clone().unwrap_or_default()
+    } else {
+        app.ui.document.atlas.layer.clone()
+    };
+    let fields = field_names(app, &atlas_layer);
+    // The name field: a text field with "name" in it, else the first text field.
+    let default_name = app.session.map().layers.iter().find(|l| l.name == atlas_layer).and_then(|l| {
+        let text: Vec<&str> = l.dataset.fields.iter().filter(|f| !f.ty.is_numeric()).map(|f| f.name.as_str()).collect();
+        text.iter().find(|n| n.to_ascii_lowercase().contains("name")).or(text.first()).map(|n| n.to_string())
+    });
     let a = &mut app.ui.document.atlas;
     let mut go = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        let was = a.on;
         ui.checkbox(&mut a.on, tl!("A report for each feature of"))
             .on_hover_text(tl!("Each feature in turn: its section, the map zoomed to it, its fields in {FIELD} and {name}"));
         if !a.on {
             return;
+        }
+        if !was && a.layer.is_empty() {
+            a.layer = default_layer.clone().unwrap_or_default();
+        }
+        if a.name.is_empty() || !fields.contains(&a.name) {
+            a.name = default_name.clone().unwrap_or_default();
         }
         layer_combo(ui, "doc_atlas_layer", &mut a.layer, &layers, false);
         ui.label(tl!("named by"));
