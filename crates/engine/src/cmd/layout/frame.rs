@@ -382,7 +382,7 @@ pub(in crate::cmd::layout) fn set_frame(s: &mut Session, li: usize, frame: u32, 
     let m = s.project.maps.iter().find(|m| m.name.eq_ignore_ascii_case(map)).ok_or_else(|| format!("no map '{map}'"))?;
     let (c, sc) = fit_scale(m, e, w, h).ok_or("nothing to zoom to")?;
     // Rounded up, so the whole extent still shows.
-    let sc = super::round_scale(sc).min(rustgis_map::layout::MAX_FRAME_SCALE);
+    let sc = super::publication::round_scale(sc).min(rustgis_map::layout::MAX_FRAME_SCALE);
     if let Some(ElementKind::MapFrame { center, scale, .. }) =
         s.project.layouts.get_mut(li).and_then(|l| l.element_mut(frame)).map(|e| &mut e.kind)
     {
@@ -405,7 +405,7 @@ pub(in crate::cmd::layout) fn frame_zoom(s: &mut Session, p: &Value) -> CmdResul
             let ground_w = s.view_size.0 * m.ground_res();
             let (c, sc) = (
                 m.center_lonlat(),
-                super::round_scale(
+                super::publication::round_scale(
                     (ground_w / (w / 1000.0)).clamp(rustgis_map::layout::MIN_FRAME_SCALE, rustgis_map::layout::MAX_FRAME_SCALE),
                 )
                 .min(rustgis_map::layout::MAX_FRAME_SCALE),

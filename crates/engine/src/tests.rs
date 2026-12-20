@@ -68316,7 +68316,7 @@ fn pc_process_turns_two_street_clouds_into_layers() {
 
 #[test]
 fn new_layouts_round_the_scale_up_and_draw_a_utm_grid() {
-    use crate::cmd::layout::round_scale;
+    use crate::cmd::layout::publication::round_scale;
     use rustgis_map::layout::{ElementKind, GridKind, Orientation};
     assert_eq!(round_scale(3_658_978.0), 3_700_000.0);
     assert_eq!(round_scale(3_700_000.0), 3_700_000.0);

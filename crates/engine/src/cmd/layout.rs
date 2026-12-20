@@ -54,7 +54,7 @@ mod page;
 use page::*;
 mod profile;
 use profile::*;
-mod publication;
+pub(crate) mod publication;
 pub use publication::*;
 mod series;
 pub use series::*;
@@ -743,21 +743,9 @@ fn view_turn(s: &Session) -> (f64, f64) {
 /// The smallest scale a new layout's frame gets a UTM grid at; beyond, a graticule.
 pub(crate) const UTM_GRID_SCALE: f64 = 15_000_000.0;
 
-/// A scale rounded up to two significant figures (1:3,658,978 is 1:3,700,000): a round number to
-/// print, the frame still showing all the view did.
-pub(crate) fn round_scale(scale: f64) -> f64 {
-    if !scale.is_finite() || scale < 100.0 {
-        return scale;
-    }
-    let unit = 10f64.powi(scale.log10().floor() as i32 - 1);
-    // (Already round, up to rounding error: kept.)
-    let k = scale / unit;
-    if (k - k.round()).abs() < 1e-6 { k.round() * unit } else { k.ceil() * unit }
-}
-
 fn frame_kind(s: &Session, map: &str, w: f64, shape: FrameShape) -> ElementKind {
     let (center, scale) = view_frame(s, w);
-    let scale = round_scale(scale).min(rustgis_map::layout::MAX_FRAME_SCALE);
+    let scale = publication::round_scale(scale).min(rustgis_map::layout::MAX_FRAME_SCALE);
     let (bearing, pitch) = view_turn(s);
     ElementKind::MapFrame {
         map: map.to_string(),
