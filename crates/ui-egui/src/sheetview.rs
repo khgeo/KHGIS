@@ -376,7 +376,7 @@ fn data_edge(st: &State, from: Pos, dc: i32, dr: i32) -> Pos {
     let step = |p: Pos| -> Option<Pos> {
         let c = i64::from(p.0) + i64::from(dc);
         let r = i64::from(p.1) + i64::from(dr);
-        (c >= 0 && r >= 0 && c < i64::from(MAX_COLS) && r < i64::from(MAX_ROWS)).then(|| (c as u32, r as u32))
+        (c >= 0 && r >= 0 && c < i64::from(MAX_COLS) && r < i64::from(MAX_ROWS)).then_some((c as u32, r as u32))
     };
     let Some(next) = step(from) else { return from };
     let mut p = from;
