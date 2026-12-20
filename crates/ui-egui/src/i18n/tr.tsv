@@ -1343,8 +1343,6 @@ Draw	Çiz
 Draw a halo around label text.	Etiket metninin çevresine hale çiz.
 Draw a labelled latitude/longitude grid over the map frame.	Harita çerçevesi üzerine etiketli bir enlem/boylam ızgarası çiz.
 Draw a line across the selected feature's edge; double-click to reshape it	Seçili detayın kenarını kesen bir çizgi çizin; yeniden şekillendirmek için çift tıklayın
-Draw a line across the selected feature's edge; double-click to reshape it	Seçili detayın kenarını kesen bir çizgi çizin; yeniden şekillendirmek için çift tıklayın
-Draw a line across the selected polygons; double-click to cut them	Seçili poligonların üzerinden bir çizgi çizin; kesmek için çift tıklayın
 Draw a line across the selected polygons; double-click to cut them	Seçili poligonların üzerinden bir çizgi çizin; kesmek için çift tıklayın
 Draw a model: chain tools from input layers to the results to keep	Bir model çizin: araçları girdi katmanlarından saklanacak sonuçlara zincirleyin
 Draw a model: chain tools from input layers to the results to keep.	Bir model çizin: araçları girdi katmanlarından saklanacak sonuçlara zincirleyin.

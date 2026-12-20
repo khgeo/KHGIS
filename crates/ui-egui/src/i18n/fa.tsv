@@ -1343,9 +1343,7 @@ Draw	ترسیم
 Draw a halo around label text.	هاله‌ای اطراف متن برچسب بکشید.
 Draw a labelled latitude/longitude grid over the map frame.	یک شبکه عرض/طول جغرافیایی برچسب‌دار روی قاب نقشه بکشید.
 Draw a line across the selected feature's edge; double-click to reshape it	خطی از روی لبه عنصر انتخاب‌شده بکشید; برای تغییر شکل دوبار کلیک کنید
-Draw a line across the selected feature's edge; double-click to reshape it	خطی از روی لبه عنصر انتخاب‌شده بکشید؛ برای تغییر شکل آن دوبار کلیک کنید
 Draw a line across the selected polygons; double-click to cut them	خطی از روی چندضلعی‌های انتخاب‌شده بکشید; برای برش آن‌ها دوبار کلیک کنید
-Draw a line across the selected polygons; double-click to cut them	خطی از روی چندضلعی‌های انتخاب‌شده بکشید؛ برای برش آن‌ها دوبار کلیک کنید
 Draw a model: chain tools from input layers to the results to keep	یک مدل بکشید: ابزارها را از لایه‌های ورودی به نتایجی که باید نگه دارید زنجیره‌وار کنید.
 Draw a model: chain tools from input layers to the results to keep.	یک مدل بکشید: ابزارها را از لایه‌های ورودی به نتایجی که باید نگه دارید زنجیره‌وار کنید.
 Draw as: {how}	ترسیم به‌صورت: {how}

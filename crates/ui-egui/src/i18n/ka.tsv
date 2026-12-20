@@ -1343,8 +1343,6 @@ Draw	დახატვა
 Draw a halo around label text.	წარწერის ტექსტის გარშემო შუქის დახატვა.
 Draw a labelled latitude/longitude grid over the map frame.	რუკის ჩარჩოზე გრძედისა და განედის წარწერებიანი ბადის დახატვა.
 Draw a line across the selected feature's edge; double-click to reshape it	გაავლეთ ხაზი არჩეული ობიექტის წიბოს გადაკვეთით; ორმაგი დაწკაპუნებით შეცვალეთ ფორმა
-Draw a line across the selected feature's edge; double-click to reshape it	გაავლეთ ხაზი არჩეული ობიექტის წიბოს გადაკვეთით; ორმაგი დაწკაპუნებით შეცვალეთ ფორმა
-Draw a line across the selected polygons; double-click to cut them	გაავლეთ ხაზი არჩეული პოლიგონების გადაკვეთით; ორმაგი დაწკაპუნებით გაჭერით ისინი
 Draw a line across the selected polygons; double-click to cut them	გაავლეთ ხაზი არჩეული პოლიგონების გადაკვეთით; ორმაგი დაწკაპუნებით გაჭერით ისინი
 Draw a model: chain tools from input layers to the results to keep	დახაზეთ მოდელი: დააკავშირეთ ხელსაწყოები ჯაჭვად შემავალი ფენებიდან შესანარჩუნებელ შედეგებამდე
 Draw a model: chain tools from input layers to the results to keep.	დახაზეთ მოდელი: დააკავშირეთ ხელსაწყოები ჯაჭვად შემავალი ფენებიდან შესანარჩუნებელ შედეგებამდე.

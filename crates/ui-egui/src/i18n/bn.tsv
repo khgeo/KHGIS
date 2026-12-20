@@ -1343,8 +1343,6 @@ Draw	আঁকুন
 Draw a halo around label text.	label text-এর চারপাশে halo আঁকুন।
 Draw a labelled latitude/longitude grid over the map frame.	map frame-এর ওপর অক্ষাংশ/দ্রাঘিমাংশের label-সহ grid আঁকুন।
 Draw a line across the selected feature's edge; double-click to reshape it	নির্বাচিত ফিচারের প্রান্তের উপর দিয়ে একটি রেখা আঁকুন; নতুন আকার দিতে ডাবল-ক্লিক করুন
-Draw a line across the selected feature's edge; double-click to reshape it	নির্বাচিত ফিচারের প্রান্তের উপর দিয়ে একটি রেখা আঁকুন; নতুন আকার দিতে ডাবল-ক্লিক করুন
-Draw a line across the selected polygons; double-click to cut them	নির্বাচিত বহুভুজগুলোর উপর দিয়ে একটি রেখা আঁকুন; কাটতে ডাবল-ক্লিক করুন
 Draw a line across the selected polygons; double-click to cut them	নির্বাচিত বহুভুজগুলোর উপর দিয়ে একটি রেখা আঁকুন; কাটতে ডাবল-ক্লিক করুন
 Draw a model: chain tools from input layers to the results to keep	একটি model আঁকুন: input layer থেকে সংরক্ষণযোগ্য ফলাফল পর্যন্ত tool-গুলো chain করুন
 Draw a model: chain tools from input layers to the results to keep.	একটি model আঁকুন: input layer থেকে সংরক্ষণযোগ্য ফলাফল পর্যন্ত tool-গুলো chain করুন।

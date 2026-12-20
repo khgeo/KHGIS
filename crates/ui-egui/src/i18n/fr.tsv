@@ -1343,9 +1343,7 @@ Draw	Dessiner
 Draw a halo around label text.	Dessiner un halo autour du texte d'étiquette.
 Draw a labelled latitude/longitude grid over the map frame.	Dessiner un carroyage latitude/longitude annoté sur le bloc de carte.
 Draw a line across the selected feature's edge; double-click to reshape it	Tracez une ligne en travers du contour de l'entité sélectionnée; double-clic pour la remodeler
-Draw a line across the selected feature's edge; double-click to reshape it	Tracez une ligne en travers du contour de l'entité sélectionnée ; double-clic pour la remodeler
 Draw a line across the selected polygons; double-click to cut them	Tracez une ligne en travers des polygones sélectionnés; double-clic pour les couper
-Draw a line across the selected polygons; double-click to cut them	Tracez une ligne en travers des polygones sélectionnés ; double-clic pour les couper
 Draw a model: chain tools from input layers to the results to keep	Dessiner un modèle : enchaîner des outils depuis les couches en entrée jusqu'aux résultats à conserver
 Draw a model: chain tools from input layers to the results to keep.	Dessiner un modèle : enchaîner des outils depuis les couches en entrée jusqu'aux résultats à conserver.
 Draw as: {how}	Dessiner comme : {how}

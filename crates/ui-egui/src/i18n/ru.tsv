@@ -1343,8 +1343,6 @@ Draw	Отрисовка
 Draw a halo around label text.	Рисовать ореол вокруг текста подписей.
 Draw a labelled latitude/longitude grid over the map frame.	Нарисовать подписанную сетку широт и долгот поверх фрейма карты.
 Draw a line across the selected feature's edge; double-click to reshape it	Нарисуйте линию поперёк границы выбранного объекта; двойной щелчок изменяет его форму
-Draw a line across the selected feature's edge; double-click to reshape it	Нарисуйте линию поперёк границы выбранного объекта; двойной щелчок изменяет его форму
-Draw a line across the selected polygons; double-click to cut them	Нарисуйте линию поперёк выбранных полигонов; двойной щелчок разрезает их
 Draw a line across the selected polygons; double-click to cut them	Нарисуйте линию поперёк выбранных полигонов; двойной щелчок разрезает их
 Draw a model: chain tools from input layers to the results to keep	Нарисуйте модель: соедините инструменты в цепочку от входных слоёв к сохраняемым результатам
 Draw a model: chain tools from input layers to the results to keep.	Нарисуйте модель: соедините инструменты в цепочку от входных слоёв к сохраняемым результатам.

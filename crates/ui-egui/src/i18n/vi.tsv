@@ -1343,8 +1343,6 @@ Draw	Vẽ
 Draw a halo around label text.	Vẽ quầng sáng quanh văn bản nhãn.
 Draw a labelled latitude/longitude grid over the map frame.	Vẽ lưới kinh vĩ độ có nhãn trên khung bản đồ.
 Draw a line across the selected feature's edge; double-click to reshape it	Vẽ một đường cắt qua cạnh của đối tượng đang chọn; nhấp đúp để định hình lại
-Draw a line across the selected feature's edge; double-click to reshape it	Vẽ một đường cắt qua cạnh của đối tượng đang chọn; nhấp đúp để định hình lại
-Draw a line across the selected polygons; double-click to cut them	Vẽ một đường cắt qua các vùng đang chọn; nhấp đúp để cắt chúng
 Draw a line across the selected polygons; double-click to cut them	Vẽ một đường cắt qua các vùng đang chọn; nhấp đúp để cắt chúng
 Draw a model: chain tools from input layers to the results to keep	Vẽ một mô hình: nối chuỗi các công cụ từ lớp đầu vào tới các kết quả cần giữ
 Draw a model: chain tools from input layers to the results to keep.	Vẽ một mô hình: nối chuỗi các công cụ từ lớp đầu vào tới các kết quả cần giữ.

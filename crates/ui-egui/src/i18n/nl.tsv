@@ -1343,8 +1343,6 @@ Draw	Tekenen
 Draw a halo around label text.	Een halo rond de labeltekst tekenen.
 Draw a labelled latitude/longitude grid over the map frame.	Een gelabeld raster van breedte- en lengtegraden over het kaartkader tekenen.
 Draw a line across the selected feature's edge; double-click to reshape it	Teken een lijn over de rand van het geselecteerde object; dubbelklik om de vorm te wijzigen
-Draw a line across the selected feature's edge; double-click to reshape it	Teken een lijn over de rand van het geselecteerde object; dubbelklik om de vorm te wijzigen
-Draw a line across the selected polygons; double-click to cut them	Teken een lijn over de geselecteerde polygonen; dubbelklik om ze te knippen
 Draw a line across the selected polygons; double-click to cut them	Teken een lijn over de geselecteerde polygonen; dubbelklik om ze te knippen
 Draw a model: chain tools from input layers to the results to keep	Teken een model: koppel gereedschappen van invoerlagen tot de te bewaren resultaten
 Draw a model: chain tools from input layers to the results to keep.	Teken een model: koppel gereedschappen van invoerlagen tot de te bewaren resultaten.

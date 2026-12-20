@@ -1362,9 +1362,7 @@ Draw	繪製
 Draw a halo around label text.	在標註文字周圍繪製暈圈。
 Draw a labelled latitude/longitude grid over the map frame.	在地圖框上繪製帶標註的經緯網格。
 Draw a line across the selected feature's edge; double-click to reshape it	繪製一條穿過所選圖徵邊的線; 按兩下以重塑
-Draw a line across the selected feature's edge; double-click to reshape it	繪製一條穿過所選圖徵邊的線，按兩下以重塑
 Draw a line across the selected polygons; double-click to cut them	繪製一條穿過所選多邊形的線; 按兩下以切割
-Draw a line across the selected polygons; double-click to cut them	繪製一條穿過所選多邊形的線，按兩下以切割
 Draw a model: chain tools from input layers to the results to keep	繪製模型：將工具從輸入圖層串聯到要保留的結果
 Draw a model: chain tools from input layers to the results to keep.	繪製模型：將工具從輸入圖層串聯到要保留的結果。
 Draw as: {how}	繪製方式：{how}

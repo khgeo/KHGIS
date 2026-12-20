@@ -1343,9 +1343,7 @@ Draw	描画
 Draw a halo around label text.	ラベル テキストの周囲にハローを描画します。
 Draw a labelled latitude/longitude grid over the map frame.	マップ フレーム上にラベル付きの経緯線グリッドを描画します。
 Draw a line across the selected feature's edge; double-click to reshape it	選択したフィーチャのエッジを横切るようにラインを描画; ダブルクリックで形状を変更
-Draw a line across the selected feature's edge; double-click to reshape it	選択したフィーチャのエッジを横切るようにラインを描画し、ダブルクリックで形状を変更します
 Draw a line across the selected polygons; double-click to cut them	選択したポリゴンを横切るようにラインを描画; ダブルクリックで切断
-Draw a line across the selected polygons; double-click to cut them	選択したポリゴンを横切るようにラインを描画し、ダブルクリックで切断します
 Draw a model: chain tools from input layers to the results to keep	モデルを作成: 入力レイヤーから残す結果までツールをつなげます
 Draw a model: chain tools from input layers to the results to keep.	モデルを作成: 入力レイヤーから残す結果までツールをつなげます。
 Draw as: {how}	描画方法: {how}

@@ -1343,9 +1343,7 @@ Draw	그리기
 Draw a halo around label text.	라벨 텍스트 주위에 후광을 그립니다.
 Draw a labelled latitude/longitude grid over the map frame.	맵 프레임 위에 라벨이 있는 위도/경도 격자를 그립니다.
 Draw a line across the selected feature's edge; double-click to reshape it	선택한 피처의 가장자리를 가로지르는 라인 그리기; 더블클릭하여 모양 변경
-Draw a line across the selected feature's edge; double-click to reshape it	선택한 피처의 가장자리를 가로지르는 라인을 그리고 더블클릭하여 모양을 변경합니다
 Draw a line across the selected polygons; double-click to cut them	선택한 폴리곤을 가로지르는 라인 그리기; 더블클릭하여 자르기
-Draw a line across the selected polygons; double-click to cut them	선택한 폴리곤을 가로지르는 라인을 그리고 더블클릭하여 자릅니다
 Draw a model: chain tools from input layers to the results to keep	모델 그리기: 입력 레이어부터 유지할 결과까지 도구를 연결합니다
 Draw a model: chain tools from input layers to the results to keep.	모델 그리기: 입력 레이어부터 유지할 결과까지 도구를 연결합니다.
 Draw as: {how}	그리기 방식: {how}

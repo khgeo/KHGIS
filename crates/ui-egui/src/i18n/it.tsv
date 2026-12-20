@@ -1343,8 +1343,6 @@ Draw	Disegna
 Draw a halo around label text.	Disegna un alone attorno al testo dell'etichetta.
 Draw a labelled latitude/longitude grid over the map frame.	Disegna un reticolo di latitudine/longitudine con etichette sulla cornice della mappa.
 Draw a line across the selected feature's edge; double-click to reshape it	Disegna una linea che attraversi il bordo dell'elemento selezionato; doppio clic per rimodellarlo
-Draw a line across the selected feature's edge; double-click to reshape it	Disegna una linea che attraversi il bordo dell'elemento selezionato; doppio clic per rimodellarlo
-Draw a line across the selected polygons; double-click to cut them	Disegna una linea che attraversi i poligoni selezionati; doppio clic per tagliarli
 Draw a line across the selected polygons; double-click to cut them	Disegna una linea che attraversi i poligoni selezionati; doppio clic per tagliarli
 Draw a model: chain tools from input layers to the results to keep	Disegna un modello: concatena strumenti dai layer di input ai risultati da conservare
 Draw a model: chain tools from input layers to the results to keep.	Disegna un modello: concatena strumenti dai layer di input ai risultati da conservare.

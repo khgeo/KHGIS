@@ -1343,8 +1343,6 @@ Draw	Gambar
 Draw a halo around label text.	Gambar halo di sekitar teks label.
 Draw a labelled latitude/longitude grid over the map frame.	Gambar grid lintang/bujur berlabel di atas bingkai peta.
 Draw a line across the selected feature's edge; double-click to reshape it	Gambar garis melintasi tepi fitur terpilih; klik ganda untuk membentuk ulang
-Draw a line across the selected feature's edge; double-click to reshape it	Gambar garis melintasi tepi fitur terpilih; klik ganda untuk membentuk ulang fitur tersebut
-Draw a line across the selected polygons; double-click to cut them	Gambar garis melintasi poligon terpilih; klik ganda untuk memotongnya
 Draw a line across the selected polygons; double-click to cut them	Gambar garis melintasi poligon terpilih; klik ganda untuk memotongnya
 Draw a model: chain tools from input layers to the results to keep	Gambar model: rangkai alat dari layer masukan ke hasil yang akan disimpan
 Draw a model: chain tools from input layers to the results to keep.	Gambar model: rangkai alat dari layer masukan ke hasil yang akan disimpan.

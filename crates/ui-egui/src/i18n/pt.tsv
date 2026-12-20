@@ -1343,8 +1343,6 @@ Draw	Desenhar
 Draw a halo around label text.	Desenhar um halo ao redor do texto do rótulo.
 Draw a labelled latitude/longitude grid over the map frame.	Desenhar uma grade rotulada de latitude/longitude sobre o quadro de mapa.
 Draw a line across the selected feature's edge; double-click to reshape it	Desenhe uma linha atravessando a borda da feição selecionada; clique duas vezes para remodelá-la
-Draw a line across the selected feature's edge; double-click to reshape it	Desenhe uma linha atravessando a borda da feição selecionada; clique duas vezes para remodelá-la
-Draw a line across the selected polygons; double-click to cut them	Desenhe uma linha atravessando os polígonos selecionados; clique duas vezes para recortá-los
 Draw a line across the selected polygons; double-click to cut them	Desenhe uma linha atravessando os polígonos selecionados; clique duas vezes para recortá-los
 Draw a model: chain tools from input layers to the results to keep	Desenhar um modelo: encadear ferramentas das camadas de entrada até os resultados a manter
 Draw a model: chain tools from input layers to the results to keep.	Desenhar um modelo: encadear ferramentas das camadas de entrada até os resultados a manter.

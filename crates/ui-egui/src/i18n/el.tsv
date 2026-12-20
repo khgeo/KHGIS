@@ -1343,9 +1343,7 @@ Draw	Σχεδίαση
 Draw a halo around label text.	Σχεδίαση φωτοστέφανου γύρω από το κείμενο της ετικέτας.
 Draw a labelled latitude/longitude grid over the map frame.	Σχεδίαση καννάβου γεωγραφικού πλάτους/μήκους με ετικέτες πάνω στο πλαίσιο χάρτη.
 Draw a line across the selected feature's edge; double-click to reshape it	Σχεδιάστε μια γραμμή που διασχίζει το όριο της επιλεγμένης οντότητας; διπλό κλικ για αναδιαμόρφωση
-Draw a line across the selected feature's edge; double-click to reshape it	Σχεδιάστε μια γραμμή που διασχίζει το όριο της επιλεγμένης οντότητας· διπλό κλικ για αναδιαμόρφωση
 Draw a line across the selected polygons; double-click to cut them	Σχεδιάστε μια γραμμή που διασχίζει τα επιλεγμένα πολύγωνα; διπλό κλικ για τομή
-Draw a line across the selected polygons; double-click to cut them	Σχεδιάστε μια γραμμή που διασχίζει τα επιλεγμένα πολύγωνα· διπλό κλικ για τομή
 Draw a model: chain tools from input layers to the results to keep	Σχεδιάστε ένα μοντέλο: συνδέστε εργαλεία σε αλυσίδα από τα επίπεδα εισόδου έως τα αποτελέσματα που θα διατηρηθούν
 Draw a model: chain tools from input layers to the results to keep.	Σχεδιάστε ένα μοντέλο: συνδέστε εργαλεία σε αλυσίδα από τα επίπεδα εισόδου έως τα αποτελέσματα που θα διατηρηθούν.
 Draw as: {how}	Σχεδίαση ως: {how}

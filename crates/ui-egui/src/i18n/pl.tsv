@@ -1343,8 +1343,6 @@ Draw	Rysuj
 Draw a halo around label text.	Rysuj poświatę wokół tekstu etykiety.
 Draw a labelled latitude/longitude grid over the map frame.	Rysuj opisaną siatkę szerokości i długości geograficznej na ramce mapy.
 Draw a line across the selected feature's edge; double-click to reshape it	Narysuj linię przez krawędź zaznaczonego obiektu; kliknij dwukrotnie, aby zmienić kształt
-Draw a line across the selected feature's edge; double-click to reshape it	Narysuj linię przez krawędź zaznaczonego obiektu; kliknij dwukrotnie, aby zmienić kształt
-Draw a line across the selected polygons; double-click to cut them	Narysuj linię przez zaznaczone poligony; kliknij dwukrotnie, aby je przeciąć
 Draw a line across the selected polygons; double-click to cut them	Narysuj linię przez zaznaczone poligony; kliknij dwukrotnie, aby je przeciąć
 Draw a model: chain tools from input layers to the results to keep	Zbuduj model: połącz narzędzia od warstw wejściowych do wyników, które chcesz zachować
 Draw a model: chain tools from input layers to the results to keep.	Zbuduj model: połącz narzędzia od warstw wejściowych do wyników, które chcesz zachować.

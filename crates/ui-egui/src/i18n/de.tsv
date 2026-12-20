@@ -1343,9 +1343,7 @@ Draw	Zeichnen
 Draw a halo around label text.	Einen Halo um den Beschriftungstext zeichnen.
 Draw a labelled latitude/longitude grid over the map frame.	Ein beschriftetes Längen-/Breitengitter über den Kartenrahmen zeichnen.
 Draw a line across the selected feature's edge; double-click to reshape it	Linie über die Kante des ausgewählten Objekts zeichnen; Doppelklick zum Umformen
-Draw a line across the selected feature's edge; double-click to reshape it	Zeichnen Sie eine Linie über die Kante des ausgewählten Objekts; Doppelklick zum Umformen
 Draw a line across the selected polygons; double-click to cut them	Linie über die ausgewählten Polygone zeichnen; Doppelklick zum Schneiden
-Draw a line across the selected polygons; double-click to cut them	Zeichnen Sie eine Linie über die ausgewählten Polygone; Doppelklick zum Schneiden
 Draw a model: chain tools from input layers to the results to keep	Ein Modell zeichnen: Werkzeuge von Eingabe-Layern bis zu den zu behaltenden Ergebnissen verketten
 Draw a model: chain tools from input layers to the results to keep.	Ein Modell zeichnen: Werkzeuge von Eingabe-Layern bis zu den zu behaltenden Ergebnissen verketten.
 Draw as: {how}	Zeichnen als: {how}
