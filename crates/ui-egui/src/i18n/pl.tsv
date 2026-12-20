@@ -449,7 +449,7 @@ Area of use: the whole world	Obszar użycia: cały świat
 Area of use: within {r}° of the {lon}° meridian	Obszar użycia: do {r}° od południka {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Obszar użycia: do {r}° od {lon}°, {lat}°
 Area Unit	Jednostka powierzchni
-Area {area}   ·   Perimeter {perimeter}	Powierzchnia {area}   ·   Obwód {perimeter}
+Area {area}, Perimeter {perimeter}	Powierzchnia {area}, Obwód {perimeter}
 Areas (name, land use, area)	Obszary (nazwa, sposób użytkowania, powierzchnia)
 Argentina	Argentyna
 Arithmetic Progression	Postęp arytmetyczny
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Wyczyść zaznaczenie we wszystkich warstwac
 Clear the selection.	Wyczyść zaznaczenie.
 Clear Visibility Range	Wyczyść zakres widoczności
 Clearance	Odstęp
-Click a feature, then drag its vertices · click an edge to add one	Kliknij obiekt, potem przeciągaj jego wierzchołki · kliknij krawędź, aby dodać wierzchołek
+Click a feature, then drag its vertices; click an edge to add one	Kliknij obiekt, potem przeciągaj jego wierzchołki; kliknij krawędź, aby dodać wierzchołek
 Click a point on the map	Kliknij punkt na mapie
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Kliknij źródło, aby je dodać, albo aby otworzyć je w przeglądarce projektu. Kliknij prawym przyciskiem, aby zarządzać ulubionymi.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Kliknij albo przeciągnij prostokąt, aby wybrać obiekty. Shift dodaje, Ctrl usuwa.
-Click or drag a box · Shift adds · Ctrl removes	Kliknij albo przeciągnij prostokąt · Shift dodaje · Ctrl usuwa
+Click or drag a box; Shift adds; Ctrl removes	Kliknij albo przeciągnij prostokąt; Shift dodaje; Ctrl usuwa
 Click points a smooth curve passes through; double-click to finish.	Klikaj punkty, przez które przechodzi gładka krzywa. Kliknij dwukrotnie, aby zakończyć.
 Click the corners of a polygon; double-click to close it.	Klikaj narożniki poligonu. Kliknij dwukrotnie, aby go zamknąć.
-Click the corners of the area · double-click to finish	Klikaj narożniki obszaru · kliknij dwukrotnie, aby zakończyć
+Click the corners of the area; double-click to finish	Klikaj narożniki obszaru; kliknij dwukrotnie, aby zakończyć
 Click the frame's corners, double-click to finish, Esc to stop	Klikaj narożniki ramki, kliknij dwukrotnie, aby zakończyć, Esc przerywa
 Click the map to add a point	Kliknij mapę, aby dodać punkt
 Click the map to place a point	Kliknij mapę, aby umieścić punkt
 Click the map to place text	Kliknij mapę, aby umieścić tekst
 Click the map to place text.	Kliknij mapę, aby umieścić tekst.
 Click the map to trace a point	Kliknij mapę, aby prześledzić punkt
-Click the map · Esc cancels	Kliknij mapę · Esc anuluje
-Click the map · Esc to stop	Kliknij mapę · Esc przerywa
+Click the map; Esc cancels	Kliknij mapę; Esc anuluje
+Click the map; Esc to stop	Kliknij mapę; Esc przerywa
 Click the map: {n} of {total}	Klikaj mapę: {n} z {total}
 Click the observer on the map	Kliknij obserwatora na mapie
 Click the observer, then the target	Kliknij obserwatora, potem cel
 Click the polygon's corners	Klikaj narożniki poligonu
 Click the start, then the end	Kliknij początek, potem koniec
 Click the vertices of a line; double-click to finish.	Klikaj wierzchołki linii. Kliknij dwukrotnie, aby zakończyć.
-Click to add points · double-click to finish · Esc to stop	Klikaj, aby dodać punkty · kliknij dwukrotnie, aby zakończyć · Esc przerywa
-Click to add vertices · double-click to close	Klikaj, aby dodać wierzchołki · kliknij dwukrotnie, aby zamknąć
+Click to add points; double-click to finish; Esc to stop	Klikaj, aby dodać punkty; kliknij dwukrotnie, aby zakończyć; Esc przerywa
+Click to add vertices; double-click to close	Klikaj, aby dodać wierzchołki; kliknij dwukrotnie, aby zamknąć
 Click to add vertices · double-click to close the polygon	Klikaj, aby dodać wierzchołki · kliknij dwukrotnie, aby zamknąć poligon
-Click to add vertices · double-click to finish	Klikaj, aby dodać wierzchołki · kliknij dwukrotnie, aby zakończyć
+Click to add vertices; double-click to finish	Klikaj, aby dodać wierzchołki; kliknij dwukrotnie, aby zakończyć
 Click to add vertices · double-click to finish the line	Klikaj, aby dodać wierzchołki · kliknij dwukrotnie, aby zakończyć linię
 Click to edit the description	Kliknij, aby edytować opis
 Click to place a point graphic.	Kliknij, aby umieścić grafikę punktową.
 Click to select the node	Kliknij, aby wybrać węzeł
 Click to select, double-click to add, right-click for more	Kliknij, aby wybrać, kliknij dwukrotnie, aby dodać, kliknij prawym przyciskiem, aby zobaczyć więcej
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Klikaj wierzchołki · kliknij początek albo kliknij dwukrotnie, aby wybrać · Shift dodaje · Ctrl/Cmd usuwa · Esc anuluje
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Klikaj wierzchołki; kliknij początek albo kliknij dwukrotnie, aby wybrać; Shift dodaje; Ctrl/Cmd usuwa; Esc anuluje
 Client ID	ID klienta
 Clip	Przytnij
 Clip a raster to polygons or the view, or resample it.	Przytnij raster do poligonów lub widoku albo przepróbkuj go.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Pobieranie… {name}
 DRA	DRA
 Drag / middle-drag	Przeciągnij / przeciągnij środkowym przyciskiem
 Drag a box	Przeciągnij prostokąt
-Drag a box on the map · Esc cancels	Przeciągnij prostokąt na mapie · Esc anuluje
-Drag a box on the map · Esc to stop	Przeciągnij prostokąt na mapie · Esc przerywa
+Drag a box on the map; Esc cancels	Przeciągnij prostokąt na mapie; Esc anuluje
+Drag a box on the map; Esc to stop	Przeciągnij prostokąt na mapie; Esc przerywa
 Drag a box or click to zoom in	Przeciągnij prostokąt albo kliknij, aby powiększyć
 Drag a box to draw an ellipse.	Przeciągnij prostokąt, aby narysować elipsę.
 Drag a box to zoom into.	Przeciągnij prostokąt, aby powiększyć ten obszar.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Przeciągnij etykietę na właściwe miejsce · przeciągnij mapę, aby ją przesunąć · Esc, aby zakończyć
+Drag a label to where it should be; drag the map to pan; Esc to stop	Przeciągnij etykietę na właściwe miejsce; przeciągnij mapę, aby ją przesunąć; Esc, aby zakończyć
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Przeciągnij etykietę na właściwe miejsce; linia odnośnika podąża za nią. Kliknij z Shift przesuniętą etykietę, aby ją przywrócić.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Przeciągnij ramkę mapy, aby przesunąć jej mapę, kółkiem ją powiększ · Esc przerywa
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Przeciągnij nowy prostokąt lub kliknij prostokąt utworzony w tej sesji. Inne poligony edytuj przez Edytuj wierzchołki.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Przeciągnij nowy okrąg lub kliknij okrąg utworzony w tej sesji. Inne poligony edytuj przez Edytuj wierzchołki.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Przeciągnij prostokąt, potem wybierz obraz PNG lub JPEG do umieszczenia w nim.
 Drag a tool from the palette to start building, or add an input layer.	Przeciągnij narzędzie z palety, aby zacząć budowę, albo dodaj warstwę wejściową.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Przeciągnij wierzchołek, aby go przesunąć · kliknij krawędź, aby dodać wierzchołek · Delete usuwa wybrany wierzchołek
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Przeciągnij obszar · puść, aby zaznaczyć · Shift dodaje · Ctrl/Cmd usuwa · Esc anuluje
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Przeciągnij wierzchołek, aby go przesunąć; kliknij krawędź, aby dodać wierzchołek; Delete usuwa wybrany wierzchołek
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Przeciągnij obszar; puść, aby zaznaczyć; Shift dodaje; Ctrl/Cmd usuwa; Esc anuluje
 Drag from a node's right port to another node's left port to connect them.	Przeciągnij od prawego portu węzła do lewego portu innego węzła, aby je połączyć.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Przeciągnij od środka do krawędzi, aby narysować. Przeciągnij wewnątrz, aby przesunąć; przeciągnij uchwyt promienia, aby zmienić rozmiar. Ctrl/Cmd+przeciąganie rysuje na istniejących obiektach. Space lub przeciąganie środkowym przyciskiem przesuwa mapę; po zwolnieniu Space to narzędzie pozostaje aktywne.
 Drag from the centre out	Przeciągnij od środka na zewnątrz
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Rysuj
 Draw a halo around label text.	Rysuj poświatę wokół tekstu etykiety.
 Draw a labelled latitude/longitude grid over the map frame.	Rysuj opisaną siatkę szerokości i długości geograficznej na ramce mapy.
-Draw a line across the selected feature's edge · double-click to reshape it	Narysuj linię przez krawędź zaznaczonego obiektu · kliknij dwukrotnie, aby zmienić kształt
 Draw a line across the selected feature's edge; double-click to reshape it	Narysuj linię przez krawędź zaznaczonego obiektu; kliknij dwukrotnie, aby zmienić kształt
-Draw a line across the selected polygons · double-click to cut them	Narysuj linię przez zaznaczone poligony · kliknij dwukrotnie, aby je przeciąć
+Draw a line across the selected feature's edge; double-click to reshape it	Narysuj linię przez krawędź zaznaczonego obiektu; kliknij dwukrotnie, aby zmienić kształt
+Draw a line across the selected polygons; double-click to cut them	Narysuj linię przez zaznaczone poligony; kliknij dwukrotnie, aby je przeciąć
 Draw a line across the selected polygons; double-click to cut them	Narysuj linię przez zaznaczone poligony; kliknij dwukrotnie, aby je przeciąć
 Draw a model: chain tools from input layers to the results to keep	Zbuduj model: połącz narzędzia od warstw wejściowych do wyników, które chcesz zachować
 Draw a model: chain tools from input layers to the results to keep.	Zbuduj model: połącz narzędzia od warstw wejściowych do wyników, które chcesz zachować.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	Do grupy tuż powyżej, jako jej 
 invalid child id	nieprawidłowy identyfikator elementu podrzędnego
 Invalid DXF picker request	Nieprawidłowe żądanie wyboru DXF
 Invalid or reserved shortcut key.	Nieprawidłowy lub zarezerwowany klawisz skrótu.
-Invalid selection outline · draw a smaller area	Nieprawidłowy obrys zaznaczenia · zaznacz mniejszy obszar
-Invalid selection outline · draw a smaller radius	Nieprawidłowy obrys zaznaczenia · wybierz mniejszy promień
+Invalid selection outline; draw a smaller area	Nieprawidłowy obrys zaznaczenia; zaznacz mniejszy obszar
+Invalid selection outline; draw a smaller radius	Nieprawidłowy obrys zaznaczenia; wybierz mniejszy promień
 Invalid shortcut binding.	Nieprawidłowe przypisanie skrótu.
 Invalid shortcut key.	Nieprawidłowy klawisz skrótu.
 Invalid: {error}	Nieprawidłowe: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Strony z mapami
 Pakistan	Pakistan
 Palestine	Palestyna
 Pan	Przesuń
-Pan (Explore) · any tool	Przesuń (przeglądaj) · dowolne narzędzie
+Pan (Explore), any tool	Przesuń (przeglądaj), dowolne narzędzie
 Pan and Zoom Map	Przesuń i powiększ mapę
 Pan To	Przesuń do
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Przesuwaj mapę myszą, powiększaj kółkiem, a klikając obiekty, zobaczysz ich atrybuty.
@@ -4851,7 +4851,7 @@ Topology	Topologia
 Topology Options	Opcje topologii
 Topology Options…	Opcje topologii…
 Topology rules and the errors they find.	Reguły topologii i błędy, które znajdują.
-Total {total}   ·   Segment {segment}	Łącznie {total}   ·   Odcinek {segment}
+Total {total}, Segment {segment}	Łącznie {total}, Odcinek {segment}
 Touch\nInterface	Interfejs\ndotykowy
 Trace	Prześledź
 Trace a point first: click the map.	Najpierw prześledź punkt: kliknij mapę.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	Korzystanie z planu ChatGPT
 Utilities	Narzędzia pomocnicze
 UTM	UTM
 Valid combinations, one per line: a, b	Prawidłowe kombinacje, po jednej w wierszu: a, b
-Valid expression · {n} matching rows	Prawidłowe wyrażenie · pasujące wiersze: {n}
+Valid expression, {n} matching rows	Prawidłowe wyrażenie, pasujące wiersze: {n}
 Valid: {n} of {of} features match	Prawidłowe: pasuje {n} z {of} obiektów
 Validate	Sprawdź poprawność
 Validate Model	Sprawdź model
@@ -5272,7 +5272,7 @@ Zoom In	Powiększ
 Zoom in	Powiększ
 Zoom In Here	Powiększ tutaj
 Zoom in on the centre of the map.	Powiększ środek mapy.
-Zoom in · finish a sketch	Powiększ · zakończ szkic
+Zoom in, finish a sketch	Powiększ, zakończ szkic
 Zoom Out	Pomniejsz
 Zoom out	Pomniejsz
 Zoom out from the centre of the map.	Pomniejsz od środka mapy.

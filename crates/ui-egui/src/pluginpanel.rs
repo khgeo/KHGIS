@@ -496,7 +496,7 @@ fn pick_item(
         }
     }
     let (line, color) = if waiting {
-        let asks = if item.picks_box() { tl!("Drag a box on the map · Esc cancels") } else { tl!("Click the map · Esc cancels") };
+        let asks = if item.picks_box() { tl!("Drag a box on the map; Esc cancels") } else { tl!("Click the map; Esc cancels") };
         (Some(asks.to_string()), t.accent_text)
     } else {
         (state.picked(id).and_then(place_text), t.text_dim)
@@ -552,9 +552,9 @@ pub(crate) fn pick_hint(app: &mut RustGisApp) -> Option<String> {
     let tr = |s: &str| plugin.manifest.translate(lang, s).to_string();
     let (label, _) = button_label(&plugin.manifest, &item, state, &tr);
     Some(if item.picks_box() {
-        crate::i18n::fmt("{pick}: drag a box on the map · Esc cancels", &[("pick", &label)])
+        crate::i18n::fmt("{pick}: drag a box on the map; Esc cancels", &[("pick", &label)])
     } else {
-        crate::i18n::fmt("{pick}: click the map · Esc cancels", &[("pick", &label)])
+        crate::i18n::fmt("{pick}: click the map; Esc cancels", &[("pick", &label)])
     })
 }
 

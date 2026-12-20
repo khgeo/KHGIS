@@ -449,7 +449,7 @@ Area of use: the whole world	Area penggunaan: seluruh dunia
 Area of use: within {r}° of the {lon}° meridian	Area penggunaan: dalam {r}° dari meridian {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Area penggunaan: dalam {r}° dari {lon}°, {lat}°
 Area Unit	Satuan Luas
-Area {area}   ·   Perimeter {perimeter}	Luas {area}   ·   Keliling {perimeter}
+Area {area}, Perimeter {perimeter}	Luas {area}, Keliling {perimeter}
 Areas (name, land use, area)	Area (nama, penggunaan lahan, luas)
 Argentina	Argentina
 Arithmetic Progression	Deret Aritmetika
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Bersihkan seleksi di setiap layer.
 Clear the selection.	Bersihkan seleksi.
 Clear Visibility Range	Hapus Rentang Visibilitas
 Clearance	Jarak bebas
-Click a feature, then drag its vertices · click an edge to add one	Klik fitur, lalu seret verteksnya · klik tepi untuk menambah verteks
+Click a feature, then drag its vertices; click an edge to add one	Klik fitur, lalu seret verteksnya; klik tepi untuk menambah verteks
 Click a point on the map	Klik sebuah titik di peta
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Klik sumber untuk menambahkannya, atau untuk membuka perambannya dalam keadaan terhubung. Klik kanan untuk favorit.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Klik atau seret kotak untuk memilih fitur. Shift menambah, Ctrl mengurangi.
-Click or drag a box · Shift adds · Ctrl removes	Klik atau seret kotak · Shift menambah · Ctrl mengurangi
+Click or drag a box; Shift adds; Ctrl removes	Klik atau seret kotak; Shift menambah; Ctrl mengurangi
 Click points a smooth curve passes through; double-click to finish.	Klik titik-titik yang dilalui kurva halus; klik ganda untuk selesai.
 Click the corners of a polygon; double-click to close it.	Klik sudut-sudut poligon; klik ganda untuk menutupnya.
-Click the corners of the area · double-click to finish	Klik sudut-sudut area · klik ganda untuk selesai
+Click the corners of the area; double-click to finish	Klik sudut-sudut area; klik ganda untuk selesai
 Click the frame's corners, double-click to finish, Esc to stop	Klik sudut-sudut bingkai, klik ganda untuk selesai, Esc untuk berhenti
 Click the map to add a point	Klik peta untuk menambah titik
 Click the map to place a point	Klik peta untuk menempatkan titik
 Click the map to place text	Klik peta untuk menempatkan teks
 Click the map to place text.	Klik peta untuk menempatkan teks.
 Click the map to trace a point	Klik peta untuk menelusuri titik
-Click the map · Esc cancels	Klik peta · Esc membatalkan
-Click the map · Esc to stop	Klik peta · Esc untuk berhenti
+Click the map; Esc cancels	Klik peta; Esc membatalkan
+Click the map; Esc to stop	Klik peta; Esc untuk berhenti
 Click the map: {n} of {total}	Klik peta: {n} dari {total}
 Click the observer on the map	Klik pengamat di peta
 Click the observer, then the target	Klik pengamat, lalu target
 Click the polygon's corners	Klik sudut-sudut poligon
 Click the start, then the end	Klik titik awal, lalu titik akhir
 Click the vertices of a line; double-click to finish.	Klik verteks-verteks garis; klik ganda untuk selesai.
-Click to add points · double-click to finish · Esc to stop	Klik untuk menambah titik · klik ganda untuk selesai · Esc untuk berhenti
-Click to add vertices · double-click to close	Klik untuk menambah verteks · klik ganda untuk menutup
+Click to add points; double-click to finish; Esc to stop	Klik untuk menambah titik; klik ganda untuk selesai; Esc untuk berhenti
+Click to add vertices; double-click to close	Klik untuk menambah verteks; klik ganda untuk menutup
 Click to add vertices · double-click to close the polygon	Klik untuk menambah verteks · klik ganda untuk menutup poligon
-Click to add vertices · double-click to finish	Klik untuk menambah verteks · klik ganda untuk selesai
+Click to add vertices; double-click to finish	Klik untuk menambah verteks; klik ganda untuk selesai
 Click to add vertices · double-click to finish the line	Klik untuk menambah verteks · klik ganda untuk menyelesaikan garis
 Click to edit the description	Klik untuk mengedit deskripsi
 Click to place a point graphic.	Klik untuk menempatkan grafik titik.
 Click to select the node	Klik untuk memilih node
 Click to select, double-click to add, right-click for more	Klik untuk memilih, klik ganda untuk menambahkan, klik kanan untuk opsi lain
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Klik verteks · klik titik awal atau klik ganda untuk memilih · Shift menambah · Ctrl/Cmd mengurangi · Esc membatalkan
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Klik verteks; klik titik awal atau klik ganda untuk memilih; Shift menambah; Ctrl/Cmd mengurangi; Esc membatalkan
 Client ID	ID Klien
 Clip	Potong (Clip)
 Clip a raster to polygons or the view, or resample it.	Potong raster ke poligon atau tampilan, atau lakukan resampling.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Mengunduh… {name}
 DRA	DRA
 Drag / middle-drag	Seret / seret tombol tengah
 Drag a box	Seret kotak
-Drag a box on the map · Esc cancels	Seret kotak di peta · Esc membatalkan
-Drag a box on the map · Esc to stop	Seret kotak di peta · Esc untuk berhenti
+Drag a box on the map; Esc cancels	Seret kotak di peta; Esc membatalkan
+Drag a box on the map; Esc to stop	Seret kotak di peta; Esc untuk berhenti
 Drag a box or click to zoom in	Seret kotak atau klik untuk memperbesar
 Drag a box to draw an ellipse.	Seret kotak untuk menggambar elips.
 Drag a box to zoom into.	Seret kotak untuk diperbesar.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Seret label ke tempat seharusnya · seret peta untuk menggeser · Esc untuk berhenti
+Drag a label to where it should be; drag the map to pan; Esc to stop	Seret label ke tempat seharusnya; seret peta untuk menggeser; Esc untuk berhenti
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Seret label ke tempat seharusnya; garis callout-nya ikut. Shift-klik label yang dipindahkan untuk mengembalikannya.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Seret bingkai peta untuk menggeser petanya, putar roda untuk zoom · Esc untuk berhenti
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Seret kotak baru atau klik kotak yang dibuat dalam sesi ini. Poligon lain menggunakan Edit Verteks.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Seret lingkaran baru atau klik lingkaran yang dibuat dalam sesi ini. Poligon lain menggunakan Edit Verteks.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Seret persegi panjang, lalu pilih gambar PNG atau JPEG untuk ditempatkan di dalamnya.
 Drag a tool from the palette to start building, or add an input layer.	Seret alat dari palet untuk mulai membangun, atau tambahkan layer masukan.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Seret verteks untuk memindahkannya · klik tepi untuk menambah verteks · Delete menghapus verteks yang dipilih
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Seret area · lepaskan untuk memilih · Shift menambah · Ctrl/Cmd mengurangi · Esc membatalkan
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Seret verteks untuk memindahkannya; klik tepi untuk menambah verteks; Delete menghapus verteks yang dipilih
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Seret area; lepaskan untuk memilih; Shift menambah; Ctrl/Cmd mengurangi; Esc membatalkan
 Drag from a node's right port to another node's left port to connect them.	Seret dari port kanan suatu node ke port kiri node lain untuk menghubungkannya.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Seret dari pusat ke tepi untuk menggambar. Seret di dalam untuk memindahkan; seret pegangan radius untuk mengubah ukuran. Ctrl/Cmd+seret menggambar di atas fitur yang ada. Space atau seret tombol tengah menggeser peta; melepas Space tetap mempertahankan alat ini.
 Drag from the centre out	Seret dari pusat ke luar
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Gambar
 Draw a halo around label text.	Gambar halo di sekitar teks label.
 Draw a labelled latitude/longitude grid over the map frame.	Gambar grid lintang/bujur berlabel di atas bingkai peta.
-Draw a line across the selected feature's edge · double-click to reshape it	Gambar garis melintasi tepi fitur terpilih · klik ganda untuk membentuk ulang
+Draw a line across the selected feature's edge; double-click to reshape it	Gambar garis melintasi tepi fitur terpilih; klik ganda untuk membentuk ulang
 Draw a line across the selected feature's edge; double-click to reshape it	Gambar garis melintasi tepi fitur terpilih; klik ganda untuk membentuk ulang fitur tersebut
-Draw a line across the selected polygons · double-click to cut them	Gambar garis melintasi poligon terpilih · klik ganda untuk memotongnya
+Draw a line across the selected polygons; double-click to cut them	Gambar garis melintasi poligon terpilih; klik ganda untuk memotongnya
 Draw a line across the selected polygons; double-click to cut them	Gambar garis melintasi poligon terpilih; klik ganda untuk memotongnya
 Draw a model: chain tools from input layers to the results to keep	Gambar model: rangkai alat dari layer masukan ke hasil yang akan disimpan
 Draw a model: chain tools from input layers to the results to keep.	Gambar model: rangkai alat dari layer masukan ke hasil yang akan disimpan.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	Ke dalam grup tepat di atasnya, s
 invalid child id	id proses anak tidak valid
 Invalid DXF picker request	Permintaan pemilih DXF tidak valid
 Invalid or reserved shortcut key.	Tombol pintasan tidak valid atau dicadangkan.
-Invalid selection outline · draw a smaller area	Garis tepi pilihan tidak valid · gambar area yang lebih kecil
-Invalid selection outline · draw a smaller radius	Garis tepi pilihan tidak valid · gambar radius yang lebih kecil
+Invalid selection outline; draw a smaller area	Garis tepi pilihan tidak valid; gambar area yang lebih kecil
+Invalid selection outline; draw a smaller radius	Garis tepi pilihan tidak valid; gambar radius yang lebih kecil
 Invalid shortcut binding.	Penetapan pintasan tidak valid.
 Invalid shortcut key.	Tombol pintasan tidak valid.
 Invalid: {error}	Tidak valid: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Halaman berisi 
 Pakistan	Pakistan
 Palestine	Palestina
 Pan	Geser
-Pan (Explore) · any tool	Geser (Jelajah) · alat apa pun
+Pan (Explore), any tool	Geser (Jelajah), alat apa pun
 Pan and Zoom Map	Geser dan Zoom Peta
 Pan To	Geser ke
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Geser dengan tetikus, zoom dengan roda, dan klik fitur untuk melihat atributnya.
@@ -4851,7 +4851,7 @@ Topology	Topologi
 Topology Options	Opsi Topologi
 Topology Options…	Opsi Topologi…
 Topology rules and the errors they find.	Aturan topologi dan galat yang ditemukannya.
-Total {total}   ·   Segment {segment}	Total {total}   ·   Segmen {segment}
+Total {total}, Segment {segment}	Total {total}, Segmen {segment}
 Touch\nInterface	Antarmuka\nSentuh
 Trace	Telusuri
 Trace a point first: click the map.	Telusuri titik terlebih dahulu: klik peta.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	Menggunakan paket ChatGPT
 Utilities	Utilitas
 UTM	UTM
 Valid combinations, one per line: a, b	Kombinasi valid, satu per baris: a, b
-Valid expression · {n} matching rows	Ekspresi valid · {n} baris cocok
+Valid expression, {n} matching rows	Ekspresi valid, {n} baris cocok
 Valid: {n} of {of} features match	Valid: {n} dari {of} fitur cocok
 Validate	Validasi
 Validate Model	Validasi Model
@@ -5272,7 +5272,7 @@ Zoom In	Perbesar
 Zoom in	Perbesar
 Zoom In Here	Perbesar di Sini
 Zoom in on the centre of the map.	Perbesar di tengah peta.
-Zoom in · finish a sketch	Perbesar · selesaikan sketsa
+Zoom in, finish a sketch	Perbesar, selesaikan sketsa
 Zoom Out	Perkecil
 Zoom out	Perkecil
 Zoom out from the centre of the map.	Perkecil dari tengah peta.

@@ -18298,7 +18298,7 @@ fn layouts_compose_export_and_round_trip() {
         json!({"kind": "table", "layer": "Countries", "rows": 5}),
         json!({"kind": "chart", "layer": "Countries", "field": "pop_est", "label": "name"}),
         json!({"kind": "rectangle"}),
-        json!({"kind": "dynamicText", "text": "Page {page} of {pages} · {scale}"}),
+        json!({"kind": "dynamicText", "text": "Page {page} of {pages}, {scale}"}),
         json!({"kind": "picture", "image": b64}),
         json!({"kind": "grid", "step": 10}),
     ] {

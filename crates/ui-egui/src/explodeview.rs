@@ -624,7 +624,7 @@ fn stack(app: &mut RustGisApp, ui: &mut Ui, rect: Rect, t: &Tokens) {
                 .color(t.text_dim),
         );
     });
-    let hint = tl!("Drag to turn and tilt · Scroll to spread · Click a slab to lift it · Double-click for the site plan");
+    let hint = tl!("Drag to turn and tilt; Scroll to spread; Click a slab to lift it; Double-click for the site plan");
     ui.painter().text(pos2(rect.max.x - 16.0, rect.max.y - 8.0), egui::Align2::RIGHT_BOTTOM, hint, regular(10.5), t.text_disabled);
 }
 

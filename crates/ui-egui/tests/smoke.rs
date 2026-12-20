@@ -5365,7 +5365,7 @@ impl Drop for Unload {
 
 /// Whether a pick waits for the map: the status bar says so.
 fn waits_for_the_map(h: &egui_kittest::Harness<'_, RustGisApp>) -> bool {
-    h.query_all_by_label_contains("the map · Esc cancels").next().is_some()
+    h.query_all_by_label_contains("the map; Esc cancels").next().is_some()
 }
 
 /// A plugin's pick waits for the map: a click there runs its command with the place, a box dragged

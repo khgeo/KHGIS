@@ -449,7 +449,7 @@ Area of use: the whole world	Domaine d'emploi : le monde entier
 Area of use: within {r}° of the {lon}° meridian	Domaine d'emploi : à moins de {r}° du méridien {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Domaine d'emploi : à moins de {r}° de {lon}°, {lat}°
 Area Unit	Unité de surface
-Area {area}   ·   Perimeter {perimeter}	Surface {area}   ·   Périmètre {perimeter}
+Area {area}, Perimeter {perimeter}	Surface {area}, Périmètre {perimeter}
 Areas (name, land use, area)	Zones (nom, occupation du sol, surface)
 Argentina	Argentine
 Arithmetic Progression	Progression arithmétique
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Effacer la sélection dans toutes les couche
 Clear the selection.	Effacer la sélection.
 Clear Visibility Range	Effacer la plage de visibilité
 Clearance	Dégagement
-Click a feature, then drag its vertices · click an edge to add one	Cliquez sur une entité, puis faites glisser ses sommets · cliquez sur un segment pour en ajouter un
+Click a feature, then drag its vertices; click an edge to add one	Cliquez sur une entité, puis faites glisser ses sommets; cliquez sur un segment pour en ajouter un
 Click a point on the map	Cliquez sur un point de la carte
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Cliquez sur une source pour l'ajouter ou pour ouvrir son explorateur connecté. Clic droit pour les favoris.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Cliquez ou tracez un rectangle pour sélectionner des entités. Shift ajoute, Ctrl retire.
-Click or drag a box · Shift adds · Ctrl removes	Cliquez ou tracez un rectangle · Shift ajoute · Ctrl retire
+Click or drag a box; Shift adds; Ctrl removes	Cliquez ou tracez un rectangle; Shift ajoute; Ctrl retire
 Click points a smooth curve passes through; double-click to finish.	Cliquez les points par lesquels passe une courbe lisse ; double-clic pour terminer.
 Click the corners of a polygon; double-click to close it.	Cliquez les sommets d'un polygone ; double-clic pour le fermer.
-Click the corners of the area · double-click to finish	Cliquez les sommets de la zone · double-clic pour terminer
+Click the corners of the area; double-click to finish	Cliquez les sommets de la zone; double-clic pour terminer
 Click the frame's corners, double-click to finish, Esc to stop	Cliquez les coins du bloc, double-clic pour terminer, Esc pour arrêter
 Click the map to add a point	Cliquez sur la carte pour ajouter un point
 Click the map to place a point	Cliquez sur la carte pour placer un point
 Click the map to place text	Cliquez sur la carte pour placer du texte
 Click the map to place text.	Cliquez sur la carte pour placer du texte.
 Click the map to trace a point	Cliquez sur la carte pour tracer un point
-Click the map · Esc cancels	Cliquez sur la carte · Esc annule
-Click the map · Esc to stop	Cliquez sur la carte · Esc pour arrêter
+Click the map; Esc cancels	Cliquez sur la carte; Esc annule
+Click the map; Esc to stop	Cliquez sur la carte; Esc pour arrêter
 Click the map: {n} of {total}	Cliquez sur la carte : {n} sur {total}
 Click the observer on the map	Cliquez sur l'observateur sur la carte
 Click the observer, then the target	Cliquez sur l'observateur, puis sur la cible
 Click the polygon's corners	Cliquez les sommets du polygone
 Click the start, then the end	Cliquez le début, puis la fin
 Click the vertices of a line; double-click to finish.	Cliquez les sommets d'une ligne ; double-clic pour terminer.
-Click to add points · double-click to finish · Esc to stop	Cliquez pour ajouter des points · double-clic pour terminer · Esc pour arrêter
-Click to add vertices · double-click to close	Cliquez pour ajouter des sommets · double-clic pour fermer
+Click to add points; double-click to finish; Esc to stop	Cliquez pour ajouter des points; double-clic pour terminer; Esc pour arrêter
+Click to add vertices; double-click to close	Cliquez pour ajouter des sommets; double-clic pour fermer
 Click to add vertices · double-click to close the polygon	Cliquez pour ajouter des sommets · double-clic pour fermer le polygone
-Click to add vertices · double-click to finish	Cliquez pour ajouter des sommets · double-clic pour terminer
+Click to add vertices; double-click to finish	Cliquez pour ajouter des sommets; double-clic pour terminer
 Click to add vertices · double-click to finish the line	Cliquez pour ajouter des sommets · double-clic pour terminer la ligne
 Click to edit the description	Cliquez pour modifier la description
 Click to place a point graphic.	Cliquez pour placer un graphique ponctuel.
 Click to select the node	Cliquez pour sélectionner le nœud
 Click to select, double-click to add, right-click for more	Cliquez pour sélectionner, double-cliquez pour ajouter, clic droit pour plus d'options
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Cliquez sur les sommets · cliquez sur le point de départ ou double-cliquez pour sélectionner · Shift ajoute · Ctrl/Cmd retire · Esc annule
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Cliquez sur les sommets; cliquez sur le point de départ ou double-cliquez pour sélectionner; Shift ajoute; Ctrl/Cmd retire; Esc annule
 Client ID	ID client
 Clip	Découper
 Clip a raster to polygons or the view, or resample it.	Découper un raster selon des polygones ou la vue, ou le rééchantillonner.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Téléchargement… {name}
 DRA	DRA
 Drag / middle-drag	Glisser / glisser avec le bouton du milieu
 Drag a box	Tracer un rectangle
-Drag a box on the map · Esc cancels	Tracez un rectangle sur la carte · Esc annule
-Drag a box on the map · Esc to stop	Tracez un rectangle sur la carte · Esc pour arrêter
+Drag a box on the map; Esc cancels	Tracez un rectangle sur la carte; Esc annule
+Drag a box on the map; Esc to stop	Tracez un rectangle sur la carte; Esc pour arrêter
 Drag a box or click to zoom in	Tracez un rectangle ou cliquez pour zoomer
 Drag a box to draw an ellipse.	Tracez un rectangle pour dessiner une ellipse.
 Drag a box to zoom into.	Tracez un rectangle pour zoomer dessus.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Faites glisser une étiquette à sa place · faites glisser la carte pour vous déplacer · Esc pour arrêter
+Drag a label to where it should be; drag the map to pan; Esc to stop	Faites glisser une étiquette à sa place; faites glisser la carte pour vous déplacer; Esc pour arrêter
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Faites glisser une étiquette à sa place ; sa ligne de rappel suit. Shift-clic sur une étiquette déplacée pour la remettre en place.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Faites glisser un bloc de carte pour déplacer sa carte, molette pour zoomer · Échap pour arrêter
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Tracez un nouveau rectangle ou cliquez sur un rectangle créé dans cette session. Les autres polygones utilisent Modifier les sommets.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Tracez un nouveau cercle ou cliquez sur un cercle créé dans cette session. Les autres polygones utilisent Modifier les sommets.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Tracez un rectangle, puis choisissez une image PNG ou JPEG à y placer.
 Drag a tool from the palette to start building, or add an input layer.	Faites glisser un outil depuis la palette pour commencer, ou ajoutez une couche en entrée.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Faites glisser un sommet pour le déplacer · cliquez sur un segment pour en ajouter un · Suppr retire le sommet choisi
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Tracez une zone en faisant glisser · relâchez pour sélectionner · Shift ajoute · Ctrl/Cmd retire · Esc annule
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Faites glisser un sommet pour le déplacer; cliquez sur un segment pour en ajouter un; Suppr retire le sommet choisi
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Tracez une zone en faisant glisser; relâchez pour sélectionner; Shift ajoute; Ctrl/Cmd retire; Esc annule
 Drag from a node's right port to another node's left port to connect them.	Faites glisser du port droit d'un nœud vers le port gauche d'un autre nœud pour les connecter.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Faites glisser du centre vers le bord pour dessiner. Faites glisser à l'intérieur pour déplacer ; faites glisser la poignée du rayon pour redimensionner. Ctrl/Cmd+glisser dessine par-dessus les entités existantes. Space ou un glisser avec le bouton du milieu déplace la vue ; relâcher Space conserve cet outil.
 Drag from the centre out	Tirer depuis le centre
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Dessiner
 Draw a halo around label text.	Dessiner un halo autour du texte d'étiquette.
 Draw a labelled latitude/longitude grid over the map frame.	Dessiner un carroyage latitude/longitude annoté sur le bloc de carte.
-Draw a line across the selected feature's edge · double-click to reshape it	Tracez une ligne en travers du contour de l'entité sélectionnée · double-clic pour la remodeler
+Draw a line across the selected feature's edge; double-click to reshape it	Tracez une ligne en travers du contour de l'entité sélectionnée; double-clic pour la remodeler
 Draw a line across the selected feature's edge; double-click to reshape it	Tracez une ligne en travers du contour de l'entité sélectionnée ; double-clic pour la remodeler
-Draw a line across the selected polygons · double-click to cut them	Tracez une ligne en travers des polygones sélectionnés · double-clic pour les couper
+Draw a line across the selected polygons; double-click to cut them	Tracez une ligne en travers des polygones sélectionnés; double-clic pour les couper
 Draw a line across the selected polygons; double-click to cut them	Tracez une ligne en travers des polygones sélectionnés ; double-clic pour les couper
 Draw a model: chain tools from input layers to the results to keep	Dessiner un modèle : enchaîner des outils depuis les couches en entrée jusqu'aux résultats à conserver
 Draw a model: chain tools from input layers to the results to keep.	Dessiner un modèle : enchaîner des outils depuis les couches en entrée jusqu'aux résultats à conserver.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	Dans le groupe juste au-dessus, c
 invalid child id	identifiant d'enfant non valide
 Invalid DXF picker request	Demande de sélecteur DXF non valide
 Invalid or reserved shortcut key.	Touche de raccourci non valide ou réservée.
-Invalid selection outline · draw a smaller area	Contour de sélection non valide · dessinez une zone plus petite
-Invalid selection outline · draw a smaller radius	Contour de sélection non valide · dessinez un rayon plus petit
+Invalid selection outline; draw a smaller area	Contour de sélection non valide; dessinez une zone plus petite
+Invalid selection outline; draw a smaller radius	Contour de sélection non valide; dessinez un rayon plus petit
 Invalid shortcut binding.	Association de raccourci non valide.
 Invalid shortcut key.	Touche de raccourci non valide.
 Invalid: {error}	Non valide : {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Des pages de ca
 Pakistan	Pakistan
 Palestine	Palestine
 Pan	Déplacer
-Pan (Explore) · any tool	Déplacer (Explorer) · tout outil
+Pan (Explore), any tool	Déplacer (Explorer), tout outil
 Pan and Zoom Map	Déplacer et zoomer la carte
 Pan To	Se déplacer vers
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Déplacez avec la souris, zoomez avec la molette et cliquez sur des entités pour voir leurs attributs.
@@ -4851,7 +4851,7 @@ Topology	Topologie
 Topology Options	Options de topologie
 Topology Options…	Options de topologie…
 Topology rules and the errors they find.	Règles de topologie et les erreurs qu'elles détectent.
-Total {total}   ·   Segment {segment}	Total {total}   ·   Segment {segment}
+Total {total}, Segment {segment}	Total {total}, Segment {segment}
 Touch\nInterface	Interface\ntactile
 Trace	Tracer
 Trace a point first: click the map.	Tracez d'abord un point : cliquez sur la carte.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	Forfait ChatGPT utilisé
 Utilities	Réseaux publics
 UTM	UTM
 Valid combinations, one per line: a, b	Combinaisons valides, une par ligne : a, b
-Valid expression · {n} matching rows	Expression valide · {n} lignes correspondantes
+Valid expression, {n} matching rows	Expression valide, {n} lignes correspondantes
 Valid: {n} of {of} features match	Valide : {n} entités sur {of} correspondent
 Validate	Valider
 Validate Model	Valider le modèle
@@ -5272,7 +5272,7 @@ Zoom In	Zoom avant
 Zoom in	Zoom avant
 Zoom In Here	Zoom avant ici
 Zoom in on the centre of the map.	Zoomer en avant sur le centre de la carte.
-Zoom in · finish a sketch	Zoom avant · terminer un croquis
+Zoom in, finish a sketch	Zoom avant, terminer un croquis
 Zoom Out	Zoom arrière
 Zoom out	Zoom arrière
 Zoom out from the centre of the map.	Zoomer en arrière depuis le centre de la carte.

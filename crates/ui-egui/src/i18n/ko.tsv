@@ -449,7 +449,7 @@ Area of use: the whole world	사용 범위: 전 세계
 Area of use: within {r}° of the {lon}° meridian	사용 범위: {lon}° 경선에서 {r}° 이내
 Area of use: within {r}° of {lon}°, {lat}°	사용 범위: {lon}°, {lat}°에서 {r}° 이내
 Area Unit	면적 단위
-Area {area}   ·   Perimeter {perimeter}	면적 {area}   ·   둘레 {perimeter}
+Area {area}, Perimeter {perimeter}	면적 {area}, 둘레 {perimeter}
 Areas (name, land use, area)	영역(이름, 토지 이용, 면적)
 Argentina	아르헨티나
 Arithmetic Progression	등차수열
@@ -823,38 +823,38 @@ Clear the selection in every layer.	모든 레이어의 선택을 해제합니�
 Clear the selection.	선택을 해제합니다.
 Clear Visibility Range	가시 범위 지우기
 Clearance	여백
-Click a feature, then drag its vertices · click an edge to add one	피처를 클릭한 후 버텍스 드래그 · 가장자리를 클릭하여 버텍스 추가
+Click a feature, then drag its vertices; click an edge to add one	피처를 클릭한 후 버텍스 드래그; 가장자리를 클릭하여 버텍스 추가
 Click a point on the map	지도에서 지점을 클릭하세요
 Click a source to add it, or to open its browser connected. Right-click for favourites.	원본을 클릭하면 추가되거나 연결된 브라우저가 열립니다. 즐겨찾기는 마우스 오른쪽 버튼을 클릭하세요.
 Click or drag a box to select features. Shift adds, Ctrl removes.	클릭하거나 상자를 드래그하여 피처를 선택합니다. Shift는 추가, Ctrl은 제거합니다.
-Click or drag a box · Shift adds · Ctrl removes	클릭 또는 상자 드래그 · Shift 추가 · Ctrl 제거
+Click or drag a box; Shift adds; Ctrl removes	클릭 또는 상자 드래그; Shift 추가; Ctrl 제거
 Click points a smooth curve passes through; double-click to finish.	부드러운 곡선이 지나갈 지점을 클릭합니다. 더블클릭하여 완료합니다.
 Click the corners of a polygon; double-click to close it.	폴리곤의 꼭짓점을 클릭합니다. 더블클릭하여 닫습니다.
-Click the corners of the area · double-click to finish	영역의 꼭짓점을 클릭 · 더블클릭하여 완료
+Click the corners of the area; double-click to finish	영역의 꼭짓점을 클릭; 더블클릭하여 완료
 Click the frame's corners, double-click to finish, Esc to stop	프레임의 꼭짓점 클릭, 더블클릭하여 완료, Esc로 중지
 Click the map to add a point	지도를 클릭하여 포인트 추가
 Click the map to place a point	지도를 클릭하여 포인트 배치
 Click the map to place text	지도를 클릭하여 텍스트 배치
 Click the map to place text.	지도를 클릭하여 텍스트를 배치합니다.
 Click the map to trace a point	지도를 클릭하여 포인트 추적
-Click the map · Esc cancels	지도를 클릭 · Esc로 취소
-Click the map · Esc to stop	지도 클릭 · Esc로 중지
+Click the map; Esc cancels	지도를 클릭; Esc로 취소
+Click the map; Esc to stop	지도 클릭; Esc로 중지
 Click the map: {n} of {total}	지도를 클릭하세요: {total}개 중 {n}번째
 Click the observer on the map	지도에서 관찰자를 클릭하세요
 Click the observer, then the target	관찰자를 클릭한 다음 대상을 클릭하세요
 Click the polygon's corners	폴리곤의 꼭짓점을 클릭하세요
 Click the start, then the end	시작점을 클릭한 다음 끝점을 클릭하세요
 Click the vertices of a line; double-click to finish.	라인의 버텍스를 클릭합니다. 더블클릭하여 완료합니다.
-Click to add points · double-click to finish · Esc to stop	클릭하여 포인트 추가 · 더블클릭하여 완료 · Esc로 중지
-Click to add vertices · double-click to close	클릭하여 버텍스 추가 · 더블클릭하여 닫기
+Click to add points; double-click to finish; Esc to stop	클릭하여 포인트 추가; 더블클릭하여 완료; Esc로 중지
+Click to add vertices; double-click to close	클릭하여 버텍스 추가; 더블클릭하여 닫기
 Click to add vertices · double-click to close the polygon	클릭하여 버텍스 추가 · 더블클릭하여 폴리곤 닫기
-Click to add vertices · double-click to finish	클릭하여 버텍스 추가 · 더블클릭하여 완료
+Click to add vertices; double-click to finish	클릭하여 버텍스 추가; 더블클릭하여 완료
 Click to add vertices · double-click to finish the line	클릭하여 버텍스 추가 · 더블클릭하여 라인 완료
 Click to edit the description	클릭하여 설명 편집
 Click to place a point graphic.	클릭하여 포인트 그래픽을 배치합니다.
 Click to select the node	클릭하여 노드 선택
 Click to select, double-click to add, right-click for more	클릭하면 선택, 두 번 클릭하면 추가, 마우스 오른쪽 버튼을 클릭하면 추가 작업
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	정점 클릭 · 시작점 클릭 또는 두 번 클릭하여 선택 · Shift로 추가 · Ctrl/Cmd로 제거 · Esc로 취소
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	정점 클릭; 시작점 클릭 또는 두 번 클릭하여 선택; Shift로 추가; Ctrl/Cmd로 제거; Esc로 취소
 Client ID	클라이언트 ID
 Clip	자르기
 Clip a raster to polygons or the view, or resample it.	래스터를 폴리곤이나 화면 범위로 자르거나 리샘플링합니다.
@@ -1306,20 +1306,20 @@ Downloading… {name}	다운로드 중… {name}
 DRA	DRA
 Drag / middle-drag	드래그 / 가운데 버튼 드래그
 Drag a box	상자 드래그
-Drag a box on the map · Esc cancels	지도에서 상자를 드래그 · Esc로 취소
-Drag a box on the map · Esc to stop	지도에서 상자 드래그 · Esc로 중지
+Drag a box on the map; Esc cancels	지도에서 상자를 드래그; Esc로 취소
+Drag a box on the map; Esc to stop	지도에서 상자 드래그; Esc로 중지
 Drag a box or click to zoom in	상자를 드래그하거나 클릭하여 확대
 Drag a box to draw an ellipse.	상자를 드래그하여 타원을 그립니다.
 Drag a box to zoom into.	확대할 상자를 드래그합니다.
-Drag a label to where it should be · drag the map to pan · Esc to stop	라벨을 원하는 위치로 드래그 · 지도를 드래그하여 이동 · Esc로 중지
+Drag a label to where it should be; drag the map to pan; Esc to stop	라벨을 원하는 위치로 드래그; 지도를 드래그하여 이동; Esc로 중지
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	라벨을 원하는 위치로 드래그하면 지시선이 따라갑니다. 이동한 라벨을 Shift 키를 누른 채 클릭하면 원래 위치로 돌아갑니다.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	맵 프레임을 드래그하여 지도 이동, 휠로 확대/축소 · Esc로 중지
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	새 상자를 드래그하거나 이 세션에서 만든 상자를 클릭하세요. 다른 폴리곤은 버텍스 편집을 사용합니다.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	새 원을 드래그하거나 이 세션에서 만든 원을 클릭하세요. 다른 폴리곤은 버텍스 편집을 사용합니다.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	사각형을 드래그한 다음 그 안에 배치할 PNG 또는 JPEG 이미지를 선택합니다.
 Drag a tool from the palette to start building, or add an input layer.	팔레트에서 도구를 끌어 만들기 시작하거나 입력 레이어를 추가하세요.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	버텍스를 드래그하여 이동 · 가장자리를 클릭하여 버텍스 추가 · Delete로 선택한 버텍스 삭제
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	영역 드래그 · 놓아서 선택 · Shift로 추가 · Ctrl/Cmd로 제거 · Esc로 취소
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	버텍스를 드래그하여 이동; 가장자리를 클릭하여 버텍스 추가; Delete로 선택한 버텍스 삭제
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	영역 드래그; 놓아서 선택; Shift로 추가; Ctrl/Cmd로 제거; Esc로 취소
 Drag from a node's right port to another node's left port to connect them.	노드의 오른쪽 포트에서 다른 노드의 왼쪽 포트로 끌어 연결합니다.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	중심에서 가장자리로 드래그하여 그립니다. 안쪽을 드래그하면 이동하고, 반경 핸들을 드래그하면 크기가 바뀝니다. Ctrl/Cmd+드래그는 기존 피처 위에 그립니다. Space 또는 가운데 버튼 드래그로 이동하며, Space를 놓아도 이 도구가 유지됩니다.
 Drag from the centre out	중심에서 바깥으로 드래그
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	그리기
 Draw a halo around label text.	라벨 텍스트 주위에 후광을 그립니다.
 Draw a labelled latitude/longitude grid over the map frame.	맵 프레임 위에 라벨이 있는 위도/경도 격자를 그립니다.
-Draw a line across the selected feature's edge · double-click to reshape it	선택한 피처의 가장자리를 가로지르는 라인 그리기 · 더블클릭하여 모양 변경
+Draw a line across the selected feature's edge; double-click to reshape it	선택한 피처의 가장자리를 가로지르는 라인 그리기; 더블클릭하여 모양 변경
 Draw a line across the selected feature's edge; double-click to reshape it	선택한 피처의 가장자리를 가로지르는 라인을 그리고 더블클릭하여 모양을 변경합니다
-Draw a line across the selected polygons · double-click to cut them	선택한 폴리곤을 가로지르는 라인 그리기 · 더블클릭하여 자르기
+Draw a line across the selected polygons; double-click to cut them	선택한 폴리곤을 가로지르는 라인 그리기; 더블클릭하여 자르기
 Draw a line across the selected polygons; double-click to cut them	선택한 폴리곤을 가로지르는 라인을 그리고 더블클릭하여 자릅니다
 Draw a model: chain tools from input layers to the results to keep	모델 그리기: 입력 레이어부터 유지할 결과까지 도구를 연결합니다
 Draw a model: chain tools from input layers to the results to keep.	모델 그리기: 입력 레이어부터 유지할 결과까지 도구를 연결합니다.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	바로 위 그룹의 마지막 �
 invalid child id	잘못된 자식 프로세스 ID
 Invalid DXF picker request	잘못된 DXF 선택기 요청
 Invalid or reserved shortcut key.	잘못되었거나 예약된 단축키입니다.
-Invalid selection outline · draw a smaller area	잘못된 선택 윤곽선 · 더 작은 영역을 그리세요
-Invalid selection outline · draw a smaller radius	잘못된 선택 윤곽선 · 더 작은 반경으로 그리세요
+Invalid selection outline; draw a smaller area	잘못된 선택 윤곽선; 더 작은 영역을 그리세요
+Invalid selection outline; draw a smaller radius	잘못된 선택 윤곽선; 더 작은 반경으로 그리세요
 Invalid shortcut binding.	잘못된 단축키 할당입니다.
 Invalid shortcut key.	잘못된 단축키입니다.
 Invalid: {error}	유효하지 않음: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	지도, 텍스�
 Pakistan	파키스탄
 Palestine	팔레스타인
 Pan	이동
-Pan (Explore) · any tool	이동(탐색) · 모든 도구
+Pan (Explore), any tool	이동(탐색), 모든 도구
 Pan and Zoom Map	지도 이동 및 확대/축소
 Pan To	이동
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	마우스로 이동하고, 휠로 확대/축소하며, 피처를 클릭하여 속성을 확인합니다.
@@ -4851,7 +4851,7 @@ Topology	토폴로지
 Topology Options	토폴로지 옵션
 Topology Options…	토폴로지 옵션…
 Topology rules and the errors they find.	토폴로지 규칙과 규칙이 찾은 오류.
-Total {total}   ·   Segment {segment}	전체 {total}   ·   구간 {segment}
+Total {total}, Segment {segment}	전체 {total}, 구간 {segment}
 Touch\nInterface	터치\n인터페이스
 Trace	추적
 Trace a point first: click the map.	먼저 포인트를 추적하세요: 지도를 클릭합니다.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ChatGPT 요금제 사용 중
 Utilities	공공시설
 UTM	UTM
 Valid combinations, one per line: a, b	유효한 조합, 한 줄에 하나씩: a, b
-Valid expression · {n} matching rows	유효한 표현식 · 일치하는 행 {n}개
+Valid expression, {n} matching rows	유효한 표현식, 일치하는 행 {n}개
 Valid: {n} of {of} features match	유효: 피처 {of}개 중 {n}개 일치
 Validate	검증
 Validate Model	모델 검증
@@ -5272,7 +5272,7 @@ Zoom In	확대
 Zoom in	확대
 Zoom In Here	여기에서 확대
 Zoom in on the centre of the map.	지도 중심을 기준으로 확대합니다.
-Zoom in · finish a sketch	확대 · 스케치 완료
+Zoom in, finish a sketch	확대, 스케치 완료
 Zoom Out	축소
 Zoom out	축소
 Zoom out from the centre of the map.	지도 중심을 기준으로 축소합니다.

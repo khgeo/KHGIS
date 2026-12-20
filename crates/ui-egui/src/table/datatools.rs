@@ -874,7 +874,7 @@ pub fn quick_sum(ds: &Dataset, field: usize, rows: &[usize]) -> Option<String> {
             }
         };
         crate::i18n::fmt(
-            "Count {n} · Sum {sum} · Average {mean} · Min {min} · Max {max}",
+            "Count {n}, Sum {sum}, Average {mean}, Min {min}, Max {max}",
             &[("n", &n.to_string()), ("sum", &f(sum)), ("mean", &f(sum / n as f64)), ("min", &f(lo)), ("max", &f(hi))],
         )
     })

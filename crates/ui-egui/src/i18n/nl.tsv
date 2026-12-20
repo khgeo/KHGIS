@@ -449,7 +449,7 @@ Area of use: the whole world	Toepassingsgebied: de hele wereld
 Area of use: within {r}° of the {lon}° meridian	Toepassingsgebied: binnen {r}° van de meridiaan {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Toepassingsgebied: binnen {r}° van {lon}°, {lat}°
 Area Unit	Oppervlakte-eenheid
-Area {area}   ·   Perimeter {perimeter}	Oppervlakte {area}   ·   Omtrek {perimeter}
+Area {area}, Perimeter {perimeter}	Oppervlakte {area}, Omtrek {perimeter}
 Areas (name, land use, area)	Gebieden (naam, landgebruik, oppervlakte)
 Argentina	Argentinië
 Arithmetic Progression	Rekenkundige reeks
@@ -823,38 +823,38 @@ Clear the selection in every layer.	De selectie in alle lagen wissen.
 Clear the selection.	De selectie wissen.
 Clear Visibility Range	Zichtbaarheidsbereik wissen
 Clearance	Vrije ruimte
-Click a feature, then drag its vertices · click an edge to add one	Klik op een object en sleep daarna de hoekpunten · klik op een rand om er een toe te voegen
+Click a feature, then drag its vertices; click an edge to add one	Klik op een object en sleep daarna de hoekpunten; klik op een rand om er een toe te voegen
 Click a point on the map	Klik op een punt op de kaart
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Klik op een bron om die toe te voegen of om de browser ervan verbonden te openen. Rechtsklik voor favorieten.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Klik of sleep een kader om objecten te selecteren. Shift voegt toe, Ctrl verwijdert.
-Click or drag a box · Shift adds · Ctrl removes	Klik of sleep een kader · Shift voegt toe · Ctrl verwijdert
+Click or drag a box; Shift adds; Ctrl removes	Klik of sleep een kader; Shift voegt toe; Ctrl verwijdert
 Click points a smooth curve passes through; double-click to finish.	Klik op punten waar een vloeiende curve doorheen loopt; dubbelklik om te voltooien.
 Click the corners of a polygon; double-click to close it.	Klik op de hoeken van een polygoon; dubbelklik om te sluiten.
-Click the corners of the area · double-click to finish	Klik op de hoeken van het gebied · dubbelklik om te voltooien
+Click the corners of the area; double-click to finish	Klik op de hoeken van het gebied; dubbelklik om te voltooien
 Click the frame's corners, double-click to finish, Esc to stop	Klik op de hoeken van het kader, dubbelklik om te voltooien, Esc om te stoppen
 Click the map to add a point	Klik op de kaart om een punt toe te voegen
 Click the map to place a point	Klik op de kaart om een punt te plaatsen
 Click the map to place text	Klik op de kaart om tekst te plaatsen
 Click the map to place text.	Klik op de kaart om tekst te plaatsen.
 Click the map to trace a point	Klik op de kaart om een punt te traceren
-Click the map · Esc cancels	Klik op de kaart · Esc annuleert
-Click the map · Esc to stop	Klik op de kaart · Esc om te stoppen
+Click the map; Esc cancels	Klik op de kaart; Esc annuleert
+Click the map; Esc to stop	Klik op de kaart; Esc om te stoppen
 Click the map: {n} of {total}	Klik op de kaart: {n} van {total}
 Click the observer on the map	Klik op de waarnemer op de kaart
 Click the observer, then the target	Klik op de waarnemer en daarna op het doel
 Click the polygon's corners	Klik op de hoeken van de polygoon
 Click the start, then the end	Klik op het begin en daarna op het einde
 Click the vertices of a line; double-click to finish.	Klik op de hoekpunten van een lijn; dubbelklik om te voltooien.
-Click to add points · double-click to finish · Esc to stop	Klik om punten toe te voegen · dubbelklik om te voltooien · Esc om te stoppen
-Click to add vertices · double-click to close	Klik om hoekpunten toe te voegen · dubbelklik om te sluiten
+Click to add points; double-click to finish; Esc to stop	Klik om punten toe te voegen; dubbelklik om te voltooien; Esc om te stoppen
+Click to add vertices; double-click to close	Klik om hoekpunten toe te voegen; dubbelklik om te sluiten
 Click to add vertices · double-click to close the polygon	Klik om hoekpunten toe te voegen · dubbelklik om de polygoon te sluiten
-Click to add vertices · double-click to finish	Klik om hoekpunten toe te voegen · dubbelklik om te voltooien
+Click to add vertices; double-click to finish	Klik om hoekpunten toe te voegen; dubbelklik om te voltooien
 Click to add vertices · double-click to finish the line	Klik om hoekpunten toe te voegen · dubbelklik om de lijn te voltooien
 Click to edit the description	Klik om de beschrijving te bewerken
 Click to place a point graphic.	Klik om een puntelement te plaatsen.
 Click to select the node	Klik om het knooppunt te selecteren
 Click to select, double-click to add, right-click for more	Klik om te selecteren, dubbelklik om toe te voegen, rechtsklik voor meer
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Klik op hoekpunten · klik op het beginpunt of dubbelklik om te selecteren · Shift voegt toe · Ctrl/Cmd verwijdert · Esc annuleert
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Klik op hoekpunten; klik op het beginpunt of dubbelklik om te selecteren; Shift voegt toe; Ctrl/Cmd verwijdert; Esc annuleert
 Client ID	Client-ID
 Clip	Clippen
 Clip a raster to polygons or the view, or resample it.	Een raster bijsnijden tot polygonen of de weergave, of het opnieuw bemonsteren.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Downloaden… {name}
 DRA	DRA
 Drag / middle-drag	Slepen / slepen met middelste knop
 Drag a box	Sleep een kader
-Drag a box on the map · Esc cancels	Sleep een kader op de kaart · Esc annuleert
-Drag a box on the map · Esc to stop	Sleep een rechthoek op de kaart · Esc om te stoppen
+Drag a box on the map; Esc cancels	Sleep een kader op de kaart; Esc annuleert
+Drag a box on the map; Esc to stop	Sleep een rechthoek op de kaart; Esc om te stoppen
 Drag a box or click to zoom in	Sleep een kader of klik om in te zoomen
 Drag a box to draw an ellipse.	Sleep een kader om een ellips te tekenen.
 Drag a box to zoom into.	Sleep een kader om op in te zoomen.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Sleep een label naar de juiste plek · sleep de kaart om te pannen · Esc om te stoppen
+Drag a label to where it should be; drag the map to pan; Esc to stop	Sleep een label naar de juiste plek; sleep de kaart om te pannen; Esc om te stoppen
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Sleep een label naar de juiste plek; de verwijslijn volgt. Shift-klik op een verplaatst label om het terug te zetten.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Sleep in een kaartkader om de kaart te pannen, scroll om te zoomen · Esc om te stoppen
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Sleep een nieuwe rechthoek of klik op een rechthoek die in deze sessie is gemaakt. Andere polygonen gebruiken Hoekpunten bewerken.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Sleep een nieuwe cirkel of klik op een cirkel die in deze sessie is gemaakt. Andere polygonen gebruiken Hoekpunten bewerken.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Sleep een rechthoek en kies dan een PNG- of JPEG-afbeelding om erin te plaatsen.
 Drag a tool from the palette to start building, or add an input layer.	Sleep een gereedschap uit het palet om te beginnen, of voeg een invoerlaag toe.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Sleep een hoekpunt om het te verplaatsen · klik op een rand om er een toe te voegen · Delete verwijdert het gekozen hoekpunt
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Sleep een gebied · laat los om te selecteren · Shift voegt toe · Ctrl/Cmd verwijdert · Esc annuleert
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Sleep een hoekpunt om het te verplaatsen; klik op een rand om er een toe te voegen; Delete verwijdert het gekozen hoekpunt
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Sleep een gebied; laat los om te selecteren; Shift voegt toe; Ctrl/Cmd verwijdert; Esc annuleert
 Drag from a node's right port to another node's left port to connect them.	Sleep van de rechterpoort van een knooppunt naar de linkerpoort van een ander knooppunt om ze te verbinden.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Sleep van het midden naar de rand om te tekenen. Sleep binnenin om te verplaatsen; sleep de straalgreep om de grootte te wijzigen. Ctrl/Cmd+slepen tekent over bestaande objecten. Space of slepen met de middelste knop pant; na het loslaten van Space blijft dit gereedschap actief.
 Drag from the centre out	Sleep vanuit het midden naar buiten
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Tekenen
 Draw a halo around label text.	Een halo rond de labeltekst tekenen.
 Draw a labelled latitude/longitude grid over the map frame.	Een gelabeld raster van breedte- en lengtegraden over het kaartkader tekenen.
-Draw a line across the selected feature's edge · double-click to reshape it	Teken een lijn over de rand van het geselecteerde object · dubbelklik om de vorm te wijzigen
 Draw a line across the selected feature's edge; double-click to reshape it	Teken een lijn over de rand van het geselecteerde object; dubbelklik om de vorm te wijzigen
-Draw a line across the selected polygons · double-click to cut them	Teken een lijn over de geselecteerde polygonen · dubbelklik om ze te knippen
+Draw a line across the selected feature's edge; double-click to reshape it	Teken een lijn over de rand van het geselecteerde object; dubbelklik om de vorm te wijzigen
+Draw a line across the selected polygons; double-click to cut them	Teken een lijn over de geselecteerde polygonen; dubbelklik om ze te knippen
 Draw a line across the selected polygons; double-click to cut them	Teken een lijn over de geselecteerde polygonen; dubbelklik om ze te knippen
 Draw a model: chain tools from input layers to the results to keep	Teken een model: koppel gereedschappen van invoerlagen tot de te bewaren resultaten
 Draw a model: chain tools from input layers to the results to keep.	Teken een model: koppel gereedschappen van invoerlagen tot de te bewaren resultaten.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	In de groep er direct boven, als 
 invalid child id	ongeldige id van onderliggend proces
 Invalid DXF picker request	Ongeldig DXF-keuzeverzoek
 Invalid or reserved shortcut key.	Ongeldige of gereserveerde sneltoets.
-Invalid selection outline · draw a smaller area	Ongeldige selectieomtrek · teken een kleiner gebied
-Invalid selection outline · draw a smaller radius	Ongeldige selectieomtrek · teken een kleinere straal
+Invalid selection outline; draw a smaller area	Ongeldige selectieomtrek; teken een kleiner gebied
+Invalid selection outline; draw a smaller radius	Ongeldige selectieomtrek; teken een kleinere straal
 Invalid shortcut binding.	Ongeldige sneltoetstoewijzing.
 Invalid shortcut key.	Ongeldige sneltoets.
 Invalid: {error}	Ongeldig: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Pagina's met ka
 Pakistan	Pakistan
 Palestine	Palestina
 Pan	Pannen
-Pan (Explore) · any tool	Pannen (Verkennen) · elk gereedschap
+Pan (Explore), any tool	Pannen (Verkennen), elk gereedschap
 Pan and Zoom Map	Kaart pannen en zoomen
 Pan To	Pannen naar
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Pan met de muis, zoom met het wiel en klik op objecten om hun attributen te zien.
@@ -4851,7 +4851,7 @@ Topology	Topologie
 Topology Options	Topologie-opties
 Topology Options…	Topologie-opties…
 Topology rules and the errors they find.	Topologieregels en de fouten die ze vinden.
-Total {total}   ·   Segment {segment}	Totaal {total}   ·   Segment {segment}
+Total {total}, Segment {segment}	Totaal {total}, Segment {segment}
 Touch\nInterface	Aanraak-\ninterface
 Trace	Traceren
 Trace a point first: click the map.	Traceer eerst een punt: klik op de kaart.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ChatGPT-abonnement in gebruik
 Utilities	Nutsvoorzieningen
 UTM	UTM
 Valid combinations, one per line: a, b	Geldige combinaties, één per regel: a, b
-Valid expression · {n} matching rows	Geldige expressie · {n} overeenkomende rijen
+Valid expression, {n} matching rows	Geldige expressie, {n} overeenkomende rijen
 Valid: {n} of {of} features match	Geldig: {n} van {of} objecten komen overeen
 Validate	Valideren
 Validate Model	Model valideren
@@ -5272,7 +5272,7 @@ Zoom In	Inzoomen
 Zoom in	Inzoomen
 Zoom In Here	Hier inzoomen
 Zoom in on the centre of the map.	Inzoomen op het midden van de kaart.
-Zoom in · finish a sketch	Inzoomen · schets voltooien
+Zoom in, finish a sketch	Inzoomen, schets voltooien
 Zoom Out	Uitzoomen
 Zoom out	Uitzoomen
 Zoom out from the centre of the map.	Uitzoomen vanuit het midden van de kaart.

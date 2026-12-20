@@ -1650,9 +1650,9 @@ fn area_buttons(ui: &mut egui::Ui, st: &mut State, ask: &mut Option<AreaAsk>) {
         });
     } else if let Some(shape) = st.drawing {
         let hint = match shape {
-            "point" => tl!("Click the map · Esc to stop"),
-            "rectangle" => tl!("Drag a box on the map · Esc to stop"),
-            _ => tl!("Click to add points · double-click to finish · Esc to stop"),
+            "point" => tl!("Click the map; Esc to stop"),
+            "rectangle" => tl!("Drag a box on the map; Esc to stop"),
+            _ => tl!("Click to add points; double-click to finish; Esc to stop"),
         };
         ui.label(egui::RichText::new(hint).weak());
     } else if !st.parts.is_empty() {

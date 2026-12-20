@@ -456,7 +456,7 @@ Area of use: the whole world	使用範圍: 全世界
 Area of use: within {r}° of the {lon}° meridian	使用範圍: 距 {lon}° 經線 {r}° 以內
 Area of use: within {r}° of {lon}°, {lat}°	使用範圍: 距 {lon}°, {lat}° {r}° 以內
 Area Unit	面積單位
-Area {area}   ·   Perimeter {perimeter}	面積 {area}   ·   周長 {perimeter}
+Area {area}, Perimeter {perimeter}	面積 {area}, 周長 {perimeter}
 Areas (name, land use, area)	區域（名稱、土地利用、面積）
 Argentina	阿根廷
 Arithmetic Progression	等差數列
@@ -837,38 +837,38 @@ Clear the selection in every layer.	清除所有圖層中的選取。
 Clear the selection.	清除選取。
 Clear Visibility Range	清除可見範圍
 Clearance	間隙
-Click a feature, then drag its vertices · click an edge to add one	點選圖徵，然後拖曳其頂點 · 點選邊可新增頂點
+Click a feature, then drag its vertices; click an edge to add one	點選圖徵，然後拖曳其頂點; 點選邊可新增頂點
 Click a point on the map	點選地圖上的點
 Click a source to add it, or to open its browser connected. Right-click for favourites.	點選資料來源以新增它，或開啟已連線的瀏覽器。按右鍵可管理我的最愛。
 Click or drag a box to select features. Shift adds, Ctrl removes.	點選或拖曳矩形框選取圖徵。按 Shift 新增，按 Ctrl 移除。
-Click or drag a box · Shift adds · Ctrl removes	點選或拖曳矩形框 · Shift 新增 · Ctrl 移除
+Click or drag a box; Shift adds; Ctrl removes	點選或拖曳矩形框; Shift 新增; Ctrl 移除
 Click points a smooth curve passes through; double-click to finish.	點選平滑曲線經過的點；按兩下完成。
 Click the corners of a polygon; double-click to close it.	點選多邊形的角點；按兩下閉合。
-Click the corners of the area · double-click to finish	點選區域的各個角點 · 按兩下完成
+Click the corners of the area; double-click to finish	點選區域的各個角點; 按兩下完成
 Click the frame's corners, double-click to finish, Esc to stop	點選圖框的角點, 按兩下完成, Esc 停止
 Click the map to add a point	點選地圖新增點
 Click the map to place a point	點選地圖放置點
 Click the map to place text	點選地圖放置文字
 Click the map to place text.	點選地圖放置文字。
 Click the map to trace a point	點選地圖以追蹤一個點
-Click the map · Esc cancels	點選地圖 · Esc 取消
-Click the map · Esc to stop	點選地圖 · Esc 停止
+Click the map; Esc cancels	點選地圖; Esc 取消
+Click the map; Esc to stop	點選地圖; Esc 停止
 Click the map: {n} of {total}	點選地圖：第 {n} 個，共 {total} 個
 Click the observer on the map	在地圖上點選觀察點
 Click the observer, then the target	先點選觀察點，再點選目標點
 Click the polygon's corners	點選多邊形的角點
 Click the start, then the end	先點選起點，再點選終點
 Click the vertices of a line; double-click to finish.	點選線的頂點；按兩下完成。
-Click to add points · double-click to finish · Esc to stop	點選新增點 · 按兩下完成 · Esc 停止
-Click to add vertices · double-click to close	點選新增頂點 · 按兩下閉合
+Click to add points; double-click to finish; Esc to stop	點選新增點; 按兩下完成; Esc 停止
+Click to add vertices; double-click to close	點選新增頂點; 按兩下閉合
 Click to add vertices · double-click to close the polygon	點選新增頂點 · 按兩下閉合多邊形
-Click to add vertices · double-click to finish	點選新增頂點 · 按兩下完成
+Click to add vertices; double-click to finish	點選新增頂點; 按兩下完成
 Click to add vertices · double-click to finish the line	點選新增頂點 · 按兩下完成線
 Click to edit the description	點選以編輯描述
 Click to place a point graphic.	點選放置點圖形。
 Click to select the node	點選以選取節點
 Click to select, double-click to add, right-click for more	點選選取，按兩下新增，按右鍵檢視更多
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	點選頂點 · 點選起點或按兩下以選取 · Shift 新增 · Ctrl/Cmd 移除 · Esc 取消
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	點選頂點; 點選起點或按兩下以選取; Shift 新增; Ctrl/Cmd 移除; Esc 取消
 Client ID	用戶端 ID
 Clip	裁切
 Clip a raster to polygons or the view, or resample it.	以多邊形或目前檢視裁切網格，或將其重新取樣。
@@ -1325,20 +1325,20 @@ Downloading… {name}	正在下載… {name}
 DRA	DRA
 Drag / middle-drag	拖曳 / 中鍵拖曳
 Drag a box	拖曳矩形框
-Drag a box on the map · Esc cancels	在地圖上拖出一個框 · Esc 取消
-Drag a box on the map · Esc to stop	在地圖上拖曳矩形框 · Esc 停止
+Drag a box on the map; Esc cancels	在地圖上拖出一個框; Esc 取消
+Drag a box on the map; Esc to stop	在地圖上拖曳矩形框; Esc 停止
 Drag a box or click to zoom in	拖曳矩形框或點選以放大
 Drag a box to draw an ellipse.	拖曳矩形框繪製橢圓。
 Drag a box to zoom into.	拖曳矩形框進行放大。
-Drag a label to where it should be · drag the map to pan · Esc to stop	將標註拖到目標位置 · 拖曳地圖以平移 · 按 Esc 停止
+Drag a label to where it should be; drag the map to pan; Esc to stop	將標註拖到目標位置; 拖曳地圖以平移; 按 Esc 停止
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	將標註拖到目標位置，其引線會隨之移動。按住 Shift 點選已移動的標註可將其放回原處。
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	拖曳地圖框以平移其地圖，捲動滾輪以縮放 · Esc 停止
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	拖曳新的矩形框，或點選本次工作階段中建立的矩形框。其他多邊形請使用「編輯頂點」。
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	拖曳新的圓形，或點選本次工作階段中建立的圓形。其他多邊形請使用「編輯頂點」。
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	拖曳矩形，然後選擇要放入其中的 PNG 或 JPEG 影像。
 Drag a tool from the palette to start building, or add an input layer.	從工具面板拖曳一個工具開始建置，或新增輸入圖層。
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	拖曳頂點以移動 · 點選邊可新增頂點 · Delete 刪除所選頂點
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	拖曳區域 · 放開以選取 · Shift 新增 · Ctrl/Cmd 移除 · Esc 取消
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	拖曳頂點以移動; 點選邊可新增頂點; Delete 刪除所選頂點
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	拖曳區域; 放開以選取; Shift 新增; Ctrl/Cmd 移除; Esc 取消
 Drag from a node's right port to another node's left port to connect them.	從一個節點的右埠拖到另一個節點的左埠即可連接它們。
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	從中心拖曳到邊緣以繪製。在內部拖曳以移動；拖曳半徑控制柄以調整大小。Ctrl/Cmd+拖曳可在現有圖徵上繪製。Space 或中鍵拖曳可平移；放開 Space 後仍保留此工具。
 Drag from the centre out	從中心向外拖曳
@@ -1361,9 +1361,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	繪製
 Draw a halo around label text.	在標註文字周圍繪製暈圈。
 Draw a labelled latitude/longitude grid over the map frame.	在地圖框上繪製帶標註的經緯網格。
-Draw a line across the selected feature's edge · double-click to reshape it	繪製一條穿過所選圖徵邊的線 · 按兩下以重塑
+Draw a line across the selected feature's edge; double-click to reshape it	繪製一條穿過所選圖徵邊的線; 按兩下以重塑
 Draw a line across the selected feature's edge; double-click to reshape it	繪製一條穿過所選圖徵邊的線，按兩下以重塑
-Draw a line across the selected polygons · double-click to cut them	繪製一條穿過所選多邊形的線 · 按兩下以切割
+Draw a line across the selected polygons; double-click to cut them	繪製一條穿過所選多邊形的線; 按兩下以切割
 Draw a line across the selected polygons; double-click to cut them	繪製一條穿過所選多邊形的線，按兩下以切割
 Draw a model: chain tools from input layers to the results to keep	繪製模型：將工具從輸入圖層串聯到要保留的結果
 Draw a model: chain tools from input layers to the results to keep.	繪製模型：將工具從輸入圖層串聯到要保留的結果。
@@ -2203,8 +2203,8 @@ Into the group just above it, as its last item	移入緊鄰其上的群組，作
 invalid child id	子程序 ID 無效
 Invalid DXF picker request	無效的 DXF 選擇器要求
 Invalid or reserved shortcut key.	快速鍵無效或已被保留。
-Invalid selection outline · draw a smaller area	選取輪廓無效 · 請繪製更小的區域
-Invalid selection outline · draw a smaller radius	選取輪廓無效 · 請繪製更小的半徑
+Invalid selection outline; draw a smaller area	選取輪廓無效; 請繪製更小的區域
+Invalid selection outline; draw a smaller radius	選取輪廓無效; 請繪製更小的半徑
 Invalid shortcut binding.	快速鍵繫結無效。
 Invalid shortcut key.	快速鍵無效。
 Invalid: {error}	無效：{error}
@@ -3186,7 +3186,7 @@ Pages of maps, text, images and videos, shown one after another.	由地圖、文
 Pakistan	巴基斯坦
 Palestine	巴勒斯坦
 Pan	平移
-Pan (Explore) · any tool	平移（瀏覽）· 任意工具
+Pan (Explore), any tool	平移（瀏覽）, 任意工具
 Pan and Zoom Map	平移和縮放地圖
 Pan To	平移至
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	用滑鼠平移，用滾輪縮放，點選圖徵檢視其屬性。
@@ -4907,7 +4907,7 @@ Topology	位相
 Topology Options	位相選項
 Topology Options…	位相選項…
 Topology rules and the errors they find.	位相規則及其發現的錯誤。
-Total {total}   ·   Segment {segment}	總計 {total}   ·   線段 {segment}
+Total {total}, Segment {segment}	總計 {total}, 線段 {segment}
 Touch\nInterface	觸控\n介面
 Trace	追蹤
 Trace a point first: click the map.	請先追蹤一個點：點選地圖。
@@ -5091,7 +5091,7 @@ Using ChatGPT plan	正在使用 ChatGPT 方案
 Utilities	公用設施
 UTM	UTM
 Valid combinations, one per line: a, b	有效組合，每行一個：a, b
-Valid expression · {n} matching rows	有效運算式 · {n} 個符合列
+Valid expression, {n} matching rows	有效運算式, {n} 個符合列
 Valid: {n} of {of} features match	有效：{of} 個圖徵中有 {n} 個符合
 Validate	驗證
 Validate Model	驗證模型
@@ -5337,7 +5337,7 @@ Zoom In	放大
 Zoom in	放大
 Zoom In Here	在此處放大
 Zoom in on the centre of the map.	以地圖中心為基準放大。
-Zoom in · finish a sketch	放大 · 完成草圖
+Zoom in, finish a sketch	放大, 完成草圖
 Zoom Out	縮小
 Zoom out	縮小
 Zoom out from the centre of the map.	以地圖中心為基準縮小。
@@ -5486,8 +5486,8 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {n} theme files were refused. Open Settings > Theme for the reason.	{n} 個主題檔案被拒絕。請開啟「設定 › 主題」查看原因。
 {path}: the theme is unchanged, but a recovery copy remains at {recovery}; compare the files before removing it and retrying.	{path}：主題未變更，但在 {recovery} 留有一份復原副本；請先比對檔案，再移除它並重試。
 {path}: the theme was written, but save completion failed: {reason}. A recovery copy may remain at {recovery}; compare the files before removing it and retrying.	{path}：主題已寫入，但儲存未能完成：{reason}。{recovery} 可能留有一份復原副本；請先比對檔案，再移除它並重試。
-{pick}: click the map · Esc cancels	{pick}：點選地圖 · 按 Esc 取消
-{pick}: drag a box on the map · Esc cancels	{pick}：在地圖上拖曳矩形框 · 按 Esc 取消
+{pick}: click the map; Esc cancels	{pick}：點選地圖; 按 Esc 取消
+{pick}: drag a box on the map; Esc cancels	{pick}：在地圖上拖曳矩形框; 按 Esc 取消
 {place} {count} commands.	{place} {count} 個命令。
 {reason}; the previous theme is kept at {recovery}; restoration failed: {restore}	{reason}；先前的主題保留在 {recovery}；還原失敗：{restore}
 {section} is part of the {name} extension, which is off; turn it on in Plugins › Extensions	{section} 屬於已關閉的 {name} 擴充功能；請在「外掛 › 擴充功能」開啟它
@@ -5499,7 +5499,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {tool} is still running: wait for it, or cancel it.	{tool} 仍在執行：請等候它完成，或取消它。
 {tool} made {layer}	{tool} 產生了 {layer}
 {tool} ran	已執行 {tool}
-{tool} tool active · Esc to stop	{tool}工具使用中 · 按 Esc 停止
+{tool} tool active; Esc to stop	{tool}工具使用中; 按 Esc 停止
 {tool} was stopped: its project was closed while it ran.	{tool} 已停止：執行時它的專案已關閉。
 {total} plugins	{total} 個外掛
 {type} · {format}, read in place · a sample of {n} of the {matched} features in view (zoom in to see them all) · {renderer}	{type} · {format}，就地讀取 · 檢視中 {matched} 個圖徵的 {n} 個樣本（放大以檢視全部）· {renderer}

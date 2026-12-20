@@ -465,7 +465,7 @@ fn auto_layout(s: &mut Session, p: &Value) -> CmdResult {
         json!(["Data sources", "Reference", "Notes"])
     };
     let author = text("author")
-        .unwrap_or_else(|| if khmer { "បង្កើតដោយ KHGIS · {date}".into() } else { "Made with KHGIS · {date}".into() });
+        .unwrap_or_else(|| if khmer { "បង្កើតដោយ KHGIS, {date}".into() } else { "Made with KHGIS, {date}".into() });
     let preset = match text("preset").as_deref() {
         None => None,
         Some(x) => Some(

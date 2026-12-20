@@ -449,7 +449,7 @@ Area of use: the whole world	ব্যবহারের এলাকা: পু
 Area of use: within {r}° of the {lon}° meridian	ব্যবহারের এলাকা: {lon}° মধ্যরেখার {r}°-এর মধ্যে
 Area of use: within {r}° of {lon}°, {lat}°	ব্যবহারের এলাকা: {lon}°, {lat}° বিন্দুর {r}°-এর মধ্যে
 Area Unit	ক্ষেত্রফলের একক
-Area {area}   ·   Perimeter {perimeter}	ক্ষেত্রফল {area}   ·   পরিসীমা {perimeter}
+Area {area}, Perimeter {perimeter}	ক্ষেত্রফল {area}, পরিসীমা {perimeter}
 Areas (name, land use, area)	এলাকা (নাম, ভূমি ব্যবহার, ক্ষেত্রফল)
 Argentina	আর্জেন্টিনা
 Arithmetic Progression	সমান্তর প্রগতি
@@ -823,38 +823,38 @@ Clear the selection in every layer.	সব layer থেকে নির্বা
 Clear the selection.	নির্বাচন মুছুন।
 Clear Visibility Range	দৃশ্যমানতার সীমা মুছুন
 Clearance	ফাঁকা জায়গা
-Click a feature, then drag its vertices · click an edge to add one	একটি feature-এ ক্লিক করুন, তারপর তার vertex টেনে সরান · নতুন vertex যোগ করতে edge-এ ক্লিক করুন
+Click a feature, then drag its vertices; click an edge to add one	একটি feature-এ ক্লিক করুন, তারপর তার vertex টেনে সরান; নতুন vertex যোগ করতে edge-এ ক্লিক করুন
 Click a point on the map	মানচিত্রের একটি বিন্দুতে ক্লিক করুন
 Click a source to add it, or to open its browser connected. Right-click for favourites.	উৎস যোগ করতে বা সংযুক্ত browser খুলতে সেটিতে ক্লিক করুন। পছন্দের জন্য ডান-ক্লিক করুন।
 Click or drag a box to select features. Shift adds, Ctrl removes.	feature নির্বাচন করতে ক্লিক করুন বা একটি বাক্স টানুন। Shift যোগ করে, Ctrl সরিয়ে দেয়।
-Click or drag a box · Shift adds · Ctrl removes	ক্লিক করুন বা বাক্স টানুন · Shift যোগ করে · Ctrl সরিয়ে দেয়
+Click or drag a box; Shift adds; Ctrl removes	ক্লিক করুন বা বাক্স টানুন; Shift যোগ করে; Ctrl সরিয়ে দেয়
 Click points a smooth curve passes through; double-click to finish.	মসৃণ curve যে বিন্দুগুলোর মধ্য দিয়ে যাবে সেগুলোতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন।
 Click the corners of a polygon; double-click to close it.	একটি polygon-এর কোণগুলোতে ক্লিক করুন; বন্ধ করতে ডাবল-ক্লিক করুন।
-Click the corners of the area · double-click to finish	এলাকার কোণগুলোতে ক্লিক করুন · শেষ করতে ডাবল-ক্লিক করুন
+Click the corners of the area; double-click to finish	এলাকার কোণগুলোতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন
 Click the frame's corners, double-click to finish, Esc to stop	frame-এর কোণগুলোতে ক্লিক করুন, শেষ করতে ডাবল-ক্লিক করুন, থামতে Esc
 Click the map to add a point	একটি বিন্দু যোগ করতে মানচিত্রে ক্লিক করুন
 Click the map to place a point	একটি বিন্দু বসাতে মানচিত্রে ক্লিক করুন
 Click the map to place text	টেক্সট বসাতে মানচিত্রে ক্লিক করুন
 Click the map to place text.	টেক্সট বসাতে মানচিত্রে ক্লিক করুন।
 Click the map to trace a point	একটি বিন্দু ট্রেস করতে মানচিত্রে ক্লিক করুন
-Click the map · Esc cancels	মানচিত্রে ক্লিক করুন · Esc বাতিল করে
-Click the map · Esc to stop	মানচিত্রে ক্লিক করুন · থামাতে Esc
+Click the map; Esc cancels	মানচিত্রে ক্লিক করুন; Esc বাতিল করে
+Click the map; Esc to stop	মানচিত্রে ক্লিক করুন; থামাতে Esc
 Click the map: {n} of {total}	মানচিত্রে ক্লিক করুন: {n} / {total}
 Click the observer on the map	মানচিত্রে পর্যবেক্ষককে ক্লিক করুন
 Click the observer, then the target	প্রথমে পর্যবেক্ষক, তারপর লক্ষ্যবস্তুতে ক্লিক করুন
 Click the polygon's corners	polygon-এর কোণগুলোতে ক্লিক করুন
 Click the start, then the end	প্রথমে শুরুতে, তারপর শেষে ক্লিক করুন
 Click the vertices of a line; double-click to finish.	একটি line-এর vertex-গুলোতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন।
-Click to add points · double-click to finish · Esc to stop	বিন্দু যোগ করতে ক্লিক করুন · শেষ করতে ডাবল-ক্লিক করুন · থামতে Esc
-Click to add vertices · double-click to close	vertex যোগ করতে ক্লিক করুন · বন্ধ করতে ডাবল-ক্লিক করুন
+Click to add points; double-click to finish; Esc to stop	বিন্দু যোগ করতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন; থামতে Esc
+Click to add vertices; double-click to close	vertex যোগ করতে ক্লিক করুন; বন্ধ করতে ডাবল-ক্লিক করুন
 Click to add vertices · double-click to close the polygon	vertex যোগ করতে ক্লিক করুন · polygon বন্ধ করতে ডাবল-ক্লিক করুন
-Click to add vertices · double-click to finish	vertex যোগ করতে ক্লিক করুন · শেষ করতে ডাবল-ক্লিক করুন
+Click to add vertices; double-click to finish	vertex যোগ করতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন
 Click to add vertices · double-click to finish the line	vertex যোগ করতে ক্লিক করুন · line শেষ করতে ডাবল-ক্লিক করুন
 Click to edit the description	বর্ণনা সম্পাদনা করতে ক্লিক করুন
 Click to place a point graphic.	বিন্দু-গ্রাফিক বসাতে ক্লিক করুন।
 Click to select the node	node নির্বাচন করতে ক্লিক করুন
 Click to select, double-click to add, right-click for more	নির্বাচন করতে একবার ক্লিক, যোগ করতে ডাবল-ক্লিক, আরও বিকল্পের জন্য ডান-ক্লিক
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	শীর্ষবিন্দুতে ক্লিক করুন · নির্বাচন করতে শুরুর বিন্দুতে ক্লিক বা ডাবল-ক্লিক করুন · Shift যোগ করে · Ctrl/Cmd সরায় · Esc বাতিল করে
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	শীর্ষবিন্দুতে ক্লিক করুন; নির্বাচন করতে শুরুর বিন্দুতে ক্লিক বা ডাবল-ক্লিক করুন; Shift যোগ করে; Ctrl/Cmd সরায়; Esc বাতিল করে
 Client ID	Client ID
 Clip	ক্লিপ
 Clip a raster to polygons or the view, or resample it.	একটি রাস্টারকে বহুভুজ বা দৃশ্য অনুযায়ী ক্লিপ করুন, অথবা রিস্যাম্পল করুন।
@@ -1306,20 +1306,20 @@ Downloading… {name}	ডাউনলোড হচ্ছে… {name}
 DRA	DRA
 Drag / middle-drag	টানুন / মাঝের বোতাম দিয়ে টানুন
 Drag a box	একটি বাক্স টানুন
-Drag a box on the map · Esc cancels	মানচিত্রে একটি বক্স টানুন · Esc বাতিল করে
-Drag a box on the map · Esc to stop	মানচিত্রে একটি বাক্স টানুন · থামাতে Esc
+Drag a box on the map; Esc cancels	মানচিত্রে একটি বক্স টানুন; Esc বাতিল করে
+Drag a box on the map; Esc to stop	মানচিত্রে একটি বাক্স টানুন; থামাতে Esc
 Drag a box or click to zoom in	বড় করতে বাক্স টানুন বা ক্লিক করুন
 Drag a box to draw an ellipse.	একটি ellipse আঁকতে বাক্স টানুন।
 Drag a box to zoom into.	যে অংশ বড় করবেন সেখানে বাক্স টানুন।
-Drag a label to where it should be · drag the map to pan · Esc to stop	লেবেলটি যেখানে থাকা উচিত সেখানে টানুন · প্যান করতে মানচিত্র টানুন · থামাতে Esc
+Drag a label to where it should be; drag the map to pan; Esc to stop	লেবেলটি যেখানে থাকা উচিত সেখানে টানুন; প্যান করতে মানচিত্র টানুন; থামাতে Esc
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	লেবেলটি যেখানে থাকা উচিত সেখানে টানুন; এর কলআউট রেখাও সঙ্গে যায়। সরানো লেবেল ফিরিয়ে আনতে Shift-ক্লিক করুন।
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	মানচিত্র সরাতে map frame টানুন, zoom করতে wheel ব্যবহার করুন · থামতে Esc
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	একটি নতুন বাক্স টানুন বা এই সেশনে তৈরি একটিতে ক্লিক করুন। অন্য বহুভুজের জন্য Vertex-গুলো সম্পাদনা ব্যবহার করুন।
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	একটি নতুন বৃত্ত টানুন বা এই সেশনে তৈরি একটিতে ক্লিক করুন। অন্য বহুভুজের জন্য Vertex-গুলো সম্পাদনা ব্যবহার করুন।
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	একটি আয়তক্ষেত্র টানুন, তারপর তার মধ্যে বসানোর জন্য PNG বা JPEG ছবি বেছে নিন।
 Drag a tool from the palette to start building, or add an input layer.	তৈরি শুরু করতে palette থেকে tool টেনে আনুন, অথবা একটি input layer যোগ করুন।
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	vertex সরাতে টানুন · যোগ করতে edge-এ ক্লিক করুন · Delete নির্বাচিত vertex সরিয়ে দেয়
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	একটি এলাকা টেনে আঁকুন · নির্বাচন করতে ছেড়ে দিন · Shift যোগ করে · Ctrl/Cmd সরায় · Esc বাতিল করে
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	vertex সরাতে টানুন; যোগ করতে edge-এ ক্লিক করুন; Delete নির্বাচিত vertex সরিয়ে দেয়
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	একটি এলাকা টেনে আঁকুন; নির্বাচন করতে ছেড়ে দিন; Shift যোগ করে; Ctrl/Cmd সরায়; Esc বাতিল করে
 Drag from a node's right port to another node's left port to connect them.	সংযুক্ত করতে একটি node-এর ডান port থেকে অন্য node-এর বাম port-এ টানুন।
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	আঁকতে কেন্দ্র থেকে প্রান্ত পর্যন্ত টানুন। সরাতে ভেতরে টানুন; আকার বদলাতে ব্যাসার্ধের হ্যান্ডেল টানুন। Ctrl/Cmd+টানলে বিদ্যমান ফিচারের ওপর আঁকা হয়। Space বা মাঝের বোতাম দিয়ে টানলে প্যান হয়; Space ছাড়লে এই টুলটি থাকে।
 Drag from the centre out	কেন্দ্র থেকে বাইরের দিকে টানুন
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	আঁকুন
 Draw a halo around label text.	label text-এর চারপাশে halo আঁকুন।
 Draw a labelled latitude/longitude grid over the map frame.	map frame-এর ওপর অক্ষাংশ/দ্রাঘিমাংশের label-সহ grid আঁকুন।
-Draw a line across the selected feature's edge · double-click to reshape it	নির্বাচিত ফিচারের প্রান্তের উপর দিয়ে একটি রেখা আঁকুন · নতুন আকার দিতে ডাবল-ক্লিক করুন
 Draw a line across the selected feature's edge; double-click to reshape it	নির্বাচিত ফিচারের প্রান্তের উপর দিয়ে একটি রেখা আঁকুন; নতুন আকার দিতে ডাবল-ক্লিক করুন
-Draw a line across the selected polygons · double-click to cut them	নির্বাচিত বহুভুজগুলোর উপর দিয়ে একটি রেখা আঁকুন · কাটতে ডাবল-ক্লিক করুন
+Draw a line across the selected feature's edge; double-click to reshape it	নির্বাচিত ফিচারের প্রান্তের উপর দিয়ে একটি রেখা আঁকুন; নতুন আকার দিতে ডাবল-ক্লিক করুন
+Draw a line across the selected polygons; double-click to cut them	নির্বাচিত বহুভুজগুলোর উপর দিয়ে একটি রেখা আঁকুন; কাটতে ডাবল-ক্লিক করুন
 Draw a line across the selected polygons; double-click to cut them	নির্বাচিত বহুভুজগুলোর উপর দিয়ে একটি রেখা আঁকুন; কাটতে ডাবল-ক্লিক করুন
 Draw a model: chain tools from input layers to the results to keep	একটি model আঁকুন: input layer থেকে সংরক্ষণযোগ্য ফলাফল পর্যন্ত tool-গুলো chain করুন
 Draw a model: chain tools from input layers to the results to keep.	একটি model আঁকুন: input layer থেকে সংরক্ষণযোগ্য ফলাফল পর্যন্ত tool-গুলো chain করুন।
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	ঠিক ওপরের group-�
 invalid child id	child process-এর ID অবৈধ
 Invalid DXF picker request	অবৈধ DXF picker অনুরোধ
 Invalid or reserved shortcut key.	শর্টকাট কী অবৈধ বা সংরক্ষিত।
-Invalid selection outline · draw a smaller area	নির্বাচনের সীমানা অবৈধ · আরও ছোট এলাকা আঁকুন
-Invalid selection outline · draw a smaller radius	নির্বাচনের সীমানা অবৈধ · আরও ছোট ব্যাসার্ধ আঁকুন
+Invalid selection outline; draw a smaller area	নির্বাচনের সীমানা অবৈধ; আরও ছোট এলাকা আঁকুন
+Invalid selection outline; draw a smaller radius	নির্বাচনের সীমানা অবৈধ; আরও ছোট ব্যাসার্ধ আঁকুন
 Invalid shortcut binding.	শর্টকাট বাইন্ডিং অবৈধ।
 Invalid shortcut key.	শর্টকাট কী অবৈধ।
 Invalid: {error}	অবৈধ: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	একটির
 Pakistan	পাকিস্তান
 Palestine	ফিলিস্তিন
 Pan	প্যান
-Pan (Explore) · any tool	Pan (Explore) · যেকোনো tool
+Pan (Explore), any tool	Pan (Explore), যেকোনো tool
 Pan and Zoom Map	মানচিত্র সরান ও zoom করুন
 Pan To	Pan করে যান
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	মাউস দিয়ে pan, wheel দিয়ে zoom, আর attribute দেখতে feature-এ ক্লিক করুন।
@@ -4851,7 +4851,7 @@ Topology	টপোলজি
 Topology Options	টপোলজি অপশন
 Topology Options…	টপোলজি অপশন…
 Topology rules and the errors they find.	Topology rule এবং সেগুলো যে error খুঁজে পায়।
-Total {total}   ·   Segment {segment}	মোট {total}   ·   Segment {segment}
+Total {total}, Segment {segment}	মোট {total}, Segment {segment}
 Touch\nInterface	টাচ\nইন্টারফেস
 Trace	ট্রেস করুন
 Trace a point first: click the map.	আগে একটি বিন্দু trace করুন: মানচিত্রে ক্লিক করুন।
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ChatGPT প্ল্যান ব্যবহার হচ্
 Utilities	উপযোগিতা
 UTM	UTM
 Valid combinations, one per line: a, b	প্রতি লাইনে একটি করে বৈধ সমন্বয়: a, b
-Valid expression · {n} matching rows	বৈধ expression · {n}টি মেলা সারি
+Valid expression, {n} matching rows	বৈধ expression, {n}টি মেলা সারি
 Valid: {n} of {of} features match	বৈধ: {of}টি feature-এর মধ্যে {n}টি মিলে গেছে
 Validate	যাচাই করুন
 Validate Model	Model যাচাই করুন
@@ -5272,7 +5272,7 @@ Zoom In	Zoom in
 Zoom in	জুম ইন
 Zoom In Here	এখানে zoom in করুন
 Zoom in on the centre of the map.	মানচিত্রের কেন্দ্রে zoom in করুন।
-Zoom in · finish a sketch	Zoom in · sketch শেষ করুন
+Zoom in, finish a sketch	Zoom in, sketch শেষ করুন
 Zoom Out	Zoom out
 Zoom out	জুম আউট
 Zoom out from the centre of the map.	মানচিত্রের কেন্দ্র থেকে zoom out করুন।

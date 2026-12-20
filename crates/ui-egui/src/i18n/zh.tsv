@@ -466,7 +466,7 @@ Area of use: the whole world	使用范围: 全世界
 Area of use: within {r}° of the {lon}° meridian	使用范围: 距 {lon}° 经线 {r}° 以内
 Area of use: within {r}° of {lon}°, {lat}°	使用范围: 距 {lon}°, {lat}° {r}° 以内
 Area Unit	面积单位
-Area {area}   ·   Perimeter {perimeter}	面积 {area}   ·   周长 {perimeter}
+Area {area}, Perimeter {perimeter}	面积 {area}, 周长 {perimeter}
 Areas (name, land use, area)	区域（名称、土地利用、面积）
 Argentina	阿根廷
 Arithmetic Progression	等差数列
@@ -853,38 +853,38 @@ Clear the selection in every layer.	清除所有图层中的选择。
 Clear the selection.	清除选择。
 Clear Visibility Range	清除可见范围
 Clearance	间隙
-Click a feature, then drag its vertices · click an edge to add one	单击要素，然后拖动其折点 · 单击边可添加折点
+Click a feature, then drag its vertices; click an edge to add one	单击要素，然后拖动其折点; 单击边可添加折点
 Click a point on the map	单击地图上的点
 Click a source to add it, or to open its browser connected. Right-click for favourites.	单击数据源以添加它，或打开已连接的浏览器。右键单击可管理收藏夹。
 Click or drag a box to select features. Shift adds, Ctrl removes.	单击或拖动矩形框选择要素。按 Shift 添加，按 Ctrl 移除。
-Click or drag a box · Shift adds · Ctrl removes	单击或拖动矩形框 · Shift 添加 · Ctrl 移除
+Click or drag a box; Shift adds; Ctrl removes	单击或拖动矩形框; Shift 添加; Ctrl 移除
 Click points a smooth curve passes through; double-click to finish.	单击平滑曲线经过的点；双击完成。
 Click the corners of a polygon; double-click to close it.	单击多边形的角点；双击闭合。
-Click the corners of the area · double-click to finish	单击区域的各个角点 · 双击完成
+Click the corners of the area; double-click to finish	单击区域的各个角点; 双击完成
 Click the frame's corners, double-click to finish, Esc to stop	单击图框的角点, 双击完成, Esc 停止
 Click the map to add a point	单击地图添加点
 Click the map to place a point	单击地图放置点
 Click the map to place text	单击地图放置文本
 Click the map to place text.	单击地图放置文本。
 Click the map to trace a point	单击地图以追踪一个点
-Click the map · Esc cancels	单击地图 · Esc 取消
-Click the map · Esc to stop	单击地图 · Esc 停止
+Click the map; Esc cancels	单击地图; Esc 取消
+Click the map; Esc to stop	单击地图; Esc 停止
 Click the map: {n} of {total}	单击地图：第 {n} 个，共 {total} 个
 Click the observer on the map	在地图上单击观察点
 Click the observer, then the target	先单击观察点，再单击目标点
 Click the polygon's corners	单击多边形的角点
 Click the start, then the end	先单击起点，再单击终点
 Click the vertices of a line; double-click to finish.	单击线的折点；双击完成。
-Click to add points · double-click to finish · Esc to stop	单击添加点 · 双击完成 · Esc 停止
-Click to add vertices · double-click to close	单击添加折点 · 双击闭合
+Click to add points; double-click to finish; Esc to stop	单击添加点; 双击完成; Esc 停止
+Click to add vertices; double-click to close	单击添加折点; 双击闭合
 Click to add vertices · double-click to close the polygon	单击添加折点 · 双击闭合多边形
-Click to add vertices · double-click to finish	单击添加折点 · 双击完成
+Click to add vertices; double-click to finish	单击添加折点; 双击完成
 Click to add vertices · double-click to finish the line	单击添加折点 · 双击完成线
 Click to edit the description	单击以编辑描述
 Click to place a point graphic.	单击放置点图形。
 Click to select the node	单击以选择节点
 Click to select, double-click to add, right-click for more	单击选择，双击添加，右键单击查看更多
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	单击折点 · 单击起点或双击以选择 · Shift 添加 · Ctrl/Cmd 移除 · Esc 取消
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	单击折点; 单击起点或双击以选择; Shift 添加; Ctrl/Cmd 移除; Esc 取消
 Client ID	客户端 ID
 Clip	裁剪
 Clip a raster to polygons or the view, or resample it.	用面或当前视图裁剪栅格，或对其重采样。
@@ -1345,20 +1345,20 @@ Downloading… {name}	正在下载… {name}
 DRA	DRA
 Drag / middle-drag	拖动 / 中键拖动
 Drag a box	拖动矩形框
-Drag a box on the map · Esc cancels	在地图上拖出一个框 · Esc 取消
-Drag a box on the map · Esc to stop	在地图上拖出矩形框 · Esc 停止
+Drag a box on the map; Esc cancels	在地图上拖出一个框; Esc 取消
+Drag a box on the map; Esc to stop	在地图上拖出矩形框; Esc 停止
 Drag a box or click to zoom in	拖动矩形框或单击以放大
 Drag a box to draw an ellipse.	拖动矩形框绘制椭圆。
 Drag a box to zoom into.	拖动矩形框进行放大。
-Drag a label to where it should be · drag the map to pan · Esc to stop	将标注拖到目标位置 · 拖动地图以平移 · 按 Esc 停止
+Drag a label to where it should be; drag the map to pan; Esc to stop	将标注拖到目标位置; 拖动地图以平移; 按 Esc 停止
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	将标注拖到目标位置，其引线会随之移动。按住 Shift 单击已移动的标注可将其放回原处。
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	拖动地图框以平移其地图，滚动滚轮以缩放 · Esc 停止
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	拖出新的矩形框，或单击本次会话中创建的矩形框。其他多边形请使用“编辑折点”。
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	拖出新的圆形，或单击本次会话中创建的圆形。其他多边形请使用“编辑折点”。
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	拖动矩形，然后选择要放入其中的 PNG 或 JPEG 图像。
 Drag a tool from the palette to start building, or add an input layer.	从工具面板拖动一个工具开始构建，或添加输入图层。
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	拖动折点以移动 · 单击边可添加折点 · Delete 删除所选折点
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	拖动区域 · 松开以选择 · Shift 添加 · Ctrl/Cmd 移除 · Esc 取消
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	拖动折点以移动; 单击边可添加折点; Delete 删除所选折点
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	拖动区域; 松开以选择; Shift 添加; Ctrl/Cmd 移除; Esc 取消
 Drag from a node's right port to another node's left port to connect them.	从一个节点的右端口拖到另一个节点的左端口即可连接它们。
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	从中心拖到边缘以绘制。在内部拖动以移动；拖动半径控制柄以调整大小。Ctrl/Cmd+拖动可在现有要素上绘制。Space 或中键拖动可平移；松开 Space 后仍保留此工具。
 Drag from the centre out	从中心向外拖动
@@ -1381,9 +1381,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	绘制
 Draw a halo around label text.	在标注文本周围绘制晕圈。
 Draw a labelled latitude/longitude grid over the map frame.	在地图框上绘制带标注的经纬网格。
-Draw a line across the selected feature's edge · double-click to reshape it	绘制一条穿过所选要素边的线 · 双击以重塑
+Draw a line across the selected feature's edge; double-click to reshape it	绘制一条穿过所选要素边的线; 双击以重塑
 Draw a line across the selected feature's edge; double-click to reshape it	绘制一条穿过所选要素边的线，双击以重塑
-Draw a line across the selected polygons · double-click to cut them	绘制一条穿过所选多边形的线 · 双击以切割
+Draw a line across the selected polygons; double-click to cut them	绘制一条穿过所选多边形的线; 双击以切割
 Draw a line across the selected polygons; double-click to cut them	绘制一条穿过所选多边形的线，双击以切割
 Draw a model: chain tools from input layers to the results to keep	绘制模型：将工具从输入图层串联到要保留的结果
 Draw a model: chain tools from input layers to the results to keep.	绘制模型：将工具从输入图层串联到要保留的结果。
@@ -2230,8 +2230,8 @@ Into the group just above it, as its last item	移入紧邻其上的分组，作
 invalid child id	子进程 ID 无效
 Invalid DXF picker request	无效的 DXF 选择器请求
 Invalid or reserved shortcut key.	快捷键无效或已被保留。
-Invalid selection outline · draw a smaller area	选择轮廓无效 · 请绘制更小的区域
-Invalid selection outline · draw a smaller radius	选择轮廓无效 · 请绘制更小的半径
+Invalid selection outline; draw a smaller area	选择轮廓无效; 请绘制更小的区域
+Invalid selection outline; draw a smaller radius	选择轮廓无效; 请绘制更小的半径
 Invalid shortcut binding.	快捷键绑定无效。
 Invalid shortcut key.	快捷键无效。
 Invalid: {error}	无效：{error}
@@ -3231,7 +3231,7 @@ Pages of maps, text, images and videos, shown one after another.	由地图、文
 Pakistan	巴基斯坦
 Palestine	巴勒斯坦
 Pan	平移
-Pan (Explore) · any tool	平移（浏览）· 任意工具
+Pan (Explore), any tool	平移（浏览）, 任意工具
 Pan and Zoom Map	平移和缩放地图
 Pan To	平移至
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	用鼠标平移，用滚轮缩放，单击要素查看其属性。
@@ -4986,7 +4986,7 @@ Topology	拓扑
 Topology Options	拓扑选项
 Topology Options…	拓扑选项…
 Topology rules and the errors they find.	拓扑规则及其发现的错误。
-Total {total}   ·   Segment {segment}	总计 {total}   ·   线段 {segment}
+Total {total}, Segment {segment}	总计 {total}, 线段 {segment}
 Touch\nInterface	触控\n界面
 Trace	追踪
 Trace a point first: click the map.	请先追踪一个点：单击地图。
@@ -5170,7 +5170,7 @@ Using ChatGPT plan	正在使用 ChatGPT 套餐
 Utilities	公用设施
 UTM	UTM
 Valid combinations, one per line: a, b	有效组合，每行一个：a, b
-Valid expression · {n} matching rows	有效表达式 · {n} 个匹配行
+Valid expression, {n} matching rows	有效表达式, {n} 个匹配行
 Valid: {n} of {of} features match	有效：{of} 个要素中有 {n} 个匹配
 Validate	验证
 Validate Model	验证模型
@@ -5417,7 +5417,7 @@ Zoom In	放大
 Zoom in	放大
 Zoom In Here	在此处放大
 Zoom in on the centre of the map.	以地图中心为基准放大。
-Zoom in · finish a sketch	放大 · 完成草图
+Zoom in, finish a sketch	放大, 完成草图
 Zoom Out	缩小
 Zoom out	缩小
 Zoom out from the centre of the map.	以地图中心为基准缩小。
@@ -5465,7 +5465,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {error}; the file bridge couldn't start either: {why}	{error}；文件桥接也未能启动：{why}
 {e}: access denied (check the connection's keys, region and the bucket's name)	{e}：访问被拒绝（请检查连接密钥、区域及存储桶名称）
 {field} ({share}%)	{field}（{share}%）
-{field} ({type}) · click to sort, right-click for columns	{field}（{type}）· 单击排序，右键单击设置列
+{field} ({type}), click to sort, right-click for columns	{field}（{type}）, 单击排序，右键单击设置列
 {field}: total {sum}	{field}：总计 {sum}
 {file} changed since {layer} was read from it ({parts})	读取 {layer} 后，{file} 已更改（{parts}）
 {file} has changed since this copy was made.	自创建此副本以来，{file} 已发生更改。
@@ -5588,8 +5588,8 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {path}: the theme was written, but save completion failed: {reason}. A recovery copy may remain at {recovery}; compare the files before removing it and retrying.	{path}：主题已写入，但保存未能完成（{reason}）。恢复副本可能保存在 {recovery}。请比较文件后再删除副本并重试。
 {path}: {error}	{path}：{error}
 {path}: {reason}	{path}：{reason}
-{pick}: click the map · Esc cancels	{pick}：单击地图 · 按 Esc 取消
-{pick}: drag a box on the map · Esc cancels	{pick}：在地图上拖出矩形框 · 按 Esc 取消
+{pick}: click the map; Esc cancels	{pick}：单击地图; 按 Esc 取消
+{pick}: drag a box on the map; Esc cancels	{pick}：在地图上拖出矩形框; 按 Esc 取消
 {place} {count} commands.	{place}共 {count} 条命令。
 {plugin}: {command}	{plugin}：{command}
 {reason}; the previous theme is kept at {recovery}; restoration failed: {restore}	{reason}。旧主题保存在 {recovery}，还原失败：{restore}
@@ -5604,7 +5604,7 @@ Zoom: the map's zoom level, as web maps count it. Bearing: the direction the top
 {tool} made {layer}	{tool} 已生成 {layer}
 {tool} of {what} was cancelled	已取消对 {what} 执行的 {tool}
 {tool} ran	{tool} 已运行
-{tool} tool active · Esc to stop	正在使用 {tool} 工具 · 按 Esc 停止
+{tool} tool active; Esc to stop	正在使用 {tool} 工具; 按 Esc 停止
 {tool} was cancelled	已取消 {tool}
 {tool} was stopped: its project was closed while it ran.	{tool} 已停止，因为运行期间工程已关闭。
 {total} plugins	{total} 个插件

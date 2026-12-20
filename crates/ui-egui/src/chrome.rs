@@ -2310,9 +2310,9 @@ pub fn about(app: &mut RustGisApp, ctx: &egui::Context) {
                     for (k, d) in [
                         (clipboard.as_str(), "Copy / Cut / Paste features"),
                         ("Mouse wheel", "Zoom about the pointer"),
-                        ("Drag / middle-drag", "Pan (Explore) · any tool"),
+                        ("Drag / middle-drag", "Pan (Explore), any tool"),
                         ("Shift+drag", "Zoom to a box (Explore)"),
-                        ("Double-click", "Zoom in · finish a sketch"),
+                        ("Double-click", "Zoom in, finish a sketch"),
                     ] {
                         ui.label(egui::RichText::new(tl!(k)).monospace());
                         ui.label(tl!(d));

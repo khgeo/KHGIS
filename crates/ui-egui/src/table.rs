@@ -678,7 +678,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                                     .sense(Sense::click()),
                             );
                             let r = r.on_hover_text(crate::i18n::fmt(
-                                "{field} ({type}) · click to sort, right-click for columns",
+                                "{field} ({type}), click to sort, right-click for columns",
                                 &[("field", &fd.name), ("type", tl_raw!(fd.ty.label()))],
                             ));
                             if r.clicked() {

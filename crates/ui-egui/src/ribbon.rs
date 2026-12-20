@@ -267,7 +267,7 @@ fn tool_indicator(app: &RustGisApp, ui: &Ui) -> Option<(String, f32)> {
     if tool == Tool::Explore {
         return None;
     }
-    let label = crate::i18n::fmt_raw("{tool} tool active · Esc to stop", &[("tool", tl_raw!(tool.label()))]);
+    let label = crate::i18n::fmt_raw("{tool} tool active; Esc to stop", &[("tool", tl_raw!(tool.label()))]);
     let w = text_w(ui, &crate::i18n::display(&label), regular(11.5)) + 18.0;
     Some((label, w))
 }
@@ -6469,7 +6469,7 @@ mod tests {
     #[test]
     fn the_tool_indicator_is_a_named_button_that_stops_the_tool() {
         use egui::accesskit::Role;
-        const LABEL: &str = "Measure Distance tool active · Esc to stop";
+        const LABEL: &str = "Measure Distance tool active; Esc to stop";
         let strip: fn(&mut RustGisApp, &mut Ui) = |app, ui| tab_strip(app, ui, &Tokens::light());
         let mut h = tab_harness(RustGisApp::with_sample(), strip);
         assert_eq!(h.state().session.tool, Tool::Explore);
@@ -6507,8 +6507,8 @@ mod tests {
             app,
         );
         h.run_steps(8);
-        let name = crate::i18n::fmt_raw("{tool} tool active · Esc to stop", &[("tool", tl_raw!(Tool::Measure.label()))]);
-        let shown = crate::i18n::fmt("{tool} tool active · Esc to stop", &[("tool", tl_raw!(Tool::Measure.label()))]);
+        let name = crate::i18n::fmt_raw("{tool} tool active; Esc to stop", &[("tool", tl_raw!(Tool::Measure.label()))]);
+        let shown = crate::i18n::fmt("{tool} tool active; Esc to stop", &[("tool", tl_raw!(Tool::Measure.label()))]);
         let found = h.query_by_role_and_label(egui::accesskit::Role::Button, &name).is_some();
         crate::i18n::set_current(previous);
         assert!(name.contains("Esc to stop") && name != shown, "the display form reverses the Latin run");

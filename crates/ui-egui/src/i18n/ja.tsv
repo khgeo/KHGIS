@@ -449,7 +449,7 @@ Area of use: the whole world	使用範囲: 全世界
 Area of use: within {r}° of the {lon}° meridian	使用範囲: {lon}° の経線から {r}° 以内
 Area of use: within {r}° of {lon}°, {lat}°	使用範囲: {lon}°, {lat}° から {r}° 以内
 Area Unit	面積の単位
-Area {area}   ·   Perimeter {perimeter}	面積 {area}   ·   周長 {perimeter}
+Area {area}, Perimeter {perimeter}	面積 {area}, 周長 {perimeter}
 Areas (name, land use, area)	エリア (名前、土地利用、面積)
 Argentina	アルゼンチン
 Arithmetic Progression	等差数列
@@ -823,38 +823,38 @@ Clear the selection in every layer.	すべてのレイヤーの選択を解除�
 Clear the selection.	選択を解除します。
 Clear Visibility Range	表示縮尺範囲のクリア
 Clearance	余白
-Click a feature, then drag its vertices · click an edge to add one	フィーチャをクリックして頂点をドラッグ · エッジをクリックで頂点を追加
+Click a feature, then drag its vertices; click an edge to add one	フィーチャをクリックして頂点をドラッグ; エッジをクリックで頂点を追加
 Click a point on the map	マップ上のポイントをクリック
 Click a source to add it, or to open its browser connected. Right-click for favourites.	ソースをクリックすると追加されるか、接続済みのブラウザーが開きます。右クリックでお気に入りに登録できます。
 Click or drag a box to select features. Shift adds, Ctrl removes.	クリックまたはボックスをドラッグしてフィーチャを選択します。Shift で追加、Ctrl で削除します。
-Click or drag a box · Shift adds · Ctrl removes	クリックまたはボックスをドラッグ · Shift で追加 · Ctrl で削除
+Click or drag a box; Shift adds; Ctrl removes	クリックまたはボックスをドラッグ; Shift で追加; Ctrl で削除
 Click points a smooth curve passes through; double-click to finish.	滑らかな曲線が通るポイントをクリックし、ダブルクリックで終了します。
 Click the corners of a polygon; double-click to close it.	ポリゴンの角をクリックし、ダブルクリックで閉じます。
-Click the corners of the area · double-click to finish	領域の角をクリック · ダブルクリックで終了
+Click the corners of the area; double-click to finish	領域の角をクリック; ダブルクリックで終了
 Click the frame's corners, double-click to finish, Esc to stop	フレームの角をクリック, ダブルクリックで終了, Esc で停止
 Click the map to add a point	マップをクリックしてポイントを追加
 Click the map to place a point	マップをクリックしてポイントを配置
 Click the map to place text	マップをクリックしてテキストを配置
 Click the map to place text.	マップをクリックしてテキストを配置します。
 Click the map to trace a point	マップをクリックしてポイントをトレース
-Click the map · Esc cancels	マップをクリック · Esc でキャンセル
-Click the map · Esc to stop	マップをクリック · Esc で停止
+Click the map; Esc cancels	マップをクリック; Esc でキャンセル
+Click the map; Esc to stop	マップをクリック; Esc で停止
 Click the map: {n} of {total}	マップをクリック: {total} 中 {n}
 Click the observer on the map	マップ上で観測点をクリック
 Click the observer, then the target	観測点をクリックし、次に対象をクリック
 Click the polygon's corners	ポリゴンの角をクリック
 Click the start, then the end	始点をクリックし、次に終点をクリック
 Click the vertices of a line; double-click to finish.	ラインの頂点をクリックし、ダブルクリックで終了します。
-Click to add points · double-click to finish · Esc to stop	クリックでポイントを追加 · ダブルクリックで終了 · Esc で停止
-Click to add vertices · double-click to close	クリックで頂点を追加 · ダブルクリックで閉じる
+Click to add points; double-click to finish; Esc to stop	クリックでポイントを追加; ダブルクリックで終了; Esc で停止
+Click to add vertices; double-click to close	クリックで頂点を追加; ダブルクリックで閉じる
 Click to add vertices · double-click to close the polygon	クリックで頂点を追加 · ダブルクリックでポリゴンを閉じる
-Click to add vertices · double-click to finish	クリックで頂点を追加 · ダブルクリックで終了
+Click to add vertices; double-click to finish	クリックで頂点を追加; ダブルクリックで終了
 Click to add vertices · double-click to finish the line	クリックで頂点を追加 · ダブルクリックでラインを終了
 Click to edit the description	クリックして説明を編集
 Click to place a point graphic.	クリックしてポイント グラフィックを配置します。
 Click to select the node	クリックしてノードを選択
 Click to select, double-click to add, right-click for more	クリックで選択、ダブルクリックで追加、右クリックでその他の操作
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	頂点をクリック · 始点をクリックまたはダブルクリックで選択 · Shift で追加 · Ctrl/Cmd で削除 · Esc でキャンセル
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	頂点をクリック; 始点をクリックまたはダブルクリックで選択; Shift で追加; Ctrl/Cmd で削除; Esc でキャンセル
 Client ID	クライアント ID
 Clip	クリップ
 Clip a raster to polygons or the view, or resample it.	ラスターをポリゴンまたは表示範囲でクリップするか、リサンプリングします。
@@ -1306,20 +1306,20 @@ Downloading… {name}	ダウンロード中… {name}
 DRA	DRA
 Drag / middle-drag	ドラッグ / 中ボタン ドラッグ
 Drag a box	ボックスをドラッグ
-Drag a box on the map · Esc cancels	マップ上でドラッグして範囲を指定 · Esc でキャンセル
-Drag a box on the map · Esc to stop	マップ上でボックスをドラッグ · Esc で停止
+Drag a box on the map; Esc cancels	マップ上でドラッグして範囲を指定; Esc でキャンセル
+Drag a box on the map; Esc to stop	マップ上でボックスをドラッグ; Esc で停止
 Drag a box or click to zoom in	ボックスをドラッグまたはクリックして拡大
 Drag a box to draw an ellipse.	ボックスをドラッグして楕円を描画します。
 Drag a box to zoom into.	ボックスをドラッグして拡大します。
-Drag a label to where it should be · drag the map to pan · Esc to stop	ラベルを目的の位置へドラッグ · マップをドラッグしてパン · Esc で終了
+Drag a label to where it should be; drag the map to pan; Esc to stop	ラベルを目的の位置へドラッグ; マップをドラッグしてパン; Esc で終了
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	ラベルを目的の位置へドラッグします。引き出し線も追従します。移動したラベルを Shift キーを押しながらクリックすると元に戻ります。
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	マップ フレームをドラッグして画面移動、ホイールでズーム · Esc で停止
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	新しいボックスをドラッグするか、このセッションで作成したボックスをクリックします。その他のポリゴンには [頂点の編集] を使用します。
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	新しい円をドラッグするか、このセッションで作成した円をクリックします。その他のポリゴンには [頂点の編集] を使用します。
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	四角形をドラッグし、そこに配置する PNG または JPEG 画像を選択します。
 Drag a tool from the palette to start building, or add an input layer.	パレットからツールをドラッグして作成を開始するか、入力レイヤーを追加してください。
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	頂点をドラッグして移動 · エッジをクリックで頂点を追加 · Delete で選択した頂点を削除
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	領域をドラッグ · 離して選択 · Shift で追加 · Ctrl/Cmd で削除 · Esc でキャンセル
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	頂点をドラッグして移動; エッジをクリックで頂点を追加; Delete で選択した頂点を削除
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	領域をドラッグ; 離して選択; Shift で追加; Ctrl/Cmd で削除; Esc でキャンセル
 Drag from a node's right port to another node's left port to connect them.	ノードの右ポートから別のノードの左ポートへドラッグして接続します。
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	中心から端へドラッグして描画します。内側をドラッグすると移動、半径ハンドルをドラッグするとサイズを変更します。Ctrl/Cmd+ドラッグで既存のフィーチャの上に描画します。Space または中ボタン ドラッグで画面を移動し、Space を離してもこのツールのままです。
 Drag from the centre out	中心から外側へドラッグ
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	描画
 Draw a halo around label text.	ラベル テキストの周囲にハローを描画します。
 Draw a labelled latitude/longitude grid over the map frame.	マップ フレーム上にラベル付きの経緯線グリッドを描画します。
-Draw a line across the selected feature's edge · double-click to reshape it	選択したフィーチャのエッジを横切るようにラインを描画 · ダブルクリックで形状を変更
+Draw a line across the selected feature's edge; double-click to reshape it	選択したフィーチャのエッジを横切るようにラインを描画; ダブルクリックで形状を変更
 Draw a line across the selected feature's edge; double-click to reshape it	選択したフィーチャのエッジを横切るようにラインを描画し、ダブルクリックで形状を変更します
-Draw a line across the selected polygons · double-click to cut them	選択したポリゴンを横切るようにラインを描画 · ダブルクリックで切断
+Draw a line across the selected polygons; double-click to cut them	選択したポリゴンを横切るようにラインを描画; ダブルクリックで切断
 Draw a line across the selected polygons; double-click to cut them	選択したポリゴンを横切るようにラインを描画し、ダブルクリックで切断します
 Draw a model: chain tools from input layers to the results to keep	モデルを作成: 入力レイヤーから残す結果までツールをつなげます
 Draw a model: chain tools from input layers to the results to keep.	モデルを作成: 入力レイヤーから残す結果までツールをつなげます。
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	すぐ上のグループの末尾
 invalid child id	子プロセス ID が無効です
 Invalid DXF picker request	無効な DXF ピッカーの要求
 Invalid or reserved shortcut key.	ショートカット キーが無効か予約されています。
-Invalid selection outline · draw a smaller area	選択範囲の輪郭が無効です · より小さな領域を描画してください
-Invalid selection outline · draw a smaller radius	選択範囲の輪郭が無効です · より小さな半径で描画してください
+Invalid selection outline; draw a smaller area	選択範囲の輪郭が無効です; より小さな領域を描画してください
+Invalid selection outline; draw a smaller radius	選択範囲の輪郭が無効です; より小さな半径で描画してください
 Invalid shortcut binding.	ショートカットの割り当てが無効です。
 Invalid shortcut key.	ショートカット キーが無効です。
 Invalid: {error}	無効：{error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	マップ、テ
 Pakistan	パキスタン
 Palestine	パレスチナ
 Pan	画面移動
-Pan (Explore) · any tool	画面移動（マップ操作）· 任意のツール
+Pan (Explore), any tool	画面移動（マップ操作）, 任意のツール
 Pan and Zoom Map	マップの画面移動とズーム
 Pan To	画面移動
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	マウスで画面移動、ホイールでズームし、フィーチャをクリックすると属性が表示されます。
@@ -4851,7 +4851,7 @@ Topology	トポロジ
 Topology Options	トポロジ オプション
 Topology Options…	トポロジ オプション…
 Topology rules and the errors they find.	トポロジ ルールと、それによって検出されたエラー。
-Total {total}   ·   Segment {segment}	合計 {total}   ·   区間 {segment}
+Total {total}, Segment {segment}	合計 {total}, 区間 {segment}
 Touch\nInterface	タッチ\nインターフェイス
 Trace	トレース
 Trace a point first: click the map.	先にポイントをトレースしてください: マップをクリックします。
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ChatGPT プランを使用中
 Utilities	ユーティリティ
 UTM	UTM
 Valid combinations, one per line: a, b	有効な組み合わせ (1 行に 1 つ): a, b
-Valid expression · {n} matching rows	有効な式 · 一致する行 {n} 件
+Valid expression, {n} matching rows	有効な式, 一致する行 {n} 件
 Valid: {n} of {of} features match	有効: {of} 件中 {n} 件のフィーチャが一致
 Validate	検証
 Validate Model	モデルの検証
@@ -5272,7 +5272,7 @@ Zoom In	ズームイン
 Zoom in	ズームイン
 Zoom In Here	ここでズームイン
 Zoom in on the centre of the map.	マップの中心でズームインします。
-Zoom in · finish a sketch	ズームイン · スケッチを終了
+Zoom in, finish a sketch	ズームイン, スケッチを終了
 Zoom Out	ズームアウト
 Zoom out	ズームアウト
 Zoom out from the centre of the map.	マップの中心からズームアウトします。

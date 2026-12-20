@@ -3142,7 +3142,7 @@ fn select_by_attributes(app: &mut RustGisApp, ui: &mut egui::Ui, t: &Tokens) -> 
     match shown {
         Some(crate::matchcount::Shown::Rows(n)) => {
             ui.label(
-                egui::RichText::new(crate::i18n::fmt("Valid expression · {n} matching rows", &[("n", &n.to_string())]))
+                egui::RichText::new(crate::i18n::fmt("Valid expression, {n} matching rows", &[("n", &n.to_string())]))
                     .small()
                     .color(t.green),
             );
@@ -4016,7 +4016,7 @@ mod tests {
             h.step();
         }
         assert_eq!(h.state().dialogs.matching.starts, 1, "not counted again by frames");
-        assert!(h.query_by_label("Valid expression · 14 matching rows").is_some(), "the number as before");
+        assert!(h.query_by_label("Valid expression, 14 matching rows").is_some(), "the number as before");
     }
 
     /// An edit to the layer, another clause or another layer is counted again; none is answered
@@ -4034,11 +4034,11 @@ mod tests {
         h.state_mut().session.map_mut().layer_mut(id).unwrap().dataset.push(None, attrs);
         counted(&mut h);
         assert_eq!(h.state().dialogs.matching.starts, 2, "a row added");
-        assert!(h.query_by_label("Valid expression · 15 matching rows").is_some(), "one more than before");
+        assert!(h.query_by_label("Valid expression, 15 matching rows").is_some(), "one more than before");
         h.state_mut().dialogs.text = "pop_est > 2000000000".into();
         counted(&mut h);
         assert_eq!(h.state().dialogs.matching.starts, 3, "another clause");
-        assert!(h.query_by_label("Valid expression · 0 matching rows").is_some());
+        assert!(h.query_by_label("Valid expression, 0 matching rows").is_some());
         h.state_mut().dialogs.text.clear();
         h.run_steps(3);
         assert_eq!(h.state().dialogs.matching.starts, 3, "an empty clause starts nothing");
@@ -4060,10 +4060,10 @@ mod tests {
         };
         h.state_mut().session.map_mut().layer_mut(id).unwrap().dataset.features.set_value(row, pop, Value::Int(0));
         counted(&mut h);
-        assert!(h.query_by_label("Valid expression · 13 matching rows").is_some(), "one fewer, the same length");
+        assert!(h.query_by_label("Valid expression, 13 matching rows").is_some(), "one fewer, the same length");
         h.state_mut().dialogs.layer = "Cities".into();
         counted(&mut h);
-        assert!(h.query_by_label_contains("Valid expression · 13").is_none(), "not Countries' number for Cities");
+        assert!(h.query_by_label_contains("Valid expression, 13").is_none(), "not Countries' number for Cities");
         assert!(
             h.query_by_label_contains("matching rows").is_some() || h.query_by_label_contains("Invalid:").is_some(),
             "Cities has its own answer"

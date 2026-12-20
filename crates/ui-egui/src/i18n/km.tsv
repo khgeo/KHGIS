@@ -486,7 +486,7 @@ Count rows	រាប់ជួរ
 Count the cities in each country.	រាប់ទីក្រុងក្នុងប្រទេសនីមួយៗ។
 Count the schools in each district, then map the count.	រាប់សាលារៀនក្នុងស្រុកនីមួយៗ រួចធ្វើផែនទីចំនួននោះ។
 Count the selected cities in 2 Table.	រាប់ទីក្រុងដែលបានជ្រើស ក្នុង ២ តារាង។
-Count {n} · Sum {sum} · Average {mean} · Min {min} · Max {max}	ចំនួន {n} · ផលបូក {sum} · មធ្យម {mean} · តូចបំផុត {min} · ធំបំផុត {max}
+Count {n}, Sum {sum}, Average {mean}, Min {min}, Max {max}	ចំនួន {n}, ផលបូក {sum}, មធ្យម {mean}, តូចបំផុត {min}, ធំបំផុត {max}
 Counterclockwise	ច្រាសទ្រនិចនាឡិកា
 Countries, cities, rivers and lakes	ប្រទេស ទីក្រុង ទន្លេ និងបឹង
 Countries, Cities, Rivers and Lakes of the world: the GIS exercises use them.	ប្រទេស ទីក្រុង ទន្លេ និងបឹងនៃពិភពលោក៖ លំហាត់ GIS ប្រើវា។
@@ -1337,7 +1337,7 @@ Page	ទំព័រ
 Page\nSize	ទំហំ\nទំព័រ
 Page number	លេខទំព័រ
 Pan	រំកិល
-Pan (Explore) · any tool	រំកិល (រុករក) · ឧបករណ៍ណាមួយ
+Pan (Explore), any tool	រំកិល (រុករក), ឧបករណ៍ណាមួយ
 Pan Layout (drag the page; Space or the middle button pans with any tool)	រំកិលទំព័រ (អូសទំព័រ ឬចុច Space ឬប៊ូតុងកណ្ដាល ដើម្បីរំកិលពេលប្រើឧបករណ៍ណាក៏បាន)
 Pan/Zoom\nMap	រំកិល/ពង្រីក\nផែនទី
 Pane Sets	សំណុំផ្ទាំង
@@ -2062,7 +2062,7 @@ Zoom about the pointer	ពង្រីកជុំវិញទ្រនិចក
 Zoom Box	ពង្រីកតាមប្រអប់
 Zoom In	ពង្រីក
 Zoom In Here	ពង្រីកនៅទីនេះ
-Zoom in · finish a sketch	ពង្រីក · បញ្ចប់គំនូរព្រាង
+Zoom in, finish a sketch	ពង្រីក, បញ្ចប់គំនូរព្រាង
 Zoom Out	បង្រួម
 Zoom To	ពង្រីកទៅ
 Zoom to Selected Items	ពង្រីកទៅធាតុដែលបានជ្រើស
@@ -2652,8 +2652,8 @@ Off: drawing a feature opens a form to type its attributes (the class of a train
 Reset Toolbar Positions	កំណត់ទីតាំងរបារឧបករណ៍ឡើងវិញ
 {name}: drag to move it	{name}៖ អូសដើម្បីផ្លាស់ទី
 A one-band image (an index, a class map) shows with a colour ramp: change it in Layer Styling.	រូបភាពមួយប៊ែន (សន្ទស្សន៍ ផែនទីថ្នាក់) បង្ហាញដោយគម្រោងពណ៌៖ ផ្លាស់ប្តូរវានៅក្នុងការរចនាស្រទាប់។
-Click to add vertices · double-click, right-click or Enter to finish the line	ចុចដើម្បីបន្ថែមចំណុចកំពូល · ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបញ្ចប់បន្ទាត់
-Click to add vertices · double-click, right-click or Enter to close the polygon	ចុចដើម្បីបន្ថែមចំណុចកំពូល · ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបិទពហុកោណ
+Click to add vertices; double-click, right-click or Enter to finish the line	ចុចដើម្បីបន្ថែមចំណុចកំពូល; ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបញ្ចប់បន្ទាត់
+Click to add vertices; double-click, right-click or Enter to close the polygon	ចុចដើម្បីបន្ថែមចំណុចកំពូល; ចុចពីរដង ចុចខាងស្តាំ ឬ Enter ដើម្បីបិទពហុកោណ
 Then draw a polygon round each training area: when it's closed, type its class in the form	បន្ទាប់មកគូរពហុកោណជុំវិញតំបន់បណ្តុះបណ្តាលនីមួយៗ៖ ពេលបិទរួច វាយថ្នាក់របស់វានៅក្នុងទម្រង់
 Choose the basemap	ជ្រើសរើសផែនទីមូលដ្ឋាន
 Web basemaps	ផែនទីមូលដ្ឋានលើបណ្តាញ
@@ -3233,7 +3233,7 @@ Click a date to pick it (the clearest are first).	ចុចកាលបរិច
 Pick a date above first.	សូមជ្រើសកាលបរិច្ឆេទខាងលើជាមុនសិន។
 Next: 2 Enhance to look at the image, or 3 Classify.	បន្ទាប់៖ ២ ធ្វើឲ្យប្រសើរ ដើម្បីមើលរូបភាព ឬ ៣ ចាត់ថ្នាក់។
 Or: a multi-season stack	ឬ៖ រូបភាពច្រើនរដូវ
-Drag a box on the map for LEE RS Lab's study area · Esc cancels	អូសប្រអប់លើផែនទីសម្រាប់តំបន់សិក្សារបស់ LEE RS Lab · Esc ដើម្បីបោះបង់
+Drag a box on the map for LEE RS Lab's study area; Esc cancels	អូសប្រអប់លើផែនទីសម្រាប់តំបន់សិក្សារបស់ LEE RS Lab; Esc ដើម្បីបោះបង់
 Natural colour	ពណ៌ធម្មជាតិ
 Colour infrared	អ៊ីនហ្វ្រារ៉េដពណ៌
 Agriculture	កសិកម្ម
@@ -3842,7 +3842,7 @@ radius	កាំ
 RADIUS	កាំ
 {n}. {name} — click to lift it out	{n}. {name} — ចុចដើម្បីលើកវាចេញ
 Site plan	ប្លង់ទីតាំង
-Drag to turn and tilt · Scroll to spread · Click a slab to lift it · Double-click for the site plan	អូសដើម្បីបង្វិល និងផ្អៀង · រំកិលដើម្បីលាត · ចុចបន្ទះដើម្បីលើកវា · ចុចពីរដងសម្រាប់ប្លង់ទីតាំង
+Drag to turn and tilt; Scroll to spread; Click a slab to lift it; Double-click for the site plan	អូសដើម្បីបង្វិល និងផ្អៀង; រំកិលដើម្បីលាត; ចុចបន្ទះដើម្បីលើកវា; ចុចពីរដងសម្រាប់ប្លង់ទីតាំង
 See the map's layers around a place stacked apart, layer by layer, and turn, tilt and spread them; add the diagram to a layout.	មើលស្រទាប់ផែនទីជុំវិញទីតាំងមួយ ដាក់ជាជាន់ៗដាច់ពីគ្នា ស្រទាប់ម្តងមួយ ហើយបង្វិល ផ្អៀង និងលាតពួកវា បន្ថែមដ្យាក្រាមទៅប្លង់ផែនទី។
 Exploded Layers	ស្រទាប់បំបែក
 Add an exploded layer diagram: the map frame's layers around its centre, each on a slab stacked apart, the whole map at the bottom.	បន្ថែមដ្យាក្រាមស្រទាប់បំបែក៖ ស្រទាប់នៃស៊ុមផែនទីជុំវិញចំណុចកណ្តាល នីមួយៗលើបន្ទះដាច់ពីគ្នា ផែនទីទាំងមូលនៅខាងក្រោម។
@@ -5105,3 +5105,8 @@ Click to edit	ចុចដើម្បីកែ
 Empty text: click to write	អត្ថបទទទេ៖ ចុចដើម្បីសរសេរ
 Show the whole page	បង្ហាញទំព័រទាំងមូល
 Hide the whole page	លាក់ទំព័រទាំងមូល
+Compass rose in a ring	ផ្កាត្រីវិស័យក្នុងរង្វង់
+Eight-point rose	ផ្កាត្រីវិស័យប្រាំបីទិស
+Nautical rose	ផ្កាត្រីវិស័យនាវាចរណ៍
+Needle in a ring	ម្ជុលក្នុងរង្វង់
+Simple arrow	ព្រួញធម្មតា

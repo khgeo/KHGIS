@@ -449,7 +449,7 @@ Area of use: the whole world	ຂອບເຂດການນຳໃຊ້: ທົ�
 Area of use: within {r}° of the {lon}° meridian	ຂອບເຂດການນຳໃຊ້: ພາຍໃນ {r}° ຂອງເສັ້ນແວງ {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	ຂອບເຂດການນຳໃຊ້: ພາຍໃນ {r}° ຈາກ {lon}°, {lat}°
 Area Unit	ຫົວໜ່ວຍເນື້ອທີ່
-Area {area}   ·   Perimeter {perimeter}	ເນື້ອທີ່ {area}   ·   ລວງຮອບ {perimeter}
+Area {area}, Perimeter {perimeter}	ເນື້ອທີ່ {area}, ລວງຮອບ {perimeter}
 Areas (name, land use, area)	ພື້ນທີ່ (ຊື່, ການນຳໃຊ້ທີ່ດິນ, ເນື້ອທີ່)
 Argentina	ອາເຈນຕິນາ
 Arithmetic Progression	ລຳດັບເລກຄະນິດ
@@ -823,38 +823,38 @@ Clear the selection in every layer.	ຍົກເລີກການເລືອ�
 Clear the selection.	ຍົກເລີກການເລືອກ.
 Clear Visibility Range	ລຶບລ້າງໄລຍະການມອງເຫັນ
 Clearance	ໄລຍະຫ່າງວ່າງ
-Click a feature, then drag its vertices · click an edge to add one	ກົດເລືອກຟີເຈີ, ແລ້ວລາກຈຸດຈອດ · ກົດໃສ່ເສັ້ນຂອບເພື່ອເພີ່ມຈຸດ
+Click a feature, then drag its vertices; click an edge to add one	ກົດເລືອກຟີເຈີ, ແລ້ວລາກຈຸດຈອດ; ກົດໃສ່ເສັ້ນຂອບເພື່ອເພີ່ມຈຸດ
 Click a point on the map	ກົດໃສ່ຈຸດເທິງແຜນທີ່
 Click a source to add it, or to open its browser connected. Right-click for favourites.	ກົດໃສ່ແຫຼ່ງຂໍ້ມູນເພື່ອເພີ່ມ, ຫຼື ເປີດບຣາວເຊີທີ່ເຊື່ອມຕໍ່. ກົດຂວາເພື່ອເພີ່ມໃສ່ລາຍການໂປດ.
 Click or drag a box to select features. Shift adds, Ctrl removes.	ກົດ ຫຼື ລາກກອບເພື່ອເລືອກຟີເຈີ. Shift ເພື່ອເລືອກເພີ່ມ, Ctrl ເພື່ອເອົາອອກ.
-Click or drag a box · Shift adds · Ctrl removes	ກົດ ຫຼື ລາກກອບ · Shift ເພີ່ມ · Ctrl ເອົາອອກ
+Click or drag a box; Shift adds; Ctrl removes	ກົດ ຫຼື ລາກກອບ; Shift ເພີ່ມ; Ctrl ເອົາອອກ
 Click points a smooth curve passes through; double-click to finish.	ກົດເລືອກຈຸດທີ່ຕ້ອງການໃຫ້ເສັ້ນໂຄ້ງຜ່ານ; ກົດສອງຄັ້ງເພື່ອສຳເລັດ.
 Click the corners of a polygon; double-click to close it.	ກົດຕາມແຈຂອງຮູບຫຼາຍແຈ; ກົດສອງຄັ້ງເພື່ອປິດຮູບ.
-Click the corners of the area · double-click to finish	ກົດຕາມແຈຂອງພື້ນທີ່ · ກົດສອງຄັ້ງເພື່ອສຳເລັດ
+Click the corners of the area; double-click to finish	ກົດຕາມແຈຂອງພື້ນທີ່; ກົດສອງຄັ້ງເພື່ອສຳເລັດ
 Click the frame's corners, double-click to finish, Esc to stop	ກົດຕາມແຈຂອງກອບ, ກົດສອງຄັ້ງເພື່ອສຳເລັດ, Esc ເພື່ອຢຸດ
 Click the map to add a point	ກົດໃສ່ແຜນທີ່ເພື່ອເພີ່ມຈຸດ
 Click the map to place a point	ກົດໃສ່ແຜນທີ່ເພື່ອວາງຈຸດ
 Click the map to place text	ກົດໃສ່ແຜນທີ່ເພື່ອວາງຂໍ້ຄວາມ
 Click the map to place text.	ກົດໃສ່ແຜນທີ່ເພື່ອວາງຂໍ້ຄວາມ.
 Click the map to trace a point	ກົດໃສ່ແຜນທີ່ເພື່ອຕິດຕາມຮອຍຈຸດ
-Click the map · Esc cancels	ຄລິກເທິງແຜນທີ່ · Esc ເພື່ອຍົກເລີກ
-Click the map · Esc to stop	ຄລິກແຜນທີ່ · Esc ເພື່ອຢຸດ
+Click the map; Esc cancels	ຄລິກເທິງແຜນທີ່; Esc ເພື່ອຍົກເລີກ
+Click the map; Esc to stop	ຄລິກແຜນທີ່; Esc ເພື່ອຢຸດ
 Click the map: {n} of {total}	ກົດໃສ່ແຜນທີ່: {n} ຈາກ {total}
 Click the observer on the map	ກົດເລືອກຈຸດສັງເກດການເທິງແຜນທີ່
 Click the observer, then the target	ກົດເລືອກຈຸດສັງເກດການ, ແລ້ວກົດເລືອກເປົ້າໝາຍ
 Click the polygon's corners	ກົດຕາມແຈຂອງຮູບຫຼາຍແຈ
 Click the start, then the end	ກົດຈຸດເລີ່ມຕົ້ນ, ແລ້ວກົດຈຸດສິ້ນສຸດ
 Click the vertices of a line; double-click to finish.	ກົດຕາມຈຸດຈອດຂອງເສັ້ນ; ກົດສອງຄັ້ງເພື່ອສຳເລັດ.
-Click to add points · double-click to finish · Esc to stop	ກົດເພື່ອເພີ່ມຈຸດ · ກົດສອງຄັ້ງເພື່ອສຳເລັດ · Esc ເພື່ອຢຸດ
-Click to add vertices · double-click to close	ກົດເພື່ອເພີ່ມຈຸດຈອດ · ກົດສອງຄັ້ງເພື່ອປິດ
+Click to add points; double-click to finish; Esc to stop	ກົດເພື່ອເພີ່ມຈຸດ; ກົດສອງຄັ້ງເພື່ອສຳເລັດ; Esc ເພື່ອຢຸດ
+Click to add vertices; double-click to close	ກົດເພື່ອເພີ່ມຈຸດຈອດ; ກົດສອງຄັ້ງເພື່ອປິດ
 Click to add vertices · double-click to close the polygon	ກົດເພື່ອເພີ່ມຈຸດຈອດ · ກົດສອງຄັ້ງເພື່ອປິດຮູບຫຼາຍແຈ
-Click to add vertices · double-click to finish	ກົດເພື່ອເພີ່ມຈຸດຈອດ · ກົດສອງຄັ້ງເພື່ອສຳເລັດ
+Click to add vertices; double-click to finish	ກົດເພື່ອເພີ່ມຈຸດຈອດ; ກົດສອງຄັ້ງເພື່ອສຳເລັດ
 Click to add vertices · double-click to finish the line	ກົດເພື່ອເພີ່ມຈຸດຈອດ · ກົດສອງຄັ້ງເພື່ອສຳເລັດເສັ້ນ
 Click to edit the description	ກົດເພື່ອແກ້ໄຂຄຳອະທິບາຍ
 Click to place a point graphic.	ກົດເພື່ອວາງກຣາຟິກຮູບຈຸດ.
 Click to select the node	ກົດເພື່ອເລືອກໂນດ
 Click to select, double-click to add, right-click for more	ກົດເພື່ອເລືອກ, ກົດສອງຄັ້ງເພື່ອເພີ່ມ, ກົດຂວາເພື່ອເບິ່ງເພີ່ມເຕີມ
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	ກົດຈຸດຈອດ · ກົດຈຸດເລີ່ມຕົ້ນ ຫຼື ກົດສອງຄັ້ງເພື່ອເລືອກ · Shift ເພີ່ມ · Ctrl/Cmd ເອົາອອກ · Esc ຍົກເລີກ
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	ກົດຈຸດຈອດ; ກົດຈຸດເລີ່ມຕົ້ນ ຫຼື ກົດສອງຄັ້ງເພື່ອເລືອກ; Shift ເພີ່ມ; Ctrl/Cmd ເອົາອອກ; Esc ຍົກເລີກ
 Client ID	Client ID
 Clip	ຕັດ (Clip)
 Clip a raster to polygons or the view, or resample it.	ຕັດແຣັສເຕີຕາມຮູບຫຼາຍແຈ ຫຼື ມຸມມອງ, ຫຼື ປັບຄວາມລະອຽດພາບ (Resample).
@@ -1306,20 +1306,20 @@ Downloading… {name}	ກຳລັງດາວໂຫຼດ… {name}
 DRA	DRA
 Drag / middle-drag	ລາກ / ລາກດ້ວຍປຸ່ມເມົາສ໌ກາງ
 Drag a box	ລາກກອບ
-Drag a box on the map · Esc cancels	ລາກກ່ອງເທິງແຜນທີ່ · Esc ເພື່ອຍົກເລີກ
-Drag a box on the map · Esc to stop	ລາກກອບເທິງແຜນທີ່ · Esc ເພື່ອຢຸດ
+Drag a box on the map; Esc cancels	ລາກກ່ອງເທິງແຜນທີ່; Esc ເພື່ອຍົກເລີກ
+Drag a box on the map; Esc to stop	ລາກກອບເທິງແຜນທີ່; Esc ເພື່ອຢຸດ
 Drag a box or click to zoom in	ລາກກອບ ຫຼື ກົດເພື່ອຊູມເຂົ້າ
 Drag a box to draw an ellipse.	ລາກກອບເພື່ອແຕ້ມຮູບວົງຮີ.
 Drag a box to zoom into.	ລາກກອບເພື່ອຊູມເຂົ້າພື້ນທີ່ນັ້ນ.
-Drag a label to where it should be · drag the map to pan · Esc to stop	ລາກປ້າຍກຳກັບໄປບ່ອນທີ່ຕ້ອງການ · ລາກແຜນທີ່ເພື່ອເລື່ອນ · Esc ເພື່ອຢຸດ
+Drag a label to where it should be; drag the map to pan; Esc to stop	ລາກປ້າຍກຳກັບໄປບ່ອນທີ່ຕ້ອງການ; ລາກແຜນທີ່ເພື່ອເລື່ອນ; Esc ເພື່ອຢຸດ
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	ລາກປ້າຍກຳກັບໄປບ່ອນທີ່ຕ້ອງການ; ເສັ້ນຊີ້ຂອງມັນຈະຕາມໄປ. Shift-ກົດປ້າຍກຳກັບທີ່ຍ້າຍແລ້ວເພື່ອສົ່ງກັບບ່ອນເດີມ.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	ລາກກອບແຜນທີ່ເພື່ອຍ້າຍແຜນທີ່, ໝູນລໍ້ເມົາສ໌ເພື່ອຊູມ · Esc ເພື່ອຢຸດ
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	ລາກກອບໃໝ່ ຫຼື ຄລິກກອບທີ່ສ້າງໃນເຊສຊັນນີ້. ຮູບຫຼາຍແຈອື່ນໃຫ້ໃຊ້ ແກ້ໄຂບັນດາຈຸດຈອດ.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	ລາກວົງມົນໃໝ່ ຫຼື ຄລິກວົງມົນທີ່ສ້າງໃນເຊສຊັນນີ້. ຮູບຫຼາຍແຈອື່ນໃຫ້ໃຊ້ ແກ້ໄຂບັນດາຈຸດຈອດ.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	ລາກຮູບສີ່ແຈສາກ, ແລ້ວເລືອກຮູບ PNG ຫຼື JPEG ເພື່ອວາງໃສ່.
 Drag a tool from the palette to start building, or add an input layer.	ລາກເຄື່ອງມືຈາກຖາດເພື່ອເລີ່ມຕົ້ນສ້າງ, ຫຼື ເພີ່ມຊັ້ນຂໍ້ມູນເຂົ້າ.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	ລາກຈຸດຈອດເພື່ອຍ້າຍ · ກົດໃສ່ເສັ້ນຂອບເພື່ອເພີ່ມຈຸດ · Delete ເພື່ອລຶບຈຸດທີ່ເລືອກ
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	ລາກກວມພື້ນທີ່ · ປ່ອຍເພື່ອເລືອກ · Shift ເພີ່ມ · Ctrl/Cmd ເອົາອອກ · Esc ຍົກເລີກ
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	ລາກຈຸດຈອດເພື່ອຍ້າຍ; ກົດໃສ່ເສັ້ນຂອບເພື່ອເພີ່ມຈຸດ; Delete ເພື່ອລຶບຈຸດທີ່ເລືອກ
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	ລາກກວມພື້ນທີ່; ປ່ອຍເພື່ອເລືອກ; Shift ເພີ່ມ; Ctrl/Cmd ເອົາອອກ; Esc ຍົກເລີກ
 Drag from a node's right port to another node's left port to connect them.	ລາກຈາກຮູສຽບເບື້ອງຂວາຂອງໂນດ ໄປຫາຮູສຽບເບື້ອງຊ້າຍຂອງອີກໂນດໜຶ່ງເພື່ອເຊື່ອມຕໍ່ກັນ.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	ລາກຈາກຈຸດກາງຫາຂອບເພື່ອແຕ້ມ. ລາກພາຍໃນເພື່ອຍ້າຍ; ລາກຈຸດຈັບລັດສະໝີເພື່ອປ່ຽນຂະໜາດ. Ctrl/Cmd+ລາກ ແຕ້ມທັບຟີເຈີທີ່ມີຢູ່. Space ຫຼື ລາກດ້ວຍປຸ່ມກາງ ເພື່ອເລື່ອນມຸມມອງ; ການປ່ອຍ Space ຍັງຄົງໃຊ້ເຄື່ອງມືນີ້.
 Drag from the centre out	ລາກອອກຈາກໃຈກາງ
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	ແຕ້ມ
 Draw a halo around label text.	ແຕ້ມແສງເຮືອງຮອບຂໍ້ຄວາມປ້າຍກຳກັບ.
 Draw a labelled latitude/longitude grid over the map frame.	ແຕ້ມຕາໜ່າງເສັ້ນຂະໜານ/ເສັ້ນແວງພ້ອມປ້າຍບອກເທິງກອບແຜນທີ່.
-Draw a line across the selected feature's edge · double-click to reshape it	ແຕ້ມເສັ້ນຂ້າມຂອບຂອງຟີເຈີທີ່ເລືອກ · ກົດສອງຄັ້ງເພື່ອປັບຮູບຊົງ
 Draw a line across the selected feature's edge; double-click to reshape it	ແຕ້ມເສັ້ນຂ້າມຂອບຂອງຟີເຈີທີ່ເລືອກ; ກົດສອງຄັ້ງເພື່ອປັບຮູບຊົງ
-Draw a line across the selected polygons · double-click to cut them	ແຕ້ມເສັ້ນຂ້າມຮູບຫຼາຍແຈທີ່ເລືອກ · ກົດສອງຄັ້ງເພື່ອຕັດພວກມັນ
+Draw a line across the selected feature's edge; double-click to reshape it	ແຕ້ມເສັ້ນຂ້າມຂອບຂອງຟີເຈີທີ່ເລືອກ; ກົດສອງຄັ້ງເພື່ອປັບຮູບຊົງ
+Draw a line across the selected polygons; double-click to cut them	ແຕ້ມເສັ້ນຂ້າມຮູບຫຼາຍແຈທີ່ເລືອກ; ກົດສອງຄັ້ງເພື່ອຕັດພວກມັນ
 Draw a line across the selected polygons; double-click to cut them	ແຕ້ມເສັ້ນຂ້າມຮູບຫຼາຍແຈທີ່ເລືອກ; ກົດສອງຄັ້ງເພື່ອຕັດພວກມັນ
 Draw a model: chain tools from input layers to the results to keep	ແຕ້ມໂມເດວ: ເຊື່ອມຕໍ່ເຄື່ອງມືຈາກຊັ້ນຂໍ້ມູນເຂົ້າໄປຫາຜົນໄດ້ຮັບທີ່ຕ້ອງການເກັບ
 Draw a model: chain tools from input layers to the results to keep.	ແຕ້ມໂມເດວ: ເຊື່ອມຕໍ່ເຄື່ອງມືຈາກຊັ້ນຂໍ້ມູນເຂົ້າໄປຫາຜົນໄດ້ຮັບທີ່ຕ້ອງການເກັບ.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	ເຂົ້າໄປໃນກຸ
 invalid child id	ໄອດີລູກຂ່າຍບໍ່ຖືກຕ້ອງ
 Invalid DXF picker request	ຄຳຮ້ອງຂໍຕົວເລືອກ DXF ບໍ່ຖືກຕ້ອງ
 Invalid or reserved shortcut key.	ປຸ່ມລັດບໍ່ຖືກຕ້ອງ ຫຼື ເປັນປຸ່ມທີ່ສະຫງວນໄວ້.
-Invalid selection outline · draw a smaller area	ເສັ້ນຂອບເຂດທີ່ເລືອກບໍ່ຖືກຕ້ອງ · ກະລຸນາວາດພື້ນທີ່ໃຫ້ນ້ອຍລົງ
-Invalid selection outline · draw a smaller radius	ເສັ້ນຂອບເຂດທີ່ເລືອກບໍ່ຖືກຕ້ອງ · ກະລຸນາວາດລັດສະໝີໃຫ້ນ້ອຍລົງ
+Invalid selection outline; draw a smaller area	ເສັ້ນຂອບເຂດທີ່ເລືອກບໍ່ຖືກຕ້ອງ; ກະລຸນາວາດພື້ນທີ່ໃຫ້ນ້ອຍລົງ
+Invalid selection outline; draw a smaller radius	ເສັ້ນຂອບເຂດທີ່ເລືອກບໍ່ຖືກຕ້ອງ; ກະລຸນາວາດລັດສະໝີໃຫ້ນ້ອຍລົງ
 Invalid shortcut binding.	ການຜູກມັດປຸ່ມລັດບໍ່ຖືກຕ້ອງ.
 Invalid shortcut key.	ປຸ່ມລັດບໍ່ຖືກຕ້ອງ.
 Invalid: {error}	ບໍ່ຖືກຕ້ອງ: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	ໜ້າຕ່
 Pakistan	ປາກີສະຖານ
 Palestine	ປາແລດສະໄຕນ໌
 Pan	ເລື່ອນມຸມມອງ (Pan)
-Pan (Explore) · any tool	ເລື່ອນມຸມມອງ (ສຳຫຼວດ) · ທຸກເຄື່ອງມື
+Pan (Explore), any tool	ເລື່ອນມຸມມອງ (ສຳຫຼວດ), ທຸກເຄື່ອງມື
 Pan and Zoom Map	ເລື່ອນມຸມມອງ ແລະ ຊູມແຜນທີ່
 Pan To	ເລື່ອນມຸມມອງໄປທີ່
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	ເລື່ອນມຸມມອງດ້ວຍເມົາສ໌, ຊູມດ້ວຍກົງລໍ້ເມົາສ໌ ແລະ ຄລິກໃສ່ຟີເຈີເພື່ອເບິ່ງຄຸນລັກສະນະ.
@@ -4851,7 +4851,7 @@ Topology	ໂທໂປໂລຢີ
 Topology Options	ຕົວເລືອກໂທໂປໂລຢີ
 Topology Options…	ຕົວເລືອກໂທໂປໂລຢີ…
 Topology rules and the errors they find.	ກົດລະບຽບໂທໂປໂລຢີ ແລະ ຂໍ້ຜິດພາດທີ່ພົບ.
-Total {total}   ·   Segment {segment}	ທັງໝົດ {total}   ·   ຊ່ວງ {segment}
+Total {total}, Segment {segment}	ທັງໝົດ {total}, ຊ່ວງ {segment}
 Touch\nInterface	ສ່ວນຕິດຕໍ່\nແບບສຳຜັດ
 Trace	ຕິດຕາມຮອຍ
 Trace a point first: click the map.	ຕິດຕາມຈຸດກ່ອນ: ຄລິກໃສ່ແຜນທີ່.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ກຳລັງໃຊ້ແພັກເກດ ChatGPT
 Utilities	ລະບົບສາທາລະນູປະໂພກ
 UTM	UTM
 Valid combinations, one per line: a, b	ການປະສົມປະສານທີ່ຖືກຕ້ອງ, ແຖວລະໜຶ່ງລາຍການ: a, b
-Valid expression · {n} matching rows	ນິພົດຖືກຕ້ອງ · ກົງກັບ {n} ແຖວ
+Valid expression, {n} matching rows	ນິພົດຖືກຕ້ອງ, ກົງກັບ {n} ແຖວ
 Valid: {n} of {of} features match	ຖືກຕ້ອງ: ກົງກັບ {n} ຈາກ {of} ຟີເຈີ
 Validate	ກວດສອບຄວາມຖືກຕ້ອງ
 Validate Model	ກວດສອບຄວາມຖືກຕ້ອງຂອງໂມເດວ
@@ -5272,7 +5272,7 @@ Zoom In	ຊູມເຂົ້າ
 Zoom in	ຊູມເຂົ້າ
 Zoom In Here	ຊູມເຂົ້າບ່ອນນີ້
 Zoom in on the centre of the map.	ຊູມເຂົ້າທີ່ຈຸດໃຈກາງຂອງແຜນທີ່.
-Zoom in · finish a sketch	ຊູມເຂົ້າ · ສິ້ນສຸດການຮ່າງ
+Zoom in, finish a sketch	ຊູມເຂົ້າ, ສິ້ນສຸດການຮ່າງ
 Zoom Out	ຊູມອອກ
 Zoom out	ຊູມອອກ
 Zoom out from the centre of the map.	ຊູມອອກຈາກຈຸດໃຈກາງຂອງແຜນທີ່.

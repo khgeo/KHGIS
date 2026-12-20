@@ -449,7 +449,7 @@ Area of use: the whole world	Область применения: весь ми�
 Area of use: within {r}° of the {lon}° meridian	Область применения: в пределах {r}° от меридиана {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Область применения: в пределах {r}° от {lon}°, {lat}°
 Area Unit	Единица площади
-Area {area}   ·   Perimeter {perimeter}	Площадь {area}   ·   Периметр {perimeter}
+Area {area}, Perimeter {perimeter}	Площадь {area}, Периметр {perimeter}
 Areas (name, land use, area)	Территории (название, землепользование, площадь)
 Argentina	Аргентина
 Arithmetic Progression	Арифметическая прогрессия
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Очистить выборку во все�
 Clear the selection.	Очистить выборку.
 Clear Visibility Range	Сбросить диапазон видимости
 Clearance	Свободное пространство
-Click a feature, then drag its vertices · click an edge to add one	Щёлкните объект, затем перетаскивайте его вершины · щёлкните ребро, чтобы добавить вершину
+Click a feature, then drag its vertices; click an edge to add one	Щёлкните объект, затем перетаскивайте его вершины; щёлкните ребро, чтобы добавить вершину
 Click a point on the map	Щёлкните точку на карте
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Щёлкните источник, чтобы добавить его или открыть подключённым в браузере. Правый щелчок — избранное.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Щёлкните или растяните рамку, чтобы выбрать объекты. Shift добавляет, Ctrl удаляет.
-Click or drag a box · Shift adds · Ctrl removes	Щёлкните или растяните рамку · Shift добавляет · Ctrl удаляет
+Click or drag a box; Shift adds; Ctrl removes	Щёлкните или растяните рамку; Shift добавляет; Ctrl удаляет
 Click points a smooth curve passes through; double-click to finish.	Щёлкайте точки, через которые проходит гладкая кривая; двойной щелчок для завершения.
 Click the corners of a polygon; double-click to close it.	Щёлкайте по углам полигона; двойной щелчок замыкает его.
-Click the corners of the area · double-click to finish	Щёлкайте по углам области · двойной щелчок для завершения
+Click the corners of the area; double-click to finish	Щёлкайте по углам области; двойной щелчок для завершения
 Click the frame's corners, double-click to finish, Esc to stop	Щёлкайте по углам фрейма, двойной щелчок для завершения, Esc для остановки
 Click the map to add a point	Щёлкните по карте, чтобы добавить точку
 Click the map to place a point	Щёлкните по карте, чтобы поставить точку
 Click the map to place text	Щёлкните по карте, чтобы разместить текст
 Click the map to place text.	Щёлкните по карте, чтобы разместить текст.
 Click the map to trace a point	Щёлкните по карте, чтобы отследить точку
-Click the map · Esc cancels	Щёлкните по карте · Esc — отмена
-Click the map · Esc to stop	Щёлкните по карте · Esc для остановки
+Click the map; Esc cancels	Щёлкните по карте; Esc — отмена
+Click the map; Esc to stop	Щёлкните по карте; Esc для остановки
 Click the map: {n} of {total}	Щёлкните по карте: {n} из {total}
 Click the observer on the map	Щёлкните по наблюдателю на карте
 Click the observer, then the target	Щёлкните по наблюдателю, затем по цели
 Click the polygon's corners	Щёлкайте по углам полигона
 Click the start, then the end	Щёлкните начало, затем конец
 Click the vertices of a line; double-click to finish.	Щёлкайте по вершинам линии; двойной щелчок для завершения.
-Click to add points · double-click to finish · Esc to stop	Щёлкайте, чтобы добавить точки · двойной щелчок для завершения · Esc для остановки
-Click to add vertices · double-click to close	Щёлкайте, чтобы добавить вершины · двойной щелчок замыкает
+Click to add points; double-click to finish; Esc to stop	Щёлкайте, чтобы добавить точки; двойной щелчок для завершения; Esc для остановки
+Click to add vertices; double-click to close	Щёлкайте, чтобы добавить вершины; двойной щелчок замыкает
 Click to add vertices · double-click to close the polygon	Щёлкайте, чтобы добавить вершины · двойной щелчок замыкает полигон
-Click to add vertices · double-click to finish	Щёлкайте, чтобы добавить вершины · двойной щелчок для завершения
+Click to add vertices; double-click to finish	Щёлкайте, чтобы добавить вершины; двойной щелчок для завершения
 Click to add vertices · double-click to finish the line	Щёлкайте, чтобы добавить вершины · двойной щелчок завершает линию
 Click to edit the description	Щёлкните, чтобы изменить описание
 Click to place a point graphic.	Щёлкните, чтобы разместить точечную графику.
 Click to select the node	Щёлкните, чтобы выбрать узел
 Click to select, double-click to add, right-click for more	Щелчок — выбрать, двойной щелчок — добавить, правый щелчок — другие действия
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Щёлкайте вершины · щёлкните начало или дважды щёлкните для выборки · Shift добавляет · Ctrl/Cmd убирает · Esc отменяет
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Щёлкайте вершины; щёлкните начало или дважды щёлкните для выборки; Shift добавляет; Ctrl/Cmd убирает; Esc отменяет
 Client ID	ID клиента
 Clip	Обрезать
 Clip a raster to polygons or the view, or resample it.	Обрезать растр по полигонам или виду либо передискретизировать его.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Скачивание… {name}
 DRA	DRA
 Drag / middle-drag	Перетаскивание / средней кнопкой
 Drag a box	Растяните рамку
-Drag a box on the map · Esc cancels	Растяните рамку на карте · Esc — отмена
-Drag a box on the map · Esc to stop	Растяните рамку на карте · Esc для остановки
+Drag a box on the map; Esc cancels	Растяните рамку на карте; Esc — отмена
+Drag a box on the map; Esc to stop	Растяните рамку на карте; Esc для остановки
 Drag a box or click to zoom in	Растяните рамку или щёлкните для приближения
 Drag a box to draw an ellipse.	Растяните рамку, чтобы нарисовать эллипс.
 Drag a box to zoom into.	Растяните рамку для приближения.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Перетащите подпись на нужное место · перетаскивайте карту для сдвига · Esc для выхода
+Drag a label to where it should be; drag the map to pan; Esc to stop	Перетащите подпись на нужное место; перетаскивайте карту для сдвига; Esc для выхода
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Перетащите подпись на нужное место; линия её выноски последует за ней. Shift+щелчок по перемещённой подписи возвращает её на место.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Перетаскивайте фрейм карты, чтобы панорамировать её, вращайте колесо для масштаба · Esc для выхода
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Растяните новый прямоугольник или щёлкните по созданному в этом сеансе. Для других полигонов используйте «Изменить вершины».
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Растяните новый круг или щёлкните по созданному в этом сеансе. Для других полигонов используйте «Изменить вершины».
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Растяните прямоугольник, затем выберите изображение PNG или JPEG для размещения в нём.
 Drag a tool from the palette to start building, or add an input layer.	Перетащите инструмент из палитры, чтобы начать построение, или добавьте входной слой.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Перетащите вершину, чтобы переместить её · щёлкните ребро, чтобы добавить вершину · Delete удаляет выбранную вершину
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Протяните область · отпустите для выборки · Shift добавляет · Ctrl/Cmd убирает · Esc отменяет
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Перетащите вершину, чтобы переместить её; щёлкните ребро, чтобы добавить вершину; Delete удаляет выбранную вершину
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Протяните область; отпустите для выборки; Shift добавляет; Ctrl/Cmd убирает; Esc отменяет
 Drag from a node's right port to another node's left port to connect them.	Перетащите от правого порта узла к левому порту другого узла, чтобы соединить их.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Тяните от центра к краю, чтобы нарисовать. Тяните внутри, чтобы переместить; тяните маркер радиуса, чтобы изменить размер. Ctrl/Cmd+перетаскивание рисует поверх существующих объектов. Space или перетаскивание средней кнопкой панорамирует; после отпускания Space инструмент остаётся.
 Drag from the centre out	Тяните от центра наружу
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Отрисовка
 Draw a halo around label text.	Рисовать ореол вокруг текста подписей.
 Draw a labelled latitude/longitude grid over the map frame.	Нарисовать подписанную сетку широт и долгот поверх фрейма карты.
-Draw a line across the selected feature's edge · double-click to reshape it	Нарисуйте линию поперёк границы выбранного объекта · двойной щелчок изменяет его форму
 Draw a line across the selected feature's edge; double-click to reshape it	Нарисуйте линию поперёк границы выбранного объекта; двойной щелчок изменяет его форму
-Draw a line across the selected polygons · double-click to cut them	Нарисуйте линию поперёк выбранных полигонов · двойной щелчок разрезает их
+Draw a line across the selected feature's edge; double-click to reshape it	Нарисуйте линию поперёк границы выбранного объекта; двойной щелчок изменяет его форму
+Draw a line across the selected polygons; double-click to cut them	Нарисуйте линию поперёк выбранных полигонов; двойной щелчок разрезает их
 Draw a line across the selected polygons; double-click to cut them	Нарисуйте линию поперёк выбранных полигонов; двойной щелчок разрезает их
 Draw a model: chain tools from input layers to the results to keep	Нарисуйте модель: соедините инструменты в цепочку от входных слоёв к сохраняемым результатам
 Draw a model: chain tools from input layers to the results to keep.	Нарисуйте модель: соедините инструменты в цепочку от входных слоёв к сохраняемым результатам.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	В группу прямо над
 invalid child id	недопустимый идентификатор дочернего процесса
 Invalid DXF picker request	Недопустимый запрос выбора DXF
 Invalid or reserved shortcut key.	Недопустимое или зарезервированное сочетание клавиш.
-Invalid selection outline · draw a smaller area	Недопустимый контур выборки · нарисуйте меньшую область
-Invalid selection outline · draw a smaller radius	Недопустимый контур выборки · нарисуйте меньший радиус
+Invalid selection outline; draw a smaller area	Недопустимый контур выборки; нарисуйте меньшую область
+Invalid selection outline; draw a smaller radius	Недопустимый контур выборки; нарисуйте меньший радиус
 Invalid shortcut binding.	Недопустимое назначение сочетания клавиш.
 Invalid shortcut key.	Недопустимое сочетание клавиш.
 Invalid: {error}	Недопустимо: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Страниц�
 Pakistan	Пакистан
 Palestine	Палестина
 Pan	Панорамирование
-Pan (Explore) · any tool	Панорамирование (обзор) · любой инструмент
+Pan (Explore), any tool	Панорамирование (обзор), любой инструмент
 Pan and Zoom Map	Панорамирование и масштаб карты
 Pan To	Переместиться к
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Панорамируйте мышью, масштабируйте колесом и щёлкайте по объектам, чтобы увидеть их атрибуты.
@@ -4851,7 +4851,7 @@ Topology	Топология
 Topology Options	Параметры топологии
 Topology Options…	Параметры топологии…
 Topology rules and the errors they find.	Правила топологии и найденные ими ошибки.
-Total {total}   ·   Segment {segment}	Всего {total}   ·   Сегмент {segment}
+Total {total}, Segment {segment}	Всего {total}, Сегмент {segment}
 Touch\nInterface	Сенсорный\nинтерфейс
 Trace	Отследить
 Trace a point first: click the map.	Сначала отследите точку: щёлкните по карте.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	Используется тариф ChatGPT
 Utilities	Коммунальные сети
 UTM	UTM
 Valid combinations, one per line: a, b	Допустимые сочетания, по одному в строке: a, b
-Valid expression · {n} matching rows	Выражение допустимо · Подходящих строк: {n}
+Valid expression, {n} matching rows	Выражение допустимо, Подходящих строк: {n}
 Valid: {n} of {of} features match	Допустимо: подходят {n} из {of} объектов
 Validate	Проверить
 Validate Model	Проверить модель
@@ -5272,7 +5272,7 @@ Zoom In	Приблизить
 Zoom in	Приблизить
 Zoom In Here	Приблизить здесь
 Zoom in on the centre of the map.	Приблизить к центру карты.
-Zoom in · finish a sketch	Приблизить · завершить эскиз
+Zoom in, finish a sketch	Приблизить, завершить эскиз
 Zoom Out	Отдалить
 Zoom out	Отдалить
 Zoom out from the centre of the map.	Отдалить от центра карты.

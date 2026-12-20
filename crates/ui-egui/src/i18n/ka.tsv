@@ -449,7 +449,7 @@ Area of use: the whole world	გამოყენების არეალ�
 Area of use: within {r}° of the {lon}° meridian	გამოყენების არეალი: {lon}° მერიდიანიდან {r}°-ის ფარგლებში
 Area of use: within {r}° of {lon}°, {lat}°	გამოყენების არეალი: {lon}°, {lat}°-დან {r}°-ის ფარგლებში
 Area Unit	ფართობის ერთეული
-Area {area}   ·   Perimeter {perimeter}	ფართობი {area}   ·   პერიმეტრი {perimeter}
+Area {area}, Perimeter {perimeter}	ფართობი {area}, პერიმეტრი {perimeter}
 Areas (name, land use, area)	არეები (სახელი, მიწის გამოყენება, ფართობი)
 Argentina	არგენტინა
 Arithmetic Progression	არითმეტიკული პროგრესია
@@ -823,38 +823,38 @@ Clear the selection in every layer.	მონიშვნის მოხსნ�
 Clear the selection.	მონიშვნის მოხსნა.
 Clear Visibility Range	ხილვადობის დიაპაზონის გასუფთავება
 Clearance	თავისუფალი სივრცე
-Click a feature, then drag its vertices · click an edge to add one	დააწკაპუნეთ ობიექტზე, შემდეგ გადაათრიეთ მისი წვეროები · წვეროს დასამატებლად დააწკაპუნეთ წიბოზე
+Click a feature, then drag its vertices; click an edge to add one	დააწკაპუნეთ ობიექტზე, შემდეგ გადაათრიეთ მისი წვეროები; წვეროს დასამატებლად დააწკაპუნეთ წიბოზე
 Click a point on the map	დააწკაპუნეთ წერტილზე რუკაზე
 Click a source to add it, or to open its browser connected. Right-click for favourites.	დააწკაპუნეთ წყაროზე მის დასამატებლად ან ბრაუზერში დაკავშირებულად გასახსნელად. მარჯვენა წკაპით — რჩეულები.
 Click or drag a box to select features. Shift adds, Ctrl removes.	დააწკაპუნეთ ან გაავლეთ ჩარჩო ობიექტების მოსანიშნად. Shift ამატებს, Ctrl აკლებს.
-Click or drag a box · Shift adds · Ctrl removes	დააწკაპუნეთ ან გაავლეთ ჩარჩო · Shift ამატებს · Ctrl აკლებს
+Click or drag a box; Shift adds; Ctrl removes	დააწკაპუნეთ ან გაავლეთ ჩარჩო; Shift ამატებს; Ctrl აკლებს
 Click points a smooth curve passes through; double-click to finish.	დააწკაპუნეთ წერტილებზე, რომლებზეც გლუვი მრუდი გაივლის; დასასრულებლად ორჯერ დააწკაპუნეთ.
 Click the corners of a polygon; double-click to close it.	დააწკაპუნეთ პოლიგონის კუთხეებზე; დასახურად ორჯერ დააწკაპუნეთ.
-Click the corners of the area · double-click to finish	დააწკაპუნეთ არეალის კუთხეებზე · დასასრულებლად ორჯერ დააწკაპუნეთ
+Click the corners of the area; double-click to finish	დააწკაპუნეთ არეალის კუთხეებზე; დასასრულებლად ორჯერ დააწკაპუნეთ
 Click the frame's corners, double-click to finish, Esc to stop	დააწკაპუნეთ ჩარჩოს კუთხეებზე, დასასრულებლად ორჯერ დააწკაპუნეთ, შესაჩერებლად Esc
 Click the map to add a point	დააწკაპუნეთ რუკაზე წერტილის დასამატებლად
 Click the map to place a point	დააწკაპუნეთ რუკაზე წერტილის დასასმელად
 Click the map to place text	დააწკაპუნეთ რუკაზე ტექსტის განსათავსებლად
 Click the map to place text.	დააწკაპუნეთ რუკაზე ტექსტის განსათავსებლად.
 Click the map to trace a point	დააწკაპუნეთ რუკაზე წერტილის საკვლევად
-Click the map · Esc cancels	დააწკაპუნეთ რუკაზე · Esc აუქმებს
-Click the map · Esc to stop	დააწკაპუნეთ რუკაზე · Esc შესაჩერებლად
+Click the map; Esc cancels	დააწკაპუნეთ რუკაზე; Esc აუქმებს
+Click the map; Esc to stop	დააწკაპუნეთ რუკაზე; Esc შესაჩერებლად
 Click the map: {n} of {total}	დააწკაპუნეთ რუკაზე: {n} / {total}
 Click the observer on the map	დააწკაპუნეთ რუკაზე დამკვირვებლის ადგილას
 Click the observer, then the target	დააწკაპუნეთ დამკვირვებელზე, შემდეგ სამიზნეზე
 Click the polygon's corners	დააწკაპუნეთ პოლიგონის კუთხეებზე
 Click the start, then the end	დააწკაპუნეთ დასაწყისზე, შემდეგ დასასრულზე
 Click the vertices of a line; double-click to finish.	დააწკაპუნეთ ხაზის წვეროებზე; დასასრულებლად ორჯერ დააწკაპუნეთ.
-Click to add points · double-click to finish · Esc to stop	დააწკაპუნეთ წერტილების დასამატებლად · დასასრულებლად ორჯერ დააწკაპუნეთ · შესაჩერებლად Esc
-Click to add vertices · double-click to close	დააწკაპუნეთ წვეროების დასამატებლად · დასახურად ორჯერ დააწკაპუნეთ
+Click to add points; double-click to finish; Esc to stop	დააწკაპუნეთ წერტილების დასამატებლად; დასასრულებლად ორჯერ დააწკაპუნეთ; შესაჩერებლად Esc
+Click to add vertices; double-click to close	დააწკაპუნეთ წვეროების დასამატებლად; დასახურად ორჯერ დააწკაპუნეთ
 Click to add vertices · double-click to close the polygon	დააწკაპუნეთ წვეროების დასამატებლად · პოლიგონის დასახურად ორჯერ დააწკაპუნეთ
-Click to add vertices · double-click to finish	დააწკაპუნეთ წვეროების დასამატებლად · დასასრულებლად ორჯერ დააწკაპუნეთ
+Click to add vertices; double-click to finish	დააწკაპუნეთ წვეროების დასამატებლად; დასასრულებლად ორჯერ დააწკაპუნეთ
 Click to add vertices · double-click to finish the line	დააწკაპუნეთ წვეროების დასამატებლად · ხაზის დასასრულებლად ორჯერ დააწკაპუნეთ
 Click to edit the description	დააწკაპუნეთ აღწერის რედაქტირებისთვის
 Click to place a point graphic.	დააწკაპუნეთ წერტილოვანი გრაფიკის განსათავსებლად.
 Click to select the node	დააწკაპუნეთ კვანძის ასარჩევად
 Click to select, double-click to add, right-click for more	დაწკაპუნება: მონიშვნა, ორმაგი დაწკაპუნება: დამატება, მარჯვენა დაწკაპუნება: მეტი
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	დააწკაპუნეთ წვეროებზე · მოსანიშნად დააწკაპუნეთ საწყის წერტილზე ან ორჯერ დააწკაპუნეთ · Shift ამატებს · Ctrl/Cmd აშორებს · Esc აუქმებს
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	დააწკაპუნეთ წვეროებზე; მოსანიშნად დააწკაპუნეთ საწყის წერტილზე ან ორჯერ დააწკაპუნეთ; Shift ამატებს; Ctrl/Cmd აშორებს; Esc აუქმებს
 Client ID	კლიენტის ID
 Clip	მოჭრა
 Clip a raster to polygons or the view, or resample it.	რასტრის მოჭრა პოლიგონებით ან ხედით, ან მისი რესემპლირება.
@@ -1306,20 +1306,20 @@ Downloading… {name}	ჩამოიტვირთება… {name}
 DRA	DRA
 Drag / middle-drag	გადათრევა / შუა ღილაკით გადათრევა
 Drag a box	გაავლეთ ჩარჩო
-Drag a box on the map · Esc cancels	გადაათრიეთ ყუთი რუკაზე · Esc აუქმებს
-Drag a box on the map · Esc to stop	გაავლეთ ჩარჩო რუკაზე · Esc შესაჩერებლად
+Drag a box on the map; Esc cancels	გადაათრიეთ ყუთი რუკაზე; Esc აუქმებს
+Drag a box on the map; Esc to stop	გაავლეთ ჩარჩო რუკაზე; Esc შესაჩერებლად
 Drag a box or click to zoom in	გაავლეთ ჩარჩო ან დააწკაპუნეთ გასადიდებლად
 Drag a box to draw an ellipse.	გაავლეთ ჩარჩო ელიფსის დასახატად.
 Drag a box to zoom into.	გაავლეთ ჩარჩო გასადიდებელ არეზე.
-Drag a label to where it should be · drag the map to pan · Esc to stop	გადაათრიეთ წარწერა სასურველ ადგილას · გადაათრიეთ რუკა გადასაადგილებლად · Esc შესაჩერებლად
+Drag a label to where it should be; drag the map to pan; Esc to stop	გადაათრიეთ წარწერა სასურველ ადგილას; გადაათრიეთ რუკა გადასაადგილებლად; Esc შესაჩერებლად
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	გადაათრიეთ წარწერა სასურველ ადგილას; მისი მიმთითებელი ხაზი მიჰყვება. Shift-დაწკაპუნებით გადატანილი წარწერა თავის ადგილს უბრუნდება.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	გადაათრიეთ რუკის ჩარჩოში მისი რუკის გადასაწევად, ბორბლით მასშტაბირება · შესაჩერებლად Esc
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	გაავლეთ ახალი მართკუთხედი ან დააწკაპუნეთ ამ სესიაში შექმნილზე. სხვა პოლიგონებისთვის გამოიყენეთ „წვეროების რედაქტირება“.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	გაავლეთ ახალი წრე ან დააწკაპუნეთ ამ სესიაში შექმნილზე. სხვა პოლიგონებისთვის გამოიყენეთ „წვეროების რედაქტირება“.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	გაავლეთ მართკუთხედი, შემდეგ აირჩიეთ მასში განსათავსებელი PNG ან JPEG სურათი.
 Drag a tool from the palette to start building, or add an input layer.	აგების დასაწყებად გადმოიტანეთ ხელსაწყო პალიტრიდან ან დაამატეთ შემავალი ფენა.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	გადასაადგილებლად გადაათრიეთ წვერო · წვეროს დასამატებლად დააწკაპუნეთ წიბოზე · Delete შლის არჩეულ წვეროს
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	გადაათრიეთ არის დასახაზად · მოსანიშნად გაუშვით · Shift ამატებს · Ctrl/Cmd აშორებს · Esc აუქმებს
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	გადასაადგილებლად გადაათრიეთ წვერო; წვეროს დასამატებლად დააწკაპუნეთ წიბოზე; Delete შლის არჩეულ წვეროს
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	გადაათრიეთ არის დასახაზად; მოსანიშნად გაუშვით; Shift ამატებს; Ctrl/Cmd აშორებს; Esc აუქმებს
 Drag from a node's right port to another node's left port to connect them.	დასაკავშირებლად გადაათრიეთ კვანძის მარჯვენა პორტიდან სხვა კვანძის მარცხენა პორტამდე.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	დასახატად გადაათრიეთ ცენტრიდან კიდემდე. გადასაადგილებლად გადაათრიეთ შიგნით; ზომის შესაცვლელად გადაათრიეთ რადიუსის სახელური. Ctrl/Cmd+გადათრევა ხატავს არსებულ ობიექტებზე. Space ან შუა ღილაკით გადათრევა გადაწევს; Space-ის აშვების შემდეგ ეს ხელსაწყო რჩება.
 Drag from the centre out	გადაათრიეთ ცენტრიდან გარეთ
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	დახატვა
 Draw a halo around label text.	წარწერის ტექსტის გარშემო შუქის დახატვა.
 Draw a labelled latitude/longitude grid over the map frame.	რუკის ჩარჩოზე გრძედისა და განედის წარწერებიანი ბადის დახატვა.
-Draw a line across the selected feature's edge · double-click to reshape it	გაავლეთ ხაზი არჩეული ობიექტის წიბოს გადაკვეთით · ორმაგი დაწკაპუნებით შეცვალეთ ფორმა
 Draw a line across the selected feature's edge; double-click to reshape it	გაავლეთ ხაზი არჩეული ობიექტის წიბოს გადაკვეთით; ორმაგი დაწკაპუნებით შეცვალეთ ფორმა
-Draw a line across the selected polygons · double-click to cut them	გაავლეთ ხაზი არჩეული პოლიგონების გადაკვეთით · ორმაგი დაწკაპუნებით გაჭერით ისინი
+Draw a line across the selected feature's edge; double-click to reshape it	გაავლეთ ხაზი არჩეული ობიექტის წიბოს გადაკვეთით; ორმაგი დაწკაპუნებით შეცვალეთ ფორმა
+Draw a line across the selected polygons; double-click to cut them	გაავლეთ ხაზი არჩეული პოლიგონების გადაკვეთით; ორმაგი დაწკაპუნებით გაჭერით ისინი
 Draw a line across the selected polygons; double-click to cut them	გაავლეთ ხაზი არჩეული პოლიგონების გადაკვეთით; ორმაგი დაწკაპუნებით გაჭერით ისინი
 Draw a model: chain tools from input layers to the results to keep	დახაზეთ მოდელი: დააკავშირეთ ხელსაწყოები ჯაჭვად შემავალი ფენებიდან შესანარჩუნებელ შედეგებამდე
 Draw a model: chain tools from input layers to the results to keep.	დახაზეთ მოდელი: დააკავშირეთ ხელსაწყოები ჯაჭვად შემავალი ფენებიდან შესანარჩუნებელ შედეგებამდე.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	უშუალოდ ზემ�
 invalid child id	შვილობილი პროცესის არასწორი id
 Invalid DXF picker request	DXF ამრჩევის არასწორი მოთხოვნა
 Invalid or reserved shortcut key.	მალსახმობის კლავიში არასწორია ან დარეზერვებულია.
-Invalid selection outline · draw a smaller area	მონიშვნის კონტური არასწორია · დახაზეთ უფრო მცირე არე
-Invalid selection outline · draw a smaller radius	მონიშვნის კონტური არასწორია · დახაზეთ უფრო მცირე რადიუსი
+Invalid selection outline; draw a smaller area	მონიშვნის კონტური არასწორია; დახაზეთ უფრო მცირე არე
+Invalid selection outline; draw a smaller radius	მონიშვნის კონტური არასწორია; დახაზეთ უფრო მცირე რადიუსი
 Invalid shortcut binding.	მალსახმობის მიბმა არასწორია.
 Invalid shortcut key.	მალსახმობის კლავიში არასწორია.
 Invalid: {error}	არასწორია: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	რუკებ
 Pakistan	პაკისტანი
 Palestine	პალესტინა
 Pan	გადაწევა
-Pan (Explore) · any tool	გადაწევა (შესწავლა) · ნებისმიერი ხელსაწყო
+Pan (Explore), any tool	გადაწევა (შესწავლა), ნებისმიერი ხელსაწყო
 Pan and Zoom Map	რუკის გადაწევა და მასშტაბირება
 Pan To	გადაწევა
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	გადაწიეთ თაგვით, გაადიდეთ ბორბლით და დააწკაპუნეთ ობიექტებზე მათი ატრიბუტების სანახავად.
@@ -4851,7 +4851,7 @@ Topology	ტოპოლოგია
 Topology Options	ტოპოლოგიის პარამეტრები
 Topology Options…	ტოპოლოგიის პარამეტრები…
 Topology rules and the errors they find.	ტოპოლოგიური წესები და მათ მიერ ნაპოვნი შეცდომები.
-Total {total}   ·   Segment {segment}	ჯამში {total}   ·   სეგმენტი {segment}
+Total {total}, Segment {segment}	ჯამში {total}, სეგმენტი {segment}
 Touch\nInterface	სენსორული\nინტერფეისი
 Trace	კვლევა
 Trace a point first: click the map.	ჯერ გამოიკვლიეთ წერტილი: დააწკაპუნეთ რუკაზე.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	გამოიყენება ChatGPT გეგმა
 Utilities	კომუნალური ქსელები
 UTM	UTM
 Valid combinations, one per line: a, b	სწორი კომბინაციები, თითო ხაზზე ერთი: a, b
-Valid expression · {n} matching rows	სწორი გამოსახულება · შესატყვისი სტრიქონები: {n}
+Valid expression, {n} matching rows	სწორი გამოსახულება, შესატყვისი სტრიქონები: {n}
 Valid: {n} of {of} features match	სწორია: შეესაბამება {n} ობიექტი {of}-დან
 Validate	ვალიდაცია
 Validate Model	მოდელის შემოწმება
@@ -5272,7 +5272,7 @@ Zoom In	გადიდება
 Zoom in	გადიდება
 Zoom In Here	აქ გადიდება
 Zoom in on the centre of the map.	რუკის ცენტრზე გადიდება.
-Zoom in · finish a sketch	გადიდება · ესკიზის დასრულება
+Zoom in, finish a sketch	გადიდება, ესკიზის დასრულება
 Zoom Out	დაპატარავება
 Zoom out	დაპატარავება
 Zoom out from the centre of the map.	რუკის ცენტრიდან დაპატარავება.

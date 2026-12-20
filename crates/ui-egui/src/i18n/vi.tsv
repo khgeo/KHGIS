@@ -449,7 +449,7 @@ Area of use: the whole world	Phạm vi sử dụng: toàn thế giới
 Area of use: within {r}° of the {lon}° meridian	Phạm vi sử dụng: trong vòng {r}° quanh kinh tuyến {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	Phạm vi sử dụng: trong vòng {r}° quanh {lon}°, {lat}°
 Area Unit	Đơn vị diện tích
-Area {area}   ·   Perimeter {perimeter}	Diện tích {area}   ·   Chu vi {perimeter}
+Area {area}, Perimeter {perimeter}	Diện tích {area}, Chu vi {perimeter}
 Areas (name, land use, area)	Vùng (tên, sử dụng đất, diện tích)
 Argentina	Argentina
 Arithmetic Progression	Cấp số cộng
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Xóa vùng chọn trong mọi lớp.
 Clear the selection.	Xóa vùng chọn.
 Clear Visibility Range	Xóa phạm vi hiển thị
 Clearance	Khoảng trống
-Click a feature, then drag its vertices · click an edge to add one	Nhấp vào một đối tượng, rồi kéo các đỉnh của nó · nhấp vào một cạnh để thêm đỉnh
+Click a feature, then drag its vertices; click an edge to add one	Nhấp vào một đối tượng, rồi kéo các đỉnh của nó; nhấp vào một cạnh để thêm đỉnh
 Click a point on the map	Nhấp vào một điểm trên bản đồ
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Nhấp vào một nguồn để thêm nó, hoặc để mở trình duyệt của nó đã kết nối sẵn. Nhấp chuột phải để dùng mục yêu thích.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Nhấp hoặc kéo hộp để chọn đối tượng. Shift để thêm, Ctrl để bớt.
-Click or drag a box · Shift adds · Ctrl removes	Nhấp hoặc kéo hộp · Shift thêm · Ctrl bớt
+Click or drag a box; Shift adds; Ctrl removes	Nhấp hoặc kéo hộp; Shift thêm; Ctrl bớt
 Click points a smooth curve passes through; double-click to finish.	Nhấp các điểm mà đường cong mượt đi qua; nhấp đúp để kết thúc.
 Click the corners of a polygon; double-click to close it.	Nhấp các góc của vùng; nhấp đúp để đóng.
-Click the corners of the area · double-click to finish	Nhấp vào các góc của vùng · nhấp đúp để hoàn tất
+Click the corners of the area; double-click to finish	Nhấp vào các góc của vùng; nhấp đúp để hoàn tất
 Click the frame's corners, double-click to finish, Esc to stop	Nhấp các góc của khung, nhấp đúp để kết thúc, Esc để dừng
 Click the map to add a point	Nhấp vào bản đồ để thêm điểm
 Click the map to place a point	Nhấp vào bản đồ để đặt một điểm
 Click the map to place text	Nhấp vào bản đồ để đặt văn bản
 Click the map to place text.	Nhấp vào bản đồ để đặt văn bản.
 Click the map to trace a point	Nhấp vào bản đồ để dò một điểm
-Click the map · Esc cancels	Nhấp vào bản đồ · Esc để hủy
-Click the map · Esc to stop	Nhấp vào bản đồ · Esc để dừng
+Click the map; Esc cancels	Nhấp vào bản đồ; Esc để hủy
+Click the map; Esc to stop	Nhấp vào bản đồ; Esc để dừng
 Click the map: {n} of {total}	Nhấp vào bản đồ: {n} trên {total}
 Click the observer on the map	Nhấp vào vị trí người quan sát trên bản đồ
 Click the observer, then the target	Nhấp vào người quan sát, rồi đến mục tiêu
 Click the polygon's corners	Nhấp các góc của vùng
 Click the start, then the end	Nhấp điểm đầu, rồi điểm cuối
 Click the vertices of a line; double-click to finish.	Nhấp các đỉnh của đường; nhấp đúp để kết thúc.
-Click to add points · double-click to finish · Esc to stop	Nhấp để thêm điểm · nhấp đúp để hoàn tất · Esc để dừng
-Click to add vertices · double-click to close	Nhấp để thêm đỉnh · nhấp đúp để đóng
+Click to add points; double-click to finish; Esc to stop	Nhấp để thêm điểm; nhấp đúp để hoàn tất; Esc để dừng
+Click to add vertices; double-click to close	Nhấp để thêm đỉnh; nhấp đúp để đóng
 Click to add vertices · double-click to close the polygon	Nhấp để thêm đỉnh · nhấp đúp để đóng vùng
-Click to add vertices · double-click to finish	Nhấp để thêm đỉnh · nhấp đúp để kết thúc
+Click to add vertices; double-click to finish	Nhấp để thêm đỉnh; nhấp đúp để kết thúc
 Click to add vertices · double-click to finish the line	Nhấp để thêm đỉnh · nhấp đúp để hoàn tất đường
 Click to edit the description	Nhấp để sửa mô tả
 Click to place a point graphic.	Nhấp để đặt một đồ họa điểm.
 Click to select the node	Nhấp để chọn nút
 Click to select, double-click to add, right-click for more	Nhấp để chọn, nhấp đúp để thêm, nhấp chuột phải để xem thêm
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Nhấp các đỉnh · nhấp điểm đầu hoặc nhấp đúp để chọn · Shift thêm · Ctrl/Cmd bỏ · Esc hủy
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Nhấp các đỉnh; nhấp điểm đầu hoặc nhấp đúp để chọn; Shift thêm; Ctrl/Cmd bỏ; Esc hủy
 Client ID	Client ID
 Clip	Cắt
 Clip a raster to polygons or the view, or resample it.	Cắt raster theo vùng hoặc khung nhìn, hoặc lấy mẫu lại.
@@ -1306,20 +1306,20 @@ Downloading… {name}	Đang tải xuống… {name}
 DRA	DRA
 Drag / middle-drag	Kéo / kéo chuột giữa
 Drag a box	Kéo một hộp
-Drag a box on the map · Esc cancels	Kéo một khung trên bản đồ · Esc để hủy
-Drag a box on the map · Esc to stop	Kéo một hộp trên bản đồ · Esc để dừng
+Drag a box on the map; Esc cancels	Kéo một khung trên bản đồ; Esc để hủy
+Drag a box on the map; Esc to stop	Kéo một hộp trên bản đồ; Esc để dừng
 Drag a box or click to zoom in	Kéo hộp hoặc nhấp để phóng to
 Drag a box to draw an ellipse.	Kéo một hộp để vẽ hình elip.
 Drag a box to zoom into.	Kéo một hộp để phóng to vào.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Kéo nhãn đến vị trí mong muốn · kéo bản đồ để di chuyển · Esc để dừng
+Drag a label to where it should be; drag the map to pan; Esc to stop	Kéo nhãn đến vị trí mong muốn; kéo bản đồ để di chuyển; Esc để dừng
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Kéo nhãn đến vị trí mong muốn; đường dẫn của nó đi theo. Shift-nhấp vào nhãn đã dời để đưa nó về chỗ cũ.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Kéo trong khung bản đồ để di chuyển bản đồ, lăn chuột để thu phóng · Esc để dừng
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Kéo một hộp mới hoặc nhấp vào một hộp đã tạo trong phiên này. Các vùng khác dùng Sửa đỉnh.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Kéo một hình tròn mới hoặc nhấp vào một hình tròn đã tạo trong phiên này. Các vùng khác dùng Sửa đỉnh.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Kéo một hình chữ nhật, rồi chọn ảnh PNG hoặc JPEG để đặt vào đó.
 Drag a tool from the palette to start building, or add an input layer.	Kéo một công cụ từ bảng công cụ để bắt đầu xây dựng, hoặc thêm một lớp đầu vào.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Kéo một đỉnh để di chuyển · nhấp vào một cạnh để thêm đỉnh · Delete xóa đỉnh đang chọn
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Kéo một vùng · thả để chọn · Shift thêm · Ctrl/Cmd bỏ · Esc hủy
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Kéo một đỉnh để di chuyển; nhấp vào một cạnh để thêm đỉnh; Delete xóa đỉnh đang chọn
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Kéo một vùng; thả để chọn; Shift thêm; Ctrl/Cmd bỏ; Esc hủy
 Drag from a node's right port to another node's left port to connect them.	Kéo từ cổng phải của một nút tới cổng trái của nút khác để kết nối chúng.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Kéo từ tâm ra mép để vẽ. Kéo bên trong để di chuyển; kéo tay cầm bán kính để đổi kích thước. Ctrl/Cmd+kéo vẽ chồng lên đối tượng có sẵn. Space hoặc kéo chuột giữa để di chuyển bản đồ; thả Space vẫn giữ công cụ này.
 Drag from the centre out	Kéo từ tâm ra ngoài
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Vẽ
 Draw a halo around label text.	Vẽ quầng sáng quanh văn bản nhãn.
 Draw a labelled latitude/longitude grid over the map frame.	Vẽ lưới kinh vĩ độ có nhãn trên khung bản đồ.
-Draw a line across the selected feature's edge · double-click to reshape it	Vẽ một đường cắt qua cạnh của đối tượng đang chọn · nhấp đúp để định hình lại
 Draw a line across the selected feature's edge; double-click to reshape it	Vẽ một đường cắt qua cạnh của đối tượng đang chọn; nhấp đúp để định hình lại
-Draw a line across the selected polygons · double-click to cut them	Vẽ một đường cắt qua các vùng đang chọn · nhấp đúp để cắt chúng
+Draw a line across the selected feature's edge; double-click to reshape it	Vẽ một đường cắt qua cạnh của đối tượng đang chọn; nhấp đúp để định hình lại
+Draw a line across the selected polygons; double-click to cut them	Vẽ một đường cắt qua các vùng đang chọn; nhấp đúp để cắt chúng
 Draw a line across the selected polygons; double-click to cut them	Vẽ một đường cắt qua các vùng đang chọn; nhấp đúp để cắt chúng
 Draw a model: chain tools from input layers to the results to keep	Vẽ một mô hình: nối chuỗi các công cụ từ lớp đầu vào tới các kết quả cần giữ
 Draw a model: chain tools from input layers to the results to keep.	Vẽ một mô hình: nối chuỗi các công cụ từ lớp đầu vào tới các kết quả cần giữ.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	Vào nhóm ngay phía trên, làm
 invalid child id	id tiến trình con không hợp lệ
 Invalid DXF picker request	Yêu cầu bộ chọn DXF không hợp lệ
 Invalid or reserved shortcut key.	Phím tắt không hợp lệ hoặc đã được dành riêng.
-Invalid selection outline · draw a smaller area	Đường viền chọn không hợp lệ · vẽ vùng nhỏ hơn
-Invalid selection outline · draw a smaller radius	Đường viền chọn không hợp lệ · vẽ bán kính nhỏ hơn
+Invalid selection outline; draw a smaller area	Đường viền chọn không hợp lệ; vẽ vùng nhỏ hơn
+Invalid selection outline; draw a smaller radius	Đường viền chọn không hợp lệ; vẽ bán kính nhỏ hơn
 Invalid shortcut binding.	Phép gán phím tắt không hợp lệ.
 Invalid shortcut key.	Phím tắt không hợp lệ.
 Invalid: {error}	Không hợp lệ: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Các trang bả
 Pakistan	Pakistan
 Palestine	Palestine
 Pan	Di chuyển
-Pan (Explore) · any tool	Di chuyển (Khám phá) · mọi công cụ
+Pan (Explore), any tool	Di chuyển (Khám phá), mọi công cụ
 Pan and Zoom Map	Di chuyển và thu phóng bản đồ
 Pan To	Di chuyển tới
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Di chuyển bằng chuột, phóng to thu nhỏ bằng con lăn và nhấp vào đối tượng để xem thuộc tính.
@@ -4851,7 +4851,7 @@ Topology	Topo
 Topology Options	Tùy chọn topo
 Topology Options…	Tùy chọn topo…
 Topology rules and the errors they find.	Quy tắc topo và các lỗi chúng tìm thấy.
-Total {total}   ·   Segment {segment}	Tổng {total}   ·   Đoạn {segment}
+Total {total}, Segment {segment}	Tổng {total}, Đoạn {segment}
 Touch\nInterface	Giao diện\ncảm ứng
 Trace	Dò
 Trace a point first: click the map.	Hãy dò một điểm trước: nhấp vào bản đồ.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	Đang dùng gói ChatGPT
 Utilities	Tiện ích
 UTM	UTM
 Valid combinations, one per line: a, b	Tổ hợp hợp lệ, mỗi dòng một tổ hợp: a, b
-Valid expression · {n} matching rows	Biểu thức hợp lệ · {n} hàng khớp
+Valid expression, {n} matching rows	Biểu thức hợp lệ, {n} hàng khớp
 Valid: {n} of {of} features match	Hợp lệ: {n} trong {of} đối tượng khớp
 Validate	Xác thực
 Validate Model	Xác thực mô hình
@@ -5272,7 +5272,7 @@ Zoom In	Phóng to
 Zoom in	Phóng to
 Zoom In Here	Phóng to tại đây
 Zoom in on the centre of the map.	Phóng to vào tâm bản đồ.
-Zoom in · finish a sketch	Phóng to · hoàn tất bản phác thảo
+Zoom in, finish a sketch	Phóng to, hoàn tất bản phác thảo
 Zoom Out	Thu nhỏ
 Zoom out	Thu nhỏ
 Zoom out from the centre of the map.	Thu nhỏ từ tâm bản đồ.

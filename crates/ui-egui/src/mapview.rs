@@ -2756,7 +2756,7 @@ fn radius_panel(app: &mut RustGisApp, ui: &Ui, rect: Rect) {
                     }))
                     .labelled_by(label.id);
                 });
-                ui.small(tl!("Approximate · click centre or drag"));
+                ui.small(tl!("Approximate, click centre or drag"));
                 if let Err(error) = crate::measure_units::parse_distance(&app.map.radius_text, imperial) {
                     ui.colored_label(crate::theme::Tokens::get(ui.ctx()).red, error);
                 }
@@ -2971,7 +2971,7 @@ fn selection_preview(app: &mut RustGisApp, p: &egui::Painter, rect: Rect, t: &To
                         }
                     }
                     let text = if outline.is_empty() {
-                        tl!("Invalid selection outline · draw a smaller radius").to_string()
+                        tl!("Invalid selection outline; draw a smaller radius").to_string()
                     } else {
                         crate::i18n::fmt(
                             "Radius {distance} (approximate)",
@@ -2981,7 +2981,7 @@ fn selection_preview(app: &mut RustGisApp, p: &egui::Painter, rect: Rect, t: &To
                     selection_readout(p, rect, t, text);
                 }
             } else if center != end {
-                selection_readout(p, rect, t, tl!("Invalid selection outline · draw a smaller radius").to_string());
+                selection_readout(p, rect, t, tl!("Invalid selection outline; draw a smaller radius").to_string());
             }
             if let (Some(a), Some(b)) = (lonlat_to_screen(app, rect, center), lonlat_to_screen(app, rect, end)) {
                 p.line_segment([a, b], stroke);
@@ -3036,7 +3036,7 @@ fn selection_preview(app: &mut RustGisApp, p: &egui::Painter, rect: Rect, t: &To
             p.line_segment([last, first], stroke);
         }
     } else {
-        selection_readout(p, rect, t, tl!("Invalid selection outline · draw a smaller area").to_string());
+        selection_readout(p, rect, t, tl!("Invalid selection outline; draw a smaller area").to_string());
     }
 }
 
@@ -4373,7 +4373,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
             let text = if tool == Tool::Measure {
                 let seg = pts.len().checked_sub(2).and_then(|i| pts.get(i..)).map(measure_length).unwrap_or(0.0);
                 crate::i18n::fmt(
-                    "Total {total}   ·   Segment {segment}",
+                    "Total {total}, Segment {segment}",
                     &[
                         ("total", &crate::measure_units::distance(measure_length(&pts), app.ui.measurement_imperial)),
                         ("segment", &crate::measure_units::distance(seg, app.ui.measurement_imperial)),
@@ -4392,7 +4392,7 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
                     )
                 } else {
                     crate::i18n::fmt(
-                        "Area {area}   ·   Perimeter {perimeter}",
+                        "Area {area}, Perimeter {perimeter}",
                         &[
                             ("area", &crate::measure_units::area(area, app.ui.measurement_imperial)),
                             ("perimeter", &crate::measure_units::distance(perimeter, app.ui.measurement_imperial)),
@@ -4410,32 +4410,30 @@ fn overlays(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, rect: Rect, t:
     }
     // Hint for the active tool.
     let hint = match app.session.tool {
-        _ if app.ui.rslab.drawing => Some("Drag a box on the map for LEE RS Lab's study area · Esc cancels"),
-        Tool::Measure => Some("Click to add points · double-click to finish · Esc to stop"),
-        Tool::MeasureArea => Some("Click the corners of the area · double-click to finish"),
+        _ if app.ui.rslab.drawing => Some("Drag a box on the map for LEE RS Lab's study area; Esc cancels"),
+        Tool::Measure => Some("Click to add points; double-click to finish; Esc to stop"),
+        Tool::MeasureArea => Some("Click the corners of the area; double-click to finish"),
         Tool::CreatePoint => Some("Click the map to add a point"),
-        Tool::CreateLine => Some("Click to add vertices · double-click, right-click or Enter to finish the line"),
-        Tool::CreatePolygon => Some("Click to add vertices · double-click, right-click or Enter to close the polygon"),
-        Tool::CutPolygon => Some("Draw a line across the selected polygons · double-click to cut them"),
-        Tool::Reshape => Some("Draw a line across the selected feature's edge · double-click to reshape it"),
-        Tool::Select => Some("Click or drag a box · Shift adds · Ctrl removes"),
-        Tool::SelectPolygon => {
-            Some("Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels")
-        }
-        Tool::SelectLasso => Some("Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels"),
-        Tool::SelectRadius => Some("Type a radius and click the centre, or drag · Shift adds · Ctrl/Cmd removes · Esc cancels"),
+        Tool::CreateLine => Some("Click to add vertices; double-click, right-click or Enter to finish the line"),
+        Tool::CreatePolygon => Some("Click to add vertices; double-click, right-click or Enter to close the polygon"),
+        Tool::CutPolygon => Some("Draw a line across the selected polygons; double-click to cut them"),
+        Tool::Reshape => Some("Draw a line across the selected feature's edge; double-click to reshape it"),
+        Tool::Select => Some("Click or drag a box; Shift adds; Ctrl removes"),
+        Tool::SelectPolygon => Some("Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels"),
+        Tool::SelectLasso => Some("Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels"),
+        Tool::SelectRadius => Some("Type a radius and click the centre, or drag; Shift adds; Ctrl/Cmd removes; Esc cancels"),
         Tool::EditVertices if app.map.vertex.is_some() => {
-            Some("Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex")
+            Some("Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex")
         }
-        Tool::EditVertices => Some("Click a feature, then drag its vertices · click an edge to add one"),
-        Tool::Circle => Some("Drag centre to edge · radius handle resizes · Space or middle-drag pans · Alt-click cycles overlaps"),
-        Tool::RotatedBox => Some("Drag a box · paddle rotates · Shift snaps · Space or middle-drag pans · Alt-click cycles overlaps"),
+        Tool::EditVertices => Some("Click a feature, then drag its vertices; click an edge to add one"),
+        Tool::Circle => Some("Drag centre to edge; radius handle resizes; Space or middle-drag pans; Alt-click cycles overlaps"),
+        Tool::RotatedBox => Some("Drag a box; paddle rotates; Shift snaps; Space or middle-drag pans; Alt-click cycles overlaps"),
         Tool::ZoomIn => Some("Drag a box or click to zoom in"),
-        Tool::MoveLabel => Some("Drag a label to where it should be · drag the map to pan · Esc to stop"),
+        Tool::MoveLabel => Some("Drag a label to where it should be; drag the map to pan; Esc to stop"),
         Tool::Graphic("point") => Some("Click the map to place a point"),
         Tool::Graphic("text") => Some("Click the map to place text"),
-        Tool::Graphic("line" | "curve") => Some("Click to add vertices · double-click to finish"),
-        Tool::Graphic("polygon") => Some("Click to add vertices · double-click to close"),
+        Tool::Graphic("line" | "curve") => Some("Click to add vertices; double-click to finish"),
+        Tool::Graphic("polygon") => Some("Click to add vertices; double-click to close"),
         Tool::Graphic("freehand" | "lasso") => Some("Drag to draw"),
         Tool::Graphic("circle") => Some("Drag from the centre out"),
         Tool::Graphic(_) => Some("Drag a box"),

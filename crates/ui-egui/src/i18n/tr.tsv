@@ -449,7 +449,7 @@ Area of use: the whole world	Kullanım alanı: tüm dünya
 Area of use: within {r}° of the {lon}° meridian	Kullanım alanı: {lon}° meridyeninin {r}° yakını
 Area of use: within {r}° of {lon}°, {lat}°	Kullanım alanı: {lon}°, {lat}° noktasının {r}° yakını
 Area Unit	Alan Birimi
-Area {area}   ·   Perimeter {perimeter}	Alan {area}   ·   Çevre {perimeter}
+Area {area}, Perimeter {perimeter}	Alan {area}, Çevre {perimeter}
 Areas (name, land use, area)	Alanlar (ad, arazi kullanımı, alan)
 Argentina	Arjantin
 Arithmetic Progression	Aritmetik Dizi
@@ -823,38 +823,38 @@ Clear the selection in every layer.	Tüm katmanlardaki seçimi temizle.
 Clear the selection.	Seçimi temizle.
 Clear Visibility Range	Görünürlük Aralığını Temizle
 Clearance	Boşluk
-Click a feature, then drag its vertices · click an edge to add one	Bir detaya tıklayın, sonra köşelerini sürükleyin · köşe eklemek için bir kenara tıklayın
+Click a feature, then drag its vertices; click an edge to add one	Bir detaya tıklayın, sonra köşelerini sürükleyin; köşe eklemek için bir kenara tıklayın
 Click a point on the map	Haritada bir noktaya tıklayın
 Click a source to add it, or to open its browser connected. Right-click for favourites.	Eklemek veya tarayıcısını bağlı olarak açmak için bir kaynağa tıklayın. Sık kullanılanlar için sağ tıklayın.
 Click or drag a box to select features. Shift adds, Ctrl removes.	Detay seçmek için tıklayın veya bir kutu sürükleyin. Shift ekler, Ctrl çıkarır.
-Click or drag a box · Shift adds · Ctrl removes	Tıklayın veya kutu sürükleyin · Shift ekler · Ctrl çıkarır
+Click or drag a box; Shift adds; Ctrl removes	Tıklayın veya kutu sürükleyin; Shift ekler; Ctrl çıkarır
 Click points a smooth curve passes through; double-click to finish.	Düzgün bir eğrinin geçtiği noktalara tıklayın; bitirmek için çift tıklayın.
 Click the corners of a polygon; double-click to close it.	Bir poligonun köşelerine tıklayın; kapatmak için çift tıklayın.
-Click the corners of the area · double-click to finish	Alanın köşelerine tıklayın · bitirmek için çift tıklayın
+Click the corners of the area; double-click to finish	Alanın köşelerine tıklayın; bitirmek için çift tıklayın
 Click the frame's corners, double-click to finish, Esc to stop	Çerçevenin köşelerine tıklayın, bitirmek için çift tıklayın, durdurmak için Esc
 Click the map to add a point	Nokta eklemek için haritaya tıklayın
 Click the map to place a point	Nokta yerleştirmek için haritaya tıklayın
 Click the map to place text	Metin yerleştirmek için haritaya tıklayın
 Click the map to place text.	Metin yerleştirmek için haritaya tıklayın.
 Click the map to trace a point	Bir nokta izlemek için haritaya tıklayın
-Click the map · Esc cancels	Haritaya tıklayın · Esc iptal eder
-Click the map · Esc to stop	Haritaya tıklayın · durdurmak için Esc
+Click the map; Esc cancels	Haritaya tıklayın; Esc iptal eder
+Click the map; Esc to stop	Haritaya tıklayın; durdurmak için Esc
 Click the map: {n} of {total}	Haritaya tıklayın: {n} / {total}
 Click the observer on the map	Haritada gözlemciye tıklayın
 Click the observer, then the target	Gözlemciye, sonra hedefe tıklayın
 Click the polygon's corners	Poligonun köşelerine tıklayın
 Click the start, then the end	Başlangıca, sonra bitişe tıklayın
 Click the vertices of a line; double-click to finish.	Bir çizginin köşelerine tıklayın; bitirmek için çift tıklayın.
-Click to add points · double-click to finish · Esc to stop	Nokta eklemek için tıklayın · bitirmek için çift tıklayın · durdurmak için Esc
-Click to add vertices · double-click to close	Köşe eklemek için tıklayın · kapatmak için çift tıklayın
+Click to add points; double-click to finish; Esc to stop	Nokta eklemek için tıklayın; bitirmek için çift tıklayın; durdurmak için Esc
+Click to add vertices; double-click to close	Köşe eklemek için tıklayın; kapatmak için çift tıklayın
 Click to add vertices · double-click to close the polygon	Köşe eklemek için tıklayın · poligonu kapatmak için çift tıklayın
-Click to add vertices · double-click to finish	Köşe eklemek için tıklayın · bitirmek için çift tıklayın
+Click to add vertices; double-click to finish	Köşe eklemek için tıklayın; bitirmek için çift tıklayın
 Click to add vertices · double-click to finish the line	Köşe eklemek için tıklayın · çizgiyi bitirmek için çift tıklayın
 Click to edit the description	Açıklamayı düzenlemek için tıklayın
 Click to place a point graphic.	Nokta grafiği yerleştirmek için tıklayın.
 Click to select the node	Düğümü seçmek için tıklayın
 Click to select, double-click to add, right-click for more	Seçmek için tıklayın, eklemek için çift tıklayın, daha fazlası için sağ tıklayın
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Köşelere tıklayın · seçmek için başlangıca tıklayın veya çift tıklayın · Shift ekler · Ctrl/Cmd çıkarır · Esc iptal eder
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Köşelere tıklayın; seçmek için başlangıca tıklayın veya çift tıklayın; Shift ekler; Ctrl/Cmd çıkarır; Esc iptal eder
 Client ID	İstemci Kimliği
 Clip	Kırp
 Clip a raster to polygons or the view, or resample it.	Bir rasterı poligonlara veya görünüme kırpın ya da yeniden örnekleyin.
@@ -1306,20 +1306,20 @@ Downloading… {name}	İndiriliyor… {name}
 DRA	DRA
 Drag / middle-drag	Sürükleme / orta tuşla sürükleme
 Drag a box	Kutu sürükleyin
-Drag a box on the map · Esc cancels	Haritada bir kutu sürükleyin · Esc iptal eder
-Drag a box on the map · Esc to stop	Haritada bir kutu sürükleyin · durdurmak için Esc
+Drag a box on the map; Esc cancels	Haritada bir kutu sürükleyin; Esc iptal eder
+Drag a box on the map; Esc to stop	Haritada bir kutu sürükleyin; durdurmak için Esc
 Drag a box or click to zoom in	Yakınlaştırmak için kutu sürükleyin veya tıklayın
 Drag a box to draw an ellipse.	Elips çizmek için kutu sürükleyin.
 Drag a box to zoom into.	Yakınlaştırılacak kutuyu sürükleyin.
-Drag a label to where it should be · drag the map to pan · Esc to stop	Bir etiketi olması gereken yere sürükleyin · kaydırmak için haritayı sürükleyin · durmak için Esc
+Drag a label to where it should be; drag the map to pan; Esc to stop	Bir etiketi olması gereken yere sürükleyin; kaydırmak için haritayı sürükleyin; durmak için Esc
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	Bir etiketi olması gereken yere sürükleyin; belirtme çizgisi onu izler. Taşınmış bir etiketi geri koymak için Shift ile tıklayın.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	Haritasını kaydırmak için bir harita çerçevesini sürükleyin, yakınlaştırmak için tekerleği çevirin · durdurmak için Esc
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	Yeni bir kutu sürükleyin veya bu oturumda oluşturulmuş birine tıklayın. Diğer poligonlar Köşeleri Düzenle'yi kullanır.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	Yeni bir daire sürükleyin veya bu oturumda oluşturulmuş birine tıklayın. Diğer poligonlar Köşeleri Düzenle'yi kullanır.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	Bir dikdörtgen sürükleyin, ardından içine yerleştirilecek PNG veya JPEG resmi seçin.
 Drag a tool from the palette to start building, or add an input layer.	Oluşturmaya başlamak için paletten bir araç sürükleyin veya bir girdi katmanı ekleyin.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	Taşımak için bir köşeyi sürükleyin · köşe eklemek için bir kenara tıklayın · Delete seçili köşeyi kaldırır
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	Bir alan çizin · seçmek için bırakın · Shift ekler · Ctrl/Cmd çıkarır · Esc iptal eder
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	Taşımak için bir köşeyi sürükleyin; köşe eklemek için bir kenara tıklayın; Delete seçili köşeyi kaldırır
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	Bir alan çizin; seçmek için bırakın; Shift ekler; Ctrl/Cmd çıkarır; Esc iptal eder
 Drag from a node's right port to another node's left port to connect them.	Bağlamak için bir düğümün sağ bağlantı noktasından diğer düğümün sol bağlantı noktasına sürükleyin.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	Çizmek için merkezden kenara sürükleyin. Taşımak için içini sürükleyin; boyutlandırmak için yarıçap tutamacını sürükleyin. Ctrl/Cmd+sürükleme mevcut detayların üzerine çizer. Space veya orta tuşla sürükleme kaydırır; Space bırakıldığında bu araç kalır.
 Drag from the centre out	Merkezden dışa doğru sürükleyin
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	Çiz
 Draw a halo around label text.	Etiket metninin çevresine hale çiz.
 Draw a labelled latitude/longitude grid over the map frame.	Harita çerçevesi üzerine etiketli bir enlem/boylam ızgarası çiz.
-Draw a line across the selected feature's edge · double-click to reshape it	Seçili detayın kenarını kesen bir çizgi çizin · yeniden şekillendirmek için çift tıklayın
 Draw a line across the selected feature's edge; double-click to reshape it	Seçili detayın kenarını kesen bir çizgi çizin; yeniden şekillendirmek için çift tıklayın
-Draw a line across the selected polygons · double-click to cut them	Seçili poligonların üzerinden bir çizgi çizin · kesmek için çift tıklayın
+Draw a line across the selected feature's edge; double-click to reshape it	Seçili detayın kenarını kesen bir çizgi çizin; yeniden şekillendirmek için çift tıklayın
+Draw a line across the selected polygons; double-click to cut them	Seçili poligonların üzerinden bir çizgi çizin; kesmek için çift tıklayın
 Draw a line across the selected polygons; double-click to cut them	Seçili poligonların üzerinden bir çizgi çizin; kesmek için çift tıklayın
 Draw a model: chain tools from input layers to the results to keep	Bir model çizin: araçları girdi katmanlarından saklanacak sonuçlara zincirleyin
 Draw a model: chain tools from input layers to the results to keep.	Bir model çizin: araçları girdi katmanlarından saklanacak sonuçlara zincirleyin.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	Hemen üstündeki gruba, son öğ
 invalid child id	geçersiz alt süreç kimliği
 Invalid DXF picker request	Geçersiz DXF seçici isteği
 Invalid or reserved shortcut key.	Geçersiz veya ayrılmış kısayol tuşu.
-Invalid selection outline · draw a smaller area	Geçersiz seçim sınırı · daha küçük bir alan çizin
-Invalid selection outline · draw a smaller radius	Geçersiz seçim sınırı · daha küçük bir yarıçap çizin
+Invalid selection outline; draw a smaller area	Geçersiz seçim sınırı; daha küçük bir alan çizin
+Invalid selection outline; draw a smaller radius	Geçersiz seçim sınırı; daha küçük bir yarıçap çizin
 Invalid shortcut binding.	Geçersiz kısayol ataması.
 Invalid shortcut key.	Geçersiz kısayol tuşu.
 Invalid: {error}	Geçersiz: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	Art arda göste
 Pakistan	Pakistan
 Palestine	Filistin
 Pan	Kaydır
-Pan (Explore) · any tool	Kaydır (Keşfet) · herhangi bir araç
+Pan (Explore), any tool	Kaydır (Keşfet), herhangi bir araç
 Pan and Zoom Map	Haritayı Kaydır ve Yakınlaştır
 Pan To	Kaydır
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	Fareyle kaydırın, tekerlekle yakınlaştırın ve özniteliklerini görmek için detaylara tıklayın.
@@ -4851,7 +4851,7 @@ Topology	Topoloji
 Topology Options	Topoloji Seçenekleri
 Topology Options…	Topoloji Seçenekleri…
 Topology rules and the errors they find.	Topoloji kuralları ve buldukları hatalar.
-Total {total}   ·   Segment {segment}	Toplam {total}   ·   Bölüm {segment}
+Total {total}, Segment {segment}	Toplam {total}, Bölüm {segment}
 Touch\nInterface	Dokunmatik\nArayüz
 Trace	İzle
 Trace a point first: click the map.	Önce bir nokta izleyin: haritaya tıklayın.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	ChatGPT planı kullanılıyor
 Utilities	Yardımcı Araçlar
 UTM	UTM
 Valid combinations, one per line: a, b	Geçerli kombinasyonlar, her satıra bir tane: a, b
-Valid expression · {n} matching rows	Geçerli ifade · {n} eşleşen satır
+Valid expression, {n} matching rows	Geçerli ifade, {n} eşleşen satır
 Valid: {n} of {of} features match	Geçerli: {of} detaydan {n} tanesi eşleşiyor
 Validate	Doğrula
 Validate Model	Modeli Doğrula
@@ -5272,7 +5272,7 @@ Zoom In	Yakınlaştır
 Zoom in	Yakınlaştır
 Zoom In Here	Buraya Yakınlaştır
 Zoom in on the centre of the map.	Haritanın merkezine yakınlaştır.
-Zoom in · finish a sketch	Yakınlaştır · çizimi bitir
+Zoom in, finish a sketch	Yakınlaştır, çizimi bitir
 Zoom Out	Uzaklaştır
 Zoom out	Uzaklaştır
 Zoom out from the centre of the map.	Haritanın merkezinden uzaklaştır.

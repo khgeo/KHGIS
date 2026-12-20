@@ -449,7 +449,7 @@ Area of use: the whole world	منطقه استفاده: کل جهان
 Area of use: within {r}° of the {lon}° meridian	محدوده استفاده: در فاصله {r}° از نصف‌النهار {lon}°
 Area of use: within {r}° of {lon}°, {lat}°	محدوده استفاده: در فاصله {r}° از {lon}°، {lat}°
 Area Unit	واحد مساحت
-Area {area}   ·   Perimeter {perimeter}	مساحت {area}   ·   محیط {perimeter}
+Area {area}, Perimeter {perimeter}	مساحت {area}, محیط {perimeter}
 Areas (name, land use, area)	مساحت‌ها (نام، کاربری اراضی، مساحت)
 Argentina	آرژانتین
 Arithmetic Progression	تصاعد حسابی
@@ -823,38 +823,38 @@ Clear the selection in every layer.	انتخاب را در هر لایه پاک 
 Clear the selection.	انتخاب را پاک کنید.
 Clear Visibility Range	پاک‌کردن محدوده نمایش
 Clearance	فاصله آزاد
-Click a feature, then drag its vertices · click an edge to add one	روی یک عنصر کلیک کنید، سپس رأس‌های آن را بکشید · روی یک لبه کلیک کنید تا یک نقطه اضافه شود
+Click a feature, then drag its vertices; click an edge to add one	روی یک عنصر کلیک کنید، سپس رأس‌های آن را بکشید; روی یک لبه کلیک کنید تا یک نقطه اضافه شود
 Click a point on the map	روی یک نقطه در نقشه کلیک کنید
 Click a source to add it, or to open its browser connected. Right-click for favourites.	روی یک منبع کلیک کنید تا آن را اضافه یا مرورگر متصل به آن را باز کنید. کلیک راست برای نشانک‌ها.
 Click or drag a box to select features. Shift adds, Ctrl removes.	کلیک یا کشیدن یک جعبه برای انتخاب عناصر. Shift اضافه می‌کند و Ctrl حذف می‌کند.
-Click or drag a box · Shift adds · Ctrl removes	کلیک یا کشیدن یک جعبه · Shift اضافه می‌کند · Ctrl حذف می‌کند
+Click or drag a box; Shift adds; Ctrl removes	کلیک یا کشیدن یک جعبه; Shift اضافه می‌کند; Ctrl حذف می‌کند
 Click points a smooth curve passes through; double-click to finish.	روی نقاطی کلیک کنید که منحنی صاف از آن‌ها عبور می‌کند؛ دوبار کلیک برای پایان.
 Click the corners of a polygon; double-click to close it.	گوشه‌های چندضلعی را کلیک کنید؛ دوبار کلیک برای بستن آن.
-Click the corners of the area · double-click to finish	گوشه‌های منطقه را کلیک کنید · دوبار کلیک برای پایان
+Click the corners of the area; double-click to finish	گوشه‌های منطقه را کلیک کنید; دوبار کلیک برای پایان
 Click the frame's corners, double-click to finish, Esc to stop	گوشه‌های قاب را کلیک کنید, دوبار کلیک برای پایان, Esc برای توقف
 Click the map to add a point	روی نقشه کلیک کنید تا نقطه‌ای اضافه شود
 Click the map to place a point	روی نقشه کلیک کنید تا نقطه قرار گیرد
 Click the map to place text	روی نقشه کلیک کنید تا متن قرار گیرد
 Click the map to place text.	روی نقشه کلیک کنید تا متن قرار گیرد.
 Click the map to trace a point	روی نقشه کلیک کنید تا یک نقطه ردیابی شود
-Click the map · Esc cancels	روی نقشه کلیک کنید · Esc لغو می‌کند
-Click the map · Esc to stop	روی نقشه کلیک کنید · Esc برای توقف
+Click the map; Esc cancels	روی نقشه کلیک کنید; Esc لغو می‌کند
+Click the map; Esc to stop	روی نقشه کلیک کنید; Esc برای توقف
 Click the map: {n} of {total}	روی نقشه کلیک کنید: {n} از {total}
 Click the observer on the map	روی ناظر در نقشه کلیک کنید
 Click the observer, then the target	روی ناظر سپس روی هدف کلیک کنید
 Click the polygon's corners	گوشه‌های چندضلعی را کلیک کنید
 Click the start, then the end	روی ابتدا سپس روی انتها کلیک کنید
 Click the vertices of a line; double-click to finish.	گره‌های یک خط را کلیک کنید؛ دوبار کلیک برای پایان.
-Click to add points · double-click to finish · Esc to stop	کلیک برای افزودن نقاط · دوبار کلیک برای پایان · Esc برای توقف
-Click to add vertices · double-click to close	کلیک برای افزودن گره‌ها · دوبار کلیک برای بستن
+Click to add points; double-click to finish; Esc to stop	کلیک برای افزودن نقاط; دوبار کلیک برای پایان; Esc برای توقف
+Click to add vertices; double-click to close	کلیک برای افزودن گره‌ها; دوبار کلیک برای بستن
 Click to add vertices · double-click to close the polygon	کلیک برای افزودن گره‌ها · دوبار کلیک برای بستن چندضلعی
-Click to add vertices · double-click to finish	کلیک برای افزودن گره‌ها · دوبار کلیک برای پایان
+Click to add vertices; double-click to finish	کلیک برای افزودن گره‌ها; دوبار کلیک برای پایان
 Click to add vertices · double-click to finish the line	کلیک برای افزودن گره‌ها · دوبار کلیک برای پایان خط
 Click to edit the description	کلیک برای ویرایش توضیحات
 Click to place a point graphic.	کلیک برای قرار دادن یک گرافیک نقطه‌ای.
 Click to select the node	کلیک برای انتخاب گره
 Click to select, double-click to add, right-click for more	کلیک برای انتخاب، دوبار کلیک برای افزودن، کلیک راست برای گزینه‌های بیشتر
-Click vertices · click the start or double-click to select · Shift adds · Ctrl/Cmd removes · Esc cancels	روی رأس‌ها کلیک کنید · برای انتخاب روی نقطهٔ آغاز کلیک یا دوبار کلیک کنید · Shift اضافه می‌کند · Ctrl/Cmd حذف می‌کند · Esc لغو می‌کند
+Click vertices; click the start or double-click to select; Shift adds; Ctrl/Cmd removes; Esc cancels	روی رأس‌ها کلیک کنید; برای انتخاب روی نقطهٔ آغاز کلیک یا دوبار کلیک کنید; Shift اضافه می‌کند; Ctrl/Cmd حذف می‌کند; Esc لغو می‌کند
 Client ID	شناسه کلاینت
 Clip	برش
 Clip a raster to polygons or the view, or resample it.	برش یک رستر با چندضلعی‌ها یا نما، یا بازنمونه‌برداری آن.
@@ -1306,20 +1306,20 @@ Downloading… {name}	در حال بارگیری… {name}
 DRA	DRA
 Drag / middle-drag	کشیدن / کشیدن با دکمه میانی
 Drag a box	یک کادر بکشید
-Drag a box on the map · Esc cancels	روی نقشه یک کادر بکشید · Esc لغو می‌کند
-Drag a box on the map · Esc to stop	روی نقشه یک کادر بکشید · Esc برای توقف
+Drag a box on the map; Esc cancels	روی نقشه یک کادر بکشید; Esc لغو می‌کند
+Drag a box on the map; Esc to stop	روی نقشه یک کادر بکشید; Esc برای توقف
 Drag a box or click to zoom in	برای بزرگ‌نمایی، کادری بکشید یا کلیک کنید
 Drag a box to draw an ellipse.	برای رسم بیضی، کادری بکشید.
 Drag a box to zoom into.	برای بزرگ‌نمایی، کادری بکشید.
-Drag a label to where it should be · drag the map to pan · Esc to stop	برچسب را به جای درستش بکشید · برای جابه‌جایی نقشه آن را بکشید · Esc برای توقف
+Drag a label to where it should be; drag the map to pan; Esc to stop	برچسب را به جای درستش بکشید; برای جابه‌جایی نقشه آن را بکشید; Esc برای توقف
 Drag a label to where it should be; its callout's line follows. Shift-click a moved label to put it back.	برچسب را به جای درستش بکشید؛ خط راهنمای آن هم دنبالش می‌آید. با Shift-کلیک روی برچسب جابه‌جاشده، آن را برگردانید.
 Drag a map frame to pan its map, wheel to zoom it · Esc to stop	قاب نقشه را برای جابه‌جایی نقشه بکشید، با چرخ موس بزرگ‌نمایی کنید · برای توقف Esc
 Drag a new box or click one created in this session. Other polygons use Edit Vertices.	یک کادر جدید بکشید یا روی کادری که در این نشست ساخته شده کلیک کنید. برای چندضلعی‌های دیگر از «ویرایش رأس‌ها» استفاده کنید.
 Drag a new circle or click one created in this session. Other polygons use Edit Vertices.	یک دایره جدید بکشید یا روی دایره‌ای که در این نشست ساخته شده کلیک کنید. برای چندضلعی‌های دیگر از «ویرایش رأس‌ها» استفاده کنید.
 Drag a rectangle, then pick a PNG or JPEG image to place in it.	یک مستطیل بکشید، سپس تصویری PNG یا JPEG برای قرار دادن در آن انتخاب کنید.
 Drag a tool from the palette to start building, or add an input layer.	ابزاری را از پالت بکشید تا ساختار را شروع کنید یا یک لایه ورودی اضافه کنید.
-Drag a vertex to move it · click an edge to add one · Delete removes the chosen vertex	یک رأس را بکشید تا آن را جابه‌جا کنید · روی یک لبه کلیک کنید تا یک رأس جدید اضافه شود · حذف، رأس انتخاب‌شده را حذف می‌کند.
-Drag an area · release to select · Shift adds · Ctrl/Cmd removes · Esc cancels	ناحیه‌ای را بکشید · برای انتخاب رها کنید · Shift اضافه می‌کند · Ctrl/Cmd حذف می‌کند · Esc لغو می‌کند
+Drag a vertex to move it; click an edge to add one; Delete removes the chosen vertex	یک رأس را بکشید تا آن را جابه‌جا کنید; روی یک لبه کلیک کنید تا یک رأس جدید اضافه شود; حذف، رأس انتخاب‌شده را حذف می‌کند.
+Drag an area; release to select; Shift adds; Ctrl/Cmd removes; Esc cancels	ناحیه‌ای را بکشید; برای انتخاب رها کنید; Shift اضافه می‌کند; Ctrl/Cmd حذف می‌کند; Esc لغو می‌کند
 Drag from a node's right port to another node's left port to connect them.	از پورت راست گره به پورت چپ گره دیگر بکشید تا آن‌ها را به هم متصل کنید.
 Drag from centre to edge to draw. Drag inside to move; drag the radius handle to resize. Ctrl/Cmd+drag draws over existing features. Space or middle-drag pans; releasing Space keeps this tool.	برای رسم، از مرکز تا لبه بکشید. برای جابه‌جایی درون آن بکشید؛ برای تغییر اندازه دستگیره شعاع را بکشید. Ctrl/Cmd+کشیدن روی عناصر موجود رسم می‌کند. Space یا کشیدن با دکمه وسط جابه‌جا می‌کند؛ رهاکردن Space این ابزار را نگه می‌دارد.
 Drag from the centre out	از مرکز به بیرون بکشید
@@ -1342,9 +1342,9 @@ Drape the map over the heights of the active raster layer (a DEM, in metres), an
 Draw	ترسیم
 Draw a halo around label text.	هاله‌ای اطراف متن برچسب بکشید.
 Draw a labelled latitude/longitude grid over the map frame.	یک شبکه عرض/طول جغرافیایی برچسب‌دار روی قاب نقشه بکشید.
-Draw a line across the selected feature's edge · double-click to reshape it	خطی از روی لبه عنصر انتخاب‌شده بکشید · برای تغییر شکل دوبار کلیک کنید
+Draw a line across the selected feature's edge; double-click to reshape it	خطی از روی لبه عنصر انتخاب‌شده بکشید; برای تغییر شکل دوبار کلیک کنید
 Draw a line across the selected feature's edge; double-click to reshape it	خطی از روی لبه عنصر انتخاب‌شده بکشید؛ برای تغییر شکل آن دوبار کلیک کنید
-Draw a line across the selected polygons · double-click to cut them	خطی از روی چندضلعی‌های انتخاب‌شده بکشید · برای برش آن‌ها دوبار کلیک کنید
+Draw a line across the selected polygons; double-click to cut them	خطی از روی چندضلعی‌های انتخاب‌شده بکشید; برای برش آن‌ها دوبار کلیک کنید
 Draw a line across the selected polygons; double-click to cut them	خطی از روی چندضلعی‌های انتخاب‌شده بکشید؛ برای برش آن‌ها دوبار کلیک کنید
 Draw a model: chain tools from input layers to the results to keep	یک مدل بکشید: ابزارها را از لایه‌های ورودی به نتایجی که باید نگه دارید زنجیره‌وار کنید.
 Draw a model: chain tools from input layers to the results to keep.	یک مدل بکشید: ابزارها را از لایه‌های ورودی به نتایجی که باید نگه دارید زنجیره‌وار کنید.
@@ -2172,8 +2172,8 @@ Into the group just above it, as its last item	به داخل گروه درست �
 invalid child id	شناسه فرزند نامعتبر
 Invalid DXF picker request	درخواست نامعتبر انتخاب‌گر DXF
 Invalid or reserved shortcut key.	کلید میان‌بر نامعتبر یا رزروشده است.
-Invalid selection outline · draw a smaller area	مرز انتخاب نامعتبر است · ناحیهٔ کوچک‌تری رسم کنید
-Invalid selection outline · draw a smaller radius	مرز انتخاب نامعتبر است · شعاع کوچک‌تری رسم کنید
+Invalid selection outline; draw a smaller area	مرز انتخاب نامعتبر است; ناحیهٔ کوچک‌تری رسم کنید
+Invalid selection outline; draw a smaller radius	مرز انتخاب نامعتبر است; شعاع کوچک‌تری رسم کنید
 Invalid shortcut binding.	پیوند میان‌بر نامعتبر است.
 Invalid shortcut key.	کلید میان‌بر نامعتبر است.
 Invalid: {error}	نامعتبر: {error}
@@ -3143,7 +3143,7 @@ Pages of maps, text, images and videos, shown one after another.	صفحه‌ها
 Pakistan	پاکستان
 Palestine	فلسطین
 Pan	جابه‌جایی
-Pan (Explore) · any tool	جابه‌جایی (کاوش) · هر ابزار
+Pan (Explore), any tool	جابه‌جایی (کاوش), هر ابزار
 Pan and Zoom Map	جابه‌جایی و بزرگ‌نمایی نقشه
 Pan To	جابه‌جایی به
 Pan with the mouse, zoom with the wheel and click features to see their attributes.	با موس جابه‌جا شوید، با چرخ بزرگ‌نمایی کنید و برای دیدن ویژگی ها، روی عناصر کلیک کنید.
@@ -4851,7 +4851,7 @@ Topology	توپولوژی
 Topology Options	گزینه‌های توپولوژی
 Topology Options…	گزینه‌های توپولوژی…
 Topology rules and the errors they find.	قوانین توپولوژی و خطاهایی که پیدا می‌کنند.
-Total {total}   ·   Segment {segment}	مجموع {total}   ·   قطعه {segment}
+Total {total}, Segment {segment}	مجموع {total}, قطعه {segment}
 Touch\nInterface	رابط\nلمسی
 Trace	ردگیری
 Trace a point first: click the map.	اول نقطه‌ای را ردگیری کنید: روی نقشه کلیک کنید.
@@ -5028,7 +5028,7 @@ Using ChatGPT plan	در حال استفاده از طرح ChatGPT
 Utilities	ابزارهای کمکی
 UTM	UTM
 Valid combinations, one per line: a, b	ترکیب‌های معتبر، هر خط یکی: a، b
-Valid expression · {n} matching rows	عبارت معتبر · {n} ردیف منطبق
+Valid expression, {n} matching rows	عبارت معتبر, {n} ردیف منطبق
 Valid: {n} of {of} features match	معتبر: {n} از {of} عنصر مطابقت دارند
 Validate	اعتبارسنجی
 Validate Model	اعتبارسنجی مدل
@@ -5272,7 +5272,7 @@ Zoom In	بزرگ‌نمایی
 Zoom in	بزرگ‌نمایی
 Zoom In Here	بزرگ‌نمایی از این‌جا
 Zoom in on the centre of the map.	بزرگ‌نمایی روی مرکز نقشه.
-Zoom in · finish a sketch	بزرگ‌نمایی · پایان یک طرح دستی
+Zoom in, finish a sketch	بزرگ‌نمایی, پایان یک طرح دستی
 Zoom Out	کوچک‌نمایی
 Zoom out	کوچک‌نمایی
 Zoom out from the centre of the map.	کوچک‌نمایی از مرکز نقشه.
