@@ -614,7 +614,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         let mut by_other_name = false;
         // The row right-clicked, or whose menu is open.
         let mut menu_row: Option<rowmenu::RowAt> = None;
-        formula_bar(&mut app.table, ui, &t, ds, mark, &mut commits);
+        formula_bar(&mut app.table.bar, ui, &t, ds, mark, &mut commits);
         egui::ScrollArea::horizontal().show(ui, |ui| {
             // The table's width on screen.
             let view = ui.clip_rect().x_range();
@@ -1072,7 +1072,7 @@ fn grid_lines(ui: &Ui, t: &Tokens) {
 /// As a spreadsheet's formula bar: the current cell's field and row, and its value to read in
 /// full and edit (Enter keeps it, Escape leaves it as it was).
 fn formula_bar(
-    st: &mut TableState,
+    bar_state: &mut Option<(u64, usize, String, String)>,
     ui: &mut Ui,
     t: &Tokens,
     ds: &rustgis_engine::data::Dataset,
@@ -1096,7 +1096,7 @@ fn formula_bar(
     let id = egui::Id::unique("table_formula_bar");
     let typing = ui.memory(|m| m.has_focus(id));
     if !typing {
-        st.bar = fid.map(|f| (f, col, value.clone(), value.clone()));
+        *bar_state = fid.map(|f| (f, col, value.clone(), value.clone()));
     }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
     ui.painter().rect_filled(r, 0.0, t.pane);
@@ -1113,7 +1113,7 @@ fn formula_bar(
         t.text,
     );
     bar.label(egui::RichText::new("fx").italics().color(t.text_dim));
-    let Some((bfid, bcol, text, was)) = st.bar.as_mut() else {
+    let Some((bfid, bcol, text, was)) = bar_state.as_mut() else {
         bar.add_enabled(false, egui::TextEdit::singleline(&mut String::new()).hint_text(tl!("Click a cell")).desired_width(f32::INFINITY));
         return;
     };
