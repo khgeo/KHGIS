@@ -358,7 +358,7 @@ fn imperial_measurements_preserve_small_positive_distances_and_areas() {
             let readout = text.iter().find(|s| s.starts_with(prefix)).unwrap_or_else(|| panic!("{text:?}"));
             let mut words = readout.split_whitespace();
             let value: f64 = words.nth(1).unwrap().parse().unwrap();
-            assert_eq!(words.next(), Some(unit), "{readout}");
+            assert_eq!(words.next().map(|w| w.trim_end_matches(',')), Some(unit), "{readout}");
             assert!(value > 0.0, "positive measurement rounded to zero: {readout}");
         }
     }
@@ -413,5 +413,5 @@ fn moon_measure_readout_uses_its_sphere_instead_of_wgs84() {
     let expected = rustgis_engine::geom::format_distance(expected);
     let text = painted_text(&h);
     let readout = text.iter().find(|s| s.starts_with("Total ")).unwrap_or_else(|| panic!("{text:?}"));
-    assert!(readout.starts_with(&format!("Total {expected}   ")), "{readout}; expected {expected}");
+    assert!(readout.starts_with(&format!("Total {expected},")), "{readout}; expected {expected}");
 }
