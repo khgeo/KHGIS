@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Klikləyin və ya çərçivə 
 Click points a smooth curve passes through; double-click to finish.	Hamar əyrinin keçdiyi nöqtələrə klikləyin; bitirmək üçün iki dəfə klikləyin.
 Click the corners of a polygon; double-click to close it.	Poliqonun künclərinə klikləyin; qapamaq üçün iki dəfə klikləyin.
 Click the corners of the area · double-click to finish	Ərazinin künclərinə klikləyin · bitirmək üçün iki dəfə klikləyin
-Click the frame's corners · double-click to finish · Esc to stop	Çərçivənin künclərinə klikləyin · bitirmək üçün iki dəfə klikləyin · dayandırmaq üçün Esc
+Click the frame's corners, double-click to finish, Esc to stop	Çərçivənin künclərinə klikləyin, bitirmək üçün iki dəfə klikləyin, dayandırmaq üçün Esc
 Click the map to add a point	Nöqtə əlavə etmək üçün xəritəyə klikləyin
 Click the map to place a point	Nöqtə yerləşdirmək üçün xəritəyə klikləyin
 Click the map to place text	Mətn yerləşdirmək üçün xəritəyə klikləyin
@@ -1326,7 +1326,7 @@ Drag from the centre out	Mərkəzdən kənara çəkin
 Drag from the centre to draw a circle.	Dairə çəkmək üçün mərkəzdən çəkin.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Xəritə çərçivələrini köçürmək əvəzinə, onların xəritələrini sürüşdürmək üçün içəridə dartın və miqyası dəyişmək üçün çarxı fırladın.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Xəritə çərçivələrini köçürmək əvəzinə, onların xəritələrini sürüşdürmək üçün içəridə dartın və miqyası dəyişmək üçün çarxı fırladın. Esc dayandırır.
-Drag the frame's outline · Esc to stop	Çərçivənin konturunu çəkin · dayandırmaq üçün Esc
+Drag the frame's outline, Esc to stop	Çərçivənin konturunu çəkin, dayandırmaq üçün Esc
 drag the picture's rectangle on the map first	əvvəlcə xəritədə şəklin düzbucaqlısını çəkin
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Köçürmək üçün seçilmiş obyektlərin təpələrini dartın, təpə əlavə etmək üçün kənara klikləyin, silmək üçün Delete basın.
 Drag to an input to connect	Birləşdirmək üçün girişə sürükləyin

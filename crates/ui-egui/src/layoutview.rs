@@ -127,6 +127,9 @@ fn redraw_due(w: PageWait, landed: (u64, u64), now: f64, legends_pending: impl F
     w.landed != landed && if w.frames { now - w.drawn >= FRAMES_REDRAW_S } else { !legends_pending() }
 }
 
+/// How long the page's zoom rests before the page is drawn again at its new size (seconds).
+const PAGE_ZOOM_SETTLE: f64 = 0.22;
+
 #[derive(Default)]
 pub struct LayoutView {
     texture: Option<egui::TextureHandle>,
@@ -208,6 +211,9 @@ pub struct LayoutView {
     /// removed), the frame, the factor on its scale, the page point (mm) kept under the pointer,
     /// and when the wheel last turned (seconds).
     frame_zoom: Option<(String, u32, f64, (f64, f64), f64)>,
+    /// When the wheel or a pinch last zoomed the page (seconds): until it rests, the page drawn
+    /// before is shown scaled, and drawn again sharp only then, so the zoom follows the fingers.
+    pub(crate) zoomed_at: f64,
     /// Where the primary button last went down: egui forgets it on release, and a click is
     /// judged by where it started.
     pressed: Option<Pos2>,
@@ -525,7 +531,15 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let due = app.layout.page_wait.is_some_and(|w| {
         redraw_due(w, landed, now, || rustgis_engine::render::layout::legends_pending(&layout, &app.session.project.maps))
     });
-    if (app.layout.key != Some(key) || due) && size[0] > 2 && size[1] > 2 {
+    // Zooming: the page as last drawn is scaled to the new size at once; drawn again at the new
+    // size once the zoom rests.
+    let zooming = now - app.layout.zoomed_at < PAGE_ZOOM_SETTLE
+        && app.layout.texture.is_some()
+        && app.layout.key.is_some_and(|k| (k.0, k.1, k.4, k.5) == (key.0, key.1, key.4, key.5));
+    if zooming && app.layout.key != Some(key) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(PAGE_ZOOM_SETTLE));
+    }
+    if (app.layout.key != Some(key) || due) && !zooming && size[0] > 2 && size[1] > 2 {
         let info = page_info(app, li);
         let (drawn, said) = rustgis_engine::render::shadows_said(|| {
             rustgis_engine::render::layout::render_pending(&layout, &mut app.session.project.maps, dpi, &info)
@@ -781,17 +795,17 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     };
     // Status: page size, zoom and hint.
     let hint = match app.layout.tool {
-        Some("polygon") => tl!("Click the frame's corners · double-click to finish · Esc to stop").to_string(),
-        Some(_) => tl!("Drag the frame's outline · Esc to stop").to_string(),
+        Some("polygon") => tl!("Click the frame's corners, double-click to finish, Esc to stop").to_string(),
+        Some(_) => tl!("Drag the frame's outline, Esc to stop").to_string(),
         None if app.layout.navigate => {
-            tl!("Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc to stop").to_string()
+            tl!("Drag a map frame to pan its map, wheel to zoom it; other items stay put, Esc to stop").to_string()
         }
         None if app.layout.selected.is_some_and(|id| locked(&layout, id)) => {
             tl!("Locked: unlock it in the Format pane to move or change it").to_string()
         }
         // On a phone: the page's size and zoom, and what a finger does.
         None if app.touch.is_some() => crate::i18n::fmt(
-            "{w} × {h} mm · {zoom}% · drag an item to move it, pinch to zoom; the Labs' Layout Properties change it",
+            "{w} × {h} mm, {zoom}%, drag an item to move it, pinch to zoom; the Labs' Layout Properties change it",
             &[
                 ("w", &format!("{:.0}", layout.width)),
                 ("h", &format!("{:.0}", layout.height)),
@@ -799,7 +813,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
             ],
         ),
         None => crate::i18n::fmt(
-            "{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom",
+            "{w} × {h} mm, {zoom}%, drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom",
             &[
                 ("w", &format!("{:.0}", layout.width)),
                 ("h", &format!("{:.0}", layout.height)),

@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	დააწკაპუნე
 Click points a smooth curve passes through; double-click to finish.	დააწკაპუნეთ წერტილებზე, რომლებზეც გლუვი მრუდი გაივლის; დასასრულებლად ორჯერ დააწკაპუნეთ.
 Click the corners of a polygon; double-click to close it.	დააწკაპუნეთ პოლიგონის კუთხეებზე; დასახურად ორჯერ დააწკაპუნეთ.
 Click the corners of the area · double-click to finish	დააწკაპუნეთ არეალის კუთხეებზე · დასასრულებლად ორჯერ დააწკაპუნეთ
-Click the frame's corners · double-click to finish · Esc to stop	დააწკაპუნეთ ჩარჩოს კუთხეებზე · დასასრულებლად ორჯერ დააწკაპუნეთ · შესაჩერებლად Esc
+Click the frame's corners, double-click to finish, Esc to stop	დააწკაპუნეთ ჩარჩოს კუთხეებზე, დასასრულებლად ორჯერ დააწკაპუნეთ, შესაჩერებლად Esc
 Click the map to add a point	დააწკაპუნეთ რუკაზე წერტილის დასამატებლად
 Click the map to place a point	დააწკაპუნეთ რუკაზე წერტილის დასასმელად
 Click the map to place text	დააწკაპუნეთ რუკაზე ტექსტის განსათავსებლად
@@ -1326,7 +1326,7 @@ Drag from the centre out	გადაათრიეთ ცენტრიდა
 Drag from the centre to draw a circle.	გადაათრიეთ ცენტრიდან წრის დასახატად.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	რუკის ჩარჩოებში გადათრევით მათი რუკების გადაწევა და ბორბლით მასშტაბირება, ჩარჩოების გადაადგილების ნაცვლად.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	რუკის ჩარჩოებში გადათრევით მათი რუკების გადაწევა და ბორბლით მასშტაბირება, ჩარჩოების გადაადგილების ნაცვლად. Esc აჩერებს.
-Drag the frame's outline · Esc to stop	გადაათრიეთ ჩარჩოს კონტური · შესაჩერებლად Esc
+Drag the frame's outline, Esc to stop	გადაათრიეთ ჩარჩოს კონტური, შესაჩერებლად Esc
 drag the picture's rectangle on the map first	ჯერ გაავლეთ სურათის მართკუთხედი რუკაზე
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	გადაათრიეთ მონიშნული ობიექტების წვეროები მათ გადასაადგილებლად, დააწკაპუნეთ წიბოზე წვეროს დასამატებლად, Delete წვეროს ამოსაშლელად.
 Drag to an input to connect	დასაკავშირებლად გადაიტანეთ შესავალზე

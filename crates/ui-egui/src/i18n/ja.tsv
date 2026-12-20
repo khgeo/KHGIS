@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	クリックまたはボック
 Click points a smooth curve passes through; double-click to finish.	滑らかな曲線が通るポイントをクリックし、ダブルクリックで終了します。
 Click the corners of a polygon; double-click to close it.	ポリゴンの角をクリックし、ダブルクリックで閉じます。
 Click the corners of the area · double-click to finish	領域の角をクリック · ダブルクリックで終了
-Click the frame's corners · double-click to finish · Esc to stop	フレームの角をクリック · ダブルクリックで終了 · Esc で停止
+Click the frame's corners, double-click to finish, Esc to stop	フレームの角をクリック, ダブルクリックで終了, Esc で停止
 Click the map to add a point	マップをクリックしてポイントを追加
 Click the map to place a point	マップをクリックしてポイントを配置
 Click the map to place text	マップをクリックしてテキストを配置
@@ -1326,7 +1326,7 @@ Drag from the centre out	中心から外側へドラッグ
 Drag from the centre to draw a circle.	中心からドラッグして円を描画します。
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	マップ フレームを移動する代わりに、フレーム内をドラッグしてマップを画面移動し、ホイールを回してズームします。
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	マップ フレームを移動する代わりに、フレーム内をドラッグしてマップを画面移動し、ホイールを回してズームします。Esc で停止します。
-Drag the frame's outline · Esc to stop	フレームの輪郭をドラッグ · Esc で停止
+Drag the frame's outline, Esc to stop	フレームの輪郭をドラッグ, Esc で停止
 drag the picture's rectangle on the map first	先にマップ上で画像の四角形をドラッグしてください
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	選択したフィーチャの頂点をドラッグして移動し、エッジをクリックして頂点を追加し、Delete で頂点を削除します。
 Drag to an input to connect	入力にドラッグして接続

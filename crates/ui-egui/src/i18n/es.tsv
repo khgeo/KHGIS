@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Haga clic o arrastre un rectá
 Click points a smooth curve passes through; double-click to finish.	Haga clic en los puntos por los que pasa una curva suave; doble clic para terminar.
 Click the corners of a polygon; double-click to close it.	Haga clic en las esquinas de un polígono; doble clic para cerrarlo.
 Click the corners of the area · double-click to finish	Haga clic en las esquinas del área · doble clic para terminar
-Click the frame's corners · double-click to finish · Esc to stop	Haga clic en las esquinas del marco · doble clic para terminar · Esc para detener
+Click the frame's corners, double-click to finish, Esc to stop	Haga clic en las esquinas del marco, doble clic para terminar, Esc para detener
 Click the map to add a point	Haga clic en el mapa para añadir un punto
 Click the map to place a point	Haga clic en el mapa para colocar un punto
 Click the map to place text	Haga clic en el mapa para colocar texto
@@ -1326,7 +1326,7 @@ Drag from the centre out	Arrastre desde el centro hacia fuera
 Drag from the centre to draw a circle.	Arrastre desde el centro para dibujar un círculo.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Arrastrar dentro de los marcos de mapa para desplazar sus mapas y girar la rueda para hacer zoom, en lugar de mover los marcos.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Arrastrar dentro de los marcos de mapa para desplazar sus mapas y girar la rueda para hacer zoom, en lugar de mover los marcos. Esc termina.
-Drag the frame's outline · Esc to stop	Arrastre el contorno del marco · Esc para detener
+Drag the frame's outline, Esc to stop	Arrastre el contorno del marco, Esc para detener
 drag the picture's rectangle on the map first	arrastre primero el rectángulo de la imagen en el mapa
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Arrastrar los vértices de las entidades seleccionadas para moverlos, hacer clic en un borde para añadir uno, Supr para quitar uno.
 Drag to an input to connect	Arrastre a una entrada para conectar

@@ -861,7 +861,7 @@ Click or drag a box · Shift adds · Ctrl removes	单击或拖动矩形框 · Sh
 Click points a smooth curve passes through; double-click to finish.	单击平滑曲线经过的点；双击完成。
 Click the corners of a polygon; double-click to close it.	单击多边形的角点；双击闭合。
 Click the corners of the area · double-click to finish	单击区域的各个角点 · 双击完成
-Click the frame's corners · double-click to finish · Esc to stop	单击图框的角点 · 双击完成 · Esc 停止
+Click the frame's corners, double-click to finish, Esc to stop	单击图框的角点, 双击完成, Esc 停止
 Click the map to add a point	单击地图添加点
 Click the map to place a point	单击地图放置点
 Click the map to place text	单击地图放置文本
@@ -1365,7 +1365,7 @@ Drag from the centre out	从中心向外拖动
 Drag from the centre to draw a circle.	从中心拖动绘制圆。
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	在地图框内拖动以平移其地图，滚动滚轮以缩放地图，而不是移动地图框。
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	在地图框内拖动以平移其地图，滚动滚轮以缩放地图，而不是移动地图框。按 Esc 停止。
-Drag the frame's outline · Esc to stop	拖动图框轮廓 · Esc 停止
+Drag the frame's outline, Esc to stop	拖动图框轮廓, Esc 停止
 drag the picture's rectangle on the map first	请先在地图上拖出图片的矩形
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	拖动所选要素的折点以移动它们，单击边可添加折点，按 Delete 删除折点。
 Drag to an input to connect	拖到输入端以连接

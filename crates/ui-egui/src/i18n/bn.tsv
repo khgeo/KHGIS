@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	ক্লিক করুন �
 Click points a smooth curve passes through; double-click to finish.	মসৃণ curve যে বিন্দুগুলোর মধ্য দিয়ে যাবে সেগুলোতে ক্লিক করুন; শেষ করতে ডাবল-ক্লিক করুন।
 Click the corners of a polygon; double-click to close it.	একটি polygon-এর কোণগুলোতে ক্লিক করুন; বন্ধ করতে ডাবল-ক্লিক করুন।
 Click the corners of the area · double-click to finish	এলাকার কোণগুলোতে ক্লিক করুন · শেষ করতে ডাবল-ক্লিক করুন
-Click the frame's corners · double-click to finish · Esc to stop	frame-এর কোণগুলোতে ক্লিক করুন · শেষ করতে ডাবল-ক্লিক করুন · থামতে Esc
+Click the frame's corners, double-click to finish, Esc to stop	frame-এর কোণগুলোতে ক্লিক করুন, শেষ করতে ডাবল-ক্লিক করুন, থামতে Esc
 Click the map to add a point	একটি বিন্দু যোগ করতে মানচিত্রে ক্লিক করুন
 Click the map to place a point	একটি বিন্দু বসাতে মানচিত্রে ক্লিক করুন
 Click the map to place text	টেক্সট বসাতে মানচিত্রে ক্লিক করুন
@@ -1326,7 +1326,7 @@ Drag from the centre out	কেন্দ্র থেকে বাইরের �
 Drag from the centre to draw a circle.	বৃত্ত আঁকতে কেন্দ্র থেকে টানুন।
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	frame সরানোর বদলে তার ভেতরে টেনে মানচিত্র pan করুন এবং wheel ঘুরিয়ে zoom করুন।
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	frame সরানোর বদলে তার ভেতরে টেনে মানচিত্র pan করুন এবং wheel ঘুরিয়ে zoom করুন। Esc থামায়।
-Drag the frame's outline · Esc to stop	frame-এর সীমানা টানুন · থামতে Esc
+Drag the frame's outline, Esc to stop	frame-এর সীমানা টানুন, থামতে Esc
 drag the picture's rectangle on the map first	আগে মানচিত্রে ছবির আয়তক্ষেত্রটি টেনে আঁকুন
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	নির্বাচিত feature সরাতে তাদের vertex টানুন, vertex যোগ করতে edge-এ ক্লিক করুন, সরাতে Delete চাপুন।
 Drag to an input to connect	সংযোগ করতে একটি input-এ টেনে আনুন

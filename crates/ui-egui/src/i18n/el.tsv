@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Κάντε κλικ ή σύρ�
 Click points a smooth curve passes through; double-click to finish.	Κάντε κλικ στα σημεία από τα οποία περνά μια ομαλή καμπύλη. Διπλό κλικ για ολοκλήρωση.
 Click the corners of a polygon; double-click to close it.	Κάντε κλικ στις γωνίες ενός πολυγώνου. Διπλό κλικ για κλείσιμο.
 Click the corners of the area · double-click to finish	Κάντε κλικ στις γωνίες της περιοχής · διπλό κλικ για ολοκλήρωση
-Click the frame's corners · double-click to finish · Esc to stop	Κάντε κλικ στις γωνίες του πλαισίου · διπλό κλικ για ολοκλήρωση · Esc για διακοπή
+Click the frame's corners, double-click to finish, Esc to stop	Κάντε κλικ στις γωνίες του πλαισίου, διπλό κλικ για ολοκλήρωση, Esc για διακοπή
 Click the map to add a point	Κάντε κλικ στον χάρτη για να προσθέσετε ένα σημείο
 Click the map to place a point	Κάντε κλικ στον χάρτη για να τοποθετήσετε ένα σημείο
 Click the map to place text	Κάντε κλικ στον χάρτη για να τοποθετήσετε κείμενο
@@ -1326,7 +1326,7 @@ Drag from the centre out	Σύρετε από το κέντρο προς τα έ�
 Drag from the centre to draw a circle.	Σύρετε από το κέντρο για να σχεδιάσετε κύκλο.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Σύρετε μέσα στα πλαίσια χαρτών για να μετακινήσετε τους χάρτες τους και γυρίστε τη ροδέλα για ζουμ, αντί να μετακινείτε τα πλαίσια.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Σύρετε μέσα στα πλαίσια χαρτών για να μετακινήσετε τους χάρτες τους και γυρίστε τη ροδέλα για ζουμ, αντί να μετακινείτε τα πλαίσια. Το Esc τερματίζει.
-Drag the frame's outline · Esc to stop	Σύρετε το περίγραμμα του πλαισίου · Esc για διακοπή
+Drag the frame's outline, Esc to stop	Σύρετε το περίγραμμα του πλαισίου, Esc για διακοπή
 drag the picture's rectangle on the map first	σύρετε πρώτα το ορθογώνιο της εικόνας στον χάρτη
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Σύρετε τις κορυφές των επιλεγμένων οντοτήτων για να τις μετακινήσετε, κάντε κλικ σε μια ακμή για να προσθέσετε μία, Delete για να διαγράψετε μία.
 Drag to an input to connect	Σύρετε σε μια είσοδο για σύνδεση

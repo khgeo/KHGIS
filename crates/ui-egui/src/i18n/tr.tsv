@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Tıklayın veya kutu sürükle
 Click points a smooth curve passes through; double-click to finish.	Düzgün bir eğrinin geçtiği noktalara tıklayın; bitirmek için çift tıklayın.
 Click the corners of a polygon; double-click to close it.	Bir poligonun köşelerine tıklayın; kapatmak için çift tıklayın.
 Click the corners of the area · double-click to finish	Alanın köşelerine tıklayın · bitirmek için çift tıklayın
-Click the frame's corners · double-click to finish · Esc to stop	Çerçevenin köşelerine tıklayın · bitirmek için çift tıklayın · durdurmak için Esc
+Click the frame's corners, double-click to finish, Esc to stop	Çerçevenin köşelerine tıklayın, bitirmek için çift tıklayın, durdurmak için Esc
 Click the map to add a point	Nokta eklemek için haritaya tıklayın
 Click the map to place a point	Nokta yerleştirmek için haritaya tıklayın
 Click the map to place text	Metin yerleştirmek için haritaya tıklayın
@@ -1326,7 +1326,7 @@ Drag from the centre out	Merkezden dışa doğru sürükleyin
 Drag from the centre to draw a circle.	Daire çizmek için merkezden sürükleyin.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Harita çerçevelerini taşımak yerine, haritalarını kaydırmak için içlerinde sürükleyin ve yakınlaştırmak için tekerleği çevirin.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Harita çerçevelerini taşımak yerine, haritalarını kaydırmak için içlerinde sürükleyin ve yakınlaştırmak için tekerleği çevirin. Esc durdurur.
-Drag the frame's outline · Esc to stop	Çerçevenin dış çizgisini sürükleyin · durdurmak için Esc
+Drag the frame's outline, Esc to stop	Çerçevenin dış çizgisini sürükleyin, durdurmak için Esc
 drag the picture's rectangle on the map first	önce haritada resmin dikdörtgenini sürükleyin
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Taşımak için seçili detayların köşelerini sürükleyin, köşe eklemek için bir kenara tıklayın, kaldırmak için Delete'e basın.
 Drag to an input to connect	Bağlamak için bir girdiye sürükleyin

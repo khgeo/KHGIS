@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Щёлкните или рас
 Click points a smooth curve passes through; double-click to finish.	Щёлкайте точки, через которые проходит гладкая кривая; двойной щелчок для завершения.
 Click the corners of a polygon; double-click to close it.	Щёлкайте по углам полигона; двойной щелчок замыкает его.
 Click the corners of the area · double-click to finish	Щёлкайте по углам области · двойной щелчок для завершения
-Click the frame's corners · double-click to finish · Esc to stop	Щёлкайте по углам фрейма · двойной щелчок для завершения · Esc для остановки
+Click the frame's corners, double-click to finish, Esc to stop	Щёлкайте по углам фрейма, двойной щелчок для завершения, Esc для остановки
 Click the map to add a point	Щёлкните по карте, чтобы добавить точку
 Click the map to place a point	Щёлкните по карте, чтобы поставить точку
 Click the map to place text	Щёлкните по карте, чтобы разместить текст
@@ -1326,7 +1326,7 @@ Drag from the centre out	Тяните от центра наружу
 Drag from the centre to draw a circle.	Тяните от центра, чтобы нарисовать круг.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Перетаскивайте внутри фреймов карт, чтобы панорамировать их карты, и вращайте колесо, чтобы масштабировать их, а не перемещать сами фреймы.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Перетаскивайте внутри фреймов карт, чтобы панорамировать их карты, и вращайте колесо, чтобы масштабировать их, а не перемещать сами фреймы. Esc завершает режим.
-Drag the frame's outline · Esc to stop	Обведите контур фрейма · Esc для остановки
+Drag the frame's outline, Esc to stop	Обведите контур фрейма, Esc для остановки
 drag the picture's rectangle on the map first	сначала растяните прямоугольник изображения на карте
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Перетаскивайте вершины выбранных объектов, чтобы переместить их, щёлкните ребро, чтобы добавить вершину, нажмите Delete, чтобы удалить вершину.
 Drag to an input to connect	Перетащите на вход, чтобы соединить

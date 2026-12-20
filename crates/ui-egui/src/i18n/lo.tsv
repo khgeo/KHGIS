@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	ກົດ ຫຼື ລາກ�
 Click points a smooth curve passes through; double-click to finish.	ກົດເລືອກຈຸດທີ່ຕ້ອງການໃຫ້ເສັ້ນໂຄ້ງຜ່ານ; ກົດສອງຄັ້ງເພື່ອສຳເລັດ.
 Click the corners of a polygon; double-click to close it.	ກົດຕາມແຈຂອງຮູບຫຼາຍແຈ; ກົດສອງຄັ້ງເພື່ອປິດຮູບ.
 Click the corners of the area · double-click to finish	ກົດຕາມແຈຂອງພື້ນທີ່ · ກົດສອງຄັ້ງເພື່ອສຳເລັດ
-Click the frame's corners · double-click to finish · Esc to stop	ກົດຕາມແຈຂອງກອບ · ກົດສອງຄັ້ງເພື່ອສຳເລັດ · Esc ເພື່ອຢຸດ
+Click the frame's corners, double-click to finish, Esc to stop	ກົດຕາມແຈຂອງກອບ, ກົດສອງຄັ້ງເພື່ອສຳເລັດ, Esc ເພື່ອຢຸດ
 Click the map to add a point	ກົດໃສ່ແຜນທີ່ເພື່ອເພີ່ມຈຸດ
 Click the map to place a point	ກົດໃສ່ແຜນທີ່ເພື່ອວາງຈຸດ
 Click the map to place text	ກົດໃສ່ແຜນທີ່ເພື່ອວາງຂໍ້ຄວາມ
@@ -1326,7 +1326,7 @@ Drag from the centre out	ລາກອອກຈາກໃຈກາງ
 Drag from the centre to draw a circle.	ລາກອອກຈາກໃຈກາງເພື່ອແຕ້ມຮູບວົງມົນ.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	ລາກພາຍໃນກອບແຜນທີ່ເພື່ອຍ້າຍແຜນທີ່ ແລະ ໝູນລໍ້ເມົາສ໌ເພື່ອຊູມ, ແທນທີ່ຈະເປັນການຍ້າຍຕຳແໜ່ງກອບ.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	ລາກພາຍໃນກອບແຜນທີ່ເພື່ອຍ້າຍແຜນທີ່ ແລະ ໝູນລໍ້ເມົາສ໌ເພື່ອຊູມ, ແທນທີ່ຈະເປັນການຍ້າຍຕຳແໜ່ງກອບ. Esc ເພື່ອຢຸດ.
-Drag the frame's outline · Esc to stop	ລາກຂອບຂອງກອບ · Esc ເພື່ອຢຸດ
+Drag the frame's outline, Esc to stop	ລາກຂອບຂອງກອບ, Esc ເພື່ອຢຸດ
 drag the picture's rectangle on the map first	ລາກກອບສີ່ແຈສາກຂອງຮູບໃສ່ເທິງແຜນທີ່ກ່ອນ
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	ລາກຈຸດຈອດຂອງຟີເຈີທີ່ເລືອກເພື່ອຍ້າຍ, ກົດໃສ່ເສັ້ນຂອບເພື່ອເພີ່ມຈຸດ, Delete ເພື່ອລຶບຈຸດອອກ.
 Drag to an input to connect	ລາກໄປຫາຊ່ອງຂໍ້ມູນເຂົ້າເພື່ອເຊື່ອມຕໍ່

@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Klik of sleep een kader · Shi
 Click points a smooth curve passes through; double-click to finish.	Klik op punten waar een vloeiende curve doorheen loopt; dubbelklik om te voltooien.
 Click the corners of a polygon; double-click to close it.	Klik op de hoeken van een polygoon; dubbelklik om te sluiten.
 Click the corners of the area · double-click to finish	Klik op de hoeken van het gebied · dubbelklik om te voltooien
-Click the frame's corners · double-click to finish · Esc to stop	Klik op de hoeken van het kader · dubbelklik om te voltooien · Esc om te stoppen
+Click the frame's corners, double-click to finish, Esc to stop	Klik op de hoeken van het kader, dubbelklik om te voltooien, Esc om te stoppen
 Click the map to add a point	Klik op de kaart om een punt toe te voegen
 Click the map to place a point	Klik op de kaart om een punt te plaatsen
 Click the map to place text	Klik op de kaart om tekst te plaatsen
@@ -1326,7 +1326,7 @@ Drag from the centre out	Sleep vanuit het midden naar buiten
 Drag from the centre to draw a circle.	Sleep vanuit het midden om een cirkel te tekenen.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Binnen kaartkaders slepen om hun kaarten te pannen en scrollen om te zoomen, in plaats van de kaders te verplaatsen.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Binnen kaartkaders slepen om hun kaarten te pannen en scrollen om te zoomen, in plaats van de kaders te verplaatsen. Esc stopt.
-Drag the frame's outline · Esc to stop	Sleep de omtrek van het kader · Esc om te stoppen
+Drag the frame's outline, Esc to stop	Sleep de omtrek van het kader, Esc om te stoppen
 drag the picture's rectangle on the map first	sleep eerst de rechthoek van de afbeelding op de kaart
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	De hoekpunten van de geselecteerde objecten slepen om ze te verplaatsen, op een rand klikken om er een toe te voegen, Delete om er een te verwijderen.
 Drag to an input to connect	Sleep naar een invoer om te verbinden

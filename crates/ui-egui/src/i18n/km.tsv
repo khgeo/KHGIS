@@ -2095,7 +2095,7 @@ Zoom to selection	ពង្រីកទៅការជ្រើសរើស
 {theme}: the server is busy ({error}); trying another	{theme}៖ ម៉ាស៊ីនមេរវល់ ({error}) កំពុងសាកល្បងម៉ាស៊ីនផ្សេង
 {tonnes} tonnes dropped so far	ទម្លាក់បាន {tonnes} តោនរហូតមកដល់ពេលនេះ
 {total} plugins	{total} កម្មវិធីបន្ថែម
-{w} × {h} mm · {zoom}% · drag an item to move it, pinch to zoom; the Labs' Layout Properties change it	{w} × {h} ម.ម · {zoom}% · អូសធាតុមួយដើម្បីផ្លាស់ទី ច្របិចដើម្បីពង្រីក ហើយលក្ខណៈប្លង់នៅក្នុងមេរៀនអនុវត្តផ្លាស់ប្ដូរវា
+{w} × {h} mm, {zoom}%, drag an item to move it, pinch to zoom; the Labs' Layout Properties change it	{w} × {h} ម.ម, {zoom}%, អូសធាតុមួយដើម្បីផ្លាស់ទី ច្របិចដើម្បីពង្រីក ហើយលក្ខណៈប្លង់នៅក្នុងមេរៀនអនុវត្តផ្លាស់ប្ដូរវា
 ±{m} m: fair	±{m} ម៖ មធ្យម
 ±{m} m: good	±{m} ម៖ ល្អ
 ±{m} m: poor, wait or go outside	±{m} ម៖ ខ្សោយ រង់ចាំ ឬចេញទៅខាងក្រៅ
@@ -3081,8 +3081,8 @@ Align Middle	តម្រឹមពាក់កណ្ដាល
 Align Bottom	តម្រឹមក្រោម
 Distribute Horizontally	ចែកស្មើតាមទទឹង
 Distribute Vertically	ចែកស្មើតាមបណ្ដោយ
-Drag a map frame to pan its map, wheel to zoom it; other items stay put · Esc to stop	អូសស៊ុមផែនទីដើម្បីរំកិលផែនទី កង់កណ្ដុរដើម្បីពង្រីក ធាតុផ្សេងៗនៅនឹង · Esc ដើម្បីឈប់
-{w} × {h} mm · {zoom}% · drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom	{w} × {h} មម · {zoom}% · អូសដើម្បីផ្លាស់ទី (Alt: មិនស្អិត), Shift ឬ Ctrl ចុចដើម្បីជ្រើសបន្ថែម, អូសលើទំព័រដើម្បីជ្រើសជាប្រអប់, Alt ចុច: ធាតុខាងក្រោម, អូសកណ្ដុរកណ្ដាលដើម្បីរំកិល, កង់ដើម្បីពង្រីក
+Drag a map frame to pan its map, wheel to zoom it; other items stay put, Esc to stop	អូសស៊ុមផែនទីដើម្បីរំកិលផែនទី កង់កណ្ដុរដើម្បីពង្រីក ធាតុផ្សេងៗនៅនឹង, Esc ដើម្បីឈប់
+{w} × {h} mm, {zoom}%, drag to move (Alt: no snapping), Shift- or Ctrl-click to select more, drag on the page to box-select, Alt-click: the item below, middle-drag to pan, wheel to zoom	{w} × {h} មម, {zoom}%, អូសដើម្បីផ្លាស់ទី (Alt: មិនស្អិត), Shift ឬ Ctrl ចុចដើម្បីជ្រើសបន្ថែម, អូសលើទំព័រដើម្បីជ្រើសជាប្រអប់, Alt ចុច: ធាតុខាងក្រោម, អូសកណ្ដុរកណ្ដាលដើម្បីរំកិល, កង់ដើម្បីពង្រីក
 Add Area to Map	បន្ថែមតំបន់ទៅផែនទី
 Adds the study area's boundary to the map as an outlined layer, and zooms to it	បន្ថែមព្រំដែនតំបន់សិក្សាទៅផែនទីជាស្រទាប់គូសបន្ទាត់ ហើយពង្រីកទៅវា
 {name} is on the map.	{name} បាននៅលើផែនទីហើយ។

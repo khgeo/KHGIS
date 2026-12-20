@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Klik atau seret kotak · Shift
 Click points a smooth curve passes through; double-click to finish.	Klik titik-titik yang dilalui kurva halus; klik ganda untuk selesai.
 Click the corners of a polygon; double-click to close it.	Klik sudut-sudut poligon; klik ganda untuk menutupnya.
 Click the corners of the area · double-click to finish	Klik sudut-sudut area · klik ganda untuk selesai
-Click the frame's corners · double-click to finish · Esc to stop	Klik sudut-sudut bingkai · klik ganda untuk selesai · Esc untuk berhenti
+Click the frame's corners, double-click to finish, Esc to stop	Klik sudut-sudut bingkai, klik ganda untuk selesai, Esc untuk berhenti
 Click the map to add a point	Klik peta untuk menambah titik
 Click the map to place a point	Klik peta untuk menempatkan titik
 Click the map to place text	Klik peta untuk menempatkan teks
@@ -1326,7 +1326,7 @@ Drag from the centre out	Seret dari pusat ke luar
 Drag from the centre to draw a circle.	Seret dari pusat untuk menggambar lingkaran.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Seret di dalam bingkai peta untuk menggeser petanya dan putar roda untuk zoom, alih-alih memindahkan bingkainya.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Seret di dalam bingkai peta untuk menggeser petanya dan putar roda untuk zoom, alih-alih memindahkan bingkainya. Esc untuk berhenti.
-Drag the frame's outline · Esc to stop	Seret garis tepi bingkai · Esc untuk berhenti
+Drag the frame's outline, Esc to stop	Seret garis tepi bingkai, Esc untuk berhenti
 drag the picture's rectangle on the map first	seret persegi panjang gambar di peta terlebih dahulu
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Seret verteks fitur terpilih untuk memindahkannya, klik tepi untuk menambah verteks, Delete untuk menghapus verteks.
 Drag to an input to connect	Seret ke input untuk menghubungkan

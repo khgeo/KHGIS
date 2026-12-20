@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Clique ou arraste um retângul
 Click points a smooth curve passes through; double-click to finish.	Clique nos pontos por onde passa uma curva suave; clique duplo para concluir.
 Click the corners of a polygon; double-click to close it.	Clique nos cantos de um polígono; clique duplo para fechá-lo.
 Click the corners of the area · double-click to finish	Clique nos cantos da área · clique duplo para concluir
-Click the frame's corners · double-click to finish · Esc to stop	Clique nos cantos do quadro · clique duplo para concluir · Esc para parar
+Click the frame's corners, double-click to finish, Esc to stop	Clique nos cantos do quadro, clique duplo para concluir, Esc para parar
 Click the map to add a point	Clique no mapa para adicionar um ponto
 Click the map to place a point	Clique no mapa para posicionar um ponto
 Click the map to place text	Clique no mapa para posicionar texto
@@ -1326,7 +1326,7 @@ Drag from the centre out	Arraste do centro para fora
 Drag from the centre to draw a circle.	Arraste a partir do centro para desenhar um círculo.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Arrastar dentro dos quadros de mapa para mover os mapas deles e girar a roda para o zoom, em vez de mover os quadros.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Arrastar dentro dos quadros de mapa para mover os mapas deles e girar a roda para o zoom, em vez de mover os quadros. Esc para.
-Drag the frame's outline · Esc to stop	Arraste o contorno do quadro · Esc para parar
+Drag the frame's outline, Esc to stop	Arraste o contorno do quadro, Esc para parar
 drag the picture's rectangle on the map first	arraste primeiro o retângulo da imagem no mapa
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Arrastar os vértices das feições selecionadas para movê-los, clicar em uma aresta para adicionar um, Delete para remover um.
 Drag to an input to connect	Arraste até uma entrada para conectar

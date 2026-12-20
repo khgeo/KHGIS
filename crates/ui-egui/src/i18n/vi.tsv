@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Nhấp hoặc kéo hộp · Sh
 Click points a smooth curve passes through; double-click to finish.	Nhấp các điểm mà đường cong mượt đi qua; nhấp đúp để kết thúc.
 Click the corners of a polygon; double-click to close it.	Nhấp các góc của vùng; nhấp đúp để đóng.
 Click the corners of the area · double-click to finish	Nhấp vào các góc của vùng · nhấp đúp để hoàn tất
-Click the frame's corners · double-click to finish · Esc to stop	Nhấp các góc của khung · nhấp đúp để kết thúc · Esc để dừng
+Click the frame's corners, double-click to finish, Esc to stop	Nhấp các góc của khung, nhấp đúp để kết thúc, Esc để dừng
 Click the map to add a point	Nhấp vào bản đồ để thêm điểm
 Click the map to place a point	Nhấp vào bản đồ để đặt một điểm
 Click the map to place text	Nhấp vào bản đồ để đặt văn bản
@@ -1326,7 +1326,7 @@ Drag from the centre out	Kéo từ tâm ra ngoài
 Drag from the centre to draw a circle.	Kéo từ tâm để vẽ hình tròn.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Kéo bên trong khung bản đồ để di chuyển bản đồ và lăn chuột để thu phóng, thay vì di chuyển khung.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Kéo bên trong khung bản đồ để di chuyển bản đồ và lăn chuột để thu phóng, thay vì di chuyển khung. Esc để dừng.
-Drag the frame's outline · Esc to stop	Kéo đường viền của khung · Esc để dừng
+Drag the frame's outline, Esc to stop	Kéo đường viền của khung, Esc để dừng
 drag the picture's rectangle on the map first	hãy kéo hình chữ nhật của ảnh trên bản đồ trước
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Kéo các đỉnh của đối tượng được chọn để di chuyển chúng, nhấp vào một cạnh để thêm đỉnh, Delete để xóa một đỉnh.
 Drag to an input to connect	Kéo tới một đầu vào để kết nối

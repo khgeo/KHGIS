@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Kliknij albo przeciągnij pros
 Click points a smooth curve passes through; double-click to finish.	Klikaj punkty, przez które przechodzi gładka krzywa. Kliknij dwukrotnie, aby zakończyć.
 Click the corners of a polygon; double-click to close it.	Klikaj narożniki poligonu. Kliknij dwukrotnie, aby go zamknąć.
 Click the corners of the area · double-click to finish	Klikaj narożniki obszaru · kliknij dwukrotnie, aby zakończyć
-Click the frame's corners · double-click to finish · Esc to stop	Klikaj narożniki ramki · kliknij dwukrotnie, aby zakończyć · Esc przerywa
+Click the frame's corners, double-click to finish, Esc to stop	Klikaj narożniki ramki, kliknij dwukrotnie, aby zakończyć, Esc przerywa
 Click the map to add a point	Kliknij mapę, aby dodać punkt
 Click the map to place a point	Kliknij mapę, aby umieścić punkt
 Click the map to place text	Kliknij mapę, aby umieścić tekst
@@ -1326,7 +1326,7 @@ Drag from the centre out	Przeciągnij od środka na zewnątrz
 Drag from the centre to draw a circle.	Przeciągnij od środka, aby narysować okrąg.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Przeciągaj wewnątrz ramek map, aby przesuwać ich mapy, a kółkiem je powiększaj, zamiast przesuwać same ramki.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Przeciągaj wewnątrz ramek map, aby przesuwać ich mapy, a kółkiem je powiększaj, zamiast przesuwać same ramki. Esc przerywa.
-Drag the frame's outline · Esc to stop	Przeciągnij obrys ramki · Esc przerywa
+Drag the frame's outline, Esc to stop	Przeciągnij obrys ramki, Esc przerywa
 drag the picture's rectangle on the map first	najpierw przeciągnij prostokąt obrazu na mapie
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Przeciągaj wierzchołki zaznaczonych obiektów, aby je przesuwać, kliknij krawędź, aby dodać wierzchołek, Delete, aby go usunąć.
 Drag to an input to connect	Przeciągnij do wejścia, aby połączyć

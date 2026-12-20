@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Clic o trascina un riquadro ·
 Click points a smooth curve passes through; double-click to finish.	Fai clic sui punti per cui passa una curva morbida; doppio clic per terminare.
 Click the corners of a polygon; double-click to close it.	Fai clic sui vertici di un poligono; doppio clic per chiuderlo.
 Click the corners of the area · double-click to finish	Fai clic sugli angoli dell'area · doppio clic per terminare
-Click the frame's corners · double-click to finish · Esc to stop	Fai clic sugli angoli della cornice · doppio clic per terminare · Esc per interrompere
+Click the frame's corners, double-click to finish, Esc to stop	Fai clic sugli angoli della cornice, doppio clic per terminare, Esc per interrompere
 Click the map to add a point	Fai clic sulla mappa per aggiungere un punto
 Click the map to place a point	Fai clic sulla mappa per posizionare un punto
 Click the map to place text	Fai clic sulla mappa per posizionare il testo
@@ -1326,7 +1326,7 @@ Drag from the centre out	Trascina dal centro verso l'esterno
 Drag from the centre to draw a circle.	Trascina dal centro per disegnare un cerchio.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Trascina all'interno delle cornici della mappa per spostarne le mappe e gira la rotellina per lo zoom, invece di spostare le cornici.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Trascina all'interno delle cornici della mappa per spostarne le mappe e gira la rotellina per lo zoom, invece di spostare le cornici. Esc termina.
-Drag the frame's outline · Esc to stop	Trascina il contorno della cornice · Esc per interrompere
+Drag the frame's outline, Esc to stop	Trascina il contorno della cornice, Esc per interrompere
 drag the picture's rectangle on the map first	trascina prima il rettangolo dell'immagine sulla mappa
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Trascina i vertici degli elementi selezionati per spostarli, fai clic su un bordo per aggiungerne uno, Canc per rimuoverne uno.
 Drag to an input to connect	Trascina su un input per collegare

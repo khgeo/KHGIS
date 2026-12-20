@@ -97,6 +97,7 @@ pub(super) fn interact(app: &mut RustGisApp, ui: &mut Ui, resp: &egui::Response,
             let centre = resp.rect.center() + app.layout.pan;
             app.layout.pan += (p - centre) * (1.0 - new / old);
             app.layout.zoom = new;
+            app.layout.zoomed_at = now;
         }
     }
     // The page moves under a drag when the properties open beside it (the drag selects the

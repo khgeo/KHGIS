@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	کلیک یا کشیدن یک 
 Click points a smooth curve passes through; double-click to finish.	روی نقاطی کلیک کنید که منحنی صاف از آن‌ها عبور می‌کند؛ دوبار کلیک برای پایان.
 Click the corners of a polygon; double-click to close it.	گوشه‌های چندضلعی را کلیک کنید؛ دوبار کلیک برای بستن آن.
 Click the corners of the area · double-click to finish	گوشه‌های منطقه را کلیک کنید · دوبار کلیک برای پایان
-Click the frame's corners · double-click to finish · Esc to stop	گوشه‌های قاب را کلیک کنید · دوبار کلیک برای پایان · Esc برای توقف
+Click the frame's corners, double-click to finish, Esc to stop	گوشه‌های قاب را کلیک کنید, دوبار کلیک برای پایان, Esc برای توقف
 Click the map to add a point	روی نقشه کلیک کنید تا نقطه‌ای اضافه شود
 Click the map to place a point	روی نقشه کلیک کنید تا نقطه قرار گیرد
 Click the map to place text	روی نقشه کلیک کنید تا متن قرار گیرد
@@ -1326,7 +1326,7 @@ Drag from the centre out	از مرکز به بیرون بکشید
 Drag from the centre to draw a circle.	از مرکز به بیرون بکشید تا دایره بکشید.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	در داخل قاب‌های نقشه بکشید تا نقشه‌های آن‌ها را جابه‌جا کنید و چرخ موشی را بچرخانید تا آن‌ها را بزرگنمایی کنید، به جای اینکه آن‌ها را جابه‌جا کنید.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	در داخل قاب‌های نقشه بکشید تا نقشه‌های آن‌ها را جابه‌جا کنید و چرخ موشی را بچرخانید تا آن‌ها را بزرگنمایی کنید، به جای اینکه آن‌ها را جابه‌جا کنید. Esc برای توقف.
-Drag the frame's outline · Esc to stop	ح outline قاب را بکشید · Esc برای توقف
+Drag the frame's outline, Esc to stop	ح outline قاب را بکشید, Esc برای توقف
 drag the picture's rectangle on the map first	ابتدا مستطیل تصویر را روی نقشه بکشید
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	رأس‌های عناصر انتخاب‌شده را بکشید تا آن‌ها را جابه‌جا کنید، روی یک لبه کلیک کنید تا یک رأس جدید اضافه شود، Delete برای حذف یک رأس.
 Drag to an input to connect	برای اتصال، به یک ورودی بکشید

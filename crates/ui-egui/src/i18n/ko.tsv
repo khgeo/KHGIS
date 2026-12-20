@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	클릭 또는 상자 드래그
 Click points a smooth curve passes through; double-click to finish.	부드러운 곡선이 지나갈 지점을 클릭합니다. 더블클릭하여 완료합니다.
 Click the corners of a polygon; double-click to close it.	폴리곤의 꼭짓점을 클릭합니다. 더블클릭하여 닫습니다.
 Click the corners of the area · double-click to finish	영역의 꼭짓점을 클릭 · 더블클릭하여 완료
-Click the frame's corners · double-click to finish · Esc to stop	프레임의 꼭짓점 클릭 · 더블클릭하여 완료 · Esc로 중지
+Click the frame's corners, double-click to finish, Esc to stop	프레임의 꼭짓점 클릭, 더블클릭하여 완료, Esc로 중지
 Click the map to add a point	지도를 클릭하여 포인트 추가
 Click the map to place a point	지도를 클릭하여 포인트 배치
 Click the map to place text	지도를 클릭하여 텍스트 배치
@@ -1326,7 +1326,7 @@ Drag from the centre out	중심에서 바깥으로 드래그
 Drag from the centre to draw a circle.	중심에서 드래그하여 원을 그립니다.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	맵 프레임을 옮기는 대신 프레임 안을 드래그하여 지도를 이동하고 휠을 돌려 확대/축소합니다.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	맵 프레임을 옮기는 대신 프레임 안을 드래그하여 지도를 이동하고 휠을 돌려 확대/축소합니다. Esc로 중지합니다.
-Drag the frame's outline · Esc to stop	프레임의 외곽선 드래그 · Esc로 중지
+Drag the frame's outline, Esc to stop	프레임의 외곽선 드래그, Esc로 중지
 drag the picture's rectangle on the map first	먼저 지도에서 그림의 사각형을 드래그하세요
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	선택한 피처의 버텍스를 드래그하여 이동하고, 가장자리를 클릭하여 버텍스를 추가하며, Delete로 버텍스를 삭제합니다.
 Drag to an input to connect	입력으로 끌어 연결

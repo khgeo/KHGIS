@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Cliquez ou tracez un rectangle
 Click points a smooth curve passes through; double-click to finish.	Cliquez les points par lesquels passe une courbe lisse ; double-clic pour terminer.
 Click the corners of a polygon; double-click to close it.	Cliquez les sommets d'un polygone ; double-clic pour le fermer.
 Click the corners of the area · double-click to finish	Cliquez les sommets de la zone · double-clic pour terminer
-Click the frame's corners · double-click to finish · Esc to stop	Cliquez les coins du bloc · double-clic pour terminer · Esc pour arrêter
+Click the frame's corners, double-click to finish, Esc to stop	Cliquez les coins du bloc, double-clic pour terminer, Esc pour arrêter
 Click the map to add a point	Cliquez sur la carte pour ajouter un point
 Click the map to place a point	Cliquez sur la carte pour placer un point
 Click the map to place text	Cliquez sur la carte pour placer du texte
@@ -1326,7 +1326,7 @@ Drag from the centre out	Tirer depuis le centre
 Drag from the centre to draw a circle.	Tirez depuis le centre pour dessiner un cercle.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	Faire glisser dans les blocs de carte pour déplacer leurs cartes et tourner la molette pour zoomer, au lieu de déplacer les blocs.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	Faire glisser dans les blocs de carte pour déplacer leurs cartes et tourner la molette pour zoomer, au lieu de déplacer les blocs. Échap arrête.
-Drag the frame's outline · Esc to stop	Faites glisser le contour du bloc · Esc pour arrêter
+Drag the frame's outline, Esc to stop	Faites glisser le contour du bloc, Esc pour arrêter
 drag the picture's rectangle on the map first	tracez d'abord le rectangle de l'image sur la carte
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Faire glisser les sommets des entités sélectionnées pour les déplacer, cliquer sur un segment pour en ajouter un, Suppr pour en retirer un.
 Drag to an input to connect	Faites glisser vers une entrée pour connecter

@@ -831,7 +831,7 @@ Click or drag a box · Shift adds · Ctrl removes	Klicken oder Rechteck aufziehe
 Click points a smooth curve passes through; double-click to finish.	Punkte anklicken, durch die eine glatte Kurve verläuft; Doppelklick zum Beenden.
 Click the corners of a polygon; double-click to close it.	Die Ecken eines Polygons anklicken; Doppelklick schließt es.
 Click the corners of the area · double-click to finish	Die Ecken der Fläche anklicken · Doppelklick zum Beenden
-Click the frame's corners · double-click to finish · Esc to stop	Die Ecken des Rahmens anklicken · Doppelklick zum Beenden · Esc zum Abbrechen
+Click the frame's corners, double-click to finish, Esc to stop	Die Ecken des Rahmens anklicken, Doppelklick zum Beenden, Esc zum Abbrechen
 Click the map to add a point	In die Karte klicken, um einen Punkt hinzuzufügen
 Click the map to place a point	In die Karte klicken, um einen Punkt zu platzieren
 Click the map to place text	In die Karte klicken, um Text zu platzieren
@@ -1326,7 +1326,7 @@ Drag from the centre out	Von der Mitte nach außen ziehen
 Drag from the centre to draw a circle.	Von der Mitte aus ziehen, um einen Kreis zu zeichnen.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them.	In Kartenrahmen ziehen, um ihre Karten zu verschieben, und am Mausrad drehen, um sie zu zoomen, statt die Rahmen zu bewegen.
 Drag inside map frames to pan their maps and turn the wheel to zoom them, instead of moving them. Esc stops.	In Kartenrahmen ziehen, um ihre Karten zu verschieben, und am Mausrad drehen, um sie zu zoomen, statt die Rahmen zu bewegen. Esc beendet.
-Drag the frame's outline · Esc to stop	Den Umriss des Rahmens ziehen · Esc zum Abbrechen
+Drag the frame's outline, Esc to stop	Den Umriss des Rahmens ziehen, Esc zum Abbrechen
 drag the picture's rectangle on the map first	zuerst das Rechteck des Bildes auf der Karte aufziehen
 Drag the selected features' vertices to move them, click an edge to add one, Delete to remove one.	Die Stützpunkte der ausgewählten Objekte ziehen, um sie zu verschieben, auf eine Kante klicken, um einen hinzuzufügen, Entf, um einen zu entfernen.
 Drag to an input to connect	Zum Verbinden auf eine Eingabe ziehen
