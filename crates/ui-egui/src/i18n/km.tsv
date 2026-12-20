@@ -4972,3 +4972,6 @@ Open in Spreadsheet	បើកក្នុងសៀវភៅបញ្ជី
 These rows in a Spreadsheet sheet linked to them: formulas, fill, copy and paste, then Write to Layer	ជួរដេកទាំងនេះក្នុងសន្លឹកសៀវភៅបញ្ជីភ្ជាប់ជាមួយ៖ រូបមន្ត ការបំពេញ ចម្លង និងបិទភ្ជាប់ រួចសរសេរទៅស្រទាប់
 {field}, row {n}	{field} ជួរដេក {n}
 Click a cell	ចុចក្រឡាមួយ
+Zoom Out (Ctrl+wheel)	បង្រួម (Ctrl+កង់កណ្ដុរ)
+Fit the page to the width	ឱ្យទំព័រសមនឹងទទឹង
+Zoom In (Ctrl+wheel)	ពង្រីក (Ctrl+កង់កណ្ដុរ)

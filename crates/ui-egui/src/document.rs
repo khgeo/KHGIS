@@ -172,6 +172,9 @@ pub struct State {
     focused: Option<usize>,
     selected: Option<usize>,
     focus_req: Option<(usize, usize)>,
+    /// The page's zoom (none: fitted to the width), and the zoom it was drawn at.
+    zoom: Option<f32>,
+    shown_zoom: f32,
     run: Option<Run>,
 }
 
@@ -193,6 +196,8 @@ impl Default for State {
             focused: None,
             selected: None,
             focus_req: None,
+            zoom: None,
+            shown_zoom: 1.0,
             run: None,
         }
     }
@@ -383,7 +388,7 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
         let side = if app.ui.document.preview { (avail.width() * 0.38).clamp(220.0, 520.0) } else { 0.0 };
         let left = Rect::from_min_max(avail.min, pos2(avail.max.x - side, avail.max.y));
         let mut edit = ui.new_child(egui::UiBuilder::new().max_rect(left));
-        egui::ScrollArea::vertical().id_salt("document_blocks").auto_shrink([false, false]).show(&mut edit, |ui| {
+        egui::ScrollArea::both().id_salt("document_blocks").auto_shrink([false, false]).show(&mut edit, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
                 blocks(app, ui, &t);
             });
@@ -442,6 +447,8 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button(tl!("Export Word")).on_hover_text(tl!("A .docx with headings, lists and tables to edit in Word")).clicked() {
             export_docx(app);
         }
+        ui.separator();
+        zoom_bar(app, ui);
         let st = &mut app.ui.document;
         ui.toggle_value(&mut st.preview, tl!("Preview"));
     });
@@ -616,66 +623,95 @@ enum PageAct {
 fn page(app: &mut RustGisApp, ui: &mut Ui) {
     let (pw, ph) = app.ui.document.page_mm();
     let px_mm = 3.78f32; // pixels a millimetre at 100%
-    let room = ui.available_width() - 48.0;
-    let zoom = (room / (pw as f32 * px_mm)).clamp(0.45, 1.25);
+    let avail = ui.available_width();
+    let fit = ((avail - 48.0) / (pw as f32 * px_mm)).clamp(0.3, 1.25);
+    // Ctrl+wheel (or a pinch) over the page zooms it, as in a word processor.
+    let pinch = ui.input(|i| i.zoom_delta());
+    if (pinch - 1.0).abs() > 1e-3 && ui.rect_contains_pointer(ui.max_rect()) {
+        let z = app.ui.document.zoom.unwrap_or(fit);
+        app.ui.document.zoom = Some((z * pinch).clamp(MIN_ZOOM, MAX_ZOOM));
+    }
+    let zoom = app.ui.document.zoom.unwrap_or(fit);
+    app.ui.document.shown_zoom = zoom;
     let page_w = pw as f32 * px_mm * zoom;
     let margin = 20.0 * px_mm * zoom;
-    let paper = Color32::WHITE;
+    let content_w = page_w - 2.0 * margin;
     let mut act: Option<PageAct> = None;
     ui.add_space(16.0);
-    ui.vertical_centered(|ui| {
-        egui::Frame::NONE
-            .fill(paper)
-            .stroke(Stroke::new(1.0, Color32::from_gray(205)))
-            .shadow(egui::Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(40) })
-            .inner_margin(egui::Margin::same(margin.clamp(8.0, 120.0) as i8))
-            .show(ui, |ui| {
-                // The page reads as paper whatever the theme.
-                *ui.visuals_mut() = egui::Visuals::light();
-                let lt = Tokens::light();
-                let content_w = page_w - 2.0 * margin;
-                ui.set_width(content_w);
-                ui.set_min_height(ph as f32 * px_mm * zoom - 2.0 * margin);
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    let n = app.ui.document.blocks.len();
-                    for i in 0..n {
-                        let Some(mut b) = app.ui.document.blocks.get(i).cloned() else { continue };
-                        let top = ui.cursor().min.y;
-                        if is_text(b.kind) {
-                            text_block(app, ui, i, &mut b, zoom, &mut act);
-                        } else {
-                            data_block(app, ui, &lt, i, &mut b, content_w, &mut act);
-                        }
-                        let rect =
-                            Rect::from_min_max(pos2(ui.min_rect().min.x, top), pos2(ui.min_rect().min.x + content_w, ui.cursor().min.y));
-                        handle(ui, i, rect, margin, &mut act);
-                        if app.ui.document.blocks.get(i) != Some(&b)
-                            && let Some(slot) = app.ui.document.blocks.get_mut(i)
-                        {
-                            *slot = b;
-                        }
-                    }
-                    // Below the last block: a click writes on.
-                    let rest = ui.available_height().max(40.0);
-                    let (r, resp) = ui.allocate_exact_size(vec2(content_w, rest), egui::Sense::click());
-                    if resp.hover_pos().is_some() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-                    }
-                    if resp.clicked() {
-                        act = Some(PageAct::Append);
-                    }
-                    let _ = r;
-                });
-            });
-    });
-    ui.add_space(24.0);
+    let top = ui.cursor().min.y;
+    let x0 = ui.max_rect().min.x + ((avail - page_w) / 2.0).max(12.0);
+    // The paper and its shadow, drawn under the blocks once their height is known.
+    let shadow = ui.painter().add(egui::Shape::Noop);
+    let paper = ui.painter().add(egui::Shape::Noop);
+    let area = Rect::from_min_size(pos2(x0 + margin, top + margin), vec2(content_w, f32::MAX / 4.0));
+    let mut pg = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::top_down(egui::Align::Min)));
+    // The page reads as paper whatever the theme.
+    *pg.visuals_mut() = egui::Visuals::light();
+    pg.set_width(content_w);
+    let lt = Tokens::light();
+    let n = app.ui.document.blocks.len();
+    for i in 0..n {
+        let Some(mut b) = app.ui.document.blocks.get(i).cloned() else { continue };
+        let y = pg.cursor().min.y;
+        if is_text(b.kind) {
+            text_block(app, &mut pg, i, &mut b, zoom, content_w, &mut act);
+        } else {
+            data_block(app, &mut pg, &lt, i, &mut b, content_w, &mut act);
+        }
+        let rect = Rect::from_min_max(pos2(area.min.x, y), pos2(area.max.x, pg.cursor().min.y));
+        handle(&mut pg, i, rect, margin, &mut act);
+        if app.ui.document.blocks.get(i) != Some(&b)
+            && let Some(slot) = app.ui.document.blocks.get_mut(i)
+        {
+            *slot = b;
+        }
+    }
+    // Below the last block, to the page's foot: a click writes on.
+    let foot = top + ph as f32 * px_mm * zoom - margin;
+    let rest = (foot - pg.cursor().min.y).max(40.0);
+    let (_, resp) = pg.allocate_exact_size(vec2(content_w, rest), egui::Sense::click());
+    if resp.hover_pos().is_some() {
+        pg.ctx().set_cursor_icon(egui::CursorIcon::Text);
+    }
+    if resp.clicked() {
+        act = Some(PageAct::Append);
+    }
+    let page_rect = Rect::from_min_max(pos2(x0, top), pos2(x0 + page_w, pg.min_rect().max.y + margin));
+    ui.painter().set(shadow, egui::Shape::rect_filled(page_rect.translate(vec2(0.0, 3.0)).expand(1.5), 2.0, Color32::from_black_alpha(35)));
+    ui.painter().set(paper, egui::Shape::rect_filled(page_rect, 0.0, Color32::WHITE));
+    ui.painter().rect_stroke(page_rect, 0.0, Stroke::new(1.0, Color32::from_gray(205)), egui::StrokeKind::Outside);
+    // The room the page takes, so the area scrolls to all of it (sideways too when zoomed in).
+    ui.allocate_rect(
+        Rect::from_min_max(pos2(ui.max_rect().min.x, top), pos2(x0 + page_w + 12.0, page_rect.max.y + 24.0)),
+        egui::Sense::hover(),
+    );
     if let Some(a) = act {
         page_act(app, a);
     }
 }
 
+/// The page's zoom, at least and at most.
+const MIN_ZOOM: f32 = 0.3;
+const MAX_ZOOM: f32 = 3.0;
+
+/// Zoom out, the zoom shown (a click fits the page to the width), zoom in.
+fn zoom_bar(app: &mut RustGisApp, ui: &mut Ui) {
+    let st = &mut app.ui.document;
+    let z = st.shown_zoom.max(MIN_ZOOM);
+    if ui.small_button("−").on_hover_text(tl!("Zoom Out (Ctrl+wheel)")).clicked() {
+        st.zoom = Some((z / 1.15).max(MIN_ZOOM));
+    }
+    let label = format!("{:.0}%", z * 100.0);
+    if ui.small_button(label).on_hover_text(tl!("Fit the page to the width")).clicked() {
+        st.zoom = None;
+    }
+    if ui.small_button("+").on_hover_text(tl!("Zoom In (Ctrl+wheel)")).clicked() {
+        st.zoom = Some((z * 1.15).min(MAX_ZOOM));
+    }
+}
+
 /// A title, heading, paragraph or list written on the page.
-fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: f32, act: &mut Option<PageAct>) {
+fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: f32, width: f32, act: &mut Option<PageAct>) {
     let ink = Color32::from_gray(30);
     let accent = Color32::from_rgb(0x3B, 0x82, 0xC4);
     let (size, color, gap) = match b.kind {
@@ -725,7 +761,7 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                         .font(font.clone())
                         .text_color(color)
                         .hint_text(tl!("List item"))
-                        .desired_width(f32::INFINITY)
+                        .desired_width((width - 30.0 * zoom).max(40.0))
                         .show(ui);
                     focus_here(ui, id, &mut out, line);
                     if out.response.has_focus() {
@@ -758,8 +794,7 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             } else {
                 egui::TextEdit::singleline(&mut b.text)
             };
-            let mut out =
-                edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(f32::INFINITY).show(ui);
+            let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
             if out.response.has_focus() {
                 app.ui.document.focused = Some(i);
