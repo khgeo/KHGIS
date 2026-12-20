@@ -1360,8 +1360,8 @@ impl Renderer {
         Self::unique_by_up_to(ds, rows, expression, ramp, base, MAX_UNIQUE)
     }
 
-    /// [`Renderer::unique_by_counted`] keeping up to `max` values (at most
-    /// [`MAX_EXPRESSION_CLASSES`]), and how many features have a value past them.
+    /// [`Renderer::unique_by_counted`] keeping up to `max` values (at most [`MAX_UNIQUE`] or
+    /// [`MAX_EXPRESSION_CLASSES`], the more), and how many features have a value past them.
     pub fn unique_by_up_to(
         ds: &Dataset,
         rows: &[bool],
@@ -1370,7 +1370,7 @@ impl Renderer {
         base: Symbol,
         max: usize,
     ) -> Result<(Renderer, PastClasses), String> {
-        let max = max.clamp(1, MAX_EXPRESSION_CLASSES);
+        let max = max.clamp(1, MAX_EXPRESSION_CLASSES.max(MAX_UNIQUE));
         let text = expression.trim();
         if text.chars().count() > rustgis_data::query::MAX_LEN {
             return Err(format!("the expression is longer than {} characters", rustgis_data::query::MAX_LEN));
