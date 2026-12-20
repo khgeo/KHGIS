@@ -4019,6 +4019,11 @@ impl RustGisApp {
     /// asked for without parameters (`null` or `{}`), opens it. Scripts, the AI Assistant and attached agents run
     /// commands without asking ([`Self::run`]).
     pub fn run_by_user(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        // Undo and Redo of a tab with its own (the Spreadsheet, the Document) act on that tab.
+        if matches!(id, "edit.undo" | "edit.redo") && doctabs::owns_undo(self) {
+            doctabs::undo(self, id == "edit.redo");
+            return Ok(Value::Null);
+        }
         // New Project, from the menu, the toolbar, a shortcut or Command Search, starts where the
         // map is, on its basemap: its layers and tools are new.
         let params = if id == "project.new" { keep_view(params) } else { params };

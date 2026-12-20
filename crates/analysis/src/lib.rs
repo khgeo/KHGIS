@@ -44,6 +44,7 @@ mod tools;
 pub mod topology;
 pub mod trend;
 mod validity;
+pub mod vectorize;
 pub mod warp;
 
 pub use attribute_join::{DuplicateStrategy, JoinFieldOptions, JoinFieldReport, join_field};

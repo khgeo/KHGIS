@@ -990,6 +990,7 @@ pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
     }
     crate::modelbuilder::shortcuts(app, ctx);
     crate::sheetview::shortcuts(app, ctx);
+    crate::document::shortcuts(app, ctx);
     let typing = typing(app, ctx);
     // A text field focused, not any widget (a button reached with Tab): it has an undo of its own.
     let text_field = ctx.text_edit_focused();
@@ -1347,7 +1348,9 @@ fn run_keys(app: &mut RustGisApp, ctx: &egui::Context, run: &[(String, Value, Pa
         }
         // Exhausted undo/redo shortcuts are inert, like their disabled toolbar buttons.
         // Do not dispatch them: a failed command is retained by Diagnostics.
-        if (id == "edit.undo" && !app.session.can_undo()) || (id == "edit.redo" && !app.session.can_redo()) {
+        if !crate::doctabs::owns_undo(app)
+            && ((id == "edit.undo" && !app.session.can_undo()) || (id == "edit.redo" && !app.session.can_redo()))
+        {
             continue;
         }
         // A command that can't run now says why, as its greyed ribbon button does (#456).

@@ -95,6 +95,33 @@ pub fn shows(app: &RustGisApp, doc: Doc) -> bool {
     app.chrome.is_none() && app.ui.doc_tabs.active == Some(doc)
 }
 
+/// A tab shown that keeps its own Undo and Redo (the Spreadsheet, the Document): the toolbar's
+/// Undo and Redo act on it, not on the project.
+pub(crate) fn owns_undo(app: &RustGisApp) -> bool {
+    shows(app, Doc::Spreadsheet) || shows(app, Doc::Document)
+}
+
+/// Whether that tab has a change to undo (or redo).
+pub(crate) fn can_undo(app: &RustGisApp, redo: bool) -> bool {
+    if shows(app, Doc::Document) {
+        app.ui.document.can_undo(redo)
+    } else {
+        let b = &app.ui.sheet.book;
+        if redo { !b.redo.is_empty() } else { !b.undo.is_empty() }
+    }
+}
+
+/// Undoes (or redoes) the tab's last change.
+pub(crate) fn undo(app: &mut RustGisApp, redo: bool) {
+    if shows(app, Doc::Document) {
+        app.ui.document.undo(redo);
+    } else if redo {
+        app.ui.sheet.book.redo();
+    } else {
+        app.ui.sheet.book.undo();
+    }
+}
+
 fn view_key(app: &RustGisApp) -> (usize, Option<usize>) {
     (app.session.project.active_map, app.session.active_layout)
 }

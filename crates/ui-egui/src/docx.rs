@@ -30,7 +30,9 @@ fn run(text: &str, bold: bool) -> String {
         if i > 0 {
             parts.push("<w:br/>".to_string());
         }
-        parts.push(format!("<w:t xml:space=\"preserve\">{}</w:t>", esc(line)));
+        // A tab as Word's own: the text's indents and columns line up as they did.
+        let cells: Vec<String> = line.split('\t').map(|c| format!("<w:t xml:space=\"preserve\">{}</w:t>", esc(c))).collect();
+        parts.push(cells.join("<w:tab/>"));
     }
     format!("<w:r>{props}{}</w:r>", parts.concat())
 }
@@ -217,6 +219,7 @@ mod tests {
         let t = table(&["A".into(), "B".into()], &[vec!["1".into()]], 160.0);
         assert_eq!(t.matches("<w:tc>").count(), 4, "a short row is filled out");
         assert!(run("x\ny", true).contains("<w:br/>"));
+        assert!(run("\tindented", false).contains("<w:tab/><w:t xml:space=\"preserve\">indented"));
         assert_eq!(emu(10.0), 360_000);
     }
 }

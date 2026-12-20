@@ -328,6 +328,9 @@ pub fn shortcut_text(ctx: &egui::Context, app: &RustGisApp, id: &str) -> String 
 
 /// Whether a command exists and is enabled now.
 pub fn enabled(app: &RustGisApp, id: &str) -> bool {
+    if matches!(id, "edit.undo" | "edit.redo") && crate::doctabs::owns_undo(app) {
+        return crate::doctabs::can_undo(app, id == "edit.redo");
+    }
     if matches!(id, "ui.reloadData" | "layer.reloadData") {
         return why_disabled(app, id).is_none();
     }

@@ -395,6 +395,7 @@ fn meta(app: &RustGisApp) -> Option<LayerMeta> {
 
 /// Raster menu: the ribbon's raster tools the Processing algorithms leave out.
 pub(crate) fn raster(app: &mut RustGisApp, ui: &mut Ui) {
+    submenu_row(ui, "polygon_layer", tl!("Raster to Vector"), |ui| vectorize_menu(app, ui));
     submenu_row(ui, "relief", tl!("Raster Analysis"), |ui| {
         menu_item(ui, app, "relief", "Raster Functions", "ui.pane.workflows", json!({"section": "rasterFunctions"}));
         menu_item(ui, app, "relief", "Suitability Modeler", "ui.pane.workflows", json!({"section": "suitability"}));
@@ -415,6 +416,75 @@ pub(crate) fn raster(app: &mut RustGisApp, ui: &mut Ui) {
         menu_item(ui, app, "export_layer", "Export Raster…", "ui.exportRaster", Value::Null);
     }
     ui.separator();
+}
+
+/// The Raster to Vector menu's settings, kept while the app runs.
+#[derive(Clone)]
+struct VectorizeOpts {
+    min_pixels: u32,
+    use_threshold: bool,
+    threshold: f64,
+    dark: bool,
+    simplify: f64,
+    min_length: f64,
+    every: u32,
+}
+
+impl Default for VectorizeOpts {
+    fn default() -> Self {
+        VectorizeOpts { min_pixels: 4, use_threshold: false, threshold: 128.0, dark: false, simplify: 0.8, min_length: 3.0, every: 1 }
+    }
+}
+
+/// Raster to Vector: the raster chosen in the Layers panel as polygons (its regions), lines along
+/// the middle of its line work (a scanned map's roads, rivers, boundaries), points or contours.
+fn vectorize_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    ui.set_min_width(290.0);
+    let layer = app.session.active_layer.and_then(|id| app.session.map().layer(id)).filter(|l| l.is_raster()).map(|l| l.name.clone());
+    let Some(layer) = layer else {
+        ui.label(egui::RichText::new(tl!("Select a raster in the Layers panel first.")).weak());
+        return;
+    };
+    let id = egui::Id::unique("qgis_vectorize_options");
+    let mut o: VectorizeOpts = ui.ctx().data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    ui.label(egui::RichText::new(crate::i18n::fmt("Raster: {name}", &[("name", &layer)])).strong());
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(tl!("Smallest region"));
+        ui.add(egui::DragValue::new(&mut o.min_pixels).range(1..=100_000).suffix(tl!(" px")));
+    });
+    menu_item(ui, app, "polygon_layer", "Raster to Polygons", "raster.toPolygons", json!({"layer": layer, "minPixels": o.min_pixels}));
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut o.use_threshold, tl!("Threshold"));
+        ui.add_enabled(o.use_threshold, egui::DragValue::new(&mut o.threshold).speed(1.0));
+    })
+    .response
+    .on_hover_text(tl!("Cells at or above it are line work; off: every cell that isn't 0"));
+    ui.checkbox(&mut o.dark, tl!("Dark lines on a light scan"));
+    ui.horizontal(|ui| {
+        ui.label(tl!("Smooth"));
+        ui.add(egui::DragValue::new(&mut o.simplify).range(0.0..=50.0).speed(0.1).suffix(tl!(" px")));
+        ui.label(tl!("Shortest"));
+        ui.add(egui::DragValue::new(&mut o.min_length).range(0.0..=10_000.0).speed(1.0).suffix(tl!(" px")));
+    });
+    let mut lines = json!({"layer": layer, "simplify": o.simplify, "minLength": o.min_length});
+    if o.dark {
+        // Dark ink: the cells at or below the threshold (half way, if none is set).
+        lines["threshold"] = json!(if o.use_threshold { o.threshold } else { 128.0 });
+        lines["below"] = json!(true);
+    } else if o.use_threshold {
+        lines["threshold"] = json!(o.threshold);
+    }
+    menu_item(ui, app, "line_layer", "Raster to Lines (Centerline)", "raster.toLines", lines);
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(tl!("One cell in"));
+        ui.add(egui::DragValue::new(&mut o.every).range(1..=1000));
+    });
+    menu_item(ui, app, "point_layer", "Raster to Points", "raster.toPoints", json!({"layer": layer, "every": o.every}));
+    menu_item(ui, app, "relief", "Contours", "raster.contours", json!({"layer": layer}));
+    ui.ctx().data_mut(|d| d.insert_temp(id, o));
 }
 
 // ---------------------------------------------------------------- Processing

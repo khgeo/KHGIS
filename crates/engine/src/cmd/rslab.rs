@@ -105,6 +105,20 @@ pub fn commands() -> Vec<C> {
             .effects(crate::policy::Effects::NONE)
             .inputs(polygons_inputs)
             .params(r#"{"layer": class raster, "minPixels"?: n (smaller regions left out; default 1), "segments"?: true (a raster of segment numbers, as raster.segment makes: any number of values, each region a polygon), "image"?: raster on its grid (each polygon given its mean of every band, as fields), "name"?: output layer} → a polygon layer: value, class, hectares (segments: also perimeter_m and compactness, 4πA/P², and the image's band means)"#),
+        // Runs here: thinning passes and one to follow the lines, each looking at Cancel; refused
+        // past 25 million pixels.
+        C::new("raster.toLines", "Raster to Lines (Centerline)", "Analyze › Raster", to_lines)
+            .inputs(one_input)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster, "band"?: 1-based (default 1), "threshold"?: number (cells at or above it are line work; left out: every cell that isn't 0 or no data), "below"?: true (the cells at or below the threshold instead: dark lines on a light scan), "minLength"?: cells (shorter lines left out; default 3), "simplify"?: cells (how far a line may leave the cells it follows to drop a vertex; default 0.8, 0: a vertex every cell), "name"?: output layer} → a line layer along the middle of the raster's line work (roads, rivers, boundaries or contour lines of a scanned map): length_m, cells"#),
+        // Runs here: one pass, looking at Cancel; refused past 25 million pixels, and a million
+        // points at most (says so).
+        C::new("raster.toPoints", "Raster to Points", "Analyze › Raster", to_points)
+            .inputs(one_input)
+            .roles(&[])
+            .effects(crate::policy::Effects::NONE)
+            .params(r#"{"layer": raster, "every"?: n (one cell in n along each side; default 1), "skipZero"?: true (cells of 0 left out), "name"?: output layer} → a point layer at the cells' centres: value (and band_2, band_3… of a multiband raster); no-data cells left out"#),
         C::new("raster.classNames", "Class Names", "Analyze › Image Classification", class_names)
             .inputs(one_input)
             .roles(&[])
@@ -1585,6 +1599,135 @@ fn to_polygons(s: &mut Session, p: &Value) -> CmdResult {
     let text = json!({"type": "FeatureCollection", "features": features}).to_string();
     let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
     out["polygons"] = json!(n);
+    Ok(out)
+}
+
+/// The raster's band `band` (1-based) as a mask of line work.
+fn line_mask(r: &Raster, p: &Value) -> Result<Vec<bool>, String> {
+    let b = uint(p, "band").map_or(1, |v| v as usize).max(1);
+    let band = r.bands.get(b - 1).ok_or_else(|| format!("{} has no band {b}", r.name))?;
+    let threshold = super::f(p, "threshold");
+    let below = p.get("below").and_then(Value::as_bool) == Some(true);
+    Ok(band
+        .data
+        .iter()
+        .map(|v| {
+            r.is_valid(*v)
+                && match threshold {
+                    Some(t) if below => f64::from(*v) <= t,
+                    Some(t) => f64::from(*v) >= t,
+                    None => *v != 0.0,
+                }
+        })
+        .collect())
+}
+
+fn to_lines(s: &mut Session, p: &Value) -> CmdResult {
+    const MOST: usize = 25_000_000;
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let (w, h) = (r.width as usize, r.height as usize);
+    if w.saturating_mul(h) > MOST {
+        return Err(format!("{} has {} pixels; this traces lines in {MOST} at most: clip or resample it first", r.name, w * h));
+    }
+    let mut mask = line_mask(&r, p)?;
+    let on = mask.iter().filter(|x| **x).count();
+    if on == 0 {
+        return Err(format!("{} has no cells to trace: set threshold (and below, for dark lines on a light scan)", r.name));
+    }
+    use rustgis_analysis::vectorize;
+    if !vectorize::thin(&mut mask, w, h) {
+        return Err(rustgis_analysis::control::CANCELLED.to_string());
+    }
+    let lines = vectorize::trace(&mask, w, h).ok_or_else(|| rustgis_analysis::control::CANCELLED.to_string())?;
+    let min = super::f(p, "minLength").unwrap_or(3.0).max(0.0);
+    let tolerance = super::f(p, "simplify").unwrap_or(0.8).clamp(0.0, 1000.0);
+    let cell_m = rslab::pixel_hectares(&r).sqrt() * 100.0;
+    let tr = r.transformer();
+    let mut features = Vec::new();
+    let mut short = 0usize;
+    for line in &lines {
+        let cells = vectorize::length(line);
+        if cells < min {
+            short += 1;
+            continue;
+        }
+        let pts: Vec<[f64; 2]> = vectorize::simplify(line, tolerance)
+            .iter()
+            .filter_map(|(c, rr)| tr.to_lonlat(r.transform.to_world(*c, *rr)))
+            .map(|ll| [(ll.x * 1e7).round() / 1e7, (ll.y * 1e7).round() / 1e7])
+            .collect();
+        if pts.len() < 2 {
+            continue;
+        }
+        features.push(json!({"type": "Feature", "properties": {"length_m": cells * cell_m, "cells": cells.round()},
+            "geometry": {"type": "LineString", "coordinates": pts}}));
+    }
+    if short > 0 {
+        s.notify(format!("Raster to lines: {short} line(s) shorter than {min} cell(s) left out"), false);
+    }
+    if features.is_empty() {
+        return Err(format!("no lines in {} as long as {min} cells", r.name));
+    }
+    let n = features.len();
+    let layer = name(p, format!("{}_lines", r.name))?;
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
+    out["lines"] = json!(n);
+    Ok(out)
+}
+
+fn to_points(s: &mut Session, p: &Value) -> CmdResult {
+    const MOST: usize = 25_000_000;
+    const POINTS: usize = 1_000_000;
+    let r = raster(s, p)?;
+    r.require_coordinates()?;
+    let (w, h) = (r.width as usize, r.height as usize);
+    if w.saturating_mul(h) > MOST {
+        return Err(format!("{} has {} pixels; this makes points of {MOST} at most: set every, or resample it first", r.name, w * h));
+    }
+    let every = uint(p, "every").map_or(1, |v| v as usize).clamp(1, 10_000);
+    let skip_zero = p.get("skipZero").and_then(Value::as_bool) == Some(true);
+    let tr = r.transformer();
+    let mut features = Vec::new();
+    let mut cut = false;
+    'rows: for row in (0..h).step_by(every) {
+        if rustgis_analysis::control::stop_requested() {
+            return Err(rustgis_analysis::control::CANCELLED.to_string());
+        }
+        for c in (0..w).step_by(every) {
+            let i = row * w + c;
+            let Some(v) = r.bands.first().and_then(|b| b.data.get(i)).copied() else { continue };
+            if !r.is_valid(v) || (skip_zero && v == 0.0) {
+                continue;
+            }
+            if features.len() >= POINTS {
+                cut = true;
+                break 'rows;
+            }
+            let Some(ll) = tr.to_lonlat(r.transform.to_world(c as f64 + 0.5, row as f64 + 0.5)) else { continue };
+            let mut props = serde_json::Map::new();
+            props.insert("value".into(), json!(v));
+            for (k, b) in r.bands.iter().enumerate().skip(1) {
+                if let Some(x) = b.data.get(i).copied().filter(|x| r.is_valid(*x)) {
+                    props.insert(format!("band_{}", k + 1), json!(x));
+                }
+            }
+            features.push(json!({"type": "Feature", "properties": props,
+                "geometry": {"type": "Point", "coordinates": [(ll.x * 1e7).round() / 1e7, (ll.y * 1e7).round() / 1e7]}}));
+        }
+    }
+    if cut {
+        s.notify(format!("Raster to points: the first {POINTS} points made; set every to take one cell in n"), false);
+    }
+    if features.is_empty() {
+        return Err(format!("{} has no cells with a value to make points of", r.name));
+    }
+    let n = features.len();
+    let layer = name(p, format!("{}_points", r.name))?;
+    let text = json!({"type": "FeatureCollection", "features": features}).to_string();
+    let mut out = s.run("layer.addDataText", &json!({"fileName": format!("{layer}.geojson"), "text": text, "name": layer}))?;
+    out["points"] = json!(n);
     Ok(out)
 }
 

@@ -176,6 +176,15 @@ pub struct State {
     zoom: Option<f32>,
     shown_zoom: f32,
     run: Option<Run>,
+    /// The document's own Undo and Redo: earlier states (a burst of typing is one), later ones,
+    /// the state last seen, and when it was looked at and last changed.
+    history: Vec<String>,
+    future: Vec<String>,
+    last: String,
+    checked_at: f64,
+    changed_at: f64,
+    /// The rulers along the page's top and left edges.
+    pub rulers: bool,
 }
 
 impl Default for State {
@@ -199,6 +208,12 @@ impl Default for State {
             zoom: None,
             shown_zoom: 1.0,
             run: None,
+            history: Vec::new(),
+            future: Vec::new(),
+            last: String::new(),
+            checked_at: f64::NEG_INFINITY,
+            changed_at: f64::NEG_INFINITY,
+            rulers: true,
         }
     }
 }
@@ -212,7 +227,85 @@ impl State {
     fn key(&self) -> String {
         serde_json::to_string(&(&self.title, self.paper, self.landscape, &self.blocks, &self.atlas)).unwrap_or_default()
     }
+
+    /// Notes a change for Undo, looked at a few times a second: typing with less than a second
+    /// between keys is one step.
+    fn track(&mut self, now: f64) {
+        if now - self.checked_at < 0.3 {
+            return;
+        }
+        self.checked_at = now;
+        let k = self.key();
+        if k == self.last {
+            return;
+        }
+        if now - self.changed_at > 1.0 && !self.last.is_empty() {
+            self.history.push(std::mem::take(&mut self.last));
+            if self.history.len() > UNDO_MAX {
+                self.history.remove(0);
+            }
+        }
+        self.future.clear();
+        self.last = k;
+        self.changed_at = now;
+    }
+
+    fn restore(&mut self, k: &str) {
+        if let Ok((title, paper, landscape, blocks, atlas)) = serde_json::from_str::<(String, Paper, bool, Vec<Block>, Atlas)>(k) {
+            (self.title, self.paper, self.landscape, self.blocks, self.atlas) = (title, paper, landscape, blocks, atlas);
+            self.selected = None;
+            self.focused = None;
+            self.thumbs.clear();
+        }
+    }
+
+    pub(crate) fn can_undo(&self, redo: bool) -> bool {
+        if redo { !self.future.is_empty() } else { !self.history.is_empty() || (self.key() != self.last && !self.last.is_empty()) }
+    }
+
+    /// Undoes (or redoes) the last change to the document; whether there was one.
+    pub(crate) fn undo(&mut self, redo: bool) -> bool {
+        // What was typed since it was last looked at is a step of its own.
+        let now = self.key();
+        if now != self.last && !self.last.is_empty() {
+            self.history.push(std::mem::replace(&mut self.last, now.clone()));
+            self.future.clear();
+        }
+        let (from, to) = if redo { (&mut self.future, &mut self.history) } else { (&mut self.history, &mut self.future) };
+        let Some(k) = from.pop() else { return false };
+        to.push(now);
+        self.restore(&k);
+        self.last = k;
+        // Not taken for a new change once restored.
+        self.changed_at = f64::NEG_INFINITY;
+        true
+    }
 }
+
+/// Ctrl+Z and Ctrl+Y (Ctrl+Shift+Z) while the Document is shown: its own Undo and Redo, in a text
+/// box too (a box's own undo would only know its own text), taken before the app's shortcuts.
+pub fn shortcuts(app: &mut RustGisApp, ctx: &egui::Context) {
+    if !crate::doctabs::shows(app, crate::doctabs::Doc::Document) {
+        return;
+    }
+    let cmd = egui::Modifiers::COMMAND;
+    let (undo, redo) = ctx.input_mut(|i| {
+        let redo = i.consume_key(cmd | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(cmd, egui::Key::Y);
+        (!redo && i.consume_key(cmd, egui::Key::Z), redo)
+    });
+    if undo || redo {
+        app.ui.document.undo(redo);
+        // The box being typed in shows the text put back, not its own.
+        ctx.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+    }
+}
+
+/// Steps the document can undo.
+const UNDO_MAX: usize = 60;
 
 /// Rows of a layer table at most.
 const MAX_ROWS: usize = 500;
@@ -311,9 +404,9 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
     let warn = |e: String| RBlock::Text(format!("⚠ {e}"));
     for b in &blocks {
         match b.kind {
-            Kind::Title => out.push(RBlock::Title(b.text.clone())),
-            Kind::Heading => out.push(RBlock::Heading { level: b.level.saturating_sub(1).min(1), text: b.text.clone() }),
-            Kind::Text => out.push(RBlock::Text(b.text.clone())),
+            Kind::Title => out.push(RBlock::Title(keep_spaces(&b.text))),
+            Kind::Heading => out.push(RBlock::Heading { level: b.level.saturating_sub(1).min(1), text: keep_spaces(&b.text) }),
+            Kind::Text => out.push(RBlock::Text(keep_spaces(&b.text))),
             Kind::Bullets => {
                 let items: Vec<String> = b.text.lines().filter(|l| !l.trim().is_empty()).map(|l| format!("•  {}", l.trim())).collect();
                 out.push(RBlock::Text(items.join("\n")));
@@ -357,6 +450,36 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
     RDoc { title, width, height, blocks: out }
 }
 
+/// Text with its indents and runs of spaces kept as typed when printed: a tab is four spaces, and
+/// a space at a line's start or after another one doesn't break (the printed lines are wrapped
+/// at single spaces only).
+pub(crate) fn keep_spaces(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut after_space = true;
+    for c in s.chars() {
+        match c {
+            '\n' => {
+                out.push('\n');
+                after_space = true;
+            }
+            '\t' => {
+                out.push_str("\u{a0}\u{a0}\u{a0}\u{a0}");
+                after_space = true;
+            }
+            ' ' if after_space => out.push('\u{a0}'),
+            ' ' => {
+                out.push(' ');
+                after_space = true;
+            }
+            c => {
+                out.push(c);
+                after_space = false;
+            }
+        }
+    }
+    out
+}
+
 /// The active map's view as a picture for a Map block.
 fn capture(app: &mut RustGisApp, i: usize) {
     match rustgis_engine::cmd::share::map_png_fitted(&mut app.session, 120.0) {
@@ -374,6 +497,8 @@ fn capture(app: &mut RustGisApp, i: usize) {
 /// The Document, filling `ui`: its blocks to edit, and beside them the pages as they print.
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
+    let now = ui.input(|i| i.time);
+    app.ui.document.track(now);
     egui::Frame::NONE.fill(t.canvas).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         if app.ui.document.run.is_some() {
@@ -450,6 +575,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         ui.separator();
         zoom_bar(app, ui);
         let st = &mut app.ui.document;
+        ui.toggle_value(&mut st.rulers, tl!("Rulers")).on_hover_text(tl!("Rulers along the page's edges, in centimetres"));
         ui.toggle_value(&mut st.preview, tl!("Preview"));
     });
 }
@@ -637,9 +763,10 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     let margin = 20.0 * px_mm * zoom;
     let content_w = page_w - 2.0 * margin;
     let mut act: Option<PageAct> = None;
-    ui.add_space(16.0);
+    let rulers = app.ui.document.rulers;
+    ui.add_space(if rulers { 28.0 } else { 16.0 });
     let top = ui.cursor().min.y;
-    let x0 = ui.max_rect().min.x + ((avail - page_w) / 2.0).max(12.0);
+    let x0 = ui.max_rect().min.x + ((avail - page_w) / 2.0).max(if rulers { 30.0 } else { 12.0 });
     // The paper and its shadow, drawn under the blocks once their height is known.
     let shadow = ui.painter().add(egui::Shape::Noop);
     let paper = ui.painter().add(egui::Shape::Noop);
@@ -680,6 +807,9 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     ui.painter().set(shadow, egui::Shape::rect_filled(page_rect.translate(vec2(0.0, 3.0)).expand(1.5), 2.0, Color32::from_black_alpha(35)));
     ui.painter().set(paper, egui::Shape::rect_filled(page_rect, 0.0, Color32::WHITE));
     ui.painter().rect_stroke(page_rect, 0.0, Stroke::new(1.0, Color32::from_gray(205)), egui::StrokeKind::Outside);
+    if rulers {
+        draw_rulers(ui.painter(), page_rect, px_mm * zoom, margin);
+    }
     // The room the page takes, so the area scrolls to all of it (sideways too when zoomed in).
     ui.allocate_rect(
         Rect::from_min_max(pos2(ui.max_rect().min.x, top), pos2(x0 + page_w + 12.0, page_rect.max.y + 24.0)),
@@ -687,6 +817,69 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     );
     if let Some(a) = act {
         page_act(app, a);
+    }
+}
+
+/// Rulers along the page's top and left edges, in millimetres with the centimetres numbered, the
+/// margins shaded, as a word processor's.
+fn draw_rulers(p: &egui::Painter, page: Rect, k: f32, margin: f32) {
+    let band = 16.0;
+    let gap = 4.0;
+    let paper = Color32::from_gray(250);
+    let shade = Color32::from_gray(214);
+    let ink = Color32::from_gray(95);
+    let font = egui::FontId::proportional(9.5);
+    let top = Rect::from_min_max(pos2(page.min.x, page.min.y - gap - band), pos2(page.max.x, page.min.y - gap));
+    let left = Rect::from_min_max(pos2(page.min.x - gap - band, page.min.y), pos2(page.min.x - gap, page.max.y));
+    for (r, across) in [(top, true), (left, false)] {
+        p.rect_filled(r, 2.0, paper);
+        let (lo, hi) = if across { (r.min.x, r.max.x) } else { (r.min.y, r.max.y) };
+        let shade_at = |a: f32, b: f32| {
+            let s = if across {
+                Rect::from_min_max(pos2(a, r.min.y), pos2(b, r.max.y))
+            } else {
+                Rect::from_min_max(pos2(r.min.x, a), pos2(r.max.x, b))
+            };
+            p.rect_filled(s, 0.0, shade);
+        };
+        shade_at(lo, (lo + margin).min(hi));
+        // The foot's margin on the side ruler only where the page is one page tall or less.
+        if across || hi - lo <= 297.0 * k + 1.0 {
+            shade_at((hi - margin).max(lo), hi);
+        }
+        p.rect_stroke(r, 2.0, Stroke::new(1.0, Color32::from_gray(200)), egui::StrokeKind::Inside);
+        // Millimetre ticks only when they are far enough apart to see.
+        let every = if k >= 2.5 {
+            1
+        } else if k >= 0.8 {
+            5
+        } else {
+            10
+        };
+        let mm = ((hi - lo) / k).floor().max(0.0) as i32;
+        for m in (0..=mm).filter(|m| m % every == 0) {
+            let at = lo + m as f32 * k;
+            let len = if m % 10 == 0 {
+                6.0
+            } else if m % 5 == 0 {
+                4.0
+            } else {
+                2.0
+            };
+            if across {
+                p.vline(at, r.max.y - len..=r.max.y, Stroke::new(1.0, ink));
+            } else {
+                p.hline(r.max.x - len..=r.max.x, at, Stroke::new(1.0, ink));
+            }
+            if m % 10 == 0 && m > 0 && (k >= 1.2 || m % 50 == 0) {
+                let label = (m / 10).to_string();
+                if across {
+                    p.text(pos2(at, r.min.y + 1.0), egui::Align2::CENTER_TOP, label, font.clone(), ink);
+                } else {
+                    p.text(pos2(r.min.x + 2.0, at), egui::Align2::LEFT_CENTER, label, font.clone(), ink);
+                }
+            }
+        }
     }
 }
 
@@ -738,8 +931,11 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
             out.state.clone().store(ui.ctx(), id);
         }
     };
-    let enter =
-        |ui: &Ui, id: egui::Id| ui.memory(|m| m.has_focus(id)) && ui.input(|inp| inp.key_pressed(egui::Key::Enter) && !inp.modifiers.shift);
+    // Enter (without Shift) makes a new paragraph or item: taken before the box sees it, so the
+    // boxes can be multi-line ones, which take Tab as a tab.
+    let enter = |ui: &Ui, id: egui::Id| {
+        ui.memory(|m| m.has_focus(id)) && ui.input_mut(|inp| inp.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+    };
     let backspace = |ui: &Ui, id: egui::Id| ui.memory(|m| m.has_focus(id)) && ui.input(|inp| inp.key_pressed(egui::Key::Backspace));
     match b.kind {
         Kind::Bullets => {
@@ -755,7 +951,9 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 ui.horizontal(|ui| {
                     ui.add_space(10.0 * zoom);
                     ui.label(egui::RichText::new("•").font(font.clone()).color(ink));
-                    let mut out = egui::TextEdit::singleline(item)
+                    let mut out = egui::TextEdit::multiline(item)
+                        .desired_rows(1)
+                        .lock_focus(true)
                         .id(id)
                         .frame(egui::Frame::NONE)
                         .font(font.clone())
@@ -779,21 +977,14 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
         _ => {
             let id = text_id(i, 0);
             let was_empty = b.text.is_empty();
-            let pressed_enter = enter(ui, id) && b.kind != Kind::Text;
+            let pressed_enter = enter(ui, id);
             let pressed_back = backspace(ui, id) && was_empty;
-            // A paragraph's Enter makes a new paragraph: taken before the box sees it.
-            let para_enter =
-                b.kind == Kind::Text && enter(ui, id) && ui.input_mut(|inp| inp.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
             let hint = match b.kind {
                 Kind::Title => tl!("Title"),
                 Kind::Heading => tl!("Heading"),
                 _ => tl!("Write here"),
             };
-            let edit = if b.kind == Kind::Text {
-                egui::TextEdit::multiline(&mut b.text).desired_rows(1)
-            } else {
-                egui::TextEdit::singleline(&mut b.text)
-            };
+            let edit = egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true);
             let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
             if out.response.has_focus() {
@@ -805,7 +996,7 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 ui.painter().hline(r.x_range(), r.max.y + 3.0, Stroke::new(1.5, accent));
                 ui.add_space(6.0 * zoom);
             }
-            if pressed_enter || para_enter {
+            if pressed_enter {
                 *act = Some(PageAct::NewAfter(i));
             } else if pressed_back && i > 0 {
                 *act = Some(PageAct::Remove(i));
@@ -955,10 +1146,12 @@ fn handle(ui: &mut Ui, i: usize, rect: Rect, margin: f32, act: &mut Option<PageA
     let hovered = ui.rect_contains_pointer(rect.expand2(vec2(margin, 0.0)));
     let r = Rect::from_min_size(pos2(rect.min.x - margin + 4.0, rect.min.y + 2.0), vec2(20.0, 20.0));
     let ink = Color32::from_gray(if hovered { 90 } else { 225 });
-    let resp = ui
-        .put(r, egui::Button::new(RichText::new("⋮").size(14.0).color(ink)).frame(false))
+    // In a child of its own: placed with `put`, it would move the page's cursor back up to it,
+    // and the next block would be written over this one.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(r));
+    let resp = child
+        .add_sized(r.size(), egui::Button::new(RichText::new("⋮").size(14.0).color(ink)).frame(false))
         .on_hover_text(tl!("Move, remove, or add below"));
-    let _ = i;
     egui::Popup::menu(&resp).show(|ui| {
         if ui.button(tl!("Move Up")).clicked() {
             *act = Some(PageAct::Move(i, -1));
@@ -1949,6 +2142,24 @@ pub fn follow_project(app: &mut RustGisApp) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_document_undoes_its_own_changes_and_keeps_indents() {
+        let mut st = State::default();
+        st.track(0.0);
+        st.blocks.push(Block { text: "first".into(), ..Block::new(Kind::Text) });
+        st.track(2.0);
+        st.blocks[0].text = "first, changed".into();
+        st.track(4.0);
+        assert!(st.can_undo(false));
+        assert!(st.undo(false));
+        assert_eq!(st.blocks[0].text, "first");
+        assert!(st.undo(false));
+        assert!(st.blocks.is_empty());
+        assert!(st.undo(true));
+        assert_eq!(st.blocks.len(), 1);
+        assert_eq!(keep_spaces("\tA  b"), "\u{a0}\u{a0}\u{a0}\u{a0}A \u{a0}b");
+    }
 
     #[test]
     fn an_outline_exports_as_pdf_and_word() {
