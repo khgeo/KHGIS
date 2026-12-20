@@ -325,6 +325,11 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
             auto_sum(st);
         }
+    });
+    // The look of the selected cells, and the functions, on a row of their own: one row wrapping
+    // inside another stacks its buttons in a column when the panel narrows.
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
         format_bar(&mut app.ui.sheet, ui);
         ui.menu_button(tl!("Functions ▾"), |ui| {
             ui.set_max_height(320.0);
@@ -380,8 +385,7 @@ fn swatches(ui: &mut Ui, colors: &[[u8; 3]]) -> Option<Option<[u8; 3]>> {
 fn format_bar(st: &mut State, ui: &mut Ui) {
     let (lo, hi) = st.range();
     let now = st.book.sheet().fmt.get(&st.cur).cloned().unwrap_or_default();
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+    {
         if ui.selectable_label(now.bold, egui::RichText::new("B").strong()).on_hover_text(tl!("Bold")).clicked() {
             st.book.format(lo, hi, |f| f.bold = !now.bold);
         }
@@ -425,7 +429,7 @@ fn format_bar(st: &mut State, ui: &mut Ui) {
         if ui.button(tl!("Clear Format")).clicked() {
             st.book.format(lo, hi, |f| *f = sheet::Fmt::default());
         }
-    });
+    }
 }
 
 /// Σ: a SUM under each selected column; with one cell selected, of the numbers above it.
