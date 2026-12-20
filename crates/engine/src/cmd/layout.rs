@@ -740,8 +740,24 @@ fn view_turn(s: &Session) -> (f64, f64) {
     (m.camera.bearing, m.camera.pitch)
 }
 
+/// The smallest scale a new layout's frame gets a UTM grid at; beyond, a graticule.
+pub(crate) const UTM_GRID_SCALE: f64 = 15_000_000.0;
+
+/// A scale rounded up to two significant figures (1:3,658,978 is 1:3,700,000): a round number to
+/// print, the frame still showing all the view did.
+pub(crate) fn round_scale(scale: f64) -> f64 {
+    if !scale.is_finite() || scale < 100.0 {
+        return scale;
+    }
+    let unit = 10f64.powi(scale.log10().floor() as i32 - 1);
+    // (Already round, up to rounding error: kept.)
+    let k = scale / unit;
+    if (k - k.round()).abs() < 1e-6 { k.round() * unit } else { k.ceil() * unit }
+}
+
 fn frame_kind(s: &Session, map: &str, w: f64, shape: FrameShape) -> ElementKind {
     let (center, scale) = view_frame(s, w);
+    let scale = round_scale(scale).min(rustgis_map::layout::MAX_FRAME_SCALE);
     let (bearing, pitch) = view_turn(s);
     ElementKind::MapFrame {
         map: map.to_string(),
@@ -781,6 +797,20 @@ pub(crate) fn new_layout(s: &mut Session, p: &Value) -> CmdResult {
             let fw = (w - 2.0 * m) * 0.72;
             let fh = h - 2.0 * m - 18.0;
             let frame = l.add("Map Frame", (m, m + 16.0, fw, fh), frame_kind(s, &map, fw, FrameShape::Rectangle));
+            // A UTM grid, as a printed map has: eastings and northings in the WGS 84 UTM zone at
+            // the view's centre, the left and right labels running up their edges. A view wider
+            // than a zone or two (smaller than 1:15,000,000) gets latitudes and longitudes instead.
+            if let Some(ElementKind::MapFrame { grid: g, scale, center, .. }) =
+                l.elements.iter_mut().find(|e| e.id == frame).map(|e| &mut e.kind)
+            {
+                let utm = *scale <= UTM_GRID_SCALE;
+                *g = Some(rustgis_map::layout::Grid {
+                    kind: if utm { rustgis_map::layout::GridKind::Measured } else { rustgis_map::layout::GridKind::Graticule },
+                    crs: utm.then(|| format!("EPSG:{}", rustgis_map::layout::utm_epsg(center.x, center.y))),
+                    label_orientation: rustgis_map::layout::Orientation::Vertical,
+                    ..rustgis_map::layout::Grid::default()
+                });
+            }
             let side = m + fw + 6.0;
             let sw = w - side - m;
             // The token, not the map's name as typed text: the title follows a rename of the map in
@@ -815,7 +845,7 @@ pub(crate) fn new_layout(s: &mut Session, p: &Value) -> CmdResult {
             l.add(
                 "Credits",
                 (side, h - m - 10.0, sw, 10.0),
-                ElementKind::text("{scale} · {date}", 8.0, Rgba::rgb(0x55, 0x5B, 0x66), false),
+                ElementKind::text("Scale {scale}, {date}", 8.0, Rgba::rgb(0x55, 0x5B, 0x66), false),
             );
         }
         t => return Err(format!("unknown template '{t}'")),

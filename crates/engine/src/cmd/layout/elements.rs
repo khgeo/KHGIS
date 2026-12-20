@@ -528,7 +528,7 @@ pub(in crate::cmd::layout) fn add_element(s: &mut Session, p: &Value) -> CmdResu
             ("Colorbar", place(p, l, rect)?, k)
         }
         "text" | "dynamicText" => {
-            let default = if kind == "text" { "Text" } else { "{map} · {scale} · {date}" };
+            let default = if kind == "text" { "Text" } else { "{map}, {scale}, {date}" };
             let text =
                 crate::cmd::within("text", "a text element's text", ps(p, "text").unwrap_or(default), rustgis_map::layout::MAX_TEXT_CHARS)?;
             let fonts = rustgis_map::graphics::FONT_SIZE;

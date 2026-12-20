@@ -220,13 +220,15 @@ impl Grid {
     }
 }
 
-/// `a` with the fewest decimals (up to 4) that show a multiple of `step` exactly.
+/// `a` with the fewest decimals (up to 4) that show a multiple of `step` exactly, less any zeros
+/// they end in (`11°`, not `11.0°`; `0.5`, not `0.50`).
 pub(super) fn decimal(a: f64, step: f64) -> String {
     let places = (0..4usize).find(|&n| {
         let k = step * 10f64.powi(n as i32);
         (k - k.round()).abs() < 1e-6
     });
-    format!("{a:.prec$}", prec = places.unwrap_or(4))
+    let s = format!("{a:.prec$}", prec = places.unwrap_or(4));
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
 }
 
 /// `a` degrees as `12°30′15″`, leaving out the minutes and seconds `step` doesn't need.

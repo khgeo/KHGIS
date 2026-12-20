@@ -68313,3 +68313,37 @@ fn pc_process_turns_two_street_clouds_into_layers() {
     assert!(dir.join("out").join("Point cloud results 2").join("features.gpkg").is_file());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn new_layouts_round_the_scale_up_and_draw_a_utm_grid() {
+    use crate::cmd::layout::round_scale;
+    use rustgis_map::layout::{ElementKind, GridKind, Orientation};
+    assert_eq!(round_scale(3_658_978.0), 3_700_000.0);
+    assert_eq!(round_scale(3_700_000.0), 3_700_000.0);
+    assert_eq!(round_scale(12_345.0), 13_000.0);
+    assert_eq!(round_scale(250.4), 260.0);
+    let mut s = world();
+    s.run("layout.new", &json!({"page": "a4", "orientation": "landscape", "template": "map"})).unwrap();
+    let l = &s.project.layouts[0];
+    let Some(ElementKind::MapFrame { scale, grid, .. }) = l.first_frame().and_then(|id| l.element(id)).map(|e| e.kind.clone()) else {
+        panic!("no frame")
+    };
+    assert_eq!(round_scale(scale), scale, "{scale}");
+    let g = grid.expect("a grid");
+    assert_eq!(g.label_orientation, Orientation::Vertical);
+    if scale <= crate::cmd::layout::UTM_GRID_SCALE {
+        assert_eq!(g.kind, GridKind::Measured);
+        assert!(g.crs.as_deref().is_some_and(|c| c.starts_with("EPSG:32")), "{:?}", g.crs);
+    } else {
+        assert_eq!(g.kind, GridKind::Graticule);
+    }
+    // Over Cambodia, 48N.
+    s.run("map.zoomToExtent", &json!({"extent": [102.3, 10.4, 107.6, 14.7]})).unwrap();
+    s.run("layout.new", &json!({"page": "a4", "orientation": "landscape", "template": "map"})).unwrap();
+    let l = s.project.layouts.last().unwrap();
+    if let Some(ElementKind::MapFrame { scale, grid: Some(g), .. }) = l.first_frame().and_then(|id| l.element(id)).map(|e| e.kind.clone())
+        && scale <= crate::cmd::layout::UTM_GRID_SCALE
+    {
+        assert_eq!(g.crs.as_deref(), Some("EPSG:32648"));
+    }
+}

@@ -1466,20 +1466,22 @@ fn grid_labels_follow_the_format() {
     assert_eq!(g.label(20.0, true, 10.0), "20°E");
     assert_eq!(g.label(-20.0, true, 10.0), "20°W");
     // As many decimals as the step needs.
-    assert_eq!(g.label(0.5, false, 0.25), "0.50°N");
+    assert_eq!(g.label(0.5, false, 0.25), "0.5°N");
     assert_eq!(g.label(-112.5, true, 0.5), "112.5°W");
+    // No zeros after the point: 11°N on lines half a degree apart.
+    assert_eq!(g.label(11.0, false, 0.5), "11°N");
     // Accumulated decimal steps miss 0 and 180 by rounding error.
     let mut v = -0.5;
     for _ in 0..5 {
         v += 0.1;
     }
     assert_ne!(v, 0.0);
-    assert_eq!(g.label(v, false, 0.1), "0.0°");
+    assert_eq!(g.label(v, false, 0.1), "0°");
     let mut v = 179.5;
     for _ in 0..5 {
         v += 0.1;
     }
-    assert_eq!(g.label(v, true, 0.1), "180.0°");
+    assert_eq!(g.label(v, true, 0.1), "180°");
     // Signed rather than lettered.
     let signed = Grid { hemisphere: false, ..Grid::default() };
     assert_eq!(signed.label(-112.5, true, 0.5), "-112.5°");

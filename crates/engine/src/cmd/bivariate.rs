@@ -226,7 +226,7 @@ fn bivariate(s: &mut Session, p: &Value) -> CmdResult {
                 sym.fill = c;
             }
             classes.push((key.clone(), sym));
-            labels.insert(key, format!("{f1}: {} · {f2}: {}", names.get(i).unwrap_or(&""), names.get(j).unwrap_or(&"")));
+            labels.insert(key, format!("{f1}: {}, {f2}: {}", names.get(i).unwrap_or(&""), names.get(j).unwrap_or(&"")));
             colours.push(c.hex());
         }
     }
