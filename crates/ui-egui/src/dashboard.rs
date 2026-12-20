@@ -1165,7 +1165,7 @@ pub(crate) fn grouping_field(ds: &rustgis_engine::data::Dataset) -> Option<Strin
             }
         }
         let n = seen.len();
-        if n >= 2 && n <= 60 && best.as_ref().is_none_or(|(m, _)| n < *m) {
+        if (2..=60).contains(&n) && best.as_ref().is_none_or(|(m, _)| n < *m) {
             best = Some((n, f.name.clone()));
         }
     }

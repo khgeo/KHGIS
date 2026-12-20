@@ -1118,7 +1118,8 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 Kind::Heading => tl!("Heading"),
                 _ => tl!("Write here"),
             };
-            let edit = egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true).horizontal_align(align);
+            let edit =
+                egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true).align(egui::Align2([align, egui::Align::Min]));
             let edit = if italic { edit.layouter(&mut slanted) } else { edit };
             let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
@@ -1778,7 +1779,7 @@ fn mini_table(ui: &mut Ui, t: &Tokens, head: &[String], rows: &[Vec<String>]) {
 fn mini_bars(ui: &mut Ui, t: &Tokens, bars: &[(String, f64)], width: f32) {
     let max = bars.iter().map(|b| b.1).fold(0.0f64, f64::max).max(f64::MIN_POSITIVE);
     // The page's width, not what the row left: the bars as long as the page allows.
-    let w = width.min(560.0).max(240.0);
+    let w = width.clamp(240.0, 560.0);
     for (name, v) in bars.iter().take(8) {
         let (r, _) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
         let label_w = 120.0;
