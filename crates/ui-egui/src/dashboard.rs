@@ -371,7 +371,7 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
 }
 
 /// The bars of a Bar card (as a document's chart draws them): named values, largest first.
-pub(crate) fn bars(app: &mut RustGisApp, card: &Card) -> Result<Vec<(String, f64)>, String> {
+pub(crate) fn card_bars(app: &mut RustGisApp, card: &Card) -> Result<Vec<(String, f64)>, String> {
     let a = answer(app, card, false);
     if a.groups.is_empty()
         && let Some(e) = a.error
@@ -382,7 +382,7 @@ pub(crate) fn bars(app: &mut RustGisApp, card: &Card) -> Result<Vec<(String, f64
 }
 
 /// The number of a Number card.
-pub(crate) fn number(app: &mut RustGisApp, card: &Card) -> Result<f64, String> {
+pub(crate) fn card_number(app: &mut RustGisApp, card: &Card) -> Result<f64, String> {
     let a = answer(app, card, false);
     match (a.number, a.error) {
         (Some(n), _) => Ok(n),

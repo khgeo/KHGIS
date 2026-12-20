@@ -239,7 +239,7 @@ fn stats_lines(app: &mut RustGisApp, b: &Block) -> Result<Vec<String>, String> {
             continue;
         }
         let card = Card { field: b.field.clone(), stat: s, ..Card::new(dashboard::Kind::Number, &b.layer) };
-        let n = dashboard::number(app, &card)?;
+        let n = dashboard::card_number(app, &card)?;
         out.push(format!("{}: {}", tl!(s.label()), dashboard::nice(n)));
     }
     Ok(out)
@@ -288,7 +288,7 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
                 Ok(lines) => out.push(RBlock::Stats(lines)),
                 Err(e) => out.push(warn(e)),
             },
-            Kind::Chart => match dashboard::bars(app, &chart_card(b)) {
+            Kind::Chart => match dashboard::card_bars(app, &chart_card(b)) {
                 Ok(bars) => out.push(RBlock::Chart { title: chart_title(b), bars }),
                 Err(e) => out.push(warn(e)),
             },
@@ -632,8 +632,9 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
                 ui.label(tl!("Bars"));
                 ui.add(egui::DragValue::new(&mut b.rows).range(2..=50));
             });
-            ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(chart_title(b)).desired_width(f32::INFINITY));
-            match dashboard::bars(app, &chart_card(b)) {
+            let hint = chart_title(b);
+            ui.add(egui::TextEdit::singleline(&mut b.text).hint_text(hint).desired_width(f32::INFINITY));
+            match dashboard::card_bars(app, &chart_card(b)) {
                 Ok(bars) => mini_bars(ui, t, &bars),
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
@@ -855,7 +856,7 @@ pub(crate) fn part(app: &mut RustGisApp, b: &Block, content_w: f64) -> Option<Pa
             Ok(l) => Part::Lines(l),
             Err(e) => Part::Missing(e),
         },
-        Kind::Chart => match dashboard::bars(app, &chart_card(b)) {
+        Kind::Chart => match dashboard::card_bars(app, &chart_card(b)) {
             Ok(bars) => match block_picture(app, RBlock::Chart { title: chart_title(b), bars }) {
                 Ok((png, w, h)) => Part::Picture(png, w, h),
                 Err(e) => Part::Missing(e),
