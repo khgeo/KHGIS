@@ -214,6 +214,8 @@ pub struct LayoutView {
     /// When the wheel or a pinch last zoomed the page (seconds): until it rests, the page drawn
     /// before is shown scaled, and drawn again sharp only then, so the zoom follows the fingers.
     pub(crate) zoomed_at: f64,
+    /// The whole-page picture in the corner folded away to a small button.
+    overview_folded: bool,
     /// Where the primary button last went down: egui forgets it on release, and a click is
     /// judged by where it started.
     pressed: Option<Pos2>,
@@ -912,6 +914,28 @@ fn overview(app: &mut RustGisApp, ui: &mut Ui, area: Rect, page: Rect, s: f32, l
     let w = h * (layout.width / layout.height) as f32;
     let mini = Rect::from_min_size(pos2(area.max.x - w - 16.0, area.max.y - h - 52.0), vec2(w, h));
     let painter = ui.painter_at(area);
+    // Folded: a small button in its corner unfolds it.
+    let fold = Rect::from_min_size(
+        pos2(mini.max.x - 18.0, mini.min.y - 4.0 - if app.layout.overview_folded { 0.0 } else { 20.0 }),
+        vec2(22.0, 20.0),
+    );
+    let fold =
+        if app.layout.overview_folded { Rect::from_min_size(pos2(mini.max.x - 22.0, mini.max.y - 20.0), vec2(22.0, 20.0)) } else { fold };
+    painter.rect_filled(fold, CornerRadius::same(4), t.ribbon.gamma_multiply(0.95));
+    painter.text(
+        fold.center(),
+        egui::Align2::CENTER_CENTER,
+        if app.layout.overview_folded { "▣" } else { "✕" },
+        egui::FontId::proportional(11.0),
+        t.text_dim,
+    );
+    let tip = if app.layout.overview_folded { tl!("Show the whole page") } else { tl!("Hide the whole page") };
+    if ui.interact(fold, ui.scope_id().with("layout_overview_fold"), Sense::click()).on_hover_text(tip).clicked() {
+        app.layout.overview_folded = !app.layout.overview_folded;
+    }
+    if app.layout.overview_folded {
+        return;
+    }
     painter.rect_filled(mini.expand(4.0), CornerRadius::same(6), t.ribbon.gamma_multiply(0.95));
     painter.image(tex, mini, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     // The part of the page in view.
