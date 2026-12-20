@@ -461,12 +461,15 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         // By what is shown: a stale layer id with a table shown aims nothing at the layer.
         let is_layer = matches!(key, ViewKey::Layer(_));
         let mut show_all = false;
-        // Header.
-        let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-        ui.painter().rect_filled(hr, 0.0, t.pane_header);
-        ui.painter().line_segment([egui::pos2(hr.min.x, hr.min.y), egui::pos2(hr.max.x, hr.min.y)], Stroke::new(1.0, t.border_strong));
+        // Header: its tools wrap onto a second line when the table is narrow, and the close
+        // button keeps its corner whatever the width.
+        let top = ui.cursor().min;
+        let width = ui.available_width();
+        let header_bg = ui.painter().add(egui::Shape::Noop);
         let mut header_ui = ui.new_child(
-            egui::UiBuilder::new().max_rect(hr.shrink2(vec2(10.0, 4.0))).layout(egui::Layout::left_to_right(egui::Align::Center)),
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_size(top + vec2(10.0, 4.0), vec2((width - 48.0).max(80.0), 400.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)),
         );
         {
             let ui = &mut header_ui;
@@ -554,14 +557,23 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 crate::sheetview::open_linked(app, crate::sheet::Link { table: !is_layer, name: title.clone() });
             }
             ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(160.0));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(egui::Button::new(tl!("×")).frame(false)).on_hover_text(tl!("Close table")).clicked() {
-                    app.session.table_layer = None;
-                    app.session.table_standalone = None;
-                    app.table.editing = None;
-                }
-            });
         }
+        let hr = egui::Rect::from_min_size(top, vec2(width, (header_ui.min_rect().height() + 8.0).max(34.0)));
+        ui.painter().set(header_bg, egui::Shape::rect_filled(hr, 0.0, t.pane_header));
+        ui.painter().line_segment([egui::pos2(hr.min.x, hr.min.y), egui::pos2(hr.max.x, hr.min.y)], Stroke::new(1.0, t.border_strong));
+        let close = egui::Rect::from_min_size(egui::pos2(hr.max.x - 32.0, hr.min.y + 5.0), vec2(24.0, 24.0));
+        let close_resp = ui.interact(close, egui::Id::unique("table_close"), Sense::click());
+        close_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "×"));
+        if close_resp.hovered() {
+            ui.painter().rect_filled(close, 4.0, t.hover);
+        }
+        ui.painter().text(close.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(17.0), t.text);
+        if close_resp.on_hover_text(tl!("Close table")).clicked() {
+            app.session.table_layer = None;
+            app.session.table_standalone = None;
+            app.table.editing = None;
+        }
+        ui.allocate_rect(hr, Sense::hover());
         // The grid borrows the data source (the toolbar's commands may have changed it) until
         // the frame's commands are resolved to what they need, below.
         let source = match key {

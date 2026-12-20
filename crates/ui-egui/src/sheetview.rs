@@ -311,7 +311,15 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             st.book.insert(true, lo.0, -cols);
             st.select(lo);
         }
+    });
+    // The look of the selected cells, and the functions, on a row of their own: one row wrapping
+    // inside another stacks its buttons in a column when the panel narrows.
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+        format_bar(&mut app.ui.sheet, ui);
         ui.separator();
+        let st = &mut app.ui.sheet;
+        let (lo, hi) = st.range();
         for (label, down) in [("Sort A→Z", false), ("Sort Z→A", true)] {
             if ui
                 .button(tl!(label))
@@ -325,12 +333,6 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
             auto_sum(st);
         }
-    });
-    // The look of the selected cells, and the functions, on a row of their own: one row wrapping
-    // inside another stacks its buttons in a column when the panel narrows.
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-        format_bar(&mut app.ui.sheet, ui);
         ui.menu_button(tl!("Functions ▾"), |ui| {
             ui.set_max_height(320.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
