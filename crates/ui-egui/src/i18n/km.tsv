@@ -4898,3 +4898,37 @@ Show at most	បង្ហាញច្រើនបំផុត
 Tall	ខ្ពស់
 Select a layer in the Layers pane first.	សូមជ្រើសស្រទាប់មួយក្នុងផ្ទាំងស្រទាប់ជាមុនសិន។
 {name}: features	{name}៖ ធាតុ
+Document	ឯកសារ
+A report in blocks: headings, text, tables, charts and maps from the data; exports as PDF and Word	របាយការណ៍ជាប្លុក៖ ចំណងជើង អត្ថបទ តារាង គំនូសតាង និងផែនទីពីទិន្នន័យ នាំចេញជា PDF និង Word
+Heading	ចំណងជើងរង
+Paragraph	កថាខណ្ឌ
+Bullet List	បញ្ជីចំណុច
+Map Picture	រូបផែនទី
+Layout Page	ទំព័រប្លង់
+Page Break	បំបែកទំព័រ
+The range is empty.	ជួរក្រឡាទទេ។
+No map picture yet: Capture the Map.	មិនទាន់មានរូបផែនទី៖ ចុចថតផែនទី។
+Pick a layout.	ជ្រើសប្លង់មួយ។
+Document name	ឈ្មោះឯកសារ
+Add ▾	បន្ថែម ▾
+A title, headings, a table, a chart and a map of the active layer	ចំណងជើង ចំណងជើងរង តារាង គំនូសតាង និងផែនទីនៃស្រទាប់សកម្ម
+Export PDF	នាំចេញ PDF
+Export Word	នាំចេញ Word
+A .docx with headings, lists and tables to edit in Word	ឯកសារ .docx មានចំណងជើង បញ្ជី និងតារាង សម្រាប់កែក្នុង Word
+Preview	មើលជាមុន
+Write the purpose of this report here.	សរសេរគោលបំណងនៃរបាយការណ៍នេះនៅទីនេះ។
+An empty document.	ឯកសារទទេ។
+Add blocks, or Outline for the active layer.	បន្ថែមប្លុក ឬចុចគ្រោងសម្រាប់ស្រទាប់សកម្ម។
+Add a block below	បន្ថែមប្លុកនៅខាងក្រោម
+Spreadsheet range	ជួរក្រឡាសៀវភៅបញ្ជី
+Write here	សរសេរនៅទីនេះ
+One item a line	មួយធាតុមួយបន្ទាត់
+the first eight	ប្រាំបីដំបូង
+Field names, separated by commas	ឈ្មោះវាល បំបែកដោយក្បៀស
+(count only)	(រាប់តែប៉ុណ្ណោះ)
+Capture the Map	ថតផែនទី
+The map as it is in view now	ផែនទីដូចដែលកំពុងបង្ហាញឥឡូវ
+Caption	ចំណងជើងរូប
+The project has no layouts.	គម្រោងមិនមានប្លង់ទេ។
+and {n} more rows	និង {n} ជួរដេកទៀត
+Page {n}	ទំព័រ {n}

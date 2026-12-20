@@ -47,6 +47,8 @@ mod dialogs;
 mod diskwatch;
 mod docpanes;
 mod doctabs;
+mod document;
+mod docx;
 mod earthaccessui;
 mod editpanes;
 mod embeddingsui;
@@ -1216,6 +1218,8 @@ pub struct UiState {
     pub sheet: sheetview::State,
     /// The Dashboard document's cards ([`dashboard`]).
     pub dash: dashboard::State,
+    /// The Document's blocks ([`document`]).
+    pub document: document::State,
     /// The Diagnostics pane's filter (it also picks what **Copy diagnostics** copies).
     pub diagnostic_filter: rustgis_engine::data::diagnostics::Filter,
     diagnostic_snapshot: Option<(u64, Vec<rustgis_engine::data::diagnostics::Record>)>,
@@ -1591,6 +1595,7 @@ impl Default for UiState {
             doc_tabs: doctabs::Docs::default(),
             sheet: sheetview::State::default(),
             dash: dashboard::State::default(),
+            document: document::State::default(),
             tab: "Home".into(),
             backstage: false,
             backstage_page: "open",
@@ -4107,6 +4112,7 @@ impl RustGisApp {
         doctabs::follow_project(self);
         sheetview::follow_project(self);
         dashboard::follow_project(self);
+        document::follow_project(self);
         // A route's places were the old project's (its mode and settings stay).
         self.ui.nav.points = vec![navui::Waypoint::default(), navui::Waypoint::default()];
         self.ui.nav.picking = None;
@@ -4169,6 +4175,7 @@ impl RustGisApp {
             doctabs::keep_in_project(self);
             sheetview::keep_in_project(self);
             dashboard::keep_in_project(self);
+            document::keep_in_project(self);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.session.statistics_need_read_ahead(self.reads_off_frame);

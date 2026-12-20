@@ -1160,6 +1160,29 @@ impl Book {
         }
     }
 
+    /// The cells of a range such as `Sheet1!A1:D10` (or `A1:D10` on the sheet shown) as rows of
+    /// text, each as its cell shows it (formats too). A million cells at most.
+    pub fn range_rows(&mut self, spec: &str) -> Result<Vec<Vec<String>>, String> {
+        let spec = spec.trim();
+        let (sheet, cells) = match spec.rsplit_once('!') {
+            Some((name, cells)) => {
+                let name = name.trim_matches('\'');
+                let s = self.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(name)).ok_or_else(|| format!("no sheet {name}"))?;
+                (s, cells)
+            }
+            None => (self.active, spec),
+        };
+        let (a, b) = cells.split_once(':').unwrap_or((cells, cells));
+        let ((a, _, _), (b, _, _)) =
+            (parse_ref(a.trim()).ok_or("not a range, as A1:D10")?, parse_ref(b.trim()).ok_or("not a range, as A1:D10")?);
+        let (lo, hi) = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
+        if u64::from(hi.0 - lo.0 + 1) * u64::from(hi.1 - lo.1 + 1) > 1_000_000 {
+            return Err("the range is larger than a million cells".into());
+        }
+        let fmt = self.sheets.get(sheet).map(|s| s.fmt.clone()).unwrap_or_default();
+        Ok((lo.1..=hi.1).map(|r| (lo.0..=hi.0).map(|c| shown(&self.value_in(sheet, (c, r)), fmt.get(&(c, r)))).collect()).collect())
+    }
+
     /// What a formula (with its `=` or without) works out to, read as a cell of the sheet shown.
     pub fn formula(&mut self, f: &str) -> V {
         self.warm();

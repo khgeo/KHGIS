@@ -30,7 +30,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    const ALL: [Kind; 7] = [Kind::Number, Kind::Bar, Kind::Pie, Kind::Line, Kind::Table, Kind::Map, Kind::Text];
+    pub(crate) const ALL: [Kind; 7] = [Kind::Number, Kind::Bar, Kind::Pie, Kind::Line, Kind::Table, Kind::Map, Kind::Text];
 
     fn label(self) -> &'static str {
         match self {
@@ -58,9 +58,9 @@ pub enum Stat {
 }
 
 impl Stat {
-    const ALL: [Stat; 7] = [Stat::Count, Stat::Sum, Stat::Mean, Stat::Min, Stat::Max, Stat::Median, Stat::Distinct];
+    pub(crate) const ALL: [Stat; 7] = [Stat::Count, Stat::Sum, Stat::Mean, Stat::Min, Stat::Max, Stat::Median, Stat::Distinct];
 
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Stat::Count => "Count",
             Stat::Sum => "Sum",
@@ -123,7 +123,7 @@ fn ten() -> usize {
 }
 
 impl Card {
-    fn new(kind: Kind, layer: &str) -> Card {
+    pub(crate) fn new(kind: Kind, layer: &str) -> Card {
         Card {
             kind,
             title: String::new(),
@@ -139,7 +139,7 @@ impl Card {
     }
 
     /// The title shown: its own, else what it shows ("Sum of AREA by DISTRICT").
-    fn heading(&self) -> String {
+    pub(crate) fn heading(&self) -> String {
         if !self.title.trim().is_empty() {
             return self.title.clone();
         }
@@ -368,6 +368,27 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
         Kind::Text => {}
     }
     a
+}
+
+/// The bars of a Bar card (as a document's chart draws them): named values, largest first.
+pub(crate) fn bars(app: &mut RustGisApp, card: &Card) -> Result<Vec<(String, f64)>, String> {
+    let a = answer(app, card, false);
+    if a.groups.is_empty()
+        && let Some(e) = a.error
+    {
+        return Err(e);
+    }
+    Ok(a.groups.into_iter().map(|(n, v, _)| (n, v)).collect())
+}
+
+/// The number of a Number card.
+pub(crate) fn number(app: &mut RustGisApp, card: &Card) -> Result<f64, String> {
+    let a = answer(app, card, false);
+    match (a.number, a.error) {
+        (Some(n), _) => Ok(n),
+        (None, Some(e)) => Err(e),
+        (None, None) => Err(tl!("No numbers to show.").to_string()),
+    }
 }
 
 /// A card's answer: worked out again each second while shown, or when what it reads changes.
