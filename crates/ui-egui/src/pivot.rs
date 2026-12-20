@@ -159,9 +159,8 @@ pub struct Built {
     pub total_row: usize,
     /// Each body row: its name, its first value's total, and the source sheet's rows it holds.
     pub groups: Vec<(String, f64, Vec<u32>)>,
-    /// The first value's grand total, and its heading.
+    /// The first value's grand total.
     pub grand: Option<f64>,
-    pub value_name: String,
     /// What was left out, to say so.
     pub note: Option<String>,
 }
@@ -292,7 +291,7 @@ pub fn build(book: &mut Book, p: &Pivot, keep: Option<&HashSet<u32>>) -> Result<
     }
 
     let label_cols = ri.len().max(1);
-    let mut out = Built { value_name: vi.first().map(|v| v.2.clone()).unwrap_or_default(), note, ..Built::default() };
+    let mut out = Built { note, ..Built::default() };
     // The header.
     let mut h: Vec<String> = if p.rows.is_empty() { vec![String::new()] } else { p.rows.clone() };
     if ci.is_some() {
