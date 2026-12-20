@@ -69,6 +69,7 @@ fn style(b: &Block) -> (f32, bool, f64) {
         Block::SubColumns(_) => (7.5, true, 4.6),
         Block::SubRow(_) => (7.5, false, 4.4),
         Block::Stats(_) | Block::Attachments(_) => (8.5, false, 4.8),
+        Block::Styled { pt, bold, .. } => (pt.clamp(4.0, 96.0), *bold, f64::from(pt.clamp(4.0, 96.0)) * 0.56),
         _ => (9.0, false, 5.0),
     }
 }
@@ -247,6 +248,10 @@ pub fn paginate(doc: &Doc) -> Vec<Page> {
         // don't fit, however long they are.
         let line_block: Option<Vec<String>> = match b {
             Block::Text(t) => Some(wrap(t, content_w, style(b).0)),
+            Block::Styled { text: t, bold, .. } => {
+                let pt = style(b).0;
+                Some(wrap_with(t, content_w, |x| width_mm(x, pt, *bold)))
+            }
             Block::Stats(v) => Some(v.clone()),
             Block::Attachments(names) => {
                 Some(std::iter::once(ATTACHMENTS.to_string()).chain(names.iter().map(|a| format!("• {a}"))).collect())
@@ -530,6 +535,17 @@ fn flow_canvas(doc: &Doc, pages: &[Page], n: usize, dpi: f64, record: bool) -> O
             Block::Text(_) => {
                 for (row, l) in it.lines.iter().enumerate() {
                     text::text_at(&mut pm, l, at(MARGIN), mid(row as f64), pt_px(pt), DARK, false, text::Align::Left, false);
+                }
+            }
+            Block::Styled { color, align, .. } => {
+                for (row, l) in it.lines.iter().enumerate() {
+                    let w = width_mm(l, pt, bold);
+                    let x = match align {
+                        1 => MARGIN + (content_w - w).max(0.0) / 2.0,
+                        2 => MARGIN + (content_w - w).max(0.0),
+                        _ => MARGIN,
+                    };
+                    text::text_at(&mut pm, l, at(x), mid(row as f64), pt_px(pt), *color, bold, text::Align::Left, false);
                 }
             }
             Block::PageBreak | Block::Layout(_) => {}

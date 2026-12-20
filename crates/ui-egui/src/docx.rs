@@ -24,7 +24,12 @@ fn esc(s: &str) -> String {
 
 /// A run of text (tabs and line breaks as Word writes them).
 fn run(text: &str, bold: bool) -> String {
-    let props = if bold { "<w:rPr><w:b/><w:bCs/></w:rPr>" } else { "" };
+    run_with(text, if bold { "<w:b/><w:bCs/>" } else { "" })
+}
+
+/// [`run`] with the run's properties (`rPr`'s contents) given.
+fn run_with(text: &str, rpr: &str) -> String {
+    let props = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
     let mut parts = Vec::new();
     for (i, line) in text.split('\n').enumerate() {
         if i > 0 {
@@ -35,6 +40,37 @@ fn run(text: &str, bold: bool) -> String {
         parts.push(cells.join("<w:tab/>"));
     }
     format!("<w:r>{props}{}</w:r>", parts.concat())
+}
+
+/// A paragraph in `style` with a text block's own look: its font, weight, slant, colour, size
+/// and alignment.
+fn look_para(style: Option<&str>, text: &str, look: &crate::document::Look) -> String {
+    let mut ppr = style.map(|s| format!("<w:pStyle w:val=\"{s}\"/>")).unwrap_or_default();
+    match look.align {
+        1 => ppr.push_str("<w:jc w:val=\"center\"/>"),
+        2 => ppr.push_str("<w:jc w:val=\"right\"/>"),
+        _ => {}
+    }
+    let mut rpr = String::new();
+    if !look.font.is_empty() {
+        let f = esc(&look.font);
+        rpr.push_str(&format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"));
+    }
+    if look.bold {
+        rpr.push_str("<w:b/><w:bCs/>");
+    }
+    if look.italic {
+        rpr.push_str("<w:i/><w:iCs/>");
+    }
+    if let Some(c) = look.color {
+        rpr.push_str(&format!("<w:color w:val=\"{:02X}{:02X}{:02X}\"/>", c[0], c[1], c[2]));
+    }
+    if look.size > 0.0 {
+        let half = (f64::from(look.size) * 2.0).round().clamp(2.0, 3276.0) as u32;
+        rpr.push_str(&format!("<w:sz w:val=\"{half}\"/><w:szCs w:val=\"{half}\"/>"));
+    }
+    let ppr = if ppr.is_empty() { String::new() } else { format!("<w:pPr>{ppr}</w:pPr>") };
+    format!("<w:p>{ppr}{}</w:p>", run_with(text, &rpr))
 }
 
 fn para(style: Option<&str>, text: &str) -> String {
@@ -103,6 +139,18 @@ impl Writer {
         let (w, h) = app.ui.document.page();
         let content_w = w - 2.0 * MARGIN;
         for b in blocks {
+            if !b.look.is_plain() && matches!(b.kind, Kind::Title | Kind::Heading | Kind::Text) {
+                let style = match b.kind {
+                    Kind::Title => Some("Title"),
+                    Kind::Heading if b.level <= 1 => Some("Heading1"),
+                    Kind::Heading => Some("Heading2"),
+                    _ => None,
+                };
+                for p in b.text.split("\n\n") {
+                    self.body.push_str(&look_para(style, p, &b.look));
+                }
+                continue;
+            }
             match b.kind {
                 Kind::Title => self.body.push_str(&para(Some("Title"), &b.text)),
                 Kind::Heading => self.body.push_str(&para(Some(if b.level <= 1 { "Heading1" } else { "Heading2" }), &b.text)),
@@ -220,6 +268,9 @@ mod tests {
         assert_eq!(t.matches("<w:tc>").count(), 4, "a short row is filled out");
         assert!(run("x\ny", true).contains("<w:br/>"));
         assert!(run("\tindented", false).contains("<w:tab/><w:t xml:space=\"preserve\">indented"));
+        let look = crate::document::Look { bold: true, size: 14.0, color: Some([0xC0, 0, 0]), align: 1, ..Default::default() };
+        let p = look_para(None, "x", &look);
+        assert!(p.contains("<w:jc w:val=\"center\"/>") && p.contains("<w:sz w:val=\"28\"/>") && p.contains("C00000"), "{p}");
         assert_eq!(emu(10.0), 360_000);
     }
 }

@@ -1119,7 +1119,8 @@ fn auto(app: &mut RustGisApp) {
         .iter()
         .find(|f| f.ty.is_numeric() && !f.name.eq_ignore_ascii_case("fid") && !f.name.eq_ignore_ascii_case("id"))
         .map(|f| f.name.clone());
-    let text = l.dataset.fields.iter().find(|f| !f.ty.is_numeric()).map(|f| f.name.clone());
+    let text = grouping_field(&l.dataset);
+    let names = naming_field(&l.dataset);
     let has_shapes = l.dataset.geometry_type != rustgis_engine::data::GeometryType::None;
     let mut cards = vec![Card { title: crate::i18n::fmt("{name}: features", &[("name", &name)]), ..Card::new(Kind::Number, &name) }];
     if let Some(f) = &num {
@@ -1134,7 +1135,7 @@ fn auto(app: &mut RustGisApp) {
         cards.push(Card::new(Kind::Map, &name));
     }
     if let Some(f) = &num {
-        cards.push(Card { field: f.clone(), group: text.clone().unwrap_or_default(), tall: true, ..Card::new(Kind::Table, &name) });
+        cards.push(Card { field: f.clone(), group: names.clone().unwrap_or_default(), tall: true, ..Card::new(Kind::Table, &name) });
         if text.is_none() {
             cards.push(Card { field: f.clone(), ..Card::new(Kind::Bar, &name) });
         }
@@ -1145,6 +1146,41 @@ fn auto(app: &mut RustGisApp) {
     }
     d.cards.extend(cards);
     d.cache.clear();
+}
+
+/// The text field that groups the features best: the one with the fewest different values of
+/// more than one (a province's name, not a commune's code), read from the first rows.
+pub(crate) fn grouping_field(ds: &rustgis_engine::data::Dataset) -> Option<String> {
+    let rows = ds.features.len().min(5000);
+    let mut best: Option<(usize, String)> = None;
+    for (i, f) in ds.fields.iter().enumerate() {
+        if f.ty.is_numeric() {
+            continue;
+        }
+        let mut seen = std::collections::HashSet::new();
+        for r in 0..rows {
+            seen.insert(ds.features.value(r, i).to_string());
+            if seen.len() > 60 {
+                break;
+            }
+        }
+        let n = seen.len();
+        if n >= 2 && n <= 60 && best.as_ref().is_none_or(|(m, _)| n < *m) {
+            best = Some((n, f.name.clone()));
+        }
+    }
+    best.map(|(_, n)| n).or_else(|| ds.fields.iter().find(|f| !f.ty.is_numeric()).map(|f| f.name.clone()))
+}
+
+/// The text field that names each feature: one called like NAME (a commune's name, not its
+/// code), else the first text field.
+pub(crate) fn naming_field(ds: &rustgis_engine::data::Dataset) -> Option<String> {
+    let text = || ds.fields.iter().filter(|f| !f.ty.is_numeric());
+    text()
+        .find(|f| f.name.to_lowercase().contains("name") && !f.name.to_lowercase().contains("_kh"))
+        .or_else(|| text().find(|f| f.name.to_lowercase().contains("name")))
+        .or_else(|| text().next())
+        .map(|f| f.name.clone())
 }
 
 /// The project's setting key for the Dashboard.

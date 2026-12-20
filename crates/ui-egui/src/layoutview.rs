@@ -127,6 +127,9 @@ fn redraw_due(w: PageWait, landed: (u64, u64), now: f64, legends_pending: impl F
     w.landed != landed && if w.frames { now - w.drawn >= FRAMES_REDRAW_S } else { !legends_pending() }
 }
 
+/// The most pixels the page is drawn in on screen (fewer in the browser).
+const PAGE_PIXELS: f64 = if cfg!(target_arch = "wasm32") { 16_000_000.0 } else { 36_000_000.0 };
+
 /// How long the page's zoom rests before the page is drawn again at its new size (seconds).
 const PAGE_ZOOM_SETTLE: f64 = 0.22;
 
@@ -524,7 +527,10 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     let px_per_mm = s * ppp;
     // The texture can't be larger than the GPU allows: zoomed far in, the page draws coarser.
     let max_side = ui.ctx().input(|i| i.max_texture_side) as f64;
-    let dpi = (px_per_mm as f64 * 25.4).min(max_side / layout.width.max(layout.height) * 25.4).clamp(20.0, 300.0);
+    // And a poster zoomed far in isn't drawn whole at print sharpness (an A0 sheet at 300 dpi is
+    // 140 million pixels, seconds to draw at each zoom): past PAGE_PIXELS it draws a little softer.
+    let most = (PAGE_PIXELS / (layout.width * layout.height).max(1.0)).sqrt() * 25.4;
+    let dpi = (px_per_mm as f64 * 25.4).min(max_side / layout.width.max(layout.height) * 25.4).min(most).clamp(20.0, 300.0);
     let size = [(page.width() * ppp) as usize, (page.height() * ppp) as usize];
     let key = (app.session.revision, li, size, (dpi * 10.0) as i64, layout.width as i64, layout.height as i64);
     // Read before drawing: something landing while it draws is a reason to draw again.

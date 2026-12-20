@@ -101,6 +101,68 @@ pub struct Block {
     /// Only the features this expression is true of (a table, statistics, a chart, a summary).
     #[serde(default)]
     pub filter: String,
+    /// A text block's own font, size, weight, colour and alignment (none: its style's).
+    #[serde(default, skip_serializing_if = "Look::is_plain")]
+    pub look: Look,
+}
+
+/// How a text block's letters look, over its style: a font (an installed family by name, or
+/// `Monospace`; none: the interface's), a size in points (0: the style's), bold, italic, a colour
+/// and an alignment (0 left, 1 centred, 2 right).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub font: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub size: f32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "is_left")]
+    pub align: u8,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+fn is_left(v: &u8) -> bool {
+    *v == 0
+}
+
+impl Look {
+    pub fn is_plain(&self) -> bool {
+        *self == Look::default()
+    }
+}
+
+/// The egui family of a block's font: an installed family by name (loaded when first asked for),
+/// or monospace; none for the interface's.
+fn font_family(ctx: &egui::Context, name: &str, bold: bool, italic: bool) -> Option<egui::FontFamily> {
+    if name.is_empty() {
+        return None;
+    }
+    if name == MONOSPACE {
+        return Some(egui::FontFamily::Monospace);
+    }
+    let fams = rustgis_engine::render::families::installed_now()?;
+    let i = fams.iter().position(|f| f.name.eq_ignore_ascii_case(name))?;
+    crate::labelfonts::family(ctx, u16::try_from(i).ok(), bold, italic).map(|(f, _)| f)
+}
+
+/// The font name of the monospace face.
+const MONOSPACE: &str = "Monospace";
+
+/// A text style's size in points as printed, when its look gives none.
+fn style_pt(b: &Block) -> f32 {
+    match b.kind {
+        Kind::Title => 20.0,
+        Kind::Heading if b.level <= 1 => 14.0,
+        Kind::Heading => 12.0,
+        _ => 10.0,
+    }
 }
 
 fn one() -> u8 {
@@ -129,6 +191,7 @@ impl Block {
             size: (0, 0),
             layout: String::new(),
             filter: String::new(),
+            look: Look::default(),
         }
     }
 }
@@ -403,6 +466,21 @@ pub(crate) fn to_report(app: &mut RustGisApp) -> RDoc {
     let mut out = Vec::new();
     let warn = |e: String| RBlock::Text(format!("⚠ {e}"));
     for b in &blocks {
+        if is_text(b.kind) && b.kind != Kind::Bullets && !b.look.is_plain() {
+            // A look of its own: printed as it is set, its style's size and weight unless given.
+            let l = &b.look;
+            let heading = matches!(b.kind, Kind::Title | Kind::Heading);
+            let default = if b.kind == Kind::Heading && b.level <= 1 { [0x3B, 0x82, 0xC4] } else { [0x22, 0x22, 0x22] };
+            let c = l.color.unwrap_or(default);
+            out.push(RBlock::Styled {
+                text: keep_spaces(&b.text),
+                pt: if l.size > 0.0 { l.size } else { style_pt(b) },
+                bold: l.bold || heading,
+                color: rustgis_engine::map::Rgba::rgb(c[0], c[1], c[2]),
+                align: l.align.min(2),
+            });
+            continue;
+        }
         match b.kind {
             Kind::Title => out.push(RBlock::Title(keep_spaces(&b.text))),
             Kind::Heading => out.push(RBlock::Heading { level: b.level.saturating_sub(1).min(1), text: keep_spaces(&b.text) }),
@@ -545,6 +623,7 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         ui.checkbox(&mut st.landscape, tl!("Landscape"));
         ui.separator();
         style_menu(app, ui);
+        look_bar(app, ui);
         ui.menu_button(tl!("Insert ▾"), |ui| {
             for k in Kind::ALL {
                 if ui.button(tl!(k.label())).clicked() {
@@ -656,7 +735,7 @@ fn outline(app: &mut RustGisApp) {
         .iter()
         .find(|f| f.ty.is_numeric() && !f.name.eq_ignore_ascii_case("id") && !f.name.eq_ignore_ascii_case("fid"))
         .map(|f| f.name.clone());
-    let text = l.dataset.fields.iter().find(|f| !f.ty.is_numeric()).map(|f| f.name.clone());
+    let text = dashboard::grouping_field(&l.dataset);
     let st = &mut app.ui.document;
     if st.title.trim().is_empty() {
         st.title = name.clone();
@@ -947,10 +1026,31 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
         Kind::Heading => (15.5, ink, 8.0),
         _ => (13.0, ink, 4.0),
     };
-    let font = if matches!(b.kind, Kind::Title | Kind::Heading) {
-        crate::theme::semibold(size * zoom)
-    } else {
-        egui::FontId::proportional(size * zoom)
+    // The block's own look over its style's.
+    let look = b.look.clone();
+    let size = if look.size > 0.0 { look.size * 1.33 } else { size };
+    let color = look.color.map_or(color, |c| Color32::from_rgb(c[0], c[1], c[2]));
+    let bold = look.bold || matches!(b.kind, Kind::Title | Kind::Heading);
+    let font = match font_family(ui.ctx(), &look.font, bold, look.italic) {
+        Some(family) => egui::FontId::new(size * zoom, family),
+        None if bold => crate::theme::semibold(size * zoom),
+        None => egui::FontId::proportional(size * zoom),
+    };
+    let align = match look.align {
+        1 => egui::Align::Center,
+        2 => egui::Align::Max,
+        _ => egui::Align::Min,
+    };
+    let italic = look.italic;
+    let italic_font = font.clone();
+    // Italic text is laid out with its slant, which the box's own font can't give.
+    let mut slanted = move |ui: &Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
+        let mut job = egui::text::LayoutJob::single_section(
+            buf.as_str().to_string(),
+            egui::TextFormat { font_id: italic_font.clone(), color, italics: true, ..Default::default() },
+        );
+        job.wrap.max_width = wrap;
+        ui.fonts_mut(|f| f.layout_job(job))
     };
     ui.add_space(gap * zoom);
     let want = app.ui.document.focus_req.filter(|(j, _)| *j == i);
@@ -985,9 +1085,9 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 ui.horizontal(|ui| {
                     ui.add_space(10.0 * zoom);
                     ui.label(egui::RichText::new("•").font(font.clone()).color(ink));
-                    let mut out = egui::TextEdit::multiline(item)
-                        .desired_rows(1)
-                        .lock_focus(true)
+                    let edit = egui::TextEdit::multiline(item).desired_rows(1).lock_focus(true);
+                    let edit = if italic { edit.layouter(&mut slanted) } else { edit };
+                    let mut out = edit
                         .id(id)
                         .frame(egui::Frame::NONE)
                         .font(font.clone())
@@ -1018,7 +1118,8 @@ fn text_block(app: &mut RustGisApp, ui: &mut Ui, i: usize, b: &mut Block, zoom: 
                 Kind::Heading => tl!("Heading"),
                 _ => tl!("Write here"),
             };
-            let edit = egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true);
+            let edit = egui::TextEdit::multiline(&mut b.text).desired_rows(1).lock_focus(true).horizontal_align(align);
+            let edit = if italic { edit.layouter(&mut slanted) } else { edit };
             let mut out = edit.id(id).frame(egui::Frame::NONE).font(font).text_color(color).hint_text(hint).desired_width(width).show(ui);
             focus_here(ui, id, &mut out, 0);
             if out.response.has_focus() {
@@ -1106,7 +1207,7 @@ fn data_view(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &Block,
         Kind::Chart => match dashboard::card_bars(app, &chart_card(&shown)) {
             Ok(bars) => {
                 ui.label(RichText::new(chart_title(&shown)).strong().color(Color32::from_gray(40)));
-                mini_bars(ui, t, &bars);
+                mini_bars(ui, t, &bars, content_w);
             }
             Err(e) => note(ui, e),
         },
@@ -1330,6 +1431,118 @@ fn style_menu(app: &mut RustGisApp, ui: &mut Ui) {
     });
 }
 
+/// The font, size, bold, italic, colour and alignment of the text block the cursor is in.
+fn look_bar(app: &mut RustGisApp, ui: &mut Ui) {
+    let st = &mut app.ui.document;
+    let focused = st.focused.filter(|i| st.blocks.get(*i).is_some_and(|b| is_text(b.kind)));
+    let Some(i) = focused else { return };
+    let Some(mut look) = st.blocks.get(i).map(|b| b.look.clone()) else { return };
+    let before = look.clone();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let default = tl!("Default font").to_string();
+        let shown = if look.font.is_empty() { default.clone() } else { look.font.clone() };
+        egui::ComboBox::from_id_salt("doc_font")
+            .selected_text(shown)
+            .width(120.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut look.font, String::new(), default.as_str());
+                ui.selectable_value(&mut look.font, MONOSPACE.to_string(), MONOSPACE);
+                if let Some(fams) = rustgis_engine::render::families::installed_now() {
+                    ui.separator();
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for f in fams.iter().take(500) {
+                            ui.selectable_value(&mut look.font, f.name.clone(), f.name.as_str());
+                        }
+                    });
+                }
+            })
+            .response
+            .on_hover_text(tl!("Font"));
+        let size_text = if look.size > 0.0 { format!("{}", look.size) } else { tl!("Size").to_string() };
+        egui::ComboBox::from_id_salt("doc_size")
+            .selected_text(size_text)
+            .width(48.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut look.size, 0.0, tl!("Default"));
+                for pt in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 24.0, 28.0, 32.0, 36.0, 48.0, 60.0, 72.0] {
+                    ui.selectable_value(&mut look.size, pt, format!("{pt}"));
+                }
+            })
+            .response
+            .on_hover_text(tl!("Size (points)"));
+        ui.toggle_value(&mut look.bold, RichText::new("B").strong()).on_hover_text(tl!("Bold"));
+        ui.toggle_value(&mut look.italic, RichText::new("I").italics()).on_hover_text(tl!("Italic"));
+        let ink = look.color.map_or(ui.visuals().text_color(), |c| Color32::from_rgb(c[0], c[1], c[2]));
+        ui.menu_button(RichText::new("A ▾").color(ink), |ui| {
+            ui.horizontal(|ui| {
+                if ui.small_button("✕").on_hover_text(tl!("The style's colour")).clicked() {
+                    look.color = None;
+                    ui.close();
+                }
+                for c in TEXT_COLORS {
+                    let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                    ui.painter().rect(
+                        r,
+                        2.0,
+                        Color32::from_rgb(c[0], c[1], c[2]),
+                        Stroke::new(1.0, Color32::GRAY),
+                        egui::StrokeKind::Inside,
+                    );
+                    if resp.clicked() {
+                        look.color = Some(c);
+                        ui.close();
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text(tl!("Text Colour"));
+        for (a, tip) in [(0u8, "Align Left"), (1, "Centre"), (2, "Align Right")] {
+            // Three lines of text, set as the button sets them.
+            let (r, resp) = ui.allocate_exact_size(vec2(24.0, 22.0), egui::Sense::click());
+            let on = look.align == a;
+            if on || resp.hovered() {
+                let fill = if on { ui.visuals().selection.bg_fill } else { ui.visuals().widgets.hovered.bg_fill };
+                ui.painter().rect_filled(r, 3.0, fill);
+            }
+            let ink = ui.visuals().text_color();
+            for (k, w) in [(0, 14.0), (1, 9.0), (2, 14.0), (3, 9.0)] {
+                let y = r.min.y + 5.0 + k as f32 * 4.0;
+                let x0 = match a {
+                    1 => r.center().x - w / 2.0,
+                    2 => r.max.x - 5.0 - w,
+                    _ => r.min.x + 5.0,
+                };
+                ui.painter().hline(x0..=x0 + w, y, Stroke::new(1.5, ink));
+            }
+            if resp.on_hover_text(tl!(tip)).clicked() {
+                look.align = a;
+            }
+        }
+    });
+    if look != before
+        && let Some(b) = app.ui.document.blocks.get_mut(i)
+    {
+        b.look = look;
+        app.ui.document.focus_req = Some((i, 0));
+    }
+}
+
+/// The text colours offered.
+const TEXT_COLORS: [[u8; 3]; 10] = [
+    [0x22, 0x22, 0x22],
+    [0x59, 0x59, 0x59],
+    [0x3B, 0x82, 0xC4],
+    [0x1F, 0x4E, 0x79],
+    [0xC0, 0x00, 0x00],
+    [0xE6, 0x73, 0x00],
+    [0x00, 0x80, 0x00],
+    [0x70, 0x30, 0xA0],
+    [0x8B, 0x5A, 0x2B],
+    [0xFF, 0xFF, 0xFF],
+];
+
 fn layer_combo(ui: &mut Ui, id: &str, value: &mut String, layers: &[String], sheet: bool) {
     let shown = if value.is_empty() && sheet { tl!("Spreadsheet range").to_string() } else { value.clone() };
     egui::ComboBox::from_id_salt(id).selected_text(shown).width(170.0).show_ui(ui, |ui| {
@@ -1450,7 +1663,10 @@ fn block_editor(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens, i: usize, b: &mut
             filter_row(ui, &id("filter"), &mut b.filter);
             let shown = Block { filter: fill(&b.filter, &context(app)), ..b.clone() };
             match dashboard::card_bars(app, &chart_card(&shown)) {
-                Ok(bars) => mini_bars(ui, t, &bars),
+                Ok(bars) => {
+                    let w = ui.available_width();
+                    mini_bars(ui, t, &bars, w);
+                }
                 Err(e) => {
                     ui.label(RichText::new(e).color(t.text_dim));
                 }
@@ -1559,9 +1775,10 @@ fn mini_table(ui: &mut Ui, t: &Tokens, head: &[String], rows: &[Vec<String>]) {
     }
 }
 
-fn mini_bars(ui: &mut Ui, t: &Tokens, bars: &[(String, f64)]) {
+fn mini_bars(ui: &mut Ui, t: &Tokens, bars: &[(String, f64)], width: f32) {
     let max = bars.iter().map(|b| b.1).fold(0.0f64, f64::max).max(f64::MIN_POSITIVE);
-    let w = ui.available_width().min(520.0);
+    // The page's width, not what the row left: the bars as long as the page allows.
+    let w = width.min(560.0).max(240.0);
     for (name, v) in bars.iter().take(8) {
         let (r, _) = ui.allocate_exact_size(vec2(w, 16.0), egui::Sense::hover());
         let label_w = 120.0;

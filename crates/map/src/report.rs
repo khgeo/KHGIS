@@ -265,6 +265,9 @@ pub enum Block {
     Chart { title: String, bars: Vec<(String, f64)> },
     /// Paragraphs of text, wrapped to the page.
     Text(String),
+    /// Text in a look of its own: its size in points, bold, colour and alignment (0 left, 1
+    /// centred, 2 right), wrapped to the page.
+    Styled { text: String, pt: f32, bold: bool, color: crate::Rgba, align: u8 },
     /// Starts a new page.
     PageBreak,
     /// A page layout (the project's layout at this index) as a whole page.
