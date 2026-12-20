@@ -408,11 +408,35 @@ pub fn notebook(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 app.docs.edits.remove(&(i, k));
             }
             let mut text = app.docs.edits.get(&(i, k)).map_or_else(|| cell.source.clone(), |(t, _)| t.clone());
-            let edit = egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(ui.available_width());
+            // A text cell reads as formatted text until clicked; then it is edited as written.
+            let open_id = egui::Id::unique(("notebook_text_open", i, k));
+            let open = ui.ctx().data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+            if cell.kind == CellKind::Markdown && !open && !app.docs.edits.contains_key(&(i, k)) {
+                let shown = egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(4, 2))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        markdown(ui, &text, t);
+                    })
+                    .response;
+                let click = ui.interact(shown.rect, open_id.with("click"), egui::Sense::click()).on_hover_text(tl!("Click to edit"));
+                if click.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+                }
+                if click.clicked() {
+                    ui.ctx().data_mut(|d| d.insert_temp(open_id, true));
+                    ui.ctx().memory_mut(|m| m.request_focus(open_id.with("edit")));
+                }
+                return;
+            }
+            let edit = egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(ui.available_width()).id(open_id.with("edit"));
             let edit = if cell.kind == CellKind::Code { edit.code_editor() } else { edit };
             let resp = ui.add(edit);
             if resp.changed() {
                 app.docs.edits.insert((i, k), (text.clone(), cell.source.clone()));
+            }
+            if resp.lost_focus() {
+                ui.ctx().data_mut(|d| d.insert_temp(open_id, false));
             }
             if resp.lost_focus()
                 && let Some((text, _)) = app.docs.edits.remove(&(i, k))
@@ -462,6 +486,60 @@ pub fn notebook(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             run(app, "notebook.addCell", json!({"notebook": i, "kind": "markdown"}));
         }
     });
+}
+
+/// A text cell's Markdown, simply: `#` and `##` headings, `-` and `*` list items, `>` quotes,
+/// and paragraphs (`code` in a monospace face).
+fn markdown(ui: &mut Ui, text: &str, t: &Tokens) {
+    if text.trim().is_empty() {
+        ui.label(egui::RichText::new(tl!("Empty text: click to write")).italics().color(t.text_dim));
+        return;
+    }
+    ui.spacing_mut().item_spacing.y = 3.0;
+    for line in text.lines() {
+        let l = line.trim_end();
+        if let Some(h) = l.strip_prefix("# ") {
+            ui.label(egui::RichText::new(h).size(20.0).strong());
+        } else if let Some(h) = l.strip_prefix("## ") {
+            ui.label(egui::RichText::new(h).size(16.5).strong());
+        } else if let Some(h) = l.strip_prefix("### ") {
+            ui.label(egui::RichText::new(h).size(14.0).strong());
+        } else if let Some(item) = l.trim_start().strip_prefix("- ").or_else(|| l.trim_start().strip_prefix("* ")) {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label("•");
+                inline(ui, item);
+            });
+        } else if let Some(q) = l.strip_prefix("> ") {
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(q).italics().color(t.text_dim));
+            });
+        } else if l.is_empty() {
+            ui.add_space(4.0);
+        } else {
+            ui.horizontal_wrapped(|ui| inline(ui, l));
+        }
+    }
+}
+
+/// A line's words, its `code` in a monospace face and its **bold** in bold.
+fn inline(ui: &mut Ui, line: &str) {
+    ui.spacing_mut().item_spacing.x = 0.0;
+    for (k, part) in line.split('`').enumerate() {
+        if part.is_empty() {
+            continue;
+        }
+        if k % 2 == 1 {
+            ui.label(egui::RichText::new(part).monospace());
+            continue;
+        }
+        for (j, bit) in part.split("**").enumerate() {
+            if !bit.is_empty() {
+                ui.label(if j % 2 == 1 { egui::RichText::new(bit).strong() } else { egui::RichText::new(bit) });
+            }
+        }
+    }
 }
 
 /// Longest side of a notebook image drawn, and the most image memory (RGBA) kept for them.
