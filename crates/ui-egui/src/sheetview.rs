@@ -71,6 +71,88 @@ pub struct State {
     clip: Option<(String, Vec<Vec<String>>, Pos)>,
     /// The Data Tools of a sheet linked to a layer, acting on the layer itself.
     pub tools: crate::table::datatools::State,
+    /// What a right-click menu was opened on, and the menu item chosen (done after the grid).
+    target: Target,
+    menu: Option<Menu>,
+    /// The rows the filter shows: worked out for a sheet at a generation, with its last row.
+    vis: Option<(usize, u64, u32, Option<Vec<u32>>)>,
+    /// A filter's list open: its column, where, the text searched for, and its values.
+    filter_pop: Option<FilterPop>,
+    /// The PivotTable Fields panel hidden.
+    hide_fields: bool,
+    /// The PivotTable shown is built again before it is drawn.
+    refresh_pivot: bool,
+    /// Slicers' values, by source sheet and field, at a generation.
+    slicer_values: std::collections::HashMap<(String, String), (u64, Vec<(String, usize)>)>,
+}
+
+/// Where a right-click landed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Target {
+    #[default]
+    Cell,
+    Column,
+    Row,
+}
+
+/// A right-click menu's item.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Menu {
+    PasteValues,
+    InsertRows(bool),
+    InsertColumns(bool),
+    DeleteRows,
+    DeleteColumns,
+    ClearContents,
+    ClearFormat,
+    Sort(bool),
+    FilterBy,
+    FilterToggle,
+    ClearColumnFilter,
+    ClearFilters,
+    AutoFit,
+    Pivot,
+    Chart(crate::dashboard::Kind),
+}
+
+/// A filter's list of values.
+struct FilterPop {
+    col: u32,
+    at: egui::Pos2,
+    search: String,
+    values: Vec<(String, usize)>,
+    /// Opened this frame: the click that opened it doesn't close it.
+    fresh: bool,
+}
+
+/// Rows in view with a filter on: display position ↔ sheet row.
+struct Rows<'a> {
+    vis: Option<&'a [u32]>,
+    /// One past the last row the filter looked at; rows from here on all show.
+    ext: u32,
+}
+
+impl Rows<'_> {
+    /// The sheet row at display position `d`.
+    fn row(&self, d: u32) -> u32 {
+        match self.vis {
+            None => d,
+            Some(v) => v.get(d as usize).copied().unwrap_or_else(|| self.ext + d.saturating_sub(v.len() as u32)),
+        }
+    }
+
+    /// Where sheet row `r` shows (a hidden row: where the next one shown is).
+    fn disp(&self, r: u32) -> u32 {
+        match self.vis {
+            None => r,
+            Some(v) if r >= self.ext => v.len() as u32 + (r - self.ext),
+            Some(v) => v.partition_point(|x| *x < r) as u32,
+        }
+    }
+
+    fn hidden(&self, r: u32) -> bool {
+        self.vis.is_some_and(|v| r < self.ext && v.binary_search(&r).is_err())
+    }
 }
 
 impl State {
@@ -160,7 +242,14 @@ fn act(app: &mut RustGisApp, ctx: &egui::Context) {
         match a {
             Act::Move(dc, dr, extend) => {
                 let from = if extend { st.end } else { st.cur };
-                let p = (clamp(i64::from(from.0) + i64::from(dc), MAX_COLS), clamp(i64::from(from.1) + i64::from(dr), MAX_ROWS));
+                let mut p = (clamp(i64::from(from.0) + i64::from(dc), MAX_COLS), clamp(i64::from(from.1) + i64::from(dr), MAX_ROWS));
+                // Over the rows a filter hides.
+                if let Some((_, _, ext, Some(v))) = &st.vis {
+                    let rows = Rows { vis: Some(v), ext: *ext };
+                    while dr != 0 && rows.hidden(p.1) && p.1 > 0 && p.1 + 1 < MAX_ROWS {
+                        p.1 = if dr > 0 { p.1 + 1 } else { p.1 - 1 };
+                    }
+                }
                 if extend {
                     st.end = p;
                 } else {
@@ -259,19 +348,295 @@ pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     if st.book.active >= st.book.sheets.len() {
         st.book.active = 0;
     }
+    if std::mem::take(&mut st.refresh_pivot) {
+        refresh_pivot(app);
+    }
     egui::Frame::NONE.fill(t.pane).show(ui, |ui| {
         ui.set_min_size(ui.available_size());
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             toolbar(app, ui);
             tools_strip(app, ui);
+            slicers(app, ui, &t);
             formula_bar(app, ui, &t);
         });
         let bottom = 28.0;
         let h = (ui.available_height() - bottom).max(80.0);
-        ui.allocate_ui(vec2(ui.available_width(), h), |ui| grid(app, ui, &t));
+        let fields = app.ui.sheet.book.sheet().pivot.is_some() && !app.ui.sheet.hide_fields;
+        let avail = ui.available_rect_before_wrap();
+        let side = if fields { 236.0_f32.min(avail.width() * 0.45) } else { 0.0 };
+        let grid_rect = Rect::from_min_size(avail.min, vec2(avail.width() - side, h));
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(grid_rect));
+        grid(app, &mut child, &t);
+        if fields {
+            let r = Rect::from_min_size(pos2(grid_rect.max.x, avail.min.y), vec2(side, h));
+            ui.painter().rect_filled(r, 0.0, t.pane_header);
+            ui.painter().vline(r.min.x, r.y_range(), Stroke::new(1.0, t.border));
+            let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(8.0, 6.0))));
+            egui::ScrollArea::vertical().id_salt("pivot_fields").auto_shrink([false, false]).show(&mut panel, |ui| pivot_fields(app, ui));
+        }
+        ui.allocate_rect(Rect::from_min_size(avail.min, vec2(avail.width(), h)), Sense::hover());
         bottom_bar(app, ui, &t);
     });
+    filter_list(app, ui.ctx());
+    if let Some(m) = app.ui.sheet.menu.take() {
+        do_menu(app, m);
+    }
+}
+
+/// The PivotTable on the sheet shown, built again from its source.
+fn refresh_pivot(app: &mut RustGisApp) {
+    let st = &mut app.ui.sheet;
+    if st.book.sheet().pivot.is_none() {
+        return;
+    }
+    let at = st.book.active;
+    match crate::pivot::refresh(&mut st.book, at) {
+        Ok(Some(note)) => app.session.notify(note, false),
+        Ok(None) => {}
+        Err(e) => app.session.notify(e, true),
+    }
+}
+
+/// Sets the PivotTable of the sheet shown to `p` and builds it again.
+fn set_pivot(app: &mut RustGisApp, p: crate::pivot::Pivot) {
+    if app.ui.sheet.book.sheet().pivot.as_ref() == Some(&p) {
+        return;
+    }
+    app.ui.sheet.book.edit_sheet(|sh| sh.pivot = Some(p));
+    refresh_pivot(app);
+}
+
+/// The values of a PivotTable source's column, for a slicer's buttons (kept until the source
+/// changes).
+fn source_values(st: &mut State, source: &str, field: &str) -> Vec<(String, usize)> {
+    let key = (source.to_lowercase(), field.to_lowercase());
+    let generation = st.book.generation;
+    if let Some((g, v)) = st.slicer_values.get(&key)
+        && *g == generation
+    {
+        return v.clone();
+    }
+    let Some(s) = crate::pivot::sheet_index(&st.book, source) else { return Vec::new() };
+    let head = crate::pivot::header(&mut st.book, s);
+    let Some(c) = head.iter().position(|h| h.eq_ignore_ascii_case(field)) else { return Vec::new() };
+    let mut v = st.book.column_values(s, c as u32);
+    let blank = tl!("(blank)").to_string();
+    for x in &mut v {
+        if x.0.trim().is_empty() {
+            x.0 = blank.clone();
+        }
+    }
+    // Generation after reading: reading values changes nothing.
+    st.slicer_values.insert(key, (st.book.generation, v.clone()));
+    v
+}
+
+/// The PivotTable's slicers over the grid: a row of buttons for each, its values; a click shows
+/// or hides that value's rows (none chosen: all).
+fn slicers(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
+    let Some(p) = app.ui.sheet.book.sheet().pivot.clone() else { return };
+    if p.slicers.is_empty() {
+        return;
+    }
+    let mut next = p.clone();
+    for (k, (field, chosen)) in p.slicers.iter().enumerate() {
+        let values = source_values(&mut app.ui.sheet, &p.source, field);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().button_padding = vec2(6.0, 1.0);
+            ui.label(egui::RichText::new(format!("{field}:")).strong().color(t.text_dim));
+            for (v, n) in values.iter().take(60) {
+                let on = chosen.contains(v);
+                let tip = crate::i18n::fmt("{n} rows", &[("n", &n.to_string())]);
+                if ui.selectable_label(on, v.as_str()).on_hover_text(tip).clicked()
+                    && let Some((_, set)) = next.slicers.get_mut(k)
+                {
+                    if on {
+                        set.remove(v);
+                    } else if ui.input(|i| i.modifiers.command || i.modifiers.shift) {
+                        set.insert(v.clone());
+                    } else {
+                        // A click picks one value, as Excel's slicer; Ctrl adds more.
+                        set.clear();
+                        set.insert(v.clone());
+                    }
+                }
+            }
+            if values.len() > 60 {
+                ui.label(
+                    egui::RichText::new(crate::i18n::fmt("and {n} more", &[("n", &(values.len() - 60).to_string())])).color(t.text_dim),
+                );
+            }
+            if !chosen.is_empty()
+                && ui.small_button("✕").on_hover_text(tl!("Clear the slicer: all values")).clicked()
+                && let Some((_, set)) = next.slicers.get_mut(k)
+            {
+                set.clear();
+            }
+        });
+    }
+    if next != p {
+        set_pivot(app, next);
+    }
+}
+
+/// The PivotTable Fields panel: its source, and the fields in Rows, Columns, Values and Slicers.
+fn pivot_fields(app: &mut RustGisApp, ui: &mut Ui) {
+    let Some(p) = app.ui.sheet.book.sheet().pivot.clone() else { return };
+    let sources: Vec<String> = app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_none()).map(|s| s.name.clone()).collect();
+    let fields = crate::pivot::sheet_index(&app.ui.sheet.book, &p.source)
+        .map(|s| crate::pivot::header(&mut app.ui.sheet.book, s))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|f| !f.is_empty())
+        .collect::<Vec<_>>();
+    let mut next = p.clone();
+    ui.spacing_mut().item_spacing = vec2(4.0, 5.0);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("PivotTable Fields")).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("✕").on_hover_text(tl!("Hide the fields")).clicked() {
+                app.ui.sheet.hide_fields = true;
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.label(tl!("Source"));
+        egui::ComboBox::from_id_salt("pivot_source").selected_text(next.source.as_str()).width(140.0).show_ui(ui, |ui| {
+            for s in &sources {
+                ui.selectable_value(&mut next.source, s.clone(), s.as_str());
+            }
+        });
+    });
+    let add_menu = |ui: &mut Ui, label: &str, taken: &[String]| -> Option<String> {
+        let mut picked = None;
+        ui.menu_button(label, |ui| {
+            ui.set_max_height(300.0);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                for f in &fields {
+                    if !taken.contains(f) && ui.button(f.as_str()).clicked() {
+                        picked = Some(f.clone());
+                        ui.close();
+                    }
+                }
+            });
+        });
+        picked
+    };
+    let chips = |ui: &mut Ui, list: &mut Vec<String>| {
+        let mut gone = None;
+        for (k, f) in list.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(format!("• {f}"));
+                if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                    gone = Some(k);
+                }
+            });
+        }
+        if let Some(k) = gone {
+            list.remove(k);
+        }
+    };
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("Rows")).strong());
+    chips(ui, &mut next.rows);
+    if next.rows.len() < 3
+        && let Some(f) = add_menu(ui, tl!("+ Add ▾"), &next.rows)
+    {
+        next.rows.push(f);
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(tl!("Columns")).strong());
+        let none = tl!("(none)").to_string();
+        egui::ComboBox::from_id_salt("pivot_cols")
+            .selected_text(if next.cols.is_empty() { none.clone() } else { next.cols.clone() })
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut next.cols, String::new(), none.as_str());
+                for f in &fields {
+                    ui.selectable_value(&mut next.cols, f.clone(), f.as_str());
+                }
+            });
+    });
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("Values")).strong());
+    let mut gone = None;
+    for (k, (f, agg)) in next.values.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt(("pivot_agg", k)).selected_text(tl!(agg.label())).width(72.0).show_ui(ui, |ui| {
+                for a in crate::pivot::Agg::ALL {
+                    ui.selectable_value(agg, a, tl!(a.label()));
+                }
+            });
+            ui.label(f.as_str());
+            if ui.small_button("✕").on_hover_text(tl!("Remove")).clicked() {
+                gone = Some(k);
+            }
+        });
+    }
+    if let Some(k) = gone {
+        next.values.remove(k);
+    }
+    let taken: Vec<String> = Vec::new();
+    if next.values.len() < 6
+        && let Some(f) = add_menu(ui, tl!("+ Add ▾"), &taken)
+    {
+        next.values.push((f, crate::pivot::Agg::Sum));
+    }
+    ui.separator();
+    ui.label(egui::RichText::new(tl!("Slicers")).strong()).on_hover_text(tl!("Buttons over the table that filter its rows"));
+    let mut slicer_names: Vec<String> = next.slicers.iter().map(|(f, _)| f.clone()).collect();
+    let before = slicer_names.clone();
+    chips(ui, &mut slicer_names);
+    if slicer_names != before {
+        next.slicers.retain(|(f, _)| slicer_names.contains(f));
+    }
+    if next.slicers.len() < 4
+        && let Some(f) = add_menu(ui, tl!("+ Add ▾"), &slicer_names)
+    {
+        next.slicers.push((f, std::collections::BTreeSet::new()));
+    }
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(tl!("Refresh")).on_hover_text(tl!("Build the PivotTable again from its source")).clicked() {
+            app.ui.sheet.refresh_pivot = true;
+        }
+        chart_menu(app, ui);
+    });
+    if next != p {
+        set_pivot(app, next);
+    }
+}
+
+/// Chart ▾: the PivotTable shown (else the selected names and numbers) as a Dashboard card.
+fn chart_menu(app: &mut RustGisApp, ui: &mut Ui) {
+    ui.menu_button(tl!("Chart ▾"), |ui| {
+        for k in [
+            crate::dashboard::Kind::Bar,
+            crate::dashboard::Kind::Pie,
+            crate::dashboard::Kind::Line,
+            crate::dashboard::Kind::Number,
+            crate::dashboard::Kind::Table,
+        ] {
+            if ui.button(tl!(chart_label(k))).clicked() {
+                app.ui.sheet.menu = Some(Menu::Chart(k));
+                ui.close();
+            }
+        }
+    })
+    .response
+    .on_hover_text(tl!("On the Dashboard, kept up to date with the sheet"));
+}
+
+fn chart_label(k: crate::dashboard::Kind) -> &'static str {
+    match k {
+        crate::dashboard::Kind::Bar => "Bar Chart",
+        crate::dashboard::Kind::Pie => "Pie Chart",
+        crate::dashboard::Kind::Line => "Line Chart",
+        crate::dashboard::Kind::Number => "Number",
+        _ => "Top Rows",
+    }
 }
 
 fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
@@ -346,6 +711,26 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
         if ui.button("Σ").on_hover_text(tl!("Sum: under the selected columns, or of the numbers above")).clicked() {
             auto_sum(st);
         }
+        let filtering = st.book.sheet().filter_row.is_some();
+        if ui
+            .selectable_label(filtering, tl!("Filter"))
+            .on_hover_text(tl!("Buttons in the header row that show only the rows you pick"))
+            .clicked()
+        {
+            st.menu = Some(Menu::FilterToggle);
+        }
+        if st.book.sheet().pivot.is_some() {
+            if st.hide_fields && ui.button(tl!("Fields")).on_hover_text(tl!("Show the PivotTable Fields")).clicked() {
+                st.hide_fields = false;
+            }
+        } else if ui
+            .button(tl!("PivotTable"))
+            .on_hover_text(tl!("Sum up this sheet's table in a new sheet, by the values of its columns"))
+            .clicked()
+        {
+            st.menu = Some(Menu::Pivot);
+        }
+        chart_menu(app, ui);
         ui.menu_button(tl!("Functions ▾"), |ui| {
             ui.set_max_height(320.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -802,6 +1187,7 @@ fn finish(st: &mut State, ui: &Ui) {
 }
 
 /// Where a pointer is on the grid.
+#[derive(Clone, Copy)]
 enum Hit {
     Cell(Pos),
     Column(u32),
@@ -816,6 +1202,17 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
     let (ext_c, ext_r) = st.book.sheet().extent();
     let ncols = (ext_c + 8).max(26).max(st.cur.0.max(st.end.0) + 2).min(MAX_COLS);
     let nrows = (ext_r + 30).max(100).max(st.cur.1.max(st.end.1) + 2).min(MAX_ROWS);
+    // The rows a filter leaves shown, worked out again when a cell or the filter changes.
+    let here = st.book.active;
+    if !matches!(&st.vis, Some((s, g, _, _)) if *s == here && *g == st.book.generation) {
+        let v = st.book.shown_rows(here);
+        st.vis = Some((here, st.book.generation, ext_r, v));
+    }
+    let cache = st.vis.take();
+    let rows = Rows { vis: cache.as_ref().and_then(|c| c.3.as_deref()), ext: cache.as_ref().map_or(ext_r, |c| c.2) };
+    let nd = rows.disp(nrows).max(1);
+    let filter_row = st.book.sheet().filter_row;
+    let filtered: std::collections::BTreeSet<u32> = st.book.sheet().filters.keys().copied().collect();
     let widths = st.book.sheet().widths.clone();
     let mut xs = Vec::with_capacity(ncols as usize + 1);
     let mut x = 0.0;
@@ -824,7 +1221,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         x += widths.get(&c).copied().unwrap_or(COL_W);
         xs.push(x);
     }
-    let total = vec2(ROW_HEAD_W + x, HEAD_H + nrows as f32 * ROW_H);
+    let total = vec2(ROW_HEAD_W + x, HEAD_H + nd as f32 * ROW_H);
     egui::ScrollArea::both().id_salt("sheet_grid").auto_shrink([false, false]).show_viewport(ui, |ui, vp| {
         let (rect, resp) = ui.allocate_exact_size(total, Sense::click_and_drag());
         let o = rect.min;
@@ -833,18 +1230,21 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         let col_at = |x: f32| -> u32 { (xs.partition_point(|v| *v <= x).saturating_sub(1) as u32).min(ncols - 1) };
         let cell_rect = |p: Pos| {
             let (x0, x1) = (xs.get(p.0 as usize).copied().unwrap_or(0.0), xs.get(p.0 as usize + 1).copied().unwrap_or(0.0));
+            let d = rows.disp(p.1);
             Rect::from_min_max(
-                o + vec2(ROW_HEAD_W + x0, HEAD_H + p.1 as f32 * ROW_H),
-                o + vec2(ROW_HEAD_W + x1, HEAD_H + (p.1 + 1) as f32 * ROW_H),
+                o + vec2(ROW_HEAD_W + x0, HEAD_H + d as f32 * ROW_H),
+                o + vec2(ROW_HEAD_W + x1, HEAD_H + (d + 1) as f32 * ROW_H),
             )
         };
         // The cells in view.
-        let r0 = (((vp.min.y - HEAD_H) / ROW_H).floor().max(0.0) as u32).min(nrows - 1);
-        let r1 = ((vp.max.y / ROW_H).ceil() as u32 + 1).min(nrows);
+        let r0 = (((vp.min.y - HEAD_H) / ROW_H).floor().max(0.0) as u32).min(nd - 1);
+        let r1 = ((vp.max.y / ROW_H).ceil() as u32 + 1).min(nd);
+        let mut filter_buttons: Vec<(Rect, u32)> = Vec::new();
         let c0 = col_at((vp.min.x - ROW_HEAD_W).max(0.0));
         let c1 = (col_at(vp.max.x) + 1).min(ncols);
         let font = FontId::proportional(12.5);
-        for r in r0..r1 {
+        for d in r0..r1 {
+            let r = rows.row(d);
             for c in c0..c1 {
                 let f = st.book.sheet().fmt.get(&(c, r)).cloned();
                 let cr = cell_rect((c, r));
@@ -895,6 +1295,29 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let x = o.x + ROW_HEAD_W + xs.get(c as usize).copied().unwrap_or(0.0);
             painter.vline(x, top.max(clip.min.y)..=bottom, line);
         }
+        // The filter's buttons in its header row's cells.
+        if let Some(h) = filter_row.filter(|h| (r0..r1).contains(&rows.disp(*h)) && !rows.hidden(*h)) {
+            for c in c0..c1.min(ext_c.max(1)) {
+                let cr = cell_rect((c, h));
+                let b = Rect::from_min_size(pos2(cr.max.x - 17.0, cr.min.y + 3.0), vec2(14.0, cr.height() - 6.0));
+                let on = filtered.contains(&c);
+                painter.rect(
+                    b,
+                    2.0,
+                    if on { t.accent.gamma_multiply(0.3) } else { t.pane_header },
+                    Stroke::new(1.0, t.border_strong),
+                    egui::StrokeKind::Inside,
+                );
+                painter.text(
+                    b.center(),
+                    Align2::CENTER_CENTER,
+                    if on { "▼" } else { "▾" },
+                    FontId::proportional(10.0),
+                    if on { t.accent } else { t.text_dim },
+                );
+                filter_buttons.push((b, c));
+            }
+        }
         // The selection.
         let (lo, hi) = st.range();
         let sel = cell_rect(lo).union(cell_rect(hi));
@@ -929,7 +1352,8 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         }
         let side = Rect::from_min_size(pos2(head_x, head_y + HEAD_H), vec2(ROW_HEAD_W, vp.height()));
         painter.rect_filled(side, 0.0, t.pane_header);
-        for r in r0..r1 {
+        for d in r0..r1 {
+            let r = rows.row(d);
             let cr = cell_rect((0, r));
             let hr = Rect::from_x_y_ranges(head_x..=head_x + ROW_HEAD_W, cr.y_range());
             if hr.max.y < head_y + HEAD_H {
@@ -939,7 +1363,9 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 painter.rect_filled(hr, 0.0, t.accent.gamma_multiply(0.2));
             }
             painter.hline(hr.x_range(), hr.max.y, line);
-            painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), t.text_dim);
+            // Row numbers in the accent colour while a filter hides rows, as Excel's blue.
+            let ink = if rows.vis.is_some() && filter_row.is_some_and(|h| r > h) { t.accent } else { t.text_dim };
+            painter.text(hr.center(), Align2::CENTER_CENTER, (r + 1).to_string(), small.clone(), ink);
         }
         painter.rect_filled(Rect::from_min_size(pos2(head_x, head_y), vec2(ROW_HEAD_W, HEAD_H)), 0.0, t.pane_header);
         painter.hline(head_x..=head_x + vp.width(), head_y + HEAD_H, Stroke::new(1.0, t.border_strong));
@@ -951,7 +1377,7 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             let in_head = y - vp.min.y < HEAD_H;
             let in_side = x - vp.min.x < ROW_HEAD_W;
             let c = col_at((x - ROW_HEAD_W).max(0.0));
-            let r = clamp(((y - HEAD_H) / ROW_H).floor() as i64, nrows);
+            let r = rows.row(clamp(((y - HEAD_H) / ROW_H).floor() as i64, nd));
             match (in_head, in_side) {
                 (true, true) => Hit::Corner,
                 (true, false) => {
@@ -986,7 +1412,14 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             } else if on_handle || st.fill_drag {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
             }
-            if pressed && resp.hovered() && on_handle && st.edit.is_none() {
+            let filter_hit = filter_buttons.iter().find(|(b, _)| b.contains(pos)).map(|(_, c)| *c);
+            if pressed
+                && resp.hovered()
+                && let Some(c) = filter_hit
+            {
+                let values = st.book.column_values(st.book.active, c);
+                st.filter_pop = Some(FilterPop { col: c, at: pos + vec2(-12.0, 12.0), search: String::new(), values, fresh: true });
+            } else if pressed && resp.hovered() && on_handle && st.edit.is_none() {
                 resp.request_focus();
                 st.fill_drag = true;
                 st.fill_to = None;
@@ -1048,6 +1481,39 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 st.edit = Some(Edit { text, in_cell: true, fresh: true });
             }
         }
+        // A right-click: on a cell outside the selection, a row's or a column's number, selects
+        // it first, then the menu opens.
+        if resp.secondary_clicked()
+            && let Some(pos) = pointer
+        {
+            let (lo, hi) = st.range();
+            let inside = |p: Pos| p.0 >= lo.0 && p.0 <= hi.0 && p.1 >= lo.1 && p.1 <= hi.1;
+            match hit(pos) {
+                Hit::Cell(p) => {
+                    st.target = Target::Cell;
+                    if !inside(p) {
+                        st.select(p);
+                    }
+                }
+                Hit::Column(c) | Hit::Edge(c) => {
+                    st.target = Target::Column;
+                    if !(lo.1 == 0 && (lo.0..=hi.0).contains(&c) && hi.1 + 1 >= ext_r.max(1)) {
+                        st.cur = (c, 0);
+                        st.end = (c, ext_r.max(1) - 1);
+                    }
+                }
+                Hit::Row(r) => {
+                    st.target = Target::Row;
+                    if !(lo.0 == 0 && (lo.1..=hi.1).contains(&r)) {
+                        st.cur = (0, r);
+                        st.end = (ext_c.max(1) - 1, r);
+                    }
+                }
+                Hit::Corner => st.target = Target::Cell,
+            }
+            st.edit = None;
+        }
+        resp.context_menu(|ui| cell_menu(st, ui));
         if !down {
             if st.fill_drag
                 && let Some((to, down)) = st.fill_to
@@ -1114,6 +1580,322 @@ fn grid(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
         st.focused = resp.has_focus();
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Grid, true, tl!("Spreadsheet cells")));
     });
+    if st.vis.is_none() {
+        st.vis = cache;
+    }
+}
+
+/// The right-click menu of the cells, a column's letter or a row's number: the clipboard,
+/// inserting and deleting, clearing, sorting, filtering, a PivotTable and a chart.
+fn cell_menu(st: &mut State, ui: &mut Ui) {
+    let pick = |st: &mut State, ui: &mut Ui, label: &str, m: Menu| {
+        if ui.button(tl!(label)).clicked() {
+            st.menu = Some(m);
+            ui.close();
+        }
+    };
+    let (lo, hi) = st.range();
+    let (rows, cols) = (hi.1 - lo.1 + 1, hi.0 - lo.0 + 1);
+    if ui.button(tl!("Cut")).clicked() {
+        st.acts.push(Act::Cut);
+        ui.close();
+    }
+    if ui.button(tl!("Copy")).clicked() {
+        st.acts.push(Act::Copy);
+        ui.close();
+    }
+    let clip = st.clip.as_ref().map(|c| c.0.clone());
+    if ui.add_enabled(clip.is_some(), egui::Button::new(tl!("Paste"))).clicked() {
+        if let Some(text) = clip.clone() {
+            st.acts.push(Act::Paste(text));
+        }
+        ui.close();
+    }
+    if ui.add_enabled(clip.is_some(), egui::Button::new(tl!("Paste Values"))).clicked() {
+        st.menu = Some(Menu::PasteValues);
+        ui.close();
+    }
+    ui.separator();
+    match st.target {
+        Target::Row => {
+            pick(st, ui, "Insert Rows Above", Menu::InsertRows(true));
+            pick(st, ui, "Insert Rows Below", Menu::InsertRows(false));
+            pick(st, ui, if rows > 1 { "Delete Rows" } else { "Delete Row" }, Menu::DeleteRows);
+        }
+        Target::Column => {
+            pick(st, ui, "Insert Columns Left", Menu::InsertColumns(true));
+            pick(st, ui, "Insert Columns Right", Menu::InsertColumns(false));
+            pick(st, ui, if cols > 1 { "Delete Columns" } else { "Delete Column" }, Menu::DeleteColumns);
+            pick(st, ui, "Fit Column Width", Menu::AutoFit);
+        }
+        Target::Cell => {
+            ui.menu_button(tl!("Insert"), |ui| {
+                pick(st, ui, "Rows Above", Menu::InsertRows(true));
+                pick(st, ui, "Rows Below", Menu::InsertRows(false));
+                pick(st, ui, "Columns Left", Menu::InsertColumns(true));
+                pick(st, ui, "Columns Right", Menu::InsertColumns(false));
+            });
+            ui.menu_button(tl!("Delete"), |ui| {
+                pick(st, ui, "Rows", Menu::DeleteRows);
+                pick(st, ui, "Columns", Menu::DeleteColumns);
+            });
+        }
+    }
+    pick(st, ui, "Clear Contents", Menu::ClearContents);
+    pick(st, ui, "Clear Format", Menu::ClearFormat);
+    ui.separator();
+    pick(st, ui, "Sort A→Z", Menu::Sort(false));
+    pick(st, ui, "Sort Z→A", Menu::Sort(true));
+    ui.menu_button(tl!("Filter"), |ui| {
+        if st.target == Target::Cell {
+            pick(st, ui, "By This Value", Menu::FilterBy);
+        }
+        let on = st.book.sheet().filter_row.is_some();
+        pick(st, ui, if on { "Filter Buttons Off" } else { "Filter Buttons On" }, Menu::FilterToggle);
+        if st.book.sheet().filters.contains_key(&st.cur.0) {
+            pick(st, ui, "Clear This Column's Filter", Menu::ClearColumnFilter);
+        }
+        if !st.book.sheet().filters.is_empty() {
+            pick(st, ui, "Clear All Filters", Menu::ClearFilters);
+        }
+    });
+    ui.separator();
+    if st.book.sheet().pivot.is_none() {
+        pick(st, ui, "PivotTable…", Menu::Pivot);
+    }
+    ui.menu_button(tl!("Chart on Dashboard"), |ui| {
+        for k in [
+            crate::dashboard::Kind::Bar,
+            crate::dashboard::Kind::Pie,
+            crate::dashboard::Kind::Line,
+            crate::dashboard::Kind::Number,
+            crate::dashboard::Kind::Table,
+        ] {
+            pick(st, ui, chart_label(k), Menu::Chart(k));
+        }
+    });
+}
+
+/// Does a menu item chosen.
+fn do_menu(app: &mut RustGisApp, m: Menu) {
+    let st = &mut app.ui.sheet;
+    let (lo, hi) = st.range();
+    let (rows, cols) = (i64::from(hi.1 - lo.1) + 1, i64::from(hi.0 - lo.0) + 1);
+    match m {
+        Menu::PasteValues => {
+            if let Some((text, _, _)) = st.clip.clone() {
+                let rows = sheet::parse_delimited(&text, '\t');
+                let at = st.cur;
+                let mut cells = Vec::new();
+                for (r, row) in rows.iter().enumerate() {
+                    for (c, v) in row.iter().enumerate() {
+                        let p = (at.0 + c as u32, at.1 + r as u32);
+                        if p.0 < MAX_COLS && p.1 < MAX_ROWS {
+                            cells.push((p, v.clone()));
+                        }
+                    }
+                }
+                st.book.set(cells);
+            }
+        }
+        Menu::InsertRows(above) => st.book.insert(false, if above { lo.1 } else { hi.1 + 1 }, rows),
+        Menu::InsertColumns(left) => st.book.insert(true, if left { lo.0 } else { hi.0 + 1 }, cols),
+        Menu::DeleteRows => {
+            st.book.insert(false, lo.1, -rows);
+            st.select(lo);
+        }
+        Menu::DeleteColumns => {
+            st.book.insert(true, lo.0, -cols);
+            st.select(lo);
+        }
+        Menu::ClearContents => clear(st),
+        Menu::ClearFormat => st.book.format(lo, hi, |f| *f = sheet::Fmt::default()),
+        Menu::Sort(down) => {
+            let head = st.book.sheet().filter_row.unwrap_or(0);
+            let rows = if hi.1 > lo.1 && st.target == Target::Cell {
+                (lo.1, hi.1)
+            } else {
+                (head + 1, st.book.sheet().extent().1.saturating_sub(1))
+            };
+            st.book.sort(rows, st.cur.0, down);
+        }
+        Menu::FilterBy => {
+            let c = st.cur.0;
+            let f = st.book.sheet().fmt.get(&st.cur).cloned();
+            let v = sheet::shown(&st.book.value(st.cur), f.as_ref());
+            let head = st.book.sheet().filter_row.unwrap_or(0);
+            if st.cur.1 > head {
+                st.book.edit_sheet(|sh| {
+                    sh.filter_row = Some(head);
+                    sh.filters.insert(c, [v].into_iter().collect());
+                });
+            }
+        }
+        Menu::FilterToggle => {
+            let on = st.book.sheet().filter_row.is_some();
+            // The filter's header: the selection's top row when it is on a table, else the first.
+            let head = if lo.1 < st.book.sheet().extent().1 && lo != hi { lo.1 } else { 0 };
+            st.book.edit_sheet(|sh| {
+                if on {
+                    sh.filter_row = None;
+                    sh.filters.clear();
+                } else {
+                    sh.filter_row = Some(head);
+                }
+            });
+        }
+        Menu::ClearColumnFilter => {
+            let c = st.cur.0;
+            st.book.edit_sheet(|sh| {
+                sh.filters.remove(&c);
+            });
+        }
+        Menu::ClearFilters => st.book.edit_sheet(|sh| sh.filters.clear()),
+        Menu::AutoFit => {
+            let ext = st.book.sheet().extent().1.min(5000);
+            for c in lo.0..=hi.0 {
+                let mut chars = 4usize;
+                for r in 0..ext {
+                    let f = st.book.sheet().fmt.get(&(c, r)).cloned();
+                    chars = chars.max(sheet::shown(&st.book.value((c, r)), f.as_ref()).chars().count());
+                }
+                let w = (chars as f32 * 7.4 + 14.0).clamp(36.0, 600.0);
+                st.book.edit_sheet(|sh| {
+                    sh.widths.insert(c, w);
+                });
+            }
+        }
+        Menu::Pivot => {
+            let at = st.book.active;
+            match crate::pivot::insert(&mut st.book, at) {
+                Ok(_) => {
+                    st.select((0, 0));
+                    st.hide_fields = false;
+                }
+                Err(e) => app.session.notify(e, true),
+            }
+        }
+        Menu::Chart(kind) => {
+            let sh = st.book.sheet();
+            let (source, title) = match &sh.pivot {
+                Some(p) => {
+                    let what = p.values.first().map_or_else(
+                        || p.rows.first().map(|f| crate::pivot::Pivot::value_name(f, crate::pivot::Agg::Count)).unwrap_or_default(),
+                        |(f, a)| crate::pivot::Pivot::value_name(f, *a),
+                    );
+                    let title = match p.rows.first() {
+                        Some(by) => crate::i18n::fmt("{what} by {group}", &[("what", &what), ("group", by)]),
+                        None => what,
+                    };
+                    (sh.name.clone(), title)
+                }
+                None => {
+                    if lo == hi {
+                        return app.session.notify(tl!("Select the names and numbers to chart first (two columns).").to_string(), true);
+                    }
+                    let name = if sh.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                        sh.name.clone()
+                    } else {
+                        format!("'{}'", sh.name)
+                    };
+                    (format!("{name}!{}:{}", sheet::cell_name(lo), sheet::cell_name(hi)), String::new())
+                }
+            };
+            crate::dashboard::add_sheet_card(app, kind, source, title);
+        }
+    }
+}
+
+/// A filter's list under its button: its values, each with a box, a search, Select All and
+/// Clear, and sorting. Changes show at once.
+fn filter_list(app: &mut RustGisApp, ctx: &egui::Context) {
+    let Some(mut pop) = app.ui.sheet.filter_pop.take() else { return };
+    let st = &mut app.ui.sheet;
+    let c = pop.col;
+    let now: Option<std::collections::BTreeSet<String>> = st.book.sheet().filters.get(&c).cloned();
+    let mut next = now.clone();
+    let mut close = false;
+    let mut sort = None;
+    let all: std::collections::BTreeSet<String> = pop.values.iter().map(|v| v.0.clone()).collect();
+    let area = egui::Area::new(egui::Id::unique("sheet_filter_list")).order(egui::Order::Foreground).fixed_pos(pop.at).show(ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_width(220.0);
+            ui.spacing_mut().item_spacing = vec2(4.0, 3.0);
+            ui.horizontal(|ui| {
+                if ui.button(tl!("Sort A→Z")).clicked() {
+                    sort = Some(false);
+                }
+                if ui.button(tl!("Sort Z→A")).clicked() {
+                    sort = Some(true);
+                }
+            });
+            ui.add(egui::TextEdit::singleline(&mut pop.search).hint_text(tl!("Search")).desired_width(f32::INFINITY));
+            ui.horizontal(|ui| {
+                if ui.small_button(tl!("Select All")).clicked() {
+                    next = None;
+                }
+                if ui.small_button(tl!("Clear")).clicked() {
+                    next = Some(std::collections::BTreeSet::new());
+                }
+                let q = pop.search.trim().to_lowercase();
+                if !q.is_empty() && ui.small_button(tl!("Only These")).on_hover_text(tl!("Show only the values found")).clicked() {
+                    next = Some(pop.values.iter().filter(|v| v.0.to_lowercase().contains(&q)).map(|v| v.0.clone()).collect());
+                }
+            });
+            ui.separator();
+            let q = pop.search.trim().to_lowercase();
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                for (v, n) in pop.values.iter().filter(|v| q.is_empty() || v.0.to_lowercase().contains(&q)) {
+                    let mut on = next.as_ref().is_none_or(|set| set.contains(v));
+                    let label = if v.is_empty() { tl!("(blank)").to_string() } else { v.clone() };
+                    if ui.checkbox(&mut on, format!("{label}  ({n})")).changed() {
+                        let mut set = next.clone().unwrap_or_else(|| all.clone());
+                        if on {
+                            set.insert(v.clone());
+                        } else {
+                            set.remove(v);
+                        }
+                        next = if set == all { None } else { Some(set) };
+                    }
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button(tl!("Done")).clicked() {
+                    close = true;
+                }
+                if now.is_some() && ui.button(tl!("Clear Filter")).clicked() {
+                    next = None;
+                    close = true;
+                }
+            });
+        });
+    });
+    if next != now {
+        st.book.edit_sheet(|sh| match next {
+            Some(set) => {
+                sh.filters.insert(c, set);
+            }
+            None => {
+                sh.filters.remove(&c);
+            }
+        });
+    }
+    if let Some(down) = sort {
+        let head = st.book.sheet().filter_row.unwrap_or(0);
+        let last = st.book.sheet().extent().1.saturating_sub(1);
+        st.book.sort((head + 1, last), c, down);
+        close = true;
+    }
+    // A click outside closes it.
+    let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p)));
+    if (outside && !pop.fresh) || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        close = true;
+    }
+    pop.fresh = false;
+    if !close {
+        st.filter_pop = Some(pop);
+    }
 }
 
 /// The sheets, one tab each (right-click to rename or remove), ＋ for another, and the
@@ -1130,42 +1912,11 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
                 st.book.active = i;
                 st.select((0, 0));
                 st.edit = None;
+                st.filter_pop = None;
+                // A PivotTable reads its source again when shown.
+                st.refresh_pivot = st.book.sheet().pivot.is_some();
             }
-            r.context_menu(|ui| {
-                let mut name = st.renaming.take().filter(|r| r.0 == i).unwrap_or_else(|| (i, n.clone()));
-                let mut done = false;
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(130.0));
-                    if ui.button(tl!("Rename")).clicked() {
-                        let new = name.1.trim().to_string();
-                        if !new.is_empty() {
-                            st.book.edit_sheets(|sheets, _| {
-                                if let Some(s) = sheets.get_mut(i) {
-                                    s.name = new;
-                                }
-                            });
-                        }
-                        done = true;
-                        ui.close();
-                    }
-                });
-                if !done {
-                    st.renaming = Some(name);
-                }
-                if ui.add_enabled(names.len() > 1, egui::Button::new(tl!("Delete Sheet"))).clicked() {
-                    st.book.edit_sheets(|sheets, active| {
-                        if i < sheets.len() {
-                            sheets.remove(i);
-                        }
-                        if *active >= i && *active > 0 {
-                            *active -= 1;
-                        }
-                    });
-                    st.select((0, 0));
-                    st.renaming = None;
-                    ui.close();
-                }
-            });
+            r.context_menu(|ui| sheet_menu(st, ui, i, n, names.len()));
         }
         if ui.small_button("+").on_hover_text(tl!("New Sheet")).clicked() {
             let mut k = st.book.sheets.len() + 1;
@@ -1201,6 +1952,92 @@ fn bottom_bar(app: &mut RustGisApp, ui: &mut Ui, t: &Tokens) {
             });
         }
     });
+}
+
+/// A sheet tab's menu: rename, duplicate, move, a PivotTable of it, delete.
+fn sheet_menu(st: &mut State, ui: &mut Ui, i: usize, n: &str, count: usize) {
+    ui.set_min_width(200.0);
+    let mut name = st.renaming.take().filter(|r| r.0 == i).unwrap_or_else(|| (i, n.to_string()));
+    let mut done = false;
+    ui.label(egui::RichText::new(tl!("Rename")).small());
+    let edit = ui.add(egui::TextEdit::singleline(&mut name.1).desired_width(f32::INFINITY));
+    let enter = edit.lost_focus() && ui.input(|x| x.key_pressed(Key::Enter));
+    if enter || ui.button(tl!("Rename")).clicked() {
+        let new = name.1.trim().to_string();
+        let taken = st.book.sheets.iter().enumerate().any(|(k, s)| k != i && s.name.eq_ignore_ascii_case(&new));
+        if !new.is_empty() && !taken && new != n {
+            let old = n.to_string();
+            st.book.edit_sheets(|sheets, _| {
+                if let Some(s) = sheets.get_mut(i) {
+                    s.name = new.clone();
+                }
+            });
+            crate::pivot::renamed(&mut st.book, &old, &new);
+        }
+        done = true;
+        ui.close();
+    }
+    if !done {
+        st.renaming = Some(name);
+    }
+    ui.separator();
+    if ui.button(tl!("Duplicate")).clicked() {
+        let mut k = 2;
+        while st.book.sheets.iter().any(|s| s.name.eq_ignore_ascii_case(&format!("{n} ({k})"))) {
+            k += 1;
+        }
+        st.book.edit_sheets(|sheets, active| {
+            if let Some(s) = sheets.get(i).cloned() {
+                let mut copy = s;
+                copy.name = format!("{n} ({k})");
+                // The copy isn't the layer's: Write to Layer stays with the first.
+                copy.link = None;
+                copy.ids.clear();
+                sheets.insert(i + 1, copy);
+                *active = i + 1;
+            }
+        });
+        st.renaming = None;
+        ui.close();
+    }
+    if ui.add_enabled(i > 0, egui::Button::new(tl!("Move Left"))).clicked() {
+        st.book.edit_sheets(|sheets, active| {
+            sheets.swap(i, i - 1);
+            *active = i - 1;
+        });
+        st.renaming = None;
+        ui.close();
+    }
+    if ui.add_enabled(i + 1 < count, egui::Button::new(tl!("Move Right"))).clicked() {
+        st.book.edit_sheets(|sheets, active| {
+            if i + 1 < sheets.len() {
+                sheets.swap(i, i + 1);
+                *active = i + 1;
+            }
+        });
+        st.renaming = None;
+        ui.close();
+    }
+    if st.book.sheets.get(i).is_some_and(|s| s.pivot.is_none()) && ui.button(tl!("PivotTable of This Sheet")).clicked() {
+        st.book.active = i;
+        st.menu = Some(Menu::Pivot);
+        st.renaming = None;
+        ui.close();
+    }
+    ui.separator();
+    if ui.add_enabled(count > 1, egui::Button::new(tl!("Delete Sheet"))).clicked() {
+        st.book.edit_sheets(|sheets, active| {
+            if i < sheets.len() {
+                sheets.remove(i);
+            }
+            if *active >= i && *active > 0 {
+                *active -= 1;
+            }
+        });
+        st.select((0, 0));
+        st.renaming = None;
+        ui.close();
+    }
 }
 
 /// The project's setting key for the workbook.

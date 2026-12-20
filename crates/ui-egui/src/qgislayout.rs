@@ -91,7 +91,7 @@ pub fn menu_bar(app: &mut RustGisApp, ui: &mut Ui) {
                     let _ = app.run_by_user("layout.close", Value::Null);
                 }
                 ui.add_space(6.0);
-                let badge = format!("{} · {name}", tl!("Print Layout"));
+                let badge = format!("{}: {name}", tl!("Print Layout"));
                 ui.label(egui::RichText::new(badge).font(semibold(13.0)).color(t.accent_text));
                 ui.add_space(10.0);
                 egui::MenuBar::new().ui(ui, |ui| {

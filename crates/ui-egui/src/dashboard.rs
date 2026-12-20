@@ -119,6 +119,10 @@ pub struct Card {
     /// Only the features this expression is true of (`DISTRICT = 'Kandal Stueng'`).
     #[serde(default)]
     pub filter: String,
+    /// Read from the Spreadsheet instead of a layer: a PivotTable's sheet (following its
+    /// slicers), or a range of names and numbers (`Sheet1!A2:B20`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sheet: String,
 }
 
 fn ten() -> usize {
@@ -139,6 +143,7 @@ impl Card {
             top: 10,
             text: String::new(),
             filter: String::new(),
+            sheet: String::new(),
         }
     }
 
@@ -146,6 +151,9 @@ impl Card {
     pub(crate) fn heading(&self) -> String {
         if !self.title.trim().is_empty() {
             return self.title.clone();
+        }
+        if !self.sheet.is_empty() {
+            return self.sheet.clone();
         }
         let stat = tl!(self.stat.label()).to_string();
         let of =
@@ -172,6 +180,8 @@ struct Answer {
     extent: Option<[f64; 4]>,
     rows: usize,
     error: Option<String>,
+    /// The layer a click on a bar, slice or row selects features of.
+    select_on: String,
 }
 
 /// The Dashboard: its title, its cards, and what they last worked out.
@@ -215,6 +225,10 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
     if card.kind == Kind::Text {
         return a;
     }
+    if !card.sheet.trim().is_empty() {
+        return sheet_answer(app, card, selected_only);
+    }
+    a.select_on = card.layer.clone();
     if card.layer.is_empty() {
         if card.kind == Kind::Number && card.field.starts_with('=') {
             match app.ui.sheet.book.formula(&card.field) {
@@ -245,7 +259,14 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
     }
     a.rows = rows.len();
     let fi = ds.fields.iter().position(|f| f.name == card.field);
-    let gi = ds.fields.iter().position(|f| f.name == card.group);
+    // A count with no By field counts by the field when it holds words.
+    let gi = ds.fields.iter().position(|f| f.name == card.group).or_else(|| {
+        fi.filter(|i| card.stat == Stat::Count && card.kind != Kind::Table && ds.fields.get(*i).is_some_and(|f| !f.ty.is_numeric()))
+    });
+    if card.stat == Stat::Count && fi.is_none() && gi.is_none() && matches!(card.kind, Kind::Bar | Kind::Pie | Kind::Line) {
+        a.error = Some(tl!("Pick a field, or a By field to count by.").to_string());
+        return a;
+    }
     let num = |r: usize| fi.and_then(|fi| ds.features.value(r, fi).as_f64());
     let needs_field = !matches!(card.stat, Stat::Count) || card.kind == Kind::Table;
     if needs_field && fi.is_none() && card.kind != Kind::Map {
@@ -384,6 +405,98 @@ fn answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
     a
 }
 
+/// Names and numbers from the Spreadsheet: a PivotTable's rows (the rows its source layer's
+/// features are in, to select them), or a range's first and last columns.
+fn sheet_answer(app: &mut RustGisApp, card: &Card, selected_only: bool) -> Answer {
+    let mut a = Answer::default();
+    if card.kind == Kind::Map {
+        a.error = Some(tl!("A Map card shows a layer.").to_string());
+        return a;
+    }
+    let src = card.sheet.trim().to_string();
+    let pivot_at =
+        crate::pivot::sheet_index(&app.ui.sheet.book, &src).filter(|i| app.ui.sheet.book.sheets.get(*i).is_some_and(|s| s.pivot.is_some()));
+    let (mut groups, total): (Vec<(String, f64, Vec<usize>)>, Option<f64>) = if let Some(i) = pivot_at {
+        let book = &app.ui.sheet.book;
+        let Some(p) = book.sheets.get(i).and_then(|s| s.pivot.clone()) else { return a };
+        let source = crate::pivot::sheet_index(book, &p.source).and_then(|si| book.sheets.get(si));
+        let link = source.and_then(|s| s.link.clone()).filter(|l| !l.table);
+        let ids = source.map(|s| s.ids.clone()).unwrap_or_default();
+        let selection: Option<std::collections::HashSet<u64>> = link.as_ref().and_then(|l| {
+            app.session.map().layers.iter().find(|x| x.name == l.name).map(|x| x.selection.iter().map(|r| *r as u64).collect())
+        });
+        let keep: Option<std::collections::HashSet<u32>> = selection
+            .filter(|sel| selected_only && !sel.is_empty())
+            .map(|sel| ids.iter().filter(|(_, id)| sel.contains(id)).map(|(r, _)| *r).collect());
+        match crate::pivot::build(&mut app.ui.sheet.book, &p, keep.as_ref()) {
+            Ok(b) => {
+                if let Some(l) = &link {
+                    a.select_on = l.name.clone();
+                }
+                let rows = |rs: &[u32]| rs.iter().filter_map(|r| ids.get(r).map(|id| *id as usize)).collect::<Vec<usize>>();
+                (b.groups.iter().map(|(n, v, rs)| (n.clone(), *v, rows(rs))).collect(), b.grand)
+            }
+            Err(e) => {
+                a.error = Some(e);
+                return a;
+            }
+        }
+    } else {
+        match app.ui.sheet.book.range_rows(&src) {
+            Ok(rows) => {
+                let g: Vec<(String, f64, Vec<usize>)> = rows
+                    .iter()
+                    .filter_map(|r| {
+                        let v = r.last()?.replace([',', '%'], "").trim().parse::<f64>().ok()?;
+                        let name = if r.len() > 1 { r.first().cloned().unwrap_or_default() } else { String::new() };
+                        Some((name, v, Vec::new()))
+                    })
+                    .collect();
+                let sum = g.iter().map(|x| x.1).sum::<f64>();
+                (g, Some(sum))
+            }
+            Err(e) => {
+                a.error = Some(crate::i18n::fmt("The range: {e}", &[("e", &e)]));
+                return a;
+            }
+        }
+    };
+    a.rows = groups.len();
+    match card.kind {
+        Kind::Number => a.number = total,
+        Kind::Line => a.groups = groups,
+        Kind::Table => {
+            groups.sort_by(|a, b| b.1.total_cmp(&a.1));
+            groups.truncate(card.top.clamp(1, 100));
+            a.groups = groups;
+        }
+        _ => {
+            groups.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            let top = card.top.clamp(2, 50);
+            if groups.len() > top {
+                let rest = groups.split_off(top - 1);
+                let sum = rest.iter().map(|x| x.1).sum::<f64>();
+                let rs = rest.into_iter().flat_map(|x| x.2).collect();
+                groups.push((tl!("Other").to_string(), sum, rs));
+            }
+            a.groups = groups;
+        }
+    }
+    if a.groups.is_empty() && a.number.is_none() {
+        a.error = Some(tl!("No numbers to show.").to_string());
+    }
+    a
+}
+
+/// A card reading the Spreadsheet (a PivotTable's sheet or a range) added to the Dashboard,
+/// which opens.
+pub(crate) fn add_sheet_card(app: &mut RustGisApp, kind: Kind, sheet: String, title: String) {
+    let card = Card { sheet, title, span: if kind == Kind::Number { 1 } else { 2 }, ..Card::new(kind, "") };
+    app.ui.dash.cards.push(card);
+    app.ui.dash.cache.clear();
+    crate::doctabs::open(app, crate::doctabs::Doc::Dashboard);
+}
+
 /// The bars of a Bar card (as a document's chart draws them): named values, largest first.
 pub(crate) fn card_bars(app: &mut RustGisApp, card: &Card) -> Result<Vec<(String, f64)>, String> {
     let a = answer(app, card, false);
@@ -410,7 +523,8 @@ fn cached(app: &mut RustGisApp, i: usize, card: &Card, now: f64) -> Answer {
     let selected_only = app.ui.dash.selected_only;
     let layer = app.session.map().layers.iter().find(|l| l.name == card.layer);
     let key = format!(
-        "{card:?}|{selected_only}|{}|{}|{}",
+        "{card:?}|{selected_only}|{}|{}|{}|{}",
+        app.ui.sheet.book.generation,
         layer.map_or(0, |l| l.dataset.features.len()),
         layer.map_or(0, |l| l.selection.len()),
         layer.and_then(|l| l.selection.first()).copied().unwrap_or(usize::MAX)
@@ -429,6 +543,9 @@ fn cached(app: &mut RustGisApp, i: usize, card: &Card, now: f64) -> Answer {
 /// Selects `rows` of the card's layer (a bar, a slice or a table row clicked); clicked again
 /// with the same rows selected, clears the selection.
 fn select(app: &mut RustGisApp, layer: &str, rows: &[usize]) {
+    if layer.is_empty() || rows.is_empty() {
+        return;
+    }
     let same = app.session.map().layers.iter().find(|l| l.name == layer).is_some_and(|l| {
         let mut a = l.selection.clone();
         let mut b = rows.to_vec();
@@ -672,7 +789,7 @@ fn bars(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: 
             Sense::click(),
         );
         if resp.on_hover_text(crate::i18n::fmt("{name}: {n} (click to select)", &[("name", name), ("n", &nice(*v))])).clicked() {
-            select(app, &card.layer, rows);
+            select(app, &a.select_on, rows);
         }
     }
 }
@@ -709,7 +826,7 @@ fn pie(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card: &
             p.add(egui::Shape::convex_polygon(vec![c, w[0], w[1]], color, Stroke::NONE));
         }
         if hot && ui.input(|i| i.pointer.primary_clicked()) {
-            select(app, &card.layer, rows);
+            select(app, &a.select_on, rows);
         }
         let ly = body.min.y + k as f32 * line_h;
         if ly + line_h <= body.max.y {
@@ -788,7 +905,7 @@ fn table(app: &mut RustGisApp, ui: &mut Ui, p: &egui::Painter, t: &Tokens, card:
         );
         p.text(pos2(rr.max.x - 4.0, rr.center().y), Align2::RIGHT_CENTER, nice(*v), crate::theme::semibold(12.0), t.text);
         if resp.clicked() {
-            select(app, &card.layer, rows);
+            select(app, &a.select_on, rows);
         }
     }
 }
@@ -830,6 +947,7 @@ fn map(p: &egui::Painter, a: &Answer, body: Rect) {
 /// The settings of card `i`: what it shows, from which layer and fields, its size.
 fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
     let layers: Vec<String> = app.session.map().layers.iter().map(|l| l.name.clone()).collect();
+    let pivots: Vec<String> = app.ui.sheet.book.sheets.iter().filter(|s| s.pivot.is_some()).map(|s| s.name.clone()).collect();
     let Some(mut card) = app.ui.dash.cards.get(i).cloned() else { return };
     let fields: Vec<(String, bool)> = app
         .session
@@ -863,16 +981,61 @@ fn settings(app: &mut RustGisApp, ui: &mut Ui, i: usize) {
             return;
         }
         ui.label(tl!("Layer"));
-        let layer_text = if card.layer.is_empty() { tl!("Spreadsheet formula").to_string() } else { card.layer.clone() };
+        let from_sheet = !card.sheet.is_empty();
+        let layer_text = if from_sheet {
+            tl!("Spreadsheet").to_string()
+        } else if card.layer.is_empty() {
+            tl!("Spreadsheet formula").to_string()
+        } else {
+            card.layer.clone()
+        };
         egui::ComboBox::from_id_salt("dash_layer").selected_text(layer_text).width(150.0).show_ui(ui, |ui| {
-            if card.kind == Kind::Number {
-                ui.selectable_value(&mut card.layer, String::new(), tl!("Spreadsheet formula"));
+            if card.kind == Kind::Number && ui.selectable_label(card.layer.is_empty() && !from_sheet, tl!("Spreadsheet formula")).clicked()
+            {
+                card.layer.clear();
+                card.sheet.clear();
+            }
+            if card.kind != Kind::Map
+                && ui
+                    .selectable_label(from_sheet, tl!("Spreadsheet"))
+                    .on_hover_text(tl!("A PivotTable's sheet, or a range of names and numbers"))
+                    .clicked()
+                && !from_sheet
+            {
+                card.layer.clear();
+                card.sheet = pivots.first().cloned().unwrap_or_else(|| "Sheet1!A1:B10".to_string());
             }
             for l in &layers {
-                ui.selectable_value(&mut card.layer, l.clone(), l.as_str());
+                if ui.selectable_label(card.layer == *l && !from_sheet, l.as_str()).clicked() {
+                    card.layer = l.clone();
+                    card.sheet.clear();
+                }
             }
         });
         ui.end_row();
+        if !card.sheet.is_empty() {
+            ui.label(tl!("From"));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut card.sheet).hint_text("Sheet1!A2:B20").desired_width(118.0));
+                ui.menu_button("▾", |ui| {
+                    for p in &pivots {
+                        if ui.button(p.as_str()).clicked() {
+                            card.sheet = p.clone();
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tl!("PivotTables"));
+            });
+            ui.end_row();
+            if card.kind != Kind::Number {
+                ui.label(tl!("Show at most"));
+                ui.add(egui::DragValue::new(&mut card.top).range(2..=50));
+                ui.end_row();
+            }
+            return;
+        }
         if card.layer.is_empty() && card.kind == Kind::Number {
             ui.label(tl!("Formula"));
             ui.add(egui::TextEdit::singleline(&mut card.field).hint_text("=SUM(Sheet1!B2:B20)").desired_width(150.0));

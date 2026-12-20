@@ -111,6 +111,7 @@ mod nldiui;
 mod opendataui;
 mod panes;
 mod phonemaps;
+mod pivot;
 mod plugindialog;
 mod pluginpanel;
 mod pluginstart;

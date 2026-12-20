@@ -6,7 +6,7 @@
 //! `+ - * / ^ & %` and the comparisons `= <> < > <= >=`. A formula's value is worked out when it
 //! is read and kept until a cell changes.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A cell's place: column, then row, both from 0 (A1 is (0, 0)).
 pub type Pos = (u32, u32);
@@ -106,6 +106,10 @@ pub fn literal(raw: &str) -> V {
     let s = raw.trim();
     if s.is_empty() {
         return V::Empty;
+    }
+    // A code with a leading zero (a commune's 010201, a phone number) stays as typed.
+    if s.len() > 1 && s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()) {
+        return V::Text(raw.to_string());
     }
     if let Ok(n) = ungrouped(s).parse::<f64>()
         && n.is_finite()
@@ -1060,6 +1064,12 @@ pub struct Sheet {
     pub link: Option<Link>,
     /// Sheet row → the linked layer's row it holds.
     pub ids: BTreeMap<u32, u64>,
+    /// The PivotTable this sheet shows, built again from its source when it changes.
+    pub pivot: Option<crate::pivot::Pivot>,
+    /// The filter's header row, when the sheet has one (its buttons in that row's cells).
+    pub filter_row: Option<u32>,
+    /// Filtered columns and the values they show (as the cells show them); other rows hidden.
+    pub filters: BTreeMap<u32, BTreeSet<String>>,
 }
 
 /// Where index `i` goes when `n` rows or columns are inserted at `at` (`n` < 0: removed from
@@ -1113,13 +1123,23 @@ pub struct Book {
     pub active: usize,
     cache: HashMap<(usize, Pos), V>,
     warmed: bool,
+    /// Counts the changes: what is worked out from the cells is kept until it moves.
+    pub generation: u64,
     pub undo: Vec<Undo>,
     pub redo: Vec<Undo>,
 }
 
 impl Default for Book {
     fn default() -> Self {
-        Book { sheets: vec![Sheet::named("Sheet1")], active: 0, cache: HashMap::new(), warmed: false, undo: Vec::new(), redo: Vec::new() }
+        Book {
+            sheets: vec![Sheet::named("Sheet1")],
+            active: 0,
+            cache: HashMap::new(),
+            warmed: false,
+            generation: 0,
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
     }
 }
 
@@ -1210,6 +1230,60 @@ impl Book {
     fn changed(&mut self) {
         self.cache.clear();
         self.warmed = false;
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// The rows of sheet `s` its filter leaves shown, up to the last filled row (all rows past
+    /// it are shown); none when nothing is filtered.
+    pub fn shown_rows(&mut self, s: usize) -> Option<Vec<u32>> {
+        let sh = self.sheets.get(s)?;
+        let head = sh.filter_row?;
+        if sh.filters.is_empty() {
+            return None;
+        }
+        let filters = sh.filters.clone();
+        let fmt = sh.fmt.clone();
+        let rows = sh.extent().1;
+        let mut out = Vec::with_capacity(rows as usize);
+        for r in 0..rows {
+            let keep = r <= head || filters.iter().all(|(c, set)| set.contains(&shown(&self.value_in(s, (*c, r)), fmt.get(&(*c, r)))));
+            if keep {
+                out.push(r);
+            }
+        }
+        Some(out)
+    }
+
+    /// The values column `c` of sheet `s` shows under its filter's header row, each once, in
+    /// order, with how many rows show it (the filter's list). Ten thousand at most.
+    pub fn column_values(&mut self, s: usize, c: u32) -> Vec<(String, usize)> {
+        let Some(sh) = self.sheets.get(s) else { return Vec::new() };
+        let head = sh.filter_row.unwrap_or(0);
+        let fmt = sh.fmt.clone();
+        let rows = sh.extent().1;
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for r in head + 1..rows {
+            let v = self.value_in(s, (c, r));
+            *counts.entry(shown(&v, fmt.get(&(c, r)))).or_default() += 1;
+        }
+        let mut v: Vec<(String, usize)> = counts.into_iter().collect();
+        v.sort_by(|a, b| match (a.0.replace(',', "").parse::<f64>(), b.0.replace(',', "").parse::<f64>()) {
+            (Ok(x), Ok(y)) => x.total_cmp(&y),
+            _ => a.0.to_lowercase().cmp(&b.0.to_lowercase()),
+        });
+        v.truncate(10_000);
+        v
+    }
+
+    /// Changes sheet `s` with `f`, as one change to undo.
+    pub fn edit_sheet_at(&mut self, s: usize, f: impl FnOnce(&mut Sheet)) {
+        let Some(sh) = self.sheets.get_mut(s) else { return };
+        let before = sh.clone();
+        f(sh);
+        if *sh != before {
+            self.push_undo(Undo::Sheet(s, Box::new(before)));
+            self.changed();
+        }
     }
 
     fn push_undo(&mut self, u: Undo) {
@@ -1244,13 +1318,7 @@ impl Book {
 
     /// Changes the sheet shown with `f`, as one change to undo.
     pub fn edit_sheet(&mut self, f: impl FnOnce(&mut Sheet)) {
-        let s = self.active;
-        let before = self.sheets[s].clone();
-        f(&mut self.sheets[s]);
-        if self.sheets[s] != before {
-            self.push_undo(Undo::Sheet(s, Box::new(before)));
-            self.changed();
-        }
+        self.edit_sheet_at(self.active, f);
     }
 
     /// Changes the sheets themselves (added, removed, renamed), as one change to undo.
@@ -1329,6 +1397,15 @@ impl Book {
             if !columns {
                 let ids = std::mem::take(&mut sh.ids);
                 sh.ids = ids.into_iter().filter_map(|(r, id)| moved_index(r, at, n).map(|r| (r, id))).collect();
+                if let Some(h) = sh.filter_row {
+                    sh.filter_row = moved_index(h, at, n);
+                    if sh.filter_row.is_none() {
+                        sh.filters.clear();
+                    }
+                }
+            } else {
+                let f = std::mem::take(&mut sh.filters);
+                sh.filters = f.into_iter().filter_map(|(c, v)| moved_index(c, at, n).map(|c| (c, v))).collect();
             }
             let cells = std::mem::take(&mut sh.cells);
             for (p, v) in cells {
@@ -1498,6 +1575,14 @@ impl Book {
                 if !fmt.is_empty() {
                     v["formats"] = serde_json::Value::Object(fmt);
                 }
+                if let Some(p) = &s.pivot {
+                    v["pivot"] = p.to_json();
+                }
+                if let Some(h) = s.filter_row {
+                    let cols: serde_json::Map<String, serde_json::Value> =
+                        s.filters.iter().map(|(c, set)| (col_name(*c), serde_json::json!(set))).collect();
+                    v["filter"] = serde_json::json!({"row": h, "columns": cols});
+                }
                 if let Some(l) = &s.link {
                     v["link"] = serde_json::json!({"table": l.table, "name": l.name});
                     v["rows"] = serde_json::json!(s.ids.iter().map(|(r, id)| [u64::from(*r), *id]).collect::<Vec<_>>());
@@ -1528,6 +1613,16 @@ impl Book {
                     let f = Fmt::from_json(f);
                     if !f.is_plain() {
                         sh.fmt.insert(p, f);
+                    }
+                }
+            }
+            sh.pivot = s.get("pivot").and_then(crate::pivot::Pivot::from_json);
+            if let Some(f) = s.get("filter") {
+                sh.filter_row = f.get("row").and_then(serde_json::Value::as_u64).and_then(|r| u32::try_from(r).ok());
+                for (k, vals) in f.get("columns").and_then(|c| c.as_object()).into_iter().flatten() {
+                    if let (Some((p, _, _)), Some(vals)) = (parse_ref(&format!("{k}1")), vals.as_array()) {
+                        let set: BTreeSet<String> = vals.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+                        sh.filters.insert(p.0, set);
                     }
                 }
             }
@@ -1646,6 +1741,9 @@ mod tests {
         assert_eq!(cell_name((2, 4)), "C5");
         assert_eq!(literal("1,234.5"), V::Num(1234.5));
         assert_eq!(literal("1,2"), V::Text("1,2".into()));
+        assert_eq!(literal("010201"), V::Text("010201".into()), "a code keeps its leading zero");
+        assert_eq!(literal("0"), V::Num(0.0));
+        assert_eq!(literal("0.5"), V::Num(0.5));
     }
 
     #[test]

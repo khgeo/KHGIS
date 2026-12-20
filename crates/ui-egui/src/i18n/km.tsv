@@ -2977,7 +2977,7 @@ Height (mm)	កម្ពស់ (mm)
 Page color	ពណ៌ទំព័រ
 White Page	ទំព័រស
 Orientation	ទិស
-{n} items · Alt-click an item to pick the one under it	{n} ធាតុ · Alt-ចុចលើធាតុ ដើម្បីជ្រើសធាតុនៅក្រោមវា
+{n} items. Alt-click an item to pick the one under it	{n} ធាតុ។ Alt-ចុចលើធាតុ ដើម្បីជ្រើសធាតុនៅក្រោមវា
 Double-click or drag onto the map to add it	ចុចពីរដង ឬអូសទៅលើផែនទី ដើម្បីបន្ថែម
 Click to see its layers; drag onto the map to add them	ចុចដើម្បីមើលស្រទាប់របស់វា; អូសទៅលើផែនទី ដើម្បីបន្ថែមវា
 Lock layers	ចាក់សោស្រទាប់
@@ -4978,3 +4978,62 @@ Zoom In (Ctrl+wheel)	ពង្រីក (Ctrl+កង់កណ្ដុរ)
 Fold the tools away	បត់ឧបករណ៍ចូល
 Undo (Ctrl+Z) takes each change back. With rows selected, only they change.	មិនធ្វើវិញ (Ctrl+Z) ដកការប្ដូរនីមួយៗវិញ។ បើមានជួរដេកជ្រើស មានតែវាប៉ុណ្ណោះដែលប្ដូរ។
 Data Tools on the linked layer itself: clean, split, extract, add columns, group; the sheet loads again after each	ឧបករណ៍ទិន្នន័យលើស្រទាប់ដែលភ្ជាប់ផ្ទាល់៖ សម្អាត បំបែក ស្រង់ បន្ថែមជួរឈរ ដាក់ជាក្រុម សន្លឹកផ្ទុកឡើងវិញក្រោយការប្ដូរនីមួយៗ
+(blank)	(ទទេ)
++ Add ▾	+ បន្ថែម ▾
+A Map card shows a layer.	កាតផែនទីបង្ហាញស្រទាប់មួយ។
+A PivotTable reads a sheet of data, not another PivotTable.	PivotTable អានសន្លឹកទិន្នន័យ មិនមែន PivotTable ផ្សេងទៀតទេ។
+A PivotTable's sheet, or a range of names and numbers	សន្លឹករបស់ PivotTable ឬជួរឈ្មោះ និងលេខ
+Add fields to Rows and Values.	បន្ថែមវាលទៅ ជួរដេក និង តម្លៃ។
+Build the PivotTable again from its source	បង្កើត PivotTable ម្ដងទៀតពីប្រភពរបស់វា
+Buttons in the header row that show only the rows you pick	ប៊ូតុងនៅជួរក្បាល ដែលបង្ហាញតែជួរដេកដែលអ្នកជ្រើស
+Buttons over the table that filter its rows	ប៊ូតុងលើតារាង ដែលចម្រាញ់ជួរដេករបស់វា
+By This Value	តាមតម្លៃនេះ
+Chart on Dashboard	គំនូសតាងលើផ្ទាំងគ្រប់គ្រង
+Chart ▾	គំនូសតាង ▾
+Clear All Filters	សម្អាតតម្រងទាំងអស់
+Clear Contents	សម្អាតខ្លឹមសារ
+Clear Filter	សម្អាតតម្រង
+Clear This Column's Filter	សម្អាតតម្រងជួរឈរនេះ
+Clear the slicer: all values	សម្អាត Slicer៖ តម្លៃទាំងអស់
+Columns Left	ជួរឈរខាងឆ្វេង
+Columns Right	ជួរឈរខាងស្ដាំ
+Delete Columns	លុបជួរឈរ
+Delete Rows	លុបជួរដេក
+Distinct Count	ចំនួនតម្លៃខុសគ្នា
+Filter Buttons Off	បិទប៊ូតុងតម្រង
+Filter Buttons On	បើកប៊ូតុងតម្រង
+Fit Column Width	សម្រួលទទឹងជួរឈរ
+Grand Total	សរុបរួម
+Hide the fields	លាក់វាល
+Insert Columns Left	បញ្ចូលជួរឈរខាងឆ្វេង
+Insert Columns Right	បញ្ចូលជួរឈរខាងស្ដាំ
+Insert Rows Above	បញ្ចូលជួរដេកខាងលើ
+Insert Rows Below	បញ្ចូលជួរដេកខាងក្រោម
+No such sheet.	គ្មានសន្លឹកនេះទេ។
+On the Dashboard, kept up to date with the sheet	នៅលើផ្ទាំងគ្រប់គ្រង ធ្វើបច្ចុប្បន្នភាពតាមសន្លឹក
+Only These	តែទាំងនេះ
+Paste Values	បិទភ្ជាប់តែតម្លៃ
+Pick a field, or a By field to count by.	ជ្រើសវាល ឬវាល "តាម" ដើម្បីរាប់។
+Pick the sheet the PivotTable reads.	ជ្រើសសន្លឹកដែល PivotTable អាន។
+PivotTable	PivotTable
+PivotTable Fields	វាល PivotTable
+PivotTable of This Sheet	PivotTable នៃសន្លឹកនេះ
+PivotTables	PivotTable
+PivotTable…	PivotTable…
+Rows Above	ជួរដេកខាងលើ
+Rows Below	ជួរដេកខាងក្រោម
+Select the names and numbers to chart first (two columns).	ជ្រើសឈ្មោះ និងលេខដើម្បីធ្វើគំនូសតាងជាមុនសិន (ពីរជួរឈរ)។
+Show only the values found	បង្ហាញតែតម្លៃដែលរកឃើញ
+Show the PivotTable Fields	បង្ហាញវាល PivotTable
+Slicers	Slicer
+Sum up this sheet's table in a new sheet, by the values of its columns	សង្ខេបតារាងសន្លឹកនេះក្នុងសន្លឹកថ្មី តាមតម្លៃនៃជួរឈររបស់វា
+The first {n} column values of the PivotTable are shown.	បង្ហាញតម្លៃជួរឈរ {n} ដំបូងនៃ PivotTable។
+The first {n} rows of the PivotTable are shown.	បង្ហាញជួរដេក {n} ដំបូងនៃ PivotTable។
+The range: {e}	ជួរ៖ {e}
+The sheet needs a header row of column names first.	សន្លឹកត្រូវការជួរក្បាលដែលមានឈ្មោះជួរឈរជាមុនសិន។
+Total	សរុប
+Total {name}	សរុប {name}
+Values	តម្លៃ
+and {n} more	និង {n} ទៀត
+{n} rows	{n} ជួរដេក
+{sheet} has no column {name}.	{sheet} គ្មានជួរឈរ {name} ទេ។

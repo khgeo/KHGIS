@@ -325,7 +325,7 @@ fn page_properties(app: &mut RustGisApp, ui: &mut Ui, layout: &Layout, li: usize
     ui.add_space(6.0);
     let n = layout.elements.len().to_string();
     ui.label(
-        egui::RichText::new(crate::i18n::fmt("{n} items · Alt-click an item to pick the one under it", &[("n", &n)])).color(t.text_dim),
+        egui::RichText::new(crate::i18n::fmt("{n} items. Alt-click an item to pick the one under it", &[("n", &n)])).color(t.text_dim),
     );
 }
 
