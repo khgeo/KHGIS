@@ -461,16 +461,17 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         // By what is shown: a stale layer id with a table shown aims nothing at the layer.
         let is_layer = matches!(key, ViewKey::Layer(_));
         let mut show_all = false;
-        // Header: its tools wrap onto a second line when the table is narrow, and the close
-        // button keeps its corner whatever the width.
+        // Header: one line (the rows keep the room); the close button keeps its corner whatever
+        // the width, the tools past it cut off.
         let top = ui.cursor().min;
         let width = ui.available_width();
         let header_bg = ui.painter().add(egui::Shape::Noop);
         let mut header_ui = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(egui::Rect::from_min_size(top + vec2(10.0, 4.0), vec2((width - 48.0).max(80.0), 400.0)))
-                .layout(egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true)),
+                .max_rect(egui::Rect::from_min_size(top + vec2(10.0, 4.0), vec2((width - 48.0).max(80.0), 26.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
+        header_ui.set_clip_rect(header_ui.max_rect().intersect(ui.clip_rect()));
         {
             let ui = &mut header_ui;
             let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
@@ -541,7 +542,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 ui.add_space(6.0);
             }
             if ui
-                .add(egui::Button::new(egui::RichText::new(tl!("Data Tools")).size(11.5)))
+                .add(egui::Button::new(egui::RichText::new(tl!("Tools")).size(11.5)))
                 .on_hover_text(tl!(
                     "Clean, split, extract, compute, find duplicates, group and unpivot, as a spreadsheet or Power Query does"
                 ))
@@ -550,15 +551,15 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                 datatools::open(&mut app.table.tools, None, None);
             }
             if ui
-                .add(egui::Button::new(egui::RichText::new(tl!("Open in Spreadsheet")).size(11.5)))
+                .add(egui::Button::new(egui::RichText::new(tl!("Spreadsheet")).size(11.5)))
                 .on_hover_text(tl!("These rows in a Spreadsheet sheet linked to them: formulas, fill, copy and paste, then Write to Layer"))
                 .clicked()
             {
                 crate::sheetview::open_linked(app, crate::sheet::Link { table: !is_layer, name: title.clone() });
             }
-            ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(160.0));
+            ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(120.0));
         }
-        let hr = egui::Rect::from_min_size(top, vec2(width, (header_ui.min_rect().height() + 8.0).max(34.0)));
+        let hr = egui::Rect::from_min_size(top, vec2(width, 34.0));
         ui.painter().set(header_bg, egui::Shape::rect_filled(hr, 0.0, t.pane_header));
         ui.painter().line_segment([egui::pos2(hr.min.x, hr.min.y), egui::pos2(hr.max.x, hr.min.y)], Stroke::new(1.0, t.border_strong));
         let close = egui::Rect::from_min_size(egui::pos2(hr.max.x - 32.0, hr.min.y + 5.0), vec2(24.0, 24.0));
