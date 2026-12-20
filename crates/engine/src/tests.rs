@@ -49250,7 +49250,7 @@ fn legends_label_layers() {
     let pair = |n: &str, l: &str| (n.to_string(), l.to_string());
     let plain = s.run("layout.addElement", &json!({"kind": "legend"})).unwrap()["element"].as_u64().unwrap() as u32;
     assert!(labels(&s, plain).is_empty());
-    assert!(!serde_json::to_string(&s.project.layouts[0]).unwrap().contains("labels"), "none isn't written");
+    assert!(!serde_json::to_string(&s.project.layouts[0].element(plain).unwrap()).unwrap().contains("labels"), "none isn't written");
     // Names as the map spells them; a blank label is none.
     let id = s.run("layout.addElement", &json!({"kind": "legend", "labels": {"rivers": "Rios", "LAKES": " "}})).unwrap()["element"]
         .as_u64()
