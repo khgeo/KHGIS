@@ -274,12 +274,16 @@ struct PageText {
 }
 
 fn preview(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
-    let key = format!("{i}#{}#{}", app.docs.page, app.session.revision);
+    // In a tab of its own the page shows large: as wide as the tab allows, within half its
+    // height, drawn sharp enough for it.
+    let wide = ui.available_width() > 520.0;
+    let dpi = if wide { 96.0 } else { 30.0 };
+    let key = format!("{i}#{}#{}#{dpi}", app.docs.page, app.session.revision);
     if app.docs.preview.as_ref().is_none_or(|p| !crate::layoutview::preview_current(&p.0, &key)) {
         let (s, page) = (&mut app.session, app.docs.page);
         let drawn_at = rustgis_engine::render::rustgis_tiles::cache::generation();
         let (drawn, said) = rustgis_engine::render::shadows_said(|| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rustgis_engine::cmd::presentation::draw_page(s, i, page, 30.0)))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rustgis_engine::cmd::presentation::draw_page(s, i, page, dpi)))
                 .unwrap_or_else(|payload| Err(crate::bug("the preview", payload.as_ref())))
         });
         crate::layoutview::say_frame_shadows(app, &said);
@@ -308,8 +312,14 @@ fn preview(app: &mut RustGisApp, ui: &mut Ui, i: usize, t: &Tokens) {
         None => return,
     };
     let size = tex.size_vec2();
-    let w = ui.available_width().min(320.0);
-    let h = w * size.y / size.x.max(1.0);
+    let aspect = size.y / size.x.max(1.0);
+    let w = if wide {
+        let room_h = (ui.ctx().content_rect().height() * 0.5).max(200.0);
+        ui.available_width().min(960.0).min(room_h / aspect.max(0.01))
+    } else {
+        ui.available_width().min(320.0)
+    };
+    let h = w * aspect;
     let id = tex.id();
     egui::Frame::NONE.stroke(egui::Stroke::new(1.0, t.border)).show(ui, |ui| {
         ui.image((id, vec2(w, h)));

@@ -573,10 +573,13 @@ fn toolbar(app: &mut RustGisApp, ui: &mut Ui) {
             export_docx(app);
         }
         ui.separator();
-        zoom_bar(app, ui);
-        let st = &mut app.ui.document;
-        ui.toggle_value(&mut st.rulers, tl!("Rulers")).on_hover_text(tl!("Rulers along the page's edges, in centimetres"));
-        ui.toggle_value(&mut st.preview, tl!("Preview"));
+        // Kept together when the toolbar wraps.
+        ui.horizontal(|ui| {
+            zoom_bar(app, ui);
+            let st = &mut app.ui.document;
+            ui.toggle_value(&mut st.rulers, tl!("Rulers")).on_hover_text(tl!("Rulers along the page's edges, in centimetres"));
+            ui.toggle_value(&mut st.preview, tl!("Preview"));
+        });
     });
 }
 
@@ -808,7 +811,9 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
     ui.painter().set(paper, egui::Shape::rect_filled(page_rect, 0.0, Color32::WHITE));
     ui.painter().rect_stroke(page_rect, 0.0, Stroke::new(1.0, Color32::from_gray(205)), egui::StrokeKind::Outside);
     if rulers {
-        draw_rulers(ui.painter(), page_rect, px_mm * zoom, margin);
+        let view = ui.clip_rect();
+        let pointer = ui.input(|i| i.pointer.hover_pos()).filter(|p| view.contains(*p) && page_rect.contains(*p));
+        draw_rulers(ui.painter(), page_rect, px_mm * zoom, margin, view, Tokens::get(ui.ctx()).canvas, pointer);
     }
     // The room the page takes, so the area scrolls to all of it (sideways too when zoomed in).
     ui.allocate_rect(
@@ -822,16 +827,30 @@ fn page(app: &mut RustGisApp, ui: &mut Ui) {
 
 /// Rulers along the page's top and left edges, in millimetres with the centimetres numbered, the
 /// margins shaded, as a word processor's.
-fn draw_rulers(p: &egui::Painter, page: Rect, k: f32, margin: f32) {
+///
+/// They stay at the view's top and left edges as the page scrolls under them (their marks still
+/// follow the page), and mark where the pointer is.
+fn draw_rulers(p: &egui::Painter, page: Rect, k: f32, margin: f32, view: Rect, bg: Color32, pointer: Option<egui::Pos2>) {
     let band = 16.0;
     let gap = 4.0;
     let paper = Color32::from_gray(250);
     let shade = Color32::from_gray(214);
     let ink = Color32::from_gray(95);
     let font = egui::FontId::proportional(9.5);
-    let top = Rect::from_min_max(pos2(page.min.x, page.min.y - gap - band), pos2(page.max.x, page.min.y - gap));
-    let left = Rect::from_min_max(pos2(page.min.x - gap - band, page.min.y), pos2(page.min.x - gap, page.max.y));
-    for (r, across) in [(top, true), (left, false)] {
+    let p = p.with_clip_rect(view);
+    let y0 = (page.min.y - gap - band).max(view.min.y + 2.0);
+    let x0 = (page.min.x - gap - band).max(view.min.x + 2.0);
+    let top = Rect::from_min_max(pos2(page.min.x, y0), pos2(page.max.x, y0 + band));
+    let left = Rect::from_min_max(pos2(x0, page.min.y), pos2(x0 + band, page.max.y));
+    // What scrolls under a ruler kept at the edge is covered, as in a word processor.
+    if y0 > page.min.y - gap - band {
+        p.rect_filled(Rect::from_min_max(pos2(view.min.x, view.min.y), pos2(view.max.x, y0 + band + gap)), 0.0, bg);
+    }
+    if x0 > page.min.x - gap - band {
+        p.rect_filled(Rect::from_min_max(pos2(view.min.x, view.min.y), pos2(x0 + band + gap, view.max.y)), 0.0, bg);
+    }
+    // The side ruler first: the top one, kept in view, covers it where they meet.
+    for (r, across) in [(left, false), (top, true)] {
         p.rect_filled(r, 2.0, paper);
         let (lo, hi) = if across { (r.min.x, r.max.x) } else { (r.min.y, r.max.y) };
         let shade_at = |a: f32, b: f32| {
@@ -881,6 +900,21 @@ fn draw_rulers(p: &egui::Painter, page: Rect, k: f32, margin: f32) {
             }
         }
     }
+    p.rect_filled(Rect::from_min_size(pos2(x0, y0), vec2(band, band)), 0.0, bg);
+    mark_pointer(&p, page, view, pointer);
+}
+
+/// Where the pointer is, marked on both rulers.
+fn mark_pointer(p: &egui::Painter, page: Rect, view: Rect, pointer: Option<egui::Pos2>) {
+    let Some(q) = pointer else { return };
+    let band = 16.0;
+    let gap = 4.0;
+    let y0 = (page.min.y - gap - band).max(view.min.y + 2.0);
+    let x0 = (page.min.x - gap - band).max(view.min.x + 2.0);
+    let accent = Color32::from_rgb(0x3B, 0x82, 0xC4);
+    let p = p.with_clip_rect(view);
+    p.vline(q.x, y0..=y0 + band, egui::Stroke::new(1.5, accent));
+    p.hline(x0..=x0 + band, q.y, egui::Stroke::new(1.5, accent));
 }
 
 /// The page's zoom, at least and at most.
