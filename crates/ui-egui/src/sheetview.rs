@@ -487,7 +487,7 @@ fn load_menu(app: &mut RustGisApp, ui: &mut Ui) {
 /// id, and its fields' names.
 fn linked_rows(app: &RustGisApp, link: &sheet::Link) -> Result<(Vec<Vec<String>>, u32, Vec<String>), String> {
     let found = if link.table {
-        let t = app.session.project.tables.iter().find(|t| t.dataset.name == link.name);
+        let t = app.session.project.tables.iter().find(|t| t.name == link.name || t.dataset.name == link.name);
         t.map(|t| (&t.dataset, t.id))
     } else {
         let l = app.session.map().layers.iter().find(|l| l.name == link.name);
@@ -511,6 +511,21 @@ fn linked_cells(rows: &[Vec<String>]) -> (Vec<(Pos, String)>, std::collections::
     }
     let ids = (1..rows.len()).map(|r| (r as u32, r as u64 - 1)).collect();
     (cells, ids)
+}
+
+/// The Spreadsheet on the sheet linked to `link`'s layer or table, loaded again (a new sheet
+/// linked to it if there is none): the attribute table's Open in Spreadsheet.
+pub(crate) fn open_linked(app: &mut RustGisApp, link: sheet::Link) {
+    let found = app.ui.sheet.book.sheets.iter().position(|s| s.link.as_ref() == Some(&link));
+    match found {
+        Some(i) => {
+            app.ui.sheet.book.active = i;
+            app.ui.sheet.select((0, 0));
+            reload(app);
+        }
+        None => load(app, link),
+    }
+    crate::doctabs::open(app, crate::doctabs::Doc::Spreadsheet);
 }
 
 /// A layer's attributes in a new sheet linked to it (in place of a blank workbook's only sheet).

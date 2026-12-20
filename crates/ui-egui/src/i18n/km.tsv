@@ -4968,3 +4968,7 @@ Add below	បន្ថែមខាងក្រោម
 The style of the text the cursor is in	រចនាប័ទ្មនៃអត្ថបទដែលទស្សន៍ទ្រនិចនៅ
 Insert ▾	បញ្ចូល ▾
 Insert after the cursor: text, a table, a chart, a map…	បញ្ចូលបន្ទាប់ពីទស្សន៍ទ្រនិច៖ អត្ថបទ តារាង គំនូសតាង ផែនទី…
+Open in Spreadsheet	បើកក្នុងសៀវភៅបញ្ជី
+These rows in a Spreadsheet sheet linked to them: formulas, fill, copy and paste, then Write to Layer	ជួរដេកទាំងនេះក្នុងសន្លឹកសៀវភៅបញ្ជីភ្ជាប់ជាមួយ៖ រូបមន្ត ការបំពេញ ចម្លង និងបិទភ្ជាប់ រួចសរសេរទៅស្រទាប់
+{field}, row {n}	{field} ជួរដេក {n}
+Click a cell	ចុចក្រឡាមួយ

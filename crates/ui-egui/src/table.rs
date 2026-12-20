@@ -50,6 +50,9 @@ pub struct TableState {
     reveal: bool,
     /// The Data Tools window's choices.
     pub(crate) tools: datatools::State,
+    /// The formula bar: the current cell (feature id, column) and the text typed for it, and the
+    /// value it showed.
+    bar: Option<(u64, usize, String, String)>,
 }
 
 struct RowOrder {
@@ -543,6 +546,13 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
             {
                 datatools::open(&mut app.table.tools, None, None);
             }
+            if ui
+                .add(egui::Button::new(egui::RichText::new(tl!("Open in Spreadsheet")).size(11.5)))
+                .on_hover_text(tl!("These rows in a Spreadsheet sheet linked to them: formulas, fill, copy and paste, then Write to Layer"))
+                .clicked()
+            {
+                crate::sheetview::open_linked(app, crate::sheet::Link { table: !is_layer, name: title.clone() });
+            }
             ui.add(egui::TextEdit::singleline(&mut app.table.filter).hint_text(tl!("Filter rows…")).desired_width(160.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new(tl!("×")).frame(false)).on_hover_text(tl!("Close table")).clicked() {
@@ -604,14 +614,17 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
         let mut by_other_name = false;
         // The row right-clicked, or whose menu is open.
         let mut menu_row: Option<rowmenu::RowAt> = None;
+        formula_bar(&mut app.table, ui, &t, ds, mark, &mut commits);
         egui::ScrollArea::horizontal().show(ui, |ui| {
             // The table's width on screen.
             let view = ui.clip_rect().x_range();
             let mut tb = TableBuilder::new(ui)
-                .striped(true)
+                .striped(false)
                 .resizable(true)
                 .sense(Sense::click())
                 .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                // Row numbers, as a spreadsheet's.
+                .column(Column::exact(44.0))
                 .column(Column::initial(90.0).at_least(54.0));
             for _ in &shown {
                 tb = tb.column(Column::initial(120.0).at_least(50.0).clip(true));
@@ -622,6 +635,11 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
             tb.min_scrolled_height(0.0)
                 .header(24.0, |mut h| {
                     h.col(|ui| {
+                        ui.painter().rect_filled(ui.max_rect().expand(2.0), 0.0, t.pane_header);
+                        grid_lines(ui, &t);
+                    });
+                    h.col(|ui| {
+                        grid_lines(ui, &t);
                         reveal_column(ui, None);
                         ui.label(egui::RichText::new(tl!("Feature ID")).font(semibold(11.5)).color(t.text_dim))
                             .on_hover_text(tl!("Feature identifier, not a dataset field or a row position."));
@@ -629,6 +647,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                     for &i in &shown {
                         h.col(|ui| {
                             reveal_column(ui, Some(i));
+                            grid_lines(ui, &t);
                             let Some(fd) = ds.fields.get(i) else { return };
                             let arrow = match app.table.sort {
                                 Some((c, true)) if c == i => " ↑",
@@ -771,8 +790,21 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                                 None => over = Some(cell),
                             }
                         };
+                        // The row's number, on the band of row numbers.
+                        let mut text = None;
+                        let current_row = mark.is_some_and(|(mr, _)| mr == r);
+                        let (_, cell) = row.col(|ui| {
+                            let band = ui.max_rect().expand2(vec2(ui.spacing().item_spacing.x * 0.5, 1.0));
+                            ui.painter().rect_filled(band, 0.0, if current_row { t.accent.gamma_multiply(0.25) } else { t.pane_header });
+                            grid_lines(ui, &t);
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                text = Some(ui.label(egui::RichText::new((at + 1).to_string()).size(11.0).color(t.text_dim)));
+                            });
+                        });
+                        take(cell, text, None);
                         let mut text = None;
                         let (_, cell) = row.col(|ui| {
+                            grid_lines(ui, &t);
                             text = Some(ui.label(egui::RichText::new(oid.to_string()).size(11.5).color(t.text_dim)));
                             if mark == Some((r, None)) {
                                 cursor::outline(ui, &t, view);
@@ -782,6 +814,7 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
                         for &c in &shown {
                             let mut text = None;
                             let (_, cell) = row.col(|ui| {
+                                grid_lines(ui, &t);
                                 let editing = app.table.editing.as_ref().is_some_and(|e| e.fid == oid && e.col == c);
                                 if editing {
                                     if let Some(e) = app.table.editing.as_mut() {
@@ -1026,6 +1059,75 @@ fn draw(app: &mut RustGisApp, ui: &mut Ui, in_tab: bool) {
 }
 
 /// The window with a column's statistics, until it is closed.
+/// A cell's right and bottom edges, as a spreadsheet's grid draws them.
+fn grid_lines(ui: &Ui, t: &Tokens) {
+    let gap = ui.spacing().item_spacing.x * 0.5;
+    let r = ui.max_rect();
+    let stroke = Stroke::new(1.0, t.border);
+    let p = ui.painter();
+    p.vline(r.max.x + gap, (r.min.y - 1.0)..=(r.max.y + 1.0), stroke);
+    p.hline((r.min.x - gap)..=(r.max.x + gap), r.max.y + 1.0, stroke);
+}
+
+/// As a spreadsheet's formula bar: the current cell's field and row, and its value to read in
+/// full and edit (Enter keeps it, Escape leaves it as it was).
+fn formula_bar(
+    st: &mut TableState,
+    ui: &mut Ui,
+    t: &Tokens,
+    ds: &rustgis_engine::data::Dataset,
+    mark: Option<(usize, Option<usize>)>,
+    commits: &mut Vec<(u64, usize, String, String)>,
+) {
+    let cell = mark.and_then(|(r, c)| Some((r, c?)));
+    let (name, fid, col, value) = match cell {
+        Some((r, c)) => {
+            let fid = ds.features.row(r).map_or(0, |x| x.id());
+            let field = ds.fields.get(c).map(|f| f.display().to_string()).unwrap_or_default();
+            (
+                crate::i18n::fmt("{field}, row {n}", &[("field", &field), ("n", &(r + 1).to_string())]),
+                Some(fid),
+                c,
+                ds.value(r, c).to_string(),
+            )
+        }
+        None => (String::new(), None, 0, String::new()),
+    };
+    let id = egui::Id::unique("table_formula_bar");
+    let typing = ui.memory(|m| m.has_focus(id));
+    if !typing {
+        st.bar = fid.map(|f| (f, col, value.clone(), value.clone()));
+    }
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    ui.painter().rect_filled(r, 0.0, t.pane);
+    ui.painter().hline(r.x_range(), r.max.y, Stroke::new(1.0, t.border));
+    let mut bar =
+        ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 2.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    let (nr, _) = bar.allocate_exact_size(vec2(170.0, 20.0), Sense::hover());
+    bar.painter().rect(nr, 3.0, t.input, Stroke::new(1.0, t.input_border), egui::StrokeKind::Inside);
+    bar.painter().with_clip_rect(nr.shrink(2.0)).text(
+        nr.left_center() + vec2(6.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        &name,
+        egui::FontId::proportional(11.5),
+        t.text,
+    );
+    bar.label(egui::RichText::new("fx").italics().color(t.text_dim));
+    let Some((bfid, bcol, text, was)) = st.bar.as_mut() else {
+        bar.add_enabled(false, egui::TextEdit::singleline(&mut String::new()).hint_text(tl!("Click a cell")).desired_width(f32::INFINITY));
+        return;
+    };
+    let resp = bar.add(egui::TextEdit::singleline(text).id(id).font(egui::FontId::monospace(12.0)).desired_width(f32::INFINITY));
+    if resp.lost_focus() {
+        if bar.input(|i| i.key_pressed(egui::Key::Escape)) {
+            *text = was.clone();
+        } else if *text != *was {
+            commits.push((*bfid, *bcol, text.clone(), was.clone()));
+            *was = text.clone();
+        }
+    }
+}
+
 fn statistics_window(app: &mut RustGisApp, ctx: &egui::Context) {
     let Some(st) = app.table.stats.as_ref() else { return };
     let (title, covers, lines) = (stats_title(&st.answer), stats_coverage(&st.answer), stats_lines(&st.answer));
