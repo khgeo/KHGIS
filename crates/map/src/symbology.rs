@@ -1076,7 +1076,7 @@ fn merge_alike(entries: Vec<LegendEntry>) -> Vec<LegendEntry> {
 pub const MAX_UNIQUE: usize = 2048;
 /// The most classes by an expression: a QGIS rule-based style's rules (one class each), kept when
 /// its classes are made again from the expression.
-pub const MAX_EXPRESSION_CLASSES: usize = 4096;
+pub const MAX_EXPRESSION_CLASSES: usize = 200;
 
 /// The colour of a new Unique Values renderer's `<all other values>` class.
 pub const OTHER_FILL: Rgba = Rgba::rgb(0xB0, 0xB0, 0xB0);

@@ -3878,7 +3878,7 @@ fn a_symbol_is_set_by_expressions() {
 }
 
 /// Applied again by its own expression, an imported rule style keeps as many classes as it has
-/// (past the values Unique Values makes itself, up to the most an import makes); classes by an expression reading the map's scale are said to be
+/// (up to the most an import makes); classes by an expression reading the map's scale are said to be
 /// the values given without one.
 #[test]
 fn unique_values_by_expression_keep_their_classes_and_say_scales() {
@@ -3910,10 +3910,11 @@ fn unique_values_by_expression_keep_their_classes_and_say_scales() {
     let said = |s: &Session, what: &str| s.notices_since(mark).iter().any(|n| n.text.contains(what));
     assert!(!said(&s, "past the first"), "{:?}", s.notices_since(mark));
     assert!(!said(&s, "without a map scale"));
-    // An expression of its own keeps the first MAX_UNIQUE, and says so.
+    // An expression of its own: a class for each of its values (fewer than Unique Values makes
+    // at most), nothing to say.
     s.run("layer.symbology", &json!({"layer": many, "type": "unique", "expression": "'k' || (1000 + v)"})).unwrap();
-    assert_eq!(classes(&s), rustgis_map::symbology::MAX_UNIQUE);
-    assert!(said(&s, &format!("past the first {}", rustgis_map::symbology::MAX_UNIQUE)));
+    assert_eq!(classes(&s), n as usize);
+    assert!(!said(&s, "past the first"));
     // One reading the map's scale is classed without one, and says so.
     let mark = s.notice_mark();
     s.run(

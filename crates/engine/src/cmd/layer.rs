@@ -8498,7 +8498,7 @@ fn symbology_set(s: &mut Session, p: &Value) -> CmdResult {
     let expression = match (p.get("expression"), p.get("field")) {
         (None, None) => {
             if let Renderer::Unique { classes, expression: Some(_), .. } = &l.renderer {
-                keep = keep.max(classes.len()).min(rustgis_map::symbology::MAX_EXPRESSION_CLASSES);
+                keep = keep.max(classes.len().min(rustgis_map::symbology::MAX_EXPRESSION_CLASSES));
             }
             l.renderer.expression().map(str::to_string)
         }
