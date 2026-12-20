@@ -31,6 +31,8 @@ const MIN_MAP_WIDTH: f32 = 320.0;
 /// How wide a right pane can always be dragged, as far as the window has room, even where that
 /// leaves the map less than `MIN_MAP_WIDTH`.
 const RIGHT_PANE_MAX: f32 = 640.0;
+/// From how many class rows the Unique Values list builds only those in view.
+const SPACED_FROM: usize = 300;
 
 pub fn show(app: &mut RustGisApp, ui: &mut Ui) {
     // Before one is drawn, and so loads or asks its provider anything.
@@ -6580,7 +6582,21 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
             let ticks: Vec<String> = ui.data(|d| d.get_temp(ticks_key)).unwrap_or_default();
             // Those still listed, in the list's order.
             let mut ticked = Vec::new();
+            // A long list (a commune layer's classes) spaces the rows out of sight instead of
+            // building them: as tall as the rows drawn, measured as they are drawn.
+            let spaced = rows.len() >= SPACED_FROM;
+            let last_row = rows.last().copied();
+            let row_h_key = egui::Id::unique("unique_values_row_height");
+            let mut row_h: f32 = ui.data(|d| d.get_temp(row_h_key)).unwrap_or(30.0);
+            let mut measure_from: Option<f32> = None;
             for i in rows {
+                if let Some(y0) = measure_from.take() {
+                    let h = ui.cursor().min.y - y0 - ui.spacing().item_spacing.y;
+                    if (12.0..200.0).contains(&h) && (h - row_h).abs() > 0.5 {
+                        row_h = h;
+                        ui.data_mut(|d| d.insert_temp(row_h_key, h));
+                    }
+                }
                 let Some(e) = legend.get(i) else { continue };
                 // A value listed twice is drawn with its first class (`symbol_for`): the repeat
                 // is shown but not editable, since editing it would change the first.
@@ -6600,6 +6616,20 @@ fn legend_list(app: &mut RustGisApp, ui: &mut Ui, l: &Layer, t: &Tokens) {
                     ui.painter().text(pos2(r.min.x + 30.0, r.center().y), Align2::LEFT_CENTER, &e.label, regular(11.5), t.text);
                     continue;
                 };
+                if spaced && Some(i) != last_row {
+                    let space = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), row_h));
+                    if !ui.is_rect_visible(space) {
+                        if !qgis
+                            && let ClassRef::Value(v) = class_ref
+                            && ticks.contains(v)
+                        {
+                            ticked.push(v.clone());
+                        }
+                        ui.allocate_exact_size(vec2(ui.available_width().max(1.0), row_h), Sense::hover());
+                        continue;
+                    }
+                }
+                measure_from = Some(ui.cursor().min.y);
                 let with = |key: &str, v: Value| {
                     let mut p = class.clone();
                     if let Some(o) = p.as_object_mut() {
@@ -11648,8 +11678,9 @@ pub(crate) mod tests {
                 classes.extend((had..n.max(had)).map(|i| (format!("imported {i}"), symbol)));
             }
         };
+        // Fewer than a list builds only in view: every row is built.
         let n = 150;
-        assert!(n > rustgis_engine::map::symbology::MAX_UNIQUE && n <= MAX_EXPRESSION_CLASSES);
+        assert!(n < SPACED_FROM && n <= MAX_EXPRESSION_CLASSES);
         grow_to(&mut app, n);
         let mut h = egui_kittest::Harness::builder().with_size(vec2(600.0, 600.0)).with_max_steps(8).build_ui_state(
             move |ui, app: &mut RustGisApp| {
@@ -11667,7 +11698,9 @@ pub(crate) mod tests {
         // `<all other values>`, and how many are left out.
         grow_to(h.state_mut(), MAX_EXPRESSION_CLASSES + 37);
         h.run_steps(2);
-        assert_eq!(h.query_all_by_role(Role::TextInput).count(), MAX_EXPRESSION_CLASSES + 1);
+        // Only the rows in view are built (and the last), the rest spaced out.
+        let built = h.query_all_by_role(Role::TextInput).count();
+        assert!(built > 5 && built < 200, "{built}");
         // `<all other values>` keeps the last row.
         let last = h.query_all_by_role(Role::TextInput).last().and_then(|n| n.value()).unwrap_or_default();
         assert_eq!(last, OTHER_VALUES);

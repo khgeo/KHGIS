@@ -1071,11 +1071,12 @@ fn merge_alike(entries: Vec<LegendEntry>) -> Vec<LegendEntry> {
     merged
 }
 
-/// Most unique-value classes created automatically.
-pub const MAX_UNIQUE: usize = 64;
+/// Most unique-value classes created automatically: enough for every commune of a country (about
+/// 1,650 in Cambodia), as QGIS classes every value.
+pub const MAX_UNIQUE: usize = 2048;
 /// The most classes by an expression: a QGIS rule-based style's rules (one class each), kept when
 /// its classes are made again from the expression.
-pub const MAX_EXPRESSION_CLASSES: usize = 200;
+pub const MAX_EXPRESSION_CLASSES: usize = 4096;
 
 /// The colour of a new Unique Values renderer's `<all other values>` class.
 pub const OTHER_FILL: Rgba = Rgba::rgb(0xB0, 0xB0, 0xB0);
@@ -1166,7 +1167,23 @@ fn de_expression<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String
 pub struct Classer {
     expr: Option<rustgis_data::query::Expr>,
     env: rustgis_data::query::Env,
+    /// Unique Values' classes by value (each value's first class), for a renderer with many: a
+    /// commune layer's hundreds of classes are found at once, not one after another.
+    index: Option<std::collections::HashMap<String, usize>>,
 }
+
+impl Classer {
+    /// The place of value `v`'s first class in `classes`.
+    fn place(&self, classes: &[(String, Symbol)], v: &str) -> Option<usize> {
+        match &self.index {
+            Some(m) => m.get(v).copied(),
+            None => classes.iter().position(|(k, _)| k == v),
+        }
+    }
+}
+
+/// From how many Unique Values classes a drawing looks values up in [`Classer::index`].
+const INDEXED_FROM: usize = 24;
 
 /// The class a feature falls in ([`Renderer::class_of`]): a place in the classes, or Unique
 /// Values' `<all other values>`.
@@ -1258,8 +1275,25 @@ impl Renderer {
 
     /// Compiles class expressions for the scale and page being drawn.
     pub fn classer_with(&self, ds: &Dataset, env: rustgis_data::query::Env) -> Classer {
+        let index = match self {
+            Renderer::Unique { classes, .. } if classes.len() >= INDEXED_FROM => {
+                let mut m = std::collections::HashMap::with_capacity(classes.len());
+                for (i, (k, _)) in classes.iter().enumerate() {
+                    m.entry(k.clone()).or_insert(i);
+                }
+                Some(m)
+            }
+            _ => None,
+        };
+        let Some(text) = self.expression() else { return Classer { index, ..Classer::default() } };
+        Classer { expr: rustgis_data::query::parse_fields(text, ds).ok(), env, index }
+    }
+
+    /// [`Renderer::classer`] for one row: its expression compiled, no index built.
+    fn classer_once(&self, ds: &Dataset) -> Classer {
         let Some(text) = self.expression() else { return Classer::default() };
-        Classer { expr: rustgis_data::query::parse_fields(text, ds).ok(), env }
+        let env = rustgis_data::query::Env::default().at_scale(None);
+        Classer { expr: rustgis_data::query::parse_fields(text, ds).ok(), env, index: None }
     }
 
     /// The first symbol (the single symbol, or a representative).
@@ -1612,7 +1646,7 @@ impl Renderer {
     /// first class) or `<all other values>`, a Graduated Colors class's index; `None` for the other
     /// renderers, and for a Graduated Colors row without a number.
     fn class_of(&self, ds: &Dataset, row: usize) -> Option<Slot> {
-        self.class_in(ds, row, &self.classer(ds, None))
+        self.class_in(ds, row, &self.classer_once(ds))
     }
 
     /// The key a feature row's class has in a layer's per-class settings
@@ -1644,7 +1678,7 @@ impl Renderer {
                         printed.as_str()
                     }
                 };
-                Some(classes.iter().position(|(k, _)| k == v).map_or(Slot::Other, Slot::Class))
+                Some(c.place(classes, v).map_or(Slot::Other, Slot::Class))
             }
             Renderer::Unique { field, classes, .. } => {
                 let Some(fi) = ds.field_index(field) else { return Some(Slot::Other) };
@@ -1657,7 +1691,7 @@ impl Renderer {
                         printed.as_str()
                     }
                 };
-                Some(classes.iter().position(|(k, _)| k == v).map_or(Slot::Other, Slot::Class))
+                Some(c.place(classes, v).map_or(Slot::Other, Slot::Class))
             }
             Renderer::Graduated { field, breaks, .. } => {
                 let v = ds.field_index(field).and_then(|fi| ds.value(row, fi).as_f64())?;
@@ -5380,36 +5414,39 @@ mod tests {
     fn unique_values_by_an_expression_count_what_is_past_their_classes() {
         let base = Symbol::default_for(GeometryType::Point, 0);
         let mut d = Dataset::new("p", GeometryType::Point, vec![rustgis_data::Field::new("n", rustgis_data::FieldType::Integer)]);
-        // 100 values, each on two features, in no order: the first 64 (by number) are kept.
-        for i in (0..100i64).rev().chain(0..100) {
+        // 36 values more than are kept, each on two features, in no order: the first (by number)
+        // are kept.
+        let k = MAX_UNIQUE as i64 + 36;
+        for i in (0..k).rev().chain(0..k) {
             d.push(Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(0.0, 0.0))), vec![rustgis_data::Value::Int(i)]);
         }
         let (r, rest) = Renderer::unique_by_counted(&d, &[], "n", Ramp::Harbour, base).unwrap();
         let Renderer::Unique { classes, .. } = &r else { panic!() };
-        let all: Vec<String> = (0..100).map(|i: i64| i.to_string()).collect();
+        let all: Vec<String> = (0..k).map(|i: i64| i.to_string()).collect();
         assert_eq!(classes.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), all[..MAX_UNIQUE]);
-        assert_eq!(rest, PastClasses { features: 2 * (100 - MAX_UNIQUE), by_number: true });
+        assert_eq!(rest, PastClasses { features: 2 * (k as usize - MAX_UNIQUE), by_number: true });
         // Text the expression makes of them is kept in text order.
         let (r, rest) = Renderer::unique_by_counted(&d, &[], "'k' || n", Ramp::Harbour, base).unwrap();
         let Renderer::Unique { classes, .. } = &r else { panic!() };
-        let mut all: Vec<String> = (0..100).map(|i: i64| format!("k{i}")).collect();
+        let mut all: Vec<String> = (0..k).map(|i: i64| format!("k{i}")).collect();
         all.sort();
         assert_eq!(classes.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), all[..MAX_UNIQUE]);
-        assert_eq!(rest, PastClasses { features: 2 * (100 - MAX_UNIQUE), by_number: false });
+        assert_eq!(rest, PastClasses { features: 2 * (k as usize - MAX_UNIQUE), by_number: false });
         // One text among the numbers, given last: the first are taken in text order, though every
         // value before it read as a number, and though those kept are all numbers.
-        let (r, rest) = Renderer::unique_by_counted(&d, &[], "CASE WHEN n = 99 THEN 'x' ELSE n END", Ramp::Harbour, base).unwrap();
+        let (r, rest) =
+            Renderer::unique_by_counted(&d, &[], &format!("CASE WHEN n = {} THEN 'x' ELSE n END", k - 1), Ramp::Harbour, base).unwrap();
         let Renderer::Unique { classes, .. } = &r else { panic!() };
-        let mut all: Vec<String> = (0..99).map(|i: i64| i.to_string()).chain(["x".to_string()]).collect();
+        let mut all: Vec<String> = (0..k - 1).map(|i: i64| i.to_string()).chain(["x".to_string()]).collect();
         all.sort();
         assert_eq!(classes.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), all[..MAX_UNIQUE]);
-        assert_eq!(rest, PastClasses { features: 2 * (100 - MAX_UNIQUE), by_number: false });
+        assert_eq!(rest, PastClasses { features: 2 * (k as usize - MAX_UNIQUE), by_number: false });
         let (_, rest) = Renderer::unique_by_counted(&d, &[], "n % 10", Ramp::Harbour, base).unwrap();
         assert_eq!(rest, PastClasses { features: 0, by_number: true });
         // A feature without a geometry draws nothing, so it isn't counted.
-        d.push(None, vec![rustgis_data::Value::Int(99)]);
+        d.push(None, vec![rustgis_data::Value::Int(k - 1)]);
         let (_, rest) = Renderer::unique_by_counted(&d, &[], "n", Ramp::Harbour, base).unwrap();
-        assert_eq!(rest.features, 2 * (100 - MAX_UNIQUE));
+        assert_eq!(rest.features, 2 * (k as usize - MAX_UNIQUE));
     }
 
     /// #1340: Unique Values on a numeric field, by the field or by an expression, class and list

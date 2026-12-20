@@ -3878,7 +3878,7 @@ fn a_symbol_is_set_by_expressions() {
 }
 
 /// Applied again by its own expression, an imported rule style keeps as many classes as it has
-/// (past the first 64 values, up to the 200 an import makes); classes by an expression reading the map's scale are said to be
+/// (past the values Unique Values makes itself, up to the most an import makes); classes by an expression reading the map's scale are said to be
 /// the values given without one.
 #[test]
 fn unique_values_by_expression_keep_their_classes_and_say_scales() {
@@ -3910,10 +3910,10 @@ fn unique_values_by_expression_keep_their_classes_and_say_scales() {
     let said = |s: &Session, what: &str| s.notices_since(mark).iter().any(|n| n.text.contains(what));
     assert!(!said(&s, "past the first"), "{:?}", s.notices_since(mark));
     assert!(!said(&s, "without a map scale"));
-    // An expression of its own keeps the first 64, and says so.
+    // An expression of its own keeps the first MAX_UNIQUE, and says so.
     s.run("layer.symbology", &json!({"layer": many, "type": "unique", "expression": "'k' || (1000 + v)"})).unwrap();
     assert_eq!(classes(&s), rustgis_map::symbology::MAX_UNIQUE);
-    assert!(said(&s, "past the first 64"));
+    assert!(said(&s, &format!("past the first {}", rustgis_map::symbology::MAX_UNIQUE)));
     // One reading the map's scale is classed without one, and says so.
     let mark = s.notice_mark();
     s.run(
@@ -4162,10 +4162,11 @@ fn unique_values_on_a_number_field_are_in_numeric_order() {
 #[test]
 fn unique_values_on_a_field_say_what_is_past_their_classes() {
     let max = rustgis_map::symbology::MAX_UNIQUE;
-    // 100 values, each on two features, in no order.
-    let values: Vec<i64> = (0..100).rev().chain(0..100).map(|i| i * 7).collect();
+    // 36 values more than are kept, each on two features, in no order.
+    let k = max as i64 + 36;
+    let values: Vec<i64> = (0..k).rev().chain(0..k).map(|i| i * 7).collect();
     let mut s = numbered_points(&values);
-    let past = 2 * (100 - max);
+    let past = 2 * 36;
     let first: Vec<String> = (0..max as i64).map(|i| (i * 7).to_string()).collect();
     for field in ["n", "code"] {
         let mark = s.notice_mark();
@@ -4184,7 +4185,7 @@ fn unique_values_on_a_field_say_what_is_past_their_classes() {
     // Text: the first in text order.
     let mark = s.notice_mark();
     s.run("layer.symbology", &json!({"layer": "Herds", "type": "unique", "field": "name"})).unwrap();
-    let mut names: Vec<String> = (0..100).map(|i| format!("h{}", i * 7)).collect();
+    let mut names: Vec<String> = (0..k).map(|i| format!("h{}", i * 7)).collect();
     names.sort();
     assert_eq!(herd_classes(&s), names[..max]);
     let said = format!("Herds: {past} features whose value is past the first {max} values of name (in text order)");
@@ -4197,7 +4198,7 @@ fn unique_values_on_a_field_say_what_is_past_their_classes() {
     assert!(!s.notices_since(mark).iter().any(|n| n.text.contains("past the first")), "{:?}", s.notices_since(mark));
 }
 
-/// Subtypes draw the layer by Unique Values of the subtype field: past 64 values, the features
+/// Subtypes draw the layer by Unique Values of the subtype field: past MAX_UNIQUE values, the features
 /// drawn as <all other values> are said too.
 #[test]
 fn subtypes_say_what_is_past_their_classes() {
@@ -4206,28 +4207,27 @@ fn subtypes_say_what_is_past_their_classes() {
     let past = |s: &Session, mark| {
         s.notices_since(mark).iter().filter(|n| n.text.contains("past the first")).map(|n| n.text.clone()).collect::<Vec<_>>()
     };
-    // 100 values, each on two features.
-    let values: Vec<i64> = (0..100).rev().chain(0..100).map(|i| i * 7).collect();
+    // 36 values more than are kept, each on two features.
+    let k = max as i64 + 36;
+    let values: Vec<i64> = (0..k).rev().chain(0..k).map(|i| i * 7).collect();
     let mut s = numbered_points(&values);
     let mark = s.notice_mark();
     s.run("data.subtypes", &json!({"layer": "Herds", "field": "n", "subtypes": subtypes})).unwrap();
     let first: Vec<String> = (0..max as i64).map(|i| (i * 7).to_string()).collect();
     assert_eq!(herd_classes(&s), first);
-    let said = format!(
-        "Herds: {} features whose value is past the first {max} values of n (by number) are drawn as <all other values>",
-        2 * (100 - max)
-    );
+    let said =
+        format!("Herds: {} features whose value is past the first {max} values of n (by number) are drawn as <all other values>", 2 * 36);
     assert_eq!(past(&s, mark), [said]);
     // Only the features a definition query lets through are drawn, so only they are counted;
     // the classes still come from every feature.
-    s.run("layer.definitionQuery", &json!({"layer": "Herds", "where": "n >= 600"})).unwrap();
+    // Drawn: the last 14 values, all past the classes.
+    let from = 7 * (k - 14);
+    s.run("layer.definitionQuery", &json!({"layer": "Herds", "where": format!("n >= {from}")})).unwrap();
     let mark = s.notice_mark();
     s.run("data.subtypes", &json!({"layer": "Herds", "field": "n", "subtypes": subtypes})).unwrap();
     assert_eq!(herd_classes(&s), first, "classes from every feature");
-    let said = format!(
-        "Herds: {} features whose value is past the first {max} values of n (by number) are drawn as <all other values>",
-        2 * (100 - 600 / 7 - 1)
-    );
+    let said =
+        format!("Herds: {} features whose value is past the first {max} values of n (by number) are drawn as <all other values>", 2 * 14);
     assert_eq!(past(&s, mark), [said]);
     s.run("layer.definitionQuery", &json!({"layer": "Herds", "where": "n < 300"})).unwrap();
     let mark = s.notice_mark();
@@ -4300,11 +4300,18 @@ fn unique_values_class_by_an_expression() {
     let l = s.map().layer_by_name("Cities").unwrap();
     let (_, rest) =
         rustgis_map::Renderer::unique_by_counted(&l.dataset, &[], "name", rustgis_map::Ramp::Harbour, l.renderer.base_symbol()).unwrap();
-    assert!(rest.features > 0 && !rest.by_number);
-    let rest = rest.features;
-    let said =
-        format!("Cities: {rest} features whose value is past the first {} values the expression gives", rustgis_map::symbology::MAX_UNIQUE);
-    assert!(s.notices.iter().any(|n| n.text.starts_with(&said)), "{:?}", s.notices.last());
+    assert!(!rest.by_number);
+    if rest.features > 0 {
+        let rest = rest.features;
+        let said = format!(
+            "Cities: {rest} features whose value is past the first {} values the expression gives",
+            rustgis_map::symbology::MAX_UNIQUE
+        );
+        assert!(s.notices.iter().any(|n| n.text.starts_with(&said)), "{:?}", s.notices.last());
+    } else {
+        // Every name has a class of its own: nothing to say.
+        assert_eq!(past(&s), 0);
+    }
     s.undo();
     // Shared to the web, the one symbol is one that draws: not a rest without a fill or an outline
     // width.
