@@ -880,7 +880,7 @@ fn format_bar(st: &mut State, ui: &mut Ui) {
         }
         number_menu(st, ui);
         rules_menu(st, ui);
-        let whole = st.book.sheet().merges.iter().any(|m| *m == (lo, hi));
+        let whole = st.book.sheet().merges.contains(&(lo, hi));
         if ui
             .selectable_label(whole, tl!("Merge"))
             .on_hover_text(tl!("Merge the selected cells into one, the top-left value centred; again to unmerge"))
