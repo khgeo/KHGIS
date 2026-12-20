@@ -5626,21 +5626,22 @@ mod tests {
     fn unique_values_of_a_field_count_what_is_past_their_classes() {
         let base = Symbol::default_for(GeometryType::Point, 0);
         let mut d = Dataset::new("p", GeometryType::Point, vec![Field::new("n", FieldType::Integer)]);
-        for i in (0..100i64).rev().chain(0..100) {
+        let k = MAX_UNIQUE as i64 + 36;
+        for i in (0..k).rev().chain(0..k) {
             d.push(Some(rustgis_data::Geometry::Point(rustgis_geom::Coord::new(0.0, 0.0))), vec![Value::Int(i)]);
         }
         let (r, rest) = Renderer::unique_counted(&d, &[], "n", Ramp::Harbour, base).unwrap();
         let Renderer::Unique { classes, .. } = &r else { panic!() };
         let first: Vec<String> = (0..MAX_UNIQUE).map(|i| i.to_string()).collect();
         assert_eq!(classes.iter().map(|c| c.0.clone()).collect::<Vec<_>>(), first);
-        assert_eq!(rest, PastClasses { features: 2 * (100 - MAX_UNIQUE), by_number: true });
+        assert_eq!(rest, PastClasses { features: 2 * 36, by_number: true });
         // The same as by the expression of the field.
         assert_eq!(Renderer::unique_by_counted(&d, &[], "n", Ramp::Harbour, base).unwrap().1, rest);
         // A feature without a geometry draws nothing, so it isn't counted.
-        d.push(None, vec![Value::Int(99)]);
+        d.push(None, vec![Value::Int(k - 1)]);
         assert_eq!(Renderer::unique_counted(&d, &[], "n", Ramp::Harbour, base).unwrap().1, rest);
-        let rows: Vec<bool> = (0..d.features.len()).map(|r| r < 100).collect();
-        assert_eq!(Renderer::unique_counted(&d, &rows, "n", Ramp::Harbour, base).unwrap().1.features, 100 - MAX_UNIQUE);
+        let rows: Vec<bool> = (0..d.features.len()).map(|r| (r as i64) < k).collect();
+        assert_eq!(Renderer::unique_counted(&d, &rows, "n", Ramp::Harbour, base).unwrap().1.features, 36);
         let few: Vec<bool> = (0..d.features.len()).map(|r| r < MAX_UNIQUE).collect();
         assert_eq!(Renderer::unique_counted(&d, &few, "n", Ramp::Harbour, base).unwrap().1.features, 0);
     }
