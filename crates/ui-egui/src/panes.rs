@@ -11685,8 +11685,9 @@ pub(crate) mod tests {
                 classes.extend((had..n.max(had)).map(|i| (format!("imported {i}"), symbol)));
             }
         };
-        // Fewer than a list builds only in view: every row is built.
-        let n = 150;
+        // More than the sample's countries, fewer than a list builds only in view: every row is
+        // built.
+        let n = 250;
         assert!(n < SPACED_FROM);
         grow_to(&mut app, n);
         let mut h = egui_kittest::Harness::builder().with_size(vec2(600.0, 600.0)).with_max_steps(8).build_ui_state(
